@@ -180,7 +180,10 @@ def _bounded_numeric(array: np.ndarray) -> Tuple[np.ndarray, List[int]]:
     return values, original_shape
 
 def _reprojected_words(found: Mapping[str, Any]) -> str:
-    """How a source's units text says it was reprojected."""
+    """How a source's units text says it was reprojected, or moved onto
+    WGS 84 from another datum's longitude/latitude."""
+    if not found.get("reprojected"):
+        return f", moved from {found.get('label')} onto WGS 84"
     return f", reprojected from {found.get('label')} to longitude/latitude"
 
 
@@ -194,7 +197,8 @@ def _crs_record(found: Mapping[str, Any], *,
     """
     if not (found.get("reprojected") or found.get("note") or refused):
         return {}
-    record = {key: found[key] for key in ("label", "kind", "datum", "note", "reprojected")
+    record = {key: found[key] for key in ("label", "kind", "datum", "note", "reprojected",
+                                          "shift")
               if key in found}
     if reprojected:
         record["grid"] = {"source_size": reprojected.get("source_size"),
@@ -295,7 +299,8 @@ def read_source(data: bytes, filename: str = "", *,
                 "shape": list(field.shape), "working_shape": list(field.shape),
                 "vector": "geojson", **_crs_record(found),
                 "units": "land mask" + (_reprojected_words(found)
-                                        if found.get("reprojected") else "")}
+                                        if found.get("reprojected") or found.get("shift")
+                                        else "")}
     if extension in (".npy", ".npz"):
         authored_land = None
         try:
@@ -2055,13 +2060,16 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
         + (" Every polygon in the file is kept, however thin or small."
            if (result.get("source") or {}).get("vector") else ""))))
     # What the file's coordinates were, when it said so and it mattered
-    # (world/crs.py): reprojected, read on another datum, or not undone.
+    # (world/crs.py): reprojected, shifted off another datum, read on
+    # another datum, or not undone.
     crs = (result.get("source") or {}).get("crs") or {}
-    if crs.get("reprojected"):
+    if crs.get("reprojected") or crs.get("shift"):
         grid = crs.get("grid") or {}
         outside = int(grid.get("outside_footprint_pixels") or 0)
         transformed.append(row("Coordinate system", (
-            f"Reprojected from {crs.get('label')} to longitude/latitude"
+            (f"Reprojected from {crs.get('label')} to longitude/latitude"
+             if crs.get("reprojected") else
+             f"Longitude and latitude from {crs.get('label')}, moved onto WGS 84")
             + (", resampled bilinearly onto a regular grid; no-data stays no-data"
                + (f", and {outside:,} pixels past the source's edges are read as sea"
                   if outside else "")

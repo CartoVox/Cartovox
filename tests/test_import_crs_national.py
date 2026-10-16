@@ -235,9 +235,9 @@ PROJ_FIXTURES = [
 @pytest.mark.parametrize("code, lon, lat, x, y", PROJ_FIXTURES)
 def test_named_codes_match_proj(code, lon, lat, x, y):
     projection = crs.from_epsg(code)
-    np.testing.assert_allclose(projection.from_lonlat(lon, lat), [x, y], atol=1e-5, rtol=0)
+    np.testing.assert_allclose(projection.from_lonlat(lon, lat, datum=False), [x, y], atol=1e-5, rtol=0)
     # Invert the oracle's coordinates, not only our own.
-    np.testing.assert_allclose(projection.to_lonlat(x, y), [lon, lat], atol=1e-9, rtol=0)
+    np.testing.assert_allclose(projection.to_lonlat(x, y, datum=False), [lon, lat], atol=1e-9, rtol=0)
 
 
 def _domain(projection, count=2000):
@@ -301,7 +301,7 @@ def test_laea_antipode_and_beyond_the_rim_are_refused(code):
 
 def test_hotine_outside_its_domain_is_refused():
     projection = crs.from_epsg(2056)
-    assert np.isnan(projection.from_lonlat(8, 90)[0])
+    assert np.isnan(projection.from_lonlat(8, 90, datum=False)[0])
     assert np.isnan(projection.to_lonlat(np.inf, 1200000)[0])
     assert np.isnan(projection.to_lonlat(1e12, 1e12)[0])
 
@@ -353,7 +353,7 @@ def test_the_paris_meridian_is_read_only_for_paris():
     parsed = crs.from_wkt(_strip_ids(GDAL_NTF_II))
     assert parsed.lon0 == pytest.approx(crs.PARIS, abs=1e-12)
     assert parsed.lat0 == pytest.approx(46.8, abs=1e-12)          # 52 grads
-    assert parsed.datum == "NTF" and "few hundred metres" in parsed.datum_note
+    assert parsed.datum == "NTF" and "NTF → WGS 84 (EPSG:1193" in parsed.datum_note
     # Another meridian, or Paris in a method that is not Lambert, stays refused.
     with pytest.raises(crs.CRSError, match="Ferro"):
         crs.from_wkt(_strip_ids(GDAL_NTF_II).replace('PRIMEM["Paris",2.33722917]', 'PRIMEM["Ferro",-17.6666666666667]'))
@@ -401,7 +401,7 @@ def test_swiss_oblique_cylindrical_is_variant_b_at_ninety_degrees():
     swiss = _strip_ids(GDAL_LV95).replace("Hotine_Oblique_Mercator_Azimuth_Center", "Swiss_Oblique_Cylindrical")
     swiss = swiss.replace('PARAMETER["azimuth",90],PARAMETER["rectified_grid_angle",90],', '')
     parsed = crs.from_wkt(swiss)
-    np.testing.assert_allclose(parsed.from_lonlat(8.5417, 47.3769), [2683220.754829, 1247772.848571], atol=1e-5)
+    np.testing.assert_allclose(parsed.from_lonlat(8.5417, 47.3769, datum=False), [2683220.754829, 1247772.848571], atol=1e-5)
     with pytest.raises(crs.CRSError, match="azimuth other than 90"):
         crs.from_wkt(swiss.replace('PARAMETER["scale_factor"', 'PARAMETER["azimuth",80],PARAMETER["scale_factor"'))
 
@@ -524,9 +524,10 @@ def test_review_names_the_projection_and_what_the_datum_leaves_out(code, shift):
     report = inspect(payload, "map.geojson")["report"]
     rows = [row["detail"] for row in report["transformed"] if row["what"] == "Coordinate system"]
     assert len(rows) == 1 and projection.label in rows[0]
-    assert ("not applied" in rows[0]) == (shift is not None)
+    # The GRS 1980 frame is read as WGS 84; the older datums are shifted.
+    assert ("not applied" in rows[0]) == (shift == "small")
     if shift == "large":
-        assert "few hundred metres" in rows[0]
+        assert "Datum shift applied" in rows[0] and "→ WGS 84 (EPSG:" in rows[0]
 
 
 @pytest.mark.parametrize("code", [3035, 2056, 27572, 3006, 3577])

@@ -192,7 +192,7 @@ def shapefile_field(data: bytes, filename: str = '', width=1024, height=512):
         except crs_module.CRSError as exc:
             if not exc.unreadable:
                 raise exc.about('That shapefile') from None
-    if found is not None and not found.geographic:
+    if found is not None and found.reprojects:
         polygons = [[_ring_to_lonlat(ring, found) for ring in rings]
                     for rings in polygons]
     document = {'type': 'FeatureCollection', 'features': [
@@ -360,7 +360,7 @@ def geotiff_field(image):
         found = crs_module.from_geokeys(tags)
     except crs_module.CRSError as exc:
         refused = str(exc.about('That GeoTIFF'))
-    if found is not None and not found.geographic and reference:
+    if found is not None and found.reprojects and reference:
         return _projected_geotiff(field, tags, reference, nodata, found)
     holes = 0
     if nodata is not None:
@@ -675,7 +675,7 @@ def geojson_land(data: bytes, width=1024, height=512):
     try:
         document = json.loads(data)
         found = crs_module.from_geojson(document)
-        if found is not None and not found.geographic:
+        if found is not None and found.reprojects:
             document = crs_module.reproject_geojson(document, found)
         mask = np.zeros((height, width), dtype=bool)
         work = 0

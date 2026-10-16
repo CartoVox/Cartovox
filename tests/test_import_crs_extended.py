@@ -3,7 +3,9 @@
 https://proj.org/en/stable/operations/projections/merc.html (scaling example)
 https://www.iogp.org/wp-content/uploads/2019/09/373-07-02.pdf pp19-20 (Texas)
 https://geodesie.ign.fr/que-sont-les-projections-lambert-93-et-coniques-conformes-9-zones
-No fixture requires PROJ/pyproj at runtime; datum shifts remain unapplied.
+No fixture requires PROJ/pyproj at runtime. The projection fixtures are on
+each datum's own longitude/latitude (datum=False); the shift onto WGS 84 is
+tests/test_import_crs_datums.py.
 """
 from dataclasses import replace
 import numpy as np
@@ -30,11 +32,12 @@ def test_primary_iogp_lcc_texas_fixture_in_us_survey_feet():
                          a=6378206.4, f=1/294.97870, datum='NAD27', datum_shift='large',
                          lat0=27+50/60, lon0=-99, lat1=28+23/60, lat2=30+17/60,
                          false_easting=2000000*foot, unit=foot, unit_name='US survey foot')
-    x, y = projection.from_lonlat(-96, 28.5)
+    x, y = projection.from_lonlat(-96, 28.5, datum=False)
     assert float(x) == pytest.approx(2963503.91, abs=.01)
     assert float(y) == pytest.approx(254759.80, abs=.01)
-    np.testing.assert_allclose(projection.to_lonlat(x, y), [-96, 28.5], atol=1e-10)
-    assert 'few hundred metres' in projection.datum_note
+    np.testing.assert_allclose(projection.to_lonlat(x, y, datum=False), [-96, 28.5], atol=1e-10)
+    # IOGP's rounded inverse flattening is still Clarke 1866.
+    assert 'NAD27 → WGS 84 (EPSG:1173' in projection.datum_note
 
 
 def test_lambert93_ign_origin_and_wkt_without_authority():

@@ -23,14 +23,14 @@ def test_named_oblique_review_and_confirm(atlas_page,viewport,filename):
     assert inspected.value.status==200
     assert report['source']['crs']['kind']=='oblique-stereographic'
     assert report['source']['crs']['reprojected'] is True
-    assert 'no shift applied' in report['source']['crs']['note']
+    assert 'Datum shift applied: Amersfoort' in report['source']['crs']['note']
     confirm=page.locator('[data-confirm-import]')
     expect(confirm).to_be_visible(timeout=30_000)
     panel=page.locator('#import-workshop')
     page.wait_for_function("() => state.terrainImportUpload?.interpretation && document.querySelector('#import-workshop')?.getAttribute('aria-busy') !== 'true'")
     report_panel=panel.locator('[data-import-report]')
     report_panel.locator('summary').click()
-    note=report_panel.get_by_text('no shift applied',exact=False).first
+    note=report_panel.get_by_text('Datum shift applied',exact=False).first
     expect(note).to_be_visible()
     expect(note).to_contain_text('Amersfoort')
     note.scroll_into_view_if_needed()

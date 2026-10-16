@@ -40,7 +40,7 @@ def test_registry_offsets_are_metres_and_redundant_geokeys_are_coordinate_units(
     np.testing.assert_array_equal(p.from_lonlat(lon,lat),expected.from_lonlat(lon,lat))
     np.testing.assert_allclose(p.to_lonlat(*p.from_lonlat(lon,lat)),[lon,lat],atol=1e-10,rtol=0)
     assert p.kind==crs.OBLIQUE_STEREOGRAPHIC and p.code==''
-    assert p.datum=='Amersfoort' and p.datum_shift=='unknown' and 'no shift applied' in p.datum_note
+    assert p.datum=='Amersfoort' and p.datum_shift=='unknown' and 'Datum shift applied: Amersfoort → WGS 84 (EPSG:4833' in p.datum_note
     assert (p.a,p.f)==crs.ELLIPSOIDS['Bessel 1841']
     assert (p.false_easting,p.false_northing)==(155000,463000)
     assert '19914' in p.label and '28992' not in p.label
@@ -99,7 +99,7 @@ def test_actual_geotiff_affine_gradient_nodata_and_pixel_centres(unit,code,rotat
     affine=(a,b,x0+(a+b)/2 if point else x0,d,e,y0+(d+e)/2 if point else y0)
     source=read_source(geotiff(values,registered(unit,code),affine,-9999,point),'registered.tif')
     assert source['crs']['reprojected'] and source['geotiff']['degrees']
-    assert 'Amersfoort' in source['crs']['note'] and 'no shift applied' in source['crs']['note']
+    assert 'Amersfoort' in source['crs']['note'] and 'Datum shift applied: Amersfoort → WGS 84 (EPSG:4833' in source['crs']['note']
     field,east,north=_sampled(source,p)
     cols,rows=(np.linalg.inv([[a,b],[d,e]])@np.array([east-x0,north-y0]).reshape(2,-1)).reshape((2,)+east.shape)
     inside=(cols>6)&(cols<48)&(rows>5)&(rows<38)
@@ -152,6 +152,6 @@ def test_explicit_ct16_with_registered_conversion_is_accepted_and_inspect_report
         context={'worlds_root':lambda:str(tmp_path)})
     assert response.status==200 and response.body['preview_data_url'].startswith('data:image/')
     note=response.body['source']['crs']['note']
-    assert 'Amersfoort' in note and 'no shift applied' in note
+    assert 'Amersfoort' in note and 'Datum shift applied: Amersfoort → WGS 84 (EPSG:4833' in note
     detail=next(row['detail'] for row in response.body['report']['transformed'] if row['what']=='Coordinate system')
-    assert 'Amersfoort' in detail and 'no shift applied' in detail
+    assert 'Amersfoort' in detail and 'Datum shift applied: Amersfoort → WGS 84 (EPSG:4833' in detail

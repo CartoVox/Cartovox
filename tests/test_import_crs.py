@@ -163,9 +163,9 @@ def test_transverse_mercator_read_from_wkt_matches_the_guidance_note():
     zero, and the Airy ellipsoid read from the WKT."""
     grid = crs.from_wkt(GDAL_BRITISH_NATIONAL_GRID)
     assert grid.kind == crs.TRANSVERSE_MERCATOR and grid.code == "EPSG:27700"
-    x, y = grid.from_lonlat(0.5, 50.5)
+    x, y = grid.from_lonlat(0.5, 50.5, datum=False)
     assert (float(x), float(y)) == pytest.approx((577274.9838, 69740.4923), abs=1e-3)
-    assert "OSGB 1936" in grid.datum_note and "about 130 metres" in grid.datum_note
+    assert "OSGB 1936 → WGS 84 (EPSG:1314" in grid.datum_note
 
 
 def test_a_projection_in_us_survey_feet_stays_in_feet():

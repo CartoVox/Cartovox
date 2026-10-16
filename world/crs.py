@@ -9,8 +9,8 @@ Ten families are supported, which between them cover most files an author
 is handed:
 
 * geographic longitude/latitude: EPSG:4326 and its relatives (NAD83, ETRS89,
-  GDA94 ...). All are taken as WGS 84; datum shifts are not applied, and the
-  result says so when the datum is not WGS 84;
+  GDA94 ...), which are taken as WGS 84, and older datums (OSGB 1936, ED50,
+  NAD27 ...);
 * Web Mercator / Pseudo-Mercator (EPSG:3857 and its aliases), the projection
   of web map tiles;
 * ellipsoidal Mercator (EPSG:3395 and explicit variant A or B parameters,
@@ -38,6 +38,16 @@ is handed:
   475-485). Its truncation error inside a
   UTM zone is nanometres; the checks against published values and PROJ are in
   tests/test_import_crs.py.
+
+Every family's longitude and latitude are on its own datum. Where that is an
+older datum with a published EPSG Helmert transformation to WGS 84 (OSGB
+1936, BD72, NTF, CH1903 and CH1903+, Amersfoort, ED50, NAD27, Tokyo, Pulkovo
+1942, AGD66/84, NZGD49: DATUM_TRANSFORMATIONS), to_lonlat moves the result
+onto WGS 84 through Earth-centred coordinates, agreeing with PROJ's same
+transformation to well under a millimetre, and the note names the
+transformation and its accuracy. The GRS 1980 frames (ETRS89, NAD83, GDA94
+...) sit within a metre or two of WGS 84 and are read as it, unchanged; a
+datum with no known transformation is read unshifted, and the note says so.
 
 pyproj and GDAL would read every CRS there is. They are not used because the
 installers carry one locked set of dependencies on three platforms
@@ -132,11 +142,14 @@ ELLIPSOIDS = {
     "Airy 1830": (6377563.396, 1 / 299.3249646),
     "Bessel 1841": (6377397.155, 1 / 299.1528128),
     "Clarke 1880 (IGN)": (6378249.2, 1 / 293.466021293627),
+    "Krassowsky 1940": (6378245.0, 1 / 298.3),
+    "Australian National Spheroid": (6378160.0, 1 / 298.25),
 }
 #: EPSG ellipsoid codes, as GeoTIFF's GeogEllipsoidGeoKey gives them.
 ELLIPSOID_CODES = {7030: "WGS 84", 7019: "GRS 1980", 7008: "Clarke 1866",
                    7022: "International 1924", 7001: "Airy 1830",
-                   7004: "Bessel 1841", 7011: "Clarke 1880 (IGN)"}
+                   7004: "Bessel 1841", 7011: "Clarke 1880 (IGN)",
+                   7024: "Krassowsky 1940", 7003: "Australian National Spheroid"}
 
 #: (words in a datum's name, label, ellipsoid, how far it sits from WGS 84).
 #: "small" datums are realisations of the same frame and sit within a metre
@@ -163,11 +176,207 @@ DATUMS = (
     (("tokyo",), "Tokyo", "Bessel 1841", "large"),
     (("ch1903",), "CH1903", "Bessel 1841", "large"),
     (("nouvelletriangulationfrancaise", "ntfparis", "dntf"), "NTF", "Clarke 1880 (IGN)", "large"),
+    # The Polish and East German realisations have their own transformations;
+    # they are named, and stay unshifted, rather than taken for Russia's.
+    (("pulkovo194258",), "Pulkovo 1942(58)", "Krassowsky 1940", "large"),
+    (("pulkovo194283",), "Pulkovo 1942(83)", "Krassowsky 1940", "large"),
+    (("pulkovo1942",), "Pulkovo 1942", "Krassowsky 1940", "large"),
+    (("agd66", "australiangeodeticdatum1966"), "AGD66", "Australian National Spheroid", "large"),
+    (("agd84", "australiangeodeticdatum1984"), "AGD84", "Australian National Spheroid", "large"),
+    (("nzgd49", "newzealandgeodeticdatum1949"), "NZGD49", "International 1924", "large"),
 )
 #: How far a "large" datum sits from WGS 84, where it is known more closely
 #: than "a few hundred metres": PROJ 9.8.1's EPSG Helmert shifts 1314 and
 #: 15929 across Great Britain (70 to 134 m) and Belgium (103 to 113 m).
+#: Said only when the shift itself cannot be applied (datum_transformation).
 DATUM_REACH = {"OSGB 1936": "can reach about 130 metres", "BD72": "is about 110 metres"}
+
+
+@dataclass(frozen=True)
+class DatumTransformation:
+    """One published EPSG transformation from a datum to WGS 84.
+
+    A Helmert transformation between Earth-centred coordinates: the point
+    on the datum's ellipsoid (at height zero) goes to X, Y, Z, is moved by
+    three translations, three small rotations and a scale, and comes back
+    as longitude and latitude on WGS 84. Rotations are in radians, the
+    scale difference in parts per million. ``frame`` is True for EPSG's
+    coordinate frame convention (EPSG methods 9607 and 1032), whose
+    rotations have the opposite sign to the position vector convention
+    (9606 and 1033). PROJ applies the small-angle rotation matrix to both; so
+    does this module, so the two agree to well under a millimetre.
+    """
+
+    code: str                 # "EPSG:1314"
+    ellipsoid: str            # the source datum's ellipsoid, in ELLIPSOIDS
+    translation: Tuple[float, float, float]
+    rotation: Tuple[float, float, float] = (0.0, 0.0, 0.0)
+    scale_ppm: float = 0.0
+    frame: bool = False
+    accuracy_m: float = 0.0   # EPSG's published accuracy for the transformation
+    area: str = ""            # where that accuracy holds
+
+    def matrix(self) -> np.ndarray:
+        """(1 + s) R, so that X' = T + matrix @ X."""
+        rx, ry, rz = (-r for r in self.rotation) if self.frame else self.rotation
+        return (1 + self.scale_ppm * 1e-6) * np.array(
+            [[1.0, -rz, ry], [rz, 1.0, -rx], [-ry, rx, 1.0]])
+
+
+_ARCSEC = math.pi / 648000          # EPSG unit 9104
+_MICRORADIAN = 1e-6                 # EPSG unit 9109
+
+#: Datum label -> the EPSG transformation to WGS 84 applied to it, with the
+#: parameters, method and accuracy EPSG publishes (read from PROJ 9.8.1's
+#: copy of the EPSG dataset with ``projinfo -k operation EPSG:<code>``).
+#: Where EPSG has several, the one for the datum's home country is used;
+#: the area says where its accuracy holds. Grids (OSTN15, NADCON, NTv2,
+#: RDNAPTRANS) are more accurate still and are not read. ETRS89, NAD83,
+#: GDA94 and the other GRS 1980 frames are within a metre or two of
+#: WGS 84 and EPSG's transformations for them are zero (EPSG:1149, 1188,
+#: 1150): they are read as WGS 84, unchanged.
+DATUM_TRANSFORMATIONS = {
+    # OSGB36 to WGS 84 (6), position vector, 2 m.
+    "OSGB 1936": DatumTransformation(
+        "EPSG:1314", "Airy 1830", (446.448, -125.157, 542.06),
+        tuple(r * _ARCSEC for r in (0.15, 0.247, 0.842)), -20.489, False, 2.0,
+        "Great Britain"),
+    # BD72 to WGS 84 (3), coordinate frame, 1 m.
+    "BD72": DatumTransformation(
+        "EPSG:15929", "International 1924", (-106.8686, 52.2978, -103.7239),
+        tuple(r * _ARCSEC for r in (-0.3366, 0.457, -1.8422)), -1.2747, True, 1.0,
+        "Belgium"),
+    # NTF to WGS 84 (1), geocentric translations, 2 m.
+    "NTF": DatumTransformation(
+        "EPSG:1193", "Clarke 1880 (IGN)", (-168.0, -60.0, 320.0), accuracy_m=2.0,
+        area="mainland France and Corsica"),
+    # CH1903 to WGS 84 (2), geocentric translations, 1.5 m. EPSG marks the
+    # older seven-parameter CH1903 to WGS 84 (1) (EPSG:1753) as replaced by it.
+    "CH1903": DatumTransformation(
+        "EPSG:1766", "Bessel 1841", (674.374, 15.056, 405.346), accuracy_m=1.5,
+        area="Switzerland and Liechtenstein"),
+    # CH1903+ to WGS 84 (1), geocentric translations, 1 m.
+    "CH1903+": DatumTransformation(
+        "EPSG:1676", "Bessel 1841", (674.374, 15.056, 405.346), accuracy_m=1.0,
+        area="Switzerland and Liechtenstein"),
+    # Amersfoort to WGS 84 (4), coordinate frame in microradians, 1 m.
+    "Amersfoort": DatumTransformation(
+        "EPSG:4833", "Bessel 1841", (565.4171, 50.3319, 465.5524),
+        tuple(r * _MICRORADIAN for r in (1.9342, -1.6677, 9.1019)), 4.0725, True, 1.0,
+        "the Netherlands"),
+    # ED50 to WGS 84 (1), the western European mean, 10 m.
+    "ED50": DatumTransformation(
+        "EPSG:1133", "International 1924", (-87.0, -98.0, -121.0), accuracy_m=10.0,
+        area="western Europe"),
+    # NAD27 to WGS 84 (4), the mean for the contiguous United States, 10 m.
+    # Canada, Alaska, Mexico and the Caribbean have their own (and NADCON
+    # grids do better); there this mean can be tens of metres out.
+    "NAD27": DatumTransformation(
+        "EPSG:1173", "Clarke 1866", (-8.0, 160.0, 176.0), accuracy_m=10.0,
+        area="the contiguous United States"),
+    # Tokyo to WGS 84 (108), Japan, 9 m.
+    "Tokyo": DatumTransformation(
+        "EPSG:15484", "Bessel 1841", (-146.414, 507.337, 680.507), accuracy_m=9.0,
+        area="Japan"),
+    # Pulkovo 1942 to WGS 84 (16), coordinate frame, 4.5 m across the former
+    # Soviet Union (Russia alone has a 3 m one, EPSG:5044).
+    "Pulkovo 1942": DatumTransformation(
+        "EPSG:15865", "Krassowsky 1940", (25.0, -141.0, -78.5),
+        tuple(r * _ARCSEC for r in (0.0, -0.35, -0.736)), 0.0, True, 4.5,
+        "the former Soviet Union"),
+    # AGD66 to WGS 84 (16), geocentric translations, 5 m (it supersedes
+    # AGD66 to WGS 84 (1), EPSG:1108, through AGD66 to GDA94 (1)).
+    "AGD66": DatumTransformation(
+        "EPSG:15788", "Australian National Spheroid", (-127.8, -52.3, 152.9),
+        accuracy_m=5.0, area="Australia"),
+    # AGD84 to WGS 84 (7), coordinate frame, 3 m.
+    "AGD84": DatumTransformation(
+        "EPSG:1669", "Australian National Spheroid", (-117.763, -51.51, 139.061),
+        tuple(r * _ARCSEC for r in (-0.292, -0.443, -0.277)), -0.191, True, 3.0,
+        "Queensland, South Australia and Western Australia"),
+    # NZGD49 to WGS 84 (2), coordinate frame, 4 m.
+    "NZGD49": DatumTransformation(
+        "EPSG:1564", "International 1924", (59.47, -5.04, 187.44),
+        tuple(r * _ARCSEC for r in (-0.47, 0.1, -1.024)), -4.5993, True, 4.0,
+        "New Zealand"),
+}
+
+
+def _geocentric(lon, lat, a: float, f: float):
+    """Earth-centred X, Y, Z in metres of points at height zero."""
+    lam, phi = np.radians(lon), np.radians(lat)
+    e2 = f * (2 - f)
+    sine = np.sin(phi)
+    n = a / np.sqrt(1 - e2 * sine**2)
+    return n * np.cos(phi) * np.cos(lam), n * np.cos(phi) * np.sin(lam), n * (1 - e2) * sine
+
+
+def _geodetic(x, y, z, a: float, f: float):
+    """Longitude and latitude in degrees of Earth-centred points.
+
+    Bowring's start, then fixed-point steps on the latitude; for points
+    within kilometres of the ellipsoid each step gains more than seven
+    digits, so three leave nothing at the nanometre.
+    """
+    e2 = f * (2 - f)
+    b = a * (1 - f)
+    p = np.hypot(x, y)
+    theta = np.arctan2(z * a, p * b)
+    phi = np.arctan2(z + e2 / (1 - e2) * b * np.sin(theta)**3, p - e2 * a * np.cos(theta)**3)
+    for _ in range(3):
+        sine = np.sin(phi)
+        phi = np.arctan2(z + e2 * a / np.sqrt(1 - e2 * sine**2) * sine, p)
+    return np.degrees(np.arctan2(y, x)), np.degrees(phi)
+
+
+def _shift_datum(lon, lat, transformation: DatumTransformation, a: float, f: float,
+                 inverse: bool = False):
+    """Longitude/latitude moved from a datum to WGS 84, or back.
+
+    Forward is EPSG's direction, datum to WGS 84, with the height on the
+    datum taken as zero and the height on WGS 84 dropped, as PROJ does for
+    two-dimensional coordinates. Inverse is the exact inverse of that
+    forward map: the inverted Helmert gives a start a millimetre or so out
+    (the dropped height), and two corrections through the forward map
+    close it, so a raster resampled through it lands where its outline
+    does. Longitudes keep their branch: a point at 181 degrees stays near 181.
+    """
+    lon = np.asarray(lon, dtype=np.float64)
+    lat = np.asarray(lat, dtype=np.float64)
+
+    def move(lon, lat, matrix, shift, source, target):
+        x, y, z = _geocentric(lon, lat, *source)
+        moved = [shift[i] + matrix[i, 0] * x + matrix[i, 1] * y + matrix[i, 2] * z
+                 for i in range(3)]
+        out_lon, out_lat = _geodetic(*moved, *target)
+        return lon + (out_lon - lon + 180.0) % 360.0 - 180.0, out_lat
+
+    matrix = transformation.matrix()
+    shift = np.asarray(transformation.translation)
+    if not inverse:
+        return move(lon, lat, matrix, shift, (a, f), (WGS84_A, WGS84_F))
+    back = np.linalg.inv(matrix)
+    out_lon, out_lat = move(lon, lat, back, -back @ shift, (WGS84_A, WGS84_F), (a, f))
+    for _ in range(2):
+        there_lon, there_lat = move(out_lon, out_lat, matrix, shift, (a, f), (WGS84_A, WGS84_F))
+        out_lon, out_lat = out_lon + (lon - there_lon), out_lat + (lat - there_lat)
+    return out_lon, out_lat
+
+
+def datum_transformation(datum: str, a: float, f: float) -> Optional[DatumTransformation]:
+    """The transformation applied to a datum on these axes, or None.
+
+    The ellipsoid must be the datum's own: a file that names OSGB 1936 on
+    some other ellipsoid is not one the published parameters were fitted
+    to, and is read unshifted, with the note saying so.
+    """
+    found = DATUM_TRANSFORMATIONS.get(datum)
+    if found is None:
+        return None
+    major, flattening = ELLIPSOIDS[found.ellipsoid]
+    if abs(a - major) > 0.1 or not f or abs(1 / f - 1 / flattening) > 1e-3:
+        return None
+    return found
 
 
 def _squash(text: Any) -> str:
@@ -180,6 +389,12 @@ def _datum(*names: str):
         squashed = _squash(name)
         if not squashed:
             continue
+        if re.search(r"ch\s*_?1903\s*(\+|plus)", str(name).lower()):
+            # CH1903+ (LV95) has its own transformation; squashing drops the "+".
+            return "CH1903+", "Bessel 1841", "large"
+        if squashed in ("ntf", "dntf", "gcsntf"):
+            # EPSG's own name for NTF (4275); too short a word to look for inside others.
+            return "NTF", "Clarke 1880 (IGN)", "large"
         for words, label, ellipsoid, shift in DATUMS:
             if any(word in squashed for word in words):
                 return label, ellipsoid, shift
@@ -234,10 +449,27 @@ class CRS:
         return self.name
 
     @property
+    def transformation(self) -> Optional[DatumTransformation]:
+        """The datum shift to WGS 84 that to_lonlat applies, or None."""
+        if self.datum_shift not in ("large", "unknown"):
+            return None
+        return datum_transformation(self.datum, self.a, self.f)
+
+    @property
+    def reprojects(self) -> bool:
+        """Whether coordinates in this system change on their way to WGS 84
+        longitude/latitude: projected, or shifted off another datum."""
+        return not self.geographic or self.transformation is not None
+
+    @property
     def datum_note(self) -> str:
-        """What reading this datum as WGS 84 leaves out, or ''."""
+        """What happened to this datum on the way to WGS 84, or ''."""
         if self.datum_shift is None:
             return ""
+        shift = self.transformation
+        if shift is not None:
+            return (f"Datum shift applied: {self.datum} → WGS 84 ({shift.code}, about "
+                    f"{shift.accuracy_m:g} m accuracy in {shift.area}).")
         if self.datum_shift == "small":
             return (f"Its datum, {self.datum}, is read as WGS 84; the two differ "
                     "by about a metre or two, which is not applied.")
@@ -250,23 +482,41 @@ class CRS:
 
     def summary(self) -> Dict[str, Any]:
         """JSON-safe, for an import's meta and its review."""
-        return {"name": self.name, "code": self.code, "label": self.label,
-                "kind": self.kind, "datum": self.datum,
-                "units": "degrees" if self.geographic else self.unit_name,
-                "reprojected": not self.geographic, "note": self.datum_note}
+        out = {"name": self.name, "code": self.code, "label": self.label,
+               "kind": self.kind, "datum": self.datum,
+               "units": "degrees" if self.geographic else self.unit_name,
+               "reprojected": not self.geographic, "note": self.datum_note}
+        shift = self.transformation
+        if shift is not None:
+            out["shift"] = {"code": shift.code, "accuracy_m": shift.accuracy_m,
+                            "area": shift.area}
+        return out
 
     # -- projection --------------------------------------------------------
 
-    def to_lonlat(self, x, y, wrap: bool = True) -> Tuple[np.ndarray, np.ndarray]:
+    def to_lonlat(self, x, y, wrap: bool = True,
+                  datum: bool = True) -> Tuple[np.ndarray, np.ndarray]:
         """Longitude and latitude in degrees for this system's coordinates.
 
         ``wrap`` folds longitudes into [-180, 180); a raster that crosses the
         antimeridian is resampled unwrapped, around its own central meridian.
+        On a datum with a known transformation the result is moved onto
+        WGS 84 (DATUM_TRANSFORMATIONS) after the inverse projection;
+        ``datum=False`` leaves it on the datum's own longitude/latitude, the
+        projection alone.
         """
         x = np.asarray(x, dtype=np.float64)
         y = np.asarray(y, dtype=np.float64)
+        shift = self.transformation if datum else None
         if self.kind == GEOGRAPHIC:
-            return x, y
+            if shift is None:
+                return x, y
+            # Numbers that cannot be degrees are handed back as they are, for
+            # the caller's own refusal to name them (not_degrees).
+            degrees = (np.abs(x) <= 540.0) & (np.abs(y) <= 90.0)
+            lon, lat = _shift_datum(np.where(degrees, x, 0.0), np.where(degrees, y, 0.0),
+                                    shift, self.a, self.f)
+            return np.where(degrees, lon, x), np.where(degrees, lat, y)
         east = x * self.unit - self.false_easting
         north = y * self.unit - self.false_northing
         if self.kind == WEB_MERCATOR:
@@ -367,14 +617,24 @@ class CRS:
         if self.kind in (POLAR_STEREOGRAPHIC, ALBERS_EQUAL_AREA):
             valid = np.isfinite(x) & np.isfinite(y) & np.isfinite(lat)
             lon, lat = np.where(valid, lon, np.nan), np.where(valid, lat, np.nan)
+        if shift is not None:
+            lon, lat = _shift_datum(lon, lat, shift, self.a, self.f)
         if wrap:
             lon = (lon + 180.0) % 360.0 - 180.0
         return lon, lat
 
-    def from_lonlat(self, lon, lat) -> Tuple[np.ndarray, np.ndarray]:
-        """This system's coordinates for longitude and latitude in degrees."""
+    def from_lonlat(self, lon, lat, datum: bool = True) -> Tuple[np.ndarray, np.ndarray]:
+        """This system's coordinates for longitude and latitude in degrees.
+
+        WGS 84 longitude/latitude, the inverse of to_lonlat; with
+        ``datum=False``, the datum's own (the projection alone).
+        """
         lon = np.asarray(lon, dtype=np.float64)
         lat = np.asarray(lat, dtype=np.float64)
+        shift = self.transformation if datum else None
+        if shift is not None:
+            # WGS 84 back onto the datum first, the inverse of to_lonlat.
+            lon, lat = _shift_datum(lon, lat, shift, self.a, self.f, inverse=True)
         if self.kind == GEOGRAPHIC:
             return lon, lat
         offset = lon - self.lon0
@@ -878,6 +1138,8 @@ GEOGRAPHIC_CODES = {
     4612: "JGD2000", 6668: "JGD2011", 4490: "CGCS2000", 4171: "RGF93",
     4617: "NAD83(CSRS)", 4148: "Hartebeesthoek94", 4619: "SWEREF99",
     4267: "NAD27", 4230: "ED50", 4277: "OSGB 1936", 4313: "BD72", 4301: "Tokyo",
+    4149: "CH1903", 4150: "CH1903+", 4275: "NTF", 4284: "Pulkovo 1942",
+    4202: "AGD66", 4203: "AGD84", 4272: "NZGD49",
 }
 
 #: Polar stereographic systems on WGS 84: code -> (name, lat0, lat_ts, lon0,
@@ -1196,14 +1458,14 @@ def ring_to_lonlat(crs: CRS, x, y):
 
 
 def reproject_geojson(document: Any, crs: CRS) -> Any:
-    """A copy of ``document`` with every position in longitude/latitude.
+    """A copy of ``document`` with every position in WGS 84 longitude/latitude.
 
     The ``crs`` member goes (the copy is RFC 7946 GeoJSON now) and so does
     every ``bbox``, which was in the old units. Positions keep any third
     value; a closed ring stays exactly closed, and a polygon ring drawn round
     a pole is closed through it (ring_to_lonlat).
     """
-    if crs.geographic:
+    if not crs.reprojects:
         return document
 
     def ring(value, array):

@@ -192,7 +192,7 @@ def read(document: Any) -> Dict[str, Any]:
     """
     from .crs import from_geojson, reproject_geojson
     found = from_geojson(document)
-    if found is not None and not found.geographic:
+    if found is not None and found.reprojects:
         document = reproject_geojson(document, found)
     rivers, roads, sea_lanes, cities, labels, realms = [], [], [], [], [], []
     skipped = {"lines": 0, "points": 0}

@@ -42,11 +42,11 @@ def test_primary_iogp_rd_new_example_on_explicit_donor_ellipsoid(version):
     projection = crs.from_wkt(wkt(version))
     assert projection.kind == crs.OBLIQUE_STEREOGRAPHIC
     assert projection.code == '' and projection.datum == 'Amersfoort'
-    assert projection.datum_shift == 'unknown' and 'no shift applied' in projection.datum_note
-    np.testing.assert_allclose(projection.from_lonlat(6,53),[196105.283,557057.739],atol=.001,rtol=0)
-    np.testing.assert_allclose(projection.to_lonlat(196105.283,557057.739),[6,53],atol=4e-9,rtol=0)
-    np.testing.assert_allclose(projection.from_lonlat(projection.lon0,projection.lat0),[155000,463000],atol=1e-8,rtol=0)
-    np.testing.assert_allclose(projection.to_lonlat(155000,463000),[projection.lon0,projection.lat0],atol=1e-13,rtol=0)
+    assert projection.datum_shift == 'unknown' and 'Datum shift applied: Amersfoort → WGS 84 (EPSG:4833' in projection.datum_note
+    np.testing.assert_allclose(projection.from_lonlat(6,53,datum=False),[196105.283,557057.739],atol=.001,rtol=0)
+    np.testing.assert_allclose(projection.to_lonlat(196105.283,557057.739,datum=False),[6,53],atol=4e-9,rtol=0)
+    np.testing.assert_allclose(projection.from_lonlat(projection.lon0,projection.lat0,datum=False),[155000,463000],atol=1e-8,rtol=0)
+    np.testing.assert_allclose(projection.to_lonlat(155000,463000,datum=False),[projection.lon0,projection.lat0],atol=1e-13,rtol=0)
 
 
 @pytest.mark.parametrize('version',[1,2])
@@ -170,7 +170,7 @@ def test_base_display_name_cannot_erase_explicit_unknown_donor_datum_warning(ver
     keyword='GEOGCS' if version==1 else 'BASEGEOGCRS'
     p=crs.from_wkt(text.replace(f'{keyword}["Amersfoort",',f'{keyword}["{base_name}",'))
     assert p.datum=='Amersfoort' and p.datum_shift=='unknown'
-    assert 'Amersfoort' in p.datum_note and 'no shift applied' in p.datum_note
+    assert 'Amersfoort' in p.datum_note and 'Datum shift applied: Amersfoort → WGS 84 (EPSG:4833' in p.datum_note
 
 
 def test_actual_geojson_shapefile_inspect_and_datum_warning(tmp_path):
@@ -182,11 +182,11 @@ def test_actual_geojson_shapefile_inspect_and_datum_warning(tmp_path):
     for payload,name in [(raw,'oblique.geojson'),(zipped({'map.shp':shapefile([_polygon_record(1,[ring])]),'map.prj':wkt(1)}),'oblique.zip')]:
         source=read_source(payload,name)
         assert source['crs']['kind']==crs.OBLIQUE_STEREOGRAPHIC and source['crs']['reprojected']
-        assert 'no shift applied' in source['crs']['note']
+        assert 'Datum shift applied: Amersfoort → WGS 84 (EPSG:4833' in source['crs']['note']
     response=dispatch_action_route('/api/import-workshop/inspect',body={
         'filename':'oblique.geojson','data_url':'data:application/geo+json;base64,'+base64.b64encode(raw).decode(),
     },context={'worlds_root':lambda:str(tmp_path)})
     assert response.status==200
     assert response.body['preview_data_url'].startswith('data:image/')
     assert response.body['source']['crs']['kind']==crs.OBLIQUE_STEREOGRAPHIC
-    assert 'no shift applied' in response.body['source']['crs']['note']
+    assert 'Datum shift applied: Amersfoort → WGS 84 (EPSG:4833' in response.body['source']['crs']['note']

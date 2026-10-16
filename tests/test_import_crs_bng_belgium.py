@@ -69,10 +69,11 @@ AREA = {27700: (-8.0, 2.0, 49.8, 60.9), 31370: (2.5, 6.4, 49.5, 51.51)}     # we
 def test_british_national_grid_matches_the_ordnance_survey_worked_example():
     grid = crs.from_epsg(27700)
     lon, lat = 1 + 43 / 60 + 4.5177 / 3600, 52 + 39 / 60 + 27.2531 / 3600
-    x, y = grid.from_lonlat(lon, lat)
+    x, y = grid.from_lonlat(lon, lat, datum=False)
     assert (round(float(x), 3), round(float(y), 3)) == (651409.903, 313177.270)      # OS
     np.testing.assert_allclose([x, y], [651409.902910, 313177.270320], atol=1e-5, rtol=0)  # PROJ
-    np.testing.assert_allclose(grid.to_lonlat(651409.903, 313177.270), [lon, lat], atol=1e-8, rtol=0)
+    np.testing.assert_allclose(grid.to_lonlat(651409.903, 313177.270, datum=False), [lon, lat],
+                               atol=1e-8, rtol=0)
 
 
 @pytest.mark.parametrize("code, lon, lat, x, y", [
@@ -86,8 +87,8 @@ def test_british_national_grid_matches_the_ordnance_survey_worked_example():
 ])
 def test_named_codes_match_proj(code, lon, lat, x, y):
     projection = crs.from_epsg(code)
-    np.testing.assert_allclose(projection.from_lonlat(lon, lat), [x, y], atol=1e-5, rtol=0)
-    np.testing.assert_allclose(projection.to_lonlat(x, y), [lon, lat], atol=1e-9, rtol=0)
+    np.testing.assert_allclose(projection.from_lonlat(lon, lat, datum=False), [x, y], atol=1e-5, rtol=0)
+    np.testing.assert_allclose(projection.to_lonlat(x, y, datum=False), [lon, lat], atol=1e-9, rtol=0)
 
 
 @pytest.mark.parametrize("code", CODES)
@@ -139,14 +140,14 @@ def test_a_lambert_origin_at_the_far_pole_is_refused():
     """The apex is the pole the parallels lie towards; the other pole is
     infinitely far from it on the cone."""
     belgian = crs.from_epsg(31370)
-    assert belgian.from_lonlat(4.36748666666667, 90.0 - 1e-9)[1] == pytest.approx(5400088.438, abs=0.1)
+    assert belgian.from_lonlat(4.36748666666667, 90.0 - 1e-9, datum=False)[1] == pytest.approx(5400088.438, abs=0.1)
     with pytest.raises(crs.CRSError, match="pole its cone opens towards"):
         crs.from_wkt(_strip_ids(GDAL_LAMBERT_72).replace('"latitude_of_origin",90', '"latitude_of_origin",-90'))
 
 
-@pytest.mark.parametrize("code, reach", [(27700, "can reach about 130 metres"),
-                                         (31370, "is about 110 metres")])
-def test_review_says_how_far_the_unapplied_datum_shift_reaches(code, reach):
+@pytest.mark.parametrize("code, applied", [(27700, "EPSG:1314, about 2 m accuracy in Great Britain"),
+                                           (31370, "EPSG:15929, about 1 m accuracy in Belgium")])
+def test_review_says_which_datum_shift_was_applied(code, applied):
     projection = crs.from_epsg(code)
     west, east, south, north = AREA[code]
     lon, lat = (west + east) / 2, (south + north) / 2
@@ -157,7 +158,8 @@ def test_review_says_how_far_the_unapplied_datum_shift_reaches(code, reach):
     report = inspect(payload, "map.geojson")["report"]
     rows = [row["detail"] for row in report["transformed"] if row["what"] == "Coordinate system"]
     assert len(rows) == 1 and projection.label in rows[0]
-    assert f"{projection.datum}, is read as WGS 84" in rows[0] and f"which {reach}, is not applied" in rows[0]
+    assert f"Datum shift applied: {projection.datum} → WGS 84 ({applied})" in rows[0]
+    assert "not applied" not in rows[0]
 
 
 @pytest.mark.parametrize("code", CODES)

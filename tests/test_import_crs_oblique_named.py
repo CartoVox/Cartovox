@@ -28,17 +28,19 @@ def named_wkt(version=2):
 def test_named_and_explicit_rd_new_projection(read):
     p = read()
     assert p.kind == crs.OBLIQUE_STEREOGRAPHIC and p.datum == 'Amersfoort'
-    assert p.datum_shift == 'unknown' and 'no shift applied' in p.datum_note
-    np.testing.assert_allclose(p.from_lonlat(6, 53), [196105.283, 557057.739], atol=.001, rtol=0)
-    np.testing.assert_allclose(p.to_lonlat(196105.283, 557057.739), [6, 53], atol=4e-9, rtol=0)
+    assert p.datum_shift == 'unknown' and 'Datum shift applied: Amersfoort → WGS 84 (EPSG:4833' in p.datum_note
+    np.testing.assert_allclose(p.from_lonlat(6, 53, datum=False), [196105.283, 557057.739], atol=.001, rtol=0)
+    np.testing.assert_allclose(p.to_lonlat(196105.283, 557057.739, datum=False), [6, 53], atol=4e-9, rtol=0)
 
 
-def test_named_base_is_bessel_and_truthful_without_datum_transform():
+def test_named_base_is_bessel_and_shifted_by_its_published_transformation():
     p = crs.from_epsg(4289)
     assert p.geographic and p.datum == 'Amersfoort' and p.datum_shift == 'unknown'
     assert (p.a, p.f) == crs.ELLIPSOIDS['Bessel 1841']
-    np.testing.assert_array_equal(p.to_lonlat([5, 6], [52, 53]), [[5, 6], [52, 53]])
-    assert 'no shift applied' in crs.from_geokeys(tags({1024: 2, 2048: 4289})).datum_note
+    np.testing.assert_array_equal(p.to_lonlat([5, 6], [52, 53], datum=False), [[5, 6], [52, 53]])
+    # PROJ 9.8.1: cct EPSG:4833 (Amersfoort to WGS 84 (4)), 52N 5E.
+    np.testing.assert_allclose(p.to_lonlat(5, 52), [4.999620867781, 51.999030682337], atol=1e-11, rtol=0)
+    assert 'Datum shift applied: Amersfoort → WGS 84 (EPSG:4833' in crs.from_geokeys(tags({1024: 2, 2048: 4289})).datum_note
 
 
 @pytest.mark.parametrize('key,value', [(2048,4326),(2050,6326),(2056,7030),(2057,6378137.),(2058,6356752.),
@@ -75,9 +77,10 @@ def test_explicit_geotiff_units_and_explicit_base_datum_not_display_citation(uni
     if base == 32767:
         keys.update({2050:32767,2056:7004})
     p=crs.from_geokeys(tags(keys))
-    np.testing.assert_allclose(p.from_lonlat(p.lon0,p.lat0),[155000/unit,463000/unit],atol=1e-8,rtol=0)
+    np.testing.assert_allclose(p.from_lonlat(p.lon0,p.lat0,datum=False),[155000/unit,463000/unit],atol=1e-8,rtol=0)
     assert p.datum_shift == (None if base == 4326 else 'unknown')
     if base == 32767:
+        # A user-defined datum on Bessel is not Amersfoort: nothing is shifted.
         assert 'no shift applied' in p.datum_note
 
 
@@ -107,7 +110,7 @@ def test_named_wkt_complete_authorities_and_display_names():
     text=text.replace('ELLIPSOID["explicit",6377397.155,299.1528128]',
                       'ELLIPSOID["Bessel 1841",6377397.155,299.1528128,ID["EPSG",7004]]')
     p=crs.from_wkt(text)
-    assert p.code=='EPSG:28992' and p.datum=='Amersfoort' and 'no shift applied' in p.datum_note
+    assert p.code=='EPSG:28992' and p.datum=='Amersfoort' and 'Datum shift applied: Amersfoort → WGS 84 (EPSG:4833' in p.datum_note
     with pytest.raises(crs.CRSError):
         crs.from_wkt(text.replace('ID["EPSG",4289]','ID["EPSG",4326]'))
 
@@ -135,12 +138,12 @@ def test_real_named_vector_and_tiff_inspection_and_warning(tmp_path):
     for payload,name in sources:
         source=read_source(payload,name)
         assert source['crs']['reprojected'] and source['crs']['kind']==crs.OBLIQUE_STEREOGRAPHIC
-        assert 'Amersfoort' in source['crs']['note'] and 'no shift applied' in source['crs']['note']
+        assert 'Amersfoort' in source['crs']['note'] and 'Datum shift applied: Amersfoort → WGS 84 (EPSG:4833' in source['crs']['note']
         response=dispatch_action_route('/api/import-workshop/inspect',body={'filename':name,
             'data_url':'data:application/octet-stream;base64,'+base64.b64encode(payload).decode()},
             context={'worlds_root':lambda:str(tmp_path)})
         assert response.status==200 and response.body['preview_data_url'].startswith('data:image/')
-        assert 'no shift applied' in response.body['source']['crs']['note']
+        assert 'Datum shift applied: Amersfoort → WGS 84 (EPSG:4833' in response.body['source']['crs']['note']
 
 
 def test_refused_ct_epsg_method_keeps_raster_fallback_and_advice():
@@ -238,4 +241,4 @@ def test_added_raw_metadata_with_unreadable_location_or_offset_is_not_discarded(
 def test_named_real_tiff_single_double_metadata_normalizes_and_validates(key,value):
     source=read_source(geotiff(np.arange(400).reshape(20,20),{**NAMED,key:value},(100,0,155000,0,-100,463000)),'single-double.tif')
     assert source['crs']['kind']==crs.OBLIQUE_STEREOGRAPHIC and source['crs']['reprojected']
-    assert 'no shift applied' in source['crs']['note']
+    assert 'Datum shift applied: Amersfoort → WGS 84 (EPSG:4833' in source['crs']['note']
