@@ -146,8 +146,8 @@
   }
 
   /* The grid the screen shows, as lines in plate units (1000 × 500), for a
-     drawing that is saved rather than shown (the vector map). The
-     screen tiles an SVG pattern; a saved picture has no pattern to tile, so
+     drawing that is saved rather than shown (the vector map, the map saved
+     as shown). The screen tiles an SVG pattern; a saved picture has no pattern to tile, so
      each tile is laid down here: the same squares from the same corner, the
      same three hexes per tile. `clip` is the world's outline the hexes stay
      inside on an oval sheet, as on screen. */
@@ -1353,9 +1353,9 @@
     }
 
     function captureGrid() { return {mode: grid.mode, size: {...grid.size}}; }
-    /* The grid as it is on screen now, for the vector map: null when it is
-       off or cannot lie true on this sheet, so a saved drawing never carries
-       a grid the author does not see. */
+    /* The grid as it is on screen now, for the vector map and the map saved
+       as shown: null when it is off or cannot lie true on this sheet, so a
+       saved drawing never carries a grid the author does not see. */
     function gridDrawing() {
       if (grid.mode === 'off' || !gridFitsView()) return null;
       const projection = typeof globalThis !== 'undefined' ? globalThis.AtlasMapProjection : null;
