@@ -34,6 +34,9 @@
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const kindLabel = (rows, key) => t((rows.find(row => row[0] === key) || [key, key])[1]);
   const clone = value => JSON.parse(JSON.stringify(value));
+  // A lane's name: a first lane the game master has not renamed is said in
+  // the reader's language, from the message the server sent with it.
+  const laneTitle = lane => globalThis.AtlasInterfaceLanguage?.say(lane?.i18n?.title, lane?.title) ?? lane?.title;
 
   /* The board as it is saved: the dates the server adds on reading left out. */
   function stored(board) {
@@ -201,11 +204,12 @@
     }
 
     function laneMarkup(lane, cards, author, index, count) {
-      return `<section class="campaign-board-lane" data-lane="${escapeHtml(lane.id)}" role="listitem" aria-label="${escapeHtml(lane.title)}">
+      const title = laneTitle(lane);
+      return `<section class="campaign-board-lane" data-lane="${escapeHtml(lane.id)}" role="listitem" aria-label="${escapeHtml(title)}">
         <header class="campaign-board-lane-head">
           ${author
-            ? `<input class="campaign-board-lane-title" maxlength="60" value="${escapeHtml(lane.title)}" data-lane-title="${escapeHtml(lane.id)}" aria-label="Lane name" data-i18n-attrs="aria-label">`
-            : `<h3>${escapeHtml(lane.title)}</h3>`}
+            ? `<input class="campaign-board-lane-title" maxlength="60" value="${escapeHtml(title)}" data-lane-title="${escapeHtml(lane.id)}" aria-label="Lane name" data-i18n-attrs="aria-label">`
+            : `<h3>${escapeHtml(title)}</h3>`}
           <span class="campaign-board-count" aria-label="${cards.length === 1 ? t('1 card') : t('{count} cards', {count: cards.length})}">${cards.length}</span>
         </header>
         <ol class="campaign-board-cards" data-lane-cards="${escapeHtml(lane.id)}">${cards.map(card => cardMarkup(card, author)).join('')}</ol>
@@ -259,7 +263,7 @@
           <label class="travel-field"><span data-i18n="Kind">Kind</span><select data-card-field="kind">${CARD_KINDS.map(([value, label]) =>
             `<option value="${value}"${value === card.kind ? ' selected' : ''}>${escapeHtml(t(label))}</option>`).join('')}</select></label>
           <label class="travel-field"><span data-i18n="Lane">Lane</span><select data-card-field="lane">${board.lanes.map(lane =>
-            `<option value="${escapeHtml(lane.id)}"${lane.id === card.lane ? ' selected' : ''}>${escapeHtml(lane.title)}</option>`).join('')}</select></label>
+            `<option value="${escapeHtml(lane.id)}"${lane.id === card.lane ? ' selected' : ''}>${escapeHtml(laneTitle(lane))}</option>`).join('')}</select></label>
         </div>
         <div class="campaign-board-editor-row">
           <label class="travel-field"><span data-i18n="Campaign day">Campaign day</span>
@@ -368,7 +372,7 @@
         index = Math.min(at, lanes.get(lane).length);
       }
       if (index < 0 || (lane === card.lane && index >= lanes.get(lane).length)) return null;
-      const title = board.lanes.find(row => row.id === lane).title;
+      const title = laneTitle(board.lanes.find(row => row.id === lane));
       return change(current => moveCard(current, cardId, lane, index),
         lane === card.lane ? (direction === 'up' ? t('{card} moved up in {lane}.', {card: card.title, lane: title})
           : t('{card} moved down in {lane}.', {card: card.title, lane: title}))
@@ -557,16 +561,16 @@
           if (!lane || board.lanes.length < 2) return;
           const count = board.cards.filter(card => card.lane === lane.id).length;
           const first = board.lanes.find(row => row.id !== lane.id);
-          if (count && !await requestConfirmation({eyebrow: t('Campaign board'), title: t('Remove the lane “{lane}”?', {lane: lane.title}),
-            description: count === 1 ? t('Its card moves to “{lane}”. No card is deleted.', {lane: first.title})
-              : t('Its {count} cards move to “{lane}”. No card is deleted.', {count, lane: first.title}),
+          if (count && !await requestConfirmation({eyebrow: t('Campaign board'), title: t('Remove the lane “{lane}”?', {lane: laneTitle(lane)}),
+            description: count === 1 ? t('Its card moves to “{lane}”. No card is deleted.', {lane: laneTitle(first)})
+              : t('Its {count} cards move to “{lane}”. No card is deleted.', {count, lane: laneTitle(first)}),
             confirmLabel: t('Remove lane')})) return;
           change(next => {
             const kept = next.lanes.filter(row => row.id !== lane.id);
             next.cards.forEach(card => { if (card.lane === lane.id) card.lane = kept[0].id; });
             next.lanes = kept;
             return flatten(next, byLane(next));
-          }, t('Lane “{lane}” removed.', {lane: lane.title}));
+          }, t('Lane “{lane}” removed.', {lane: laneTitle(lane)}));
           return;
         }
         const card = event.target.closest('[data-card]');
@@ -579,8 +583,9 @@
         if (!value) { render(); return; }
         change(next => {
           const lane = next.lanes.find(row => row.id === title.dataset.laneTitle);
-          if (!lane || lane.title === value) return null;
+          if (!lane || laneTitle(lane) === value) return null;
           lane.title = value;
+          delete lane.i18n;
           return next;
         }, t('Lane renamed “{lane}”.', {lane: value}));
       });
@@ -617,7 +622,7 @@
         event.preventDefault();
         const {index} = dropIndex(list, event.clientY);
         const id = drag.id, lane = list.dataset.laneCards;
-        const title = active()?.board?.lanes.find(row => row.id === lane)?.title || t('the lane');
+        const title = laneTitle(active()?.board?.lanes.find(row => row.id === lane)) || t('the lane');
         const name = active()?.board?.cards.find(row => row.id === id)?.title || t('The card');
         drag = null;
         clearDropMarks();
@@ -636,7 +641,7 @@
         if (field === 'lane') {
           const lane = input.value;
           const id = editing;
-          const title = active()?.board?.lanes.find(row => row.id === lane)?.title;
+          const title = laneTitle(active()?.board?.lanes.find(row => row.id === lane));
           change(board => moveCard(board, id, lane, Infinity), t('Moved to {lane}.', {lane: title}));
           return;
         }

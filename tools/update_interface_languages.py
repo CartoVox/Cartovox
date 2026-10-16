@@ -6,6 +6,7 @@ input values, code blocks and message IDs are never translated. --mark is an
 explicit source migration; ordinary runs only rebuild/check the catalogs.
 """
 import argparse
+import ast
 import csv
 import html
 import json
@@ -51,7 +52,7 @@ def mark(source,keys):
 # Text a script renders goes through t('…') (web/interface-language.js), and
 # markup names its message in data-i18n="…" or dataset.i18n = '…'. A literal
 # key that is not a catalog message would stay English in every language.
-CALL=re.compile(r"(?<![\w$])t(?:\?\.)?\(\s*(?:'((?:[^'\\\n]|\\.)*)'|\"((?:[^\"\\\n]|\\.)*)\"|`([^`$\\]*)`)")
+CALL=re.compile(r"(?<![\w$])(?:t|editorText|localRebuildText)(?:\?\.)?\(\s*(?:'((?:[^'\\\n]|\\.)*)'|\"((?:[^\"\\\n]|\\.)*)\"|`([^`$\\]*)`)")
 MARKED=re.compile(r"""data-i18n="([^"$]*)"|\.dataset\.i18n\s*=\s*'([^'\\]*)'""")
 OPENING=re.compile(r'<[a-zA-Z][^<>]*\bdata-i18n-attrs="([^"$]*)"[^<>]*>')
 
@@ -70,12 +71,28 @@ def marked_keys(source):
     return [(kind,key) for kind,key in keys if key.strip()]
 
 
+def server_keys():
+    """Every literal Text('…') message the server writes (world/ui_text.py),
+    as (path, key): the client says them from the same catalog."""
+    found=[]
+    for path in sorted([*(ROOT/'world').glob('*.py'),*(ROOT/'studio_routes').glob('*.py')]):
+        source=path.read_text(encoding='utf-8')
+        if 'ui_text' not in source or path.name=='ui_text.py':continue
+        for node in ast.walk(ast.parse(source)):
+            if (isinstance(node,ast.Call) and isinstance(node.func,ast.Name) and node.func.id=='Text'
+                    and node.args and isinstance(node.args[0],ast.Constant) and isinstance(node.args[0].value,str)):
+                found.append((path,node.args[0].value))
+    return found
+
+
 def missing_keys(messages):
     missing=[]
     for path in sorted((ROOT/'web').glob('*')):
         if path.suffix not in ('.js','.html') or path.name=='interface-language.js':continue
         for kind,key in marked_keys(path.read_text(encoding='utf-8')):
             if key not in messages:missing.append(f'{path.relative_to(ROOT)}: {kind} {key!r}')
+    for path,key in server_keys():
+        if key not in messages:missing.append(f'{path.relative_to(ROOT)}: Text() {key!r}')
     return sorted(set(missing))
 
 

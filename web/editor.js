@@ -444,7 +444,7 @@ class MapEditor {
           : 'Drag on the map to size it';
     };
     this.listen(regionShape, 'change', () => {
-      if (['polygon', 'shape'].includes(this.gesture?.phase)) this.cancelGesture('Cancelled the region');
+      if (['polygon', 'shape'].includes(this.gesture?.phase)) this.cancelGesture(editorText('Cancelled the region'));
       regionHint();
       this.updateToolControls();
     });
@@ -452,7 +452,7 @@ class MapEditor {
 
     // A brush is drawn freehand, as a straight line, or as a filled polygon.
     this.listen(document.getElementById('editor-stroke-shape'), 'change', event => {
-      if (['polygon', 'line', 'shape'].includes(this.gesture?.phase)) this.cancelGesture('Cancelled the shape');
+      if (['polygon', 'line', 'shape'].includes(this.gesture?.phase)) this.cancelGesture(editorText('Cancelled the shape'));
       this.strokeShape = ['line', 'polygon', 'sided'].includes(event.target.value)
         ? event.target.value : 'freehand';
       this.updateToolControls();
@@ -821,7 +821,7 @@ class MapEditor {
         if (this._disposed) return;
         const started = await window.AtlasEditorBridge?.realms?.clear();
         if (!this.isCurrent(lifecycle)) return;
-        if (started) this.flashFeedback(`${started.label}: the peoples are rebuilt, the terrain stays as it is`);
+        if (started) this.flashFeedback(editorText('{label}: the peoples are rebuilt, the terrain stays as it is', { label: started.label }));
         this.renderFeatureSelection();
       });
     for (const action of ['raise', 'lower', 'smooth']) {
@@ -916,8 +916,8 @@ class MapEditor {
     if (height !== this.brushTargetM) this.setBrushTargetM(height, { quiet: true });
     this.ensureLive();
     this.recordOperation('elevation_nudges', { mode: 'level', target_m: height });
-    this.flashFeedback(`Levelled all land to a plain rising to ${editorDisplayUnit('length-m', height, 0)} inland`
-      + ' — raise your own ranges on it, or Undo');
+    this.flashFeedback(editorText('Levelled all land to a plain rising to {height} inland — raise your own ranges on it, or Undo',
+      { height: editorDisplayUnit('length-m', height, 0) }));
   }
 
   /** Choose a tool: the one place the toolbar, the keys and guided repairs
@@ -1424,11 +1424,11 @@ class MapEditor {
       : null;
     this.setEyedropper(false);
     if (!Number.isFinite(height)) {
-      this.flashFeedback('The terrain under the pointer is still loading');
+      this.flashFeedback(editorText('The terrain under the pointer is still loading'));
       return;
     }
     this.setBrushTargetM(height, { manual: true });
-    this.flashFeedback(`Target height ${editorDisplayUnit('length-m', height, 0)}`);
+    this.flashFeedback(editorText('Target height {height}', { height: editorDisplayUnit('length-m', height, 0) }));
   }
 
   /* ----- placing a feature on the map ---------------------------------- */
@@ -1534,8 +1534,8 @@ class MapEditor {
     if (this.live?.ready) return true;
     this.ensureLive();
     this.flashFeedback(this.live?.error
-      ? `The live terrain is unavailable: ${this.live.error.message}`
-      : 'Loading the saved terrain — paint again in a moment');
+      ? editorText('The live terrain is unavailable: {error}', { error: this.live.error.message })
+      : editorText('Loading the saved terrain — paint again in a moment'));
     return false;
   }
 
@@ -1609,7 +1609,7 @@ class MapEditor {
       }
     }
     this.keepStroke(gesture.tool, this.live.endStroke(),
-      gesture.truncated ? ' · stopped at the stroke limit; lift and carry on' : '');
+      gesture.truncated ? ` · ${editorText('stopped at the stroke limit; lift and carry on')}` : '');
   }
 
   /** A finished live stroke becomes a pending edit. */
@@ -1626,14 +1626,16 @@ class MapEditor {
     const planet = this.live.grid.radiusKm;
     const length = window.AtlasMapGeometry.pathDistanceKm?.(
       prepared.path, planet) || 0;
-    const described = prepared.path.length > 1
-      ? `${editorDisplayUnit('distance-km', length, 0)} ${note === 'line' ? 'straight line' : 'stroke'}`
-      : 'one dab';
     const tail = note === 'line' ? '' : note;
+    const values = { name: profile.name, length: editorDisplayUnit('distance-km', length, 0), tail };
     if (this.isWoodlandTool(prepared.tool)) {
       this.flashWoodland(prepared, profile.name, tail);
+    } else if (prepared.path.length <= 1) {
+      this.flashFeedback(editorText('{name} · one dab{tail}', values));
+    } else if (note === 'line') {
+      this.flashFeedback(editorText('{name} · {length} straight line', values));
     } else {
-      this.flashFeedback(`${profile.name} · ${described}${tail}`);
+      this.flashFeedback(editorText('{name} · {length} stroke{tail}', values));
     }
     this.updateToolControls();
     this.scheduleBrushCursor();
@@ -1648,26 +1650,22 @@ class MapEditor {
       where it asks for nothing. */
   flashWoodland(operation, name, tail = '') {
     if (operation.affect === 'sea') {
-      this.flashProblem(`${name} set to affect the sea changes nothing — trees `
-        + 'grow on land. Undo takes the stroke back.');
+      this.flashProblem(editorText('{name} set to affect the sea changes nothing — trees grow on land. Undo takes the stroke back.', { name }));
       return;
     }
     const area = this.live?.woodlandAreaKm2?.(operation);
     if (area === undefined || area === null) {
-      this.flashFeedback(`${name} painted${tail} · the woodland grows after `
-        + 'Review & re-simulate; Quick look previews it.');
+      this.flashFeedback(editorText('{name} painted{tail} · the woodland grows after Review & re-simulate; Quick look previews it.', { name, tail }));
       return;
     }
     if (!(area > 0)) {
-      this.flashProblem(`${name} over the sea changes nothing — trees grow on `
-        + 'land. Undo takes the stroke back.');
+      this.flashProblem(editorText('{name} over the sea changes nothing — trees grow on land. Undo takes the stroke back.', { name }));
       return;
     }
-    const forest = operation.tool === 'forest';
-    this.flashFeedback(`${name} painted on ${editorDisplayUnit('area-km2', area, 0)} `
-      + `of land, hatched ${forest ? 'green' : 'brown'} on the map${tail}. `
-      + `${forest ? 'The woodland grows' : 'The forest opens'} after Review & `
-      + 're-simulate; Quick look previews it.');
+    const values = { name, area: editorDisplayUnit('area-km2', area, 0), tail };
+    this.flashFeedback(operation.tool === 'forest'
+      ? editorText('{name} painted on {area} of land, hatched green on the map{tail}. The woodland grows after Review & re-simulate; Quick look previews it.', values)
+      : editorText('{name} painted on {area} of land, hatched brown on the map{tail}. The forest opens after Review & re-simulate; Quick look previews it.', values));
   }
 
   /* ----- straight lines and filled polygons ------------------------------
@@ -1788,7 +1786,7 @@ class MapEditor {
     if (!this.live?.ready) return;
     const corners = gesture.points.map(point => ({ lat: point.lat, lon: point.lon }));
     if (!window.AtlasSculptEngine?.polygonCorners?.(corners)) {
-      this.flashFeedback('A filled polygon cannot go all the way round a pole');
+      this.flashFeedback(editorText('A filled polygon cannot go all the way round a pole'));
       return;
     }
     const template = this.brushStrokeTemplate(gesture.tool, corners[0]);
@@ -1797,7 +1795,7 @@ class MapEditor {
     const record = { ...template, fill: 'polygon', polygon_falloff: 'inward-v1', path: corners };
     this.recordOperation('elevation_nudges', record);
     const profile = window.AtlasSculptPreview.toolProfile(gesture.tool);
-    this.flashFeedback(`${profile.name} · filled polygon, ${corners.length} corners`);
+    this.flashFeedback(editorText('{name} · filled polygon, {count} corners', { name: profile.name, count: corners.length }));
     this.updateToolControls();
     this.scheduleBrushCursor();
   }
@@ -1851,7 +1849,12 @@ class MapEditor {
     } else {
       const near = Math.hypot(event.clientX - gesture.firstClient.x, event.clientY - gesture.firstClient.y) <= 12;
       if (near && gesture.points.length >= 3) { this.finishPolygon(); return; }
-      if (gesture.points.length >= 64) { this.flashFeedback(`A drawn ${brush ? 'polygon' : gesture.tool === 'realm' ? 'border' : 'region'} holds at most 64 corners — press Enter to close it`); return; }
+      if (gesture.points.length >= 64) {
+        this.flashFeedback(brush ? editorText('A drawn polygon holds at most 64 corners — press Enter to close it')
+          : gesture.tool === 'realm' ? editorText('A drawn border holds at most 64 corners — press Enter to close it')
+            : editorText('A drawn region holds at most 64 corners — press Enter to close it'));
+        return;
+      }
       const placed = event.shiftKey
         ? this.snapAngle(gesture.points[gesture.points.length - 1], corner) : corner;
       gesture.points.push(placed);
@@ -1866,8 +1869,12 @@ class MapEditor {
   finishPolygon() {
     const gesture = this.gesture;
     if (gesture?.phase !== 'polygon') return;
-    const what = gesture.tool === 'region' ? 'region' : gesture.tool === 'realm' ? 'border' : 'polygon';
-    if (gesture.points.length < 3) { this.flashFeedback(`A drawn ${what} needs at least three corners`); return; }
+    if (gesture.points.length < 3) {
+      this.flashFeedback(gesture.tool === 'region' ? editorText('A drawn region needs at least three corners')
+        : gesture.tool === 'realm' ? editorText('A drawn border needs at least three corners')
+          : editorText('A drawn polygon needs at least three corners'));
+      return;
+    }
     this.gesture = null;
     this.refreshImmediatePreview();
     if (gesture.tool === 'realm') { this.promptRealm(gesture.points); return; }
@@ -1999,7 +2006,7 @@ class MapEditor {
     const points = gesture.points?.length >= 3 ? gesture.points : this.shapeDragCorners(gesture);
     this.refreshImmediatePreview();
     if (points.length < 3) {
-      this.flashFeedback('Drag out further from the centre to draw the polygon');
+      this.flashFeedback(editorText('Drag out further from the centre to draw the polygon'));
       this.updateToolControls();
       return;
     }
@@ -2211,7 +2218,7 @@ class MapEditor {
       this.beginNodeHold(event, nodes.length - 1);
       // Ending on another range's peak joins them; the trail is complete.
       if (node.snapped && nodes.length >= 2) {
-        this.flashFeedback('Joined to the existing range — click it again or press Enter to finish');
+        this.flashFeedback(editorText('Joined to the existing range — click it again or press Enter to finish'));
       }
       return;
     }
@@ -2230,7 +2237,7 @@ class MapEditor {
       promoted: false,
     };
     if (first?.snapped) {
-      this.flashFeedback('Starting from an existing range peak — the two will join');
+      this.flashFeedback(editorText('Starting from an existing range peak — the two will join'));
     }
     if (gesture.path) {
       // A trail starts the moment the first peak is clicked; holding that
@@ -2444,21 +2451,21 @@ class MapEditor {
       return;
     }
     if (gesture.phase === 'line') {
-      if (event?.type === 'pointercancel') this.cancelGesture('Cancelled the line');
+      if (event?.type === 'pointercancel') this.cancelGesture(editorText('Cancelled the line'));
       else this.finishStraightLine();
       return;
     }
     if (gesture.phase === 'resize') {
       this.gesture = null;
       this.suppressNextMapClick();
-      this.flashFeedback(`Brush ${editorDisplayUnit('distance-km', this.brushRadiusKm, 0)}`);
+      this.flashFeedback(editorText('Brush {radius}', { radius: editorDisplayUnit('distance-km', this.brushRadiusKm, 0) }));
       this.updateToolControls();
       this.scheduleBrushCursor();
       return;
     }
     if (gesture.phase === 'shape') {
       if (event?.type === 'pointercancel') {
-        this.cancelGesture(gesture.tool === 'region' ? 'Cancelled the region' : 'Cancelled the polygon');
+        this.cancelGesture(gesture.tool === 'region' ? editorText('Cancelled the region') : editorText('Cancelled the polygon'));
       } else this.finishShapeDrag();
       return;
     }
@@ -2537,7 +2544,7 @@ class MapEditor {
     if (this.markerDrag && event.key === 'Escape') {
       event.preventDefault();
       this.markerDrag = null;
-      this.flashFeedback('Move cancelled');
+      this.flashFeedback(editorText('Move cancelled'));
       this.updateCursor();
       this.syncPreviewOverlay();
       return;
@@ -2552,7 +2559,7 @@ class MapEditor {
         this.refreshImmediatePreview();
         const hint = document.getElementById('editor-realm-hint');
         if (hint) hint.textContent = 'Realms traced on this world. Founding them rebuilds only the peoples.';
-        this.flashFeedback('Cancelled the realm');
+        this.flashFeedback(editorText('Cancelled the realm'));
         return;
       }
       this.finishRealmCapital(null);
@@ -2567,20 +2574,20 @@ class MapEditor {
       event.preventDefault();
       if (this.gesture.phase === 'paint') {
         this.cancelPaintStroke();
-        this.flashFeedback('Cancelled the stroke');
+        this.flashFeedback(editorText('Cancelled the stroke'));
         return;
       }
       if (this.gesture.phase === 'road') {
         this.cancelGesture(this.gesture.tool === 'river-line'
-          ? 'Cancelled the river line' : 'Cancelled the road');
+          ? editorText('Cancelled the river line') : editorText('Cancelled the road'));
         return;
       }
       const drawn = ['polygon', 'shape'].includes(this.gesture.phase)
         && !['region', 'realm'].includes(this.gesture.tool);
-      this.cancelGesture(drawn ? 'Cancelled the polygon'
-        : this.gesture.phase === 'line' ? 'Cancelled the line'
+      this.cancelGesture(drawn ? editorText('Cancelled the polygon')
+        : this.gesture.phase === 'line' ? editorText('Cancelled the line')
           : ['region', 'polygon', 'shape'].includes(this.gesture.phase)
-            ? 'Cancelled the region' : 'Cancelled the placement');
+            ? editorText('Cancelled the region') : editorText('Cancelled the placement'));
     } else if (event.key === 'Enter') {
       event.preventDefault();
       if (this.gesture.phase === 'polygon') this.finishPolygon();
@@ -2591,8 +2598,8 @@ class MapEditor {
       event.preventDefault();
       this.gesture.points.pop();
       if (!this.gesture.points.length) {
-        this.cancelGesture(this.gesture.tool === 'region' ? 'Cancelled the region'
-          : this.gesture.tool === 'realm' ? 'Cancelled the border' : 'Cancelled the polygon');
+        this.cancelGesture(this.gesture.tool === 'region' ? editorText('Cancelled the region')
+          : this.gesture.tool === 'realm' ? editorText('Cancelled the border') : editorText('Cancelled the polygon'));
       }
       else { this.flashFeedback(this.gestureNarration()); this.refreshImmediatePreview(); }
     } else if (event.key === 'Backspace' && this.gesture.phase === 'road') {
@@ -2600,7 +2607,7 @@ class MapEditor {
       const river = this.gesture.tool === 'river-line';
       this.gesture.points.pop();
       if (!this.gesture.points.length) {
-        this.cancelGesture(river ? 'Cancelled the river line' : 'Cancelled the road');
+        this.cancelGesture(river ? editorText('Cancelled the river line') : editorText('Cancelled the road'));
       } else {
         this.flashFeedback(this.gestureNarration());
         this.refreshImmediatePreview();
@@ -2609,7 +2616,7 @@ class MapEditor {
     } else if (event.key === 'Backspace' && this.gesture.phase === 'path') {
       event.preventDefault();
       this.gesture.nodes.pop();
-      if (!this.gesture.nodes.length) this.cancelGesture('Cancelled the range');
+      if (!this.gesture.nodes.length) this.cancelGesture(editorText('Cancelled the range'));
       else this.refreshImmediatePreview();
     }
   }
@@ -2686,10 +2693,10 @@ class MapEditor {
       const grow = key === ']' || key === '}';
       if (event.shiftKey || key === '{' || key === '}') {
         this.setBrushStrength(this.brushStrength + (grow ? 0.1 : -0.1));
-        this.flashFeedback(`Strength ${Math.round(this.brushStrength * 100)}%`);
+        this.flashFeedback(editorText('Strength {percent}%', { percent: Math.round(this.brushStrength * 100) }));
       } else {
         this.setBrushRadiusKm(this.brushRadiusKm * (grow ? 1.25 : 0.8));
-        this.flashFeedback(`Brush ${editorDisplayUnit('distance-km', this.brushRadiusKm, 0)}`);
+        this.flashFeedback(editorText('Brush {radius}', { radius: editorDisplayUnit('distance-km', this.brushRadiusKm, 0) }));
       }
       return;
     }
@@ -2775,47 +2782,58 @@ class MapEditor {
     return sign < 0 ? 'point' : 'peak';
   }
 
-  /** What the pointer is doing right now, in words. */
+  /** What the pointer is doing right now, in words: the facts, joined by
+      " · ", then " — " and what the pointer can do next. The readout beside
+      the pointer keeps what comes before the " — ". */
   gestureNarration() {
     const gesture = this.gesture;
     const preview = window.AtlasSculptPreview;
     if (!preview) return '';
+    const said = (facts, next) => `${facts.filter(Boolean).join(' · ')} — ${next}`;
     if (!gesture) {
       if (this.isBrushTool() && this.altHeld
           && preview.toolProfile(this.activeTool).invert) {
-        return `Alt held — painting ${preview.toolProfile(
-          this.effectiveBrushTool()).name.toLowerCase()} instead`;
+        return editorText('Alt held — painting {tool} instead', {
+          tool: preview.toolProfile(this.effectiveBrushTool()).name.toLowerCase() });
       }
       if (this.isBrushTool() && this.altHeld && this.activeTool === 'cliff') {
-        return 'Alt held — the other side of the line rises';
+        return editorText('Alt held — the other side of the line rises');
       }
-      if (this.eyedropperArmed) return 'Click the map to take its height';
+      if (this.eyedropperArmed) return editorText('Click the map to take its height');
       return '';
     }
     if (gesture.phase === 'paint') {
       const summary = this.live?.summary?.();
       const planet = this.live?.grid?.radiusKm;
       const woodland = this.isWoodlandTool(gesture.tool);
-      return `${preview.toolProfile(gesture.tool).name} · `
-        + `${editorDisplayUnit('distance-km', this.brushRadiusKm, 0)} brush`
-        + (summary && planet ? (woodland
-          ? ` · ${editorDisplayUnit('area-km2', summary.stroke_land_km2 || 0, 0)} of land hatched so far`
-          : ` · ${editorDisplayUnit('area-km2', summary.affected_area_km2, 0)} changed so far`) : '')
-        + ' — release to keep it, Esc to cancel';
+      return said([
+        preview.toolProfile(gesture.tool).name,
+        editorText('{radius} brush', { radius: editorDisplayUnit('distance-km', this.brushRadiusKm, 0) }),
+        summary && planet ? (woodland
+          ? editorText('{area} of land hatched so far', {
+            area: editorDisplayUnit('area-km2', summary.stroke_land_km2 || 0, 0) })
+          : editorText('{area} changed so far', {
+            area: editorDisplayUnit('area-km2', summary.affected_area_km2, 0) })) : '',
+      ], editorText('release to keep it, Esc to cancel'));
     }
     if (gesture.phase === 'resize') {
-      return `Brush ${editorDisplayUnit('distance-km', this.brushRadiusKm, 0)}`
-        + ' — drag left or right, release to keep it';
+      return said([
+        editorText('Brush {radius}', { radius: editorDisplayUnit('distance-km', this.brushRadiusKm, 0) }),
+      ], editorText('drag left or right, release to keep it'));
     }
+    const pointCount = count => (count === 1
+      ? editorText('{count} point', { count }) : editorText('{count} points', { count }));
     if (gesture.phase === 'road' && gesture.tool === 'river-line') {
       const count = gesture.points.length;
       const planet = this.currentPlanetRadiusKm() || 6371;
       const length = count > 1
         ? window.AtlasMapGeometry?.pathDistanceKm?.(gesture.points, planet) || 0 : 0;
-      return `River line · ${count} point${count === 1 ? '' : 's'}`
-        + `${length >= 1 ? ` · ${editorDisplayUnit('distance-km', length, 0)}` : ''} — `
-        + (count >= 2 ? 'drag a point to move it; click the last point again or press Enter to save'
-          : 'click the next point, or drag to sketch the course');
+      return said([
+        editorText('River line'), pointCount(count),
+        length >= 1 ? editorDisplayUnit('distance-km', length, 0) : '',
+      ], count >= 2
+        ? editorText('drag a point to move it; click the last point again or press Enter to save')
+        : editorText('click the next point, or drag to sketch the course'));
     }
     if (gesture.phase === 'road') {
       const count = gesture.points.length;
@@ -2824,19 +2842,27 @@ class MapEditor {
         ? window.AtlasMapGeometry?.pathDistanceKm?.(gesture.points, planet) || 0 : 0;
       const joined = gesture.points.filter(point => point.town).map(point => point.town);
       const kind = document.getElementById('editor-road-class')?.value || 'spur';
-      return `${ROUTE_KIND_LABELS[kind] || 'Road'} · ${count} point${count === 1 ? '' : 's'}`
-        + `${length >= 1 ? ` · ${editorDisplayUnit('distance-km', length, 0)}` : ''}`
-        + `${joined.length ? ` · joins ${joined.join(' and ')}` : ''} — `
-        + (count >= 2 ? 'click the last point again or press Enter to finish'
-          : `click the next point; an end within ${editorDisplayUnit('distance-km', this.roadJoinKm(), 0)} of a town joins it`);
+      return said([
+        ROUTE_KIND_LABELS[kind] || editorText('Road'), pointCount(count),
+        length >= 1 ? editorDisplayUnit('distance-km', length, 0) : '',
+        joined.length ? editorText('joins {towns}', {
+          towns: joined.reduce((first, second) => editorText('{first} and {second}', { first, second })) }) : '',
+      ], count >= 2 ? editorText('click the last point again or press Enter to finish')
+        : editorText('click the next point; an end within {distance} of a town joins it', {
+          distance: editorDisplayUnit('distance-km', this.roadJoinKm(), 0) }));
     }
     if (gesture.phase === 'polygon') {
       const count = gesture.points.length;
       const brush = !['region', 'realm'].includes(gesture.tool);
-      return `${brush ? `${preview.toolProfile(gesture.tool).name} polygon · ` : gesture.tool === 'realm' ? 'Realm border · ' : ''}`
-        + `${count} corner${count === 1 ? '' : 's'} — `
-        + (count >= 3 ? `click the first corner or press Enter to ${brush ? 'fill' : 'close'} the shape`
-          : 'click the next corner') + (brush ? '; Shift snaps bearing to 15°' : '');
+      return said([
+        brush ? editorText('{tool} polygon', { tool: preview.toolProfile(gesture.tool).name })
+          : gesture.tool === 'realm' ? editorText('Realm border') : '',
+        count === 1 ? editorText('{count} corner', { count }) : editorText('{count} corners', { count }),
+      ], brush
+        ? (count >= 3 ? editorText('click the first corner or press Enter to fill the shape; Shift snaps bearing to 15°')
+          : editorText('click the next corner; Shift snaps bearing to 15°'))
+        : (count >= 3 ? editorText('click the first corner or press Enter to close the shape')
+          : editorText('click the next corner')));
     }
     if (gesture.phase === 'shape') {
       const brush = gesture.tool !== 'region';
@@ -2844,27 +2870,37 @@ class MapEditor {
       const corner = gesture.points?.[0];
       const reach = corner
         ? window.AtlasMapGeometry?.greatCircleDistanceKm?.(gesture.anchor, corner, planet) || 0 : 0;
-      return `${brush ? `${preview.toolProfile(gesture.tool).name} · ` : ''}`
-        + `${gesture.sides}-sided ${gesture.equilateral ? 'equilateral ' : ''}polygon`
-        + `${reach >= 1 ? ` · ${editorDisplayUnit('distance-km', reach, 0)} centre to corner` : ''}`
-        + ` — release to ${brush ? 'fill' : 'describe'} it, `
-        + `${gesture.equilateral ? 'Shift snaps the angle' : 'Shift keeps it in proportion'}, Esc cancels`;
+      const next = brush
+        ? (gesture.equilateral ? editorText('release to fill it, Shift snaps the angle, Esc cancels')
+          : editorText('release to fill it, Shift keeps it in proportion, Esc cancels'))
+        : (gesture.equilateral ? editorText('release to describe it, Shift snaps the angle, Esc cancels')
+          : editorText('release to describe it, Shift keeps it in proportion, Esc cancels'));
+      return said([
+        brush ? preview.toolProfile(gesture.tool).name : '',
+        gesture.equilateral
+          ? editorText('{sides}-sided equilateral polygon', { sides: gesture.sides })
+          : editorText('{sides}-sided polygon', { sides: gesture.sides }),
+        reach >= 1 ? editorText('{distance} centre to corner', {
+          distance: editorDisplayUnit('distance-km', reach, 0) }) : '',
+      ], next);
     }
     if (gesture.phase === 'line') {
       const planet = this.live?.grid?.radiusKm || this.currentPlanetRadiusKm() || 6371;
       const nodes = this.straightLineNodes(gesture.anchor, gesture.current);
       const length = nodes.length > 1
         ? window.AtlasMapGeometry.pathDistanceKm?.(nodes, planet) || 0 : 0;
-      return `${preview.toolProfile(gesture.tool).name} · straight line`
-        + `${length >= 1 ? ` · ${editorDisplayUnit('distance-km', length, 0)}` : ''}`
-        + ' — release to paint it, Shift snaps bearing to 15°, Esc cancels';
+      return said([
+        preview.toolProfile(gesture.tool).name, editorText('straight line'),
+        length >= 1 ? editorDisplayUnit('distance-km', length, 0) : '',
+      ], editorText('release to paint it, Shift snaps bearing to 15°, Esc cancels'));
     }
     if (gesture.phase === 'region') {
       const region = this.regionFromGesture(gesture);
       if (!region) return '';
-      return region.shape === 'circle'
-        ? `${editorDisplayUnit('distance-km', region.radius_km, 0)} radius — release to describe it`
-        : `${region.lat_span_deg.toFixed(1)}° × ${region.lon_span_deg.toFixed(1)}° — release to describe it`;
+      return said([region.shape === 'circle'
+        ? editorText('{radius} radius', { radius: editorDisplayUnit('distance-km', region.radius_km, 0) })
+        : `${region.lat_span_deg.toFixed(1)}° × ${region.lon_span_deg.toFixed(1)}°`,
+      ], editorText('release to describe it'));
     }
     // Read the numbers off the record that is about to be made. Two tools
     // derive a narrower or shallower edit from the shared brush, and the
@@ -2875,34 +2911,44 @@ class MapEditor {
     const change = editorDisplayUnit('length-m', Math.abs(
       Number(operation?.delta_m ?? this.brushIntensityM)), 0);
     const carving = this.gestureChangeSign() < 0;
-    const word = this.trailNodeWord();
+    const peaks = this.trailNodeWord() === 'peak';
     if (gesture.phase === 'sizing') {
-      return `${radius} across${this.activeGesture().direction
-        ? ` · ${Math.round(this.brushBearingDeg)}°` : ''} — release to `
-        + (this.activeGesture().height
-          ? `set the ${carving ? 'depth' : 'height'}` : 'place it');
+      return said([
+        editorText('{radius} across', { radius }),
+        this.activeGesture().direction ? `${Math.round(this.brushBearingDeg)}°` : '',
+      ], this.activeGesture().height
+        ? (carving ? editorText('release to set the depth') : editorText('release to set the height'))
+        : editorText('release to place it'));
     }
     if (gesture.phase === 'node') {
       const index = (gesture.nodeIndex ?? 0) + 1;
-      const named = `${word[0].toUpperCase()}${word.slice(1)} ${index}`;
-      return gesture.promoted
-        ? `${named} · ${change} — release to keep it`
-        : `${named} placed — hold and drag to give it its own `
-          + `${carving ? 'depth' : 'height'}`;
+      if (gesture.promoted) {
+        return said([
+          peaks ? editorText('Peak {index}', { index }) : editorText('Point {index}', { index }), change,
+        ], editorText('release to keep it'));
+      }
+      return said([
+        peaks ? editorText('Peak {index} placed', { index }) : editorText('Point {index} placed', { index }),
+      ], carving ? editorText('hold and drag to give it its own depth')
+        : editorText('hold and drag to give it its own height'));
     }
     if (gesture.phase === 'path') {
       const planet = this.currentPlanetRadiusKm();
       const length = operation && planet
         ? preview.rangeLengthKm(operation, planet) : 0;
       const count = gesture.nodes.length;
-      return `${count} ${word}${count === 1 ? '' : 's'}`
-        + `${length >= 1 ? ` · ${editorDisplayUnit(
-          'distance-km', length, 0)}` : ''}`
-        + ` — click the next ${word}, or click the last one again to finish`;
+      return said([
+        peaks
+          ? (count === 1 ? editorText('{count} peak', { count }) : editorText('{count} peaks', { count }))
+          : pointCount(count),
+        length >= 1 ? editorDisplayUnit('distance-km', length, 0) : '',
+      ], peaks ? editorText('click the next peak, or click the last one again to finish')
+        : editorText('click the next point, or click the last one again to finish'));
     }
     if (gesture.phase === 'height') {
-      return `${carving ? 'Depth' : 'Height'} ${change}`
-        + ' — move to adjust, click to place';
+      return said([
+        carving ? editorText('Depth {change}', { change }) : editorText('Height {change}', { change }),
+      ], editorText('move to adjust, click to place'));
     }
     return '';
   }
@@ -2932,7 +2978,7 @@ class MapEditor {
     // A river line's valley keep goes with it.
     if (this.riverLineApi()?.isLine(value)) this.removeRiverLineKeep(value.id);
     this.updateEditsBadge();
-    this.flashFeedback('Removed the edit — Undo brings it back');
+    this.flashFeedback(editorText('Removed the edit — Undo brings it back'));
   }
 
   /** Switch a pending edit off and on without losing it (undoable). */
@@ -3122,8 +3168,8 @@ class MapEditor {
     this.layoutLive();
     this.renderPreviewSummary();
     this.flashFeedback(({
-      terrain: 'Showing the live terrain', change: 'Showing where the ground changes',
-      off: 'Showing the map; brush outlines stay',
+      terrain: editorText('Showing the live terrain'), change: editorText('Showing where the ground changes'),
+      off: editorText('Showing the map; brush outlines stay'),
     })[this.liveView]);
   }
 
@@ -3350,7 +3396,7 @@ class MapEditor {
       this.refreshImmediatePreview();
       this.loadFeatureHighlight();
       if (!this.selectedFeature) {
-        this.flashProblem('No editable feature was found at that location');
+        this.flashProblem(editorText('No editable feature was found at that location'));
       }
       return this.selectedFeature;
     } catch (error) {
@@ -3746,7 +3792,7 @@ class MapEditor {
       const data = await response.json().catch(() => ({}));
       if (!this.isCurrent(lifecycle) || this.currentWorldId !== worldId) return;
       if (!response.ok) {
-        this.flashProblem(data.error || 'The Players box could not be saved');
+        this.flashProblem(data.error || editorText('The Players box could not be saved'));
         return;
       }
       // The saved edit and the draft carry the same box, so it is not a
@@ -3761,10 +3807,10 @@ class MapEditor {
       this.appliedBaseline = this.appliedBaseline.map(mark);
       this.appliedEdits = this.appliedEdits.map(mark);
       this.flashFeedback(data.show_players
-        ? "Players' copies show this story pin"
-        : "Your campaign's reveals decide whether players see this story pin");
+        ? editorText("Players' copies show this story pin")
+        : editorText("Your campaign's reveals decide whether players see this story pin"));
     } catch (error) {
-      if (error?.name !== 'AbortError') this.flashProblem('The Players box could not be saved');
+      if (error?.name !== 'AbortError') this.flashProblem(editorText('The Players box could not be saved'));
     } finally {
       this.storyPinPlayersPending = null;
       if (!this._disposed) this.renderFeatureSelection();
@@ -3779,7 +3825,8 @@ class MapEditor {
       // it as the Applied edits list does, and it goes on Apply.
       const id = String(feature.applied_edit_id || '');
       if (!this.appliedEdits.some(operation => String(operation.id) === id)) {
-        this.flashProblem(`This ${feature.drawn ? 'road' : 'story pin'} is already marked for removal`);
+        this.flashProblem(feature.drawn ? editorText('This road is already marked for removal')
+          : editorText('This story pin is already marked for removal'));
         return;
       }
       this.removeAppliedEdit(id);
@@ -3804,7 +3851,7 @@ class MapEditor {
     const latitude = Number(anchor.latitude);
     const longitude = Number(anchor.longitude);
     if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
-      this.flashProblem('This feature has no durable geographic anchor');
+      this.flashProblem(editorText('This feature has no durable geographic anchor'));
       return;
     }
     const replacingBiome = feature.type === 'biome';
@@ -3832,8 +3879,8 @@ class MapEditor {
     });
     this.renderFeatureSelection();
     this.flashFeedback(replacingBiome
-      ? `Staged replacement of ${feature.name}`
-      : `Staged removal of ${feature.name}`);
+      ? editorText('Staged replacement of {name}', { name: feature.name })
+      : editorText('Staged removal of {name}', { name: feature.name }));
   }
 
   async stageTerrainFeatureAction(action) {
@@ -3876,11 +3923,11 @@ class MapEditor {
           || String(data.active_revision || 'legacy') !== String(revision)) return;
       this.recordOperation('elevation_nudges', data.operation);
       this.selectedOperationIndex = this.pendingEdits.elevation_nudges.length - 1;
-      this.flashFeedback(`Staged ${data.operation.feature_action_label}`);
+      this.flashFeedback(editorText('Staged {action}', { action: data.operation.feature_action_label }));
     } catch (error) {
       if (!this.isCurrent(lifecycle)) return;
       if (sequence === this._featureTerrainSequence) {
-        this.flashProblem(error.message || 'Could not prepare that terrain edit');
+        this.flashProblem(error.message || editorText('Could not prepare that terrain edit'));
       }
     } finally {
       if (this.isCurrent(lifecycle)) {
@@ -3942,13 +3989,15 @@ class MapEditor {
         this.featureActionOverlay = data.preview_overlay;
         this.syncPreviewOverlay();
       }
-      this.flashFeedback(
-        `Staged ${data.operation.feature_action_label} across ${data.summary.changed_cells} cells`);
+      this.flashFeedback(editorText('Staged {action} across {cells} cells', {
+        action: data.operation.feature_action_label, cells: data.summary.changed_cells }));
     } catch (error) {
       if (!this.isCurrent(lifecycle)) return;
       if (sequence === this._featureClassSequence) {
         this.flashProblem(error.message
-          || `Could not prepare that ${isRealm ? 'realm' : isFantasy ? 'magical-region' : 'biome'} edit`);
+          || (isRealm ? editorText('Could not prepare that realm edit')
+            : isFantasy ? editorText('Could not prepare that magical-region edit')
+              : editorText('Could not prepare that biome edit')));
       }
     } finally {
       if (this.isCurrent(lifecycle)) {
@@ -4003,11 +4052,11 @@ class MapEditor {
         this.featureActionOverlay = data.preview_overlay;
         this.syncPreviewOverlay();
       }
-      this.flashFeedback(`Staged ${data.operation.feature_action_label}`);
+      this.flashFeedback(editorText('Staged {action}', { action: data.operation.feature_action_label }));
     } catch (error) {
       if (!this.isCurrent(lifecycle)) return;
       if (sequence === this._featureClassSequence) {
-        this.flashProblem(error.message || 'Could not prepare that route edit');
+        this.flashProblem(error.message || editorText('Could not prepare that route edit'));
       }
     } finally {
       if (this.isCurrent(lifecycle)) {
@@ -4063,11 +4112,11 @@ class MapEditor {
         this.featureActionOverlay = data.preview_overlay;
         this.syncPreviewOverlay();
       }
-      this.flashFeedback(`Staged ${data.operation.feature_action_label}`);
+      this.flashFeedback(editorText('Staged {action}', { action: data.operation.feature_action_label }));
     } catch (error) {
       if (!this.isCurrent(lifecycle)) return;
       if (sequence === this._featureCivilizationSequence) {
-        this.flashProblem(error.message || 'Could not keep that feature');
+        this.flashProblem(error.message || editorText('Could not keep that feature'));
       }
     } finally {
       if (this.isCurrent(lifecycle)) {
@@ -4091,8 +4140,8 @@ class MapEditor {
     this.renderFeatureSelection();
     this.updateToolControls();
     this.flashFeedback(this.relocatingFeature
-      ? 'Choose the new settlement location on land'
-      : 'Settlement move cancelled');
+      ? editorText('Choose the new settlement location on land')
+      : editorText('Settlement move cancelled'));
   }
 
   async stageSettlementFeatureAction(action, targetLatitude, targetLongitude) {
@@ -4140,13 +4189,13 @@ class MapEditor {
         this.syncPreviewOverlay();
       }
       this.relocatingFeature = null;
-      this.flashFeedback(`Staged ${data.operation.feature_action_label}`);
+      this.flashFeedback(editorText('Staged {action}', { action: data.operation.feature_action_label }));
       return operation;
     } catch (error) {
       if (!this.isCurrent(lifecycle)) return;
       if (sequence === this._featureCivilizationSequence) {
         this.flashProblem(
-          error.message || 'Could not move that settlement there');
+          error.message || editorText('Could not move that settlement there'));
       }
       return null;
     } finally {
@@ -4204,7 +4253,7 @@ class MapEditor {
       if (!this.isCurrent(lifecycle)) return;
       if (this._settlementFitKey === key) {
         this.settlementFit = null;
-        this.flashProblem(`Could not show where settlements fit: ${error.message}`);
+        this.flashProblem(editorText('Could not show where settlements fit: {error}', { error: error.message }));
       }
     } finally {
       if (this.isCurrent(lifecycle)) {
@@ -4256,11 +4305,12 @@ class MapEditor {
         this.syncPreviewOverlay();
       }
       const score = Math.round(Number(data.summary?.target_suitability || 0) * 100);
-      this.flashFeedback(`Staged ${data.operation.feature_action_label} · ${score}% suitability`);
+      this.flashFeedback(editorText('Staged {action} · {score}% suitability', {
+        action: data.operation.feature_action_label, score }));
     } catch (error) {
       if (!this.isCurrent(lifecycle)) return;
       if (sequence === this._featureCivilizationSequence) {
-        this.flashProblem(error.message || 'Could not place a settlement there');
+        this.flashProblem(error.message || editorText('Could not place a settlement there'));
       }
     } finally {
       if (this.isCurrent(lifecycle)) {
@@ -4293,10 +4343,10 @@ class MapEditor {
       this.selectedFeature = renamed;
       this.featureCandidates = this.featureCandidates.map(candidate =>
         candidate.id === feature.id ? renamed : candidate);
-      this.flashFeedback(`Renamed ${feature.name} to ${selected} everywhere`);
+      this.flashFeedback(editorText('Renamed {old} to {new} everywhere', { old: feature.name, new: selected }));
     } catch (error) {
       if (!this.isCurrent(lifecycle)) return;
-      this.flashProblem(error.message || 'Could not rename that feature');
+      this.flashProblem(error.message || editorText('Could not rename that feature'));
     } finally {
       if (this.isCurrent(lifecycle)) {
         this.featureCivilizationPending = false;
@@ -4515,12 +4565,12 @@ class MapEditor {
     }
     this.suppressNextMapClick();
     if (event && !this.pointerOverPlate(event)) {
-      this.flashFeedback('Move cancelled: released off the map');
+      this.flashFeedback(editorText('Move cancelled: released off the map'));
       this.syncPreviewOverlay();
       return null;
     }
     if (drag.fit === 'here') {
-      this.flashFeedback(`${drag.name} stays where it is`);
+      this.flashFeedback(editorText('{name} stays where it is', { name: drag.name }));
       this.syncPreviewOverlay();
       return null;
     }
@@ -4531,7 +4581,7 @@ class MapEditor {
       const index = (this.pendingEdits.feature_removals || [])
         .findIndex(row => row.id === staged.id);
       if (index >= 0) this.removePendingOperation('feature_removals', index);
-      this.flashFeedback(`${drag.name} stays where it is — Undo brings the move back`);
+      this.flashFeedback(editorText('{name} stays where it is — Undo brings the move back', { name: drag.name }));
       this.renderFeatureSelection();
       this.syncPreviewOverlay();
       return null;
@@ -4564,7 +4614,7 @@ class MapEditor {
       staged = await this.stageSettlementFeatureAction('move', to.lat, to.lon);
       if (!this.isCurrent(lifecycle)) return;
     } else {
-      this.flashProblem(`Could not find ${target.name} to move`);
+      this.flashProblem(editorText('Could not find {name} to move', { name: target.name }));
     }
     if (!staged) {
       this.relocatingFeature = null;
@@ -4716,7 +4766,7 @@ class MapEditor {
         this.redoStack = this.redoStack.filter(
           operation => operation?.type !== 'applied-change');
         if (kept !== this.history.length + this.redoStack.length) {
-          this.flashFeedback('Undo steps for applied edits were set aside: the world changed since they were kept');
+          this.flashFeedback(editorText('Undo steps for applied edits were set aside: the world changed since they were kept'));
         }
       }
       this._appliedLoaded = true;
@@ -4782,25 +4832,27 @@ class MapEditor {
     const operation = next.find(row => String(row.id) === id);
     if (!operation) return;
     this.updateAppliedDraft(
-      next, operation.enabled === false ? 'Disabled applied edit' : 'Enabled applied edit');
+      next, operation.enabled === false ? editorText('Disabled applied edit') : editorText('Enabled applied edit'));
   }
 
   removeAppliedEdit(id) {
     const operation = this.appliedEdits.find(row => String(row.id) === id);
     if (!operation) return;
-    const label = operation.bucket === 'custom_pois'
-      ? (operation.name || 'story pin')
-      : operation.bucket === 'feature_removals'
-        ? (operation.feature_name || 'generated feature')
-        : (operation.feature_action_label || (operation.mode === 'protect'
-          ? 'protected sculpt area' : 'terrain edit'));
+    const name = operation.bucket === 'custom_pois' ? operation.name
+      : operation.bucket === 'feature_removals' ? operation.feature_name
+        : operation.feature_action_label;
+    const message = name ? editorText('Marked {name} for removal', { name })
+      : operation.bucket === 'custom_pois' ? editorText('Marked story pin for removal')
+        : operation.bucket === 'feature_removals' ? editorText('Marked generated feature for removal')
+          : operation.mode === 'protect' ? editorText('Marked protected sculpt area for removal')
+            : editorText('Marked terrain edit for removal');
     // A river line's valley keep goes with it, staged or applied.
     const line = this.riverLineApi()?.isLine(operation);
     if (line) this.removeRiverLineKeep(id);
     this.updateAppliedDraft(
       this.appliedEdits.filter(row => String(row.id) !== id
         && !(line && String(row.source_line_id || '') === id)),
-      `Marked ${label} for removal`);
+      message);
   }
 
   renderAppliedEdits() {
@@ -4904,16 +4956,21 @@ class MapEditor {
       tool: repair.tool,
     };
 
+    // The health check's words for its repair, in the reader's language
+    // from the message saved beside them (world/ui_text.py).
+    const said = field => globalThis.AtlasInterfaceLanguage?.say(repair.i18n?.[field], repair[field]) ?? repair[field];
     const preview = document.getElementById('editor-impact-preview');
     if (preview) {
       preview.hidden = false;
-      preview.textContent = `${repair.title || 'Guided repair'} prepared. ` +
-        `${repair.guidance || 'Click once on the inspected area, then review the pending edit.'} ` +
-        'Nothing has been changed yet.';
+      preview.textContent = editorText('{title} prepared. {guidance} Nothing has been changed yet.', {
+        title: said('title') || editorText('Guided repair'),
+        guidance: said('guidance') || editorText('Click once on the inspected area, then review the pending edit.'),
+      });
       preview.classList.add('guided-repair');
     }
-    this.flashFeedback(
-      `${repair.title || 'Repair brush'} ready — click once to place it`);
+    this.flashFeedback(repair.title
+      ? editorText('{title} ready — click once to place it', { title: said('title') })
+      : editorText('Repair brush ready — click once to place it'));
     return true;
   }
 
@@ -5010,7 +5067,7 @@ class MapEditor {
     this.updateEditsBadge();
     this.renderFeatureSelection();
     this.syncPreviewOverlay();
-    this.flashFeedback('Undid the last pending edit');
+    this.flashFeedback(editorText('Undid the last pending edit'));
   }
 
   redo() {
@@ -5034,7 +5091,7 @@ class MapEditor {
     this.updateEditsBadge();
     this.renderFeatureSelection();
     this.syncPreviewOverlay();
-    this.flashFeedback('Restored the last pending edit');
+    this.flashFeedback(editorText('Restored the last pending edit'));
   }
 
   addElevationNudge(lat, lon, radiusKm, deltaM) {
@@ -5058,7 +5115,7 @@ class MapEditor {
     const label = operation.label || operation.mode || 'terrain edit';
     delete operation.label;
     this.recordOperation('elevation_nudges', operation);
-    this.flashFeedback(`Added pending ${label} at ${lat}°, ${lon}°`);
+    this.flashFeedback(editorText('Added pending {label} at {lat}°, {lon}°', { label, lat, lon }));
   }
 
   currentPlanetRadiusKm() {
@@ -5919,7 +5976,7 @@ class MapEditor {
     if (this._disposed) return;
     const app = editorAppBridge();
     if (typeof app.requestTextInput !== 'function') {
-      this.flashFeedback('Story-pin editor is not ready yet. Try again in a moment.');
+      this.flashFeedback(editorText('Story-pin editor is not ready yet. Try again in a moment.'));
       return;
     }
     const name = await app.requestTextInput({
@@ -5955,7 +6012,7 @@ class MapEditor {
       kind: kind || 'Landmark',
       description: desc
     });
-    this.flashFeedback(`Added Story Pin: "${name}"`);
+    this.flashFeedback(editorText('Added Story Pin: "{name}"', { name }));
   }
 
   /* A shape on the map with a sentence attached.
@@ -6042,7 +6099,7 @@ class MapEditor {
     if (this._disposed) return;
     const app = editorAppBridge();
     if (!this.currentWorldId || typeof app.requestTextInput !== 'function') {
-      this.flashFeedback('Open a saved world to draw its realms.');
+      this.flashFeedback(editorText('Open a saved world to draw its realms.'));
       return;
     }
     const region = { shape: 'polygon', points: points.map(p => ({ ...p })), ...this.polygonCentre(points) };
@@ -6077,7 +6134,9 @@ class MapEditor {
       const hint = document.getElementById('editor-realm-hint');
       if (hint) hint.textContent = `Click inside ${this.realmAwaitingCapital.name} where its capital stands, or press Enter to let CartoVox choose.`;
       this.workspace?.focusMap();
-      this.flashFeedback(`Click where ${this.realmAwaitingCapital.capital || 'its capital'} stands, or press Enter`);
+      this.flashFeedback(this.realmAwaitingCapital.capital
+        ? editorText('Click where {capital} stands, or press Enter', { capital: this.realmAwaitingCapital.capital })
+        : editorText('Click where its capital stands, or press Enter'));
     } finally {
       if (this.isCurrent(lifecycle)) {
         if (!keep) {
@@ -6095,7 +6154,7 @@ class MapEditor {
       ? window.AtlasMapGeometry.pointInPolygon(point, waiting.region.points)
       : this.pointInside(point, waiting.region.points);
     if (!inside) {
-      this.flashProblem('The capital has to stand inside the border you drew');
+      this.flashProblem(editorText('The capital has to stand inside the border you drew'));
       return;
     }
     this.finishRealmCapital({ lat: Number(point.lat.toFixed(4)), lon: Number(point.lon.toFixed(4)) });
@@ -6185,12 +6244,12 @@ class MapEditor {
         { ...realm, founded: false }];
       this.renderDrawnRealms();
       this.renderPreviewOverlays();
-      const message = `Saved ${realm.name}. Found it now, or with your next Apply & re-simulate.`;
+      const message = editorText('Saved {name}. Found it now, or with your next Apply & re-simulate.', { name: realm.name });
       if (status) status.textContent = message;
       this.flashFeedback(message);
     } catch (error) {
       if (!this.isCurrent(lifecycle)) return;
-      this.flashProblem(`Could not save the realm: ${error.message}`);
+      this.flashProblem(editorText('Could not save the realm: {error}', { error: error.message }));
     }
   }
 
@@ -6215,7 +6274,7 @@ class MapEditor {
       if (status) status.textContent = `${name} taken off the realm roster. It goes when the peoples are rebuilt.`;
     } catch (error) {
       if (!this.isCurrent(lifecycle)) return;
-      this.flashProblem(`Could not remove the realm: ${error.message}`);
+      this.flashProblem(editorText('Could not remove the realm: {error}', { error: error.message }));
     }
   }
 
@@ -6254,7 +6313,7 @@ class MapEditor {
     } catch (error) {
       if (!this.isCurrent(lifecycle)) return;
       if (status) status.textContent = error.message;
-      this.flashProblem(`Could not found the realms: ${error.message}`);
+      this.flashProblem(editorText('Could not found the realms: {error}', { error: error.message }));
     } finally {
       if (this.isCurrent(lifecycle)) {
         if (!followed) releaseDrawing?.();
@@ -6318,7 +6377,7 @@ class MapEditor {
     const focused = document.activeElement;
     if (focused?.closest?.('input, textarea, select')) focused.blur();
     if (!this.currentWorldId) {
-      this.flashFeedback('Open a saved world to draw its roads.');
+      this.flashFeedback(editorText('Open a saved world to draw its roads.'));
       return;
     }
     const town = this.roadTown(event, point);
@@ -6335,7 +6394,7 @@ class MapEditor {
         return;
       }
       if (gesture.points.length >= ROAD_MAX_POINTS) {
-        this.flashFeedback(`A road holds at most ${ROAD_MAX_POINTS} points — press Enter to finish it`);
+        this.flashFeedback(editorText('A road holds at most {count} points — press Enter to finish it', { count: ROAD_MAX_POINTS }));
         return;
       }
       gesture.points.push(node);
@@ -6343,7 +6402,7 @@ class MapEditor {
     }
     this.pointerCoordinate = point;
     this.flashFeedback(node.town && this.gesture.points.length >= 2
-      ? `Joined to ${node.town} — click it again or press Enter to finish`
+      ? editorText('Joined to {town} — click it again or press Enter to finish', { town: node.town })
       : this.gestureNarration());
     this.updateToolControls();
     this.refreshImmediatePreview();
@@ -6373,7 +6432,7 @@ class MapEditor {
       return;
     }
     if (gesture.points.length < 2) {
-      this.flashFeedback('A road needs at least two points');
+      this.flashFeedback(editorText('A road needs at least two points'));
       return;
     }
     this.gesture = null;
@@ -6405,9 +6464,9 @@ class MapEditor {
       : kind === 'road' && roads?.roads === 'none';
     this.flashFeedback(off
       ? (kind === 'sea_lane'
-        ? `Staged ${label}. This world is set to No sea lanes: switch Sea lanes to Only my sea lanes, or it will not be laid.`
-        : `Staged ${label}. This world is set to No roads: switch Roads to Only the roads I draw, or it will not be built.`)
-      : `Staged ${label}. Apply rebuilds only the peoples; the terrain stays as it is.`);
+        ? editorText('Staged {label}. This world is set to No sea lanes: switch Sea lanes to Only my sea lanes, or it will not be laid.', { label })
+        : editorText('Staged {label}. This world is set to No roads: switch Roads to Only the roads I draw, or it will not be built.', { label }))
+      : editorText('Staged {label}. Apply rebuilds only the peoples; the terrain stays as it is.', { label }));
   }
 
   /** A road on the sheet: its line, drawn as the rebuild lays it (straight in
@@ -6503,7 +6562,7 @@ class MapEditor {
     const id = String(feature?.applied_edit_id || '');
     const applied = this.appliedEdits.find(operation => String(operation.id) === id);
     if (!applied) {
-      this.flashProblem('This road is already marked for removal');
+      this.flashProblem(editorText('This road is already marked for removal'));
       return;
     }
     this.removeAppliedEdit(id);
@@ -6515,7 +6574,10 @@ class MapEditor {
       rank.value = applied.feature_type === 'sea_lane' ? 'sea_lane'
         : (applied.road_class || (applied.feature_type === 'railway' ? 'mainline' : 'spur'));
     }
-    this.flashFeedback(`Draw ${applied.name || feature.name || 'the road'} again: click its points, Enter finishes. The old line goes when you apply.`);
+    const roadName = applied.name || feature.name;
+    this.flashFeedback(roadName
+      ? editorText('Draw {name} again: click its points, Enter finishes. The old line goes when you apply.', { name: roadName })
+      : editorText('Draw the road again: click its points, Enter finishes. The old line goes when you apply.'));
   }
 
   /* ----- drawing a river line: the water follows it where it can -------- */
@@ -6569,7 +6631,7 @@ class MapEditor {
       channels drawn dashed. The main stem is not a branch. */
   async removeRiverBranchAt(point) {
     if (!this.currentWorldId) {
-      this.flashFeedback('Open a saved world to edit its rivers.');
+      this.flashFeedback(editorText('Open a saved world to edit its rivers.'));
       return;
     }
     const lifecycle = this._lifecycleEpoch;
@@ -6600,7 +6662,7 @@ class MapEditor {
     const twice = this.riverLines().find(row => api.isBranchRemoval(row.operation)
       && row.operation.lon === check.lon && row.operation.lat === check.lat);
     if (twice) {
-      this.flashFeedback(`${twice.operation.feature_name} is already taken away.`);
+      this.flashFeedback(editorText('{name} is already taken away.', { name: twice.operation.feature_name }));
       return;
     }
     const label = `Branch of ${check.river}`;
@@ -6616,7 +6678,7 @@ class MapEditor {
     this.updateEditsBadge();
     this.renderRiverLines();
     this.refreshImmediatePreview();
-    this.flashFeedback(`Staged: ${check.message} Apply re-runs the water and everything after it.`);
+    this.flashFeedback(editorText('Staged: {message} Apply re-runs the water and everything after it.', { message: check.message }));
   }
 
   /** The Keep its valley edit that goes with a line, staged or applied. */
@@ -6630,7 +6692,7 @@ class MapEditor {
     const focused = document.activeElement;
     if (focused?.closest?.('input, textarea, select')) focused.blur();
     if (!this.currentWorldId) {
-      this.flashFeedback('Open a saved world to draw its rivers.');
+      this.flashFeedback(editorText('Open a saved world to draw its rivers.'));
       return;
     }
     const api = this.riverLineApi();
@@ -6648,7 +6710,7 @@ class MapEditor {
         }
       }
       if (gesture.points.length >= (api?.MAX_POINTS || ROAD_MAX_POINTS)) {
-        this.flashFeedback(`A river line holds at most ${api?.MAX_POINTS || ROAD_MAX_POINTS} points — press Enter to save it`);
+        this.flashFeedback(editorText('A river line holds at most {count} points — press Enter to save it', { count: api?.MAX_POINTS || ROAD_MAX_POINTS }));
         return;
       }
       gesture.points.push(node);
@@ -6766,7 +6828,7 @@ class MapEditor {
       return sequence === this._riverLineCheckSequence || keepValley ? data : null;
     } catch (error) {
       if (!this.isCurrent(lifecycle) || error?.name === 'AbortError') return null;
-      this.flashProblem(error.message || 'The line could not be checked');
+      this.flashProblem(error.message || editorText('The line could not be checked'));
       return null;
     }
   }
@@ -6778,14 +6840,14 @@ class MapEditor {
     const gesture = this.gesture;
     if (gesture?.phase !== 'road' || gesture.tool !== 'river-line') return;
     if (gesture.points.length < 2) {
-      this.flashFeedback('A river line needs at least two points');
+      this.flashFeedback(editorText('A river line needs at least two points'));
       return;
     }
     if (gesture.saving) return;
     const lifecycle = this._lifecycleEpoch;
     const keep = Boolean(document.getElementById('editor-river-line-keep')?.checked);
     gesture.saving = true;
-    this.flashFeedback('Checking the line against the river systems…');
+    this.flashFeedback(editorText('Checking the line against the river systems…'));
     let check;
     try {
       check = await this.checkRiverLine(gesture.points, { keepValley: keep });
@@ -6818,7 +6880,7 @@ class MapEditor {
       });
       if (!this.isCurrent(lifecycle) || this.gesture !== gesture) return;
       if (!save) {
-        this.flashFeedback('Adjust the line: drag a point to move it, or Backspace takes the last one back');
+        this.flashFeedback(editorText('Adjust the line: drag a point to move it, or Backspace takes the last one back'));
         return;
       }
     }
@@ -6859,7 +6921,7 @@ class MapEditor {
       this.updateAppliedDraft(this.appliedEdits
         .filter(operation => String(operation.source_line_id || '') !== id)
         .map(operation => (String(operation.id) === id
-          ? { ...kept, ...record } : operation)), `Changed ${label}`);
+          ? { ...kept, ...record } : operation)), editorText('Changed {label}', { label }));
       this.removeRiverLineKeep(id);
     } else {
       if (replaced) this.removePendingOperation('feature_removals', replaced.index);
@@ -6881,9 +6943,13 @@ class MapEditor {
     this.renderPendingList?.();
     this.updateEditsBadge();
     this.renderRiverLineHint();
-    this.flashFeedback(`Staged ${label}. Apply re-runs the water and everything after it; `
-      + (keep ? 'its valley keeps its saved heights' : 'the terrain stays as it is')
-      + (course ? ', and its old course goes dry.' : '.'));
+    this.flashFeedback(keep
+      ? (course
+        ? editorText('Staged {label}. Apply re-runs the water and everything after it; its valley keeps its saved heights, and its old course goes dry.', { label })
+        : editorText('Staged {label}. Apply re-runs the water and everything after it; its valley keeps its saved heights.', { label }))
+      : (course
+        ? editorText('Staged {label}. Apply re-runs the water and everything after it; the terrain stays as it is, and its old course goes dry.', { label })
+        : editorText('Staged {label}. Apply re-runs the water and everything after it; the terrain stays as it is.', { label })));
   }
 
   /** Withdraw a staged valley keep that went with a line. */
@@ -6922,8 +6988,9 @@ class MapEditor {
     this.refreshImmediatePreview();
     this.renderRiverLines();
     this.scheduleRiverLineCheck();
-    this.flashFeedback(`Editing ${operation.feature_name || 'the river line'}: drag a point to move it, `
-      + 'click to add one at the end, Backspace takes the last back, Enter saves');
+    this.flashFeedback(operation.feature_name
+      ? editorText('Editing {name}: drag a point to move it, click to add one at the end, Backspace takes the last back, Enter saves', { name: operation.feature_name })
+      : editorText('Editing the river line: drag a point to move it, click to add one at the end, Backspace takes the last back, Enter saves'));
   }
 
   deleteRiverLine(id) {
@@ -6970,12 +7037,16 @@ class MapEditor {
           const kind = api.outcome(row);
           counts[kind] = (counts[kind] || 0) + 1;
         }
-        const words = { river: 'kept as a river', partial: 'partly dry', dry: 'dry',
-          sea: 'with no land under it', removed: 'branch taken away',
-          unmatched: 'branch removal with nothing to take' };
-        this.flashFeedback(`River lines after the rebuild: ${Object.entries(counts)
-          .map(([kind, count]) => `${count} ${words[kind] || kind}`).join(', ')}. `
-          + 'The River line tool lists each.');
+        const said = (kind, count) => ({
+          river: () => editorText('{count} kept as a river', { count }),
+          partial: () => editorText('{count} partly dry', { count }),
+          dry: () => editorText('{count} dry', { count }),
+          sea: () => editorText('{count} with no land under it', { count }),
+          removed: () => editorText('{count} branch taken away', { count }),
+          unmatched: () => editorText('{count} branch removal with nothing to take', { count }),
+        })[kind]?.() ?? `${count} ${kind}`;
+        this.flashFeedback(editorText('River lines after the rebuild: {outcomes}. The River line tool lists each.', {
+          outcomes: Object.entries(counts).map(([kind, count]) => said(kind, count)).join(', ') }));
       }
     } catch (_) {
       // The outcomes are a reading; the lines themselves are unaffected.
@@ -7172,7 +7243,7 @@ class MapEditor {
     if (this._disposed) return;
     const app = editorAppBridge();
     if (typeof app.requestTextInput !== 'function') {
-      this.flashFeedback('The region editor is not ready yet. Try again in a moment.');
+      this.flashFeedback(editorText('The region editor is not ready yet. Try again in a moment.'));
       return;
     }
     if (!region) return;
@@ -7204,7 +7275,7 @@ class MapEditor {
       const shape = { ...region, lat, lon };
       // The question has closed and the next one waits on the server; say
       // so, or the pause between the two dialogs reads as nothing happening.
-      this.flashFeedback('Reading the description…');
+      this.flashFeedback(editorText('Reading the description…'));
       const reading = await this.readRegionDescription(text, shape);
       if (!this.isCurrent(lifecycle)) return;
       if (reading === null) return;
@@ -7236,13 +7307,15 @@ class MapEditor {
         this.regionTerrain.set(prepared.id, reading.terrain_operations);
       }
       this.recordOperation('region_briefs', prepared);
-      this.flashFeedback(
-        `Added the described region "${described.name || reading.kind || 'unnamed'}" — `
-        + (reading.terrain_operations?.length
-          ? 'the ground it moves is shown on the map'
-          : reading.understood?.length
-            ? `${reading.understood.length} thing${reading.understood.length === 1 ? '' : 's'} CartoVox will place`
-            : 'kept as written'));
+      const regionName = described.name || reading.kind || editorText('unnamed');
+      const understood = reading.understood?.length || 0;
+      this.flashFeedback(reading.terrain_operations?.length
+        ? editorText('Added the described region "{name}" — the ground it moves is shown on the map', { name: regionName })
+        : understood === 1
+          ? editorText('Added the described region "{name}" — {count} thing CartoVox will place', { name: regionName, count: understood })
+          : understood
+            ? editorText('Added the described region "{name}" — {count} things CartoVox will place', { name: regionName, count: understood })
+            : editorText('Added the described region "{name}" — kept as written', { name: regionName }));
     } finally {
       if (this.isCurrent(lifecycle)) {
         this.pendingRegion = null;
@@ -7271,7 +7344,7 @@ class MapEditor {
       return body;
     } catch (error) {
       if (!this.isCurrent(lifecycle)) return;
-      this.flashProblem(`Could not read that description: ${error.message}`);
+      this.flashProblem(editorText('Could not read that description: {error}', { error: error.message }));
       return null;
     }
   }
@@ -7857,11 +7930,18 @@ class MapEditor {
   }
 }
 
+// The editor's own words -- its flashes and notes -- in the reader's
+// language (web/interface-language.js). Its keys are literal strings, which
+// tools/update_interface_languages.py checks as it checks t()'s.
+function editorText(key, values = {}) {
+  return globalThis.AtlasInterfaceLanguage?.t(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+}
+
 // Interface text for the local rebuild in the reader's language
 // (web/interface-language.js), as the Sculptor's river lines speak it.
 function localRebuildText(key, values = {}) {
-  return globalThis.AtlasInterfaceLanguage?.t(key, values)
-    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+  return editorText(key, values);
 }
 
 // "about 3%" of the world, never "about 0%" (world/edit_plan.local_share_text).

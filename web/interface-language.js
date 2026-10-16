@@ -119,5 +119,19 @@
   // are literal t('…') calls, which tools/update_interface_languages.py checks.
   const EMPTY=Object.freeze(Object.create(null));
   const t=(key,values={})=>{const live=globalThis.__atlasInterfaceLanguage;return live?live.t(key,values):message(EMPTY,key,values);};
-  return Object.freeze({LANGUAGES,normalize,catalog,message,install,t});
+  // Text the server wrote, from the message it sent beside its English
+  // (world/ui_text.py): {key, values}, whose values may be messages too, or
+  // pieces said in turn, {join, separator}. Without one, that English.
+  function say(value,english='') {
+    if(value && typeof value==='object') {
+      if(Array.isArray(value.join)) return value.join.map(part=>say(part)).join(typeof value.separator==='string'?value.separator:' ');
+      if(typeof value.key==='string') {
+        const values={},given=value.values && typeof value.values==='object'?value.values:{};
+        for(const [name,item] of Object.entries(given)) values[name]=say(item);
+        return t(value.key,values);
+      }
+    }
+    return value==null?String(english??''):String(value);
+  }
+  return Object.freeze({LANGUAGES,normalize,catalog,message,install,t,say});
 }));

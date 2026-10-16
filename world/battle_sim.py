@@ -42,6 +42,8 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
+from .ui_text import Joined, Text, and_list, messages
+
 MODEL_VERSION = 1
 
 # ---------------------------------------------------------------------------
@@ -114,6 +116,8 @@ FORTIFICATION = {
     "town": {"label": "Town walls", "protection": 3.0, "morale": 2},
     "castle": {"label": "A castle", "protection": 5.0, "morale": 3},
 }
+#: Walls named inside a sentence ("Defenders behind town walls").
+WALL_WORDS = {"field": Text("field works"), "town": Text("town walls"), "castle": Text("a castle")}
 #: Siege engines are made for walls; horse is useless against them.
 SIEGE_VS_WALLS = 3.0
 CAVALRY_VS_WALLS = 0.3
@@ -244,13 +248,15 @@ def read_place(world_dir: str, latitude: Any, longitude: Any) -> Dict[str, Any]:
     reading: Dict[str, Any] = {"lat": round(lat, 4), "lon": round(lon, 4), "at_sea": not land,
                                "elevation_m": round(here)}
     biome_id = int(fields["biome_id"][row, col]) if "biome_id" in fields else -1
-    biome = BIOMES[biome_id][1] if 0 <= biome_id < len(BIOMES) else ("Open ocean" if not land else "Unknown ground")
+    biome = (Text(BIOMES[biome_id][1]) if 0 <= biome_id < len(BIOMES)
+             else Text("Open ocean") if not land else Text("Unknown ground"))
     reading["biome"] = biome
     if not land or lake:
         reading.update(at_sea=True, ground="water", cover="water", river=None, settlement=None, fort=None,
                        water="lake" if lake else "sea",
                        suggested={"ford": False, "fortification": "none"})
-        reading["label"] = "On a lake" if lake else "At sea"
+        reading["label"] = Text("On a lake") if lake else Text("At sea")
+        reading["i18n"] = messages(reading, ("label", "biome"))
         return reading
     rise = 0.0
     for dr, dc, km in ((-1, 0, cell_ns), (1, 0, cell_ns), (0, -1, cell_ew), (0, 1, cell_ew)):
@@ -284,14 +290,16 @@ def read_place(world_dir: str, latitude: Any, longitude: Any) -> Dict[str, Any]:
     walls = ("castle" if fort else "town" if near and near["tier"] in ("capital", "regional centre")
              else "field" if near else "none")
     reading["suggested"] = {"ford": river is not None, "fortification": walls}
-    words = [biome, {"flat": "level ground", "hills": "hills", "steep": "steep ground"}[ground]]
+    words = [biome, {"flat": Text("level ground"), "hills": Text("hills"),
+                     "steep": Text("steep ground")}[ground]]
     if river:
-        words.append("a river crossing")
+        words.append(Text("a river crossing"))
     if near:
-        words.append(f"by {near['name']}")
+        words.append(Text("by {place}", place=near["name"]))
     if fort:
-        words.append("a fort on the pass")
-    reading["label"] = ", ".join(words)
+        words.append(Text("a fort on the pass"))
+    reading["label"] = Joined(words, ", ")
+    reading["i18n"] = messages(reading, ("label", "biome"))
     return reading
 
 
@@ -320,8 +328,11 @@ def read_weather(world_dir: str, latitude: float, longitude: float, day_of_year:
     try:
         year = load_year(world_dir)
     except (LookupError, FileNotFoundError, ValueError) as exc:
-        return {"source": "none", "condition": "clear", "sea_state": "moderate", "wind_ms": None,
-                "note": f"No weather year to read ({exc}) Clear weather is assumed; choose other weather if you like."}
+        reading = {"source": "none", "condition": "clear", "sea_state": "moderate", "wind_ms": None,
+                   "note": Text("No weather year to read ({reason}) Clear weather is assumed; "
+                                "choose other weather if you like.", reason=str(exc))}
+        reading["i18n"] = messages(reading, ("note",))
+        return reading
     from .weather_events import DayClock, weather_events
     from .weather_route import StormField, _blend_at, _cell, _rain_reference
     clock = DayClock(year)
@@ -419,6 +430,12 @@ class _Side:
                 c["units"][key] *= (1.0 - share)
 
 
+def _add(notes: List[Dict[str, Any]], row: Dict[str, Any]) -> None:
+    """A modifier, with what the client needs to say it in the reader's language."""
+    row["i18n"] = messages(row, ("text", "why"))
+    notes.append(row)
+
+
 def _modifiers(sides: List[_Side], place: Mapping[str, Any], weather: Mapping[str, Any],
                options: Mapping[str, Any]) -> Tuple[List[Dict[str, Any]], int, float]:
     """Set every side's multipliers, and say what each one is and why."""
@@ -429,11 +446,14 @@ def _modifiers(sides: List[_Side], place: Mapping[str, Any], weather: Mapping[st
     def note(label, value, why, who=None, kind="power"):
         # ``sides`` names who it applies to; empty is everyone.
         # "Rain: archers ×0.7", "Defenders on a ford: ×1.5", "Night: -1 to hold".
-        joint = " " if ":" in label else ": "
-        text = (f"{label}{joint}{_x(value)}" if kind in ("power", "losses", "pursuit")
-                else f"{label}{joint}{value:+d} to hold")
-        notes.append({"sides": [side.id for side in who or []], "kind": kind, "value": value,
-                      "text": text, "why": why})
+        if kind in ("power", "losses", "pursuit"):
+            text = (Text("{label} {factor}", label=label, factor=_x(value)) if ":" in label
+                    else Text("{label}: {factor}", label=label, factor=_x(value)))
+        else:
+            text = (Text("{label} {change} to hold", label=label, change=f"{value:+d}") if ":" in label
+                    else Text("{label}: {change} to hold", label=label, change=f"{value:+d}"))
+        _add(notes, {"sides": [side.id for side in who or []], "kind": kind, "value": value,
+                     "text": text, "why": why})
 
     def each_arm(arm, factor, label, why, who=None):
         if who is not None and not who:
@@ -458,9 +478,11 @@ def _modifiers(sides: List[_Side], place: Mapping[str, Any], weather: Mapping[st
         for quality, weight in sorted(mix.items(), key=lambda item: -item[1]):
             factor = QUALITY[quality]["power"]
             if factor != 1.0:
-                notes.append({"sides": [side.id], "kind": "power", "value": factor,
-                              "text": f"{QUALITY[quality]['label']} in {side.name}: {_x(factor)}",
-                              "why": "Training and experience: how hard a soldier fights for each one in the line."})
+                _add(notes, {"sides": [side.id], "kind": "power", "value": factor,
+                             "text": Text("{quality} in {side}: {factor}", quality=Text(QUALITY[quality]["label"]),
+                                          side=side.name, factor=_x(factor)),
+                             "why": Text("Training and experience: how hard a soldier fights for each one "
+                                         "in the line.")})
     defenders = [side for side in sides if side.role == "defend"]
     attackers = [side for side in sides if side.role == "attack"]
     if naval:
@@ -468,117 +490,124 @@ def _modifiers(sides: List[_Side], place: Mapping[str, Any], weather: Mapping[st
         if weather.get("condition") == "storm" and state != "gale":
             state = "gale"
         if state == "calm":
-            each_arm("warships", 0.9, "Calm sea: warships", "Little wind to manoeuvre under sail.")
-            each_arm("marines", 1.2, "Calm sea: marines", "Ships lie close and still: easy to board.")
+            each_arm("warships", 0.9, Text("Calm sea: warships"), Text("Little wind to manoeuvre under sail."))
+            each_arm("marines", 1.2, Text("Calm sea: marines"), Text("Ships lie close and still: easy to board."))
         elif state == "rough":
-            everyone(0.8, "Rough sea", "Force six and over: guns and oars are hard to work.")
-            each_arm("marines", 0.7, "Rough sea: marines", "Boarding across a heaving gap is hard.")
-            each_arm("transports", 0.6, "Rough sea: transports", "Laden transports wallow.")
+            everyone(0.8, Text("Rough sea"), Text("Force six and over: guns and oars are hard to work."))
+            each_arm("marines", 0.7, Text("Rough sea: marines"), Text("Boarding across a heaving gap is hard."))
+            each_arm("transports", 0.6, Text("Rough sea: transports"), Text("Laden transports wallow."))
         elif state == "gale":
-            everyone(0.5, "Gale", "Ships fight the sea before each other.")
+            everyone(0.5, Text("Gale"), Text("Ships fight the sea before each other."))
             rounds = min(rounds, GALE_ROUNDS)
             pursuit *= 0.3
-            notes.append({"sides": [], "kind": "rounds", "value": GALE_ROUNDS,
-                          "text": f"Gale: at most {GALE_ROUNDS} rounds", "why": "The fleets cannot keep close for long."})
+            _add(notes, {"sides": [], "kind": "rounds", "value": GALE_ROUNDS,
+                         "text": Text("Gale: at most {count} rounds", count=GALE_ROUNDS),
+                         "why": Text("The fleets cannot keep close for long.")})
         if weather.get("condition") == "fog":
-            everyone(0.7, "Fog at sea", "Ships lose each other in it.")
+            everyone(0.7, Text("Fog at sea"), Text("Ships lose each other in it."))
     else:
         cover = place.get("cover")
         if cover == "open":
-            each_arm("cavalry", 1.2, "Open ground: cavalry", "Room to charge.")
+            each_arm("cavalry", 1.2, Text("Open ground: cavalry"), Text("Room to charge."))
         elif cover == "forest":
-            each_arm("cavalry", 0.6, "Forest: cavalry", "No room to charge between the trees.")
-            each_arm("archers", 0.7, "Forest: archers", "Branches stop arrows and hide targets.")
+            each_arm("cavalry", 0.6, Text("Forest: cavalry"), Text("No room to charge between the trees."))
+            each_arm("archers", 0.7, Text("Forest: archers"), Text("Branches stop arrows and hide targets."))
             pursuit *= 0.5
         elif cover == "marsh":
-            everyone(0.85, "Marsh", "Everyone fights up to the knees.")
-            each_arm("cavalry", 0.5, "Marsh: cavalry", "Horses founder in it.")
-            each_arm("siege", 0.5, "Marsh: siege engines", "Engines sink and cannot be brought up.")
+            everyone(0.85, Text("Marsh"), Text("Everyone fights up to the knees."))
+            each_arm("cavalry", 0.5, Text("Marsh: cavalry"), Text("Horses founder in it."))
+            each_arm("siege", 0.5, Text("Marsh: siege engines"), Text("Engines sink and cannot be brought up."))
             pursuit *= 0.5
         elif cover == "ice":
-            everyone(0.8, "Ice", "Cold, slipping footing.")
+            everyone(0.8, Text("Ice"), Text("Cold, slipping footing."))
         ground = place.get("ground")
         if ground in ("hills", "steep") and defenders:
             factor = 1.3 if ground == "steep" else 1.15
-            everyone(factor, "Defenders on " + ("the heights" if ground == "steep" else "rising ground"),
-                     "Fighting downhill adds weight to every blow and arrow.", who=defenders)
+            everyone(factor, Text("Defenders on the heights") if ground == "steep"
+                     else Text("Defenders on rising ground"),
+                     Text("Fighting downhill adds weight to every blow and arrow."), who=defenders)
         if ground == "steep":
-            each_arm("cavalry", 0.7, "Steep ground: cavalry", "Horses cannot charge up a slope.", who=attackers)
+            each_arm("cavalry", 0.7, Text("Steep ground: cavalry"), Text("Horses cannot charge up a slope."),
+                     who=attackers)
             pursuit *= 0.7
         if options.get("ford") and defenders:
             river = place.get("river")
-            why = ("They hold the bank while the enemy wades across."
-                   if river else "No river is mapped here; the ford is the game master's.")
-            everyone(1.5, "Defenders on a ford", why, who=defenders)
-            each_arm("cavalry", 0.8, "Attackers crossing water: cavalry", "Horses lose their speed in the river.",
-                     who=attackers)
+            why = (Text("They hold the bank while the enemy wades across.")
+                   if river else Text("No river is mapped here; the ford is the game master's."))
+            everyone(1.5, Text("Defenders on a ford"), why, who=defenders)
+            each_arm("cavalry", 0.8, Text("Attackers crossing water: cavalry"),
+                     Text("Horses lose their speed in the river."), who=attackers)
             for side in defenders:
                 side.morale_bonus += 1
-            note("Defenders on a ford", 1, "A narrow front is easy to hold.", defenders, kind="morale")
+            note(Text("Defenders on a ford"), 1, Text("A narrow front is easy to hold."), defenders, kind="morale")
         walls = FORTIFICATION.get(options.get("fortification") or "none", FORTIFICATION["none"])
         if walls["protection"] > 1.0 and defenders:
             for side in defenders:
                 side.protection *= walls["protection"]
                 side.morale_bonus += walls["morale"]
-            notes.append({"sides": [side.id for side in defenders], "kind": "losses", "value": walls["protection"],
-                          "text": f"Defenders behind {walls['label'].lower()}: their losses ÷{walls['protection']:g}",
-                          "why": "Walls stop most of what is thrown at them."})
-            note(f"Defenders behind {walls['label'].lower()}", walls["morale"], "Walls steady the nerve.",
+            behind = WALL_WORDS[options.get("fortification")]
+            _add(notes, {"sides": [side.id for side in defenders], "kind": "losses", "value": walls["protection"],
+                         "text": Text("Defenders behind {walls}: their losses ÷{factor}", walls=behind,
+                                      factor=f"{walls['protection']:g}"),
+                         "why": Text("Walls stop most of what is thrown at them.")})
+            note(Text("Defenders behind {walls}", walls=behind), walls["morale"], Text("Walls steady the nerve."),
                  defenders, kind="morale")
-            each_arm("siege", SIEGE_VS_WALLS, "Siege engines against walls", "They are built to break walls.",
-                     who=attackers)
-            each_arm("cavalry", CAVALRY_VS_WALLS, "Cavalry against walls", "Horses cannot climb a wall.",
+            each_arm("siege", SIEGE_VS_WALLS, Text("Siege engines against walls"),
+                     Text("They are built to break walls."), who=attackers)
+            each_arm("cavalry", CAVALRY_VS_WALLS, Text("Cavalry against walls"), Text("Horses cannot climb a wall."),
                      who=attackers)
 
     condition = weather.get("condition") or "clear"
     if not naval:
         if condition == "rain":
-            each_arm("archers", 0.7, "Rain: archers", "Wet bowstrings slacken and arrows fly short.")
-            each_arm("siege", 0.8, "Rain: siege engines", "Ropes stretch and the ground softens.")
-            each_arm("cavalry", 0.9, "Rain: cavalry", "Mud slows the charge.")
+            each_arm("archers", 0.7, Text("Rain: archers"), Text("Wet bowstrings slacken and arrows fly short."))
+            each_arm("siege", 0.8, Text("Rain: siege engines"), Text("Ropes stretch and the ground softens."))
+            each_arm("cavalry", 0.9, Text("Rain: cavalry"), Text("Mud slows the charge."))
         elif condition == "storm":
-            everyone(0.85, "Storm", "Wind and rain beat on everyone.")
-            each_arm("archers", 0.5, "Storm: archers", "Arrows go where the wind sends them.")
-            each_arm("siege", 0.6, "Storm: siege engines", "No engine can be aimed in a gale.")
+            everyone(0.85, Text("Storm"), Text("Wind and rain beat on everyone."))
+            each_arm("archers", 0.5, Text("Storm: archers"), Text("Arrows go where the wind sends them."))
+            each_arm("siege", 0.6, Text("Storm: siege engines"), Text("No engine can be aimed in a gale."))
             rounds = min(rounds, STORM_ROUNDS)
         elif condition == "snow":
-            everyone(0.85, "Snow", "Cold hands and hidden footing.")
-            each_arm("cavalry", 0.8, "Snow: cavalry", "Horses flounder in drifts.")
-            each_arm("archers", 0.8, "Snow: archers", "Snow hides the targets.")
+            everyone(0.85, Text("Snow"), Text("Cold hands and hidden footing."))
+            each_arm("cavalry", 0.8, Text("Snow: cavalry"), Text("Horses flounder in drifts."))
+            each_arm("archers", 0.8, Text("Snow: archers"), Text("Snow hides the targets."))
         elif condition == "fog":
-            each_arm("archers", 0.6, "Fog: archers", "No one can see what to shoot at.")
-            each_arm("siege", 0.7, "Fog: siege engines", "Engines cannot see their mark.")
+            each_arm("archers", 0.6, Text("Fog: archers"), Text("No one can see what to shoot at."))
+            each_arm("siege", 0.7, Text("Fog: siege engines"), Text("Engines cannot see their mark."))
         elif condition == "heat":
-            everyone(0.9, "Heat", "Thirst and exhaustion in armour.")
+            everyone(0.9, Text("Heat"), Text("Thirst and exhaustion in armour."))
         wind = weather.get("wind_ms")
         if condition not in ("storm",) and isinstance(wind, (int, float)) and wind >= STRONG_WIND_MS:
-            each_arm("archers", 0.8, "Strong wind: archers", f"A {wind:g} m/s wind carries arrows aside.")
+            each_arm("archers", 0.8, Text("Strong wind: archers"),
+                     Text("A {speed} m/s wind carries arrows aside.", speed=f"{wind:g}"))
 
     if options.get("night"):
-        everyone(0.6, "Night", "Nobody can see whom they fight.")
+        everyone(0.6, Text("Night"), Text("Nobody can see whom they fight."))
         each_arm("archers" if not naval else "warships", 0.5,
-                 "Night: archers" if not naval else "Night: warships", "Shooting blind.")
+                 Text("Night: archers") if not naval else Text("Night: warships"), Text("Shooting blind."))
         rounds = min(rounds, NIGHT_ROUNDS)
         pursuit *= 0.5
         for side in sides:
             side.morale_bonus -= 1
-        note("Night", -1, "Fear grows in the dark.", kind="morale")
+        note(Text("Night"), -1, Text("Fear grows in the dark."), kind="morale")
 
     ambusher = next((side for side in sides if side.id == options.get("ambush")), None)
     if ambusher is not None:
         factor = 2.5 if place.get("cover") == "forest" else 2.0
         ambusher.first_round = factor
-        notes.append({"sides": [ambusher.id], "kind": "power", "value": factor,
-                      "text": f"{ambusher.name} strike from ambush: {_x(factor)} in the first round",
-                      "why": "The enemy is caught strung out and unready" + (", and the trees hid the trap."
-                                                                             if factor > 2 else ".")})
-        notes.append({"sides": [side.id for side in sides if side is not ambusher], "kind": "morale", "value": -2,
-                      "text": "Caught in an ambush: -2 to hold in the first two rounds",
-                      "why": "Surprise shakes even good troops."})
+        _add(notes, {"sides": [ambusher.id], "kind": "power", "value": factor,
+                     "text": Text("{side} strike from ambush: {factor} in the first round",
+                                  side=ambusher.name, factor=_x(factor)),
+                     "why": (Text("The enemy is caught strung out and unready, and the trees hid the trap.")
+                             if factor > 2 else Text("The enemy is caught strung out and unready."))})
+        _add(notes, {"sides": [side.id for side in sides if side is not ambusher], "kind": "morale", "value": -2,
+                     "text": Text("Caught in an ambush: -2 to hold in the first two rounds"),
+                     "why": Text("Surprise shakes even good troops.")})
     if pursuit != 1.0:
-        notes.append({"sides": [], "kind": "pursuit", "value": round(pursuit, 3),
-                      "text": f"Pursuit after a rout: {_x(round(pursuit, 3))}",
-                      "why": "The ground, the sea or the dark makes it hard to run a beaten enemy down."})
+        _add(notes, {"sides": [], "kind": "pursuit", "value": round(pursuit, 3),
+                     "text": Text("Pursuit after a rout: {factor}", factor=_x(round(pursuit, 3))),
+                     "why": Text("The ground, the sea or the dark makes it hard to run a beaten enemy down.")})
     return notes, rounds, pursuit
 
 
@@ -586,27 +615,27 @@ def _two_dice(rng: random.Random) -> Tuple[int, int]:
     return rng.randint(1, 6), rng.randint(1, 6)
 
 
-def _target(side: _Side, sides: List[_Side], round_number: int, ambusher: Optional[str]) -> Tuple[int, List[str]]:
-    reasons = [f"base {round(side.morale)}"]
+def _target(side: _Side, sides: List[_Side], round_number: int, ambusher: Optional[str]) -> Tuple[int, List[Text]]:
+    reasons = [Text("base {value}", value=round(side.morale))]
     target = round(side.morale) + side.morale_bonus
     if side.morale_bonus:
-        reasons.append(f"place and hour {side.morale_bonus:+d}")
+        reasons.append(Text("place and hour {change}", change=f"{side.morale_bonus:+d}"))
     past = side.lost_share() - side.threshold
     if past >= MORALE_LOSS_STEP:
         steps = int(past / MORALE_LOSS_STEP)
         target -= steps
-        reasons.append(f"losses -{steps}")
+        reasons.append(Text("losses -{steps}", steps=steps))
     enemies = sum(other.size() for other in sides if other is not side and not other.broken)
     own = side.size()
     if own and enemies >= MORALE_ODDS * own:
         target -= 1
-        reasons.append("outnumbered -1")
+        reasons.append(Text("outnumbered -1"))
     elif enemies and own >= MORALE_ODDS * enemies:
         target += 1
-        reasons.append("outnumbering +1")
+        reasons.append(Text("outnumbering +1"))
     if ambusher and side.id != ambusher and round_number <= 2:
         target -= 2
-        reasons.append("ambushed -2")
+        reasons.append(Text("ambushed -2"))
     return target, reasons
 
 
@@ -659,7 +688,8 @@ def resolve(sides: Sequence[Mapping[str, Any]], place: Mapping[str, Any], weathe
             target, reasons = _target(side, fighters, number, ambusher)
             dice = _two_dice(rng)
             held = sum(dice) <= target
-            row["test"] = {"dice": list(dice), "target": target, "held": held, "why": ", ".join(reasons)}
+            row["test"] = {"dice": list(dice), "target": target, "held": held, "why": Joined(reasons, ", ")}
+            row["test"]["i18n"] = messages(row["test"], ("why",))
             if not held:
                 side.broken, side.broke_round = True, number
         rounds.append(entry)
@@ -709,6 +739,7 @@ def resolve(sides: Sequence[Mapping[str, Any]], place: Mapping[str, Any], weathe
               "rounds_fought": len(rounds), "max_rounds": max_rounds,
               "modifiers": notes, "rounds": rounds, "sides": results}
     result["narrative"] = narrative(result, place, weather, options)
+    result["i18n"] = messages(result, ("narrative",))
     return result
 
 
@@ -724,92 +755,121 @@ def _severity(share: float) -> str:
     return "light" if share < 0.1 else "heavy" if share < 0.3 else "grievous"
 
 
-def _losses(row: Mapping[str, Any]) -> str:
-    text = _count(row["lost_people"])
+SEVERITY = {"light": Text("light"), "heavy": Text("heavy"), "grievous": Text("grievous")}
+
+
+def _losses(row: Mapping[str, Any]) -> Any:
+    people = _count(row["lost_people"])
+    if row["lost_ships"] == 1:
+        return Text("{people} and 1 ship", people=people)
     if row["lost_ships"]:
-        text += f" and {row['lost_ships']} ship{'s' if row['lost_ships'] != 1 else ''}"
-    return text
+        return Text("{people} and {ships} ships", people=people, ships=row["lost_ships"])
+    return people
 
 
 def narrative(result: Mapping[str, Any], place: Mapping[str, Any], weather: Mapping[str, Any],
-              options: Mapping[str, Any]) -> str:
+              options: Mapping[str, Any]) -> Joined:
     """A few plain sentences of what happened, in the order it happened."""
     sides = result["sides"]
     names = {row["side"]: row["name"] for row in sides}
-    place_words = where(result, place)
-    lead = " and ".join(names[row["side"]] for row in sides[:-1]) + f" met {sides[-1]['name']} {place_words}"
-    defenders = [row["name"] for row in sides if row["role"] == "defend"]
+    met = dict(sides=and_list(names[row["side"]] for row in sides[:-1]), enemy=sides[-1]["name"],
+               place=where(result, place))
+    defenders = and_list(row["name"] for row in sides if row["role"] == "defend")
     walls = FORTIFICATION.get(options.get("fortification") or "none")
+    night = bool(options.get("night"))
     if defenders and options.get("ford"):
-        lead += f", with {' and '.join(defenders)} holding the ford"
+        lead = (Text("{sides} met {enemy} {place}, with {defenders} holding the ford, by night.",
+                     defenders=defenders, **met) if night
+                else Text("{sides} met {enemy} {place}, with {defenders} holding the ford.",
+                          defenders=defenders, **met))
     elif defenders and walls and walls["protection"] > 1:
-        lead += f", with {' and '.join(defenders)} behind {walls['label'].lower()}"
-    if options.get("night"):
-        lead += ", by night"
-    sentences = [lead + "."]
+        behind = WALL_WORDS[options["fortification"]]
+        lead = (Text("{sides} met {enemy} {place}, with {defenders} behind {walls}, by night.",
+                     defenders=defenders, walls=behind, **met) if night
+                else Text("{sides} met {enemy} {place}, with {defenders} behind {walls}.",
+                          defenders=defenders, walls=behind, **met))
+    else:
+        lead = (Text("{sides} met {enemy} {place}, by night.", **met) if night
+                else Text("{sides} met {enemy} {place}.", **met))
+    sentences: List[Any] = [lead]
     ambusher = options.get("ambush")
     if ambusher in names:
-        sentences.append(f"{names[ambusher]} struck first, from ambush.")
+        sentences.append(Text("{side} struck first, from ambush.", side=names[ambusher]))
     condition = weather.get("condition")
     if result["naval"] and weather.get("sea_state") in ("rough", "gale", "calm"):
-        sentences.append({"rough": "A rough sea worked against every ship.",
-                          "gale": "A gale blew: the fleets fought the sea as much as each other.",
-                          "calm": "The sea lay calm, and the ships could close and board."}[weather["sea_state"]])
+        sentences.append({"rough": Text("A rough sea worked against every ship."),
+                          "gale": Text("A gale blew: the fleets fought the sea as much as each other."),
+                          "calm": Text("The sea lay calm, and the ships could close and board.")}[weather["sea_state"]])
     elif condition in ("rain", "storm", "snow", "fog", "heat"):
-        sentences.append({"rain": "Rain spoiled the archers' work.", "storm": "A storm beat on both lines.",
-                          "snow": "They fought in snow.", "fog": "Fog hid the field.",
-                          "heat": "The heat wore everyone down."}[condition])
+        sentences.append({"rain": Text("Rain spoiled the archers' work."), "storm": Text("A storm beat on both lines."),
+                          "snow": Text("They fought in snow."), "fog": Text("Fog hid the field."),
+                          "heat": Text("The heat wore everyone down.")}[condition])
     broke = sorted((row for row in sides if row["broken"]), key=lambda row: row["broke_round"])
     for row in broke:
         test = next((s.get("test") for r in result["rounds"] if r["round"] == row["broke_round"]
                      for s in r["sides"] if s["side"] == row["side"]), None)
-        dice = f" (rolled {sum(test['dice'])} against {test['target']})" if test else ""
-        text = f"In the {_ordinal(row['broke_round'])} {'round' if result['naval'] else 'hour'} the nerve of {row['name']} broke{dice}"
+        when = dict(number=row["broke_round"], side=row["name"])
+        if test and result["naval"]:
+            sentences.append(Text("In round {number}, the nerve of {side} broke (rolled {total} against {target}).",
+                                  total=sum(test["dice"]), target=test["target"], **when))
+        elif test:
+            sentences.append(Text("In hour {number}, the nerve of {side} broke (rolled {total} against {target}).",
+                                  total=sum(test["dice"]), target=test["target"], **when))
+        elif result["naval"]:
+            sentences.append(Text("In round {number}, the nerve of {side} broke.", **when))
+        else:
+            sentences.append(Text("In hour {number}, the nerve of {side} broke.", **when))
         if row["routed"] and row["rout_loss"] > 0:
-            text += ", and the rout cost them dearly" if row["rout_loss"] >= 0.15 else ", and they fled"
-        sentences.append(text + ".")
+            sentences.append(Text("The rout cost them dearly.") if row["rout_loss"] >= 0.15
+                             else Text("They fled."))
     if result["outcome"] == "victory":
-        sentences.append(f"{names[result['winner']]} held the field.")
+        sentences.append(Text("{side} held the field.", side=names[result["winner"]]))
     elif broke:
-        sentences.append("No one held the field: every side broke.")
+        sentences.append(Text("No one held the field: every side broke."))
+    elif result["naval"]:
+        sentences.append(Text("After {count} rounds neither side would give way, and they drew apart.",
+                              count=result["rounds_fought"]))
     else:
-        sentences.append(f"After {result['rounds_fought']} {'rounds' if result['naval'] else 'hours'} "
-                         "neither side would give way, and they drew apart.")
-    sentences.append("Losses: " + "; ".join(f"{row['name']} {_losses(row)} ({_severity(row['lost_share'])})"
-                                             for row in sides) + ".")
-    return " ".join(sentences)
+        sentences.append(Text("After {count} hours neither side would give way, and they drew apart.",
+                              count=result["rounds_fought"]))
+    sentences.append(Text("Losses: {list}.", list=Joined(
+        [Text("{side} {losses} ({severity})", side=row["name"], losses=_losses(row),
+              severity=SEVERITY[_severity(row["lost_share"])]) for row in sides], "; ")))
+    return Joined(sentences, " ")
 
 
-def where(result: Mapping[str, Any], place: Mapping[str, Any]) -> str:
+def where(result: Mapping[str, Any], place: Mapping[str, Any]) -> Text:
     """Where it was fought, as a phrase: "by Westhaven", "at a river crossing", "at sea"."""
     if result["naval"]:
-        return "on the lake" if place.get("water") == "lake" else "at sea"
+        return Text("on the lake") if place.get("water") == "lake" else Text("at sea")
     if (place.get("settlement") or {}).get("name"):
-        return f"by {place['settlement']['name']}"
+        return Text("by {place}", place=place["settlement"]["name"])
     if place.get("river"):
-        return "at a river crossing"
-    return {"forest": "in the forest", "marsh": "in the marshes", "ice": "on the ice"}.get(
-        place.get("cover"), {"steep": "in the mountains", "hills": "in the hills"}.get(
-            place.get("ground"), "on open ground"))
+        return Text("at a river crossing")
+    return {"forest": Text("in the forest"), "marsh": Text("in the marshes"), "ice": Text("on the ice")}.get(
+        place.get("cover"), {"steep": Text("in the mountains"), "hills": Text("in the hills")}.get(
+            place.get("ground"), Text("on open ground")))
 
 
-def _ordinal(n: int) -> str:
-    words = ("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth",
-             "tenth", "eleventh", "twelfth")
-    return words[n - 1] if 1 <= n <= len(words) else f"{n}th"
-
-
-def player_summary(result: Mapping[str, Any], place: Mapping[str, Any], date_label: str) -> str:
+def player_summary(result: Mapping[str, Any], place: Mapping[str, Any], date_label: str) -> Joined:
     """What players may be told: who met where and when, who won, how costly. No numbers, no dice."""
     sides = result["sides"]
     names = {row["side"]: row["name"] for row in sides}
-    head = f"{date_label}: " if date_label else ""
-    meeting = " and ".join(row["name"] for row in sides)
-    text = head + f"{meeting} fought {where(result, place)}. "
+    meeting = dict(sides=and_list(row["name"] for row in sides), place=where(result, place))
+    sentences: List[Any] = [Text("{date}: {sides} fought {place}.", date=date_label, **meeting) if date_label
+                            else Text("{sides} fought {place}.", **meeting)]
     if result["outcome"] == "victory":
-        text += f"{names[result['winner']]} held the field."
+        sentences.append(Text("{side} held the field.", side=names[result["winner"]]))
     else:
-        text += "Neither side carried the day."
-    text += " " + " ".join(f"{row['name']} suffered {_severity(row['lost_share'])} losses"
-                           + (" and fled" if row["routed"] else "") + "." for row in sides)
-    return text
+        sentences.append(Text("Neither side carried the day."))
+    for row in sides:
+        fled = row["routed"]
+        sentences.append({
+            "light": Text("{side} suffered light losses and fled.", side=row["name"]) if fled
+            else Text("{side} suffered light losses.", side=row["name"]),
+            "heavy": Text("{side} suffered heavy losses and fled.", side=row["name"]) if fled
+            else Text("{side} suffered heavy losses.", side=row["name"]),
+            "grievous": Text("{side} suffered grievous losses and fled.", side=row["name"]) if fled
+            else Text("{side} suffered grievous losses.", side=row["name"]),
+        }[_severity(row["lost_share"])])
+    return Joined(sentences, " ")

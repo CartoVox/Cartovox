@@ -21,6 +21,7 @@ import json
 from typing import Any, Dict, Iterable, List, Mapping, Optional
 
 from . import annotations as anno
+from .ui_text import Text, kept, messages
 
 MAX_LANES = 12
 MAX_CARDS = 400
@@ -33,8 +34,8 @@ KIND_LABELS = {"session": "Session", "scene": "Scene", "quest": "Quest or hook",
 #: What a card can point at, and what each is called on the page.
 LINK_KINDS = {"place": "Place", "pin": "Story pin", "realm": "Realm", "force": "Regiment or fleet",
               "journey": "Journey", "event": "Chronicle event", "scene": "Manuscript scene"}
-DEFAULT_LANES = (("lane_ideas", "Ideas"), ("lane_next", "Next session"),
-                 ("lane_play", "In play"), ("lane_done", "Done"))
+DEFAULT_LANES = (("lane_ideas", Text("Ideas")), ("lane_next", Text("Next session")),
+                 ("lane_play", Text("In play")), ("lane_done", Text("Done")))
 
 _text = anno.text
 
@@ -49,7 +50,12 @@ class BoardConflict(Exception):
 
 
 def empty() -> Dict[str, Any]:
-    return {"lanes": [{"id": key, "title": title} for key, title in DEFAULT_LANES], "cards": []}
+    """A new board: the four first lanes, named in the reader's language
+    until the game master renames them (world/ui_text.py)."""
+    lanes = [{"id": key, "title": title} for key, title in DEFAULT_LANES]
+    for lane in lanes:
+        lane["i18n"] = messages(lane, ("title",))
+    return {"lanes": lanes, "cards": []}
 
 
 def _day(value: Any) -> Optional[int]:
@@ -128,7 +134,11 @@ def clean(value: Any) -> Dict[str, Any]:
         if lane_id in seen:
             continue
         seen.add(lane_id)
-        lanes.append({"id": lane_id, "title": _text(row.get("title"), 60) or "Lane"})
+        lane = {"id": lane_id, "title": _text(row.get("title"), 60) or "Lane"}
+        said = kept({**row, "title": lane["title"]}, ("title",))
+        if said:
+            lane["i18n"] = said
+        lanes.append(lane)
         if len(lanes) >= MAX_LANES:
             break
     if not lanes:

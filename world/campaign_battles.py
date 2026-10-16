@@ -28,6 +28,7 @@ from typing import Any, Dict, List, Mapping, Optional
 
 from . import annotations as anno
 from . import battle_sim
+from .ui_text import Text, kept, messages
 
 MAX_BATTLES = 200
 MAX_SIDES = 4
@@ -80,6 +81,8 @@ def _record(value: Any) -> Optional[Dict[str, Any]]:
         "seed": _seed(value.get("seed")),
         "result": dict(value["result"]),
         "player_summary": _text(value.get("player_summary"), 1200),
+        "i18n": kept({**value, "title": _text(value.get("title"), 160) or "Battle",
+                      "player_summary": _text(value.get("player_summary"), 1200)}, ("title", "player_summary")),
         # GM-only until shown; applied losses are read back by force_states.
         "player_visible": bool(value.get("player_visible", False)),
         "applied": bool(value.get("applied", False)),
@@ -298,7 +301,8 @@ def fight(world_dir: str, campaign: Mapping[str, Any], setup: Any, seed: Any = N
         chosen = options["weather"]
         weather = {**weather, "source": "chosen", "condition": chosen,
                    "sea_state": "gale" if chosen == "storm" else weather.get("sea_state") or "moderate",
-                   "note": "Chosen by the game master."}
+                   "note": Text("Chosen by the game master.")}
+        weather["i18n"] = messages(weather, ("note",))
     if seed in (None, ""):
         seed = random.randint(1, MAX_SEED)
     try:
@@ -307,14 +311,16 @@ def fight(world_dir: str, campaign: Mapping[str, Any], setup: Any, seed: Any = N
         raise ValueError("The seed must be a whole number.") from None
     result = battle_sim.resolve(sides, place, weather, options, seed)
     date = clock_label(calendar, {"day": day, "start_day_of_year": start})
-    title = _text(setup.get("title"), 160) or "Battle " + battle_sim.where(result, place)
-    return {"id": anno.identifier("battle"), "title": title, "day": day, "date_label": date,
-            "place": place, "weather": weather,
-            "setup": {"sides": sides, "options": options, "place": {"lat": place["lat"], "lon": place["lon"]}},
-            "seed": seed, "result": result,
-            "player_summary": battle_sim.player_summary(result, place, date),
-            "player_visible": False, "applied": False, "applied_at": None,
-            "created_at": anno.timestamp()}
+    title = _text(setup.get("title"), 160) or Text("Battle {place}", place=battle_sim.where(result, place))
+    battle = {"id": anno.identifier("battle"), "title": title, "day": day, "date_label": date,
+              "place": place, "weather": weather,
+              "setup": {"sides": sides, "options": options, "place": {"lat": place["lat"], "lon": place["lon"]}},
+              "seed": seed, "result": result,
+              "player_summary": battle_sim.player_summary(result, place, date),
+              "player_visible": False, "applied": False, "applied_at": None,
+              "created_at": anno.timestamp()}
+    battle["i18n"] = messages(battle, ("title", "player_summary"))
+    return battle
 
 
 # ---------------------------------------------------------------------------

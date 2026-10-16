@@ -36,6 +36,8 @@ from typing import Any, Dict, List, Mapping, Optional
 
 import numpy as np
 
+from .ui_text import Joined, Text
+
 
 #: Land as a share of the planet's surface (ETOPO1: 148.9 / 510.1 M km²).
 LAND_FRACTION = 0.292
@@ -204,7 +206,7 @@ def _percent(value: float) -> str:
 
 def _lat(value: Optional[float]) -> str:
     if value is None:
-        return "nowhere"
+        return Text("nowhere")
     return f"{abs(value):.0f}° {'N' if value >= 0 else 'S'}"
 
 
@@ -214,41 +216,47 @@ def report_rows(report: Any, grid: Any, arrays: Mapping[str, np.ndarray],
     if not {"land", "elevation"} <= set(arrays) or not is_earthlike(cfg):
         return
     numbers = compare(grid, arrays)
-    caveat = ("Reference figures are rounded from global datasets; a fantasy "
-              "world is free to differ, so this is never counted against it.")
+    caveat = Text("Reference figures are rounded from global datasets; a fantasy "
+                  "world is free to differ, so this is never counted against it.")
     world_land = numbers["land_fraction"]
     report.add(
-        "earth.land_fraction", SYSTEM, "info", "Land share of the surface",
-        f"Land covers {world_land:.1%} of this world; Earth's land covers "
-        f"{LAND_FRACTION:.1%}.",
+        "earth.land_fraction", SYSTEM, "info", Text("Land share of the surface"),
+        Text("Land covers {world} of this world; Earth's land covers {earth}.",
+             world=f"{world_land:.1%}", earth=f"{LAND_FRACTION:.1%}"),
         evidence={"world": round(world_land, 4), "earth": LAND_FRACTION,
                   "source": "ETOPO1 (Amante & Eakins 2009)"},
-        expectation="Earth: 148.9 of 510.1 million km² is land.",
+        expectation=Text("Earth: 148.9 of 510.1 million km² is land."),
         units="share of surface", caveat=caveat)
     above = numbers.get("land_above")
     if above:
-        parts = "; ".join(
-            f"{_percent(above[int(h)])} above {h / 1000:.0f} km (Earth about {_percent(s)})"
-            for h, s in HYPSOMETRY)
+        parts = Joined((Text("{world} above {height} km (Earth about {earth})", world=_percent(above[int(h)]),
+                             height=f"{h / 1000:.0f}", earth=_percent(s))
+                        for h, s in HYPSOMETRY), "; ")
         report.add(
-            "earth.hypsometry", SYSTEM, "info", "How high the land stands",
-            f"Of this world's land: {parts}.",
+            "earth.hypsometry", SYSTEM, "info", Text("How high the land stands"),
+            Text("Of this world's land: {parts}.", parts=parts),
             evidence={**{f"world_above_{h}_m": round(v, 4) for h, v in above.items()},
                       **{f"earth_above_{int(h)}_m": s for h, s in HYPSOMETRY},
                       "source": "ETOPO1 ice surface; Cogley (1985)"},
-            expectation=("Earth's land: about 30% above 1 km, 10% above 2 km and "
-                         "0.5% above 5 km, nearly all of that in Tibet and the Andes."),
+            expectation=Text("Earth's land: about 30% above 1 km, 10% above 2 km and "
+                             "0.5% above 5 km, nearly all of that in Tibet and the Andes."),
             units="share of land", caveat=caveat)
     zonal = numbers.get("zonal_rain")
     if zonal:
         found = []
-        found.append(f"rain peaks at {_lat(zonal['itcz_lat'])}")
+        found.append(Text("rain peaks at {latitude}", latitude=_lat(zonal["itcz_lat"])))
         for side in ("north", "south"):
             sub, mid = zonal[f"subtropical_min_{side}_lat"], zonal[f"midlatitude_max_{side}_lat"]
-            found.append(
-                f"{side}ern driest belt at {_lat(sub)}, "
-                + (f"storm-track maximum at {_lat(mid)}" if mid is not None
-                   else "no storm-track maximum"))
+            if side == "north" and mid is not None:
+                found.append(Text("northern driest belt at {driest}, storm-track maximum at {wettest}",
+                                  driest=_lat(sub), wettest=_lat(mid)))
+            elif side == "north":
+                found.append(Text("northern driest belt at {driest}, no storm-track maximum", driest=_lat(sub)))
+            elif mid is not None:
+                found.append(Text("southern driest belt at {driest}, storm-track maximum at {wettest}",
+                                  driest=_lat(sub), wettest=_lat(mid)))
+            else:
+                found.append(Text("southern driest belt at {driest}, no storm-track maximum", driest=_lat(sub)))
         like = (_in_band(zonal["itcz_lat"], ITCZ_BAND)
                 and all(_in_band(zonal[f"subtropical_min_{s}_lat"], SUBTROPICAL_BAND)
                         for s in ("north", "south"))
@@ -256,8 +264,9 @@ def report_rows(report: Any, grid: Any, arrays: Mapping[str, np.ndarray],
                         and zonal[f"storm_track_wetter_{s}"] for s in ("north", "south")))
         report.add(
             "earth.zonal_rain", SYSTEM, "info",
-            "Rain by latitude " + ("follows Earth's pattern" if like else "differs from Earth's pattern"),
-            "Averaged round each latitude: " + "; ".join(found) + ".",
+            Text("Rain by latitude follows Earth's pattern") if like
+            else Text("Rain by latitude differs from Earth's pattern"),
+            Text("Averaged round each latitude: {found}.", found=Joined(found, "; ")),
             evidence={key: value for key, value in zonal.items()
                       if not key.startswith("profile_")} | {
                 "earth_itcz_band_deg": list(ITCZ_BAND),
@@ -265,19 +274,20 @@ def report_rows(report: Any, grid: Any, arrays: Mapping[str, np.ndarray],
                 "earth_midlatitude_band_deg": list(MIDLATITUDE_BAND),
                 "earth_like": like,
                 "source": "GPCP v2.3 annual climatology (Adler et al. 2003, 2018)"},
-            expectation=("Earth: the wettest belt within 10° of the equator, the driest "
-                         "near 20–30° in each hemisphere, and a second, wetter belt near "
-                         "40–60° under the storm tracks."),
+            expectation=Text("Earth: the wettest belt within 10° of the equator, the driest "
+                             "near 20–30° in each hemisphere, and a second, wetter belt near "
+                             "40–60° under the storm tracks."),
             units="mm/yr", caveat=caveat)
     dry = numbers.get("dry_land_share")
     if dry is not None:
         report.add(
-            "earth.dry_land", SYSTEM, "info", "Dry land",
-            f"{dry:.0%} of this world's land gets under {DRY_RAIN_MM:.0f} mm of rain a "
-            f"year; on Earth about {DRY_LAND_SHARE[0]:.0%}–{DRY_LAND_SHARE[1]:.0%} does.",
+            "earth.dry_land", SYSTEM, "info", Text("Dry land"),
+            Text("{share} of this world's land gets under {threshold} mm of rain a year; "
+                 "on Earth about {low}–{high} does.", share=f"{dry:.0%}", threshold=f"{DRY_RAIN_MM:.0f}",
+                 low=f"{DRY_LAND_SHARE[0]:.0%}", high=f"{DRY_LAND_SHARE[1]:.0%}"),
             evidence={"world": round(dry, 4), "earth": list(DRY_LAND_SHARE),
                       "threshold_mm": DRY_RAIN_MM,
                       "source": "Peel, Finlayson & McMahon (2007); GPCP"},
-            expectation=("Earth: hot and cold deserts, polar deserts included, cover "
-                         "about a fifth to three tenths of the land."),
+            expectation=Text("Earth: hot and cold deserts, polar deserts included, cover "
+                             "about a fifth to three tenths of the land."),
             units="share of land", caveat=caveat)

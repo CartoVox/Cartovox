@@ -19,6 +19,7 @@ from .config import CONFIG, apply_dict_overrides
 from .manifest import atomic_write_json, read_json
 from .sphere import Grid
 from .tectonics import ARC, COLLIDE, RIDGE, SUBDUCT
+from .ui_text import Joined, Text, english, messages
 
 
 SCHEMA_VERSION = 4
@@ -29,47 +30,47 @@ _PENALTIES = {"error": 18, "warning": 5}
 # positive title beside a warning icon forced authors to read the body merely
 # to discover what failed.
 _ISSUE_TITLES = {
-    "data.production_resolution": "Committed world source resolution is too low",
-    "data.field_shapes": "Simulation fields use incompatible grids",
-    "data.finite_fields": "Core numerical fields contain invalid values",
-    "terrain.land_water_balance": "The land or water surface has collapsed",
-    "terrain.elevation_range": "Relief exceeds the compact model's calibrated range",
-    "terrain.compact_inland_seas": "A large inland sea is unusually compact",
-    "climate.nonnegative_precipitation": "Annual precipitation contains negative values",
-    "climate.water_budget": "Global precipitation misses the configured water budget",
-    "climate.moisture_budget_closure": "Moisture ledger is inconsistent",
-    "climate.moisture_source_closure": "Rainfall source fields do not reproduce precipitation",
-    "climate.moisture_transport_drift": "Numerical moisture transport needs review",
-    "climate.unresolved_moisture": "Wet regions rely heavily on unresolved moisture",
-    "climate.temperature_range": "Surface temperature exceeds compact-model rails",
-    "climate.ice_target": "Realized ice cover misses the requested target",
-    "ecology.biome_speckle": "Biome map contains isolated-cell noise",
-    "hydrology.river_presence": "Land drainage produced no mapped river channels",
-    "hydrology.river_standing_water_overlap": "River channels overlap standing water",
-    "hydrology.dominant_basin": "One drainage basin overwhelms the land surface",
-    "hydrology.river_loops": "River paths loop back on themselves",
-    "hydrology.hairpin_turns": "River routing contains repeated raster hairpins",
-    "hydrology.orthogonal_turns": "River geometry contains too many right-angle elbows",
-    "hydrology.channel_graph": "The canonical channel graph contains invalid links or cycles",
-    "hydrology.basin_coverage": "Some land cells lack a drainage basin",
-    "hydrology.lake_outlets": "Lake outlets disagree with solved water regimes",
-    "hydrology.lake_water_balance": "Lake water budgets do not conserve mass",
-    "hydrology.reach_monotonicity": "Some river reaches flow uphill on the delivered terrain",
-    "hydrology.dry_channel_heights": "Dry river channels climb the delivered terrain or lack valid evidence",
-    "hydrology.network_form": "The river network branches outside the dendritic band",
-    "civilization.suitability_bounds": "Settlement suitability escaped its normalized range",
-    "civilization.hearths_on_land": "Civilization cradles were placed in open water",
-    "tectonics.finite_motion_fields": "Plate motion fields contain invalid values",
-    "tectonics.spreading_ridges_present": "The plate network has no spreading ridges",
-    "tectonics.ridge_swell_signal_positive": "Ridge swell signal is missing",
-    "tectonics.trench_low_tail_deepens": "Subduction trench signal is missing",
-    "tectonics.collision_uplift_signal_positive": "Continental collision uplift is missing",
-    "tectonics.leading_edge_uplift_signal_positive": "Leading-edge mountain uplift is missing",
-    "tectonics.triple_junction_topology_only": "Plate junction topology is implausible",
-    "tectonics.plate_motion_correlated_with_primary_ridges": "Plate motion is not coherent around primary ridges",
-    "tectonics.primary_ridges_realized_as_divergent_boundaries": "Primary ridges did not resolve as divergent boundaries",
-    "tectonics.coastal_elevation_transition_present": "Coasts lack an intermediate elevation transition",
-    "tectonics.finite_foundation_fields": "Deep-time foundation fields contain invalid values",
+    "data.production_resolution": Text("Committed world source resolution is too low"),
+    "data.field_shapes": Text("Simulation fields use incompatible grids"),
+    "data.finite_fields": Text("Core numerical fields contain invalid values"),
+    "terrain.land_water_balance": Text("The land or water surface has collapsed"),
+    "terrain.elevation_range": Text("Relief exceeds the compact model's calibrated range"),
+    "terrain.compact_inland_seas": Text("A large inland sea is unusually compact"),
+    "climate.nonnegative_precipitation": Text("Annual precipitation contains negative values"),
+    "climate.water_budget": Text("Global precipitation misses the configured water budget"),
+    "climate.moisture_budget_closure": Text("Moisture ledger is inconsistent"),
+    "climate.moisture_source_closure": Text("Rainfall source fields do not reproduce precipitation"),
+    "climate.moisture_transport_drift": Text("Numerical moisture transport needs review"),
+    "climate.unresolved_moisture": Text("Wet regions rely heavily on unresolved moisture"),
+    "climate.temperature_range": Text("Surface temperature exceeds compact-model rails"),
+    "climate.ice_target": Text("Realized ice cover misses the requested target"),
+    "ecology.biome_speckle": Text("Biome map contains isolated-cell noise"),
+    "hydrology.river_presence": Text("Land drainage produced no mapped river channels"),
+    "hydrology.river_standing_water_overlap": Text("River channels overlap standing water"),
+    "hydrology.dominant_basin": Text("One drainage basin overwhelms the land surface"),
+    "hydrology.river_loops": Text("River paths loop back on themselves"),
+    "hydrology.hairpin_turns": Text("River routing contains repeated raster hairpins"),
+    "hydrology.orthogonal_turns": Text("River geometry contains too many right-angle elbows"),
+    "hydrology.channel_graph": Text("The canonical channel graph contains invalid links or cycles"),
+    "hydrology.basin_coverage": Text("Some land cells lack a drainage basin"),
+    "hydrology.lake_outlets": Text("Lake outlets disagree with solved water regimes"),
+    "hydrology.lake_water_balance": Text("Lake water budgets do not conserve mass"),
+    "hydrology.reach_monotonicity": Text("Some river reaches flow uphill on the delivered terrain"),
+    "hydrology.dry_channel_heights": Text("Dry river channels climb the delivered terrain or lack valid evidence"),
+    "hydrology.network_form": Text("The river network branches outside the dendritic band"),
+    "civilization.suitability_bounds": Text("Settlement suitability escaped its normalized range"),
+    "civilization.hearths_on_land": Text("Civilization cradles were placed in open water"),
+    "tectonics.finite_motion_fields": Text("Plate motion fields contain invalid values"),
+    "tectonics.spreading_ridges_present": Text("The plate network has no spreading ridges"),
+    "tectonics.ridge_swell_signal_positive": Text("Ridge swell signal is missing"),
+    "tectonics.trench_low_tail_deepens": Text("Subduction trench signal is missing"),
+    "tectonics.collision_uplift_signal_positive": Text("Continental collision uplift is missing"),
+    "tectonics.leading_edge_uplift_signal_positive": Text("Leading-edge mountain uplift is missing"),
+    "tectonics.triple_junction_topology_only": Text("Plate junction topology is implausible"),
+    "tectonics.plate_motion_correlated_with_primary_ridges": Text("Plate motion is not coherent around primary ridges"),
+    "tectonics.primary_ridges_realized_as_divergent_boundaries": Text("Primary ridges did not resolve as divergent boundaries"),
+    "tectonics.coastal_elevation_transition_present": Text("Coasts lack an intermediate elevation transition"),
+    "tectonics.finite_foundation_fields": Text("Deep-time foundation fields contain invalid values"),
 }
 
 
@@ -153,6 +154,15 @@ class _Report:
             item["location"] = dict(location)
         if repair and location and status == "warning":
             item["repair"] = dict(repair)
+            said = messages(item["repair"], ("title", "guidance"))
+            if said is not None:
+                item["repair"]["i18n"] = said
+        # The English stays in each field; the sidecar lets the client say
+        # it in the reader's language (world/ui_text.py).
+        said = messages(item, ("title", "message", "expectation", "suggested_action",
+                               "recommended_action", "caveat"))
+        if said is not None:
+            item["i18n"] = said
         self.checks.append(item)
 
     def finish(self, model_scope: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
@@ -171,20 +181,42 @@ class _Report:
         status = "attention" if counts["errors"] else (
             "review" if counts["warnings"] else "healthy")
         if status == "healthy":
-            summary = "No blocking anomalies were detected; review the informational model limits."
+            summary = Text("No blocking anomalies were detected; review the informational model limits.")
         elif status == "review":
-            summary = (f"{counts['warnings']} unusual pattern"
-                       f"{'s deserve' if counts['warnings'] != 1 else ' deserves'} an author review.")
+            warnings = counts["warnings"]
+            summary = (Text("1 unusual pattern deserves an author review.") if warnings == 1
+                       else Text("{count} unusual patterns deserve an author review.", count=warnings))
         elif counts["physical_contradictions"]:
             physical = counts["physical_contradictions"]
             other = counts["errors"] - physical
-            summary = (f"{physical} physical contradiction{'s' if physical != 1 else ''} "
-                       "should be resolved before treating this world as coherent."
-                       + (f" {other} additional error{'s' if other != 1 else ''} needs review."
-                          if other else ""))
+            if physical == 1:
+                if not other:
+                    summary = Text("1 physical contradiction should be resolved before treating "
+                                   "this world as coherent.")
+                elif other == 1:
+                    summary = Text("1 physical contradiction should be resolved before treating "
+                                   "this world as coherent. 1 additional error needs review.")
+                else:
+                    summary = Text("1 physical contradiction should be resolved before treating "
+                                   "this world as coherent. {other} additional errors needs review.",
+                                   other=other)
+            elif not other:
+                summary = Text("{count} physical contradictions should be resolved before treating "
+                               "this world as coherent.", count=physical)
+            elif other == 1:
+                summary = Text("{count} physical contradictions should be resolved before treating "
+                               "this world as coherent. 1 additional error needs review.",
+                               count=physical)
+            else:
+                summary = Text("{count} physical contradictions should be resolved before treating "
+                               "this world as coherent. {other} additional errors needs review.",
+                               count=physical, other=other)
         else:
-            summary = (f"{counts['errors']} integrity issue"
-                       f"{'s' if counts['errors'] != 1 else ''} should be resolved before export.")
+            errors = counts["errors"]
+            summary = (Text("1 integrity issue should be resolved before export.") if errors == 1
+                       else Text("{count} integrity issues should be resolved before export.",
+                                 count=errors))
+        said = messages({"summary": summary}, ("summary",))
         return {
             "schema_version": SCHEMA_VERSION,
             "finding_schema_version": FINDING_SCHEMA_VERSION,
@@ -195,6 +227,7 @@ class _Report:
             "summary": summary,
             "checks": self.checks,
             "model_scope": list(model_scope),
+            **({"i18n": said} if said is not None else {}),
         }
 
 
@@ -216,15 +249,18 @@ def _core_checks(report: _Report, grid: Grid, arrays: Mapping[str, np.ndarray],
     report.add(
         "data.production_resolution", "Data integrity",
         "warning" if undersampled else "pass",
-        "The committed world has atlas-quality source resolution",
-        (f"The saved simulation grid is only {grid.w} by {grid.h}; relief, "
-         "biomes, coastlines, rivers, and data exports will look coarse."
+        Text("The committed world has atlas-quality source resolution"),
+        (Text("The saved simulation grid is only {width} by {height}; relief, "
+              "biomes, coastlines, rivers, and data exports will look coarse.",
+              width=grid.w, height=grid.h)
          if undersampled else
-         f"The {grid.w} by {grid.h} source grid can support crisp finished maps."),
+         Text("The {width} by {height} source grid can support crisp finished maps.",
+              width=grid.w, height=grid.h)),
         evidence={"width": grid.w, "height": grid.h,
                   "recommended_minimum": [720, 360]},
-        expectation="Committed worlds should use at least the Quick tier's 720 by 360 grid.",
-        suggested_action="Regenerate from the same seed with Quick or Full quality; Preview grids are not archival outputs.",
+        expectation=Text("Committed worlds should use at least the Quick tier's 720 by 360 grid."),
+        suggested_action=Text("Regenerate from the same seed with Quick or Full quality; "
+                              "Preview grids are not archival outputs."),
     )
     wrong_shapes = {
         key: list(np.asarray(value).shape)
@@ -234,12 +270,14 @@ def _core_checks(report: _Report, grid: Grid, arrays: Mapping[str, np.ndarray],
     report.add(
         "data.field_shapes", "Data integrity",
         "error" if wrong_shapes else "pass",
-        "Simulation fields share one grid",
-        ("Some saved fields do not match the configured world grid."
-         if wrong_shapes else f"All inspected fields use the {grid.w} by {grid.h} grid."),
+        Text("Simulation fields share one grid"),
+        (Text("Some saved fields do not match the configured world grid.")
+         if wrong_shapes else
+         Text("All inspected fields use the {width} by {height} grid.",
+              width=grid.w, height=grid.h)),
         evidence={"expected_shape": list(expected), "mismatches": wrong_shapes},
-        expectation="Every cell field must align before layers can be compared.",
-        suggested_action="Regenerate the world data from its recorded configuration.",
+        expectation=Text("Every cell field must align before layers can be compared."),
+        suggested_action=Text("Regenerate the world data from its recorded configuration."),
     )
 
     finite_keys = [key for key in (
@@ -258,11 +296,12 @@ def _core_checks(report: _Report, grid: Grid, arrays: Mapping[str, np.ndarray],
                 grid, bad, "temperature" if key.startswith("temp") else "relief")
     report.add(
         "data.finite_fields", "Data integrity", "error" if invalid else "pass",
-        "Core numerical fields are finite",
-        ("Non-finite values would make map layers and exports unreliable."
-         if invalid else f"{len(finite_keys)} core numerical fields contain no NaN or infinity."),
+        Text("Core numerical fields are finite"),
+        (Text("Non-finite values would make map layers and exports unreliable.")
+         if invalid else
+         Text("{count} core numerical fields contain no NaN or infinity.", count=len(finite_keys))),
         evidence={"invalid_cells": invalid}, location=first,
-        suggested_action="Regenerate; if this repeats, inspect the first marked cell and upstream solver.",
+        suggested_action=Text("Regenerate; if this repeats, inspect the first marked cell and upstream solver."),
     )
 
     land = np.asarray(arrays.get("land", np.zeros(expected)), dtype=bool)
@@ -272,13 +311,15 @@ def _core_checks(report: _Report, grid: Grid, arrays: Mapping[str, np.ndarray],
     degenerate = not land.any() or land.all()
     report.add(
         "terrain.land_water_balance", "Terrain", "error" if degenerate else "pass",
-        "The planet contains land and open water",
-        ("The land mask collapsed to a single surface type."
-         if degenerate else f"Land covers {land_share * 100.0:.1f}% of the planetary surface."),
+        Text("The planet contains land and open water"),
+        (Text("The land mask collapsed to a single surface type.")
+         if degenerate else
+         Text("Land covers {percent}% of the planetary surface.",
+              percent=f"{land_share * 100.0:.1f}")),
         evidence={"land_fraction": _json_number(land_share, 5),
                   "configured_target": _json_number(getattr(cfg, "target_land_fraction", None), 5)},
-        expectation="A normal world needs both terrain and hydrosphere cells.",
-        suggested_action="Review sea level, target land fraction, or the imported terrain threshold.",
+        expectation=Text("A normal world needs both terrain and hydrosphere cells."),
+        suggested_action=Text("Review sea level, target land fraction, or the imported terrain threshold."),
     )
 
     if "elevation" in arrays and np.asarray(arrays["elevation"]).shape == expected:
@@ -291,14 +332,16 @@ def _core_checks(report: _Report, grid: Grid, arrays: Mapping[str, np.ndarray],
             status = "error" if extreme.any() else ("warning" if unusual.any() else "pass")
             report.add(
                 "terrain.elevation_range", "Terrain", status,
-                "Elevation remains inside planetary relief rails",
-                (f"Relief spans {lo:,.0f} to {hi:,.0f} metres."
-                 + (" This is unusually extreme for the compact crust model."
-                    if status != "pass" else "")),
+                Text("Elevation remains inside planetary relief rails"),
+                (Text("Relief spans {low} to {high} metres.",
+                      low=f"{lo:,.0f}", high=f"{hi:,.0f}")
+                 if status == "pass" else
+                 Text("Relief spans {low} to {high} metres. This is unusually extreme "
+                      "for the compact crust model.", low=f"{lo:,.0f}", high=f"{hi:,.0f}")),
                 evidence={"minimum_m": round(lo, 1), "maximum_m": round(hi, 1)},
                 location=_first_location(grid, extreme if extreme.any() else unusual, "relief"),
-                expectation="The compact tectonic model is calibrated for roughly Earth-like relief.",
-                suggested_action="Inspect terrain import scaling or tectonic relief multipliers.",
+                expectation=Text("The compact tectonic model is calibrated for roughly Earth-like relief."),
+                suggested_action=Text("Inspect terrain import scaling or tectonic relief multipliers."),
             )
 
     _compact_inland_water_check(report, grid, land)
@@ -314,8 +357,8 @@ def _compact_inland_water_check(report: _Report, grid: Grid,
     if len(components) <= 1:
         report.add(
             "terrain.compact_inland_seas", "Terrain", "pass",
-            "No oversized circular inland sea was detected",
-            "Enclosed water bodies are below the diagnostic size and compactness threshold.")
+            Text("No oversized circular inland sea was detected"),
+            Text("Enclosed water bodies are below the diagnostic size and compactness threshold."))
         return
 
     findings = []
@@ -337,8 +380,8 @@ def _compact_inland_water_check(report: _Report, grid: Grid,
     if not findings:
         report.add(
             "terrain.compact_inland_seas", "Terrain", "pass",
-            "Large inland seas have articulated outlines",
-            "No enclosed sea combines exceptional area with high circular compactness.")
+            Text("Large inland seas have articulated outlines"),
+            Text("No enclosed sea combines exceptional area with high circular compactness."))
         return
     component, circularity = max(findings, key=lambda item: item[0]["area_km2"])
     row = int(np.clip(round((90.0 - component["centroid_lat"]) / 180.0 * grid.h),
@@ -346,13 +389,13 @@ def _compact_inland_water_check(report: _Report, grid: Grid,
     column = int(round((component["centroid_lon"] + 180.0) / 360.0 * grid.w)) % grid.w
     report.add(
         "terrain.compact_inland_seas", "Terrain", "warning",
-        "A large inland sea is unusually compact",
-        "Large, nearly radial basins can reveal the generator's construction unless the shape is intentional.",
+        Text("A large inland sea is unusually compact"),
+        Text("Large, nearly radial basins can reveal the generator's construction unless the shape is intentional."),
         evidence={"area_km2": round(component["area_km2"]),
                   "circularity": round(circularity, 3)},
         location=_location(grid, row, column, "relief"),
-        expectation="Large enclosed seas usually develop elongated arms, shelves, and multiple lobes.",
-        suggested_action="Inspect the marked basin; keep it for lore or reshape it with the basin/coast tools.",
+        expectation=Text("Large enclosed seas usually develop elongated arms, shelves, and multiple lobes."),
+        suggested_action=Text("Inspect the marked basin; keep it for lore or reshape it with the basin/coast tools."),
         repair={
             "kind": "guided_sculpt",
             "tool": "roughen",
@@ -360,8 +403,8 @@ def _compact_inland_water_check(report: _Report, grid: Grid,
                 np.sqrt(component["area_km2"] / np.pi) * 0.38, 200, 800)),
             "intensity_m": 500,
             "bearing_deg": 45,
-            "title": "Break up the basin outline",
-            "guidance": (
+            "title": Text("Break up the basin outline"),
+            "guidance": Text(
                 "Use one light terrain-detail stroke along the most artificial "
                 "shore segment, then inspect the result before adding another."),
         },
@@ -373,36 +416,36 @@ def _tectonic_checks(report: _Report, grid: Grid,
                      provenance: Optional[Mapping[str, Any]]) -> None:
     checks = dict((provenance or {}).get("checks") or {})
     titles = {
-        "finite_motion_fields": "Plate motion fields are finite",
-        "spreading_ridges_present": "The plate network contains spreading ridges",
-        "ridge_swell_signal_positive": "Ridges produce a positive seafloor swell",
-        "trench_low_tail_deepens": "Subduction produces a deep trench signal",
-        "collision_uplift_signal_positive": "Continental collisions produce uplift",
-        "leading_edge_uplift_signal_positive": "Continental leading edges produce mountain uplift",
-        "triple_junction_topology_only": "Plate junctions are topologically plausible",
-        "plate_motion_correlated_with_primary_ridges": "Plate motions are correlated around primary spreading systems",
-        "primary_ridges_realized_as_divergent_boundaries": "Primary spreading systems resolve as divergent boundaries",
-        "coastal_elevation_transition_present": "Coasts retain intermediate elevation between mountains and deep water",
-        "finite_foundation_fields": "Deep-time foundation fields are finite",
-        "terrain_relief_derived_from_plate_model": "Relief is causally derived from plates",
-        "coastline_derived_from_plate_model": "Coastline is causally derived from plates",
+        "finite_motion_fields": Text("Plate motion fields are finite"),
+        "spreading_ridges_present": Text("The plate network contains spreading ridges"),
+        "ridge_swell_signal_positive": Text("Ridges produce a positive seafloor swell"),
+        "trench_low_tail_deepens": Text("Subduction produces a deep trench signal"),
+        "collision_uplift_signal_positive": Text("Continental collisions produce uplift"),
+        "leading_edge_uplift_signal_positive": Text("Continental leading edges produce mountain uplift"),
+        "triple_junction_topology_only": Text("Plate junctions are topologically plausible"),
+        "plate_motion_correlated_with_primary_ridges": Text("Plate motions are correlated around primary spreading systems"),
+        "primary_ridges_realized_as_divergent_boundaries": Text("Primary spreading systems resolve as divergent boundaries"),
+        "coastal_elevation_transition_present": Text("Coasts retain intermediate elevation between mountains and deep water"),
+        "finite_foundation_fields": Text("Deep-time foundation fields are finite"),
+        "terrain_relief_derived_from_plate_model": Text("Relief is causally derived from plates"),
+        "coastline_derived_from_plate_model": Text("Coastline is causally derived from plates"),
     }
     for key, value in checks.items():
         if key not in titles:
             continue
         if value is None:
             status = "not_applicable"
-            message = "This signal cannot be tested for the current terrain source."
+            message = Text("This signal cannot be tested for the current terrain source.")
         elif value:
             status = "pass"
-            message = "The recorded tectonic evidence satisfies this check."
+            message = Text("The recorded tectonic evidence satisfies this check.")
         elif key in {"terrain_relief_derived_from_plate_model",
                      "coastline_derived_from_plate_model"}:
             status = "info"
-            message = "This is an explicit model-scope limit, not a corrupt result."
+            message = Text("This is an explicit model-scope limit, not a corrupt result.")
         else:
             status = "error" if key in {"finite_motion_fields", "finite_foundation_fields"} else "warning"
-            message = "The expected physical or topological signal was not found."
+            message = Text("The expected physical or topological signal was not found.")
         location = None
         btype = arrays.get("boundary_type")
         intensity = arrays.get("boundary_intensity")
@@ -423,7 +466,7 @@ def _tectonic_checks(report: _Report, grid: Grid,
         report.add(
             f"tectonics.{key}", "Tectonics", status, titles[key], message,
             location=location,
-            suggested_action=("Open the tectonics layer at the marked boundary and compare it with relief."
+            suggested_action=(Text("Open the tectonics layer at the marked boundary and compare it with relief.")
                               if status in {"warning", "error"} else ""),
         )
 
@@ -435,8 +478,8 @@ def _climate_checks(report: _Report, grid: Grid,
         if not np.isfinite(precip).any():
             report.add(
                 "climate.precipitation_checks", "Climate", "not_applicable",
-                "Precipitation checks could not run",
-                "The data-integrity check already reports that no finite precipitation cells are available.")
+                Text("Precipitation checks could not run"),
+                Text("The data-integrity check already reports that no finite precipitation cells are available."))
             precip = None
     else:
         precip = None
@@ -445,12 +488,13 @@ def _climate_checks(report: _Report, grid: Grid,
         report.add(
             "climate.nonnegative_precipitation", "Climate",
             "error" if negative.any() else "pass",
-            "Annual precipitation is non-negative",
-            ("Negative precipitation was found."
-             if negative.any() else "The annual precipitation field contains no negative water flux."),
+            Text("Annual precipitation is non-negative"),
+            (Text("Negative precipitation was found.")
+             if negative.any() else
+             Text("The annual precipitation field contains no negative water flux.")),
             evidence={"negative_cells": int(negative.sum())},
             location=_first_location(grid, negative, "precipitation"),
-            suggested_action="Inspect climate normalization and moisture transport.",
+            suggested_action=Text("Inspect climate normalization and moisture transport."),
         )
         mean = _area_average(grid, precip)
         target = float(getattr(cfg, "global_mean_precip_mm", mean))
@@ -458,12 +502,13 @@ def _climate_checks(report: _Report, grid: Grid,
         status = "error" if deviation > 0.20 else ("warning" if deviation > 0.07 else "pass")
         report.add(
             "climate.water_budget", "Climate", status,
-            "Global precipitation matches the configured water budget",
-            f"Area-weighted precipitation is {mean:,.0f} mm/year against a {target:,.0f} mm/year target.",
+            Text("Global precipitation matches the configured water budget"),
+            Text("Area-weighted precipitation is {mean} mm/year against a {target} mm/year target.",
+                 mean=f"{mean:,.0f}", target=f"{target:,.0f}"),
             evidence={"mean_mm_year": round(mean, 2), "target_mm_year": round(target, 2),
                       "relative_deviation": round(deviation, 4)},
-            expectation="The calibrated global mean should remain within 7% of its target.",
-            suggested_action="Review precipitation calibration or unusual atmosphere settings.",
+            expectation=Text("The calibrated global mean should remain within 7% of its target."),
+            suggested_action=Text("Review precipitation calibration or unusual atmosphere settings."),
         )
 
         source_keys = (
@@ -480,10 +525,11 @@ def _climate_checks(report: _Report, grid: Grid,
             report.add(
                 "climate.moisture_source_closure", "Climate",
                 "error" if bad.any() else "pass",
-                "Moisture source fields reproduce annual precipitation",
-                (f"The largest source-field mismatch is {np.nanmax(np.abs(residual)):.3f} mm/year."
+                Text("Moisture source fields reproduce annual precipitation"),
+                (Text("The largest source-field mismatch is {residual} mm/year.",
+                      residual=f"{np.nanmax(np.abs(residual)):.3f}")
                  if bad.any() else
-                 "Ocean, recycled, and unresolved source fields sum to annual rainfall."),
+                 Text("Ocean, recycled, and unresolved source fields sum to annual rainfall.")),
                 evidence={
                     "maximum_absolute_residual_mm_year": _json_number(
                         np.nanmax(np.abs(residual)), 6),
@@ -491,7 +537,7 @@ def _climate_checks(report: _Report, grid: Grid,
                     "tolerance": "max(0.5 mm/year, 0.1% of local precipitation)",
                 },
                 location=_first_location(grid, bad, "precipitation"),
-                suggested_action=(
+                suggested_action=Text(
                     "Regenerate the climate provenance fields; do not use "
                     "source fractions from this save until they close."),
             )
@@ -504,17 +550,18 @@ def _climate_checks(report: _Report, grid: Grid,
             report.add(
                 "climate.unresolved_moisture", "Climate",
                 "warning" if heavy.any() else "pass",
-                "Wet regions have attributable moisture sources",
-                (f"{int(heavy.sum())} wet land cells receive over 15% unresolved moisture."
+                Text("Wet regions have attributable moisture sources"),
+                (Text("{count} wet land cells receive over 15% unresolved moisture.",
+                      count=int(heavy.sum()))
                  if heavy.any() else
-                 "No heavily-rained land cell exceeds the unresolved-moisture threshold."),
+                 Text("No heavily-rained land cell exceeds the unresolved-moisture threshold.")),
                 evidence={"affected_cells": int(heavy.sum()),
                           "unresolved_fraction_threshold": 0.15,
                           "precipitation_threshold_mm_year": 1500.0},
                 affected_count=int(heavy.sum()),
                 affected_share=float(heavy.sum() / max(int(land.sum()), 1)),
                 location=_peak_location(grid, unresolved, heavy, "precipitation"),
-                suggested_action=(
+                suggested_action=Text(
                     "Inspect source fractions and the numerical transport "
                     "adjustment before accepting broad unresolved regions."),
             )
@@ -526,11 +573,13 @@ def _climate_checks(report: _Report, grid: Grid,
         report.add(
             "climate.moisture_budget_closure", "Climate",
             "error" if not np.isfinite(closure) or closure > tolerance else "pass",
-            "Moisture ledger is internally consistent",
-            f"The ledger residual is {closure:.3g} against {tolerance:.0e}; measured numerical drift is included, so this is not independent physical conservation.",
+            Text("Moisture ledger is internally consistent"),
+            Text("The ledger residual is {residual} against {tolerance}; measured numerical drift "
+                 "is included, so this is not independent physical conservation.",
+                 residual=f"{closure:.3g}", tolerance=f"{tolerance:.0e}"),
             evidence={"relative_residual": _json_number(closure, 12),
                       "tolerance": tolerance},
-            suggested_action=(
+            suggested_action=Text(
                 "Inspect moisture_provenance.json and the transport accounting "
                 "before comparing rainfall source fractions."),
         )
@@ -540,11 +589,14 @@ def _climate_checks(report: _Report, grid: Grid,
         report.add(
             "climate.moisture_transport_drift", "Climate",
             "error" if not np.isfinite(drift) or drift < 0 else "warning" if drift > 0.05 else "pass",
-            "Numerical moisture transport drift is below the review threshold",
-            f"Gross absolute transport drift is {drift:.3g} of declared ocean plus recycled sources. The 5% review threshold is a reporting policy, not a calibrated physical tolerance; spatial cancellations remain possible.",
+            Text("Numerical moisture transport drift is below the review threshold"),
+            Text("Gross absolute transport drift is {drift} of declared ocean plus recycled sources. "
+                 "The 5% review threshold is a reporting policy, not a calibrated physical tolerance; "
+                 "spatial cancellations remain possible.", drift=f"{drift:.3g}"),
             evidence={"gross_absolute_to_physical_source": _json_number(drift, 12),
                       "review_threshold": 0.05},
-            suggested_action="Inspect signed and gross drift by operation in moisture_provenance.json before interpreting rainfall sources.",
+            suggested_action=Text("Inspect signed and gross drift by operation in moisture_provenance.json "
+                                  "before interpreting rainfall sources."),
         )
 
     if "temp_annual" in arrays:
@@ -552,8 +604,8 @@ def _climate_checks(report: _Report, grid: Grid,
         if not np.isfinite(temp).any():
             report.add(
                 "climate.temperature_checks", "Climate", "not_applicable",
-                "Temperature checks could not run",
-                "The data-integrity check already reports that no finite temperature cells are available.")
+                Text("Temperature checks could not run"),
+                Text("The data-integrity check already reports that no finite temperature cells are available."))
             temp = None
     else:
         temp = None
@@ -563,12 +615,13 @@ def _climate_checks(report: _Report, grid: Grid,
         status = "error" if extreme.any() else ("warning" if unusual.any() else "pass")
         report.add(
             "climate.temperature_range", "Climate", status,
-            "Surface temperature remains inside compact-model rails",
-            f"Annual cell temperatures span {np.nanmin(temp):.1f} to {np.nanmax(temp):.1f} °C.",
+            Text("Surface temperature remains inside compact-model rails"),
+            Text("Annual cell temperatures span {low} to {high} °C.",
+                 low=f"{np.nanmin(temp):.1f}", high=f"{np.nanmax(temp):.1f}"),
             evidence={"minimum_c": _json_number(np.nanmin(temp), 2),
                       "maximum_c": _json_number(np.nanmax(temp), 2)},
             location=_first_location(grid, extreme if extreme.any() else unusual, "temperature"),
-            suggested_action="Review stellar flux, pressure, greenhouse forcing, and elevation scaling.",
+            suggested_action=Text("Review stellar flux, pressure, greenhouse forcing, and elevation scaling."),
         )
 
     if all(key in arrays for key in (
@@ -586,16 +639,16 @@ def _climate_checks(report: _Report, grid: Grid,
         share = count / max(int(finite.sum()), 1) if compatible else 0.0
         report.add(
             "climate.season_ordering", "Climate", "error" if count else "pass",
-            "Seasonal temperature extrema bracket the annual mean",
-            (f"{count} cells report a warmest season below the annual mean or "
-             "a coldest season above it." if count else
-             "Every finite cell's warmest and coldest seasons bracket its annual mean."),
+            Text("Seasonal temperature extrema bracket the annual mean"),
+            (Text("{count} cells report a warmest season below the annual mean or "
+                  "a coldest season above it.", count=count) if count else
+             Text("Every finite cell's warmest and coldest seasons bracket its annual mean.")),
             evidence={"invalid_cells": count,
                       "relation": "warmest >= annual >= coldest"},
             affected_count=count, affected_share=round(share, 5), units="cells",
             location=_first_location(grid, invalid, "temperature") if count else None,
-            expectation="Seasonal extrema must contain the annual aggregate.",
-            suggested_action=(
+            expectation=Text("Seasonal extrema must contain the annual aggregate."),
+            suggested_action=Text(
                 "Regenerate the climate fields and inspect seasonal aggregation "
                 "at the marked cell."),
         )
@@ -609,17 +662,18 @@ def _climate_checks(report: _Report, grid: Grid,
         status = "warning" if difference > 0.015 else "pass"
         report.add(
             "climate.ice_target", "Climate", status,
-            "Realized ice cover matches the requested target",
-            f"Ice covers {realized * 100:.1f}% versus a {target_ice * 100:.1f}% target.",
+            Text("Realized ice cover matches the requested target"),
+            Text("Ice covers {realized}% versus a {target}% target.",
+                 realized=f"{realized * 100:.1f}", target=f"{target_ice * 100:.1f}"),
             evidence={"realized_fraction": round(realized, 5),
                       "target_fraction": round(target_ice, 5)},
-            suggested_action="Review the ice target temperature calibration.",
+            suggested_action=Text("Review the ice target temperature calibration."),
         )
     else:
         report.add(
             "climate.ice_target", "Climate", "info",
-            "Ice cover is emergent",
-            "No explicit ice percentage was requested; ice follows the simulated temperature field.")
+            Text("Ice cover is emergent"),
+            Text("No explicit ice percentage was requested; ice follows the simulated temperature field."))
 
 
 def _current_solver_check(report: _Report, solver: Optional[Mapping[str, Any]]) -> None:
@@ -635,14 +689,16 @@ def _current_solver_check(report: _Report, solver: Optional[Mapping[str, Any]]) 
     change = float(solver.get("last_step_relative_change") or 0.0)
     report.add(
         "climate.current_solver", "Climate", "info",
-        "Ocean-current solve residual",
-        (f"The wind-driven circulation stopped after {int(solver.get('iterations') or 0)} sweeps "
-         f"with a residual of {residual * 100:.1f}% of its forcing; the last sweep still moved "
-         f"the solution by {change * 100:.2f}%."),
+        Text("Ocean-current solve residual"),
+        Text("The wind-driven circulation stopped after {sweeps} sweeps "
+             "with a residual of {residual}% of its forcing; the last sweep still moved "
+             "the solution by {change}%.",
+             sweeps=int(solver.get('iterations') or 0), residual=f"{residual * 100:.1f}",
+             change=f"{change * 100:.2f}"),
         evidence={key: (round(float(value), 6) if isinstance(value, float) else value)
                   for key, value in solver.items()},
-        expectation=("A fixed sweep budget, not a tolerance: the gyres' shape settles long before the "
-                     "residual reaches zero. More current iterations lower it at the cost of time."),
+        expectation=Text("A fixed sweep budget, not a tolerance: the gyres' shape settles long before the "
+                         "residual reaches zero. More current iterations lower it at the cost of time."),
     )
 
 
@@ -658,18 +714,22 @@ def _local_solve_check(report: _Report, solves: Optional[Sequence[Mapping[str, A
     cells = sum(int((row.get("window") or {}).get("cells") or 0) for row in solves)
     report.add(
         "climate.local_solves", "Climate", "info",
-        "Climate solved again around local edits",
-        (f"{len(solves)} local rebuild{'s' if len(solves) != 1 else ''} since the last full one "
-         f"solved the climate again in windows of {cells:,} cells in all; outside them the "
-         "climate is the last full rebuild's."),
+        Text("Climate solved again around local edits"),
+        (Text("1 local rebuild since the last full one solved the climate again in windows of "
+              "{cells} cells in all; outside them the climate is the last full rebuild's.",
+              cells=f"{cells:,}")
+         if len(solves) == 1 else
+         Text("{count} local rebuilds since the last full one solved the climate again in windows of "
+              "{cells} cells in all; outside them the climate is the last full rebuild's.",
+              count=len(solves), cells=f"{cells:,}")),
         evidence={"solves": [{"window": row.get("window"),
                               "rain_changed_cells": row.get("rain_changed_cells"),
                               "max_rain_change_mm": row.get("max_rain_change_mm"),
                               "max_temperature_change_c": row.get("max_temperature_change_c")}
                              for row in solves]},
-        expectation=("Each window holds the saved world's moisture at its frame and the planet's "
-                     "rainfall calibration, ice and ocean currents; a full rebuild solves the "
-                     "whole planet again."),
+        expectation=Text("Each window holds the saved world's moisture at its frame and the planet's "
+                         "rainfall calibration, ice and ocean currents; a full rebuild solves the "
+                         "whole planet again."),
     )
 
 
@@ -706,8 +766,10 @@ def _closed_basin_check(report: _Report, grid: Grid, hydrology: Any, cfg: Any) -
         "regimes": dict(sorted(Counter(str(lake.regime) for lake in closed).items())),
     }
     location = None
-    counted = (f"{len(sinks):,} closed basins end" if len(sinks) != 1 else "1 closed basin ends")
-    message = f"{counted} in a lake or salt pan, {'all broad sinks' if len(sinks) != 1 else 'a broad sink'}."
+    count = f"{len(sinks):,}"
+    message = (Text("1 closed basin ends in a lake or salt pan, a broad sink.") if len(sinks) == 1
+               else Text("{count} closed basins end in a lake or salt pan, all broad sinks.",
+                         count=count))
     action = ""
     if pits:
         depths = np.array([float(basin.maximum_depth_m) for basin in pits])
@@ -717,31 +779,62 @@ def _closed_basin_check(report: _Report, grid: Grid, hydrology: Any, cfg: Any) -
         deepest = pits[int(np.argmax(depths))]
         row, column = divmod(int(deepest.pit), grid.w)
         location = _location(grid, row, column, "relief")
-        span = {2: "two", 3: "three", 4: "four"}.get(PIT_MAX_CELLS, str(PIT_MAX_CELLS))
-        message = (f"{counted} in a lake or salt pan: {broad:,} broad "
-                   f"sink{'s' if broad != 1 else ''} and {len(pits):,} pit{'s' if len(pits) != 1 else ''} "
-                   f"of one to {span} cells, {evidence['pit_depth_median_m']:,} m deep at the median.")
+        span = {2: Text("two"), 3: Text("three"), 4: Text("four")}.get(PIT_MAX_CELLS, str(PIT_MAX_CELLS))
+        said = {"count": count, "broad": f"{broad:,}", "pits": f"{len(pits):,}", "span": span,
+                "depth": f"{evidence['pit_depth_median_m']:,}"}
+        if len(sinks) == 1:
+            # The one sink is the pit, so there is no broad sink beside it.
+            message = Text("1 closed basin ends in a lake or salt pan: {broad} broad sinks and 1 pit "
+                           "of one to {span} cells, {depth} m deep at the median.",
+                           broad=said["broad"], span=span, depth=said["depth"])
+        elif broad == 1 and len(pits) == 1:
+            message = Text("{count} closed basins end in a lake or salt pan: 1 broad sink and 1 pit "
+                           "of one to {span} cells, {depth} m deep at the median.",
+                           count=count, span=span, depth=said["depth"])
+        elif broad == 1:
+            message = Text("{count} closed basins end in a lake or salt pan: 1 broad sink and {pits} pits "
+                           "of one to {span} cells, {depth} m deep at the median.",
+                           count=count, pits=said["pits"], span=span, depth=said["depth"])
+        elif len(pits) == 1:
+            message = Text("{count} closed basins end in a lake or salt pan: {broad} broad sinks and 1 pit "
+                           "of one to {span} cells, {depth} m deep at the median.",
+                           count=count, broad=said["broad"], span=span, depth=said["depth"])
+        else:
+            message = Text("{count} closed basins end in a lake or salt pan: {broad} broad sinks and "
+                           "{pits} pits of one to {span} cells, {depth} m deep at the median.", **said)
         # The same lever drains any broad sink as shallow, and says so.
         level = evidence["pit_depth_p75_m"]
         swept = sum(len(basin.cells) > PIT_MAX_CELLS and float(basin.maximum_depth_m) <= level
                     for basin in sinks)
         evidence["broad_basins_within_p75"] = int(swept)
-        action = (f"To drain pits into the rivers around them, raise hydro_breach_max_depth_m "
-                  f"(now {breach:g} m); {level:,} m would breach about three in four"
-                  + ("." if not swept else ", and the broad sink with it." if broad == 1
-                     else ", and every broad sink with them." if swept == broad
-                     else f", and {swept:,} of the {broad:,} broad sinks with them."))
+        lever = {"breach": f"{breach:g}", "level": f"{level:,}"}
+        if not swept:
+            action = Text("To drain pits into the rivers around them, raise hydro_breach_max_depth_m "
+                          "(now {breach} m); {level} m would breach about three in four.", **lever)
+        elif broad == 1:
+            action = Text("To drain pits into the rivers around them, raise hydro_breach_max_depth_m "
+                          "(now {breach} m); {level} m would breach about three in four, and the "
+                          "broad sink with it.", **lever)
+        elif swept == broad:
+            action = Text("To drain pits into the rivers around them, raise hydro_breach_max_depth_m "
+                          "(now {breach} m); {level} m would breach about three in four, and every "
+                          "broad sink with them.", **lever)
+        else:
+            action = Text("To drain pits into the rivers around them, raise hydro_breach_max_depth_m "
+                          "(now {breach} m); {level} m would breach about three in four, and {swept} "
+                          "of the {broad} broad sinks with them.",
+                          swept=f"{swept:,}", broad=f"{broad:,}", **lever)
     report.add(
         "hydrology.closed_basins", "Hydrology", "info",
-        "Closed basins and pits",
+        Text("Closed basins and pits"),
         message, evidence=evidence, location=location,
         affected_count=len(pits), units="basins",
-        expectation=("A real closed basin is a broad sink whose water evaporates. A sink one to "
-                     "three cells wide and hundreds of metres deep is usually a pit the relief "
-                     "generator left, though rift and basin-and-range sinks can be as narrow."),
+        expectation=Text("A real closed basin is a broad sink whose water evaporates. A sink one to "
+                         "three cells wide and hundreds of metres deep is usually a pit the relief "
+                         "generator left, though rift and basin-and-range sinks can be as narrow."),
         suggested_action=action,
         confidence="medium",
-        caveat="Shape is the only evidence: the water balance of every closed basin closes by evaporation.",
+        caveat=Text("Shape is the only evidence: the water balance of every closed basin closes by evaporation."),
     )
 
 
@@ -749,11 +842,11 @@ def _closed_basin_check(report: _Report, grid: Grid, hydrology: Any, cfg: Any) -
 #: A world past one is not wrong -- another sun, tilt or atmosphere can go
 #: further -- so crossing one is reported as information, never as a fault.
 EARTH_EXTREMES = {
-    "temp_annual_min_c": (-57.0, "about −57 °C on the East Antarctic plateau "
-                                 "(Plateau Station, 1966–68)"),
-    "temp_annual_max_c": (35.0, "about 34.4 °C at Dallol, Ethiopia (1960–66)"),
-    "precip_annual_max_mm": (13300.0, "about 11,900 mm at Mawsynram, India, "
-                                      "and 13,300 mm estimated at Lloró, Colombia"),
+    "temp_annual_min_c": (-57.0, Text("about −57 °C on the East Antarctic plateau "
+                                      "(Plateau Station, 1966–68)")),
+    "temp_annual_max_c": (35.0, Text("about 34.4 °C at Dallol, Ethiopia (1960–66)")),
+    "precip_annual_max_mm": (13300.0, Text("about 11,900 mm at Mawsynram, India, "
+                                           "and 13,300 mm estimated at Lloró, Colombia")),
 }
 
 
@@ -781,25 +874,29 @@ def _earth_extreme_checks(report: _Report, grid: Grid,
             if location is None:
                 layer = "precipitation" if field is rain else "temperature"
                 location = _peak_location(grid, field * sign, usable, layer)
-    words = {"temp_annual_min_c": f"a coldest annual mean of {coldest:.1f} °C",
-             "temp_annual_max_c": f"a hottest annual mean of {hottest:.1f} °C",
-             "precip_annual_max_mm": f"up to {wettest:,.0f} mm of rain a year"}
+    words = {"temp_annual_min_c": Text("a coldest annual mean of {value} °C", value=f"{coldest:.1f}"),
+             "temp_annual_max_c": Text("a hottest annual mean of {value} °C", value=f"{hottest:.1f}"),
+             "precip_annual_max_mm": Text("up to {value} mm of rain a year", value=f"{wettest:,.0f}")}
     report.add(
         "climate.earth_extremes", "Climate", "info" if beyond else "pass",
-        ("Annual land climate goes past Earth's records" if beyond
-         else "Annual land climate within Earth's recorded extremes"),
-        (("Beyond Earth's records: " + "; ".join(words[key] for key in beyond) + ".")
+        (Text("Annual land climate goes past Earth's records") if beyond
+         else Text("Annual land climate within Earth's recorded extremes")),
+        (Text("Beyond Earth's records: {records}.",
+              records=Joined((words[key] for key in beyond), "; "))
          if beyond else
-         f"Land annual means run from {coldest:.1f} to {hottest:.1f} °C, with up to {wettest:,.0f} mm of rain a year."),
+         Text("Land annual means run from {coldest} to {hottest} °C, with up to {wettest} mm of rain a year.",
+              coldest=f"{coldest:.1f}", hottest=f"{hottest:.1f}", wettest=f"{wettest:,.0f}")),
         evidence={"temp_annual_min_c": round(coldest, 2), "temp_annual_max_c": round(hottest, 2),
                   "precip_annual_max_mm": round(wettest, 1),
                   "earth_records": {key: value for key, (value, _where) in EARTH_EXTREMES.items()},
                   "beyond": beyond},
         location=location,
-        expectation=("Earth's records: coldest annual mean " + EARTH_EXTREMES["temp_annual_min_c"][1]
-                     + "; hottest " + EARTH_EXTREMES["temp_annual_max_c"][1] + "; wettest "
-                     + EARTH_EXTREMES["precip_annual_max_mm"][1] + ". A world with another sun, tilt or "
-                     "atmosphere can go past them; on an Earth-like world, a value beyond them is worth a look."),
+        expectation=Text("Earth's records: coldest annual mean {coldest}; hottest {hottest}; wettest "
+                         "{wettest}. A world with another sun, tilt or atmosphere can go past them; "
+                         "on an Earth-like world, a value beyond them is worth a look.",
+                         coldest=EARTH_EXTREMES["temp_annual_min_c"][1],
+                         hottest=EARTH_EXTREMES["temp_annual_max_c"][1],
+                         wettest=EARTH_EXTREMES["precip_annual_max_mm"][1]),
     )
 
 
@@ -817,30 +914,33 @@ def _ecology_checks(report: _Report, grid: Grid,
     if not visible_speckle.any():
         visible_speckle = speckle
     speckle_location = _first_location(grid, visible_speckle, "biomes")
-    expectation = "Transitions may be sharp, but widespread one-cell noise is a raster artifact."
+    expectation = Text("Transitions may be sharp, but widespread one-cell noise is a raster artifact.")
     if status == "warning" and grid.w < 1440:
         # Measured on the mountain-grain evidence seeds (2026-09-12): the same
         # world has about 40% fewer isolated cells at 1440 by 720, because a
         # mountain biome mosaic narrower than one coarse cell reads as speckle.
-        expectation += (
-            f" On this {grid.w} by {grid.h} grid a biome mosaic narrower than one cell, such as "
+        expectation = Text(
+            "Transitions may be sharp, but widespread one-cell noise is a raster artifact."
+            " On this {width} by {height} grid a biome mosaic narrower than one cell, such as "
             "the alpine and montane belts of a mountain range, reads as isolated cells, so part "
             "of this share is the grid rather than the biomes; the Full tier's 1440 by 720 grid "
-            "measured about 40% fewer on the same seed.")
+            "measured about 40% fewer on the same seed.", width=grid.w, height=grid.h)
     report.add(
         "ecology.biome_speckle", "Ecology", status,
-        "Biome regions are spatially coherent",
-        f"{share * 100:.2f}% of land cells are isolated from nearly all same-biome neighbours.",
+        Text("Biome regions are spatially coherent"),
+        Text("{percent}% of land cells are isolated from nearly all same-biome neighbours.",
+             percent=f"{share * 100:.2f}"),
         evidence={"isolated_land_cell_share": round(share, 5), "grid": [grid.w, grid.h]},
         location=speckle_location,
         expectation=expectation,
-        suggested_action="Inspect the marked area; if the pattern is visible, increase biome smoothing by one pass and regenerate.",
+        suggested_action=Text("Inspect the marked area; if the pattern is visible, increase biome "
+                              "smoothing by one pass and regenerate."),
         repair={
             "kind": "generation_setting",
             "setting": "biome_smoothing_passes",
             "value": 2,
-            "title": "Smooth isolated biome cells",
-            "guidance": (
+            "title": Text("Smooth isolated biome cells"),
+            "guidance": Text(
                 "This changes only isolated categorical biome cells; it does "
                 "not blur elevation, coastlines, rivers, lakes, or climate."),
         } if status == "warning" else None,
@@ -857,11 +957,12 @@ def _hydrology_checks(report: _Report, grid: Grid,
     status = "warning" if land.any() and river_cells == 0 else "pass"
     report.add(
         "hydrology.river_presence", "Hydrology", status,
-        "Land drainage produces mapped river channels",
-        ("No river cells crossed the configured drainage threshold."
-         if status == "warning" else f"{river_cells:,} cells form the rendered river network."),
+        Text("Land drainage produces mapped river channels"),
+        (Text("No river cells crossed the configured drainage threshold.")
+         if status == "warning" else
+         Text("{count} cells form the rendered river network.", count=f"{river_cells:,}")),
         evidence={"river_cells": river_cells},
-        suggested_action="Lower the river drainage threshold or review the precipitation field.",
+        suggested_action=Text("Lower the river drainage threshold or review the precipitation field."),
     )
 
     overlap = rivers & (lakes | salt_pans)
@@ -870,18 +971,18 @@ def _hydrology_checks(report: _Report, grid: Grid,
     status = "error" if overlap_cells else "pass"
     report.add(
         "hydrology.river_standing_water_overlap", "Hydrology", status,
-        "River channels terminate at standing-water shorelines",
-        (f"{overlap_cells:,} river cells ({overlap_share:.1%}) also belong to a "
-         "lake or salt pan."
+        Text("River channels terminate at standing-water shorelines"),
+        (Text("{count} river cells ({share}) also belong to a lake or salt pan.",
+              count=f"{overlap_cells:,}", share=f"{overlap_share:.1%}")
          if overlap_cells else
-         "No rendered river cell lies inside a lake or salt pan."),
+         Text("No rendered river cell lies inside a lake or salt pan.")),
         evidence={"overlap_cells": overlap_cells,
                   "river_overlap_share": round(overlap_share, 6)},
         location=_first_location(grid, overlap, "relief"),
-        expectation=(
+        expectation=Text(
             "Incoming rivers stop at a shoreline; an open lake emits one distinct "
             "outlet reach from its spill saddle."),
-        suggested_action="Rebuild this world's hydrology with the current water-system model.",
+        suggested_action=Text("Rebuild this world's hydrology with the current water-system model."),
     )
 
     drainage = arrays.get("drainage_km2")
@@ -894,21 +995,24 @@ def _hydrology_checks(report: _Report, grid: Grid,
         basin_location = _peak_location(grid, drainage, land, "relief")
         report.add(
             "hydrology.dominant_basin", "Hydrology", status,
-            "No single drainage basin overwhelms the land surface",
-            f"The largest recorded catchment is {share * 100:.1f}% of all land area.",
+            Text("No single drainage basin overwhelms the land surface"),
+            Text("The largest recorded catchment is {percent}% of all land area.",
+                 percent=f"{share * 100:.1f}"),
             evidence={"largest_drainage_km2": round(max_drainage),
                       "land_area_share": round(share, 4)},
             location=basin_location,
-            expectation="A planet-spanning basin can be valid, but should be an intentional world-defining feature.",
-            suggested_action="Inspect the outlet and divides; sculpt a saddle if regional drainage is preferred.",
+            expectation=Text("A planet-spanning basin can be valid, but should be an intentional "
+                             "world-defining feature."),
+            suggested_action=Text("Inspect the outlet and divides; sculpt a saddle if regional "
+                                  "drainage is preferred."),
             repair={
                 "kind": "guided_sculpt",
                 "tool": "ridge",
                 "radius_km": 450,
                 "intensity_m": 700,
                 "bearing_deg": 45,
-                "title": "Subtle drainage divide",
-                "guidance": (
+                "title": Text("Subtle drainage divide"),
+                "guidance": Text(
                     "Draw a low ridge across a plausible saddle near the marked "
                     "catchment, not directly over its river mouth: click each "
                     "point along the divide, then finish on the last one."),
@@ -959,31 +1063,36 @@ def _hydrology_checks(report: _Report, grid: Grid,
             loop_location = _location(grid, row, column, "relief")
         report.add(
             "hydrology.river_loops", "Hydrology", "error" if looping else "pass",
-            "River paths do not loop back on themselves",
-            (f"{len(looping)} traced branches revisit an earlier cell."
-             if looping else f"All {len(branches)} traced headwater paths terminate without a loop."),
+            Text("River paths do not loop back on themselves"),
+            (Text("{count} traced branches revisit an earlier cell.", count=len(looping))
+             if looping else
+             Text("All {count} traced headwater paths terminate without a loop.", count=len(branches))),
             evidence={"looping_branches": len(looping)}, location=loop_location,
-            suggested_action="Inspect the conditioned basin graph and canonical channel receiver at the marked cell.",
+            suggested_action=Text("Inspect the conditioned basin graph and canonical channel receiver "
+                                  "at the marked cell."),
         )
         turn_share = sharp_turns / max(routed_turns, 1)
         status = "warning" if turn_share > 0.02 else "pass"
         report.add(
             "hydrology.hairpin_turns", "Hydrology", status,
-            "River routing avoids repeated raster hairpins",
-            f"{turn_share * 100:.2f}% of routed bends reverse by more than about 135°.",
+            Text("River routing avoids repeated raster hairpins"),
+            Text("{percent}% of routed bends reverse by more than about 135°.",
+                 percent=f"{turn_share * 100:.2f}"),
             evidence={"sharp_turns": sharp_turns, "routed_turns": routed_turns,
                       "sharp_turn_share": round(turn_share, 5)},
             location=first_turn,
-            expectation="A few mountain hairpins are plausible; widespread reversals make rivers look synthetic.",
-            suggested_action="Inspect the marked branch and smooth only the local drainage surface if needed.",
+            expectation=Text("A few mountain hairpins are plausible; widespread reversals make "
+                             "rivers look synthetic."),
+            suggested_action=Text("Inspect the marked branch and smooth only the local drainage "
+                                  "surface if needed."),
             repair={
                 "kind": "guided_sculpt",
                 "tool": "smooth",
                 "radius_km": 150,
                 "intensity_m": 500,
                 "bearing_deg": 45,
-                "title": "Local drainage smoothing",
-                "guidance": (
+                "title": Text("Local drainage smoothing"),
+                "guidance": Text(
                     "Apply one conservative smoothing stroke around the hairpin; "
                     "the next simulation will reroute the full drainage network."),
             } if status == "warning" else None,
@@ -996,10 +1105,11 @@ def _hydrology_checks(report: _Report, grid: Grid,
         status = "warning" if orthogonal_share > 0.045 else "pass"
         report.add(
             "hydrology.orthogonal_turns", "Hydrology", status,
-            "River geometry is not dominated by right-angle raster elbows",
-            (f"{orthogonal_share * 100:.2f}% of delivered sub-cell bends turn by "
-             f"about 90 degrees (the underlying raster path is "
-             f"{raster_orthogonal_share * 100:.2f}%)."),
+            Text("River geometry is not dominated by right-angle raster elbows"),
+            Text("{percent}% of delivered sub-cell bends turn by about 90 degrees (the underlying "
+                 "raster path is {raster}%).",
+                 percent=f"{orthogonal_share * 100:.2f}",
+                 raster=f"{raster_orthogonal_share * 100:.2f}"),
             evidence={"orthogonal_turns": orthogonal_turns,
                       "routed_turns": routed_turns,
                       "raster_orthogonal_turn_share": round(
@@ -1008,17 +1118,17 @@ def _hydrology_checks(report: _Report, grid: Grid,
                           orthogonal_share, 5),
                       "geometry_model": geometry_diag.get("geometry", "raster centres")},
             location=first_orthogonal,
-            expectation=(
+            expectation=Text(
                 "Individual sharp bends can be real, but repeated one-cell right-angle "
                 "turns reveal centre-to-centre raster routing."),
-            suggested_action=(
+            suggested_action=Text(
                 "Rebuild the network with continuous flow angles and sub-cell channel geometry."),
         )
     else:
         report.add(
             "hydrology.river_geometry", "Hydrology", "info",
-            "Detailed river path geometry is unavailable",
-            "This saved world predates path-level diagnostics; cell-level drainage checks still ran.")
+            Text("Detailed river path geometry is unavailable"),
+            Text("This saved world predates path-level diagnostics; cell-level drainage checks still ran."))
 
     reaches = list(getattr(hydrology, "river_reaches", []) or [])
     if reaches:
@@ -1049,11 +1159,12 @@ def _hydrology_checks(report: _Report, grid: Grid,
         status = "error" if graph_loops or invalid_links else "pass"
         report.add(
             "hydrology.channel_graph", "Hydrology", status,
-            "The canonical channel graph is directed and acyclic",
-            (f"{len(graph_loops)} reaches enter a graph cycle and "
-             f"{len(invalid_links)} have an invalid downstream link."
+            Text("The canonical channel graph is directed and acyclic"),
+            (Text("{looping} reaches enter a graph cycle and {invalid} have an invalid downstream link.",
+                  looping=len(graph_loops), invalid=len(invalid_links))
              if status == "error" else
-             f"All {len(reaches)} reaches have at most one valid downstream reach and no cycle."),
+             Text("All {count} reaches have at most one valid downstream reach and no cycle.",
+                  count=len(reaches))),
             evidence={
                 "reach_count": len(reaches),
                 "looping_reaches": len(graph_loops),
@@ -1061,7 +1172,7 @@ def _hydrology_checks(report: _Report, grid: Grid,
                 "maximum_strahler_order": max(
                     int(reach.get("stream_order", 0)) for reach in reaches),
             },
-            suggested_action="Rebuild channel segmentation from the canonical receiver field.",
+            suggested_action=Text("Rebuild channel segmentation from the canonical receiver field."),
         )
 
     routing = getattr(hydrology, "delta_routing", None) or {}
@@ -1073,14 +1184,16 @@ def _hydrology_checks(report: _Report, grid: Grid,
         report.add(
             "hydrology.distributaries", "Hydrology",
             "error" if found["problems"] else "pass",
-            "Delta distributaries leave their trunk, run downhill to the sea and share all its water",
-            (f"{len(found['problems'])} distributary problem(s): "
-             + "; ".join(found["problems"][:3])
+            Text("Delta distributaries leave their trunk, run downhill to the sea and share all its water"),
+            # The problems themselves are delta_building's own words, passed through.
+            (Text("{count} distributary problem(s): {problems}",
+                  count=len(found["problems"]), problems="; ".join(found["problems"][:3]))
              if found["problems"] else
-             f"{found['arms']} channels over {found['deltas']} built deltas; each "
-             "delta's shares sum to one and its arms carry all the water at its apex."),
+             Text("{arms} channels over {deltas} built deltas; each delta's shares sum to one "
+                  "and its arms carry all the water at its apex.",
+                  arms=f"{found['arms']}", deltas=f"{found['deltas']}")),
             evidence=found,
-            suggested_action="Rebuild the world so the deltas are planned on its final ground.",
+            suggested_action=Text("Rebuild the world so the deltas are planned on its final ground."),
         )
 
     basin_ids = getattr(hydrology, "drainage_basin_id", None)
@@ -1090,16 +1203,17 @@ def _hydrology_checks(report: _Report, grid: Grid,
         report.add(
             "hydrology.basin_coverage", "Hydrology",
             "error" if missing.any() else "pass",
-            "Every land cell belongs to an outlet-defined drainage basin",
-            (f"{int(missing.sum()):,} land cells lack a watershed identifier."
+            Text("Every land cell belongs to an outlet-defined drainage basin"),
+            (Text("{count} land cells lack a watershed identifier.", count=f"{int(missing.sum()):,}")
              if missing.any() else
-             f"All land cells are assigned across {int(np.max(basin_ids)):,} watershed IDs."),
+             Text("All land cells are assigned across {count} watershed IDs.",
+                  count=f"{int(np.max(basin_ids)):,}")),
             evidence={
                 "unassigned_land_cells": int(missing.sum()),
                 "basin_count": int(np.max(basin_ids)),
             },
             location=_first_location(grid, missing, "drainage") if missing.any() else None,
-            suggested_action="Rebuild terminal tracing from the conditioned receiver forest.",
+            suggested_action=Text("Rebuild terminal tracing from the conditioned receiver forest."),
         )
 
     lake_nodes = list(getattr(hydrology, "lake_nodes", []) or [])
@@ -1116,11 +1230,11 @@ def _hydrology_checks(report: _Report, grid: Grid,
         report.add(
             "hydrology.lake_outlets", "Hydrology",
             "error" if invalid_outlets else "pass",
-            "Every hydraulically open lake has one outlet and every closed lake has none",
-            (f"{len(invalid_outlets)} lake nodes have an outlet inconsistent with "
-             "their solved water regime."
+            Text("Every hydraulically open lake has one outlet and every closed lake has none"),
+            (Text("{count} lake nodes have an outlet inconsistent with their solved water regime.",
+                  count=len(invalid_outlets))
              if invalid_outlets else
-             f"All {len(lake_nodes)} lake nodes have a valid outlet topology."),
+             Text("All {count} lake nodes have a valid outlet topology.", count=len(lake_nodes))),
             evidence={
                 "lake_nodes": len(lake_nodes),
                 "open_lakes": sum(
@@ -1128,7 +1242,7 @@ def _hydrology_checks(report: _Report, grid: Grid,
                 "invalid_outlets": len(invalid_outlets),
             },
             location=invalid_location,
-            suggested_action="Rebuild the basin graph and lake water balance.",
+            suggested_action=Text("Rebuild the basin graph and lake water balance."),
         )
 
         residuals = []
@@ -1145,13 +1259,14 @@ def _hydrology_checks(report: _Report, grid: Grid,
         report.add(
             "hydrology.lake_water_balance", "Hydrology",
             "error" if worst > 1e-8 else "pass",
-            "Lake water budgets conserve mass",
-            f"The worst normalized lake-node balance residual is {worst:.2e}.",
+            Text("Lake water budgets conserve mass"),
+            Text("The worst normalized lake-node balance residual is {residual}.",
+                 residual=f"{worst:.2e}"),
             evidence={"maximum_normalized_residual": worst},
-            expectation=(
+            expectation=Text(
                 "Inflow plus direct precipitation equals evaporation, seepage, "
                 "outflow, and storage change."),
-            suggested_action="Inspect the lake-node routing ledger.",
+            suggested_action=Text("Inspect the lake-node routing ledger."),
         )
 
 
@@ -1179,12 +1294,14 @@ def _hydrology_network_checks(report: _Report, grid: Grid,
                 if channel.location else None)
     report.add(
         channel.id, "Hydrology", channel.status,
-        "Dry river channels agree with the delivered terrain", channel.message,
+        Text("Dry river channels agree with the delivered terrain"), channel.message,
         evidence=channel.evidence, location=location, units="m",
         affected_count=channel.evidence.get("uphill_dry_edges"),
-        expectation="Every dry surface channel edge descends or is level within saved height precision.",
-        suggested_action="Inspect the marked river segment, delivered relief and lake boundary; reconcile terrain, flow and lake budgets together.",
-        caveat="Wet contacts are counted separately. This checks native channel cells, not spline artwork or a solved lake water surface.",
+        expectation=Text("Every dry surface channel edge descends or is level within saved height precision."),
+        suggested_action=Text("Inspect the marked river segment, delivered relief and lake boundary; "
+                              "reconcile terrain, flow and lake budgets together."),
+        caveat=Text("Wet contacts are counted separately. This checks native channel cells, not spline "
+                    "artwork or a solved lake water surface."),
     )
     form = network_form_metrics(
         reaches, elevation=arrays.get("elevation"),
@@ -1196,12 +1313,14 @@ def _hydrology_network_checks(report: _Report, grid: Grid,
         status = "warning" if share > high else "pass"
         report.add(
             "hydrology.reach_monotonicity", "Hydrology", status,
-            "River reaches descend on the delivered terrain",
-            (f"{monotonic['uphill_count']:,} of {monotonic['reach_count']:,} "
-             f"reaches ({share:.1%}) end higher than they start; the largest "
-             f"rise is {monotonic['maximum_rise_m']:.0f} m."
+            Text("River reaches descend on the delivered terrain"),
+            (Text("{uphill} of {count} reaches ({share}) end higher than they start; the largest "
+                  "rise is {rise} m.",
+                  uphill=f"{monotonic['uphill_count']:,}", count=f"{monotonic['reach_count']:,}",
+                  share=f"{share:.1%}", rise=f"{monotonic['maximum_rise_m']:.0f}")
              if monotonic["uphill_count"] else
-             f"All {monotonic['reach_count']:,} reaches end at or below their start."),
+             Text("All {count} reaches end at or below their start.",
+                  count=f"{monotonic['reach_count']:,}")),
             evidence={"uphill_count": int(monotonic["uphill_count"]),
                       "reach_count": int(monotonic["reach_count"]),
                       "uphill_share": round(float(share), 6),
@@ -1209,13 +1328,13 @@ def _hydrology_network_checks(report: _Report, grid: Grid,
                       "reference_range": [low, high]},
             affected_count=int(monotonic["uphill_count"]),
             affected_share=round(float(share), 6),
-            expectation=("This legacy network statistic compares reach endpoints; "
-                         "the separate dry-channel check assesses every native edge. "
-                         "Its broad reference band is not permission for uphill dry rivers."),
-            suggested_action=("Compare the routing water surface (ground and lake "
-                              "levels) before attributing this to routing; heavy "
-                              "sculpt edits and low-resolution grids raise it."),
-            caveat="Measured on delivered elevation, not the routing water surface.",
+            expectation=Text("This legacy network statistic compares reach endpoints; "
+                             "the separate dry-channel check assesses every native edge. "
+                             "Its broad reference band is not permission for uphill dry rivers."),
+            suggested_action=Text("Compare the routing water surface (ground and lake "
+                                  "levels) before attributing this to routing; heavy "
+                                  "sculpt edits and low-resolution grids raise it."),
+            caveat=Text("Measured on delivered elevation, not the routing water surface."),
         )
     tokunaga = form["tokunaga"]
     ratio = tokunaga.get("ratio")
@@ -1230,13 +1349,18 @@ def _hydrology_network_checks(report: _Report, grid: Grid,
         status = "warning" if not (low <= float(ratio) <= high) else "pass"
         report.add(
             "hydrology.network_form", "Hydrology", status,
-            "River networks branch like dendritic drainage",
-            (f"Streams take {tokunaga['t1']:.2f} side tributaries one order "
-             f"lower and {tokunaga['t2']:.2f} two orders lower, which implies "
-             f"a Horton bifurcation ratio of {ratio:.2f} against a "
-             f"{low:.0f}–{high:.0f} dendritic band"
-             + (f"; the per-basin median is {median:.2f}." if median is not None
-                else ".")),
+            Text("River networks branch like dendritic drainage"),
+            (Text("Streams take {t1} side tributaries one order lower and {t2} two orders lower, "
+                  "which implies a Horton bifurcation ratio of {ratio} against a {low}–{high} "
+                  "dendritic band.",
+                  t1=f"{tokunaga['t1']:.2f}", t2=f"{tokunaga['t2']:.2f}", ratio=f"{ratio:.2f}",
+                  low=f"{low:.0f}", high=f"{high:.0f}")
+             if median is None else
+             Text("Streams take {t1} side tributaries one order lower and {t2} two orders lower, "
+                  "which implies a Horton bifurcation ratio of {ratio} against a {low}–{high} "
+                  "dendritic band; the per-basin median is {median}.",
+                  t1=f"{tokunaga['t1']:.2f}", t2=f"{tokunaga['t2']:.2f}", ratio=f"{ratio:.2f}",
+                  low=f"{low:.0f}", high=f"{high:.0f}", median=f"{median:.2f}")),
             evidence={"bifurcation_ratio_tokunaga": rounded(ratio),
                       "tokunaga_a": rounded(tokunaga.get("a")),
                       "tokunaga_c": rounded(tokunaga.get("c")),
@@ -1244,12 +1368,12 @@ def _hydrology_network_checks(report: _Report, grid: Grid,
                       "bifurcation_ratio_mean": rounded(pooled),
                       "stream_order_max": form["orders"].get("maximum_order"),
                       "reference_range": [low, high]},
-            expectation=("Strahler stream counts fall by 3–5× per order in a "
-                         "large basin."),
-            suggested_action=("Side-branching follows the valley pattern of "
-                              "the terrain more than the channel threshold; "
-                              "see docs/HYDROLOGY-VALIDATION.md."),
-            caveat=("Read from side tributaries over the whole map, so it does "
+            expectation=Text("Strahler stream counts fall by 3–5× per order in a "
+                             "large basin."),
+            suggested_action=Text("Side-branching follows the valley pattern of "
+                                  "the terrain more than the channel threshold; "
+                                  "see docs/HYDROLOGY-VALIDATION.md."),
+            caveat=Text("Read from side tributaries over the whole map, so it does "
                     "not depend on where a basin stops. The per-basin median "
                     "reads low on basins of three or four orders, and the "
                     "pooled ratio runs high because many basins never reach "
@@ -1261,16 +1385,21 @@ def _hydrology_network_checks(report: _Report, grid: Grid,
         inside = low <= float(exponent) <= high
         report.add(
             "hydrology.hack_exponent", "Hydrology", "info",
-            "Hack's law exponent",
-            (f"Main-stem length scales with basin area to the power "
-             f"{exponent:.2f} across {form['hack']['sample']} basins; the "
-             f"Earth-like band is {low:.1f}–{high:.1f}"
-             + ("." if inside else ", so this world sits outside it.")),
+            Text("Hack's law exponent"),
+            (Text("Main-stem length scales with basin area to the power {exponent} across {sample} "
+                  "basins; the Earth-like band is {low}–{high}.",
+                  exponent=f"{exponent:.2f}", sample=f"{form['hack']['sample']}",
+                  low=f"{low:.1f}", high=f"{high:.1f}")
+             if inside else
+             Text("Main-stem length scales with basin area to the power {exponent} across {sample} "
+                  "basins; the Earth-like band is {low}–{high}, so this world sits outside it.",
+                  exponent=f"{exponent:.2f}", sample=f"{form['hack']['sample']}",
+                  low=f"{low:.1f}", high=f"{high:.1f}")),
             evidence={"hack_exponent": round(float(exponent), 4),
                       "sample": int(form["hack"]["sample"]),
                       "reference_range": [low, high]},
             confidence="medium",
-            caveat="One log-log fit over every terminal basin; informational only.",
+            caveat=Text("One log-log fit over every terminal basin; informational only."),
         )
 
 
@@ -1282,12 +1411,12 @@ def _civilization_checks(report: _Report, grid: Grid,
         report.add(
             "civilization.suitability_bounds", "Civilization",
             "error" if bad.any() else "pass",
-            "Settlement suitability remains normalized",
-            ("Suitability escaped the expected zero-to-one interval."
-             if bad.any() else "All saved suitability values lie between zero and one."),
+            Text("Settlement suitability remains normalized"),
+            (Text("Suitability escaped the expected zero-to-one interval.")
+             if bad.any() else Text("All saved suitability values lie between zero and one.")),
             evidence={"out_of_bounds_cells": int(bad.sum())},
             location=_first_location(grid, bad, "civilization"),
-            suggested_action="Inspect civilization suitability normalization.",
+            suggested_action=Text("Inspect civilization suitability normalization."),
         )
     hearths = list(getattr(civilization, "cradles", []) or [])
     if hearths and "land" in arrays:
@@ -1307,12 +1436,13 @@ def _civilization_checks(report: _Report, grid: Grid,
         report.add(
             "civilization.hearths_on_land", "Civilization",
             "error" if misplaced else "pass",
-            "Civilization cradles begin on land",
-            (f"{len(misplaced)} cradle locations fall on open water."
-             if misplaced else f"All {len(hearths)} civilization cradles begin on land."),
+            Text("Civilization cradles begin on land"),
+            (Text("{count} cradle locations fall on open water.", count=len(misplaced))
+             if misplaced else
+             Text("All {count} civilization cradles begin on land.", count=len(hearths))),
             evidence={"misplaced_hearths": len(misplaced)},
             location=_location(grid, *misplaced[0], "civilization") if misplaced else None,
-            suggested_action="Re-run cradle selection after hydrology and coastline changes.",
+            suggested_action=Text("Re-run cradle selection after hydrology and coastline changes."),
         )
 
 
@@ -1398,36 +1528,57 @@ def build_simulation_health(
     model_scope = [
         {
             "system": "Tectonics",
-            "scope": tectonic_scope.get("kind", "saved tectonic snapshot"),
+            # The provenance's own kind and warning are passed through as written.
+            "scope": tectonic_scope.get("kind", Text("saved tectonic snapshot")),
             "limit": tectonic_scope.get(
                 "causal_warning",
-                "The health report tests the recorded snapshot; it does not prove every geological history is unique."),
+                Text("The health report tests the recorded snapshot; it does not prove every "
+                     "geological history is unique.")),
         },
         {
             "system": "Orbit and seasons",
-            "scope": "inverse-square stellar forcing, eccentricity, obliquity, precession, and seasonal sampling",
-            "limit": "Orbital cycles are compact quasiperiodic forcing, not an N-body integration.",
+            "scope": Text("inverse-square stellar forcing, eccentricity, obliquity, precession, and "
+                          "seasonal sampling"),
+            "limit": Text("Orbital cycles are compact quasiperiodic forcing, not an N-body integration."),
         },
         {
             "system": "Tides",
-            "scope": "equilibrium forcing plus shelf and coastal-shape amplification",
-            "limit": "Tidal output is climatological and is not an hourly hydrodynamic tide table.",
+            "scope": Text("equilibrium forcing plus shelf and coastal-shape amplification"),
+            "limit": Text("Tidal output is climatological and is not an hourly hydrodynamic tide table."),
         },
         {
             "system": "Glaciation",
-            "scope": "one bounded cold-phase reconstruction: ice from polar and alpine accumulation, flux-dependent erosion and retreat deposits",
-            "limit": ("No glacial isostatic adjustment: land that carried ice is neither depressed "
-                      "under it nor rebounding after it, and ice volume does not move sea level. "
-                      "Deep Time's optional ice, isostasy and sea-level feedback models both "
-                      "through a history."),
+            "scope": Text("one bounded cold-phase reconstruction: ice from polar and alpine accumulation, "
+                          "flux-dependent erosion and retreat deposits"),
+            "limit": Text("No glacial isostatic adjustment: land that carried ice is neither depressed "
+                          "under it nor rebounding after it, and ice volume does not move sea level. "
+                          "Deep Time's optional ice, isostasy and sea-level feedback models both "
+                          "through a history."),
         },
         {
             "system": "Moisture",
-            "scope": "climatological column-moisture transport with ocean, recycled, and unresolved source tracers",
-            "limit": "Source accounting and calibrated rainfall are explanatory proxies, not CFD or a prognostic atmospheric water cycle.",
+            "scope": Text("climatological column-moisture transport with ocean, recycled, and "
+                          "unresolved source tracers"),
+            "limit": Text("Source accounting and calibrated rainfall are explanatory proxies, not CFD "
+                          "or a prognostic atmospheric water cycle."),
         },
     ]
+    for entry in model_scope:
+        said = messages(entry, ("scope", "limit"))
+        if said is not None:
+            entry["i18n"] = said
     return report.finish(model_scope)
+
+
+def _title_message(record: Mapping[str, Any], title: Any) -> Optional[Any]:
+    """The saved message for ``record``'s title, if it still says ``title``.
+
+    Saved reports are plain JSON, so the message is read from the record's
+    "i18n" sidecar rather than from a ``Text``.
+    """
+    sidecar = record.get("i18n") if isinstance(record, Mapping) else None
+    said = sidecar.get("title") if isinstance(sidecar, Mapping) else None
+    return said if said is not None and english(said) == str(title or "") else None
 
 
 def compare_health_reports(
@@ -1470,13 +1621,17 @@ def compare_health_reports(
         old = old_checks.get(check_id, {})
         new = new_checks.get(check_id, {})
         representative = new or old
-        return {
+        item = {
             "id": check_id,
             "system": representative.get("system", "Simulation"),
             "title": representative.get("title", check_id),
             "previous_status": old.get("status", "absent"),
             "current_status": new.get("status", "absent"),
         }
+        said = _title_message(representative, item["title"])
+        if said is not None:
+            item["i18n"] = {"title": said}
+        return item
 
     persistent_ids = old_problems & new_problems
     resolved = [record(check_id) for check_id in sorted(
@@ -1513,14 +1668,19 @@ def compare_health_reports(
             continue
         seen_attempts.add(check_id)
         check = new_checks.get(check_id) or old_checks.get(check_id) or {}
-        attempted_repairs.append({
+        repaired = {
             "check_id": check_id,
             "title": attempt.get("title") or check.get("title") or check_id,
             "tool": attempt.get("tool"),
             "outcome": outcome_by_id.get(check_id, "unchanged"),
             "current_status": new_checks.get(check_id, {}).get(
                 "status", "absent"),
-        })
+        }
+        said = (_title_message(check, repaired["title"])
+                or _title_message(check.get("repair") or {}, repaired["title"]))
+        if said is not None:
+            repaired["i18n"] = {"title": said}
+        attempted_repairs.append(repaired)
 
     return {
         "previous_score": previous_score,
@@ -1677,6 +1837,14 @@ def load_or_build_simulation_health(world_dir: str) -> Dict[str, Any]:
                     merged.checks = [*normalized["checks"], channel]
                     totals = merged.finish(normalized.get("model_scope", []))
                     normalized.update({key: totals[key] for key in ("checks", "counts", "status", "summary")})
+                    # The summary was said again, so its message follows it.
+                    said = {key: value for key, value in (normalized.get("i18n") or {}).items()
+                            if key != "summary"}
+                    said.update(totals.get("i18n") or {})
+                    if said:
+                        normalized["i18n"] = said
+                    else:
+                        normalized.pop("i18n", None)
                     normalized["score"] = max(0, int(normalized.get("score", 100)) + channel["score_effect"])
                     normalized["supplemental_checks_source"] = "Current saved native channels; original recorded findings retained"
             return normalized

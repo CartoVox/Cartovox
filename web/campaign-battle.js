@@ -38,6 +38,12 @@
   const UNIT_WORDS = {infantry: 'foot', archers: 'archers', cavalry: 'horse', siege: 'siege crews',
     warships: 'warships', transports: 'transports', crew: 'crew', marines: 'marines'};
   const unitWord = key => (UNIT_WORDS[key] ? t(UNIT_WORDS[key]) : key);
+  // Text the simulator wrote, in the reader's language from the message it
+  // sent beside its English (world/ui_text.py).
+  const say = (sidecar, english) => globalThis.AtlasInterfaceLanguage?.say(sidecar, english) ?? english;
+  const conditionWord = value => ({clear: t('clear'), rain: t('rain'), storm: t('storm'), snow: t('snow'),
+    fog: t('fog'), heat: t('heat')})[value] || value;
+  const seaWord = value => ({calm: t('calm'), moderate: t('moderate'), rough: t('rough'), gale: t('gale')})[value] || value;
   const count = value => Math.round(Number(value) || 0).toLocaleString('en');
   const percent = value => `${(Number(value || 0) * 100).toFixed(1)}%`;
   const clone = value => JSON.parse(JSON.stringify(value));
@@ -51,7 +57,8 @@
   /* What the players are told: shown battles' summaries, nothing else. */
   function playerBattles(current) {
     return (current?.battles || []).filter(row => row.player_visible)
-      .map(row => ({id: row.id, title: row.title, summary: row.player_summary}));
+      .map(row => ({id: row.id, title: say(row.i18n?.title, row.title),
+        summary: say(row.i18n?.player_summary, row.player_summary)}));
   }
 
   /* A force's units in words: "2,637: foot 1,560 · archers 567 · horse 425". */
@@ -216,9 +223,9 @@
 
     function weatherWords(weather) {
       if (!weather) return '';
-      if (weather.source === 'none') return weather.note || t('No weather year: clear weather is assumed.');
-      if (weather.source === 'chosen') return t('Weather chosen: {condition}.', {condition: weather.condition});
-      const parts = [`${weather.date ? `${weather.date}: ` : ''}${weather.condition}`,
+      if (weather.source === 'none') return say(weather.i18n?.note, weather.note) || t('No weather year: clear weather is assumed.');
+      if (weather.source === 'chosen') return t('Weather chosen: {condition}.', {condition: conditionWord(weather.condition)});
+      const parts = [`${weather.date ? `${weather.date}: ` : ''}${conditionWord(weather.condition)}`,
         weather.temperature_c != null ? `${weather.temperature_c} °C` : '',
         weather.wind_ms != null ? t('wind {speed} m/s', {speed: weather.wind_ms}) : ''];
       if (weather.storms?.length) parts.push(t('storm near: {places}', {places: weather.storms.join(', ')}));
@@ -231,8 +238,8 @@
       if (!setup.place) { line.textContent = t('Pick the place on the campaign map, choose a token, or type its latitude and longitude.'); return; }
       if (!reading) { line.textContent = t('Reading the ground…'); return; }
       const place = reading.place;
-      const sea = place.at_sea ? ` ${t('Sea state: {state}. Only fleets fight here.', {state: reading.weather?.sea_state || 'moderate'})}` : '';
-      line.textContent = `${t('Here: {place}.', {place: place.label})}${sea} ${weatherWords(reading.weather)}`;
+      const sea = place.at_sea ? ` ${t('Sea state: {state}. Only fleets fight here.', {state: seaWord(reading.weather?.sea_state || 'moderate')})}` : '';
+      line.textContent = `${t('Here: {place}.', {place: say(place.i18n?.label, place.label)})}${sea} ${weatherWords(reading.weather)}`;
     }
 
     async function post(body) {
@@ -368,10 +375,10 @@
       }).join('');
       const modifiers = result.modifiers.map(row => {
         const who = row.sides?.length ? row.sides.map(id => sideName(battle, id)).join(', ') : t('Everyone');
-        return `<li><strong>${escapeHtml(row.text)}</strong><small>${escapeHtml(who)}. ${escapeHtml(row.why)}</small></li>`;
+        return `<li><strong>${escapeHtml(say(row.i18n?.text, row.text))}</strong><small>${escapeHtml(who)}. ${escapeHtml(say(row.i18n?.why, row.why))}</small></li>`;
       }).join('') || `<li>${t('No modifiers: an even field on a clear day.')}</li>`;
       const rounds = result.rounds.map(entry => `<li><strong>${escapeHtml(result.naval ? t('Round {number}', {number: entry.round}) : t('Hour {number}', {number: entry.round}))}</strong> ${entry.sides.map(row => {
-        const roll = row.test && {dice: row.test.dice.join(' + '), total: row.test.dice[0] + row.test.dice[1], target: row.test.target, why: row.test.why};
+        const roll = row.test && {dice: row.test.dice.join(' + '), total: row.test.dice[0] + row.test.dice[1], target: row.test.target, why: say(row.test.i18n?.why, row.test.why)};
         const test = !row.test ? '' : ` ${row.test.held ? t('Tested its nerve: rolled {dice} = {total} against {target} ({why}): held.', roll)
           : t('Tested its nerve: rolled {dice} = {total} against {target} ({why}): broke.', roll)}`;
         return escapeHtml(t('{side} lost {share} ({total} in all).', {side: sideName(battle, row.side), share: percent(row.lost), total: percent(row.lost_total)}) + test);
@@ -385,17 +392,17 @@
         : `<button type="button" class="btn btn-primary btn-sm" data-battle-keep data-ui-action="battle-keep" data-i18n="Keep in the log">Keep in the log</button>
            <button type="button" class="btn btn-ghost btn-sm" data-battle-again data-ui-action="battle-fight-again" data-i18n="Fight again">Fight again</button>`;
       return `<div class="campaign-battle-result-head">
-          <span class="eyebrow">${escapeHtml(battle.title)}${battle.date_label ? ` · ${escapeHtml(battle.date_label)}` : ''}${` · ${kept ? (battle.applied ? t('losses applied') : t('kept')) : t('not kept')}`}</span>
+          <span class="eyebrow">${escapeHtml(say(battle.i18n?.title, battle.title))}${battle.date_label ? ` · ${escapeHtml(battle.date_label)}` : ''}${` · ${kept ? (battle.applied ? t('losses applied') : t('kept')) : t('not kept')}`}</span>
           <h3 id="campaign-battle-result-heading" tabindex="-1">${escapeHtml(headline)}</h3>
         </div>
-        <p class="campaign-battle-narrative">${escapeHtml(result.narrative)}</p>
+        <p class="campaign-battle-narrative">${escapeHtml(say(result.i18n?.narrative, result.narrative))}</p>
         <table class="campaign-battle-losses"><caption>${t('Losses')}</caption>
           <thead><tr><th scope="col">${t('Side')}</th><th scope="col">${t('Lost')}</th><th scope="col">${t('Outcome')}</th></tr></thead>
           <tbody>${lossRows}</tbody></table>
         <section class="campaign-battle-why" aria-labelledby="campaign-battle-why-heading">
           <h4 id="campaign-battle-why-heading" data-i18n="Every modifier, and why">Every modifier, and why</h4>
           <ul class="campaign-battle-modifiers">${modifiers}</ul>
-          <p class="side-note">${escapeHtml(t('Ground: {place}.', {place: battle.place?.label || ''}))} ${escapeHtml(weatherWords(battle.weather))}</p>
+          <p class="side-note">${escapeHtml(t('Ground: {place}.', {place: say(battle.place?.i18n?.label, battle.place?.label || '')}))} ${escapeHtml(weatherWords(battle.weather))}</p>
         </section>
         <details class="campaign-battle-rounds"><summary data-ui-action="battle-rounds">${result.naval ? t('Round by round') : t('Hour by hour')}</summary><ol>${rounds}</ol></details>
         <p class="side-note">${escapeHtml(t('Seed {seed}: the same setup and seed always give this battle.', {seed: battle.seed}))}</p>
@@ -413,7 +420,7 @@
         const outcome = row.result.outcome === 'victory' ? t('{side} won', {side: sideName(row, row.result.winner)}) : t('Stalemate');
         const facts = [row.date_label, outcome, row.applied ? t('Losses applied') : t('Losses not applied'), row.player_visible ? t('Shown to players') : t('GM only')];
         return `<li class="campaign-battle-entry${shown?.id === row.id ? ' is-shown' : ''}">
-          <button type="button" class="btn btn-ghost btn-sm" data-battle-show="${escapeHtml(row.id)}" data-ui-action="battle-show">${escapeHtml(row.title)}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-battle-show="${escapeHtml(row.id)}" data-ui-action="battle-show">${escapeHtml(say(row.i18n?.title, row.title))}</button>
           <small>${escapeHtml(facts.filter(Boolean).join(' · '))}</small></li>`;
       }).join('') : `<li class="campaign-battle-none">${t('No battles kept yet. Fight one, then keep it in the log.')}</li>`;
     }
@@ -641,9 +648,9 @@
         const remove = event.target.closest('[data-battle-delete]');
         if (remove) {
           const battle = (active()?.battles || []).find(row => row.id === remove.dataset.battleDelete);
-          if (!battle || !await requestConfirmation({eyebrow: t('Battle simulator'), title: t('Remove “{battle}” from the log?', {battle: battle.title}),
+          if (!battle || !await requestConfirmation({eyebrow: t('Battle simulator'), title: t('Remove “{battle}” from the log?', {battle: say(battle.i18n?.title, battle.title)}),
             description: t('It leaves the battle log. No force changes.'), confirmLabel: t('Remove')})) return;
-          if (await logCommand({action: 'delete_battle', battle_id: battle.id}, t('{battle} removed from the log.', {battle: battle.title}))) shown = null;
+          if (await logCommand({action: 'delete_battle', battle_id: battle.id}, t('{battle} removed from the log.', {battle: say(battle.i18n?.title, battle.title)}))) shown = null;
           render();
         }
       });

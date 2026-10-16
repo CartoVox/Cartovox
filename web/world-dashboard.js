@@ -13,6 +13,13 @@
     // Interface text in the reader's language (web/interface-language.js).
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
       ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+    // A health check's words in the reader's language, from the message the
+    // server saved beside its English (world/ui_text.py).
+    const say = (sidecar, english) => globalThis.AtlasInterfaceLanguage?.say(sidecar, english) ?? english;
+    const checkText = (check, field) => say(check?.i18n?.[field], check?.[field]);
+    const systemName = value => ({'Data integrity': t('Data integrity'), Terrain: t('Terrain'), Climate: t('Climate'),
+      Ecology: t('Ecology'), Hydrology: t('Hydrology'), Civilization: t('Civilization'), Tectonics: t('Tectonics'),
+      'Compared with Earth': t('Compared with Earth')})[value] || value;
 
     function create(context = {}) {
       const doc = context.document || {};
@@ -1157,24 +1164,26 @@
       function renderCheckExplanation(check) {
         if (!['error', 'warning'].includes(check.status)) return '';
         const rows = [];
-        if (check.expectation) rows.push(['What it checks', check.expectation]);
+        if (check.expectation) rows.push([t('What it checks'), checkText(check, 'expectation')]);
         const cost = Number(check.score_effect);
-        const system = check.system ? `${check.system}. ` : '';
+        const system = check.system ? systemName(check.system) : '';
         if (Number.isFinite(cost) && cost !== 0) {
-          rows.push(['What it costs', `${system}${Math.abs(cost)} point${Math.abs(cost) === 1 ? '' : 's'} off the score while it stands.`]);
+          const points = Math.abs(cost) === 1 ? t('1 point off the score while it stands.')
+            : t('{count} points off the score while it stands.', {count: Math.abs(cost)});
+          rows.push([t('What it costs'), system ? `${system}. ${points}` : points]);
         } else if (system) {
-          rows.push(['Where it sits', system.trim()]);
+          rows.push([t('Where it sits'), system]);
         }
-        const fix = check.suggested_action || check.recommended_action;
-        if (fix) rows.push(['How to fix it', fix]);
-        if (check.caveat) rows.push(['Why this may be legitimate', check.caveat]);
+        const fix = check.suggested_action ? checkText(check, 'suggested_action') : checkText(check, 'recommended_action');
+        if (fix) rows.push([t('How to fix it'), fix]);
+        if (check.caveat) rows.push([t('Why this may be legitimate'), checkText(check, 'caveat')]);
         const evidence = Object.entries(check.evidence || {})
           .filter(([, item]) => ['number', 'string', 'boolean'].includes(typeof item))
           .map(([key, item]) => `${key.replace(/_/g, ' ')}: ${typeof item === 'number' ? value(Number(item.toFixed ? Number(item.toFixed(3)) : item)) : String(item)}`);
-        if (evidence.length) rows.push(['Measured', evidence.join(' · ')]);
+        if (evidence.length) rows.push([t('Measured'), evidence.join(' · ')]);
         if (!rows.length) return '';
         return `<details class="health-check-why">
-            <summary>What this means and how to fix it</summary>
+            <summary>${t('What this means and how to fix it')}</summary>
             <dl>${rows.map(([label, text]) =>
               `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(String(text))}</dd>`).join('')}</dl>
           </details>`;
@@ -1216,7 +1225,7 @@
           }
           return `<div class="health-check health-${escapeHtml(check.status)}">
             <span class="health-check-icon">${check.status === 'error' ? '!' : check.status === 'warning' ? '△' : check.status === 'pass' ? '✓' : 'i'}</span>
-            <span><strong>${escapeHtml(check.title || check.id)}</strong><small>${escapeHtml(check.message || '')}</small>${renderCheckExplanation(check)}</span>
+            <span><strong>${escapeHtml(checkText(check, 'title') || check.id)}</strong><small>${escapeHtml(checkText(check, 'message') || '')}</small>${renderCheckExplanation(check)}</span>
             ${actions.length ? `<span class="health-check-actions">${actions.join('')}</span>` : ''}
           </div>`;
         };
@@ -1226,7 +1235,7 @@
             <span><span class="health-kicker">${t('Simulation health')}</span><strong>${escapeHtml(statusLabel)}</strong></span>
             <span class="health-score" aria-label="${escapeHtml(t('Check score: {score} out of 100', {score: value(report.score)}))}">${value(report.score)}<small>/100 · ${t('check score')}</small></span>
           </summary>
-          <p>${escapeHtml(report.summary || '')}</p>
+          <p>${escapeHtml(say(report.i18n?.summary, report.summary || ''))}</p>
           <p class="health-score-scope">${t('The score summarizes the available checks for this save. Physical accuracy requires independent calibration.')}</p>
           <div class="health-counts">
             <span>${escapeHtml(t('{count} errors', {count: value(counts.errors || 0)}))}</span>
@@ -1243,9 +1252,9 @@
               <span><strong>${value(comparison.persistent?.length || 0)}</strong> ${t('persistent')}</span>
               <span><strong>${value(comparison.introduced?.length || 0)}</strong> ${t('new')}</span>
             </div>
-            ${comparison.resolved?.length ? `<small class="health-comparison-detail is-positive">${escapeHtml(t('Resolved: {checks}', {checks: comparison.resolved.map(item => item.title || item.id).join(', ')}))}</small>` : ''}
-            ${comparison.introduced?.length ? `<small class="health-comparison-detail is-negative">${escapeHtml(t('New: {checks}', {checks: comparison.introduced.map(item => item.title || item.id).join(', ')}))}</small>` : ''}
-            ${comparison.attempted_repairs?.length ? `<div class="health-repair-outcomes">${comparison.attempted_repairs.map(item => `<span class="is-${escapeHtml(item.outcome || 'unchanged')}"><strong>${escapeHtml(item.title || item.check_id)}</strong> ${escapeHtml(item.outcome || 'unchanged')}</span>`).join('')}</div>` : ''}
+            ${comparison.resolved?.length ? `<small class="health-comparison-detail is-positive">${escapeHtml(t('Resolved: {checks}', {checks: comparison.resolved.map(item => checkText(item, 'title') || item.id).join(', ')}))}</small>` : ''}
+            ${comparison.introduced?.length ? `<small class="health-comparison-detail is-negative">${escapeHtml(t('New: {checks}', {checks: comparison.introduced.map(item => checkText(item, 'title') || item.id).join(', ')}))}</small>` : ''}
+            ${comparison.attempted_repairs?.length ? `<div class="health-repair-outcomes">${comparison.attempted_repairs.map(item => `<span class="is-${escapeHtml(item.outcome || 'unchanged')}"><strong>${escapeHtml(checkText(item, 'title') || item.check_id)}</strong> ${escapeHtml(item.outcome || 'unchanged')}</span>`).join('')}</div>` : ''}
           </div>` : ''}
           ${findings.length ? `<div class="health-checks">${findings.map(checkButton).join('')}</div>`
             : `<p class="health-clear">${t('No blocking or review-level anomalies detected.')}${independentQuestions
