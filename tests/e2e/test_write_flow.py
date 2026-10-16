@@ -133,6 +133,19 @@ def _open_lore_section(page, label: str) -> None:
         "combobox", name="Jump to a Lore editor section").select_option(label=label)
 
 
+def _raw_overrides_text(page) -> str:
+    """The Lore editor's raw JSON once the open world's lore has arrived.
+
+    Opening a world reads its lore after the world itself, and a reload
+    restores the last world in the background after the Library shows. Until
+    that read lands the box is empty, so a journey that reads it straight
+    after opening the editor raced the startup restore and lost under load.
+    """
+    page.wait_for_function(
+        "() => (document.getElementById('le-json')?.value || '').trim() !== ''")
+    return page.locator("#le-json").input_value()
+
+
 def test_codex_note_persists_and_can_be_cleanly_restored(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
@@ -140,7 +153,7 @@ def test_codex_note_persists_and_can_be_cleanly_restored(atlas_page):
     _open_lore_editor(page)
 
     raw_overrides = page.locator("#le-json")
-    original_json = raw_overrides.input_value()
+    original_json = _raw_overrides_text(page)
     slug = f"browser-note-{atlas_page.viewport['name']}"
     note = "This note was authored through the real Codex persistence flow."
 
@@ -155,7 +168,7 @@ def test_codex_note_persists_and_can_be_cleanly_restored(atlas_page):
     atlas_page.open_workspace("world", "studio")
     atlas_page.open_workspace("write", "dossier")
     _open_lore_editor(page)
-    persisted = json.loads(raw_overrides.input_value())
+    persisted = json.loads(_raw_overrides_text(page))
     assert persisted["notes"][slug] == note
 
     # Restore the fixture's exact original overrides so both viewport runs and
