@@ -91,11 +91,14 @@ def test_key_sheets_restore_normal_filters_and_preserve_saved_world(atlas_page):
     page.screenshot(path=str(output/f'key-sheet-{name}.png'), full_page=True)
     if atlas_page.viewport['width'] < 900:
         assert page.locator('#world-planet').is_hidden()
-        page.locator('#map-container').hover()
-        page.mouse.wheel(0, 400)
-        page.wait_for_function('document.getElementById("map-container").scrollTop > 0')
-        page.locator('#map-container').evaluate('stage=>stage.scrollTop=stage.scrollHeight')
-        page.screenshot(path=str(output/f'key-sheet-bottom-{name}.png'), full_page=True)
+        # Since the key was made compact (16 October 2026) a small sheet's
+        # key usually fits a phone's stage; a taller one still scrolls.
+        if page.locator('#map-container').evaluate('stage=>stage.scrollHeight > stage.clientHeight + 1'):
+            page.locator('#map-container').hover()
+            page.mouse.wheel(0, 400)
+            page.wait_for_function('document.getElementById("map-container").scrollTop > 0')
+            page.locator('#map-container').evaluate('stage=>stage.scrollTop=stage.scrollHeight')
+            page.screenshot(path=str(output/f'key-sheet-bottom-{name}.png'), full_page=True)
     atlas_page.open_map_library()
     header.click(); settled(page, False)
     assert page.locator('#map-container').evaluate('stage=>stage.scrollTop') == 0

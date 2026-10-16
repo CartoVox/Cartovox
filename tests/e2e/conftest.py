@@ -158,7 +158,7 @@ class AtlasBrowserPage:
         "btn-report-map", "btn-turn-world",
         "btn-open-voxels", "btn-open-render",
         "btn-climate-lab", "btn-weather-year", "btn-director-audit",
-        "btn-erosion-lab", "btn-planet-advisor", "btn-nations",
+        "btn-erosion-lab", "btn-planet-advisor", "btn-nations", "btn-political-hierarchy",
         "btn-world-facts",
     )
 
