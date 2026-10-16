@@ -397,6 +397,16 @@ walls.
   tool; the scene puts its inspector away) and returns you to where you were,
   and picking among the features at a spot with the keyboard no longer loses
   your place.
+- **Sculpting rebuilds only the part of the world your edit reaches.** For a
+  hill, a valley, a lake hollow, a river line or a built-over city that
+  reaches a small part of the world, CartoVox works out which river systems
+  the edit drains into and how far its rain and rain shadow carry, works
+  out the climate and water again there, and leaves every height, river,
+  lake, temperature and rainfall elsewhere exactly as it was. The review
+  says so ("Rebuilds the area around your edit: about 3% of the world"),
+  with "Rebuild the whole world instead" beside Apply. Edits that move a
+  coast, change ice or a placed climate, or reach more than 15% of the land
+  still rebuild everything.
 ## Render Studio
 
 - **Combine shapes.** Select two polygons and use Union, Intersection or
@@ -982,3 +992,8 @@ walls.
   used.
 - The tabletop's German, French, Spanish, Portuguese and Polish have not yet
   been reviewed by native speakers.
+- A local rebuild leaves the edited ground as you sculpted it (rivers are
+  not given time to wear it down), and towns, roads and realms are still
+  placed again across the whole world, so a border far from the edit can
+  move a little. "Rebuild the whole world instead" works everything out
+  again.
