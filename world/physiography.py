@@ -606,11 +606,13 @@ def build_physiography(grid, elevation, land, *, moisture=None,
         entry["_label_index"] = region
         regions.append(entry)
 
-    # Renumber neighbours onto the published ids.
+    # Renumber neighbours onto the published ids, in id order as
+    # name_continuity.keep_regions leaves them, so a rebuild that keeps every
+    # number lists a region's neighbours as the last one did.
     rename = {entry["_label_index"]: entry["id"] for entry in regions}
     for entry in regions:
-        entry["neighbours"] = [rename[value] for value in entry["neighbours"]
-                               if value in rename]
+        entry["neighbours"] = sorted(rename[value] for value in entry["neighbours"]
+                                     if value in rename)
         entry.pop("_label_index")
 
     published = np.full(land.shape, -1, dtype=np.int32)

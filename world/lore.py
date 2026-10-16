@@ -286,7 +286,7 @@ class LoreForge:
     def _demonym(self, cid, city):
         return (self.names.get("demonyms") or {}).get(cid) or city
 
-    def _nearest_named(self, lat, lon, bucket, limit=8):
+    def _nearest_named(self, lat, lon, bucket):
         """Return the actually nearest measured and named feature."""
         recs = self.stats.get(bucket) or []
         name_bucket, prefix = {
@@ -312,11 +312,20 @@ class LoreForge:
         # upper reaches, above a lake it runs through, lies on it.
         courses = self._river_course_points() if bucket == "rivers" else {}
         best = None
-        for index, rec in enumerate(recs[:max(limit, len(named))], 1):
+        # Every named record, wherever it stands in the list, and every named
+        # river with a traced course whether or not it is among the measured
+        # longest: a cut by rank made a far realm's nearest river come and go
+        # when an edit elsewhere lengthened or shortened another.
+        candidates = []
+        for index, rec in enumerate(recs, 1):
             # A measured record carries the number that names it; a kept
             # feature order can make that differ from its place in the list.
             if isinstance(rec.get("rank"), int):
                 index = rec["rank"]
+            candidates.append((index, rec))
+        listed = {index for index, _rec in candidates}
+        candidates += [(index, {}) for index in sorted(courses) if index not in listed]
+        for index, rec in candidates:
             name = named.get(f"{prefix}{index}")
             course = courses.get(index)
             point = self._nearest_point(lat, lon, course) if course is not None else coord(rec)
@@ -549,7 +558,9 @@ class LoreForge:
             lang = Language(fam, self.seed + 7000 + i)
             # A given name, not a place name: the roots a people uses for its
             # own children are rank, blood and the sacred, not geography.
-            ruler_word = lang.person(self.rng)
+            # Drawn from the realm's own seed, not one shared stream, so a
+            # realm elsewhere that changes does not rename this one's ruler.
+            ruler_word = lang.person(np.random.default_rng([self.seed + 1337, i]))
             share = self._realm_share(i, len(seats))
             lat, lon = cradle.get("lat", 0.0), cradle.get("lon", 0.0)
             river = self._nearest_named(lat, lon, "rivers")
