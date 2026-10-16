@@ -99,6 +99,11 @@ PRECIP_FLOOR = 0.05
 #: kept cold, wet ground steppe, and a desert on a wet southern continent
 #: was a quarter desert where the ratio makes it four fifths.
 DESERT_LINE = 0.5
+#: How far inside a drawn shape ("desert" written in a drawn circle) its
+#: climate comes in full. It was four cells: 640 km on a card, 430 on a
+#: Sketch build and 106 on a Full one, so a card drew a drawn desert's
+#: rim wetter than any build. This is about the Full grid's four cells.
+DRAWN_EDGE_KM = 100.0
 
 
 def normalise_zone(raw: Any) -> Optional[Dict[str, Any]]:
@@ -389,10 +394,13 @@ def zone_fields(grid, land: np.ndarray, zones: Sequence[Mapping[str, Any]],
         mask = np.asarray(mask, dtype=bool)
         if not mask.any() or climate not in ZONE_CLIMATES:
             continue
-        # A drawn shape eases in over a few cells rather than a step.
+        # A drawn shape eases in from its edge rather than a step, over a
+        # distance on the ground (:data:`DRAWN_EDGE_KM`). The distance is to
+        # the nearest cell outside; the edge is half a cell short of it.
         inside_km, _ = jump_flood_distance(grid, ~mask)
         cell_km = math.pi * float(grid.radius_km) / max(grid.h, 1)
-        confidence = np.where(mask, np.clip(inside_km / (4.0 * cell_km), 0.0, 1.0), 0.0)
+        confidence = np.where(mask, np.clip((inside_km - 0.5 * cell_km) / DRAWN_EDGE_KM,
+                                            0.0, 1.0), 0.0)
         lay(climate, confidence)
         placed.append({"climate": climate, "where": "drawn",
                        "land_km2": round(float(grid.cell_area_km2[mask & land].sum()), 0)})
