@@ -1,4 +1,8 @@
-CartoVox Delta V9 — in development
+CartoVox Delta V9 — 16 October 2026
+
+Your Delta access code carries over and the licence is unchanged. Linux now
+needs glibc 2.34 or newer (Ubuntu 22.04, Debian 12, Fedora 35, RHEL 9 or a
+current Arch).
 
 Delta V9 is the ninth Delta release. Everything below is new or changed
 since Delta V8, which was shared with invited testers on 12 October 2026.
