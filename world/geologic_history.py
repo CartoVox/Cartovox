@@ -35,7 +35,7 @@ from .manifest import atomic_savez_compressed, atomic_write_json
 from .orbit import (OrbitalState, REFERENCE_SOLAR_CONSTANT_WM2,
                     annual_insolation_by_latitude, annual_mean_stellar_flux,
                     fixed_stellar_insolation, milankovitch_state)
-from .sphere import Grid, Noise3D, jump_flood_distance, normalize
+from .sphere import Grid, Noise3D, jump_flood_distance, normalize, smoothstep
 
 
 OCEANIC, CONTINENTAL = 0, 1
@@ -506,10 +506,47 @@ ICEHOUSE_HOLD_C = 4.0
 #: A greenhouse era's poles: a flatter equator-to-pole gradient, so its ice
 #: keeps to the highest polar ground (the Cretaceous had polar forests).
 GREENHOUSE_POLAR_WARMTH_C = 7.0
-#: Degassing scales carbon dioxide by the square root of its rate against
-#: the run's recent mean (an exponential memory this long), within bounds.
+#: Volcanic degassing and silicate weathering are each measured against the
+#: run's own recent mean (an exponential memory this long), so the cell
+#: counts of any grid compare and the run's carbon path stays its trend.
 DEGASSING_MEMORY_MYR = 100.0
-DEGASSING_FACTOR_RANGE = (0.75, 1.33)
+#: Warming per doubling of carbon dioxide in the history's climate, and the
+#: rain's response to warmth (``GeologicCycle._climate``).
+DEEP_TIME_SENSITIVITY_C = 3.0
+DEEP_TIME_RAIN_PER_C = 0.012
+#: Silicate weathering, the carbon cycle's long-term thermostat (Walker, Hays
+#: and Kasting 1981; the weathering terms of Berner's GEOCARB III, Berner and
+#: Kothavala 2001). On each land cell it rises with temperature as
+#: exp(0.09 dT) (Brady 1991), with runoff to the 0.65 power, and on ground
+#: that keeps fresh rock at the surface: mountains, where erosion strips the
+#: weathered skin (Raymo and Ruddiman 1992), and young volcanic rock, since
+#: basalt weathers five to ten times as fast as granite (Dessert et al. 2003).
+WEATHERING_ACTIVATION_PER_C = 0.09
+WEATHERING_RUNOFF_EXPONENT = 0.65
+WEATHERING_REFERENCE_C = 15.0
+WEATHERING_REFERENCE_MM = 1000.0
+#: Mountains weather up to this many times more besides, from the first height
+#: to the second.
+WEATHERING_RELIEF_GAIN = 2.0
+WEATHERING_RELIEF_M = (500.0, 3000.0)
+#: Fresh arc, plume and rift rock weathers this many times more besides,
+#: fading with this e-folding age.
+WEATHERING_FRESH_GAIN = 4.0
+WEATHERING_FRESH_MYR = 20.0
+#: Land plants take up more carbon dioxide as it rises: GEOCARB's
+#: (2R / (1 + R))^0.4, whose slope at today's level is 0.2.
+WEATHERING_FERTILISATION = 0.2
+#: How weathering answers carbon dioxide, d ln W / d ln CO2: warming, the rain
+#: it brings, and the plants. Weathering keeps pace with degassing, so carbon
+#: dioxide settles where (degassing / weatherability) ** (1 / this).
+WEATHERING_CO2_RESPONSE = (
+    DEEP_TIME_SENSITIVITY_C
+    * (WEATHERING_ACTIVATION_PER_C + WEATHERING_RUNOFF_EXPONENT * DEEP_TIME_RAIN_PER_C)
+    / math.log(2.0) + WEATHERING_FERTILISATION)
+#: How far the balance may take carbon dioxide from the run's path.
+CARBON_FACTOR_RANGE = (0.5, 2.0)
+#: Fresh rock: the events that leave it at the surface.
+WEATHERING_FRESH_EVENTS = (EVENT_ARC, EVENT_HOTSPOT, EVENT_RIFTING)
 
 
 def feedback_description(config: "CycleConfig") -> Dict[str, object]:
@@ -537,7 +574,8 @@ def feedback_description(config: "CycleConfig") -> Dict[str, object]:
             "Albedo feedback is a linear cooling where ice sits plus a global "
             "term scaled by ice area; no radiative transfer.",
             "Glacial epochs: an era is an icehouse when carbon dioxide (the "
-            "run's path, scaled by volcanic degassing) is below the threshold "
+            "run's path, moved to where silicate weathering keeps pace with "
+            "volcanic degassing) is below the threshold "
             "its polar geography sets; built ice sheets then hold against "
             "warmer ground, and a greenhouse era's poles are warmer. The "
             "orbit sampled at each step sets glacial or interglacial.",
@@ -844,7 +882,12 @@ class GeologicCycle:
         # The recent rate of volcanic degassing (cells of new crust and vents
         # per Myr) and the glacial state of the latest step (``_glacial_epoch``).
         self._degassing_reference: Optional[float] = None
-        self._degassing_factor = 1.0
+        self._degassing_ratio = 1.0
+        # The land's weatherability against the run's recent mean, and the
+        # carbon dioxide factor the two settle at (``_carbon_balance``).
+        self._weathering_reference: Optional[float] = None
+        self._weathering_ratio = 1.0
+        self._carbon_factor = 1.0
         self._last_glacial_epoch: Optional[Dict[str, object]] = None
         # The mantle under the plates (``convection_v1``): the anomaly, where
         # slabs sank and which way they pull, when each weld was made, and
@@ -2826,7 +2869,8 @@ class GeologicCycle:
         }
 
     def _climate(self, time_myr: float, elevation_m: np.ndarray,
-                 sea_level_m: float = 0.0, glacial: bool = False):
+                 sea_level_m: float = 0.0, glacial: bool = False,
+                 fresh_rock: Optional[np.ndarray] = None):
         cfg, g = self.cfg, self.grid
         if sea_level_m:
             elevation_m = elevation_m - np.float32(sea_level_m)
@@ -2838,9 +2882,6 @@ class GeologicCycle:
         # A star that stands still has a night side, not poles: its glacial
         # history is the cold end of the proxy below, as before.
         glacial = glacial and not fixed
-        if glacial:
-            co2 *= self._degassing_factor
-        greenhouse = 3.0 * np.log2(max(co2, 1.0) / 280.0)
         latitude = np.abs(g.lat2d_deg)
         if fixed:
             # A star that never moves warms the point beneath it, not a band
@@ -2887,19 +2928,8 @@ class GeologicCycle:
             # Tilt and precession do not move a star that stands still; its
             # luminosity, distance and eccentricity still set the heat budget.
             latitude_pattern = 0.0
-        temperature += (greenhouse + radiative_delta + latitude_pattern
-                        - np.maximum(elevation_m, 0.0) * 0.0060)
 
         land = elevation_m > 0.0
-        if glacial:
-            # Luminosity and distance count as carbon dioxide would: the
-            # threshold is a climate, not a gas.
-            epoch = self._glacial_epoch(
-                land, co2, co2 * 2.0 ** (radiative_delta / 3.0), orbit)
-            self._last_glacial_epoch = epoch
-            if epoch["polar_warmth_c"]:
-                temperature += np.float32(epoch["polar_warmth_c"]) * np.sin(
-                    np.deg2rad(latitude)) ** 2
         coast_distance, _ = jump_flood_distance(g, ~land)
         moisture_reach = np.exp(-coast_distance / 1800.0)
         tropical = np.exp(-((latitude / 15.0) ** 2))
@@ -2909,8 +2939,29 @@ class GeologicCycle:
         precipitation -= 720.0 * subtropical_dry
         precipitation *= np.where(land, 0.38 + 0.62 * moisture_reach, 1.0)
         precipitation += np.maximum(elevation_m, 0.0) / 3000.0 * 180.0
+
+        if glacial:
+            # Carbon dioxide settles where the land's weathering keeps pace
+            # with the volcanoes' degassing.
+            ground_temperature = (pattern + radiative_delta + latitude_pattern
+                                  - np.maximum(elevation_m, 0.0) * 0.0060)
+            co2 *= self._carbon_balance(ground_temperature, precipitation,
+                                        elevation_m, land, fresh_rock)
+        greenhouse = DEEP_TIME_SENSITIVITY_C * np.log2(max(co2, 1.0) / 280.0)
+        temperature += (greenhouse + radiative_delta + latitude_pattern
+                        - np.maximum(elevation_m, 0.0) * 0.0060)
+
+        if glacial:
+            # Luminosity and distance count as carbon dioxide would: the
+            # threshold is a climate, not a gas.
+            epoch = self._glacial_epoch(
+                land, co2, co2 * 2.0 ** (radiative_delta / 3.0), orbit)
+            self._last_glacial_epoch = epoch
+            if epoch["polar_warmth_c"]:
+                temperature += np.float32(epoch["polar_warmth_c"]) * np.sin(
+                    np.deg2rad(latitude)) ** 2
         precipitation *= np.clip(
-            1.0 + (temperature - pattern) * 0.012,
+            1.0 + (temperature - pattern) * DEEP_TIME_RAIN_PER_C,
             0.72, 1.35)
         return temperature, np.clip(precipitation, 40.0, 3600.0)
 
@@ -2957,11 +3008,14 @@ class GeologicCycle:
             return events
         sea_level = float(self.state.sea_level_m)
         glacial = "glacial_epochs" in FEEDBACK_MODELS[self.cfg.feedback_model]["steps"]
+        fresh = None
         if glacial:
             self._update_degassing(events, dt)
+            fresh = self._fresh_rock(fields, new_time)
         self._last_glacial_epoch = None
         temperature, precipitation = self._climate(
-            new_time, fields["elevation_m"], sea_level, glacial=glacial)
+            new_time, fields["elevation_m"], sea_level, glacial=glacial,
+            fresh_rock=fresh)
         feedback = self._feedbacks(dt, fields["elevation_m"], temperature,
                                    sea_level)
         self.state = GeologicState(
@@ -3037,14 +3091,13 @@ class GeologicCycle:
     # -- glacial epochs ------------------------------------------------
 
     def _update_degassing(self, events: Dict[str, int], dt_myr: float) -> None:
-        """Carbon dioxide follows the volcanism the history itself made.
+        """How fast the volcanism the history itself made is degassing.
 
         Ridges, arcs and plumes are where carbon leaves the mantle (the
         degassing term of Berner's GEOCARB): a burst of spreading after a
-        breakup raises carbon dioxide above the run's path, and the quiet
-        that follows lowers it. Measured against the run's own recent mean
-        (``DEGASSING_MEMORY_MYR``), so the cell counts of any grid compare
-        and the run's carbon path stays its long-term trend.
+        breakup degasses faster than the run's own recent mean
+        (``DEGASSING_MEMORY_MYR``), and the quiet that follows slower.
+        ``_carbon_balance`` sets carbon dioxide from it.
         """
         rate = sum(float(events.get(name, 0)) for name in (
             "seafloor_spreading", "island_arc", "hotspot_volcanism"))
@@ -3054,10 +3107,59 @@ class GeologicCycle:
         else:
             weight = 1.0 - math.exp(-dt_myr / DEGASSING_MEMORY_MYR)
             self._degassing_reference += (rate - self._degassing_reference) * weight
-        low, high = DEGASSING_FACTOR_RANGE
-        self._degassing_factor = (float(np.clip(
-            math.sqrt(rate / self._degassing_reference), low, high))
-            if self._degassing_reference > 0.0 else 1.0)
+        self._degassing_ratio = (rate / self._degassing_reference
+                                 if self._degassing_reference > 0.0 else 1.0)
+
+    def _fresh_rock(self, fields: Dict[str, np.ndarray], time_myr: float) -> np.ndarray:
+        """1 on old ground, up to ``1 + WEATHERING_FRESH_GAIN`` on rock an arc,
+        a plume or a rift has just laid down, fading with its age."""
+        event = np.asarray(fields["last_event"])
+        when = np.asarray(fields["last_event_myr"], dtype=np.float64)
+        age = np.where(when >= 0.0, np.maximum(time_myr - when, 0.0), np.inf)
+        fresh = np.isin(event, WEATHERING_FRESH_EVENTS)
+        return 1.0 + WEATHERING_FRESH_GAIN * np.where(
+            fresh, np.exp(-age / WEATHERING_FRESH_MYR), 0.0)
+
+    def _carbon_balance(self, temperature_c: np.ndarray, precipitation_mm: np.ndarray,
+                        elevation_m: np.ndarray, land: np.ndarray,
+                        fresh_rock: Optional[np.ndarray]) -> float:
+        """The factor on the run's carbon path where weathering keeps pace
+        with degassing: the long-term thermostat.
+
+        Weatherability is the land's weathering at the run's own carbon
+        dioxide (the climate without its greenhouse term), summed by area:
+        warm, wet, mountainous, freshly volcanic land weathers most. Against
+        its recent mean, with degassing against its own, carbon dioxide
+        settles at ``(degassing / weatherability) ** (1 / n)``, n being how
+        strongly weathering answers carbon dioxide (``WEATHERING_CO2_RESPONSE``):
+        a supercontinent's dry interior lets it rise, and a new range in the
+        wet tropics draws it down.
+        """
+        g = self.grid
+        rate = np.exp(WEATHERING_ACTIVATION_PER_C
+                      * (np.asarray(temperature_c, dtype=np.float64) - WEATHERING_REFERENCE_C))
+        rate *= (np.maximum(np.asarray(precipitation_mm, dtype=np.float64), 0.0)
+                 / WEATHERING_REFERENCE_MM) ** WEATHERING_RUNOFF_EXPONENT
+        rate *= 1.0 + WEATHERING_RELIEF_GAIN * smoothstep(
+            WEATHERING_RELIEF_M[0], WEATHERING_RELIEF_M[1], np.asarray(elevation_m, dtype=np.float64))
+        if fresh_rock is not None:
+            rate *= fresh_rock
+        weathering = float(np.sum(np.where(land, rate * g.cell_area_km2, 0.0)))
+        if self._weathering_reference is None:
+            self._weathering_reference = weathering
+        else:
+            weight = 1.0 - math.exp(-float(self.cfg.step_myr) / DEGASSING_MEMORY_MYR)
+            self._weathering_reference += (weathering - self._weathering_reference) * weight
+        self._weathering_ratio = (weathering / self._weathering_reference
+                                  if self._weathering_reference > 0.0 else 1.0)
+        if self._weathering_ratio <= 0.0 or self._degassing_ratio <= 0.0:
+            self._carbon_factor = 1.0
+        else:
+            low, high = CARBON_FACTOR_RANGE
+            self._carbon_factor = float(np.clip(
+                (self._degassing_ratio / self._weathering_ratio)
+                ** (1.0 / WEATHERING_CO2_RESPONSE), low, high))
+        return self._carbon_factor
 
     def _glacial_geography(self, land: np.ndarray) -> Dict[str, Dict[str, object]]:
         """What each pole holds: a continent, a sea ringed by land, or neither.
@@ -3140,7 +3242,9 @@ class GeologicCycle:
             "state": "icehouse" if icehouse else "greenhouse",
             "co2_ppm": round(float(co2_ppm), 1),
             "co2_effective_ppm": round(float(co2_effective_ppm), 1),
-            "degassing_factor": round(float(self._degassing_factor), 4),
+            "degassing_ratio": round(float(self._degassing_ratio), 4),
+            "weathering_ratio": round(float(self._weathering_ratio), 4),
+            "carbon_factor": round(float(self._carbon_factor), 4),
             "threshold_ppm": threshold,
             "poles": poles,
             "trigger": [{"pole": name, "geography": poles[name]["geography"]}
