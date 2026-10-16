@@ -21,15 +21,15 @@ if ! command -v ldd >/dev/null 2>&1; then
 fi
 
 ATLAS_PYTHON=$(find "$ATLAS_INTERNAL" -maxdepth 1 -name 'libpython*.so*' -print 2>/dev/null | sort || true)
-ATLAS_PYTHON_312=$(find "$ATLAS_INTERNAL" -maxdepth 1 -name 'libpython3.12.so*' -print -quit 2>/dev/null || true)
-ATLAS_OTHER_PYTHON=$(printf '%s\n' "$ATLAS_PYTHON" | sed '/\/libpython3\.12\.so/d; /^$/d')
-if [ -z "$ATLAS_PYTHON_312" ] || [ -n "$ATLAS_OTHER_PYTHON" ]; then
-  echo "ERROR: This bundle does not contain the supported CPython 3.12 runtime." >&2
+ATLAS_PYTHON_PINNED=$(find "$ATLAS_INTERNAL" -maxdepth 1 -name 'libpython3.13.so*' -print -quit 2>/dev/null || true)
+ATLAS_OTHER_PYTHON=$(printf '%s\n' "$ATLAS_PYTHON" | sed '/\/libpython3\.13\.so/d; /^$/d')
+if [ -z "$ATLAS_PYTHON_PINNED" ] || [ -n "$ATLAS_OTHER_PYTHON" ]; then
+  echo "ERROR: This bundle does not contain the supported CPython 3.13 runtime." >&2
   echo "Found: ${ATLAS_PYTHON:-no embedded libpython}" >&2
   echo "Download a corrected CartoVox release; reinstalling this archive will not repair it." >&2
   exit 1
 fi
-echo "Embedded Python: $(basename "$ATLAS_PYTHON_312")"
+echo "Embedded Python: $(basename "$ATLAS_PYTHON_PINNED")"
 
 # What to install for a library this system lacks. CartoVox deliberately
 # uses the system's graphics, font, C++ runtime and desktop-session

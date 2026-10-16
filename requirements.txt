@@ -1,11 +1,11 @@
 # Running CartoVox from source. The ranges are the versions the release is
 # tested and frozen with; the exact release inputs are pinned in
-# desktop/build/constraints-py312.txt and the whole resolved set, for macOS,
-# Windows and Linux, in desktop/build/lock-py312.txt. Install with
-#   pip install -r requirements.txt -c desktop/build/constraints-py312.txt
+# desktop/build/constraints-py313.txt and the whole resolved set, for macOS,
+# Windows and Linux, in desktop/build/lock-py313.txt. Install with
+#   pip install -r requirements.txt -c desktop/build/constraints-py313.txt
 # to test exactly what ships (Pillow and matplotlib patch releases have
 # changed how maps draw and how charts are measured).
-numpy>=2.5.3,<3
+numpy>=2.5.4,<3
 Pillow>=12.3.0,<13
 # Matplotlib draws the analytical charts; a minor release moves their
 # pixels, and the dashboard measures where the map sits in each chart.
@@ -13,8 +13,8 @@ matplotlib>=3.11.2,<3.12
 # 4.14 is the maintained 4.x line and was built after 5.0.0.93; the app uses
 # only core image operations and 5.x offers it nothing yet.
 opencv-python-headless==4.14.0.94
-pypdf>=6.19,<7
+pypdf>=6.20,<7
 
 # Offline contextual caption shaping, including mixed-direction text.
-uharfbuzz==0.56.2
+uharfbuzz==0.56.3
 python-bidi==0.6.11

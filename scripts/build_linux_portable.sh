@@ -32,8 +32,8 @@ cd "$ROOT"
 # manylinux 2026.09.26-1: AlmaLinux 8 with its security updates to that date.
 MANYLINUX="quay.io/pypa/manylinux_2_28_x86_64@sha256:407f771c51a2c3e83ebe5a7970b4289ead3a6db21d9b9c089168775cad11d328"
 UBUNTU="ubuntu:24.04"
-PYTHON_VERSION=3.12.14
-PYTHON_SHA256=6c6df908d2c3fd24e6d76869e92542abd0f33aec9dfc18df8875f89660286d43
+PYTHON_VERSION=3.13.16
+PYTHON_SHA256=cfac63bddf956deafb1172ca131ae5dcaafd6f95056086e233fca205593ed427
 
 SKIP_VERIFY=0
 RELEASE_TAG=""
@@ -113,8 +113,8 @@ docker run --rm --platform linux/amd64 \
     make -j"$ATLAS_MAKE_JOBS"
     make install
     export LD_LIBRARY_PATH="$PYTHON_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-    PYTHON="$PYTHON_PREFIX/bin/python3.12"
-    "$PYTHON" -c "import ssl, sys, sysconfig; assert sys.version_info[:2] == (3, 12); assert sysconfig.get_config_var(\"Py_ENABLE_SHARED\") == 1"
+    PYTHON="$PYTHON_PREFIX/bin/python3.13"
+    "$PYTHON" -c "import ssl, sys, sysconfig; assert sys.version_info[:2] == (3, 13); assert sysconfig.get_config_var(\"Py_ENABLE_SHARED\") == 1"
     cd /workspace
     VENV=/workspace/desktop/.build/linux-compat-venv
     # A release build must resolve only the current pinned inputs. Reusing an
@@ -141,7 +141,7 @@ docker run --rm --platform linux/amd64 \
       cp -L "/usr/lib64/$LIBRARY" "$INTERNAL/"
     done
     "$VENV/bin/python" desktop/build/build.py --linux-portable --skip-freeze
-    test -f "desktop/dist/app/CartoVox/_internal/libpython3.12.so.1.0"
+    test -f "desktop/dist/app/CartoVox/_internal/libpython3.13.so.1.0"
   '
 
 if [[ "$SKIP_VERIFY" -eq 1 ]]; then

@@ -253,11 +253,11 @@ def test_linux_installer_architecture_names_are_explicit():
         linux_architecture_tags("riscv64")
 
 
-def test_linux_release_runtime_is_pinned_to_python_312():
-    assert LINUX_PYTHON_VERSION == (3, 12)
-    validate_linux_build_python((3, 12, 14))
-    with pytest.raises(RuntimeError, match="must be frozen with CPython 3.12"):
-        validate_linux_build_python((3, 13, 1))
+def test_linux_release_runtime_is_pinned_to_python_313():
+    assert LINUX_PYTHON_VERSION == (3, 13)
+    validate_linux_build_python((3, 13, 16))
+    with pytest.raises(RuntimeError, match="must be frozen with CPython 3.13"):
+        validate_linux_build_python((3, 12, 14))
 
 
 def test_frozen_linux_runtime_rejects_other_python_versions(tmp_path):
@@ -265,13 +265,13 @@ def test_frozen_linux_runtime_rejects_other_python_versions(tmp_path):
     internal = executable.parent / "_internal"
     internal.mkdir(parents=True)
     executable.write_bytes(b"binary")
-    expected = internal / "libpython3.12.so.1.0"
-    expected.write_bytes(b"python 3.12")
+    expected = internal / "libpython3.13.so.1.0"
+    expected.write_bytes(b"python 3.13")
     assert verify_frozen_linux_python(executable) == expected
 
     expected.unlink()
-    (internal / "libpython3.13.so.1.0").write_bytes(b"python 3.13")
-    with pytest.raises(RuntimeError, match="expected only libpython3.12.so"):
+    (internal / "libpython3.12.so.1.0").write_bytes(b"python 3.12")
+    with pytest.raises(RuntimeError, match="expected only libpython3.13.so"):
         verify_frozen_linux_python(executable)
 
 
@@ -345,7 +345,7 @@ def test_linux_portable_bundle_is_relocatable_and_documents_compatibility(
     assert 'ATLAS_PORTABLE_DIR/CartoVox/CartoVox' in launcher.read_text()
     diagnostic_text = diagnostic.read_text(encoding="utf-8")
     assert "libqxcb.so" in diagnostic_text
-    assert "libpython3.12.so" in diagnostic_text
+    assert "libpython3.13.so" in diagnostic_text
     assert "QtWebEngineProcess" in diagnostic_text
     assert "LD_LIBRARY_PATH" in diagnostic_text
     assert f"glibc {LINUX_PORTABLE_GLIBC}" in readme
@@ -399,7 +399,7 @@ def test_the_linux_freeze_leaves_the_system_stack_to_the_system():
          "pillow.libs/libfreetype-9fc94c80.so.6.20.6", "SYMLINK"),
         ("libxcb-cursor.so.0", "/usr/lib64/libxcb-cursor.so.0", "BINARY"),
         ("PySide6/Qt/lib/libQt6Core.so.6", "site/libQt6Core.so.6", "BINARY"),
-        ("libpython3.12.so.1.0", "/opt/python/lib/libpython3.12.so.1.0", "BINARY"),
+        ("libpython3.13.so.1.0", "/opt/python/lib/libpython3.13.so.1.0", "BINARY"),
     ]
     kept, dropped = drop_system_libraries(toc)
     assert [entry[0] for entry in dropped] == [
@@ -407,7 +407,7 @@ def test_the_linux_freeze_leaves_the_system_stack_to_the_system():
         ".libgnutls.so.30.hmac"]
     assert [entry[0] for entry in kept] == [
         "libfreetype-9fc94c80.so.6.20.6", "libxcb-cursor.so.0",
-        "PySide6/Qt/lib/libQt6Core.so.6", "libpython3.12.so.1.0"]
+        "PySide6/Qt/lib/libQt6Core.so.6", "libpython3.13.so.1.0"]
     # The libraries Qt's XCB plugin is given explicitly must never be on it.
     portable_script = (ROOT / "scripts" / "build_linux_portable.sh").read_text()
     for explicit in ("libxcb-cursor.so.0", "libxcb-icccm.so.4",
@@ -471,7 +471,7 @@ def _fake_portable(root: Path, ldd_output: str) -> Path:
     internal = bundle / "CartoVox" / "_internal"
     (internal / "PySide6" / "Qt" / "plugins" / "platforms").mkdir(parents=True)
     (internal / "PySide6" / "Qt" / "libexec").mkdir(parents=True)
-    (internal / "libpython3.12.so.1.0").write_bytes(b"cpython")
+    (internal / "libpython3.13.so.1.0").write_bytes(b"cpython")
     (internal / "PySide6" / "Qt" / "plugins" / "platforms" / "libqxcb.so").write_bytes(b"qxcb")
     (internal / "PySide6" / "Qt" / "libexec" / "QtWebEngineProcess").write_bytes(b"chromium")
     binary = bundle / "CartoVox" / "CartoVox"
@@ -535,7 +535,7 @@ def test_linux_freeze_uses_bundled_qt_backend():
         encoding="utf-8"
     )
     launcher = (root / "desktop" / "launcher.py").read_text(encoding="utf-8")
-    constraints = (root / "desktop" / "build" / "constraints-py312.txt").read_text(
+    constraints = (root / "desktop" / "build" / "constraints-py313.txt").read_text(
         encoding="utf-8"
     )
     assert 'pywebview[pyside6]>=5.4,<7; sys_platform == "linux"' in requirements
@@ -590,7 +590,7 @@ def test_frozen_app_collects_the_pdf_import_runtime():
     requirements = (root / "requirements.txt").read_text(encoding="utf-8")
     spec = (root / "desktop" / "build" / "cartovox.spec").read_text(
         encoding="utf-8")
-    assert "pypdf>=6.19,<7" in requirements
+    assert "pypdf>=6.20,<7" in requirements
     assert 'collect_submodules("pypdf")' in spec
 
 
@@ -986,7 +986,7 @@ def test_verifying_the_linux_package_checks_what_a_user_installs(
 
     assert shell.ran("libqxcb.so"), "Qt's platform plugin was never resolved"
     assert shell.ran("desktop-file-validate"), "the menu entry was not validated"
-    assert any("libpython3.12.so.1.0" in check for check in report.checks), (
+    assert any("libpython3.13.so.1.0" in check for check in report.checks), (
         "the package was not held to the pinned CPython")
 
     # The application is verified by still being there when the clock runs

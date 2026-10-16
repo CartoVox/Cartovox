@@ -28,20 +28,20 @@ relicense, or sublicense any of them.
 
 | Component | Version | Licence | Where |
 |---|---|---|---|
-| NumPy | 2.5.3 or later within 2.x (2.5.3 in the build inputs) | BSD-3-Clause (bundles 0BSD, MIT, Zlib, CC0-1.0 components) | `_internal/numpy/` |
+| NumPy | 2.5.4 or later within 2.x (2.5.4 in the build inputs) | BSD-3-Clause (bundles 0BSD, MIT, Zlib, CC0-1.0 components) | `_internal/numpy/` |
 | Pillow | 12.3.0 or later within 12.x (12.3.0 in the build inputs) | MIT-CMU (HPND) | `_internal/PIL/` |
 | Matplotlib | 3.11.2 or later within 3.11 (3.11.2 in the build inputs) | Matplotlib licence (BSD-style, 1.3.0 and later) | `_internal/matplotlib/` |
 | opencv-python-headless | 4.14.0.94 (pinned) | Apache-2.0 | `_internal/cv2/` |
-| uharfbuzz (bundled HarfBuzz) | 0.56.2 (pinned) | Apache-2.0; HarfBuzz MIT-style copyright | `_internal/uharfbuzz*dist-info/licenses/`, `_internal/third-party-licenses/contextual/` |
+| uharfbuzz (bundled HarfBuzz) | 0.56.3 (pinned) | Apache-2.0; HarfBuzz MIT-style copyright | `_internal/uharfbuzz*dist-info/licenses/`, `_internal/third-party-licenses/contextual/` |
 | python-bidi (unmodified library) | 0.6.11 (pinned) | LGPL-3.0-or-later; embedded Rust components retain their own notices | `_internal/python_bidi*dist-info/licenses/` |
-| pypdf | 6.19 or later within 6.x (6.19.0 in the build inputs) | BSD-3-Clause | `_internal/pypdf/` |
+| pypdf | 6.20 or later within 6.x (6.20.1 in the build inputs) | BSD-3-Clause | `_internal/pypdf/` |
 | pywebview | 5.4–6.x (6.2.1 in the build inputs) | BSD-3-Clause | `_internal/webview/` |
 | pywinrt: winrt-runtime, winrt-Windows.Media.Ocr, winrt-Windows.Graphics.Imaging, winrt-Windows.Storage.Streams, winrt-Windows.Globalization, winrt-Windows.Foundation, winrt-Windows.Foundation.Collections | 3.2.1 (pinned), Windows builds only | MIT (Copyright (c) Microsoft Corporation; Copyright (c) 2021-2025 David Lechner) | `_internal/winrt/` |
 | typing_extensions (required by winrt-runtime) | 4.12 or later, Windows builds only | PSF-2.0 | `_internal/` |
-| CPython standard library | 3.12 (3.12.14 in the build inputs) | PSF-2.0 | `_internal/` |
+| CPython standard library | 3.13 (3.13.16 in the build inputs) | PSF-2.0 | `_internal/` |
 
 Source-development requirements include version ranges. Release builds use the
-exact platform-marked pins in `desktop/build/lock-py312.txt`; the build refuses
+exact platform-marked pins in `desktop/build/lock-py313.txt`; the build refuses
 to freeze an environment whose installed versions differ from that lock.
 The exact version of every component in an installed copy is recorded in the
 CycloneDX software bill of materials that ships with it at
@@ -84,7 +84,7 @@ distribution metadata where the packager keeps it.
 | contourpy | 1.4.0 | BSD-3-Clause | Matplotlib (also traces CartoVox's vector map bands) |
 | cycler | 0.12.1 | BSD-3-Clause | Matplotlib |
 | kiwisolver | 1.5.1 | BSD-3-Clause | Matplotlib |
-| fontTools | 4.66.0 | MIT | Matplotlib (font subsetting for PDF) |
+| fontTools | 4.67.0 | MIT | Matplotlib (font subsetting for PDF) |
 | pyparsing | 3.3.3 | MIT | Matplotlib |
 | python-dateutil | 2.9.0.post0 | Apache-2.0 or BSD-3-Clause (dual) | Matplotlib |
 | six | 1.17.0 | MIT | python-dateutil |
@@ -92,8 +92,8 @@ distribution metadata where the packager keeps it.
 | bottle | 0.13.4 | MIT | pywebview |
 | proxy_tools | 0.1.0 | MIT | pywebview |
 | PyObjC (core, Cocoa, Quartz, Security, UniformTypeIdentifiers, WebKit) | 12.2.2, macOS builds only | MIT | pywebview |
-| pythonnet and clr-loader | 3.1.0 and 0.3.1, Windows builds only | MIT | pywebview |
-| cffi and pycparser | 2.1.1 and 3.0, Windows builds only | MIT and BSD-3-Clause | clr-loader |
+| pythonnet and clr-loader | 3.2.1 and 0.3.1, Windows builds only | MIT | pywebview |
+| cffi and pycparser | 2.1.1 and 3.11, Windows builds only | MIT and BSD-3-Clause | clr-loader |
 | QtPy | 2.4.3, Linux builds only | MIT | pywebview |
 
 ### 2.4 The application launcher

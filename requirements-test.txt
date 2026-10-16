@@ -1,6 +1,6 @@
 -r requirements.txt
 # Test against the release's exact versions, not whatever is newest.
--c desktop/build/constraints-py312.txt
+-c desktop/build/constraints-py313.txt
 
 pytest>=8.0,<10
 

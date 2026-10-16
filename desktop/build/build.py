@@ -37,7 +37,7 @@ SPEC = Path(__file__).with_name("cartovox.spec")
 NSIS_SCRIPT = DESKTOP / "installer" / "windows" / "cartovox.nsi"
 LINUX_INSTALLER = DESKTOP / "installer" / "linux"
 LINUX_PORTABLE_GLIBC = "2.28"
-LINUX_PYTHON_VERSION = (3, 12)
+LINUX_PYTHON_VERSION = (3, 13)
 QT_LICENSE_ROOT = DESKTOP / "legal" / "qt"
 QT_LICENSE_FILES = ("GPL-3.0.txt", "LGPL-3.0.txt")
 
@@ -152,7 +152,7 @@ def _compile_transport_kernel_msvc(source: Path, library: Path) -> str | None:
     """
     import tempfile
 
-    import setuptools  # noqa: F401 - provides distutils on Python 3.12
+    import setuptools  # noqa: F401 - provides distutils on Python 3.12+
     from distutils.ccompiler import new_compiler
     from distutils.errors import CCompilerError, DistutilsError
 

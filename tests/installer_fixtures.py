@@ -48,7 +48,7 @@ ARTIFACT_NAMES = {
     ),
 }
 PORTABLE_BUNDLE_NAME = ARTIFACT_NAMES["portable"].removesuffix(".tar.gz")
-PINNED_LINUX_RUNTIME = "libpython3.12.so.1.0"
+PINNED_LINUX_RUNTIME = "libpython3.13.so.1.0"
 
 
 def bundled_payload(internal: Path, *, linux_qt: bool = False) -> Path:

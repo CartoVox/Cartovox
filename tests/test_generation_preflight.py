@@ -472,4 +472,4 @@ def test_an_installation_without_the_transport_kernel_quotes_the_run_without_it(
 def test_the_reference_says_which_python_it_was_measured_under():
     from world.generation_preflight import REFERENCE_NOTE, REFERENCE_NOTE_WITHOUT_KERNEL
     for note in (REFERENCE_NOTE, REFERENCE_NOTE_WITHOUT_KERNEL):
-        assert "Python 3.14" in note and "Python 3.12" in note
+        assert "Python 3.14" in note and "Python 3.13" in note

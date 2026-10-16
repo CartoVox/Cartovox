@@ -54,14 +54,14 @@ REFERENCE_MEASURED = "14 October 2026"
 # transport kernel covering every tier), one fresh process per tier through
 # scripts/benchmark_generation.py: Studio's starter brief, seed 20260914, on AC
 # power in High Power mode, running from source under CPython 3.14; the app
-# ships CPython 3.12 and was not timed. Without plates: Sketch 37.4 s and
+# ships CPython 3.13 and was not timed. Without plates: Sketch 37.4 s and
 # 1.18 GiB peak, Quick 79.2 s and 1.99 GiB, Full 385.7 s and 4.54 GiB. A Full
 # world with every publication sheet (12 plates, both lettering products, 24
 # PNGs) took 731 s. With ATLAS_TRANSPORT=0 the same machine took Sketch 38.4 s,
 # Quick 100.9 s and Full 743.9 s. Record: docs/PERFORMANCE.md, "Tier reference
 # — October 14, 2026".
 REFERENCE_RUNTIME = ("running from source with Python 3.14; the app runs "
-                     "Python 3.12 and has not been timed itself")
+                     "Python 3.13 and has not been timed itself")
 REFERENCE_NOTE = (
     f"Measured {REFERENCE_MEASURED} on an {REFERENCE_MACHINE}, {REFERENCE_RUNTIME}, "
     "from the starter brief: without plates, Sketch about 37 seconds, Quick about "

@@ -86,7 +86,7 @@ docker run --rm --platform linux/amd64 \
     add-apt-repository -y ppa:deadsnakes/ppa >/dev/null
     apt-get update -qq
 
-    # python3.12 is the runtime releases are frozen against, and the scripts
+    # python3.13 is the runtime releases are frozen against, and the scripts
     # here are written for it; 22.04 ships 3.10. dpkg-dev carries dpkg-deb,
     # which build.py refuses to run without, and binutils carries readelf.
     #
@@ -98,7 +98,7 @@ docker run --rm --platform linux/amd64 \
     # these PySide6 will not import at all -- pywebview then reports that no
     # GUI toolkit is installed, which is true and deeply misleading.
     apt-get install -y -qq --no-install-recommends \
-      python3.12 python3.12-venv dpkg-dev binutils desktop-file-utils \
+      python3.13 python3.13-venv dpkg-dev binutils desktop-file-utils \
       libasound2 libatomic1 libdbus-1-3 libegl1 libfontconfig1 libfreetype6 \
       libgbm1 libgl1 libgl1-mesa-dri libglib2.0-0 libice6 libnspr4 libnss3 \
       libpulse0 libsm6 libx11-xcb1 libxcb-cursor0 libxcb-glx0 libxcb-icccm4 \
@@ -109,14 +109,14 @@ docker run --rm --platform linux/amd64 \
       libxrandr2 libxrender1 libxshmfence1 libxtst6 libwayland-server0 \
       xauth xvfb >/dev/null
 
-    python3.12 -c "import sys; assert sys.version_info[:2] == (3, 12), sys.version"
+    python3.13 -c "import sys; assert sys.version_info[:2] == (3, 13), sys.version"
 
     # The verification drives the application from outside it, but the world
     # it opens has to be written first, and writing one needs the same
     # numerical stack the application ships. PyInstaller is deliberately not
     # installed: nothing here freezes anything.
     VENV=/tmp/atlas-deb-venv
-    python3.12 -m venv "$VENV"
+    python3.13 -m venv "$VENV"
     "$VENV/bin/python" -m pip install --disable-pip-version-check --quiet \
       --upgrade pip
     "$VENV/bin/python" -m pip install --disable-pip-version-check --quiet \
