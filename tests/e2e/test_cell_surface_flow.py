@@ -96,3 +96,39 @@ def test_lake_inspection_and_return_to_land_keep_readings_in_their_domain(atlas_
     assert climate.get_by_text("0.50 relative", exact=True).count() == 1
     climate.scroll_into_view_if_needed()
     page.screenshot(path=str(packet / f'ocean-strength-{page.viewport_size["width"]}.png'))
+
+
+def test_the_soil_water_year_reads_in_runoff_and_storage(atlas_page):
+    # The soil-water balance (world/soil_water.py) as the archive saves it:
+    # whole millimetres for the year, the seasons at half resolution.
+    from world.grid_sampling import compact_shape
+    archive = atlas_page.server.world_dir / "world_data.npz"
+    with np.load(archive, allow_pickle=False) as saved:
+        fields = {key: saved[key] for key in saved.files}
+    shape = fields["land"].shape
+    frame = compact_shape(shape)
+    fields["soil_water_model_version"] = np.asarray(1, dtype=np.int16)
+    fields["soil_water_capacity_mm"] = np.array([150.0], dtype=np.float32)
+    for key, value in (("pet", 1100), ("aet", 640), ("deficit", 460), ("surplus", 180)):
+        fields[f"soil_water_{key}_mm"] = np.full(shape, value, dtype=np.uint16)
+    for season, store, deficit in (("midwinter", 250, 0), ("spring", 200, 20),
+                                   ("midsummer", 25, 400), ("autumn", 75, 40)):
+        fields[f"soil_water_{season}_storage"] = np.full(frame, store, dtype=np.uint8)
+        fields[f"soil_water_{season}_deficit_mm"] = np.full(frame, deficit, dtype=np.uint16)
+        fields[f"soil_water_{season}_aet_mm"] = np.full(frame, 160, dtype=np.uint16)
+        fields[f"soil_water_{season}_surplus_mm"] = np.zeros(frame, dtype=np.uint16)
+    fields["lake"] = np.zeros(shape, dtype=bool)
+    np.savez_compressed(archive, **fields)
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    row, col = 10, 11
+    page.evaluate("([lat,lon]) => inspectMapCell(lat,lon)",
+                  [90 - (row + 0.5) * 180 / shape[0], -180 + (col + 0.5) * 360 / shape[1]])
+    page.locator("#cell-inspector").wait_for(state="visible")
+    runoff = page.locator("#cell-section-runoff")
+    runoff.scroll_into_view_if_needed()
+    text = runoff.inner_text()
+    assert "Soil water by season" in text
+    assert "100% / 80% / 10% / 30%" in text
+    assert "Evaporation, actual / possible" in text and "Water deficit / surplus" in text
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

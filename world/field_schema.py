@@ -95,6 +95,15 @@ FIELD_METADATA: Dict[str, Dict[str, str]] = {
         "note": "Melt input is measured before interception, infiltration and evapotranspiration losses; this is not a fraction of runoff attributed to melt.",
     },
     "groundwater_storage_mm": {"title": "Equilibrated shallow groundwater storage", "units": "millimetres"},
+    **{f"soil_water_{key}_mm": {
+        "title": title, "units": "millimetres per year",
+        "note": ("Thornthwaite-Mather soil-water balance through the four solved seasons in order, "
+                 "a 150 mm bucket per cell, settled to a repeating year (world/soil_water.py). "
+                 "Thornthwaite's temperature-and-day-length demand, whole millimetres; zero at sea.")}
+       for key, title in (("pet", "Potential evapotranspiration"),
+                          ("aet", "Actual evapotranspiration from the soil-water balance"),
+                          ("deficit", "Water deficit: demand the soil could not meet"),
+                          ("surplus", "Water surplus: the soil bucket's overflow, its runoff"))},
     'groundwater_recharge_mm_yr': {
         'title': 'Annual shallow-groundwater recharge', 'units': 'millimetres per year',
         'note': 'Local infiltration input to the shallow groundwater model before surface routing/source exclusions; not deep aquifer replenishment or lake-seepage return.'},
@@ -253,6 +262,8 @@ SCALAR_FIELDS = {
     "groundwater_model_version": ((), "version", "integer"),
     'groundwater_flux_schema': ((), 'version', 'integer'),
     "snow_model_version": ((), "version", "integer"),
+    "soil_water_model_version": ((), "version", "integer"),
+    "soil_water_capacity_mm": ((1,), "mm", "real"),
     "moisture_provenance_schema": ((1,), "version", "integer"),
     "ridge_skeleton_schema": ((1,), "version", "integer"),
     # Saved only by a fixed-light build (orbit.saved_illumination reads them).
@@ -295,6 +306,16 @@ MOISTURE_STATE_FIELDS = {
         "column moisture proxy left by the season's solve (solver units)"
     for season in ("midwinter", "spring", "midsummer", "autumn")
     for tracer in ("ocean", "recycled")
+}
+#: Each season's soil-water balance at the seasonal frames' half resolution
+#: (world/soil_water.py): whole millimetres over the season, and the store in
+#: 250ths of field capacity.
+SOIL_WATER_SEASONAL_FIELDS = {
+    f"soil_water_{season}_{quantity}": units
+    for season in ("midwinter", "spring", "midsummer", "autumn")
+    for quantity, units in (("aet_mm", "mm in season"), ("deficit_mm", "mm in season"),
+                            ("surplus_mm", "mm in season"),
+                            ("storage", "250ths of field capacity, season mean"))
 }
 GEOLOGIC_FIELDS = frozenset({
     "geologic_terrane_id", "geologic_crust_age_myr",
@@ -355,10 +376,11 @@ def storage_contract(name: str, shape: tuple[int, int]) -> dict | None:
     if name in SCALAR_FIELDS:
         dimensions, units, kind = SCALAR_FIELDS[name]
         return {"shape": dimensions, "units": units, "kind": kind}
-    if name in SEASONAL_FIELDS or name in MOISTURE_STATE_FIELDS:
+    if name in SEASONAL_FIELDS or name in MOISTURE_STATE_FIELDS or name in SOIL_WATER_SEASONAL_FIELDS:
         from .grid_sampling import compact_shape
         dimensions = compact_shape(shape)
-        units = SEASONAL_FIELDS.get(name) or MOISTURE_STATE_FIELDS[name]
+        units = (SEASONAL_FIELDS.get(name) or MOISTURE_STATE_FIELDS.get(name)
+                 or SOIL_WATER_SEASONAL_FIELDS[name])
         return {"shape": dimensions, "units": units, "kind": "real"}
     if name in EXTRA_GRID_FIELDS:
         units, kind = EXTRA_GRID_FIELDS[name]

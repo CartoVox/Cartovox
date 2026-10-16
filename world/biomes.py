@@ -112,6 +112,20 @@ def refine_grasslands(out, *, elev, treeline_m, slope, climate, aridity,
 #: is declared separately in biome_traits, not evidence of permanent marsh.
 WETLAND_CLASSES = ("marsh", "swamp", "bog", "salt_marsh", "mangrove")
 
+#: Mediterranean woodland grows where the soil's water balance has the
+#: Mediterranean shape (Thornthwaite and Mather 1955): the warmest season
+#: leaves at least this share of its demand unmet (Csa and Csb sit at a
+#: median 0.6-0.8 in the Earth-like cohort; the summer-wet Cwa at zero) ...
+MEDITERRANEAN_SUMMER_DEFICIT = 0.5
+#: ... and the coldest season's rain holds the soil at least this full, on
+#: average over the season: the summer starts from a winter's store.
+MEDITERRANEAN_WINTER_STORAGE = 0.6
+#: Canopy closes with the share of the year's evaporative demand the soil
+#: meets: open below the first, closed above the second. Closed forest
+#: holds its year's deficit to a small share of demand (Stephenson 1990,
+#: *American Naturalist* 135:649).
+CANOPY_EVAPORATIVE_FRACTION = (0.25, 0.8)
+
 #: Köppen's polar line: where no month reaches this (°C) the classification
 #: draws tundra, polar desert or ice, and no crop ripens
 #: (civilization.too_cold_to_farm reads the same line).
@@ -412,6 +426,11 @@ HOLDRIDGE_PET_MM_PER_C = 58.93
 #: Scotland above 2 (our estimates from their station normals), so 1.5 is the
 #: floor for a bog on flat ground.
 BOG_MOISTURE_INDEX = 1.5
+#: A summer whose soil cannot meet this share of its demand dries the peat,
+#: however wet the year: the raised bog's water table stays within a few
+#: decimetres of the surface through the summer (Charman 2002, *Peatlands
+#: and Environmental Change*), and no bog builds under a Mediterranean one.
+PEAT_SUMMER_DEFICIT_MAX = 0.5
 #: Blanket bog climbs slopes only in a hyper-oceanic climate (Lindsay et al.
 #: 1988, *The Flow Country*); above this index a bog may lie on twice the grade.
 BLANKET_BOG_MOISTURE_INDEX = 2.5
@@ -510,16 +529,25 @@ def biotemperature(climate):
                     for t in samples], axis=0)
 
 
-def moisture_index(climate):
+def moisture_index(climate, summer_deficit=None):
     """Rain over Holdridge's potential evapotranspiration, dimensionless.
 
     Above 1 the year brings more water than warmth can lift back out; a bog
     needs about 1.5. This is not the Köppen aridity ratio the classifier
     uses for deserts, which measures dryness against a threshold and says
     nothing about a surplus.
+
+    ``summer_deficit`` is the share of the warmest season's demand its soil
+    cannot meet (world/soil_water.py). Peat needs its water table through
+    the summer; where the soil cannot meet half of it, the surplus a wet
+    winter brings runs off and the index is held at 1: no lasting surplus.
     """
     pet = HOLDRIDGE_PET_MM_PER_C * biotemperature(climate)
-    return np.asarray(climate.precip_annual, dtype=float) / np.maximum(pet, 30.0)
+    index = np.asarray(climate.precip_annual, dtype=float) / np.maximum(pet, 30.0)
+    if summer_deficit is not None:
+        index = np.where(np.asarray(summer_deficit) >= PEAT_SUMMER_DEFICIT_MAX,
+                         np.minimum(index, 1.0), index)
+    return index
 
 
 def wetland_kind(host, *, t_hot, moisture=None):
@@ -702,7 +730,7 @@ def follow_wetland_wish(out, mutable, wish, *, aridity, t_hot, moisture):
 
 
 def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None,
-             wetland_wish=None):
+             wetland_wish=None, soil_water=None):
     """Returns (biome_id_map, canopy_density, aridity_index).
 
     ``woodland`` is an optional per-cell multiplier on ``cfg.forest_cover``:
@@ -717,7 +745,16 @@ def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None,
     ``wetland_wish`` is where drawn regions asked for a wetland: a raster of
     codes into ``WETLAND_WISHES`` (0 where nothing was asked), see
     `follow_wetland_wish`.
+
+    ``soil_water`` is the year's soil-water balance (world/soil_water.py),
+    solved here from the climate's seasons when not given. Köppen's dry line
+    stays the desert and steppe test; the balance decides what the humid side
+    grows: a Mediterranean summer drought, how closed the canopy is, and
+    whether a wet year still has the summer water table peat needs.
     """
+    if soil_water is None:
+        from .soil_water import solve as solve_soil_water
+        soil_water = solve_soil_water(grid, cfg, climate, land)
     t_ann = climate.temp_annual
     t_hot = climate.temp_warmest
     t_cold = climate.temp_coldest
@@ -774,11 +811,12 @@ def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None,
     out = np.where(L & boreal & steppe, BIOME_INDEX["cold_steppe"], out)
     out = np.where(L & boreal & desert, BIOME_INDEX["cold_desert"], out)
 
-    # Which season the rain actually arrives in
-    p_warm = climate.precip_warm_season
-    p_cold = climate.precip_cold_season
-    summer_dry = p_warm < 0.45 * p_cold          # true Mediterranean signature
-    dry_season = 1.0 - p_dry / np.maximum(p_wet, 1e-6)
+    # Which season the rain arrives in, as the soil carries it: the
+    # Mediterranean signature is a winter that refills the soil and a summer
+    # it cannot carry. Monsoon country, wet in summer and dry in winter, and
+    # even rain of the same total both fail it.
+    summer_dry = ((soil_water.summer_deficit_share >= MEDITERRANEAN_SUMMER_DEFICIT)
+                  & (soil_water.winter_storage >= MEDITERRANEAN_WINTER_STORAGE))
 
     # Temperate
     med = temperate & summer_dry & (t_hot > 19.0)
@@ -823,7 +861,7 @@ def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None,
     # and swamps on floodplains, lake shores and deltas, salt marsh on the
     # temperate tidal coast (see `wetland_classes`).
     slope = hydro.max_slope
-    moisture = moisture_index(climate)
+    moisture = moisture_index(climate, soil_water.summer_deficit_share)
     grass_before_wetland = np.isin(out, [BIOME_INDEX[key] for key in
                                         ("temperate_grass", "cold_steppe", "savanna")])
     out, _drivers = wetland_classes(grid, out, L, elev=elev, climate=climate,
@@ -894,7 +932,10 @@ def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None,
     # How closed the forest is, 0 (bare) to 1 (full canopy). Drives how the
     # woodland actually reads on the ground rather than just its label.
     warmth = smoothstep(-6.0, 12.0, t_ann) * smoothstep(46.0, 30.0, t_hot)
-    water = smoothstep(0.55, 1.9, wooded_aridity)
+    # The share of the year's demand the soil meets, not the year's rain:
+    # the same total closes a canopy under even rain that a summer drought
+    # or a long dry season holds open.
+    water = smoothstep(*CANOPY_EVAPORATIVE_FRACTION, soil_water.evaporative_fraction * wood)
     steep = smoothstep(0.06, 0.012, slope)
     above_treeline = smoothstep(0.0, 700.0, treeline_m - elev)
     canopy = warmth * water * (0.55 + 0.45 * steep) * above_treeline

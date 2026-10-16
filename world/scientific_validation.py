@@ -42,6 +42,15 @@ FIELD_CONTRACTS = {
     "snowpack_initial_mm": {"units": "mm water equivalent", "minimum": 0.0},
     "snow_accumulation_mm_yr": {"units": "mm water equivalent/year", "minimum": 0.0},
     "snow_model_version": {"units": "version", "minimum": 1, "maximum": 2},
+    "soil_water_model_version": {"units": "version", "minimum": 1, "maximum": 1},
+    "soil_water_capacity_mm": {"units": "mm", "minimum": 1.0, "maximum": 2000.0},
+    **{f"soil_water_{key}_mm": {"units": "mm/year", "minimum": 0.0}
+       for key in ("pet", "aet", "deficit", "surplus")},
+    **{f"soil_water_{season}_{quantity}": (
+        {"units": "250ths of capacity", "minimum": 0, "maximum": 250} if quantity == "storage"
+        else {"units": "mm in season", "minimum": 0.0})
+       for season in ("midwinter", "spring", "midsummer", "autumn")
+       for quantity in ("aet_mm", "deficit_mm", "surplus_mm", "storage")},
     "elevation": {"units": "m"},
     "land": {"units": "boolean"},
     "temp_annual": {"units": "degC"},
@@ -480,6 +489,24 @@ def validate_archive_fields(archive: Mapping[str, Any]) -> dict[str, Any]:
                 {"units": "mm water equivalent", "violation_count": int(violation.sum()),
                  "maximum_gap_mm": float(gap.max()), "absolute_tolerance_mm": .05,
                  "relative_tolerance": 2e-6}, _first_location(violation)))
+    soil_group = {"soil_water_model_version", "soil_water_capacity_mm",
+                  *(f"soil_water_{key}_mm" for key in ("pet", "aet", "deficit", "surplus"))}
+    from .field_schema import SOIL_WATER_SEASONAL_FIELDS
+    soil_group |= set(SOIL_WATER_SEASONAL_FIELDS)
+    if names & soil_group:
+        missing_soil = sorted(soil_group - valid)
+        violation = np.zeros(shape, dtype=bool)
+        if not missing_soil:
+            pet, aet, deficit = (np.asarray(archive[f"soil_water_{key}_mm"], dtype=float)
+                                 for key in ("pet", "aet", "deficit"))
+            # Three whole-millimetre roundings of one balance.
+            violation = (aet > pet + 1.0) | (np.abs(pet - aet - deficit) > 1.5)
+        results.append(InvariantResult(
+            "soil_water.balance", "error" if missing_soil or violation.any() else "pass",
+            "The soil-water group must be complete, with actual evapotranspiration "
+            "within demand and the deficit what demand left unmet",
+            {"missing_or_invalid": missing_soil, "violation_count": int(violation.sum()),
+             "model_version": 1}, _first_location(violation)))
     from .snow_reflection import saved_reflection, VERSION_FIELD, FIELDS, ANNUAL_FIELD
     if names & {*FIELDS, ANNUAL_FIELD, VERSION_FIELD}:
         try:

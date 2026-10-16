@@ -147,6 +147,44 @@ def _terrain_slope(data, row, col, shape):
             and math.isfinite(value) and value >= 0 else None)
 
 
+def _soil_water_reading(data: Any, row: int, col: int,
+                        shape: tuple[int, int]) -> Optional[dict[str, Any]]:
+    """The cell's soil-water year (world/soil_water.py), or None if unsaved.
+
+    The year's totals are the cell's own; the seasons are read from the
+    half-resolution frame cell that contains it, as the seasonal frames are.
+    """
+    from .soil_water import (ANNUAL_FIELDS, CAPACITY_FIELD, SEASONS, STORAGE_STEPS,
+                             VERSION_FIELD)
+    totals = {field[len("soil_water_"):]: _cell(data, field, row, col, shape)
+              for field in ANNUAL_FIELDS}
+    if any(value is None for value in totals.values()) or CAPACITY_FIELD not in data.files:
+        return None
+    seasons = {}
+    for season in SEASONS:
+        reading = {}
+        for quantity in ("aet_mm", "deficit_mm", "surplus_mm", "storage"):
+            name = f"soil_water_{season}_{quantity}"
+            if name not in data.files:
+                return None
+            frame = data[name]
+            fh, fw = frame.shape
+            value = _json_scalar(frame[min(fh - 1, row * fh // shape[0]),
+                                       min(fw - 1, col * fw // shape[1])])
+            reading[quantity] = (round(float(value) / STORAGE_STEPS, 3)
+                                 if quantity == "storage" else value)
+        seasons[season] = reading
+    pet = float(totals["pet_mm"])
+    return {
+        "model_version": (int(np.asarray(data.saved[VERSION_FIELD]).item())
+                          if VERSION_FIELD in data.files else None),
+        "capacity_mm": _round(np.asarray(data.saved[CAPACITY_FIELD]).reshape(-1)[0], 0),
+        **totals,
+        "evaporative_fraction": round(float(totals["aet_mm"]) / pet, 3) if pet > 0 else None,
+        "seasons": seasons,
+    }
+
+
 def _near(data: Any, name: str, row: int, col: int,
           shape: tuple[int, int]) -> bool:
     """Whether a saved boolean field is set in this cell or one beside it."""
@@ -1297,6 +1335,9 @@ def inspect_world_cell(world_dir: str, latitude: float,
                     data, "snow_accumulation_mm_yr", row, col, shape), 1),
                 "snowmelt_fraction": _round(_cell(
                     data, "snowmelt_fraction", row, col, shape), 3),
+                # The water the soil carries from season to season.
+                "soil_water": (_soil_water_reading(data, row, col, shape)
+                               if land and not lake else None),
                 "groundwater_storage_mm": _round(_cell(
                     data, "groundwater_storage_mm", row, col, shape), 1),
                 "substrate_permeability": _round(_cell(

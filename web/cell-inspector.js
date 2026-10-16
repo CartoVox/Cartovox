@@ -126,6 +126,25 @@
           kind, value, digits, { fixed: digits != null }));
       }
 
+      // The soil's water through the year: how full it is each season, what
+      // the plants could take of what the warmth asked for, and the year's
+      // shortfall and overflow (Thornthwaite's water balance).
+      function soilWaterRows(soil) {
+        const seasons = ['midwinter', 'spring', 'midsummer', 'autumn'].map(name => soil.seasons?.[name]);
+        const mm = currentUnits() === 'imperial' ? 1 : 0;
+        const full = seasons.every(season => season?.storage != null)
+          ? seasons.map(season => `${Math.round(season.storage * 100)}%`).join(' / ') : null;
+        return [
+          ['Soil water by season', cellValue(full),
+            `Share of the ${soil.capacity_mm} mm the soil holds at field capacity, each season's mean.`],
+          ['Evaporation, actual / possible', cellMeasurementRange('precipitation-mm', [soil.aet_mm, soil.pet_mm], mm),
+            'What the soil gave up to plants and air over the year, against what the warmth could have evaporated.'],
+          ['Water deficit / surplus', cellMeasurementRange('precipitation-mm', [soil.deficit_mm, soil.surplus_mm], mm),
+            'Deficit: demand the dry soil could not meet. Surplus: water the full soil could not hold, which runs off.'],
+          ['Seasonal deficit', cellMeasurementRange('precipitation-mm', seasons.map(season => season?.deficit_mm), mm)],
+        ];
+      }
+
       // A closed hollow holds no painted lake: say where its water goes.
       function hollowNote(hollow) {
         const flow = cellMeasurement('flow-m3s', hollow.inflow_m3s, 2);
@@ -789,6 +808,7 @@
             ['End-of-year snow storage', cellMeasurement('precipitation-mm', h.snowpack_mm, currentUnits() === 'imperial' ? 1 : 0)],
             ...(h.snow_accumulation_mm_yr == null ? [] : [['Annual snow accumulation', cellMeasurement('precipitation-mm', h.snow_accumulation_mm_yr, currentUnits() === 'imperial' ? 1 : 0)]]),
             ['Melt input / runoff', cellValue(h.snowmelt_fraction, '×', 2)],
+            ...(h.soil_water ? soilWaterRows(h.soil_water) : []),
             ['Groundwater storage', cellMeasurement('precipitation-mm', h.groundwater_storage_mm, currentUnits() === 'imperial' ? 1 : 0)],
             ['Substrate permeability', cellValue(h.substrate_permeability == null ? null : h.substrate_permeability * 100, '%', 0)],
             ['Permafrost', cellValue(h.permafrost_fraction == null ? null : h.permafrost_fraction * 100, '%', 0)],

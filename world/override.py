@@ -1456,10 +1456,16 @@ def _finish_ground(ctx: SimpleNamespace, ground: SimpleNamespace) -> SimpleNames
         woodland = guide_wood if woodland is None else woodland * guide_wood
     # A bog, marsh or swamp an author wrote into a drawn region.
     from .region_briefs import wetland_field as _region_wetland
+    # The water the soil carries from season to season, run through the
+    # climate's seasons in order (world/soil_water.py): what the biomes grow
+    # on the humid side of the dry line, saved with the climate.
+    from .soil_water import solve as solve_soil_water
+    soil_water = solve_soil_water(grid, cfg, clim, land)
     biome_id, canopy, aridity = classify(grid, cfg, elev, land, clim, hyd,
                                          woodland=woodland, painted=painted,
                                          wetland_wish=_region_wetland(
-                                             grid, region_briefs))
+                                             grid, region_briefs),
+                                         soil_water=soil_water)
     biome_id, feature_edit_report["ecology"] = apply_biome_feature_removals(
         grid, land, biome_id, feature_removals)
     # The climate rides along so an author working while the world builds
@@ -1630,7 +1636,7 @@ def _finish_ground(ctx: SimpleNamespace, ground: SimpleNamespace) -> SimpleNames
     return SimpleNamespace(
         resumed=False, tec=tec, clim=clim, glacial=glacial, hyd=hyd,
         elev=elev, land=land, biome_id=biome_id, canopy=canopy,
-        aridity=aridity, ground_surface=ground_surface, dunes=dunes,
+        aridity=aridity, soil_water=soil_water, ground_surface=ground_surface, dunes=dunes,
         surface=surface, resources=resources, domestication=domestication,
         biogeography=biogeography,
         physiography=physiography, aquifers=aquifers,
@@ -1854,7 +1860,7 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
     return SimpleNamespace(
         resumed=False, tec=tec, clim=clim, glacial=glacial, hyd=hyd,
         elev=elev, land=land, biome_id=biome_id, canopy=canopy,
-        aridity=aridity, ground_surface=terrain.ground_surface,
+        aridity=aridity, soil_water=terrain.soil_water, ground_surface=terrain.ground_surface,
         dunes=terrain.dunes, surface=surface, resources=resources,
         domestication=domestication, biogeography=terrain.biogeography,
         civ=civ, fant=fant, settle=settle,
@@ -3187,6 +3193,7 @@ def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None
         from .climate import SEASONAL_FRAME_VERSION
         from .moisture import moisture_export_fields
         from .ridge_skeleton import ridge_export_fields
+        from .soil_water import export_fields as soil_water_export_fields
         geologic_arrays = {}
         if tec.foundation is not None:
             geologic_arrays = {
@@ -3252,6 +3259,7 @@ def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None
             biome_id=biome_id,
             canopy=canopy.astype(np.float32),
             aridity=aridity.astype(np.float32),
+            **soil_water_export_fields(sim.soil_water),
             # The same fields the build writes. Without these a re-simulated
             # world lost its seasonal frames — which is what the Climate Lab
             # scrubber reads — along with its aquifers, natural regions,

@@ -23,6 +23,7 @@ from world.config import CONFIG
 from world.orbit import saved_illumination, write_orbital_provenance
 from world.moisture import SOURCE_FIELD_NAMES
 from world.ridge_skeleton import RIDGE_FIELD_NAMES
+from world import soil_water
 from world.snow_reflection import FIELDS as SNOW_REFLECTION_FIELDS, ANNUAL_FIELD as SNOW_REFLECTION_ANNUAL, VERSION_FIELD as SNOW_REFLECTION_VERSION
 from world.scientific_export import (_CATEGORICAL, _METADATA_FILES,
                                      FIELD_METADATA, SCHEMA_VERSION)
@@ -168,6 +169,7 @@ EXPECTED_EXPANSIONS = {
     "_moisture_state_frames(clim)",
     "moisture_export_fields(clim)",
     "ridge_export_fields(ridge_analysis)",
+    "soil_water_export_fields(sim.soil_water)",
     "geologic_arrays",
     "sand_arrays",
     # Only a fixed-light build saves its illumination; the label pins both the
@@ -188,6 +190,10 @@ def _conditional_fields(value: ast.expr) -> tuple[str, set[str]] | None:
         return (f"dict({', '.join(names)}) if {ast.unparse(value.test)} else {{}}",
                 set(names))
     return None
+
+
+SOIL_WATER_FIELDS = frozenset((*soil_water.ANNUAL_FIELDS, soil_water.VERSION_FIELD,
+                               soil_water.CAPACITY_FIELD, *soil_water.seasonal_field_names()))
 
 
 def _saved_fields(relative_path: str) -> tuple[frozenset[str], frozenset[str]]:
@@ -220,6 +226,8 @@ def _saved_fields(relative_path: str) -> tuple[frozenset[str], frozenset[str]]:
         fields.add("moisture_provenance_schema")
     if "ridge_export_fields(ridge_analysis)" in expansions:
         fields.update(RIDGE_FIELD_NAMES)
+    if "soil_water_export_fields(sim.soil_water)" in expansions:
+        fields.update(SOIL_WATER_FIELDS)
     return frozenset(fields), frozenset(expansions)
 
 
@@ -269,9 +277,14 @@ def _discovered_product_surfaces() -> dict[str, tuple[str, ...]]:
     for field in _literal_call_fields("world/climate_lab.py", "_read_fields", 1):
         surfaces[field].add("climate lab")
     for season in tuple(CONFIG.seasons):
-        for layer in SEASONAL_LAYERS:
-            surfaces[f"season_{season}_{layer}"].add(
+        for layer, spec in SEASONAL_LAYERS.items():
+            surfaces[spec.get("field", "season_{season}_" + layer).format(season=season)].add(
                 "climate lab seasonal scrubber")
+    inspector = (ROOT / "world/cell_inspector.py").read_text(encoding="utf-8")
+    if "_soil_water_reading(data, row, col, shape)" in inspector:
+        # The soil-water reading takes its fields by name from world/soil_water.py.
+        for field in SOIL_WATER_FIELDS - {soil_water.VERSION_FIELD}:
+            surfaces[field].add("cell inspector")
 
     codex = (ROOT / "world/codex.py").read_text(encoding="utf-8")
     search = (ROOT / "world/search_index.py").read_text(encoding="utf-8")
@@ -355,6 +368,10 @@ PRODUCT_SURFACES = {
     "season_autumn_wind_v": (
         "climate lab seasonal scrubber", "map:maritime_accessibility",
         "map:monsoon", "map:storm_climate", "map:tropical_cyclones"),
+    soil_water.CAPACITY_FIELD: ("cell inspector",),
+    **{field: (("cell inspector", "climate lab seasonal scrubber")
+               if field.endswith("_storage") else ("cell inspector",))
+       for field in soil_water.seasonal_field_names()},
     "season_midwinter_precip_raw": (
         "climate lab seasonal scrubber", "map:agricultural_calendar",
         "map:koppen", "map:monsoon", "map:snow_depth", "map:snow_season",
@@ -411,6 +428,9 @@ INTERNAL = {
     'snow_model_version': (
         'Scalar snow model version identifies the snow-water storage and seasonal '
         'surplus contract recorded in hydrology_graph.json; not a cell raster.'),
+    'soil_water_model_version': (
+        'Scalar soil-water model version identifies the seasonal bucket balance '
+        'behind the saved soil-water depths and stores; not a cell raster.'),
     'groundwater_model_version': (
         'Scalar groundwater model version identifies the periodic recharge and '
         'storage contract recorded in hydrology_graph.json; not a cell raster.'),
@@ -672,7 +692,7 @@ def test_orbital_scalars_resolve_to_exported_non_raster_provenance(tmp_path):
     assert "orbital_forcing.json" in _METADATA_FILES
     assert set(ORBITAL_SCALAR_PROVENANCE) | set(ILLUMINATION_SCALAR_PROVENANCE) == (
         set(INTERNAL) - {
-            "archive_schema_version", 'snow_reflection_model_version', 'snow_model_version', 'groundwater_model_version', 'seasonal_frame_version',
+            "archive_schema_version", 'snow_reflection_model_version', 'snow_model_version', 'soil_water_model_version', 'groundwater_model_version', 'seasonal_frame_version',
             "climate_coupling_schema", "lake_routing_schema", "drainage_terrain_schema", "hydrology_conditioning_schema", 'terrain_slope_schema', 'erosion_flow_model_version', 'groundwater_flux_schema', 'surface_liquid_schema',
             "geologic_foundation_age_myr", "moisture_provenance_schema",
             "ridge_skeleton_schema", "lithology_model_version",

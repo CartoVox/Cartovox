@@ -616,7 +616,22 @@ SEASONAL_LAYERS = {
     # Saved as the solver's relative rainfall; read out as mm a year at
     # that season's rate (``_seasonal_rain_rates``), as Koppen reads it.
     "precip_raw": {"label": "Rainfall, yearly rate", "unit": "mm/year"},
+    # The soil's store each season, carried from one to the next
+    # (world/soil_water.py), as a share of field capacity, over land.
+    "soil_water": {"label": "Soil water", "unit": "%",
+                   "field": "soil_water_{season}_storage", "land_only": True},
 }
+
+
+def _layer_field(layer: str, season: str) -> str:
+    return SEASONAL_LAYERS[layer].get("field", "season_{season}_" + layer).format(season=season)
+
+
+def _layer_values(layer: str, values):
+    if layer == "soil_water":
+        from .soil_water import STORAGE_STEPS
+        return np.asarray(values, dtype=float) * (100.0 / STORAGE_STEPS)
+    return np.asarray(values, dtype=float)
 
 SEASONAL_READING_VERSION = 3
 
@@ -693,7 +708,7 @@ def seasonal_frames(world_dir: str, layer: str = "temperature",
     point_series = []
     with np.load(path, allow_pickle=False) as data:
         available = set(data.files)
-        names = [f"season_{name}_{layer}" for name in season_names]
+        names = [_layer_field(layer, name) for name in season_names]
         missing = [name for name in names if name not in available]
         if layer == "precip_raw" and "precip_annual" not in available:
             missing.append("precip_annual")
@@ -707,6 +722,7 @@ def seasonal_frames(world_dir: str, layer: str = "temperature",
             }
         from .seasonal_inputs import validate_seasonal_fields, frame_version
         validate_seasonal_fields(data, names)
+        land_frame = None
         storage_version = frame_version(data)
         if "elevation" not in available:
             raise ValueError("Seasonal readings require a saved simulation grid")
@@ -729,23 +745,32 @@ def seasonal_frames(world_dir: str, layer: str = "temperature",
                 point_rain = seasonal_precip_rates(
                     raw, rain_rates[1][point_cell], season_weights_for(world_dir))
         for name in season_names:
-            key = f"season_{name}_{layer}"
+            key = _layer_field(layer, name)
             if key not in available:
                 continue
             if layer == "precip_raw" and rain_rates is None:
                 continue
             values = (rain_rates[0][name] if rain_rates is not None
-                      else np.asarray(data[key], dtype=float))
+                      else _layer_values(layer, data[key]))
             from .measurements import area_mean
             # Equal-angle rows have unequal physical area. The common radius
             # and longitude factors cancel in the global mean.
             latitudes = np.pi / 2 - (np.arange(values.shape[0]) + .5) * np.pi / values.shape[0]
             area = np.broadcast_to(np.cos(latitudes)[:, None], values.shape)
+            region = values
+            if SEASONAL_LAYERS[layer].get("land_only") and "land" in available:
+                if land_frame is None:
+                    from .grid_sampling import box_grid
+                    land_frame = box_grid(np.asarray(data["land"], dtype=np.float32),
+                                          values.shape) > 0
+                if land_frame.any():
+                    area = np.where(land_frame, area, 0.0)
+                    region = values[land_frame]
             frames.append({
                 "season": name,
                 "shape": list(values.shape),
-                "min": round(float(values.min()), 3),
-                "max": round(float(values.max()), 3),
+                "min": round(float(region.min()), 3),
+                "max": round(float(region.max()), 3),
                 "mean": round(area_mean(values, area), 3),
             })
             if at:
@@ -795,7 +820,9 @@ def seasonal_frames(world_dir: str, layer: str = "temperature",
             "legacy_cropped_extent": legacy_extent,
             "provenance": "derived from saved seasonal fields",
             "frame_grid_shape": frames[0]["shape"], "simulation_grid_shape": list(native_shape),
-            "mean_scope": "whole globe, weighted by spherical cell area",
+            "mean_scope": ("land, weighted by spherical cell area"
+                           if SEASONAL_LAYERS[layer].get("land_only")
+                           else "whole globe, weighted by spherical cell area"),
             "point_scope": ("bounded seasonal rainfall sample at native cell, scaled to its annual total"
                             if point_rain is not None else "containing saved seasonal cell"),
             "native_point_cell": list(point_cell) if point_cell is not None else None,

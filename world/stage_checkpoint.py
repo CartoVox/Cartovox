@@ -1387,7 +1387,7 @@ TERRAIN_SKIPPED_PHASES = ("tectonics", "sculpt", "climate", "glaciation",
 TERRAIN_STAGES = ("tec", "clim", "glacial", "hyd", "surface", "resources")
 
 #: The ground's other values the peoples and the publishing half read.
-TERRAIN_WORLD = ("elev", "land", "biome_id", "canopy", "aridity", "ground_surface", "dunes",
+TERRAIN_WORLD = ("elev", "land", "biome_id", "canopy", "aridity", "soil_water", "ground_surface", "dunes",
                  "domestication", "biogeography", "physiography", "aquifers", "ridge_analysis",
                  "frame_record", "seam_shift", "feature_edit_report", "published")
 

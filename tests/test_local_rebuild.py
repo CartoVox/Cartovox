@@ -115,7 +115,10 @@ def test_outside_the_footprint_the_world_is_the_saved_world(worlds):
     # the last bit, not just the rivers' courses.
     names = ("elevation", "precip_annual", "temp_annual", "temp_coldest", "is_river", "lake",
              "drainage_km2", "channel_receiver", "biome_id", "discharge_mean_m3s",
-             "runoff_annual_mm", "aridity", "soil_fertility")
+             "runoff_annual_mm", "aridity", "soil_fertility",
+             # The soil-water year runs again over the spliced climate's seasons.
+             "soil_water_pet_mm", "soil_water_aet_mm", "soil_water_deficit_mm",
+             "soil_water_surplus_mm")
     saved, local = _fields(worlds.built, *names), _fields(worlds.local, *names)
     for name in names:
         assert np.array_equal(saved[name][outside], local[name][outside]), name
@@ -132,6 +135,10 @@ def test_inside_the_footprint_the_rain_is_nearer_a_full_rebuild(worlds):
     assert relative(local, full) < relative(saved, full)
     # The edit's own rain shadow and lift are there: the local rain moved.
     assert relative(local, saved) > 0.002
+    # And the soil's year with it: the bucket ran on the window's seasons.
+    surplus = [_fields(world, "soil_water_surplus_mm")["soil_water_surplus_mm"][inside]
+               for world in (worlds.built, worlds.local)]
+    assert np.any(surplus[0] != surplus[1])
     # The ridge is as high as it was sculpted, and cooler by the lapse rate.
     height = worlds.influence.masks["height"]
     elev = {name: _fields(world, "elevation", "temp_annual")
