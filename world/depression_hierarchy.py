@@ -8,6 +8,7 @@ See docs/scientific-evidence/world-trust-depression-hierarchy-2026-10-09/.
 """
 from __future__ import annotations
 
+from array import array as typed_array
 from dataclasses import dataclass, field
 import math
 
@@ -101,8 +102,23 @@ def native_drainage(grid, elevation, land, *, ocean_level_m=0.) -> NativeDrainag
     receiver = np.full(count, -1, dtype=np.int64)
     receiver[descending] = neighbours[direction[descending], np.flatnonzero(descending)]
     flat_distance = np.zeros(count, dtype=np.int32)
-    seen = ~land_flat.copy()
-    for start in np.flatnonzero(land_flat):
+    # A land cell with no equal-height land neighbour is a plateau of one:
+    # it keeps its descent, or, with none, drains to its lowest-index
+    # equal-height ocean neighbour. Only true flats are walked cell by cell.
+    level_with = height[neighbours] == height[None, :]
+    level_land = (level_with & land_flat[neighbours] & land_flat[None, :]
+                  & (neighbours != np.arange(count)[None, :]))
+    flat_land = level_land.any(axis=0)
+    flat_land[neighbours[level_land]] = True
+    lone = land_flat & ~flat_land & (receiver < 0)
+    if lone.any():
+        cells = np.flatnonzero(lone)
+        shore = level_with[:, cells] & ~land_flat[neighbours[:, cells]]
+        nearest = np.where(shore, neighbours[:, cells], count).min(axis=0)
+        found = nearest < count
+        receiver[cells[found]] = nearest[found]
+    seen = ~flat_land
+    for start in np.flatnonzero(flat_land):
         start = int(start)
         if seen[start]:
             continue
@@ -161,25 +177,35 @@ def build_hierarchy(grid, elevation, land, *, ocean_level_m=0.) -> DepressionHie
     height = z.ravel(); land_flat = mask.ravel(); areas = area.ravel()
     count = height.size
     neighbours = surface_neighbours(grid)
-    active = ~land_flat.copy()
-    union = np.arange(count, dtype=np.int64)
-    tree = np.zeros(count, dtype=np.int32)
-    component_area = np.zeros(count)
-    component_moment = np.zeros(count)
-    owner = np.zeros(count, dtype=np.int32)
+    # The sweep visits every land cell once in Python, so its state lives in
+    # flat typed arrays (Python scalars on access, no NumPy scalar per read).
+    # Same arithmetic, same order, same results as whole-array bookkeeping.
+    degree = neighbours.shape[0]
+    adjacent_of = typed_array('q', np.ascontiguousarray(neighbours.T, dtype=np.int64).tobytes())
+    heights = typed_array('d', np.ascontiguousarray(height, dtype=np.float64).tobytes())
+    cell_area = typed_array('d', np.ascontiguousarray(areas, dtype=np.float64).tobytes())
+    is_land = land_flat.astype(np.uint8).tobytes()
+    active = bytearray((~land_flat).astype(np.uint8).tobytes())
+    union = typed_array('q', range(count))
+    tree = typed_array('q', bytes(8 * count))
+    component_area = typed_array('d', bytes(8 * count))
+    component_moment = typed_array('d', bytes(8 * count))
+    owned = typed_array('q', bytes(8 * count))
     records = []; junctions = []
     ocean = np.flatnonzero(~land_flat)
     if ocean.size:
-        union[ocean] = ocean[0]
+        first = int(ocean[0])
+        for cell in ocean.tolist():
+            union[cell] = first
 
     def root(cell):
         while union[cell] != cell:
             union[cell] = union[union[cell]]
-            cell = int(union[cell])
-        return int(cell)
+            cell = union[cell]
+        return cell
 
     def close(component, parent, level, edge, junction):
-        node_id = int(tree[component])
+        node_id = tree[component]
         record = records[node_id - 1]
         # Moments are relative to this node's birth height, so a large datum
         # never subtracts two nearly equal planetary-scale absolute volumes.
@@ -188,31 +214,30 @@ def build_hierarchy(grid, elevation, land, *, ocean_level_m=0.) -> DepressionHie
         if capacity < -1e-10 * max(abs((level - record['birth_m']) * component_area[component]), 1.):
             raise ValueError('Negative depression storage')
         record.update(parent=parent, spill_m=level, spill_from=edge[0],
-                      spill_to=edge[1], area_m2=float(component_area[component]),
+                      spill_to=edge[1], area_m2=component_area[component],
                       capacity_m3=max(0., capacity), junction=junction)
 
     indices = np.flatnonzero(land_flat)
     indices = indices[np.argsort(height[indices], kind='stable')]
-    for start in indices:
-        start = int(start)
+    for start in indices.tolist():
         if active[start]:
             continue
-        level = float(height[start])
-        plateau = [start]; active[start] = True
+        level = heights[start]
+        plateau = [start]; active[start] = 1
         contacts = {}
         for cell in plateau:
-            for adjacent in neighbours[:, cell]:
-                adjacent = int(adjacent)
-                if land_flat[adjacent] and height[adjacent] == level:
+            base = cell * degree
+            for adjacent in adjacent_of[base:base + degree]:
+                if is_land[adjacent] and heights[adjacent] == level:
                     if not active[adjacent]:
-                        active[adjacent] = True
+                        active[adjacent] = 1
                         plateau.append(adjacent)
                 elif active[adjacent]:
                     component = root(adjacent)
                     edge = (adjacent, cell)
                     contacts[component] = min(edge, contacts.get(component, edge))
         components = sorted(contacts)
-        children = tuple(sorted(int(tree[c]) for c in components if tree[c]))
+        children = tuple(sorted(tree[c] for c in components if tree[c]))
         drains = any(tree[c] == 0 for c in components)
         if drains:
             node_id = 0
@@ -221,14 +246,14 @@ def build_hierarchy(grid, elevation, land, *, ocean_level_m=0.) -> DepressionHie
         else:
             node_id = len(records) + 1
             pit = min((records[c - 1]['pit'] for c in children),
-                      key=lambda cell: (height[cell], cell)) if children else min(plateau)
+                      key=lambda cell: (heights[cell], cell)) if children else min(plateau)
             records.append(dict(id=node_id, children=children, parent=-1, pit=pit,
                 birth_m=level, spill_m=None, spill_from=-1, spill_to=-1,
                 area_m2=0., capacity_m3=None, junction=-1))
         if drains or len(children) > 1:
             junction = len(junctions)
             junctions.append(SpillJunction(level, tuple(
-                (int(tree[c]), *contacts[c]) for c in components)))
+                (tree[c], *contacts[c]) for c in components)))
             for component in components:
                 if tree[component]:
                     close(component, node_id, level, contacts[component], junction)
@@ -236,27 +261,35 @@ def build_hierarchy(grid, elevation, land, *, ocean_level_m=0.) -> DepressionHie
         # is present, retain its representative and absorbing tree identity.
         representative = (next(c for c in components if tree[c] == 0) if drains else
                           max(components, key=lambda c: component_area[c]) if components else start)
-        cells = np.asarray(plateau, dtype=np.int64)
         total_area = total_moment = 0.
         if node_id:
             birth = records[node_id - 1]['birth_m']
-            total_area = math.fsum([float(areas[cells].sum())] +
-                                  [float(component_area[c]) for c in components])
-            total_moment = math.fsum([float((areas[cells] * (height[cells] - birth)).sum())] +
-                [float(component_moment[c] + (records[int(tree[c]) - 1]['birth_m'] - birth)
-                       * component_area[c]) for c in components])
+            if len(plateau) == 1:
+                # A NumPy sum of one value adds it to zero.
+                own_area = 0. + cell_area[start]
+                own_moment = 0. + cell_area[start] * (heights[start] - birth)
+            else:
+                cells = np.asarray(plateau, dtype=np.int64)
+                own_area = float(areas[cells].sum())
+                own_moment = float((areas[cells] * (height[cells] - birth)).sum())
+            total_area = math.fsum([own_area] + [component_area[c] for c in components])
+            total_moment = math.fsum([own_moment] +
+                [component_moment[c] + (records[tree[c] - 1]['birth_m'] - birth)
+                 * component_area[c] for c in components])
         for component in components:
             union[component] = representative
-        union[cells] = representative
+        for cell in plateau:
+            union[cell] = representative
+            owned[cell] = node_id
         tree[representative] = node_id
         component_area[representative] = total_area
         component_moment[representative] = total_moment
-        owner[cells] = node_id
+    owner = np.frombuffer(owned, dtype=np.int64).astype(np.int32)
 
     # Without an ocean, the final component is a genuine terminal reservoir.
     if not ocean.size:
         representative = root(0)
-        records[int(tree[representative]) - 1]['area_m2'] = float(component_area[representative])
+        records[tree[representative] - 1]['area_m2'] = component_area[representative]
     # Separate plateaus can join the same component at the same height. A rim
     # visited before another plateau opens the spill has zero storage in that
     # child: assign it to the parent, independent of sweep tie order.

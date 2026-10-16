@@ -12,6 +12,7 @@ own neighbour implementation.
 
 from __future__ import annotations
 
+from array import array as typed_array
 from dataclasses import dataclass, field, replace
 import heapq
 
@@ -126,20 +127,35 @@ def _priority_flood_core(grid, elevation: np.ndarray,
             parent[cell] = int(ocean_neighbours[np.argmin(zf[ocean_neighbours])])
         heapq.heappush(heap, (float(zf[cell]), cell))
 
+    # The flood visits every land cell once in Python: read and write flat
+    # typed arrays (Python scalars, no NumPy scalar per access). Same heap,
+    # same keys, same order as before.
+    degree = neighbours.shape[0]
+    adjacent_of = typed_array('q', np.ascontiguousarray(neighbours.T, dtype=np.int64).tobytes())
+    heights = typed_array('d', np.ascontiguousarray(zf, dtype=np.float64).tobytes())
+    raised = typed_array('d', heights)
+    parents = typed_array('q', parent.tobytes())
+    distance = typed_array('q', flat_distance.astype(np.int64).tobytes())
+    blocked = bytearray((visited | ~landf).astype(np.uint8).tobytes())
+    pop, push = heapq.heappop, heapq.heappush
     while heap:
-        level, cell = heapq.heappop(heap)
-        for neighbour in neighbours[:, cell]:
-            neighbour = int(neighbour)
-            if visited[neighbour] or not landf[neighbour]:
+        level, cell = pop(heap)
+        base = cell * degree
+        for neighbour in adjacent_of[base:base + degree]:
+            if blocked[neighbour]:
                 continue
-            visited[neighbour] = True
-            next_level = max(float(zf[neighbour]), level)
-            filled[neighbour] = next_level
-            parent[neighbour] = cell
-            flat_distance[neighbour] = (
-                flat_distance[cell] + 1 if abs(next_level - level) <= 1e-12 else 0)
-            heapq.heappush(heap, (next_level, neighbour))
+            blocked[neighbour] = 1
+            ground = heights[neighbour]
+            next_level = max(ground, level)
+            raised[neighbour] = next_level
+            parents[neighbour] = cell
+            distance[neighbour] = (
+                distance[cell] + 1 if abs(next_level - level) <= 1e-12 else 0)
+            push(heap, (next_level, neighbour))
 
+    filled = np.frombuffer(raised, dtype=np.float64).copy()
+    parent = np.frombuffer(parents, dtype=np.int64).copy()
+    flat_distance = np.frombuffer(distance, dtype=np.int64).astype(np.int32)
     return (filled.reshape(z.shape), parent.reshape(z.shape),
             flat_distance.reshape(z.shape))
 
@@ -153,15 +169,20 @@ def priority_flood(grid, elevation: np.ndarray,
     return filled, parent
 
 
-def _spill_edge(grid, cells: np.ndarray, mask: np.ndarray,
+def _spill_edge(grid, cells: np.ndarray, mask: np.ndarray | None,
                 elevation: np.ndarray, filled: np.ndarray, *, neighbours=None,
-                parent=None, flat_distance=None,
+                parent=None, flat_distance=None, labels=None, label=None,
                 ) -> tuple[int, int, float]:
-    """Return the lowest inside/outside edge connecting a depression onward."""
+    """Return the lowest inside/outside edge connecting a depression onward.
+
+    The depression is ``mask``, or the cells of ``labels`` equal to
+    ``label``: read cell by cell, without a whole-map mask per depression.
+    """
 
     if neighbours is None:
         neighbours = _neighbour_indices(grid)
-    flat_mask = mask.reshape(-1)
+    flat_mask = mask.reshape(-1) if mask is not None else None
+    flat_labels = labels.reshape(-1) if mask is None else None
     z = elevation.reshape(-1)
     f = filled.reshape(-1)
     best = None
@@ -174,7 +195,8 @@ def _spill_edge(grid, cells: np.ndarray, mask: np.ndarray,
                       else neighbours[:, inside])
         for outside in candidates:
             outside = int(outside)
-            if outside < 0 or flat_mask[outside]:
+            if outside < 0 or (flat_mask[outside] if flat_mask is not None
+                               else flat_labels[outside] == label):
                 continue
             # Filled level is the hydraulic saddle; original relief breaks ties
             # in favour of the least terrain alteration.
@@ -235,7 +257,7 @@ def condition_terrain(grid, cfg, elevation: np.ndarray,
         pit_local = int(np.argmin(z[ys, xs]))
         pit = int(flat[pit_local])
         spill_cell, outlet_cell, spill_elevation = _spill_edge(
-            grid, cells, depression_id == int(component["id"]), z, filled,
+            grid, cells, None, z, filled, labels=depression_id, label=int(component["id"]),
             neighbours=neighbours, parent=parent, flat_distance=flat_distance)
 
         # The Priority-Flood parent chain is also the least-fill escape path.

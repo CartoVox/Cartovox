@@ -152,14 +152,24 @@ def split_drainage(grid, elevation, land, *, ocean_level_m=0., native=None,
 
     # Cells in one layer cannot feed one another. NumPy's indexed scatter
     # handles their shared downstream destinations without losing contributions.
+    # A cell's layer is its longest path from a cell nothing drains into:
+    # peeled a round at a time (Kahn), each round one vectorised step.
+    live = weights > 0
+    indegree = np.bincount(receivers[live], minlength=count)
     level = np.zeros(count, dtype=np.int64)
-    for index, cell in enumerate(order):
-        if not index % 4096:
+    frontier = np.flatnonzero(indegree == 0)
+    depth = 0
+    while frontier.size:
+        if not depth % 128:
             checkpoint()
-        for receiver, weight in zip(receivers, weights):
-            if weight[cell] > 0:
-                target = receiver[cell]
-                level[target] = max(level[target], level[cell]+1)
+        level[frontier] = depth
+        targets = receivers[:, frontier][live[:, frontier]]
+        if not targets.size:
+            break
+        np.subtract.at(indegree, targets, 1)
+        targets = np.unique(targets)
+        frontier = targets[indegree[targets] == 0]
+        depth += 1
     routed = np.flatnonzero(weights.sum(axis=0) > 0)
     layer_cells = routed[np.argsort(level[routed], kind='stable')]
     offsets = np.r_[0, np.flatnonzero(np.diff(level[layer_cells]))+1, len(layer_cells)]
