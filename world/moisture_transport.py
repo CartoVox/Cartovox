@@ -186,7 +186,7 @@ def _project_face_flow(grid, u, v, dt):
     return projected_x, projected_y, diagnostics
 
 
-def projected_sampler(grid, u, v, dt, pace=None):
+def projected_sampler(grid, u, v, dt, pace=None, whole=True):
     """Positive fixed-column transport; one scatter per directed donor edge.
 
     The full uncapped CFL timestep and reduced-grid geometry are unchanged.
@@ -195,6 +195,10 @@ def projected_sampler(grid, u, v, dt, pace=None):
     ``pace``, if given, is called with a 0..1 fraction after each substep. The
     climate stage is one long solve with nothing to report in between, so this
     is how a build says it is still working instead of looking hung.
+
+    ``whole=False`` is for a solve on part of the planet, which keeps only the
+    edges feeding its own cells (world/climate_window.py) and lays them out
+    for the kernel itself, so the planet's layout is not built.
     """
     if dt < 0:
         raise ValueError("moisture timestep must be nonnegative")
@@ -227,7 +231,7 @@ def projected_sampler(grid, u, v, dt, pace=None):
     # every one of the substeps (world/transport_kernel.py). Without the
     # library the reference loop below runs unchanged.
     grouped = None
-    if transport_kernel.usable(len(area)):
+    if whole and transport_kernel.usable(len(area)):
         starts, donor_grouped, volume_grouped = transport_kernel.receiver_groups(
             receiver, donor, volume, len(area))
         grouped = (starts, donor_grouped, volume_grouped)
@@ -277,4 +281,9 @@ def projected_sampler(grid, u, v, dt, pace=None):
         return [apply(field) for field in fields]
     apply.diagnostics = diagnostics
     apply.many = apply_many
+    # The oriented carrier graph itself, for a solve on part of the planet
+    # (world/climate_window.py), which keeps the edges that feed its cells.
+    apply.flow = {'cells': cells, 'area': area, 'donor': donor,
+                  'receiver': receiver, 'volume': volume, 'keep': keep,
+                  'substeps': substeps, 'pace': pace}
     return apply

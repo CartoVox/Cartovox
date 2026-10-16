@@ -1120,11 +1120,11 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     from . import transport_kernel
     transport_logged = []
 
-    def solve_climate(height):
+    def solve_climate(height, warm_start=None):
         transports = transport_kernel.applied()
         clim = Climate(
             grid, cfg, height, land, orbital_state=selected_orbit).run(
-                progress=prog.subfn())
+                progress=prog.subfn(), warm_start=warm_start)
         climate_workers = getattr(clim, 'execution_workers', 1)
         step(f"climate seasons: {climate_workers} worker{'s' if climate_workers != 1 else ''}; simulation detail unchanged")
         if not transport_logged:
@@ -1277,12 +1277,18 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     if recalculate_climate:
         step("climate: reconciling winds and rainfall with the finished terrain",
              phase="climate_final")
+        # The first solve's air is where the second starts: the terrain moved
+        # by tens of metres, so each season settles again in a few cycles
+        # instead of filling a dry sky from nothing.
+        warm_start = clim.moisture_states()
         # Glaciation is a historic landform record. Release its old climate and
         # the first water solver before allocating another set of seasonal fields.
         glacial.climate = None
         hyd = None
         clim = None
-        clim, climate_zone_report, sand_air_report = solve_climate(elev)
+        clim, climate_zone_report, sand_air_report = solve_climate(
+            elev, warm_start=warm_start)
+        warm_start = None
         step("hydrology: routing final rainfall without further terrain erosion")
         hyd = make_hydrology(elev, clim).run(erosion_passes=0)
         if not np.array_equal(elev, hyd.elev):

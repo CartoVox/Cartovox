@@ -162,10 +162,29 @@ UPWELLING_SPREAD_KM = 250.0
 # ITCZ of about 2,680 mm (docs/scientific-evidence/equatorial-upwelling-2026-10-15).
 UPWELLING_STABLE_C = 5.0
 
-#: The air starts dry: this share of the moisture steps fills it and is not
-#: counted as climate, so the saved rain is the settled pattern rather than an
-#: average that includes the first days of a world with no water in its air.
+#: The moisture solve runs until the air has settled and only then counts
+#: rain, so the saved rain is the settled pattern rather than an average that
+#: includes the first days of a world with no water in its air (packet
+#: docs/scientific-evidence/climate-algorithms-2026-10-16). The air has
+#: settled when one full cycle of the storm wander changes its moisture by
+#: less than this share (area-weighted, summed over the planet); the column's
+#: moisture lives about nine days, so from dry air that takes some 100 steps.
+#: Once settled the forcing repeats every cycle, so the rain is counted over
+#: whole cycles, ``MOISTURE_AVERAGE_STEPS`` of them, and the solve stops.
+#: ``moisture_iterations`` is the most steps a solve may take: one that has
+#: not settled by then counts its last ``MOISTURE_AVERAGE_STEPS``.
+MOISTURE_SETTLE_TOLERANCE = 3.0e-4
+MOISTURE_AVERAGE_STEPS = 36
+#: A short solve (a preview's few steps) still lets this share of its steps
+#: fill the air before counting.
 MOISTURE_SPIN_UP_SHARE = 0.25
+
+
+def moisture_average_steps(iterations):
+    """Steps a moisture solve of at most ``iterations`` steps counts rain over."""
+    iterations = max(1, int(iterations))
+    return max(1, min(MOISTURE_AVERAGE_STEPS,
+                      iterations - int(iterations * MOISTURE_SPIN_UP_SHARE)))
 
 
 def _cancelled_class():
@@ -1023,9 +1042,9 @@ class Climate:
             out = result
         return out
 
-    def _moisture_advection_sampler(self, u, v, dt, pace=None):
+    def _moisture_advection_sampler(self, u, v, dt, pace=None, whole=True):
         """One fixed-column projected carrier shared by humidity and tracers."""
-        return projected_sampler(self.g, u, v, dt, pace=pace)
+        return projected_sampler(self.g, u, v, dt, pace=pace, whole=whole)
 
     def _advection_sampler(self, u, v, dt):
         """Prepare interpolation for fields sharing this flow and time step.
@@ -1117,7 +1136,8 @@ class Climate:
         return wander
 
     def precipitation(self, u, v, temp, sst, *, sst_anomaly=None, _wander=None,
-                      _terrain_gradient=None, _pace=None, _cancel=None):
+                      _terrain_gradient=None, _pace=None, _cancel=None,
+                      _initial=None, _window=None):
         """
         Moisture is picked up over warm water, carried by the wind, and
         dropped where the air is forced to rise: over mountains (orographic),
@@ -1133,6 +1153,17 @@ class Climate:
         ``_cancel()`` is probed between them, so a build of this phase can say
         it is working and can be stopped. Both are optional and only ever cost
         speed: a caller that omits them gets the silence it always got.
+
+        ``_initial`` warm-starts the air from an earlier solve's
+        ``_last_moisture_state`` (its source tracers and where the storm
+        wander had reached) instead of dry air, so a solve on nearly the same
+        world settles in a few cycles.
+
+        ``_window`` solves only part of the planet (world/climate_window.py):
+        ``{"crop": MoistureCrop, "boundary": full-grid tracers of the saved
+        air, "fill": full-grid raw fields to return outside the window}``.
+        The forcing is still built for the whole planet, so every normalised
+        term is the planet's; ``_initial`` must then be the saved air.
         """
         g, cfg = self.g, self.cfg
         surface_u = u
@@ -1145,6 +1176,12 @@ class Climate:
             "recycled": np.zeros(self.elev.shape),
             "unresolved": np.zeros(self.elev.shape),
         }
+        phase = 0
+        if _initial is not None:
+            for key, value in _initial["tracers"].items():
+                source_q[key] = np.array(value, dtype=float)
+            q = sum(source_q.values())
+            phase = int(_initial.get("phase", 0))
         source_precip = {key: np.zeros(self.elev.shape) for key in source_q}
         evaporation_source = np.zeros(self.elev.shape)
         evapotranspiration_source = np.zeros(self.elev.shape)
@@ -1160,12 +1197,18 @@ class Climate:
             budget[f"transport_{name}_signed"] = 0.0
             budget[f"transport_{name}_gross_absolute"] = 0.0
 
+        total = self._area_total
+
         def transport(operation, name):
             """Apply the same conservative local operator to q and every tracer."""
             nonlocal q, source_q
-            q_before = self._area_total(q)
+            q_before = total(q)
             many = getattr(operation, "many", None)
-            if many is None:
+            if getattr(operation, "window", False):
+                live = {key: value for key, value in source_q.items()
+                        if np.any(value)}
+                source_q = {**source_q, **operation(live)}
+            elif many is None:
                 source_q = {
                     key: operation(value) if np.any(value) else value
                     for key, value in source_q.items()
@@ -1180,7 +1223,7 @@ class Climate:
             # Linearity makes a duplicate total-plane solve unnecessary.
             # Drift is still measured from the actual before/after total.
             q = sum(source_q.values())
-            drift = self._area_total(q) - q_before
+            drift = total(q) - q_before
             budget["numerical_transport_adjustment"] += drift
             budget[f"transport_{name}_signed"] += drift
             budget[f"transport_{name}_gross_absolute"] += abs(drift)
@@ -1278,6 +1321,30 @@ class Climate:
         recycle = cfg.land_recycle * np.clip((temp - 2.0) / 22.0, 0.0, 1.0)
         land_recycle = np.where(self.land, recycle, 0.0)
         mixing_offsets = eddy_offsets(g, cfg.eddy_length_km)
+        ocean = self.ocean
+        domain = g
+        crop = None if _window is None else _window["crop"]
+        if crop is not None:
+            # Everything above is the planet's; the steps run on the crop.
+            take = crop.take
+            base_lift, storm_lift, front_capacity, qsat_sea, qsat_cap, \
+                land_recycle, ocean = (take(np.broadcast_to(x, self.elev.shape))
+                                       for x in (base_lift, storm_lift,
+                                                 front_capacity, qsat_sea,
+                                                 qsat_cap, land_recycle,
+                                                 self.ocean))
+            domain = crop.grid
+            total = crop.total
+            boundary_tracers = _window["boundary"]
+            held = {key: take(boundary_tracers[key]) if key in boundary_tracers
+                    else np.zeros(crop.shape) for key in source_q}
+            source_q = {key: take(value) for key, value in source_q.items()}
+            q = sum(source_q.values())
+            precip = np.zeros(crop.shape)
+            source_precip = {key: np.zeros(crop.shape) for key in source_q}
+            evaporation_source = np.zeros(crop.shape)
+            evapotranspiration_source = np.zeros(crop.shape)
+            budget["initial_storage"] = total(q)
 
         dt = 3.0e4
         prepared_flows = {}  # At most the six seeded wander states per call.
@@ -1298,32 +1365,47 @@ class Climate:
         carrier_kwargs = ({} if report_step is None and stop_check is None
                           else {'pace': pace_transport})
 
-        spin_up = int(cfg.moisture_iterations * MOISTURE_SPIN_UP_SHARE)
-        for it in range(cfg.moisture_iterations):
-            if spin_up and it == spin_up:
+        cycle = len(wander) if wander else 1
+        average_steps = moisture_average_steps(iterations)
+        settle_by = iterations - average_steps
+        counting_from = None
+        settled_at = None
+        reference = None
+        change = None
+        steps = 0
+        cycle_air, cycle_steps = {}, 0
+        for it in range(max(0, int(cfg.moisture_iterations))):
+            if counting_from is None and (settled_at is not None
+                                          or it >= settle_by):
                 # The air is filled: count rain, sources and the ledger from
                 # here, starting from the moisture now in it. The tracers keep
                 # what they carry, so the attribution of that moisture stands.
+                counting_from = it
                 precip[:] = 0.0
                 for field in (*source_precip.values(), evaporation_source,
                               evapotranspiration_source):
                     field[:] = 0.0
                 for key in budget:
                     budget[key] = 0.0
-                budget["initial_storage"] = self._area_total(q)
-            state = it % len(wander) if wander else 0
+                budget["initial_storage"] = total(q)
+            state = (phase + it) % len(wander) if wander else 0
             if state not in prepared_flows:
                 du, dv = wander[state] if wander else (0.0, 0.0)
                 prepared_flows[state] = self._moisture_advection_sampler(
-                    u+du, v+dv, dt, **carrier_kwargs)
+                    u+du, v+dv, dt, **carrier_kwargs,
+                    **({} if crop is None else {"whole": False}))
+                if crop is not None:
+                    prepared_flows[state] = crop.sampler(
+                        prepared_flows[state], boundary_tracers)
+                    prepared_flows[state].window = True
             transport(prepared_flows[state], "advection")
 
             # Evaporation from the sea surface
-            evap = cfg.evaporation_rate * np.maximum(qsat_sea - q, 0.0) * self.ocean
+            evap = cfg.evaporation_rate * np.maximum(qsat_sea - q, 0.0) * ocean
             q = q + evap
             source_q["ocean"] += evap
             evaporation_source += evap
-            budget["ocean_evaporation"] += self._area_total(evap)
+            budget["ocean_evaporation"] += total(evap)
 
             # Uplift terms. Rain needs air to rise: over flat open ocean with
             # no convergence there is little forcing, so parcels keep their
@@ -1346,7 +1428,7 @@ class Climate:
                 source_q[key] *= 1-rain_fraction
             q = q - p
             precip += p
-            budget["precipitation"] += self._area_total(p)
+            budget["precipitation"] += total(p)
 
             # Continental moisture recycling. A large share of what falls on
             # vegetated land transpires straight back into the passing air and
@@ -1364,16 +1446,68 @@ class Climate:
             # across cell boundaries. Mixing conserves the declared source mass.
             evapotranspiration_source += returned
             for _ in range(3):
-                returned = exchange_mix(g, returned, 0.55)
+                returned = exchange_mix(domain, returned, 0.55)
             q = q + returned
             source_q["recycled"] += returned
-            budget["recycled_evapotranspiration"] += self._area_total(returned)
+            budget["recycled_evapotranspiration"] += total(returned)
 
             transport(lambda field: exchange_mix(
-                g, field, cfg.eddy_mixing, mixing_offsets), "eddy_mix")
-            transport(lambda field: exchange_mix(g, field, 0.10), "grid_smooth")
+                domain, field, cfg.eddy_mixing, mixing_offsets), "eddy_mix")
+            transport(lambda field: exchange_mix(domain, field, 0.10), "grid_smooth")
+            steps = it + 1
+            if crop is not None:
+                # Around the window the air is the saved world's, every step.
+                for key, plane in source_q.items():
+                    plane[crop.margin] = held[key][crop.margin]
+                q = sum(source_q.values())
 
-        budget["final_storage"] = self._area_total(q)
+            if counting_from is None and (phase + steps) % cycle == 0:
+                # One whole wander cycle on: how much did the air change?
+                if reference is not None:
+                    change = (total(np.abs(q - reference))
+                              / max(total(q), 1e-30))
+                    if change < MOISTURE_SETTLE_TOLERANCE:
+                        settled_at = steps
+                reference = q.copy()
+            elif counting_from is not None:
+                if steps - counting_from > average_steps - cycle:
+                    # The last whole cycle's air, averaged: what a window
+                    # holds around itself, since the air at any one step
+                    # carries that step's storm wander.
+                    for key, value in source_q.items():
+                        if key in cycle_air:
+                            cycle_air[key] += value
+                        else:
+                            cycle_air[key] = value.copy()
+                    cycle_steps += 1
+                if steps - counting_from >= average_steps:
+                    break
+
+        budget["final_storage"] = total(q)
+        if crop is not None:
+            # Back on the planet's grid: the window's cells from this solve,
+            # the rest from what the boundary carries.
+            fill = _window.get("fill") or {}
+            shape = self.elev.shape
+
+            def placed(name, crop_field, default=None):
+                base = fill.get(name, default)
+                return crop.paste(np.zeros(shape) if base is None else base,
+                                  crop_field)
+
+            precip = placed("precip_raw", precip)
+            sources_fill = fill.get("precip_source_raw") or {}
+            source_precip = {key: crop.paste(sources_fill.get(key, np.zeros(shape)), value)
+                             for key, value in source_precip.items()}
+            evaporation_source = placed("evaporation_raw", evaporation_source)
+            evapotranspiration_source = placed("evapotranspiration_raw",
+                                               evapotranspiration_source)
+            source_q = {key: crop.paste(boundary_tracers.get(key, np.zeros(shape)), value)
+                        for key, value in source_q.items()}
+            cycle_air = {key: crop.paste(boundary_tracers.get(key, np.zeros(shape)),
+                                         value / max(cycle_steps, 1))
+                         for key, value in cycle_air.items()}
+            cycle_steps = 1 if cycle_air else 0
         budget["closure_residual"] = (
             budget["initial_storage"]
             + budget["ocean_evaporation"]
@@ -1389,6 +1523,33 @@ class Climate:
             "evaporation_raw": evaporation_source,
             "evapotranspiration_raw": evapotranspiration_source,
             "budget": budget,
+            "solve": {
+                "steps": steps,
+                "step_limit": iterations,
+                "settled_at_step": settled_at,
+                "counted_steps": steps - (counting_from or 0),
+                "last_cycle_change": change,
+                "warm_start": _initial is not None,
+                "end_phase": (phase + steps) % cycle,
+                "window": None if crop is None else {
+                    "rows": [int(x) for x in crop.window.rows],
+                    "cols": [int(x) for x in crop.window.cols],
+                    "margin_cells": crop.margin_cells,
+                    "crop_shape": list(crop.shape),
+                },
+            },
+        }
+        # Where this solve left the air, for a later solve on nearly the same
+        # world to start from (``_initial``) and for a window to hold around
+        # itself: the last whole cycle's mean air, since the air of any one
+        # step carries that step's storm wander, and a window held to it has
+        # an edge that does not follow the wander inside.
+        settled_air = ({key: value / cycle_steps for key, value in cycle_air.items()}
+                       if cycle_steps else source_q)
+        self._last_moisture_state = {
+            "tracers": {key: value for key, value in settled_air.items()
+                        if np.any(value)},
+            "phase": (phase + steps) % cycle,
         }
 
         return precip
@@ -1401,14 +1562,37 @@ class Climate:
     # Driver
     # ------------------------------------------------------------------
 
-    def run(self, progress=None):
+    def run(self, progress=None, *, warm_start=None, window=None, boundary=None):
         """
         `progress(f)`, if given, is called with a 0..1 fraction as the run
         proceeds. Moisture transport is minutes of work on a full-resolution
         grid, and it is the caller's only chance to say so: the fraction keeps
         moving *inside* each season, which is where the minutes actually go.
+
+        ``warm_start`` is an earlier run's ``moisture_states()`` on nearly the
+        same world (the build's second pass on its finished terrain): each
+        season's air starts where that run left it rather than dry, and the
+        solve stops once it has settled again.
+
+        ``window`` (a ``climate_window.ClimateWindow``) re-solves the moisture
+        only inside that rectangle, with ``boundary`` (a
+        ``climate_window.ClimateBoundary``, the saved climate) around it: the
+        saved air is the warm start and the fixed inflow, the saved
+        temperature and winds hold outside the window, and the saved
+        calibration turns its rain into millimetres. See
+        world/climate_window.py for what comes back outside the window.
         """
         cfg, g = self.cfg, self.g
+        crop = None
+        if window is not None:
+            from .climate_window import MoistureCrop, moisture_margin
+            from .moisture_transport import eddy_offsets as _eddy_offsets
+            if boundary is None:
+                raise ValueError("a climate window needs the saved climate as its boundary")
+            crop = MoistureCrop(g, window, moisture_margin(
+                g, _eddy_offsets(g, cfg.eddy_length_km)))
+            outside = ~crop.paste(np.zeros(self.elev.shape),
+                                  np.ones(crop.shape)).astype(bool)
 
         # Ten reported beats: four preliminary wind passes, the currents, the
         # four real seasons, and the closing statistics.
@@ -1434,7 +1618,10 @@ class Climate:
         season_weights = orbital_time_weights(self.orbit, phases)
         self.season_weights = np.asarray(season_weights, dtype=float)
         prelim_u, prelim_v = [], []
-        for i, ph in enumerate(phases):
+        saved_ocean = (crop is not None and boundary.sst_anomaly is not None
+                       and boundary.current_u is not None
+                       and boundary.current_v is not None)
+        for i, ph in enumerate(() if saved_ocean else phases):
             decl = self.declination(ph)
             t = self.base_temperature(decl, ph, _damping=damping)
             p = self.pressure_field(t, decl, _land_pull=land_pull,
@@ -1445,18 +1632,28 @@ class Climate:
             prelim_v.append(vv)
             beat(i + 1)
 
-        u_ann, v_ann = stress_equivalent_wind(
-            season_weights, np.stack(prelim_u), np.stack(prelim_v))
-        self.current_u, self.current_v = self.ocean_currents(u_ann, v_ann)
+        if saved_ocean:
+            # A window keeps the saved world's sea: its currents and their
+            # surface temperature, the most expensive of the annual terms
+            # and the least changed by an edit on land.
+            self.current_u = np.asarray(boundary.current_u, dtype=float)
+            self.current_v = np.asarray(boundary.current_v, dtype=float)
+            self.sst_anomaly = np.asarray(boundary.sst_anomaly, dtype=float)
+            self.upwelling_cooling = None
+            beat(5)
+        else:
+            u_ann, v_ann = stress_equivalent_wind(
+                season_weights, np.stack(prelim_u), np.stack(prelim_v))
+            self.current_u, self.current_v = self.ocean_currents(u_ann, v_ann)
 
-        t_ref = self._annual_mean_raw
-        self.sst_anomaly = self.current_sst_anomaly(self.current_u, self.current_v, t_ref)
-        # Upwelled water is part of the same anomaly: it cools the air above
-        # it, cuts the sea's evaporation and its convection, and chills the
-        # coast the wind carries it onto, exactly as a cold current does.
-        self.upwelling_cooling = self.upwelling_sst_cooling(u_ann, v_ann, t_ref)
-        self.sst_anomaly = self.sst_anomaly + self.upwelling_cooling
-        beat(5)
+            t_ref = self._annual_mean_raw
+            self.sst_anomaly = self.current_sst_anomaly(self.current_u, self.current_v, t_ref)
+            # Upwelled water is part of the same anomaly: it cools the air above
+            # it, cuts the sea's evaporation and its convection, and chills the
+            # coast the wind carries it onto, exactly as a cold current does.
+            self.upwelling_cooling = self.upwelling_sst_cooling(u_ann, v_ann, t_ref)
+            self.sst_anomaly = self.sst_anomaly + self.upwelling_cooling
+            beat(5)
 
         # Carry the SST signal inland on the wind, so maritime climates are
         # mild well past the shoreline and continental interiors are not.
@@ -1570,12 +1767,32 @@ class Climate:
         # silently a no-op inside every season solved on a worker thread.
         run_check = active_check()
 
+        def boundary_season(si):
+            return (boundary.seasons.get(cfg.seasons[si]) or {}) if crop is not None else {}
+
+        def initial_state(si, offset):
+            """The air an earlier run left this sample with, if one is given."""
+            if crop is not None:
+                from .climate_window import window_state
+                states = boundary_season(si).get("moisture_state") or ()
+                return window_state(states[offset] if offset < len(states) else None,
+                                    self.elev.shape)
+            states = (warm_start or {}).get(cfg.seasons[si]) or ()
+            if offset >= len(states) or states[offset] is None:
+                return None
+            if any(np.shape(value) != self.elev.shape
+                   for value in states[offset]["tracers"].values()):
+                return None
+            return states[offset]
+
         def solve_season(si):
             # Annual terrain, currents and seeded perturbations are read-only.
             # Each worker owns its diagnostic and interpolation caches.
             worker = copy(self) if workers > 1 else self
             season = {}
             transport_execution = []
+            solves = []
+            states = []
             group = range(si * per_season, (si + 1) * per_season)
             weights = np.array([sample_weights[i] for i in group], dtype=float)
             weights = weights / max(weights.sum(), 1e-12)
@@ -1594,6 +1811,30 @@ class Climate:
                                          _thermal_weight=thermal_weight)
                 uu, vv = worker.winds(p, _constants=wind_constants)
                 su, sv = worker.surface_wind(uu, vv, _ratio=surface_ratio)
+                window_inputs = None
+                if crop is not None:
+                    # Outside the window the saved world's air holds.
+                    from .climate_window import boundary_planes
+                    held = boundary_season(si)
+                    saved_t = boundary_planes(held, "temperature", t.shape)
+                    if saved_t is not None:
+                        t = np.where(outside, saved_t, t)
+                    saved_u = boundary_planes(held, "wind_u", t.shape)
+                    saved_v = boundary_planes(held, "wind_v", t.shape)
+                    if saved_u is not None and saved_v is not None:
+                        su = np.where(outside, saved_u, su)
+                        sv = np.where(outside, saved_v, sv)
+                        uu = np.where(outside, saved_u / surface_ratio, uu)
+                        vv = np.where(outside, saved_v / surface_ratio, vv)
+                    window_inputs = {
+                        "crop": crop,
+                        "boundary": initial_state(si, offset)["tracers"],
+                        "fill": {name: boundary_planes(held, name, t.shape)
+                                 for name in ("precip_raw", "evaporation_raw",
+                                              "evapotranspiration_raw")},
+                    }
+                    window_inputs["fill"]["precip_source_raw"] = held.get(
+                        "precip_source_raw") or {}
                 # Land is 0, not NaN: `precipitation` clips this into
                 # magnus_qsat, and a NaN there would propagate into the
                 # evaporation term for every cell the wind touches.
@@ -1603,11 +1844,15 @@ class Climate:
                                           _wander=wander,
                                           _terrain_gradient=terrain_gradient,
                                           _pace=season_pace(si, offset),
-                                          _cancel=probe_cancel)
+                                          _cancel=probe_cancel,
+                                          _initial=initial_state(si, offset),
+                                          _window=window_inputs)
                 rainfall = (pr * weights[offset] if rainfall is None
                             else rainfall + pr * weights[offset])
                 diagnostic = worker._last_moisture_diagnostic
                 transport_execution.append(diagnostic["transport_execution"])
+                solves.append(diagnostic["solve"])
+                states.append(worker._last_moisture_state)
                 weighted_evaporation = {
                     key: diagnostic[key] * weights[offset]
                     for key in ("evaporation_raw", "evapotranspiration_raw")
@@ -1651,6 +1896,9 @@ class Climate:
                         "wind_v": sv,
                     }
             season["transport_execution"] = transport_execution
+            season["moisture_solve"] = solves
+            season["moisture_state"] = states
+            season["moisture_frames"] = _season_moisture_frames(season)
             season["precip_raw"] = rainfall
             season["precip_source_raw"] = source_rainfall
             season["moisture_budget"] = moisture_budget
@@ -1686,6 +1934,10 @@ class Climate:
             axes=(0, 0))
         ref = float(np.average(raw_all, weights=g.cell_area_km2))
         scale = cfg.global_mean_precip_mm / max(ref, 1e-12)
+        if crop is not None:
+            # A window's rain is in the saved world's millimetres.
+            scale = float(boundary.precip_scale)
+        self.precip_scale = scale
         for s in self.seasons.values():
             # A light smoothing at the end: this is a climatological mean at
             # ~26 km per cell, which really is smooth at the two-to-three-cell
@@ -1776,6 +2028,19 @@ class Climate:
             "transport_scheme": "fixed-column projected face flow on reduced polar carrier grid and symmetric pair exchange",
             "transport_execution": {name: season["transport_execution"]
                                     for name, season in self.seasons.items()},
+            "precip_calibration_scale": scale,
+            "window": None if crop is None else {
+                "rows": [int(x) for x in window.rows],
+                "cols": [int(x) for x in window.cols],
+                "margin_cells": crop.margin_cells,
+                "scope": "budget and closure cover the window only; the saved world holds elsewhere",
+            },
+            "solver": {
+                "settle_tolerance": MOISTURE_SETTLE_TOLERANCE,
+                "counted_steps_limit": moisture_average_steps(cfg.moisture_iterations),
+                "seasons": {name: season["moisture_solve"]
+                            for name, season in self.seasons.items()},
+            },
             "transport_drift_scope": "gross sums absolute global area-weighted change at each operation; local spatial cancellations remain possible",
             "transport_gross_absolute_to_physical_source": sum(
                 item["gross_absolute_to_physical_source"] for item in transport_drift.values()),
@@ -1859,6 +2124,14 @@ class Climate:
         beat(10)
         return self
 
+    def moisture_states(self):
+        """Where each season's air was left, for ``run(warm_start=...)``.
+
+        One entry per solved sample of each named season: the source tracers'
+        moisture planes and the storm wander's next state."""
+        return {name: list(season.get("moisture_state") or ())
+                for name, season in self.seasons.items()}
+
 
 # ---------------------------------------------------------------------------
 # Saving the year
@@ -1905,3 +2178,65 @@ def seasonal_frames(climate, fields=SEASONAL_FRAME_FIELDS):
                 compact = small
             out[f"season_{name}_{field}"] = compact
     return out
+
+
+#: The air each season was left with, saved so a later solve on part of the
+#: world can start from it and hold it around its window
+#: (world/climate_window.py). Half resolution in float16, as the seasonal
+#: frames are: it is a starting state and a boundary, not a measurement.
+MOISTURE_STATE_TRACERS = ("ocean", "recycled")
+
+
+def moisture_state_frames(climate):
+    """Each season's settled air by source tracer, halved and stored compactly.
+
+    The season's central sample is kept, as for the seasonal frames. A run
+    files them on each season as ``moisture_frames``, small enough for a
+    rebuild's checkpoint to carry (world/stage_checkpoint.py)."""
+    out = {}
+    for name, season in (getattr(climate, "seasons", None) or {}).items():
+        frames = season.get("moisture_frames")
+        if frames is None:
+            frames = _season_moisture_frames(season)
+        for tracer, small in (frames or {}).items():
+            out[f"season_{name}_moisture_{tracer}"] = small
+    return out
+
+
+def _season_moisture_frames(season):
+    from .grid_sampling import box_grid, compact_shape
+    states = season.get("moisture_state") or ()
+    if not states or not states[len(states) // 2]["tracers"]:
+        return None
+    tracers = states[len(states) // 2]["tracers"]
+    shape = np.shape(next(iter(tracers.values())))
+    frames = {}
+    for tracer in MOISTURE_STATE_TRACERS:
+        values = np.asarray(tracers.get(tracer, np.zeros(shape)), dtype=np.float32)
+        small = box_grid(values, compact_shape(values.shape, SEASONAL_FRAME_DIVISOR))
+        with np.errstate(over="ignore", under="ignore"):
+            frames[tracer] = small.astype(np.float16)
+    return frames
+
+
+def moisture_states_from_frames(fields, shape, seasons, phases=None,
+                                samples_per_season=1):
+    """``ClimateBoundary`` moisture states rebuilt from saved frames.
+
+    ``fields`` maps saved names (``season_<name>_moisture_<tracer>``) to
+    arrays; ``phases`` maps season names to the storm wander's next state
+    (``moisture_provenance.json`` -> solver -> seasons -> end_phase), 0 when
+    unknown. Each season's saved sample stands for all of its samples."""
+    from .grid_sampling import linear_grid
+    states = {}
+    for name in seasons:
+        tracers = {}
+        for tracer in MOISTURE_STATE_TRACERS:
+            key = f"season_{name}_moisture_{tracer}"
+            if key in fields:
+                tracers[tracer] = np.maximum(linear_grid(
+                    np.asarray(fields[key], dtype=np.float64), tuple(shape)), 0.0)
+        if tracers:
+            state = {"tracers": tracers, "phase": int((phases or {}).get(name, 0))}
+            states[name] = [state] * max(1, int(samples_per_season))
+    return states

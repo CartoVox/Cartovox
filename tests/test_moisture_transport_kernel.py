@@ -299,3 +299,25 @@ def test_compiled_exchange_mix_is_the_numpy_exchange_bit_for_bit(
     exchange_mix(grid, field, strength, offsets)
     assert all(grid._exchange_terms_cache[key] is value
                for key, value in cached.items())
+
+
+def test_a_window_carrier_runs_on_the_kernel_exactly(kernel, monkeypatch):
+    """A window keeps its cells' incoming edges and feeds them from outside."""
+    from world.climate_window import ClimateWindow, MoistureCrop
+    shape = (48, 96)
+    grid, u, v = _flow(shape=shape, seed=7, speed=20.0)
+    crop = MoistureCrop(grid, ClimateWindow((14, 30), (80, 110)), 6)
+    rng = np.random.default_rng(21)
+    boundary = {"ocean": rng.random(shape) + 0.1, "recycled": rng.random(shape)}
+    planes = {key: crop.take(value) for key, value in boundary.items()}
+    monkeypatch.setenv('ATLAS_TRANSPORT', '0')
+    expected = crop.sampler(projected_sampler(grid, u, v, 30000.0, whole=False),
+                            boundary)(planes)
+    monkeypatch.setenv('ATLAS_TRANSPORT', '1')
+    before = native_transport.applied()
+    got = crop.sampler(projected_sampler(grid, u, v, 30000.0, whole=False),
+                       boundary)(planes)
+    assert native_transport.applied() - before == 2
+    for key in boundary:
+        assert got[key].tobytes() == expected[key].tobytes()
+        assert not np.array_equal(got[key], planes[key])

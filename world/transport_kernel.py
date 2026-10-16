@@ -282,16 +282,20 @@ def run_substeps(donor: np.ndarray, volume: np.ndarray, keep: np.ndarray,
 
 def run_substeps_many(donor: np.ndarray, volume: np.ndarray, keep: np.ndarray,
                       area: np.ndarray, starts: np.ndarray, fields,
-                      substeps: int, pace=None) -> Optional[list]:
+                      substeps: int, pace=None, minimum: Optional[int] = None
+                      ) -> Optional[list]:
     """``run_substeps`` for several tracers carried by the same flow.
 
     Pairs go through the two-tracer kernel, which reads each edge once for
     both; every tracer's arithmetic is the single-tracer recurrence exactly.
     Returns the advanced tracers in order, or ``None`` for the NumPy path.
+    ``minimum`` replaces ``MIN_CELLS`` for a carrier that is part of a
+    larger one (a window of the planet), whose own size says nothing.
     """
     global _applied
     fields = list(fields)
-    if substeps < 1 or not fields or not usable(fields[0].shape[0]):
+    if substeps < 1 or not fields or not available() or fields[0].shape[0] < (
+            MIN_CELLS if minimum is None else int(minimum)):
         return None
     library = _load()
     if library is None:

@@ -30,6 +30,32 @@ def context(tmp_path, **settings):
     return ctx
 
 
+def simulate(ctx, monkeypatch):
+    """The terrain stage, with every climate pass it solved."""
+    climates = []
+    climate_run = Climate.run
+
+    def capture_climate(self, *args, **kwargs):
+        result = climate_run(self, *args, **kwargs)
+        climates.append(self)
+        return result
+
+    monkeypatch.setattr(Climate, "run", capture_climate)
+    terrain = _simulate_terrain(ctx)
+    monkeypatch.setattr(Climate, "run", climate_run)
+    return terrain, climates
+
+
+def final_reference(ctx, terrain, climates):
+    """An independent solve on the final terrain, from the first pass's air.
+
+    The final pass starts where the first pass left each season's air
+    (world/override.py), so the same start reproduces it bit for bit."""
+    warm = climates[0].moisture_states() if len(climates) > 1 else None
+    return Climate(ctx.grid, ctx.cfg, terrain.elev, terrain.land,
+                   orbital_state=terrain.clim.orbital_state).run(warm_start=warm)
+
+
 @pytest.mark.parametrize("changed", [True, False])
 def test_final_climate_and_water_use_finished_ground_without_a_second_erosion(tmp_path, monkeypatch, changed):
     # The unchanged case disables all three terrain-changing stages. Drainage
@@ -74,11 +100,17 @@ def test_final_climate_and_water_use_finished_ground_without_a_second_erosion(tm
     assert getattr(terrain.hyd, 'erosion_flow_model_version', None) == (1 if changed else None)
     assert ('erosion_flow_model_version' in terrain.hyd.export_fields()) == changed
     # An independent solve on the actual final terrain gives the published
-    # temperature and rainfall, without any lapse-only shortcut.
+    # temperature and rainfall, without any lapse-only shortcut. It starts
+    # from the first pass's air, as the build's final pass does.
+    warm = climates[0].moisture_states() if changed else None
     reference = climate_run(Climate(ctx.grid, ctx.cfg, terrain.elev, terrain.land,
-                                   orbital_state=terrain.clim.orbital_state))
+                                   orbital_state=terrain.clim.orbital_state),
+                            warm_start=warm)
     np.testing.assert_array_equal(reference.temp_annual, terrain.clim.temp_annual)
     np.testing.assert_array_equal(reference.precip_annual, terrain.clim.precip_annual)
+    if changed:
+        assert all(season["moisture_solve"][0]["warm_start"]
+                   for season in terrain.clim.seasons.values())
     evidence = json.loads((tmp_path / "climate_coupling.json").read_text())
     assert evidence == terrain.published["climate_coupling"]
     assert evidence["climate_passes"] == len(climates)
@@ -95,26 +127,24 @@ def test_drainage_repair_alone_reconciles_climate_without_erosion(tmp_path, monk
         return run(self, *args, **kwargs)
 
     monkeypatch.setattr(Hydrology, 'run', capture)
-    terrain = _simulate_terrain(ctx)
+    terrain, climates = simulate(ctx, monkeypatch)
     evidence = terrain.published['climate_coupling']
     assert evidence['terrain_repair']['changed_cells'] > 0
     assert evidence['climate_passes'] == 2
     assert passes == [0, 0, 0]  # erosion-free, repaired, then the delta coast
-    reference = Climate(ctx.grid, ctx.cfg, terrain.elev, terrain.land,
-                        orbital_state=terrain.clim.orbital_state).run()
+    reference = final_reference(ctx, terrain, climates)
     np.testing.assert_array_equal(reference.precip_annual, terrain.hyd.precip)
     np.testing.assert_array_equal(reference.temp_annual, terrain.hyd.temp)
     np.testing.assert_array_equal(terrain.elev, terrain.clim.elev)
 
 
-def test_author_desert_zone_is_reapplied_once_to_the_final_solve(tmp_path):
+def test_author_desert_zone_is_reapplied_once_to_the_final_solve(tmp_path, monkeypatch):
     from world.climate_zones import apply_zones, reference_anchors, rotate_anchors
     zones = [{"climate": "desert", "where": "centre", "size": "large"}]
     (tmp_path / "world_brief.json").write_text(json.dumps({"climate_zones": zones}))
     ctx = context(tmp_path)
-    terrain = _simulate_terrain(ctx)
-    reference = Climate(ctx.grid, ctx.cfg, terrain.elev, terrain.land,
-                        orbital_state=terrain.clim.orbital_state).run()
+    terrain, climates = simulate(ctx, monkeypatch)
+    reference = final_reference(ctx, terrain, climates)
     unsteered = reference.precip_annual.copy()
     # Laid where the card laid it: resolved on the reference structure and
     # turned by this world's seam shift, as the build lays it.
@@ -154,7 +184,7 @@ def test_imported_ground_kept_as_supplied_is_not_reshaped_by_reconciliation(tmp_
     np.testing.assert_array_equal(terrain.elev, terrain.clim.elev)
 
 
-def test_painted_climate_intent_is_applied_to_the_final_imported_terrain(tmp_path):
+def test_painted_climate_intent_is_applied_to_the_final_imported_terrain(tmp_path, monkeypatch):
     from tests.map_fixtures import _png, biome_map
     from world import import_workshop, map_intent
     prepared = import_workshop.prepare_generation(_png(biome_map()), "biomes.png", kind="colour-map")
@@ -164,9 +194,8 @@ def test_painted_climate_intent_is_applied_to_the_final_imported_terrain(tmp_pat
     ctx = context(tmp_path, terrain_heightmap_path=str(path),
                   terrain_image_mode=prepared["terrain_image_mode"],
                   terrain_sea_level_fraction=prepared["terrain_sea_level_fraction"])
-    terrain = _simulate_terrain(ctx)
-    reference = Climate(ctx.grid, ctx.cfg, terrain.elev, terrain.land,
-                        orbital_state=terrain.clim.orbital_state).run()
+    terrain, climates = simulate(ctx, monkeypatch)
+    reference = final_reference(ctx, terrain, climates)
     response = map_intent.apply_configured_climate_intent(reference, terrain.tec, terrain.land, ctx.cfg)
     assert response["applied"]
     np.testing.assert_array_equal(reference.precip_annual, terrain.clim.precip_annual)
@@ -174,7 +203,7 @@ def test_painted_climate_intent_is_applied_to_the_final_imported_terrain(tmp_pat
     np.testing.assert_array_equal(reference.precip_annual, terrain.hyd.precip)
 
 
-def test_described_sand_temperature_is_reapplied_without_accumulating_twice(tmp_path):
+def test_described_sand_temperature_is_reapplied_without_accumulating_twice(tmp_path, monkeypatch):
     from world import region_briefs, climate_zones, desert_ground
     ctx = context(tmp_path)
     # Cover the globe so this exercises an authored material on actual land,
@@ -182,9 +211,8 @@ def test_described_sand_temperature_is_reapplied_without_accumulating_twice(tmp_
     regions = [{"shape": "circle", "lat": 0., "lon": 0., "radius_km": 22000.,
                 "text": "a desert of white gypsum sand"}]
     ctx.overrides_data["region_briefs"] = regions
-    terrain = _simulate_terrain(ctx)
-    reference = Climate(ctx.grid, ctx.cfg, terrain.elev, terrain.land,
-                        orbital_state=terrain.clim.orbital_state).run()
+    terrain, climates = simulate(ctx, monkeypatch)
+    reference = final_reference(ctx, terrain, climates)
     masks, climates = region_briefs.climate_masks(ctx.grid, regions)
     climate_zones.apply_zones(reference, ctx.grid, terrain.land, [], cfg=ctx.cfg, masks=masks,
                               mask_climates=climates, seed=ctx.seed)
