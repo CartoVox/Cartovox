@@ -1144,6 +1144,10 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "kind": "water" if water_body else "land",
                 "water_body": water_body,
                 "elevation_m": _round(_cell(data, "elevation", row, col, shape), 1),
+                # An ice sheet stands above the ground; elevation_m stays
+                # the ground under it (world/ice_sheets.py).
+                "ice_thickness_m": _round(_cell(
+                    data, "ice_thickness_m", row, col, shape), 0),
                 'terrain_slope_m_m': _terrain_slope(data,row,col,shape),
                 "continental_crust": bool(_cell(
                     data, "continental_crust", row, col, shape, False)),

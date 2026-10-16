@@ -1192,6 +1192,7 @@ FIELD_RESAMPLING = MappingProxyType({
     "aridity": "continuous",
     "suitability": "continuous",
     "ice_fraction": "continuous",
+    "ice_thickness_m": "continuous",
     "depth_to_water_m": "continuous",
     "aquifer_thickness_m": "continuous",
     "runoff_annual_mm": "continuous",
@@ -2050,6 +2051,15 @@ def scaled_ground_surface(world_dir: str, scale: int = 1) -> np.ndarray | None:
         return upsample_categorical(np.asarray(data["ground_surface"], dtype=np.int64), scale)
 
 
+def scaled_ice_thickness(world_dir: str, scale: int = 1) -> np.ndarray | None:
+    """The ice sheets' thickness above the ground (``world.ice_sheets``) at
+    ``scale``, or None for a world saved without it."""
+    with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
+        if "ice_thickness_m" not in data.files:
+            return None
+        return np.maximum(upsample_continuous(data["ice_thickness_m"], scale, bounded=True), 0.0)
+
+
 def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
                          variant: str | None = None) -> str:
     """Re-render one registered saved-field view at `scale`, and cache it.
@@ -2165,13 +2175,15 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
                         map_style=map_style, biome_id=biome_id, canopy=canopy,
                         shallows=shallows,
                         ground_surface=scaled_ground_surface(world_dir, scale),
-                        draw_rivers=rivers)
+                        draw_rivers=rivers,
+                        ice_thickness=scaled_ice_thickness(world_dir, scale))
                 elif renderer == "biomes":
                     render_biomes(
                         grid, cfg, elevation, land, hydro, biome_id, canopy,
                         temporary_path, pnginfo=png_metadata, map_style=map_style,
                         ground_surface=scaled_ground_surface(world_dir, scale),
-                        draw_rivers=rivers)
+                        draw_rivers=rivers,
+                        ice_thickness=scaled_ice_thickness(world_dir, scale))
                 else:
                     from world.dynamic_maps import render_dynamic_map
                     body = render_dynamic_map(

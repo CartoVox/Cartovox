@@ -128,6 +128,8 @@ FIELD_METADATA: Dict[str, Dict[str, str]] = {
     "coastal_tidal_range_m": {"title": "Amplified coastal tidal range", "units": "metres"},
     "intertidal_fraction": {"title": "Intertidal cell fraction", "units": "0 to 1"},
     "ice_fraction": {"title": "Annual ice-cover fraction", "units": "0 to 1"},
+    "ice_thickness_m": {"title": "Ice-sheet thickness above the ground", "units": "metres",
+                        "note": "Nye's plastic profile in from the margin of each body of land ice of 50,000 km2 or more; elevation stays the ground under it (world/ice_sheets.py)."},
     "biome_id": {"title": "Biome identifier", "units": "category"},
     "canopy": {"title": "Vegetation canopy fraction", "units": "0 to 1"},
     "aridity": {"title": "Precipitation divided by the Koppen dry-climate threshold", "units": "dimensionless; larger is wetter"},
@@ -288,7 +290,8 @@ GEOLOGIC_FIELDS = frozenset({
 })
 DUNE_FIELDS = frozenset({"dune_type_id", "dune_drift_deg"})
 OPTIONAL_FIELDS = GEOLOGIC_FIELDS | DUNE_FIELDS | set(MOISTURE_STATE_FIELDS) | {
-    "ground_surface", "lithology_authored", "delta_built_ground", "bio_realm"}
+    "ground_surface", "lithology_authored", "delta_built_ground", "bio_realm",
+    "ice_thickness_m"}
 # Frozen for v1. Adding a new optional export must not invalidate older v1
 # worlds. A changed required set needs a new archive version and reader branch.
 REQUIRED_V1_FIELDS = frozenset("""

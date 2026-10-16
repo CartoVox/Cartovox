@@ -221,6 +221,8 @@ def render_saved_projection_source(world_dir: str, source_key: str) -> str:
                   if "canopy" in data.files else None)
         ground_surface = (np.asarray(data["ground_surface"], dtype=np.int64)
                           if "ground_surface" in data.files else None)
+        ice_thickness = (np.asarray(data["ice_thickness_m"], dtype=float)
+                         if "ice_thickness_m" in data.files else None)
         if source_key == "biomes" and biome_id is None:
             raise ValueError("saved world is missing biome fields")
 
@@ -243,12 +245,12 @@ def render_saved_projection_source(world_dir: str, source_key: str) -> str:
                       names=hydro.names, map_style=map_style,
                       biome_id=biome_id, canopy=canopy, shallows=shallows,
                       ground_surface=ground_surface,
-                      draw_rivers=presentation["rivers"])
+                      draw_rivers=presentation["rivers"], ice_thickness=ice_thickness)
     else:
         render_biomes(
             grid, cfg, elevation, land, hydro, biome_id, canopy, output_path,
             map_style=map_style, ground_surface=ground_surface,
-            draw_rivers=presentation["rivers"])
+            draw_rivers=presentation["rivers"], ice_thickness=ice_thickness)
     return output_path
 
 

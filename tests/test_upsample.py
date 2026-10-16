@@ -253,6 +253,7 @@ class ResolutionContractTests(unittest.TestCase):
             "land_evapotranspiration_mm": "continuous",
             "evaporation_annual_mm": "continuous",
             "bio_realm": "categorical",
+            "ice_thickness_m": "continuous",
         }
         self.assertEqual(dict(FIELD_RESAMPLING), expected)
         self.assertEqual(dict(RESAMPLING_METHODS), {

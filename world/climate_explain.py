@@ -504,7 +504,7 @@ def build_model(world_dir: str) -> Dict[str, Any]:
     """Fit this world's own climate response, once, for any cell to use."""
     fields = _read_fields(world_dir, (
         "elevation", "land", "temp_annual", "temp_warmest", "temp_coldest",
-        "precip_annual", "wind_u", "wind_v", "sst_anomaly"))
+        "precip_annual", "wind_u", "wind_v", "sst_anomaly", "ice_thickness_m"))
     from .config import load_saved_config
     from .manifest import read_json
     cfg, _migration = load_saved_config(
@@ -522,7 +522,10 @@ def build_model(world_dir: str) -> Dict[str, Any]:
     inland_km, _seed = jump_flood_distance(grid, ~land)
     inland = np.minimum(inland_km / CONTINENTAL_REACH_KM, 1.0)
 
-    lift = elevation - _zonal_mean(elevation, land)
+    # The air over an ice sheet is measured at the ice's surface.
+    from .ice_sheets import ice_surface
+    surface = ice_surface(elevation, land, fields.get("ice_thickness_m"))
+    lift = surface - _zonal_mean(surface, land)
     models: Dict[str, Any] = {}
 
     if "temp_annual" in fields:

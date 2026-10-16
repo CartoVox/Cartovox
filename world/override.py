@@ -2320,12 +2320,13 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
                                       f"{o}/01_relief.png",
                                       title="Physical relief, rivers and lakes",
                                       names=named, biome_id=biome_id,
-                                      canopy=canopy, ground_surface=sim.ground_surface)
+                                      canopy=canopy, ground_surface=sim.ground_surface,
+                                      ice_thickness=clim.ice_thickness_m)
     if draw_physical:
         biome_img = render.render_biomes(
             grid, cfg, elev, land, hyd, biome_id, canopy,
             f"{o}/02_biomes.png", title="Biomes and vegetation",
-            ground_surface=sim.ground_surface)
+            ground_surface=sim.ground_surface, ice_thickness=clim.ice_thickness_m)
     projection_sources = os.path.join(o, "projection_sources")
     os.makedirs(projection_sources, exist_ok=True)
     if not keep_relief:
@@ -3153,6 +3154,7 @@ def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None
                 clim.orbital_state["annual_mean_stellar_flux_wm2"]],
                 dtype=np.float32),
             ice_fraction=clim.ice_fraction.astype(np.float32),
+            ice_thickness_m=clim.ice_thickness_m.astype(np.float32),
             biome_id=biome_id,
             canopy=canopy.astype(np.float32),
             aridity=aridity.astype(np.float32),

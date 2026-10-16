@@ -142,7 +142,7 @@ TERRAIN_READ: Optional[Dict[str, frozenset]] = {
         "terrain_import", "vel_e", "vel_n", "plate_guide", "tectonic_guide_report"}),
     "Climate": frozenset({
         "current_solver", "current_u", "current_v", "dist_to_sea",
-        "evaporation_annual_mm", "ice_fraction",
+        "evaporation_annual_mm", "ice_fraction", "ice_thickness_m",
         "ice_target_temperature_offset_c", "land_evapotranspiration_mm", "moisture_provenance",
         "moisture_unresolved_fraction", "ocean_evaporation_mm", "orbital_state", "population_frames", "season_weights",
         "precip_annual", "precip_cold_season", "precip_driest",

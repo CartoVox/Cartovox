@@ -458,6 +458,13 @@ class Climate:
         self.ice_fraction = ice_field(self.ice_target_temperature_offset_c)
         self.realized_ice_fraction = float(np.average(
             self.ice_fraction, weights=g.cell_area_km2))
+        # The ice sheets stand above the ground they cover, and the air over
+        # them is measured at their surface (world/ice_sheets.py). Their
+        # extent is decided on the bare ground above, once, like the rest.
+        from .ice_sheets import ice_sheet_thickness
+        self.ice_thickness_m = ice_sheet_thickness(
+            g, cfg, self.elev, self.ice_fraction, self.land)
+        self.surface_km = self.elev_km + self.ice_thickness_m / 1000.0
         self._annual_base = base
         self._annual_mean_raw = g.smooth(
             base - cfg.ice_albedo_cooling_c * self.ice_fraction
@@ -484,7 +491,7 @@ class Climate:
         damp = _damping if _damping is not None else self._thermal_damping()
 
         t = self._annual_mean_raw + swing * damp
-        return t - self.elev_km * cfg.lapse_rate_c_per_km
+        return t - self.surface_km * cfg.lapse_rate_c_per_km
 
     def _thermal_damping(self):
         cfg = self.cfg
@@ -575,7 +582,7 @@ class Climate:
         subpolar trough this season over the drop in the annual mean."""
         g, cfg = self.g, self.cfg
         lat = g.lat2d_deg
-        sea_level = temp + self.elev_km * cfg.lapse_rate_c_per_km
+        sea_level = temp + self.surface_km * cfg.lapse_rate_c_per_km
         area = np.broadcast_to(g.cell_area_km2, lat.shape)
         he, fe = cfg.hadley_edge_deg, cfg.ferrel_edge_deg
 

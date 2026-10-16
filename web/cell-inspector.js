@@ -685,7 +685,12 @@
               ['Region area', cellMeasurement('area-km2', nr.area_km2, 0)],
               ['Regional relief', cellMeasurement('length-m', nr.relief_m, 0)],
             ] : []),
-            [elevationLabel, cellMeasurement('length-m', s.elevation_m, 0)],
+            [s.ice_thickness_m > 0 ? 'Ground under the ice' : elevationLabel, cellMeasurement('length-m', s.elevation_m, 0)],
+            ...(s.ice_thickness_m > 0 ? [
+              ['Ice surface', cellMeasurement('length-m', s.elevation_m + s.ice_thickness_m, 0)],
+              ['Ice thickness', cellMeasurement('length-m', s.ice_thickness_m, 0),
+                'The ice sheet stands this high above the ground; the air over it is measured at its surface.'],
+            ] : []),
             ...(s.terrain_slope_m_m != null ? [[
               isWater ? 'Bed slope' : 'Ground slope',
               cellValue(s.terrain_slope_m_m * 100, '%', 3),

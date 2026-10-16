@@ -594,15 +594,20 @@ def _render_layer_tints(grid, cfg, elev, land, hydro, out_path, title, names, *,
 def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None,
                   *, pnginfo=None, map_style="natural", biome_id=None,
                   canopy=None, shallows="glow", ground_surface=None,
-                  draw_geography=True, draw_rivers=True):
+                  draw_geography=True, draw_rivers=True, ice_thickness=None):
     """The physical relief sheet.
 
     ``draw_rivers`` is the author's switch for the river ink (the
     presentation's ``rivers``); lakes, deltas and the coast stay. Off, the
-    rivers are left out of the drawing only -- never out of the world."""
+    rivers are left out of the drawing only -- never out of the world.
+    ``ice_thickness`` (the saved ``ice_thickness_m``) lifts the tints and
+    the shading onto the ice sheets' surface; the ground under them stays
+    ``elev`` for everything else."""
     if getattr(hydro, 'finite_hydrology_schema', None) is not None:
         from .finite_hydrology import validate_finite_observation
         validate_finite_observation(hydro, grid, elev, land)
+    from .ice_sheets import ice_surface
+    bed, elev = elev, ice_surface(elev, land, ice_thickness)
     map_style = normalise_map_style(map_style)
     from .map_appearance import tint_steps
     if tint_steps(map_style):
@@ -621,6 +626,11 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
         rgb = _graphical_landcover(
             rgb, grid, elev, land, biome_id=biome_id, canopy=canopy)
     rgb = _sand_tint(rgb, grid, land, ground_surface, 0.72)
+    if ice_thickness is not None:
+        # An ice sheet is drawn as ice, as atlases draw Greenland: its height
+        # is in the shading, not in the rock colours of the tint.
+        cover = (0.82 * smoothstep(0.0, 300.0, np.where(land, ice_thickness, 0.0)))[..., None]
+        rgb = rgb * (1.0 - cover) + np.array([236.0, 241.0, 245.0]) * cover
     if map_style == "classic":
         shade = np.where(land, 0.42 + 0.78 * sh,
                          0.80 + 0.30 * (sea_relief * sh + (1 - sea_relief) * .7))[..., None]
@@ -686,7 +696,7 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
     fan = getattr(hydro, "displayed_delta_fan", None)
     if fan is None:
         fan = fan_coverage(grid, hydro, ground,
-                           plain=plain_mask(grid, hydro, land, elev) & ground,
+                           plain=plain_mask(grid, hydro, land, bed) & ground,
                            blocked=displayed.lake | displayed.salt_pan)
     if fan.any():
         # Soft-edged, so the delta reads as one stretch of wet ground rather
@@ -749,8 +759,10 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
 
 def render_biomes(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                   title=None, *, pnginfo=None, map_style="natural",
-                  ground_surface=None, draw_rivers=True):
-    sh = hillshade(grid, elev, cfg.hillshade_exaggeration * 0.8, cfg.hillshade_azimuth_deg)
+                  ground_surface=None, draw_rivers=True, ice_thickness=None):
+    from .ice_sheets import ice_surface
+    sh = hillshade(grid, ice_surface(elev, land, ice_thickness),
+                   cfg.hillshade_exaggeration * 0.8, cfg.hillshade_azimuth_deg)
     rgb = grade_colors(BIOME_COLORS, map_style)[biome_id]
     rgb = _sand_tint(rgb, grid, land, ground_surface, 0.85)
 

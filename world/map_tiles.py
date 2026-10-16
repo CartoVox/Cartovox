@@ -86,9 +86,13 @@ def _source(world_dir: str, stamp: str):
     source.biome_spec = dynamic_map_spec(world_dir, "biomes")
     source.cfg = replace(cfg, draw_graticule=False, draw_titles=False,
                          data_map_detail_scale=1, data_map_coast_detail=0.0)
+    from .upsample import scaled_ice_thickness
+    from .ice_sheets import ice_surface
+    source.ice_thickness = scaled_ice_thickness(world_dir, 1)
+    shown = ice_surface(z, land, source.ice_thickness)
     source.slopes = (
-        ((np.roll(z, -1, 1) - np.roll(z, 1, 1)) / (2 * grid.dlon_km * 1000)).astype(np.float32),
-        ((grid.roll_y(z, -1) - grid.roll_y(z, 1)) / (2 * grid.dlat_km * 1000)).astype(np.float32))
+        ((np.roll(shown, -1, 1) - np.roll(shown, 1, 1)) / (2 * grid.dlon_km * 1000)).astype(np.float32),
+        ((grid.roll_y(shown, -1) - grid.roll_y(shown, 1)) / (2 * grid.dlat_km * 1000)).astype(np.float32))
     source.displayed = select_lakes_for_display(
         grid, hydro, names=hydro.names, profile=cfg.lake_display_profile)
     ground = land & ~source.displayed.lake & ~source.displayed.salt_pan
@@ -241,7 +245,9 @@ def _draw(source, view: str, bounds: dict, options: dict):
                               map_style=style, shallows=shallows,
                               biome_id=categorical(source.biome_id),
                               canopy=continuous(source.canopy), ground_surface=ground,
-                              draw_geography=False)
+                              draw_geography=False,
+                              ice_thickness=(None if source.ice_thickness is None
+                                             else continuous(source.ice_thickness)))
         water = ramp(np.array(-600 if style == "graphical" else -200), ramp_stops(style)[1])
         if tint_steps(style):
             water = band_fill(np.array([-1500.0]), band_ramp_stops(style)[1])[0]
