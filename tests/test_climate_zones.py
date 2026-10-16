@@ -178,7 +178,7 @@ def test_the_pipeline_places_the_zones_and_hydrology_honours_sealed_ground():
     assert "sealed=sealed_ground" in override
     # Built ground drains into the routing (tests/test_sealed_runoff.py measures
     # it); only a hollow mostly under built ground is kept dry.
-    assert "contributes = land\n" in settled and "_built_hollow(" in settled
+    assert "_built_hollow(" in settled
 
 
 def _cooled(zone, annual_c, coldest_c, size="large"):

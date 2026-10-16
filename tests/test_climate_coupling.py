@@ -53,7 +53,9 @@ def test_final_climate_and_water_use_finished_ground_without_a_second_erosion(tm
     monkeypatch.setattr(Hydrology, "run", capture_hydrology)
     terrain = _simulate_terrain(ctx)
     assert len(climates) == (2 if changed else 1)
-    assert [passes for _water, passes in routing] == ([2, 0] if changed else [0])
+    # After the drainage repair the water is routed once more on the finished
+    # coast, where prograding deltas build land (world/delta_building.py).
+    assert [passes for _water, passes in routing] == ([2, 0, 0] if changed else [0])
     np.testing.assert_array_equal(terrain.elev, routing[0][0].elev)
     np.testing.assert_array_equal(terrain.elev, terrain.clim.elev)
     np.testing.assert_array_equal(terrain.hyd.precip, terrain.clim.precip_annual)
@@ -97,7 +99,7 @@ def test_drainage_repair_alone_reconciles_climate_without_erosion(tmp_path, monk
     evidence = terrain.published['climate_coupling']
     assert evidence['terrain_repair']['changed_cells'] > 0
     assert evidence['climate_passes'] == 2
-    assert passes == [0, 0]
+    assert passes == [0, 0, 0]  # erosion-free, repaired, then the delta coast
     reference = Climate(ctx.grid, ctx.cfg, terrain.elev, terrain.land,
                         orbital_state=terrain.clim.orbital_state).run()
     np.testing.assert_array_equal(reference.precip_annual, terrain.hyd.precip)

@@ -687,6 +687,12 @@ walls.
 - **Small towns settle at desert oases.** On a dry world a dozen or more
   towns now stand at springs and oases in the desert; capitals and regional
   centres stay where they were.
+- **More of the rain inland comes from land, as on Earth.** Water vapour
+  now rains out within about nine days of evaporating instead of sixteen, so
+  moisture from forests and wetlands falls again over land rather than
+  drifting out to sea: deep in a continent about two-fifths of the rain was
+  evaporated from land on its way. Land as a whole is a little drier, and dry
+  belts and rain forests sit a little more as they do on Earth.
 ## Speed and memory
 
 - **A faster climate step.** On the reference Mac a Full world took about 6½
