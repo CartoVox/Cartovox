@@ -879,6 +879,14 @@ walls.
   lossless WebP, about a quarter smaller than before with exactly the same
   pixels, so a Full world with every plate takes about a seventh less room.
   Downloads, Foundry modules and books still get PNG where PNG is expected.
+- **Saved versions take far less room.** Each version of a world now keeps a
+  file's content once and shares it with every other version that has the
+  same file, so a lore edit's version adds a few kilobytes instead of about
+  18 MB, and older versions move into the new store safely the next time a
+  version is saved. Every older version still restores exactly.
+- **Fixed: a copy of a world could no longer restore its older versions.**
+  Keep previous version and rebuild drafts rewrote files inside the copied
+  versions, so restoring them was refused as changed.
 ## Settings and the app
 
 - **CartoVox saves before it closes.** Closing the app first saves pending
