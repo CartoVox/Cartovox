@@ -1,6 +1,9 @@
 """Saved canon edits reach atlas ink, metadata and fresh image addresses."""
 import json
+from io import BytesIO
 from unittest.mock import patch
+
+from PIL import Image
 
 from atlas_helpers import stamp_atlas
 from professionalization_world import build_professionalization_world
@@ -59,10 +62,16 @@ def test_world_and_language_renames_redraw_saved_ink_without_simulation(tmp_path
         {'overrides': {'renames': {'world': 'The Renamed World'}},
          'revision': lore_overrides_revision(world)}, {})
     assert edited.status == 200
-    batch = patch_names_batch('world_professionalization', world,
+    # Renaming the world moves its folder to the new name (a9996f7c, named
+    # world folders), so every later call addresses the moved folder.
+    world_id = edited.body['folder']['world_id']
+    assert world_id != 'world_professionalization'
+    root = root.parent / world_id
+    world = str(root)
+    batch = patch_names_batch(world_id, world,
         {'selections': [{'entity_id': 'cities:C1', 'selected': 'Newhaven'}]}, {})
     assert batch.status == 200
-    assert get_plates('world_professionalization', world, {}, {}).body['atlas_freshness']['status'] == 'older'
+    assert get_plates(world_id, world, {}, {}).body['atlas_freshness']['status'] == 'older'
     handle = Handle()
     with patch.object(atlas, '_plate_heading', wraps=atlas._plate_heading) as heading:
         run_atlas_variants(handle, AtlasVariantsSpec(world, 'named', False, True, 'draft'))
@@ -71,20 +80,28 @@ def test_world_and_language_renames_redraw_saved_ink_without_simulation(tmp_path
     assert heading.call_count >= 1
     assert 'The Renamed World' in str(heading.call_args)
     assert heading.call_args.args[1]['cities']['C1'] == 'Newhaven'
-    assert (root / 'plates/00-world.png').read_bytes() != original
+    # Redrawn sheets are stored as lossless WebP (a00d226a); the fixture's
+    # PNG gives way to the redrawn sheet, whose pixels carry the new names.
+    assert not (root / 'plates/00-world.png').exists()
+    with Image.open(BytesIO(original)) as before_ink, \
+            Image.open(root / 'plates/00-world.webp') as after_ink:
+        assert before_ink.convert('RGBA').tobytes() != after_ink.convert('RGBA').tobytes()
     assert (root / 'world_data.npz').read_bytes() == fields
     summary = read_json(str(root / 'world_summary.json'))
     assert summary['names']['cities']['C1'] == 'Newhaven'
     assert summary['atlas_plates'][0]['title'] == 'The Renamed World'
-    after = get_plates('world_professionalization', world, {}, {}).body
+    after = get_plates(world_id, world, {}, {}).body
     assert after['atlas_freshness']['status'] == 'current'
     old_named = next(row for row in before['plates'] if row['file'] == '00-world.png')
-    new_named = next(row for row in after['plates'] if row['file'] == '00-world.png')
-    assert old_named['url'] != new_named['url']
-    assert old_named['preview_url'] != new_named['preview_url']
+    new_named = next(row for row in after['plates'] if row['file'] == '00-world.webp')
+    # The world id and the sheet's suffix in each address moved with the
+    # folder and the redraw; what makes the image address fresh is its revision.
+    rev = lambda url: url.rsplit('?rev=', 1)[1]
+    assert rev(old_named['url']) != rev(new_named['url'])
+    assert rev(old_named['preview_url']) != rev(new_named['preview_url'])
     # A later prose save must not mark freshly drawn labels stale again merely
     # because the persistent rename still differs from the generated base.
-    patch_lore_overrides('world_professionalization', world,
+    patch_lore_overrides(world_id, world,
         {'overrides': {'renames': {'world': 'The Renamed World', 'cities': {'C1': 'Newhaven'}},
                        'notes': {'note': 'An ordinary prose edit'}},
          'revision': lore_overrides_revision(world)}, {})
@@ -109,9 +126,13 @@ def test_failed_redraw_keeps_stale_state_and_previous_plate(tmp_path):
     world = str(root)
     stamp_atlas(world)
     original = (root / 'plates/00-world.png').read_bytes()
-    patch_lore_overrides('world_professionalization', world,
+    edited = patch_lore_overrides('world_professionalization', world,
         {'overrides': {'renames': {'world': 'New World'}},
          'revision': lore_overrides_revision(world)}, {})
+    # The folder follows the new name (a9996f7c).
+    world_id = edited.body['folder']['world_id']
+    root = root.parent / world_id
+    world = str(root)
     class Failed(Handle):
         def fail(self, exc, *args, **kwargs):
             self.error = str(exc)
@@ -122,7 +143,7 @@ def test_failed_redraw_keeps_stale_state_and_previous_plate(tmp_path):
     assert (root / 'plates/00-world.png').read_bytes() == original
     assert read_json(str(root / 'world_summary.json'))['names']['world'] == 'New World'
     assert read_json(str(root / 'world.json'))['health']['maps_stale']
-    assert get_plates('world_professionalization', world, {}, {}).body['atlas_freshness']['can_refresh']
+    assert get_plates(world_id, world, {}, {}).body['atlas_freshness']['can_refresh']
 
 
 def test_plate_list_attaches_individual_proof_for_both_letterings(tmp_path):
