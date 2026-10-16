@@ -43,7 +43,7 @@ BRUSH_STAMPS = ("forest", "range")
 #: from a hamlet to a capital, and ruins). They are painted on every
 #: sheet, in the sheet's look, whichever stamp style it has chosen.
 PAINTED_TREE_STAMPS = {"swamp": 5, "grass": 6}
-PLACE_STAMPS = ("town", "city", "castle", "ruins", "hamlet", "village", "port", "walled_city", "capital")
+PLACE_STAMPS = ("town", "city", "castle", "ruins", "hamlet", "village", "port", "open_city", "capital")
 PAINTED_STAMPS = (*PAINTED_TREE_STAMPS, "dune", *PLACE_STAMPS)
 #: The author's own artwork, scattered like a stamp: one of the sheet's
 #: artwork assets (``stroke["asset"]``), which may have come from the shared
@@ -71,7 +71,7 @@ STAMP_DEFAULTS = {
     # The places a sheet's settlements are drawn with, at the recipe's size
     # (``map_painted_stamps.SETTLEMENT_WIDTHS``) relative to a town.
     **{kind: {"size": size, "spacing": 1.3, "jitter": .3, "scale_jitter": .15}
-       for kind, size in (("hamlet", .85), ("village", 1.0), ("port", 1.25), ("walled_city", 1.6), ("capital", 1.9))},
+       for kind, size in (("hamlet", .85), ("village", 1.0), ("port", 1.25), ("open_city", 1.2), ("capital", 1.9))},
     ART_STAMP: {"size": 1.2, "spacing": .9, "jitter": .6, "scale_jitter": .25},
 }
 

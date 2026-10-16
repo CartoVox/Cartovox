@@ -90,7 +90,7 @@ SWAMP_TREE = TREE_KINDS.index("swamp")
 GRASS_TUFT = TREE_KINDS.index("grass")
 #: Places. Each kind's noise stream is its position here, so new kinds go
 #: on the end.
-PLACE_KINDS = ("town", "city", "castle", "ruins", "hamlet", "village", "port", "walled_city", "capital")
+PLACE_KINDS = ("town", "city", "castle", "ruins", "hamlet", "village", "port", "open_city", "capital")
 
 #: Colours the painted artwork adds, in the Illustrated look. Everything else
 #: comes from ``map_illustration.look_colours``; these move with the land
@@ -115,7 +115,7 @@ _NATIVE_SEA = {"harbour": (70, 140, 172), "harbour_lit": (178, 226, 230)}
 #: them all alike and a capital outranks a hamlet at a glance.
 SETTLEMENT_WIDTHS = {
     "hamlet": 4.4, "village": 5.4, "town": 6.4, "port": 6.6, "castle": 6.8,
-    "city": 8.2, "walled_city": 8.4, "capital": 10.0,
+    "open_city": 8.2, "city": 8.4, "capital": 10.0,
 }
 #: A regional centre that is a port or a castle is drawn this much larger
 #: than a town that is one.
@@ -153,7 +153,7 @@ def settlement_stamp(rank: int, port: bool = False, character: str = "", seat: b
         kind = "capital"
     elif rank == 1:
         kind = ("port" if port else "castle" if character == HIGHLAND
-                else "walled_city" if seat or character == FRONTIER else "city")
+                else "city" if seat or character == FRONTIER else "open_city")
     else:
         kind = ("port" if port else "castle" if character == HIGHLAND and tier >= 2
                 else ("hamlet", "village", "town")[max(0, min(int(tier), 2))])
@@ -1335,7 +1335,7 @@ class PaintedStamps:
         front = [(-0.4, -0.06), (-0.14, -0.02), (0.12, -0.05), (0.36, 0.0)][variant % 2:]
         self._houses(canvas, rng, front, 0.24, slate=0.15)
 
-    def _city(self, canvas, rng, variant):
+    def _open_city(self, canvas, rng, variant):
         """An open city: ranks of roofs climbing to a cathedral, towers and
         a dome among them, and no wall."""
         colours = self.colours
@@ -1357,8 +1357,9 @@ class PaintedStamps:
                      for i in range(count)]
             self._houses(canvas, rng, spots, 0.21, slate=0.2)
 
-    def _walled_city(self, canvas, rng, variant):
-        """A city within its walls: roofs crowd behind a crenellated curtain
+    def _city(self, canvas, rng, variant):
+        """A city within its walls (the "city" every painted stroke has
+        always drawn): roofs crowd behind a crenellated curtain
         and its towers, a spire above them."""
         colours = self.colours
         stone = _c(colours["stone"])
@@ -1514,8 +1515,8 @@ LIBRARY_SET = (
     ("village", "Painted village", "village settlement", lambda a, s: a.place("village", 0, s, False), 0.8),
     ("town", "Painted town", "town village settlement", lambda a, s: a.place("town", 2, s, False), 0.8),
     ("port", "Painted port", "port harbour town settlement", lambda a, s: a.place("port", 0, s, False), 0.8),
-    ("city", "Painted city", "city settlement", lambda a, s: a.place("city", 1, s, False), 0.8),
-    ("walled-city", "Painted walled city", "city walls settlement", lambda a, s: a.place("walled_city", 1, s, False), 0.8),
+    ("city", "Painted city", "city walls settlement", lambda a, s: a.place("city", 1, s, False), 0.8),
+    ("open-city", "Painted open city", "city open settlement", lambda a, s: a.place("open_city", 1, s, False), 0.8),
     ("capital", "Painted capital", "capital city palace walls settlement", lambda a, s: a.place("capital", 1, s, False), 0.8),
     ("castle", "Painted castle", "castle fort keep", lambda a, s: a.place("castle", 1, s, False), 0.8),
     ("ruins", "Painted ruins", "ruins ruin landmark", lambda a, s: a.place("ruins", 0, s, False), 0.8),

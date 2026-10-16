@@ -12,9 +12,9 @@ from test_render_studio import world  # noqa: F401  (fixture)
 @pytest.mark.parametrize("rank,port,character,seat,tier,expected", [
     (0, False, "rain-fed agrarian heartland", False, 2, "capital"),
     (0, True, mps.HIGHLAND, True, 0, "capital"),
-    (1, False, "rain-fed agrarian heartland", False, 2, "city"),
-    (1, False, "rain-fed agrarian heartland", True, 2, "walled_city"),
-    (1, False, mps.FRONTIER, False, 2, "walled_city"),
+    (1, False, "rain-fed agrarian heartland", False, 2, "open_city"),
+    (1, False, "rain-fed agrarian heartland", True, 2, "city"),
+    (1, False, mps.FRONTIER, False, 2, "city"),
     (1, False, mps.HIGHLAND, False, 2, "castle"),
     (1, True, "maritime / archipelagic", False, 2, "port"),
     (2, True, "maritime / archipelagic", False, 0, "port"),
@@ -38,7 +38,8 @@ def test_every_settlement_stamp_is_drawn_and_ranked_by_size():
             alpha = np.asarray(image)[..., 3]
             assert alpha.max() == 255 and 0 < ax < image.width and 0 < ay <= image.height
     widths = mps.SETTLEMENT_WIDTHS
-    assert widths["hamlet"] < widths["village"] < widths["town"] < widths["city"] < widths["capital"]
+    assert widths["hamlet"] < widths["village"] < widths["town"] < widths["open_city"] < widths["capital"]
+    assert widths["town"] < widths["city"] < widths["capital"]
     # A few drawings per kind, and they differ.
     drawings = {np.asarray(art.place("town", v, 48, False)[0]).tobytes() for v in range(mps.VARIANTS)}
     assert len(drawings) == mps.VARIANTS
@@ -53,6 +54,28 @@ def test_every_settlement_stamp_can_be_painted_by_hand():
     assert set(painting.PLACE_STAMPS) == set(mps.PLACE_KINDS)
     sheet = painting.stamp_sheet(stamp_style="painted")
     assert all(len(sheet["sprites"][kind]) == 4 for kind in mps.PLACE_KINDS)
+
+
+def test_an_authored_city_stroke_still_draws_the_walled_city(monkeypatch):
+    """Strokes painted with "city" have always drawn a walled city; they
+    still do, and the unwalled city is a stamp of its own."""
+    walls = []
+    original = mps.PaintedStamps._wall
+    def wall(self, canvas, *args):
+        walls.append(1)
+        return original(self, canvas, *args)
+    monkeypatch.setattr(mps.PaintedStamps, "_wall", wall)
+    art = mps.PaintedStamps(painting.STAMP_SEED)
+    drawn = {}
+    for kind in ("city", "open_city"):
+        walls.clear()
+        stroke = {"id": kind, "layer": "base", "tool": "stamp", "points": [[50, 50, 1]], "size": 3, "opacity": 1,
+                  "pressure": "none", "stamp": kind, "seed": 1, "spacing": 1, "jitter": 0, "scale_jitter": 0, "snow": 0}
+        (instance,) = painting.scatter(painting.clean([stroke])[0], .5)
+        sprite, _, _ = painting.stamp_sprite(art, instance, 1000, painted=art)
+        assert np.asarray(sprite)[..., 3].any()
+        drawn[kind] = bool(walls)
+    assert drawn == {"city": True, "open_city": False}
 
 
 def _plan(world_dir, style="painted", layers=("forests", "mountains", "settlements", "labels")):
