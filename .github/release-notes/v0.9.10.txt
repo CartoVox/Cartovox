@@ -976,6 +976,12 @@ walls.
   instead of 46, Living History runs about a third faster, a large city's
   plan is drawn in two thirds of the time, and saved files are written
   faster.
+- **A whole atlas no longer holds more memory with every plate it draws.**
+  Each plate kept the mountain, tree and town stamps it had sized for
+  itself, so by the last plate of a Full atlas about 2 GB was taken up by
+  stamps no later plate would use. Each plate now lets them go when it is
+  finished. The late plates peak up to 3 GB lower, and every plate comes out
+  exactly as before.
 ## Saving, updating and the Library
 
 - **Fixed: opening a world as the app starts showed two "Still opening"
