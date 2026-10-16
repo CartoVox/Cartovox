@@ -401,12 +401,13 @@ def _shape_note(tier: str, atlas: bool, samples_per_year: int) -> List[str]:
 
 
 def _duration(seconds: float) -> str:
+    # Half up, not round()'s even neighbour: 2.5 minutes is "3 minutes".
     seconds = max(0.0, float(seconds))
     if seconds < 90:
-        return f"{round(seconds)} seconds"
+        return f"{int(seconds + 0.5)} seconds"
     minutes = seconds / 60.0
     if minutes < 60:
-        return f"{round(minutes)} minutes"
+        return f"{int(minutes + 0.5)} minutes"
     hours = minutes / 60.0
     return f"{hours:.1f} hours"
 

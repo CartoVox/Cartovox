@@ -225,7 +225,8 @@ def _has_plates(world_dir: str) -> bool:
 
 
 def _duration(seconds: float) -> str:
-    minutes = max(1, round(float(seconds) / 60.0))
+    # Half up, not round()'s even neighbour: 2.5 minutes is "about 3 minutes".
+    minutes = max(1, int(max(0.0, float(seconds)) / 60.0 + 0.5))
     if minutes < 60:
         return f"about {minutes} minute{'' if minutes == 1 else 's'}"
     return f"about {minutes / 60.0:.1f} hours"
