@@ -950,6 +950,17 @@ walls.
   along the streets, not across the plots, down to the river, the shore or
   the culvert, and a river carried under the town is drawn as a culvert. The
   town's Drains entry in the gazetteer says where the water goes.
+- **The soil carries water from one season to the next.** After the climate
+  is solved, each place's soil fills with rain and melting snow and dries
+  through the warm months, year after year until the cycle repeats. The
+  biomes now read that water rather than the year's rain alone: a winter-
+  wet, summer-dry climate grows open Mediterranean woodland, a monsoon
+  climate with the same rain grows closed forest, and no bog forms where the
+  summer dries the ground. The cell inspector's Runoff & storage section
+  shows the soil water each season, how much of the possible evaporation the
+  ground could give, and the year's water shortfall and surplus; the Climate
+  Lab's seasonal scrubber has a Soil water layer; and the scientific export
+  carries the year's totals.
 ## Speed and memory
 
 - **A faster climate step.** On the reference Mac a Full world took about 6½

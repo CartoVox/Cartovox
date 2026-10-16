@@ -74,7 +74,7 @@ from typing import Any, Dict, Mapping, Optional
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 53
+GENERATOR_EPOCH = 54
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -241,6 +241,9 @@ GENERATOR_CHANGES = (
     (53, "Delta V9",
      "Flashy rivers braid more and steady ones less; rivers have sand or "
      "gravel beds."),
+    (54, "Delta V9",
+     "Soil water carries rain between seasons; summer drought decides "
+     "Mediterranean woodland, canopy cover and where peat forms."),
 )
 
 
