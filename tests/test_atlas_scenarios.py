@@ -188,17 +188,6 @@ def test_whale_route_cannot_connect_across_a_continental_barrier(saved):
     assert not scenarios.calculate("whale_migration", fields, str(directory), 6371)["atlas_routes"]
 
 
-def test_biogeographic_regions_wrap_but_do_not_join_opposite_poles():
-    land = np.zeros((12, 24), bool)
-    land[0, :2] = land[0, -2:] = land[-1, :2] = True
-    fields = dict(land=land, elevation=np.zeros(land.shape),
-                  temp_annual=np.full(land.shape, 20), aridity=np.ones(land.shape))
-    result, categories = scenarios.biogeographic_regions(fields)
-    assert result[0, 0] == result[0, -1]
-    assert result[0, 0] != result[-1, 0]
-    assert len(categories) == 2 and not result[~land].any()
-
-
 def test_bioluminescence_excludes_land_and_separates_water_column_from_surface(saved):
     _, fields = saved
     result = environment_maps.calculate("bioluminescence", fields)

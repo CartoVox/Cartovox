@@ -314,46 +314,6 @@ def migration(view_id, f, radius_km, season):
     return corridor, routes
 
 
-def biogeographic_regions(fields):
-    """Modern barrier/habitat regions; shared ancestry is deliberately unknown."""
-    from world.geosite_ground import _components
-    land = np.asarray(fields["land"], bool)
-    temp = np.asarray(fields["temp_annual"])
-    aridity = np.asarray(fields["aridity"])
-    habitat = np.where(temp < 0, 1, np.where(aridity < .5, 2,
-                       np.where(temp < 12, 3, np.where(temp < 22, 4, 5))))
-    habitat = np.where(np.asarray(fields["elevation"]) > 2500, 6, habitat)
-    output = np.zeros(land.shape, np.int32)
-    regions = []
-    units_by_kind = {}
-    latitude_weights = np.broadcast_to(np.cos(np.deg2rad(
-        90 - (np.arange(land.shape[0])[:, None] + .5) * 180 / land.shape[0])), land.shape)
-    for kind in range(1, 7):
-        labelled, _ = _components(land & (habitat == kind))
-        united = labelled + 1
-        units_by_kind[kind] = united
-        areas = np.bincount(united.ravel(), weights=latitude_weights.ravel())
-        for unit in np.flatnonzero(areas[1:]) + 1:
-            regions.append((float(areas[unit]), kind, int(unit)))
-    regions.sort(key=lambda x: (-x[0], x[1], x[2]))
-    names = ("", "Polar", "Dryland", "Cool woodland", "Temperate", "Tropical", "High mountain")
-    categories = []
-    import colorsys
-    maps = {kind: np.zeros(int(units.max()) + 1, np.int32)
-            for kind, units in units_by_kind.items()}
-    for index, (_, kind, unit) in enumerate(regions, 1):
-        value = min(index, 49)
-        maps[kind][unit] = value
-        if index > 49:
-            continue
-        rgb = colorsys.hsv_to_rgb((index * .61803398875) % 1, .45, .82)
-        categories.append(dict(key=f"region_{value}", label=f"{names[kind]} region {value}" if value < 49 else "Other small isolated habitats",
-                               value=value, color="#%02x%02x%02x" % tuple(round(x * 255) for x in rgb), default=True))
-    for kind, units in units_by_kind.items():
-        output += maps[kind][units]
-    return output, categories
-
-
 def draw_routes(image, routes, scale):
     """Longitude seam-safe route lines, origins and direction arrows."""
     from PIL import ImageDraw

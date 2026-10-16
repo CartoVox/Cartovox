@@ -88,7 +88,10 @@ def _sample(path: str, stamp: tuple, cells: tuple, ports: frozenset, radius_km: 
         fields = saved_fields(data)
         extra = {name: np.asarray(data[name]) for name in ("bedrock_id", "soil_id")
                  if name in data.files}
-    habitat = Habitat(fields, radius_km=radius_km)
+    # Wild goods come only from where the wild thing is native: no ivory
+    # from a realm of wild life the elephant never reached.
+    from .biogeography import read_table
+    habitat = Habitat(fields, radius_km=radius_km, realms=read_table(os.path.dirname(path)))
     shape = habitat.shape
     land = habitat.land
     from .measurements import cells_within_km
@@ -102,7 +105,7 @@ def _sample(path: str, stamp: tuple, cells: tuple, ports: frozenset, radius_km: 
                                "sea_samples": int(habitat.ocean[seas[cell][:2]].sum()) if cell in ports else 0}}
            for cell in cells}
     for species in SPECIES:
-        suit = habitat.suitability(species)
+        suit = habitat.native(species)
         marine = is_sea_species(species)
         key, domain = ("sea", habitat.ocean) if marine else ("species", land)
         for cell, (rr, cc, distance) in (seas if marine else windows).items():

@@ -1290,6 +1290,7 @@ FIELD_RESAMPLING = MappingProxyType({
     "physiographic_region": "categorical",
     "farming_origin": "categorical",
     "wild_crop_count": "categorical",
+    "bio_realm": "categorical",
     "aquifer_id": "categorical",
     "resource_primary_id": "categorical",
     "soil_id": "categorical",

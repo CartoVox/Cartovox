@@ -260,7 +260,7 @@ def _view_categories(world_dir: str, view_id: str,
         return []
     if SCALED_VIEW_REGISTRY[view_id].get("computed") == "environment":
         from .environment_maps import categories
-        return categories(view_id, data)
+        return categories(view_id, data, world_dir)
     if view_id in _HAZARD_CATEGORY_VIEWS:
         from .hazard_maps import categories
         return categories(world_dir, view_id)

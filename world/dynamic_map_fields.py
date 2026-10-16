@@ -151,7 +151,10 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
             calculated = comparison_fields(saved_fields(data), species_key or None,
                                            compare_species_key, radius_km=saved_radius_km(world_dir))
         else:
-            calculated = suitability_fields(saved_fields(data), species_key or None, radius_km=saved_radius_km(world_dir))
+            from .biogeography import read_table
+            calculated = suitability_fields(saved_fields(data), species_key or None,
+                                            radius_km=saved_radius_km(world_dir),
+                                            realms=read_table(world_dir))
         # A land species is painted on land only and a sea species at sea
         # only, so a coast smoothed by the upsampling tints neither side.
         home = (~native_land if is_sea_species(species(species_key or None)) else native_land)

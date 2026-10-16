@@ -15,7 +15,12 @@ year, in person-years of food:
   montane and flooded grasslands, scrub, tundra), times how well the herd
   animals of the species maps would thrive there (``species_ranges``: the
   best of cattle, sheep, goats, horses, camels, yaks, llamas and reindeer),
-  on the share of the ground not under crops.
+  on the share of the ground not under crops. A herd animal is kept only
+  where it spread as a domesticate: tamed beside a farming cradle
+  (domestication.json) and carried through the realms of wild life joined
+  to it by land and those a narrow sea away (``Habitat.native(domestic=True)``,
+  world/biogeography.py), as farming spreads; no herds of an animal its
+  people never met.
 * **Foraging**: wild food by biome, richest in wetlands and forest, on the
   ground not under crops.
 
@@ -31,12 +36,13 @@ from typing import Any, Dict, Mapping
 
 import numpy as np
 
-VERSION = 1
+#: 2: herd animals only where they spread as domesticates.
+VERSION = 2
 #: Fields read from the saved world beyond the ground's own. Missing ones
 #: fall back as ``evidence['fallback_fields']`` says.
 WILD_FIELDS = ("temp_annual", "temp_coldest", "temp_warmest", "ice_fraction", "sst_anomaly",
                "current_v", "discharge_mean_m3s", "canopy", "lake_regime_id", "biome_id",
-               "soil_fertility", "soil_drainage", "is_river")
+               "soil_fertility", "soil_drainage", "is_river", "bio_realm")
 #: How far from its shore a parcel fishes.
 FISH_REACH_KM = 60.0
 #: Person-years of food a km² of sea gives a year at productivity 1, and of lake.
@@ -89,14 +95,16 @@ def _waters(labels: np.ndarray, water: np.ndarray, steps: int) -> np.ndarray:
     return np.where(water, owner, -1)
 
 
-def _grazing(arrays: Mapping[str, Any], radius_km: float, missing: list) -> np.ndarray:
+def _grazing(arrays: Mapping[str, Any], radius_km: float, missing: list,
+             realms: Mapping[str, Any] = None, cradles=None) -> np.ndarray:
     from .species_ranges import REQUIRED_FIELDS, Habitat, species_by_id
     absent = [name for name in REQUIRED_FIELDS if name not in arrays]
     if absent:
         missing.extend(name for name in absent if name not in missing)
         return np.ones(np.asarray(arrays["land"]).shape)
-    habitat = Habitat({name: arrays[name] for name in arrays}, radius_km=radius_km)
-    return np.max([habitat.suitability(species_by_id(name)) for name in GRAZERS], axis=0).astype(np.float64)
+    habitat = Habitat({name: arrays[name] for name in arrays}, radius_km=radius_km, realms=realms)
+    return np.max([habitat.native(species_by_id(name), domestic=True, cradles=cradles)
+                   for name in GRAZERS], axis=0).astype(np.float64)
 
 
 def measure(world: Mapping[str, Any], ground) -> Dict[str, Any]:
@@ -156,7 +164,8 @@ def measure(world: Mapping[str, Any], ground) -> Dict[str, Any]:
     crops = getattr(ground, "crop_density", None)
     wild_share = (np.ones((H, W)) if crops is None
                   else 1.0 - np.clip(np.asarray(crops, np.float64) / PEAK_FOOD_DENSITY, 0.0, 1.0))
-    grazing = _grazing(arrays, ground.radius_km, missing)
+    grazing = _grazing(arrays, ground.radius_km, missing, world.get("bio_realms"),
+                       world.get("farming_cradles"))
     held = labels >= 0
     idx = labels[held]
     weight = (area * wild_share)[held]
@@ -170,7 +179,7 @@ def measure(world: Mapping[str, Any], ground) -> Dict[str, Any]:
         "basis": ("Fisheries: water within 60 km of a parcel's shore, 4 person-years a km² of sea at the "
                   "Fisheries map's productivity 1 and 3 of lake by its warmth and ice (a salt lake a third). "
                   "Herds: pasture by biome on the ground not under crops, times the best herd animal's "
-                  "habitat on the species maps. Foraging: wild food by biome on the ground not under crops. "
+                  "habitat on the species maps, among those that spread there as domesticates. Foraging: wild food by biome on the ground not under crops. "
                   "Scenario ceilings, not stock assessments, herd counts or measured forager densities."),
         "fallback_fields": sorted(set(missing)),
     }

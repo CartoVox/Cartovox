@@ -34,7 +34,8 @@ from .manifest import read_json
 
 GROUND_SCHEMA_VERSION = 4
 #: 5: the fields of the food beyond the fields (history_wild.WILD_FIELDS).
-FINGERPRINT_VERSION = 5
+#: 6: the realms of wild life, which say where herds were kept.
+FINGERPRINT_VERSION = 6
 # Every numerical field consumed by build_ground, including seasonal rain.
 GROUND_FIELDS = (
     "land", "elevation", "suitability", "realm", "precip_annual", "drainage_km2",
@@ -50,6 +51,7 @@ HISTORY_FIELDS = tuple(dict.fromkeys((*GROUND_FIELDS, *WILD_FIELDS)))
 HISTORY_INPUT_FILES = (
     "world_data.npz", "world_summary.json", "world_lore.json", "world_features.geojson",
     "world.json", "world_config.json", "world_brief.json", "lexicon.json", "transport_source.json",
+    "biogeographic_realms.json", "domestication.json",
 )
 #: A parcel is about this big, unless the world's land asks for fewer.
 TARGET_PARCEL_KM2 = 110_000.0
@@ -171,6 +173,7 @@ def read_world(world_dir: str, *, fingerprint_only=False) -> Dict[str, Any]:
     from .manager import saved_world_seed
     from .tongues import specs_from_world_dir
     from .decision_maps import season_weights_for
+    from .biogeography import read_table
     seed = saved_world_seed(world_dir)
     if seed is None:
         seed = (summary.get("planet") or {}).get("seed")
@@ -178,6 +181,10 @@ def read_world(world_dir: str, *, fingerprint_only=False) -> Dict[str, Any]:
             "seed": seed, "routes": history_routes(world_dir, summary=summary,
                 shape=arrays["land"].shape, radius_km=(summary.get("planet") or {}).get("radius_km") or 6371.0),
             "tongue_specs": specs_from_world_dir(world_dir),
+            "bio_realms": read_table(world_dir),
+            "farming_cradles": [(int(row["row"]), int(row["column"])) for row in
+                                (read_json(os.path.join(world_dir, "domestication.json"), {}) or {})
+                                .get("centres") or [] if "row" in row and "column" in row],
             "growing_season_weights": season_weights_for(world_dir).tolist()}
 
 
@@ -354,6 +361,9 @@ def fingerprint(world: Mapping[str, Any]) -> str:
               "seed": world.get("seed", planet.get("seed")),
               "radius_km": planet.get("radius_km") or 6371.0,
               "growing_season_weights": world.get("growing_season_weights"),
+              "farming_cradles": world.get("farming_cradles") or [],
+              "bio_realms": [[row.get("id") for row in (world.get("bio_realms") or {}).get("realms") or []],
+                             (world.get("bio_realms") or {}).get("gap_km")],
               "routes": world.get("routes") or [],
               "tongues": dict(specs), "lexicon": getattr(specs, "lexicon", None)}
     digest.update(json.dumps(inputs, sort_keys=True, separators=(",", ":"), default=str).encode())

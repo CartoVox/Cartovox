@@ -633,6 +633,25 @@ def _fixed_light(data: Any, read: Any, world_dir: str, row: int, col: int,
         forcing=forcing)
 
 
+def _bio_realm_reading(table: Any, value: Any) -> Optional[dict]:
+    """The realm of wild life at a land cell (world/biogeography.py)."""
+    try:
+        index = int(value)
+    except (TypeError, ValueError):
+        return None
+    rows = (table or {}).get("realms") if isinstance(table, dict) else None
+    if index < 0 or not rows or index >= len(rows) or not isinstance(rows[index], dict):
+        return None
+    row = rows[index]
+    return {
+        "id": index, "name": row.get("name"),
+        "isolation_myr": row.get("isolation_myr"),
+        "endemism": row.get("endemism"),
+        "sister_realms": list(row.get("sister_names") or []),
+        "text": row.get("text"),
+    }
+
+
 def inspect_world_cell(world_dir: str, latitude: float,
                        longitude: float, *, scope: Any = None,
                        pick_km: Optional[float] = None) -> dict[str, Any]:
@@ -678,6 +697,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
             if isinstance(crop, dict) and crop.get("id")
         }
         aquifer_report = read(os.path.join(world_dir, "aquifers.json"))
+        realm_table = read(os.path.join(world_dir, "biogeographic_realms.json"))
         aquifer_bodies = aquifer_report.get("aquifers") or []
 
         if "elevation" not in data.files or data["elevation"].ndim != 2:
@@ -1350,6 +1370,9 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "wetland": _wetland_reading(
                     data, row, col, shape, biome_id, land_field,
                     hollow=row * width + col in _saved_water_facts(world_dir)["hollows"]),
+                "biogeographic_realm": _bio_realm_reading(
+                    realm_table, _cell(data, "bio_realm", row, col, shape, -1)
+                    if land and not lake else -1),
             },
             "civilization": {
                 "settlement_suitability": _round(_cell(

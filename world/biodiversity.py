@@ -4,7 +4,8 @@ Two readings, both computed on request from world_data.npz:
 
 * **Habitat richness** -- how many of the app's wild species (the animals
   and wild plants of the Species & varieties map, world/species_ranges.py)
-  would find a home in each cell, each counted by its habitat suitability,
+  live in each cell, each counted by its habitat suitability where it is
+  native (a deer never reached a realm across the sea; world/biogeography.py),
   plus the wild ancestors of crops the domestication model found there
   (``wild_crop_count``). A cell where deer, wolf, oak and three wild grains
   all thrive scores about six.
@@ -47,14 +48,15 @@ def wild_species():
     return [row for row in SPECIES if row["group"] in WILD_GROUPS]
 
 
-def richness_arrays(fields, wild_crop_count=None, *, radius_km=DEFAULT_RADIUS_KM) -> np.ndarray:
-    """Wild species at home in each cell (sum of suitabilities), plus wild
-    crop ancestors; NaN at sea."""
+def richness_arrays(fields, wild_crop_count=None, *, radius_km=DEFAULT_RADIUS_KM,
+                    realms=None) -> np.ndarray:
+    """Wild species at home in each cell (sum of suitabilities where each is
+    native, world/biogeography.py), plus wild crop ancestors; NaN at sea."""
     from .species_ranges import Habitat
-    habitat = Habitat(fields, radius_km=radius_km)
+    habitat = Habitat(fields, radius_km=radius_km, realms=realms)
     total = np.zeros(habitat.shape, dtype=np.float64)
     for row in wild_species():
-        total += habitat.suitability(row)
+        total += habitat.native(row)
         habitat._memo.clear()
     if wild_crop_count is not None:
         total += np.clip(np.asarray(wild_crop_count, dtype=float), 0.0, None)
@@ -117,12 +119,12 @@ def endemism_arrays(land, richness, *, radius_km: float = DEFAULT_RADIUS_KM) -> 
     return np.where(land, out, np.nan).astype(np.float32)
 
 
-def biodiversity_from_data(data, *, radius_km: float = DEFAULT_RADIUS_KM) -> dict:
+def biodiversity_from_data(data, *, radius_km: float = DEFAULT_RADIUS_KM, realms=None) -> dict:
     from .species_ranges import saved_fields
     richness = richness_arrays(
         saved_fields(data),
         np.asarray(data["wild_crop_count"]) if "wild_crop_count" in data.files else None,
-        radius_km=radius_km)
+        radius_km=radius_km, realms=realms)
     endemism = endemism_arrays(np.asarray(data["land"], dtype=bool), richness,
                                radius_km=radius_km)
     return {"habitat_richness": richness, "island_endemism": endemism}
@@ -131,10 +133,11 @@ def biodiversity_from_data(data, *, radius_km: float = DEFAULT_RADIUS_KM) -> dic
 @lru_cache(maxsize=4)
 def _cached(world_dir: str, stamp: tuple) -> dict:
     del stamp
+    from .biogeography import read_table
     from .species_ranges import saved_radius_km
     radius_km = saved_radius_km(world_dir)
     with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
-        return biodiversity_from_data(data, radius_km=radius_km)
+        return biodiversity_from_data(data, radius_km=radius_km, realms=read_table(world_dir))
 
 
 def biodiversity_saved_world(world_dir: str) -> dict:

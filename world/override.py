@@ -968,6 +968,13 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
             from .geologic_history import write_foundation_copy
             write_foundation_copy(tec.foundation, out_dir)
             ctx.local_paths["geologic_foundation_path"] = "geologic_foundation.json"
+            # Which blocks of crust lay together, era by era: the realms of
+            # wild life read it (world/biogeography.py), every rebuild from
+            # this copy.
+            from .biogeography import write_lineage
+            from .geologic_history import _resolve_foundation_path
+            write_lineage(_resolve_foundation_path(cfg.geologic_foundation_path, out_dir),
+                          out_dir, tec.foundation_selected_age_myr)
             step(f"  promoted geological era "
                  f"{tec.foundation_selected_age_myr:g} Myr as tectonic foundation")
 
@@ -1377,6 +1384,19 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     # domestication.json on disk describing the terrain the author had just
     # changed. Stale is worse than absent: the aquifer view still answered,
     # and answered about a world that no longer existed.
+    step("biogeography: realms of wild life, parted by sea, mountain and desert")
+    from world.biogeography import build_realms, read_lineage, unit_map
+    from world.biogeography import published as _bio_published
+    lineage = read_lineage(out_dir) if tec.foundation is not None else None
+    foundation_fields = getattr(tec, "foundation_fields", None) if lineage else None
+    biogeography = build_realms(
+        land, elev, radius_km=grid.radius_km, aridity=aridity, biome_id=biome_id,
+        units=(unit_map(foundation_fields["plate_id"], foundation_fields["terrane_id"],
+                        foundation_fields["crust_kind"], lineage["n_plates"])
+               if foundation_fields is not None else None),
+        lineage=lineage if foundation_fields is not None else None)
+    step(f"  {len(biogeography['realms'])} realms of wild life")
+
     step("domestication: wild crop packages and where farming could begin")
     from world.domestication import build_domestication
     domestication = build_domestication(
@@ -1384,7 +1404,7 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         temp_coldest=clim.temp_coldest, precip_mm=clim.precip_annual,
         moisture=aridity, elevation=elev, biome_id=biome_id,
         soil_fertility=getattr(surface, "fertility", None),
-        slope=getattr(hyd, "max_slope", None))
+        slope=getattr(hyd, "max_slope", None), biogeography=biogeography)
 
     step("physiography: the world's natural regions")
     from world.physiography import build_physiography
@@ -1422,6 +1442,7 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
                                     "aquifers")},
         "physiography": {key: value for key, value in physiography.items()
                          if key not in ("region_map", "regions")},
+        "biogeographic_realms": _bio_published(biogeography),
         "igneous_provinces": [
             {key: value for key, value in province.items() if key != "xyz"}
             for province in getattr(tec, "igneous_provinces", [])],
@@ -1478,6 +1499,7 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         elev=elev, land=land, biome_id=biome_id, canopy=canopy,
         aridity=aridity, ground_surface=ground_surface,
         surface=surface, resources=resources, domestication=domestication,
+        biogeography=biogeography,
         physiography=physiography, aquifers=aquifers,
         ridge_analysis=ridge_analysis, frame_record=frame_record,
         seam_shift=seam_shift, feature_edit_report=feature_edit_report,
@@ -1690,7 +1712,8 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
         elev=elev, land=land, biome_id=biome_id, canopy=canopy,
         aridity=aridity, ground_surface=terrain.ground_surface,
         surface=surface, resources=resources,
-        domestication=domestication, civ=civ, fant=fant, settle=settle,
+        domestication=domestication, biogeography=terrain.biogeography,
+        civ=civ, fant=fant, settle=settle,
         nation_brief=nation_brief, physiography=terrain.physiography,
         aquifers=terrain.aquifers, ridge_analysis=terrain.ridge_analysis,
         frame_record=terrain.frame_record, seam_shift=terrain.seam_shift,
@@ -2018,6 +2041,7 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     stats["domestication"] = published["domestication"]
     stats["aquifers"] = published["aquifers"]
     stats["physiography"] = published["physiography"]
+    stats["biogeographic_realms"] = published["biogeographic_realms"]
     stats["igneous_provinces"] = published["igneous_provinces"]
     stats["mantle_plumes"] = published.get("mantle_plumes") or []
     if published["data_map_detail"]:
@@ -3025,6 +3049,7 @@ def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None
             farming_potential=domestication["farming_potential"].astype(np.float32),
             farming_origin=domestication["farming_origin"].astype(np.int16),
             wild_crop_count=domestication["stand_count"].astype(np.int16),
+            bio_realm=sim.biogeography["realm_map"].astype(np.int16),
             igneous_province_intensity=np.asarray(
                 getattr(tec, "igneous_province_intensity",
                         np.zeros_like(elev)), dtype=np.float32),
@@ -3092,3 +3117,5 @@ def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None
     _domestication_report["influenced_hearths"] = bool(
         cfg.use_domestication_hearths)
     atomic_write_json(f"{o}/domestication.json", _domestication_report)
+    from .biogeography import REALM_FILE, summarise as _summarise_realms
+    atomic_write_json(os.path.join(o, REALM_FILE), _summarise_realms(sim.biogeography))

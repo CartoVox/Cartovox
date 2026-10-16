@@ -139,6 +139,12 @@ MAX_CENTRES = 12
 #: across Europe at roughly a kilometre a year over four millennia.
 SPREAD_REACH_KM = 4200.0
 
+#: Farming crosses from its cradle's realm of wild life (world/biogeography.py)
+#: to another only over a sea this narrow: to Britain, Crete or Japan, never
+#: across an ocean. It fills its own realm, and the realms joined to it by
+#: land, first.
+SEA_CROSSING_KM = 400.0
+
 
 def crop_envelope(crop: Mapping[str, Any], *, land, temp_annual=None,
                   temp_coldest=None, precip_mm=None, moisture=None,
@@ -260,8 +266,12 @@ def _great_circle_km(grid, row: int, column: int) -> np.ndarray:
 def build_domestication(grid, land, *, temp_annual=None, temp_coldest=None,
                         precip_mm=None, moisture=None, elevation=None,
                         summer_dryness=None, soil_fertility=None, slope=None,
-                        biome_id=None) -> Dict[str, Any]:
-    """Wild stands, domestication centres, and the reach of each package."""
+                        biome_id=None, biogeography=None) -> Dict[str, Any]:
+    """Wild stands, domestication centres, and the reach of each package.
+
+    With ``biogeography`` (world/biogeography.build_realms), a package
+    spreads within its cradle's realm and the realms joined to it by land
+    first, and then across seas no wider than ``SEA_CROSSING_KM``."""
     land = np.asarray(land, dtype=bool)
     area = np.asarray(grid.cell_area_km2, dtype=float)
 
@@ -324,13 +334,24 @@ def build_domestication(grid, land, *, temp_annual=None, temp_coldest=None,
     # not simply "everywhere warm".
     farmed = np.zeros(land.shape, dtype=bool)
     origin = np.full(land.shape, -1, dtype=np.int16)
+    reaches = []
     for index, centre in enumerate(centres):
         distance = _great_circle_km(grid, centre["row"], centre["column"])
         members = [CROP_INDEX[name] for name in centre["founder_crops"]]
         grows = envelopes[members].max(axis=0) >= STAND_THRESHOLD
-        reach = land & grows & (distance <= SPREAD_REACH_KM)
-        origin = np.where(reach & ~farmed, index, origin)
-        farmed |= reach
+        reaches.append(land & grows & (distance <= SPREAD_REACH_KM))
+    stages = [reaches]
+    if biogeography is not None and biogeography.get("realms"):
+        home, across = _realm_stages(biogeography, centres)
+        stages = [[reach & home[i] for i, reach in enumerate(reaches)],
+                  [reach & across[i] for i, reach in enumerate(reaches)]]
+    reached = [np.zeros(land.shape, dtype=bool) for _ in centres]
+    for stage in stages:
+        for index, reach in enumerate(stage):
+            origin = np.where(reach & ~farmed, index, origin)
+            farmed |= reach
+            reached[index] |= reach
+    for centre, reach in zip(centres, reached):
         centre["reached_km2"] = round(float(area[reach].sum()), 1)
         centre["reached_land_share"] = round(
             float(area[reach].sum() / max(area[land].sum(), 1.0)), 4)
@@ -357,6 +378,30 @@ def build_domestication(grid, land, *, temp_annual=None, temp_coldest=None,
         "farmed": farmed,
         "farming_origin": origin,
     }
+
+
+def _realm_stages(biogeography: Mapping[str, Any], centres):
+    """Per centre: the ground of its own realm group, and of the groups a
+    narrow sea away."""
+    from .biogeography import land_groups
+    realm = np.asarray(biogeography["realm_map"])
+    group = np.asarray(land_groups(biogeography), dtype=np.int64)
+    gap = np.asarray([[np.inf if value is None else value for value in row]
+                      for row in biogeography["gap_km"]], dtype=float)
+    group_map = np.where(realm >= 0, group[np.maximum(realm, 0)], -1)
+    home, across = [], []
+    for centre in centres:
+        own = int(realm[centre["row"], centre["column"]])
+        if own < 0:
+            home.append(np.zeros(realm.shape, bool))
+            across.append(np.zeros(realm.shape, bool))
+            continue
+        mine = np.flatnonzero(group == group[own])
+        near = {int(group[b]) for b in range(len(group))
+                if group[b] != group[own] and gap[mine, b].min() <= SEA_CROSSING_KM}
+        home.append(group_map == group[own])
+        across.append(np.isin(group_map, sorted(near)))
+    return home, across
 
 
 def summarise(result: Mapping[str, Any]) -> Dict[str, Any]:

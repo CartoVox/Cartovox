@@ -1429,6 +1429,11 @@ def _climate_sections(world: _World, cell: Optional[dict], lat: Any, lon: Any,
     natural = (cell or {}).get("natural_region") or {}
     if natural.get("name"):
         facts.append(_fact("Natural region", f"{natural['name']} ({natural.get('label')})", DERIVED))
+    wild = ecology.get("biogeographic_realm") or {}
+    if wild.get("text"):
+        facts.append(_fact("Wild life", wild["text"], MODELLED,
+                           "realms of wild life drawn from the sea, mountains and deserts between "
+                           "them; an estimate at the scale of continents"))
     if geology.get("soil"):
         fert = _num(geology.get("fertility"))
         word = "rich" if fert is not None and fert > 0.7 else "fair" if fert is not None and fert > 0.4 else "poor"

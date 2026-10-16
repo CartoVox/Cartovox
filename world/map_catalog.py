@@ -875,7 +875,7 @@ MAP_FIELD_UNITS = {
     "surface_cover_id": "surficial cover class", "present_ice_cover": "boolean",
     "surface_crust_age_myr": "Myr",
     "igneous_province_intensity": "relative index",
-    "physiographic_region": "region ID", "farming_potential": "relative index",
+    "physiographic_region": "region ID", "bio_realm": "realm ID", "farming_potential": "relative index",
     "farming_origin": "origin ID", "wild_crop_count": "count",
     "aquifer_id": "aquifer ID", "depth_to_water_m": "m",
     "aquifer_thickness_m": "m", "channel_regime_id": "regime class",

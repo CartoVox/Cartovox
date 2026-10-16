@@ -183,13 +183,14 @@ VIEWS += (
               "Blues",
               mask_land=True,
           ))),
-    _view("biogeographic_regions", "Biogeographic region candidates", "life_society",
-          ("temp_annual", "aridity"),
-          "Connected modern habitats divided by oceans, climate and high-mountain barriers.", "heuristic",
-          "Present-day connected habitat regions, with longitude wrapping and high-mountain barriers. The "
-          "48 largest regions have individual keys; smaller regions share a key. Ancestry, historical "
-          "dispersal, extinction and changing land bridges are unknown; these are candidates for authored "
-          "biogeography."),
+    _view("biogeographic_regions", "Biogeographic realms", "life_society",
+          ("bio_realm",),
+          "Realms of wild life, parted by deep sea, high mountains, desert and narrow necks of land.",
+          "heuristic",
+          "Realms are drawn from land joined at low sea level (shelves under 130 m), barriers on land and "
+          "the width of the sea, and on a Deep Time world from when their crust last lay together. "
+          "Isolation and endemism are estimates at the scale of continents, not a census of animals.",
+          required_files=("biogeographic_realms.json",)),
     _view("human_migration", "Human migration scenario", "life_society", SCENARIO_FIELDS,
           "Choose an origin and trace terrain-weighted land dispersal towards saved settlements.", "scenario",
           SCENARIO_NOTE,
@@ -314,10 +315,24 @@ CATALOG_VIEWS = tuple({k: v for k, v in row.items()
                       for row in VIEWS)
 
 
-def categories(view_id, fields=None):
-    if view_id == "biogeographic_regions" and fields is not None:
-        from .atlas_scenarios import biogeographic_regions
-        return biogeographic_regions(fields)[1]
+#: One colour per realm, in the realm table's order (largest first).
+REALM_COLOURS = ("#6f9b5f", "#c58b4c", "#5f8fb0", "#b5677d", "#8f7fb8", "#c9b45a",
+                 "#4f9e95", "#a8704f", "#7f9a3d", "#5d6fa3", "#c47a9e", "#8a8a5c")
+
+
+def realm_categories(world_dir):
+    """The realm table as map classes: value = realm id + 1."""
+    from .biogeography import read_table
+    table = read_table(world_dir) or {}
+    return [dict(key=f"realm_{row['id'] + 1}", label=str(row.get("name") or f"Realm {row['id'] + 1}"),
+                 value=int(row["id"]) + 1, color=REALM_COLOURS[int(row["id"]) % len(REALM_COLOURS)],
+                 default=True)
+            for row in table.get("realms") or []]
+
+
+def categories(view_id, fields=None, world_dir=None):
+    if view_id == "biogeographic_regions":
+        return realm_categories(world_dir)
     return [dict(key=key, label=label, color=color, value=i, default=True)
             for i, (key, label, color) in enumerate(BY_ID[view_id]["categories"], 1)]
 
@@ -353,8 +368,8 @@ def calculate(view_id, fields, world_dir=None, radius_km=6371., *, origin=None, 
         from .atlas_scenarios import calculate as scenario
         return scenario(view_id, fields, world_dir, radius_km, origin, season)
     if view_id == "biogeographic_regions":
-        from .atlas_scenarios import biogeographic_regions
-        return {"biogeographic_regions_class": biogeographic_regions(fields)[0]}
+        realm = np.asarray(fields["bio_realm"], dtype=np.int32)
+        return {"biogeographic_regions_class": np.where(land & (realm >= 0), realm + 1, 0).astype(np.int16)}
     if view_id == "annual_evaporation":
         return {"annual_evaporation_equivalent": fields["evaporation_annual_mm"],
                 "annual_ocean_evaporation": np.where(land, np.nan, fields["ocean_evaporation_mm"]),

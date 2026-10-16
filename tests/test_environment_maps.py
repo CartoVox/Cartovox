@@ -41,8 +41,11 @@ def world(tmp_path):
         "ocean_evaporation_mm": np.where(land, 0., 1300.),
         "land_evapotranspiration_mm": np.where(land, 700., 0.),
         "realm": np.where(land, np.where(cols > 35, 1, 0), -1),
+        "bio_realm": np.where(land, np.where(rows > 12, 1, 0), -1).astype(np.int16),
     }
     np.savez_compressed(tmp_path / "world_data.npz", **fields)
+    (tmp_path / "biogeographic_realms.json").write_text(json.dumps({"realms": [
+        {"id": 0, "name": "Northern realm"}, {"id": 1, "name": "Southern realm"}]}))
     (tmp_path / "world_config.json").write_text(json.dumps({"width": 48, "height": 24, "radius_km": 6100, "seed": 42}))
     (tmp_path / "world_summary.json").write_text(json.dumps({"mantle_plumes": [{"lat": 0, "lon": 179}],
         "cradles": [{"lat": 0, "lon": 20, "row": 12, "col": 26}],

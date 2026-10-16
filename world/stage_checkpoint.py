@@ -213,7 +213,7 @@ SIMULATION_OUTPUTS = (
     "10_drainage.png", "11_ocean_currents.png", "13_seasonal_temperature.png",
     "14_seasonal_precipitation.png", "16_tidal_range.png", "17_soils.png",
     "18_glacial_legacy.png", "19_resources.png", "physiography.json",
-    "aquifers.json", "domestication.json", "hydrology_graph.json",
+    "aquifers.json", "domestication.json", "biogeographic_realms.json", "hydrology_graph.json",
     "tectonic_provenance.json", "orbital_forcing.json", "moisture_provenance.json", "climate_coupling.json",
     "ridge_skeleton.json", "ridge_skeleton.geojson",
     os.path.join("projection_sources", "02_biomes.png"),
@@ -1327,7 +1327,7 @@ TERRAIN_STAGES = ("tec", "clim", "glacial", "hyd", "surface", "resources")
 
 #: The ground's other values the peoples and the publishing half read.
 TERRAIN_WORLD = ("elev", "land", "biome_id", "canopy", "aridity", "ground_surface",
-                 "domestication", "physiography", "aquifers", "ridge_analysis",
+                 "domestication", "biogeography", "physiography", "aquifers", "ridge_analysis",
                  "frame_record", "seam_shift", "feature_edit_report", "published")
 
 #: Files the ground writes. A rebuild that starts at the peoples leaves them
