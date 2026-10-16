@@ -7,6 +7,7 @@ each intercepted lake budget plus terminal-flow closure.
 from __future__ import annotations
 from pathlib import Path
 import numpy as np
+from .analysis import cells_by_label
 from .storage import read_json
 from .scientific_validation import InvariantResult
 from .sphere import Grid
@@ -214,12 +215,14 @@ def check_settled_lakes(fields, graph, model, *, radius_km, liquid_source=None):
     if int(model.get('solved_basins',-1))!=len(nodes):raise ValueError('Lake node count does not match routing evidence')
     by_id={}
     shore=np.zeros(n)
+    # Every lake's cells from one grouping of the raster, in raster order.
+    values,grouped,bounds=cells_by_label(lake_id)
+    footprint={int(value):grouped[bounds[index]:bounds[index+1]] for index,value in enumerate(values.tolist())}
     for node in nodes:
         lid=int(node['id'])
         if lid in by_id:raise ValueError('Duplicate lake identifier')
         by_id[lid]=node
-        cells=np.flatnonzero(lake_id==lid)
-        if not cells.size:raise ValueError(f'Lake {lid} has no saved footprint')
+        if lid not in footprint:raise ValueError(f'Lake {lid} has no saved footprint')
         routing=node.get('routing') or {}
         fraction=float(routing.get('shoreline_fraction',0.))
         shoreline=np.asarray(routing.get('shoreline_cells',[]),dtype=np.int64)
@@ -358,7 +361,7 @@ def check_settled_lakes(fields, graph, model, *, radius_km, liquid_source=None):
     if visited!=n:raise ValueError('Saved channel receivers contain a cycle')
     # A lake's arrivals are the dry water reaching its cells or its outlet
     # entry, and the overflow other lakes send it.
-    arrival={lid:replay[:,lake_id==lid].sum(axis=1) for lid in by_id}
+    arrival={lid:replay[:,footprint[lid]].sum(axis=1) for lid in by_id}
     for cell,lid in delivery.items():
         arrival[lid]=arrival[lid]+replay[:,cell]
     ocean_arrival=replay[:,~flat_land].sum(axis=1)+ocean_arm;sink_arrival=replay[:,terminal].sum(axis=1)
@@ -394,8 +397,7 @@ def check_settled_lakes(fields, graph, model, *, radius_km, liquid_source=None):
         values=[budget[key] for key in ('inflow','direct_precipitation','evaporation','seepage','outflow','storage_change')]
         if not np.isfinite(values).all():raise ValueError('Lake budget contains non-finite values')
         incoming=arrival[lid]
-        cells=lake_id==lid
-        lake_discharge=saved[:,cells]
+        lake_discharge=saved[:,footprint[lid]]
         valid=(agrees(proof.get('intercepted_seasonal_m3',[-1]*k),incoming)
                and agrees(budget['inflow'],incoming.sum())
                and agrees(budget['outflow'],transfer_out[lid].sum())

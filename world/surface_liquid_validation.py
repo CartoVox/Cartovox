@@ -9,6 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .analysis import cells_by_label
 from .manifest import load_json
 
 VERSION = 'surface_liquid_schema'
@@ -95,30 +96,45 @@ def check_source(fields, graph, *, radius_km):
     if not isinstance(lakes, list):
         raise ValueError('Liquid source requires recorded lake bodies')
     seen = set()
+    # Each lake's footprint is read from one grouping of the lake raster, in
+    # the raster's own cell order, rather than a whole-map mask per lake.
+    flat_land = land.ravel()
+    flat_area = area.ravel()
+    flat_seasonal = seasonal.reshape(seasonal.shape[0], -1)
+    values, grouped, starts = cells_by_label(indexes)
+    where = {int(value): index for index, value in enumerate(values.tolist())}
     for node in lakes:
         identity = node.get('id')
         if type(identity) is not int or identity < 0 or identity in seen:
             raise ValueError('Invalid or duplicate lake identity')
         seen.add(identity)
-        mask = indexes == identity
-        if not mask.any() or np.any(mask & ~land):
+        index = where.get(identity)
+        cells = (grouped[starts[index]:starts[index + 1]] if index is not None
+                 else np.empty(0, dtype=np.int64))
+        if not cells.size or not flat_land[cells].all():
             raise ValueError('Liquid source lake footprint is missing or outside land')
         routing = node.get('routing') or {}
         # Settled lakes (model 2) also wet a recorded share of the height
         # group they are pinned on; that share receives the same liquid input.
-        share = np.zeros(land.size)
+        weight = np.ones(cells.size)
         shoreline = np.asarray(routing.get('shoreline_cells', []), dtype=np.int64)
         if shoreline.size:
             fraction = float(routing.get('shoreline_fraction', 0.))
             if (not 0. <= fraction <= 1. or (shoreline < 0).any() or (shoreline >= land.size).any()
-                    or mask.ravel()[shoreline].any()):
+                    or (indexes.ravel()[shoreline] == identity).any()):
                 raise ValueError(f'Lake {identity} shoreline share is malformed')
-            share[shoreline] = fraction
-        weight = (mask.ravel().astype(float) + share).reshape(land.shape)
-        footprint = weight > 0
+            # The last of a repeated cell's shares stands, as an assignment.
+            share = dict(zip(shoreline.tolist(), [fraction] * shoreline.size))
+            cells = np.concatenate((cells, np.fromiter(share, dtype=np.int64, count=len(share))))
+            weight = np.concatenate((weight, np.fromiter(share.values(), dtype=float, count=len(share))))
+            order = np.argsort(cells, kind='stable')
+            cells, weight = cells[order], weight[order]
+            keep = weight > 0
+            cells, weight = cells[keep], weight[keep]
         with np.errstate(over='ignore', invalid='ignore'):
-            expected = np.sum(seasonal[:, footprint] * (area * weight)[footprint][None, :], axis=1) * 1000.
-            tolerance = np.sum(_precision(seasonal[:, footprint]) * (area * weight)[footprint][None, :], axis=1) * 1000.
+            scaled = flat_area[cells] * weight
+            expected = np.sum(flat_seasonal[:, cells] * scaled[None, :], axis=1) * 1000.
+            tolerance = np.sum(_precision(flat_seasonal[:, cells]) * scaled[None, :], axis=1) * 1000.
         tolerance += 64 * np.finfo(float).eps * expected
         if not np.isfinite(expected).all() or not np.isfinite(tolerance).all():
             raise ValueError('Liquid source volume exceeds finite numeric range')

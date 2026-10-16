@@ -13,6 +13,8 @@ from typing import Any, Mapping
 
 import numpy as np
 
+from .analysis import cells_by_label
+
 
 REGIME_NAMES = {
     1: "open",
@@ -145,7 +147,7 @@ def _outlet_status(grid, cells: np.ndarray, regime: str, node: Any,
             pass
     if outlet is not None and hasattr(grid, "neighbors8"):
         adjacent = np.asarray(grid.neighbors8(outlet), dtype=bool).any(axis=0)
-        if bool(adjacent[cells].any()):
+        if bool(adjacent.ravel()[cells].any()):
             return True
     return regime == "open"
 
@@ -221,19 +223,27 @@ def select_lakes_for_display(grid, hydrology: Any, names: Mapping | None = None,
     regimes: dict[str, dict[str, int]] = {}
     all_ids = sorted(int(value) for value in np.unique(lake_id[water])
                      if int(value) >= 0)
+    # Each lake's cells, in raster order, from one grouping of the raster
+    # rather than a whole-map mask per lake.
+    values, grouped, bounds = cells_by_label(np.where(water, lake_id, -1))
+    footprint = {int(value): grouped[bounds[index]:bounds[index + 1]]
+                 for index, value in enumerate(values.tolist())}
+    flat_area = np.broadcast_to(cell_area, water.shape).ravel()
+    flat_depth = depth.ravel() if depth is not None else None
+    flat_regime = regime_id.ravel() if regime_id is not None else None
     for identity in all_ids:
-        cells = water & (lake_id == identity)
+        cells = footprint[identity]
         node = nodes.get(identity)
-        area_km2 = float(_value(node, "area_km2", cell_area[cells].sum()))
+        area_km2 = float(_value(node, "area_km2", flat_area[cells].sum()))
         maximum_depth_m = float(_value(
             node, "maximum_depth_m",
-            float(depth[cells].max()) if depth is not None and cells.any() else 0.0))
+            float(flat_depth[cells].max()) if flat_depth is not None and cells.size else 0.0))
         residence = _value(node, "residence_time_years", None)
         try:
             residence = float(residence) if residence is not None else None
         except (TypeError, ValueError):
             residence = None
-        regime = _regime_for(identity, cells, regime_id, node)
+        regime = _regime_for(identity, cells, flat_regime, node)
         is_open = _outlet_status(grid, cells, regime, node, outlet)
         keep, reason = _retained(
             profile, thresholds,

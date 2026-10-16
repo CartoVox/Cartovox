@@ -27,6 +27,20 @@ ISLAND_DEFINITION = (f"landmasses of {ISLAND_MIN_AREA_KM2:,.0f} km² up to "
                      f"{CONTINENT_MIN_AREA_KM2 / 1e6:g} million km²")
 
 
+def cells_by_label(labels):
+    """Flat cell indices of every label, each run ascending as ``flatnonzero``.
+
+    Returns ``(values, cells, starts)``: label ``values[i]`` holds
+    ``cells[starts[i]:starts[i + 1]]``. One sort replaces a whole-map
+    comparison per label, which costs a map's worth per lake on a world of
+    thousands of lakes.
+    """
+    flat = np.asarray(labels).ravel()
+    cells = np.argsort(flat, kind="stable")
+    values, starts = np.unique(flat[cells], return_index=True)
+    return values, cells, np.r_[starts, flat.size]
+
+
 def landmass_counts(areas_km2):
     """``(continents, islands)`` among landmass areas, by the two thresholds."""
     areas = [float(area or 0.0) for area in areas_km2]

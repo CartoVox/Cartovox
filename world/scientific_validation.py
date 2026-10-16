@@ -868,9 +868,12 @@ def drainage_accumulation(archive: Mapping[str, Any], *, radius_km: float) -> In
             {"blocked_cell_count": int(n - visited)},
             _first_location((indegree > 0).reshape(shape)))
     expected = replay.copy()
-    lakes = np.unique(lake[lake >= 0])
-    for lake_id in lakes:
-        cells = np.flatnonzero(lake == lake_id)
+    from .analysis import cells_by_label
+    lakes, grouped, bounds = cells_by_label(lake)
+    first = int(np.searchsorted(lakes, 0))
+    lakes = lakes[first:]
+    for index in range(first, first + lakes.size):
+        cells = grouped[bounds[index]:bounds[index + 1]]
         flowing = bool((receiver[cells] >= 0).any())
         expected[cells] = replay[cells].max() if flowing else replay[cells].sum()
     tolerance = 1e-3 + 1e-6 * np.abs(expected)
