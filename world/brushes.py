@@ -809,3 +809,12 @@ class BrushLibrary:
             self._cache.clear()
         self._cache[ck] = im
         return im
+
+    def release_sizes(self):
+        """Let go of the resized copies; the built stamps stay.
+
+        A copy's size follows its plate's scale, so a copy is seldom asked for
+        again by a later plate. Their pixels are Pillow's own memory, invisible
+        to tracemalloc, and kept across a plate set they grew to 2 GiB.
+        """
+        self._cache.clear()

@@ -16,6 +16,7 @@ northern ones, which is what gives a stamped map its sense of depth.
 """
 
 import dataclasses
+import functools
 import os
 
 import numpy as np
@@ -43,6 +44,34 @@ def _library(seed, variants):
     if key not in _LIB_CACHE:
         _LIB_CACHE[key] = BrushLibrary(seed=seed, variants=variants)
     return _LIB_CACHE[key]
+
+
+def release_plate_caches():
+    """Drop the stamp and glyph images sized for the plate just drawn.
+
+    Both caches are keyed by pixel size, which follows each plate's scale, so a
+    plate set kept adding to them: 2 GiB of resized stamps by the twelfth
+    plate of a Full atlas (docs/scientific-evidence/atlas-memory-2026-10-16).
+    Every entry is redrawn identically when asked for again. A plate drawn
+    side by side with this one simply redraws the copies it still wants.
+    """
+    from .allocator import release_freed_blocks
+    from .labels import LabelPlacer
+    for library in list(_LIB_CACHE.values()):
+        library.release_sizes()
+    LabelPlacer._GLYPH_CACHE.clear()
+    release_freed_blocks()
+
+
+def _releases_plate_caches(render):
+    @functools.wraps(render)
+    def wrapper(*args, **kwargs):
+        try:
+            return render(*args, **kwargs)
+        finally:
+            release_plate_caches()
+    return wrapper
+
 
 # Default supersampling factor; overridden per render from cfg.atlas_supersample.
 # Drawn big, then resolved down, which is what gives a stamped edge its
@@ -1138,6 +1167,7 @@ def _preflight(cfg, width_px, nrow, ncol, report=None, budget_bytes=None,
     return plan
 
 
+@_releases_plate_caches
 def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                  civ=None, fantasy=None, settle=None, tec=None, names=None,
                  region=None, width_px=2600, title=None, seed=0, mode=None,

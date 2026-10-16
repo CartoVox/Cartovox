@@ -532,6 +532,62 @@ class InPlateProgressTests(unittest.TestCase):
             self.assertTrue(os.path.isfile(path))
 
 
+class PlateCacheReleaseTests(unittest.TestCase):
+    """Stamps and glyphs sized for one plate go with it.
+
+    Kept across a Full plate set, the resized stamps grew to 2 GiB of Pillow
+    memory by the twelfth plate (docs/scientific-evidence/atlas-memory-2026-10-16).
+    """
+
+    def _held(self):
+        from world.labels import LabelPlacer
+        stamps = sum(len(library._cache) for library in atlas._LIB_CACHE.values())
+        return stamps, len(LabelPlacer._GLYPH_CACHE)
+
+    def _fill(self):
+        from world.labels import LabelPlacer
+        atlas._library(7, 2).get("hill", size=40)
+        LabelPlacer._GLYPH_CACHE[("probe",)] = Image.new("RGBA", (4, 4))
+        self.assertGreater(self._held()[0], 0)
+
+    def test_a_released_stamp_is_redrawn_identically(self):
+        library = atlas._library(7, 2)
+        first = library.get("mountain", False, False, size=52, variant=1).tobytes()
+        library.release_sizes()
+        self.assertEqual(library._cache, {})
+        self.assertTrue(library._sprites)
+        again = library.get("mountain", False, False, size=52, variant=1)
+        self.assertEqual(again.tobytes(), first)
+
+    def test_a_plate_leaves_no_sized_images_behind(self):
+        grid, elevation, land, hydrology = _tiny_world()
+        self._fill()
+        with tempfile.TemporaryDirectory() as folder:
+            atlas.render_atlas(
+                grid, CONFIG, elevation, land, hydrology,
+                np.zeros(land.shape, np.int16), np.zeros(land.shape),
+                os.path.join(folder, "plate.png"), width_px=300, seed=1)
+        self.assertEqual(self._held(), (0, 0))
+
+    def test_a_cancelled_plate_lets_them_go_too(self):
+        from world.jobs import GenerationCancelled
+        grid, elevation, land, hydrology = _tiny_world()
+        self._fill()
+
+        def cancel(_fraction, label):
+            if label.startswith("lettering"):
+                raise GenerationCancelled("cancelled")
+
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaises(GenerationCancelled):
+                atlas.render_atlas(
+                    grid, CONFIG, elevation, land, hydrology,
+                    np.zeros(land.shape, np.int16), np.zeros(land.shape),
+                    os.path.join(folder, "plate.png"), width_px=300, seed=1,
+                    progress=cancel)
+        self.assertEqual(self._held(), (0, 0))
+
+
 def test_plate_stage_progress_preserves_cooperative_cancellation():
     from world.atlas_stages import StageTimer
     from world.jobs import GenerationCancelled
