@@ -569,6 +569,11 @@ walls.
 - **Editing lives in Tools.** Political hierarchy moved from Map appearance
   to Tools › Peoples beside Nations, so Map appearance only changes how the
   map looks. The Export menu fits without scrolling on a laptop.
+- **The Export menu's projection marked "on screen" saves the map exactly
+  as you see it:** its turn, its look and filters, the grid while it is on,
+  and the borders, places and pins while they show. With Mercator on screen
+  a "Mercator (as shown)" choice saves the 3:2 sheet beside the square Web
+  Mercator. The other projections export as before.
 ## Writing, lore and history
 
 - **Collect books in one omnibus.** Choose Omnibus in the book export menu,
