@@ -540,6 +540,10 @@ walls.
   is cut into the hill on its uphill side and built up with the spoil below,
   drawn in shadow and pale under the plots, and the town's summary says how
   much earth was moved. Towns on level ground are unchanged.
+- **The 3D views run on a current three.js.** The planet globe, landscape,
+  planet and voxel views look as they did, with a library about a tenth
+  smaller, and a device without WebGL 2 is told so plainly instead of the
+  view failing.
 ## Writing, lore and history
 
 - **Collect books in one omnibus.** Choose Omnibus in the book export menu,
