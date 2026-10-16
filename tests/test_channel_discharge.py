@@ -343,3 +343,14 @@ def test_a_step_onto_a_shared_crest_may_fall_by_every_lake_leaving_across_it():
     report = discharge_continuity(fields, graph)
     assert report.status == "error" and report.evidence["falling_steps"] == 1
 
+
+def test_a_lake_draining_its_own_storage_closes_its_budget():
+    # Seed 106 kept at its 420 Myr ice age: the lakes never agreed with the
+    # channels, and one near the south pole was left with nothing reaching
+    # it, draining its storage. Each term is saved to 1e-3 m3, and the
+    # closure measured against an inflow side of zero failed publication.
+    from world.lake_validation import _budget_closes
+    budget = {"inflow": 0.0, "direct_precipitation": 0.0, "evaporation": 667231444.776,
+              "seepage": 162834298.272, "outflow": 3212383754.453, "storage_change": -4042449497.5}
+    assert _budget_closes(budget)
+    assert not _budget_closes(budget | {"outflow": 3212383754.453 + 1e5})

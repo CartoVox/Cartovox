@@ -12,6 +12,20 @@ from .scientific_validation import InvariantResult
 from .sphere import Grid
 
 SEASONS=('midwinter','spring','midsummer','autumn')
+BUDGET_TERMS=('inflow','direct_precipitation','evaporation','seepage','outflow','storage_change')
+
+
+def _budget_closes(budget):
+    """A lake's year closes: what reaches it leaves, is lost or is stored.
+
+    Each term is saved to 1e-3 m3, so the tolerance follows the largest term,
+    not the inflow side: a lake the routing fallback left draining its own
+    storage (nothing reaching it, no liquid falling on it) has an inflow side of
+    zero against terms of billions of cubic metres.
+    """
+    terms=[float(budget[key]) for key in BUDGET_TERMS]
+    gap=terms[0]+terms[1]-sum(terms[2:])
+    return abs(gap)<=1e-3*len(terms)+1e-5*max(abs(term) for term in terms)
 
 
 def check_lake_routing(fields, graph, *, radius_km):
@@ -126,8 +140,7 @@ def check_lake_routing(fields, graph, *, radius_km):
         valid=(agrees(proof.get('intercepted_seasonal_m3',[-1]*k),routed)
                and agrees(proof.get('displaced_runoff_seasonal_m3',[-1]*k),displaced)
                and agrees(budget['inflow'],inflow) and agrees(budget['outflow'],flux.sum())
-               and agrees(budget['inflow']+budget['direct_precipitation'],
-                          budget['evaporation']+budget['seepage']+budget['outflow']+budget['storage_change']))
+               and _budget_closes(budget))
         if not valid:budget_failures.append(int(node['id']))
         displaced_total+=float(displaced.sum());precip_total+=float(budget['direct_precipitation'])
         loss_total+=float(budget['evaporation']+budget['seepage']+budget['storage_change'])
@@ -387,8 +400,7 @@ def check_settled_lakes(fields, graph, model, *, radius_km, liquid_source=None):
                and agrees(node.get('seasonal_outflow_m3',[-1]*k),transfer_out[lid])
                and agrees(lake_discharge,np.repeat(incoming[:,None],lake_discharge.shape[1],axis=1))
                and bool(node['hydrologically_open'])==bool(transfer_out[lid].sum()>0)
-               and agrees(budget['inflow']+budget['direct_precipitation'],
-                          budget['evaporation']+budget['seepage']+budget['outflow']+budget['storage_change']))
+               and _budget_closes(budget))
         if not valid:budget_failures.append(lid)
         precip_total+=float(budget['direct_precipitation'])
         loss_total+=float(budget['evaporation']+budget['seepage']+budget['storage_change'])
