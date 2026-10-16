@@ -63,7 +63,11 @@ def test_parallel_seasons_match_serial_fields_and_diagnostics(monkeypatch, terra
         assert reported[-2:] == [0.9, 1.0]
     assert {0.6, 0.7, 0.8} <= set(progress)
     for key, value in serial.__dict__.items():
-        if key in ('cfg', 'g', '_noise', '_trace_grid', 'execution_workers', 'orbit'):
+        # _last_moisture_state is where the latest single solve left the air
+        # (5ac375b1): a one-worker run solves on the climate itself, so only
+        # it keeps one. Every season's state is compared in `seasons`.
+        if key in ('cfg', 'g', '_noise', '_trace_grid', 'execution_workers', 'orbit',
+                   '_last_moisture_state'):
             continue
         same(value, parallel.__dict__[key])
 
