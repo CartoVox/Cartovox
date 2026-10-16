@@ -564,7 +564,10 @@ def fields(source, cache: Dict[str, Any]) -> Dict[str, np.ndarray]:
         return cache[key]
     rows, columns = source.elevation.shape
     k = _block_size(columns)
-    high = np.clip((source.elevation - 1600.0) / 1400.0, 0.0, 1.0).astype(np.float32)
+    # Snow, relief and mist read the ground as it is seen: an ice sheet's
+    # surface (world/ice_sheets), not the rock under it.
+    surface = getattr(source, "surface", source.elevation)
+    high = np.clip((surface - 1600.0) / 1400.0, 0.0, 1.0).astype(np.float32)
     high = _upsample(_smooth3(_block_reduce(high, k, "mean")), (rows, columns), k)
     # Grass streaks: noise generated narrow and stretched eight times across.
     narrow = _periodic_noise(source.seed, STREAK_STREAM, (rows * 2, max(8, columns // 4)), 3.0, 2)
@@ -574,8 +577,8 @@ def fields(source, cache: Dict[str, Any]) -> Dict[str, np.ndarray]:
         "cloud": _periodic_noise(source.seed, CLOUD_STREAM, (rows * 2, columns * 2), 16.0, 3),
         "streak": streak,
         "gap": crack_gap(source.seed, (rows, columns)),
-        "snow": snow_cover(source.elevation, source.biome_id),
-        "local_relief": local_relief(source.elevation),
+        "snow": snow_cover(surface, source.biome_id),
+        "local_relief": local_relief(surface),
         "high": np.clip(high * 1.4, 0.0, 1.0),
         "volcanic": volcanic_ground(source),
     }
@@ -735,18 +738,24 @@ def relief_placements(source, plan, cache: Dict[str, Any]) -> Dict[str, np.ndarr
     rise = grid["local_relief"][row, col]
     snow = grid["snow"][row, col]
     water = (elevation <= 0.0) | source.lake[row, col] | source.salt_pan[row, col]
+    # Glyphs read an ice sheet's surface, not the rock under it, and none
+    # stands on the sheet itself: its dome is smooth, and the ranges higher
+    # than it stand through it bare (world/ice_sheets).
+    elevation = getattr(source, "surface", source.elevation)[row, col]
+    ice = getattr(source, "ice_thickness", None)
+    bare = ~water if ice is None else ~water & ~(np.asarray(ice)[row, col] > 0.0)
     biome = np.clip(np.asarray(source.biome_id, dtype=np.int64)[row, col], 0, len(BIOMES) - 1)
     icy = biome == _ICE_CAP
     score = np.clip(rise / 700.0, 0.0, 1.0) * np.clip((elevation - 250.0) / 400.0, 0.0, 1.0)
     score = np.where(icy, score * np.clip((rise - 900.0) / 900.0, 0.0, 1.0), score)
-    mountain = ~water & (score > 0.22) & (draws[:, 0] < score * 1.15)
+    mountain = bare & (score > 0.22) & (draws[:, 0] < score * 1.15)
     hill_chance = np.clip((rise - 60.0) / 350.0, 0.0, 1.0) * 0.9 * ~icy
-    hill = ~water & ~mountain & (elevation > 20.0) & (score <= 0.5) & (draws[:, 0] < hill_chance)
+    hill = bare & ~mountain & (elevation > 20.0) & (score <= 0.5) & (draws[:, 0] < hill_chance)
     # Volcanoes: a few of the peaks on volcanic ground, and the odd shield
     # cone rising from a hotspot plain or island.
     volcanic = grid["volcanic"][row, col]
     volcano = ((mountain & (volcanic > 0.35) & (draws[:, 3] < 0.2 * volcanic))
-               | (~water & ~mountain & (volcanic > 0.6) & (elevation > 100.0) & (draws[:, 3] < 0.05)))
+               | (bare & ~mountain & (volcanic > 0.6) & (elevation > 100.0) & (draws[:, 3] < 0.05)))
     mountain &= ~volcano
     hill &= ~volcano
     dune = np.zeros_like(mountain)
@@ -1339,7 +1348,7 @@ def render_paint(window, cache: Dict[str, Any]) -> np.ndarray:
     width = window.plan["resolution"]["width"]
     detail = float(window.plan.get("detail", 0.0) or 0.0)
     biome = np.clip(window.biome, 0, len(BIOMES) - 1)
-    elevation = np.maximum(window.elevation, 0.0)
+    elevation = np.maximum(getattr(window, "surface", window.elevation), 0.0)
     land = window.land
     canopy = window.canopy
     mottle = _sample2(window, grid["mottle"])
@@ -1464,7 +1473,7 @@ def availability(source, report: Dict[str, Dict[str, Any]]) -> None:
         report["mountains"].update(available=False, reason="no land stands above its surroundings")
     else:
         report["mountains"]["source"] = "mountain and hill glyphs placed by saved relief"
-    if float(np.max(source.elevation)) < 1700.0:
+    if float(np.max(getattr(source, "surface", source.elevation))) < 1700.0:
         report["clouds"].update(available=False, reason="no ground is high enough to gather mist")
     else:
         report["clouds"]["source"] = "mist over the highest saved ground"

@@ -453,6 +453,7 @@
     "id:btn-dl-health": "a",
     "id:btn-dl-heightmap-16": "a",
     "id:btn-dl-heightmap-8": "a",
+    "id:btn-dl-heightmap-bed": "a",
     "id:btn-dl-hexcrawl": "a",
     "id:btn-dl-interactive": "a",
     "id:btn-dl-kml": "a",

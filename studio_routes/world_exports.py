@@ -172,16 +172,21 @@ def get_projection(world_id: str, world_dir: str, query: Query,
 
 def get_heightmap(world_id: str, world_dir: str, query: Query,
                   _params: Mapping[str, str]) -> RouteResponse:
-    """The saved elevation as a 16-bit or 8-bit greyscale PNG, scale in its text."""
+    """The saved elevation as a 16-bit or 8-bit greyscale PNG, scale in its text.
+
+    ``ground=bed`` asks for the ground under the ice sheets rather than the
+    top of the ice."""
     try:
         from world.heightmap import export_heightmap
-        result = export_heightmap(world_dir, _query_value(query, "bits", "16") or "16")
+        ground = _query_value(query, "ground", "surface") or "surface"
+        result = export_heightmap(world_dir, _query_value(query, "bits", "16") or "16", ground)
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, ValueError, KeyError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
     bits = result["scale"]["bits"]
-    return FileResponse(result["path"], download_name=f"{_stem(world_dir)}_heightmap_{bits}bit.png",
+    suffix = "_bed" if ground == "bed" else ""
+    return FileResponse(result["path"], download_name=f"{_stem(world_dir)}_heightmap_{bits}bit{suffix}.png",
                         content_type="image/png")
 
 

@@ -90,3 +90,18 @@ def ice_surface(elevation, land, ice_thickness):
     if not lift.any():
         return elevation
     return np.asarray(elevation, dtype=float) + lift
+
+
+#: The white an ice sheet is washed toward on a tinted sheet, and how far.
+ICE_SHEET_WHITE = (236.0, 241.0, 245.0)
+ICE_SHEET_WASH = 0.82
+
+
+def wash_ice_sheets(rgb, land, ice_thickness):
+    """Draw an ice sheet as ice, as atlases draw Greenland: the tint is washed
+    toward white over the first 300 m of ice, so its height is left to the
+    shading rather than to the rock colours of a height tint."""
+    if ice_thickness is None:
+        return rgb
+    cover = (ICE_SHEET_WASH * smoothstep(0.0, 300.0, np.where(land, ice_thickness, 0.0)))[..., None]
+    return rgb * (1.0 - cover) + np.array(ICE_SHEET_WHITE) * cover

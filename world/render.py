@@ -626,11 +626,8 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
         rgb = _graphical_landcover(
             rgb, grid, elev, land, biome_id=biome_id, canopy=canopy)
     rgb = _sand_tint(rgb, grid, land, ground_surface, 0.72)
-    if ice_thickness is not None:
-        # An ice sheet is drawn as ice, as atlases draw Greenland: its height
-        # is in the shading, not in the rock colours of the tint.
-        cover = (0.82 * smoothstep(0.0, 300.0, np.where(land, ice_thickness, 0.0)))[..., None]
-        rgb = rgb * (1.0 - cover) + np.array([236.0, 241.0, 245.0]) * cover
+    from .ice_sheets import wash_ice_sheets
+    rgb = wash_ice_sheets(rgb, land, ice_thickness)
     if map_style == "classic":
         shade = np.where(land, 0.42 + 0.78 * sh,
                          0.80 + 0.30 * (sea_relief * sh + (1 - sea_relief) * .7))[..., None]

@@ -325,7 +325,7 @@ def test_the_elevation_is_the_one_the_sheet_was_drawn_from(world):
                 "column": 0, "row": 0}
         drawn = rs._Window(source, plan, tile, None)
         elevation, metres = rs.sheet_elevation(source, plan)
-        assert np.array_equal(elevation, drawn.elevation)
+        assert np.array_equal(elevation, drawn.surface)
         assert metres == pytest.approx(drawn.km_per_pixel_y * 1000.0)
 
 

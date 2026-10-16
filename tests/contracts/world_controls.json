@@ -97,6 +97,7 @@
     "btn-dl-health": "MODE:export",
     "btn-dl-heightmap-16": "MODE:export",
     "btn-dl-heightmap-8": "MODE:export",
+    "btn-dl-heightmap-bed": "MODE:export",
     "btn-dl-hexcrawl": "MODE:export",
     "btn-dl-interactive": "MODE:export",
     "btn-dl-kml": "MODE:export",

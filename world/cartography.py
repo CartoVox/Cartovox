@@ -622,13 +622,16 @@ CONTOUR_INK = (105, 80, 49, 150)
 
 
 def contour_lines(source, interval, cache):
-    """Elevation contours at every ``interval`` metres, in cell units, traced once."""
+    """Elevation contours at every ``interval`` metres, in cell units, traced once.
+
+    Over an ice sheet they follow the ice surface, as an atlas's do."""
     from .render_studio import contour_polylines
     key = ("contours", interval)
     if key not in cache:
-        ceiling = min(float(np.max(source.elevation)), 20000)
+        surface = getattr(source, "surface", source.elevation)
+        ceiling = min(float(np.max(surface)), 20000)
         cache[key] = [points for level in np.arange(interval, ceiling + 1, interval)
-                      for points in contour_polylines(source.elevation, level)]
+                      for points in contour_polylines(surface, level)]
     return cache[key]
 
 

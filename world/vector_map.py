@@ -660,6 +660,7 @@ class _Builder:
         self.ids = _unique_ids()
         self.names = self.source.summary.get("names") or {}
         self._elevation_gen = None
+        self._surface_gen = None
 
         width_mm = PAPER_MM[options["size"]]
         self.width = width_mm * PT_PER_MM
@@ -695,6 +696,16 @@ class _Builder:
         if self._elevation_gen is None:
             self._elevation_gen = self.tracer.generator(self.source.elevation)
         return self._elevation_gen
+
+    @property
+    def surface_gen(self):
+        """The ground as it is seen, an ice sheet's surface over its bed, for
+        the land's height bands and contours; the coast stays the bed's."""
+        if self.source.surface is self.source.elevation:
+            return self.elevation_gen
+        if self._surface_gen is None:
+            self._surface_gen = self.tracer.generator(self.source.surface)
+        return self._surface_gen
 
     def polygon_rings(self, polygons: Iterable[List[np.ndarray]],
                       min_area: Optional[float] = None) -> List[np.ndarray]:
@@ -751,7 +762,7 @@ class _Builder:
         mode = self.options["land"]
         label = {"bands": "Land by elevation", "biomes": "Land by biome", "flat": "Land"}[mode]
         layer = Layer(self.ids("Land"), label)
-        top = float(np.nanmax(self.source.elevation)) + 1.0
+        top = float(np.nanmax(self.source.surface)) + 1.0
         bands = _band_colours(self.land_stops)
         if mode != "bands":
             from .map_appearance import ramp
@@ -764,7 +775,8 @@ class _Builder:
         for low, _high, colour in bands:
             if low >= top:
                 continue
-            rings = self.polygon_rings(self.tracer.polygons(self.elevation_gen, low, top))
+            generator = self.elevation_gen if low <= 0 else self.surface_gen
+            rings = self.polygon_rings(self.tracer.polygons(generator, low, top))
             if not rings:
                 continue
             name = "Land" if low <= 0 else f"Land above {_format_metres(low)}"
@@ -857,10 +869,10 @@ class _Builder:
 
     def contours(self) -> Layer:
         layer = Layer(self.ids("Elevation-contours"), "Elevation contours")
-        top = float(np.nanmax(self.source.elevation))
+        top = float(np.nanmax(self.source.surface))
         level = CONTOUR_INTERVAL_M
         while level < top:
-            sheet = self.lens.lines(self.tracer.lines(self.elevation_gen, level), min_length=2.0)
+            sheet = self.lens.lines(self.tracer.lines(self.surface_gen, level), min_length=2.0)
             if sheet:
                 name = f"Contour {_format_metres(level)}"
                 layer.items.append(Lines(self.ids(name), name, sheet, CONTOUR_INK,

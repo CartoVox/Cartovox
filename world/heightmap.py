@@ -5,6 +5,9 @@ The heightmap is the saved elevation, sea floor and land alike, as a 16-bit
 lowest point is black and the highest white, linearly; the metres each grey
 step stands for, the height of black and the grey of sea level are written
 into the PNG's text chunks, so a terrain tool can read the scale back.
+
+Over an ice sheet it is the top of the ice (``world.ice_sheets``), the ground
+as it is seen; ``ground="bed"`` asks for the rock under the ice instead.
 """
 from __future__ import annotations
 
@@ -18,6 +21,9 @@ from PIL import Image, PngImagePlugin
 
 BITS = (16, 8)
 DEFAULT_BITS = 16
+#: What the heights are of: the ice sheets' surface, or the ground under them.
+GROUNDS = ("surface", "bed")
+DEFAULT_GROUND = "surface"
 
 
 def heightmap_levels(elevation: np.ndarray, bits: int = DEFAULT_BITS):
@@ -59,8 +65,10 @@ def heightmap_pnginfo(scale: Dict[str, Any], world_name: str = "") -> PngImagePl
     info = PngImagePlugin.PngInfo()
     title = f"{world_name} heightmap".strip()
     info.add_text("Title", title or "Heightmap")
+    what = {"surface": "Elevation, ice sheets at their surface",
+            "bed": "Elevation of the ground under the ice sheets"}.get(scale.get("ground"), "Elevation")
     info.add_text("Description", (
-        f"Elevation, {scale['low_m']:.0f} m (black) to {scale['high_m']:.0f} m (white), "
+        f"{what}, {scale['low_m']:.0f} m (black) to {scale['high_m']:.0f} m (white), "
         f"{scale['metres_per_step']:.4g} m per grey step; sea level is grey "
         f"{scale['sea_level_grey']}. Equirectangular, {scale['width']} x {scale['height']}."))
     info.add_text("Software", "CartoVox")
@@ -77,22 +85,41 @@ def _world_name(world_dir: str) -> str:
         return ""
 
 
-def export_heightmap(world_dir: str, bits: Any = DEFAULT_BITS) -> Dict[str, Any]:
-    """Write ``exports/heightmap_<bits>bit.png`` and say what it holds."""
+def export_heightmap(world_dir: str, bits: Any = DEFAULT_BITS,
+                     ground: Any = DEFAULT_GROUND) -> Dict[str, Any]:
+    """Write ``exports/heightmap_<bits>bit.png`` (``..._bed.png`` for the
+    ground under the ice) and say what it holds."""
     try:
         bits = int(bits)
     except (TypeError, ValueError):
         raise ValueError("A heightmap is 16-bit or 8-bit.") from None
+    ground = str(ground or DEFAULT_GROUND)
+    if ground not in GROUNDS:
+        raise ValueError("A heightmap is of the ice surface or of the ground under the ice.")
     data_path = os.path.join(world_dir, "world_data.npz")
     if not os.path.isfile(data_path):
         raise FileNotFoundError("This world has no saved terrain to export.")
     with np.load(data_path, allow_pickle=False) as data:
         elevation = np.asarray(data["elevation"])
+        thickness = (np.asarray(data["ice_thickness_m"], dtype=float)
+                     if "ice_thickness_m" in data.files else None)
+        land = (np.asarray(data["land"], dtype=bool) if "land" in data.files
+                else elevation > 0.0)
+    if thickness is not None and not np.any(thickness > 0.0):
+        thickness = None
+    if ground == "surface" and thickness is not None:
+        from .ice_sheets import ice_surface
+        elevation = ice_surface(elevation, land, thickness)
     levels, scale = heightmap_levels(elevation, bits)
+    if thickness is not None:
+        # Said only where there is an ice sheet to tell apart, so the
+        # heightmap of a world without one reads as it always did.
+        scale["ground"] = ground
     image = heightmap_png(levels, scale)
     directory = os.path.join(world_dir, "exports")
     os.makedirs(directory, exist_ok=True)
-    target = os.path.join(directory, f"heightmap_{bits}bit.png")
+    suffix = "_bed" if ground == "bed" else ""
+    target = os.path.join(directory, f"heightmap_{bits}bit{suffix}.png")
     handle, temporary = tempfile.mkstemp(dir=directory, suffix=".tmp")
     os.close(handle)
     try:

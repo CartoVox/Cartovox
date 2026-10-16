@@ -1188,10 +1188,17 @@ def export_mesh(world_dir: str, kind: str, detail: str = 'full', printed=None):
     if kind == 'glb' and printed is not None:
         raise ValueError('A printable solid is STL or OBJ')
     with np.load(os.path.join(world_dir, 'world_data.npz'), allow_pickle=False) as saved:
+        # The terrain as it is seen: an ice sheet stands at its surface
+        # (world/ice_sheets.py), as the relief sheet draping a glTF shows it.
+        elevation = saved['elevation']
+        if 'ice_thickness_m' in saved.files:
+            from .ice_sheets import ice_surface
+            elevation = ice_surface(elevation, saved['land'] if 'land' in saved.files else elevation > 0,
+                                    saved['ice_thickness_m'])
         if kind == 'glb':
-            data = glb_bytes(saved['elevation'], detail, _relief_texture(world_dir))
+            data = glb_bytes(elevation, detail, _relief_texture(world_dir))
         elif printed is None:
-            data = mesh_bytes(saved['elevation'], kind, detail)
+            data = mesh_bytes(elevation, kind, detail)
         else:
             radius = 6371.0
             try:
@@ -1204,7 +1211,7 @@ def export_mesh(world_dir: str, kind: str, detail: str = 'full', printed=None):
             if shape not in ('flat', 'globe'):
                 raise ValueError('Choose a flat print or a globe')
             build = globe_bytes if shape == 'globe' else print_bytes
-            data, report = build(saved['elevation'], kind, land, radius, detail, printed)
+            data, report = build(elevation, kind, land, radius, detail, printed)
     directory = os.path.join(world_dir, 'exports')
     os.makedirs(directory, exist_ok=True)
     # The detail is in the filename: two exports of the same world at

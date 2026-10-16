@@ -510,6 +510,19 @@ class Source:
             # land, so a lake's hollow below the datum is not drawn as sea.
             self.land_elevation = land_signed_elevation(
                 self.elevation, field("land"))
+            # The ground as it is seen: the ice sheets' surface over the bed
+            # (world/ice_sheets). Tints, shading, contours and the tilted
+            # camera read it; coasts and water read the bed. The same array
+            # as `elevation` in a world without an ice sheet.
+            from .ice_sheets import ice_surface
+            self.ice_thickness = field("ice_thickness_m")
+            saved_land = field("land")
+            self.surface = ice_surface(
+                self.elevation,
+                self.land_elevation > 0.0 if saved_land is None else saved_land,
+                self.ice_thickness)
+            if self.surface is not self.elevation:
+                self.surface = self.surface.astype(np.float32)
             self.drainage = field("drainage_km2")
             self.is_river = field("is_river")
             self.flow_receiver = field("channel_receiver")
@@ -830,7 +843,7 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
         if symbols:
             have["settlements"]["source"] = f"{len(symbols)} saved settlement positions; {omitted} omitted for spacing or density"
         have["contours"].update(
-            available=float(np.max(source.elevation)) >= appearance["contour_interval"],
+            available=float(np.max(source.surface)) >= appearance["contour_interval"],
             reason="no land reaches the selected contour interval",
             source=f"saved elevation, {appearance['contour_interval']:g} m interval")
         for layer in ("roads", "sea_lanes", "landmarks", "divisions"):
@@ -1078,6 +1091,9 @@ class _Window:
                     wy0 + (self.origin[1] + self.size[1]) * sy)
 
         self.elevation = sample_continuous(source.elevation, self.box, self.size)
+        surface = getattr(source, "surface", source.elevation)
+        self.surface = (self.elevation if surface is source.elevation else
+                        sample_continuous(surface, self.box, self.size))
         coast = land_heights(source)
         self.land = (self.elevation if coast is source.elevation else
                      sample_continuous(coast, self.box, self.size)) > 0.0
@@ -1142,9 +1158,10 @@ class _Window:
 
         Computed from the resampled elevation and the *pixel's* ground size, so
         a larger render does not silently steepen every slope — which is what
-        happens if a grid-resolution shader is applied to a finer raster.
+        happens if a grid-resolution shader is applied to a finer raster. It
+        shades the ground as it is seen: an ice sheet's surface, not its bed.
         """
-        elevation = self.elevation
+        elevation = self.surface
         dzdx = (np.roll(elevation, -1, 1) - np.roll(elevation, 1, 1)) / (
             2.0 * self.km_per_pixel_x * 1000.0)
         dzdy = (np.roll(elevation, -1, 0) - np.roll(elevation, 1, 0)) / (
@@ -1240,9 +1257,13 @@ def _layer_land(window: _Window) -> np.ndarray:
         tinted = _tint_stops(window, 0)
         if tinted is not None:
             from .map_appearance import band_fill
-            rgb = band_fill(np.maximum(window.elevation, 0.0), tinted)
+            rgb = band_fill(np.maximum(window.surface, 0.0), tinted)
         else:
-            rgb = ramp(np.maximum(window.elevation, 0.0), stops)
+            rgb = ramp(np.maximum(window.surface, 0.0), stops)
+        if window.surface is not window.elevation:
+            from .ice_sheets import wash_ice_sheets
+            rgb = wash_ice_sheets(rgb, window.land,
+                                  np.maximum(window.surface - window.elevation, 0.0))
         if window.noise is not None:
             grain = 1.0 + 0.16 * window.plan["detail"] * window.noise[..., None]
             rgb = rgb * grain
@@ -1298,7 +1319,7 @@ def _layer_relief(window: _Window) -> np.ndarray:
     if quality != "off":
         from .relief_depth import depth_shade
         value = value * depth_shade(
-            window.elevation,
+            window.surface,
             metres_per_pixel_x=window.km_per_pixel_x * 1000.0,
             metres_per_pixel_y=window.km_per_pixel_y * 1000.0,
             azimuth_deg=azimuth,
@@ -2644,7 +2665,8 @@ def ensure_composite(bundle_dir: str) -> str:
 
 def sheet_elevation(source: Source,
                     plan_data: Mapping[str, Any]) -> Tuple[np.ndarray, float]:
-    """The saved elevation on exactly the pixels a sheet was drawn on.
+    """The saved ground as it is seen (an ice sheet's surface, not its bed)
+    on exactly the pixels a sheet was drawn on.
 
     Returned with the sheet's north-south ground scale in metres a pixel,
     because anything reading the two together -- an oblique camera, a slope
@@ -2656,7 +2678,7 @@ def sheet_elevation(source: Source,
     height = int(plan_data["resolution"]["height"])
     cells = (plan_data.get("window") or {}).get("cells") or [
         0.0, 0.0, float(source.columns), float(source.rows)]
-    elevation = sample_continuous(source.elevation, cells, (width, height))
+    elevation = sample_continuous(source.surface, cells, (width, height))
     share_y = (cells[3] - cells[1]) / float(source.rows)
     metres = math.pi * source.radius_km * 1000.0 * share_y / max(height, 1)
     return elevation, metres

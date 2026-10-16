@@ -254,6 +254,7 @@
         listen(node('btn-dl-view-svg'), 'click', exportViewSvg);
         listen(node('btn-dl-heightmap-16'), 'click', event => exportHeightmap(event, 16));
         listen(node('btn-dl-heightmap-8'), 'click', event => exportHeightmap(event, 8));
+        listen(node('btn-dl-heightmap-bed'), 'click', event => exportHeightmap(event, 16, 'bed'));
         listen(node('btn-dl-tectonics'), 'click', downloadTectonics);
         listen(node('btn-dl-orbit'), 'click', downloadOrbit);
         listen(node('btn-dl-health'), 'click', downloadHealth);
@@ -679,14 +680,17 @@
         renderVectorSetup();
       }
 
-      function exportHeightmap(event, bits) {
+      /* The heights are the top of any ice sheet; `bed` asks for the ground
+         under the ice instead (world/heightmap.py). */
+      function exportHeightmap(event, bits, ground = '') {
         event?.preventDefault?.();
         const worldId = requireWorld(
           'Heightmap export needs a saved world',
           'Open or generate a committed world before exporting it.');
         if (!worldId) return;
+        const under = ground === 'bed' ? '&ground=bed' : '';
         exportWork('the heightmap', () => openExternal(
-          `/api/worlds/${worldId}/export/heightmap?bits=${bits === 8 ? 8 : 16}`, '_blank'));
+          `/api/worlds/${worldId}/export/heightmap?bits=${bits === 8 ? 8 : 16}${under}`, '_blank'));
       }
 
       async function saveJsonResponse(response, worldId, suffix) {
