@@ -102,12 +102,14 @@ def test_history_is_not_falsely_compared_to_later_author_edits_or_source_recipe(
 
 
 def test_authoritative_revision_keeps_exact_local_migration_history(tmp_path):
-    from world.manifest import record_revision, restore_revision_files
+    from world.manifest import record_revision, restore_revision_files, revision_file
     root = saved_world(tmp_path); write(root)
     before = (root/FILE).read_bytes()
     revision = record_revision(str(root), kind='sculpt')
     assert FILE in revision['files']
-    assert (root/'revisions'/revision['id']/FILE).read_bytes() == before
+    # Revision content lives once in the revision object store (dfeccf6a).
+    with open(revision_file(str(root), revision['id'], FILE), 'rb') as kept:
+        assert kept.read() == before
     (root/FILE).write_text('{broken')
     restore_revision_files(str(root), revision['id'])
     assert (root/FILE).read_bytes() == before

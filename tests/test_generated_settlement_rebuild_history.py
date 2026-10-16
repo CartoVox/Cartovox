@@ -107,13 +107,15 @@ def test_stale_source_discard_and_changed_target_never_publish_history(source,mo
 def test_history_is_in_revision_backup_freshness_and_next_rebuild_copy(source,monkeypatch,tmp_path):
     import zipfile
     from world.rebuild_place_history import FILE,read_history,capture
-    from world.manifest import load_manifest,record_revision,restore_revision_files
+    from world.manifest import load_manifest,record_revision,restore_revision_files,revision_file
     from world.project_backup import export_project_backup
     from world.manuscript.check_coverage import input_fingerprint
     folder,state=prepared(source,monkeypatch);result=drafts.act(source,state['id'],'accept')
     target=source.parent/result['target_id'];saved=(target/FILE).read_bytes()
     revision=load_manifest(str(target))['active_revision']
-    assert (target/'revisions'/revision/FILE).read_bytes()==saved
+    # Revision content lives once in the revision object store (dfeccf6a).
+    with open(revision_file(str(target),revision,FILE),'rb') as kept:
+        assert kept.read()==saved
     packed=export_project_backup(str(target))
     with zipfile.ZipFile(packed) as archive:
         assert archive.read('project/'+FILE)==saved
