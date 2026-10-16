@@ -39,6 +39,7 @@ import numpy as np
 
 from .drawn_rivers import MAX_RIVER_POINTS
 from .manifest import load_manifest, read_json
+from .ui_text import Joined, Text, messages
 
 #: A line holds as many points as a drawn road or a blank-canvas river.
 MAX_POINTS = MAX_RIVER_POINTS
@@ -126,17 +127,20 @@ def _basin_names(world_dir: str, basin_id: np.ndarray) -> Dict[int, str]:
 def _basin_label(name: str | None, ends: str, other: bool) -> str:
     if name:
         bare = name[4:] if name.lower().startswith("the ") else name
-        return f"the {bare} basin"
-    return f"{'another' if other else 'an'} unnamed basin draining to {ends}"
+        return Text("the {name} basin", name=bare)
+    if other:
+        return Text("another unnamed basin draining to {ends}", ends=Text(ends))
+    return Text("an unnamed basin draining to {ends}", ends=Text(ends))
 
 
 def _crossing_message(labels: List[str]) -> str:
     if len(labels) < 2:
         return ""
     later = labels[1:]
-    into = later[0] if len(later) == 1 else f"{', '.join(later[:-1])} and {later[-1]}"
-    return (f"This line crosses from {labels[0]} into {into}; water can't flow uphill "
-            "over the divide, so part of it may stay dry.")
+    into = (later[0] if len(later) == 1
+            else Text("{list} and {last}", list=Joined(later[:-1], ", "), last=later[-1]))
+    return Text("This line crosses from {first} into {later}; water can't flow uphill "
+                "over the divide, so part of it may stay dry.", first=labels[0], later=into)
 
 
 def _course_steps(graph: Mapping[str, Any]) -> tuple[Dict[int, int], Dict[int, int]]:
@@ -223,13 +227,15 @@ def old_course(world_dir: str, graph: Mapping[str, Any], cells: np.ndarray,
     rank = ranks.get(leaves) or ranks.get(path[0]) or 0
     name = _river_names(world_dir).get(f"rivers:R{rank}", "").strip() if rank else ""
     bare = name[4:] if name.lower().startswith("the ") else name
-    river = f"the {bare}" if bare else "the river"
-    cells_text = f"{len(path)} cell{'' if len(path) == 1 else 's'}"
-    message = (f"This line leaves {river} and rejoins it {cells_text} further down."
+    river = Text("the {river}", river=bare) if bare else Text("the river")
+    cells_text = (Text("{count} cell", count=len(path)) if len(path) == 1
+                  else Text("{count} cells", count=len(path)))
+    message = (Text("This line leaves {river} and rejoins it {cells} further down.",
+                    river=river, cells=cells_text)
                if ends == "rejoins" else
-               f"This line leaves {river} and takes it to the sea by a new mouth; "
-               f"its old lower course is {cells_text} long.")
-    return {
+               Text("This line leaves {river} and takes it to the sea by a new mouth; "
+                    "its old lower course is {cells} long.", river=river, cells=cells_text))
+    course = {
         "river": name or None,
         "label": river,
         "ends": ends,
@@ -241,6 +247,9 @@ def old_course(world_dir: str, graph: Mapping[str, Any], cells: np.ndarray,
         "discharge_m3s": round(flow_at, 1),
         "message": message,
     }
+    # The tool says the offer in the reader's language (world/ui_text.py).
+    course["i18n"] = messages(course, ("message", "label"))
+    return course
 
 
 def check_line(world_dir: str, points: Any, *, keep_valley: bool = False,
@@ -301,8 +310,13 @@ def check_line(world_dir: str, points: Any, *, keep_valley: bool = False,
         "crosses_divide": len(basins) > 1,
         "message": (_crossing_message(labels) if len(basins) > 1
                     else "" if on_land.size
-                    else "This line does not cross land, so no river can run along it."),
+                    else Text("This line does not cross land, so no river can run along it.")),
     }
+    said = messages(result, ("message",))
+    if said is not None:
+        result["i18n"] = said
+    for row in basins:
+        row["i18n"] = messages(row, ("label",))
     course = old_course(world_dir, graph, cells, land, discharge) if on_land.size else None
     if course is not None:
         result["course"] = course

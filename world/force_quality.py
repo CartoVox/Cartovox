@@ -43,6 +43,7 @@ import statistics
 from typing import Any, Dict, List, Mapping, Optional
 
 from .manifest import read_json
+from .ui_text import Joined, Text, messages
 
 LADDER = ("raw", "regular", "veteran", "elite")
 LABELS = {"raw": "Raw levies", "regular": "Regulars", "veteran": "Veterans", "elite": "Elite"}
@@ -84,25 +85,27 @@ def kind_of(row: Mapping[str, Any], lore: Mapping[str, Any]) -> Dict[str, Any]:
     """What the force is (levy, standing or guard), its starting quality and why."""
     realm_id = str(row.get("realm_id") or "")
     if row.get("kind") == "fleet":
-        return {"type": "standing", "quality": "regular", "reason": "a standing fleet"}
+        return {"type": "standing", "quality": "regular", "reason": Text("a standing fleet")}
     words = _words(row.get("name")) | _words(str(row.get("template") or "").replace("{}", ""))
     men = _total(row)
     budget = (((lore.get("military_reference") or {}).get("realms") or {}).get(realm_id) or {}).get("personnel_budget")
     if words & set(LEVY_WORDS):
-        return {"type": "levy", "quality": "raw", "reason": "a levy"}
+        return {"type": "levy", "quality": "raw", "reason": Text("a levy")}
     if isinstance(budget, (int, float)) and budget > 0 and men > budget:
         return {"type": "levy", "quality": "raw",
-                "reason": f"a levy: {men:,} men, more than its realm's whole standing budget of {int(budget):,}"}
+                "reason": Text("a levy: {men} men, more than its realm's whole standing budget of {budget}",
+                               men=f"{men:,}", budget=f"{int(budget):,}")}
     if words & set(GUARD_WORDS):
         armies = sum(_total(other) for other in lore.get("regiments") or []
                      if isinstance(other, Mapping) and other.get("kind") == "army"
                      and str(other.get("realm_id") or "") == realm_id)
         share = men / armies if armies else 1.0
         if share <= GUARD_MAX_SHARE:
-            return {"type": "guard", "quality": "elite", "reason": "its realm's guard"}
+            return {"type": "guard", "quality": "elite", "reason": Text("its realm's guard")}
         return {"type": "standing", "quality": "regular",
-                "reason": f"its realm's main army: {share:.0%} of its soldiers, not a picked guard"}
-    return {"type": "standing", "quality": "regular", "reason": "a standing regiment"}
+                "reason": Text("its realm's main army: {share} of its soldiers, not a picked guard",
+                               share=f"{share:.0%}")}
+    return {"type": "standing", "quality": "regular", "reason": Text("a standing regiment")}
 
 
 def history_of(run: Mapping[str, Any], realm_id: str) -> Optional[List[Dict[str, Any]]]:
@@ -131,19 +134,19 @@ def history_of(run: Mapping[str, Any], realm_id: str) -> Optional[List[Dict[str,
         war = max(wars, key=lambda row: (int(row.get("end_year") or row["year"]), int(row["year"])))
         years = _years(int(war["year"]), war.get("end_year"))
         if war.get("kind") == "revolt":
-            steps.append({"step": 1, "reason": f"put down a revolt, {years}"})
+            steps.append({"step": 1, "reason": Text("put down a revolt, {years}", years=years)})
         else:
             other = next((names.get(str(r), str(r)) for r in war.get("realms") or [] if str(r) != realm_id), "")
             # "the Varn war"; a longer name reads "the war with the Empire of Tonoryu".
-            if other and " of " in other and not other.lower().startswith("the "):
-                other = f"the {other}"
-            name = (f"the {other} war" if other and " " not in other
-                    else f"the war with {other}" if other else "a war")
+            name = (Text("the {realm} war", realm=other) if other and " " not in other
+                    else Text("the war with the {realm}", realm=other)
+                    if " of " in other and not other.lower().startswith("the ")
+                    else Text("the war with {realm}", realm=other) if other else Text("a war"))
             if str(war.get("loser")) == realm_id:
                 # A defeat gives no veterans' step; the docs say why.
-                steps.append({"step": 0, "reason": f"lost {name}, {years}"})
+                steps.append({"step": 0, "reason": Text("lost {war}, {years}", war=name, years=years)})
             else:
-                steps.append({"step": 1, "reason": f"fought in {name}, {years}"})
+                steps.append({"step": 1, "reason": Text("fought in {war}, {years}", war=name, years=years)})
 
     levels = ((run.get("stats") or {}).get("technology") or [])
     if levels and isinstance(levels[-1], list) and len(levels[-1]) == 2:
@@ -156,15 +159,18 @@ def history_of(run: Mapping[str, Any], realm_id: str) -> Optional[List[Dict[str,
             median = statistics.median(living)
             edge = int(mine) - median
             if edge >= TECH_EDGE:
-                steps.append({"step": 1, "reason": f"its realm's technology (step {int(mine)}) is ahead of "
-                                                   f"most realms' (step {median:g})"})
+                steps.append({"step": 1, "reason": Text("its realm's technology (step {step}) is ahead of "
+                                                        "most realms' (step {median})",
+                                                        step=int(mine), median=f"{median:g}")})
             elif edge <= -TECH_EDGE:
-                steps.append({"step": -1, "reason": f"its realm's technology (step {int(mine)}) is behind "
-                                                    f"most realms' (step {median:g})"})
+                steps.append({"step": -1, "reason": Text("its realm's technology (step {step}) is behind "
+                                                         "most realms' (step {median})",
+                                                         step=int(mine), median=f"{median:g}")})
 
     famines = [row for row in events if row.get("kind") == "famine" and int(row["year"]) >= last - RECENT_FAMINE_YEARS]
     if famines:
-        steps.append({"step": -1, "reason": f"famine in {max(int(row['year']) for row in famines)}"})
+        steps.append({"step": -1, "reason": Text("famine in {year}",
+                                                 year=max(int(row['year']) for row in famines))})
     return steps
 
 
@@ -182,31 +188,38 @@ def derive(row: Mapping[str, Any], lore: Mapping[str, Any], run: Optional[Mappin
         memo[realm_id] = history_of(run, realm_id)
     history = memo.get(realm_id) if run is not None else None
     if run is not None and history is None:
-        note = "Living History does not know this realm: read from its type alone."
+        note = Text("Living History does not know this realm: read from its type alone.")
     elif history == []:
-        note = "Living History: no recent war or famine, and technology level with most realms."
+        note = Text("Living History: no recent war or famine, and technology level with most realms.")
     steps = history or []
     rung = LADDER.index(start["quality"]) + sum(step["step"] for step in steps)
     quality = LADDER[max(0, min(len(LADDER) - 1, rung))]
     # A standing force (regulars) says only what moved it, when anything did.
     plain = start["type"] == "standing"
     reasons = ([] if plain and steps else [start["reason"]]) + [step["reason"] for step in steps]
-    return {"quality": quality, "label": LABELS[quality], "type": start["type"],
-            "reasons": reasons, "text": f"{LABELS[quality]} ({'; '.join(reasons)})",
-            "basis": "living_history" if history is not None else "type", "note": note}
+    found = {"quality": quality, "label": Text(LABELS[quality]), "type": start["type"],
+             "reasons": reasons,
+             "text": Text("{quality} ({reasons})", quality=Text(LABELS[quality]), reasons=Joined(reasons, "; ")),
+             "basis": "living_history" if history is not None else "type", "note": note}
+    # The English is what the force's details read; the sidecar says it in
+    # the reader's language (world/ui_text.py).
+    said = messages(found, ("label", "text", "note"))
+    if said is not None:
+        found["i18n"] = said
+    return found
 
 
 def current_run(world_dir: str) -> Dict[str, Any]:
     """The world's Living History run if it is current: {run, note}."""
     run = read_json(os.path.join(world_dir, RUN_FILE), None)
     if not isinstance(run, Mapping):
-        return {"run": None, "note": "No Living History run: read from its type alone."}
+        return {"run": None, "note": Text("No Living History run: read from its type alone.")}
     try:
         from .history_ground import saved_fingerprint
         current = saved_fingerprint(world_dir) == run.get("fingerprint")
     except Exception:  # noqa: BLE001 - an unreadable world reads as changed
         current = False
     if not current:
-        return {"run": None, "note": "Living History was run before this world last changed; "
-                                     "run it again to read its wars. Read from its type alone."}
+        return {"run": None, "note": Text("Living History was run before this world last changed; "
+                                          "run it again to read its wars. Read from its type alone.")}
     return {"run": run, "note": ""}

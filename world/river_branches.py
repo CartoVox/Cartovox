@@ -27,6 +27,8 @@ from typing import Any, Dict, List, Mapping
 
 import numpy as np
 
+from .ui_text import Text, messages
+
 #: How many cells a branch's drawing may hold, in the tool and the report.
 MAX_DRAWN_CELLS = 4000
 #: How far from a clicked point, in cells, a river cell may be and still be
@@ -158,7 +160,7 @@ def _river_label(world_dir: str, graph: Mapping[str, Any], basin_id: np.ndarray,
     from .river_lines import _basin_names
     name = _basin_names(world_dir, basin_id).get(int(basin_id.reshape(-1)[cell]), "")
     bare = name[4:] if name.lower().startswith("the ") else name
-    return f"the {bare}" if bare else ""
+    return Text("the {river}", river=bare) if bare else ""
 
 
 def _saved(world_dir: str):
@@ -177,6 +179,15 @@ def _saved(world_dir: str):
     return fields
 
 
+def _said(check: Dict[str, Any]) -> Dict[str, Any]:
+    """``check`` with its message's sidecar, so the tool says it in the
+    reader's language (world/ui_text.py)."""
+    said = messages(check, ("message",))
+    if said is not None:
+        check["i18n"] = said
+    return check
+
+
 def check_removal(world_dir: str, lon: Any, lat: Any) -> Dict[str, Any]:
     """The branch a click would take away, read off the saved world."""
     import os
@@ -187,18 +198,18 @@ def check_removal(world_dir: str, lon: Any, lat: Any) -> Dict[str, Any]:
     revision = str((load_manifest(world_dir) or {}).get("active_revision") or "legacy")
     cell = river_cell(river, width, height, lon, lat)
     if cell is None:
-        return {"active_revision": revision, "found": False,
-                "message": "Click on a river to take one of its branches away."}
+        return _said({"active_revision": revision, "found": False,
+                      "message": Text("Click on a river to take one of its branches away.")})
     branch = read(river, fields["channel_receiver"], fields["discharge_mean_m3s"], cell)
     if "reason" in branch:
-        return {"active_revision": revision, "found": False, **_place(cell, width, height),
-                "message": "This is the river's main stem, not a branch. "
-                           "Use Remove in the Sculptor to take the whole river away."}
+        return _said({"active_revision": revision, "found": False, **_place(cell, width, height),
+                      "message": Text("This is the river's main stem, not a branch. "
+                                      "Use Remove in the Sculptor to take the whole river away.")})
     graph = read_json(os.path.join(world_dir, "hydrology_graph.json"), {}) or {}
-    label = _river_label(world_dir, graph, fields["drainage_basin_id"], branch["joins"]) or "the river"
+    label = _river_label(world_dir, graph, fields["drainage_basin_id"], branch["joins"]) or Text("the river")
     flow = fields["discharge_mean_m3s"].reshape(-1)
     count = int(branch["cells"].size)
-    return {
+    return _said({
         "active_revision": revision, "found": True,
         **_place(cell, width, height),
         "cells": count,
@@ -206,9 +217,9 @@ def check_removal(world_dir: str, lon: Any, lat: Any) -> Dict[str, Any]:
         "river": label,
         "discharge_m3s": round(float(flow[branch["root"]]), 1),
         "paths": paths(branch["cells"], fields["channel_receiver"], width, height),
-        "message": (f"Takes away a {count}-cell branch of {label}. Its water still runs "
-                    f"down the same valley into {label}, without a channel."),
-    }
+        "message": Text("Takes away a {count}-cell branch of {river}. Its water still runs "
+                        "down the same valley into {river}, without a channel.", count=count, river=label),
+    })
 
 
 def check_join(world_dir: str, points: Any) -> Dict[str, Any]:
@@ -233,14 +244,14 @@ def check_join(world_dir: str, points: Any) -> Dict[str, Any]:
         if cell is not None:
             found.append((end, cell))
     if not found:
-        return {"joins": None,
-                "message": "A branch has to end on a river: finish it on the river it joins."}
+        return _said({"joins": None,
+                      "message": Text("A branch has to end on a river: finish it on the river it joins.")})
     end, cell = found[0]
     graph = read_json(os.path.join(world_dir, "hydrology_graph.json"), {}) or {}
-    label = _river_label(world_dir, graph, fields["drainage_basin_id"], cell) or "the river"
-    return {"joins": _place(cell, width, height), "end": end, "river": label,
-            "discharge_m3s": round(float(flow[cell]), 1),
-            "message": f"Joins {label} here."}
+    label = _river_label(world_dir, graph, fields["drainage_basin_id"], cell) or Text("the river")
+    return _said({"joins": _place(cell, width, height), "end": end, "river": label,
+                  "discharge_m3s": round(float(flow[cell]), 1),
+                  "message": Text("Joins {river} here.", river=label)})
 
 
 def apply(grid, hydrology, operation: Mapping[str, Any],

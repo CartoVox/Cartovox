@@ -2618,11 +2618,11 @@
                         <span class="object-panel-group-title" data-i18n="Reshape exact footprint">Reshape exact footprint</span>
                         <div role="group" aria-label="Reshape selected feature">
                           <button type="button" id="feature-selection-raise"
-                                  class="btn btn-secondary btn-sm">Raise</button>
+                                  class="btn btn-secondary btn-sm" data-i18n="Raise">Raise</button>
                           <button type="button" id="feature-selection-lower"
-                                  class="btn btn-secondary btn-sm">Lower</button>
+                                  class="btn btn-secondary btn-sm" data-i18n="Lower">Lower</button>
                           <button type="button" id="feature-selection-smooth"
-                                  class="btn btn-secondary btn-sm">Smooth</button>
+                                  class="btn btn-secondary btn-sm" data-i18n="Smooth">Smooth</button>
                         </div>
                       </section>
                       <section id="feature-selection-biome-actions"
@@ -2630,9 +2630,9 @@
                         <span id="feature-selection-boundary-label" class="object-panel-group-title" data-i18n="Reshape classification boundary">Reshape classification boundary</span>
                         <div role="group" aria-label="Reshape selected boundary">
                           <button type="button" id="feature-selection-expand"
-                                  class="btn btn-secondary btn-sm">Expand one band</button>
+                                  class="btn btn-secondary btn-sm" data-i18n="Expand one band">Expand one band</button>
                           <button type="button" id="feature-selection-shrink"
-                                  class="btn btn-secondary btn-sm">Shrink one band</button>
+                                  class="btn btn-secondary btn-sm" data-i18n="Shrink one band">Shrink one band</button>
                         </div>
                       </section>
                       <section id="feature-selection-route-actions"
@@ -2640,7 +2640,7 @@
                         <span class="object-panel-group-title" data-i18n="Re-solve generated route">Re-solve generated route</span>
                         <div role="group" aria-label="Reroute selected route">
                           <button type="button" id="feature-selection-reroute"
-                                  class="btn btn-secondary btn-sm">Reroute around here</button>
+                                  class="btn btn-secondary btn-sm" data-i18n="Reroute around here">Reroute around here</button>
                         </div>
                       </section>
                       <section id="feature-selection-civilization-actions"
@@ -2648,7 +2648,7 @@
                         <span class="object-panel-group-title" data-i18n="Relocate generated settlement">Relocate generated settlement</span>
                         <div role="group" aria-label="Move selected settlement">
                           <button type="button" id="feature-selection-move"
-                                  class="btn btn-secondary btn-sm">Choose new location</button>
+                                  class="btn btn-secondary btn-sm" data-i18n="Choose new location">Choose new location</button>
                         </div>
                       </section>
                       <section id="feature-selection-keep-actions"
@@ -2657,7 +2657,7 @@
                         <div role="group" aria-label="Keep selected feature">
                           <button type="button" id="feature-selection-keep"
                                   class="btn btn-secondary btn-sm"
-                                  title="Every rebuild keeps it: a settlement on its cell, a road on its line unless the sea takes it, a river's valley or lake's basin at its saved heights; water supply still rebuilds" data-i18n-attrs="title">Keep in place</button>
+                                  title="Every rebuild keeps it: a settlement on its cell, a road on its line unless the sea takes it, a river's valley or lake's basin at its saved heights; water supply still rebuilds" data-i18n-attrs="title" data-i18n="Keep in place">Keep in place</button>
                         </div>
                       </section>
                       <section id="feature-selection-players-actions"
@@ -2670,15 +2670,15 @@
                         <span class="object-panel-group-title" data-i18n="Canonical name">Canonical name</span>
                         <div role="group" aria-label="Rename selected feature">
                           <button type="button" id="feature-selection-rename"
-                                  class="btn btn-secondary btn-sm">Rename everywhere</button>
+                                  class="btn btn-secondary btn-sm" data-i18n="Rename everywhere">Rename everywhere</button>
                         </div>
                       </section>
                       <div class="object-panel-actions" role="group" aria-label="Selected feature actions" data-i18n-attrs="aria-label">
                         <button type="button" id="feature-selection-clear-realms"
                                 class="btn btn-ghost btn-sm" hidden
-                                title="Every generated realm goes; the towns, roads and ports stay, and only the realms you draw are founded. The terrain stays as it is." data-i18n-attrs="title">Remove all generated realms</button>
+                                title="Every generated realm goes; the towns, roads and ports stay, and only the realms you draw are founded. The terrain stays as it is." data-i18n-attrs="title" data-i18n="Remove all generated realms">Remove all generated realms</button>
                         <button type="button" id="feature-selection-remove" data-object-action="delete"
-                                class="btn btn-danger btn-sm" hidden>Remove feature</button>
+                                class="btn btn-danger btn-sm" hidden data-i18n="Remove feature">Remove feature</button>
                       </div>
                       <p id="feature-selection-next" class="object-panel-note"></p>
                     </section>
@@ -2710,9 +2710,9 @@
                      pending edits: what the ground will do to the world,
                      in seconds, before the full rebuild. -->
                 <details id="sculpt-quick-look" class="sculpt-quick-look">
-                  <summary>Quick look: rain, rivers and biomes</summary>
-                  <p class="side-note" data-keep-note>A coarse solve of your pending edits, in seconds.</p>
-                  <div class="btn-row"><button type="button" id="btn-sculpt-quick-look" class="btn btn-secondary btn-sm">Run a quick look</button></div>
+                  <summary data-i18n="Quick look: rain, rivers and biomes">Quick look: rain, rivers and biomes</summary>
+                  <p class="side-note" data-keep-note data-i18n="A coarse solve of your pending edits, in seconds.">A coarse solve of your pending edits, in seconds.</p>
+                  <div class="btn-row"><button type="button" id="btn-sculpt-quick-look" class="btn btn-secondary btn-sm" data-i18n="Run a quick look">Run a quick look</button></div>
                   <div id="sculpt-quick-look-result" class="sculpt-quick-look-result" aria-live="polite"></div>
                 </details>
                 <div id="editor-impact-preview" class="editor-impact-preview" aria-live="polite" hidden></div>
@@ -2754,7 +2754,7 @@
                 <div class="btn-row">
                   <button id="btn-undo-edit" class="btn btn-ghost btn-sm" disabled data-i18n="Undo">Undo</button>
                   <button id="btn-redo-edit" class="btn btn-ghost btn-sm" disabled data-i18n="Redo">Redo</button>
-                  <button id="btn-apply-resimulate" class="btn btn-primary btn-sm">Review &amp; re-simulate</button>
+                  <button id="btn-apply-resimulate" class="btn btn-primary btn-sm" data-i18n="Review &amp; re-simulate">Review &amp; re-simulate</button>
                   <button id="btn-clear-edits" class="icon-btn" type="button"
                           title="Discard edits" aria-label="Discard terrain edits">
                     <svg class="icon"><use href="#i-trash"/></svg>

@@ -70,7 +70,9 @@ def test_a_line_inside_one_basin_crosses_no_divide(world):
     assert body["crosses_divide"] is False and body["message"] == ""
     assert body["crossings"] == []
     assert body["basins"] == [{"id": 1, "name": "The Ashwater", "label": "the Ashwater basin",
-                               "drains_to": "the sea"}]
+                               "drains_to": "the sea",
+                               # The label's message, for the reader's language (world/ui_text.py).
+                               "i18n": {"label": {"key": "the {name} basin", "values": {"name": "Ashwater"}}}}]
     assert body["land_cells"] == body["cells"] > 0
     assert "keep_operation" not in body
 

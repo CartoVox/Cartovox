@@ -462,7 +462,10 @@ async function campaignCommand(command, options = {}) {
   if (!response.ok) {
     // A stale board save answers 409 with the board as it stands
     // (web/campaign-board.js puts its change back on top of it).
-    const error = new Error(result.error || 'Could not update the campaign');
+    // An error the server raised with a message (world/ui_text.py) is said
+    // in the reader's language.
+    const said = globalThis.AtlasInterfaceLanguage?.say(result.i18n?.error, result.error) ?? result.error;
+    const error = new Error(said || 'Could not update the campaign');
     error.status = response.status;
     error.conflict = result.conflict || null;
     throw error;

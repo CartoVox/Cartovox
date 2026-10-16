@@ -153,7 +153,89 @@ def test_a_health_report_says_every_check_from_catalog_messages(tmp_path):
     assert sorted(said - catalog()) == []
 
 
-@pytest.mark.parametrize("name", ["campaign-battle.js", "campaign-board.js", "world-dashboard.js"])
+@pytest.mark.parametrize("name", ["campaign-battle.js", "campaign-board.js", "campaign-table.js", "campaign.js",
+                                  "editor.js", "sculpt-river-lines.js", "world-dashboard.js"])
 def test_the_surfaces_say_the_server_text_from_its_message(name):
     source = (ROOT / "web" / name).read_text(encoding="utf-8")
     assert "AtlasInterfaceLanguage?.say(" in source
+
+
+def test_a_saved_force_quality_says_its_reading_from_catalog_messages():
+    from tests.test_force_quality import LORE, force, run, war
+    from world import force_quality
+    longer = run(war(1280, 1280))
+    longer["realms"][1]["name"] = "Empire of Varn"
+    readings = [
+        force_quality.derive(force(LORE, "foot"), LORE, None, force_quality.current_run("/nonexistent")["note"]),
+        force_quality.derive(force(LORE, "fleet"), LORE, run()),
+        force_quality.derive(force(LORE, "foot"), LORE, run(war(1280, 1284))),
+        force_quality.derive(force(LORE, "foot"), LORE, run(war(1280, 1284, "realm_1", "realm_0"))),
+        force_quality.derive(force(LORE, "foot"), LORE, longer),
+        force_quality.derive(force(LORE, "guard"), LORE, run({"year": 1295, "kind": "famine", "realms": ["realm_0"]},
+                                                            technology=[0, 3, 2])),
+    ]
+    said = set()
+    for reading in json.loads(json.dumps(readings)):
+        sidecar = reading["i18n"]
+        assert english(sidecar["text"]) == reading["text"] and english(sidecar["label"]) == reading["label"]
+        assert english(sidecar.get("note")) == reading["note"]
+        said |= keys(sidecar)
+    assert readings[2]["text"] == "Veterans (fought in the Varn war, 1280–1284)"
+    assert sorted(said - catalog()) == []
+
+
+def test_a_route_error_carries_the_message_it_was_raised_with():
+    from world import campaign_battles
+    from world.ui_text import error_body
+    raised = ValueError(Text("A battle has at most {count} sides.", count=4))
+    assert error_body(raised, str(raised)) == {
+        "error": "A battle has at most 4 sides.",
+        "i18n": {"error": {"key": "A battle has at most {count} sides.", "values": {"count": 4}}}}
+    assert error_body(ValueError("plain"), "plain") == {"error": "plain"}
+    for setup in ({"sides": []}, {"sides": [{"name": "Red", "contingents": []}, {"contingents": []}]}):
+        with pytest.raises(ValueError) as caught:
+            campaign_battles.setup_sides(setup, [], {})
+        assert caught.value.args[0].key in catalog()
+
+
+def test_the_dry_channel_check_says_its_finding_from_catalog_messages():
+    import numpy as np
+    from world.channel_validation import channel_height_check
+    land, dry = np.ones((2, 3), dtype=bool), np.zeros((2, 3), dtype=bool)
+    climbing = channel_height_check(np.array([[0., 5., 9.], [0., 0., 0.]]), land, dry, [{"id": 1, "path": [0, 1, 2]}])
+    level = channel_height_check(np.array([[9., 5., 0.], [0., 0., 0.]]), land, dry, [{"id": 1, "path": [0, 1, 2]}])
+    missing = channel_height_check(None, None, None, [])
+    assert climbing.message == "2 dry river edges climb the delivered terrain"
+    assert {result.message.key for result in (climbing, level, missing)} <= catalog()
+
+
+def test_a_river_line_check_says_its_basins_and_divide_from_catalog_messages():
+    from world.river_lines import _basin_label, _crossing_message
+    labels = [_basin_label("The Ashwater", "the sea", False), _basin_label(None, "the sea", False),
+              _basin_label(None, "a lake with no outlet", True)]
+    line = _crossing_message(labels)
+    assert line == ("This line crosses from the Ashwater basin into an unnamed basin draining to the sea and "
+                    "another unnamed basin draining to a lake with no outlet; water can't flow uphill over the "
+                    "divide, so part of it may stay dry.")
+    assert english(line.message()) == line and sorted(keys(line.message()) - catalog()) == []
+
+
+def test_the_sculptor_prose_names_its_buttons_as_they_read():
+    """"Review & re-simulate" and "Quick look" are the buttons' own messages;
+    a sentence naming them fills in the label the reader sees on them."""
+    with (ROOT / "tools/localisation/messages.tsv").open(encoding="utf-8", newline="") as source:
+        rows = {row[0]: row for row in csv.reader(source, delimiter="\t")}
+    assert [key for key in rows if "Review & re-simulate" in key] == ["Review & re-simulate"]
+    html = (ROOT / "web/index.html").read_text(encoding="utf-8")
+    assert 'data-i18n="Review &amp; re-simulate">Review &amp; re-simulate</button>' in html
+    assert 'data-i18n="Quick look: rain, rivers and biomes"' in html
+    editor = (ROOT / "web/editor.js").read_text(encoding="utf-8")
+    assert "review: editorText('Review & re-simulate'), look: editorText('Quick look')" in editor
+    naming = [key for key in rows if "{review}" in key or "{look}" in key]
+    assert len(naming) >= 5
+    for column in range(1, 6):
+        review, look = rows["Review & re-simulate"][column], rows["Quick look"][column]
+        assert rows["Quick look: rain, rivers and biomes"][column].startswith(look)
+        for key in naming:
+            said = rows[key][column].replace("{review}", review).replace("{look}", look)
+            assert ("{review}" not in key or review in said) and ("{look}" not in key or look in said)

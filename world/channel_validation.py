@@ -8,6 +8,8 @@ from collections.abc import Mapping
 
 import numpy as np
 
+from .ui_text import Text
+
 
 HEIGHT_TOLERANCE_M = .001
 CHECK_ID = 'hydrology.dry_channel_heights'
@@ -28,7 +30,7 @@ def channel_height_check(elevation, land, lake, reaches):
     try:
         if elevation is None or land is None:
             return InvariantResult(CHECK_ID, 'warning',
-                'Dry channel heights are unverified: terrain or land mask is missing',
+                Text('Dry channel heights are unverified: terrain or land mask is missing'),
                 {'scope': scope})
         z = np.asarray(elevation)
         ground = np.asarray(land)
@@ -92,9 +94,9 @@ def channel_height_check(elevation, land, lake, reaches):
             row, column = divmod(worst['source_cell'], z.shape[1])
             location = {'row': row, 'column': column}
         status = 'error' if climbs else 'warning' if incomplete else 'pass'
-        message = (f'{climbs} dry river edges climb the delivered terrain'
-                   if climbs else 'Dry channel heights are incompletely verified'
-                   if incomplete else 'Assessed dry river edges do not climb the delivered terrain')
+        message = (Text('{count} dry river edges climb the delivered terrain', count=climbs)
+                   if climbs else Text('Dry channel heights are incompletely verified')
+                   if incomplete else Text('Assessed dry river edges do not climb the delivered terrain'))
         return InvariantResult(CHECK_ID, status, message, evidence, location)
     except (ValueError, TypeError, IndexError, OverflowError, FloatingPointError) as error:
         return InvariantResult(CHECK_ID, 'error', str(error), {'scope': scope})

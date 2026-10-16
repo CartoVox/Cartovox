@@ -400,7 +400,10 @@ def post_campaign_battle(_world_id: str, world_dir: str, body: Body,
     """
     from world.campaign import _find, load_campaigns, world_calendar
     from world.campaign_battles import fight, read
+    from world.ui_text import error_body
 
+    # The simulator's errors carry their message, so the setup says them in
+    # the reader's language (world/ui_text.py).
     try:
         data = load_campaigns(world_dir)
         campaign = _find(data, str(body.get("campaign_id") or data.get("active_id") or ""))
@@ -409,11 +412,11 @@ def post_campaign_battle(_world_id: str, world_dir: str, body: Body,
         return JsonResponse(fight(world_dir, campaign, body.get("setup"), body.get("seed"),
                                   calendar=world_calendar(world_dir)))
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc, str(exc)), 404)
     except KeyError as exc:
-        return JsonResponse({"error": error_text(exc)}, 404)
+        return JsonResponse(error_body(exc, error_text(exc)), 404)
     except (OSError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc, str(exc)), 400)
 
 
 def post_nation_brief_check(_world_id: str, world_dir: str, body: Body,

@@ -23,6 +23,14 @@
   const QUEST_STATUSES = [['open', 'Open'], ['done', 'Done'], ['failed', 'Failed']];
   const OPERATION_KINDS = [['advance', 'Advance'], ['retreat', 'Retreat'], ['raid', 'Raid'], ['supply', 'Supply line']];
   const SVG = 'http://www.w3.org/2000/svg';
+  // Interface text in the reader's language (web/interface-language.js),
+  // and text the server wrote, from the message it sent beside its English.
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+  const say = (sidecar, english) => globalThis.AtlasInterfaceLanguage?.say(sidecar, english) ?? english;
+  /* A saved force's quality as read (world/force_quality.py), in the reader's language. */
+  const qualityText = quality => say(quality.i18n?.text, quality.text);
+  const qualityNote = quality => say(quality.i18n?.note, quality.note);
 
   /* A pointer on the 1000 x 500 plate, back to a place: through the world's
      presentation projection when one is active, as the plate was drawn. */
@@ -178,7 +186,7 @@
       node('campaign-military-reload').disabled = playerMode() || !state.activeWorldId;
       node('campaign-military-map').setAttribute('aria-pressed', String(tool === 'military'));
       node('campaign-military-summary').textContent = row
-        ? `${row.station_name ? 'Saved station: ' + row.station_name + '. ' : ''}${militaryNumbers(row.source.snapshot)}. ${row.quality ? 'Quality: ' + row.quality.text + '. ' : ''}${row.position ? 'Station coordinates are saved.' : 'No station coordinates; choose a position on the map.'}`
+        ? `${row.station_name ? 'Saved station: ' + row.station_name + '. ' : ''}${militaryNumbers(row.source.snapshot)}. ${row.quality ? t('Quality: {quality}.', {quality: qualityText(row.quality)}) + ' ' : ''}${row.position ? 'Station coordinates are saved.' : 'No station coordinates; choose a position on the map.'}`
         : state.campaignData?.military_sources_notice || 'No saved military sources are available.';
     }
     function militaryMarkup(token) {
@@ -194,7 +202,7 @@
       return `<details class="campaign-token-source"><summary data-i18n="Copied saved force · GM only">Copied saved force · GM only</summary>
         <p>${escapeHtml(row.name)}${row.realm_name ? ' · ' + escapeHtml(row.realm_name) : ''}${row.station_name ? ' · ' + escapeHtml(row.station_name) : ''}</p>
         <p>${escapeHtml(militaryNumbers(row))}</p>
-        ${quality ? `<p data-military-quality>Quality: ${escapeHtml(quality.text)}${quality.note ? `<small>${escapeHtml(quality.note)}</small>` : ''}</p>` : ''}
+        ${quality ? `<p data-military-quality>${escapeHtml(t('Quality: {quality}', {quality: qualityText(quality)}))}${quality.note ? `<small>${escapeHtml(qualityNote(quality))}</small>` : ''}</p>` : ''}
         ${held ? `<p>Left after ${held.battles.length} applied battle${held.battles.length === 1 ? '' : 's'} (Battle simulator): ${escapeHtml(militaryNumbers({units: held.left}))}${held.routed ? ' · routed' : ''}</p>` : ''}
         <p>${escapeHtml(token.military_source_status?.detail || 'Saved campaign copy; source availability has not been checked.')}</p>
         <small>Source ${escapeHtml(source.source_id)} · ${escapeHtml(source.world_id)} · ${escapeHtml(source.captured_revision || 'no revision recorded')}</small>

@@ -1185,9 +1185,9 @@ def _hydrology_checks(report: _Report, grid: Grid,
             "hydrology.distributaries", "Hydrology",
             "error" if found["problems"] else "pass",
             Text("Delta distributaries leave their trunk, run downhill to the sea and share all its water"),
-            # The problems themselves are delta_building's own words, passed through.
+            # The problems are delta_building's own words, each its own message.
             (Text("{count} distributary problem(s): {problems}",
-                  count=len(found["problems"]), problems="; ".join(found["problems"][:3]))
+                  count=len(found["problems"]), problems=Joined(found["problems"][:3], "; "))
              if found["problems"] else
              Text("{arms} channels over {deltas} built deltas; each delta's shares sum to one "
                   "and its arms carry all the water at its apex.",

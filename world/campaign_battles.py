@@ -44,8 +44,8 @@ class BattleConflict(Exception):
     """A change made from an older read of the battle log than the one saved now."""
 
     def __init__(self, battles: List[Dict[str, Any]], held: str):
-        super().__init__("The battle log changed in another window since this one read it. "
-                         "It now shows the saved log; make your change again.")
+        super().__init__(Text("The battle log changed in another window since this one read it. "
+                              "It now shows the saved log; make your change again."))
         self.battles = battles
         self.revision = held
 
@@ -109,8 +109,8 @@ def revision(battles: Any) -> str:
 
 def _check(campaign: Mapping[str, Any], made_from: Any) -> None:
     if not isinstance(made_from, str) or not made_from:
-        raise ValueError("This change did not say which saved battle log it changes. "
-                         "Reload the campaign and make the change again.")
+        raise ValueError(Text("This change did not say which saved battle log it changes. "
+                              "Reload the campaign and make the change again."))
     held = revision(campaign.get("battles"))
     if made_from != held:
         raise BattleConflict(clean(campaign.get("battles")), held)
@@ -119,7 +119,7 @@ def _check(campaign: Mapping[str, Any], made_from: Any) -> None:
 def _find(campaign: Mapping[str, Any], battle_id: Any) -> Dict[str, Any]:
     battle = next((row for row in campaign.get("battles") or [] if row["id"] == str(battle_id or "")), None)
     if battle is None:
-        raise KeyError("Battle not found")
+        raise KeyError(Text("Battle not found"))
     return battle
 
 
@@ -181,9 +181,9 @@ def setup_sides(setup: Mapping[str, Any], sources: List[Mapping[str, Any]],
     by_id = {row["id"]: row for row in sources}
     raw = setup.get("sides") if isinstance(setup.get("sides"), list) else []
     if len(raw) < 2:
-        raise ValueError("Choose at least two sides.")
+        raise ValueError(Text("Choose at least two sides."))
     if len(raw) > MAX_SIDES:
-        raise ValueError(f"A battle has at most {MAX_SIDES} sides.")
+        raise ValueError(Text("A battle has at most {count} sides.", count=MAX_SIDES))
     sides, seen, count = [], set(), 0
     for index, side in enumerate(raw, 1):
         side = side if isinstance(side, Mapping) else {}
@@ -202,8 +202,8 @@ def setup_sides(setup: Mapping[str, Any], sources: List[Mapping[str, Any]],
             if item.get("source") == "saved":
                 row = by_id.get(_text(item.get("source_id"), 160))
                 if row is None:
-                    raise ValueError("A saved regiment or fleet in this battle is no longer in the world's "
-                                     "military lore. Reload the campaign and choose again.")
+                    raise ValueError(Text("A saved regiment or fleet in this battle is no longer in the world's "
+                                          "military lore. Reload the campaign and choose again."))
                 # A saved force fights at the quality read from its type and its
                 # realm's history (world/force_quality.py) unless the GM chose one.
                 if not chosen:
@@ -227,13 +227,15 @@ def setup_sides(setup: Mapping[str, Any], sources: List[Mapping[str, Any]],
                                     "name": _text(item.get("name"), 120) or ("Quick fleet" if kind == "fleet" else "Quick force"),
                                     "kind": kind, "quality": quality, "units": units})
         if not contingents:
-            raise ValueError(f"Give {_text(side.get('name'), 80) or f'side {index}'} at least one force.")
+            named = _text(side.get("name"), 80)
+            raise ValueError(Text("Give {side} at least one force.", side=named) if named
+                             else Text("Give side {number} at least one force.", number=index))
         name = _text(side.get("name"), 80) or " and ".join(item["name"] for item in contingents[:2])
         role = side.get("role") if side.get("role") in ("attack", "defend") else "attack"
         sides.append({"id": ident, "name": name, "role": role, "contingents": contingents})
     used = [item["source_id"] for side in sides for item in side["contingents"] if item["source"] == "saved"]
     if len(used) != len(set(used)):
-        raise ValueError("A saved force can fight on one side only.")
+        raise ValueError(Text("A saved force can fight on one side only."))
     return sides
 
 
@@ -248,7 +250,7 @@ def _options(setup: Mapping[str, Any], sides: List[Mapping[str, Any]]) -> Dict[s
                "ambush": ambush if ambush in {side["id"] for side in sides} else ""}
     if (options["ford"] or options["fortification"] != "none") and not any(
             side["role"] == "defend" for side in sides):
-        raise ValueError("Holding a ford or walls needs a side that defends. Set one side to defend.")
+        raise ValueError(Text("Holding a ford or walls needs a side that defends. Set one side to defend."))
     return options
 
 
@@ -257,14 +259,14 @@ def _day(campaign: Mapping[str, Any], value: Any) -> int:
     try:
         return max(0, min(1_000_000, int(value if value not in (None, "") else clock.get("day") or 0)))
     except (TypeError, ValueError):
-        raise ValueError("The battle's day must be a whole campaign day.") from None
+        raise ValueError(Text("The battle's day must be a whole campaign day.")) from None
 
 
 def read(world_dir: str, campaign: Mapping[str, Any], place: Any, day: Any = None) -> Dict[str, Any]:
     """What the simulator reads at a place on a day, before a battle is fought there."""
     place = place if isinstance(place, Mapping) else {}
     if "lat" not in place or "lon" not in place:
-        raise ValueError("Choose where the battle is fought.")
+        raise ValueError(Text("Choose where the battle is fought."))
     reading = battle_sim.read_place(world_dir, place["lat"], place["lon"])
     start = float((campaign.get("clock") or {}).get("start_day_of_year") or 0.0)
     weather = battle_sim.read_weather(world_dir, reading["lat"], reading["lon"], start + _day(campaign, day),
@@ -277,7 +279,7 @@ def fight(world_dir: str, campaign: Mapping[str, Any], setup: Any, seed: Any = N
     """Fight a battle as set up, and return it as the log would keep it (unsaved)."""
     from .campaign import clock_label
     if not isinstance(setup, Mapping):
-        raise ValueError("Send the battle's setup.")
+        raise ValueError(Text("Send the battle's setup."))
     if sources is None:
         from .campaign_military import catalog
         sources = catalog(world_dir)["sources"]
@@ -286,14 +288,14 @@ def fight(world_dir: str, campaign: Mapping[str, Any], setup: Any, seed: Any = N
     options = _options(setup, sides)
     place_in = setup.get("place") if isinstance(setup.get("place"), Mapping) else {}
     if "lat" not in place_in or "lon" not in place_in:
-        raise ValueError("Choose where the battle is fought.")
+        raise ValueError(Text("Choose where the battle is fought."))
     place = battle_sim.read_place(world_dir, place_in["lat"], place_in["lon"])
     kinds = {item["kind"] for side in sides for item in side["contingents"]}
     if place["at_sea"] and kinds != {"fleet"}:
-        raise ValueError("This place is on the water: only fleets can fight here. "
-                         "Choose a place on land, or fight with fleets only.")
+        raise ValueError(Text("This place is on the water: only fleets can fight here. "
+                              "Choose a place on land, or fight with fleets only."))
     if not place["at_sea"] and "fleet" in kinds:
-        raise ValueError("Fleets fight on the water. Choose a place at sea, or leave the fleets out.")
+        raise ValueError(Text("Fleets fight on the water. Choose a place at sea, or leave the fleets out."))
     day = _day(campaign, setup.get("day"))
     start = float((campaign.get("clock") or {}).get("start_day_of_year") or 0.0)
     weather = battle_sim.read_weather(world_dir, place["lat"], place["lon"], start + day, place["at_sea"])
@@ -308,7 +310,7 @@ def fight(world_dir: str, campaign: Mapping[str, Any], setup: Any, seed: Any = N
     try:
         seed = max(1, min(MAX_SEED, int(seed)))
     except (TypeError, ValueError):
-        raise ValueError("The seed must be a whole number.") from None
+        raise ValueError(Text("The seed must be a whole number.")) from None
     result = battle_sim.resolve(sides, place, weather, options, seed)
     date = clock_label(calendar, {"day": day, "start_day_of_year": start})
     title = _text(setup.get("title"), 160) or Text("Battle {place}", place=battle_sim.where(result, place))
@@ -332,7 +334,7 @@ def record(world_dir: str, campaign: Dict[str, Any], setup: Any, seed: Any, made
     """Fight the battle again from its setup and seed (the same battle) and keep it."""
     _check(campaign, made_from)
     if seed in (None, ""):
-        raise ValueError("Keep a battle by its seed, so the kept battle is the one fought.")
+        raise ValueError(Text("Keep a battle by its seed, so the kept battle is the one fought."))
     battle = fight(world_dir, campaign, setup, seed, calendar=calendar)
     battle.pop("date_label", None)
     campaign["battles"] = clean([*campaign.get("battles", []), battle])
@@ -343,7 +345,7 @@ def apply(campaign: Dict[str, Any], battle_id: Any, made_from: Any) -> Dict[str,
     _check(campaign, made_from)
     battle = _find(campaign, battle_id)
     if battle["applied"]:
-        raise ValueError("This battle's losses are already applied.")
+        raise ValueError(Text("This battle's losses are already applied."))
     battle["applied"], battle["applied_at"] = True, anno.timestamp()
     return battle
 
@@ -352,7 +354,7 @@ def undo(campaign: Dict[str, Any], battle_id: Any, made_from: Any) -> Dict[str, 
     _check(campaign, made_from)
     battle = _find(campaign, battle_id)
     if not battle["applied"]:
-        raise ValueError("This battle's losses are not applied.")
+        raise ValueError(Text("This battle's losses are not applied."))
     battle["applied"], battle["applied_at"] = False, None
     return battle
 
@@ -368,7 +370,7 @@ def delete(campaign: Dict[str, Any], battle_id: Any, made_from: Any) -> None:
     _check(campaign, made_from)
     battle = _find(campaign, battle_id)
     if battle["applied"]:
-        raise ValueError("Undo this battle's losses before removing it from the log.")
+        raise ValueError(Text("Undo this battle's losses before removing it from the log."))
     campaign["battles"] = [row for row in campaign["battles"] if row["id"] != battle["id"]]
 
 

@@ -157,7 +157,7 @@ def _fields(world_dir: str) -> Dict[str, np.ndarray]:
         return held
     path = os.path.join(real, "world_data.npz")
     if not os.path.isfile(path):
-        raise FileNotFoundError("This world has no saved cell data")
+        raise FileNotFoundError(Text("This world has no saved cell data"))
     fields = {}
     with np.load(path, allow_pickle=False) as data:
         if "elevation" not in data.files:
@@ -650,12 +650,12 @@ def resolve(sides: Sequence[Mapping[str, Any]], place: Mapping[str, Any], weathe
     naval = bool(place.get("at_sea"))
     fighters = [_Side(row, naval) for row in sides]
     if len(fighters) < 2:
-        raise ValueError("A battle needs at least two sides.")
+        raise ValueError(Text("A battle needs at least two sides."))
     for side in fighters:
         if side.start_size <= 0:
-            raise ValueError(f"{side.name} has no one to fight.")
+            raise ValueError(Text("{side} has no one to fight.", side=side.name))
     if naval and weather.get("ice"):
-        raise ValueError("The sea is frozen here on that day: no fleet can fight on it.")
+        raise ValueError(Text("The sea is frozen here on that day: no fleet can fight on it."))
     notes, max_rounds, pursuit = _modifiers(fighters, place, weather, options)
     rng = random.Random(int(seed))
     ambusher = options.get("ambush") or None

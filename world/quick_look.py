@@ -26,6 +26,8 @@ from typing import Any, Dict, Mapping, Optional, Sequence, Tuple
 import numpy as np
 from PIL import Image
 
+from .ui_text import Text, messages
+
 #: The coarse grid the cascade runs on. Wide enough to show a rain shadow
 #: behind a range and a river down a valley; small enough to answer in a few
 #: seconds.
@@ -200,6 +202,9 @@ def quick_look(world_dir: str, world_id: str, operations: Any, *,
     with saved_worker_policy(world_dir):
         after = _cascade(grid, cfg, _downsample(elevation + delta, height, width),
                          woodland=woodland, wetland_wish=region_wetland)
+    statement = Text("A quick look at {width} x {height}: climate, rivers and biomes "
+                     "solved coarsely from the edited ground, without erosion or ice. "
+                     "Nothing is saved; re-simulate for the real thing.", width=width, height=height)
     return {
         "schema_version": 1,
         "world_id": str(world_id),
@@ -212,8 +217,7 @@ def quick_look(world_dir: str, world_id: str, operations: Any, *,
         "after": _picture(after),
         "changes": _changes(grid, before, after),
         "seconds": round(time.monotonic() - started, 2),
-        "statement": (
-            f"A quick look at {width} x {height}: climate, rivers and biomes "
-            "solved coarsely from the edited ground, without erosion or ice. "
-            "Nothing is saved; re-simulate for the real thing."),
+        "statement": statement,
+        # The Sculptor says the statement in the reader's language (world/ui_text.py).
+        "i18n": messages({"statement": statement}, ("statement",)),
     }

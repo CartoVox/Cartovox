@@ -66,6 +66,8 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
 
 import numpy as np
 
+from .ui_text import Text
+
 #: BQART's constant for megatonnes a year (km³/yr, km², km, °C).
 BQART_OMEGA = 0.0006
 #: Years since the sea reached its present level, over which a delta built.
@@ -914,43 +916,43 @@ def check_distributaries(hydro: Any, routing: Mapping[str, Any], *, grid: Any = 
     receiver_b = np.asarray(hydro.flow_receiver_b).reshape(-1)
     fraction_b = np.asarray(hydro.flow_fraction_b, dtype=float).reshape(-1)
     discharge = np.asarray(hydro.discharge_m3yr, dtype=float).reshape(-1)
-    problems: List[str] = []
+    problems: List[Text] = []
     by_delta: Dict[int, List[Mapping[str, Any]]] = {}
     for arm in routing.get("arms") or []:
         by_delta.setdefault(int(arm["delta"]), []).append(arm)
     for delta, arms in by_delta.items():
         trunk = next((arm for arm in arms if arm.get("trunk")), None)
         if trunk is None:
-            problems.append(f"delta {delta} has no trunk")
+            problems.append(Text("delta {delta} has no trunk", delta=delta))
             continue
         trunk_cells = [int(c) for c in trunk["cells"]]
         apex = trunk_cells[0]
         if not math.isclose(sum(float(arm["share"]) for arm in arms), 1.0, abs_tol=1e-9):
-            problems.append(f"delta {delta} shares do not sum to one")
+            problems.append(Text("delta {delta} shares do not sum to one", delta=delta))
         remaining = 1.0
         for arm in sorted(arms, key=lambda a: (not a.get("trunk"),
                                                trunk_cells.index(int(a["branch"]))
                                                if int(a["branch"]) in trunk_cells else -1)):
             cells = [int(c) for c in arm["cells"]]
             if int(arm["branch"]) not in trunk_cells[:-1]:
-                problems.append(f"delta {delta} arm leaves off its trunk")
+                problems.append(Text("delta {delta} arm leaves off its trunk", delta=delta))
                 continue
             steps = list(zip(cells[:-1], cells[1:]))
             if not all(b in set(int(n) for n in adjacent[:, a]) for a, b in steps):
-                problems.append(f"delta {delta} arm skips a neighbour")
+                problems.append(Text("delta {delta} arm skips a neighbour", delta=delta))
             if any(heads[b] >= heads[a] for a, b in steps):
-                problems.append(f"delta {delta} arm climbs")
+                problems.append(Text("delta {delta} arm climbs", delta=delta))
             if land[cells[-1]] or not all(land[c] for c in cells[:-1]):
-                problems.append(f"delta {delta} arm does not end at the sea")
+                problems.append(Text("delta {delta} arm does not end at the sea", delta=delta))
             if not arm.get("trunk"):
                 branch = int(arm["branch"])
                 expected = float(arm["share"]) / remaining
                 if (receiver_b[branch] != cells[1]
                         or not math.isclose(fraction_b[branch], expected, rel_tol=1e-5)):
-                    problems.append(f"delta {delta} branch does not route the arm its share")
+                    problems.append(Text("delta {delta} branch does not route the arm its share", delta=delta))
                 remaining -= float(arm["share"])
         delivered = sum(discharge[int(arm["cells"][-2])] for arm in arms)
         if delivered < discharge[apex] * (1.0 - 1e-6):
-            problems.append(f"delta {delta} arms carry less water than its apex")
+            problems.append(Text("delta {delta} arms carry less water than its apex", delta=delta))
     return {"deltas": len(by_delta), "arms": sum(len(a) for a in by_delta.values()),
             "problems": problems}

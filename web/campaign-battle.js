@@ -98,7 +98,9 @@
     /* A saved force's quality as read, and why: "Veterans (fought in the Varn war, 1220–1224)". */
     function qualityWords(row) {
       if (!row.quality) return '';
-      return `Read as ${row.quality.text}${row.quality.note ? ` · ${row.quality.note}` : ''}`;
+      const said = row.quality.i18n || {};
+      const read = t('Read as {quality}', {quality: say(said.text, row.quality.text)});
+      return row.quality.note ? `${read} · ${say(said.note, row.quality.note)}` : read;
     }
 
     /* A saved force's units now: its saved record less every applied battle. */
@@ -249,7 +251,7 @@
         body: JSON.stringify({campaign_id: current?.id, ...body}),
       });
       const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || t('The battle could not be fought.'));
+      if (!response.ok) throw new Error(say(result.i18n?.error, result.error) || t('The battle could not be fought.'));
       if (state.activeWorldId !== worldId || active()?.id !== current?.id) throw new Error(t('The campaign changed while the battle was being read.'));
       return result;
     }

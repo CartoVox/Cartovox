@@ -82,6 +82,9 @@ def patch_campaigns(_world_id: str, world_dir: str, body: Body,
     from world.campaign_battles import BattleConflict
     from world.campaign_board import BoardConflict
     from world.document_lock import DocumentBusy
+    from world.ui_text import error_body
+    # An error raised with a world/ui_text Text (the battle log's) carries
+    # its message beside the English, for the reader's language.
     try:
         from world.campaign import update_campaigns
         from world.manager import invalidate_search_index
@@ -95,14 +98,14 @@ def patch_campaigns(_world_id: str, world_dir: str, body: Body,
                              "conflict": {"board": exc.board, "revision": exc.revision}}, 409)
     except BattleConflict as exc:
         # A battle-log change made from an older read: nothing is written.
-        return JsonResponse({"error": str(exc),
+        return JsonResponse({**error_body(exc, str(exc)),
                              "conflict": {"battles": exc.battles, "revision": exc.revision}}, 409)
     except DocumentBusy as exc:
         return JsonResponse({"error": str(exc)}, 409)
     except KeyError as exc:
-        return JsonResponse({"error": error_text(exc)}, 404)
+        return JsonResponse(error_body(exc, error_text(exc)), 404)
     except (OSError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc, str(exc)), 400)
 
 
 def patch_story_pin_players(_world_id: str, world_dir: str, body: Body,

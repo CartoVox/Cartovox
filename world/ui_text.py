@@ -80,6 +80,13 @@ def and_list(names: Iterable[Union[str, Text]]) -> Union[str, Text]:
     return joined
 
 
+def error_body(error: BaseException, english: str) -> Dict[str, Any]:
+    """A route's error answer: ``english``, with the message ``error`` was
+    raised with beside it when it was raised with a ``Text``."""
+    said = error.args[0] if error.args and isinstance(error.args[0], (Text, Joined)) else None
+    return {"error": english, **({"i18n": {"error": said.message()}} if said is not None else {})}
+
+
 def english(value: Any) -> str:
     """The English a message says (its key filled in), as the client's fallback."""
     if isinstance(value, Mapping) and isinstance(value.get("join"), list):

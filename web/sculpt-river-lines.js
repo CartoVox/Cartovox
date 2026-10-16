@@ -41,6 +41,31 @@
   // Interface text in the reader's language (web/interface-language.js).
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+  // A field the server wrote, from the message it sent beside its English
+  // (world/ui_text.py), or that English.
+  const said = (record, field) => {
+    const english = String(record?.[field] || '');
+    return globalThis.AtlasInterfaceLanguage?.say(record?.i18n?.[field], english) ?? english;
+  };
+
+  /** A river's saved label -- "the Arn", or "the river" for an unnamed one
+      (world/river_branches.py) -- in the reader's language. */
+  function riverName(label) {
+    const text = String(label || '');
+    if (!text || text === 'the river') return t('the river');
+    return text.startsWith('the ') ? t('the {river}', {river: text.slice(4)}) : text;
+  }
+
+  /** "1 cell", "12 cells". */
+  function cellCount(count) {
+    return count === 1 ? t('{count} cell', {count}) : t('{count} cells', {count});
+  }
+
+  /** Where a line's water ends (world/river_inclusion.ENDS), said. */
+  function endsWord(value) {
+    return {'the sea': t('the sea'), 'a lake with no outlet': t('a lake with no outlet'),
+      'a closed hollow': t('a closed hollow')}[value] || String(value);
+  }
 
   function isLine(operation) {
     return Boolean(operation && operation.domain === 'hydrology'
@@ -71,7 +96,7 @@
   /** Where a branch being drawn joins a river (the check's `join`), or why
       it does not yet. */
   function joinText(check) {
-    return check?.join ? String(check.join.message || '') : '';
+    return check?.join ? said(check.join, 'message') : '';
   }
 
   /** The Keep its valley edit staged or applied with a line. */
@@ -97,10 +122,6 @@
     return row.status === 'applied' ? 'river' : 'partial';
   }
 
-  function plural(count, one, many) {
-    return `${count} ${count === 1 ? one : many}`;
-  }
-
   /** What the rebuild made of a line, in a sentence. `discharge` formats a
       flow in m³/s for the reader's units. */
   function outcomeText(row, discharge = value => `${Math.round(value)} m³/s`) {
@@ -110,36 +131,49 @@
     const mouth = row.mouth || null;
     const flow = mouth && Number.isFinite(Number(mouth.discharge_mean_m3s))
       ? discharge(Number(mouth.discharge_mean_m3s)) : '';
-    const ends = mouth?.ends_in ? ` into ${mouth.ends_in}` : '';
+    const place = mouth?.ends_in ? endsWord(mouth.ends_in) : '';
     const blocked = row.blocked || {};
+    const words = {climbs: t('the ground rises'), flat: t('flat ground drains the other way'),
+      pit: t('a closed hollow holds the water')};
     const reasons = Object.keys(BLOCKED_WORDS)
       .filter(key => Number(blocked[key]) > 0)
-      .map(key => `${BLOCKED_WORDS[key]} (${plural(Number(blocked[key]), 'cell', 'cells')})`);
+      .map(key => t('{reason} ({cells})', {reason: words[key], cells: cellCount(Number(blocked[key]))}));
     const dry = Number(row.dry_cells) || 0;
-    if (dry) reasons.push(`too little water to hold a river (${plural(dry, 'cell', 'cells')})`);
+    if (dry) reasons.push(t('too little water to hold a river ({cells})', {cells: cellCount(dry)}));
+    const because = reasons.join('; ');
     if (kind === 'river') {
-      return `Kept as a river all along it${flow ? `, carrying ${flow} at its mouth` : ''}${ends}.`;
+      if (flow && place) return t('Kept as a river all along it, carrying {flow} at its mouth into {place}.', {flow, place});
+      if (flow) return t('Kept as a river all along it, carrying {flow} at its mouth.', {flow});
+      if (place) return t('Kept as a river all along it into {place}.', {place});
+      return t('Kept as a river all along it.');
     }
     if (kind === 'dry') {
-      return `Dry: no river runs along it${reasons.length ? `, because ${reasons.join('; ')}` : ''}.`;
+      return reasons.length ? t('Dry: no river runs along it, because {reasons}.', {reasons: because})
+        : t('Dry: no river runs along it.');
     }
     const rivers = Number(row.river_cells) || 0;
     const cells = Number(row.affected_cells) || 0;
     const head = rivers + (Number(row.under_water) || 0) >= cells
-      ? 'A river runs all along it, but not all of its water follows the line'
-      : `Partly dry: ${rivers} of ${plural(cells, 'cell', 'cells')} carry a river`;
-    return `${head}${flow ? `, ${flow} at its mouth${ends}` : ''}.`
-      + (reasons.length ? ` The water leaves the line where ${reasons.join('; ')}; those cells are marked on the map.` : '');
+      ? t('A river runs all along it, but not all of its water follows the line')
+      : t('Partly dry: {rivers} of {cells} carry a river', {rivers, cells: cellCount(cells)});
+    const sentence = !flow ? `${head}.`
+      : place ? t('{head}, {flow} at its mouth into {place}.', {head, flow, place})
+        : t('{head}, {flow} at its mouth.', {head, flow});
+    return sentence
+      + (reasons.length ? ` ${t('The water leaves the line where {reasons}; those cells are marked on the map.', {reasons: because})}` : '');
   }
 
   /** What became of a branch removal after the rebuild, in a sentence. */
   function removalText(row, river = 'the river') {
     const kind = outcome(row);
     if (!kind) return t('Waiting for the next rebuild.');
-    if (kind === 'unmatched') return `Nothing taken away: ${row.reason || 'no branch runs there now.'}`;
+    if (kind === 'unmatched') {
+      // The saved report's reason (world/river_branches.apply) is a catalog message.
+      return t('Nothing taken away: {reason}', {reason: row.reason ? t(String(row.reason)) : t('no branch runs there now.')});
+    }
     const cells = Number(row.affected_cells) || 0;
-    return `Taken away: ${plural(cells, 'cell', 'cells')} of channel. `
-      + `Its water still runs into ${river} down the same valley.`;
+    return t('Taken away: {cells} of channel. Its water still runs into {river} down the same valley.',
+      {cells: cellCount(cells), river: riverName(river)});
   }
 
   /** What became of the old course a line replaced (the report row's
@@ -149,31 +183,42 @@
     const old = row?.replaced;
     if (!old) return '';
     const cells = Number(old.cells) || 0;
-    if (!cells) return 'Its old course is under water or under the line, so nothing went dry.';
+    if (!cells) return t('Its old course is under water or under the line, so nothing went dry.');
     // Read again on the rebuilt ground (world/river_inclusion.current_course).
     const moved = Number(old.moved_cells) > 0
-      ? ' A later edit moved it; the dashed stretch is where it runs now.' : '';
+      ? ` ${t('A later edit moved it; the dashed stretch is where it runs now.')}` : '';
     const fed = old.fed_by || {};
     const why = [];
-    if (Number(fed.line) > 0) why.push('the water could not leave along the line');
-    if (Number(fed.river) > 0) why.push(`${plural(Number(fed.river), 'tributary still joins', 'tributaries still join')} it`);
-    if (Number(fed.lake) > 0) why.push(`${plural(Number(fed.lake), 'lake still overflows', 'lakes still overflow')} into it`);
+    if (Number(fed.line) > 0) why.push(t('the water could not leave along the line'));
+    if (Number(fed.river) > 0) {
+      const count = Number(fed.river);
+      why.push(count === 1 ? t('{count} tributary still joins it', {count}) : t('{count} tributaries still join it', {count}));
+    }
+    if (Number(fed.lake) > 0) {
+      const count = Number(fed.lake);
+      why.push(count === 1 ? t('{count} lake still overflows into it', {count}) : t('{count} lakes still overflow into it', {count}));
+    }
     const lakes = (old.lakes || []).filter(lake => !lake.overflows).length;
-    const still = lakes ? ` ${plural(lakes, 'lake', 'lakes')} on it no longer ${lakes === 1 ? 'overflows' : 'overflow'}.` : '';
+    const still = !lakes ? '' : ` ${lakes === 1 ? t('{count} lake on it no longer overflows.', {count: lakes})
+      : t('{count} lakes on it no longer overflow.', {count: lakes})}`;
     if (old.status === 'dry') {
       const local = Number(old.dry_discharge_max_m3s) > 0
-        ? ` Only its valley's own water crosses it now, at most ${discharge(Number(old.dry_discharge_max_m3s))}, with no channel.` : '';
-      return `Its old course is dry (${plural(cells, 'cell', 'cells')}).${local}${still}${moved}`;
+        ? ` ${t("Only its valley's own water crosses it now, at most {flow}, with no channel.", {flow: discharge(Number(old.dry_discharge_max_m3s))})}` : '';
+      return `${t('Its old course is dry ({cells}).', {cells: cellCount(cells)})}${local}${still}${moved}`;
     }
-    const reason = why.length ? `, because ${why.join('; ')}` : '';
-    if (old.status === 'kept') return `Its old course still carries a river${reason}.${still}${moved}`;
-    return `Its old course is dry for ${Number(old.dry_cells) || 0} of ${plural(cells, 'cell', 'cells')}; `
-      + `below that it still carries a river${reason}.${still}${moved}`;
+    const reasons = why.join('; ');
+    if (old.status === 'kept') {
+      return `${why.length ? t('Its old course still carries a river, because {reasons}.', {reasons})
+        : t('Its old course still carries a river.')}${still}${moved}`;
+    }
+    const values = {dry: Number(old.dry_cells) || 0, cells: cellCount(cells), reasons};
+    return `${why.length ? t('Its old course is dry for {dry} of {cells}; below that it still carries a river, because {reasons}.', values)
+      : t('Its old course is dry for {dry} of {cells}; below that it still carries a river.', values)}${still}${moved}`;
   }
 
   /** The offer to replace the old course, for the hint, or ''. */
   function courseText(check) {
-    return check?.course ? String(check.course.message || '') : '';
+    return check?.course ? said(check.course, 'message') : '';
   }
 
   /** The `replaces` a staged line keeps: the old course as the check read
@@ -190,14 +235,14 @@
 
   /** The divide warning for a check (world/river_lines.check_line), or ''. */
   function divideText(check) {
-    return check && check.crosses_divide ? String(check.message || '') : '';
+    return check && check.crosses_divide ? said(check, 'message') : '';
   }
 
   /** The basin a line stays in, for the hint, or ''. */
   function basinText(check) {
     if (!check || check.crosses_divide || !check.basins?.length) return '';
     const basin = check.basins[0];
-    return basin.name ? t('Stays in {basin}.', {basin: basin.label}) : t('Stays in one river system.');
+    return basin.name ? t('Stays in {basin}.', {basin: said(basin, 'label')}) : t('Stays in one river system.');
   }
 
   return {
@@ -210,6 +255,7 @@
     modeText,
     joinText,
     removalText,
+    riverName,
     keepOf,
     label,
     outcome,

@@ -256,6 +256,7 @@ def test_a_stale_change_to_the_log_is_refused_with_409(table):
     answer = patch_campaigns("w", table, {"action": "record_battle", "setup": setup, "seed": 6, "revision": stale}, {})
     assert answer.status == 409
     assert answer.body["conflict"]["revision"] != stale and len(answer.body["conflict"]["battles"]) == 1
+    assert answer.body["i18n"]["error"]["key"].startswith("The battle log changed in another window")
     assert open(f"{table}/campaigns.json").read() == before
     answer = patch_campaigns("w", table, {"action": "apply_battle", "battle_id": "x"}, {})
     assert answer.status == 400 and "which saved battle log" in answer.body["error"]
@@ -324,3 +325,6 @@ def test_the_route_reads_a_place_and_fights_without_keeping(table):
     assert active(table)[0]["battles"] == []
     bad = post_campaign_battle("w", table, {"setup": {**setup, "place": {}}}, {})
     assert bad.status == 400
+    # The error carries its message, so the setup says it in the reader's language.
+    assert bad.body == {"error": "Choose where the battle is fought.",
+                        "i18n": {"error": {"key": "Choose where the battle is fought.", "values": {}}}}

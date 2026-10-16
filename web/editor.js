@@ -1655,17 +1655,18 @@ class MapEditor {
     }
     const area = this.live?.woodlandAreaKm2?.(operation);
     if (area === undefined || area === null) {
-      this.flashFeedback(editorText('{name} painted{tail} · the woodland grows after Review & re-simulate; Quick look previews it.', { name, tail }));
+      this.flashFeedback(editorText('{name} painted{tail} · the woodland grows after {review}; {look} previews it.',
+        { name, tail, ...editorButtonNames() }));
       return;
     }
     if (!(area > 0)) {
       this.flashProblem(editorText('{name} over the sea changes nothing — trees grow on land. Undo takes the stroke back.', { name }));
       return;
     }
-    const values = { name, area: editorDisplayUnit('area-km2', area, 0), tail };
+    const values = { name, area: editorDisplayUnit('area-km2', area, 0), tail, ...editorButtonNames() };
     this.flashFeedback(operation.tool === 'forest'
-      ? editorText('{name} painted on {area} of land, hatched green on the map{tail}. The woodland grows after Review & re-simulate; Quick look previews it.', values)
-      : editorText('{name} painted on {area} of land, hatched brown on the map{tail}. The forest opens after Review & re-simulate; Quick look previews it.', values));
+      ? editorText('{name} painted on {area} of land, hatched green on the map{tail}. The woodland grows after {review}; {look} previews it.', values)
+      : editorText('{name} painted on {area} of land, hatched brown on the map{tail}. The forest opens after {review}; {look} previews it.', values));
   }
 
   /* ----- straight lines and filled polygons ------------------------------
@@ -2558,7 +2559,7 @@ class MapEditor {
         this.pendingRegion = null;
         this.refreshImmediatePreview();
         const hint = document.getElementById('editor-realm-hint');
-        if (hint) hint.textContent = 'Realms traced on this world. Founding them rebuilds only the peoples.';
+        if (hint) hint.textContent = editorText('Realms traced on this world. Founding them rebuilds only the peoples.');
         this.flashFeedback(editorText('Cancelled the realm'));
         return;
       }
@@ -3078,7 +3079,7 @@ class MapEditor {
       region_briefs: this.pendingEdits.region_briefs || [],
     };
     if (!operations.elevation_nudges.length && !operations.region_briefs.length) {
-      host.innerHTML = '<p class="side-note">Paint or place an edit first; a quick look compares the world with and without your pending edits.</p>';
+      host.innerHTML = `<p class="side-note">${editorEscapeHtml(editorText('Paint or place an edit first; a quick look compares the world with and without your pending edits.'))}</p>`;
       return null;
     }
     const sequence = (this._quickLookSequence || 0) + 1;
@@ -3095,12 +3096,12 @@ class MapEditor {
         if (!this.isCurrent(lifecycle)) return;
         return { response: answer, data: await answer.json() };
       }, {
-        control: button, working: 'Solving climate, rivers and biomes…', region: host,
-        notice: { title: 'Still solving the quick look',
-          detail: 'Climate, rivers and biomes are solved coarsely twice, with and without your pending edits.' },
+        control: button, working: editorText('Solving climate, rivers and biomes…'), region: host,
+        notice: { title: editorText('Still solving the quick look'),
+          detail: editorText('Climate, rivers and biomes are solved coarsely twice, with and without your pending edits.') },
       });
       if (!this.isCurrent(lifecycle)) return;
-      if (!response.ok) throw new Error(data.error || 'The quick look failed');
+      if (!response.ok) throw new Error(data.error || editorText('The quick look failed'));
       if (sequence !== this._quickLookSequence || worldId !== this.currentWorldId) return null;
       this._quickLook = data;
       this.renderQuickLook(data);
@@ -3108,14 +3109,14 @@ class MapEditor {
     } catch (error) {
       if (!this.isCurrent(lifecycle)) return;
       if (sequence === this._quickLookSequence) {
-        host.innerHTML = `<p class="side-note">Quick look unavailable: ${editorEscapeHtml(error.message)}</p>`;
+        host.innerHTML = `<p class="side-note">${editorEscapeHtml(editorText('Quick look unavailable: {error}', { error: error.message }))}</p>`;
       }
       return null;
     } finally {
       if (this.isCurrent(lifecycle)) {
         if (button && sequence === this._quickLookSequence) {
           button.disabled = false;
-          button.textContent = 'Run the quick look again';
+          button.textContent = editorText('Run the quick look again');
         }
       }
     }
@@ -3125,32 +3126,37 @@ class MapEditor {
     const host = document.getElementById('sculpt-quick-look-result');
     if (!host || !data) return;
     const changes = data.changes || {};
-    const km2 = value => `${Math.round(Math.abs(value) / 1000).toLocaleString()} thousand km²`;
+    const km2 = value => editorText('{count} thousand km²',
+      { count: Math.round(Math.abs(value) / 1000).toLocaleString() });
     const lines = [];
     if (changes.land_km2_change) {
-      lines.push(`${changes.land_km2_change > 0 ? 'Land gained' : 'Land lost'}: ${km2(changes.land_km2_change)}`);
+      const area = km2(changes.land_km2_change);
+      lines.push(changes.land_km2_change > 0 ? editorText('Land gained: {area}', { area })
+        : editorText('Land lost: {area}', { area }));
     }
-    if (changes.drier_km2) lines.push(`Drier by 60 mm a year or more: ${km2(changes.drier_km2)}`);
-    if (changes.wetter_km2) lines.push(`Wetter by 60 mm a year or more: ${km2(changes.wetter_km2)}`);
+    if (changes.drier_km2) lines.push(editorText('Drier by 60 mm a year or more: {area}', { area: km2(changes.drier_km2) }));
+    if (changes.wetter_km2) lines.push(editorText('Wetter by 60 mm a year or more: {area}', { area: km2(changes.wetter_km2) }));
     const rivers = changes.river_cells || {};
     if (rivers.before !== rivers.after) {
-      lines.push(`River cells: ${rivers.before} → ${rivers.after}`);
+      lines.push(editorText('River cells: {before} → {after}', { before: rivers.before, after: rivers.after }));
     }
+    // Biome names are catalog messages (world/biomes.py BIOMES).
     (changes.biomes || []).slice(0, 5).forEach(row => {
-      lines.push(`${row.biome}: ${row.change_km2 > 0 ? '+' : '−'}${km2(row.change_km2)}`);
+      lines.push(`${editorText(String(row.biome))}: ${row.change_km2 > 0 ? '+' : '−'}${km2(row.change_km2)}`);
     });
     const side = this._quickLookSide || 'after';
+    const statement = globalThis.AtlasInterfaceLanguage?.say(data.i18n?.statement, data.statement) ?? data.statement;
     host.innerHTML = `
-      <div class="sculpt-quick-look-switch" role="group" aria-label="Which world the quick look shows">
-        <button type="button" class="pill-btn" data-quick-look-side="before" aria-pressed="${side === 'before'}">Now</button>
-        <button type="button" class="pill-btn" data-quick-look-side="after" aria-pressed="${side === 'after'}">With your edits</button>
+      <div class="sculpt-quick-look-switch" role="group" aria-label="${editorEscapeHtml(editorText('Which world the quick look shows'))}">
+        <button type="button" class="pill-btn" data-quick-look-side="before" aria-pressed="${side === 'before'}">${editorEscapeHtml(editorText('Now'))}</button>
+        <button type="button" class="pill-btn" data-quick-look-side="after" aria-pressed="${side === 'after'}">${editorEscapeHtml(editorText('With your edits'))}</button>
       </div>
-      <img class="sculpt-quick-look-map" alt="Biomes and rivers, ${side === 'after' ? 'with' : 'without'} the pending edits"
+      <img class="sculpt-quick-look-map" alt="${editorEscapeHtml(side === 'after' ? editorText('Biomes and rivers, with the pending edits') : editorText('Biomes and rivers, without the pending edits'))}"
            src="${side === 'after' ? data.after : data.before}" width="${data.width}" height="${data.height}">
       <ul class="sculpt-quick-look-changes">${lines.length
         ? lines.map(line => `<li>${editorEscapeHtml(line)}</li>`).join('')
-        : '<li>No visible change to rain, rivers or biomes at this scale.</li>'}</ul>
-      <small class="side-note">${editorEscapeHtml(data.statement || '')} (${data.seconds}s)</small>`;
+        : `<li>${editorEscapeHtml(editorText('No visible change to rain, rivers or biomes at this scale.'))}</li>`}</ul>
+      <small class="side-note">${editorEscapeHtml(statement || '')} (${data.seconds}s)</small>`;
   }
 
   showQuickLookSide(side) {
@@ -3360,7 +3366,7 @@ class MapEditor {
     const name = document.getElementById('feature-selection-name');
     const detail = document.getElementById('feature-selection-detail');
     if (panel) panel.hidden = false;
-    if (name) name.textContent = 'Reading saved world…';
+    if (name) name.textContent = editorText('Reading saved world…');
     if (detail) detail.textContent = `${lat.toFixed(2)}°, ${lon.toFixed(2)}°`;
     try {
       const reach = this.pickReachKm();
@@ -3412,7 +3418,7 @@ class MapEditor {
       this._featureSelectionSequence += 1;
       this.syncPreviewOverlay();
       this.updateToolControls();
-      if (name) name.textContent = 'Selection unavailable';
+      if (name) name.textContent = editorText('Selection unavailable');
       if (detail) detail.textContent = error.message;
       return null;
     }
@@ -3551,8 +3557,8 @@ class MapEditor {
       : null;
     panel.hidden = !this.selectedFeature && !this.featureCandidates.length;
     if (!this.selectedFeature) {
-      name.textContent = 'Choose a feature';
-      detail.textContent = 'Click the map to inspect editable targets.';
+      name.textContent = editorText('Choose a feature');
+      detail.textContent = editorText('Click the map to inspect editable targets.');
       choices.replaceChildren();
       if (action) action.hidden = true;
       if (clearRealms) clearRealms.hidden = true;
@@ -3703,14 +3709,18 @@ class MapEditor {
       button.disabled = staged || this.featureTerrainPending
         || this.featureClassPending || this.featureCivilizationPending;
       // A road the author drew is reshaped by drawing it again.
+      // The label names its message, so a later language change says it too.
       if (button.id === 'feature-selection-reroute') {
-        button.textContent = this.selectedFeature.drawn ? 'Redraw with the Road tool' : 'Reroute around here';
+        button.dataset.i18n = this.selectedFeature.drawn ? 'Redraw with the Road tool' : 'Reroute around here';
+        button.textContent = this.selectedFeature.drawn ? editorText('Redraw with the Road tool')
+          : editorText('Reroute around here');
       }
     });
     civilizationButtons.forEach(button => {
       button.disabled = staged || this.featureCivilizationPending;
+      button.dataset.i18n = this.relocatingFeature ? 'Cancel move' : 'Choose new location';
       button.textContent = this.relocatingFeature
-        ? 'Cancel move' : 'Choose new location';
+        ? editorText('Cancel move') : editorText('Choose new location');
     });
     const renameButton = document.getElementById('feature-selection-rename');
     if (renameButton) {
@@ -3719,59 +3729,68 @@ class MapEditor {
     if ((this.featureTerrainPending || this.featureClassPending
          || this.featureCivilizationPending) && next) {
       next.textContent = this.featureCivilizationPending
-        ? 'Checking the new settlement location…'
+        ? editorText('Checking the new settlement location…')
         : this.featureClassPending
-        ? 'Preparing the exact generated-feature boundary preview…'
-        : 'Preparing the exact selected terrain footprint…';
+        ? editorText('Preparing the exact generated-feature boundary preview…')
+        : editorText('Preparing the exact selected terrain footprint…');
       return;
     }
     if (next) {
       if (staged) {
+        const classValues = { action: stagedClassOperation?.feature_action_label,
+          count: stagedClassOperation?.feature_changed_cells || 0 };
         next.textContent = stagedCivilizationOperation?.action === 'move'
-          ? 'The old location is coral and the new location is green. Roads, realms, names, lore and maps rebuild only after Apply & re-simulate.'
+          ? editorText('The old location is coral and the new location is green. Roads, realms, names, lore and maps rebuild only after Apply & re-simulate.')
           : stagedRouteOperation?.action === 'reroute'
-          ? `The coral area is a ${stagedRouteOperation.avoid_radius_km || 180} km avoid zone for this route only. Apply re-solves the same endpoints by least travel cost; no freehand replacement is implied.`
+          ? editorText('The coral area is a {radius} km avoid zone for this route only. Apply re-solves the same endpoints by least travel cost; no freehand replacement is implied.',
+            { radius: stagedRouteOperation.avoid_radius_km || 180 })
           : stagedClassOperation
-          ? `${stagedClassOperation.feature_action_label}: ${stagedClassOperation.feature_changed_cells || 0} changed cells are highlighted ${stagedClassOperation.action === 'expand' ? 'green' : 'coral'}. Nothing changes until Apply & re-simulate.`
-          : 'This change is pending. Nothing changes until Apply & re-simulate.';
+          ? (stagedClassOperation.action === 'expand'
+            ? editorText('{action}: {count} changed cells are highlighted green. Nothing changes until Apply & re-simulate.', classValues)
+            : editorText('{action}: {count} changed cells are highlighted coral. Nothing changes until Apply & re-simulate.', classValues))
+          : editorText('This change is pending. Nothing changes until Apply & re-simulate.');
       } else if (this.relocatingFeature && canReshapeSettlement) {
-        next.textContent = 'Click the destination on the map. It must be land and cannot already contain another settlement.';
+        next.textContent = editorText('Click the destination on the map. It must be land and cannot already contain another settlement.');
       } else if (this.selectedFeature.type === 'story_pin') {
-        next.textContent = 'Remove marks this story pin for removal, as the Applied edits list does; it goes, with its place of power and lore, on Apply & re-simulate.';
+        next.textContent = editorText('Remove marks this story pin for removal, as the Applied edits list does; it goes, with its place of power and lore, on Apply & re-simulate.');
       } else if (this.selectedFeature.type === 'pass') {
-        next.textContent = 'A held pass is where a road crosses a range, so it follows them: reroute the road or reshape the range to move it.';
+        next.textContent = editorText('A held pass is where a road crosses a range, so it follows them: reroute the road or reshape the range to move it.');
       } else if (this.selectedFeature.type === 'settlement') {
-        next.textContent = 'Remove deletes this generated settlement. Move chooses a new land cell before roads and realms are rebuilt; terrain and climate stay unchanged.';
+        next.textContent = editorText('Remove deletes this generated settlement. Move chooses a new land cell before roads and realms are rebuilt; terrain and climate stay unchanged.');
       } else if (this.selectedFeature.type === 'lake' && canRemove) {
         next.textContent = canReshape
-          ? 'Remove suppresses the solved lake without changing terrain. Raise, deepen, or smooth instead changes the basin before hydrology rebuilds its shoreline.'
-          : 'Removes the solved standing water; the basin terrain remains for later reshaping.';
+          ? editorText('Remove suppresses the solved lake without changing terrain. Raise, deepen, or smooth instead changes the basin before hydrology rebuilds its shoreline.')
+          : editorText('Removes the solved standing water; the basin terrain remains for later reshaping.');
       } else if (this.selectedFeature.type === 'river' && canRemove) {
         next.textContent = canReshape
-          ? 'Remove excludes the current network. Deepening reinforces its terrain; raising encourages hydrology to reroute it, without guaranteeing a replacement line.'
-          : 'Excludes this connected channel network before downstream maps and world systems rebuild.';
+          ? editorText('Remove excludes the current network. Deepening reinforces its terrain; raising encourages hydrology to reroute it, without guaranteeing a replacement line.')
+          : editorText('Excludes this connected channel network before downstream maps and world systems rebuild.');
       } else if (this.selectedFeature.type === 'biome' && canRemove) {
         next.textContent = canReshapeBiome
-          ? 'Expand or shrink this classification by one cell band, or replace the whole connected patch. Terrain and climate stay unchanged.'
-          : 'Reclassifies this connected patch as its dominant neighboring land biome.';
+          ? editorText('Expand or shrink this classification by one cell band, or replace the whole connected patch. Terrain and climate stay unchanged.')
+          : editorText('Reclassifies this connected patch as its dominant neighboring land biome.');
       } else if (this.selectedFeature.type === 'realm') {
-        next.textContent = 'Expand or shrink this realm by one border band, or remove it: its capital and towns stay as places, its ground goes to the neighbours that reach it or becomes wilderness. Terrain stays as it is; the rebuild starts at the peoples.';
+        next.textContent = editorText('Expand or shrink this realm by one border band, or remove it: its capital and towns stay as places, its ground goes to the neighbours that reach it or becomes wilderness. Terrain stays as it is; the rebuild starts at the peoples.');
       } else if (this.selectedFeature.type === 'magical_region'
                  && !(this.selectedFeature.actions || []).includes('reshape')) {
-        next.textContent = 'This place of power no longer has a generated footprint to reshape; Rename still changes its name everywhere.';
+        next.textContent = editorText('This place of power no longer has a generated footprint to reshape; Rename still changes its name everywhere.');
       } else if (this.selectedFeature.type === 'magical_region') {
-        next.textContent = 'Remove clears this whole generated magical footprint. Expand or shrink moves its boundary one band; leylines, routes, names, lore and maps rebuild on Apply & re-simulate.';
+        next.textContent = editorText('Remove clears this whole generated magical footprint. Expand or shrink moves its boundary one band; leylines, routes, names, lore and maps rebuild on Apply & re-simulate.');
       } else if (this.selectedFeature.drawn) {
         const noun = routeNoun(this.selectedFeature.type);
-        next.textContent = `A ${noun} you drew, or one your drawing or imported map brought, is author canon. Remove takes it off on the next Apply; Redraw takes it off and lets you draw it again with the Road tool. Only the peoples are rebuilt.`;
+        next.textContent = noun === 'sea lane'
+          ? editorText('A sea lane you drew, or one your drawing or imported map brought, is author canon. Remove takes it off on the next Apply; Redraw takes it off and lets you draw it again with the Road tool. Only the peoples are rebuilt.')
+          : noun === 'railway'
+          ? editorText('A railway you drew, or one your drawing or imported map brought, is author canon. Remove takes it off on the next Apply; Redraw takes it off and lets you draw it again with the Road tool. Only the peoples are rebuilt.')
+          : editorText('A road you drew, or one your drawing or imported map brought, is author canon. Remove takes it off on the next Apply; Redraw takes it off and lets you draw it again with the Road tool. Only the peoples are rebuilt.');
       } else if (canReshapeRoute) {
-        next.textContent = 'Remove excludes this endpoint pair. Reroute makes the coral avoid zone expensive and lets least-cost pathfinding find another course; it does not draw a freehand line.';
+        next.textContent = editorText('Remove excludes this endpoint pair. Reroute makes the coral avoid zone expensive and lets least-cost pathfinding find another course; it does not draw a freehand line.');
       } else if (this.selectedFeature.type === 'island') {
-        next.textContent = 'Raise, lower, smooth, or sink this exact connected landmass. The terrain preview appears before re-simulation.';
+        next.textContent = editorText('Raise, lower, smooth, or sink this exact connected landmass. The terrain preview appears before re-simulation.');
       } else if (canReshape) {
-        next.textContent = 'Raise, lower, or smooth this exact natural-region footprint. Flatten is available for hills and mountains.';
+        next.textContent = editorText('Raise, lower, or smooth this exact natural-region footprint. Flatten is available for hills and mountains.');
       } else {
-        next.textContent = 'This feature can be inspected, but it has no physical terrain action yet.';
+        next.textContent = editorText('This feature can be inspected, but it has no physical terrain action yet.');
       }
     }
   }
@@ -5232,13 +5251,14 @@ class MapEditor {
               : 'one dab')
               + ` · ${editorDisplayUnit('distance-km', operation.radius_km || 0, 0)} brush`)
           + change + painted + filter + (operation.keep_coast ? ' · coast kept' : '');
-        button.title = filled ? 'Show the polygon it fills' : 'Show where this stroke ran';
+        button.title = filled ? editorText('Show the polygon it fills') : editorText('Show where this stroke ran');
         if (woodland !== null && woodland !== undefined) {
           item.classList.add('is-woodland', `is-${operation.tool}`);
           item.dataset.woodlandKm2 = String(Math.round(woodland));
-          button.title = `${button.title}. The hatching on the map is this `
-            + `${operation.tool === 'forest' ? 'forest' : 'clearing'}; the woodland `
-            + 'itself grows after Review & re-simulate.';
+          const values = { title: button.title, ...editorButtonNames() };
+          button.title = operation.tool === 'forest'
+            ? editorText('{title}. The hatching on the map is this forest; the woodland itself grows after {review}.', values)
+            : editorText('{title}. The hatching on the map is this clearing; the woodland itself grows after {review}.', values);
         }
       } else if (preview.isRange(operation)) {
         const nodes = preview.rangeNodes(operation);
@@ -5714,27 +5734,31 @@ class MapEditor {
     // with another one it is not (world/build_stamp.py).
     const generator = editorAppBridge().state?.activeWorldData?.generator;
     statement.textContent = generator?.title
-      ? `Drawn on the saved map, terrain only. ${generator.title}, so applying `
-        + 're-simulates different ground from its seed and replays your edits onto it.'
-      : 'Drawn on the saved map, terrain only.';
+      ? editorText('Drawn on the saved map, terrain only. {generator}, so applying re-simulates different ground from its seed and replays your edits onto it.',
+        { generator: generator.title })
+      : editorText('Drawn on the saved map, terrain only.');
     if (this.previewApplying) {
-      summary.textContent = `Applying ${previewCount} reviewed change${previewCount === 1 ? '' : 's'}… the live terrain stays until it finishes.`;
+      summary.textContent = previewCount === 1
+        ? editorText('Applying {count} reviewed change… the live terrain stays until it finishes.', { count: previewCount })
+        : editorText('Applying {count} reviewed changes… the live terrain stays until it finishes.', { count: previewCount });
       return;
     }
     if (this.previewStatus === 'protection-draft') {
-      summary.textContent = 'Applied protection changed. Re-simulate to rebuild its edit history; the live terrain shows pending brushes only.';
+      summary.textContent = editorText('Applied protection changed. Re-simulate to rebuild its edit history; the live terrain shows pending brushes only.');
       return;
     }
     if (this.live?.loading) {
-      summary.textContent = 'Loading the saved terrain…';
+      summary.textContent = editorText('Loading the saved terrain…');
       return;
     }
     const measured = this.live?.ready ? this.live.summary()
       : this.cumulativePreview?.summary;
     if (this.live?.error && !measured) {
       summary.textContent = this.previewStatus === 'loading'
-        ? `Calculating the terrain effect of ${previewCount} pending change${previewCount === 1 ? '' : 's'}…`
-        : 'The live terrain could not load; brush footprints remain accurate.';
+        ? (previewCount === 1
+          ? editorText('Calculating the terrain effect of {count} pending change…', { count: previewCount })
+          : editorText('Calculating the terrain effect of {count} pending changes…', { count: previewCount }))
+        : editorText('The live terrain could not load; brush footprints remain accurate.');
       return;
     }
     const woodland = this.woodlandSummaryText(measured);
@@ -5743,51 +5767,52 @@ class MapEditor {
         + Number(measured.land_to_sea_cells || 0);
       const signed = value => editorDisplayUnit(
         'length-m', value, 0, { sign: true });
-      summary.textContent = `${editorDisplayUnit('area-km2', measured.affected_area_km2, 0)} changed · `
-        + `${signed(measured.minimum_change_m)} to `
-        + `${signed(measured.maximum_change_m)} · `
-        + `${Number(measured.sea_to_land_cells || 0).toLocaleString()} cells become land, `
-        + `${Number(measured.land_to_sea_cells || 0).toLocaleString()} become sea`
-        + (crossings ? '' : ' (coastline unchanged)')
+      const values = { area: editorDisplayUnit('area-km2', measured.affected_area_km2, 0),
+        low: signed(measured.minimum_change_m), high: signed(measured.maximum_change_m),
+        land: Number(measured.sea_to_land_cells || 0).toLocaleString(),
+        sea: Number(measured.land_to_sea_cells || 0).toLocaleString() };
+      summary.textContent = (crossings
+        ? editorText('{area} changed · {low} to {high} · {land} cells become land, {sea} become sea', values)
+        : editorText('{area} changed · {low} to {high} · {land} cells become land, {sea} become sea (coastline unchanged)', values))
         + (woodland ? ` · ${woodland}` : '');
       return;
     }
     if (woodland) {
-      summary.textContent = `${woodland}. The ground does not move; Quick look `
-        + 'shows the biomes it makes, and Review & re-simulate grows them.';
+      summary.textContent = editorText('{woodland}. The ground does not move; {look} shows the biomes it makes, and {review} grows them.',
+        { woodland, ...editorButtonNames() });
       return;
     }
     if (regionCount && !terrainCount) {
-      summary.textContent = 'This description does not move terrain. Its region, lore, and map effects appear after the full rebuild.';
+      summary.textContent = editorText('This description does not move terrain. Its region, lore, and map effects appear after the full rebuild.');
       return;
     }
     summary.textContent = this.isBrushTool()
-      ? 'Drag on the map to paint. The ground changes under the brush.'
+      ? editorText('Drag on the map to paint. The ground changes under the brush.')
       : this.activeTool === 'preserve'
-        ? 'Preserved terrain boundary · saved elevation stays fixed through the rebuild.'
+        ? editorText('Preserved terrain boundary · saved elevation stays fixed through the rebuild.')
         : this.activeTool === 'protect'
-          ? 'Protected terrain boundary · later brushes skip cells inside the solid line.'
+          ? editorText('Protected terrain boundary · later brushes skip cells inside the solid line.')
           : this.isTerrainTool()
-            ? 'Click to place, or hold and drag to size it. The ground appears as you place it.'
-            : 'No pending terrain edits.';
+            ? editorText('Click to place, or hold and drag to size it. The ground appears as you place it.')
+            : editorText('No pending terrain edits.');
     this.updateWorkflow();
   }
 
   /** "Forest on 12,400 km² of land, hatched green", or '' with none. */
   woodlandSummaryText(measured) {
     if (!measured) return '';
-    const parts = [];
-    if (Number(measured.forest_area_km2) > 0) {
-      parts.push(`forest on ${editorDisplayUnit('area-km2', measured.forest_area_km2, 0)} `
-        + 'of land (hatched green)');
+    const forest = Number(measured.forest_area_km2) > 0
+      ? editorDisplayUnit('area-km2', measured.forest_area_km2, 0) : '';
+    const clearing = Number(measured.clearing_area_km2) > 0
+      ? editorDisplayUnit('area-km2', measured.clearing_area_km2, 0) : '';
+    // Whole sentences, so each language can start and join them its own way.
+    if (forest && clearing) {
+      return editorText('Forest on {forest} of land (hatched green), clearing on {clearing} of land (hatched brown)',
+        { forest, clearing });
     }
-    if (Number(measured.clearing_area_km2) > 0) {
-      parts.push(`clearing on ${editorDisplayUnit('area-km2', measured.clearing_area_km2, 0)} `
-        + 'of land (hatched brown)');
-    }
-    if (!parts.length) return '';
-    const text = parts.join(', ');
-    return text[0].toUpperCase() + text.slice(1);
+    if (forest) return editorText('Forest on {area} of land (hatched green)', { area: forest });
+    if (clearing) return editorText('Clearing on {area} of land (hatched brown)', { area: clearing });
+    return '';
   }
 
   clearCumulativePreview() {
@@ -6074,13 +6099,13 @@ class MapEditor {
         const row = document.createElement('li');
         const label = document.createElement('span');
         label.textContent = `${realm.name}${realm.capital ? ` · ${realm.capital}` : ''}`
-          + (realm.founded ? '' : ' · not founded yet');
+          + (realm.founded ? '' : ` · ${editorText('not founded yet')}`);
         const remove = document.createElement('button');
         remove.type = 'button';
         remove.className = 'btn btn-ghost btn-sm';
         remove.dataset.removeRealm = realm.name;
-        remove.textContent = 'Remove';
-        remove.setAttribute('aria-label', `Remove ${realm.name}`);
+        remove.textContent = editorText('Remove');
+        remove.setAttribute('aria-label', editorText('Remove {name}', { name: realm.name }));
         row.append(label, remove);
         return row;
       }));
@@ -6132,7 +6157,8 @@ class MapEditor {
         region,
       };
       const hint = document.getElementById('editor-realm-hint');
-      if (hint) hint.textContent = `Click inside ${this.realmAwaitingCapital.name} where its capital stands, or press Enter to let CartoVox choose.`;
+      if (hint) hint.textContent = editorText('Click inside {realm} where its capital stands, or press Enter to let CartoVox choose.',
+        { realm: this.realmAwaitingCapital.name });
       this.workspace?.focusMap();
       this.flashFeedback(this.realmAwaitingCapital.capital
         ? editorText('Click where {capital} stands, or press Enter', { capital: this.realmAwaitingCapital.capital })
@@ -6188,7 +6214,7 @@ class MapEditor {
     this.pendingRegion = null;
     this.refreshImmediatePreview();
     const hint = document.getElementById('editor-realm-hint');
-    if (hint) hint.textContent = 'Realms traced on this world. Founding them rebuilds only the peoples.';
+    if (hint) hint.textContent = editorText('Realms traced on this world. Founding them rebuilds only the peoples.');
     if (!waiting) return;
     const realm = { name: waiting.name, capital: waiting.capital, border: waiting.border };
     if (site) {
@@ -6271,7 +6297,7 @@ class MapEditor {
       }
       this.renderDrawnRealms();
       this.renderPreviewOverlays();
-      if (status) status.textContent = `${name} taken off the realm roster. It goes when the peoples are rebuilt.`;
+      if (status) status.textContent = editorText('{name} taken off the realm roster. It goes when the peoples are rebuilt.', { name });
     } catch (error) {
       if (!this.isCurrent(lifecycle)) return;
       this.flashProblem(editorText('Could not remove the realm: {error}', { error: error.message }));
@@ -6655,7 +6681,7 @@ class MapEditor {
     this.riverBranchCheck = check;
     this.renderRiverLineHint();
     if (!check.found) {
-      this.flashFeedback(check.message);
+      this.flashFeedback(editorSaid(check, 'message'));
       return;
     }
     const api = this.riverLineApi();
@@ -6678,7 +6704,7 @@ class MapEditor {
     this.updateEditsBadge();
     this.renderRiverLines();
     this.refreshImmediatePreview();
-    this.flashFeedback(editorText('Staged: {message} Apply re-runs the water and everything after it.', { message: check.message }));
+    this.flashFeedback(editorText('Staged: {message} Apply re-runs the water and everything after it.', { message: editorSaid(check, 'message') }));
   }
 
   /** The Keep its valley edit that goes with a line, staged or applied. */
@@ -6861,7 +6887,7 @@ class MapEditor {
     if (this.riverLineMode() === 'add-branch') {
       const join = check.join?.joins;
       if (!join) {
-        this.flashFeedback(check.join?.message || 'A branch has to end on a river');
+        this.flashFeedback(editorSaid(check.join, 'message') || editorText('A branch has to end on a river'));
         return;
       }
       gesture.points[check.join.end === 'first' ? 0 : gesture.points.length - 1] = {
@@ -6870,13 +6896,14 @@ class MapEditor {
     }
     if (check.crosses_divide) {
       const replacing = this.riverLineReplacement(check)
-        ? ` Replacing the old course hands ${check.course.label || 'the river'}'s water to the other side.` : '';
+        ? ` ${editorText("Replacing the old course hands {river}'s water to the other side.",
+          { river: editorSaid(check.course, 'label') || editorText('the river') })}` : '';
       const save = await editorAppBridge().requestConfirmation?.({
-        eyebrow: 'River line',
-        title: 'This line crosses a divide',
-        description: `${check.message}${replacing} Save it anyway, or cancel to adjust the line: `
-          + 'drag a point to move it, or Backspace takes the last one back.',
-        confirmLabel: 'Save anyway',
+        eyebrow: editorText('River line'),
+        title: editorText('This line crosses a divide'),
+        description: `${editorSaid(check, 'message')}${replacing} `
+          + editorText('Save it anyway, or cancel to adjust the line: drag a point to move it, or Backspace takes the last one back.'),
+        confirmLabel: editorText('Save anyway'),
       });
       if (!this.isCurrent(lifecycle) || this.gesture !== gesture) return;
       if (!save) {
@@ -7078,17 +7105,17 @@ class MapEditor {
     const replacing = Boolean(course && document.getElementById('editor-river-line-replace')?.checked);
     const parts = [
       course && `${course} ${replacing
-        ? 'The dashed stretch goes dry on the next rebuild.'
-        : 'Tick Replace the old course to let that stretch go dry.'}`,
+        ? editorText('The dashed stretch goes dry on the next rebuild.')
+        : editorText('Tick {option} to let that stretch go dry.', { option: editorText('Replace the old course') })}`,
       warning && replacing
-        ? `${warning} Replacing the old course hands its water across the divide.` : warning,
+        ? `${warning} ${editorText('Replacing the old course hands its water across the divide.')}` : warning,
     ].filter(Boolean);
     const mode = this.riverLineMode();
     if (mode === 'add-branch' && check) parts.unshift(api.joinText(check));
     if (offer && mode !== 'line') offer.hidden = true;
-    const removal = mode === 'remove-branch' && this.riverBranchCheck ? this.riverBranchCheck.message : '';
+    const removal = mode === 'remove-branch' && this.riverBranchCheck ? editorSaid(this.riverBranchCheck, 'message') : '';
     hint.textContent = removal || parts.filter(Boolean).join(' ') || api?.basinText(check)
-      || (check && !check.land_cells ? check.message : '') || api?.modeText(mode) || '';
+      || (check && !check.land_cells ? editorSaid(check, 'message') : '') || api?.modeText(mode) || '';
     hint.classList.toggle('is-warning', Boolean(warning));
   }
 
@@ -7124,23 +7151,25 @@ class MapEditor {
       select.dataset.riverAction = 'select';
       select.setAttribute('aria-pressed', String(this.selectedRiverLineId === id));
       select.textContent = name;
-      select.title = 'Show this line on the map';
+      select.title = editorText('Show this line on the map');
       const state = document.createElement('small');
       state.className = 'river-line-state';
       const removal = api.isBranchRemoval(operation);
-      const keep = this.riverLineKeep(id) ? ' Its valley keeps its saved heights.' : '';
+      const keep = this.riverLineKeep(id) ? ` ${editorText('Its valley keeps its saved heights.')}` : '';
       const old = result ? api.replacedText(result, discharge)
-        : operation.replaces ? `It replaces the old course of ${operation.replaces.label || 'the river'}, dashed on the map.` : '';
+        : operation.replaces ? editorText('It replaces the old course of {river}, dashed on the map.',
+          { river: api.riverName(operation.replaces.label) }) : '';
       const course = old ? ` ${old}` : '';
       const river = operation.river || 'the river';
       state.textContent = removal
-        ? (!row.applied ? `Waiting to be applied: takes this branch of ${river} away, dashed on the map.`
-          : operation.enabled === false ? 'Switched off: the next rebuild leaves it out.'
-            : result ? api.removalText(result, river) : 'Changed: the next rebuild applies it.')
-        : !row.applied ? `Waiting to be applied.${course}${keep}`
-          : operation.enabled === false ? 'Switched off: the next rebuild leaves it out.'
+        ? (!row.applied ? editorText('Waiting to be applied: takes this branch of {river} away, dashed on the map.',
+          { river: api.riverName(river) })
+          : operation.enabled === false ? editorText('Switched off: the next rebuild leaves it out.')
+            : result ? api.removalText(result, river) : editorText('Changed: the next rebuild applies it.'))
+        : !row.applied ? `${editorText('Waiting to be applied.')}${course}${keep}`
+          : operation.enabled === false ? editorText('Switched off: the next rebuild leaves it out.')
             : result ? `${api.outcomeText(result, discharge)}${course}${keep}`
-              : `Changed: the next rebuild applies it.${course}${keep}`;
+              : `${editorText('Changed: the next rebuild applies it.')}${course}${keep}`;
       const actions = document.createElement('div');
       actions.className = 'river-line-actions';
       const edit = document.createElement('button');
@@ -7149,14 +7178,14 @@ class MapEditor {
       edit.dataset.riverAction = 'edit';
       edit.textContent = 'Edit points';
       edit.dataset.i18n = 'Edit points';
-      edit.setAttribute('aria-label', `Edit the points of ${name}`);
+      edit.setAttribute('aria-label', editorText('Edit the points of {name}', { name }));
       const remove = document.createElement('button');
       remove.type = 'button';
       remove.className = 'btn btn-ghost btn-sm';
       remove.dataset.riverAction = 'delete';
       remove.textContent = 'Delete';
       remove.dataset.i18n = 'Delete';
-      remove.setAttribute('aria-label', `Delete ${name}`);
+      remove.setAttribute('aria-label', editorText('Delete {name}', { name }));
       // A removal has no points to edit: delete it to give the branch back.
       if (removal) actions.append(remove);
       else actions.append(edit, remove);
@@ -7408,18 +7437,21 @@ class MapEditor {
         preview.classList.remove('has-edits');
       } else {
         const parts = [];
-        if (terrainCount) parts.push(
-          `${terrainCount} terrain change${terrainCount === 1 ? '' : 's'}`);
-        if (removalCount) parts.push(
-          `${removalCount} generated-feature change${removalCount === 1 ? '' : 's'}`);
-        if (pinCount) parts.push(`${pinCount} story pin${pinCount === 1 ? '' : 's'}`);
-        if (regionCount) parts.push(
-          `${regionCount} described region${regionCount === 1 ? '' : 's'}`);
-        if (appliedChanges) parts.push(
-          `${appliedChanges} applied edit change${appliedChanges === 1 ? '' : 's'}`);
-        preview.textContent = `${parts.join(' and ')} pending.`
+        if (terrainCount) parts.push(terrainCount === 1 ? editorText('{count} terrain change', { count: terrainCount })
+          : editorText('{count} terrain changes', { count: terrainCount }));
+        if (removalCount) parts.push(removalCount === 1 ? editorText('{count} generated-feature change', { count: removalCount })
+          : editorText('{count} generated-feature changes', { count: removalCount }));
+        if (pinCount) parts.push(pinCount === 1 ? editorText('{count} story pin', { count: pinCount })
+          : editorText('{count} story pins', { count: pinCount }));
+        if (regionCount) parts.push(regionCount === 1 ? editorText('{count} described region', { count: regionCount })
+          : editorText('{count} described regions', { count: regionCount }));
+        if (appliedChanges) parts.push(appliedChanges === 1 ? editorText('{count} applied edit change', { count: appliedChanges })
+          : editorText('{count} applied edit changes', { count: appliedChanges }));
+        const changes = parts.length
+          ? parts.reduce((first, second) => editorText('{first} and {second}', { first, second })) : '';
+        preview.textContent = editorText('{changes} pending.', { changes })
           + (appliedChanges
-            ? ' Applied-edit results require re-simulation; the selected saved footprint is shown for reference.'
+            ? ` ${editorText('Applied-edit results require re-simulation; the selected saved footprint is shown for reference.')}`
             : '');
         preview.classList.add('has-edits');
       }
@@ -7626,7 +7658,7 @@ class MapEditor {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'btn btn-ghost btn-sm';
-    button.textContent = 'Build a comparison draft first';
+    button.textContent = editorText('Build a comparison draft first');
     this.listen(button, 'click', () => {
       const panel = document.getElementById('rebuild-drafts-panel');
       if (panel) panel.open = true;
@@ -7765,8 +7797,9 @@ class MapEditor {
     const showReviewProgress = elapsed => {
       if (!this.isCurrent(lifecycle) || !host || this.currentWorldId !== worldId) return;
       const seconds = Math.floor(elapsed / 1000);
-      host.textContent = 'Reviewing the current saved world and edit batch…'
-        + (seconds ? ` ${seconds} s so far.` : '') + ' No rebuild has started.';
+      host.textContent = seconds
+        ? editorText('Reviewing the current saved world and edit batch… {seconds} s so far. No rebuild has started.', { seconds })
+        : editorText('Reviewing the current saved world and edit batch… No rebuild has started.');
     };
     showReviewProgress(0);
     const reviewController = new AbortController();
@@ -7822,14 +7855,15 @@ class MapEditor {
       if (!answer) return;
       rebuildScope = canRebuildLocally && answer !== 'alternative' ? 'local' : 'whole';
       if (!this.isCurrent(lifecycle)) return;
-      if (!stillCurrent()) throw new Error('The world or edits changed after review. Review again.');
+      if (!stillCurrent()) throw new Error(editorText('The world or edits changed after review. Review again.'));
     } catch (error) {
       if (!this.isCurrent(lifecycle)) return;
       const detail = error.name === 'AbortError'
-        ? `The review was still working after ${REVIEW_TIMEOUT_MS / 60000} minutes, so it stopped. Apply fewer edits at a time, or split very long strokes, and review again.`
+        ? editorText('The review was still working after {minutes} minutes, so it stopped. Apply fewer edits at a time, or split very long strokes, and review again.',
+          { minutes: REVIEW_TIMEOUT_MS / 60000 })
         : error.message;
-      if (host && this.currentWorldId === worldId) host.textContent = `Review unavailable: ${detail} No rebuild started.`;
-      app.notify?.('failed', 'Rebuild review needs attention', detail);
+      if (host && this.currentWorldId === worldId) host.textContent = editorText('Review unavailable: {detail} No rebuild started.', { detail });
+      app.notify?.('failed', editorText('Rebuild review needs attention'), detail);
       return;
     } finally {
       if (this.isCurrent(lifecycle)) {
@@ -7921,7 +7955,7 @@ class MapEditor {
       console.error('Re-simulation failed:', err);
       appState.isGenerating = false;
       this.setPreviewApplying(false);
-      if (stepText) stepText.textContent = `Could not start re-simulation: ${err.message}`;
+      if (stepText) stepText.textContent = editorText('Could not start re-simulation: {error}', { error: err.message });
       if (progressBar) {
         progressBar.classList.remove('working');
         progressBar.classList.add('failed');
@@ -7936,6 +7970,19 @@ class MapEditor {
 function editorText(key, values = {}) {
   return globalThis.AtlasInterfaceLanguage?.t(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+}
+
+// A field the server wrote, in the reader's language from the message it
+// sent beside its English (world/ui_text.py), or that English.
+function editorSaid(record, field) {
+  const english = record?.[field] ?? '';
+  return globalThis.AtlasInterfaceLanguage?.say(record?.i18n?.[field], english) ?? english;
+}
+
+// The Sculptor's buttons as the prose names them, {review} and {look}: the
+// labels the reader sees on them, so a sentence and its button agree.
+function editorButtonNames() {
+  return { review: editorText('Review & re-simulate'), look: editorText('Quick look') };
 }
 
 // Interface text for the local rebuild in the reader's language
