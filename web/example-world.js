@@ -80,6 +80,16 @@
         },
       };
 
+      /* The tier and plate finish the server's recipe builds, said as the
+         Create screen names them. */
+      function exampleSubtitle(recipe) {
+        const tier = { sketch: 'Sketch', quick: 'Quick', full: 'Full' }[recipe?.tier] || 'Quick';
+        const quality = recipe?.atlas_options?.quality === 'publication' ? 'Publication' : 'Draft';
+        return recipe?.atlas === false
+          ? `Example world · ${tier} simulation`
+          : `Example world · ${tier} simulation · ${quality} atlas`;
+      }
+
       function render(state) {
         latest = state || null;
         let status = state?.status || 'absent';
@@ -186,7 +196,7 @@
             startJob?.(body.world_id, {
               kind: 'generation',
               startText: 'Starting the example world…',
-              subtitle: 'Example world · Quick simulation · Publication atlas',
+              subtitle: exampleSubtitle(state?.recipe),
               doneText: 'Example world ready — maps, illustrated plates, dossier, and lore vault are saved.',
               onComplete: () => refresh(),
               onFailure: () => refresh(),

@@ -10,6 +10,18 @@
   function createGenerationRunnerModule(presentation) {
     'use strict';
 
+    // The finish says the tier the world was built at, which the job reports.
+    const READY_WITHOUT_ATLAS = Object.freeze({
+      sketch: 'Sketch world ready — maps, dossier, and lore vault are saved. Create the publication atlas later without re-running the simulation.',
+      quick: 'Quick world ready — maps, dossier, and lore vault are saved. Create the publication atlas later without re-running the simulation.',
+      full: 'Full world ready — maps, dossier, and lore vault are saved. Create the publication atlas later without re-running the simulation.',
+    });
+    const PLATES_LATER = Object.freeze({
+      sketch: 'Sketch world ready — publication plates can be created later from this saved world.',
+      quick: 'Quick world ready — publication plates can be created later from this saved world.',
+      full: 'Full world ready — publication plates can be created later from this saved world.',
+    });
+
     function create(context = {}) {
       const doc = context.document || {};
       const win = context.window || globalThis.window || {};
@@ -481,7 +493,7 @@
           poll(data.world_id || seed, {
             doneText: atlas
               ? 'World generated — maps, illustrated atlas, dossier, and lore vault are ready.'
-              : 'Quick world ready — maps, dossier, and lore vault are saved. Create the publication atlas later without re-running the simulation.',
+              : READY_WITHOUT_ATLAS[tier] || READY_WITHOUT_ATLAS.full,
           });
           return data;
         } catch (error) {
@@ -706,15 +718,18 @@
               const atlasRender = data.outputs?.atlas_render || {};
               const resolutionUpgrade = data.outputs?.resolution_upgrade || null;
               const deferred = Number(atlasRender.deferred?.length || 0);
+              // A caller may word the finish from what the job reports it did.
+              const doneText = typeof options.doneText === 'function'
+                ? options.doneText(data) : options.doneText;
               if (elements.generationStepText) {
                 elements.generationStepText.textContent = resolutionUpgrade
-                  ? (options.doneText || 'Full-resolution simulation ready.')
+                  ? (doneText || 'Full-resolution simulation ready.')
                   : copy.sheets ? copy.completed
                   : atlasRender.available_later
-                    ? 'Quick world ready — publication plates can be created later from this saved world.'
+                    ? (PLATES_LATER[data.outputs?.tier] || PLATES_LATER.full)
                     : deferred
                       ? `World generated — ${deferred} atlas plate${deferred === 1 ? '' : 's'} deferred for later.`
-                      : (options.doneText
+                      : (doneText
                         || 'Simulation completed — requested outputs are ready.');
               }
               if (elements.generationClock) {

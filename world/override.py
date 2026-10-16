@@ -937,7 +937,11 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
             # The area the edit reached, final once the ground is solved:
             # plates framed away from it are kept (``_render_plates``).
             ctx.local_influence = influence
-            return _publish_world(ctx, _simulate_peoples(ctx, _hold_terrain(ctx, ground)))
+            stats = _publish_world(ctx, _simulate_peoples(ctx, _hold_terrain(ctx, ground)))
+            # Told to the Studio, not saved: the summary's ``local_rebuild``
+            # gathers every local solve since the last full rebuild.
+            stats["rebuilt"] = "local"
+            return stats
     elif influence_note:
         step(f"  simulating the whole world: {influence_note}")
     elif reason:

@@ -319,7 +319,7 @@ def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
                                               "project_status": before_status})
             if not plan or not plan["available"]:
                 raise ValueError((plan or {}).get("reason") or "This world no longer needs recovery.")
-        resimulate_with_overrides(
+        stats = resimulate_with_overrides(
             spec.world_id, spec.seed, spec.preset, overrides,
             log_callback=handle.log, progress_callback=handle.progress,
             cancel_callback=handle.cancel,
@@ -346,8 +346,11 @@ def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
             handle.append_logs(["", "— continuity diff —",
                                 *report.splitlines()])
         _set_project_status(world_dir, "completed")
+        # Whether the area around the edit was rebuilt, or the whole world
+        # (a local rebuild that was not possible runs in full).
         handle.complete(f"Finished in {time.time() - t0:.1f}s", eta=None,
-                        clear_atlas_phase=False)
+                        clear_atlas_phase=False,
+                        outputs={"rebuilt": (stats or {}).get("rebuilt") or "whole"})
     except GenerationCancelled as exc:
         # Cancellation is refused once the commit begins, so a cancelled
         # rebuild leaves the previous world as it was, including an incomplete

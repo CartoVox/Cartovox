@@ -140,6 +140,10 @@ def test_a_small_peak_is_reviewed_and_rebuilt_locally(atlas_page):
     assert "solves that area again" in log
     assert "climate solved again in a window" in log
     assert "tectonics:" not in log
+    # The finish says what the rebuild did, not that every layer was rebuilt.
+    assert page.locator("#generation-step-text").inner_text() == (
+        "Re-simulation complete — the area around your edit was rebuilt; "
+        "the rest of the world is as it was.")
 
     # The result: the peak stands in the saved world, and the world records
     # what was solved locally; the Sculptor has nothing left to apply.

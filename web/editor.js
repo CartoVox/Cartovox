@@ -7958,7 +7958,11 @@ class MapEditor {
       // One poller serves both pipelines: it reports the phase the server
       // declares, ticks a clock between phases, and streams only new log lines.
       const followed = await app.pollGenerationLogs(worldId, {
-        doneText: editorText('Re-simulation complete — every layer rebuilt from your edits.'),
+        // Said from what the job did: a local rebuild that was not possible
+        // rebuilds the whole world.
+        doneText: job => (job?.outputs?.rebuilt === 'local'
+          ? localRebuildText('Re-simulation complete — the area around your edit was rebuilt; the rest of the world is as it was.')
+          : editorText('Re-simulation complete — every layer rebuilt from your edits.')),
         onComplete: () => {
           if (!this.isCurrent(lifecycle)) return;
           // The server has folded this batch into the world's stored overrides,

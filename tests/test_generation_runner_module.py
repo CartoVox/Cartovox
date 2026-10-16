@@ -231,6 +231,33 @@ def test_completion_owns_logs_clock_dock_archive_and_resolution_copy():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize("outputs,expected", [
+    ("{tier:'sketch',atlas_render:{available_later:true}}",
+     "Sketch world ready — publication plates can be created later from this saved world."),
+    ("{tier:'full',atlas_render:{available_later:true}}",
+     "Full world ready — publication plates can be created later from this saved world."),
+    ("{rebuilt:'local'}", "rebuilt locally"),
+    ("{rebuilt:'whole'}", "rebuilt whole"),
+])
+def test_the_finish_says_the_tier_and_rebuild_the_job_reports(outputs, expected):
+    result = _run("""
+      const payload={status:'completed',world_id:'world-1',logs:[],log_total:0,
+        progress:100,elapsed:3,eta:0,outputs:%s};
+      const controller=generationRunner.create({document,elements,
+        state:{isGenerating:true,activeJobId:'world-1'},
+        fetch:async()=>({ok:true,async json(){return payload;}}),
+        sessionStorage:{setItem(){}},formatDuration:value=>`${value}s`,
+        interactionState:{setDisabled(){}},setInterval,clearInterval,showDock(){},
+        loadArchive:async()=>{},loadWorldIntoStudio(){},logError(){}});
+      controller.init();controller.poll('world-1',{doneText:job=>
+        `rebuilt ${job.outputs.rebuilt === 'local' ? 'locally' : 'whole'}`});
+      timerCallbacks.get(2)().then(()=>process.stdout.write(JSON.stringify({
+        step:elements.generationStepText.textContent})));
+    """ % outputs)
+    assert result["step"] == expected
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 @pytest.mark.parametrize("kind,status,deferred,title", [
     ('atlas_deferred', 'completed', 0, 'Atlas ready'),
     ('atlas_variants', 'completed', 2, 'Atlas partially ready'),

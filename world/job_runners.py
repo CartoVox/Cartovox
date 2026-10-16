@@ -402,7 +402,7 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
                     log=handle.log)
         handle.complete(
             f"Finished in {time.time() - t0:.1f}s",
-            outputs={"atlas_requested": atlas,
+            outputs={"atlas_requested": atlas, "tier": spec.tier,
                      "atlas_render": stats.get("atlas_render") or {},
                      "atlas_edition": edition})
     except GenerationCancelled as exc:

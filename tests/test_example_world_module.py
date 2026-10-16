@@ -204,7 +204,8 @@ def test_a_ready_example_opens_instead_of_building_a_second_one():
 def test_an_accepted_build_joins_the_standard_generation_job_ui():
     result = _run("""
       answers = [
-        { ok: true, body: { status: 'absent' } },
+        { ok: true, body: { status: 'absent', recipe: {
+          tier: 'quick', atlas: true, atlas_options: { quality: 'draft' } } } },
         { ok: true, body: { status: 'started', world_id: 'world_x' } },
         { ok: true, body: { status: 'building', world_id: 'world_x' } },
       ];
@@ -226,7 +227,8 @@ def test_an_accepted_build_joins_the_standard_generation_job_ui():
     assert result["id"] == "world_x"
     assert result["kind"] == "generation"
     assert result["startText"] == "Starting the example world…"
-    assert "Publication atlas" in result["subtitle"]
+    # The tier and finish the server's recipe builds, not "Publication".
+    assert result["subtitle"] == "Example world · Quick simulation · Draft atlas"
     assert "Example world ready" in result["doneText"]
     assert result["labels"] == ["Building the example world…"] * 2
     assert result["hooks"] == {
