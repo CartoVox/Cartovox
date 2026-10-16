@@ -92,10 +92,20 @@ def test_registered_renderer_reads_only_declared_inputs(rendered_world, view, mo
         variants = [row['key'] for row in spec.get('variants', ())] or [None]
     else:
         variants = [row["key"] for row in SCALED_VIEW_REGISTRY[view].get("variants", ())] or [None]
+    choices = {}
+    parameters = ({row['key']: row for row in spec.get('parameters', ())}
+                  if SCALED_VIEW_REGISTRY[view]['renderer'] == 'dynamic' else {})
+    if 'compare_species' in parameters:
+        # A habitat comparison needs a second species (4db6f343); the
+        # default, 'none', asks the reader to choose one.
+        first = parameters['species'].get('default')
+        choices['compare_species'] = next(
+            row['key'] for row in parameters['compare_species']['options']
+            if row['key'] not in ('none', first))
     render_cache.clear(str(root))
     for variant in variants:
         if SCALED_VIEW_REGISTRY[view]['renderer'] == 'dynamic':
-            body = render_dynamic_map(str(root), view, variant=variant)
+            body = render_dynamic_map(str(root), view, variant=variant, **choices)
         else:
             path = render_scaled_source(str(root), view, 1, variant=variant)
             with untraced_open(path, 'rb') as handle:
