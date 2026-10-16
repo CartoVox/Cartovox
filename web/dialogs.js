@@ -62,6 +62,19 @@ function secondControls() {
            input: document.getElementById?.('text-input-second') || null };
 }
 
+// A confirmation may offer a second way to go ahead ("Rebuild the whole world
+// instead"); choosing it resolves 'alternative' rather than true.
+function alternativeControl() {
+  return document.getElementById?.('text-input-alternative') || null;
+}
+
+function showAlternative(label) {
+  const button = alternativeControl();
+  if (!button) return;
+  button.textContent = label || '';
+  button.classList.toggle('hidden', !label);
+}
+
 function showSecond(second) {
   const { label, input } = secondControls();
   textInputSecond = Boolean(second && input);
@@ -79,9 +92,11 @@ function closeTextInputModal(value = null) {
   textInputResolver = null;
   assistedName = null;
   showAssist(null);
+  showAlternative('');
   elements.textInputModal.classList.add('hidden');
   elements.textInputModal.setAttribute('aria-hidden', 'true');
-  resolve(textInputMode === 'confirm' ? value === true : value);
+  resolve(textInputMode === 'confirm'
+    ? (value === 'alternative' ? 'alternative' : value === true) : value);
   if (textInputUnderlay) {
     textInputUnderlay.inert = textInputUnderlayState?.inert || false;
     if (textInputUnderlayState?.ariaHidden == null) {
@@ -121,6 +136,7 @@ function setupTextInputModal() {
   elements.textInputModal.querySelectorAll('[data-cancel-text-input]').forEach(button => {
     listen(button, 'click', () => closeTextInputModal(null));
   });
+  listen(alternativeControl(), 'click', () => closeTextInputModal('alternative'));
   listen(elements.textInputModal, 'click', event => {
     if (event.target === elements.textInputModal) closeTextInputModal(null);
   });
@@ -137,7 +153,7 @@ function setupTextInputModal() {
 }
 
 function requestConfirmation({ title, description, confirmLabel = 'Continue',
-                              eyebrow = 'Confirm' }) {
+                              eyebrow = 'Confirm', alternativeLabel = '' }) {
   // The app styles every other surface itself; these were the last native
   // dialogs. A native confirm() also cannot be styled, cannot carry the
   // app's own copy formatting, and blocks assistive and automated use — a
@@ -164,6 +180,7 @@ function requestConfirmation({ title, description, confirmLabel = 'Continue',
   elements.textInputTextarea.classList.add('hidden');
   showSecond(null);
   showAssist(null);
+  showAlternative(alternativeLabel);
   elements.textInputModal.classList.remove('hidden');
   elements.textInputModal.setAttribute('aria-hidden', 'false');
   focusWhenShown(elements.textInputSubmit);
@@ -206,6 +223,7 @@ function requestTextInput({ title, description, initial = '', confirmLabel = 'Sa
   control.value = initial || '';
   showSecond(second);
   showAssist(assist);
+  showAlternative('');
   elements.textInputModal.classList.remove('hidden');
   elements.textInputModal.setAttribute('aria-hidden', 'false');
   focusWhenShown(control, true);

@@ -1,0 +1,153 @@
+"""A small sculpt rebuilds only the area around it (world/local_rebuild.py).
+
+Owner request (16 October): sculpting should not re-simulate the whole planet
+for one hill. On a Sketch world, a peak raised on a continent's interior is
+reviewed as a local rebuild ("Rebuilds the area around your edit: about N% of
+the world"), with "Rebuild the whole world instead" beside Apply. Applied, the
+rebuild solves only that area again: the log says so, no tectonics run, the
+peak stands in the saved world and the world records what was solved locally.
+"""
+import json
+import time
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from test_sculpt_protection_flow import raise_sculptor
+
+pytestmark = pytest.mark.e2e
+
+WORLD_ID = "world_local_rebuild_journey"
+
+
+def _build_world():
+    import dataclasses
+    from generate import build_world
+    from world.generation_quality import enforce_studio_quality
+    from world.manager import rebuild_index
+    from world.manifest import ensure_manifest, read_json, record_revision
+    from world.paths import worlds_root
+    from world.presets import get_preset_config
+
+    world_dir = Path(worlds_root()) / WORLD_ID
+    if not (world_dir / "world_data.npz").exists():
+        cfg, _ = enforce_studio_quality(get_preset_config("balanced"), tier="sketch")
+        cfg = dataclasses.replace(cfg, seed=11, out_dir=str(world_dir))
+        build_world(cfg, atlas_enabled=False, prepare_deferred_atlas=False)
+        ensure_manifest(str(world_dir), world_id=WORLD_ID, seed=11,
+                        name="Local Rebuild Journey", project_status="completed")
+        record_revision(str(world_dir), kind="generate", label="Sketch",
+                        resolved_config=read_json(str(world_dir / "world_config.json"), {}))
+    rebuild_index()
+    return world_dir
+
+
+def _site(world_dir):
+    """A lowland cell deep in the land, away from the poles and from ice."""
+    with np.load(world_dir / "world_data.npz") as saved:
+        land = saved["land"].astype(bool)
+        elevation = saved["elevation"].astype(float)
+        ice = saved["ice_fraction"] > 0
+    h, w = land.shape
+    depth = np.zeros(land.shape)
+    inner = land.copy()
+    for step in range(1, 16):
+        depth[inner] = step
+        shrunk = inner.copy()
+        for axis, shift in ((0, 1), (0, -1), (1, 1), (1, -1)):
+            shrunk &= np.roll(inner, shift, axis=axis)
+        inner = shrunk
+    lat = (90.0 - (np.arange(h) + 0.5) * 180.0 / h)[:, None]
+    score = np.where((np.abs(lat) > 15) & (np.abs(lat) < 45) & land & ~ice
+                     & (elevation < 800), depth, -1)
+    row, col = np.unravel_index(int(np.argmax(score)), score.shape)
+    return {"row": int(row), "col": int(col),
+            "lat": 90.0 - (row + 0.5) * 180.0 / h, "lon": -180.0 + (col + 0.5) * 360.0 / w}
+
+
+def _screen(page, lat, lon):
+    point = page.evaluate("""([lat, lon]) => {
+      const img = document.getElementById('active-map-img');
+      const rect = AtlasMapGeometry.geoRectForImage(img, AtlasEditorBridge.currentGeoFrame());
+      return AtlasMapGeometry.latLonToPoint(rect, lat, lon);
+    }""", [lat, lon])
+    return point["x"], point["y"]
+
+
+def _wait_for(predicate, what, timeout=600):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            if predicate():
+                return
+        except (OSError, ValueError, KeyError):
+            pass
+        time.sleep(0.5)
+    raise AssertionError(f"{what} did not happen in {timeout} s")
+
+
+def test_a_small_peak_is_reviewed_and_rebuilt_locally(atlas_page):
+    if atlas_page.viewport["name"] != "desktop":
+        pytest.skip("a real rebuild is the point; the review dialog is covered elsewhere")
+    page = atlas_page.page
+    world_dir = _build_world()
+    site = _site(world_dir)
+    with np.load(world_dir / "world_data.npz") as saved:
+        height_before = float(saved["elevation"][site["row"], site["col"]])
+    atlas_page.reload()
+    page.get_by_role("button", name="Open Local Rebuild Journey", exact=True).click()
+    page.locator("#tab-studio.active").wait_for(state="visible", timeout=240_000)
+    page.wait_for_function(
+        "document.getElementById('active-world-title')?.textContent?.includes('Local Rebuild Journey')")
+
+    # Sculpt: one peak, a few hundred kilometres across, on the interior.
+    raise_sculptor(page)
+    page.get_by_label("Sculpt tool", exact=True).select_option("mountain")
+    page.locator("#btn-minimize-sculptor").click()
+    page.mouse.click(*_screen(page, site["lat"], site["lon"]))
+    page.wait_for_function("window.mapEditor.pendingEdits.elevation_nudges.length === 1")
+    page.locator("#btn-minimize-sculptor").click()
+
+    # The review says the rebuild is local, and offers the whole world instead.
+    page.locator("#btn-apply-resimulate").click()
+    dialog = page.locator("#text-input-modal:not(.hidden)")
+    dialog.wait_for(state="visible", timeout=180_000)
+    assert page.locator("#text-input-eyebrow").inner_text() == "Rebuild review"
+    review = page.locator("#text-input-description").inner_text()
+    assert "Rebuilds the area around your edit:" in review
+    assert "of the world." in review
+    alternative = page.locator("#text-input-alternative")
+    assert alternative.is_visible()
+    assert alternative.inner_text() == "Rebuild the whole world instead"
+    assert alternative.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    requests = []
+    page.on("request", lambda request: requests.append(request.post_data_json)
+            if request.url.endswith("/resimulate") else None)
+    page.locator("#text-input-submit").click()
+    page.locator("#generation-step-text").filter(
+        has_text="Rebuilding the area around your edit").wait_for(timeout=60_000)
+    assert requests and requests[0]["rebuild_scope"] == "local"
+
+    def solved_locally():
+        summary = json.loads((world_dir / "world_summary.json").read_text())
+        return bool((summary.get("local_rebuild") or {}).get("solves"))
+
+    _wait_for(solved_locally, "the local rebuild's record")
+    page.wait_for_function(
+        "() => typeof state !== 'undefined' && !state.isGenerating", timeout=600_000)
+    log = page.locator("#generation-log-terminal").inner_text()
+    assert "solves that area again" in log
+    assert "climate solved again in a window" in log
+    assert "tectonics:" not in log
+
+    # The result: the peak stands in the saved world, and the world records
+    # what was solved locally; the Sculptor has nothing left to apply.
+    with np.load(world_dir / "world_data.npz") as saved:
+        assert float(saved["elevation"][site["row"], site["col"]]) > height_before + 100.0
+    solve = json.loads((world_dir / "world_summary.json").read_text())["local_rebuild"]["solves"][-1]
+    assert solve["decision"] == "local" and solve["climate"]["window"]["cells"] > 0
+    assert page.evaluate("window.mapEditor.pendingEdits.elevation_nudges.length") == 0
+    artifact = Path("out/test-artifacts/local-rebuild")
+    artifact.mkdir(parents=True, exist_ok=True)
+    page.screenshot(path=str(artifact / "local-rebuild-finished.png"))

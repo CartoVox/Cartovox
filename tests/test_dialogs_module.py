@@ -149,7 +149,7 @@ def test_app_commands_use_injected_controllers():
 
 def test_dialog_module_owns_escape_backdrop_cancel_and_boolean_resolution():
     source = (WEB / "dialogs.js").read_text(encoding="utf-8")
-    assert "textInputMode === 'confirm' ? value === true : value" in source
+    assert "? (value === 'alternative' ? 'alternative' : value === true) : value" in source
     assert "event.target === elements.textInputModal" in source
     assert "event.key === 'Escape'" in source
     assert "[data-cancel-text-input]" in source
@@ -208,3 +208,53 @@ def test_text_dialog_can_ask_a_second_question_and_hides_it_after():
     assert result["answer"] == {"value": "Emberfall", "second": "ember + fall"}
     assert result["plainHidden"] is True
     assert result["plain"] == "Just this"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_confirmation_can_offer_a_second_way_to_go_ahead():
+    """The rebuild review's "Rebuild the whole world instead" (web/editor.js)."""
+    result = _run_dialogs("""
+        return (async () => {
+          const make = id => ({ id, value: '', textContent: '', placeholder: '',
+            hidden: new Set(['hidden']), attrs: {}, handlers: {},
+            classList: null, addEventListener(type, fn) { this.handlers[type] = fn; },
+            setAttribute(n, v) { this.attrs[n] = v; }, removeAttribute() {},
+            getAttribute() { return null; }, focus() {}, setSelectionRange() {} });
+          const controls = {};
+          for (const id of ['modal','form','eyebrow','title','description','value',
+                            'textarea','submit','alternative']) {
+            const c = make(id);
+            c.classList = { add: n => c.hidden.add(n), remove: n => c.hidden.delete(n),
+              contains: n => c.hidden.has(n),
+              toggle: (n, on) => on ? c.hidden.add(n) : c.hidden.delete(n) };
+            controls[id] = c;
+          }
+          controls.modal.querySelectorAll = () => [];
+          const document = { activeElement: null, addEventListener() {},
+            removeEventListener() {},
+            getElementById: id => ({ 'text-input-alternative': controls.alternative })[id] || null };
+          const controller = dialogs.create({ document, requestAnimationFrame: fn => fn(),
+            elements: {
+              textInputModal: controls.modal, textInputEyebrow: controls.eyebrow,
+              textInputForm: controls.form, textInputTitle: controls.title,
+              textInputDescription: controls.description, textInputValue: controls.value,
+              textInputTextarea: controls.textarea, textInputSubmit: controls.submit } });
+          controller.init();
+          const offered = controller.confirm({ title: 'Rebuild?',
+            alternativeLabel: 'Rebuild the whole world instead' });
+          const shown = { label: controls.alternative.textContent,
+                          hidden: controls.alternative.hidden.has('hidden') };
+          controls.alternative.handlers.click();
+          const alternative = await offered;
+          const hiddenAfter = controls.alternative.hidden.has('hidden');
+          const plain = controller.confirm({ title: 'Rebuild?' });
+          const plainHidden = controls.alternative.hidden.has('hidden');
+          controls.form.handlers.submit({ preventDefault() {} });
+          return { shown, alternative, hiddenAfter, plainHidden, plain: await plain };
+        })();
+    """)
+    assert result["shown"] == {"label": "Rebuild the whole world instead", "hidden": False}
+    assert result["alternative"] == "alternative"
+    assert result["hiddenAfter"] is True
+    assert result["plainHidden"] is True
+    assert result["plain"] is True

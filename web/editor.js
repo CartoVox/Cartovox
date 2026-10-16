@@ -7375,6 +7375,14 @@ class MapEditor {
     const lines = [
       `Saved world · ${counts.added} added, ${counts.changed} changed, ${counts.removed} removed edits.`,
     ];
+    // A terrain, river or built-ground edit that reaches a small part of the
+    // world rebuilds only that part (world/edit_influence.py).
+    const localRebuild = review.local_rebuild;
+    if (localRebuild?.decision === 'local') {
+      lines.push(localRebuildText('Rebuilds the area around your edit: {share} of the world.', {
+        share: localRebuildShare(localRebuild.share_of_world),
+      }));
+    }
     // Made by another generator, the same seed gives different ground, and
     // that outweighs everything measured below (world/build_stamp.py).
     if (review.generator?.title) {
@@ -7395,7 +7403,10 @@ class MapEditor {
         ? `Bounds ${bounds.south.toFixed(1)}° to ${bounds.north.toFixed(1)}° latitude and ${bounds.west.toFixed(1)}° to ${bounds.east.toFixed(1)}° longitude${bounds.crosses_antimeridian ? ', crossing the date line' : ''}.`
         : 'One or more changed edits have no recoverable saved-grid geometry.';
       const dependency = local.dependency_boundary || {};
-      lines.push(`Selective rebuild boundary: ${area(footprint.area_km2 || 0)} (${footprint.cells || 0} saved cells). ${boundary} Dependency edge: ${dependency.earliest_stage_name || 'derived outputs'}${(dependency.systems || []).length ? ` through ${(dependency.systems || []).length} dependent systems` : ''}; ${local.execution?.selective_available ? 'the rebuild starts at the names' : 'full-world rebuild required'}. Boundary evidence ${local.review_id} remains below for blockers, protection overlap, provenance and download.`);
+      const execution = local.execution?.current_mode === 'local_rebuild'
+        ? 'the rebuild solves the area around the edit again'
+        : local.execution?.selective_available ? 'the rebuild starts at the names' : 'full-world rebuild required';
+      lines.push(`Selective rebuild boundary: ${area(footprint.area_km2 || 0)} (${footprint.cells || 0} saved cells). ${boundary} Dependency edge: ${dependency.earliest_stage_name || 'derived outputs'}${(dependency.systems || []).length ? ` through ${(dependency.systems || []).length} dependent systems` : ''}; ${execution}. Boundary evidence ${local.review_id} remains below for blockers, protection overlap, provenance and download.`);
     }
     lines.push(review.scope, review.plan.estimate.text, review.recovery);
     return lines.join('\n\n');
@@ -7430,9 +7441,11 @@ class MapEditor {
     const details = document.createElement('details');
     details.className = 'local-regeneration-review';
     const summary = document.createElement('summary');
-    summary.textContent = local.execution?.selective_available
-      ? 'Local rebuild boundary · starts at the names'
-      : 'Local rebuild boundary · full-world rebuild required';
+    summary.textContent = local.execution?.current_mode === 'local_rebuild'
+      ? 'Local rebuild boundary · solves the area around the edit'
+      : local.execution?.selective_available
+        ? 'Local rebuild boundary · starts at the names'
+        : 'Local rebuild boundary · full-world rebuild required';
     details.appendChild(summary);
     const addText = (host, className, value) => {
       const paragraph = document.createElement('p');
@@ -7540,6 +7553,7 @@ class MapEditor {
       && submissionKey === window.AtlasSculptPreview.stableStringify(this.rebuildSubmission());
     const host = document.getElementById('editor-edit-plan');
     const applyButton = document.getElementById('btn-apply-resimulate');
+    let rebuildScope = 'whole';
     this._reviewInFlight = true;
     if (applyButton) applyButton.disabled = true;
     this.cancelLater(this._planTimer);
@@ -7593,13 +7607,19 @@ class MapEditor {
           host.appendChild(this.renderComparisonDraftOffer());
         }
       }
-      if (!await app.requestConfirmation?.({
+      const canRebuildLocally = review.local_rebuild?.decision === 'local';
+      const answer = await app.requestConfirmation?.({
         eyebrow: 'Rebuild review',
         title: review.generator?.title
           ? 'Re-simulate this world with the current generator?'
           : 'Review and re-simulate this world?',
         description, confirmLabel: 'Apply and re-simulate',
-      })) return;
+        // The whole world stays one choice away from a local rebuild.
+        alternativeLabel: canRebuildLocally
+          ? localRebuildText('Rebuild the whole world instead') : '',
+      });
+      if (!answer) return;
+      rebuildScope = canRebuildLocally && answer !== 'alternative' ? 'local' : 'whole';
       if (!this.isCurrent(lifecycle)) return;
       if (!stillCurrent()) throw new Error('The world or edits changed after review. Review again.');
     } catch (error) {
@@ -7633,7 +7653,9 @@ class MapEditor {
         ? 'Drawing names, lore and maps again from the kept simulation…'
         : this._lastEditPlan?.applied_via === 'resume_peoples'
           ? 'Rebuilding the peoples on the kept ground…'
-          : 'Cascading your edits through the whole world…';
+          : rebuildScope === 'local'
+            ? localRebuildText('Rebuilding the area around your edit…')
+            : 'Cascading your edits through the whole world…';
     }
     if (subtitle) {
       subtitle.textContent = `${worldId} · seed ${seed} · ${preset} · ` +
@@ -7652,7 +7674,8 @@ class MapEditor {
           preset: preset,
           active_revision: submission.active_revision,
           override_strategy: submission.override_strategy,
-          overrides: submission.overrides
+          overrides: submission.overrides,
+          rebuild_scope: rebuildScope,
         })
       });
       if (!this.isCurrent(lifecycle)) return;
@@ -7704,6 +7727,21 @@ class MapEditor {
       }
     }
   }
+}
+
+// Interface text for the local rebuild in the reader's language
+// (web/interface-language.js), as the Sculptor's river lines speak it.
+function localRebuildText(key, values = {}) {
+  return globalThis.AtlasInterfaceLanguage?.t(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+}
+
+// "about 3%" of the world, never "about 0%" (world/edit_plan.local_share_text).
+function localRebuildShare(share) {
+  const percent = 100 * Number(share || 0);
+  return percent < 1
+    ? localRebuildText('less than 1%')
+    : localRebuildText('about {percent}%', { percent: Math.round(percent) });
 }
 
 // Instantiate on load

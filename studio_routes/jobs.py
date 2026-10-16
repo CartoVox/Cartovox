@@ -1637,6 +1637,12 @@ def post_resimulate(world_id: str, world_dir: str, body: Body,
             "error": "override_strategy must be append or replace",
         }, 400)
     recovery = body.get("recovery") is True
+    # "local" (the default) rebuilds only the area the edits reach when that
+    # is a small part of the world (world/edit_influence.py); "whole" is the
+    # review's "Rebuild the whole world instead".
+    rebuild_scope = str(body.get("rebuild_scope") or "local").strip().lower()
+    if rebuild_scope not in {"local", "whole"}:
+        return JsonResponse({"error": "rebuild_scope must be local or whole"}, 400)
     if recovery:
         from world.rebuild_recovery import offer
         plan = offer(world_dir)
@@ -1706,7 +1712,8 @@ def post_resimulate(world_id: str, world_dir: str, body: Body,
                 "requested_seed": requested, "seed": seed,
             }, 409)
     spec = world_update_job_runners.ResimulateSpec(
-        world_id, world_dir, seed, preset, overrides, override_strategy, recovery=recovery)
+        world_id, world_dir, seed, preset, overrides, override_strategy, recovery=recovery,
+        local=rebuild_scope == "local" and not recovery)
     # Two re-simulations of one world write the same directory. The registry
     # refuses the second rather than letting them interleave.
     return _launch(context, JobLaunch(
@@ -1720,7 +1727,8 @@ def post_resimulate(world_id: str, world_dir: str, body: Body,
         world_conflict=_project_conflict(world_id),
         memory_estimate_bytes=saved_world_estimate_bytes(world_dir),
         started_response={"seed": seed,
-                          "override_strategy": override_strategy}))
+                          "override_strategy": override_strategy,
+                          "rebuild_scope": rebuild_scope}))
 
 
 def post_version_update(world_id: str, world_dir: str, body: Body,

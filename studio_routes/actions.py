@@ -228,6 +228,7 @@ def post_edit_plan(body: Body, _params: Mapping[str, str],
     resumes, resume_reason = False, "no world was named"
     at_peoples = False
     priced_world = None
+    local_share = None
     if body.get("world_id") and not fields:
         from studio_routes.request import resolve_world_directory
         world_dir, problem = resolve_world_directory(
@@ -237,11 +238,23 @@ def post_edit_plan(body: Body, _params: Mapping[str, str],
             from world.override import _merge_overrides, get_world_overrides
             from world.stage_checkpoint import would_resume, would_resume_terrain
             try:
-                merged = _merge_overrides(get_world_overrides(world_dir), edits or {})
+                stored = get_world_overrides(world_dir)
+                merged = _merge_overrides(stored, edits or {})
                 resumes, resume_reason = would_resume(world_dir, merged)
                 at_peoples = (not resumes) and would_resume_terrain(world_dir, merged)[0]
             except (OSError, ValueError, TypeError, KeyError) as exc:
                 resumes, resume_reason = False, f"the world could not be read ({type(exc).__name__})"
+            else:
+                # A batch that reaches a small part of the world rebuilds only
+                # that part (world/edit_influence.py), priced as such.
+                if not resumes and not at_peoples:
+                    from world.edit_influence import analyse
+                    try:
+                        influence = analyse(world_dir, stored, merged)
+                    except (OSError, ValueError, TypeError, KeyError):
+                        influence = None
+                    if influence is not None and influence.local:
+                        local_share = influence.report["share_of_world"]
     try:
         result = edit_plan(
             edits or {},
@@ -249,7 +262,7 @@ def post_edit_plan(body: Body, _params: Mapping[str, str],
             history=load_build_history(),
             width=grid[0], height=grid[1],
             tier=tier, atlas=bool(body.get("atlas")), resumes=resumes,
-            resumes_at_peoples=at_peoples)
+            resumes_at_peoples=at_peoples, local_share=local_share)
     except (KeyError, TypeError, ValueError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
     result["resume"] = {"available": bool(resumes), "reason": resume_reason,

@@ -286,6 +286,8 @@ class ResimulateSpec:
     overrides: Mapping[str, Any]
     override_strategy: str
     recovery: bool = False
+    #: Rebuild only the area the edits reach when that is small (world/local_rebuild.py).
+    local: bool = False
 
 
 def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
@@ -323,7 +325,7 @@ def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
             cancel_callback=handle.cancel,
             commit_callback=_commit,
             merge_existing=(spec.override_strategy == "append"),
-            name_continuity=True)
+            name_continuity=True, local=spec.local)
         record_revision(
             world_dir, kind="rebuild_recovery" if spec.recovery else "sculpt",
             label="Rebuilt interrupted world" if spec.recovery else "Terrain sculpt",

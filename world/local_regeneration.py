@@ -390,6 +390,11 @@ def review_boundary(world_dir: str, world_id: str, grid,
             "blockers": [],
             "statement": "Apply starts at the names. Terrain, climate, water, biomes, settlements, routes and borders are kept from the last rebuild, which read exactly what this one would; names, lore and maps are drawn again.",
         } if resumes else {
+            "selective_available": True,
+            "current_mode": "local_rebuild",
+            "blockers": [],
+            "statement": "Apply rebuilds the area the edit reaches (world/edit_influence.py): its climate is solved again in a window held to the saved world at its edge, water is routed again and the ground read again; the rest of the planet is kept from the last rebuild.",
+        } if dependency_plan.get("applied_via") == "local" else {
             "selective_available": False,
             "current_mode": "full_world",
             "blockers": blockers,

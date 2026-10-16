@@ -1332,3 +1332,8 @@ Current map as shown: {what}	Aktuelle Karte wie angezeigt: {what}	Carte actuelle
 turned {longitude}	gedreht um {longitude}	tournée de {longitude}	girado {longitude}	girado {longitude}	obrócona o {longitude}
 borders and places	Grenzen und Orte	frontières et lieux	fronteras y lugares	fronteiras e lugares	granice i miejsca
 pins	Stecknadeln	épingles	chinchetas	alfinetes	pinezki
+Rebuilds the area around your edit: {share} of the world.	Baut den Bereich um deine Änderung neu auf: {share} der Welt.	Reconstruit la zone autour de votre modification : {share} du monde.	Reconstruye la zona alrededor de tu cambio: {share} del mundo.	Reconstrói a área em torno da sua alteração: {share} do mundo.	Przebudowuje obszar wokół twojej zmiany: {share} świata.
+Rebuild the whole world instead	Stattdessen die ganze Welt neu aufbauen	Reconstruire plutôt le monde entier	Reconstruir el mundo entero en su lugar	Reconstruir o mundo inteiro em vez disso	Zamiast tego przebuduj cały świat
+Rebuilding the area around your edit…	Der Bereich um deine Änderung wird neu aufgebaut …	Reconstruction de la zone autour de votre modification…	Reconstruyendo la zona alrededor de tu cambio…	Reconstruindo a área em torno da sua alteração…	Przebudowa obszaru wokół twojej zmiany…
+less than 1%	weniger als 1 %	moins de 1 %	menos del 1 %	menos de 1 %	mniej niż 1%
+about {percent}%	etwa {percent} %	environ {percent} %	alrededor del {percent} %	cerca de {percent} %	około {percent}%

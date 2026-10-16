@@ -1695,6 +1695,7 @@
     "id:style-library-tags": "input",
     "id:terrain-heightfield-file": "input",
     "id:terrain-mosaic-files": "input",
+    "id:text-input-alternative": "button",
     "id:text-input-second": "input",
     "id:text-input-submit": "button",
     "id:text-input-textarea": "textarea",

@@ -7,7 +7,7 @@ from .manifest import load_manifest
 from .jobs import REGISTRY
 from .sculpt_preview import calculate_delta, _summary, _validated_operations
 from .terrain_protection import sculpt_protection_mask, TerrainProtection
-from .edit_plan import plan
+from .edit_plan import local_share_text, plan
 from .build_history import load as load_build_history
 from .generation_quality import tier_for_grid
 from .local_regeneration import review_boundary
@@ -119,11 +119,24 @@ def review_world(world_dir, world_id, overrides, strategy, expected_revision):
     resumes, _why = would_resume(world_dir, effective)
     # One that changes only the peoples starts at the civilisation phase.
     at_peoples = (not resumes) and would_resume_terrain(world_dir, effective)[0]
+    # A terrain, river or built-ground batch that reaches a small part of the
+    # world rebuilds only that part (world/edit_influence.py).
+    local_rebuild = None
+    if not resumes and not at_peoples:
+        from .edit_influence import analyse
+        try:
+            local_rebuild = analyse(world_dir, stored, effective).report
+        except (OSError, KeyError, TypeError, ValueError) as exc:
+            local_rebuild = {"decision": "full", "blockers": [{
+                "code": "unmeasured", "reason": f"the edit's reach could not be measured ({exc})"}]}
+    local_share = (local_rebuild["share_of_world"]
+                   if local_rebuild and local_rebuild.get("decision") == "local" else None)
     estimate_plan = plan(changes, history=load_build_history(), width=grid.w, height=grid.h,
                          tier=tier_for_grid(grid.w),
                          atlas=os.path.isdir(os.path.join(world_dir, "plates"))
                          or os.path.isfile(os.path.join(world_dir, "16_atlas_world.png")),
-                         resumes=resumes, resumes_at_peoples=at_peoples)
+                         resumes=resumes, resumes_at_peoples=at_peoples,
+                         local_share=local_share)
     local_regeneration = review_boundary(
         world_dir, world_id, grid, changed_records, estimate_plan, effective,
         active_revision=revision, override_strategy=strategy,
@@ -146,9 +159,12 @@ def review_world(world_dir, world_id, overrides, strategy, expected_revision):
                                  if replay else "Measured pending sculpt changes on saved terrain; final erosion and dependent world changes are not predicted.")},
             "preserved": area(kept), "released": area(released), "sculpt_only": area(sculpt),
             "local_regeneration": local_regeneration,
+            "local_rebuild": local_rebuild,
             "plan": estimate_plan,
             "scope": ("Apply starts at the names: terrain, climate, water, biomes, settlements, routes and borders are kept from the last rebuild, and names, lore and maps are drawn again."
                       if estimate_plan["applied_via"] == "resume" else
+                      f"Apply rebuilds the area around your edit: {local_share_text(local_share)} of the world. Its climate, water and ground are solved again there with the rest of the world held as it is; settlements, routes, borders, names, lore and maps are made again everywhere."
+                      if estimate_plan["applied_via"] == "local" else
                       "Apply runs the full world rebuild. Rivers, lakes, climate, biomes, settlements, routes, names, lore and maps can change outside and inside preservation boundaries."),
             # Only a full re-simulation reaches the ground: made by another
             # generator, the same seed gives different continents

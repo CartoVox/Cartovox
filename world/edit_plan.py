@@ -238,6 +238,14 @@ COSTS: Dict[str, Dict[str, str]] = {
         "detail": "The physical planet, its people and their borders are all "
                   "unaffected. Only what is written and drawn would change.",
     },
+    "local": {
+        "id": "local",
+        "label": "The area around your edit",
+        "detail": "The edit reaches a small part of the world, so its climate, "
+                  "water and ground are solved again there with the rest of the "
+                  "world held as it is; settlements, roads, realms, names, lore "
+                  "and maps are made again everywhere.",
+    },
     "full": {
         "id": "full",
         "label": "The whole world",
@@ -274,7 +282,8 @@ def plan(edits: Optional[Mapping[str, Any]] = None, *,
          history: Optional[Sequence[Mapping[str, Any]]] = None,
          width: int = 0, height: int = 0,
          tier: str = "full", atlas: bool = False,
-         resumes: bool = False, resumes_at_peoples: bool = False) -> Dict[str, Any]:
+         resumes: bool = False, resumes_at_peoples: bool = False,
+         local_share: Optional[float] = None) -> Dict[str, Any]:
     """What applying this batch would rebuild, leave alone, and cost.
 
     ``edits`` is the pending batch in ``overrides.json`` shape — the same
@@ -285,6 +294,8 @@ def plan(edits: Optional[Mapping[str, Any]] = None, *,
     ``resumes_at_peoples`` says the saved ground answers it
     (:func:`world.stage_checkpoint.would_resume_terrain`): a batch of
     settlement, road and realm edits starts at the peoples.
+    ``local_share`` is the share of the world a local rebuild would solve
+    again (:mod:`world.edit_influence`), when the edits reach only that much.
     """
     edits = dict(edits or {})
     unknown = sorted(
@@ -355,6 +366,8 @@ def plan(edits: Optional[Mapping[str, Any]] = None, *,
     resuming = bool(resimulated) and bool(resumes) and not settings_fields
     at_peoples = (bool(resimulated) and not resuming and bool(resumes_at_peoples)
                   and not settings_fields)
+    local = (bool(resimulated) and not resuming and not at_peoples
+             and local_share is not None and not settings_fields)
     if resuming:
         cost = dict(COSTS["late"])
         rebuilds = downstream_of(RESUME_STAGE)
@@ -363,6 +376,10 @@ def plan(edits: Optional[Mapping[str, Any]] = None, *,
         cost = dict(COSTS["late"])
         rebuilds = downstream_of(PEOPLES_STAGE)
         untouched = upstream_of(PEOPLES_STAGE)
+    elif local:
+        cost = dict(COSTS["local"])
+        rebuilds = _stages()
+        untouched = []
     elif resimulated:
         cost = dict(COSTS["full"])
         rebuilds = _stages()
@@ -380,6 +397,7 @@ def plan(edits: Optional[Mapping[str, Any]] = None, *,
         "edits": entries,
         "total": sum(row["count"] for row in entries),
         "applied_via": ("resume" if resuming else "resume_peoples" if at_peoples else
+                        "local" if local else
                         "resimulation" if resimulated else "immediate"),
         "cost": cost,
         "rebuilds": rebuilds,
@@ -397,9 +415,10 @@ def plan(edits: Optional[Mapping[str, Any]] = None, *,
         "checkpoint": _checkpoint_note(bool(resimulated)),
         "estimate": (_resume_estimate(atlas) if resuming else
                      _peoples_estimate(atlas) if at_peoples else
+                     _local_estimate(float(local_share), atlas) if local else
                      _estimate(bool(resimulated), history, width=width,
                                height=height, tier=tier, atlas=atlas)),
-        "waste": (None if resuming or at_peoples else
+        "waste": (None if resuming or at_peoples or local else
                   _waste_note(entries, bool(resimulated), shallowest)),
         "browsing": "The map, the Compendium and every export stay usable while "
                     "edits are pending. Nothing is applied until you say so.",
@@ -465,6 +484,22 @@ def _peoples_estimate(atlas: bool) -> Dict[str, Any]:
             "text": ("Starts at the peoples: the terrain, climate and rivers are "
                      "kept from the last rebuild, and only the settlements, roads, "
                      "realms, names, lore and maps are made again."
+                     + (" Redrawing the atlas plates is most of that time."
+                        if atlas else ""))}
+
+
+def local_share_text(share: float) -> str:
+    """"about 3%" of the world, never "about 0%"."""
+    percent = 100.0 * float(share)
+    return "less than 1%" if percent < 1.0 else f"about {percent:.0f}%"
+
+
+def _local_estimate(share: float, atlas: bool) -> Dict[str, Any]:
+    return {"known": False,
+            "text": (f"Rebuilds the area around your edit: {local_share_text(share)} of "
+                     "the world. The rest of the planet's climate and water are kept "
+                     "from the last rebuild; the peoples, names, lore and maps are made "
+                     "again everywhere."
                      + (" Redrawing the atlas plates is most of that time."
                         if atlas else ""))}
 
