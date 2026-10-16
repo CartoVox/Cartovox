@@ -295,6 +295,12 @@ walls.
   GeoJSON or GeoTIFF that only names the code and a Belgian shapefile whose
   .prj spells out the projection. The review says their old datums are read
   without a shift, about 100 metres on the ground.
+- **Maps on older survey datums land where they belong.** Imports on OSGB36,
+  ED50, NAD27, Amersfoort, the Swiss, Belgian and French datums, Tokyo,
+  Pulkovo 1942 and the older Australian and New Zealand datums are now
+  moved onto WGS 84 with the published EPSG transformations (accurate to a
+  few metres), instead of sitting 100–500 m off. The import review names the
+  shift it applied.
 ## Editing a built world
 
 - **Edit and create nations from one Nations panel.** Every nation is
