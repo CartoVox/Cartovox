@@ -324,9 +324,12 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     assert not page.locator("#create-cost-details").evaluate(
         "element => element.open")
     page.locator("#create-cost-details > summary").click()
-    assert page.locator("#create-generation-preflight").is_visible()
-    assert page.locator("#create-primary-note").filter(
-        has_text="720 × 360 grid").is_visible()
+    # The run's check is filled in when /api/creation-checklist answers,
+    # which on a loaded machine is after the click returns.
+    from playwright.sync_api import expect
+    expect(page.locator("#create-generation-preflight")).to_be_visible()
+    expect(page.locator("#create-primary-note").filter(
+        has_text="720 × 360 grid")).to_be_visible()
     # Choosing the atlas writes the switch the run reads, and its plates
     # and world detail join the generation options, open in place.
     page.locator(".create-make-option:has(#create-make-atlas)").click()
