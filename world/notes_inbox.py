@@ -83,7 +83,9 @@ def _upload(world_dir):
         if re.search(r'[\x00-\x1f\x7f<>:"\\|?*]',relative):raise ValueError('An inbox note has an unsupported filename')
         source=root/row['path']
         if source.is_symlink():raise ValueError('Inbox notes must not be symbolic links')
-        descriptor=os.open(source,os.O_RDONLY|getattr(os,'O_NOFOLLOW',0)|getattr(os,'O_NONBLOCK',0))
+        # O_BINARY: without it Windows opens the descriptor in text mode, turning
+        # CRLF into LF and stopping at the first Ctrl+Z.
+        descriptor=os.open(source,os.O_RDONLY|getattr(os,'O_BINARY',0)|getattr(os,'O_NOFOLLOW',0)|getattr(os,'O_NONBLOCK',0))
         with os.fdopen(descriptor,'rb') as stream:
             if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):raise ValueError('Inbox notes must be regular files')
             raw=stream.read(MAX_PAGE+1)

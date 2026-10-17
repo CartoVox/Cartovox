@@ -301,7 +301,7 @@ def _secret(create: bool) -> Optional[bytes]:
     os.makedirs(os.path.dirname(path), exist_ok=True)
     value = secrets.token_hex(32).encode("ascii")
     try:
-        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
     except FileExistsError:
         return _secret(create=False)
     with os.fdopen(descriptor, "wb") as handle:

@@ -215,6 +215,33 @@ def _shared_descriptor(path: PathLike) -> int:
         raise
 
 
+#: Names Windows keeps for devices, with or without an extension.
+_DEVICE_NAMES = frozenset(
+    ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"]
+    + [f"{port}{n}" for port in ("COM", "LPT") for n in (*"0123456789", "\u00b9", "\u00b2", "\u00b3")])
+
+
+def windows_refuses_name(name: str) -> bool:
+    """Whether Windows cannot hold a file or folder called ``name``.
+
+    A device name (``CON``, ``nul.md``, ``COM1``) or one ending in a dot or
+    a space. Checked on every system: a world saved on a Mac is backed up,
+    synced and opened on Windows too.
+    """
+    stem = name.split(".", 1)[0].rstrip(" ")
+    return stem.upper() in _DEVICE_NAMES or name != name.rstrip(" .")
+
+
+#: The longest path Windows opens unless long paths are switched on for the
+#: whole system, which they are not by default.
+WINDOWS_MAX_PATH = 259
+
+
+def too_long_for_windows(path: PathLike) -> bool:
+    """Whether this machine is Windows and ``path`` is longer than it opens."""
+    return WINDOWS and len(os.path.abspath(os.fspath(path))) > WINDOWS_MAX_PATH
+
+
 def process_alive(pid: int) -> bool:
     """Whether a process with this id is running.
 

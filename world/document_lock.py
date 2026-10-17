@@ -106,7 +106,12 @@ def _project_lock(directory, *, timeout):
         descriptor = os.open(path, os.O_CREAT | os.O_RDWR | getattr(os, 'O_NOFOLLOW', 0), 0o600)
         if not stat.S_ISREG(os.fstat(descriptor).st_mode): raise ValueError('Project lock must be a regular file')
         if os.fstat(descriptor).st_size == 0:
-            os.write(descriptor, b'\0')
+            try:
+                os.write(descriptor, b'\0')
+            except OSError:
+                # Windows refuses a write to a byte another process has
+                # locked: it wrote the byte first, and holds the lock now.
+                pass
         deadline = None if timeout is None else time.monotonic() + max(0, timeout)
         while True:
             try:

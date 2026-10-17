@@ -330,6 +330,71 @@ def test_a_geologic_run_of_a_dead_server_on_windows_is_not_waited_on(tmp_path, m
     assert jobs._owner_running(str(tmp_path), {"owner_token": "other"}, 999999)
 
 
+@pytest.mark.parametrize("name, refused", [
+    ("CON", True), ("nul.md", True), ("Com1", True), ("LPT9.txt", True), ("aux .md", True),
+    ("COM¹", True), ("Con. The Beginning", True), ("trailing.", True), ("trailing ", True),
+    ("Conquest", False), ("Nulmar", False), ("COM10", False), ("Mr. Smith", False),
+    ("ashen-reach-1a2b3c4d", False), ("con-1a2b3c4d", False),
+])
+def test_names_windows_cannot_hold(name, refused):
+    assert windows_safe.windows_refuses_name(name) is refused
+
+
+def test_world_folder_names_are_always_ones_windows_can_hold():
+    # Folders follow world names since 451c995a; the random suffix is what
+    # keeps a world called Con or Nul from being a device.
+    from world.world_ids import new_world_id
+
+    for name in ("CON", "nul", "Aux.", "Com1", "LPT1 ", "PRN.txt", "...", " ", "ÆRENDAL", "æRendal"):
+        world_id = new_world_id(name)
+        assert not windows_safe.windows_refuses_name(world_id), world_id
+        assert world_id == world_id.lower(), "case-only clashes cannot happen"
+
+
+def test_a_book_or_chapter_windows_cannot_hold_is_refused(tmp_path):
+    from world.manuscript import books
+    from world.manuscript.base import ManuscriptError
+
+    for title in ("CON", "nul"):
+        with pytest.raises(ManuscriptError, match="Windows keeps that name"):
+            books.create_book(str(tmp_path), title)
+    books.create_book(str(tmp_path), "Dawn")
+    for title in ("Aux", "COM1. The Port"):
+        with pytest.raises(ManuscriptError, match="Windows keeps that name"):
+            books.create_chapter(str(tmp_path), "Dawn", title)
+    books.create_chapter(str(tmp_path), "Dawn", "One")
+    with pytest.raises(ManuscriptError, match="Windows keeps that name"):
+        books.rename_chapter(str(tmp_path), "Dawn", "One", "PRN")
+    with pytest.raises(ManuscriptError, match="Windows keeps that name"):
+        books.rename_book(str(tmp_path), "Dawn", "LPT1")
+
+
+def test_a_book_renamed_by_case_only_is_renamed(tmp_path):
+    # On a disk that ignores case (Windows, macOS) "dawn" already exists: it
+    # is the same book, and the change of case was refused as a clash.
+    from world.manuscript import books
+
+    books.create_book(str(tmp_path), "Dawn")
+    books.create_chapter(str(tmp_path), "Dawn", "One")
+    books.rename_book(str(tmp_path), "Dawn", "DAWN")
+    rows = books.list_manuscript(str(tmp_path))["books"]
+    assert [(row["id"], row["title"], len(row["chapters"])) for row in rows] == [("DAWN", "DAWN", 1)]
+
+
+def test_a_chapter_path_too_long_for_windows_is_refused(tmp_path, monkeypatch):
+    from world.manuscript import books
+    from world.manuscript.base import ManuscriptError
+
+    books.create_book(str(tmp_path), "Dawn")
+    # Windows' own measure, without making every read in the test a Windows one.
+    monkeypatch.setattr(books, "too_long_for_windows",
+                        lambda path: len(os.path.abspath(path)) > windows_safe.WINDOWS_MAX_PATH)
+    long_title = "A" * max(1, windows_safe.WINDOWS_MAX_PATH - len(str(tmp_path)) - 30)
+    with pytest.raises(ManuscriptError, match="too long"):
+        books.create_chapter(str(tmp_path), "Dawn", long_title[:120])
+    books.create_chapter(str(tmp_path), "Dawn", "One")
+
+
 # ---------------------------------------------------------------------------
 # The source guard
 # ---------------------------------------------------------------------------

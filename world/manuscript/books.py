@@ -58,7 +58,8 @@ from .storage import (
     normalise_style,
     scene_rows,
 )
-from ..windows_safe import atomic_write_bytes, move_path, rename_path
+from ..windows_safe import (atomic_write_bytes, move_path, rename_path, too_long_for_windows,
+                            windows_refuses_name)
 
 
 def list_manuscript(world_dir: str) -> dict[str, Any]:
@@ -165,9 +166,26 @@ def read_history(world_dir: str, book: Any, chapter: Any, stamp: Any) -> dict[st
     return {"book": os.path.basename(book_dir), "chapter": row["file"],
             "stamp": name, "markdown": text, "words": count_words(text),
             "version": _version(text)}
+def _portable(stem: str, what: str, deepest: str = "") -> str:
+    """A new book or chapter name every system can hold: a book made on a
+    Mac is backed up and opened on Windows, which keeps CON, NUL, COM1 and
+    the like for devices. ``deepest`` is the longest path the name makes,
+    which Windows cannot open past 260 characters."""
+    if windows_refuses_name(stem):
+        raise ManuscriptError(f"{what} cannot be called {stem}: Windows keeps that name for a device")
+    if deepest and too_long_for_windows(deepest):
+        raise ManuscriptError(f"{what} title is too long for this world's folder on Windows; choose a shorter one")
+    return stem
+
+
+def _deepest_history(book_dir: str, stem: str) -> str:
+    """The longest path a chapter called ``stem`` makes: a kept version."""
+    return os.path.join(book_dir, HISTORY_DIR, stem, _stamp() + "-99.md")
+
+
 @locked_write
 def create_book(world_dir: str, title: Any) -> dict[str, Any]:
-    stem = clean_title(title, what="Book")
+    stem = _portable(clean_title(title, what="Book"), "Book")
     book_dir = _book_dir(world_dir, stem, must_exist=False)
     if os.path.exists(book_dir):
         raise ManuscriptError("A book with that name already exists")
@@ -181,11 +199,13 @@ def create_book(world_dir: str, title: Any) -> dict[str, Any]:
 @locked_write
 def rename_book(world_dir: str, book: Any, title: Any) -> dict[str, Any]:
     book_dir = _book_dir(world_dir, book)
-    stem = clean_title(title, what="Book")
+    stem = _portable(clean_title(title, what="Book"), "Book")
     target = _book_dir(world_dir, stem, must_exist=False)
     manifest = _load_manifest(book_dir)
     if os.path.realpath(target) != os.path.realpath(book_dir):
-        if os.path.exists(target):
+        # On a disk that ignores case (Windows, macOS) the new name of a
+        # change of case only already "exists": it is this book.
+        if os.path.exists(target) and not os.path.samefile(target, book_dir):
             raise ManuscriptError("A book with that name already exists")
         rename_path(book_dir, target)
         book_dir = target
@@ -231,6 +251,7 @@ def create_chapters(world_dir: str, book: Any,
         if not isinstance(chapter, Mapping):
             raise ManuscriptError("Each chapter needs a title and text")
         stem = clean_title(chapter.get("title"), what="Chapter")
+        _portable(stem, "Chapter", _deepest_history(book_dir, stem))
         path = _chapter_path(book_dir, stem)
         if stem.casefold() in used or os.path.exists(path):
             raise ManuscriptError("A chapter with that name already exists")
@@ -285,6 +306,7 @@ def rename_chapter(world_dir: str, book: Any, chapter: Any, title: Any) -> dict[
     manifest = _load_manifest(book_dir)
     row = _find_chapter(manifest, chapter)
     stem = clean_title(title, what="Chapter")
+    _portable(stem, "Chapter", _deepest_history(book_dir, stem))
     source = os.path.join(book_dir, row["file"] + ".md")
     target = _chapter_path(book_dir, stem)
     if stem.casefold() != row["file"].casefold():
