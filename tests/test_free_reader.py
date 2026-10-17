@@ -107,6 +107,21 @@ def test_a_world_backup_lists_and_sizes_its_webp_plates():
     assert json.loads(sized.stdout) == {'width': 321, 'height': 123}
 
 
+def test_a_png_map_is_still_sized():
+    # Telling WebP from PNG must not run a PNG's first byte (0x89) through
+    # the strict UTF-8 decoder, which throws: a packet's Map.png would not open.
+    from PIL import Image
+    node = shutil.which('node')
+    if not node: pytest.skip('Node is unavailable')
+    buffer = io.BytesIO()
+    Image.new('RGB', (77, 41), (20, 40, 60)).save(buffer, format='PNG')
+    script = ("const api=require('./web/free-reader.js');const b=Buffer.from(process.argv[1],'base64');"
+              "process.stdout.write(JSON.stringify(api.pngSize(new Uint8Array(b))));")
+    sized = subprocess.run([node, '-e', script, base64.b64encode(buffer.getvalue()).decode()],
+                           cwd=ROOT, capture_output=True, text=True, check=True, timeout=15)
+    assert json.loads(sized.stdout) == {'width': 77, 'height': 41}
+
+
 def test_standalone_bundle_has_hashed_script_and_no_external_dependency(tmp_path):
     data=build().decode()
     assert 'script-src \'sha256-' in data and 'src="free-reader.js"' not in data

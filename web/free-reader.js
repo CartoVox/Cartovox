@@ -51,11 +51,14 @@
   }
   // Plates and city plans are kept as lossless WebP inside a world backup.
   const IMAGE_RE=/\.(png|webp)$/i;
-  function webpSize(bytes){const tag=decoder.decode(bytes.slice(12,16));
-    if(tag==='VP8L'&&bytes[20]===0x2f)return{width:1+(((bytes[22]&0x3f)<<8)|bytes[21]),height:1+(((bytes[24]&0x0f)<<10)|(bytes[23]<<2)|((bytes[22]&0xc0)>>6))};
-    if(tag==='VP8X')return{width:1+(bytes[24]|(bytes[25]<<8)|(bytes[26]<<16)),height:1+(bytes[27]|(bytes[28]<<8)|(bytes[29]<<16))};
+  // A file's four-letter tags, read byte by byte: the strict UTF-8 decoder
+  // throws on a PNG's first byte (0x89) before any comparison is made.
+  const fourcc=(bytes,start)=>String.fromCharCode(...bytes.slice(start,start+4));
+  function webpSize(bytes){const chunk=fourcc(bytes,12);
+    if(chunk==='VP8L'&&bytes[20]===0x2f)return{width:1+(((bytes[22]&0x3f)<<8)|bytes[21]),height:1+(((bytes[24]&0x0f)<<10)|(bytes[23]<<2)|((bytes[22]&0xc0)>>6))};
+    if(chunk==='VP8X')return{width:1+(bytes[24]|(bytes[25]<<8)|(bytes[26]<<16)),height:1+(bytes[27]|(bytes[28]<<8)|(bytes[29]<<16))};
     fail('This is not a lossless WebP map.');}
-  function pngSize(bytes){let w,h;if(bytes.length>=30&&decoder.decode(bytes.slice(0,4))==='RIFF'&&decoder.decode(bytes.slice(8,12))==='WEBP')({width:w,height:h}=webpSize(bytes));else{if(bytes.length<33||bytes.slice(0,8).some((b,i)=>b!==[137,80,78,71,13,10,26,10][i])||decoder.decode(bytes.slice(12,16))!=='IHDR')fail('This is not a PNG map.');const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);w=v.getUint32(16);h=v.getUint32(20);}if(!w||!h||w>16384||h>16384||w*h>32e6)fail('Map exceeds 32 million pixels or a 16,384-pixel side.');return{width:w,height:h};}
+  function pngSize(bytes){let w,h;if(bytes.length>=30&&fourcc(bytes,0)==='RIFF'&&fourcc(bytes,8)==='WEBP')({width:w,height:h}=webpSize(bytes));else{if(bytes.length<33||bytes.slice(0,8).some((b,i)=>b!==[137,80,78,71,13,10,26,10][i])||fourcc(bytes,12)!=='IHDR')fail('This is not a PNG map.');const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);w=v.getUint32(16);h=v.getUint32(20);}if(!w||!h||w>16384||h>16384||w*h>32e6)fail('Map exceeds 32 million pixels or a 16,384-pixel side.');return{width:w,height:h};}
   async function catalog(archive){
     const names=[...archive.entries.keys()];let title='Reader packet',kind='packet',prefix='';
     if(archive.entries.has('atlas-project.json')){
