@@ -16,10 +16,24 @@ def change_number(locator, value):
 
 
 def map_point(locator, horizontal, vertical):
+    """Click the coordinate map at a share of its width and height.
+
+    Create's panels keep redrawing as their readings answer, and on a
+    loaded machine the map moved between a measured box and the click (a
+    click meant for 45 N landed at 67 N). The box is measured until it
+    holds still, then clicked.
+    """
     locator.scroll_into_view_if_needed()
+    page = locator.page
     bounds = locator.bounding_box()
-    locator.page.mouse.click(bounds['x'] + bounds['width'] * horizontal,
-                             bounds['y'] + bounds['height'] * vertical)
+    for _ in range(40):
+        page.wait_for_timeout(100)
+        again = locator.bounding_box()
+        if again == bounds:
+            break
+        bounds = again
+    page.mouse.click(bounds['x'] + bounds['width'] * horizontal,
+                     bounds['y'] + bounds['height'] * vertical)
 
 
 def load_recipe(page, recipe, tmp_path):
