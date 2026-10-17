@@ -6,13 +6,18 @@ a small part of the land, :func:`rebuild_ground` starts from the saved ground
 
 1. **Terrain.** The saved ground plus the edit's height change, measured on it
    exactly as the Sculptor's preview measures it (world/sculpt_preview.py).
-   The drainage repair runs again on the edited ground; nothing is eroded
-   again, so the edit stands as sculpted.
+   The erosion passes wear the edit inside the water footprint, as a full
+   rebuild would (:func:`wear`): they run again on the ground the last full
+   rebuild eroded, with and without the edit, and the saved ground takes the
+   difference, so ground the edit does not reach is not worn twice and
+   outside the footprint it is the saved ground to the byte. A river line the
+   edit adds cuts its valley there. The drainage repair then runs again on
+   the edited ground.
 2. **Climate.** A window around the climate's footprint is solved again with
    the saved world as its boundary (world/local_climate.py); outside it the
    saved climate is kept, cell for cell.
-3. **Water.** Routed again over the whole world without erosion, as the last
-   step of every full rebuild routes it. Outside the basins the edit reaches
+3. **Water.** Routed again over the whole world on the worn ground, as the
+   last step of every full rebuild routes it. Outside the basins the edit reaches
    the routing, rivers, lakes and basins come out as they were; the routing is
    cheap next to the climate, and rivers, lakes and their names are graphs that
    cannot be cut at a window's edge. A river the edit turns into another
@@ -66,6 +71,9 @@ def saved_ground(ctx: SimpleNamespace, stored: Mapping[str, Any]) -> SimpleNames
     terrain, reason = stage_checkpoint.resume_terrain(probe)
     if terrain is None:
         raise LocalUnavailable(f"the saved ground cannot be read back: {reason}")
+    # The edits it was built with: the erosion of the saved ground is run
+    # again with the saved river lines (:func:`wear`).
+    terrain.stored_overrides = stored
     return terrain
 
 
@@ -112,6 +120,60 @@ def held_ground(world_dir: str, published: Mapping[str, Any],
     if "aquifer_id" in saved:
         held["held_aquifer_ids"] = saved["aquifer_id"]
     return held
+
+
+def wear(grid, cfg, unworn: np.ndarray, delta: np.ndarray, worn: np.ndarray,
+         land: np.ndarray, footprint: np.ndarray, *, sealed=None, protection=None,
+         removals: Tuple[Any, Any] = ((), ()), saved_cut=None
+         ) -> Tuple[np.ndarray, Optional[Dict[str, Any]], Optional[np.ndarray]]:
+    """The edited ground worn by the erosion passes, inside the footprint.
+
+    ``unworn`` is the ground as it entered the last full rebuild's erosion
+    passes (``erosion_before_m``) and ``worn`` the ground they left. The
+    passes run again with the code a full rebuild erodes with
+    (``Hydrology.run(water=False)``), on ``unworn`` with the saved river lines
+    and on ``unworn + delta`` with the edited ones (``removals``), and the
+    worn ground takes the difference: the edit, worn as a full rebuild would
+    wear it. Where the edit changes nothing the two runs read the same
+    numbers and the difference is exactly zero. It is kept inside
+    ``footprint`` (the water footprint, which holds every basin within a
+    cell of the edit and the channels below it); outside it the ground is the
+    saved ground to the byte. Returns the ground, a record (None when the
+    world has no erosion passes) and the river lines' valley cut when there
+    are lines (``saved_cut`` outside the footprint).
+    """
+    from .feature_edits import configure_hydrology_feature_removals
+    from .hydrology import Hydrology
+    passes = int(getattr(cfg, "erosion_passes", 0) or 0)
+    if passes <= 0:
+        return worn + delta, None, saved_cut
+
+    def run(height, operations):
+        water = Hydrology(grid, cfg, height, land, None, None, sealed=sealed,
+                          terrain_protection=protection)
+        configure_hydrology_feature_removals(grid, water, operations)
+        water.run(erosion_passes=passes, water=False)
+        return water.elev, getattr(water, "line_valley_cut_m", None)
+
+    before, _cut = run(unworn, removals[0])
+    after, edited_cut = run(unworn + delta, removals[1])
+    footprint = np.asarray(footprint, dtype=bool)
+    change = after - before
+    kept = np.where(footprint, change, 0.0)
+    # What the passes did to the edit: its wear beside the sculpt itself.
+    worn_by = kept - np.where(footprint, delta, 0.0)
+    cut = saved_cut
+    if edited_cut is not None:
+        cut = np.where(footprint, edited_cut, 0.0 if saved_cut is None else saved_cut)
+    record = {
+        "passes": passes,
+        "cells_worn": int(np.count_nonzero(np.abs(worn_by) > 0.05)),
+        "lowered_m": round(float(max(-worn_by.min(), 0.0)), 1),
+        "raised_m": round(float(max(worn_by.max(), 0.0)), 1),
+        # The wear past the footprint, left out so the world outside it stays.
+        "outside_footprint_m": round(float(np.abs(np.where(footprint, 0.0, change)).max()), 2),
+    }
+    return worn + kept, record, cut
 
 
 def _saved_routing(world_dir: str, shape) -> Tuple[np.ndarray, np.ndarray]:
@@ -161,9 +223,25 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     fan = fan.reshape(land.shape)
     if np.any(delta[fan]):
         raise LocalUnavailable("the edit reshapes a delta the world built out into the sea")
-    before = np.asarray(hyd_saved.terrain_repair_before_m, dtype=np.float64) + delta
     sealed = sealed_mask(grid, region_briefs)
     wear_protection = ctx.terrain_protection
+    # The edit worn by the erosion passes inside its footprint, as a full
+    # rebuild wears it, on the land the erosion of a full rebuild reads (the
+    # built fans came after it).
+    saved_before = np.asarray(hyd_saved.terrain_repair_before_m, dtype=np.float64)
+    unworn = getattr(hyd_saved, "erosion_before_m", None)
+    if unworn is None and int(cfg.erosion_passes or 0) > 0:
+        raise LocalUnavailable("the saved ground does not hold the ground before erosion")
+    unworn = saved_before if unworn is None else np.asarray(unworn, dtype=np.float64)
+    stored = getattr(saved, "stored_overrides", None) or {}
+    before, record_wear, line_cut = wear(
+        grid, cfg, unworn, delta, saved_before, land & ~fan, masks["water"],
+        sealed=sealed, protection=wear_protection,
+        removals=(stored.get("feature_removals", []), feature_removals),
+        saved_cut=getattr(hyd_saved, "line_valley_cut_m", None))
+    if record_wear is not None and record_wear["cells_worn"]:
+        step(f"  erosion: the edited ground worn on {record_wear['cells_worn']} cells "
+             f"(down by up to {record_wear['lowered_m']:,.0f} m)")
     protected = np.zeros(land.shape, dtype=bool)
     if wear_protection is not None:
         protected |= wear_protection.mask
@@ -213,6 +291,12 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     hyd.terrain_repair_before_m = before.astype(np.float32)
     hyd.terrain_repair_protected = protected
     hyd.tides = hyd_saved.tides
+    if record_wear is not None:
+        # The ground the next local rebuild wears its edit from.
+        hyd.erosion_before_m = (unworn + delta).astype(np.float32)
+    if line_cut is not None:
+        # The river lines' valleys, with the one a line the edit adds cut.
+        hyd.line_valley_cut_m = line_cut
     feature_edit_report = {
         "hydrology": apply_hydrology_feature_removals(grid, hyd, feature_removals),
         "ecology": [],
@@ -243,7 +327,9 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         "share_of_land": influence.report.get("share_of_land"),
         "components": {key: {name: value for name, value in row.items() if name != "places"}
                        for key, row in (influence.report.get("components") or {}).items()},
-        "water_routed": "whole world, no erosion",
+        "erosion": record_wear,
+        "water_routed": ("whole world; the erosion passes worn inside the water footprint"
+                         if record_wear is not None else "whole world, no erosion"),
         "ground_read": "whole world; natural regions, ridges, crop cradles and aquifers held",
     })
     terrain = _finish_ground(ctx, SimpleNamespace(

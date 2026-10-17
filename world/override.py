@@ -1264,6 +1264,10 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     # below leaves that terrain as it is (its rivers then find the delta
     # mouths) or no later routing replaces it; otherwise the water is settled
     # on the repaired terrain instead, so it is not settled here first.
+    # The ground the passes wear, kept so a local rebuild can wear an edit
+    # from it as this rebuild does (world/local_rebuild.wear).
+    erosion_before = (np.asarray(elev, dtype=np.float32).copy()
+                      if int(cfg.erosion_passes or 0) > 0 else None)
     hyd = make_hydrology(elev, clim).run(water=False)
     eroded = hyd.elev
     erosion_flow_model_version = getattr(hyd, 'erosion_flow_model_version', None)
@@ -1376,6 +1380,8 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         hyd.erosion_flow_model_version = erosion_flow_model_version
     if line_valley_cut is not None:
         hyd.line_valley_cut_m = line_valley_cut
+    if erosion_before is not None:
+        hyd.erosion_before_m = erosion_before
     hyd.terrain_repair_model_version = DRAINAGE_REPAIR_VERSION
     hyd.terrain_repair_delta_m = repair_delta
     hyd.terrain_repair_before_m = repair_before

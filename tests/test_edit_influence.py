@@ -169,19 +169,29 @@ def test_living_history_is_marked_out_of_date_not_run(world):
     assert result.report["components"]["living_history"]["out_of_date"] is True
 
 
-def test_a_river_line_cuts_its_valley_so_only_a_full_rebuild_carries_it(world):
+def test_a_new_river_line_rebuilds_locally_and_a_moved_one_in_full(world):
     line = {"id": "edit_line_0001", "domain": "hydrology", "action": "draw",
             "feature_type": "river", "points": [[_lon(60), _lat(20)], [_lon(60), _lat(36)]]}
-    blocked = _influence(world, {"feature_removals": [line]})
-    assert "valley" in {row["code"] for row in blocked.report["blockers"]}
-    # A renamed line cuts the same valley; with no erosion passes there is none.
+    # A local rebuild runs the erosion passes, so a new line cuts its valley.
+    added = _influence(world, {"feature_removals": [line]})
+    assert "valley" not in {row["code"] for row in added.report.get("blockers", [])}
+    assert added.masks["water"][20:36, 60].all()
+    # A renamed line cuts the same valley.
     renamed = analyse(str(world), {"feature_removals": [line]},
                       {"feature_removals": [dict(line, feature_name="Silverrun")]},
                       check_saved_ground=False)
     assert "valley" not in {row["code"] for row in renamed.report.get("blockers", [])}
+    # A moved, switched-off or removed line left its valley in the saved ground.
+    moved = dict(line, points=[[_lon(62), _lat(20)], [_lon(62), _lat(36)]])
+    for effective in ([moved], [dict(line, enabled=False)], []):
+        blocked = analyse(str(world), {"feature_removals": [line]},
+                          {"feature_removals": effective}, check_saved_ground=False)
+        assert "valley" in {row["code"] for row in blocked.report["blockers"]}
+    # With no erosion passes there is no valley.
     config = json.loads((world / "world_config.json").read_text())
     (world / "world_config.json").write_text(json.dumps(dict(config, erosion_passes=0)))
-    still = _influence(world, {"feature_removals": [line]})
+    still = analyse(str(world), {"feature_removals": [line]}, {"feature_removals": [moved]},
+                    check_saved_ground=False)
     assert "valley" not in {row["code"] for row in still.report.get("blockers", [])}
 
 

@@ -10,7 +10,10 @@ can carry it:
   downstream through open lakes to the sea, a lake with no outlet or a closed
   hollow (``drainage_basin_id``, world/catchments.py), plus every lake or
   hollow whose depression the edit touches, plus the basins under the
-  climate's footprint, whose rain changes. A river the edit turns into
+  climate's footprint, whose rain changes. A new river line on a world
+  with erosion passes changes the ground along it and its valley's banks
+  (world/river_inclusion.carve_valleys), so those cells count as changed
+  ground, for the climate too. A river the edit turns into
   another channel (a capture) can leave those basins; where it runs is
   known only once the edited ground is routed, so the local rebuild widens
   the footprint then by the old and new courses of every channel that turned,
@@ -275,7 +278,7 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
     from .sea_basins import land_mask
     from .local_regeneration import _mask_for_operation
     from .region_briefs import terrain_operations, region_mask
-    from .river_inclusion import course_cells, is_line, replaces_course
+    from .river_inclusion import VALLEY_CELLS, course_cells, is_line, replaces_course
     from .drawn_rivers import river_cells
     from .manifest import read_json
 
@@ -314,6 +317,7 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
     land = fields["land"].astype(bool)
     shape = land.shape
     ground_cover = np.zeros(shape, dtype=bool)
+    valleys = np.zeros(shape, dtype=bool)
     height = np.abs(delta) > CHANGE_EPSILON_M
     new_elevation = elevation + delta
 
@@ -340,15 +344,24 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
             water_seeds |= cells
             reasons["water"].append("a river line")
             # A line cuts its valley in the erosion passes
-            # (world/river_inclusion.carve_valleys), which only a full
-            # rebuild runs; a renamed line cuts the same valley.
+            # (world/river_inclusion.carve_valleys). A local rebuild runs them
+            # inside the footprint (world/local_rebuild.wear), so a new line
+            # cuts its valley there; the valley of a line moved, switched off
+            # or taken away is in the saved ground, and only a full rebuild
+            # takes it out. A renamed line cuts the same valley.
             earlier = next((row for row in stored.get("feature_removals") or []
                             if isinstance(row, Mapping) and row.get("id") == op.get("id")), None)
-            if (erosion_passes and (earlier is None or op in removals["removed"]
-                                    or earlier.get("points") != op.get("points")
-                                    or earlier.get("enabled", True) != op.get("enabled", True))):
-                block("valley", "a river line cuts its valley in the erosion passes, which "
-                                "only a full rebuild runs")
+            if (erosion_passes and earlier is not None
+                    and (op in removals["removed"]
+                         or earlier.get("points") != op.get("points")
+                         or earlier.get("enabled", True) != op.get("enabled", True))):
+                block("valley", "a river line that was moved, switched off or taken away "
+                                "leaves a valley in the saved ground, which only a full "
+                                "rebuild takes out")
+            elif erosion_passes and earlier is None and op.get("enabled", True) is not False:
+                # The valley's banks come down beside it: ground that changes
+                # height, for the water and the air alike.
+                valleys |= _dilate(cells, VALLEY_CELLS) & land
             continue
         try:
             mask, _evidence, _exact = _mask_for_operation(world_dir, grid, op)
@@ -389,12 +402,16 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
                 pass
     ground_cover |= stroke_cover
 
+    if valleys.any():
+        water_seeds |= valleys
+        reasons["water"].append(f"a new river line's valley on {int(valleys.sum())} cells")
+
     # Climate: the lapse rate on the changed cells, rain and its shadow downwind.
-    climate_seeds = np.abs(np.maximum(new_elevation, 0.0) - np.maximum(elevation, 0.0)
-                           ) >= CLIMATE_MIN_HEIGHT_M
+    climate_seeds = (np.abs(np.maximum(new_elevation, 0.0) - np.maximum(elevation, 0.0))
+                     >= CLIMATE_MIN_HEIGHT_M) | valleys
     climate = np.zeros(shape, dtype=bool)
     if climate_seeds.any():
-        temperature = _dilate(height, 2)
+        temperature = _dilate(height | valleys, 2)
         plume = _plume(grid, climate_seeds, winds, CLIMATE_DECAY_KM)
         cell_km = math.pi * grid.radius_km / grid.h
         climate = temperature | _dilate(plume, max(1, int(round(200.0 / cell_km))))
@@ -448,7 +465,7 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
         if ids is None:
             continue
         ids = ids.astype(np.int64)
-        touched = np.unique(ids[_dilate(height, 1)])
+        touched = np.unique(ids[_dilate(height | valleys, 1)])
         touched = touched[touched > 0]
         if len(touched):
             water |= np.isin(ids, touched)

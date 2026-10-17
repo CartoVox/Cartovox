@@ -170,13 +170,74 @@ def test_inside_the_footprint_the_rain_is_nearer_a_full_rebuild(worlds):
     surplus = [_fields(world, "soil_water_surplus_mm")["soil_water_surplus_mm"][inside]
                for world in (worlds.built, worlds.local)]
     assert np.any(surplus[0] != surplus[1])
-    # The ridge is as high as it was sculpted, and cooler by the lapse rate.
+    # The ridge stands as the erosion passes leave it, and is cooler by the
+    # lapse rate.
     height = worlds.influence.masks["height"]
     elev = {name: _fields(world, "elevation", "temp_annual")
             for name, world in (("saved", worlds.built), ("local", worlds.local))}
     raised = elev["local"]["elevation"][height] > elev["saved"]["elevation"][height]
-    assert raised.mean() > 0.95
+    assert raised.mean() > 0.9
     assert (elev["local"]["temp_annual"][height] <= elev["saved"]["temp_annual"][height] + 1e-6).all()
+
+
+def test_the_edit_is_worn_inside_the_footprint_as_a_full_rebuild_wears_it(worlds):
+    """The erosion passes run on the saved and the edited ground and the
+    edited ground takes the difference (world/local_rebuild.wear): the ridge
+    is worn nearer to the full rebuild's ridge than the sculpt alone."""
+    summary = json.loads((worlds.local / "world_summary.json").read_text())
+    wear = summary["local_rebuild"]["solves"][-1]["erosion"]
+    assert wear["passes"] == 1 and wear["cells_worn"] > 0 and wear["lowered_m"] > 0
+    assert "the edited ground worn" in worlds.local_log
+    land = _fields(worlds.built, "land")["land"].astype(bool)
+    ridge = worlds.influence.masks["height"] & land
+    saved, local, full = (_fields(world, "elevation")["elevation"].astype(float)[ridge]
+                          for world in (worlds.built, worlds.local, worlds.full))
+    sculpted = saved + np.asarray(worlds.influence.delta, dtype=float)[ridge]
+    assert np.mean(np.abs(local - full)) < 0.25 * np.mean(np.abs(sculpted - full))
+    assert np.abs(local - full).max() < 1.0
+
+
+def _line_points(world: Path, cells: int = 7):
+    """Two points a straight run of ``cells`` land cells apart, away from ice
+    and well inland, on the saved grid."""
+    fields = _fields(world, "land", "ice_fraction")
+    land = fields["land"].astype(bool) & (fields["ice_fraction"] <= 0)
+    h, w = land.shape
+    inland = land.copy()
+    for shift in (-2, -1, 1, 2):
+        inland &= np.roll(land, shift, axis=0) & np.roll(land, shift, axis=1)
+    lat = (90.0 - (np.arange(h) + 0.5) * 180.0 / h)
+    for row in np.argsort(np.abs(np.abs(lat) - 30.0)):
+        run = np.convolve(inland[row].astype(int), np.ones(cells, dtype=int), "valid")
+        start = np.nonzero(run == cells)[0]
+        if start.size:
+            col = int(start[0])
+            lon = lambda c: -180.0 + (c + 0.5) * 360.0 / w
+            return [[lon(col), float(lat[row])], [lon(col + cells - 1), float(lat[row])]]
+    raise AssertionError("no straight run of inland land")
+
+
+def test_a_new_river_line_rebuilds_locally_and_cuts_its_valley(worlds):
+    """A river line on an eroding world used to need a full rebuild, because
+    only a full rebuild ran the erosion passes that cut its valley."""
+    line = {"id": "edit_line_local", "domain": "hydrology", "action": "draw",
+            "feature_type": "river", "points": _line_points(worlds.built)}
+    edits = {"feature_removals": [line]}
+    world, log, _captured = _rebuild(worlds.built, worlds.root / "line", edits, True)
+    assert "solves that area again" in log and "not possible" not in log
+    summary = json.loads((world / "world_summary.json").read_text())
+    solve = summary["local_rebuild"]["solves"][-1]
+    assert solve["decision"] == "local" and solve["erosion"]["cells_worn"] > 0
+    row = next(item for item in summary["feature_edits"]["hydrology"]
+               if item.get("id") == "edit_line_local")
+    assert row["valley_cut_m"]["max"] > 10.0
+    influence = _footprint(worlds.built, edits, None)
+    saved, local = (_fields(w, "elevation")["elevation"] for w in (worlds.built, world))
+    outside = ~influence.masks["ground"]
+    assert np.array_equal(saved[outside], local[outside])
+    from world.river_inclusion import inclusion_mask
+    cells = inclusion_mask([line], saved.shape[1], saved.shape[0])
+    assert float(np.mean((saved - local)[cells])) > 5.0
 
 
 def test_a_local_rebuild_publishes_and_passes_every_check(worlds):
