@@ -25,13 +25,19 @@ def map_point(locator, horizontal, vertical):
     """
     locator.scroll_into_view_if_needed()
     page = locator.page
+    # Holds still: the same box over three animation frames in a row.
+    page.wait_for_function("""(el) => new Promise(resolve => {
+      let last = null, same = 0;
+      const tick = () => {
+        const r = el.getBoundingClientRect();
+        const key = [r.x, r.y, r.width, r.height].join();
+        if (key === last) { if (++same >= 3) { resolve(true); return; } }
+        else { same = 0; last = key; }
+        requestAnimationFrame(tick);
+      };
+      tick();
+    })""", arg=locator.element_handle())
     bounds = locator.bounding_box()
-    for _ in range(40):
-        page.wait_for_timeout(100)
-        again = locator.bounding_box()
-        if again == bounds:
-            break
-        bounds = again
     page.mouse.click(bounds['x'] + bounds['width'] * horizontal,
                      bounds['y'] + bounds['height'] * vertical)
 
