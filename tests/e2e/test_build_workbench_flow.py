@@ -166,11 +166,15 @@ def test_a_cancelled_build_keeps_what_was_staged_for_the_next_one(atlas_page):
         == [["The Glass Door"]]
     assert stored["queues"][0]["outcome"] == "cancelled"
 
-    # The next build offers them again, before it has anything to show.
+    # The next build offers them again, before it has anything to show; a
+    # Sketch can reach its relief within the first second, and the line
+    # then counts them as staged over this build instead.
     _start_sketch(page, 992)
-    page.wait_for_function(
-        "document.getElementById('generation-live-work').textContent"
-        ".includes('1 edit kept from an earlier build')")
+    page.wait_for_function("""() => {
+      const text = document.getElementById('generation-live-work').textContent;
+      return text.includes('1 edit kept from an earlier build')
+        || text.includes('1 edit staged, applied after the world is saved');
+    }""")
     page.locator("#btn-build-workbench").click()
     assert "The Glass Door" in page.locator("#build-workbench-staged").inner_text()
     page.locator("#btn-build-workbench-back").click()
