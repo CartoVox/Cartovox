@@ -76,7 +76,8 @@ def test_tree_download_upload_and_recovered_children(atlas_page,tmp_path):
     page.get_by_role('button',name='Open scene Room',exact=True).click()
     page.locator('#scene-title').get_by_text('Room',exact=True).wait_for()
     expect(page.locator('#render-object-list option')).to_have_count(1)
-    assert 'My scene (Imported)' in page.locator('#scene-ancestors').inner_text()
+    # The breadcrumb is drawn when the scene's hierarchy read answers.
+    expect(page.locator('#scene-ancestors')).to_contain_text('My scene (Imported)')
     page.locator('#scene-back').click();expect(page.locator('#scene-list article')).to_have_count(6)
     with navigating(atlas_page):page.reload(wait_until='domcontentloaded')
     page.get_by_role('button',name='Open My scene (Imported)',exact=True).click()
