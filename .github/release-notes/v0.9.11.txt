@@ -31,12 +31,40 @@ This note grows as the work lands.
   half the time, as on Earth today, instead of mostly as rifts; the rest are
   still rifts or sliding faults, because plate motion stays simulated.
 
+## Editing a built world
+
+- **A quick rebuild wears your edit.** When Apply & re-simulate rebuilds
+  only the area around a sculpted change, that ground is now worn by the
+  world's erosion as a full rebuild would wear it, so a raised ridge comes
+  back with its rivers cut into it instead of exactly as sculpted. The rest
+  of the world stays as it was.
+- **A new river line rebuilds just its area.** Drawing a river line on a
+  world with erosion no longer re-simulates the whole planet: the area
+  around it is rebuilt and the line's valley is cut there. Moving, switching
+  off or removing a line still rebuilds the whole world.
+
 ## The living world
 
 - A river leaving a dry hollow that only fills to its brim now carries on in
   each season exactly what reached it; before, such a hollow held some wet-
   season water back like a lake, and a rare world was refused by the water
   checks.
+- **Rivers cut their valleys.** River erosion was so weak it shaped almost
+  nothing: one round cut a fifth of a metre at most, so worlds were worn by
+  slope smoothing alone. Rivers now cut about 12 m a round in the uplands and
+  up to a couple of hundred metres on steep large rivers, the same at every
+  map size, and a cut never leaves a hollow behind it. Rebuilt worlds have
+  slightly lower ground along their rivers and a few fewer small lakes, and
+  Rounds of erosion and River incision in the Erosion Lab now do what they
+  say.
+- **Deep Time's volcanoes no longer swamp its carbon.** The volcanic
+  degassing in a Deep Time history swung far more than Earth's, so carbon
+  dioxide often sat at its limit and the weathering of mountains and warm,
+  wet land made no difference. Degassing now varies about as much as
+  Earth's, and the weathering of the land steers carbon dioxide in every
+  history. A new history may place its icehouses and greenhouses
+  differently; saved histories and the worlds built from them are unchanged
+  until the history is run again.
 
 ## Saving, updating and the Library
 
