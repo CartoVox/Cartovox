@@ -9,6 +9,10 @@
     'use strict';
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+    // The inspector's words in the reader's language (web/interface-language.js).
+    // A reading's label is said from the catalog when it is a message.
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+      ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
     function create(context = {}) {
       const doc = context.document || {};
@@ -136,7 +140,7 @@
           ? seasons.map(season => `${Math.round(season.storage * 100)}%`).join(' / ') : null;
         return [
           ['Soil water by season', cellValue(full),
-            `Share of the ${soil.capacity_mm} mm the soil holds at field capacity, each season's mean.`],
+            t("Share of the {capacity} mm the soil holds at field capacity, each season's mean.", { capacity: soil.capacity_mm })],
           ['Evaporation, actual / possible', cellMeasurementRange('precipitation-mm', [soil.aet_mm, soil.pet_mm], mm),
             'What the soil gave up to plants and air over the year, against what the warmth could have evaporated.'],
           ['Water deficit / surplus', cellMeasurementRange('precipitation-mm', [soil.deficit_mm, soil.surplus_mm], mm),
@@ -149,19 +153,21 @@
       function hollowNote(hollow) {
         const flow = cellMeasurement('flow-m3s', hollow.inflow_m3s, 2);
         const share = typeof hollow.wet_share !== 'number' ? null
-          : hollow.wet_share < 0.01 ? 'under 1%' : `about ${Math.round(hollow.wet_share * 100)}%`;
+          : hollow.wet_share < 0.01 ? t('under 1%') : t('about {percent}%', { percent: Math.round(hollow.wet_share * 100) });
         if (hollow.kind === 'authored_dry') {
-          return `Kept dry by the author: water reaching this hollow (${flow}) passes on over its rim.`;
+          return t('Kept dry by the author: water reaching this hollow ({flow}) passes on over its rim.', { flow });
         }
         if (hollow.kind === 'spilling_floor') {
-          return `This hollow's water (${flow}) spills over its rim without deepening into a lake.`;
+          return t("This hollow's water ({flow}) spills over its rim without deepening into a lake.", { flow });
         }
-        const wet = share ? `; ${share} of its floor is wet in the settled year` : '';
         if (hollow.kind === 'playa') {
-          return `A closed desert hollow: it receives ${flow} and evaporates all of it, leaving a salt flat${wet}.`;
+          return share
+            ? t('A closed desert hollow: it receives {flow} and evaporates all of it, leaving a salt flat; {share} of its floor is wet in the settled year.', { flow, share })
+            : t('A closed desert hollow: it receives {flow} and evaporates all of it, leaving a salt flat.', { flow });
         }
-        const sheet = share ? ` over ${share} of its floor` : '';
-        return `A closed hollow: its water (${flow}) spreads level with the flat floor${sheet} and evaporates there, without the depth to draw as a lake.`;
+        return share
+          ? t('A closed hollow: its water ({flow}) spreads level with the flat floor over {share} of its floor and evaporates there, without the depth to draw as a lake.', { flow, share })
+          : t('A closed hollow: its water ({flow}) spreads level with the flat floor and evaporates there, without the depth to draw as a lake.', { flow });
       }
 
       function cellMeasurementRange(kind, values, digits = null) {
@@ -253,7 +259,7 @@
 
       function cellRows(rows) {
         return rows.map(([label, value, help]) =>
-          `<div class="cell-reading"><span${help ? ` title="${escapeHtml(help)}"` : ''}>${escapeHtml(label)}</span><strong>${value}</strong></div>`
+          `<div class="cell-reading"><span${help ? ` title="${escapeHtml(t(help))}"` : ''}>${escapeHtml(t(label))}</span><strong>${t(String(value))}</strong></div>`
         ).join('');
       }
 
@@ -300,11 +306,10 @@
           const shown = context.selectMapView?.(sourceMap.dataset.whySourceMap);
           if (shown === false) {
             context.announce?.(
-              'unavailable', 'That map is not in this world',
-              `${sourceMap.textContent.trim() || 'This map'} has not been `
-                + 'rendered for this world, so it cannot be opened here.',
-              'Render the remaining maps from the map library, then follow '
-                + 'this evidence again.');
+              'unavailable', t('That map is not in this world'),
+              t('{map} has not been rendered for this world, so it cannot be opened here.',
+                { map: sourceMap.textContent.trim() || t('This map') }),
+              t('Render the remaining maps from the map library, then follow this evidence again.'));
           }
           return;
         }
@@ -431,23 +436,23 @@
         let authorText = '';
         if (action === 'canon') {
           authorText = await context.requestTextInput?.({
-            title: `Add canon for ${target.subject}`,
-            description: 'Add your interpretation. CartoVox will keep the measured evidence beneath it.',
-            initial: authorDrafts.get(draftKey) || '', confirmLabel: 'Add to Compendium', multiline: true,
+            title: t('Add canon for {subject}', { subject: target.subject }),
+            description: t('Add your interpretation. CartoVox will keep the measured evidence beneath it.'),
+            initial: authorDrafts.get(draftKey) || '', confirmLabel: t('Add to Compendium'), multiline: true,
           });
           if (authorText == null) return;
         } else if (action === 'override') {
           authorText = await context.requestTextInput?.({
-            title: `Override presentation for ${target.subject}`,
-            description: 'Write the author-facing explanation. The measured evidence remains attached and simulation data is unchanged.',
-            initial: authorDrafts.get(draftKey) ?? target.summary ?? '', confirmLabel: 'Save wording',
+            title: t('Override presentation for {subject}', { subject: target.subject }),
+            description: t('Write the author-facing explanation. The measured evidence remains attached and simulation data is unchanged.'),
+            initial: authorDrafts.get(draftKey) ?? target.summary ?? '', confirmLabel: t('Save wording'),
             multiline: true,
           });
           if (authorText == null) return;
         }
         if (action !== 'accept') authorDrafts.set(draftKey, authorText);
         const status = doc.getElementById?.('cell-why-here-status');
-        if (status) status.textContent = 'Saving to the Compendium…';
+        if (status) status.textContent = t('Saving to the Compendium…');
         try {
           const note = action === 'accept'
             ? '> Evidence status: accepted as a working explanation.\n\n'
@@ -467,19 +472,23 @@
           if (state.activeWorldId !== worldId) return;
           context.onLoreChanged?.(saved);
           const message = action === 'accept'
-            ? 'Evidence accepted in Compendium notes.'
+            ? t('Evidence accepted in Compendium notes.')
             : action === 'override'
-              ? 'Author wording saved with measured evidence attached.'
-              : 'Evidence and author canon added to Compendium notes.';
-          if (status) status.textContent = `${message} Simulation fields were not changed.`;
+              ? t('Author wording saved with measured evidence attached.')
+              : t('Evidence and author canon added to Compendium notes.');
+          if (status) status.textContent = t('{message} Simulation fields were not changed.', { message });
           const link = version === inspectVersion
             ? doc.getElementById?.('cell-why-canon-link') : null;
           if (link) link.innerHTML = canonLink(target);
-          context.announce?.('completed', 'Why-here evidence saved', message);
+          context.announce?.('completed', t('Why-here evidence saved'), message);
         } catch (error) {
           if (state.activeWorldId !== worldId) return;
-          if (status) status.textContent = `Could not save: ${error.message}. ${action === 'accept' ? 'Try again.' : 'Your draft is kept; choose the action again to retry.'}`;
-          context.announce?.('failed', 'Why-here evidence was not saved', error.message);
+          if (status) {
+            status.textContent = action === 'accept'
+              ? t('Could not save: {error}. Try again.', { error: error.message })
+              : t('Could not save: {error}. Your draft is kept; choose the action again to retry.', { error: error.message });
+          }
+          context.announce?.('failed', t('Why-here evidence was not saved'), error.message);
         }
       }
 
@@ -653,8 +662,8 @@
           : h.tidal_scope === 'coastal' ? 'Regional coastal tide' : 'Tides';
         const tidalValue = hasTidalEstimate
           ? cellMeasurement('length-m', h.tidal_range_m, 2)
-          : h.tidal_scope === 'lake_unresolved' ? 'Not modelled for lakes'
-          : h.tidal_scope === 'inland' ? 'Not applicable inland' : cellValue(null);
+          : h.tidal_scope === 'lake_unresolved' ? t('Not modelled for lakes')
+          : h.tidal_scope === 'inland' ? t('Not applicable inland') : cellValue(null);
         // Everything the world knows about the names at this cell lives in
         // the gazetteer; one button per name, only when a host can open it.
         const gazetteerLinks = typeof context.openGazetteer === 'function' ? [
@@ -793,7 +802,7 @@
               ['Drainage protection', h.terrain_repair_protected == null ? cellValue(null) : h.terrain_repair_protected ? 'Protected ground' : 'Not protected'],
             ] : []),
             [tidalLabel, tidalValue],
-          ])}${h.closed_hollow ? `<p class="cell-grid-note" data-cell-hollow="${escapeHtml(h.closed_hollow.kind || '')}">${hollowNote(h.closed_hollow)}</p>` : ''}${(h.lake || h.salt_pan) ? `<p class="cell-grid-note" data-cell-lake-model>${h.lake_flow_model === 2 ? 'Settled level: the hollow fills until evaporation and seepage use its inflow, then spills at its rim when full. An annual estimate, not a seasonal drying forecast.' : h.lake_flow_model === 1 ? 'Lake inflow and releases use both downstream flow branches. Level and residence time are scenario estimates, not a seasonal drying forecast.' : 'This saved lake predates distributed-flow accounting evidence. Its level and regime are scenario estimates.'}</p>` : ''}${h.channel_form_note ? `<p class="cell-grid-note" data-cell-channel-form>${escapeHtml(h.channel_form_note)}</p>` : ''}${h.delta?.text ? `<p class="cell-grid-note" data-cell-delta="${escapeHtml(h.delta.river_id || '')}">${escapeHtml(h.delta.text)}</p>` : ''}${h.irrigation?.text ? `<p class="cell-grid-note" data-cell-irrigation="${escapeHtml(h.irrigation.kind || '')}">${escapeHtml(h.irrigation.text)}</p>` : ''}${hasTidalEstimate ? '<p class="cell-grid-note" data-i18n="Tides are a regional estimate from orbital forcing and coastal amplification, not a local tide table.">Tides are a regional estimate from orbital forcing and coastal amplification, not a local tide table.</p>' : ''}</section>
+          ])}${h.closed_hollow ? `<p class="cell-grid-note" data-cell-hollow="${escapeHtml(h.closed_hollow.kind || '')}">${hollowNote(h.closed_hollow)}</p>` : ''}${(h.lake || h.salt_pan) ? `<p class="cell-grid-note" data-cell-lake-model>${h.lake_flow_model === 2 ? t('Settled level: the hollow fills until evaporation and seepage use its inflow, then spills at its rim when full. An annual estimate, not a seasonal drying forecast.') : h.lake_flow_model === 1 ? t('Lake inflow and releases use both downstream flow branches. Level and residence time are scenario estimates, not a seasonal drying forecast.') : t('This saved lake predates distributed-flow accounting evidence. Its level and regime are scenario estimates.')}</p>` : ''}${h.channel_form_note ? `<p class="cell-grid-note" data-cell-channel-form>${escapeHtml(h.channel_form_note)}</p>` : ''}${h.delta?.text ? `<p class="cell-grid-note" data-cell-delta="${escapeHtml(h.delta.river_id || '')}">${escapeHtml(h.delta.text)}</p>` : ''}${h.irrigation?.text ? `<p class="cell-grid-note" data-cell-irrigation="${escapeHtml(h.irrigation.kind || '')}">${escapeHtml(h.irrigation.text)}</p>` : ''}${hasTidalEstimate ? '<p class="cell-grid-note" data-i18n="Tides are a regional estimate from orbital forcing and coastal amplification, not a local tide table.">Tides are a regional estimate from orbital forcing and coastal amplification, not a local tide table.</p>' : ''}</section>
           <section id="cell-section-runoff" tabindex="-1"><h4 data-i18n="Runoff &amp; storage">Runoff &amp; storage</h4>${cellRows([
             ['Aquifer', cellValue(h.aquifer?.id ? h.aquifer.id.toUpperCase().replace('_', '-') : null)],
             ['Recharge status', cellValue(h.aquifer ? (h.aquifer.renewable === true ? 'Renewable' : h.aquifer.renewable === false ? 'Fossil' : 'Unknown') : null)],

@@ -137,14 +137,15 @@ def test_every_tool_says_what_it_operates_on():
     result = _run("""
       const ids = Object.keys(shell.TOOL_SCOPES);
       return {
-        kinds: Object.fromEntries(ids.map(id => [id, shell.scopeState(id, '').kind])),
+        kinds: Object.fromEntries(ids.map(id => [id, shell.scopeState(id, null).kind])),
         names: shell.SCOPE_NAMES,
+        // The count as data, whatever language the badge's words are in.
         sculpt: [shell.sculptScopeState(''), shell.sculptScopeState('1 Pending Change'),
-                 shell.sculptScopeState('12 Pending Changes')],
+                 shell.sculptScopeState('Zmiany: 12', '12'), shell.sculptScopeState('', '0')],
+        // The save line's state as data (map-documents.js status()), never its words.
         drawing: [
-          'Maps and artwork are saved with this world and included in its project backup.',
-          'Saved with this world · version 4', 'Unsaved changes · saving…',
-          'Saving map document…', 'Map not saved: offline Use Save a copy.', '',
+          {saveState: 'saved'}, {saveState: 'saved', saveVersion: '4'}, {saveState: 'pending'},
+          {saveState: 'pending'}, {saveState: 'error'}, {},
         ].map(shell.drawingScopeState),
         unknown: shell.scopeState('generated-map-library', ''),
         tools: shell.ACTIONS.tools.length,
@@ -166,6 +167,7 @@ def test_every_tool_says_what_it_operates_on():
         {"state": "clean", "text": "nothing pending"},
         {"state": "pending", "text": "1 change pending"},
         {"state": "pending", "text": "12 changes pending"},
+        {"state": "clean", "text": "nothing pending"},
     ]
     assert [row["state"] for row in result["drawing"]] == [
         "saved", "saved", "pending", "pending", "error", ""]

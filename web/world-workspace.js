@@ -134,31 +134,37 @@
       'render-studio': 'map-document-status',
     });
 
-    /* The Sculptor's badge reads "3 Pending Changes" or nothing. */
-    function sculptScopeState(badgeText) {
-      const count = Number.parseInt(String(badgeText || '').trim(), 10);
+    /* The Sculptor's badge holds its count in data-count (its words
+       follow the reader's language), or reads "3 Pending Changes". */
+    function sculptScopeState(badgeText, badgeCount = null) {
+      const count = badgeCount != null && badgeCount !== ''
+        ? Number(badgeCount) : Number.parseInt(String(badgeText || '').trim(), 10);
       return count > 0
         ? { state: 'pending',
           text: count === 1 ? t('1 change pending') : t('{count} changes pending', { count }) }
         : { state: 'clean', text: t('nothing pending') };
     }
 
-    /* Render Studio's save line (map-documents.js status()). */
-    function drawingScopeState(statusText) {
-      const text = String(statusText || '').trim();
-      const version = text.match(/^Saved with this .*?version (\d+)/i);
-      if (version) return { state: 'saved', text: t('saved · version {version}', { version: version[1] }) };
-      if (/not saved/i.test(text)) return { state: 'error', text: t('not saved') };
-      if (/saving|unsaved/i.test(text)) return { state: 'pending', text: t('saving changes') };
-      if (/saved with this/i.test(text)) return { state: 'saved', text: t('saved with this world') };
+    /* Render Studio's save line says its state as data (map-documents.js
+       status()): data-save-state and data-save-version, never its words,
+       which follow the reader's language. */
+    function drawingScopeState(saved = {}) {
+      const state = String(saved?.saveState || '');
+      if (state === 'saved') {
+        return { state, text: saved.saveVersion
+          ? t('saved · version {version}', { version: saved.saveVersion }) : t('saved with this world') };
+      }
+      if (state === 'error') return { state, text: t('not saved') };
+      if (state === 'pending') return { state, text: t('saving changes') };
       return { state: '', text: '' };
     }
 
-    function scopeState(panelId, sourceText) {
+    /* ``source`` is the element holding the tool's own state. */
+    function scopeState(panelId, source = null) {
       const scope = TOOL_SCOPES[panelId];
       if (!scope) return null;
-      const reading = scope.kind === 'world' ? sculptScopeState(sourceText)
-        : scope.kind === 'drawing' ? drawingScopeState(sourceText)
+      const reading = scope.kind === 'world' ? sculptScopeState(source?.textContent || '', source?.dataset?.count)
+        : scope.kind === 'drawing' ? drawingScopeState(source?.dataset)
           : { state: 'view', text: '' };
       return { kind: scope.kind, name: SCOPE_NAMES[scope.kind] ? t(SCOPE_NAMES[scope.kind]) : '', ...reading };
     }
@@ -750,7 +756,7 @@
 
       function renderScope(ledge, panelId) {
         const source = SCOPE_SOURCES[panelId] ? node(SCOPE_SOURCES[panelId]) : null;
-        const reading = scopeState(panelId, source?.textContent || '');
+        const reading = scopeState(panelId, source);
         if (!reading) return;
         ledge.dataset.toolScope = reading.kind;
         ledge.dataset.toolState = reading.state || '';
@@ -806,7 +812,8 @@
           const source = SCOPE_SOURCES[panelId] ? node(SCOPE_SOURCES[panelId]) : null;
           if (source && win.MutationObserver) {
             const watcher = new win.MutationObserver(() => renderScope(ledge, panelId));
-            watcher.observe(source, { childList: true, characterData: true, subtree: true });
+            watcher.observe(source, { childList: true, characterData: true, subtree: true,
+              attributes: true, attributeFilter: ['data-save-state', 'data-save-version', 'data-count'] });
             observers.push(watcher);
           }
         }

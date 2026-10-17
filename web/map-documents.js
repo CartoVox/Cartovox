@@ -24,7 +24,27 @@
     const node = id => doc.getElementById?.(id);
     const sessions = new Map(), listeners = [];
     let active = null, opening = null, generation = 0, alive = true;
-    function status(message) { if (node('map-document-status')) node('map-document-status').textContent = message; }
+    /* The save line, in the reader's language, and what it says as data:
+       ``data-save-state`` (saved, pending, error or empty) and the saved
+       version, which the tool's header reads (web/world-workspace.js)
+       rather than the words. */
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+      ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+    function status(message, state = '', version = null) {
+      const line = node('map-document-status');
+      if (!line) return;
+      line.textContent = message;
+      if (line.dataset) {
+        line.dataset.saveState = state;
+        if (version == null) delete line.dataset.saveVersion;
+        else line.dataset.saveVersion = String(version);
+      }
+    }
+    const scene = () => context.ownerLabel === 'scene';
+    function savedLine(revision) {
+      status(scene() ? t('Saved with this scene · version {version}', { version: revision })
+        : t('Saved with this world · version {version}', { version: revision }), 'saved', revision);
+    }
     function busy(value) {
       for (const id of ['render-composition-controls', 'map-document-select', 'map-document-name',
         'btn-map-document-save', 'btn-map-document-copy', 'btn-map-document-restore', 'map-document-history']) {
@@ -102,7 +122,8 @@
       if (!owns(session)) return;
       context.apply(clone(session.settings));
       controls(session); busy(false);
-      status(session.revision ? `Saved with this ${context.ownerLabel || 'world'} · version ${session.revision}` : `Saving this map with its ${context.ownerLabel || 'world'}…`);
+      if (session.revision) savedLine(session.revision);
+      else status(scene() ? t('Saving this map with its scene…') : t('Saving this map with its world…'), 'pending');
     }
     function queue(session) {
       if (session.timer) cancel(session.timer);
@@ -111,11 +132,11 @@
     function changed() {
       if (!active?.ready || !owns(active)) return;
       active.settings = clone(context.snapshot());
-      if (dirty(active)) { status('Unsaved changes · saving…'); queue(active); }
+      if (dirty(active)) { status(t('Unsaved changes · saving…'), 'pending'); queue(active); }
       else if (!active.task) {
         if (active.timer) cancel(active.timer);
         active.timer = null;
-        status(`Saved with this ${context.ownerLabel || 'world'} · version ${active.revision}`);
+        savedLine(active.revision);
       }
     }
     async function flushSession(session) {
@@ -126,11 +147,11 @@
         return flushSession(session);
       }
       if (!dirty(session)) {
-        if (owns(session)) status(`Saved with this ${context.ownerLabel || 'world'} · version ${session.revision}`);
+        if (owns(session)) savedLine(session.revision);
         return true;
       }
       const sent = {name: session.name, settings: session.settings}, settings = clone(session.settings), name = session.name;
-      if (owns(session)) status('Saving map document…');
+      if (owns(session)) status(t('Saving map document…'), 'pending');
       session.task = (async () => {
         try {
           const result = await api(session.world, '', {id: session.id, revision: session.revision, name, settings});
@@ -149,11 +170,12 @@
           if (owns(session) && !dirty(session)) context.saved?.({world: session.world, id: session.id, revision: session.revision});
           if (owns(session)) {
             controls(session);
-            status(dirty(session) ? 'Saving latest map edits…' : `Saved with this ${context.ownerLabel || 'world'} · version ${session.revision}`);
+            if (dirty(session)) status(t('Saving latest map edits…'), 'pending');
+            else savedLine(session.revision);
           }
           return true;
         } catch (error) {
-          if (owns(session)) status(`Map not saved: ${error.message} Use Save a copy or Export recipe to keep your edits.`);
+          if (owns(session)) status(t('Map not saved: {error} Use Save a copy or Export recipe to keep your edits.', { error: error.message }), 'error');
           return false;
         } finally { session.task = null; }
       })();
@@ -176,11 +198,11 @@
       const initial = clone(context.snapshot());
       const pending = sessions.get(world);
       if (!force && pending && dirty(pending)) {
-        active = pending; display(pending); status('Unsaved map edits recovered from this open session. Retry Save now.'); return;
+        active = pending; display(pending); status(t('Unsaved map edits recovered from this open session. Retry Save now.'), 'pending'); return;
       }
       const session = {world, id: selected || 'composition', revision: 0, name: 'My map',
         settings: initial, saved: null, ready: false, rows: [], history: [], timer: null, task: null};
-      active = session; busy(true); status('Opening map documents…');
+      active = session; busy(true); status(t('Opening map documents…'));
       opening = (async () => {
         try {
           const index = await api(world);
@@ -204,7 +226,7 @@
         } catch (error) {
           if (version === generation && owns(session)) {
             session.ready = false; sessions.delete(world); busy(true);
-            status(`Map not opened: ${error.message} Choose Reopen saved to retry.`);
+            status(t('Map not opened: {error} Choose Reopen saved to retry.', { error: error.message }), 'error');
           }
         } finally { if (version === generation) opening = null; }
       })();
@@ -232,7 +254,7 @@
       busy(false);
       if (success) {
         active = duplicate; sessions.set(duplicate.world, duplicate); display(duplicate);
-      } else status('The copy was not saved. Your current edits remain open; retry or export a recipe.');
+      } else status(t('The copy was not saved. Your current edits remain open; retry or export a recipe.'), 'error');
     }
     async function switchDocument(identifier) {
       const session = active;
@@ -268,7 +290,7 @@
           control: node('btn-map-document-restore'), working: 'Restoring…',
           notice: { title: `Still restoring version ${revision}`, detail: 'The saved version is read back and written as a new one; later versions stay in the history.' },
         });
-      } catch (error) { if (owns(session)) status(`Version not restored: ${error.message}`); }
+      } catch (error) { if (owns(session)) status(t('Version not restored: {error}', { error: error.message }), 'error'); }
       finally { if (owns(session)) busy(false); }
     }
     function listen(target, event, handler) {

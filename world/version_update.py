@@ -169,11 +169,12 @@ def offer(world_dir: str, *, saved: Any = None,
         saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     if not isinstance(saved, dict) or not saved or not needs_update(saved):
         return None
+    from .ui_text import Text, messages
     reason = ""
     if saved.get("seed") is None and manifest.get("seed") is None:
-        reason = "This world does not record its seed."
+        reason = Text("This world does not record its seed.")
     elif manifest.get("project_status") not in (None, "completed"):
-        reason = "Finish or recover this world first."
+        reason = Text("Finish or recover this world first.")
     elif saved.get('sea_level_m'):
         from .config import load_saved_config
         from .manifest import UnreadableProjectFile
@@ -184,7 +185,7 @@ def offer(world_dir: str, *, saved: Any = None,
             prepare(cfg, get_world_overrides(world_dir), world_dir, capture_inputs=False)
         except (ValueError, TypeError, KeyError, UnreadableProjectFile) as error:
             reason = str(error)
-    return {
+    found = {
         "status": "missing" if read_stamp(saved) is None else "older",
         "made_with": made_with_label(saved),
         "running": running_label(),
@@ -195,6 +196,11 @@ def offer(world_dir: str, *, saved: Any = None,
         "available": not reason,
         "reason": reason,
     }
+    # The Library says the reason in the reader's language; the English stays.
+    said = messages(found, ("reason",))
+    if said:
+        found["i18n"] = said
+    return found
 
 
 def kept_name(world_dir: str, worlds_root: str,
@@ -226,11 +232,16 @@ def _has_plates(world_dir: str) -> bool:
 
 
 def _duration(seconds: float) -> str:
+    """"About 3 minutes", starting a sentence: interface text
+    (world/ui_text.py), said in the reader's language."""
+    from .ui_text import Text
     # Half up, not round()'s even neighbour: 2.5 minutes is "about 3 minutes".
     minutes = max(1, int(max(0.0, float(seconds)) / 60.0 + 0.5))
+    if minutes == 1:
+        return Text("About 1 minute")
     if minutes < 60:
-        return f"about {minutes} minute{'' if minutes == 1 else 's'}"
-    return f"about {minutes / 60.0:.1f} hours"
+        return Text("About {minutes} minutes", minutes=minutes)
+    return Text("About {hours} hours", hours=f"{minutes / 60.0:.1f}")
 
 
 def estimate(world_dir: str, saved: Optional[Dict[str, Any]] = None
@@ -245,17 +256,23 @@ def estimate(world_dir: str, saved: Optional[Dict[str, Any]] = None
     record = build_estimate(load(), atlas=_has_plates(world_dir), width=width,
                             height=height,
                             samples_per_year=int(saved.get("samples_per_year") or 4))
+    from .ui_text import Text, messages
     if record.get("known") and record.get("seconds"):
-        return {"seconds": int(record["seconds"]), "source": "builds",
-                "text": _duration(record["seconds"]).capitalize()}
-    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
-    total = ((summary.get("build_timings") or {}).get("total_seconds")
-             if isinstance(summary, dict) else None)
-    if isinstance(total, (int, float)) and total > 0:
-        return {"seconds": int(total), "source": "last_build",
-                "text": f"{_duration(total).capitalize()}, as its last build took"}
-    return {"seconds": None, "source": None,
-            "text": "As long as building it took"}
+        found = {"seconds": int(record["seconds"]), "source": "builds",
+                 "text": _duration(record["seconds"])}
+    else:
+        summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+        total = ((summary.get("build_timings") or {}).get("total_seconds")
+                 if isinstance(summary, dict) else None)
+        if isinstance(total, (int, float)) and total > 0:
+            found = {"seconds": int(total), "source": "last_build",
+                     "text": Text("{duration}, as its last build took", duration=_duration(total))}
+        else:
+            found = {"seconds": None, "source": None,
+                     "text": Text("As long as building it took")}
+    # The Library says it in the reader's language; the English stays.
+    found["i18n"] = messages(found, ("text",))
+    return found
 
 
 def folder_bytes(path: str) -> int:

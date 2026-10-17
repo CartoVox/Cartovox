@@ -9,6 +9,9 @@
     'use strict';
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+    // The workshop's words in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+      ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
     const MAX_SOURCE_BYTES = 24 * 1024 * 1024;
     const OUTCOME_IDS = ['reconstruct', 'as_supplied', 'picture', 'project'];
@@ -288,10 +291,10 @@
           </span>
           ${reach ? `<p class="import-share-reach ${missed ? 'is-clamped' : ''}"
              data-import-share-reach>${missed
-              ? `${formatShare(missed)}% is out of this map's reach: it can cover ${
-                formatShare(reach[0])}% to ${formatShare(reach[1])}% of the planet.`
-              : `Anything from ${formatShare(reach[0])}% to ${formatShare(reach[1])}% is within reach.`}
-            ${roomToTrim ? 'Trimming the ocean below raises that ceiling.' : ''}</p>` : ''}
+              ? t("{missed}% is out of this map's reach: it can cover {low}% to {high}% of the planet.",
+                { missed: formatShare(missed), low: formatShare(reach[0]), high: formatShare(reach[1]) })
+              : t('Anything from {low}% to {high}% is within reach.', { low: formatShare(reach[0]), high: formatShare(reach[1]) })}
+            ${roomToTrim ? t('Trimming the ocean below raises that ceiling.') : ''}</p>` : ''}
           <small data-i18n="Land only, measured on the sphere.">Land only, measured on the sphere.</small>
         </label>`;
       }
@@ -335,19 +338,19 @@
         if (!count && mode !== 'water') {
           return '<p class="side-note import-river-none" data-keep-note data-i18n="No rivers were found on this map.">No rivers were found on this map.</p>';
         }
-        const drawn = `${count} river${count === 1 ? '' : 's'} read from your sheet`;
+        const drawn = count === 1 ? t('1 river read from your sheet') : t('{count} rivers read from your sheet', { count });
         const choice = (value, title, detail) =>
           `<label class="import-extent-choice ${mode === value ? 'is-selected' : ''}">
             <input type="radio" name="import-rivers" value="${value}"
                    data-import-rivers ${mode === value ? 'checked' : ''}>
-            <span class="import-extent-copy"><strong>${title}</strong>
-              <em>${detail}</em></span>
+            <span class="import-extent-copy"><strong>${t(title)}</strong>
+              <em>${t(detail)}</em></span>
           </label>`;
         return `<fieldset class="import-world-extent import-river-field"
                           data-import-rivers-field>
           <legend data-i18n="The rivers on this map">The rivers on this map</legend>
           ${choice('author', 'Keep the rivers I drew',
-            `${drawn}; each is cut in as a channel the water follows.`)}
+            t('{rivers}; each is cut in as a channel the water follows.', { rivers: drawn }))}
           ${choice('generated', 'Let CartoVox put the rivers',
             'Your lines are a record; the terrain decides where water runs.')}
           ${choice('water', 'They are not rivers',
@@ -538,8 +541,9 @@
                  style="--range-fill:${rangeFill(cleanup.ocean_margin, 0, 1)}"
                  data-import-ocean-margin value="${cleanup.ocean_margin}">
           <small data-import-margin-note>${water
-            ? `Your sheet is ${Math.round(water * 100)}% water${removed
-              ? `; ${Math.round(removed * 100)}% of it is trimmed` : ''}.`
+            ? (removed
+              ? t('Your sheet is {water}% water; {trimmed}% of it is trimmed.', { water: Math.round(water * 100), trimmed: Math.round(removed * 100) })
+              : t('Your sheet is {water}% water.', { water: Math.round(water * 100) }))
             : ''}</small>
         </label>`;
       }
@@ -819,7 +823,7 @@
             .forEach((column, index) => { column.scrollTop = scrolled[index] || 0; });
           const status = node('terrain-heightfield-status');
           if (status) {
-            status.textContent = `${upload.name} · preview ready · not generated yet`;
+            status.textContent = t('{name} · preview ready · not generated yet', { name: upload.name });
           }
           syncImportGenerateAvailability();
           return true;
@@ -832,7 +836,7 @@
               + `<p class="cell-error">${escapeHtml(error.message)}</p>`;
           }
           const status = node('terrain-heightfield-status');
-          if (status) status.textContent = `Could not update the preview: ${error.message}`;
+          if (status) status.textContent = t('Could not update the preview: {error}', { error: error.message });
           syncImportGenerateAvailability();
           return false;
         }
@@ -1038,7 +1042,7 @@
         if (!read) {
           const note = guideNotes[kind];
           return `<p class="import-guide-status${note ? ' is-removed' : ''}" data-import-guide-status role="status">${
-            escapeHtml(note || 'Not added. Nothing changes until you add one.')}</p>`;
+            escapeHtml(t(note || 'Not added. Nothing changes until you add one.'))}</p>`;
         }
         const facts = [chosen?.name || read.filename, formatBytes(read.file_bytes || chosen?.size),
           formatPixels(read.shape)].filter(Boolean).join(' · ');
@@ -1084,13 +1088,13 @@
             ${picture}
             <div class="import-guide-body">
               <header class="import-guide-copy">
-                <h6>${escapeHtml(card.title)}</h6>
-                <p>${escapeHtml(card.changes)}</p>
+                <h6>${escapeHtml(t(card.title))}</h6>
+                <p>${escapeHtml(t(card.changes))}</p>
               </header>
               ${guideStatus(kind, chosen, read, error)}
               <div class="import-guide-buttons">
                 <button type="button" class="btn btn-ghost btn-sm" data-import-guide-choose="${kind}">${
-                  chosen ? 'Replace' : escapeHtml(card.action)}</button>
+                  chosen ? escapeHtml(t('Replace')) : escapeHtml(t(card.action))}</button>
                 ${chosen ? `<button type="button" class="btn btn-ghost btn-sm" data-import-guide-remove="${kind}" data-i18n="Remove">Remove</button>` : ''}
                 ${kind === 'tectonic' ? `<label class="import-tectonic-format">Read tectonic map as
                   <select data-import-tectonic-format>
@@ -1179,8 +1183,8 @@
         return `<section class="import-guide-explain" aria-labelledby="import-guide-explain-title">
             <h6 id="import-guide-explain-title" data-i18n="How each guide is read">How each guide is read</h6>
             ${GUIDE_CARDS.map(card => `<details class="import-guide-how import-guide-how-${card.kind}" data-import-guide-how="${card.kind}" open>
-                <summary>${escapeHtml(card.title)}</summary>
-                <p class="import-guide-formats">${escapeHtml(card.formats)}</p>
+                <summary>${escapeHtml(t(card.title))}</summary>
+                <p class="import-guide-formats">${escapeHtml(t(card.formats))}</p>
                 <div class="import-guide-rules">${guideRules(card.kind)}</div>
                 ${card.kind === 'tectonic' ? `<p class="import-tectonic-scope" data-i18n="Geometry guides generated relief. Speed, direction and boundary types remain simulated. A height guide keeps priority over generated relief.">Geometry guides generated relief. Speed, direction and boundary types remain simulated. A height guide keeps priority over generated relief.</p>
                   <p class="side-note" data-keep-note data-i18n="Opaque PNG, 2–16 connected plates. Thin closed black lines on white, or exact solid colours without outlines or labels. Every plate covers at least 1% of the sheet. Left and right edges join; maps cover the same area. The example uses the selected format: redraw its two plate regions to match your map.">Opaque PNG, 2–16 connected plates. Thin closed black lines on white, or exact solid colours without outlines or labels. Every plate covers at least 1% of the sheet. Left and right edges join; maps cover the same area. The example uses the selected format: redraw its two plate regions to match your map.</p>
@@ -1412,9 +1416,9 @@
         const blocked = Object.keys(upload.guide_errors || {}).length;
         return `<div class="import-reconfirm" data-import-reconfirm-note role="status">
             <p>${escapeHtml(lost
-              ? `Your change to ${lost} re-read the coastline, so it needs confirming again before Build.`
-              : 'The coastline is not confirmed yet. Build waits for it.')}${blocked
-              ? ' A guide layer could not be read: remove or replace it first.' : ''}</p>
+              ? t('Your change to {change} re-read the coastline, so it needs confirming again before Build.', { change: t(lost) })
+              : t('The coastline is not confirmed yet. Build waits for it.'))}${blocked
+              ? ` ${escapeHtml(t('A guide layer could not be read: remove or replace it first.'))}` : ''}</p>
             <div class="import-reconfirm-actions">
               ${blocked ? '' : '<button type="button" class="btn btn-ghost btn-sm" data-import-reconfirm data-i18n="Confirm the coastline">Confirm the coastline</button>'}
               <button type="button" class="text-btn" data-create-go="review" data-i18n="Look at the coastline">Look at the coastline</button>
@@ -1433,7 +1437,7 @@
         const upload = state.terrainImportUpload;
         const after = data.after || {};
         const reading = (label, value) =>
-          `<div class="cell-reading"><span>${escapeHtml(label)}</span>`
+          `<div class="cell-reading"><span>${escapeHtml(t(label))}</span>`
           + `<strong>${escapeHtml(String(value))}</strong></div>`;
         const share = Number(after.land_share || 0);
         const extreme = share < 0.02 || share > 0.95;
@@ -1510,9 +1514,9 @@
               ${upload.drawn.rivers?.length || upload.drawn.labels?.length
                 ? `<em>${upload.drawn.rivers?.length
                   ? (upload.drawn.rivers_mode === 'generated'
-                    ? 'Rivers kept as a record. '
-                    : 'Rivers held as river lines. ')
-                  : ''}${upload.drawn.labels?.length ? 'Labels return as an overlay.' : ''}</em> `
+                    ? `${t('Rivers kept as a record.')} `
+                    : `${t('Rivers held as river lines.')} `)
+                  : ''}${upload.drawn.labels?.length ? t('Labels return as an overlay.') : ''}</em> `
                 : ''}
               ${upload.drawn.restored
                 ? '<em>Carried by a recipe; the canvas is not here.</em>'
@@ -1565,13 +1569,13 @@
           ${['heightfield', 'hypsometric-map'].includes(data.using_kind) && !data.guides?.layers?.height
             ? renderGuideStrength() : ''}`}
           ${upload?.drawn
-            ? reading('read as', {
+            ? reading('read as', t({
               'land-water': 'Your coastline with generated relief',
               guide: 'Your drawing as a guide: its shape kept, the ground generated',
               heightfield: 'Your drawing, heights as grey, sea level 0.50',
-            }[reliefChoice()])
-            : reading('detected as', `${data.detected?.reading_label
-              || kindLabels[data.detected?.kind] || data.detected?.kind || 'Unknown map type'} (suggested reading)`)}
+            }[reliefChoice()] || ''))
+            : reading('detected as', t('{reading} (suggested reading)', { reading: t(data.detected?.reading_label
+              || kindLabels[data.detected?.kind] || data.detected?.kind || 'Unknown map type') }))}
           ${upload?.drawn ? '' : `<p class="side-note">${escapeHtml(data.detected?.reason || '')}</p>`}
           ${reading('land within source image', `${(share * 100).toFixed(1)}%`)}
           ${reading('separate landmasses', after.landmasses ?? '—')}

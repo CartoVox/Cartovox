@@ -182,10 +182,13 @@
     const row = doc.createElement('div');
     row.className = `interaction-notice is-${state.kind}`;
     row.setAttribute('role', state.kind === 'failed' ? 'alert' : 'status');
+    // A caller's words are said from the catalog when they are a message
+    // (most callers pass English); an error's own text is shown as given.
+    const said = text => t(String(text));
     row.innerHTML = `<div><span class="interaction-state-label">${escapeHtml(t(state.label))}</span>`
-      + `${state.title ? `<strong>${escapeHtml(state.title)}</strong>` : ''}`
-      + `${state.detail ? `<p>${escapeHtml(state.detail)}</p>` : ''}`
-      + `${state.recovery ? `<p class="interaction-state-recovery">${escapeHtml(state.recovery)}</p>` : ''}</div>`
+      + `${state.title ? `<strong>${escapeHtml(said(state.title))}</strong>` : ''}`
+      + `${state.detail ? `<p>${escapeHtml(said(state.detail))}</p>` : ''}`
+      + `${state.recovery ? `<p class="interaction-state-recovery">${escapeHtml(said(state.recovery))}</p>` : ''}</div>`
       + `<button type="button" aria-label="${escapeHtml(t('Dismiss status message'))}">${escapeHtml(t('Dismiss'))}</button>`;
     row.querySelector('button')?.addEventListener('click', () => row.remove());
     host.appendChild(row);
@@ -478,7 +481,7 @@
     const label = working ? doc.createElement('span') : null;
     if (label) {
       label.className = 'busy-label';
-      label.textContent = working;
+      label.textContent = t(String(working));
       control.replaceChildren(spinner, label);
     } else {
       control.insertBefore(spinner, control.firstChild);
@@ -486,7 +489,7 @@
     return {
       tick(elapsed) {
         if (label && elapsed >= BUSY_CLOCK_AFTER_MS) {
-          label.textContent = `${working} ${formatElapsed(elapsed)}`;
+          label.textContent = `${t(String(working))} ${formatElapsed(elapsed)}`;
         }
       },
       restore() {

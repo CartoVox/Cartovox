@@ -6023,7 +6023,7 @@ class MapEditor {
     }
     const name = await app.requestTextInput({
       title: editorText('Name this story pin'),
-      description: `Landmark at ${lat}°, ${lon}°`,
+      description: editorText('Landmark at {lat}°, {lon}°', { lat, lon }),
       initial: 'The Citadel of the Sun',
       confirmLabel: editorText('Continue'),
     });
@@ -6151,8 +6151,7 @@ class MapEditor {
     try {
       const name = await app.requestTextInput({
         title: editorText('Name this realm'),
-        description: `A border with ${points.length} corners. The land inside it is this realm's own; `
-          + 'its neighbours and the wilderness take the rest.',
+        description: editorText("A border with {count} corners. The land inside it is this realm's own; its neighbours and the wilderness take the rest.", { count: points.length }),
         initial: '',
         confirmLabel: editorText('Next'),
       });
@@ -7336,22 +7335,22 @@ class MapEditor {
     if (!region) return;
     const lat = parseFloat(Number(region.lat).toFixed(2));
     const lon = parseFloat(Number(region.lon).toFixed(2));
+    const latSpan = Number(region.lat_span_deg).toFixed(1);
+    const lonSpan = Number(region.lon_span_deg).toFixed(1);
     const shapeText = region.shape === 'circle'
-      ? `A circle ${editorDisplayUnit('distance-km', region.radius_km * 2, 0)} across`
+      ? editorText('A circle {width} across', { width: editorDisplayUnit('distance-km', region.radius_km * 2, 0) })
       : region.shape === 'polygon'
-        ? `A shape with ${region.points.length} corners, ${Number(region.lat_span_deg).toFixed(1)}° by ${Number(region.lon_span_deg).toFixed(1)}° across`
-        : `A rectangle ${Number(region.lat_span_deg).toFixed(1)}° by ${Number(region.lon_span_deg).toFixed(1)}°`;
+        ? editorText('A shape with {count} corners, {lat}° by {lon}° across', { count: region.points.length, lat: latSpan, lon: lonSpan })
+        : editorText('A rectangle {lat}° by {lon}°', { lat: latSpan, lon: lonSpan });
     this.pendingRegion = { ...region, lat, lon };
     this.refreshImmediatePreview();
     try {
       const text = await app.requestTextInput({
         title: editorText('What is here?'),
-        description: `${shapeText}, centred at ${lat}°, ${lon}°. Say what is here in `
-          + 'plain words: "a walled stone city" is built ground no river runs over, '
-          + '"a desert" dries it, "white gypsum sand" or "black volcanic sand" says what '
-          + 'its ground is made of, "hills" add modest relief, "a deep lake" digs '
-          + 'a basin whose water the climate settles, "delta" makes low marshy ground, '
-          + '"mountains" raise it, "do not change this" keeps it.',
+        // The quoted words are the English ones the reading understands
+        // (world/region_briefs.py), so they stay English in every language.
+        description: editorText('{shape}, centred at {lat}°, {lon}°. Say what is here in plain words: "a walled stone city" is built ground no river runs over, "a desert" dries it, "white gypsum sand" or "black volcanic sand" says what its ground is made of, "hills" add modest relief, "a deep lake" digs a basin whose water the climate settles, "delta" makes low marshy ground, "mountains" raise it, "do not change this" keeps it.',
+          { shape: shapeText, lat, lon }),
         initial: '',
         confirmLabel: editorText('Read it'),
         multiline: true,
@@ -7369,7 +7368,7 @@ class MapEditor {
       const name = await app.requestTextInput({
         title: editorText('Name this region'),
         description: reading.reading
-          || 'Leave this blank to use what CartoVox read it as.',
+          || editorText('Leave this blank to use what CartoVox read it as.'),
         initial: reading.kind || '',
         confirmLabel: editorText('Add region'),
       });
@@ -7470,8 +7469,11 @@ class MapEditor {
     const appliedChanges = this.appliedChangeCount();
     const count = pendingCount + appliedChanges;
     if (badge) {
-      badge.textContent = count > 0
-        ? `${count} Pending Change${count === 1 ? '' : 's'}` : '';
+      // The count as data too: the tool's header reads it, not the words
+      // (web/world-workspace.js sculptScopeState).
+      badge.dataset.count = String(count);
+      badge.textContent = count > 1 ? editorText('{count} Pending Changes', { count })
+        : count === 1 ? editorText('1 Pending Change') : '';
       badge.style.display = count > 0 ? 'inline-block' : 'none';
     }
     const undo = document.getElementById('btn-undo-edit');

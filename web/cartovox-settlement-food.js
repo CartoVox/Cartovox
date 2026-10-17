@@ -66,12 +66,20 @@ export function foodReport(recipe,features){
 }
 
 /** One sentence for the Settlement Studio, or '' when there is nothing to say. */
+// Its report in the reader's language (web/interface-language.js), English in a worker.
+const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t(key,values)??key.replace(/\{(\w+)\}/g,(match,name)=>name in values?String(values[name]):match);
 export function foodSummary(report){
  if(!report||!report.population)return '';
  const parts=[];
- if(report.granaries)parts.push(`${report.granaries} granar${report.granaries===1?'y holds':'ies hold'} about ${Math.round(report.storage_tonnes).toLocaleString()} t of grain, ${report.months_stored.toFixed(1)} months of bread for ${report.population.toLocaleString()} people`);
- else parts.push('No granary stores the town’s grain');
- if(report.mills_drawn)parts.push(`${report.mills_drawn} mill${report.mills_drawn===1?'':'s'} grind${report.mills_drawn===1?'s':''} it (a mill served about ${PEOPLE_PER_MILL} people, so ${report.mills_needed.toLocaleString()} would stand across the whole catchment)`);
- if(report.dry)parts.push(report.irrigation_channels?`${report.irrigation_channels} irrigation channel${report.irrigation_channels===1?' waters':'s water'} ${report.irrigated_farms} farm${report.irrigated_farms===1?'':'s'} in this dry land`:'the land is dry and no channel waters its fields');
- return `Food: ${parts.join('; ')}. Planning assumptions, not measured yields.`;
+ const grain={count:report.granaries,tonnes:Math.round(report.storage_tonnes).toLocaleString(),months:report.months_stored.toFixed(1),people:report.population.toLocaleString()};
+ if(report.granaries)parts.push(report.granaries===1?t('1 granary holds about {tonnes} t of grain, {months} months of bread for {people} people',grain)
+  :t('{count} granaries hold about {tonnes} t of grain, {months} months of bread for {people} people',grain));
+ else parts.push(t('No granary stores the town’s grain'));
+ const mills={count:report.mills_drawn,per:PEOPLE_PER_MILL,needed:report.mills_needed.toLocaleString()};
+ if(report.mills_drawn)parts.push(report.mills_drawn===1?t('1 mill grinds it (a mill served about {per} people, so {needed} would stand across the whole catchment)',mills)
+  :t('{count} mills grind it (a mill served about {per} people, so {needed} would stand across the whole catchment)',mills));
+ const farms=report.irrigated_farms===1?t('1 farm'):t('{count} farms',{count:report.irrigated_farms});
+ if(report.dry)parts.push(report.irrigation_channels?(report.irrigation_channels===1?t('1 irrigation channel waters {farms} in this dry land',{farms})
+  :t('{count} irrigation channels water {farms} in this dry land',{count:report.irrigation_channels,farms})):t('the land is dry and no channel waters its fields'));
+ return t('Food: {parts}. Planning assumptions, not measured yields.',{parts:parts.join('; ')});
 }

@@ -164,6 +164,16 @@ def reading(world_dir: str, scope, row: int, col: int, shape) -> dict:
         if (path.get("barrier_above_m") or 0) > 1:
             air["above_m"] = int(round(float(path["barrier_above_m"])))
     named = sum(term["effect"] for term in rain["attribution"])
+    # The strongest cause, the second line, as the pieces its sentence is
+    # said from in the reader's language (web/first-run-tour.js): the cause,
+    # its effect, its note's message and that note's figure.
+    strongest = sorted(rain["attribution"], key=lambda term: -abs(term["effect"]))[:1]
+    said = None
+    if strongest and abs(strongest[0]["effect"]) >= 0.05 and hasattr(strongest[0]["note"], "key"):
+        term = strongest[0]
+        said = [term["cause"].capitalize(), f"{'+' if term['effect'] >= 0 else ''}{term['effect']}",
+                term["note"].key, term["note"].values["value"]]
+        assert lines[1] == f"{said[0]}: {said[1]} mm. {term['note']}"
     return {
         "lat": round(latitude, 2), "lon": round(longitude, 2),
         "rain": rain["value"], "average": rain["latitude_average"],
@@ -173,6 +183,7 @@ def reading(world_dir: str, scope, row: int, col: int, shape) -> dict:
         "biome": (cell.get("ecology") or {}).get("biome"),
         "region": region.get("name") if isinstance(region, dict) else None,
         "lines": lines,
+        "said": said,
         "air": air,
     }
 
@@ -237,6 +248,7 @@ def main(argv=None) -> int:
     suggested = {"dry": _strongest(cells, -1), "wet": _strongest(cells, 1)}
     # Names repeat across hundreds of cells; each is written once.
     names: list = []
+    messages: list = []
     for cell in cells:
         if not cell:
             continue
@@ -247,6 +259,13 @@ def main(argv=None) -> int:
             cell[{"koppen": "k", "biome": "b", "region": "g"}[key]] = names.index(value)
         for key in ("lat", "lon", "named_mm"):
             cell.pop(key)
+        said = cell.pop("said")
+        if said:
+            for place in (0, 2):
+                if said[place] not in messages:
+                    messages.append(said[place])
+                said[place] = messages.index(said[place])
+            cell["said"] = said
 
     north, west = _cell_centre(top, left, shape)
     south, east = _cell_centre(top + window_h - 1, left + window_w - 1, shape)
@@ -264,6 +283,10 @@ def main(argv=None) -> int:
         # Each land cell's k, b and g index this list: its Köppen class,
         # biome and natural region as the inspector names them.
         "names": names,
+        # A cell's said cause and note index this list of catalog messages
+        # (tools/localisation/messages.tsv): its second line, said in the
+        # reader's language as [cause, effect, note, the note's {value}].
+        "messages": messages,
         "cells": cells,
     }
     data = OUT / "why.json"

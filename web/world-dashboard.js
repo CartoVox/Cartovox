@@ -339,8 +339,8 @@
           });
         } else if (migrationSummary) {
           warnings.push({
-            title: 'Saved with an older settings schema',
-            detail: `${migrationSummary} Re-simulating would use them.`,
+            title: t('Saved with an older settings schema'),
+            detail: `${migrationSummary} ${t('Re-simulating would use them.')}`,
           });
         }
         const briefReport = state.nationBriefReport;
@@ -506,13 +506,15 @@
       function renderVersionUpdate(info = {}) {
         const offer = info.offer;
         if (offer) {
-          const made = offer.status === 'missing' ? 'an earlier build' : offer.made_with;
+          const made = offer.status === 'missing' ? t('Made with an earlier build')
+            : t('Made with {version}', { version: offer.made_with });
+          const reason = say(offer.i18n?.reason, offer.reason);
           const note = offer.available
-            ? `${offer.running}'s generator may move its continents.`
-            : offer.reason;
+            ? t("{version}'s generator may move its continents.", { version: offer.running })
+            : reason;
           return `<div class="dashboard-version-update" id="world-version-update">
-            <span class="dashboard-version-text"><strong>Made with ${escapeHtml(made)}</strong><span>${escapeHtml(note)}</span></span>
-            <button type="button" class="btn btn-primary btn-sm" data-ui-action="update-world-version"${offer.available ? '' : ` disabled data-disabled-reason="${escapeHtml(offer.reason)}"`} data-i18n="Update to this version">Update to this version</button>
+            <span class="dashboard-version-text"><strong>${escapeHtml(made)}</strong><span>${escapeHtml(note)}</span></span>
+            <button type="button" class="btn btn-primary btn-sm" data-ui-action="update-world-version"${offer.available ? '' : ` disabled data-disabled-reason="${escapeHtml(reason)}"`} data-i18n="Update to this version">Update to this version</button>
           </div>`;
         }
         const last = info.last;
@@ -520,7 +522,7 @@
           const report = last.report || {};
           const waiting = Number(report.names?.waiting || 0) + Number(report.entries_waiting || 0);
           return `<div class="dashboard-version-update is-done" id="world-version-update">
-            <span class="dashboard-version-text"><strong>Updated from ${escapeHtml(last.from_label)} to ${escapeHtml(last.to_label)}</strong><span>${escapeHtml(last.summary || '')}</span></span>
+            <span class="dashboard-version-text"><strong>${escapeHtml(t('Updated from {from} to {to}', { from: last.from_label, to: last.to_label }))}</strong><span>${escapeHtml(say(last.i18n?.summary, last.summary || ''))}</span></span>
             <span class="dashboard-version-actions">
               ${waiting ? '<button type="button" class="btn btn-ghost btn-sm" data-ui-action="open-codex-view" data-view="names" data-i18n="Review">Review</button>' : ''}
               <button type="button" class="btn btn-ghost btn-sm" data-ui-action="open-world" data-world-id="${escapeHtml(last.kept?.world_id || '')}" data-i18n="Open previous version">Open previous version</button>
@@ -530,9 +532,9 @@
         const kept = info.kept_from;
         if (kept?.world_id) {
           return `<div class="dashboard-version-update is-kept" id="world-version-update">
-            <span class="dashboard-version-text"><strong>Previous version of ${escapeHtml(kept.name || 'a world')}</strong><span>As it was before the update to ${escapeHtml(kept.updated_to || 'a newer version')}.</span></span>
+            <span class="dashboard-version-text"><strong>${escapeHtml(kept.name ? t('Previous version of {name}', { name: kept.name }) : t('Previous version of a world'))}</strong><span>${escapeHtml(kept.updated_to ? t('As it was before the update to {version}.', { version: kept.updated_to }) : t('As it was before the update to a newer version.'))}</span></span>
             <span class="dashboard-version-actions">
-              <button type="button" class="btn btn-ghost btn-sm" data-ui-action="open-world" data-world-id="${escapeHtml(kept.world_id)}">Open ${escapeHtml(kept.name || 'it')}</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-ui-action="open-world" data-world-id="${escapeHtml(kept.world_id)}">${escapeHtml(kept.name ? t('Open {name}', { name: kept.name }) : t('Open it'))}</button>
               <button type="button" class="btn btn-ghost btn-sm" data-ui-action="put-back-world-version" data-i18n="Use this version">Use this version</button>
             </span>
           </div>`;
@@ -607,10 +609,10 @@
           return;
         }
         if (!await context.requestConfirmation?.({
-          eyebrow: 'Update to this version',
-          title: `Update ${name} to ${plan.running}?`,
+          eyebrow: t('Update to this version'),
+          title: t('Update {name} to {version}?', { name, version: plan.running }),
           description: context.versionUpdateText?.(plan) || '',
-          confirmLabel: 'Update',
+          confirmLabel: t('Update'),
         })) return;
         if (state.isGenerating || state.activeWorldId !== worldId) return;
         const version = ++commandVersion;

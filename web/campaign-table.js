@@ -31,6 +31,21 @@
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const say = (sidecar, english) => globalThis.AtlasInterfaceLanguage?.say(sidecar, english) ?? english;
+  /* The names the table gives a new token, arrow or territory are saved in
+     English ("The party", "Token 2", "Operation 3", "Held by Varn"), as the
+     author's to rename; they are shown in the reader's language. Any other
+     name is the author's own and is shown as it is. */
+  const shownName = name => {
+    const text = String(name ?? '');
+    if (text === 'The party') return t('The party');
+    let match = /^Token (\d+)$/.exec(text);
+    if (match) return t('Token {number}', {number: match[1]});
+    match = /^Operation (\d+)$/.exec(text);
+    if (match) return t('Operation {number}', {number: match[1]});
+    match = /^Held by (.+)$/.exec(text);
+    if (match) return t('Held by {name}', {name: match[1] === 'no one' ? t('no one') : match[1]});
+    return text;
+  };
   /* A saved force's quality as read (world/force_quality.py), in the reader's language. */
   const qualityText = quality => say(quality.i18n?.text, quality.text);
   const qualityNote = quality => say(quality.i18n?.note, quality.note);
@@ -224,7 +239,7 @@
       const mark = annotations.pointMarkup(token.lon, token.lat, {
         className: `campaign-token is-${token.kind}${token.player_visible ? '' : ' is-secret'}`,
         colourVar: annotations.COLOUR_VARIABLES.campaignPin, colour: token.colour, radius: 7, labelOffset: 11,
-        label: token.name, title: author ? t('{name} — drag to move it today', {name: token.name}) : token.name,
+        label: shownName(token.name), title: author ? t('{name} — drag to move it today', {name: shownName(token.name)}) : shownName(token.name),
         attributes: author ? {'data-campaign-token': token.id} : {},
       });
       return trail + mark;
@@ -241,7 +256,7 @@
     function operationMarkup(operation) {
       return `<g class="campaign-operation is-${operation.kind}">`
         + annotations.pathMarkup(operation.coordinates, {line: 'campaign-operation-line',
-          colourVar: annotations.COLOUR_VARIABLES.track, colour: operation.colour, title: operation.title})
+          colourVar: annotations.COLOUR_VARIABLES.track, colour: operation.colour, title: shownName(operation.title)})
           .replace(/<polyline class="campaign-operation-line"/g, `<polyline class="campaign-operation-line" marker-end="url(#${arrowId(operation.colour)})"`)
         + '</g>';
     }
@@ -257,11 +272,11 @@
     function territoryMarkup(change) {
       const colour = realmOf(change.realm)?.colour || '#8a8478';
       const fill = annotations.pathMarkup(change.points, {line: 'campaign-territory-area', closed: true,
-        colourVar: annotations.COLOUR_VARIABLES.region, colour, title: `${change.title} — ${realmOf(change.realm)?.name || t('no one')}`});
+        colourVar: annotations.COLOUR_VARIABLES.region, colour, title: `${shownName(change.title)} — ${realmOf(change.realm)?.name || t('no one')}`});
       const lon = change.points.reduce((sum, point) => sum + point[0], 0) / change.points.length;
       const lat = change.points.reduce((sum, point) => sum + point[1], 0) / change.points.length;
       const label = annotations.pointMarkup(lon, lat, {className: 'campaign-territory-label', radius: 0, labelOffset: 0,
-        label: change.title});
+        label: shownName(change.title)});
       return `<g class="campaign-territory${change.player_visible ? '' : ' is-secret'}">${fill}${label}</g>`;
     }
 
@@ -330,17 +345,17 @@
         </div>`).join('') : '<p class="side-note" data-i18n="No sessions yet.">No sessions yet.</p>';
       node('campaign-tokens').innerHTML = (current?.tokens || []).map(token => `
         <div class="campaign-table-row" data-token="${escapeHtml(token.id)}">
-          <input maxlength="80" value="${escapeHtml(token.name)}" data-token-field="name" aria-label="Token name" data-i18n-attrs="aria-label">
+          <input maxlength="80" value="${escapeHtml(shownName(token.name))}" data-token-field="name" aria-label="Token name" data-i18n-attrs="aria-label">
           <div class="campaign-table-line">
             <select data-token-field="kind" aria-label="Kind of token" data-i18n-attrs="aria-label">${options(TOKEN_KINDS, token.kind)}</select>
             <input type="color" value="${escapeHtml(token.colour)}" data-token-field="colour" aria-label="Token colour" data-i18n-attrs="aria-label">
-            <label class="campaign-clock-days"><span data-i18n="Sees">Sees</span><input type="number" min="0" max="2000" step="10" value="${Number(token.reveal_km || 0)}" data-token-field="reveal_km" aria-label="${escapeHtml(t('How far {name} sees, in km', {name: token.name}))}"><span>km</span></label>
+            <label class="campaign-clock-days"><span data-i18n="Sees">Sees</span><input type="number" min="0" max="2000" step="10" value="${Number(token.reveal_km || 0)}" data-token-field="reveal_km" aria-label="${escapeHtml(t('How far {name} sees, in km', {name: shownName(token.name)}))}"><span>km</span></label>
             <label data-i18n="Players see it"><input type="checkbox" data-token-field="player_visible"${token.player_visible ? ' checked' : ''}> Players see it</label>
           </div>
           <span class="side-note">${escapeHtml(token.trail.length > 1 ? t(token.trail.length === 2 ? '1 move since day {day}' : '{count} moves since day {day}', {count: token.trail.length - 1, day: token.trail[0].day + 1}) : t('placed on day {day}', {day: token.trail[0]?.day + 1 || 1}))}</span>
           ${militaryMarkup(token)}
           <button type="button" class="btn btn-ghost btn-sm" data-token-undo="${escapeHtml(token.id)}" ${token.trail.length > 1 ? '' : 'disabled'}>Undo last recorded move</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-token-delete="${escapeHtml(token.id)}">${escapeHtml(t('Remove {name}', {name: token.name}))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-token-delete="${escapeHtml(token.id)}">${escapeHtml(t('Remove {name}', {name: shownName(token.name)}))}</button>
         </div>`).join('');
       node('campaign-quests').innerHTML = (current?.quests || []).map(quest => `
         <div class="campaign-table-row" data-quest="${escapeHtml(quest.id)}">
@@ -356,13 +371,13 @@
         </div>`).join('');
       node('campaign-operations').innerHTML = (current?.operations || []).map(operation => `
         <div class="campaign-table-row" data-operation="${escapeHtml(operation.id)}">
-          <input maxlength="120" value="${escapeHtml(operation.title)}" data-operation-field="title" aria-label="Operation" data-i18n-attrs="aria-label">
+          <input maxlength="120" value="${escapeHtml(shownName(operation.title))}" data-operation-field="title" aria-label="Operation" data-i18n-attrs="aria-label">
           <div class="campaign-table-line">
             <select data-operation-field="kind" aria-label="Kind of operation" data-i18n-attrs="aria-label">${options(OPERATION_KINDS, operation.kind)}</select>
             <label data-i18n="Players see it"><input type="checkbox" data-operation-field="player_visible"${operation.player_visible ? ' checked' : ''}> Players see it</label>
           </div>
           <span class="side-note">${escapeHtml(t('Day {day}', {day: operation.day + 1}))}</span>
-          <button type="button" class="btn btn-ghost btn-sm" data-operation-delete="${escapeHtml(operation.id)}">${escapeHtml(t('Remove {name}', {name: operation.title}))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-operation-delete="${escapeHtml(operation.id)}">${escapeHtml(t('Remove {name}', {name: shownName(operation.title)}))}</button>
         </div>`).join('');
       const realmPick = node('campaign-territory-realm'), realmChosen = realmPick.value;
       realmPick.innerHTML = realmOptions(realmChosen);
@@ -377,7 +392,7 @@
           : t('Inside: {places}.', {places: places.join(', ')});
         return `
         <div class="campaign-table-row" data-territory="${escapeHtml(change.id)}">
-          <input maxlength="120" value="${escapeHtml(change.title)}" data-territory-field="title" aria-label="Territory" data-i18n-attrs="aria-label">
+          <input maxlength="120" value="${escapeHtml(shownName(change.title))}" data-territory-field="title" aria-label="Territory" data-i18n-attrs="aria-label">
           <div class="campaign-table-line">
             <select data-territory-field="realm" aria-label="Held by" data-i18n-attrs="aria-label">${realmOptions(change.realm)}</select>
             <label data-i18n="Players know of it"><input type="checkbox" data-territory-field="player_visible"${change.player_visible ? ' checked' : ''}> Players know of it</label>
@@ -385,7 +400,7 @@
           <span class="side-note">${escapeHtml(held)}${places.length ? ` ${escapeHtml(inside)}` : ''}</span>
           <div class="campaign-table-line">
             ${change.until_day === null ? `<button type="button" class="btn btn-ghost btn-sm" data-territory-end="${escapeHtml(change.id)}" data-i18n="It ends today">It ends today</button>` : ''}
-            <button type="button" class="btn btn-ghost btn-sm" data-territory-delete="${escapeHtml(change.id)}">${escapeHtml(t('Remove {name}', {name: change.title}))}</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-territory-delete="${escapeHtml(change.id)}">${escapeHtml(t('Remove {name}', {name: shownName(change.title)}))}</button>
           </div>
         </div>`;
       }).join('');
@@ -399,7 +414,7 @@
         ? (fog.steps.length === 1 ? t('Fog is on: 1 reveal and cover.') : t('Fog is on: {count} reveals and covers.', {count: fog.steps.length}))
         : t('Fog is off: players see the whole map.');
       const tokenPick = node('campaign-fog-token'), picked = tokenPick.value;
-      tokenPick.innerHTML = (current?.tokens || []).map(token => `<option value="${escapeHtml(token.id)}">${escapeHtml(token.name)}</option>`).join('')
+      tokenPick.innerHTML = (current?.tokens || []).map(token => `<option value="${escapeHtml(token.id)}">${escapeHtml(shownName(token.name))}</option>`).join('')
         || `<option value="">${escapeHtml(t('Place a token first'))}</option>`;
       if ((current?.tokens || []).some(token => token.id === picked)) tokenPick.value = picked;
       node('campaign-fog-reveal').setAttribute('aria-pressed', String(tool === 'fog-reveal'));
@@ -568,7 +583,7 @@
         if (!token) { status(t('Place a token first.')); return; }
         if (!(reach >= 1)) { status(t('Reveal at least a kilometre around it.')); return; }
         fogChange({action: 'fog_step', step: {op: 'reveal', kind: 'circle', radius_km: reach, points: [[token.lon, token.lat]]}},
-                  t('Revealed {reach} km around {name}.', {reach, name: token.name}), {control: node('campaign-fog-around'), working: t('Revealing…')});
+                  t('Revealed {reach} km around {name}.', {reach, name: shownName(token.name)}), {control: node('campaign-fog-around'), working: t('Revealing…')});
       });
       // The whole world as one area, its edge walked in quarter turns: a ring
       // is read edge by edge across the date line, so a single edge from
@@ -622,7 +637,7 @@
         if (ending && current) {
           const change = current.territory.find(row => row.id === ending.dataset.territoryEnd);
           if (change) command({action: 'save_territory', territory: {...change, until_day: Math.max(change.from_day, current.clock.day)}},
-                              t('{name} ends on {day}.', {name: change.title, day: current.clock_label}));
+                              t('{name} ends on {day}.', {name: shownName(change.title), day: current.clock_label}));
           return;
         }
         for (const [kind, collection, action, key] of [['token', 'tokens', 'delete_token', 'token_id'],
@@ -631,7 +646,7 @@
           const button = event.target.closest(`[data-${kind}-delete]`);
           if (!button || !current) continue;
           const record = current[collection].find(item => item.id === button.dataset[`${kind}Delete`]);
-          const name = record?.name || record?.title || kind;
+          const name = shownName(record?.name || record?.title) || kind;
           if (!await requestConfirmation({eyebrow: t('Campaign'), title: t('Remove “{name}”?', {name}),
             description: t('It leaves the campaign table. The world is not changed.'), confirmLabel: t('Remove')})) return;
           command({action, [key]: button.dataset[`${kind}Delete`]}, t('{name} removed.', {name}));
@@ -680,7 +695,7 @@
         const [lon, lat] = pointer(event, layer);
         const token = active()?.tokens?.find(row => row.id === id);
         await command({action: 'move_token', token_id: id, lat, lon},
-                      t('{name} moved on {day}.', {name: token?.name || t('The token'), day: active()?.clock_label || t('this day')}));
+                      t('{name} moved on {day}.', {name: token ? shownName(token.name) : t('The token'), day: active()?.clock_label || t('this day')}));
       };
       layer.addEventListener('pointerup', finish);
       layer.addEventListener('pointercancel', finish);
@@ -721,5 +736,5 @@
     return Object.freeze({mount, render, unproject});
   }
 
-  return {create, unproject};
+  return {create, unproject, shownName};
 }));

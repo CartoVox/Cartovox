@@ -194,13 +194,15 @@ export function terraceReport(features){
 }
 
 /** One plain sentence for the generator's summary, or '' on level ground. */
+// Its report in the reader's language (web/interface-language.js), English in a worker.
+const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t(key,values)??key.replace(/\{(\w+)\}/g,(match,name)=>name in values?String(values[name]):match);
 export function terraceSummary(report){
  if(!report)return '';
- const n=(count,one,many)=>`${count.toLocaleString()} ${count===1?one:many}`;
+ const n=(count,one,many)=>count===1?t(one):t(many,{count:count.toLocaleString()});
  const length=report.wall_metres<1000?`${report.wall_metres} m`:`${(report.wall_metres/1000).toFixed(1)} km`;
- const walls=report.terrace_walls?`${n(report.terrace_walls,'terrace wall','terrace walls')} (${length}) level the plots`:'';
- const earth=report.cut_m3||report.fill_m3?`${(report.cut_m3||0).toLocaleString()} m³ cut from the hill makes ${(report.fill_m3||0).toLocaleString()} m³ of terrace below`:'';
- const lanes=report.stepped_lanes?`${n(report.stepped_lanes,'lane steeper than 1 in 6 climbs','lanes steeper than 1 in 6 climb')} in steps`:'';
+ const walls=report.terrace_walls?t('{walls} ({length}) level the plots',{walls:n(report.terrace_walls,'1 terrace wall','{count} terrace walls'),length}):'';
+ const earth=report.cut_m3||report.fill_m3?t('{cut} m³ cut from the hill makes {fill} m³ of terrace below',{cut:(report.cut_m3||0).toLocaleString(),fill:(report.fill_m3||0).toLocaleString()}):'';
+ const lanes=report.stepped_lanes?n(report.stepped_lanes,'1 lane steeper than 1 in 6 climbs in steps','{count} lanes steeper than 1 in 6 climb in steps'):'';
  const parts=[walls,earth,lanes].filter(Boolean);
- return `Steep ground: ${parts.length>1?parts.slice(0,-1).join(', ')+', and '+parts.at(-1):parts[0]}.`;
+ return t('Steep ground: {parts}.',{parts:parts.length>1?t('{first}, and {last}',{first:parts.slice(0,-1).join(', '),last:parts.at(-1)}):parts[0]});
 }

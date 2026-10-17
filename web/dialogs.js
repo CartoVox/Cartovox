@@ -5,6 +5,17 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function dialogModule() {
   'use strict';
 
+  /* The words a caller passes, in the reader's language when they are a
+     catalog message (web/interface-language.js): most callers pass English.
+     Anything else -- an author's name, a sentence already said -- is shown
+     as given. */
+  const said = text => {
+    const value = String(text ?? '');
+    return value ? (globalThis.AtlasInterfaceLanguage?.t(value) ?? value) : value;
+  };
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
   function create(context = {}) {
     const document = context.document || {};
     const elements = context.elements || {};
@@ -71,7 +82,7 @@ function alternativeControl() {
 function showAlternative(label) {
   const button = alternativeControl();
   if (!button) return;
-  button.textContent = label || '';
+  button.textContent = said(label);
   button.classList.toggle('hidden', !label);
 }
 
@@ -81,9 +92,9 @@ function showSecond(second) {
   label?.classList?.toggle('hidden', !textInputSecond);
   input?.classList?.toggle('hidden', !textInputSecond);
   if (!textInputSecond) return;
-  if (label) label.textContent = second.label || 'Also';
+  if (label) label.textContent = said(second.label) || t('Also');
   input.value = second.initial || '';
-  input.placeholder = second.placeholder || '';
+  input.placeholder = said(second.placeholder);
 }
 
 function closeTextInputModal(value = null) {
@@ -172,10 +183,10 @@ function requestConfirmation({ title, description, confirmLabel = 'Continue',
     parentDialog.inert = true;
     parentDialog.setAttribute('aria-hidden', 'true');
   }
-  if (elements.textInputEyebrow) elements.textInputEyebrow.textContent = eyebrow;
-  elements.textInputTitle.textContent = title || 'Are you sure?';
-  elements.textInputDescription.textContent = description || '';
-  elements.textInputSubmit.textContent = confirmLabel;
+  if (elements.textInputEyebrow) elements.textInputEyebrow.textContent = said(eyebrow);
+  elements.textInputTitle.textContent = said(title) || t('Are you sure?');
+  elements.textInputDescription.textContent = said(description);
+  elements.textInputSubmit.textContent = said(confirmLabel);
   elements.textInputValue.classList.add('hidden');
   elements.textInputTextarea.classList.add('hidden');
   showSecond(null);
@@ -211,12 +222,12 @@ function requestTextInput({ title, description, initial = '', confirmLabel = 'Sa
   if (textInputResolver) closeTextInputModal(null);
   textInputMode = 'text';
   if (elements.textInputEyebrow) {
-    elements.textInputEyebrow.textContent = 'Author input';
+    elements.textInputEyebrow.textContent = t('Author input');
   }
   textInputReturnFocus = document.activeElement;
-  elements.textInputTitle.textContent = title || 'Author input';
-  elements.textInputDescription.textContent = description || 'Enter a value';
-  elements.textInputSubmit.textContent = confirmLabel;
+  elements.textInputTitle.textContent = said(title) || t('Author input');
+  elements.textInputDescription.textContent = said(description) || t('Enter a value');
+  elements.textInputSubmit.textContent = said(confirmLabel);
   elements.textInputValue.classList.toggle('hidden', multiline);
   elements.textInputTextarea.classList.toggle('hidden', !multiline);
   const control = multiline ? elements.textInputTextarea : elements.textInputValue;

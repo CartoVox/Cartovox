@@ -325,12 +325,20 @@ export function waterNetworkReport(recipe,features,{village}={}){
 }
 
 /** One line for the water summary, or '' when the town has no network to describe. */
+// Its report in the reader's language (web/interface-language.js), English in a worker.
+const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t(key,values)??key.replace(/\{(\w+)\}/g,(match,name)=>name in values?String(values[name]):match);
 export function waterNetworkSummary(report){
  if(!report||(!report.outlets_needed&&!report.fountains&&!report.conduits))return '';
  const parts=[];
- if(report.fountains)parts.push(`${report.fountains} public fountain${report.fountains===1?'':'s'} fed by ${(report.pipe_m+report.aqueduct_m).toLocaleString('en')} m of conduit${report.aqueduct_m?` (${report.aqueduct_m.toLocaleString('en')} m of it aqueduct)`:''}`);
- if(report.square_wells)parts.push(`${report.square_wells} public well${report.square_wells===1?'':'s'} where no source stands high enough`);
- if(report.lifts)parts.push(`a water wheel lifts river water into the mains`);
- if(!parts.length)parts.push('no public fountain or well');
- return `${parts.join('; ')}. About ${report.outlets_needed} outlet${report.outlets_needed===1?'':'s'} running a litre a second would meet ${report.demand_m3_day.toLocaleString('en')} m³ a day.`;
+ const pipe={count:report.fountains,metres:(report.pipe_m+report.aqueduct_m).toLocaleString('en'),
+  aqueduct:report.aqueduct_m?' '+t('({metres} m of it aqueduct)',{metres:report.aqueduct_m.toLocaleString('en')}):''};
+ if(report.fountains)parts.push(report.fountains===1?t('1 public fountain fed by {metres} m of conduit{aqueduct}',pipe)
+  :t('{count} public fountains fed by {metres} m of conduit{aqueduct}',pipe));
+ if(report.square_wells)parts.push(report.square_wells===1?t('1 public well where no source stands high enough')
+  :t('{count} public wells where no source stands high enough',{count:report.square_wells}));
+ if(report.lifts)parts.push(t('a water wheel lifts river water into the mains'));
+ if(!parts.length)parts.push(t('no public fountain or well'));
+ const demand={parts:parts.join('; '),count:report.outlets_needed,demand:report.demand_m3_day.toLocaleString('en')};
+ return report.outlets_needed===1?t('{parts}. About 1 outlet running a litre a second would meet {demand} m³ a day.',demand)
+  :t('{parts}. About {count} outlets running a litre a second would meet {demand} m³ a day.',demand);
 }

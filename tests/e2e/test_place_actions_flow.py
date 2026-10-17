@@ -140,9 +140,10 @@ def test_pending_artwork_header_keeps_its_whole_label(atlas_page):
       ?.textContent.startsWith('Saved with')""")
     for message in ("Unsaved changes · saving…", "Saving map document…"):
         # Drive the real status observer, keeping this transient state stable
-        # long enough to measure it instead of racing an actual save.
+        # long enough to measure it instead of racing an actual save. The
+        # header reads the line's state, not its words (map-documents.js).
         page.locator("#map-document-status").evaluate(
-            "(el, text) => { el.textContent = text; }", message)
+            "(el, text) => { el.textContent = text; el.dataset.saveState = 'pending'; }", message)
         expect(page.locator("#render-studio .world-tool-state")).to_have_text(
             "saving changes")
         rows = [row for row in scan(page)

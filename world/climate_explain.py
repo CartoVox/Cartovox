@@ -578,30 +578,42 @@ def build_model(world_dir: str) -> Dict[str, Any]:
             "radius_km": radius_km}
 
 
-#: Plain sentences for each fitted predictor, filled with the cell's numbers.
+#: How each fitted predictor's figure is written in its note.
 _NOTES = {
-    "elevation": "{value:.0f} m {sense} the average height at this latitude.",
-    "continentality": "{value:.2f} of the way inland, against the latitude "
-                      "average.",
-    "ocean current": "The water upwind runs {abs:.1f} C {sense2} than its "
-                     "latitude.",
-    "upwind fetch": "{abspct:.0f}% {sense3} of the air's approach was over "
-                    "water than is usual at this latitude.",
-    "orographic lift": "The air rose {value:.0f} m net on its way here.",
-    "rain shadow": "The air crossed ground {value:.0f} m higher than here.",
-    "distance from the sea": "{value:.2f} of the way inland, against the "
-                             "latitude average.",
+    "elevation": lambda value: f"{value:.0f}",
+    "continentality": lambda value: f"{value:.2f}",
+    "ocean current": lambda value: f"{abs(value):.1f}",
+    "upwind fetch": lambda value: f"{abs(value) * 100.0:.0f}",
+    "orographic lift": lambda value: f"{value:.0f}",
+    "rain shadow": lambda value: f"{value:.0f}",
+    "distance from the sea": lambda value: f"{value:.2f}",
 }
 
 
 def _note_for(name: str, value: float) -> str:
-    template = _NOTES.get(name, "{value:.2f}")
-    return template.format(
-        value=value, abs=abs(value), pct=value * 100.0,
-        abspct=abs(value) * 100.0,
-        sense="above" if value >= 0 else "below",
-        sense2="warmer" if value >= 0 else "cooler",
-        sense3="more" if value >= 0 else "less")
+    """A plain sentence for a fitted predictor, filled with the cell's
+    figure: interface text (world/ui_text.py), said in the reader's
+    language, whose one value is always ``{value}``."""
+    from .ui_text import Text
+    if name not in _NOTES:
+        return f"{value:.2f}"
+    figure, above = _NOTES[name](value), value >= 0
+    if name == "elevation":
+        return (Text("{value} m above the average height at this latitude.", value=figure) if above
+                else Text("{value} m below the average height at this latitude.", value=figure))
+    if name in ("continentality", "distance from the sea"):
+        return Text("{value} of the way inland, against the latitude average.", value=figure)
+    if name == "ocean current":
+        return (Text("The water upwind runs {value} C warmer than its latitude.", value=figure) if above
+                else Text("The water upwind runs {value} C cooler than its latitude.", value=figure))
+    if name == "upwind fetch":
+        return (Text("{value}% more of the air's approach was over water than is usual at this latitude.",
+                     value=figure) if above
+                else Text("{value}% less of the air's approach was over water than is usual at this latitude.",
+                          value=figure))
+    if name == "orographic lift":
+        return Text("The air rose {value} m net on its way here.", value=figure)
+    return Text("The air crossed ground {value} m higher than here.", value=figure)
 
 
 def _explain_block(label: str, unit: str, value: float, baseline: float,

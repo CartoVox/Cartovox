@@ -59,6 +59,26 @@
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
       ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
+    /* A baked reading's two lines in the reader's language: its rainfall
+       against the latitude's, then its strongest cause, said from the
+       pieces tools/build_tour_why.py saved beside the English ([cause,
+       effect, note, the note's figure], indexing the readings' messages).
+       In English they are exactly the baked lines; a cell baked without
+       the pieces keeps its English. */
+    function whyLines(data, cell) {
+      const lines = (cell?.lines || []).slice(0, 2);
+      if (!lines.length) return lines;
+      lines[0] = t('{label} is {value} {unit}, against {average} {unit} for this latitude.',
+        { label: t('Annual rainfall'), value: cell.rain, unit: 'mm', average: cell.average });
+      const said = cell.said, messages = data?.messages || [];
+      if (lines.length > 1 && Array.isArray(said) && messages[said[0]] && messages[said[2]]) {
+        lines[1] = t('{cause}: {effect} {unit}. {note}', {
+          cause: t(messages[said[0]]), effect: said[1], unit: 'mm',
+          note: t(messages[said[2]], { value: said[3] }) });
+      }
+      return lines;
+    }
+
     const SEEN_KEY = 'cartovox.tourSeenVersion.v1';
     /* Whether the last panel has offered Tools shown (Essentials or
        Everything). Offered once, ever: a later version's welcome does not
@@ -203,7 +223,7 @@
         }
         const names = why?.names || [];
         const dry = cell.rain < cell.average;
-        const lines = (cell.lines || []).slice(0, 2)
+        const lines = whyLines(why, cell)
           .map(line => `<p class="tour-why-line">${escapeText(line)}</p>`).join('');
         /* The inspector's "Where the air came from" rows that carry the
            answer: what the air lost and what it climbed. Over open water the
@@ -213,7 +233,13 @@
           ...(air.gave_up_mm ? [t('rain it gave up on the way {amount} mm', { amount: air.gave_up_mm })] : []),
           ...(air.above_m ? [t('highest ground crossed {height} m above here', { height: air.above_m })] : []),
         ].join(' · ') || t('crossed water {percent}% of the way', { percent: air.over_water }) : '';
-        const where = [names[cell.g], names[cell.k], names[cell.b]]
+        /* The Köppen class and biome are catalog names ("BWh · Hot desert"
+           keeps its code); the natural region's is the world's own. */
+        const named = text => {
+          const [code, name] = String(text).split(' · ');
+          return name === undefined ? t(code) : `${code} · ${t(name)}`;
+        };
+        const where = [names[cell.g], names[cell.k] && named(names[cell.k]), names[cell.b] && named(names[cell.b])]
           .filter(Boolean).map(escapeText).join(' · ');
         return `<span class="tour-why-ask">${escapeText(dry
             ? t('Why is it dry here?') : t('Why is it wet here?'))}</span>
@@ -478,5 +504,5 @@
                ask, askSuggested, loadWhy, asked: () => asked };
     }
 
-    return { create, PANELS, SEEN_KEY, TOOLS_OFFERED_KEY, WHY_URL };
+    return { create, PANELS, SEEN_KEY, TOOLS_OFFERED_KEY, WHY_URL, whyLines };
   }));

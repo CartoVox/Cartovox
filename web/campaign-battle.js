@@ -219,7 +219,8 @@
       }
       const tokens = active()?.tokens || [];
       node('campaign-battle-token').innerHTML = `<option value="">${tokens.length ? t('Fight where a token stands') : t('No tokens on the map')}</option>`
-        + tokens.map(token => `<option value="${escapeHtml(token.id)}">${escapeHtml(token.name)}</option>`).join('');
+        // A default name ("The party", "Token 2") in the reader's language (web/campaign-table.js).
+        + tokens.map(token => `<option value="${escapeHtml(token.id)}">${escapeHtml(globalThis.AtlasCampaignTable?.shownName?.(token.name) ?? token.name)}</option>`).join('');
       renderReading();
     }
 

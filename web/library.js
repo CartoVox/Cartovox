@@ -47,37 +47,47 @@
     });
   }
 
+  // A server's sentence from the message it sent beside its English
+  // (world/ui_text.py), or that English.
+  const say = (message, english) => globalThis.AtlasInterfaceLanguage?.say(message, english) ?? english;
+
   function durationText(seconds) {
     const minutes = Math.max(1, Math.round(Number(seconds) / 60));
-    return minutes < 60 ? `about ${minutes} minute${minutes === 1 ? '' : 's'}`
-      : `about ${(minutes / 60).toFixed(1)} hours`;
+    return minutes === 1 ? t('about 1 minute')
+      : minutes < 60 ? t('about {minutes} minutes', { minutes })
+        : t('about {hours} hours', { hours: (minutes / 60).toFixed(1) });
   }
 
   /* What the confirmation says before a world is updated to this version
      (world/version_update.py): how long, what the generator changed since
      the world's build, what is carried, and where the world as it is now
-     will be. ``batch`` is the shelf's "Update all". */
+     will be. ``batch`` is the shelf's "Update all". A generator change's
+     note is said from the catalog when it has been translated; the release
+     name is a name. */
   function versionUpdateText(plan, batch = null) {
-    const lines = [`${String(plan.estimate?.text || 'As long as building it took').replace(/\.$/, '')}.`];
+    const estimate = plan.estimate?.text
+      ? say(plan.estimate.i18n?.text, String(plan.estimate.text)) : t('As long as building it took');
+    const lines = [`${estimate.replace(/\.$/, '')}.`];
     const changes = plan.changes || [];
     lines.push(changes.length
-      ? 'Continents and coasts may come out differently:'
-      : 'Continents and coasts may come out differently.');
-    changes.forEach(row => lines.push(`· ${row.release}: ${row.text}`));
+      ? t('Continents and coasts may come out differently:')
+      : t('Continents and coasts may come out differently.'));
+    changes.forEach(row => lines.push(`· ${row.release}: ${t(String(row.text ?? ''))}`));
     if (plan.imported) {
       lines.push(batch
-        ? 'Imported and drawn maps are read again by this version, so their coastlines can change too.'
-        : 'Your imported or drawn map is read again by this version, so its coastline can change too.');
+        ? t('Imported and drawn maps are read again by this version, so their coastlines can change too.')
+        : t('Your imported or drawn map is read again by this version, so its coastline can change too.'));
     }
-    lines.push('Your edits are replayed, and names and notes follow their places; '
-      + 'any whose place is gone wait for your review.');
+    lines.push(t('Your edits are replayed, and names and notes follow their places; any whose place is gone wait for your review.'));
     if (batch) {
-      lines.push('Each world is first kept as it is now, as a copy in your Library.');
+      lines.push(t('Each world is first kept as it is now, as a copy in your Library.'));
       if (batch.skipped) {
-        lines.push(`${batch.skipped} other${batch.skipped === 1 ? ' needs' : 's need'} attention first and stay as they are.`);
+        lines.push(batch.skipped === 1
+          ? t('1 other needs attention first and stay as they are.')
+          : t('{count} others need attention first and stay as they are.', { count: batch.skipped }));
       }
     } else if (plan.keep?.name) {
-      lines.push(`The world as it is now stays in your Library as “${plan.keep.name}”.`);
+      lines.push(t('The world as it is now stays in your Library as “{name}”.', { name: plan.keep.name }));
     }
     return lines.join('\n');
   }
@@ -990,7 +1000,9 @@
       strip.innerHTML = html;
       strip.hidden = !html;
       const phase = updates.current
-        ? `${updates.stopping ? 'Stopping' : updates.recovering ? 'Rebuilding' : 'Updating'} ${updates.currentName}${updates.step ? ` · ${updates.step}` : ''}`
+        ? `${updates.stopping ? t('Stopping {name}', { name: updates.currentName })
+          : updates.recovering ? t('Rebuilding {name}', { name: updates.currentName })
+            : t('Updating {name}', { name: updates.currentName })}${updates.step ? ` · ${updates.step}` : ''}`
         : updates.note;
       announceUpdatePhase(phase);
     }
@@ -1060,7 +1072,9 @@
     async function runUpdates() {
       const updated = [];
       const rebuilt = [];
-      let ending = '';
+      // How the run ended, said in the reader's language; ``stopped`` is
+      // whether it was asked to stop rather than failing.
+      let ending = '', stopped = false;
       while (updates.queue.length && !updates.stopping) {
         const world = updates.queue.shift();
         updates.current = world.id;
@@ -1075,7 +1089,7 @@
             else await startUpdate(world.id);
           }
         } catch (error) {
-          ending = `${updates.currentName} did not start: ${error.message}`;
+          ending = t('{name} did not start: {error}', { name: updates.currentName, error: error.message });
           break;
         }
         await loadArchive();
@@ -1084,23 +1098,28 @@
           (world.recovering ? rebuilt : updated).push(updates.currentName);
           updates.done += 1;
         } else if (result.status === 'cancelled') {
+          stopped = true;
           ending = world.recovering
-            ? `Stopped. ${updates.currentName} still needs rebuilding.`
-            : `Stopped. ${updates.currentName} is unchanged.`;
+            ? t('Stopped. {name} still needs rebuilding.', { name: updates.currentName })
+            : t('Stopped. {name} is unchanged.', { name: updates.currentName });
           break;
         } else {
-          ending = `${updates.currentName} did not ${world.recovering ? 'rebuild' : 'update'}: ${result.error || 'it failed'}.`;
+          const values = { name: updates.currentName, error: result.error || t('it failed') };
+          ending = world.recovering ? t('{name} did not rebuild: {error}.', values)
+            : t('{name} did not update: {error}.', values);
           break;
         }
         await loadArchive();
       }
-      const kept = updated.length
-        ? `Updated ${updated.length === 1 ? updated[0] : `${updated.length} worlds`}; ${updated.length === 1 ? 'its previous version is' : 'their previous versions are'} in the Library.`
-        : '';
-      const failed = ending && !ending.startsWith('Stopped');
-      const recovered = rebuilt.length ? `Rebuilt ${rebuilt.length === 1 ? rebuilt[0] : `${rebuilt.length} worlds`}.` : '';
+      const kept = !updated.length ? ''
+        : updated.length === 1 ? t('Updated {name}; its previous version is in the Library.', { name: updated[0] })
+          : t('Updated {count} worlds; their previous versions are in the Library.', { count: updated.length });
+      const failed = ending && !stopped;
+      const recovered = !rebuilt.length ? ''
+        : rebuilt.length === 1 ? t('Rebuilt {name}.', { name: rebuilt[0] })
+          : t('Rebuilt {count} worlds.', { count: rebuilt.length });
       const wasRecovery = updates.recovering;
-      updates.note = [ending || (updates.stopping ? 'Stopped.' : ''), kept, recovered].filter(Boolean).join(' ');
+      updates.note = [ending || (updates.stopping ? t('Stopped.') : ''), kept, recovered].filter(Boolean).join(' ');
       Object.assign(updates, {
         queue: [], current: null, currentName: '', stopping: false,
         progress: 0, step: '', total: 0, done: 0, recovering: false,
@@ -1129,7 +1148,7 @@
       const world = (state.savedWorlds || []).find(w => w.id === worldId);
       if (!world?.rebuild_recovery?.available) return;
       if (!await context.requestConfirmation({
-        eyebrow: t('Recover world'), title: `Rebuild ${world.name || worldId}?`,
+        eyebrow: t('Recover world'), title: t('Rebuild {name}?', { name: world.name || worldId }),
         description: `${t('Rebuild its maps and world details from the saved settings and applied edits. Your writing and notes are kept. This runs the current generator and replaces unfinished generated outputs.')} `
           + (world.rebuild_recovery.configuration_note || ''),
         confirmLabel: t('Rebuild'),
@@ -1158,7 +1177,7 @@
       }
       if (!await context.requestConfirmation({
         eyebrow: t('Update to this version'),
-        title: `Update ${world.name || worldId} to ${plan.running}?`,
+        title: t('Update {name} to {version}?', { name: world.name || worldId, version: plan.running }),
         description: versionUpdateText(plan),
         confirmLabel: t('Update'),
       })) return;
@@ -1194,13 +1213,16 @@
       }));
       if (!await context.requestConfirmation({
         eyebrow: t('Update to this version'),
-        title: `Update ${ready.length} world${ready.length === 1 ? '' : 's'} to ${usable[0].running}?`,
+        title: ready.length === 1
+          ? t('Update 1 world to {version}?', { version: usable[0].running })
+          : t('Update {count} worlds to {version}?', { count: ready.length, version: usable[0].running }),
         description: versionUpdateText({
-          estimate: { text: seconds ? `One at a time, ${durationText(seconds)} in all` : 'One at a time' },
+          estimate: { text: seconds ? t('One at a time, {duration} in all', { duration: durationText(seconds) })
+            : t('One at a time') },
           changes,
           imported: usable.some(plan => plan.imported),
         }, { skipped: worlds.length - ready.length }),
-        confirmLabel: `Update ${ready.length}`,
+        confirmLabel: t('Update {count}', { count: ready.length }),
       })) return;
       await enqueue(ready.map(world => ({ id: world.id, name: world.name })), usable[0].running);
     }

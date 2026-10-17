@@ -550,3 +550,33 @@ def test_the_bake_refuses_a_world_that_is_not_the_example(tmp_path):
         {"name": "Elsewhere", "seed": 7}), encoding="utf-8")
     with pytest.raises(SystemExit):
         build_tour_why.main(["--world", str(tmp_path)])
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize("language", ["en", "de"])
+def test_the_readings_are_said_in_the_readers_language(language):
+    """The why panel's two lines are said from the pieces baked beside their
+    English: in English exactly the baked lines, in German every one changes."""
+    source = textwrap.dedent("""
+      const fs = require('fs');
+      const root = process.argv[1], language = process.argv[2];
+      if (language !== 'en') {
+        const messages = JSON.parse(fs.readFileSync(root + '/web/locales/' + language + '.json')).messages;
+        globalThis.AtlasInterfaceLanguage = {t: (key, values = {}) => (messages[key] ?? key)
+          .replace(/\\{(\\w+)\\}/g, (match, name) => (name in values ? String(values[name]) : match))};
+      }
+      const tour = require(root + '/web/first-run-tour.js');
+      const data = JSON.parse(fs.readFileSync(root + '/web/tour/why.json'));
+      const cells = data.cells.filter(Boolean);
+      process.stdout.write(JSON.stringify(cells.map(cell => [cell.lines.slice(0, 2), tour.whyLines(data, cell)])));
+    """)
+    result = json.loads(subprocess.run([NODE, "-e", source, str(ROOT), language], check=True,
+                                       capture_output=True, text=True).stdout)
+    assert len(result) > 100
+    for english, said in result:
+        if language == "en":
+            assert said == english
+        else:
+            assert len(said) == len(english) == 2
+            assert all(line != baked for line, baked in zip(said, english)), said
+            assert "for this latitude" not in " ".join(said) and "{" not in " ".join(said)
