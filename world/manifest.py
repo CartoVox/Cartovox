@@ -149,6 +149,30 @@ def set_aside(path: str) -> str:
     return aside
 
 
+_WINDOWS = os.name == "nt"
+#: Waits between attempts, about a second in all.
+_REPLACE_BACKOFF_SECONDS = (0.01, 0.02, 0.04, 0.08, 0.15, 0.25, 0.25, 0.25)
+
+
+def replace_file(source: str, target: str) -> None:
+    """``os.replace``, retried briefly where Windows refuses it.
+
+    Windows will not replace a file another handle has open -- a virus
+    scanner, a sync client, or one of CartoVox's own readers mid-read -- and
+    answers PermissionError (access denied, sharing violation) until it
+    closes, usually within milliseconds. Testers' logs show saves of the
+    manifest, the library index and the lore map failing that way.
+    """
+    for delay in (*_REPLACE_BACKOFF_SECONDS, None) if _WINDOWS else (None,):
+        try:
+            os.replace(source, target)
+            return
+        except PermissionError:
+            if delay is None:
+                raise
+            time.sleep(delay)
+
+
 def atomic_savez_compressed(path: str, **arrays: Any) -> None:
     """Write a ``.npz`` archive without ever truncating the one on disk.
 
@@ -176,7 +200,7 @@ def atomic_savez_compressed(path: str, **arrays: Any) -> None:
             np.savez_compressed(handle, **arrays)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(tmp, path)
+        replace_file(tmp, path)
     except BaseException:
         try:
             os.unlink(tmp)
@@ -272,7 +296,7 @@ def atomic_write_json(path: str, data: Any, *, compact: bool = False) -> None:
             handle.write("\n")
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(tmp, path)
+        replace_file(tmp, path)
     except Exception:
         try:
             os.unlink(tmp)
@@ -501,7 +525,7 @@ def _publish_object(world_dir: str, temporary: str, digest: str) -> str:
         _reuse_object(target)
     else:
         os.chmod(temporary, 0o644)  # mkstemp is private; the store is not
-        os.replace(temporary, target)
+        replace_file(temporary, target)
     return digest
 
 
@@ -979,7 +1003,7 @@ def _restore_revision_files(world_dir: str, revision_id: str) -> Dict[str, Any]:
                     handle.write(source)
             else:
                 shutil.copyfile(source, tmp)
-            os.replace(tmp, os.path.join(world_dir, filename))
+            replace_file(tmp, os.path.join(world_dir, filename))
         except Exception:
             try:
                 os.unlink(tmp)

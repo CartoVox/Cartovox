@@ -20,6 +20,7 @@ import html
 import json
 import os
 import re
+import tempfile
 import zipfile
 from typing import Any, Dict, List, Optional
 
@@ -27,7 +28,7 @@ from .lore_status import (FIELD_STATUS_KEY, ensure_lore_field_status,
                           field_status, mark_author_fields)
 from .manifest import (
     UnreadableProjectFile, content_revision, preserve_unreadable_json,
-    atomic_write_json, read_json,
+    atomic_write_json, read_json, replace_file,
 )
 
 
@@ -684,10 +685,19 @@ def _rewrite_references(lore: Dict[str, Any], subs: Dict[str, str]):
 
 
 def _atomic_write_text(path: str, text: str) -> None:
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8", newline="") as handle:
-        handle.write(text)
-    os.replace(tmp, path)
+    # A temporary name of its own: a fixed "<name>.tmp" collided between two
+    # writers and stayed behind when a replace failed.
+    fd, tmp = tempfile.mkstemp(prefix=".tmp-", dir=os.path.dirname(os.path.abspath(path)))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
+            handle.write(text)
+        replace_file(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def _rewrite_literal_route_text(text: str, subs: Dict[str, str], labels: List[str]) -> str:

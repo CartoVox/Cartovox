@@ -71,3 +71,68 @@ def test_long_lists_of_rows_deep_in_a_document_are_written_alike(compact):
     rows = [{"id": i, "path": [[i, 0.5], [i + 1, 1.5]], "tags": {"a": [1, 2]}} for i in range(40)]
     data = {"lore": {"markets": rows, "realms": [{"towns": rows[:33], "n": 1}]}, "x": [rows]}
     assert _written(data, compact) == _dumped(data, compact)
+
+
+def _refusing_replace(monkeypatch, refusals):
+    from world import manifest
+
+    real, calls, waits = manifest.os.replace, [], []
+
+    def replace(source, target):
+        calls.append(target)
+        if len(calls) <= refusals:
+            raise PermissionError(13, "Access is denied", target, 5)
+        real(source, target)
+
+    monkeypatch.setattr(manifest.os, "replace", replace)
+    monkeypatch.setattr(manifest.time, "sleep", waits.append)
+    return calls, waits
+
+
+def test_windows_save_waits_out_a_reader_holding_the_file(tmp_path, monkeypatch):
+    # Testers' Windows logs: the manifest, the library index and the lore map
+    # failed with WinError 5 while a scanner or reader had the file open.
+    from world import manifest
+
+    monkeypatch.setattr(manifest, "_WINDOWS", True)
+    calls, waits = _refusing_replace(monkeypatch, 3)
+    atomic_write_json(str(tmp_path / "world.json"), {"id": "w"})
+    assert json.loads((tmp_path / "world.json").read_text()) == {"id": "w"}
+    assert len(calls) == 4 and waits == [0.01, 0.02, 0.04]
+    assert [p.name for p in tmp_path.iterdir()] == ["world.json"]
+
+
+def test_a_file_held_for_good_still_fails_after_about_a_second(tmp_path, monkeypatch):
+    from world import manifest
+
+    monkeypatch.setattr(manifest, "_WINDOWS", True)
+    calls, waits = _refusing_replace(monkeypatch, 99)
+    with pytest.raises(PermissionError):
+        atomic_write_json(str(tmp_path / "world.json"), {"id": "w"})
+    assert len(calls) == len(manifest._REPLACE_BACKOFF_SECONDS) + 1
+    assert 0.9 < sum(waits) < 1.2
+    assert list(tmp_path.iterdir()) == [], "no temporary file is left behind"
+
+
+def test_elsewhere_a_refused_replace_is_not_retried(tmp_path, monkeypatch):
+    from world import manifest
+
+    monkeypatch.setattr(manifest, "_WINDOWS", False)
+    calls, waits = _refusing_replace(monkeypatch, 1)
+    with pytest.raises(PermissionError):
+        atomic_write_json(str(tmp_path / "world.json"), {"id": "w"})
+    assert len(calls) == 1 and waits == []
+
+
+def test_the_lore_map_text_writer_uses_a_name_of_its_own_and_retries(tmp_path, monkeypatch):
+    from world import lore_override, manifest
+
+    monkeypatch.setattr(manifest, "_WINDOWS", True)
+    target = tmp_path / "world_map.svg"
+    (tmp_path / "world_map.svg.tmp").write_text("another writer's half", encoding="utf-8")
+    calls, _waits = _refusing_replace(monkeypatch, 2)
+    lore_override._atomic_write_text(str(target), "<svg/>")
+    assert target.read_text(encoding="utf-8") == "<svg/>"
+    assert len(calls) == 3
+    assert (tmp_path / "world_map.svg.tmp").read_text(encoding="utf-8") == "another writer's half"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["world_map.svg", "world_map.svg.tmp"]

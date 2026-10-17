@@ -34,7 +34,7 @@ def locked_write(function):
             return function(world_dir, *args, **kwargs)
     return write
 
-from ..manifest import atomic_write_json, read_json
+from ..manifest import atomic_write_json, read_json, replace_file
 from .base import (
     DEFAULT_STATUS,
     HISTORY_DIR,
@@ -148,7 +148,7 @@ def _atomic_write_text(path: str, text: str) -> None:
             handle.write(text)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(tmp, path)
+        replace_file(tmp, path)
     except Exception:
         try:
             os.unlink(tmp)
