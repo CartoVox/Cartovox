@@ -239,6 +239,13 @@ def line_colours(rgb: np.ndarray, limit: int = 5) -> List[Dict[str, Any]]:
         mask = vivid & (np.minimum(distance, 180 - distance) <= 9)
         opened = cv2.morphologyEx(mask.astype(np.uint8), cv2.MORPH_OPEN, disc) > 0
         strokes = mask & ~opened
+        # Strokes run some way: scattered pixels of a hue (a fill's edge,
+        # JPEG noise) are not lines.
+        count, labels, stats, _ = cv2.connectedComponentsWithStats(strokes.astype(np.uint8), connectivity=8)
+        reach = np.maximum(stats[:, cv2.CC_STAT_WIDTH], stats[:, cv2.CC_STAT_HEIGHT])
+        runs = reach >= max(5, .02 * small.shape[1])
+        runs[0] = False
+        strokes = runs[labels]
         if not strokes.any():
             continue
         colour = np.median(small[strokes], axis=0)
