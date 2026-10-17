@@ -734,6 +734,30 @@ def test_a_chapter_journey_calendar_and_weather_are_drawn_and_placed(atlas_page)
         _remove_manuscript_fixture(atlas_page, book)
 
 
+def _record_lore_status(page):
+    """Every line the Lore editor's status says, kept as it is said.
+
+    "saved & reapplied" stands for 2.5 s and then the badge goes back to
+    its resting words. Renaming the world moves its folder and redraws the
+    map, and on a loaded machine the page was busy past those 2.5 s, so a
+    wait for the words on screen could miss them although the save had
+    worked. A MutationObserver records each line before the reset can run.
+    """
+    page.evaluate("""() => {
+      const node = document.getElementById('lore-editor-status');
+      window.__loreStatusSaid = [];
+      new MutationObserver(() => window.__loreStatusSaid.push(node.textContent))
+        .observe(node, {childList: true, characterData: true, subtree: true});
+    }""")
+
+    def said(text, action):
+        page.evaluate("() => { window.__loreStatusSaid.length = 0; }")
+        action()
+        page.wait_for_function(
+            "text => window.__loreStatusSaid.some(line => line.includes(text))", arg=text)
+    return said
+
+
 def test_a_canon_edit_is_undone_and_redone_from_the_lore_editor(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
@@ -741,28 +765,24 @@ def test_a_canon_edit_is_undone_and_redone_from_the_lore_editor(atlas_page):
     _open_lore_editor(page)
     raw_overrides = page.locator("#le-json")
     original_json = raw_overrides.input_value()
-    status = page.locator("#lore-editor-status")
+    said = _record_lore_status(page)
     try:
         assert page.locator("#le-undo").is_disabled()
         name = f"Undo World {atlas_page.viewport['name']}"
         _open_lore_section(page, "World name")
         page.locator("#le-world-name").fill(name)
-        page.locator("#le-apply-world-name").click()
-        status.filter(has_text="saved & reapplied").wait_for(state="visible")
+        said("saved & reapplied", page.locator("#le-apply-world-name").click)
         assert json.loads(raw_overrides.input_value())["renames"]["world"] == name
         assert page.locator("#le-undo").get_attribute("aria-description") == f"Undo renaming the world to {name}"
-        page.locator("#le-undo").click()
-        status.filter(has_text=f"undid renaming the world to {name}").wait_for(state="visible")
+        said(f"undid renaming the world to {name}", page.locator("#le-undo").click)
         assert json.loads(raw_overrides.input_value()).get("renames", {}).get("world") != name
-        page.locator("#le-redo").click()
-        status.filter(has_text=f"redid renaming the world to {name}").wait_for(state="visible")
+        said(f"redid renaming the world to {name}", page.locator("#le-redo").click)
         assert json.loads(raw_overrides.input_value())["renames"]["world"] == name
     finally:
         _open_lore_section(page, "Raw JSON overrides")
         raw_overrides.wait_for(state="visible")
         raw_overrides.fill(original_json)
-        page.get_by_role("button", name="Save JSON", exact=True).click()
-        status.filter(has_text="saved & reapplied").wait_for(state="visible")
+        said("saved & reapplied", page.get_by_role("button", name="Save JSON", exact=True).click)
 
 
 def test_insights_credit_dialogue_to_the_characters_tags_name(atlas_page):
