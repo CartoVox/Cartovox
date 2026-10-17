@@ -151,8 +151,10 @@ def screen_point(page, lat, lon):
 @pytest.mark.parametrize('projection', ['equirectangular', 'robinson'])
 def test_drag_a_town_on_the_sculpt_overlay_and_review_the_staged_move(atlas_page, projection):
     world = Path(atlas_page.server.world_dir)
-    before = authored_hashes(world)
     page = open_select(atlas_page, projection)
+    # Read once the world is open: its first open completes the saved lore's
+    # political documents (world_read_common), before the Sculptor does anything.
+    before = authored_hashes(world)
     assert page.locator('#editor-show-landmarks').is_checked()
     # The overlay is the author's own Landmarks choice, laid above the
     # editing layers and below the brush ring.
@@ -279,8 +281,9 @@ def test_markers_stay_registered_and_reachable_when_zoomed(atlas_page):
 
 def test_brushes_paint_over_the_landmarks_and_the_switch_hides_them(atlas_page):
     world = Path(atlas_page.server.world_dir)
-    before = authored_hashes(world)
     page = open_select(atlas_page)
+    # After the first open's own lore completion, as in the drag journey.
+    before = authored_hashes(world)
     x, y = marker_centre(page, 's1')
     # A brush owns the map: a stroke across a town paints, it does not pick
     # the town up.
