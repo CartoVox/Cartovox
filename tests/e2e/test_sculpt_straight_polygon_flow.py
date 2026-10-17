@@ -94,8 +94,9 @@ def test_straight_lines_and_filled_polygons(atlas_page, tmp_path):
     page.mouse.move(*end, steps=6)
     page.mouse.up()
     page.keyboard.up('Shift')
-    bearing = page.evaluate("""path => window.AtlasMapGeometry.initialBearingDegrees(
-        path[0], path.at(-1))""", _last(page)['path'])
+    # Shift holds a compass (rhumb) bearing since 78d7d529, not a great circle's.
+    bearing = page.evaluate("""path => window.AtlasMapGeometry.rhumbLine(
+        path[0], path.at(-1)).bearing""", _last(page)['path'])
     assert abs(bearing / 15 - round(bearing / 15)) < .01
 
     # A polygon: click the corners, click the first again, and the brush
