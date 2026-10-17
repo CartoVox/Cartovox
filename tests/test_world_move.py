@@ -149,6 +149,20 @@ def test_other_worlds_provenance_follows_but_never_their_own_id(library):
     assert _read(other / "world.json")["id"] == "copy-99999999"
 
 
+def test_another_worlds_former_ids_are_its_own_history(library):
+    # A world that once lived in province_fixture moved to its name; a new
+    # folder later made under that id and moved must leave its history be.
+    earlier = make_world(library, "meridian-11111111", name="Meridian")
+    manifest = _read(earlier / "world.json")
+    manifest["former_ids"] = ["province_fixture"]
+    _write(earlier / "world.json", manifest)
+    make_world(library, "province_fixture", name="Meridian")
+    wm.move_world(str(library), "province_fixture", "meridian-22222222")
+    assert _read(earlier / "world.json")["former_ids"] == ["province_fixture"]
+    assert _read(library / "meridian-22222222" / "world.json")["former_ids"] == [
+        "province_fixture"]
+
+
 def test_a_fresh_rebuilt_draft_stays_fresh(library):
     from world import rebuild_drafts as drafts
     source = make_world(library, "world-1a2b3c4d")

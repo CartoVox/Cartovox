@@ -37,6 +37,10 @@ PROVENANCE_FILES = ("world.json", "lineage.json", "resolution_upgrade.json",
                     "rebuild_origin.json", "version_update.json",
                     "world_recipe.json")
 
+#: A manifest's keys that say which world it is itself, never which world it
+#: refers to.
+_OWN_IDENTITY = frozenset({"id", "former_ids"})
+
 #: The keys a scene file holds a world identity under, beside its creation time.
 _LINK_KEYS = (("world_id", "world_created_at"), ("id", "created_at"))
 
@@ -151,8 +155,13 @@ def _plan_other_worlds(plan, worlds_root: Path, old_id: str, new_id: str) -> int
             if raw is None or old_id.encode() not in raw:
                 continue
             if name == "world.json":
-                # The other world's own identity is never this one's.
-                moved = {key: (_whole(item, old_id, new_id) if key != "id" else item)
+                # The other world's own identity is never this one's: not its
+                # id, and not the ids it had before its own moves. A folder
+                # can be made again under an id another world once had (a
+                # fixture, a hand-named folder); moving that one must not
+                # rewrite the other's history to a folder it never was.
+                moved = {key: (_whole(item, old_id, new_id)
+                               if key not in _OWN_IDENTITY else item)
                          for key, item in document.items()} \
                     if isinstance(document, dict) else document
             else:
