@@ -209,6 +209,27 @@ def test_checkpoint_is_encoded_and_updates_only_the_current_world():
     assert "After" in result["html"]
 
 
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_refused_restore_says_why_in_one_sentence():
+    result = _run("""
+      const state={activeWorldId:'world_1fd8fe1e631e',isGenerating:false};
+      const step=element('generation-step');
+      const controller=worldDashboard.create({document,state,escapeHtml,
+        elements:{generationStepText:step},
+        requestConfirmation:async()=>true,
+        fetch:async()=>({ok:false,async json(){return {error:
+          'The local CartoVox server could not complete that request.'};}}),
+        value:value=>String(value??'—')});
+      controller.init();
+      controller.restoreRevision('r0012').then(()=>process.stdout.write(JSON.stringify({
+        text:step.textContent,generating:state.isGenerating})));
+    """)
+    assert result["text"] == (
+        "Could not restore that saved version: The local CartoVox server could "
+        "not complete that request. The active revision remains unchanged.")
+    assert result["generating"] is False
+
+
 def test_app_commands_use_injected_controllers():
     from app_composition_probe import assert_app_commands
     assert_app_commands('world', 'worldDashboardDomain', [

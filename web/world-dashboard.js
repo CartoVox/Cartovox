@@ -17,6 +17,9 @@
     // server saved beside its English (world/ui_text.py).
     const say = (sidecar, english) => globalThis.AtlasInterfaceLanguage?.say(sidecar, english) ?? english;
     const checkText = (check, field) => say(check?.i18n?.[field], check?.[field]);
+    /* A server reason ends its own sentence; the failure line ends it again
+       ("...that request.. The active revision..."). */
+    const clause = message => String(message ?? '').trim().replace(/[.\u2026]+$/u, '');
     const systemName = value => ({'Data integrity': t('Data integrity'), Terrain: t('Terrain'), Climate: t('Climate'),
       Ecology: t('Ecology'), Hydrology: t('Hydrology'), Civilization: t('Civilization'), Tectonics: t('Tectonics'),
       'Compared with Earth': t('Compared with Earth')})[value] || value;
@@ -631,7 +634,7 @@
           });
         } catch (error) {
           if (!initialized || version !== commandVersion) return;
-          showGenerationFailure(`Could not start the update: ${error.message}. Nothing changed.`);
+          showGenerationFailure(`Could not start the update: ${clause(error.message)}. Nothing changed.`);
         }
       }
 
@@ -717,7 +720,7 @@
           if (!initialized || version !== commandVersion
               || state.activeWorldId !== sourceWorldId) return;
           showGenerationFailure(
-            `Could not start the full-resolution rebuild: ${error.message}. The Quick project remains untouched.`);
+            `Could not start the full-resolution rebuild: ${clause(error.message)}. The Quick project remains untouched.`);
         }
       }
 
@@ -968,7 +971,7 @@
           if (!initialized || version !== commandVersion
               || state.activeWorldId !== worldId) return null;
           showGenerationFailure(
-            `Could not reseed ${name}: ${error.message}. The world is unchanged.`);
+            `Could not reseed ${name}: ${clause(error.message)}. The world is unchanged.`);
           return null;
         }
       }
@@ -1384,7 +1387,7 @@
           if (!initialized || version !== commandVersion
               || state.activeWorldId !== worldId) return;
           showGenerationFailure(
-            `Could not restore that saved version: ${error.message}. The active revision remains unchanged.`);
+            `Could not restore that saved version: ${clause(error.message)}. The active revision remains unchanged.`);
         }
       }
 
