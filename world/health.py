@@ -676,32 +676,6 @@ def _climate_checks(report: _Report, grid: Grid,
             Text("No explicit ice percentage was requested; ice follows the simulated temperature field."))
 
 
-def _current_solver_check(report: _Report, solver: Optional[Mapping[str, Any]]) -> None:
-    """How far from solved the ocean-current streamfunction stopped.
-
-    The solve runs a fixed number of sweeps. Its residual is reported, not
-    judged: there is no measured threshold past which the currents read
-    wrong, so this is information, as the solver note in the scope says.
-    """
-    if not solver:
-        return
-    residual = float(solver.get("relative_residual") or 0.0)
-    change = float(solver.get("last_step_relative_change") or 0.0)
-    report.add(
-        "climate.current_solver", "Climate", "info",
-        Text("Ocean-current solve residual"),
-        Text("The wind-driven circulation stopped after {sweeps} sweeps "
-             "with a residual of {residual}% of its forcing; the last sweep still moved "
-             "the solution by {change}%.",
-             sweeps=int(solver.get('iterations') or 0), residual=f"{residual * 100:.1f}",
-             change=f"{change * 100:.2f}"),
-        evidence={key: (round(float(value), 6) if isinstance(value, float) else value)
-                  for key, value in solver.items()},
-        expectation=Text("A fixed sweep budget, not a tolerance: the gyres' shape settles long before the "
-                         "residual reaches zero. More current iterations lower it at the cost of time."),
-    )
-
-
 def _local_solve_check(report: _Report, solves: Optional[Sequence[Mapping[str, Any]]]) -> None:
     """Which windows of the climate a local rebuild solved again (world/local_climate.py).
 
@@ -1510,7 +1484,6 @@ def build_simulation_health(
     }
     _tectonic_checks(report, grid, valid_fields, tectonic_provenance)
     _climate_checks(report, grid, valid_fields, cfg)
-    _current_solver_check(report, getattr(climate, "current_solver", None) if climate is not None else None)
     _local_solve_check(report, ((getattr(climate, "moisture_provenance", None) or {})
                                 if climate is not None else {}).get("local_solves"))
     _ecology_checks(report, grid, valid_fields)

@@ -194,9 +194,10 @@ def wind_driven_basin(width: int = 144, height: int = 72) -> ReferenceWorld:
          "wind_u": wind, "wind_v": np.zeros_like(wind),
          "reference_sst": 28 - np.abs(lat) * .4},
         exact=("wind has no meridional component", "land encloses the basin"),
-        qualitative=("clockwise gyre with poleward western and equatorward eastern flow",
-                     "advection warms the west and cools the east"),
-        tolerances={"minimum_return_flow": .05, "minimum_coastal_anomaly_c": .2})
+        qualitative=("clockwise gyre: a slow equatorward interior and a narrow, fast "
+                     "poleward western boundary current",
+                     "advection warms the western boundary and cools the interior"),
+        tolerances={"minimum_western_current": .5, "minimum_western_anomaly_c": .5})
 
 
 def polar_lowland_and_plateau(width: int = 144,

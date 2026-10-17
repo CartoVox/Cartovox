@@ -32,8 +32,9 @@ def test_production_sweeps_do_not_amplify_coastline_checkerboards(shape):
     cu, cv = c.ocean_currents(u, np.zeros_like(u))
     # The former 1.20 Jacobi update reached ~1e123 with only 900 sweeps,
     # then normalised that noise into seemingly ordinary current speeds.
+    # psi is now m2/s over the gyre's depth: 1e7 would be 5,000 Sv.
     assert np.isfinite(c.stream_function).all()
-    assert abs(c.stream_function).max() < 1e5
+    assert abs(c.stream_function).max() < 1e7
     assert np.isfinite(cu).all() and np.isfinite(cv).all()
     assert not cu[c.land].any() and not cv[c.land].any()
     assert np.max(np.hypot(cu, cv)) < 3.0
@@ -46,22 +47,46 @@ def test_subtropical_basin_closes_gyre_and_carries_heat(shape):
     lat, lon = c.g.lat2d_deg, c.g.lon2d_deg
     u, v = reference.fields["wind_u"], reference.fields["wind_v"]
     cu, cv = c.ocean_currents(u, v)
-    west = (lon < -40) & (lon > -65) & (lat > 20) & (lat < 40)
-    east = (lon > 40) & (lon < 65) & (lat > 20) & (lat < 40)
+    rows = (lat > 20) & (lat < 40)
+    # The western boundary current: the sea within 500 km of the west shore.
+    west = rows & (lon > -70) & ((lon + 70) * c.g.dlon_km / (360.0 / shape[0]) < 500)
+    interior = rows & (lon > -40) & (lon < 65)
     north = (abs(lon) < 40) & (lat > 40) & (lat < 48)
     south = (abs(lon) < 40) & (lat < 20) & (lat > 12)
-    # A clockwise northern subtropical gyre needs a meridional return on
-    # BOTH sides; copying the local (purely zonal) winds cannot pass this.
-    assert cv[west].mean() > 0.05
-    assert cv[east].mean() < -0.05
+    # A clockwise northern subtropical gyre (Stommel 1948): the interior
+    # drifts slowly equatorward and the water returns poleward in a narrow,
+    # fast current against the western shore.
+    assert cv[interior].mean() < 0.0
+    assert cv[west].max() > 0.5
+    assert cv[west].mean() > 10.0 * -cv[interior].mean()
     assert cu[north].mean() > 0.1
     assert cu[south].mean() < -0.1
     a = c.current_sst_anomaly(cu, cv, reference.fields["reference_sst"])
-    assert a[west].mean() > 0.2
-    assert a[east].mean() < -0.2
+    assert a[west].mean() > 0.5
+    assert a[interior].mean() < 0.0
     reverse_u, reverse_v = c.ocean_currents(-u, -v)
     np.testing.assert_allclose(reverse_u, -cu, atol=1e-12)
     np.testing.assert_allclose(reverse_v, -cv, atol=1e-12)
+
+
+def test_the_gyre_closes_against_both_shores_and_a_retrograde_world_mirrors_it():
+    reference = wind_driven_basin(144, 72)
+    u, v = reference.fields["wind_u"], reference.fields["wind_v"]
+    c = make_climate()
+    c.ocean_currents(u, v)
+    psi = c.stream_function
+    lat, lon = c.g.lat2d_deg, c.g.lon2d_deg
+    rows = (lat > 15) & (lat < 45)
+    # Clockwise: psi is positive inside, nothing crosses a shore.
+    assert psi[rows & (abs(lon) < 60)].min() > 0.0
+    assert not psi[c.land].any()
+    # Turned against its orbit, beta changes sign and the boundary current
+    # runs on the eastern shore under the same winds.
+    flipped = make_climate(rotation_direction="retrograde")
+    _, cv = flipped.ocean_currents(u, v)
+    east = rows & (lon < 70) & (lon > 62)
+    west = rows & (lon > -70) & (lon < -62)
+    assert abs(cv[east].mean()) > 5.0 * abs(cv[west].mean())
 
 
 @pytest.mark.parametrize("terrain", ["ocean", "channel"])
@@ -72,14 +97,6 @@ def test_unobstructed_zonal_wind_drives_continuous_current(terrain):
     assert np.min(cu[c.ocean]) > 0.0
     np.testing.assert_allclose(cv, 0., atol=1e-12)
     np.testing.assert_allclose(cu, cu[:, :1] * np.ones_like(cu), atol=1e-12)
-
-
-def test_maximum_saved_iteration_count_remains_finite():
-    c = make_climate(64, 32, current_iterations=8000)
-    u = 8 * np.sin(c.g.lat2d)
-    cu, cv = c.ocean_currents(u, np.zeros_like(u))
-    assert abs(c.stream_function).max() < 1e5
-    assert np.isfinite(cu).all() and np.isfinite(cv).all()
 
 
 @pytest.mark.parametrize("terrain", ["basin", "ocean", "land"])
@@ -170,24 +187,14 @@ def test_current_renderer_uses_map_coordinates_and_stops_at_land(monkeypatch):
                                (1 / np.cos(c.g.lat2d[::-1]))[wet])
 
 
-def test_the_solve_reports_how_far_from_solved_it_stopped_and_more_sweeps_lower_it():
-    from world.health import _Report, _current_solver_check
-    reports = {}
-    for sweeps in (100, 900):
-        c = make_climate(144, 72, current_iterations=sweeps)
-        u = 8 * np.sin((c.g.lat2d_deg - 30) * np.pi / 40)
-        c.ocean_currents(u, np.zeros_like(u))
-        reports[sweeps] = c.current_solver
-    assert reports[900]["iterations"] == 900 and reports[900]["method"].startswith("Jacobi")
-    assert 0 < reports[900]["relative_residual"] < reports[100]["relative_residual"]
-    assert 0 < reports[900]["last_step_relative_change"] < reports[100]["last_step_relative_change"]
-    report = _Report("test")
-    _current_solver_check(report, reports[900])
-    check = report.checks[0]
-    assert check["id"] == "climate.current_solver" and check["status"] == "info" and check["score_effect"] == 0
-    assert "after 900 sweeps" in check["message"]
-    _current_solver_check(report, None)
-    assert len(report.checks) == 1
+def test_the_gyre_is_solved_directly_whatever_the_sweep_budget():
+    u = 8 * np.sin((np.linspace(89, -89, 72)[:, None] - 30) * np.pi / 40) * np.ones((1, 144))
+    few = make_climate(144, 72, current_iterations=100)
+    many = make_climate(144, 72, current_iterations=900)
+    np.testing.assert_array_equal(few.ocean_currents(u, np.zeros_like(u))[1],
+                                  many.ocean_currents(u, np.zeros_like(u))[1])
+    assert many.current_solver["method"].startswith("Sverdrup interior")
+    assert many.current_reference_ms > 0.0
 
 
 def test_current_amplitude_is_relative_and_exported_with_its_normalization_basis():

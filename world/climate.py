@@ -43,7 +43,31 @@ from .sphere import Grid, smoothstep
 RHO_AIR = 1.22
 RHO_SW = 1027.0
 CD = 1.5e-3
-CURRENT_RELAXATION = 0.80  # Damped Jacobi solver constant, independent of the planet.
+
+#: The wind-driven gyres (packet docs/scientific-evidence/earth-rain-5-2026-10-17).
+#: Stommel's (1948, Trans. AGU 29:202-206) western boundary layer is
+#: ``r / beta`` wide; 100 km at 30° is the Gulf Stream's and the Kuroshio's
+#: width. The gyre's flow is carried in the upper 500 m, the depth of the
+#: wind-driven thermocline, and the wind's own drift is 0.1 m/s under the
+#: trades (the surface drift is a percent or two of the wind). Each row's
+#: gyre is softened over 150 km north to south, and fades within 1,500 km of
+#: a latitude that runs round the planet unbroken, the width of the
+#: Antarctic Circumpolar Current's fronts (Orsi, Whitworth & Nowlin 1995,
+#: Deep-Sea Res. I 42:641-673): a lone tip of land there does not close a
+#: gyre, and the Sverdrup sum round the whole circle made a 130 Sv jet.
+STOMMEL_WIDTH_KM = 100.0
+GYRE_DEPTH_M = 500.0
+WIND_DRIFT_MS = 0.10
+GYRE_SMOOTHING_KM = 150.0
+GYRE_CLOSURE_KM = 1500.0
+#: The sea's warmth carried by its currents travels at their own speed and
+#: is given back to the air over the time a 75 m mixed layer takes to lose
+#: it at 20 W m-2 K-1 (Frankignoul, Czaja & L'Heveder 1998, J. Climate
+#: 11:2310-2324): about 180 days. A normalised current with no solved speed
+#: of its own is taken at 0.5 m/s, a boundary current's.
+SST_STEP_DAYS = 5.0
+SST_RESTORE_DAYS = 75.0 * RHO_SW * 3990.0 / 20.0 / 86400.0
+SST_REFERENCE_MS = 0.5
 
 #: Surface winds (packet docs/scientific-evidence/surface-wind-speeds-2026-10-16).
 #: The zonal pressure bands, hPa at one bar, are Earth's zonal-mean sea-level
@@ -69,6 +93,17 @@ SUBPOLAR_TROUGH_POLEWARD_DEG = 22.0
 #: the subtropics, the driest belt sat at 17.5° and a tenth of subtropical
 #: land was desert (packet docs/scientific-evidence/earth-rain-2-2026-10-16).
 SUBTROPICAL_RIDGE_SHIFT_DEG = 4.0
+#: The share of the subtropical ridge the summer hemisphere loses at the
+#: solstice. The winter hemisphere's Hadley cell carries most of the
+#: solstitial overturning and the summer one is weak (Lindzen & Hou 1988, J.
+#: Atmos. Sci. 45:2416-2427; Dima & Wallace 2003, J. Atmos. Sci.
+#: 60:1522-1527); the zonal-mean ridge, some 9-11 hPa over the equatorial
+#: trough in winter, is some 4-6 in summer (Peixoto & Oort 1992, ch. 7). A
+#: ridge as strong in summer as in winter held the summer subtropics under
+#: winter's sinking air: 25-35° got its rain only in winter and two thirds
+#: of Earth's over the year (packet docs/scientific-evidence/earth-rain-5-2026-10-17).
+RIDGE_SUMMER_WEAKENING = 0.4
+
 #: How far behind the sun the belts over the sea run, as a share of the year.
 #: The ITCZ follows the warmest surface, and the sea's mixed layer warms a
 #: month or two behind the sun (here a month): over the Atlantic and Pacific
@@ -218,6 +253,13 @@ TROPICAL_WAVE_LIFT = 0.02
 TROPICAL_WAVE_EASTERLY_MS = 4.0
 TROPICAL_WAVE_SST_C = (26.0, 29.0)
 TROPICAL_WAVE_LAT_DEG = (5.0, 10.0, 16.0, 22.0)
+#: Inside the ITCZ the waves are the convergence zone's own organised
+#: convection, which its convergence lift already rains; their lift fades
+#: out where the mean flow converges at this share of its 99th percentile.
+#: Counted twice there, they rained the converging air out on the ITCZ's
+#: poleward edge, and the ITCZ and equatorial land fell a tenth under
+#: Earth's (packet docs/scientific-evidence/earth-rain-5-2026-10-17).
+TROPICAL_WAVE_CONVERGENCE_LIMIT = 0.3
 
 #: Transient eddies (packet docs/scientific-evidence/earth-rain-2-2026-10-16).
 #: Travelling storms grow on the horizontal temperature gradient: the Eady
@@ -674,7 +716,7 @@ class Climate:
         y = lat - itcz_line
         # The subtropical ridge follows the sun far less than the ITCZ does,
         # and not further over land: the summer monsoon's trough is not the
-        # subtropical high's.
+        # subtropical high's. It weakens in summer (``RIDGE_SUMMER_WEAKENING``).
         y_ridge = lat - sun * SUBTROPICAL_RIDGE_SHIFT_DEG
 
         he, fe = cfg.hadley_edge_deg, cfg.ferrel_edge_deg
@@ -688,6 +730,7 @@ class Climate:
         p = (
             -EQUATORIAL_TROUGH_HPA * np.exp(-((y / 11.0) ** 2))
             + SUBTROPICAL_RIDGE_HPA * np.exp(-(((np.abs(y_ridge) - he) / 13.0) ** 2))
+            * (1.0 - RIDGE_SUMMER_WEAKENING * np.clip(sun * np.sign(lat), 0.0, 1.0))
             - subpolar * np.exp(-(((np.abs(lat) - fe) / np.where(
                 np.abs(lat) < fe, SUBPOLAR_TROUGH_EQUATORWARD_DEG,
                 SUBPOLAR_TROUGH_POLEWARD_DEG)) ** 2))
@@ -845,12 +888,21 @@ class Climate:
         """
         Compact annual wind-driven circulation, as a streamfunction plus drift.
 
-        Solve laplacian(psi) = curl(tau) / rho over water with psi = 0 on
-        land, giving basin gyres whose sense follows the wind-stress curl.
+        Stommel's (1948) vorticity balance over water,
+        ``r laplacian(psi) + beta d(psi)/dx = curl(tau) / (rho H)``: in the
+        open ocean the wind's curl is balanced by the planet's beta
+        (Sverdrup 1947), so the interior drifts slowly equatorward under the
+        subtropical highs, and the water returns poleward in a narrow,
+        fast current on the western side of the basin, where friction
+        balances it (``STOMMEL_WIDTH_KM``): the Gulf Stream, the Kuroshio,
+        the Agulhas, the Brazil and East Australian Currents. A retrograde
+        world's beta turns the other way and its boundary currents run on
+        the eastern shores. Land that bounds a basin (``_basin_barrier``)
+        holds psi at 0; smaller islands lie in the stream.
         Add direct drift on the same response scale, allowing net transport
         through open circumpolar channels, then suppress coast-normal flow.
         This is a normalised surface-circulation proxy, not a depth-resolved
-        ocean or a full Sverdrup/Stommel model of western intensification.
+        ocean.
         """
         g, cfg = self.g, self.cfg
         spd = np.hypot(u_annual, v_annual)
@@ -861,77 +913,60 @@ class Climate:
         dte, _ = g.gradient(tau_n)
         _, dtn = g.gradient(tau_e)
         curl = (dte - dtn) / 1000.0
-        forcing = np.where(self.ocean, curl / RHO_SW, 0.0)
-
-        # Grid metric in metres, with dx floored: near the poles the cells get
-        # arbitrarily narrow and an unfloored 1/dx^2 makes the solve blow up.
-        dx = np.maximum(g.dlon_km, g.dlat_km * 0.25) * 1000.0
-        dy = np.full_like(dx, g.dlat_km * 1000.0)
-        ax, ay = 1.0 / dx**2, 1.0 / dy**2
-        denom = 2.0 * (ax + ay)
-
-        psi = np.zeros_like(forcing)
         wet = self.ocean
-        # These are simultaneous Jacobi updates, not Gauss-Seidel/SOR.
-        # Over-relaxation amplifies the checkerboard mode exponentially; the
-        # later speed normalisation hid that divergence as plausible speeds
-        # with arbitrary directions.
-        iterations = int(cfg.current_iterations)
-        last_change = 0.0
-        for index in range(iterations):
-            e = g.roll_x(psi, -1); wst = g.roll_x(psi, 1)
-            n = g.roll_y(psi, 1);  s = g.roll_y(psi, -1)
-            upd = ((e + wst) * ax + (n + s) * ay - forcing) / denom
-            step = np.where(wet, psi + CURRENT_RELAXATION * (upd - psi), 0.0)
-            if index == iterations - 1:
-                size = float(np.sqrt(np.sum(step[wet] ** 2))) if wet.any() else 0.0
-                last_change = (float(np.sqrt(np.sum((step - psi)[wet] ** 2))) / size) if size > 0 else 0.0
-            psi = step
-        # The solve stops after a fixed budget rather than at a tolerance, so
-        # it says how far from solved it stopped: the Poisson residual as a
-        # share of the forcing, and how much the last sweep still moved psi.
-        # Reading these changes nothing the solve produced.
-        lap = ((g.roll_x(psi, -1) + g.roll_x(psi, 1) - 2.0 * psi) * ax
-               + (g.roll_y(psi, 1) + g.roll_y(psi, -1) - 2.0 * psi) * ay)
-        forcing_norm = float(np.sqrt(np.sum(forcing[wet] ** 2))) if wet.any() else 0.0
-        residual_norm = float(np.sqrt(np.sum((lap - forcing)[wet] ** 2))) if wet.any() else 0.0
+        basin = ~(self._basin_barrier() & self.land)
+        forcing = np.where(basin, curl / (RHO_SW * GYRE_DEPTH_M), 0.0)
+
+        # Cell widths in metres, floored near the poles where the cells get
+        # arbitrarily narrow.
+        dx = np.maximum(g.dlon_km, g.dlat_km * 0.25) * 1000.0
+        beta = np.abs(np.broadcast_to(self.beta, forcing.shape))
+        omega = 2.0 * np.pi / (cfg.day_length_hours * 3600.0)
+        # Stommel's friction, set so the western layer is
+        # ``STOMMEL_WIDTH_KM`` wide at 30°; it widens poleward as beta falls.
+        friction = (2.0 * omega * np.cos(np.deg2rad(30.0)) / (g.radius_km * 1000.0)
+                    * STOMMEL_WIDTH_KM * 1000.0)
+        psi = self._sverdrup_stommel(forcing, beta, dx,
+                                     friction / np.maximum(beta, 1e-30), ~basin)
         self.current_solver = {
-            "method": "Jacobi, under-relaxed",
-            "iterations": iterations,
-            "relaxation": float(CURRENT_RELAXATION),
-            "relative_residual": (residual_norm / forcing_norm) if forcing_norm > 0 else 0.0,
-            "last_step_relative_change": last_change,
+            "method": "Sverdrup interior and Stommel western boundary layer, row by row",
+            "western_layer_km_at_30deg": float(STOMMEL_WIDTH_KM),
+            "gyre_depth_m": float(GYRE_DEPTH_M),
         }
 
-        # Soften the stair-step coastline before differentiating.
-        psi = g.smooth(psi * wet, passes=5, weight=0.5) * wet
+        # Each row is solved on its own, so the rows' different shores step
+        # psi from one row to the next. Soften that north to south only:
+        # along the row the western layer is the solve's own.
+        passes = int(round(2.0 * (GYRE_SMOOTHING_KM / g.dlat_km) ** 2))
+        psi = psi * basin
+        for _ in range(passes):
+            psi = (0.5 * psi + 0.25 * (g.roll_y(psi, 1) + g.roll_y(psi, -1))) * basin
         self.stream_function = psi
 
         # u = -d(psi)/dy,  v = +d(psi)/dx  -> a psi maximum circulates clockwise
         dpe, dpn = g.gradient(psi)
-        cu = -dpn / 1000.0
-        cv = dpe / 1000.0
 
         # Direct wind drift. This is what drives the equatorial currents and,
         # where a latitude band circles the globe unobstructed, the circumpolar
-        # current -- no special-casing required.
-        # Both terms must use the same stress/rho response units. Adding
-        # tau*5000 directly to a curl(tau)/rho solve overwhelmed the stable
-        # basin circulation by millions, erasing its meridional return flow.
-        cu = cu + tau_e / RHO_SW
-        cv = cv + tau_n / RHO_SW
+        # current -- no special-casing required. In m/s like the gyre's
+        # (``WIND_DRIFT_MS``), and smoothed as the gyre's western layer is
+        # not: smoothing against the coast would take the boundary current
+        # out of the cells it runs in.
+        drift = WIND_DRIFT_MS / (RHO_AIR * CD * TRADE_WIND_MS ** 2 / RHO_SW)
+        cu = -dpn / 1000.0 + g.smooth(tau_e / RHO_SW * drift * wet, passes=2, weight=0.45)
+        cv = dpe / 1000.0 + g.smooth(tau_n / RHO_SW * drift * wet, passes=2, weight=0.45)
 
         cu, cv = cu * wet, cv * wet
         mag = np.hypot(cu, cv)
         ref = float(np.percentile(mag[wet], 98)) if wet.any() else 1.0
+        # The sea's warmth travels at the currents' own speed
+        # (``current_sst_anomaly``).
+        self.current_reference_ms = ref
         # The resulting vector is relative circulation strength, not m/s.
         from .field_schema import CURRENT_UNITS, CURRENT_BASIS
         self.current_solver.update(vector_units=CURRENT_UNITS, vector_basis=CURRENT_BASIS)
         scale = 1.0 / max(ref, 1e-12)
         cu, cv = cu * scale, cv * scale
-
-        cu = g.smooth(cu * wet, passes=2, weight=0.45) * wet
-        cv = g.smooth(cv * wet, passes=2, weight=0.45) * wet
 
         # No flow through the coast: project out the component normal to land.
         landf = self.land.astype(float)
@@ -946,13 +981,65 @@ class Climate:
 
         return cu * wet, cv * wet
 
+    def _sverdrup_stommel(self, forcing, beta, dx, width, bound):
+        """Stommel's (1948) gyre on each row: the Sverdrup streamfunction
+        integrated from the basin's downstream shore (east on a prograde
+        world), ``psi = -integral(forcing / beta dx)``, closed by a western
+        boundary layer of e-folding ``width`` (m) against the upstream
+        shore. A row of unbroken sea has no basin and no gyre."""
+        h, w = forcing.shape
+        if self.spin <= 0:
+            forcing, beta, dx, width, bound = (
+                np.asarray(x)[:, ::-1] for x in np.broadcast_arrays(
+                    forcing, beta, dx, width, bound))
+        dx = np.broadcast_to(dx, forcing.shape)
+        width = np.broadcast_to(width, forcing.shape)
+        # Beta vanishes at the poles; there the gyre is held to 80°'s.
+        polar = (2.0 * 2.0 * np.pi / (self.cfg.day_length_hours * 3600.0)
+                 * np.cos(np.deg2rad(80.0)) / (self.g.radius_km * 1000.0))
+        step = np.where(bound, 0.0, forcing / np.maximum(beta, polar) * dx)
+        twice = np.concatenate([step, step], axis=1)
+        after = np.cumsum(twice[:, ::-1], axis=1)[:, ::-1]
+        columns = np.arange(2 * w)
+        walls = np.concatenate([bound, bound], axis=1)
+        following = np.minimum.accumulate(
+            np.where(walls, columns[None, :], 2 * w)[:, ::-1], axis=1)[:, ::-1][:, :w]
+        closed = following < 2 * w
+        rows = np.arange(h)[:, None]
+        psi = -(after[:, :w] - after[rows, np.minimum(following, 2 * w - 1)])
+        previous = np.maximum.accumulate(
+            np.where(walls, columns[None, :], -1), axis=1)[:, w:] - w
+        from_west = (np.arange(w)[None, :] - previous) * dx
+        psi = np.where(closed & ~bound,
+                       psi * (1.0 - np.exp(-from_west / np.maximum(width, 1.0))), 0.0)
+        # Near a latitude that runs round the planet unbroken the water goes
+        # round the shore's tip with the circumpolar current instead of
+        # closing a gyre (the Southern Ocean's Drake Passage band): the gyre
+        # fades over ``GYRE_CLOSURE_KM`` from the nearest such latitude.
+        unbroken = ~np.asarray(bound).any(axis=1)
+        if unbroken.any():
+            row_km = np.arange(h) * self.g.dlat_km
+            gap = np.min(np.abs(row_km[:, None] - row_km[unbroken][None, :]), axis=1)
+            psi = psi * smoothstep(0.0, GYRE_CLOSURE_KM, gap)[:, None]
+        return psi if self.spin > 0 else psi[:, ::-1]
+
+    def _basin_barrier(self):
+        """Cells where land holds most of ``UPWELLING_BARRIER_KM`` either
+        side north to south: the shores that bound an ocean basin, against an
+        island the sea flows round."""
+        g = self.g
+        reach = max(1, int(round(UPWELLING_BARRIER_KM / g.dlat_km)))
+        rows = np.cumsum(np.pad(self.land.astype(float), ((reach + 1, reach), (0, 0)),
+                                mode="edge"), axis=0)
+        return (rows[2 * reach + 1:] - rows[:-2 * reach - 1]) >= (reach + 0.5)
+
     def _coast_distance(self):
         if not hasattr(self, "_cdist"):
             from .sphere import jump_flood_distance
             self._cdist, _ = jump_flood_distance(self.g, self.land)
         return self._cdist
 
-    def current_sst_anomaly(self, cu, cv, t_ref):
+    def current_sst_anomaly(self, cu, cv, t_ref, reference_ms=None):
         """
         Advect reference SST and return the zonally centred transport anomaly.
 
@@ -963,16 +1050,19 @@ class Climate:
         g, cfg = self.g, self.cfg
         wet = self.ocean
         t = t_ref.copy()
-        # A fixed pseudo-advection scale applied to normalized currents;
-        # this is a modelled SST response, not elapsed physical travel time.
-        dt = 2.4e5
+        # The normalised currents back in m/s, each pass ``SST_STEP_DAYS``
+        # of travel, restored toward the reference over ``SST_RESTORE_DAYS``.
+        if reference_ms is None:
+            reference_ms = getattr(self, "current_reference_ms", SST_REFERENCE_MS)
+        dt = SST_STEP_DAYS * 86400.0
+        restore = SST_STEP_DAYS / SST_RESTORE_DAYS
         wet_f = wet.astype(float)
         # Fixed wet-cell weights keep both transport and mixing from importing
         # temperatures on land into coastal water.
         mix_weight = np.maximum(g.smooth(wet_f, passes=1, weight=0.30), 1e-12)
         if cfg.sst_advect_iterations > 0:
             # Currents and the coast mask are fixed throughout this pass.
-            advect = self._advection_sampler(cu, cv, dt)
+            advect = self._advection_sampler(cu * reference_ms, cv * reference_ms, dt)
             sea_weight = advect(wet_f)
             from_sea = wet & (sea_weight > 0.6)
         for _ in range(cfg.sst_advect_iterations):
@@ -985,7 +1075,7 @@ class Climate:
             # Relax back toward the local radiative balance. Too weak a
             # restoring term lets a fast zonal jet smear one latitude's water
             # right around the planet and leaves hard banded streaks.
-            t += (t_ref - t) * 0.10
+            t += (t_ref - t) * restore
             # Mix the transported departure, not the reference climate. With
             # no current there must be no current-induced warming or cooling.
             departure = np.where(wet, t - t_ref, 0.0)
@@ -1108,10 +1198,7 @@ class Climate:
         circumference.
         """
         g = self.g
-        reach = max(1, int(round(UPWELLING_BARRIER_KM / g.dlat_km)))
-        rows = np.cumsum(np.pad(self.land.astype(float), ((reach + 1, reach), (0, 0)),
-                                mode="edge"), axis=0)
-        barrier = (rows[2 * reach + 1:] - rows[:-2 * reach - 1]) >= (reach + 0.5)
+        barrier = self._basin_barrier()
         land = barrier if self.spin > 0 else barrier[:, ::-1]
         h, w = land.shape
         columns = np.arange(2 * w)
@@ -1443,7 +1530,8 @@ class Climate:
         lo, full, fade, gone = TROPICAL_WAVE_LAT_DEG
         waves = (np.clip(-westerly / TROPICAL_WAVE_EASTERLY_MS, 0.0, 1.0)
                  * smoothstep(*TROPICAL_WAVE_SST_C, temp)
-                 * smoothstep(lo, full, alat) * smoothstep(gone, fade, alat))
+                 * smoothstep(lo, full, alat) * smoothstep(gone, fade, alat)
+                 * (1.0 - np.clip(conv_n / TROPICAL_WAVE_CONVERGENCE_LIMIT, 0.0, 1.0)))
         # How active the travelling storms are, from the temperature gradient
         # they grow on (``_eddy_activity``).
         eddies = self._eddy_activity(temp, STORM_TRACK_SMOOTHING_KM)

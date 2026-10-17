@@ -20,6 +20,11 @@ the winter fronts stopped at the westerlies' edge, so the subtropical margins
 were too dry and the sea too dry against the land; and a few cells of
 seasonal-mean wind near 30 m/s set the moisture transport's step count
 (packet docs/scientific-evidence/earth-rain-4-2026-10-16).
+
+Then the summer ridge was as strong as the winter one, so the summer
+subtropics stayed under winter's sinking air, and the easterly waves rained
+inside the ITCZ's own convergence, which then fell a tenth under Earth's
+(packet docs/scientific-evidence/earth-rain-5-2026-10-17).
 """
 
 import contextlib
@@ -134,6 +139,27 @@ class RainBeltPlacementTests(unittest.TestCase):
         self.assertGreater(_folded(self.grid, self.rain, 10.0, 15.0), 1300.0)
         self.assertGreater(_folded(self.grid, self.rain, 15.0, 20.0), 680.0)
 
+    def test_the_summer_subtropics_get_their_rain(self):
+        # Before: 25-35° rained 0.96 as hard in summer as in winter on this
+        # world (Earth about 0.9-1.0 zonally, much more on the east coasts).
+        lat = self.grid.lat2d_deg
+        seasons = self.climate.seasons
+        north = lat > 0
+        summer = np.where(north, seasons["midsummer"]["precip_mm"],
+                          seasons["midwinter"]["precip_mm"])
+        winter = np.where(north, seasons["midwinter"]["precip_mm"],
+                          seasons["midsummer"]["precip_mm"])
+        self.assertGreater(_folded(self.grid, summer, 25.0, 35.0),
+                           1.05 * _folded(self.grid, winter, 25.0, 35.0))
+
+    def test_the_waves_leave_the_itcz_its_moisture(self):
+        # Before: the ITCZ band peaked at 2,121 mm and equatorial land got
+        # 1,252 on this world.
+        peak = max(_folded(self.grid, self.rain, low, low + 5.0)
+                   for low in (0.0, 5.0, 10.0))
+        self.assertGreater(peak, 2160.0)
+        self.assertGreater(_folded(self.grid, self.rain, 0.0, 5.0, self.land), 1290.0)
+
     def test_the_land_is_drier_than_the_sea(self):
         # Before: land rain 0.69 of sea rain on this world (0.86 on the
         # 720 x 360 Balanced worlds); Earth about 0.7-0.75.
@@ -209,6 +235,18 @@ class SeaIceTests(unittest.TestCase):
         np.testing.assert_array_equal(capped(field), gale(field))
         self.assertEqual(capped.diagnostics["cfl_substeps"],
                          gale.diagnostics["cfl_substeps"])
+
+    def test_the_summer_ridge_is_weaker_than_the_winter_one(self):
+        lat = self.grid.lat2d_deg
+        temp = 28.0 - 0.4 * np.abs(lat)
+        north = (lat[:, 0] > 20.0) & (lat[:, 0] < 45.0)
+        ridge = {}
+        for name, phase in (("summer", 0.5), ("winter", 0.0)):
+            decl = self.climate.declination(phase)
+            column = self.climate.pressure_field(temp, decl, _sea_decl=decl).mean(axis=1)
+            ridge[name] = float(column[north].max())
+        self.assertGreater(np.rad2deg(self.climate.declination(0.5)), 0.0)
+        self.assertLess(ridge["summer"], ridge["winter"] - 1.5)
 
     def test_the_sea_trough_runs_behind_the_sun(self):
         from world.climate import ITCZ_SEA_LAG_YEARS
