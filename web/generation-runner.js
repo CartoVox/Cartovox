@@ -686,7 +686,11 @@
               movedTo = reportedId;
               win.AtlasWorldFolder?.moved?.(worldId, reportedId, { firstBuild: true });
             }
-            showLivePreview(worldId, data.live_preview);
+            // A cancelled or failed build's folder goes to the Trash, and its
+            // last frame with it: asking for it then is only a 404.
+            if (data.status !== 'cancelled' && data.status !== 'failed') {
+              showLivePreview(worldId, data.live_preview);
+            }
             announceStatus(reportedId, kind, data);
             if (typeof data.elapsed === 'number') elapsed = data.elapsed;
             eta = typeof data.eta === 'number' ? data.eta : null;
