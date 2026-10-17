@@ -144,7 +144,8 @@ def test_saved_growing_evidence_is_visible_in_history_conditions(history_page, t
     run = json.loads((world/'history_run.json').read_text())
     assert run['model']['ground']['food_capacity']['method'] == 'shared_growing_window_ceiling'
     assert run['model']['food']['version'] == 4
-    assert run['model']['ground']['wild_food']['version'] == 1
+    # 9188f256 (biogeographic realms) made the wild food model version 2.
+    assert run['model']['ground']['wild_food']['version'] == 2
     assert run['model']['population']['version'] == 1
     assert run['model']['reach']['version'] == 1
 
