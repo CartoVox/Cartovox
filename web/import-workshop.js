@@ -2332,9 +2332,27 @@
         return true;
       }
 
-      /* Several files chosen or dropped at once are sections of one map. */
+      /* Several files chosen or dropped at once are sections of one map:
+         pictures go to the mosaic, GeoJSON files and shapefiles are merged
+         into one GeoJSON (world/vector_merge.py). */
+      const VECTOR_FILE = /\.(geojson|json|shp|zip)$/i;
       function readImportFiles(files) {
         const list = Array.from(files || []).filter(Boolean);
+        const vectors = list.filter(file => VECTOR_FILE.test(String(file.name || '')));
+        if (list.length > 1 && vectors.length) {
+          const input = node('terrain-heightfield-file');
+          if (input) input.value = '';
+          if (vectors.length !== list.length) {
+            const status = node('terrain-heightfield-status');
+            if (status) {
+              status.textContent = 'Choose either map pictures or GeoJSON files and shapefiles: '
+                + 'pictures are combined as a mosaic, vector files are merged into one world.';
+            }
+            return false;
+          }
+          mergeVectorFiles(list);
+          return true;
+        }
         if (list.length > 1 && typeof context.openMosaic === 'function') {
           context.openMosaic({ files: list });
           const input = node('terrain-heightfield-file');
@@ -2342,6 +2360,62 @@
           return true;
         }
         return readImportFile(list[0]);
+      }
+
+      const readAsDataUrl = file => new Promise((resolve, reject) => {
+        const reader = new FileReaderClass();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error(`The browser could not read ${file.name}.`));
+        reader.readAsDataURL(file);
+      });
+
+      /* Every file is read, sent together, and the one GeoJSON that comes
+         back is imported like a single file. Each file's own coordinate
+         system is read on the server; one that cannot be placed with the
+         others refuses the whole set, by name. */
+      async function mergeVectorFiles(list) {
+        const status = node('terrain-heightfield-status');
+        const say = text => { if (status) status.textContent = text; };
+        const large = list.find(file => file.size > maxSourceBytes);
+        if (large) {
+          say(`${large.name} is larger than the current ${maxSourceMegabytes} MB limit.`);
+          return false;
+        }
+        if (!FileReaderClass) return false;
+        say(`Combining ${list.length} vector files…`);
+        try {
+          const files = [];
+          for (const file of list) files.push({ name: file.name, data_url: await readAsDataUrl(file) });
+          const response = await fetch('/api/import-workshop/merge-vectors', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ files }),
+          });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || 'the files could not be combined');
+          resetImportCleanup();
+          state.terrainImportOriginal = null;
+          state.terrainImportTrace = null;
+          state.terrainImportUpload = {
+            name: String(data.name || 'combined-map.geojson'),
+            size: Number(data.size) || data.data_url.length,
+            data_url: data.data_url,
+            // The combined file lists what it was made from; the review's
+            // report reads it from there.
+            interpretation: null,
+          };
+          say(`${data.summary || `${list.length} files combined.`} Reading the coastline…`);
+          node('btn-clear-heightfield')?.classList.remove('hidden');
+          freshReading = true;
+          const panel = node('import-workshop');
+          if (panel) panel.innerHTML = '';
+          updateOverrideCount();
+          inspectImportSource();
+          return true;
+        } catch (error) {
+          say(`Could not combine the files: ${error.message}`);
+          return false;
+        }
       }
 
       function readImportFile(file) {

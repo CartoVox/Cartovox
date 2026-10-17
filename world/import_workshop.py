@@ -2006,6 +2006,12 @@ def _geojson_summary(data: bytes, filename: str) -> Optional[Dict[str, Any]]:
     if geometry is None:
         return None
     summary = {"carried": carried(geometry), "skipped": geometry["skipped"], "source": source}
+    if source == "geojson":
+        # Several files combined into this one (world/vector_merge.py).
+        from .vector_merge import merged_from
+        files = merged_from(data)
+        if files:
+            summary["merged_from"] = files
     if source == "azgaar":
         # What an FMG world brings beyond its places, counted for the report.
         summary["structure"] = {"provinces": len(geometry.get("provinces") or []),
@@ -2261,6 +2267,16 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
               "stand, realms are seeded inside their borders, roads and sea lanes are laid as drawn "
               "(your roads, to edit in the Sculptor like any you draw there), and names "
               "are lettered."))
+    if geo.get("merged_from"):
+        from .vector_merge import summary as merged_summary
+        files = geo["merged_from"]
+        transformed.append(row("Files combined", merged_summary(files)[:-1] + ": " + "; ".join(
+            f"{record.get('filename')} ({counted(int(record.get('land_polygons') or 0), 'land outline', 'land outlines')}, "
+            f"{record.get('crs')}{', reprojected' if record.get('reprojected') else ''})"
+            for record in files) + "."))
+        for record in files:
+            if record.get("crs_note"):
+                uncertain.append(row(f"Datum of {record.get('filename')}", str(record["crs_note"])))
     skipped = geo.get("skipped") or {}
     merak = result.get('merak') or {}
     if merak:

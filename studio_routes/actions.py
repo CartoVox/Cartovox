@@ -573,6 +573,51 @@ def post_import_workshop_mosaic(body: Body, _params: Mapping[str, str],
     })
 
 
+def post_import_workshop_merge_vectors(body: Body, _params: Mapping[str, str],
+                                       context: Context) -> JsonResponse:
+    """Several GeoJSON files or shapefiles, made into one GeoJSON
+    (world/vector_merge.py) that the ordinary import then reads. Nothing is
+    kept here: the combined file goes back to the workshop."""
+    from world import vector_merge
+    from world.import_limits import import_limit
+    worlds_root = str(_context(context, "worlds_root")())
+    source_limit = int(import_limit(worlds_root)["source_bytes"])
+    rows = body.get("files")
+    if not isinstance(rows, list):
+        return JsonResponse({"error": "Send the files to combine"}, 400)
+    files = []
+    for row in rows[:vector_merge.MAX_FILES + 1]:
+        if not isinstance(row, Mapping):
+            continue
+        name = str(row.get("name") or "file")[:160]
+        header, _, encoded = str(row.get("data_url") or "").partition(",")
+        try:
+            if not header.startswith("data:") or not header.endswith(";base64"):
+                raise ValueError
+            data = base64.b64decode(encoded, validate=True)
+        except (ValueError, binascii.Error):
+            return JsonResponse({"error": f"{name} could not be decoded"}, 400)
+        if len(data) > source_limit:
+            return JsonResponse({"error": f"{name} is larger than the "
+                                          f"{source_limit // (1024 * 1024)} MB limit"}, 400)
+        files.append({"data": data, "filename": name})
+    try:
+        merged = vector_merge.merge(files)
+    except (TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    if len(merged["data"]) > source_limit:
+        return JsonResponse({"error": (
+            "Together these files are larger than the "
+            f"{source_limit // (1024 * 1024)} MB limit; simplify their outlines "
+            "or combine fewer")}, 400)
+    return JsonResponse({
+        "name": merged["filename"], "size": len(merged["data"]),
+        "data_url": "data:application/geo+json;base64,"
+                    + base64.b64encode(merged["data"]).decode("ascii"),
+        "files": merged["files"], "bounds": merged["bounds"], "summary": merged["summary"],
+    })
+
+
 def post_import_workshop_labels(body: Body, _params: Mapping[str, str],
                                 context: Context) -> JsonResponse:
     """Read the names written on an uploaded map picture, for review.
@@ -749,6 +794,7 @@ ACTION_ROUTES = (
     _exact("/api/import-workshop/inspect", post_import_workshop_inspect),
     _exact("/api/import-workshop/labels", post_import_workshop_labels),
     _exact("/api/import-workshop/mosaic", post_import_workshop_mosaic),
+    _exact("/api/import-workshop/merge-vectors", post_import_workshop_merge_vectors),
     _exact("/api/tracing-drafts", post_tracing_drafts),
     _exact("/api/drawing-drafts", post_drawing_drafts),
     _exact("/api/world-canvas/export", post_world_canvas_export),

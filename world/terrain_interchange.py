@@ -151,6 +151,42 @@ def shapefile_field(data: bytes, filename: str = '', width=1024, height=512):
     is refused by that system's name. A `.prj` that is not WKT at all is
     ignored, as every `.prj` used to be.
     """
+    document, found, projection = shapefile_document(data, filename)
+    try:
+        field = geojson_field(json.dumps(document).encode(), width, height)
+    except ValueError as exc:
+        if 'longitude/latitude' in str(exc):
+            raise ValueError(shapefile_degrees_message(found, projection)) from exc
+        raise
+    meta = {'source': 'shapefile', 'outlines': len(document['features']),
+            'projection': _projection_name(projection)}
+    if found is not None:
+        meta['crs'] = found.summary()
+    return field, meta
+
+
+def shapefile_degrees_message(found, projection: str) -> str:
+    """Why a shapefile's outlines cannot be read as longitude and latitude."""
+    projected = _projection_name(projection)
+    if found is not None and found.geographic:
+        return (f'That shapefile\'s .prj says {found.label}, which is '
+                'longitude and latitude, but its coordinates are not '
+                'degrees. Export it again with the .prj that matches '
+                'its coordinates.')
+    if projected:
+        return ('That shapefile is not in longitude and latitude -- its '
+                f'.prj says {projected}. Reproject it to WGS 84 '
+                '(EPSG:4326) and export again.')
+    return ('That shapefile is not in longitude and latitude, and '
+            'there is no .prj with it to say what it is in. Import '
+            'the zip with its .prj, or reproject it to WGS 84 '
+            '(EPSG:4326) and export again.')
+
+
+def shapefile_document(data: bytes, filename: str = ''):
+    """A shapefile's polygons as a GeoJSON FeatureCollection, with the system
+    its `.prj` names (or None) and the `.prj` text. Outlines in a system that
+    reprojects are already longitude and latitude here."""
     from . import crs as crs_module
 
     projection = ''
@@ -199,32 +235,7 @@ def shapefile_field(data: bytes, filename: str = '', width=1024, height=512):
         {'type': 'Feature', 'properties': {},
          'geometry': {'type': 'Polygon', 'coordinates': rings}}
         for rings in polygons]}
-    try:
-        field = geojson_field(json.dumps(document).encode(), width, height)
-    except ValueError as exc:
-        if 'longitude/latitude' in str(exc):
-            projected = _projection_name(projection)
-            if found is not None and found.geographic:
-                message = (f'That shapefile\'s .prj says {found.label}, which is '
-                           'longitude and latitude, but its coordinates are not '
-                           'degrees. Export it again with the .prj that matches '
-                           'its coordinates.')
-            elif projected:
-                message = ('That shapefile is not in longitude and latitude -- its '
-                           f'.prj says {projected}. Reproject it to WGS 84 '
-                           '(EPSG:4326) and export again.')
-            else:
-                message = ('That shapefile is not in longitude and latitude, and '
-                           'there is no .prj with it to say what it is in. Import '
-                           'the zip with its .prj, or reproject it to WGS 84 '
-                           '(EPSG:4326) and export again.')
-            raise ValueError(message) from exc
-        raise
-    meta = {'source': 'shapefile', 'outlines': len(polygons),
-            'projection': _projection_name(projection)}
-    if found is not None:
-        meta['crs'] = found.summary()
-    return field, meta
+    return document, found, projection
 
 
 def _ring_to_lonlat(ring, found):

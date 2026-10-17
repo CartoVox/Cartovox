@@ -900,6 +900,7 @@ class StudioHandler(BaseHTTPRequestHandler):
         if path == "/api/structure-library":
             json_limit = MAX_STRUCTURE_LIBRARY_BODY_BYTES
         if path in ("/api/import-workshop/inspect", "/api/import-workshop/mosaic",
+                    "/api/import-workshop/merge-vectors",
                     "/api/generate"):
             from world.import_limits import import_limit
             json_limit = max(
