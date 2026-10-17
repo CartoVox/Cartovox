@@ -22,6 +22,21 @@ This note grows as the work lands.
   a picture of your lines and a picture of it laid over your coastline let
   you adjust the colour, the tolerance, the gap bridging and where it sits
   on the map. Outside the picture, plates are simulated as before.
+- With a plate map over your own coastline, mountains now rise where your
+  painted or drawn plates collide across your land: your continents are the
+  continental crust the relief is built from, where before the simulation's
+  own continents were, elsewhere, and a collision through your continent
+  could leave it low.
+- Plate edges you draw across a continent now come out as collisions about
+  half the time, as on Earth today, instead of mostly as rifts; the rest are
+  still rifts or sliding faults, because plate motion stays simulated.
+
+## The living world
+
+- A river leaving a dry hollow that only fills to its brim now carries on in
+  each season exactly what reached it; before, such a hollow held some wet-
+  season water back like a lake, and a rare world was refused by the water
+  checks.
 
 ## Saving, updating and the Library
 
@@ -49,6 +64,5 @@ This note grows as the work lands.
 
 - A painted plate picture must be in longitude and latitude to line up with
   GeoJSON land; a Web Mercator render cannot be aligned by moving and
-  stretching. Plate motion is still simulated, so a painted line can become
-  a rift rather than mountains, and over an imported coastline a collision
-  does not yet raise a mountain range.
+  stretching. Plate motion is still simulated, so some painted lines still
+  become rifts or sliding faults rather than mountains.
