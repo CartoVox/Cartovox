@@ -93,8 +93,10 @@ def test_example_build_shows_progress_immediately_and_reattaches_after_reload(
     # than falling back to a disabled card with no progress surface.
     # Keep one status GET in flight so navigation cancellation is exercised
     # every time, rather than only when the full suite happens to reload mid-poll.
-    with page.expect_request("**/api/generate/status?*", timeout=30_000):
-        hold_next_poll["value"] = True
+    # The held route says so itself: waiting for a request event instead
+    # missed a poll already sent when the hold was set (its event came
+    # first, its route after), and no other poll follows a held one.
+    hold_next_poll["value"] = True
     page.wait_for_function("window.__testHeldGenerationPoll === true",
                            timeout=30_000)
     assert len(held_polls) == 1
