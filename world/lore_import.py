@@ -18,9 +18,12 @@ import tempfile
 import time
 from xml.etree import ElementTree
 from .map_documents import synchronized
-from .windows_safe import atomic_write_bytes, rename_path
+from .windows_safe import atomic_write_bytes, rename_path, windows_refuses_name
 
 MAX_FILES = 50
+#: Why an attachment called ``con.png`` or ``aux.pdf`` is refused: Windows
+#: reads the name as a device, and pages embed the file by that name.
+WINDOWS_NAME = 'Windows cannot keep a file by this name; rename the file and choose it again'
 MAX_BYTES = 2 * 1024 * 1024
 MAX_FILE_BYTES = 512 * 1024
 MAX_PAGES = 200
@@ -318,6 +321,9 @@ def decode_files(files, source_app=None):
         if not isinstance(name, str) or not name.strip() or len(name) > 180 or '/' in name or '\\' in name or re.search(r'[\x00-\x1f\x7f]', name):
             raise ValueError('Use a plain source filename up to 180 characters')
         extension = Path(name).suffix.lower()
+        if (extension in ATTACHMENT_SIGNATURES or extension in FILE_SIGNATURES) and windows_refuses_name(name):
+            # Kept under its own name, which its pages embed it by.
+            raise ValueError(f'{name}: {WINDOWS_NAME}')
         data = item['data']
         if extension in ATTACHMENT_SIGNATURES:
             if not isinstance(data, str) or len(data) > 4 * ((MAX_ATTACHMENT_BYTES + 2) // 3):
@@ -412,7 +418,7 @@ def title_error(title):
 def page_filename(title, number):
     stem = re.sub(r'[<>:"/\\|?*\[\]#]', '-', title).strip(' .')[:100] or 'Untitled'
     while len(stem.encode('utf-8'))>180: stem=stem[:-1]
-    if re.fullmatch(r'(?i)(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?',stem): stem='Page '+stem
+    if windows_refuses_name(stem): stem='Page '+stem
     return f'{stem}.md'
 
 def markdown_text(value):
@@ -1212,6 +1218,8 @@ def _attachment_name_error(name):
     if not isinstance(name, str) or not name.strip() or len(name) > 180 or name.startswith('.') \
             or '/' in name or '\\' in name or re.search(r'[\x00-\x1f\x7f]', name):
         return 'Use a plain file name up to 180 characters'
+    if windows_refuses_name(name):
+        return f'{name}: {WINDOWS_NAME}'
     return ''
 
 

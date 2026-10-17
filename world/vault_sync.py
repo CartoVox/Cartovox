@@ -49,7 +49,7 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from .manifest import atomic_write_json, read_json
 from .map_documents import synchronized
-from .windows_safe import atomic_write_bytes, atomic_write_text
+from .windows_safe import atomic_write_bytes, atomic_write_text, windows_safe_name
 
 FORMAT = "cartovox-vault-export"
 VERSION = 1
@@ -783,6 +783,15 @@ def _entity_for(relative: str, heading: Optional[str], lore: dict, summary: dict
             "name": heading, "entry": row}
 
 
+def _name_of_stem(stem: str, folder: str) -> str:
+    """The name a generated page's file stem gives: ``Con (realm)`` is the
+    realm Con, filed so because Windows keeps the name for a device."""
+    from .codex import KIND_WORDS, page_stem
+    suffix = f" ({KIND_WORDS.get(folder)})"
+    name = stem[: -len(suffix)]
+    return name if stem.endswith(suffix) and name and page_stem(name, folder) == stem else stem
+
+
 def _candidates(relative: str, entity: Optional[dict], lore: dict) -> List[dict]:
     """Every prose value the page may print, with the override it would be."""
     out = []
@@ -1157,6 +1166,9 @@ def _destination(world_dir: str, relative: str, owner: str, copy: bool = False) 
             (GENERATED + "/", IMPORTED + "/", "novels/")):
         rest = relative.split("/", 1)[1] if relative.startswith(GENERATED + "/") else relative
         relative = f"{FROM_VAULT}/{rest}"
+    # A page written on a Mac may be called Aux.md, which Windows reads as a
+    # device: the Compendium keeps it as Aux_.md, so it opens everywhere.
+    relative = "/".join(windows_safe_name(part) or "_" for part in relative.split("/"))
     if not copy and not _exists(world_dir, relative):
         return relative
     stem, extension = os.path.splitext(relative)
@@ -1369,7 +1381,8 @@ def _plan(world_dir: str, upload: Dict[str, Any]) -> Dict[str, Any]:
         if not entity:
             continue
         if row["status"] == "renamed":
-            new_name = os.path.splitext(row["vault_path"].rsplit("/", 1)[-1])[0]
+            new_name = _name_of_stem(os.path.splitext(row["vault_path"].rsplit("/", 1)[-1])[0],
+                                     row["path"].split("/")[1])
             new_heading = _heading(_lines(row["text"]))
             if new_heading and new_heading[1] != heading[1]:
                 new_name = new_heading[1]

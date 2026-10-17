@@ -710,11 +710,13 @@ class _World:
         return out
 
     def page_for(self, kind: str, *stems: str) -> Optional[Dict[str, str]]:
+        from .codex import page_stem
         bucket = self.vault_pages.get(kind) or {}
         for stem in stems:
             if not stem:
                 continue
-            rel = bucket.get(str(stem).casefold())
+            # A realm called Aux is filed as "Aux (realm)" (world/codex.py).
+            rel = bucket.get(str(stem).casefold()) or bucket.get(page_stem(str(stem), kind).casefold())
             if rel:
                 title = os.path.basename(rel)[:-3]
                 return {"title": title, "path": rel,
@@ -724,9 +726,12 @@ class _World:
     def handbook_for(self, realm_name: str) -> Optional[Dict[str, str]]:
         if not realm_name:
             return None
-        path = os.path.join(self.dir, "handbooks", f"{realm_name}.md")
-        if os.path.isfile(path):
-            return {"title": f"{realm_name} handbook", "path": f"handbooks/{realm_name}.md",
+        from .codex import page_stem
+        stem = realm_name if os.path.isfile(os.path.join(self.dir, "handbooks", f"{realm_name}.md")) \
+            else page_stem(realm_name, "realms")
+        path = os.path.join(self.dir, "handbooks", f"{stem}.md")
+        if stem and os.path.isfile(path):
+            return {"title": f"{realm_name} handbook", "path": f"handbooks/{stem}.md",
                     "label": "Realm handbook"}
         return None
 

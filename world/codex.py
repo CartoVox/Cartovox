@@ -26,7 +26,7 @@ from .names import resolve_hearth_display_names
 from .government_reading import markdown_lines as government_markdown_lines
 from .physiography import region_details
 from .political_presentation import NO_REALMS_YET, resolve_political_presentation
-from .windows_safe import replace_file, replacing
+from .windows_safe import replace_file, replacing, windows_safe_name
 
 
 def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any]) -> str:
@@ -122,6 +122,7 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
 
     # 7. Realms files
     blazons = {str(row.get("id")): row.get("blazon") for row in stats.get("arms") or []}
+    realm_files: set = set()
     for r in presentation["detailed_realms"]:
         arms_path = media.get(f"arms:{r.get('id')}")
         flag_path = media.get(f"flags:{r.get('id')}")
@@ -131,15 +132,17 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
                 r, stats, land_pages, natural_region_links),
             arms=({"path": f"../{arms_path}", "blazon": blazons.get(str(r.get("id")))}
                   if arms_path else None),
-            flag=({"path": f"../{flag_path}"} if flag_path else None))
+            flag=({"path": f"../{flag_path}"} if flag_path else None),
+            taken=realm_files)
 
     # 8. Cultures files
     for index, c in enumerate(lore.get("cultures", [])):
         _write_culture_file(cultures_dir, c, culture_pages["by_index"][index])
 
     # 9. Places of Power files
+    power_files: set = set()
     for p in lore.get("places_of_power", []):
-        _write_poi_file(poi_dir, p)
+        _write_poi_file(poi_dir, p, power_files)
 
     # 10. Geography files
     _write_geography_files(geo_dir, stats, lore)
@@ -175,6 +178,11 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
     #     author's own continuity log beside the generated namespace.
     _write_novel_scaffold(novels_dir, world_name, lore)
     _ensure_continuity_log(codex_dir)
+
+    # 13b. A page filed under another name than its own (a realm called Aux
+    #      is "Aux (realm)"): every link to it points at its file. Before the
+    #      author's vault edits, which were made on the pages as linked.
+    relink_folder(generated_dir, renamed_pages(generated_dir))
 
     # 14. Edits the author made to these pages in Obsidian and brought back
     #     (world/vault_sync.py), laid on the pages just drawn. Last, so every
@@ -348,6 +356,93 @@ def _slug(name: str) -> str:
     return "".join(c for c in name if c.isalnum() or c in (" ", "_", "-")).strip()
 
 
+#: What a page is filed as when its name is one Windows keeps for a device:
+#: a realm called Aux is ``realms/Aux (realm).md``, never ``Aux.md``.
+KIND_WORDS = {"realms": "realm", "cities": "town", "cultures": "culture",
+              "places_of_power": "place of power", "divisions": "division"}
+#: The generated folders whose pages other pages link by bare name, ``[[Name]]``.
+_NAME_LINKED = ("realms", "cities", "cultures", "places_of_power")
+_WIKI_LINK = re.compile(r"\[\[([^\]|#\n]+)(#[^\]|\n]*)?(\|[^\]\n]*)?\]\]")
+
+
+def page_stem(name: str, folder: str = "") -> str:
+    """The file stem of the page for ``name`` in a generated folder: its slug,
+    and the kind after a name Windows keeps for a device. Empty for a name
+    with nothing a file name keeps."""
+    word = KIND_WORDS.get(folder)
+    return windows_safe_name(_slug(str(name or "")), f" ({word})" if word else "_")
+
+
+def _unique(stem: str, taken: set) -> str:
+    """``stem``, or ``stem_2`` and on where a page in the folder already has it
+    in any case: Windows and macOS keep one file for ``Vel`` and ``VEL``."""
+    candidate, number = stem, 2
+    while candidate.casefold() in taken:
+        candidate, number = f"{stem}_{number}", number + 1
+    taken.add(candidate.casefold())
+    return candidate
+
+
+def renamed_pages(generated_dir: str) -> Dict[str, str]:
+    """The name and file stem of each linked page not filed under its name:
+    one Windows keeps for a device, or one a page in another case took first.
+    Read from the pages, so the vault index drawn when the vault is packed
+    links them alike. Empty in a world whose names were all safe."""
+    out: Dict[str, str] = {}
+    for folder in _NAME_LINKED:
+        path = os.path.join(generated_dir, folder)
+        try:
+            files = sorted(os.listdir(path))
+        except OSError:
+            continue
+        present = set(files)
+        for entry in files:
+            stem = entry[:-3]
+            if not entry.endswith(".md") or not (stem.endswith(")") or re.search(r"_\d+$", stem)):
+                continue
+            try:
+                with open(os.path.join(path, entry), encoding="utf-8") as handle:
+                    first = handle.readline()
+            except (OSError, UnicodeDecodeError):
+                continue
+            name = first[2:].rstrip("\n") if first.startswith("# ") else ""
+            safe = page_stem(name, folder)
+            if not name or name in out or stem == _slug(name):
+                continue
+            if stem == safe or (re.fullmatch(re.escape(safe) + r"_\d+", stem)
+                                and safe + ".md" not in present):
+                out[name] = stem
+    return out
+
+
+def relink(paths, renamed: Dict[str, str]) -> None:
+    """Point every ``[[Name]]`` on these pages at the file a renamed page has,
+    still showing the name: ``[[Aux (realm)|Aux]]``."""
+    if not renamed:
+        return
+
+    def swap(match):
+        target, heading, shown = match.group(1), match.group(2) or "", match.group(3)
+        if target not in renamed:
+            return match.group(0)
+        return f"[[{renamed[target]}{heading}{shown or '|' + target + heading}]]"
+
+    for path in paths:
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        changed = _WIKI_LINK.sub(swap, text)
+        if changed != text:
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(changed)
+
+
+def relink_folder(folder: str, renamed: Dict[str, str]) -> None:
+    """:func:`relink` every page under ``folder``."""
+    if renamed:
+        relink([os.path.join(root, name) for root, _, files in os.walk(folder)
+                for name in sorted(files) if name.endswith(".md")], renamed)
+
+
 def _load_physiography(out_dir: str) -> dict:
     try:
         with open(os.path.join(out_dir, "physiography.json"),
@@ -475,6 +570,8 @@ def _culture_page_targets(cultures: list) -> Dict[str, Any]:
 def _culture_link(display_name: str, target: str) -> str:
     display_name = str(display_name or target or "Culture")
     target = str(target or display_name)
+    if page_stem(target, "cultures") != _slug(target):
+        target = page_stem(target, "cultures")
     if target == display_name:
         return f"[[{target}]]"
     return f"[[{target}|{display_name}]]"
@@ -1033,7 +1130,8 @@ def _write_realm_file(realms_dir: str, realm: dict, lore: dict,
                       culture_pages: Dict[str, Any],
                       natural_region_links: list[str] | None = None,
                       arms: Dict[str, Any] | None = None,
-                      flag: Dict[str, Any] | None = None):
+                      flag: Dict[str, Any] | None = None,
+                      taken: set | None = None):
     culture_name = realm.get("culture_name", "")
     culture_target = culture_pages["by_id"].get(
         str(realm.get("culture_id") or ""), culture_name)
@@ -1140,7 +1238,8 @@ def _write_realm_file(realms_dir: str, realm: dict, lore: dict,
         "---",
         "[[Overview]] | [[Timeline]] | [[Trade_and_Economy]]"
     ])
-    filename = f"{_slug(realm['name'])}.md"
+    stem = page_stem(realm['name'], "realms")
+    filename = f"{_unique(stem, taken) if taken is not None else stem}.md"
     with open(os.path.join(realms_dir, filename), "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
 
@@ -1247,12 +1346,12 @@ def _write_culture_file(cultures_dir: str, culture: dict, page_target: str):
             "> **Author prompt:** How do this culture's measured climate and "
             "terrain shape daily life, warfare, and burial?")
     lines.extend(["", "---", "[[Overview]] | [[Religions]]"])
-    filename = f"{_slug(page_target)}.md"
+    filename = f"{page_stem(page_target, 'cultures')}.md"
     with open(os.path.join(cultures_dir, filename), "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
 
 
-def _write_poi_file(poi_dir: str, poi: dict):
+def _write_poi_file(poi_dir: str, poi: dict, taken: set | None = None):
     legend = lore_value(poi, "origin_legend")
     phenomenon = lore_value(poi, "supernatural_phenomenon")
     lines = [
@@ -1279,7 +1378,8 @@ def _write_poi_file(poi_dir: str, poi: dict):
             "> **Author prompt:** What, if anything, can be recovered from this place?",
         ])
     lines.extend(["", "---", "[[Overview]] | [[Timeline]] | [[Story_Hooks]]"])
-    filename = f"{_slug(poi['name'])}.md"
+    stem = page_stem(poi['name'], "places_of_power")
+    filename = f"{_unique(stem, taken) if taken is not None else stem}.md"
     with open(os.path.join(poi_dir, filename), "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
 
@@ -1482,14 +1582,8 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
     written = set()
 
     def _path(city_name, i):
-        base = _slug(city_name) or f"City_{i}"
-        path = os.path.join(cities_dir, base + ".md")
-        n = 2
-        while path in written:
-            path = os.path.join(cities_dir, f"{base}_{n}.md")
-            n += 1
-        written.add(path)
-        return path
+        base = page_stem(city_name, "cities") or f"City_{i}"
+        return os.path.join(cities_dir, _unique(base, written) + ".md")
 
     city_plan_records = {
         str(row.get("key")): row

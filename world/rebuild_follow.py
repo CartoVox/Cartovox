@@ -460,6 +460,9 @@ JUDGED = {"cities": "cities", "realms": "realms", "cultures": "cultures", "power
 #: World panel opens.
 _RANK = {kind: rank for rank, kind in enumerate(JUDGED)}
 MAX_PROSE_BYTES = 4 * 1024 * 1024
+#: The Compendium folder each judged kind's pages are filed in.
+_PAGE_FOLDERS = {"cities": "cities", "realms": "realms", "cultures": "cultures",
+                 "powers": "places_of_power"}
 
 
 def _slug(name: str) -> str:
@@ -555,6 +558,10 @@ def place_index(world_dir: str) -> Dict[str, List[Tuple[str, str, str]]]:
         if kind not in JUDGED or not ident or not name:
             continue
         keys = {name.casefold(), _slug(name).casefold()}
+        if kind in _PAGE_FOLDERS:
+            # A realm called Aux has the page "Aux (realm)" (world/codex.py).
+            from .codex import page_stem
+            keys.add(page_stem(name, _PAGE_FOLDERS[kind]).casefold())
         if kind == "lands":
             keys = {f"{_slug(name)} ({ident})".casefold(), f"{name} ({ident})".casefold()} | keys
         for key in keys:

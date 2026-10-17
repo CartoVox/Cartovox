@@ -56,9 +56,10 @@ def _rows(world_dir: str, lore: Mapping[str, Any], stats: Mapping[str, Any]) -> 
 def _page_names(rows: Sequence[Mapping[str, Any]], taken: set) -> Dict[str, str]:
     """A file name for each division: its name, or its name and id where two
     divisions (or a division and another vault page) share one."""
+    from .codex import page_stem
     names: Dict[str, str] = {}
     for row in rows:
-        base = _slug(str(row.get("name") or row["id"])) or str(row["id"])
+        base = page_stem(str(row.get("name") or row["id"]), "divisions") or str(row["id"])
         name = base if base.casefold() not in taken else f"{base} ({row['id']})"
         taken.add(name.casefold())
         names[str(row["id"])] = name

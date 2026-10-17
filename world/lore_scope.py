@@ -537,4 +537,8 @@ def write_vault_index(world_dir: str) -> bool:
         block.append(_OVERVIEW_END)
         with open(overview_path, "w", encoding="utf-8") as handle:
             handle.write(overview + "\n\n" + "\n".join(block) + "\n")
+    # A realm called Aux is filed as "Aux (realm)" (world/codex.py).
+    from .codex import relink, renamed_pages
+    relink([path for path in (index_path, overview_path) if os.path.isfile(path)],
+           renamed_pages(generated))
     return True

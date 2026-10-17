@@ -23,6 +23,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 import functools
 import os
+import re
 import secrets
 import shutil
 import time
@@ -230,6 +231,26 @@ def windows_refuses_name(name: str) -> bool:
     """
     stem = name.split(".", 1)[0].rstrip(" ")
     return stem.upper() in _DEVICE_NAMES or name != name.rstrip(" .")
+
+
+#: Characters no Windows file name may hold.
+_FORBIDDEN = re.compile(r'[\x00-\x1f<>:"/\\|?*]')
+
+
+def windows_safe_name(name: str, mark: str = "_") -> str:
+    """``name`` as a file or folder name every system keeps.
+
+    The characters Windows forbids become ``-`` and trailing dots and spaces
+    go. A device name keeps its letters with ``mark`` after them, before any
+    extension: ``Aux.md`` becomes ``Aux_.md``, or ``Aux (realm).md`` with
+    ``mark=" (realm)"``. A name every system already keeps comes back as it
+    was, and an empty one stays empty for the caller's own fallback.
+    """
+    name = _FORBIDDEN.sub("-", name).rstrip(" .")
+    head, dot, rest = name.partition(".")
+    if head.rstrip(" ").upper() in _DEVICE_NAMES:
+        name = head.rstrip(" ") + mark + dot + rest
+    return name
 
 
 #: The longest path Windows opens unless long paths are switched on for the

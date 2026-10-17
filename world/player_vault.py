@@ -34,6 +34,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Set
 from .gazetteer import build_gazetteer_entry, build_gazetteer_index, bulk_world
 from .lore_map import build_lore_overlay
 from .player_handout import _campaign, visible
+from .windows_safe import windows_safe_name
 
 #: Kinds that are public geography: always in a player vault.
 PUBLIC_KINDS = ("continents", "oceans", "waters", "lands", "ranges", "rivers", "lakes",
@@ -75,9 +76,12 @@ def known_characters(world_dir: str, campaign: Mapping[str, Any]) -> tuple[List[
     return known, unknown
 
 
-def _file_name(name: str) -> str:
+def _file_name(name: str, kind: str = "") -> str:
+    """A page's file name: what Obsidian links by, and what Windows can hold
+    (a realm called Aux is ``Aux (Realm)``)."""
     cleaned = re.sub(r'[\\/:*?"<>|#^\[\]]+', " ", str(name)).strip().rstrip(".")
-    return re.sub(r"\s+", " ", cleaned)[:120] or "Untitled"
+    cleaned = re.sub(r"\s+", " ", cleaned)[:120].rstrip(" .")
+    return windows_safe_name(cleaned, f" ({kind})" if kind else "_") or "Untitled"
 
 
 def _entries(world_dir: str, campaign: Mapping[str, Any]) -> tuple[List[Dict[str, Any]], Set[str]]:
@@ -171,11 +175,16 @@ def build(world_dir: str, campaign_id: Optional[str] = None) -> Dict[str, Any]:
     # Two places can share a name; the second keeps its kind in its file name.
     names: Dict[str, str] = {}
     taken: Set[str] = set()
+    # A link points at the file and shows the name where Windows made them differ.
+    links: Dict[str, str] = {}
     for entry in entries:
-        base = _file_name(entry.get("name") or entry["id"])
-        name = base if base.lower() not in taken else _file_name(f"{base} ({entry.get('kind_label') or entry.get('kind')})")
+        kind = entry.get('kind_label') or entry.get('kind')
+        base = _file_name(entry.get("name") or entry["id"], kind)
+        name = base if base.lower() not in taken else _file_name(f"{base} ({kind})")
         taken.add(name.lower())
         names[entry["id"]] = name
+        plain = _file_name(entry.get("name") or entry["id"])
+        links[entry["id"]] = name if base == plain else f"{name}|{plain}"
     counts: Dict[str, int] = {}
     buffer = io.BytesIO()
     # Hundreds of dossiers from one reading of the world, not one each.
@@ -191,7 +200,7 @@ def build(world_dir: str, campaign_id: Optional[str] = None) -> Dict[str, Any]:
                 counts[folder] = counts.get(folder, 0) + 1
                 continue
             dossier = build_gazetteer_entry(world_dir, entry["id"], world=world)
-            text = page(dossier, names, hidden_names)
+            text = page(dossier, links, hidden_names)
             arms = next((row for row in dossier.get("figures") or [] if row.get("kind") == "arms"), None)
             source = os.path.join(world_dir, str(arms.get("path") or "")) if arms else ""
             if arms and os.path.isfile(source):
@@ -209,7 +218,7 @@ def build(world_dir: str, campaign_id: Optional[str] = None) -> Dict[str, Any]:
             index += [summary, ""]
         index += ["What the party knows of this world. Places not yet discovered are not here.", ""]
         for kind, folder in FOLDERS.items():
-            members = sorted((names[e["id"]] for e in entries if e.get("kind") == kind), key=str.lower)
+            members = sorted((links[e["id"]] for e in entries if e.get("kind") == kind), key=str.lower)
             if members:
                 index += [f"## {folder}", ""] + [f"- [[{name}]]" for name in members] + [""]
         archive.writestr(f"{root}/Index.md", "\n".join(index).rstrip() + "\n")

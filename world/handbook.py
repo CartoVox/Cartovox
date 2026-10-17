@@ -363,6 +363,10 @@ def build_handbooks(out_dir: str, lore: Dict[str, Any],
     hooks = lore.get("story_hooks") or []
     all_events = [ev for era in timeline for ev in era.get("events", [])]
 
+    from .codex import _unique, page_stem, relink_folder, renamed_pages
+    # Its vault links reach the Compendium's pages, filed as they are there.
+    renamed = renamed_pages(os.path.join(out_dir, "codex", "_generated"))
+    files: set = set()
     index = [f"# {world_name} — Realm Handbooks", "",
              ("> One compiled handbook per promoted realm, for writing novels "
               "set in it. Secondary political regions remain in structured "
@@ -577,7 +581,11 @@ def build_handbooks(out_dir: str, lore: Dict[str, Any],
         lines.append(f"Vault links: [[{name}]] · [[{capital}]] · "
                      f"[[{culture.get('name', '')}]] · [[Timeline]] · [[Trade_and_Economy]]")
 
-        fname = _slug(name) or f"Realm_{i + 1}"
+        own = page_stem(name, "realms") or f"Realm_{i + 1}"
+        first = own.casefold() not in files
+        fname = _unique(own, files)
+        if first and _slug(name) and fname != _slug(name):
+            renamed[name] = fname
         with open(os.path.join(hb_dir, fname + ".md"), "w", encoding="utf-8") as f:
             f.write("\n".join(lines))
         index.append(f"- **[[{name}]]** — {r.get('government_type') or 'Realm'}, "
@@ -624,6 +632,8 @@ def build_handbooks(out_dir: str, lore: Dict[str, Any],
 
     with open(os.path.join(hb_dir, "README.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(index))
+    # A realm called Aux is "Aux (realm).md" here as in the Compendium.
+    relink_folder(hb_dir, renamed)
 
     zip_path = os.path.join(out_dir, "realm_handbooks.zip")
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zipf:
