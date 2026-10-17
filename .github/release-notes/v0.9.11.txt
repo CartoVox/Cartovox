@@ -79,6 +79,14 @@ This note grows as the work lands.
   until the history is run again.
 - Where two rivers meet just above a town, the town's records now show one
   culvert carrying both rivers (both named) instead of one copy per river.
+- Ocean currents now run as real gyres: warm currents stream poleward along
+  the eastern coasts of the continents, as the Gulf Stream and the Kuroshio
+  do, and cold water drifts back slowly across the open ocean and down the
+  far shores. Summers in the subtropics are no longer held as dry as
+  winters, so subtropical east coasts get humid, rainy summers, and the
+  tropical rain belt and the equatorial forests get back some of the rain
+  they had lost. Mediterranean woodland is a little rarer on the wetter
+  coasts.
 
 ## Saving, updating and the Library
 
