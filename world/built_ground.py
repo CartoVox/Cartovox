@@ -109,6 +109,12 @@ def link_culverts(hydrology, reaches: List[Dict[str, Any]], river: np.ndarray,
     well, so it gets a culvert last of all, with ``inlet_lake`` and the
     lake-shore ``inlet_cell``; the town names the river that runs through
     the lake.
+
+    Tributaries that enter built ground by the same cell, or meet at a
+    junction right above it, share one culvert: its ``inlet_reaches`` lists
+    them all, ``inlet_reach`` is the one bringing the most water and
+    ``inflow_m3s`` is all they bring (``inlet_reaches`` is empty where no
+    reach leads in).
     """
     sealed = getattr(hydrology, "sealed", None)
     if getattr(hydrology, "sealed_runoff_schema", None) != 1 or sealed is None:
@@ -149,10 +155,26 @@ def link_culverts(hydrology, reaches: List[Dict[str, Any]], river: np.ndarray,
         if 0 <= shore and 0 <= cursor and sealed[cursor] and int(downstream[shore]) == cursor:
             lakes[len(inlets)] = int(node.id)
             inlets.append((None, shore))
+    # One culvert per cell the water enters built ground by: tributaries
+    # meeting there, or at the junction right above it, run under the town
+    # as one river.
+    entering: Dict[int, Dict[str, Any]] = {}
+    ends: Dict[int, set] = {}
     for index, (reach, end) in enumerate(inlets):
         cursor = int(downstream[end])
         if cursor < 0 or not sealed[cursor]:
             continue
+        shared = entering.get(cursor)
+        if shared is not None:
+            # Water arriving by another cell adds to the culvert's inflow; a
+            # second tributary ending at the same junction was already in it.
+            if end not in ends[shared["id"]]:
+                ends[shared["id"]].add(end)
+                shared["inflow_m3s"] += float(q[end])
+            if reach is not None:
+                _join_culvert(shared, reach, reaches, q)
+            continue
+        entry = cursor
         cells, seen = [], set()
         while 0 <= cursor and sealed[cursor] and land[cursor] and not water[cursor] \
                 and cursor not in seen:
@@ -162,6 +184,7 @@ def link_culverts(hydrology, reaches: List[Dict[str, Any]], river: np.ndarray,
         if not cells:
             continue
         record = {"id": len(culverts), "inlet_reach": -1 if reach is None else int(reach["id"]),
+                  "inlet_reaches": [] if reach is None else [int(reach["id"])],
                   "cells": cells, "outlet_kind": "sink", "outlet_reach": -1, "outlet_lake": -1,
                   "length_km": float(step_km[cells].sum()),
                   "inflow_m3s": float(q[end]), "outflow_m3s": float(q[cells[-1]])}
@@ -183,19 +206,38 @@ def link_culverts(hydrology, reaches: List[Dict[str, Any]], river: np.ndarray,
                 break
             seen.add(cursor)
             cursor = int(downstream[cursor])
+        entering[entry], ends[record["id"]] = record, {end}
+        culverts.append(record)
         if reach is None:
             record["inlet_cell"] = end
             if index in lakes:
                 record["inlet_lake"] = lakes[index]
-            culverts.append(record)
             continue
-        reach["culvert"] = record["id"]
-        if record["outlet_reach"] >= 0 and record["outlet_reach"] != int(reach["id"]):
-            reach["culvert_outlet_reach"] = int(record["outlet_reach"])
-            below = reaches[record["outlet_reach"]]
-            below.setdefault("culvert_inflow_reaches", []).append(int(reach["id"]))
-        culverts.append(record)
+        _link_reach(record, reach, reaches)
     return culverts
+
+
+def _link_reach(record: Dict[str, Any], reach: Dict[str, Any],
+                reaches: List[Dict[str, Any]]) -> None:
+    """Link a reach above built ground to its culvert and the reach below."""
+    reach["culvert"] = record["id"]
+    if record["outlet_reach"] >= 0 and record["outlet_reach"] != int(reach["id"]):
+        reach["culvert_outlet_reach"] = int(record["outlet_reach"])
+        below = reaches[record["outlet_reach"]]
+        below.setdefault("culvert_inflow_reaches", []).append(int(reach["id"]))
+
+
+def _join_culvert(record: Dict[str, Any], reach: Dict[str, Any],
+                  reaches: List[Dict[str, Any]], q: np.ndarray) -> None:
+    """A further tributary entering built ground where a culvert already
+    does: listed on that culvert, whose ``inlet_reach`` is whichever
+    tributary brings the most water."""
+    def arriving(reach_id: int) -> float:
+        path = np.asarray(reaches[reach_id]["path"])
+        return float(q[int(path[-2])])
+    _link_reach(record, reach, reaches)
+    record["inlet_reaches"] = sorted(record["inlet_reaches"] + [int(reach["id"])])
+    record["inlet_reach"] = max(record["inlet_reaches"], key=lambda rid: (arriving(rid), -rid))
 
 
 def drain_report(hydrology, culverts: List[Dict[str, Any]], reaches: List[Dict[str, Any]],
@@ -323,8 +365,13 @@ def summary_records(hydrology, river_numbers: Dict[int, int]) -> List[Dict[str, 
                 key = None if found is None else f"R{found}"
             if key is None:
                 key = number(inlet if inlet >= 0 else culvert["outlet_reach"])
-            if key is not None and key not in rivers:
-                rivers.append(key)
+            # Tributaries meeting above the town run under it in one culvert,
+            # each named; the one bringing the most water first.
+            keys = [key] + [number(value) for value in culvert.get("inlet_reaches") or ()
+                            if int(value) != inlet]
+            for key in keys:
+                if key is not None and key not in rivers:
+                    rivers.append(key)
         # Rivers that send some of their water through its drains without
         # running under it: a delta's trunk whose arm enters the town.
         through = []

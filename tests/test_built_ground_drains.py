@@ -17,16 +17,20 @@ from world.sphere import Grid
 H, W = 13, 24
 
 
-def valley(sealed=None, rain=6000., lake=False, coast=0):
+def valley(sealed=None, rain=6000., lake=False, coast=0, tributary=None):
     """A valley draining west to the sea, its trunk along row 6; ``sealed``
     is a town's built ground. ``lake`` sinks a hollow at columns 10-13 that
-    fills to a lake spilling west at (6, 9); ``coast`` columns are sea."""
+    fills to a lake spilling west at (6, 9); ``coast`` columns are sea;
+    ``tributary`` folds the north side into a side valley that joins the
+    trunk at about that column."""
     cfg = replace(CONFIG, width=W, height=H, radius_km=20., erosion_passes=0,
                   lake_evaporation_scale=0., lake_seepage_mm_yr=0., river_threshold_km2=60.)
     rows, cols = np.mgrid[0:H, 0:W]
     z = cols * 20. + np.abs(rows - 6) * 30. + 5.
     if lake:
         z[5:8, 10:14] -= 150.
+    if tributary is not None:
+        z[:6] += np.abs(cols[:6] - tributary) * 40.
     z[:, :max(coast, 1)] = -10.
     return Hydrology(Grid(W, H, cfg.radius_km), cfg, z, z > 0., np.full(z.shape, rain),
                      np.full(z.shape, 15.), sealed=sealed).run()
@@ -82,6 +86,35 @@ def test_a_river_drawn_one_cell_above_a_town_is_named_by_its_drains():
     numbers = {int(below["course"]): 4}
     (record,) = built_ground.summary_records(built, numbers)
     assert record["rivers"] == ["R4"] and record["culverts"] == 1
+
+
+@pytest.mark.parametrize("column", [8, 9])
+def test_tributaries_meeting_above_a_town_share_one_culvert(column):
+    # The side valley joins the trunk at (6, 9): a town there takes both
+    # rivers in by its first cell, a town just below takes the junction's.
+    # Either way one culvert, not one per tributary.
+    built = valley(town(((6, column),)), tributary=10)
+    (culvert,) = built.built_ground_drains["culverts"]
+    reaches = built.river_reaches
+    assert len(culvert["inlet_reaches"]) == 2 and culvert["inlet_reach"] in culvert["inlet_reaches"]
+    q = built.discharge_mean_m3s.reshape(-1)
+    feeding = [reaches[value] for value in culvert["inlet_reaches"]]
+    assert all(reach["culvert"] == culvert["id"] for reach in feeding)
+    # Named for the tributary bringing the most water, carrying all of it.
+    assert culvert["inlet_reach"] == max(
+        culvert["inlet_reaches"], key=lambda value: q[int(reaches[value]["path"][-2])])
+    assert culvert["inflow_m3s"] == pytest.approx(
+        sum(q[end] for end in {int(reach["end"]) for reach in feeding}))
+    assert culvert["outflow_m3s"] >= culvert["inflow_m3s"]
+    below = reaches[culvert["outlet_reach"]]
+    assert sorted(below["culvert_inflow_reaches"]) == culvert["inlet_reaches"]
+    (area,) = built.built_ground_drains["areas"]
+    assert area["culverts"] == [culvert["id"]]
+    numbers = {int(reaches[value]["course"]): 10 + value for value in culvert["inlet_reaches"]}
+    (record,) = built_ground.summary_records(built, numbers)
+    main = numbers[int(reaches[culvert["inlet_reach"]]["course"])]
+    assert record["culverts"] == 1 and record["rivers"][0] == "R%d" % main
+    assert set(record["rivers"]) == {"R%d" % value for value in numbers.values()}
 
 
 def test_drains_overflow_when_the_river_outgrows_them_and_the_water_stays_in_the_channel(monkeypatch):
