@@ -23,6 +23,32 @@ def source_hashes(world):
             and path.name not in (".cartovox-edit-session.json", ".cartovox-documents.lock")}
 
 
+def workbook_rows(path):
+    """Every sheet's rows as text, by sheet name (cells are inline strings
+    or numbers, as world/manuscript/report_files.py writes them)."""
+    rel = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
+    with zipfile.ZipFile(path) as archive:
+        links = {node.get("Id"): node.get("Target") for node in
+                 ET.fromstring(archive.read("xl/_rels/workbook.xml.rels"))}
+        sheets = {}
+        for sheet in ET.fromstring(archive.read("xl/workbook.xml")).findall("s:sheets/s:sheet", NS):
+            target = links[sheet.get(rel)].lstrip("/")
+            part = ET.fromstring(archive.read(target if target.startswith("xl/") else "xl/" + target))
+            rows = []
+            for row in part.findall("s:sheetData/s:row", NS):
+                cells = {}
+                for cell in row.findall("s:c", NS):
+                    letters = "".join(char for char in cell.get("r") if char.isalpha())
+                    column = 0
+                    for char in letters:
+                        column = column * 26 + ord(char) - 64
+                    text = cell.find("s:is/s:t", NS) if cell.get("t") == "inlineStr" else cell.find("s:v", NS)
+                    cells[column - 1] = text.text if text is not None and text.text else ""
+                rows.append([cells.get(index, "") for index in range(max(cells, default=-1) + 1)])
+            sheets[sheet.get("name")] = rows
+    return sheets
+
+
 def test_insights_xlsx_downloads_current_chapter_book_and_series(atlas_page, tmp_path):
     from playwright.sync_api import expect
     page = atlas_page.page
@@ -81,22 +107,21 @@ def test_insights_xlsx_downloads_current_chapter_book_and_series(atlas_page, tmp
                 assert "16 chapters" in names and "17 tag adverbs" in names
                 assert all(not ET.fromstring(archive.read(entry)).findall(".//s:f", NS)
                            for entry in archive.namelist() if entry.startswith("xl/worksheets/"))
-            import openpyxl
-            workbook = openpyxl.load_workbook(target, read_only=True)
-            context = dict(workbook["00 report context"].iter_rows(min_row=2, values_only=True))
+            # Cells read back as text: openpyxl is not a dependency of the suite.
+            workbook = workbook_rows(target)
+            context = {row[0]: row[1] for row in workbook["00 report context"][1:]}
             assert context["Scope"] == scope
-            chapters = list(workbook["16 chapters"].iter_rows(min_row=2, values_only=True))
+            chapters = workbook["16 chapters"][1:]
             arrival = next(row for row in chapters if row[0] == book and row[1] == "Arrival 雪")
-            assert arrival[2] == 15, arrival
-            assert list(workbook["20 source versions"].iter_rows(min_row=2, values_only=True))
+            assert arrival[2] == "15", arrival
+            assert workbook["20 source versions"][1:]
             if scope != "chapter":
                 assert "14 points of view" in names
             if scope == "series":
-                heads = next(workbook["01 corpus metrics"].iter_rows(values_only=True))
+                heads = workbook["01 corpus metrics"][0]
                 assert book in heads and other in heads
-                assert next(row for row in workbook["01 corpus metrics"].iter_rows(min_row=2, values_only=True)
-                            if row[0] == "words")[1] == 17
-            workbook.close()
+                assert next(row for row in workbook["01 corpus metrics"][1:]
+                            if row[0] == "words")[1] == "17"
             evidence["downloads"].append({"scope": scope, "filename": event.value.suggested_filename,
                                            "sha256": hashlib.sha256(target.read_bytes()).hexdigest(), "sheets": names})
             if atlas_page.viewport["name"] == "desktop":
