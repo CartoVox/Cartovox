@@ -79,6 +79,15 @@ This note grows as the work lands.
   Windows and macOS; it said a book with that name already existed.
 - On Windows, notes brought in from a notes inbox folder keep their line
   endings exactly and are no longer cut short at a stray Ctrl+Z character.
+- A realm, town, culture or place of power called Aux, Con, Nul, Prn, Com1
+  or Lpt1 now gets a vault page Windows can open, such as "Aux (realm)", in
+  the Compendium vault, the realm handbooks and player vaults. Links still
+  show the plain name, and edits made to the page in Obsidian still come
+  back to the right place. Two towns or realms whose names differ only in
+  capitals now each get their own page instead of one overwriting the other.
+  A page of yours with such a name is kept as "Aux_" when it comes back from
+  your vault, and an attachment with such a name is refused with a note
+  asking you to rename it.
 
 ## Settings and the app
 
