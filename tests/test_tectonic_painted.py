@@ -240,3 +240,31 @@ def test_the_painted_plates_drive_the_real_solver(tmp_path):
     covered = guide["plate_id"] >= 0
     np.testing.assert_array_equal(guided.plate_id[covered], guide["plate_id"][covered])
     assert boundary_follows(np.where(covered, guided.plate_id, -1), meant, (180, 360), slack=2) > .85
+
+
+def _guided_sheet(tmp_path, width, height):
+    files, jpeg, _extent, _meant = case()
+    merged = vm.merge(files)
+    prepared = iw.prepare_generation(merged["data"], merged["filename"], guides=painted(jpeg))
+    path = tmp_path / ("foundation" + prepared["extension"])
+    path.write_bytes(prepared["data"])
+    tg.write_sidecar(tg.sidecar_path(path), prepared["tectonic_guide"])
+    return tg.load_sidecar(path, width, height)
+
+
+def test_the_authors_land_is_the_continental_crust_under_a_guide(tmp_path):
+    """Relief is built from the craton field: under a guide it is the
+    author's land, so the generated relief stands up inside their coast
+    rather than lying under it as ocean floor."""
+    from world.config import CONFIG
+    from world.sphere import Grid
+    from world.tectonics import Tectonics
+    guide = _guided_sheet(tmp_path, 360, 180)
+    covered, land = guide["plate_id"] >= 0, guide["authored_land"]
+    cfg = replace(CONFIG, seed=1999, width=360, height=180)
+    tec = Tectonics(Grid(360, 180, cfg.radius_km), cfg, np.random.default_rng(1999), plate_guide=guide)
+    elevation = tec.run()
+    crust = tec.craton_field > 0
+    assert (crust[covered] == tec.continental_mask[covered]).all()
+    assert (crust & covered & land).sum() > .9 * (covered & land).sum()
+    assert float((elevation[land] > 0).mean()) > .5

@@ -453,10 +453,21 @@ class Tectonics:
 
         self.build_cratons()
         if guide is not None:
-            # Supplied land describes continental crust near guided contacts;
-            # generated cratons still determine inherited broad relief.
+            # Wherever the guide reaches, the author's land is the continental
+            # crust. Relief is built from the craton field, not from the mask:
+            # left to the generated cratons it raised their ranges under the
+            # author's sea and laid the author's continents out as ocean floor,
+            # so a guided collision across them raised nothing. The field is
+            # the signed distance to the supplied coast, as a deep-time
+            # foundation's crust is promoted (_build_foundation_plates).
             supplied_crust = g.smooth(guide["authored_land"].astype(float), passes=5, weight=.45) > .12
-            self.continental_mask = np.where(guide["plate_id"] >= 0, supplied_crust, self.continental_mask)
+            covered = guide["plate_id"] >= 0
+            if supplied_crust[covered].any() and (~supplied_crust[covered]).any():
+                distance_in, _ = jump_flood_distance(g, ~supplied_crust)
+                distance_out, _ = jump_flood_distance(g, supplied_crust)
+                supplied_field = np.where(supplied_crust, distance_in, -distance_out)
+                self.craton_field = np.where(covered, supplied_field, self.craton_field)
+            self.continental_mask = np.where(covered, supplied_crust, self.continental_mask)
         self._report(0.36)
         self._assign_correlated_plate_motions()
         if guide is not None:
