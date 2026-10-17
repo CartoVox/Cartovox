@@ -53,6 +53,32 @@ This note grows as the work lands.
   extra "Before restoring" version on every try.
 - On Windows, saving no longer fails when a virus scanner, a sync tool or
   another reader has the file open for a moment.
+- On Windows, every change CartoVox makes to a world's files (saves,
+  exports, restores, renames, moving to the Trash, rebuilds) now waits a
+  moment when a virus scanner, a sync client or CartoVox itself still has
+  the file open, instead of failing with "Access is denied". Before, only
+  the world's record, the Library list and the lore map did.
+- Two saves of the same file at once no longer share one temporary file, and
+  a save that fails no longer leaves a ".tmp" file behind in the world's
+  folder.
+- On Windows, CartoVox no longer keeps a map, picture or saved file open
+  while it sends it to the window, so a save made at the same moment is not
+  refused.
+- On Windows, a geological history whose run was cut short by closing the
+  app is noticed as stopped straight away, instead of only once its
+  heartbeat goes quiet.
+
+## Writing, lore and history
+
+- A book or chapter can no longer be given a name Windows keeps for devices
+  (CON, NUL, AUX, PRN, COM1 and the like). Windows could not open such a
+  book, even one written on a Mac and copied across.
+- On Windows, a chapter title too long for the world's folder is refused
+  with a message saying so, instead of the save failing.
+- Changing only the capitals in a book's title (Dawn to DAWN) now works on
+  Windows and macOS; it said a book with that name already existed.
+- On Windows, notes brought in from a notes inbox folder keep their line
+  endings exactly and are no longer cut short at a stray Ctrl+Z character.
 
 ## Settings and the app
 
