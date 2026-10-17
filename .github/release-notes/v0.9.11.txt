@@ -3,3 +3,25 @@ CartoVox Delta V10 — in development
 Delta V10 is the tenth Delta release. Everything below is new or fixed
 since Delta V9, which was shared with invited testers on 17 October 2026.
 This note grows as the work lands.
+
+## Saving, updating and the Library
+
+- On Windows, a world that an earlier CartoVox session had open could stop
+  accepting changes: restoring a saved version, Apply & re-simulate, Render
+  Studio renders and other edits all failed at once with "could not complete
+  that request". Every previous version kept by Update to this version was
+  affected from the next launch. These worlds can be edited again.
+- Saved versions recorded before a world was copied by Update to this
+  version restore again. They had been refused as "changed" because the copy
+  rewrote their folder path.
+- A saved version that cannot be restored is now refused straight away with
+  the reason. Before, the world was left marked incomplete and gained an
+  extra "Before restoring" version on every try.
+- On Windows, saving no longer fails when a virus scanner, a sync tool or
+  another reader has the file open for a moment.
+
+## Settings and the app
+
+- When the app hits an unexpected problem, the message now says what went
+  wrong instead of only "could not complete that request", and no longer
+  ends with two full stops.
