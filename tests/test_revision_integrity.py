@@ -131,3 +131,52 @@ def test_a_copied_world_leaves_its_revision_copies_as_they_were_captured(tmp_pat
     assert json.loads((world / "world_config.json").read_text())["out_dir"] == str(
         tmp_path / "elsewhere")
     assert (folder / "world_config.json").read_bytes() == captured
+
+
+def _legacy_relocated_copy(tmp_path):
+    """A kept copy as Delta V8 left it: its revision folder's own
+    world_config.json moved to the copy's folder after it was captured."""
+    original_dir = tmp_path / "world_a61ff50d2e7e"
+    world = tmp_path / "world_1fd8fe1e631e"
+    world.mkdir()
+    mf.atomic_write_json(str(world / "world_config.json"),
+                         {"seed": 1, "out_dir": str(original_dir)})
+    (world / "overrides.json").write_text('{"elevation_nudges": []}', encoding="utf-8")
+    (world / "world_summary.json").write_text('{"names": {}}', encoding="utf-8")
+    mf.record_revision(str(world), kind="generation")
+    # A folder written before the store kept its own copies.
+    folder = world / "revisions" / "r0001"
+    digests = json.loads((folder / "revision.json").read_text())["file_digests"]
+    for name, digest in digests.items():
+        with open(mf.object_path(str(world), digest), "rb") as handle:
+            (folder / name).write_bytes(handle.read())
+    captured = (folder / "world_config.json").read_bytes()
+    for path in (folder / "world_config.json", world / "world_config.json"):
+        mf.atomic_write_json(str(path), {"seed": 1, "out_dir": str(world)})
+    manifest = mf.load_manifest(str(world))
+    manifest["kept_version"] = {"world_id": original_dir.name}
+    mf.atomic_write_json(str(world / "world.json"), manifest)
+    return world, folder, captured
+
+
+def test_a_revision_a_copy_relocated_restores_exactly_as_captured(tmp_path):
+    world, folder, captured = _legacy_relocated_copy(tmp_path)
+    moved = (folder / "world_config.json").read_bytes()
+    assert moved != captured
+    mf.check_revision(str(world), "r0001")
+    restored = mf.restore_revision_files(str(world), "r0001")
+    assert "world_config.json" in restored["files"]
+    assert (world / "world_config.json").read_bytes() == captured
+    assert (folder / "world_config.json").read_bytes() == moved, "history is not rewritten"
+
+
+def test_a_revision_changed_beyond_the_relocation_is_still_refused(tmp_path):
+    world, folder, _captured = _legacy_relocated_copy(tmp_path)
+    mf.atomic_write_json(str(folder / "world_config.json"),
+                         {"seed": 2, "out_dir": str(world)})
+    before = (world / "world_config.json").read_bytes()
+    with pytest.raises(ValueError, match="world_config.json has changed"):
+        mf.check_revision(str(world), "r0001")
+    with pytest.raises(ValueError, match="world_config.json has changed"):
+        mf.restore_revision_files(str(world), "r0001")
+    assert (world / "world_config.json").read_bytes() == before

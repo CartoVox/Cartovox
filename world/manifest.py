@@ -865,6 +865,58 @@ def check_revision(world_dir: str, revision_id: str) -> None:
         _verified_sources(world_dir, revision_id)
 
 
+def _relocated_original(world_dir: str, manifest: Dict[str, Any],
+                        filename: str, source: str,
+                        digest: str) -> Optional[bytes]:
+    """The bytes a revision captured, if a copy's relocation is all that changed.
+
+    Before Delta V9, keeping a previous version or building a rebuild draft
+    moved every ``world_config.json`` in the copy to the copy's own folder,
+    the revisions' copies included, and restoring any of them then refused it
+    as changed. Moving the folder name back is accepted only when it gives
+    exactly the digest the revision recorded.
+    """
+    if filename != "world_config.json":
+        return None
+    try:
+        with open(source, "rb") as handle:
+            raw = handle.read()
+        current = json.loads(raw.decode("utf-8")).get("out_dir")
+    except (OSError, ValueError, AttributeError):
+        return None
+    if not isinstance(current, str) or not current:
+        return None
+    import ntpath
+    import posixpath
+    paths = ntpath if "\\" in current else posixpath
+    # The folder it was moved from is one this world or its revisions were
+    # in, or a sibling named for this world's own ids.
+    configs = [os.path.join(world_dir, filename)]
+    for item in manifest.get("revisions", []):
+        folder = os.path.join(world_dir, REVISION_DIR, str(item.get("id")))
+        configs.append(_revision_source(world_dir, folder, filename,
+                                        _revision_digests(folder)))
+    seen = set()
+    for config in filter(None, configs):
+        document = read_json(config, {})
+        recorded = document.get("out_dir") if isinstance(document, dict) else None
+        if isinstance(recorded, str) and recorded:
+            seen.add(recorded)
+    names = {paths.basename(path) for path in seen}
+    names.update(str(name) for name in (
+        manifest.get("id"), (manifest.get("kept_version") or {}).get("world_id"),
+        *(manifest.get("former_ids") or []), os.path.basename(os.path.abspath(world_dir)))
+        if name)
+    candidates = seen | {paths.join(paths.dirname(current), name) for name in names}
+    escaped = json.dumps(current, ensure_ascii=False)[1:-1].encode("utf-8")
+    for candidate in sorted(candidates - {current}):
+        original = raw.replace(
+            escaped, json.dumps(candidate, ensure_ascii=False)[1:-1].encode("utf-8"))
+        if hashlib.sha256(original).hexdigest() == digest:
+            return original
+    return None
+
+
 def _verified_sources(world_dir: str, revision_id: str):
     if not re.fullmatch(r"r\d{4,}", str(revision_id)):
         raise ValueError("Invalid revision identifier")
@@ -882,14 +934,21 @@ def _verified_sources(world_dir: str, revision_id: str):
     # part of a revision -- a file missing from the snapshot, or changed since
     # it was taken -- mixed the old world with the new one and said nothing.
     digests = _revision_digests(revision_dir)
-    sources: Dict[str, str] = {}
+    # A path to copy, or the captured bytes themselves when they had to be
+    # recovered from a relocated copy.
+    sources: Dict[str, Any] = {}
     damaged = []
     for filename in sorted(captured):
         source = _revision_source(world_dir, revision_dir, filename, digests)
         if source is None:
             damaged.append(f"{filename} is missing")
         elif filename in digests and _file_digest(source) != digests[filename]:
-            damaged.append(f"{filename} has changed")
+            original = _relocated_original(
+                world_dir, manifest, filename, source, digests[filename])
+            if original is None:
+                damaged.append(f"{filename} has changed")
+            else:
+                sources[filename] = original
         else:
             sources[filename] = source
     if damaged:
@@ -915,7 +974,11 @@ def _restore_revision_files(world_dir: str, revision_id: str) -> Dict[str, Any]:
         fd, tmp = tempfile.mkstemp(prefix=".restore-", dir=world_dir)
         os.close(fd)
         try:
-            shutil.copyfile(source, tmp)
+            if isinstance(source, bytes):
+                with open(tmp, "wb") as handle:
+                    handle.write(source)
+            else:
+                shutil.copyfile(source, tmp)
             os.replace(tmp, os.path.join(world_dir, filename))
         except Exception:
             try:
