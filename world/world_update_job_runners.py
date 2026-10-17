@@ -357,10 +357,13 @@ def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
                                 *report.splitlines()])
         _set_project_status(world_dir, "completed")
         # Whether the area around the edit was rebuilt, or the whole world
-        # (a local rebuild that was not possible runs in full).
+        # (a local rebuild that was not possible runs in full), and how much
+        # of the world a local one solved again.
+        outputs = {"rebuilt": (stats or {}).get("rebuilt") or "whole"}
+        if outputs["rebuilt"] == "local" and (stats or {}).get("rebuilt_area"):
+            outputs["rebuilt_area"] = dict(stats["rebuilt_area"])
         handle.complete(f"Finished in {time.time() - t0:.1f}s", eta=None,
-                        clear_atlas_phase=False,
-                        outputs={"rebuilt": (stats or {}).get("rebuilt") or "whole"})
+                        clear_atlas_phase=False, outputs=outputs)
     except GenerationCancelled as exc:
         # Cancellation is refused once the commit begins, so a cancelled
         # rebuild leaves the previous world as it was, including an incomplete

@@ -325,6 +325,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     record.update({
         "decision": influence.report.get("decision"),
         "share_of_land": influence.report.get("share_of_land"),
+        "share_of_world": influence.report.get("share_of_world"),
         "components": {key: {name: value for name, value in row.items() if name != "places"}
                        for key, row in (influence.report.get("components") or {}).items()},
         "erosion": record_wear,

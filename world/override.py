@@ -920,6 +920,9 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     elif influence is not None:
         from . import local_rebuild
         report = influence.report
+        # The review's estimate: a river the edit turns widens the area once
+        # the water is routed (world/local_rebuild.rebuild_ground).
+        estimated_share = report.get("share_of_world")
         step(f"  the edit reaches {report['share_of_land']:.1%} of the land, so this "
              "rebuild solves that area again and keeps the rest of the world as it was")
         try:
@@ -939,8 +942,12 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
             ctx.local_influence = influence
             stats = _publish_world(ctx, _simulate_peoples(ctx, _hold_terrain(ctx, ground)))
             # Told to the Studio, not saved: the summary's ``local_rebuild``
-            # gathers every local solve since the last full rebuild.
+            # gathers every local solve since the last full rebuild. The
+            # finish message gives the area as solved beside the review's.
             stats["rebuilt"] = "local"
+            stats["rebuilt_area"] = {
+                "share_of_world": influence.report.get("share_of_world"),
+                "estimated_share_of_world": estimated_share}
             return stats
     elif influence_note:
         step(f"  simulating the whole world: {influence_note}")

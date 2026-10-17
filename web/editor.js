@@ -7980,7 +7980,7 @@ class MapEditor {
         // Said from what the job did: a local rebuild that was not possible
         // rebuilds the whole world.
         doneText: job => (job?.outputs?.rebuilt === 'local'
-          ? localRebuildText('Re-simulation complete — the area around your edit was rebuilt; the rest of the world is as it was.')
+          ? localRebuildDone(job.outputs.rebuilt_area)
           : editorText('Re-simulation complete — every layer rebuilt from your edits.')),
         onComplete: () => {
           if (!this.isCurrent(lifecycle)) return;
@@ -8059,6 +8059,22 @@ function localRebuildShare(share) {
   return percent < 1
     ? localRebuildText('less than 1%')
     : localRebuildText('about {percent}%', { percent: Math.round(percent) });
+}
+
+// The finish of a local rebuild, with the area it solved. The review
+// estimates that area before the water is routed, so a river the edit turns
+// widens it afterwards (world/local_rebuild.rebuild_ground); then the finish
+// says so beside the review's figure.
+function localRebuildDone(area) {
+  if (!Number.isFinite(Number(area?.share_of_world))) {
+    return localRebuildText('Re-simulation complete — the area around your edit was rebuilt; the rest of the world is as it was.');
+  }
+  const share = localRebuildShare(area.share_of_world);
+  const estimate = Number.isFinite(Number(area.estimated_share_of_world))
+    ? localRebuildShare(area.estimated_share_of_world) : share;
+  return Number(area.share_of_world) > Number(area.estimated_share_of_world) && share !== estimate
+    ? localRebuildText('Re-simulation complete — a river your edit turned widened the rebuilt area to {share} of the world (the review estimated {estimate}); the rest of the world is as it was.', { share, estimate })
+    : localRebuildText('Re-simulation complete — the area around your edit was rebuilt ({share} of the world); the rest of the world is as it was.', { share });
 }
 
 // Instantiate on load

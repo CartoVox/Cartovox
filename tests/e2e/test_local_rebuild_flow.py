@@ -140,9 +140,12 @@ def test_a_small_peak_is_reviewed_and_rebuilt_locally(atlas_page):
     assert "solves that area again" in log
     assert "climate solved again in a window" in log
     assert "tectonics:" not in log
-    # The finish says what the rebuild did, not that every layer was rebuilt.
+    # The finish says what the rebuild did, not that every layer was rebuilt,
+    # and how much of the world it solved: the review's figure, as no river
+    # turned (a turned one widens it, tests/test_local_rebuild.py).
+    share = review.split("Rebuilds the area around your edit: ", 1)[1].split(" of the world.", 1)[0]
     assert page.locator("#generation-step-text").inner_text() == (
-        "Re-simulation complete — the area around your edit was rebuilt; "
+        f"Re-simulation complete — the area around your edit was rebuilt ({share} of the world); "
         "the rest of the world is as it was.")
 
     # The result: the peak stands in the saved world, and the world records

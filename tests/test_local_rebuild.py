@@ -44,12 +44,12 @@ def _ridge_site(world: Path):
     return 90.0 - (row + 0.5) * 180.0 / h, -180.0 + (col + 0.5) * 360.0 / w
 
 
-def _rebuild(built: Path, target: Path, edits, local, *, courses=None, log=None):
+def _rebuild(built: Path, target: Path, edits, local, *, courses=None, log=None, stats=None):
     """``built`` copied to ``target`` and rebuilt with ``edits``: (world, log,
     the captured courses the local rebuild widened its footprint by).
 
     ``courses`` replaces the captured courses the rebuild finds, given the
-    ones it found."""
+    ones it found; ``stats``, a dict, takes what the rebuild returned."""
     from world import edit_influence
     from world.override import resimulate_with_overrides
     shutil.copytree(built, target)
@@ -67,9 +67,11 @@ def _rebuild(built: Path, target: Path, edits, local, *, courses=None, log=None)
         if courses is not None:
             patch.setattr(edit_influence, "captured_courses",
                           lambda *args, **kwargs: courses(find(*args, **kwargs)))
-        resimulate_with_overrides("probe", seed, "balanced", edits, output_dir=str(target),
-                                  register=False, name_continuity=True,
-                                  log_callback=log.append, local=local)
+        result = resimulate_with_overrides("probe", seed, "balanced", edits, output_dir=str(target),
+                                           register=False, name_continuity=True,
+                                           log_callback=log.append, local=local)
+    if stats is not None:
+        stats.update(result or {})
     return target, "\n".join(log), (recorded[0] if recorded else None)
 
 
@@ -583,8 +585,9 @@ def test_a_captured_river_widens_the_area_its_towns_and_ground_are_read_again(wo
     course = np.zeros(land.shape, dtype=bool)
     course[row, [(col + step) % land.shape[1] for step in range(-2, 3)]] = True
     course &= land
+    stats = {}
     world, log, captured = _rebuild(worlds.built, worlds.root / "captured", worlds.edits, True,
-                                    courses=lambda found: found | course)
+                                    courses=lambda found: found | course, stats=stats)
     assert "not possible" not in log
     assert re.search(r"a river the edit turns runs through \d+ more cells", log)
     footprint = _footprint(worlds.built, worlds.edits, captured)
@@ -596,6 +599,11 @@ def test_a_captured_river_widens_the_area_its_towns_and_ground_are_read_again(wo
     analysed = _footprint(worlds.built, worlds.edits, None).masks["ground"]
     assert solve["components"]["water"]["captured"]["cells"] == int((captured & ~analysed).sum())
     assert solve["share_of_land"] == footprint.report["share_of_land"]
+    # The review's estimate cannot see the river; the finish gives both.
+    estimate = _footprint(worlds.built, worlds.edits, None).report["share_of_world"]
+    assert solve["share_of_world"] == footprint.report["share_of_world"] > estimate
+    assert stats["rebuilt"] == "local" and stats["rebuilt_area"] == {
+        "share_of_world": solve["share_of_world"], "estimated_share_of_world": estimate}
     peoples = solve["peoples"]
     assert peoples["region_cells"] == int(reach.sum())
     outside = {key for key, cell in places.items() if not reach[cell]}
