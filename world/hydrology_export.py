@@ -50,6 +50,7 @@ def build_hydrology_graph(hydrology: Any) -> dict:
         from .finite_hydrology import validate_finite_observation
         validate_finite_observation(hydrology)
         return hydrology.manifest()
+    from .hydrology import STREAM_POWER_K
     depressions = []
     for basin in getattr(hydrology, "depression_basins", []):
         depressions.append({
@@ -236,6 +237,8 @@ def build_hydrology_graph(hydrology: Any) -> dict:
             'catchment_model_version': int(hydrology.erosion_flow_model_version),
             'catchment_basis': 'Actual-ground split flow with native flat routes and true pit terminals; ocean surface at terrain datum zero',
             'scope': 'Geometric contributing area for heuristic incision/deposition; not lake spill discharge, a sediment budget or time integration',
+            'incision': 'E = K A^0.45 S per pass (A in km2, S in m/m), solved implicitly down the steepest descent toward the sea datum or a pit, so no cell is cut below the cell it drains to',
+            'incision_coefficient': STREAM_POWER_K,
         }} if getattr(hydrology, 'erosion_flow_model_version', None) == 1 else {}),
         **({"lake_routing": dict(hydrology.lake_routing)}
            if getattr(hydrology, "lake_routing", None) else {}),

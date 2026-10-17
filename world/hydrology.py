@@ -59,6 +59,14 @@ LAKE_REGIME_NAMES = {
 #: A single pass cannot punch through a mountain.
 MAX_INCISION_PER_PASS_M = 260.0
 
+#: Stream-power erodibility of one pass, for catchment area in km² and slope
+#: in m/m (``E = K A^0.45 S``). 0.026 cut a fifth of a metre at most, so the
+#: rivers shaped nothing; at 40 an upland river cuts about 10 m a pass and a
+#: steep trunk river up to about 150 m
+#: (docs/scientific-evidence/erosion-incision-2026-10-17).
+STREAM_POWER_K = 40.0
+STREAM_POWER_M = 0.45
+
 #: Floodplain build-up where a large river has run out of gradient.
 FLOODPLAIN_DEPOSITION_M = 12.0
 FLOODPLAIN_MAX_SLOPE = 0.004
@@ -350,11 +358,71 @@ def strahler_orders(reaches, lake_links=None):
                     for lake, value in lake_order.items() if value}
 
 
+def stream_power_surface(grid, elevation, land, drainage_km2, max_slope, K):
+    """The ground after one pass of ``E = K A^m S``, solved implicitly.
+
+    Each land cell with a descent is cut toward its steepest neighbour (the
+    one ``max_slope`` measures), solved from the sea and the pits upstream:
+    ``z' = (z + F z'_receiver) / (1 + F)`` with ``F = K A^m / L`` (Braun &
+    Willett 2013). However large ``K`` is, no cell is cut below the cell it
+    drains to, so the law opens no hollow and a canyon cannot run away; the
+    cut is still at most ``MAX_INCISION_PER_PASS_M``. A cell that drains to
+    the sea is cut toward the datum, not the sea floor. Cells with no
+    descent (pits, flats, the sea) keep their height.
+    """
+    z = np.asarray(elevation, dtype=float)
+    flat = z.ravel()
+    land_flat = np.asarray(land, dtype=bool).ravel()
+    count = flat.size
+    cells = np.arange(count)
+    index = grid.neighbors8(cells.reshape(z.shape)).reshape(8, -1)
+    receiver = cells.copy()
+    length = np.ones(count)
+    steepest = np.zeros(count)
+    for k in range(8):
+        dx = (0, 1, 1, 1, 0, -1, -1, -1)[k]
+        dy = (-1, -1, 0, 1, 1, 1, 0, -1)[k]
+        # The stencil `maximum_descent` measures the slope on.
+        step = np.broadcast_to(np.maximum(
+            np.hypot(dx * grid.dlon_km, dy * grid.dlat_km) * 1000., 1e-9), z.shape).ravel()
+        slope = (flat - flat[index[k]]) / step
+        better = slope > steepest
+        steepest = np.where(better, slope, steepest)
+        receiver = np.where(better, index[k], receiver)
+        length = np.where(better, step, length)
+    active = (land_flat & (receiver != cells)
+              & (np.asarray(max_slope, dtype=float).ravel() > 0.0) & (K > 0.0))
+    receiver = np.where(active, receiver, cells)
+    if not active.any():
+        return z.copy()
+    out = np.where(land_flat, flat, np.maximum(flat, 0.0))
+    # Hops to the cell's base (the sea, a pit or a flat), by pointer jumping;
+    # each hop's cells are then solved together, base first.
+    hops = active.astype(np.int64)
+    onward = receiver.copy()
+    while True:
+        further = onward[onward]
+        if np.array_equal(further, onward):
+            break
+        hops = hops + hops[onward]
+        onward = further
+    F = np.where(active, K * np.asarray(drainage_km2, dtype=float).ravel()
+                 ** STREAM_POWER_M / length, 0.0)
+    order = np.argsort(hops, kind="stable")
+    bounds = np.searchsorted(hops[order], np.arange(int(hops.max()) + 2))
+    for hop in range(1, int(hops.max()) + 1):
+        group = order[bounds[hop]:bounds[hop + 1]]
+        solved = (flat[group] + F[group] * out[receiver[group]]) / (1.0 + F[group])
+        out[group] = np.maximum(solved, flat[group] - MAX_INCISION_PER_PASS_M)
+    return np.where(land_flat, out, flat).reshape(z.shape)
+
+
 def erosion_increment(grid, elevation, land, drainage_km2, max_slope, cfg, *,
                       strength=1.0, area_scale=1.0):
     """One erosion pass, and what each of its three terms moved.
 
-    E = K * A^m * S^n for the channel, Laplacian smoothing for the slope, and
+    E = K * A^m * S for the channel (solved implicitly down the steepest
+    descent, :func:`stream_power_surface`), Laplacian smoothing for the slope, and
     a flat build-up where a big river has lost its gradient. Returned as parts
     rather than only as a new surface, because the Erosion Lab's whole job is
     to show which of the three did what — and because the parts are what make
@@ -364,15 +432,9 @@ def erosion_increment(grid, elevation, land, drainage_km2, max_slope, cfg, *,
     A = np.maximum(drainage_km2, 1.0)
     S = np.maximum(max_slope, 0.0)
 
-    # The coefficient historically absorbed max_slope's accidental m/km
-    # units. Raise it by the inverse conversion so stream incision retains
-    # its calibrated magnitude while hillslope and threshold logic now see
-    # the correct dimensionless grade.
-    K = (2.6e-2 * strength * cfg.erosion_strength
+    K = (STREAM_POWER_K * strength * cfg.erosion_strength
          * getattr(cfg, "fluvial_erosion_scale", 1.0))
-    incision = K * (A ** 0.45) * (S ** 1.0)
-    incision = np.where(land, incision, 0.0)
-    incision = np.minimum(incision, MAX_INCISION_PER_PASS_M)
+    incision = z - stream_power_surface(grid, z, land, A, S, K)
 
     # Hillslope diffusion moves material off steep faces into the valleys.
     diff = (grid.smooth(z, passes=1, weight=1.0) - z)
