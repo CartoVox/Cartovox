@@ -159,6 +159,16 @@ BASIN_TRIES = 4096
 # cell: enough to dissolve the magnified staircase, not enough to move a
 # coastline the history actually resolved.
 FOUNDATION_GRAIN_CELLS = 0.8
+#: How strongly a guided plate leans toward the contacts it shares with
+#: another guided plate across the author's continental crust, against its
+#: unit drift away from the spreading anchor. Buoyant crust does not
+#: subduct, so a continent-continent collision lasts for tens of millions of
+#: years while a continental rift soon opens into an ocean and stops being
+#: one; today's census follows (India-, Arabia- and Africa-Eurasia converge,
+#: East Africa rifts, the Dead Sea slips). The point-anchor drift alone made
+#: about half of such contacts rifts; see
+#: docs/scientific-evidence/tester-geojson-plates-2026-10-17/README.md.
+GUIDED_COLLISION_LEAN = 0.25
 _CRUST_ADJUSTMENT_NOTICES = set()
 BOUNDARY_NAMES = {
     COLLIDE: "continental collision",
@@ -384,6 +394,7 @@ class Tectonics:
             if self.foundation is not None or self.intent is not None:
                 raise ValueError("A tectonic image guide cannot be combined with pinned tectonic intent or a deep-time foundation.")
             guide_count = int(np.max(guide["plate_id"])) + 1
+            self.guide_plate_count = guide_count
             n = guide_count if (guide["plate_id"] >= 0).all() else max(n, guide_count)
 
         # Jittered Fibonacci spiral: plates end up different sizes but none
@@ -630,6 +641,36 @@ class Tectonics:
             })
         return candidates
 
+    def _guided_collision_lean(self):
+        """For each guided plate, the way toward the contacts it shares with
+        another guided plate across the author's continental crust, as a unit
+        tangent at its seed; plates with none are absent. Empty unguided."""
+        guide = self.plate_guide
+        if guide is None:
+            return {}
+        g, pid = self.grid, self.plate_id
+        count = int(getattr(self, "guide_plate_count", 0))
+        crust = self.continental_mask & (guide["plate_id"] >= 0) & (pid < count)
+        pulls = {}
+        for other, other_crust in (
+                (np.roll(pid, -1, axis=1), np.roll(crust, -1, axis=1)),
+                (np.roll(pid, 1, axis=1), np.roll(crust, 1, axis=1)),
+                (np.vstack((pid[:1], pid[:-1])), np.vstack((crust[:1], crust[:-1]))),
+                (np.vstack((pid[1:], pid[-1:])), np.vstack((crust[1:], crust[-1:])))):
+            contact = crust & other_crust & (pid != other)
+            for identity in np.unique(pid[contact]):
+                cells = contact & (pid == identity)
+                pull = (g.xyz[cells] * g.cell_area_km2[cells, None]).sum(axis=0)
+                pulls[int(identity)] = pulls.get(int(identity), 0.0) + pull
+        lean = {}
+        for identity, pull in pulls.items():
+            seed = self.plates[identity].seed_xyz
+            tangent = pull - seed * float(np.dot(pull, seed))
+            norm = float(np.linalg.norm(tangent))
+            if norm > 1e-9:
+                lean[identity] = tangent / norm
+        return lean
+
     def _assign_correlated_plate_motions(self):
         """Organize snapshot Euler rotations around a few spreading systems.
 
@@ -687,6 +728,7 @@ class Tectonics:
         coherence = float(np.clip(cfg.plate_motion_coherence, 0.0, 1.0))
         twist = float(np.clip(cfg.plate_motion_twist, 0.0, 1.0))
         twist_signs = rng.choice((-1.0, 1.0), size=len(anchors))
+        lean = self._guided_collision_lean()
         for plate in self.plates:
             seed = plate.seed_xyz
             incident = [
@@ -719,6 +761,9 @@ class Tectonics:
                        + (1.0 - coherence) * random_direction
                        + twist * twist_signs[anchor_id] * around)
             desired /= max(np.linalg.norm(desired), 1e-12)
+            if plate.id in lean:
+                desired = desired + GUIDED_COLLISION_LEAN * lean[plate.id]
+                desired /= max(np.linalg.norm(desired), 1e-12)
 
             # An author who set a drift bearing overrides the anchor-derived
             # direction outright. This is the one place "these two converge

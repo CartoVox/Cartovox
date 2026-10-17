@@ -268,3 +268,32 @@ def test_the_authors_land_is_the_continental_crust_under_a_guide(tmp_path):
     assert (crust[covered] == tec.continental_mask[covered]).all()
     assert (crust & covered & land).sum() > .9 * (covered & land).sum()
     assert float((elevation[land] > 0).mean()) > .5
+
+
+def test_painted_continental_contacts_lean_toward_collision(tmp_path, monkeypatch):
+    from world import tectonics
+    from world.config import CONFIG
+    from world.sphere import Grid
+    guide = _guided_sheet(tmp_path, 180, 90)
+    ids, land = guide["plate_id"], guide["authored_land"]
+    contact = np.zeros(ids.shape, bool)
+    for axis in (0, 1):
+        for shift in (-1, 1):
+            moved = np.roll(ids, shift, axis=axis)
+            contact |= (ids >= 0) & (moved >= 0) & (moved != ids)
+    contact &= land
+
+    def convergent(lean):
+        monkeypatch.setattr(tectonics, "GUIDED_COLLISION_LEAN", lean)
+        hits = total = 0
+        for seed in (1, 5, 8, 12):
+            cfg = replace(CONFIG, seed=seed, width=180, height=90)
+            tec = tectonics.Tectonics(Grid(180, 90, cfg.radius_km), cfg, np.random.default_rng(seed),
+                                      plate_guide=guide)
+            tec.run()
+            kinds = tec.btype[contact]
+            hits += int(np.isin(kinds, (tectonics.COLLIDE, tectonics.SUBDUCT, tectonics.ARC)).sum())
+            total += kinds.size
+        return hits / total
+
+    assert convergent(tectonics.GUIDED_COLLISION_LEAN) > convergent(0.0) + .2
