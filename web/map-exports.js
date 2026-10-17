@@ -344,6 +344,7 @@
         const opening = menu.classList.contains('hidden');
         if (opening) {
           offerViewSvg();
+          offerIceBed();
           markCurrentProjection();
         }
         menu.classList[opening ? 'remove' : 'add']('hidden');
@@ -663,6 +664,13 @@
 
       function offerViewSvg() {
         node('btn-dl-view-svg')?.classList?.toggle('hidden', !viewVector());
+      }
+
+      /* The bed under the ice is the heightmap itself on a world without
+         ice sheets, so its chip shows only where some ground lies under one. */
+      function offerIceBed() {
+        const iceKm2 = Number(state.activeWorldData?.summary?.planet?.ice_sheet_area_km2);
+        node('btn-dl-heightmap-bed')?.classList?.toggle('hidden', !(iceKm2 > 0));
       }
 
       function exportViewSvg(event) {

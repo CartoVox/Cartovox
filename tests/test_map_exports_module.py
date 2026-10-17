@@ -240,6 +240,27 @@ def test_the_stretched_sheet_is_offered_and_the_projection_on_screen_is_marked()
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_under_the_ice_is_offered_only_on_a_world_with_ice_sheets():
+    """The bed under the ice is the heightmap itself where there is none."""
+    result = _run("""
+      const chip=control('btn-dl-heightmap-bed');nodes.set(chip.id,chip);chip.classes.clear();
+      chip.classList.toggle=(name,on)=>on?chip.classes.add(name):chip.classes.delete(name);
+      document.querySelectorAll=()=>[];
+      const controller=exportsModule.create(base);controller.init();
+      const button=nodes.get('btn-export-dropdown'),menu=nodes.get('export-dropdown-menu');
+      const open=()=>{menu.classes.add('hidden');[...button.listeners.get('click')][0]({stopPropagation(){},detail:1});
+        return !chip.classes.has('hidden');};
+      const shown={};
+      state.activeWorldData={summary:{planet:{ice_sheet_area_km2:0}}};shown.none=open();
+      state.activeWorldData={summary:{planet:{ice_sheet_area_km2:1250000}}};shown.ice=open();
+      state.activeWorldData={summary:{}};shown.unknown=open();
+      controller.dispose();
+      process.stdout.write(JSON.stringify(shown));
+    """)
+    assert result == {"none": False, "ice": True, "unknown": False}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_the_chip_on_screen_saves_the_map_as_shown():
     """The owner (16 October 2026) removed Save this view: "we have multiple
     options to save already". The chip marked "on screen" now saves the map

@@ -341,6 +341,10 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
         "realized_ice_fraction": float(clim.realized_ice_fraction),
         "ice_target_temperature_offset_c": float(
             clim.ice_target_temperature_offset_c),
+        # Ground lying under an ice sheet; the heightmap offers its bed
+        # ("Under the ice") only when there is some.
+        "ice_sheet_area_km2": round(float(area[
+            np.asarray(clim.ice_thickness_m) > 0.0].sum())),
         "land_fraction": float(area[L].sum() / total),
         "land_area_km2": float(area[L].sum()),
         "ocean_area_km2": float(area[~L].sum()),
