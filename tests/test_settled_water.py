@@ -284,3 +284,20 @@ def test_a_lake_spilling_into_a_neighbour_at_its_own_level_leaves_over_its_crest
     assert course[:3] == [7 * 20 + 10, 6 * 20 + 9, 6 * 20 + 8] and not land.reshape(-1)[cell]
     report = audit(model, land, cfg)
     assert report.status == 'pass', report
+
+
+def test_only_standing_water_holds_a_seasons_overflow_back():
+    """A pool that brims with no wet cell passes its inflow on in the seasons
+    it arrived; a lake buffers part of it toward the seasons' lengths."""
+    from world.settled_water import OUTFLOW_SEASON_SHARE, outflow_allocation
+    net = np.array([60., 20., 5., 15.])
+    weights = np.full(4, .25)
+    dry = outflow_allocation(net, weights, standing=False)
+    np.testing.assert_allclose(dry, net / net.sum())
+    lake = outflow_allocation(net, weights, standing=True)
+    np.testing.assert_allclose(lake, OUTFLOW_SEASON_SHARE * weights + (1 - OUTFLOW_SEASON_SHARE) * net / net.sum())
+    # Each season the dry pool passes on at least the share that reached it,
+    # which is what keeps the channel past its saddle from losing water.
+    assert (dry * net.sum() >= net - 1e-9).all()
+    assert (lake * net.sum() < net).any()
+    np.testing.assert_allclose(outflow_allocation(np.zeros(4), weights, standing=False), weights)

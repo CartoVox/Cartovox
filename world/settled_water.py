@@ -36,6 +36,25 @@ REGIME_IDS = {"open": 1, "closed_fresh": 2, "closed_saline": 3,
 SALT_PAN_REGIME_ID = 5
 
 
+def outflow_allocation(net, weights, *, standing: bool):
+    """The share of a pool's yearly outflow that leaves in each season.
+
+    Standing water buffers: part of the outflow follows the seasons' lengths,
+    the rest what the pool took in. Only standing water can hold a season's
+    inflow back for another, though. A pool that brims with no wet cell has
+    nothing to store, so its overflow keeps the inflow's own timing; buffered
+    like a lake, it passed on less in a wet season than had reached it, and
+    the channel past its saddle lost water that no lake had recorded.
+    """
+    net = np.asarray(net, dtype=float)
+    variable = net / max(float(net.sum()), 1.)
+    if not standing and float(net.sum()) > 0.:
+        return variable / max(float(variable.sum()), 1e-9)
+    allocation = (OUTFLOW_SEASON_SHARE * np.asarray(weights, dtype=float)
+                  + (1. - OUTFLOW_SEASON_SHARE) * variable)
+    return allocation / max(float(allocation.sum()), 1e-9)
+
+
 def _constraint_masks(hydrology, shape):
     anchors = np.asarray(getattr(hydrology, "lake_exclusion_mask",
                                  np.zeros(shape, dtype=bool)), dtype=bool)
@@ -905,9 +924,7 @@ def settle(hydrology):
                              seepage=seepage, covered=covered)
         if pool.outflow_m3 > 0:
             net = np.maximum(inflow + liquid - evaporation - seepage, 0.)
-            variable = net / max(float(net.sum()), 1.)
-            allocation = OUTFLOW_SEASON_SHARE * weights + (1. - OUTFLOW_SEASON_SHARE) * variable
-            allocation /= max(float(allocation.sum()), 1e-9)
+            allocation = outflow_allocation(net, weights, standing=bool(pool.cells.size))
             outflow_seasonal[node] = pool.outflow_m3 * allocation
             for transfer in out_transfers.get(node, []):
                 amount = outflow_seasonal[node] * (transfer.rate_m3 / pool.outflow_m3)
