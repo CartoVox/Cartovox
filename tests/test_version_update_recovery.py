@@ -64,6 +64,23 @@ def test_kept_copy_and_space_estimate_skip_all_cache_folders(tmp_path, monkeypat
     assert (private / 'world_data.npz').read_bytes() == (source / 'world_data.npz').read_bytes()
 
 
+@pytest.mark.parametrize("clone", [False, True])
+def test_a_kept_copy_does_not_carry_the_originals_edit_session(tmp_path, monkeypatch, clone):
+    from world import edit_session
+
+    _, worlds, source = _library(tmp_path, monkeypatch)
+    if not clone:
+        monkeypatch.setattr(version_update, '_clonefile', lambda: None)
+    edit_session.claim(str(source))
+    assert (source / edit_session.FILENAME).exists()
+    private, _ = _stage(worlds, source)
+    # Copied, it named this process from a folder it never claimed: stale at
+    # the next launch, and on Windows every write to the copy then failed.
+    assert not (private / edit_session.FILENAME).exists()
+    assert (source / edit_session.FILENAME).exists()
+    edit_session.release(str(source), edit_session.state(str(source))['token'])
+
+
 def test_cancel_before_update_commit_preserves_checkpoint(tmp_path, monkeypatch):
     from test_version_update import _Handle
     from world import override

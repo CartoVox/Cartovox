@@ -401,6 +401,15 @@ def keep_previous_version(world_dir: str, target_dir: str, target_id: str,
             shutil.copytree(world_dir, target_dir, copy_function=copy,
                             ignore=_ignore_caches)
         cancel()
+        # The original's edit-session marker is this session's claim on the
+        # original, not on the copy: carried over, it named a process that
+        # was gone at the next launch, and on Windows checking it made every
+        # write to the kept copy fail.
+        from .edit_session import FILENAME as SESSION_MARKER
+        try:
+            os.unlink(os.path.join(target_dir, SESSION_MARKER))
+        except FileNotFoundError:
+            pass
         _relocate(target_dir, world_dir, target_dir)
         kept = {
             "world_id": os.path.basename(os.path.abspath(world_dir)),
