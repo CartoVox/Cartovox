@@ -711,8 +711,13 @@ class StudioHandler(BaseHTTPRequestHandler):
         except Exception as exc:
             traceback.print_exc()
             usage.error(exc, "server", method=str(self.command or "")[:8])
+            # The reason itself, so a screenshot says what failed: a tester's
+            # restore, rebuild and render all answered this sentence alone.
+            reason = " ".join(f"{type(exc).__name__}: {exc}".split())[:300]
             return self._send_json(
-                {"error": "The local CartoVox server could not complete that request."},
+                {"error": ("The local CartoVox server could not complete that "
+                           f"request ({reason})."),
+                 "reason": "server_error"},
                 500)
 
     def do_GET(self):

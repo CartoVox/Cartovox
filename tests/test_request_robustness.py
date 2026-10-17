@@ -273,3 +273,36 @@ class ErrorMessageTests(unittest.TestCase):
                 following = "\n".join(lines[index + 1:index + 3])
                 self.assertIn("_error_text(exc)", following,
                               f"studio.py:{index + 1} still reprs its message")
+
+
+def test_an_unexpected_failure_answers_500_with_its_reason(monkeypatch):
+    # A Delta V9 tester's restore, rebuild and render all answered "could not
+    # complete that request" and nothing else; the screenshot could not say
+    # that an OSError from a Windows-only call was behind all three.
+    import http.client
+    import threading
+
+    def broken(_handler):
+        raise OSError(22, "The handle is invalid", None, 6)
+
+    monkeypatch.setattr(studio.StudioHandler, "_dispatch_post", broken)
+    monkeypatch.setattr(studio.traceback, "print_exc", lambda: None)
+    instance, port = studio.create_server(0, "127.0.0.1")
+    thread = threading.Thread(target=instance.serve_forever, daemon=True)
+    thread.start()
+    try:
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        connection.request("POST", "/api/worlds/w/revisions/r0001/restore", body=b"{}",
+                           headers={"Content-Type": "application/json"})
+        response = connection.getresponse()
+        body = json.loads(response.read())
+        connection.close()
+    finally:
+        instance.shutdown()
+        instance.server_close()
+        thread.join(timeout=5)
+    assert response.status == 500
+    assert body["reason"] == "server_error"
+    assert body["error"].startswith(
+        "The local CartoVox server could not complete that request (")
+    assert "OSError" in body["error"] and "The handle is invalid" in body["error"]
