@@ -48,6 +48,7 @@ def _alive(pid):
     try:os.kill(pid,0);return True
     except ProcessLookupError:return False
     except PermissionError:return True
+    except OSError:return False
 
 
 def _windows_alive(pid):
@@ -78,8 +79,11 @@ def state(directory):
     record=_read(directory)
     token=hashlib.sha256(json.dumps(record,sort_keys=True).encode()).hexdigest()
     owned=bool(record and record['session']==SESSION and record['machine']==MACHINE and record['pid']==os.getpid())
-    stale=bool(record and not owned and ((record['machine']==MACHINE and not _alive(record['pid'])) or
-                                       (record['machine']!=MACHINE and time.time()-record['updated']>STALE_SECONDS)))
+    # On this machine a session that stopped heartbeating is gone even when
+    # its process id now belongs to another program (Windows reuses them).
+    quiet=bool(record and time.time()-record['updated']>STALE_SECONDS)
+    stale=bool(record and not owned and ((record['machine']==MACHINE and (quiet or not _alive(record['pid']))) or
+                                       (record['machine']!=MACHINE and quiet)))
     return dict(owner=record,owned=owned,stale=stale,token=token,
         note='One writer per project. Finish syncing before changing devices; offline devices cannot observe each other’s locks.')
 

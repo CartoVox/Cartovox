@@ -83,3 +83,69 @@ def test_windows_probe_tells_a_live_process_from_a_finished_one():
     child = subprocess.Popen([sys.executable, '-c', 'pass'])
     child.wait()
     assert not sessions._windows_alive(child.pid)
+
+
+class _Kernel32:
+    """OpenProcess/GetExitCodeProcess as Windows answers them, per pid."""
+
+    def __init__(self, processes, errors):
+        self.processes, self.errors, self.closed, self.last_error = processes, errors, [], 0
+        for name in ('OpenProcess', 'GetExitCodeProcess', 'CloseHandle'):
+            # A foreign function: callable, and takes restype/argtypes.
+            setattr(self, name, type(name, (), {
+                '__call__': staticmethod(getattr(self, '_' + name))})())
+
+    def _OpenProcess(self, access, inherit, pid):
+        assert access == 0x1000 and not inherit
+        if pid in self.processes:
+            return 1000 + pid
+        self.last_error = self.errors.get(pid, 87)
+        return None
+
+    def _GetExitCodeProcess(self, handle, code):
+        code._obj.value = self.processes[handle - 1000]
+        return 1
+
+    def _CloseHandle(self, handle):
+        self.closed.append(handle)
+        return 1
+
+
+@pytest.mark.parametrize('pid, alive', [
+    (10, True),     # STILL_ACTIVE
+    (11, False),    # exited, its handle still held somewhere
+    (12, False),    # ERROR_INVALID_PARAMETER: no such process
+    (13, True),     # ERROR_ACCESS_DENIED: another user's live process
+])
+def test_windows_probe_reads_open_process_and_exit_code(monkeypatch, pid, alive):
+    import ctypes
+    kernel = _Kernel32({10: 259, 11: 0}, {13: 5})
+    monkeypatch.setattr(ctypes, 'WinDLL', lambda name, use_last_error: kernel, raising=False)
+    monkeypatch.setattr(ctypes, 'get_last_error', lambda: kernel.last_error, raising=False)
+    monkeypatch.setattr(sessions.os, 'kill', lambda *_a: pytest.fail('os.kill on Windows'))
+    assert sessions._windows_alive(pid) is alive
+    assert kernel.closed == ([1000 + pid] if pid in kernel.processes else [])
+
+
+@pytest.mark.parametrize('error', [ProcessLookupError(3, 'No such process'),
+                                   OSError(22, 'Invalid argument')])
+def test_posix_dead_previous_session_is_taken_over(tmp_path, monkeypatch, error):
+    monkeypatch.setattr(sessions, '_WINDOWS', False)
+
+    def kill(*_args):
+        raise error
+    monkeypatch.setattr(sessions.os, 'kill', kill)
+    assert sessions._alive(987654) is False
+    foreign(tmp_path, machine=sessions.MACHINE, pid=987654)
+    assert sessions.claim(tmp_path)['owned']
+    sessions.release(tmp_path, sessions.state(tmp_path)['token'])
+
+
+def test_a_quiet_marker_on_this_machine_is_taken_over_even_if_its_pid_was_reused(
+        tmp_path, monkeypatch):
+    # Windows hands a dead session's id to the next program soon enough.
+    monkeypatch.setattr(sessions, '_alive', lambda pid: True)
+    foreign(tmp_path, machine=sessions.MACHINE, pid=987654,
+            updated=time.time() - sessions.STALE_SECONDS - 1)
+    assert sessions.claim(tmp_path)['owned']
+    sessions.release(tmp_path, sessions.state(tmp_path)['token'])
