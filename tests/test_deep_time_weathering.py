@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 
 from world.geologic_history import (
-    CARBON_FACTOR_RANGE, EVENT_ARC, EVENT_STABLE, WEATHERING_CO2_RESPONSE,
+    CARBON_FACTOR_RANGE, DEGASSING_AMPLITUDE, EVENT_ARC, EVENT_STABLE, WEATHERING_CO2_RESPONSE,
     WEATHERING_FRESH_GAIN, CycleConfig, GeologicCycle,
 )
 
@@ -89,3 +89,35 @@ def test_an_era_reports_its_carbon_balance():
         assert key in epoch
     low, high = CARBON_FACTOR_RANGE
     assert low <= epoch["carbon_factor"] <= high
+
+
+def test_degassing_follows_the_volcanism_damped_toward_earths_range():
+    cycle = _cycle()
+    events = {"seafloor_spreading": 10, "island_arc": 0, "hotspot_volcanism": 0}
+    cycle._update_degassing(events, 5.0)
+    assert cycle._degassing_ratio == pytest.approx(1.0)
+    reference = cycle._degassing_reference
+    cycle._update_degassing({**events, "seafloor_spreading": 40}, 5.0)
+    raw = (40 / 5.0) / cycle._degassing_reference
+    assert cycle._degassing_reference > reference
+    assert cycle._degassing_ratio == pytest.approx(raw ** DEGASSING_AMPLITUDE)
+    assert 1.0 < cycle._degassing_ratio < raw
+
+
+def test_a_long_quiet_stretch_rarely_reaches_the_clip():
+    # Seed 101 degasses at a fifth of its mean for tens of millions of years;
+    # its carbon factor sat on a bound in 35 of 84 steps before the amplitude
+    # was calibrated.
+    hits = []
+    cycle = GeologicCycle(dataclasses.replace(CycleConfig(), seed=101))
+    balance = cycle._carbon_balance
+
+    def record(*args, **kwargs):
+        factor = balance(*args, **kwargs)
+        hits.append(factor in CARBON_FACTOR_RANGE)
+        return factor
+
+    cycle._carbon_balance = record
+    cycle.run()
+    assert len(hits) == 84
+    assert sum(hits) <= 4

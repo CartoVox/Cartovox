@@ -511,6 +511,15 @@ GREENHOUSE_POLAR_WARMTH_C = 7.0
 #: run's own recent mean (an exponential memory this long), so the cell
 #: counts of any grid compare and the run's carbon path stays its trend.
 DEGASSING_MEMORY_MYR = 100.0
+#: How far degassing follows the history's volcanism: its rate against the
+#: recent mean, to this power. The count of new crust and vents swings
+#: further than Earth's degassing: a fifth to 2.4 times its mean, where
+#: Earth's is put at about half either way at most over the Phanerozoic.
+#: At 0.3, 95% of steps degas within -28% and +11% of the mean,
+#: and the balance stays inside ``CARBON_FACTOR_RANGE`` in all but 2 of 336
+#: steps over four histories (it hit it in 57)
+#: (docs/scientific-evidence/erosion-incision-2026-10-17).
+DEGASSING_AMPLITUDE = 0.3
 #: Warming per doubling of carbon dioxide in the history's climate, and the
 #: rain's response to warmth (``GeologicCycle._climate``).
 DEEP_TIME_SENSITIVITY_C = 3.0
@@ -576,7 +585,7 @@ def feedback_description(config: "CycleConfig") -> Dict[str, object]:
             "term scaled by ice area; no radiative transfer.",
             "Glacial epochs: an era is an icehouse when carbon dioxide (the "
             "run's path, moved to where silicate weathering keeps pace with "
-            "volcanic degassing) is below the threshold "
+            "volcanic degassing, damped toward Earth's range) is below the threshold "
             "its polar geography sets; built ice sheets then hold against "
             "warmer ground, and a greenhouse era's poles are warmer. The "
             "orbit sampled at each step sets glacial or interglacial.",
@@ -3108,7 +3117,7 @@ class GeologicCycle:
         else:
             weight = 1.0 - math.exp(-dt_myr / DEGASSING_MEMORY_MYR)
             self._degassing_reference += (rate - self._degassing_reference) * weight
-        self._degassing_ratio = (rate / self._degassing_reference
+        self._degassing_ratio = ((rate / self._degassing_reference) ** DEGASSING_AMPLITUDE
                                  if self._degassing_reference > 0.0 else 1.0)
 
     def _fresh_rock(self, fields: Dict[str, np.ndarray], time_myr: float) -> np.ndarray:
