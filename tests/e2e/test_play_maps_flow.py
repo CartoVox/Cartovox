@@ -194,8 +194,10 @@ def _plateable(world: Path) -> None:
     summary['names']['powers'] = {'P1': 'The Sunken Crown'}
     (world / 'world_summary.json').write_text(json.dumps(summary))
     campaigns = json.loads((world / 'campaigns.json').read_text())
+    # Both towns are capitals as well as ports, and a capital is mapped as a
+    # capital (9f25e503); the fog, not the category, hides Eastmere.
     campaigns['campaigns'][0].update(
-        visible_lore_categories=['ports'], revealed_feature_ids=[],
+        visible_lore_categories=['capitals', 'ports'], revealed_feature_ids=[],
         fog={'enabled': True, 'steps': [{'op': 'reveal', 'kind': 'circle',
                                          'points': [[west['lon'], west['lat']]], 'radius_km': 1500}]})
     (world / 'campaigns.json').write_text(json.dumps(campaigns))
