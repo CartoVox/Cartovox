@@ -39,7 +39,8 @@ def test_kml_menu_download_preserves_current_deposit_points(atlas_page, tmp_path
         control.click()
     target = captures / f"deposits-{atlas_page.viewport['name']}.kml"
     pending.value.save_as(target)
-    assert pending.value.suggested_filename == "world_professionalization_places.kml"
+    # Exported files are named after the world, not its folder (efdb28fd).
+    assert pending.value.suggested_filename == "meridian-test-world_places.kml"
     root = ET.fromstring(target.read_bytes())
     marks = []
     for folder in root.findall("k:Document/k:Folder", NS):
