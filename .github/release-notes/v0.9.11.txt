@@ -1,8 +1,28 @@
 CartoVox Delta V10 — in development
 
-Delta V10 is the tenth Delta release. Everything below is new or fixed
-since Delta V9, which was shared with invited testers on 17 October 2026.
-This note grows as the work lands.
+Delta V10 is the tenth Delta release. Everything below is new or fixed since
+Delta V9, which was shared with invited testers on 17 October 2026. Worlds
+made with Delta V9 open as they are, and Library offers Update to this
+version for them: rivers now cut their valleys, ocean currents run as gyres,
+and worlds built with a plate map raise mountains along it, so terrain,
+rain, rivers, towns and names can move.
+
+## Highlights
+
+- **Windows: worlds that stopped accepting changes work again.** Restoring a
+  saved version, Apply & re-simulate and Render Studio no longer fail at
+  once on a world an earlier session had open, and saving no longer fails
+  while a virus scanner or sync tool has a file open.
+- **Build a world from several GeoJSON files, and paint your plates.**
+  Choose all your GeoJSON files at once, then paint rough plate lines over
+  any picture of your map; mountains rise where the plates collide on your
+  land.
+- **Rivers cut their valleys**, and a quick rebuild after sculpting wears
+  your edit the way a full one does.
+- **Ocean currents run as real gyres**, with warm currents like the Gulf
+  Stream along the eastern coasts and wetter subtropical summers.
+- **CartoVox follows your language almost everywhere**, Settlement Studio
+  and the welcome tour included.
 
 ## Imported and drawn worlds
 
