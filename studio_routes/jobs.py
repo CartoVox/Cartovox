@@ -37,7 +37,7 @@ from world.generation_preflight import saved_world_estimate_bytes, tier_estimate
 from world.generation_quality import normalise_tier
 from world.jobs import LIGHT_MEMORY, JobLaunch
 from world.manager import create_world_identity, saved_world_seed
-from world.manifest import load_manifest, read_json
+from world.manifest import check_revision, load_manifest, read_json
 from world.plates import region_framing_choice
 from world.ui_text import Text, error_body
 
@@ -1130,6 +1130,10 @@ def post_revision_restore(world_id: str, world_dir: str, _body: Body,
     if not any(item.get("id") == revision_id
                for item in manifest.get("revisions", [])):
         return JsonResponse(error_body(Text("Revision not found")), 404)
+    try:
+        check_revision(world_dir, revision_id)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc), "reason": "revision_incomplete"}, 409)
     seed = saved_world_seed(world_dir)
     if seed is None:
         # Restoring re-runs the whole cascade. Without the world's own seed

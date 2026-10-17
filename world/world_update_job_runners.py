@@ -12,6 +12,7 @@ from typing import Any
 from .jobs import GenerationCancelled, JobHandle
 from .manifest import (
     atomic_write_json,
+    check_revision,
     load_manifest,
     load_world_brief,
     record_revision,
@@ -40,6 +41,14 @@ def run_restore(handle: JobHandle, spec: RestoreSpec) -> None:
 
     world_dir = spec.world_dir
     revision_id = spec.revision_id
+    try:
+        # A revision that cannot be restored whole is refused before the
+        # world is checkpointed or marked: it used to gain a "Before
+        # restoring" revision and read incomplete with nothing restored.
+        check_revision(world_dir, revision_id)
+    except (OSError, ValueError) as exc:
+        handle.fail(exc)
+        return
     _set_project_status(world_dir, "editing")
     try:
         record_revision(

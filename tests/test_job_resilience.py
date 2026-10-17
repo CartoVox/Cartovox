@@ -431,7 +431,8 @@ def test_a_revision_restore_is_unready_before_its_first_file_changes(tmp_path, e
         (world / "world_config.json").write_text('{"seed":5,"erosion_passes":7}')
         return {"files": ["world_config.json"]}
 
-    with patch("world.world_update_job_runners.record_revision"), \
+    with patch("world.world_update_job_runners.check_revision"), \
+            patch("world.world_update_job_runners.record_revision"), \
             patch("world.world_update_job_runners.restore_revision_files", restore), \
             patch("world.override.resimulate_with_overrides", side_effect=error_type("stopped")):
         world_update_job_runners.run_restore(handle, world_update_job_runners.RestoreSpec(
@@ -439,6 +440,25 @@ def test_a_revision_restore_is_unready_before_its_first_file_changes(tmp_path, e
     assert seen == ["editing"]
     assert load_manifest(str(world))["project_status"] == "incomplete"
     assert not handle.completed
+
+
+def test_a_damaged_revision_is_refused_before_the_world_is_checkpointed(tmp_path):
+    from world.manifest import record_revision, revision_file
+
+    _root, world = _resimulate_world(tmp_path)
+    (world / "world_config.json").write_text('{"seed":5}')
+    record_revision(str(world), kind="generation")
+    with open(revision_file(str(world), "r0001", "world_config.json"), "w") as handle:
+        handle.write('{"seed":6}')
+    before = load_manifest(str(world))
+    handle = _StubHandle()
+    with patch("world.override.resimulate_with_overrides") as rebuild:
+        world_update_job_runners.run_restore(handle, world_update_job_runners.RestoreSpec(
+            world.name, str(world), 5, "balanced", "r0001"))
+    assert "world_config.json has changed" in str(handle.failed)
+    assert not rebuild.called
+    # No "Before restoring" revision, and the world does not read incomplete.
+    assert load_manifest(str(world)) == before
 
 
 def test_a_rebuild_abandoned_by_a_force_quit_is_reconciled_on_next_start(

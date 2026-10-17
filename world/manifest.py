@@ -855,7 +855,17 @@ def restore_revision_files(world_dir: str, revision_id: str) -> Dict[str, Any]:
         return _restore_revision_files(world_dir, revision_id)
 
 
-def _restore_revision_files(world_dir: str, revision_id: str) -> Dict[str, Any]:
+def check_revision(world_dir: str, revision_id: str) -> None:
+    """Raise ValueError when a revision could not be restored whole.
+
+    The same check restore makes before it touches anything, for a caller
+    that must refuse before it checkpoints the current canon.
+    """
+    with _REVISION_LOCK:
+        _verified_sources(world_dir, revision_id)
+
+
+def _verified_sources(world_dir: str, revision_id: str):
     if not re.fullmatch(r"r\d{4,}", str(revision_id)):
         raise ValueError("Invalid revision identifier")
     manifest = load_manifest(world_dir)
@@ -866,7 +876,6 @@ def _restore_revision_files(world_dir: str, revision_id: str) -> Dict[str, Any]:
     if not record:
         raise FileNotFoundError(f"Revision {revision_id} does not exist")
     revision_dir = os.path.join(world_dir, REVISION_DIR, revision_id)
-    restored = []
     captured = {name for name in record.get("files", [])
                 if name in AUTHORITATIVE_FILES and name not in KEPT_ON_RESTORE}
     # Check the whole snapshot before touching the working copy. Restoring
@@ -887,6 +896,12 @@ def _restore_revision_files(world_dir: str, revision_id: str) -> Dict[str, Any]:
         raise ValueError(
             f"Revision {revision_id} is incomplete ({'; '.join(damaged)}); "
             "nothing was restored")
+    return record, captured, sources
+
+
+def _restore_revision_files(world_dir: str, revision_id: str) -> Dict[str, Any]:
+    record, captured, sources = _verified_sources(world_dir, revision_id)
+    restored = []
     # Absence is part of a snapshot.  For example, restoring the initial
     # generation must remove terrain overrides that were authored later.
     for filename in AUTHORITATIVE_FILES:

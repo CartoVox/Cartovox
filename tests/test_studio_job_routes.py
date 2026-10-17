@@ -284,6 +284,25 @@ def test_resimulate_and_erosion_validate_before_launching(tmp_path):
     assert run.call_args.args[1].updated_config["erosion_strength"] == 2.0
 
 
+def test_a_revision_that_cannot_be_restored_whole_is_refused_before_launch(tmp_path):
+    from world.manifest import load_manifest, record_revision, revision_file
+
+    world = _world(tmp_path)
+    ensure_manifest(str(world), world_id=WORLD_ID, seed=991,
+                    project_status="completed")
+    record_revision(str(world), kind="generation")
+    with open(revision_file(str(world), "r0001", "world_config.json"), "w") as handle:
+        handle.write('{"seed": 7}')
+    before = load_manifest(str(world))
+    response, launcher = _dispatch(
+        tmp_path, f"/api/worlds/{WORLD_ID}/revisions/r0001/restore")
+    assert response.status == 409
+    assert response.body["reason"] == "revision_incomplete"
+    assert "world_config.json has changed" in response.body["error"]
+    assert not launcher.launches
+    assert load_manifest(str(world)) == before
+
+
 def test_restore_checks_revision_and_seed_and_upgrade_mints_identity(tmp_path):
     world = _world(tmp_path)
     ensure_manifest(str(world), world_id=WORLD_ID, seed=991,
@@ -294,8 +313,9 @@ def test_restore_checks_revision_and_seed_and_upgrade_mints_identity(tmp_path):
     manifest = json.loads((world / "world.json").read_text(encoding="utf-8"))
     manifest["revisions"] = [{"id": "r0001"}]
     (world / "world.json").write_text(json.dumps(manifest), encoding="utf-8")
-    response, launcher = _dispatch(
-        tmp_path, f"/api/worlds/{WORLD_ID}/revisions/r0001/restore")
+    with patch("studio_routes.jobs.check_revision"):
+        response, launcher = _dispatch(
+            tmp_path, f"/api/worlds/{WORLD_ID}/revisions/r0001/restore")
     assert response.status == 200
     assert response.body["revision"] == "r0001"
     assert launcher.launches[0].kind == "restore"
