@@ -4,6 +4,25 @@ Delta V10 is the tenth Delta release. Everything below is new or fixed
 since Delta V9, which was shared with invited testers on 17 October 2026.
 This note grows as the work lands.
 
+## Imported and drawn worlds
+
+- Choose or drop several GeoJSON files or shapefiles at once and they become
+  one world: each file's own coordinate system is read, their land is joined
+  into one coastline, and their rivers, roads, towns and borders are kept as
+  a single file's would be. The import report lists every file and what was
+  read from it, and a file that cannot be placed with the others is named
+  and refused rather than dropped. Map pictures chosen together still go to
+  Combine several files.
+- The tectonic plate map has a third format, Painted lines: paint rough
+  lines in one bright colour over any picture of your map, such as a render
+  of your own GeoJSON files, and CartoVox finds the colour (or you pick it),
+  reads thick strokes down their middles, bridges small gaps and ignores
+  loose ends. JPEGs up to 32,768 pixels wide are read quickly. Over a
+  GeoJSON or shapefile import the picture is fitted to your land by itself;
+  a picture of your lines and a picture of it laid over your coastline let
+  you adjust the colour, the tolerance, the gap bridging and where it sits
+  on the map. Outside the picture, plates are simulated as before.
+
 ## Saving, updating and the Library
 
 - On Windows, a world that an earlier CartoVox session had open could stop
@@ -25,3 +44,11 @@ This note grows as the work lands.
 - When the app hits an unexpected problem, the message now says what went
   wrong instead of only "could not complete that request", and no longer
   ends with two full stops.
+
+## Known limits
+
+- A painted plate picture must be in longitude and latitude to line up with
+  GeoJSON land; a Web Mercator render cannot be aligned by moving and
+  stretching. Plate motion is still simulated, so a painted line can become
+  a rift rather than mountains, and over an imported coastline a collision
+  does not yet raise a mountain range.
