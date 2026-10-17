@@ -27,8 +27,9 @@ def test_new_snow_readings_and_legacy_missing_gain_are_honest(atlas_page, tmp_pa
     panel.wait_for(state='visible')
     runoff = page.locator('#cell-section-runoff')
     values = runoff.evaluate('(el) => Object.fromEntries([...el.querySelectorAll(".cell-reading")].map(row => [row.querySelector("span").textContent,row.querySelector("strong").textContent]))')
-    assert values['End-of-year snow storage'] == '51,000 mm'
-    assert values['Annual snow accumulation'] == '50,000 mm'
+    # Measurements group digits with a no-break space (c99416e9, 227578f6).
+    assert values['End-of-year snow storage'] == '51\u00a0000 mm'
+    assert values['Annual snow accumulation'] == '50\u00a0000 mm'
     assert 'not a repeating annual snowpack' in runoff.inner_text()
     runoff.get_by_text('Annual snow accumulation', exact=True).scroll_into_view_if_needed()
     assert runoff.get_by_text('Annual snow accumulation', exact=True).is_visible()
