@@ -138,6 +138,30 @@ def test_an_illustrated_sheet_draws_a_braided_reach_as_threads_over_gravel(tmp_p
     assert flat.tobytes() == flat_single.tobytes()
 
 
+def test_a_braided_tributary_does_not_braid_the_river_it_joins_on_the_hex_map(hex_world):  # noqa: F811
+    # A braided tributary from the north joins the single-thread trunk at
+    # (39, 100); the confluence's hex is the trunk's, drawn as one channel.
+    region = {"north": 40, "south": -20, "west": -20, "east": 80}
+    width = 180
+    graph = json.loads((hex_world / "hydrology_graph.json").read_text())
+    tributary = {"id": 2, "cells": [row * width + 100 for row in range(28, 40)],
+                 "downstream_reach": 1, "mean_discharge_m3s": 60.0, "morphology": "braided"}
+    graph["river_reaches"].append(tributary)
+    (hex_world / "hydrology_graph.json").write_text(json.dumps(graph))
+    read = hex_map.Reading(str(hex_world), 400, region)
+    braided = read.braided_hexes()
+    trunk = {key for reach in graph["river_reaches"][:2] for key in read._reach_hexes(reach)}
+    own = [key for key in read._reach_hexes(tributary) if key is not None and key not in trunk]
+    confluence = read._reach_hexes(tributary)[-1]
+    assert own and set(own) <= braided
+    assert confluence in trunk and confluence not in braided
+    assert not braided & trunk
+    # Braid the trunk as well and the confluence is braided, the trunk's own.
+    graph["river_reaches"][1]["morphology"] = "braided"
+    (hex_world / "hydrology_graph.json").write_text(json.dumps(graph))
+    assert confluence in hex_map.Reading(str(hex_world), 400, region).braided_hexes()
+
+
 def test_the_hex_map_draws_a_braided_reach_between_gravel_bars(hex_world):  # noqa: F811
     region = {"north": 40, "south": -20, "west": -20, "east": 80}
     before, _ = hex_map.render(str(hex_world), 400, region, long_side=2048)

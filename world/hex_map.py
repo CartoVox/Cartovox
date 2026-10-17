@@ -678,26 +678,30 @@ class Reading:
         return out
 
     def braided_hexes(self) -> set:
-        """The hexes a braided reach of the world's river graph runs through
-        (world/hydrology.py): the hex map draws its river there as threads
-        between gravel bars. A refined child map's rivers follow the same
-        valleys, so they take the world's reaches too."""
+        """The hexes whose river is a braided reach of the world's river
+        graph (world/hydrology.py): the hex map draws its river there as
+        threads between gravel bars. A hex two reaches share is the larger
+        river's, so a braided tributary does not braid the confluence of a
+        single-thread river it joins. A refined child map's rivers follow
+        the same valleys, so they take the world's reaches too."""
         if self._braided is None:
             from .manifest import read_json
 
             graph = read_json(os.path.join(self.world_dir, "hydrology_graph.json"), {}) or {}
-            braided: set = set()
+            owner: Dict[Tuple[int, int], Tuple[float, int, bool]] = {}
             for reach in graph.get("river_reaches") or []:
-                if reach.get("morphology") != "braided":
-                    continue
+                flow = float(reach.get("end_mean_discharge_m3s", reach.get("mean_discharge_m3s")) or 0.0)
+                claim = (flow, -int(reach.get("id", 0)), reach.get("morphology") == "braided")
                 # Hexes smaller than the world's cells: the hexes between one
                 # cell's hex and the next are the same reach.
                 previous = None
                 for key in self._reach_hexes(reach):
                     if key is not None:
-                        braided.update(hex_line(previous, key) if previous is not None else [key])
+                        for hex_key in (hex_line(previous, key) if previous is not None else [key]):
+                            if hex_key not in owner or claim[:2] > owner[hex_key][:2]:
+                                owner[hex_key] = claim
                     previous = key
-            self._braided = braided
+            self._braided = {key for key, claim in owner.items() if claim[2]}
         return self._braided
 
     def _landmasses(self) -> Tuple[Dict[Tuple[int, int], int], Dict[int, int]]:
