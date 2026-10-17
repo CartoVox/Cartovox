@@ -88,7 +88,8 @@ def test_planet_selection_applies_only_unset_starters_and_rebases_advanced(atlas
     page.locator('#planet-pills [data-profile="glaciated"]').click()
     page.wait_for_function("state.activeBrief.geology.coasts === 'fjorded'")
     assert page.locator('#brief-temperature').input_value() == 'auto'
-    page.wait_for_function("state.settingsBaseline.equator_sst_c === 22")
+    # The Ice age is a glacial maximum since 3783e915: tropics 2 °C cooler.
+    page.wait_for_function("state.settingsBaseline.equator_sst_c === 27.5")
     page.locator('#brief-tab-land').click()
     page.locator('#brief-coasts').select_option('broken')
     page.locator('#brief-tab-planet').click()
