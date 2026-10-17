@@ -5,12 +5,16 @@ from pathlib import Path
 
 import pytest
 
+from conftest import opened_world_id
+
 pytestmark = pytest.mark.e2e
 
 
 @pytest.mark.parametrize("profile,control,grade,expected,explanation", [
     ("young_violent", "brief-mountains", "towering", {"relief_scale": 1.9}, "already supplied by Young and violent"),
-    ("glaciated", "brief-temperature", "cold", {"equator_sst_c": 22.0, "polar_sst_c": -18.0}, "completes the grade from Ice age"),
+    # The Ice age's poles are colder than Cold's and stay; its tropics are
+    # completed to Cold's (3783e915 made it a glacial maximum).
+    ("glaciated", "brief-temperature", "cold", {"equator_sst_c": 23.0, "polar_sst_c": -22.0}, "completes the grade from Ice age"),
 ])
 def test_selected_grade_recovery_card_preview_and_saved_config_agree(
         atlas_page, profile, control, grade, expected, explanation):
@@ -71,9 +75,8 @@ def test_selected_grade_recovery_card_preview_and_saved_config_agree(
         page.get_by_role('button', name='Create Sketch world', exact=True).click()
     build = started.value.request.post_data_json
     assert structural_inputs(build) == inputs
-    world_id = started.value.json()['world_id']
     page.locator('#btn-view-generated-world').wait_for(state='visible', timeout=600_000)
-    page.wait_for_function('id => state.activeWorldId === id', arg=world_id, timeout=60_000)
+    world_id = opened_world_id(page, started.value.json()['world_id'])
     folder = atlas_page.server.data_root / 'worlds' / world_id
     saved = json.loads((folder / 'world_config.json').read_text())
     assert {name: saved[name] for name in expected} == expected

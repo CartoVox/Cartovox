@@ -4,6 +4,7 @@ import json
 import pytest
 from playwright.sync_api import expect
 
+from conftest import opened_world_id
 from tests.merak_fixtures import map_bytes
 
 pytestmark = pytest.mark.e2e
@@ -47,9 +48,10 @@ def test_merak_review_build_and_saved_source_keep_named_geometry(atlas_page):
         page.evaluate("void triggerFullGeneration(4243,'balanced')")
         page.get_by_role('button', name='Build world', exact=True).click()
     assert started.value.ok
-    world_id=started.value.json()['world_id']
-    page.wait_for_function("id => state.activeWorldId === id && !state.isGenerating",
-                           arg=world_id,timeout=240000)
+    started_id=started.value.json()['world_id']
+    page.wait_for_function("id => state.activeWorldId === window.AtlasWorldFolder.current(id) && !state.isGenerating",
+                           arg=started_id,timeout=240000)
+    world_id=opened_world_id(page,started_id)
     root=atlas_page.server.world_dir.parent/world_id
     recipe=json.loads((root/'terrain_import_recipe.json').read_text())
     assert recipe['merak']['world_name']=='Merak fixture coast'

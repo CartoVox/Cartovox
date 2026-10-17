@@ -702,6 +702,21 @@ def atlas_page(
                 + "\n".join(collector_messages), pytrace=False)
 
 
+def opened_world_id(page, started_id: str, timeout: float = 60_000) -> str:
+    """The id a new world opens under once its first build has finished.
+
+    ``/api/generate`` answers with the id the build starts in
+    (``world-<hex>``); at the end of the first build the folder takes the
+    world's name and keeps the random part (``<name>-<hex>``,
+    world/world_move.py), and the page opens it there. Call it once the
+    build has finished; the page has learned of the move by then.
+    """
+    world_id = page.evaluate("id => window.AtlasWorldFolder.current(id)", started_id)
+    page.wait_for_function("id => state.activeWorldId === id", arg=world_id,
+                           timeout=timeout)
+    return world_id
+
+
 def reveal(page, selector):
     """Make a control reachable the way a user would.
 
