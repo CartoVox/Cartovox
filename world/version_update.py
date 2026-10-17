@@ -501,6 +501,10 @@ def _put_back(worlds_root: str, kept_id: str) -> Dict[str, Any]:
     manifest.update(id=world_id, name=name)
     manifest.pop(KEPT_FIELD, None)
     atomic_write_json(os.path.join(world_dir, "world.json"), manifest)
+    # The page that chose it is still showing the copy by its kept id; its
+    # reads reach the world where it now is, as after any folder move.
+    from .world_move import _record_alias
+    _record_alias(worlds_root, kept_id, world_id)
     rebuild_index()
     invalidate_search_index(worlds_root)
     return {"world_id": world_id, "name": name,

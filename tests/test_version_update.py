@@ -354,6 +354,9 @@ def test_an_update_keeps_the_old_world_and_carries_the_authors_work(library, mon
     result = version_update.put_back(str(worlds), spec.keep_id)
     assert result["world_id"] == WORLD_ID
     assert not kept.exists()
+    # A page still reading the copy by its kept id reaches the world.
+    from world.world_move import resolve_alias
+    assert resolve_alias(str(worlds), spec.keep_id) == WORLD_ID
     assert _sha(world / "world_data.npz") == before["world_data.npz"]
     restored = load_manifest(str(world))
     assert restored["id"] == WORLD_ID and restored["name"] == "Tollmere"
