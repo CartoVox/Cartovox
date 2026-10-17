@@ -550,6 +550,11 @@ edited by hand keeps your edits; a rebuild reports what moved.
   not possible and the whole world was rebuilt, it still says that.
 - A river's drawn bends no longer change because a river somewhere else was
   added or lost; each river's wiggle now depends only on where it runs.
+- Editing a river line that replaced a river's old course keeps that choice;
+  after a rebuild the "Replace the old course" option used to vanish and the
+  old course came back.
+- Pressing Enter to finish a river line always saves it, even when the
+  machine is slow to check it.
 ## Render Studio
 
 - **Combine shapes.** Select two polygons and use Union, Intersection or
@@ -758,6 +763,8 @@ edited by hand keeps your edits; a rebuild reports what moved.
   realm maps now redraw when what they read changes, instead of showing an
   older drawing after a rebuild; deposits and the Bronze and Iron Age maps
   follow a delta's arms after its rivers are routed again.
+- The free offline reader opens PNG maps again; since WebP plates arrived, a
+  reader packet's map and the PNGs in older backups would not open.
 ## Writing, lore and history
 
 - **Collect books in one omnibus.** Choose Omnibus in the book export menu,
@@ -1268,6 +1275,8 @@ edited by hand keeps your edits; a rebuild reports what moved.
 - **Fixed: a copy of a world could no longer restore its older versions.**
   Keep previous version and rebuild drafts rewrote files inside the copied
   versions, so restoring them was refused as changed.
+- After "Use this version" on a kept previous version, the open window keeps
+  showing the world without missing pictures.
 ## Settings and the app
 
 - **CartoVox saves before it closes.** Closing the app first saves pending
