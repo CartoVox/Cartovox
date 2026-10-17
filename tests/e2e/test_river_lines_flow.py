@@ -442,7 +442,11 @@ def test_a_river_line_replaces_the_old_course_and_gives_it_back(atlas_page):
     page.wait_for_function("() => window.mapEditor.gesture?.replaces")
     replace = page.get_by_label("Replace the old course", exact=True)
     assert replace.is_checked()
-    page.wait_for_function("() => window.mapEditor.gesture?.check?.course")
+    # On the rebuilt world the river runs along the line, so the check reads
+    # no course to replace; ticked, the line keeps the one it was saved with.
+    page.wait_for_function("() => window.mapEditor.gesture?.check")
+    assert page.evaluate("""() => window.mapEditor.riverLineReplacement(
+      window.mapEditor.gesture.check)?.points""") == line["replaces"]["points"]
     replace.uncheck()
     page.locator("#btn-minimize-sculptor").click()
     page.keyboard.press("Enter")

@@ -7137,15 +7137,17 @@ class MapEditor {
     const check = this.gesture?.tool === 'river-line' ? this.gesture.check : null;
     const warning = api?.divideText(check) || '';
     // A line that leaves a river and rejoins it (or takes it to the sea)
-    // may replace the old course; the offer shows only then.
+    // may replace the old course; the offer shows only then, or while a line
+    // saved replacing one is edited (the rebuilt world reads none for it).
     const course = api?.courseText(check) || '';
+    const kept = !course && Boolean(this.editedRiverLineCourse());
     const offer = document.getElementById('editor-river-line-replace-label');
-    if (offer) offer.hidden = !course;
-    const replacing = Boolean(course && document.getElementById('editor-river-line-replace')?.checked);
+    if (offer) offer.hidden = !course && !kept;
+    const replacing = Boolean((course || kept) && document.getElementById('editor-river-line-replace')?.checked);
     const parts = [
-      course && `${course} ${replacing
+      (course || kept) && `${course} ${replacing
         ? editorText('The dashed stretch goes dry on the next rebuild.')
-        : editorText('Tick {option} to let that stretch go dry.', { option: editorText('Replace the old course') })}`,
+        : editorText('Tick {option} to let that stretch go dry.', { option: editorText('Replace the old course') })}`.trim(),
       warning && replacing
         ? `${warning} ${editorText('Replacing the old course hands its water across the divide.')}` : warning,
     ].filter(Boolean);
@@ -7158,11 +7160,21 @@ class MapEditor {
     hint.classList.toggle('is-warning', Boolean(warning));
   }
 
-  /** The old course a line being drawn would replace, when it is ticked. */
+  /** The old course a line being drawn would replace, when it is ticked.
+      A line being edited after the rebuild that applied it reads no course
+      off the saved world any more (its river now runs along the line), so
+      it keeps the course it was saved replacing. */
   riverLineReplacement(check) {
     if (this.riverLineMode() !== 'line'
         || !document.getElementById('editor-river-line-replace')?.checked) return null;
-    return this.riverLineApi()?.replacesOf(check) || null;
+    return this.riverLineApi()?.replacesOf(check) || this.editedRiverLineCourse();
+  }
+
+  /** The old course the line being edited was saved replacing, or null. */
+  editedRiverLineCourse() {
+    const editing = this.gesture?.tool === 'river-line' ? this.gesture.replaces : null;
+    const saved = editing ? this.riverLines().find(row => String(row.operation.id) === editing) : null;
+    return saved?.operation?.replaces || null;
   }
 
   renderRiverLines() {
