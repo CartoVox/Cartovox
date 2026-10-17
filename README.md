@@ -77,21 +77,22 @@ the code is personal to you. Beta keys ended with the Delta release.
 
 The latest distributed version is **Delta V9** (0.9.10), shared on the CartoVox
 Discord for Apple Silicon macOS, Windows x64 and Linux x64.
-From Delta V2 on, installers are named for the release rather than its number.
+These are the planned names for the Delta V10 installers; they are not
+downloads yet. From Delta V2 on, installers are named for the release rather
+than its number.
 
 | Platform | Installer |
 | --- | --- |
-| macOS (Apple Silicon) | `Cartovox-Delta-V9-macOS-arm64.dmg` |
-| Windows x64 | `Cartovox-Delta-V9-Windows-Setup.exe` |
-| Debian 12+ / Ubuntu 22.04+ x64 | `Cartovox-Delta-V9-Linux-x64.deb` |
-| Other glibc 2.34+ x86-64 | `Cartovox-Delta-V9-Linux-x64-glibc2.34-portable.tar.gz` |
+| macOS (Apple Silicon) | `Cartovox-Delta-V10-macOS-arm64.dmg` (upcoming) |
+| Windows x64 | `Cartovox-Delta-V10-Windows-Setup.exe` (upcoming) |
+| Debian 12+ / Ubuntu 22.04+ x64 | `Cartovox-Delta-V10-Linux-x64.deb` (upcoming) |
+| Other glibc 2.34+ x86-64 | `Cartovox-Delta-V10-Linux-x64-glibc2.34-portable.tar.gz` (upcoming) |
 
-For scale, the retained **Delta V8 (0.9.9)** installers measure: macOS disk
-image **104.6 MB**, Windows setup **75.9 MB**, Debian package **257.8 MB** and
-portable Linux archive **332.5 MB** (decimal MB). Their hashes match the local
+For scale, the **Delta V9 (0.9.10)** installers measure: macOS disk image
+**109.6 MB**, Windows setup **80.9 MB**, Debian package **276.2 MB** and
+portable Linux archive **356.5 MB** (decimal MB). Their hashes match the local
 release's checksum file. These are download sizes; installed size and world
-storage are additional. Delta V9 installers have not been measured yet. The
-Linux builds carry their own Qt web engine.
+storage are additional. The Linux builds carry their own Qt web engine.
 
 From Delta V9, Linux needs **glibc 2.34 or newer**: Ubuntu 22.04 or later,
 Debian 12 or later, Fedora 35 or later, RHEL, Rocky Linux or AlmaLinux 9 or
