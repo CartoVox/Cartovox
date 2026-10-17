@@ -255,8 +255,18 @@
             kinds.forEach((kind) => {
               const url = typeof guides[kind]?.data_url === 'string' ? guides[kind].data_url : '';
               if (url && url.length <= room) {
-                kept[kind] = { name: String(guides[kind].name || ''), size: url.length, data_url: url,
-                  ...(kind === 'tectonic' ? { format: guides[kind].format || 'boundary-lines' } : {}) };
+                kept[kind] = { name: String(guides[kind].name || ''), size: url.length, data_url: url };
+                if (kind === 'tectonic') {
+                  // The format, and how painted lines were read and placed.
+                  kept[kind].format = guides[kind].format || 'boundary-lines';
+                  if (kept[kind].format === 'painted-lines') {
+                    ['line_colour', 'tolerance', 'gap', 'placement'].forEach((key) => {
+                      if (guides[kind][key] !== undefined && guides[kind][key] !== null) {
+                        kept[kind][key] = JSON.parse(JSON.stringify(guides[kind][key]));
+                      }
+                    });
+                  }
+                }
                 room -= url.length;
               }
             });

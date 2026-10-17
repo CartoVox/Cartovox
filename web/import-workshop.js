@@ -864,8 +864,8 @@
           formats: 'Any colour picture: PNG, JPEG, TIFF, WebP, BMP or GIF.' }),
         Object.freeze({ kind: 'tectonic', title: 'Tectonic plate map', action: 'Add a plate map',
           changes: 'Draws the plates whose edges shape the generated mountains and coasts.',
-          accept: '.png',
-          formats: 'An opaque PNG of 2 to 16 plates, at most 4 megapixels.' }),
+          accept: '.png,.jpg,.jpeg,.webp,.tif,.tiff,.bmp',
+          formats: 'An opaque PNG of 2 to 16 plates, at most 4 megapixels; or rough lines painted over any picture of your map, a JPEG up to 32,768 pixels wide.' }),
       ]);
       const cardFor = kind => GUIDE_CARDS.find(card => card.kind === kind) || GUIDE_CARDS[0];
       // Guides that say what grows where: one at a time.
@@ -876,6 +876,22 @@
       // A line each card keeps after its file is removed, until it changes.
       const guideNotes = {};
 
+      /* How a plate map is read: its format and, for painted lines, the
+         line colour, colour tolerance, gap bridging and placement the
+         author chose (world/tectonic_painted.py). Absent ones are the
+         reader's own: the detected colour, the defaults, the fitted place. */
+      const PAINTED_KEYS = Object.freeze(['line_colour', 'tolerance', 'gap', 'placement']);
+      function tectonicSettings(entry) {
+        const format = entry?.format || 'boundary-lines';
+        const settings = { format };
+        if (format === 'painted-lines') {
+          PAINTED_KEYS.forEach(key => {
+            if (entry[key] !== undefined && entry[key] !== null) settings[key] = entry[key];
+          });
+        }
+        return settings;
+      }
+
       function guidePayload(upload) {
         const guides = upload?.guides;
         if (!guides || !GUIDE_KINDS.some(kind => guides[kind]?.data_url)) return null;
@@ -883,7 +899,7 @@
         GUIDE_KINDS.forEach(kind => {
           if (guides[kind]?.data_url) {
             payload[kind] = { name: guides[kind].name, data_url: guides[kind].data_url,
-              ...(kind === 'tectonic' ? { format: guides[kind].format || 'boundary-lines' } : {}) };
+              ...(kind === 'tectonic' ? tectonicSettings(guides[kind]) : {}) };
           }
         });
         return payload;
@@ -1004,6 +1020,7 @@
         return `<ul class="import-guide-rule-list">
           <li><strong data-i18n="Boundary lines:">Boundary lines:</strong> thin closed black or grey lines on plain white; each closed interior is a plate.</li>
           <li><strong data-i18n="Plate colours:">Plate colours:</strong> exact solid colours, one per plate, with no outlines, labels or blended edges.</li>
+          <li><strong data-i18n="Painted lines:">Painted lines:</strong> lines in one bright colour painted over any picture of your map, such as a render of your GeoJSON files. Thick strokes, small gaps and loose ends are fine; you pick or confirm the colour, and place the picture on your land.</li>
           <li>2 to 16 connected plates, each at least 1% of the sheet. The left and right edges join, as on a globe.</li>
           <li>Geometry guides the generated relief. Speed, direction and boundary types remain simulated, and a heightmap keeps priority over generated relief.</li>
         </ul>`;
@@ -1036,7 +1053,8 @@
           detail = escapeHtml(read.summary || 'Classes read.');
         } else {
           detail = escapeHtml(`${read.plate_count || 0} plate regions, read as ${
-            read.format === 'plate-colors' ? 'plate colours' : 'boundary lines'}. Speed, direction and boundary types remain simulated.`);
+            { 'plate-colors': 'plate colours', 'painted-lines': 'painted lines' }[read.format]
+            || 'boundary lines'}. Speed, direction and boundary types remain simulated.`);
         }
         const notes = (read.notes || []).map(note => `<li>${escapeHtml(note)}</li>`).join('');
         return `<div class="import-guide-status is-read" data-import-guide-status role="status">
@@ -1076,14 +1094,83 @@
                 ${chosen ? `<button type="button" class="btn btn-ghost btn-sm" data-import-guide-remove="${kind}" data-i18n="Remove">Remove</button>` : ''}
                 ${kind === 'tectonic' ? `<label class="import-tectonic-format">Read tectonic map as
                   <select data-import-tectonic-format>
-                    <option value="boundary-lines" ${guides.tectonic?.format !== 'plate-colors' ? 'selected' : ''} data-i18n="Boundary lines">Boundary lines</option>
+                    <option value="boundary-lines" ${!['plate-colors', 'painted-lines'].includes(guides.tectonic?.format) ? 'selected' : ''} data-i18n="Boundary lines">Boundary lines</option>
                     <option value="plate-colors" ${guides.tectonic?.format === 'plate-colors' ? 'selected' : ''} data-i18n="Plate colours">Plate colours</option>
+                    <option value="painted-lines" ${guides.tectonic?.format === 'painted-lines' ? 'selected' : ''} data-i18n="Painted lines">Painted lines</option>
                   </select></label>
                   <button type="button" class="btn btn-ghost btn-sm" data-import-tectonic-example data-i18n="Download example PNG">Download example PNG</button>` : ''}
                 <button type="button" class="text-btn" data-import-guide-explain="${kind}" data-i18n="How it is read">How it is read</button>
               </div>
             </div>
+            ${kind === 'tectonic' && chosen && chosen.format === 'painted-lines' ? renderPainted(chosen, read) : ''}
           </article>`;
+      }
+
+      /* Painted lines (world/tectonic_painted.py): the line colour --
+         detected, sampled from the picture or the author's own -- how near
+         a colour counts, how wide a gap is bridged, and where the picture
+         lies on the map, with the two pictures that show each. The last
+         reading's placement is what a typed edge changes. */
+      let paintedRead = null;
+      function renderPainted(chosen, read) {
+        const painted = read?.painted || {};
+        paintedRead = read?.painted || paintedRead;
+        const colour = String(chosen.line_colour || painted.line_colour || '#e02020');
+        const tolerance = Number(chosen.tolerance ?? painted.tolerance ?? 90);
+        const tenths = value => Math.round(Number(value) * 1000) / 10;
+        const gap = tenths(chosen.gap ?? painted.gap ?? 0.04);
+        const box = chosen.placement || painted.placement || { left: 0, top: 0, width: 1, height: 1 };
+        const source = chosen.line_colour ? 'Your colour' : painted.colour_source === 'detected' ? 'Detected' : '';
+        const placed = { chosen: 'Placed by you', fitted: 'Fitted to your land',
+          land: 'Over the box your land fills', sheet: 'Over the whole map' }[painted.placement_source] || '';
+        const deg = painted.placement_degrees;
+        const lon = value => `${Math.abs(value).toFixed(1)}°${value < 0 ? 'W' : 'E'}`;
+        const lat = value => `${Math.abs(value).toFixed(1)}°${value < 0 ? 'S' : 'N'}`;
+        const where = deg ? `${lon(deg.west)} to ${lon(deg.east)}, ${lat(deg.north)} to ${lat(deg.south)}` : '';
+        // The picture's vivid colours that lie in strokes; every vivid one
+        // when none does, so there is still something to pick from.
+        const candidates = painted.candidates || [];
+        const strokes = candidates.filter(row => Number(row.line_like) >= 0.6);
+        const samples = (strokes.length ? strokes : candidates).slice(0, 4).map(row => `<button type="button" class="import-painted-sample" data-import-painted-sample="${escapeHtml(row.hex)}" aria-pressed="${row.hex === colour}" title="${escapeHtml(`${Math.round((row.line_like || 0) * 100)}% of it lies in narrow strokes`)}">${swatch(row.hex)}<span>${escapeHtml(row.hex)}</span></button>`).join('');
+        const edge = (key, label, value, low) => `<label class="import-painted-field"><span>${escapeHtml(label)}</span>
+            <input type="number" data-import-painted-place="${key}" value="${value}" min="${low}" max="100" step="0.1"></label>`;
+        const pictures = read?.lines_preview_data_url ? `<div class="import-painted-pictures">
+            <figure class="import-guide-picture"><img src="${escapeHtml(read.lines_preview_data_url)}" alt="${escapeHtml(`The lines read from ${chosen.name}`)}" data-import-painted-picture="lines"><figcaption data-i18n="White is your paint, amber a bridged gap; a red ring marks a loose end, which divides nothing.">White is your paint, amber a bridged gap; a red ring marks a loose end, which divides nothing.</figcaption></figure>
+            <figure class="import-guide-picture"><img src="${escapeHtml(read.align_preview_data_url)}" alt="${escapeHtml(`${chosen.name} placed over your land`)}" data-import-painted-picture="align"><figcaption data-i18n="Your coastline in blue under the picture. Move and size the picture until the two agree.">Your coastline in blue under the picture. Move and size the picture until the two agree.</figcaption></figure>
+          </div>` : '';
+        return `<section class="import-painted" data-import-painted>
+            <fieldset class="import-painted-controls">
+              <legend data-i18n="Read the painted lines">Read the painted lines</legend>
+              <div class="import-painted-colour">
+                <label class="import-painted-field"><span data-i18n="Line colour">Line colour</span>
+                  <input type="color" data-import-painted-colour value="${escapeHtml(colour)}"></label>
+                ${source ? `<small class="import-painted-source">${escapeHtml(source)}</small>` : ''}
+                ${chosen.line_colour ? '<button type="button" class="text-btn" data-import-painted-detect data-i18n="Detect again">Detect again</button>' : ''}
+              </div>
+              ${samples ? `<div class="import-painted-samples" role="group" aria-label="Colours sampled from the picture" data-i18n-attrs="aria-label">${samples}</div>` : ''}
+              <label class="import-painted-field"><span data-i18n="Colour tolerance">Colour tolerance</span>
+                <input type="range" data-import-painted-tolerance min="10" max="220" step="5" value="${Math.round(tolerance)}">
+                <output>${Math.round(tolerance)}</output></label>
+              <label class="import-painted-field"><span data-i18n="Bridge gaps up to">Bridge gaps up to</span>
+                <input type="range" data-import-painted-gap min="0" max="10" step="0.5" value="${gap}">
+                <output>${escapeHtml(`${gap}% of the width`)}</output></label>
+            </fieldset>
+            <fieldset class="import-painted-controls">
+              <legend data-i18n="Place it on your map">Place it on your map</legend>
+              ${placed ? `<p class="import-painted-placed">${escapeHtml(placed)}${where ? ` · ${escapeHtml(where)}` : ''}</p>` : ''}
+              <div class="import-painted-place">
+                ${edge('left', 'Left edge, % across', tenths(box.left), -100)}
+                ${edge('top', 'Top edge, % down', tenths(box.top), -100)}
+                ${edge('width', 'Width, % of the map', tenths(box.width), 2)}
+                ${edge('height', 'Height, % of the map', tenths(box.height), 2)}
+              </div>
+              <div class="import-guide-buttons">
+                <button type="button" class="btn btn-ghost btn-sm" data-import-painted-fit data-i18n="Fit to my land">Fit to my land</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-import-painted-whole data-i18n="Whole map">Whole map</button>
+              </div>
+            </fieldset>
+            ${pictures}
+          </section>`;
       }
 
       /* How each kind is read, in full, below the cards: visible before any
@@ -1096,7 +1183,8 @@
                 <p class="import-guide-formats">${escapeHtml(card.formats)}</p>
                 <div class="import-guide-rules">${guideRules(card.kind)}</div>
                 ${card.kind === 'tectonic' ? `<p class="import-tectonic-scope" data-i18n="Geometry guides generated relief. Speed, direction and boundary types remain simulated. A height guide keeps priority over generated relief.">Geometry guides generated relief. Speed, direction and boundary types remain simulated. A height guide keeps priority over generated relief.</p>
-                  <p class="side-note" data-keep-note data-i18n="Opaque PNG, 2–16 connected plates. Thin closed black lines on white, or exact solid colours without outlines or labels. Every plate covers at least 1% of the sheet. Left and right edges join; maps cover the same area. The example uses the selected format: redraw its two plate regions to match your map.">Opaque PNG, 2–16 connected plates. Thin closed black lines on white, or exact solid colours without outlines or labels. Every plate covers at least 1% of the sheet. Left and right edges join; maps cover the same area. The example uses the selected format: redraw its two plate regions to match your map.</p>` : ''}
+                  <p class="side-note" data-keep-note data-i18n="Opaque PNG, 2–16 connected plates. Thin closed black lines on white, or exact solid colours without outlines or labels. Every plate covers at least 1% of the sheet. Left and right edges join; maps cover the same area. The example uses the selected format: redraw its two plate regions to match your map.">Opaque PNG, 2–16 connected plates. Thin closed black lines on white, or exact solid colours without outlines or labels. Every plate covers at least 1% of the sheet. Left and right edges join; maps cover the same area. The example uses the selected format: redraw its two plate regions to match your map.</p>
+                  <p class="side-note" data-keep-note data-i18n="Painted lines: any picture of your map, a JPEG as large as 32,768 pixels wide, with the plate edges painted in one bright colour. Thick strokes, small gaps and loose ends are fine. Over GeoJSON files or shapefiles the picture is fitted to your land; check the placement picture and move it if the coastlines disagree.">Painted lines: any picture of your map, a JPEG as large as 32,768 pixels wide, with the plate edges painted in one bright colour. Thick strokes, small gaps and loose ends are fine. Over GeoJSON files or shapefiles the picture is fitted to your land; check the placement picture and move it if the coastlines disagree.</p>` : ''}
               </details>`).join('')}
           </section>`;
       }
@@ -1173,7 +1261,10 @@
             ? COVER_GUIDES.find(other => other !== kind && upload.guides?.[other]?.data_url) : null;
           upload.guides = { follow_biomes: true, ...(upload.guides || {}),
             [kind]: { name: file.name, size: file.size, data_url: reader.result,
-              ...(kind === 'tectonic' ? { format: upload.guides?.tectonic?.format || 'boundary-lines' } : {}) } };
+              // A plate map that is not a PNG is a picture with lines
+              // painted over it; the strict formats read only exact PNGs.
+              ...(kind === 'tectonic' ? { format: /\.png$/i.test(file.name)
+                ? (upload.guides?.tectonic?.format || 'boundary-lines') : 'painted-lines' } : {}) } };
           if (replaced) {
             // One map says what grows where; the newer one is the answer.
             guideNotes[replaced] = `Removed ${upload.guides[replaced].name}: the ${
@@ -2059,7 +2150,7 @@
               kept[kind] = { name: String(entry.name || `${kind}-guide.png`),
                 size: Number(entry.size) || entry.data_url.length, data_url: entry.data_url,
                 // A plate map is read in the format it was confirmed in.
-                ...(kind === 'tectonic' ? { format: entry.format || 'boundary-lines' } : {}) };
+                ...(kind === 'tectonic' ? tectonicSettings(entry) : {}) };
             }
           });
           if (GUIDE_KINDS.some(kind => kept[kind])) state.terrainImportUpload.guides = kept;
@@ -2585,6 +2676,21 @@
         listen(drop, 'drop', event => readImportFiles(
           event.dataTransfer?.files));
         listen(panel, 'change', event => {
+          const paintedEntry = event.target.closest?.('[data-import-painted]')
+            ? state.terrainImportUpload?.guides?.tectonic : null;
+          if (paintedEntry) {
+            const data = event.target.dataset;
+            const value = Number(event.target.value);
+            if (data.importPaintedColour !== undefined) paintedEntry.line_colour = event.target.value;
+            else if (data.importPaintedTolerance !== undefined) paintedEntry.tolerance = value;
+            else if (data.importPaintedGap !== undefined) paintedEntry.gap = value / 100;
+            else if (data.importPaintedPlace !== undefined && Number.isFinite(value)) {
+              paintedEntry.placement = { ...(paintedEntry.placement || paintedRead?.placement
+                || { left: 0, top: 0, width: 1, height: 1 }), [data.importPaintedPlace]: value / 100 };
+            } else return;
+            inspectImportSource();
+            return;
+          }
           if (event.target.dataset.importTectonicFormat !== undefined) {
             const upload = state.terrainImportUpload;
             if (!upload) return;
@@ -2784,8 +2890,38 @@
             if (arrangement) context.openMosaic?.({ arrangement });
             return;
           }
+          const paintedEntry = state.terrainImportUpload?.guides?.tectonic;
+          const sample = target.closest?.('[data-import-painted-sample]');
+          if (paintedEntry && (sample || target.closest?.('[data-import-painted-detect], [data-import-painted-fit], [data-import-painted-whole]'))) {
+            if (sample) paintedEntry.line_colour = sample.dataset.importPaintedSample;
+            else if (target.closest('[data-import-painted-detect]')) delete paintedEntry.line_colour;
+            else if (target.closest('[data-import-painted-fit]')) delete paintedEntry.placement;
+            else paintedEntry.placement = { left: 0, top: 0, width: 1, height: 1 };
+            inspectImportSource();
+            return;
+          }
           if (target.closest?.('[data-import-tectonic-example]')) {
             const format = state.terrainImportUpload?.guides?.tectonic?.format || 'boundary-lines';
+            if (format === 'painted-lines') {
+              // A map picture with one plate edge painted across it in red.
+              const canvas = document.createElement('canvas');
+              canvas.width = 384; canvas.height = 192;
+              const drawing = canvas.getContext('2d');
+              drawing.fillStyle = '#5f8cbe';
+              drawing.fillRect(0, 0, 384, 192);
+              drawing.fillStyle = '#9cb46c';
+              drawing.fillRect(60, 40, 260, 110);
+              drawing.strokeStyle = '#e02028';
+              drawing.lineWidth = 7;
+              drawing.beginPath();
+              drawing.moveTo(0, 100); drawing.lineTo(150, 90); drawing.lineTo(260, 104); drawing.lineTo(384, 96);
+              drawing.stroke();
+              const link = document.createElement('a');
+              link.href = canvas.toDataURL('image/png');
+              link.download = 'tectonic-painted-lines-example.png';
+              link.click();
+              return;
+            }
             const canvas = document.createElement('canvas');
             canvas.width = 192; canvas.height = 96;
             const drawing = canvas.getContext('2d');
