@@ -91,6 +91,23 @@ def _kept_copies() -> list[Path]:
     return found
 
 
+def _leave(atlas_page) -> None:
+    """Take the page back to the Library before the worlds are deleted.
+
+    An open world keeps reading lazily (places, regions, its lore map); a
+    read that lands after the folder is gone is a 404 in the console, which
+    the strict collectors fail the journey on. Under a loaded machine it
+    often did.
+    """
+    page = atlas_page.page
+    atlas_page.failures.ignore_navigation_aborts = True
+    try:
+        page.goto(atlas_page.server.url, wait_until="domcontentloaded")
+    finally:
+        atlas_page.failures.ignore_navigation_aborts = False
+    page.locator("#tab-archive.active").wait_for(state="visible")
+
+
 def _clean() -> None:
     from world.manager import rebuild_index
     from world.paths import worlds_root
@@ -219,6 +236,7 @@ def test_a_world_an_older_build_made_is_updated_and_its_previous_version_kept(at
         assert "Previous version" in kept_card.inner_text()
         assert kept_card.locator('[data-ui-action="update-world-version"]').count() == 0
     finally:
+        _leave(atlas_page)
         _clean()
 
 
@@ -267,6 +285,7 @@ def test_a_failed_update_can_use_its_kept_previous_version(atlas_page):
             return image?.complete && image.naturalWidth > 0 && !state.mapDetailPending;
         }""", timeout=60_000)
     finally:
+        _leave(atlas_page)
         _clean()
 
 
@@ -315,4 +334,5 @@ def test_update_all_runs_one_at_a_time_and_stopping_leaves_the_world_as_it_was(a
             assert {name for name in old if old[name] != new.get(name)} <= {"world.json"}, folder
             assert _read(folder / "world.json")["project_status"] == "completed"
     finally:
+        _leave(atlas_page)
         _clean()
