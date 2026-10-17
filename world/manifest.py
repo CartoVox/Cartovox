@@ -30,7 +30,7 @@ import threading
 import time
 from typing import Any, Dict, Iterable, Optional
 
-from .windows_safe import replace_file
+from .windows_safe import open_shared, replace_file
 
 
 SCHEMA_VERSION = 1
@@ -295,7 +295,9 @@ TEXT_PIECE_CHARS = 1 << 18
 
 def read_text(path: str | os.PathLike, encoding: str = "utf-8") -> str:
     """A text file's contents, decoded in pieces (see ``TEXT_PIECE_CHARS``)."""
-    with open(path, "r", encoding=encoding) as handle:
+    # Shared for deletion on Windows, so a save replacing the file mid-read
+    # is not refused (see world.windows_safe).
+    with open_shared(path, "r", encoding=encoding) as handle:
         return "".join(iter(lambda: handle.read(TEXT_PIECE_CHARS), ""))
 
 

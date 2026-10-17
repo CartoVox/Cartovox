@@ -28,7 +28,7 @@ from .lore_status import (FIELD_STATUS_KEY, ensure_lore_field_status,
                           field_status, mark_author_fields)
 from .manifest import (
     UnreadableProjectFile, content_revision, preserve_unreadable_json,
-    atomic_write_json, read_json,
+    atomic_write_json, load_json, read_json,
 )
 from .windows_safe import replace_file, replacing
 
@@ -119,8 +119,7 @@ def get_lore_overrides(world_dir: str) -> Dict[str, Any]:
     data = {}
     if os.path.exists(path):
         try:
-            with open(path, "r", encoding="utf-8") as f:
-                data = json.load(f)
+            data = load_json(path)
         except (OSError, ValueError) as exc:
             raise UnreadableProjectFile(path, str(exc)) from exc
     if not isinstance(data, dict):

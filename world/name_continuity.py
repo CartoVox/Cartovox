@@ -988,9 +988,9 @@ def write_sites(world_dir: str, sites: Mapping[str, Any], story_seed: int,
 
 
 def _read(path: str) -> Any:
+    from .manifest import load_json
     try:
-        with open(path, encoding="utf-8") as handle:
-            return json.load(handle)
+        return load_json(path)
     except (OSError, ValueError):
         return None
 

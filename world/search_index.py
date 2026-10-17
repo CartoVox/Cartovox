@@ -96,9 +96,9 @@ def _record(world_id: str, world_name: str, kind: str, title: str,
 
 
 def _json(path: str, default):
+    from .manifest import load_json
     try:
-        with open(path, "r", encoding="utf-8") as handle:
-            return json.load(handle)
+        return load_json(path)
     except (OSError, ValueError, TypeError):
         return default
 

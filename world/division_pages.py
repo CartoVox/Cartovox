@@ -32,8 +32,8 @@ def _link(target: str, name: str) -> str:
 
 def _read_overrides(world_dir: str) -> Mapping[str, Any]:
     try:
-        with open(os.path.join(world_dir, "lore_overrides.json"), encoding="utf-8") as handle:
-            value = json.load(handle)
+        from .manifest import load_json
+        value = load_json(os.path.join(world_dir, "lore_overrides.json"))
     except (OSError, ValueError):
         return {}
     return (value.get("provinces") or {}) if isinstance(value, dict) else {}

@@ -70,6 +70,7 @@ from world.manifest import json_safe, load_manifest, update_manifest
 from world.paths import resource_root, resource_path
 from world import usage
 from world.web_assets import WebAssets
+from world.windows_safe import open_shared
 
 
 BASE_DIR = str(resource_root())
@@ -108,6 +109,8 @@ STATIC_CONTENT_TYPES = {
 }
 
 CLIENT_DISCONNECTS = (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)
+#: Files served up to this size are read whole before they are sent.
+SEND_WHOLE_BYTES = 8 * 1024 * 1024
 
 # In-memory generation jobs tracker.  ``world.jobs`` owns the registry; these
 # names remain the compatibility surface for tests and the desktop shell.
@@ -651,8 +654,23 @@ class StudioHandler(BaseHTTPRequestHandler):
                 except CLIENT_DISCONNECTS:
                     return False
 
-        file_size = os.path.getsize(file_path)
+        # Opened before the headers, so Content-Length is the size of the file
+        # actually sent, and shared for deletion on Windows, where a save
+        # cannot replace a file a reader holds. A file of up to
+        # SEND_WHOLE_BYTES is read whole and closed before the client is
+        # written to, so a slow client does not hold it either.
         try:
+            source = open_shared(file_path)
+        except FileNotFoundError:
+            self.send_error(404, "File Not Found")
+            return
+        try:
+            file_size = os.fstat(source.fileno()).st_size
+            body = None
+            if file_size <= SEND_WHOLE_BYTES:
+                body = source.read()
+                source.close()
+                file_size = len(body)
             self.send_response(status)
             self.send_header("Content-Type", mime_type)
             self.send_header("Content-Length", str(file_size))
@@ -681,12 +699,16 @@ class StudioHandler(BaseHTTPRequestHandler):
                     f'attachment; filename="{safe_name}"; '
                     f"filename*=UTF-8''{encoded_name}")
             self.end_headers()
-            with open(file_path, "rb") as f:
-                while chunk := f.read(65536):
+            if body is not None:
+                self.wfile.write(body)
+            else:
+                while chunk := source.read(65536):
                     self.wfile.write(chunk)
             return True
         except CLIENT_DISCONNECTS:
             return False
+        finally:
+            source.close()
 
     def do_OPTIONS(self):
         # The Studio UI and API intentionally share one loopback origin. Do

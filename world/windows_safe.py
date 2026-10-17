@@ -7,6 +7,10 @@ Windows differs from POSIX in ways testers' logs showed the app tripping on:
   answers ``PermissionError`` (access denied, sharing violation) until that
   handle closes, usually within milliseconds. :func:`replace_file`,
   :func:`rename_path` and :func:`move_path` retry for about a second there.
+* Python's ``open`` shares a file for reading and writing but not for
+  deletion, so one of our readers blocks every replacement for as long as it
+  holds the file. :func:`open_shared` and :func:`read_bytes` also share
+  deletion there.
 * ``os.kill(pid, 0)`` is no liveness probe: signal 0 is CTRL_C_EVENT.
   :func:`process_alive` asks OpenProcess there.
 
@@ -17,6 +21,7 @@ line), so a fix to one is a fix to all.
 from __future__ import annotations
 
 from contextlib import contextmanager
+import functools
 import os
 import secrets
 import shutil
@@ -158,6 +163,56 @@ def atomic_write_text(target: PathLike, text: str, *, encoding: str = "utf-8",
     with replacing(target) as temporary:
         with open(temporary, "w", encoding=encoding, newline=newline) as handle:
             handle.write(text)
+
+
+def open_shared(path: PathLike, mode: str = "rb", *, encoding: str | None = None,
+                newline: str | None = None):
+    """``open`` for reading; on Windows the handle also shares deletion, so
+    a writer can replace or remove the file while it is being read."""
+    if not WINDOWS or mode not in ("r", "rt", "rb"):
+        return open(path, mode, encoding=encoding, newline=newline)
+    return open(_shared_descriptor(path), mode, encoding=encoding, newline=newline)
+
+
+def read_bytes(path: PathLike) -> bytes:
+    """A file's whole content, read through :func:`open_shared`."""
+    with open_shared(path) as handle:
+        return handle.read()
+
+
+@functools.lru_cache(maxsize=None)
+def _kernel32():
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateFileW.restype = wintypes.HANDLE
+    kernel32.CreateFileW.argtypes = (
+        wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
+        wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE)
+    kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    return kernel32
+
+
+def _shared_descriptor(path: PathLike) -> int:
+    import ctypes
+    import msvcrt
+
+    kernel32 = _kernel32()
+    name = os.fspath(path)
+    handle = kernel32.CreateFileW(
+        name, 0x80000000,  # GENERIC_READ
+        0x7,  # FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE
+        None, 3, 0x80, None)  # OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL
+    if not handle or handle == ctypes.c_void_p(-1).value:
+        code = ctypes.get_last_error()
+        # The winerror picks the subclass: FileNotFoundError for 2 and 3.
+        raise OSError(0, ctypes.FormatError(code), name, code)
+    try:
+        return msvcrt.open_osfhandle(handle, os.O_RDONLY)
+    except BaseException:
+        kernel32.CloseHandle(handle)
+        raise
 
 
 def process_alive(pid: int) -> bool:

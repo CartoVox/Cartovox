@@ -213,6 +213,88 @@ def test_writers_that_had_a_fixed_temporary_name_now_retry_and_share_none(tmp_pa
         "import_report.md", "name_sites.json", "name_sites.json.tmp"]
 
 
+def test_open_shared_reads_as_open_does(tmp_path):
+    path = tmp_path / "summary.json"
+    path.write_bytes(b'{"name": "\xc3\x86rendal"}\r\n')
+    with windows_safe.open_shared(path) as handle:
+        assert handle.read() == path.read_bytes()
+    with windows_safe.open_shared(path, "r", encoding="utf-8") as handle:
+        with open(path, "r", encoding="utf-8") as plain:
+            assert handle.read() == plain.read()
+    assert windows_safe.read_bytes(path) == path.read_bytes()
+    with pytest.raises(FileNotFoundError):
+        windows_safe.read_bytes(tmp_path / "missing")
+
+
+@pytest.mark.skipif(os.name != "nt", reason="the Windows sharing mode")
+def test_on_windows_a_file_being_read_can_be_replaced():
+    import tempfile
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "index.json"
+        path.write_text("old", encoding="utf-8")
+        with windows_safe.open_shared(path, "r", encoding="utf-8") as handle:
+            windows_safe.atomic_write_text(path, "new")
+            assert handle.read() == "old"
+        assert path.read_text(encoding="utf-8") == "new"
+
+
+def test_the_shared_reader_opens_with_delete_sharing(tmp_path, monkeypatch):
+    """What the Windows reader asks CreateFileW for, faked with a real fd."""
+    import ctypes
+    import sys
+    import types
+
+    asked = []
+    real_fd = os.open(tmp_path / "f", os.O_RDWR | os.O_CREAT)
+    os.write(real_fd, b"bytes")
+    os.lseek(real_fd, 0, os.SEEK_SET)
+
+    class Kernel:
+        def CreateFileW(self, *args):
+            asked.append(args)
+            return 1234
+
+        def CloseHandle(self, handle):
+            pass
+
+    monkeypatch.setattr(windows_safe, "WINDOWS", True)
+    monkeypatch.setattr(windows_safe, "_kernel32", lambda: Kernel())
+    monkeypatch.setitem(sys.modules, "msvcrt", types.SimpleNamespace(
+        open_osfhandle=lambda handle, flags: real_fd if handle == 1234 else -1))
+    monkeypatch.setattr(ctypes, "get_last_error", lambda: 0, raising=False)
+    assert windows_safe.read_bytes(tmp_path / "f") == b"bytes"
+    (name, access, share, _security, disposition, _flags, _template), = asked
+    assert name == str(tmp_path / "f") and access == 0x80000000 and disposition == 3
+    assert share == 0x7, "read, write and delete sharing"
+
+
+def test_the_shared_reader_reports_a_missing_file_as_open_does(monkeypatch):
+    import ctypes
+    import sys
+    import types
+
+    class Kernel:
+        def CreateFileW(self, *args):
+            return ctypes.c_void_p(-1).value  # INVALID_HANDLE_VALUE
+
+    monkeypatch.setattr(windows_safe, "WINDOWS", True)
+    monkeypatch.setattr(windows_safe, "_kernel32", lambda: Kernel())
+    monkeypatch.setitem(sys.modules, "msvcrt", types.SimpleNamespace())
+    monkeypatch.setattr(ctypes, "get_last_error", lambda: 2, raising=False)
+    monkeypatch.setattr(ctypes, "FormatError", lambda code: "The system cannot find the file specified.",
+                        raising=False)
+    error = OSError(0, "x", "y", 2) if os.name == "nt" else None
+    if error is None:
+        # OSError picks FileNotFoundError from a winerror only on Windows;
+        # elsewhere the constructor ignores it, so only the shape is checked.
+        with pytest.raises(OSError) as raised:
+            windows_safe.read_bytes("missing.json")
+        assert raised.value.filename == "missing.json"
+    else:
+        with pytest.raises(FileNotFoundError):
+            windows_safe.read_bytes("missing.json")
+
+
 def test_process_alive_never_signals_on_windows(monkeypatch):
     monkeypatch.setattr(windows_safe, "WINDOWS", True)
     monkeypatch.setattr(os, "kill", lambda *_a: pytest.fail("os.kill on Windows is CTRL_C_EVENT"))
