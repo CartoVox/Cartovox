@@ -42,6 +42,18 @@ This note grows as the work lands.
   world with erosion no longer re-simulates the whole planet: the area
   around it is rebuilt and the line's valley is cut there. Moving, switching
   off or removing a line still rebuilds the whole world.
+- When a local rebuild finishes, its message now says how much of the world
+  was rebuilt. If a river your edit turned into another valley made that
+  area larger than the review before Apply estimated, the message says so
+  and gives both figures.
+
+## Maps and exports
+- The heightmap's "Under the ice" choice now appears only on a world that
+  has ice sheets; on any other world it would have saved the same picture as
+  the ordinary heightmap.
+- On the hex map, a braided tributary no longer draws gravel bars on the
+  larger single-channel river where it joins; each hex shows the braids of
+  the river that owns it.
 
 ## The living world
 
@@ -65,6 +77,8 @@ This note grows as the work lands.
   history. A new history may place its icehouses and greenhouses
   differently; saved histories and the worlds built from them are unchanged
   until the history is run again.
+- Where two rivers meet just above a town, the town's records now show one
+  culvert carrying both rivers (both named) instead of one copy per river.
 
 ## Saving, updating and the Library
 
@@ -122,6 +136,17 @@ This note grows as the work lands.
 - When the app hits an unexpected problem, the message now says what went
   wrong instead of only "could not complete that request", and no longer
   ends with two full stops.
+- The last parts of CartoVox that stayed in English now follow your
+  interface language in German, French, Spanish, Portuguese and Polish: the
+  welcome tour's "why is it wet or dry here" readings, Settlement Studio
+  (its page, status lines, water, food and terrace reports and its map
+  editor), the Library's notes when a world is updated to this version, the
+  sentences the region, story-pin and realm prompts and the cell inspector
+  build, the map import workshop's reach, river and guide-layer text, Render
+  Studio's save line, and the dialogs and status messages throughout the
+  app. Default names the campaign table gives ("The party", "Token 2", "Held
+  by Varn") are shown in your language; what is saved stays as it was, and
+  English text is unchanged.
 
 ## Known limits
 
