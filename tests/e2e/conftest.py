@@ -620,8 +620,15 @@ def atlas_page(
     server_log_start = len(atlas_server.logs)
 
     def on_console(message: Any) -> None:
-        if message.type == "error":
-            failures.console_errors.append(message.text)
+        if message.type != "error":
+            return
+        if failures.ignore_navigation_aborts and "TypeError: Failed to fetch" in message.text:
+            # A deliberate reload cancels the old page's reads; a page that
+            # reports a failed read says so as it goes (library.js's
+            # "Could not reconnect to updates"). The request collector
+            # excuses the aborted request itself; this is its echo.
+            return
+        failures.console_errors.append(message.text)
 
     def on_dialog(dialog: Any) -> None:
         failures.dialogs.append(f"{dialog.type}: {dialog.message}")
