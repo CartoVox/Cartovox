@@ -643,6 +643,11 @@ def atlas_page(
         if "/map-tile?" in request_.url and "ERR_ABORTED" in detail:
             # Zoom, turn and layer changes cancel superseded viewport reads.
             return
+        if (request_.method == "GET" and request_.url.endswith("/geology")
+                and "ERR_ABORTED" in detail):
+            # Each inspected cell disposes the last one's rock editor, which
+            # cancels its rock catalogue read (rock-editor.js AbortController).
+            return
         if failures.ignore_navigation_aborts and "ERR_ABORTED" in detail:
             return
         if "ERR_ABORTED" in detail:
