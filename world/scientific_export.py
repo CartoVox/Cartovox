@@ -19,6 +19,7 @@ import numpy as np
 from PIL import Image
 
 from .manifest import read_json
+from .windows_safe import replace_file
 
 
 SCHEMA_VERSION = 11
@@ -304,7 +305,7 @@ def export_scientific_bundle(world_dir: str) -> str:
                                 json.dumps(datum_migration, indent=2, allow_nan=False) + '\n')
                     elif os.path.isfile(source):
                         bundle.write(source, f"metadata/{filename}")
-        os.replace(temporary_zip, output)
+        replace_file(temporary_zip, output)
     except Exception:
         try:
             os.unlink(temporary_zip)

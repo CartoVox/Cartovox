@@ -3,6 +3,7 @@ import base64
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import zipfile
 import pytest
@@ -93,14 +94,14 @@ def test_capacity_and_expansion_limits_are_checked_before_publication(library,mo
 
 
 def test_mid_publication_failure_rolls_back_every_new_scene(library,monkeypatch):
-    root,_,_=bundle();data=tree.export_backup(root['id']);rename=Path.rename;calls=0
+    root,_,_=bundle();data=tree.export_backup(root['id']);rename=os.rename;calls=0
     def fail_second(source,destination):
         nonlocal calls
-        if source.parent.name=='ready':
+        if Path(source).parent.name=='ready':
             calls+=1
             if calls==2:raise OSError('simulated disk failure')
         return rename(source,destination)
-    monkeypatch.setattr(Path,'rename',fail_second)
+    monkeypatch.setattr(os,'rename',fail_second)
     with pytest.raises(OSError,match='disk failure'):tree.import_backup(encode(data))
     assert len(scenes.listing()['scenes'])==3
     assert not list(scenes.root().glob('.tree-import-*'))

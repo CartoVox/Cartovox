@@ -41,6 +41,7 @@ from .build_stamp import (GENERATOR_EPOCH, changes_since, current_stamp,
 from .manifest import atomic_write_json, load_manifest, read_json
 from .storage import CACHE_DIRS
 from .world_ids import is_world_id
+from .windows_safe import rename_path
 
 #: Manifest key on a kept previous version: which world it was kept from.
 KEPT_FIELD = "kept_version"
@@ -135,7 +136,7 @@ def recover_staged_copies(worlds_root: str, *, live_world_ids=(),
         if os.path.lexists(target_dir):
             continue
         try:
-            os.rename(entry.path, target_dir)
+            rename_path(entry.path, target_dir)
         except OSError:
             # Keep the complete private copy for a later retry.
             continue
@@ -501,7 +502,7 @@ def _put_back(worlds_root: str, kept_id: str) -> Dict[str, Any]:
         if trashed is None:
             raise OSError("The updated world could not be moved to Trash.")
     try:
-        os.rename(kept_dir, world_dir)
+        rename_path(kept_dir, world_dir)
     except BaseException:
         if trashed is not None:
             restore_from_trash(trashed["entry_id"])

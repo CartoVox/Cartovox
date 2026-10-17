@@ -17,6 +17,7 @@ import time
 import uuid
 
 from .manifest import atomic_write_json, load_json, load_manifest, update_manifest
+from .windows_safe import replace_file
 
 SCHEMA_VERSION = 1
 FILENAME = "publication_state.json"
@@ -197,7 +198,7 @@ def retire_disabled_outputs(world_dir: str | Path, *, numerical: bool, summary: 
         if destination.exists():
             raise ValueError(f"A retired output already exists for this build: {name}")
         destination.parent.mkdir(parents=True, exist_ok=True)
-        os.replace(source, destination)
+        replace_file(source, destination)
         retired[name] = relative
         # Persist each move. A process exit between move and journal still
         # leaves recoverable bytes and a writing/incomplete publication.

@@ -2,6 +2,7 @@
 import copy
 import io
 import json
+import os
 import zipfile
 from pathlib import Path
 import pytest
@@ -148,14 +149,15 @@ class Crash(BaseException):pass
 
 @pytest.mark.parametrize('crash',[False,True])
 def test_mid_scene_publication_rolls_back_on_error_or_next_listing(linked_world,monkeypatch,crash):
-    setup(linked_world);archive=backup.export_project_backup(str(linked_world));rename=Path.rename;calls=0
+    setup(linked_world);archive=backup.export_project_backup(str(linked_world));rename=os.rename;calls=0
     def fail(source,destination):
         nonlocal calls
+        source=Path(source)
         if source.name.startswith('scene_') and source.parent.name=='ready' and source.parent.parent.name.startswith(batch.PREFIX):
             calls+=1
             if calls==2:raise Crash() if crash else OSError('disk full')
         return rename(source,destination)
-    monkeypatch.setattr(Path,'rename',fail)
+    monkeypatch.setattr(os,'rename',fail)
     with pytest.raises(Crash if crash else OSError):backup.import_project_backup(archive,str(linked_world.parent))
     if crash:assert len(list(scenes.root().glob('scene_*')))==3
     assert len(scenes.listing()['scenes'])==2
@@ -185,14 +187,15 @@ def test_world_publication_is_the_durable_commit_point(linked_world,monkeypatch,
 
 
 def test_recovery_does_not_delete_unowned_scene(linked_world,monkeypatch):
-    parent,child=setup(linked_world);archive=backup.export_project_backup(str(linked_world));rename=Path.rename;calls=0
+    parent,child=setup(linked_world);archive=backup.export_project_backup(str(linked_world));rename=os.rename;calls=0
     def fail(source,destination):
         nonlocal calls
+        source=Path(source)
         if source.name.startswith('scene_') and source.parent.name=='ready' and source.parent.parent.name.startswith(batch.PREFIX):
             calls+=1
             if calls==2:raise Crash()
         return rename(source,destination)
-    monkeypatch.setattr(Path,'rename',fail)
+    monkeypatch.setattr(os,'rename',fail)
     with pytest.raises(Crash):backup.import_project_backup(archive,str(linked_world.parent))
     published=next(folder for folder in scenes.root().glob('scene_*') if folder.name not in [parent['id'],child['id']])
     (published/batch.MARKER).unlink()

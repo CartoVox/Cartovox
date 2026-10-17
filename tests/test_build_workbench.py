@@ -138,7 +138,7 @@ def test_the_fields_go_when_the_build_ends_and_the_pictures_stay(tmp_path):
     emit = emitter(str(tmp_path), lambda _frame: None)
     grid, elevation, land = _fields()
     emit("relief", grid=grid, elevation=elevation, land=land)
-    (tmp_path / PREVIEW_DIRNAME / f"{FIELD_FILES['biomes']}.tmp").write_bytes(b"half")
+    (tmp_path / PREVIEW_DIRNAME / f".tmp-{FIELD_FILES['biomes']}-1a2b3c4d").write_bytes(b"half")
     discard_fields(str(tmp_path))
     names = sorted(os.listdir(tmp_path / PREVIEW_DIRNAME))
     assert names == [FRAMES["relief"]["file"]]

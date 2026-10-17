@@ -4,6 +4,7 @@ import os
 import time
 import pytest
 from world import edit_session as sessions
+from world import windows_safe
 from world.sync_conflicts import SyncConflict
 
 
@@ -57,8 +58,8 @@ def test_windows_never_probes_a_marker_with_os_kill(tmp_path, monkeypatch):
     def kill(*_args):
         raise OSError(22, 'The handle is invalid', None, 6)
     monkeypatch.setattr(sessions.os, 'kill', kill)
-    monkeypatch.setattr(sessions, '_WINDOWS', True)
-    monkeypatch.setattr(sessions, '_windows_alive', lambda pid: False)
+    monkeypatch.setattr(windows_safe, 'WINDOWS', True)
+    monkeypatch.setattr(windows_safe, '_windows_alive', lambda pid: False)
     foreign(tmp_path, machine=sessions.MACHINE, pid=987654)
     assert sessions.state(tmp_path)['stale']
     assert sessions.claim(tmp_path)['owned']
@@ -67,8 +68,8 @@ def test_windows_never_probes_a_marker_with_os_kill(tmp_path, monkeypatch):
 
 
 def test_windows_live_previous_session_still_refuses(tmp_path, monkeypatch):
-    monkeypatch.setattr(sessions, '_WINDOWS', True)
-    monkeypatch.setattr(sessions, '_windows_alive', lambda pid: True)
+    monkeypatch.setattr(windows_safe, 'WINDOWS', True)
+    monkeypatch.setattr(windows_safe, '_windows_alive', lambda pid: True)
     original = foreign(tmp_path, machine=sessions.MACHINE, pid=987654)
     with pytest.raises(SyncConflict, match='Another project session'):
         sessions.claim(tmp_path)
@@ -79,10 +80,10 @@ def test_windows_live_previous_session_still_refuses(tmp_path, monkeypatch):
 def test_windows_probe_tells_a_live_process_from_a_finished_one():
     import subprocess
     import sys
-    assert sessions._windows_alive(os.getpid())
+    assert windows_safe._windows_alive(os.getpid())
     child = subprocess.Popen([sys.executable, '-c', 'pass'])
     child.wait()
-    assert not sessions._windows_alive(child.pid)
+    assert not windows_safe._windows_alive(child.pid)
 
 
 class _Kernel32:
@@ -123,14 +124,14 @@ def test_windows_probe_reads_open_process_and_exit_code(monkeypatch, pid, alive)
     monkeypatch.setattr(ctypes, 'WinDLL', lambda name, use_last_error: kernel, raising=False)
     monkeypatch.setattr(ctypes, 'get_last_error', lambda: kernel.last_error, raising=False)
     monkeypatch.setattr(sessions.os, 'kill', lambda *_a: pytest.fail('os.kill on Windows'))
-    assert sessions._windows_alive(pid) is alive
+    assert windows_safe._windows_alive(pid) is alive
     assert kernel.closed == ([1000 + pid] if pid in kernel.processes else [])
 
 
 @pytest.mark.parametrize('error', [ProcessLookupError(3, 'No such process'),
                                    OSError(22, 'Invalid argument')])
 def test_posix_dead_previous_session_is_taken_over(tmp_path, monkeypatch, error):
-    monkeypatch.setattr(sessions, '_WINDOWS', False)
+    monkeypatch.setattr(windows_safe, 'WINDOWS', False)
 
     def kill(*_args):
         raise error

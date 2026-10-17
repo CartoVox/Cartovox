@@ -23,6 +23,7 @@ from .depression_storage import _initial_storage
 from .document_lock import document_lock
 from .lake_channel_flow import validate_channel_flow
 from .finite_water_inputs import DEFAULT_MAX_BYTES, pack_inputs, unpack_inputs, read_checkpoint
+from .windows_safe import publish_new, replace_file
 
 
 SCHEMA_VERSION = 2
@@ -327,10 +328,9 @@ class FiniteWaterSession:
                 written_digest = _file_digest(temporary)
                 check_revision()
                 if expected_sha256 is None:
-                    os.link(temporary, path)
-                    os.unlink(temporary)
+                    publish_new(temporary, path)
                 else:
-                    os.replace(temporary, path)
+                    replace_file(temporary, path)
             except BaseException:
                 try: os.unlink(temporary)
                 except OSError: pass

@@ -44,6 +44,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from .sphere import Grid
+from .windows_safe import replace_file
 
 
 # ---------------------------------------------------------------------------
@@ -1156,7 +1157,7 @@ def render_saved_derived_style(world_dir, style_key, width_px=1440):
             image.save(ready)
             if _style_source(world_dir, style_key) != before:
                 raise ValueError('The saved world changed while drawing this style. Select it again to retry; previous artwork was kept.')
-            os.replace(ready, output)
+            replace_file(ready, output)
             mark_derived_style_current(styles_dir, style_key, source=before)
         return output
 

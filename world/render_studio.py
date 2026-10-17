@@ -58,6 +58,7 @@ from .paths import data_root
 from .sea_basins import land_heights, land_signed_elevation
 from . import cartography, map_illustration, map_objects, map_scene, map_lettering, map_lighting
 from . import map_painting, map_reference, oblique, scene_height
+from .windows_safe import replace_file
 
 
 # ---------------------------------------------------------------------------
@@ -2674,7 +2675,7 @@ def ensure_composite(bundle_dir: str) -> str:
             manifest.get("honesty") or {}, "Render Studio composite",
             extra={"render_bundle": os.path.basename(root)})
         sheet.save(temporary, pnginfo=metadata)
-        os.replace(temporary, target)
+        replace_file(temporary, target)
     finally:
         if temporary and os.path.exists(temporary):
             try:
@@ -2837,7 +2838,7 @@ def oblique_view(world_dir: str, bundle_dir: str, *,
                                          dir=root, delete=False) as handle:
             temporary = handle.name
         Image.fromarray(view["image"], "RGBA").save(temporary, pnginfo=metadata)
-        os.replace(temporary, target)
+        replace_file(temporary, target)
     finally:
         if temporary and os.path.exists(temporary):
             try:

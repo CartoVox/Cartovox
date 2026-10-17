@@ -26,6 +26,7 @@ from PIL import Image
 
 from .interactive_map import SOURCES, _sheet
 from .projection import WEB_MERCATOR_MAX_LAT, reproject_equirectangular_image
+from .windows_safe import replace_file
 
 TILE = 256
 #: The deepest zoom offered. Level 6 is 4,096 tiles; beyond it the file grows
@@ -88,7 +89,7 @@ def build(world_dir: str, target: str, source: str = "relief",
             connection.commit()
         finally:
             connection.close()
-        os.replace(temporary, target)
+        replace_file(temporary, target)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)

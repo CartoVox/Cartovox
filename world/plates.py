@@ -25,6 +25,7 @@ import numpy as np
 
 from .analysis import CONTINENT_MIN_AREA_KM2, label_components
 from .sheet_files import find_sheet, sheet_name
+from .windows_safe import replace_file
 
 
 # Plates are stored as lossless WebP (world/sheet_files.py); readers accept
@@ -264,8 +265,8 @@ def commit_plate_dir(staging, final):
     retired = str(final).rstrip("/\\") + ".old"
     discard_plate_dir(retired)
     if os.path.isdir(final):
-        os.replace(final, retired)
-    os.replace(staging, final)
+        replace_file(final, retired)
+    replace_file(staging, final)
     discard_plate_dir(retired)
     return final
 

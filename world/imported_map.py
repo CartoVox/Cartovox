@@ -21,6 +21,7 @@ import os
 from typing import Any, Dict, Optional
 
 from PIL import Image, ImageOps
+from .windows_safe import replacing
 
 FILENAME = "imported_map.png"
 SOURCE_PREFIX = "source_map_original"
@@ -106,7 +107,6 @@ def write(world_dir: str) -> Optional[str]:
         if os.path.isfile(target):
             os.remove(target)
         return None
-    temporary = target + ".tmp"
-    sheet.save(temporary, format="PNG", optimize=True)
-    os.replace(temporary, target)
+    with replacing(target) as temporary:
+        sheet.save(temporary, format="PNG", optimize=True)
     return target

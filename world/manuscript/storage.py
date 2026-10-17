@@ -17,6 +17,7 @@ import threading
 import time
 from collections import OrderedDict
 from typing import Any, Mapping
+from ..windows_safe import move_path, replace_file
 
 _WRITE_LOCKS = {}
 _WRITE_LOCKS_GUARD = threading.Lock()
@@ -34,7 +35,7 @@ def locked_write(function):
             return function(world_dir, *args, **kwargs)
     return write
 
-from ..manifest import atomic_write_json, read_json, replace_file
+from ..manifest import atomic_write_json, read_json
 from .base import (
     DEFAULT_STATUS,
     HISTORY_DIR,
@@ -555,7 +556,7 @@ def _move_to_trash(world_dir: str, source: str, label: str) -> str:
     while os.path.exists(target):
         target = os.path.join(trash, f"{label}-{_stamp()}-{index}")
         index += 1
-    shutil.move(source, target)
+    move_path(source, target)
     return target
 
 

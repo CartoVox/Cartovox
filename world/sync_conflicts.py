@@ -10,6 +10,7 @@ import tempfile
 import time
 from .document_lock import document_lock
 from .storage import CACHE_DIRS
+from .windows_safe import publish_new, rename_path
 
 PRESERVED = '.sync-preserved'
 MAX_SCAN = 20000
@@ -113,7 +114,7 @@ def _publish_copy(source, destination):
             shutil.copyfileobj(incoming, output)
             output.flush()
             os.fsync(output.fileno())
-        os.link(temporary, destination)
+        publish_new(temporary, destination)
     finally:
         if os.path.exists(temporary): os.unlink(temporary)
 
@@ -139,18 +140,18 @@ def resolve(directory, identifier, token, choice):
             # Recheck after copying: a sync client does not participate in our OS mutex.
             latest=preview(root,identifier)
             if latest['token']!=token:raise SyncConflict('A sync client changed an edition during preservation. Review again.')
-            os.rename(staged,target)
+            rename_path(staged,target)
             # Move, never unlink, the actual incoming incarnation. Even a last-
             # moment sync replacement therefore remains in recovery.
             actual_incoming=target/('source-edition'+incoming.suffix)
-            os.rename(incoming,actual_incoming)
+            rename_path(incoming,actual_incoming)
             if _digest(actual_incoming)!=review['editions']['incoming']['sha256']:
                 try:_publish_copy(actual_incoming,incoming)
                 except FileExistsError:pass
                 raise SyncConflict('The incoming edition changed during resolution; all editions were retained in recovery.')
             if choice=='use-incoming':
                 captured=target/('canonical-at-resolution'+current.suffix)
-                os.rename(current,captured)
+                rename_path(current,captured)
                 if _digest(captured)!=review['editions']['current']['sha256']:
                     # Restore only if the sync client has not published another edition.
                     try:_publish_copy(captured,current)

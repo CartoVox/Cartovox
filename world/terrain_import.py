@@ -18,6 +18,7 @@ import numpy as np
 from PIL import Image
 
 from .manifest import atomic_write_json
+from .windows_safe import replacing
 
 
 @dataclass
@@ -935,20 +936,19 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
     local_path = os.path.realpath(os.path.join(cfg.out_dir, local_name))
     if source != local_path:
         os.makedirs(cfg.out_dir, exist_ok=True)
-        temp_path = local_path + ".tmp"
-        shutil.copyfile(source, temp_path)
-        from .tectonic_guide import sidecar_path as plate_sidecar, load_sidecar as load_plates, write_sidecar as write_plates
-        plate_guide = load_plates(source)
-        if plate_guide is not None:
-            write_plates(plate_sidecar(local_path), plate_guide)
-        else:
-            # A replaced foundation cannot inherit the previous file's
-            # authored plate geometry or coastline on its next rebuild.
-            try:
-                os.unlink(plate_sidecar(local_path))
-            except FileNotFoundError:
-                pass
-        os.replace(temp_path, local_path)
+        with replacing(local_path) as temp_path:
+            shutil.copyfile(source, temp_path)
+            from .tectonic_guide import sidecar_path as plate_sidecar, load_sidecar as load_plates, write_sidecar as write_plates
+            plate_guide = load_plates(source)
+            if plate_guide is not None:
+                write_plates(plate_sidecar(local_path), plate_guide)
+            else:
+                # A replaced foundation cannot inherit the previous file's
+                # authored plate geometry or coastline on its next rebuild.
+                try:
+                    os.unlink(plate_sidecar(local_path))
+                except FileNotFoundError:
+                    pass
 
     report = {
         "schema_version": 1,

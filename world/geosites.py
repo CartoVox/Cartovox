@@ -123,6 +123,7 @@ from world.geosite_specs import (
     catalogue,
 )
 from world.geosite_volcanic import hot_springs, sea_vents, volcanic_ground, volcanoes
+from .windows_safe import replacing
 
 
 _PREFIX = {"volcano": "V", "cave": "K", "coast": "F", "spring": "H", "vent": "D", "landmark": "L"}
@@ -234,9 +235,8 @@ GROUND_FILE = "volcanic_ground.npz"
 
 def _save_ground(world_dir: str, key: str, ground: np.ndarray) -> None:
     path = os.path.join(world_dir, CACHE_DIR, GROUND_FILE)
-    temporary = path + ".tmp.npz"
-    np.savez_compressed(temporary, ground=ground.astype(np.int16), fingerprint=np.array(key))
-    os.replace(temporary, path)
+    with replacing(path, ".npz") as temporary:
+        np.savez_compressed(temporary, ground=ground.astype(np.int16), fingerprint=np.array(key))
 
 
 def cached_volcanic_ground(world_dir: str) -> np.ndarray:

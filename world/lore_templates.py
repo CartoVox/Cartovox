@@ -15,6 +15,7 @@ import uuid
 
 from .lore_import import Conflict, clean_page_text, safe_folder
 from .map_documents import synchronized
+from .windows_safe import replace_file
 
 FOLDER = "codex/Templates"
 MAX_TEMPLATES = 32
@@ -97,7 +98,7 @@ def change(root, revision, *, operation="save", identifier=None, name=None, cate
                 handle.write(raw)
                 handle.flush()
                 os.fsync(handle.fileno())
-            os.replace(temporary, path)
+            replace_file(temporary, path)
         finally:
             if os.path.exists(temporary):
                 os.unlink(temporary)

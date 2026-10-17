@@ -26,6 +26,7 @@ from .names import resolve_hearth_display_names
 from .government_reading import markdown_lines as government_markdown_lines
 from .physiography import region_details
 from .political_presentation import NO_REALMS_YET, resolve_political_presentation
+from .windows_safe import replace_file, replacing
 
 
 def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any]) -> str:
@@ -219,7 +220,7 @@ def _write_lore(path: str, lore: Dict[str, Any]) -> None:
             handle.write(text)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temporary, path)
+        replace_file(temporary, path)
     except BaseException:
         try:
             os.unlink(temporary)
@@ -276,16 +277,11 @@ def pack_codex_vault(world_dir: str, target: str | None = None) -> str:
     write_vault_index(world_dir)
     target = target or os.path.join(world_dir, VAULT_CACHE)
     os.makedirs(os.path.dirname(target), exist_ok=True)
-    temporary = f"{target}.{os.getpid()}.tmp"
-    try:
+    with replacing(target) as temporary:
         with zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED) as zipf:
             for relative, full in vault_files(world_dir):
                 zipf.write(full, f"{VAULT_FOLDER}/{relative}")
             zipf.writestr(MANIFEST_IN_ZIP, record_export(world_dir))
-        os.replace(temporary, target)
-    finally:
-        if os.path.exists(temporary):
-            os.remove(temporary)
     return target
 
 

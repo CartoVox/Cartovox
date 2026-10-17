@@ -27,6 +27,7 @@ import sqlite3
 import struct
 import tempfile
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
+from .windows_safe import replace_file
 
 #: 'GPKG' and version 1.3.0, as the spec asks every GeoPackage to declare.
 APPLICATION_ID = 0x47504B47
@@ -251,7 +252,7 @@ def write(document: Mapping[str, Any], target: str, *, radius_km: float = 6371.0
             connection.commit()
         finally:
             connection.close()
-        os.replace(temporary, target)
+        replace_file(temporary, target)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)

@@ -20,6 +20,7 @@ from .manifest import atomic_write_json
 from .map_art import (clean_assets, ORIGINAL_NAME, ORIGINAL_STORED_BYTES, gather_originals,
                       adopt_originals as adopt, decode_originals, _verified_original)
 from .map_objects import clean_objects, render_objects
+from .windows_safe import replace_file
 
 MAX_ENTRIES = 100
 MAX_BYTES = 256 * 1024 * 1024
@@ -218,7 +219,7 @@ def create(raw, tags='', source=None, originals_from=None, originals=None):
         try:
             _write(stage, data, picture, originals)
             atomic_write_json(str(stage/'entry.json'), info)
-            os.replace(stage, root()/identifier)
+            replace_file(stage, root()/identifier)
         finally:
             if stage.exists(): shutil.rmtree(stage)
     return info
@@ -367,8 +368,8 @@ def _replace(info, path, raw, originals_from=None):
     try:
         _write(stage, data, picture, originals)
         atomic_write_json(str(stage/'entry.json'), info)
-        os.replace(path, retired)
-        os.replace(stage, path)
+        replace_file(path, retired)
+        replace_file(stage, path)
     finally:
         if stage.exists(): shutil.rmtree(stage)
         if retired.exists(): shutil.rmtree(retired)

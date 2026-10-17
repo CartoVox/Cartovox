@@ -18,6 +18,7 @@ import tempfile
 import time
 from xml.etree import ElementTree
 from .map_documents import synchronized
+from .windows_safe import atomic_write_bytes, rename_path
 
 MAX_FILES = 50
 MAX_BYTES = 2 * 1024 * 1024
@@ -1135,7 +1136,7 @@ def commit(root, files, token, selected, conversion=None, columns=None, source_a
         if images:
             (temporary/ATTACHMENTS).mkdir()
             for image in images: (temporary/ATTACHMENTS/image['name']).write_bytes(image['raw'])
-        os.rename(temporary,target)
+        rename_path(temporary,target)
     finally:
         if temporary.exists(): shutil.rmtree(temporary)
     return dict(id=identifier,already_imported=False,**read(root, identifier))
@@ -1147,7 +1148,7 @@ def move(root, identifier, expected, restore=False):
     if target.exists(): raise Conflict('The destination already exists; refresh Import history')
     if revision(source)!=expected: raise Conflict('This batch changed. Refresh Import history before moving it.')
     target.parent.mkdir(parents=True,exist_ok=True)
-    os.rename(source,target)
+    rename_path(source,target)
     return list_batches(root)
 
 @synchronized
@@ -1290,9 +1291,7 @@ def attach(root, identifier, expected, *, page_id=None, name=None, data=None, op
             if _store_size(root) + len(raw) > MAX_STORE:
                 raise ValueError('Lore batches and trash exceed the 256 MiB storage budget')
             store.mkdir(exist_ok=True)
-            temporary = store / f'.{candidate}.{os.getpid()}.tmp'
-            temporary.write_bytes(raw)
-            os.replace(temporary, store / candidate)
+            atomic_write_bytes(store / candidate, raw)
         row = state['files'].setdefault(candidate, dict(bytes=len(raw), sha256=digest(raw), pages=[],
                                                         at=int(time.time())))
         if page_id not in row['pages']:
@@ -1301,9 +1300,7 @@ def attach(root, identifier, expected, *, page_id=None, name=None, data=None, op
         raise ValueError('Unknown attachment operation')
     path = folder / '.import' / ATTACHMENT_STATE
     if state['files']:
-        atomic = path.with_name(f'.{ATTACHMENT_STATE}.{os.getpid()}.tmp')
-        atomic.write_bytes(encoded(state))
-        os.replace(atomic, path)
+        atomic_write_bytes(path, encoded(state))
     elif path.exists():
         path.unlink()
     return read(root, identifier)
@@ -1427,9 +1424,7 @@ def edit_page(root, identifier, expected, *, page_id=None, markdown=None, operat
     if total + grown > MAX_STORE:
         raise ValueError('Lore import storage budget exceeded')
     atomic_write_json(str(history), edits)
-    temporary = path.with_name('.' + path.name + '.tmp')
-    temporary.write_bytes(text.encode('utf-8'))
-    os.replace(temporary, path)
+    atomic_write_bytes(path, text.encode('utf-8'))
     return read(root, identifier)
 
 @synchronized

@@ -47,6 +47,7 @@ import numpy as np
 from . import campaign_fog
 from .lore_map import build_lore_overlay
 from .player_handout import _campaign, visible
+from .windows_safe import replace_file
 
 #: Lore overlay categories a settlement can be shown under.
 SETTLEMENT_CATEGORIES = ("capitals", "settlements", "ports")
@@ -559,7 +560,7 @@ def export(world_dir: str, campaign_id: Optional[str] = None, *, page: str = "a4
                                  places=places,
                                  plate_regions=player_plate_regions(world_dir, record),
                                  legend=legend)
-        os.replace(temporary, target)
+        replace_file(temporary, target)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)

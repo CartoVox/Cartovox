@@ -66,6 +66,7 @@ import math
 import os
 import re
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Tuple
+from .windows_safe import replacing
 
 SITES_FILE = "name_sites.json"
 SCHEMA_VERSION = 2
@@ -977,13 +978,12 @@ def write_sites(world_dir: str, sites: Mapping[str, Any], story_seed: int,
     the reach a place may move is measured on the coarser grid then
     (:func:`settlement_reach_km`)."""
     path = os.path.join(world_dir, SITES_FILE)
-    temporary = path + ".tmp"
     record = {"schema_version": SCHEMA_VERSION, "story_seed": int(story_seed), "sites": sites}
     if grid_rows:
         record["grid_rows"] = int(grid_rows)
-    with open(temporary, "w", encoding="utf-8") as handle:
-        json.dump(record, handle)
-    os.replace(temporary, path)
+    with replacing(path) as temporary:
+        with open(temporary, "w", encoding="utf-8") as handle:
+            json.dump(record, handle)
     return path
 
 

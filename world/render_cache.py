@@ -34,6 +34,7 @@ import threading
 from collections import OrderedDict
 from functools import lru_cache
 from typing import Callable, Iterable
+from .windows_safe import replace_file
 
 #: Pictures held in memory across every open world.
 MEMORY_MAX_BYTES = 320 * 1024 * 1024
@@ -199,7 +200,7 @@ def store(world_dir: str, cache_key: str, body: bytes, *,
         try:
             with os.fdopen(descriptor, "wb") as handle:
                 handle.write(body)
-            os.replace(temporary, _path(world_dir, cache_key))
+            replace_file(temporary, _path(world_dir, cache_key))
         finally:
             if os.path.exists(temporary):
                 os.unlink(temporary)

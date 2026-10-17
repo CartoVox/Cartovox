@@ -25,6 +25,7 @@ from .manifest import atomic_write_json, read_json
 from .projection import (PROJECTION_SPECS, SHEET_MERCATOR_MAX_LAT, SHEET_MERCATOR_Y,
                          inverse_mercator_latitude,
                          _ROBINSON_X, _ROBINSON_Y)
+from .windows_safe import replace_file
 
 PRESENTATION_FILE = "presentation.json"
 #: Bump when the warp or caption handling changes, so kept copies are rebuilt.
@@ -568,7 +569,7 @@ def project_png_file(world_dir: str, source_path: str, projection: str, *,
     os.close(descriptor)
     try:
         warped.save(temporary, format="PNG", optimize=True)
-        os.replace(temporary, target)
+        replace_file(temporary, target)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)

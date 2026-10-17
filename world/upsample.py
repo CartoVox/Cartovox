@@ -25,6 +25,7 @@ from PIL import Image
 from .hazard_maps import REQUIRED_FIELDS as _HAZARD_FIELDS, MONSOON_RECIPE_VERSION
 from .sphere import Grid
 from .environment_maps import SCALED_VIEWS as ENVIRONMENT_VIEWS
+from .windows_safe import replace_file
 
 
 # Dashboard density is an absolute multiple of the saved simulation grid. A
@@ -1830,7 +1831,7 @@ def _copy_into(source: str, target: str) -> None:
     os.close(descriptor)
     try:
         shutil.copyfile(source, temporary)
-        os.replace(temporary, target)
+        replace_file(temporary, target)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
@@ -2221,7 +2222,7 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
                     raise OSError(
                         "the saved world changed while the scaled map was drawing")
 
-                os.replace(temporary_path, output_path)
+                replace_file(temporary_path, output_path)
                 temporary_path = ""
                 _write_scaled_metadata(world_dir, source_key, scale, variant,
                                        output_path, cache_key)

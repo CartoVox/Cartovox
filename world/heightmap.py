@@ -18,6 +18,7 @@ from typing import Any, Dict
 
 import numpy as np
 from PIL import Image, PngImagePlugin
+from .windows_safe import replace_file
 
 BITS = (16, 8)
 DEFAULT_BITS = 16
@@ -124,7 +125,7 @@ def export_heightmap(world_dir: str, bits: Any = DEFAULT_BITS,
     os.close(handle)
     try:
         image.save(temporary, format="PNG", pnginfo=heightmap_pnginfo(scale, _world_name(world_dir)))
-        os.replace(temporary, target)
+        replace_file(temporary, target)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)

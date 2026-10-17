@@ -30,6 +30,7 @@ import tempfile
 import threading
 import weakref
 from typing import Any, Dict, List, Mapping, Optional, Tuple
+from .windows_safe import replace_file
 
 SCHEMA_VERSION = 1
 FOLDER = "arms"
@@ -662,7 +663,7 @@ def _publish_drawing(target: str, contents: bytes) -> None:
     try:
         with os.fdopen(fd, "wb") as handle:
             handle.write(contents)
-        os.replace(temporary, target)
+        replace_file(temporary, target)
     finally:
         try:
             os.unlink(temporary)

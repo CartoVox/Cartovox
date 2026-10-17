@@ -77,6 +77,7 @@ from types import SimpleNamespace
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
 import numpy as np
+from .windows_safe import atomic_write_bytes, replacing
 
 SCHEMA_VERSION = 1
 CACHE_DIR = ".stage-cache"
@@ -1060,10 +1061,7 @@ def save(ctx: SimpleNamespace, sim: SimpleNamespace, held: Capture, step=None) -
     folder = cache_dir(out_dir)
     os.makedirs(folder, exist_ok=True)
     for name, payload in ((DATA_NAME, data), (SIGNATURE_NAME, _sign(secret, data).encode("ascii"))):
-        temporary = os.path.join(folder, name + ".tmp")
-        with open(temporary, "wb") as handle:
-            handle.write(payload)
-        os.replace(temporary, os.path.join(folder, name))
+        atomic_write_bytes(os.path.join(folder, name), payload)
     return None
 
 
@@ -1637,10 +1635,7 @@ def save_terrain(ctx: SimpleNamespace, sim: SimpleNamespace, held: Capture) -> O
     os.makedirs(folder, exist_ok=True)
     for name, payload in ((TERRAIN_DATA_NAME, data),
                           (TERRAIN_SIGNATURE_NAME, _sign(secret, data).encode("ascii"))):
-        temporary = os.path.join(folder, name + ".tmp")
-        with open(temporary, "wb") as handle:
-            handle.write(payload)
-        os.replace(temporary, os.path.join(folder, name))
+        atomic_write_bytes(os.path.join(folder, name), payload)
     return None
 
 
@@ -2013,7 +2008,6 @@ def write_plate_record(world_dir: str,
                             "reach": reach}
     folder = cache_dir(world_dir)
     os.makedirs(folder, exist_ok=True)
-    temporary = os.path.join(folder, PLATES_NAME + ".tmp")
-    with open(temporary, "w", encoding="utf-8") as handle:
-        json.dump({"schema_version": SCHEMA_VERSION, "plates": plates}, handle)
-    os.replace(temporary, os.path.join(folder, PLATES_NAME))
+    with replacing(os.path.join(folder, PLATES_NAME)) as temporary:
+        with open(temporary, "w", encoding="utf-8") as handle:
+            json.dump({"schema_version": SCHEMA_VERSION, "plates": plates}, handle)

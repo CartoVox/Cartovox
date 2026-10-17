@@ -30,6 +30,7 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 from PIL import Image, ImageDraw
 
 from .player_handout import _campaign
+from .windows_safe import replace_file
 
 DPI = 300
 MM = DPI / 25.4
@@ -246,7 +247,7 @@ def export(world_dir: str, campaign_id: Optional[str] = None, *, page: str = "a4
     try:
         with os.fdopen(handle, "wb") as stream:
             stream.write(built["pdf"])
-        os.replace(temporary, target)
+        replace_file(temporary, target)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)

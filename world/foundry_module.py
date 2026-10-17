@@ -15,6 +15,7 @@ import tempfile
 import zipfile
 
 from PIL import Image
+from .windows_safe import replace_file
 
 MAX_ENTRIES = 3000
 MAX_MAPS = 200
@@ -519,7 +520,7 @@ def export(world_dir):
     try:
         with os.fdopen(descriptor, 'wb') as stream:
             stream.write(built['zip'])
-        os.replace(temporary, target)
+        replace_file(temporary, target)
     finally:
         Path(temporary).unlink(missing_ok=True)
     return str(target)

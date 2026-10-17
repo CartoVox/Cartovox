@@ -22,6 +22,7 @@ from .plates import (WORLD_PLATE_FILENAME, WORLD_UNLABELLED_FILENAME, choose_pla
                      simulated_plate_count, subject_mask)
 from .sheet_files import drop_png_twin, find_sheet
 from .sphere import Grid
+from .windows_safe import replace_file
 
 
 SOURCE_FILE = "atlas_source.json"
@@ -44,7 +45,7 @@ def _render_published(*args, expected, world_dir, **kwargs):
             raise FileNotFoundError('The renderer did not finish the requested sheet files; previous sheets were kept.')
         for temporary_path, target in ((temporary, output), (temporary_companion, companion)):
             if temporary_path and os.path.isfile(temporary_path):
-                os.replace(temporary_path, target)
+                replace_file(temporary_path, target)
                 drop_png_twin(target)
                 audit = atlas.PLATE_AUDITS.get(temporary_path)
                 if audit is not None:
@@ -801,7 +802,7 @@ def render_saved_atlas_variants(
             retired = os.path.join(plates_dir, "retired")
             os.makedirs(retired, exist_ok=True)
             stem, suffix = os.path.splitext(os.path.basename(path))
-            os.replace(path, os.path.join(retired, f"{stem}-{file_hash(path)[:12]}{suffix}"))
+            replace_file(path, os.path.join(retired, f"{stem}-{file_hash(path)[:12]}{suffix}"))
     summary["atlas_render"] = render_state
     atomic_write_json(summary_path, summary)
     return {

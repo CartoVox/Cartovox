@@ -21,6 +21,7 @@ import time
 from PIL import Image
 
 from .manifest import atomic_write_json
+from .windows_safe import atomic_write_bytes
 
 FORMAT = "atlas-map-document"
 MAX_DOCUMENTS = 50
@@ -340,15 +341,7 @@ def save_document(world_dir, body):
             if target.read_bytes() != data:
                 raise ValueError("An existing map asset is damaged; the previous document was kept")
         else:
-            temporary = _file(world_dir, ".tmp-" + filename)
-            try:
-                with temporary.open("wb") as handle:
-                    handle.write(data)
-                    handle.flush()
-                    os.fsync(handle.fileno())
-                temporary.replace(target)
-            finally:
-                temporary.unlink(missing_ok=True)
+            atomic_write_bytes(target, data, fsync=True)
     entry = dict(revision=revision + 1, saved_at=time.time(), file=snapshot)
     history = ((old or {}).get("history", []) + [entry])[-MAX_HISTORY:]
     raw = dict(format=FORMAT, version=1, id=identifier, name=name.strip(),

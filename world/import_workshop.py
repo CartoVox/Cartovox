@@ -36,6 +36,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageOps
+from .windows_safe import atomic_write_text
 
 SCHEMA_VERSION = 1
 
@@ -2488,9 +2489,7 @@ def write_import_report(world_dir: str, recipe_report: Mapping[str, Any]) -> Opt
     if not page:
         return None
     path = os.path.join(world_dir, IMPORT_REPORT_FILE)
-    with open(path + ".tmp", "w", encoding="utf-8") as stream:
-        stream.write(page)
-    os.replace(path + ".tmp", path)
+    atomic_write_text(path, page)
     return path
 
 

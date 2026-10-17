@@ -27,6 +27,7 @@ from .finite_water_inputs import MAX_CELLS, MAX_STEPS, GRID_ARRAYS, check_limit
 from .finite_water_state import (_json, _handle_digest, _file_digest,
     _source_identity as numerical_identity, WaterStateConflict)
 from .lake_display import LakeDisplaySelection
+from .windows_safe import publish_new, replace_file
 
 
 MAX_METADATA_BYTES = 8 * 1024**2
@@ -444,9 +445,9 @@ def save_observation(path, observation, *, expected_sha256=None, max_bytes=DEFAU
             observation.validate()
             check_revision()
             if expected_sha256 is None:
-                os.link(temporary, path); os.unlink(temporary)
+                publish_new(temporary, path)
             else:
-                os.replace(temporary, path)
+                replace_file(temporary, path)
         except BaseException:
             try: os.unlink(temporary)
             except OSError: pass

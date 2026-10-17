@@ -80,6 +80,7 @@ from world.regional_refinement_settings import (
     REFINED_VIEWS,
     SCHEMA_VERSION,
 )
+from .windows_safe import replace_file
 
 
 # ---------------------------------------------------------------------------
@@ -296,7 +297,7 @@ def _save_arrays(folder: str, result: Mapping[str, Any], input_digest: str = "")
     os.close(fd)
     try:
         np.savez_compressed(temporary, **arrays)
-        os.replace(temporary, os.path.join(folder, "refinement.npz"))
+        replace_file(temporary, os.path.join(folder, "refinement.npz"))
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
@@ -546,7 +547,7 @@ def refined_sheet(world_dir: str, project: Mapping[str, Any], view: str) -> Opti
         try:
             with open(temporary, "wb") as handle:
                 handle.write(sheet)
-            os.replace(temporary, path)
+            replace_file(temporary, path)
         finally:
             if os.path.exists(temporary):
                 os.remove(temporary)
@@ -690,7 +691,7 @@ def refined_city_plan(world_dir: str, project: Mapping[str, Any], key: str) -> O
         os.close(fd)
         try:
             render_city_plan(plan, temporary, seed=int(record.get("seed") or 0))
-            os.replace(temporary, path)
+            replace_file(temporary, path)
         finally:
             if os.path.exists(temporary):
                 os.unlink(temporary)

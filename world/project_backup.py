@@ -16,6 +16,7 @@ from typing import Any, Dict
 
 from .manifest import atomic_write_json, load_manifest, new_world_id
 from .map_documents import synchronized as document_snapshot
+from .windows_safe import replace_file
 
 
 BACKUP_SCHEMA_VERSION = 1
@@ -152,7 +153,7 @@ def _export_project_backup(world_dir: str, *, include_cache: bool = False) -> st
                 archive.write(source, f"project/{relative}")
             for folder, name in linked:
                 archive.writestr('project/linked_scenes/' + name, scenes.export_folder(folder))
-        os.replace(temporary, output)
+        replace_file(temporary, output)
     except Exception:
         try:
             os.unlink(temporary)
@@ -319,7 +320,7 @@ def _import_project_backup(archive_path: str, worlds_dir: str, *,
                     metadata.get('source_world_id'),payloads,originals,nested=nested,elsewhere=elsewhere)
                 shutil.rmtree(Path(temporary)/'linked_scenes')
                 world_scene_import.publish(ready,scene_root,imported_scene_ids)
-            os.replace(temporary, destination)
+            replace_file(temporary, destination)
             if linked:
                 world_scene_import.recover(scene_root)
         except Exception:

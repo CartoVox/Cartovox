@@ -7,6 +7,7 @@ from typing import Any, Mapping
 import numpy as np
 from .edit_schema import enabled_operations
 from .sphere import Grid
+from .windows_safe import replace_file
 
 
 #: Corners a drawn kept area may have.
@@ -303,7 +304,7 @@ class TerrainProtection:
             with os.fdopen(fd, "wb") as output:
                 np.savez_compressed(output, version=np.array(1), mask=self.mask,
                                     values=self.values, radius_km=np.array(grid.radius_km))
-            os.replace(temporary, os.path.join(world_dir, "terrain_preservation.npz"))
+            replace_file(temporary, os.path.join(world_dir, "terrain_preservation.npz"))
         finally:
             if os.path.exists(temporary):
                 os.unlink(temporary)

@@ -12,6 +12,7 @@ import cv2
 import numpy as np
 from . import lithology, map_documents, scene_projects
 from .manifest import atomic_write_json, load_manifest
+from .windows_safe import rename_path
 
 MODEL = 1
 CARBONATES = {'limestone', 'reef_limestone', 'dolostone', 'chalk', 'marble'}
@@ -172,7 +173,7 @@ def publish(world_dir: str,body: dict) -> dict:
             atomic_write_json(str(staged/'cave-source.json'),proposed['record'])
             map_documents.save_document(staged,dict(id='composition',revision=0,name=metadata['name'],settings=proposed['settings']))
             if _stamp(Path(world_dir))!=source['stamp']:raise Changed('The world changed before the cave was saved; preview again')
-            staged.rename(existing)
+            rename_path(staged, existing)
         finally:
             if staged.exists():shutil.rmtree(staged)
     return dict(scene=metadata,url='/scene-studio.html?scene='+identifier,reused=False)

@@ -40,6 +40,7 @@ import struct
 from typing import Any, Callable, Dict, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
+from .windows_safe import atomic_write_bytes, replacing
 
 
 #: Where frames are written inside the world folder. The directory is already
@@ -124,10 +125,7 @@ def _write_bytes(world_dir: str, name: str, payload: bytes) -> str:
     path = os.path.join(directory, name)
     # The same temporary-name rule as the pictures: a browser that asks
     # mid-write must get the last whole field or none.
-    temporary = f"{path}.tmp"
-    with open(temporary, "wb") as handle:
-        handle.write(payload)
-    os.replace(temporary, path)
+    atomic_write_bytes(path, payload)
     return f"{PREVIEW_DIRNAME}/{name}"
 
 
@@ -175,13 +173,19 @@ def discard_fields(world_dir: str) -> None:
     They exist so an author can work while a world builds. A saved world
     has its real archive, and a cancelled one is moved to the trash anyway.
     """
+    directory = os.path.join(world_dir, PREVIEW_DIRNAME)
+    try:
+        present = os.listdir(directory)
+    except OSError:
+        return
     for name in FIELD_FILES.values():
-        path = os.path.join(world_dir, PREVIEW_DIRNAME, name)
-        for candidate in (path, f"{path}.tmp"):
-            try:
-                os.remove(candidate)
-            except OSError:
-                pass
+        # A write cut short leaves its temporary file (temporary_beside).
+        for entry in present:
+            if entry == name or entry.startswith(f".tmp-{name[:40]}-"):
+                try:
+                    os.remove(os.path.join(directory, entry))
+                except OSError:
+                    pass
 
 
 def _write(world_dir: str, name: str, image) -> Optional[str]:
@@ -191,9 +195,8 @@ def _write(world_dir: str, name: str, image) -> Optional[str]:
     # Written through a temporary name so a poller that arrives mid-write
     # never reads a half-drawn PNG and decides the build produced a broken
     # image.
-    temporary = f"{path}.tmp"
-    image.save(temporary, format="PNG", optimize=False)
-    os.replace(temporary, path)
+    with replacing(path) as temporary:
+        image.save(temporary, format="PNG", optimize=False)
     return f"{PREVIEW_DIRNAME}/{name}"
 
 

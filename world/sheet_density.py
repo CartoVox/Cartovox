@@ -39,6 +39,7 @@ from types import SimpleNamespace
 import numpy as np
 from PIL import Image, PngImagePlugin
 from .sailing_chart import REQUIRED_FIELDS as SAILING_FIELDS
+from .windows_safe import replace_file
 
 
 #: A tier is this many times the saved sheet's width and height. 1 is the
@@ -535,7 +536,7 @@ def render_sheet(world_dir: str, view_id: str, scale: int) -> str:
                         continue
                     raise OSError(
                         "the saved world changed while the sheet was drawing")
-                os.replace(published, output)
+                replace_file(published, output)
                 published = ""
                 atomic_write_json(output + ".cache.json", {
                     "cache_key": key,

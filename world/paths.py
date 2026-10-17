@@ -16,6 +16,7 @@ import tempfile
 import threading
 from pathlib import Path
 from typing import Mapping, Optional
+from .windows_safe import atomic_write_text
 
 
 APP_NAME = "CartoVox"
@@ -278,14 +279,12 @@ def set_data_root_preference(target: Path, *, copy_worlds: bool = True) -> dict:
 def _write_preference(destination: Path, current: Path) -> None:
     pointer = storage_preference_path()
     pointer.parent.mkdir(parents=True, exist_ok=True)
-    temporary = pointer.with_suffix(pointer.suffix + ".tmp")
-    temporary.write_text(json.dumps({
+    atomic_write_text(pointer, json.dumps({
         "schema_version": 1,
         "data_root": str(destination),
         "previous_data_root": str(current),
         "old_data_retained": True,
-    }, indent=2) + "\n", encoding="utf-8")
-    os.replace(temporary, pointer)
+    }, indent=2) + "\n")
 
 
 def worlds_root() -> Path:

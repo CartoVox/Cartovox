@@ -26,6 +26,7 @@ import os
 import shutil
 import tempfile
 from typing import Dict, List, Optional
+from .windows_safe import replacing
 
 HELD_SUFFIXES = (".json", ".md", ".geojson")
 #: Written by the author or by other requests, never by a rebuild before it
@@ -92,9 +93,8 @@ class PreCommitHold:
             path = os.path.join(self.world_dir, name)
             if _digest(path) == digest or not self._restorable(name):
                 continue
-            temporary = path + ".restore-tmp"
-            shutil.copy2(os.path.join(self.copy_dir, name), temporary)
-            os.replace(temporary, path)
+            with replacing(path) as temporary:
+                shutil.copy2(os.path.join(self.copy_dir, name), temporary)
             touched.append(name)
         self.close()
         return sorted(touched)

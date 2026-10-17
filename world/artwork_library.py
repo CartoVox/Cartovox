@@ -18,6 +18,7 @@ from .paths import data_root
 from .manifest import atomic_write_json
 from .map_art import (clean_assets, decode, ORIGINAL_NAME, ORIGINAL_STORED_BYTES, gather_originals,
                       adopt_originals as adopt, encode_originals, decode_originals)
+from .windows_safe import replace_file
 
 MAX_ENTRIES = 500
 MAX_BYTES = 128 * 1024 * 1024
@@ -175,7 +176,7 @@ def create(raw, source=None, originals_from=None, originals=None):
                 with (stage/name).open('wb') as handle:
                     handle.write(content); handle.flush(); os.fsync(handle.fileno())
             atomic_write_json(str(stage/'entry.json'), info)
-            os.replace(stage, root()/identifier)
+            replace_file(stage, root()/identifier)
         finally:
             if stage.exists(): shutil.rmtree(stage)
     return info

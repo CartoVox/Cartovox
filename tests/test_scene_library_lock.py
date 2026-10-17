@@ -35,20 +35,20 @@ def worker(data, operation, argument, entered, release, done, results, *, pause=
                     assert release.wait(WAIT)
                 scenes.require_capacity = after_capacity
             elif pause and operation == 'tree':
-                original = Path.rename
+                original = os.rename
                 paused = False
 
                 def after_first_publish(path, destination):
                     nonlocal paused
                     result = original(path, destination)
-                    if not paused and path.parent.name == 'ready' and Path(destination).parent == scenes.root():
+                    if not paused and Path(path).parent.name == 'ready' and Path(destination).parent == scenes.root():
                         paused = True
                         entered.set()
                         if crash:
                             os._exit(73)
                         assert release.wait(WAIT)
                     return result
-                Path.rename = after_first_publish
+                os.rename = after_first_publish
             elif pause and operation == 'world':
                 from world import world_scene_import
                 original = world_scene_import.publish

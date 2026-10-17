@@ -17,6 +17,7 @@ from studio_routes.request import resolve_world_directory
 from world.world_ids import export_stem as _stem
 from world.manifest import load_manifest
 from world.ui_text import Text, error_body
+from world.windows_safe import atomic_write_bytes, replace_file
 
 
 Query = Mapping[str, Sequence[str]]
@@ -87,9 +88,7 @@ def _dynamic_projection_source(world_dir: str, view: str, query: Query):
     relative = os.path.join("projection_sources", "dynamic", f"{stem}.png")
     target = os.path.join(world_dir, relative)
     os.makedirs(os.path.dirname(target), exist_ok=True)
-    with open(target + ".tmp", "wb") as handle:
-        handle.write(body)
-    os.replace(target + ".tmp", target)
+    atomic_write_bytes(target, body)
     return relative
 
 
@@ -309,7 +308,7 @@ def get_geojson(world_id: str, world_dir: str, _query: Query,
             try:
                 with os.fdopen(fd, 'w', encoding='utf-8') as stream:
                     json.dump(document, stream, allow_nan=False)
-                os.replace(temporary, target)
+                replace_file(temporary, target)
             finally:
                 if os.path.exists(temporary):
                     os.unlink(temporary)
@@ -382,7 +381,7 @@ def get_free_reader(_world_id: str, world_dir: str, _query: Query,
     target = os.path.join(directory, FILENAME)
     try:
         with os.fdopen(fd, 'wb') as stream: stream.write(build())
-        os.replace(temporary, target)
+        replace_file(temporary, target)
     finally:
         if os.path.exists(temporary): os.unlink(temporary)
     return FileResponse(target, download_name=FILENAME, content_type='text/html; charset=utf-8')
@@ -399,9 +398,7 @@ def get_reader_packet(world_id: str, world_dir: str, query: Query,
         directory = os.path.join(world_dir, "exports")
         os.makedirs(directory, exist_ok=True)
         target = os.path.join(directory, "reader-companion.zip")
-        with open(target + ".tmp", "wb") as stream:
-            stream.write(built["zip"])
-        os.replace(target + ".tmp", target)
+        atomic_write_bytes(target, built["zip"])
     except (OSError, ValueError, TypeError, KeyError) as exc:
         return JsonResponse(error_body(Text("Could not write the companion: {error}", error=error_text(exc))), 400)
     return FileResponse(target, download_name=f"{_stem(world_dir)}_reader_companion.zip",
@@ -418,9 +415,7 @@ def get_player_vault(world_id: str, world_dir: str, query: Query,
         directory = os.path.join(world_dir, "exports")
         os.makedirs(directory, exist_ok=True)
         target = os.path.join(directory, f"player-vault-{built['campaign']}.zip")
-        with open(target + ".tmp", "wb") as stream:
-            stream.write(built["zip"])
-        os.replace(target + ".tmp", target)
+        atomic_write_bytes(target, built["zip"])
     except KeyError as exc:
         return JsonResponse({"error": error_text(exc)}, 404)
     except FileNotFoundError as exc:
@@ -531,7 +526,7 @@ def get_kml(world_id: str, world_dir: str, _query: Query,
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as stream:
                 stream.write(document)
-            os.replace(temporary, target)
+            replace_file(temporary, target)
         finally:
             if os.path.exists(temporary):
                 os.unlink(temporary)
@@ -555,7 +550,7 @@ def get_lexicon_export(world_id: str, world_dir: str, query: Query,
         try:
             with os.fdopen(fd, "w", encoding="utf-8", newline="") as stream:
                 stream.write(text)
-            os.replace(temporary, target)
+            replace_file(temporary, target)
         finally:
             if os.path.exists(temporary):
                 os.unlink(temporary)
@@ -580,7 +575,7 @@ def get_interactive(world_id: str, world_dir: str, query: Query,
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as stream:
                 stream.write(page)
-            os.replace(temporary, target)
+            replace_file(temporary, target)
         finally:
             if os.path.exists(temporary):
                 os.unlink(temporary)
@@ -608,7 +603,7 @@ def get_player_handout(world_id: str, world_dir: str, query: Query,
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as stream:
                 stream.write(built["html"])
-            os.replace(temporary, target)
+            replace_file(temporary, target)
         finally:
             if os.path.exists(temporary):
                 os.unlink(temporary)
@@ -637,7 +632,7 @@ def get_campaign_board(world_id: str, world_dir: str, query: Query,
         try:
             with os.fdopen(fd, "w", encoding="utf-8", newline="") as stream:
                 stream.write(built["markdown"])
-            os.replace(temporary, target)
+            replace_file(temporary, target)
         finally:
             if os.path.exists(temporary):
                 os.unlink(temporary)
@@ -728,7 +723,7 @@ def get_hexcrawl(world_id: str, world_dir: str, query: Query,
         try:
             with os.fdopen(fd, "wb") as stream:
                 stream.write(data)
-            os.replace(temporary, target)
+            replace_file(temporary, target)
         finally:
             if os.path.exists(temporary):
                 os.unlink(temporary)
@@ -775,7 +770,7 @@ def _hex_map(world_id: str, world_dir: str, query: Query, size: float,
     os.close(fd)
     try:
         hex_map.write_png(world_dir, temporary, size, bounds, **options)
-        os.replace(temporary, target)
+        replace_file(temporary, target)
     except MemoryError:
         return JsonResponse({"error": too_big}, 409)
     finally:

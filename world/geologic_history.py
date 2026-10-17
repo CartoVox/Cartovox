@@ -36,6 +36,7 @@ from .orbit import (OrbitalState, REFERENCE_SOLAR_CONSTANT_WM2,
                     annual_insolation_by_latitude, annual_mean_stellar_flux,
                     fixed_stellar_insolation, milankovitch_state)
 from .sphere import Grid, Noise3D, jump_flood_distance, normalize, smoothstep
+from .windows_safe import replacing
 
 
 OCEANIC, CONTINENTAL = 0, 1
@@ -3953,9 +3954,8 @@ def ensure_saved_history_frame(history_dir: str, filename: str) -> str:
         metrics=dict(row.get("metrics") or {}),
         events=dict(row.get("events_since_previous_snapshot") or {}),
         **{name: arrays[name] for name in plate_names})
-    temporary_path = f"{output_path}.refresh.png"
-    render_snapshot(snapshot, temporary_path)
-    os.replace(temporary_path, output_path)
+    with replacing(output_path, ".png") as temporary_path:
+        render_snapshot(snapshot, temporary_path)
     return output_path
 
 

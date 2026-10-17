@@ -58,6 +58,7 @@ from .storage import (
     normalise_style,
     scene_rows,
 )
+from ..windows_safe import atomic_write_bytes, move_path, rename_path
 
 
 def list_manuscript(world_dir: str) -> dict[str, Any]:
@@ -186,7 +187,7 @@ def rename_book(world_dir: str, book: Any, title: Any) -> dict[str, Any]:
     if os.path.realpath(target) != os.path.realpath(book_dir):
         if os.path.exists(target):
             raise ManuscriptError("A book with that name already exists")
-        os.rename(book_dir, target)
+        rename_path(book_dir, target)
         book_dir = target
     manifest["title"] = stem
     _save_manifest(book_dir, manifest)
@@ -292,12 +293,12 @@ def rename_chapter(world_dir: str, book: Any, chapter: Any, title: Any) -> dict[
                 for other in manifest["chapters"] if other is not row):
             raise ManuscriptError("A chapter with that name already exists")
     if os.path.realpath(source) != os.path.realpath(target):
-        os.rename(source, target)
+        rename_path(source, target)
         history_source = os.path.join(book_dir, HISTORY_DIR, row["file"])
         if os.path.isdir(history_source):
             history_target = os.path.join(book_dir, HISTORY_DIR, stem)
             if not os.path.exists(history_target):
-                os.rename(history_source, history_target)
+                rename_path(history_source, history_target)
     rename_darlings(book_dir, row["file"], stem)
     row["file"] = stem
     row["title"] = stem
@@ -450,10 +451,10 @@ def delete_chapter(world_dir: str, book: Any, chapter: Any) -> dict[str, Any]:
     label = f"{os.path.basename(book_dir)}--{row['file']}"
     trash = os.path.join(_novels_root(world_dir), TRASH_DIR, f"{label}-{_stamp()}")
     os.makedirs(trash, exist_ok=True)
-    shutil.move(source, os.path.join(trash, row["file"] + ".md"))
+    move_path(source, os.path.join(trash, row["file"] + ".md"))
     history = os.path.join(book_dir, HISTORY_DIR, row["file"])
     if os.path.isdir(history):
-        shutil.move(history, os.path.join(trash, HISTORY_DIR))
+        move_path(history, os.path.join(trash, HISTORY_DIR))
     _write_trash_meta(trash, {
         "kind": "chapter", "book": os.path.basename(book_dir),
         "book_title": manifest["title"], "chapter": row,
@@ -479,7 +480,7 @@ def restore_trash(world_dir: str, item: Any) -> dict[str, Any]:
         target = _book_dir(world_dir, book, must_exist=False)
         if os.path.exists(target):
             raise ManuscriptError(f'Cannot restore “{book}” because a book with that name exists')
-        shutil.move(folder, target)
+        move_path(folder, target)
         meta_path = os.path.join(target, TRASH_META)
         if os.path.isfile(meta_path):
             os.unlink(meta_path)
@@ -505,10 +506,10 @@ def restore_trash(world_dir: str, item: Any) -> dict[str, Any]:
     history_target = os.path.join(history_root, row["file"])
     if os.path.isdir(history_source) and os.path.exists(history_target):
         raise ManuscriptError("Cannot restore chapter history because that history name is in use")
-    shutil.move(source, target)
+    move_path(source, target)
     if os.path.isdir(history_source):
         os.makedirs(history_root, exist_ok=True)
-        shutil.move(history_source, history_target)
+        move_path(history_source, history_target)
     try:
         position = int(meta.get("position") or 0)
     except (TypeError, ValueError):
@@ -877,11 +878,7 @@ def save_report(world_dir: str, book: Any, report: Any) -> dict[str, Any]:
         data = xlsx if xlsx is not None else workbook((str(name), [list(row) for row in rows if isinstance(row, (list, tuple))])
                         for name, rows in tables.items() if isinstance(rows, (list, tuple)))
         target = os.path.join(folder, "report.xlsx")
-        with open(target + ".tmp", "wb") as handle:
-            handle.write(data)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(target + ".tmp", target)
+        atomic_write_bytes(target, data, fsync=True)
         written.append("report.xlsx")
     return {"path": os.path.relpath(folder, world_dir).replace(os.sep, "/"), "files": written,
             "scope": scope, "stamp": stamp}

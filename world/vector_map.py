@@ -39,6 +39,7 @@ from .route_kinds import (RAIL_INK, RAIL_KIND_LABELS, RAIL_KINDS, RAIL_SYMBOL, R
 from .sea_basins import land_heights
 from .presentation import (BUTTERFLY_IDS, PROJECTIONS, forward_fraction,
                            load_presentation, normalise_projection, sheet_aspect)
+from .windows_safe import replace_file
 
 FORMATS = ("svg", "pdf")
 LAND_MODES = ("bands", "biomes", "flat")
@@ -2187,7 +2188,7 @@ def export_vector_map(world_dir: str, **options: Any) -> Dict[str, Any]:
     try:
         with os.fdopen(handle, "wb") as stream:
             stream.write(payload)
-        os.replace(temporary, target)
+        replace_file(temporary, target)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)

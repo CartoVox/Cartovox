@@ -13,6 +13,7 @@ import tempfile
 
 import numpy as np
 from matplotlib.path import Path as PolygonPath
+from .windows_safe import replace_file
 
 # Guards on *imported* meshes, which are untrusted input. They have never
 # been export limits, which is how the export came to sample a tenth of what
@@ -1238,7 +1239,7 @@ def export_mesh(world_dir: str, kind: str, detail: str = 'full', printed=None):
     try:
         with os.fdopen(fd, 'wb') as stream:
             stream.write(data)
-        os.replace(temporary, target)
+        replace_file(temporary, target)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)

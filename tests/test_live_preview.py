@@ -94,7 +94,7 @@ def test_a_frame_is_never_readable_half_drawn(tmp_path):
         grid, elevation, land = _tiny_fields()
         emit("relief", grid=grid, elevation=elevation, land=land)
 
-    assert written and written[0].endswith(".tmp")
+    assert written and os.path.basename(written[0]).startswith(".tmp-")
     assert os.path.isfile(
         os.path.join(tmp_path, PREVIEW_DIRNAME, FRAMES["relief"]["file"]))
 

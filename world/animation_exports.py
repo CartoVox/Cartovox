@@ -15,6 +15,7 @@ from PIL import Image, ImageColor, ImageDraw, ImageFont
 from .freshness import digest, file_hash
 from .jobs import GenerationCancelled
 from .manifest import atomic_write_json, read_json
+from .windows_safe import rename_path
 
 MAX_FRAMES = 96
 WIDTHS = (640, 960, 1280)
@@ -281,7 +282,7 @@ def export_animation(spec, *, progress=None, stop=None, protect=None):
         check()
         if protect:
             protect("Publishing the verified animation")
-        os.rename(temporary, target)
+        rename_path(temporary, target)
         return {"animation": f"/api/animations/download?id={spec.animation_id}&file={filename}",
                 "animation_info": f"/api/animations/download?id={spec.animation_id}&file=animation.json",
                 "frames": spec.frames, "codec": codec}

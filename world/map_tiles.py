@@ -22,6 +22,8 @@ from types import SimpleNamespace
 import numpy as np
 from PIL import Image
 
+from .windows_safe import replace_file
+
 TILE_SIZE = 512
 MAX_LEVEL = 6
 VERSION = 3
@@ -395,7 +397,7 @@ def render_tile(world_dir: str, view: str, level: int, x: int, y: int,
                     temporary = Path(output.name)
                     output.write(body)
                 try:
-                    temporary.replace(path)
+                    replace_file(temporary, path)
                 finally:
                     temporary.unlink(missing_ok=True)
             _trim(cache_dir)

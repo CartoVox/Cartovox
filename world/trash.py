@@ -22,6 +22,7 @@ from typing import Any, Dict, List, Optional
 
 from .manifest import atomic_write_json, load_manifest, read_json
 from . import paths
+from .windows_safe import move_path
 
 
 TRASH_DIRNAME = ".trash"
@@ -118,7 +119,7 @@ def move_to_trash(world_dir: str, world_id: str) -> Optional[Dict[str, Any]]:
         entry_id = f"{world_id}-{receipt['deleted_at']}-{suffix}"
         destination = os.path.join(trash_root(), entry_id)
     try:
-        shutil.move(world_dir, destination)
+        move_path(world_dir, destination)
     except OSError:
         return None
     return {**receipt, "entry_id": entry_id}
@@ -236,7 +237,7 @@ def restore_from_trash(entry_id: str) -> Dict[str, Any]:
         while os.path.exists(os.path.join(root, world_id)):
             world_id = new_world_id(name)
     destination = os.path.join(root, world_id)
-    shutil.move(source, destination)
+    move_path(source, destination)
 
     try:
         os.unlink(os.path.join(destination, RECEIPT_NAME))

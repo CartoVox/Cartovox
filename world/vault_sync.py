@@ -49,6 +49,7 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from .manifest import atomic_write_json, read_json
 from .map_documents import synchronized
+from .windows_safe import atomic_write_bytes, atomic_write_text
 
 FORMAT = "cartovox-vault-export"
 VERSION = 1
@@ -218,18 +219,12 @@ def _spelling(folder: str, name: str) -> str:
 
 def _write_text(path: str, text: str) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    temporary = path + f".{os.getpid()}.tmp"
-    with open(temporary, "w", encoding="utf-8", newline="") as handle:
-        handle.write(text)
-    os.replace(temporary, path)
+    atomic_write_text(path, text, newline="")
 
 
 def _write_bytes(path: str, data: bytes) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    temporary = path + f".{os.getpid()}.tmp"
-    with open(temporary, "wb") as handle:
-        handle.write(data)
-    os.replace(temporary, path)
+    atomic_write_bytes(path, data)
 
 
 def _read_bytes(path: str) -> Optional[bytes]:

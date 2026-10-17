@@ -8,6 +8,7 @@ import re
 import tempfile
 from pathlib import Path
 from .manifest import atomic_write_json, read_json
+from .windows_safe import replace_file
 
 FIELDS = {'campaigns.json': ('campaigns', 'revealed_feature_ids'),
           'regional_projects.json': ('projects', 'inherited_feature_ids')}
@@ -142,7 +143,7 @@ def write_bytes(path, raw):
     try:
         with os.fdopen(descriptor, 'wb') as stream:
             stream.write(raw); stream.flush(); os.fsync(stream.fileno())
-        os.replace(temporary, path)
+        replace_file(temporary, path)
     finally:
         if os.path.exists(temporary): os.unlink(temporary)
 

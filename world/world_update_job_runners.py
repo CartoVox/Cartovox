@@ -21,6 +21,7 @@ from .manifest import (
     update_manifest,
 )
 from world.job_runner_common import _saved_config, _set_project_status
+from .windows_safe import rename_path, replace_file
 
 
 # ---------------------------------------------------------------------------
@@ -151,7 +152,7 @@ def run_erosion_accept(handle: JobHandle, spec: ErosionAcceptSpec) -> None:
             out.write(previous_config)
             out.flush()
             os.fsync(out.fileno())
-        os.replace(temporary, config_path)
+        replace_file(temporary, config_path)
 
     try:
         atomic_write_json(config_path, dict(spec.updated_config))
@@ -428,7 +429,7 @@ def run_version_update(handle: JobHandle, spec: VersionUpdateSpec) -> None:
             "Writing the updated world; cancellation is no longer offered "
             "so the maps and the archive cannot disagree. The previous "
             f"version stays in the Library as {spec.keep_name}.")
-        os.rename(kept_staging, spec.keep_dir)
+        rename_path(kept_staging, spec.keep_dir)
         committed = True
         update._remove_staged_marker(spec.keep_dir)
         discard_checkpoint(world_dir)

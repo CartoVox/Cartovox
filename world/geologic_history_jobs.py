@@ -13,6 +13,7 @@ import uuid
 from .geologic_history import GeologicCycle, save_history
 from .jobs import GenerationCancelled, JobLaunch, LIGHT_MEMORY, REGISTRY, checkpoint_path
 from .manifest import atomic_write_json, read_json
+from .windows_safe import process_alive, rename_path
 
 KIND = "geologic_history"
 JOBS_DIRNAME = ".geologic-history-jobs"
@@ -109,7 +110,7 @@ def run_history(handle, spec: HistorySpec) -> None:
                 job["cancellable"] = False
                 job["logs"].append("[commit] Publishing the completed geological history")
         os.makedirs(os.path.dirname(final), exist_ok=True)
-        os.rename(staging, final)
+        rename_path(staging, final)
         handle.complete("Geological history completed", outputs={
             "history_id": spec.history_id, "history_url": f"/api/geologic-history/{spec.history_id}",
             "snapshot_count": len(manifest["snapshots"]), "foundation_ready": True})
@@ -163,18 +164,16 @@ def _owner_running(directory: str, request: Mapping[str, Any], pid: int) -> bool
     """Whether the server that started an unregistered run is still running it.
 
     This server, by token or by PID, is not: it would have it registered.
-    Another server is while the run's heartbeat is fresh. Where the OS can
-    say safely that the PID is gone (POSIX), that settles it sooner.
+    Another server is while the run's heartbeat is fresh. Where the OS says
+    the PID is gone, that settles it sooner.
     """
     if request.get("owner_token") == SERVER_TOKEN or pid == os.getpid():
         return False
-    if os.name == "posix":
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
+    try:
+        if not process_alive(pid):
             return False
-        except OSError:
-            pass
+    except OSError:
+        pass
     try:
         beat = os.path.getmtime(os.path.join(directory, HEARTBEAT_FILENAME))
     except OSError:

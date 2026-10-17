@@ -30,6 +30,8 @@ import threading
 import time
 from typing import Any, Dict, Iterable, Optional
 
+from .windows_safe import replace_file
+
 
 SCHEMA_VERSION = 1
 MANIFEST_NAME = "world.json"
@@ -145,32 +147,8 @@ def set_aside(path: str) -> str:
     while os.path.exists(aside):
         counter += 1
         aside = f"{path}.unreadable-{stamp}-{counter}"
-    os.replace(path, aside)
+    replace_file(path, aside)
     return aside
-
-
-_WINDOWS = os.name == "nt"
-#: Waits between attempts, about a second in all.
-_REPLACE_BACKOFF_SECONDS = (0.01, 0.02, 0.04, 0.08, 0.15, 0.25, 0.25, 0.25)
-
-
-def replace_file(source: str, target: str) -> None:
-    """``os.replace``, retried briefly where Windows refuses it.
-
-    Windows will not replace a file another handle has open -- a virus
-    scanner, a sync client, or one of CartoVox's own readers mid-read -- and
-    answers PermissionError (access denied, sharing violation) until it
-    closes, usually within milliseconds. Testers' logs show saves of the
-    manifest, the library index and the lore map failing that way.
-    """
-    for delay in (*_REPLACE_BACKOFF_SECONDS, None) if _WINDOWS else (None,):
-        try:
-            os.replace(source, target)
-            return
-        except PermissionError:
-            if delay is None:
-                raise
-            time.sleep(delay)
 
 
 def atomic_savez_compressed(path: str, **arrays: Any) -> None:
@@ -671,7 +649,7 @@ def _move_into_store(world_dir: str, revision_dir: str) -> None:
             duplicates.append(source)
             _reuse_object(target)
         else:
-            os.replace(source, target)
+            replace_file(source, target)
     atomic_write_json(sidecar_path, {**sidecar, "storage": "objects"})
     for source in duplicates:
         os.unlink(source)
@@ -844,7 +822,7 @@ def _record_revision(world_dir: str, *, kind: str, label: str,
         atomic_write_json(os.path.join(stage, "revision.json"),
                           {**record, "file_digests": digests,
                            "storage": "objects"})
-        os.replace(stage, revision_dir)
+        replace_file(stage, revision_dir)
     except BaseException:
         shutil.rmtree(stage, ignore_errors=True)
         raise

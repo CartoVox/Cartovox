@@ -20,6 +20,7 @@ from PIL import Image
 from .manifest import atomic_write_json, load_manifest, read_json, record_revision
 from .jobs import REGISTRY, GenerationCancelled
 from .sculpt_review import review_world
+from .windows_safe import rename_path
 
 LOCK = threading.RLock()
 ID = re.compile(r"[a-f0-9]{32}")
@@ -611,16 +612,16 @@ def act(source, identifier, action, payload=None, *, _accept_job=False, progress
                 # or the original is put straight back.
                 kept = folder / REPLACED
                 if kept.exists(): shutil.rmtree(kept)
-                os.rename(source, kept)
+                rename_path(source, kept)
                 try:
-                    os.rename(target, source)
+                    rename_path(target, source)
                 except BaseException:
-                    os.rename(kept, source)
+                    rename_path(kept, source)
                     raise
                 state["adopted"] = True
                 state["adopted_signature"] = signature(source, state.get("signature_version", 1))
             else:
-                os.rename(target, destination)
+                rename_path(target, destination)
         finally:
             if has_text: names.cleanup(folder)
             elif target.exists(): restore(folder, state)
@@ -644,11 +645,11 @@ def _restore_original(source, folder, state):
         raise RuntimeError("Wait for the current world job to finish before putting the original back.")
     undone = folder / "adopted"
     if undone.exists(): shutil.rmtree(undone)
-    os.rename(source, undone)
+    rename_path(source, undone)
     try:
-        os.rename(kept, source)
+        rename_path(kept, source)
     except BaseException:
-        os.rename(undone, source)
+        rename_path(undone, source)
         raise
     shutil.rmtree(undone, ignore_errors=True)
     state.update(status="restored", adopted=False)

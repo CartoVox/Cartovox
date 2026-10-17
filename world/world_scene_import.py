@@ -11,6 +11,7 @@ from . import scene_projects as scenes, scene_hierarchy as hierarchy, scene_hots
 from .manifest import atomic_write_json
 from .scene_library_lock import synchronized as library_transaction
 from .world_ids import is_world_id
+from .windows_safe import rename_path
 
 MARKER = '.world-import-owner'
 PREFIX = '.world-scene-import-'
@@ -163,4 +164,4 @@ def prepare(folder, world_stage, manifest, source_world_id, payloads, originals,
 @library_transaction(directory='folder')
 def publish(ready, folder, identifiers):
     for identifier in identifiers:
-        (ready/identifier).rename(Path(folder)/identifier)
+        rename_path(ready/identifier, Path(folder)/identifier)

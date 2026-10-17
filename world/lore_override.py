@@ -28,8 +28,9 @@ from .lore_status import (FIELD_STATUS_KEY, ensure_lore_field_status,
                           field_status, mark_author_fields)
 from .manifest import (
     UnreadableProjectFile, content_revision, preserve_unreadable_json,
-    atomic_write_json, read_json, replace_file,
+    atomic_write_json, read_json,
 )
+from .windows_safe import replace_file, replacing
 
 
 EMPTY_OVERRIDES: Dict[str, Any] = {
@@ -806,11 +807,10 @@ def _rewrite_derived_exports(world_dir: str, subs: Dict[str, str],
     # The downloadable bundle must reflect the updated loose exports too.
     bundle_path = os.path.join(world_dir, "vectors_bundle.zip")
     if os.path.isfile(svg_path) and os.path.isfile(geojson_path):
-        tmp = bundle_path + ".tmp"
-        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as archive:
-            archive.write(svg_path, os.path.basename(svg_path))
-            archive.write(geojson_path, os.path.basename(geojson_path))
-        os.replace(tmp, bundle_path)
+        with replacing(bundle_path) as tmp:
+            with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as archive:
+                archive.write(svg_path, os.path.basename(svg_path))
+                archive.write(geojson_path, os.path.basename(geojson_path))
 
 
 def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any]],

@@ -89,6 +89,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from .atlas_legend import numeral_list, record as legend_record, roman
 from .sheet_files import is_sheet, sheet_stem
+from .windows_safe import replace_file, replacing
 
 #: Paper, in millimetres, long edge second. Chosen because they are the sizes a
 #: print shop quotes without a conversation.
@@ -565,10 +566,8 @@ def _print_boxes(path: str, sheets: List[Dict[str, float]]) -> None:
         pdf_page.bleedbox = RectangleObject([
             trim[0] - bleed * pt, trim[1] - bleed * pt,
             trim[2] + bleed * pt, trim[3] + bleed * pt])
-    temporary = path + ".boxes"
-    with open(temporary, "wb") as handle:
+    with replacing(path) as temporary, open(temporary, "wb") as handle:
         writer.write(handle)
-    os.replace(temporary, path)
 
 
 def _plate_placement(page: str, pixel_width: int,
@@ -1740,17 +1739,17 @@ def export_pdf_atlas(world_dir: str, *, page: str = DEFAULT_PAGE,
             for destination in (target, target + '.json'):
                 if os.path.isfile(destination):
                     backup = temporary + ('.previous-pdf' if destination == target else '.previous-record')
-                    os.replace(destination, backup)
+                    replace_file(destination, backup)
                     previous.append((backup, destination))
             for source, destination in ((temporary, target), (record_path, target + '.json')):
-                os.replace(source, destination)
+                replace_file(source, destination)
                 published.append(destination)
         except BaseException:
             for destination in published:
                 if os.path.exists(destination):
                     os.unlink(destination)
             for backup, destination in previous:
-                os.replace(backup, destination)
+                replace_file(backup, destination)
             raise
         finally:
             for backup, _ in previous:

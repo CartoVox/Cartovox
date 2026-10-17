@@ -12,6 +12,7 @@ from . import scene_projects as scenes, scene_hierarchy as hierarchy
 from .manifest import atomic_write_json
 from .map_documents import synchronized
 from .scene_library_lock import synchronized as library_transaction
+from .windows_safe import rename_path
 
 FORMAT = 'atlas-scene-tree'
 MAX_ARCHIVE = 24 * 1024 * 1024
@@ -196,7 +197,7 @@ def import_backup(encoded):
         journal=dict(phase='pending',ids=ids)
         atomic_write_json(str(staged/'transaction.json'),journal)
         for identifier in ids:
-            (ready/identifier).rename(folder/identifier)
+            rename_path(ready/identifier, folder/identifier)
         atomic_write_json(str(staged/'transaction.json'),{**journal,'phase':'committed'})
         recover(folder)
         return dict(scene=imported[manifest['root_id']],count=len(imported))

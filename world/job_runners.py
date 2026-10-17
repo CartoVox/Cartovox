@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 from .jobs import GenerationCancelled, JobHandle
 from .manifest import atomic_write_json, record_revision, save_world_brief, update_manifest
 from world.job_runner_common import _discard_live_fields, _pct
+from .windows_safe import atomic_write_bytes
 
 if TYPE_CHECKING:
     from .config import PlanetConfig
@@ -203,9 +204,7 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
     if spec.terrain_bytes is not None and terrain_preparation is not None:
         os.makedirs(out_dir, exist_ok=True)
         terrain_path = os.path.join(out_dir, spec.terrain_filename)
-        with open(terrain_path + ".tmp", "wb") as handle_file:
-            handle_file.write(spec.terrain_bytes)
-        os.replace(terrain_path + ".tmp", terrain_path)
+        atomic_write_bytes(terrain_path, spec.terrain_bytes)
         if terrain_preparation.get("tectonic_guide") is not None:
             from .tectonic_guide import sidecar_path as plate_sidecar, write_sidecar as write_plates
             write_plates(plate_sidecar(terrain_path), terrain_preparation["tectonic_guide"])
@@ -228,14 +227,10 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
         # and these copies let a recipe or backup carry them again.
         for guide_name, guide_bytes in terrain_preparation.get("guide_files") or ():
             guide_path = os.path.join(out_dir, os.path.basename(str(guide_name)))
-            with open(guide_path + ".tmp", "wb") as handle_file:
-                handle_file.write(guide_bytes)
-            os.replace(guide_path + ".tmp", guide_path)
+            atomic_write_bytes(guide_path, guide_bytes)
         source_path = os.path.join(out_dir, spec.terrain_source_filename)
         if os.path.normcase(os.path.abspath(source_path)) != os.path.normcase(os.path.abspath(terrain_path)) and spec.terrain_source_bytes:
-            with open(source_path + ".tmp", "wb") as handle_file:
-                handle_file.write(spec.terrain_source_bytes)
-            os.replace(source_path + ".tmp", source_path)
+            atomic_write_bytes(source_path, spec.terrain_source_bytes)
         atomic_write_json(
             os.path.join(out_dir, "terrain_import_recipe.json"),
             terrain_preparation["report"])

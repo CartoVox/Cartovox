@@ -19,6 +19,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+from .windows_safe import replacing
 
 SCHEMA_VERSION = 1
 FORMATS = ('boundary-lines', 'plate-colors', 'painted-lines')
@@ -256,11 +257,10 @@ def sidecar_path(source):
 
 
 def write_sidecar(path, guide):
-    with open(str(path) + '.tmp', 'wb') as stream:
+    with replacing(path) as temporary, open(temporary, 'wb') as stream:
         np.savez_compressed(stream, plate_id=np.asarray(guide['plate_id'], np.int16),
                             authored_land=np.asarray(guide['authored_land'], np.uint8),
                             metadata=np.array(json.dumps(guide['report'], sort_keys=True)))
-    os.replace(str(path) + '.tmp', path)
 
 
 def load_sidecar(source, width=None, height=None):

@@ -24,6 +24,8 @@ import threading
 import time
 from PIL import Image, ImageOps
 
+from .windows_safe import atomic_write_bytes
+
 #: Custom artworks a composition holds, within MAX_TOTAL_BYTES: a thousand
 #: small stamps, or fewer large ones (C-14; 96 before).
 MAX_ASSETS = 1000
@@ -223,15 +225,7 @@ def store_original(folder, data):
                 raise ValueError("This project's saved maps and artwork originals would exceed 256 MiB. "
                                  'Import a smaller image; originals no saved map uses are cleared a day '
                                  'after their import.')
-            temporary = folder / f'.tmp-{name}'
-            try:
-                with temporary.open('wb') as handle:
-                    handle.write(stored)
-                    handle.flush()
-                    os.fsync(handle.fileno())
-                temporary.replace(target)
-            finally:
-                temporary.unlink(missing_ok=True)
+            atomic_write_bytes(target, stored, fsync=True)
         else:
             os.utime(target)  # a fresh upload restarts its grace period
     return {'data': working, 'original': {'file': name, 'side': image.width}, 'note': note}
@@ -430,15 +424,7 @@ def adopt_originals(payload, project):
             if used + len(data) > MAX_STORE_BYTES:
                 raise ValueError("This project's saved maps and artwork originals would exceed 256 MiB; "
                                  'the artwork keeps its working copy.')
-            temporary = target / f'.tmp-{name}'
-            try:
-                with temporary.open('wb') as handle:
-                    handle.write(data)
-                    handle.flush()
-                    os.fsync(handle.fileno())
-                temporary.replace(path)
-            finally:
-                temporary.unlink(missing_ok=True)
+            atomic_write_bytes(path, data, fsync=True)
             used += len(data)
             copied += 1
     return copied

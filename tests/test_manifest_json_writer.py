@@ -92,9 +92,9 @@ def _refusing_replace(monkeypatch, refusals):
 def test_windows_save_waits_out_a_reader_holding_the_file(tmp_path, monkeypatch):
     # Testers' Windows logs: the manifest, the library index and the lore map
     # failed with WinError 5 while a scanner or reader had the file open.
-    from world import manifest
+    from world import windows_safe
 
-    monkeypatch.setattr(manifest, "_WINDOWS", True)
+    monkeypatch.setattr(windows_safe, "WINDOWS", True)
     calls, waits = _refusing_replace(monkeypatch, 3)
     atomic_write_json(str(tmp_path / "world.json"), {"id": "w"})
     assert json.loads((tmp_path / "world.json").read_text()) == {"id": "w"}
@@ -103,21 +103,21 @@ def test_windows_save_waits_out_a_reader_holding_the_file(tmp_path, monkeypatch)
 
 
 def test_a_file_held_for_good_still_fails_after_about_a_second(tmp_path, monkeypatch):
-    from world import manifest
+    from world import windows_safe
 
-    monkeypatch.setattr(manifest, "_WINDOWS", True)
+    monkeypatch.setattr(windows_safe, "WINDOWS", True)
     calls, waits = _refusing_replace(monkeypatch, 99)
     with pytest.raises(PermissionError):
         atomic_write_json(str(tmp_path / "world.json"), {"id": "w"})
-    assert len(calls) == len(manifest._REPLACE_BACKOFF_SECONDS) + 1
+    assert len(calls) == len(windows_safe.BACKOFF_SECONDS) + 1
     assert 0.9 < sum(waits) < 1.2
     assert list(tmp_path.iterdir()) == [], "no temporary file is left behind"
 
 
 def test_elsewhere_a_refused_replace_is_not_retried(tmp_path, monkeypatch):
-    from world import manifest
+    from world import windows_safe
 
-    monkeypatch.setattr(manifest, "_WINDOWS", False)
+    monkeypatch.setattr(windows_safe, "WINDOWS", False)
     calls, waits = _refusing_replace(monkeypatch, 1)
     with pytest.raises(PermissionError):
         atomic_write_json(str(tmp_path / "world.json"), {"id": "w"})
@@ -125,9 +125,9 @@ def test_elsewhere_a_refused_replace_is_not_retried(tmp_path, monkeypatch):
 
 
 def test_the_lore_map_text_writer_uses_a_name_of_its_own_and_retries(tmp_path, monkeypatch):
-    from world import lore_override, manifest
+    from world import lore_override, windows_safe
 
-    monkeypatch.setattr(manifest, "_WINDOWS", True)
+    monkeypatch.setattr(windows_safe, "WINDOWS", True)
     target = tmp_path / "world_map.svg"
     (tmp_path / "world_map.svg.tmp").write_text("another writer's half", encoding="utf-8")
     calls, _waits = _refusing_replace(monkeypatch, 2)

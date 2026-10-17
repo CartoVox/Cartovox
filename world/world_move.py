@@ -38,6 +38,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from .manifest import atomic_write_json, load_manifest, read_json
 from .world_ids import is_world_id, named_world_id, new_world_id
+from .windows_safe import atomic_write_bytes, rename_path
 
 
 class MoveRefused(RuntimeError):
@@ -119,10 +120,7 @@ class _Plan:
     def undo(self) -> None:
         for path, original in reversed(self.written):
             try:
-                temporary = path + ".move-undo"
-                with open(temporary, "wb") as handle:
-                    handle.write(original)
-                os.replace(temporary, path)
+                atomic_write_bytes(path, original)
             except OSError:
                 pass
 
@@ -310,7 +308,7 @@ def move_world(worlds_root: str, old_id: str, new_id: str, *,
             outside, described = plan_outside(worlds_root, old_id, new_id,
                                               manifest.get("created_at"))
             try:
-                os.rename(old_dir, new_dir)
+                rename_path(old_dir, new_dir)
             except OSError as error:
                 raise MoveRefused(
                     "the system would not rename its folder, usually because a "
@@ -327,7 +325,7 @@ def move_world(worlds_root: str, old_id: str, new_id: str, *,
                 outside.undo()
                 inside.undo()
                 try:
-                    os.rename(new_dir, old_dir)
+                    rename_path(new_dir, old_dir)
                 except OSError:
                     pass
                 raise

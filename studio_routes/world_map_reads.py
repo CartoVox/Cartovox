@@ -26,6 +26,7 @@ from studio_routes.world_read_common import (
 )
 from world.manifest import read_json
 from world.ui_text import Text, error_body
+from world.windows_safe import replace_file
 
 
 def get_render_feature_labels(_world_id: str, world_dir: str, _query: Query,
@@ -711,7 +712,7 @@ def get_plate_preview(_world_id: str, world_dir: str, query: Query,
                 os.close(descriptor)
                 try:
                     image.save(tmp, "JPEG", quality=82, optimize=True)
-                    os.replace(tmp, preview)
+                    replace_file(tmp, preview)
                 finally:
                     if os.path.exists(tmp):
                         os.unlink(tmp)

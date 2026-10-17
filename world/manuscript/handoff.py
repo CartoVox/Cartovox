@@ -16,6 +16,7 @@ from .storage import (locked_write, _book_dir, _novels_root, _load_manifest, _sa
                       _record_history, clean_title)
 from .scenes import (SCENE_FIELDS, clean_scene_id, next_scene_id,
                      scene_marker, split_scenes, with_scene_details)
+from ..windows_safe import replace_file
 
 PLACE_KINDS = {'cities', 'realms', 'continents', 'oceans', 'waters', 'lakes', 'rivers', 'ranges', 'powers'}
 
@@ -166,7 +167,7 @@ def start_scene(world_dir, command):
                 # one. Publish the two staged files inside our claimed folder.
                 for name in (chapter + '.md', MANIFEST_NAME):
                     target = os.path.join(directory, name)
-                    os.replace(os.path.join(staged_book, name), target)
+                    replace_file(os.path.join(staged_book, name), target)
                     published.append(target)
             except BaseException:
                 for target in published:
@@ -182,7 +183,7 @@ def start_scene(world_dir, command):
             try:
                 for source, target in ((os.path.join(staged_book, chapter + '.md'), path),
                                        (os.path.join(staged_book, MANIFEST_NAME), manifest_path)):
-                    os.replace(source, target)
+                    replace_file(source, target)
                     published.append(target)
             except BaseException:
                 if path in published:

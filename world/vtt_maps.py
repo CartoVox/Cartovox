@@ -17,6 +17,7 @@ from PIL import Image
 from .foundry_module import (_dossier_html, _journal, _json, _ready,
                              _text, _world_stamp, NotReady, point, region_image, region_source_path)
 from .regional_art import ART_VIEWS
+from .windows_safe import replace_file
 
 MAX_PIXELS = 32_000_000
 MAX_BYTES = 64 * 1024 * 1024
@@ -326,7 +327,7 @@ def export(world_dir, kind, size_km=100, bounds=None, **kwargs):
     try:
         with os.fdopen(descriptor, 'wb') as stream:
             stream.write(data)
-        os.replace(temporary, target)
+        replace_file(temporary, target)
     finally:
         temporary.unlink(missing_ok=True)
     return str(target), meta

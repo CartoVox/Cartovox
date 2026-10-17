@@ -28,6 +28,7 @@ from typing import Any, Dict, Mapping, Optional
 import numpy as np
 
 from .map_reading import CLASS_IDS, CLASSES, class_spec
+from .windows_safe import replacing
 
 SIDECAR_SUFFIX = ".classes.npz"
 NO_READING = 255
@@ -64,13 +65,11 @@ def write_sidecar(path: str, class_index: np.ndarray,
     """Write the class raster atomically and return its path."""
     raster = np.asarray(class_index)
     ids = np.array(list(class_ids or CLASS_IDS), dtype="U16")
-    temp = path + ".tmp"
     extra = {name: np.uint8(bool((flags or {}).get(name))) for name in SIDECAR_FLAGS
              if (flags or {}).get(name)}
-    np.savez_compressed(temp, class_index=raster.astype(np.uint8), class_ids=ids, **extra)
-    # numpy appends .npz to the temporary name
-    written = temp if os.path.exists(temp) else temp + ".npz"
-    os.replace(written, path)
+    # Named .npz, or numpy would append it to the temporary name.
+    with replacing(path, ".npz") as temporary:
+        np.savez_compressed(temporary, class_index=raster.astype(np.uint8), class_ids=ids, **extra)
     return path
 
 

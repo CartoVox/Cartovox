@@ -15,6 +15,7 @@ from .paths import data_root
 from .manifest import atomic_write_json
 from . import map_documents as documents
 from .scene_library_lock import current_root, synchronized as library_transaction
+from .windows_safe import rename_path
 
 FORMAT = 'atlas-scene-project'
 LAYERS = ('scene', 'objects', 'lighting', 'scene_grid', 'captions')
@@ -196,7 +197,7 @@ def create(name, canvas='square', parent_id='', *, settlement_source=None, image
             # The retained collection and editable map must fit one portable
             # scene backup before the import becomes visible in the library.
             export_folder(staged)
-        staged.rename(root() / identifier)
+        rename_path(staged, root() / identifier)
     except Exception:
         shutil.rmtree(staged, ignore_errors=True)
         raise
@@ -225,7 +226,7 @@ def _move(identifier, *, restore=False):
     destination.parent.mkdir(parents=True, exist_ok=True)
     if destination.exists():
         raise ValueError('A scene with this identity already exists')
-    folder.rename(destination)
+    rename_path(folder, destination)
 
 
 @library_transaction
@@ -398,7 +399,7 @@ def import_backup(encoded, *, destination_root=None, world_rebind=None, nested=F
         if (staged / tabletop.FILENAME).exists():
             tabletop._write(staged, table)
         atomic_write_json(str(staged / 'scene.json'), item)
-        staged.rename(destination_root / item['id'])
+        rename_path(staged, destination_root / item['id'])
         return item
     except Exception:
         shutil.rmtree(staged, ignore_errors=True)
