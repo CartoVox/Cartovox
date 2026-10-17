@@ -378,11 +378,11 @@ def test_printable_globe_downloads_a_closed_sphere(atlas_page):
     import json as _json
     import os
 
-    from world.paths import worlds_root
     from world.terrain_interchange import globe_bytes
     name = saved.value.suggested_filename
-    assert name.endswith("_terrain_globe_100mm_hollow_quarter.stl"), name
-    world_dir = os.path.join(worlds_root(), name[:-len("_terrain_globe_100mm_hollow_quarter.stl")])
+    # Named after the world, not its folder, since efdb28fd.
+    assert name == "meridian-test-world_terrain_globe_100mm_hollow_quarter.stl", name
+    world_dir = str(atlas_page.server.world_dir)
     with np.load(os.path.join(world_dir, "world_data.npz")) as saved_world:
         with open(os.path.join(world_dir, "world_config.json"), encoding="utf-8") as stream:
             radius = float(_json.load(stream).get("radius_km") or 6371.0)
