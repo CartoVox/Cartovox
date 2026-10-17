@@ -2905,11 +2905,20 @@ def apply_guides(source: Mapping[str, Any], cleaned: Mapping[str, Any],
             if layer == "tectonic":
                 from .tectonic_guide import read, preview as plate_preview
                 tectonic = read(entry["data"], entry["filename"], source, operations,
-                                format=entry["format"], max_source_bytes=max_source_bytes)
+                                format=entry["format"], max_source_bytes=max_source_bytes,
+                                options=entry)
+                painted = tectonic.pop("painted", None)
                 result["tectonic_guide"] = tectonic
                 result["reports"][layer] = {**tectonic["report"],
                     "file_bytes": len(entry["data"]),
                     "preview_data_url": plate_preview(tectonic["plate_id"], land)}
+                if painted is not None and not strict:
+                    # The lines as read over the picture, and the picture
+                    # placed over the main map's land, for the align step.
+                    from .tectonic_painted import align_picture, lines_picture
+                    result["reports"][layer].update(
+                        lines_preview_data_url=lines_picture(painted),
+                        align_preview_data_url=align_picture(painted, land, operations))
                 result["files"].append((guide_filename(layer, entry["filename"]), entry["data"]))
                 continue
             guide = read_guide(entry["data"], entry["filename"], source, operations,

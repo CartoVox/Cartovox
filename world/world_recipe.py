@@ -329,6 +329,11 @@ def _guides_from_world(world_dir: str, report: Mapping[str, Any], notes: List[st
         entry: Dict[str, Any] = {"name": name, "size_bytes": int(size)}
         if kind == "tectonic":
             entry["format"] = str((layers.get(kind) or {}).get("format") or "boundary-lines")
+            painted = (layers.get(kind) or {}).get("painted")
+            if entry["format"] == "painted-lines" and isinstance(painted, Mapping):
+                # As it was read, so a rebuild never detects or places it anew.
+                from .tectonic_painted import options
+                entry.update(options(painted))
         if not embed:
             entry["data_url"] = ""
             entry["file"] = os.path.basename(path)
@@ -680,13 +685,15 @@ def _normalise_guides(raw: Any, problems: List[str], max_bytes: int
         guides[kind] = {"name": str(entry.get("name") or f"{kind}-guide.png")[:160],
                         "size": len(payload), "data_url": data_url}
         if kind == "tectonic":
+            from .import_guides import tectonic_settings
             from .tectonic_guide import FORMATS
             format = str(entry.get("format") or "boundary-lines")
             if format not in FORMATS:
-                problems.append("The tectonic guide format must be boundary-lines or plate-colors.")
+                problems.append("The tectonic guide format must be boundary-lines, plate-colors "
+                                "or painted-lines.")
                 del guides[kind]
                 continue
-            guides[kind]["format"] = format
+            guides[kind].update(tectonic_settings(entry))
     if not guides:
         return None
     guides["follow_biomes"] = raw.get("follow_biomes") is not False

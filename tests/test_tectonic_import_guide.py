@@ -38,9 +38,18 @@ def coast():
     return land, png(np.where(land, 255, 0).astype(np.uint8))
 
 
+def painted_map():
+    """Thick red strokes over a coloured map, as an author paints them."""
+    image = Image.new('RGB', (96, 48), (70, 120, 180))
+    draw = ImageDraw.Draw(image)
+    draw.ellipse((10, 6, 86, 42), fill=(150, 180, 110))
+    draw.rectangle((25, 12, 69, 35), outline=(225, 30, 35), width=3)
+    return png(np.asarray(image))
+
+
 def guide_input(format='boundary-lines', data=None):
-    return {'tectonic': {'data': data or (boundary_map() if format == 'boundary-lines' else colours()),
-                         'filename': 'plates.png', 'format': format}}
+    default = {'boundary-lines': boundary_map, 'plate-colors': colours, 'painted-lines': painted_map}[format]
+    return {'tectonic': {'data': data or default(), 'filename': 'plates.png', 'format': format}}
 
 
 @pytest.mark.parametrize('format', tg.FORMATS)
@@ -478,7 +487,7 @@ def test_generation_job_writes_or_removes_prepared_guide_before_model_starts(tmp
 def test_confirmed_browser_upload_decoder_preserves_tectonic_mode_and_geometry(tmp_path,format):
     from studio_routes.jobs import _terrain_upload
     _, main = coast()
-    raw = boundary_map() if format=='boundary-lines' else colours()
+    raw = guide_input(format)['tectonic']['data']
     as_url=lambda data:'data:image/png;base64,'+base64.b64encode(data).decode()
     uploaded=_terrain_upload({'name':'main.png','data_url':as_url(main),
         'interpretation':{'kind':'land-water','confirmed':True,'complete_world':False,'operations':[]},

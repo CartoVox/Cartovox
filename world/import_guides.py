@@ -52,6 +52,16 @@ COMPOSED_SEA_LEVEL = 0.2
 _TONE_STEP = 2.0 / 255.0
 
 
+def tectonic_settings(entry: Mapping[str, Any]) -> Dict[str, Any]:
+    """How a tectonic guide is read: its format and, for painted lines, the
+    line colour, tolerance, gap bridging and placement the author chose."""
+    settings: Dict[str, Any] = {"format": str(entry.get("format") or "boundary-lines")}
+    if settings["format"] == "painted-lines":
+        from .tectonic_painted import options
+        settings.update(options(entry))
+    return settings
+
+
 def normalise_guides(raw: Any) -> Dict[str, Dict[str, Any]]:
     """{kind: {data, filename}} from whatever the caller passed; unknown
     kinds and empty entries are dropped."""
@@ -66,7 +76,7 @@ def normalise_guides(raw: Any) -> Dict[str, Dict[str, Any]]:
         if isinstance(data, (bytes, bytearray)) and data:
             guides[kind] = {"data": bytes(data),
                             "filename": str(entry.get("filename") or f"{kind}-guide"),
-                            **({"format": str(entry.get("format") or "boundary-lines")} if kind == "tectonic" else {})}
+                            **(tectonic_settings(entry) if kind == "tectonic" else {})}
     return guides
 
 
@@ -415,5 +425,5 @@ def decode_guides(raw: Any, max_bytes: int) -> Tuple[Dict[str, Dict[str, Any]], 
                              f"{int(max_bytes) // (1024 * 1024)} MB limit")
         guides[kind] = {"data": data,
                         "filename": str(entry.get("name") or f"{kind}-guide.png")[:160],
-                        **({"format": str(entry.get("format") or "boundary-lines")} if kind == "tectonic" else {})}
+                        **(tectonic_settings(entry) if kind == "tectonic" else {})}
     return guides, raw.get("follow_biomes") is not False

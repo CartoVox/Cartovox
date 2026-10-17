@@ -2,7 +2,11 @@
 
 Boundary lines are dark closed networks on plain white; plate colours are
 opaque, exact colour regions. Both use a cylindrical sheet with longitude
-wrapping. Neither format supplies speed, direction or boundary type.
+wrapping. Painted lines are rough strokes of one colour over any picture --
+often a render of the author's own map -- read with a colour tolerance,
+thick strokes thinned to their middles and small gaps bridged; that picture
+may cover only part of the sheet, placed where the author's land is. No
+format supplies speed, direction or boundary type.
 """
 from __future__ import annotations
 
@@ -17,7 +21,7 @@ import numpy as np
 from PIL import Image
 
 SCHEMA_VERSION = 1
-FORMATS = ('boundary-lines', 'plate-colors')
+FORMATS = ('boundary-lines', 'plate-colors', 'painted-lines')
 MAX_PLATES = 16
 MAX_PIXELS = 4_194_304
 MIN_REGION_SHARE = .01
@@ -29,8 +33,11 @@ def neighbours(array):
             np.vstack((array[1:], array[-1:])), np.roll(array, 1, axis=1))
 
 
-def components(mask):
-    """Four-connected interiors, joined across longitude, with stable scan ids."""
+def components(mask, *, wrap=True):
+    """Four-connected interiors, joined across longitude, with stable scan ids.
+
+    Without ``wrap`` the left and right edges are the edges of a picture
+    that covers only part of the sheet, and are not joined."""
     import cv2
     count, labels = cv2.connectedComponents(np.asarray(mask, np.uint8), connectivity=4)
     parent = list(range(count))
@@ -41,7 +48,7 @@ def components(mask):
             value = parent[value]
         return value
 
-    for first, last in zip(labels[:, 0], labels[:, -1]):
+    for first, last in zip(labels[:, 0], labels[:, -1]) if wrap else ():
         if first and last:
             a, b = root(int(first)), root(int(last))
             parent[max(a, b)] = min(a, b)
@@ -110,11 +117,15 @@ def validate_regions(ids, *, partial=False):
     return len(values)
 
 
-def read(data, filename, main_source, operations=(), *, format='boundary-lines', max_source_bytes=None):
+def read(data, filename, main_source, operations=(), *, format='boundary-lines', max_source_bytes=None,
+         options=None):
     if format not in FORMATS:
-        raise ValueError('Choose Boundary lines or Plate colours for the tectonic guide.')
+        raise ValueError('Choose Boundary lines, Plate colours or Painted lines for the tectonic guide.')
     if max_source_bytes is not None and len(data) > max_source_bytes:
         raise ValueError('The tectonic guide exceeds the source-file limit.')
+    if format == 'painted-lines':
+        from .tectonic_painted import read as read_painted
+        return read_painted(data, filename, main_source, operations, options or {})
     try:
         with Image.open(io.BytesIO(data)) as image:
             if image.format != 'PNG' or image.width * image.height > MAX_PIXELS or min(image.size) < 8:
@@ -231,6 +242,7 @@ def preview(ids, land):
     palette = np.array([(64, 119, 166), (205, 136, 84), (110, 152, 95), (156, 104, 164),
                         (188, 173, 77), (85, 155, 149), (175, 100, 108), (124, 133, 186)] * 2, np.uint8)
     picture = palette[ids]
+    picture[ids < 0] = (58, 62, 68)  # Outside a placed guide: simulated plates.
     coastline = np.asarray(land, bool) & np.logical_or.reduce([n != land for n in neighbours(land)])
     picture[coastline] = 255
     boundary = np.logical_or.reduce([n != ids for n in neighbours(ids)])
