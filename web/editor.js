@@ -6869,7 +6869,7 @@ class MapEditor {
   /** The saved world's reading of a line (studio_routes river-line-check):
       its basins, any divide it crosses, and with keepValley the valley keep.
       Null when it could not be read; the problem is shown. */
-  async checkRiverLine(points, { keepValley = false } = {}) {
+  async checkRiverLine(points, { keepValley = false, final = false } = {}) {
     const lifecycle = this._lifecycleEpoch;
     const worldId = this.currentWorldId;
     if (!worldId) return null;
@@ -6890,7 +6890,7 @@ class MapEditor {
       const data = await response.json();
       if (!this.isCurrent(lifecycle) || worldId !== this.currentWorldId) return null;
       if (!response.ok) throw new Error(data.error || editorText('The line could not be checked'));
-      return sequence === this._riverLineCheckSequence || keepValley ? data : null;
+      return sequence === this._riverLineCheckSequence || keepValley || final ? data : null;
     } catch (error) {
       if (!this.isCurrent(lifecycle) || error?.name === 'AbortError') return null;
       this.flashProblem(error.message || editorText('The line could not be checked'));
@@ -6913,9 +6913,16 @@ class MapEditor {
     const keep = Boolean(document.getElementById('editor-river-line-keep')?.checked);
     gesture.saving = true;
     this.flashFeedback(editorText('Checking the line against the river systems…'));
+    // The check a pause would have asked for is this one; a pause timer
+    // still running would start a newer check and make this one stale, so
+    // Enter pressed soon after the last click did nothing on a slow machine.
+    if (this._riverLineCheckTimer) {
+      this.cancelLater(this._riverLineCheckTimer);
+      this._riverLineCheckTimer = null;
+    }
     let check;
     try {
-      check = await this.checkRiverLine(gesture.points, { keepValley: keep });
+      check = await this.checkRiverLine(gesture.points, { keepValley: keep, final: true });
     } finally {
       gesture.saving = false;
     }
