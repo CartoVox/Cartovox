@@ -77,7 +77,7 @@ def test_accepted_geography_mentions_are_reachable_and_advisory(atlas_page, monk
     if settlement_coverage == 'unavailable':
         assert read_history(source)['events'][0]['status'] == 'unavailable'
         assert 'Settlement comparison coverage is unavailable' in coverage['reason']
-    page.get_by_role('button', name='Open Meridian Test World', exact=True).click()
+    page.locator('#archive-grid .card-media-open[data-world-id="world_professionalization"]').click()
     page.locator('#tab-studio.active').wait_for(state='visible')
     expect(page.locator('#world-dashboard .eyebrow').filter(has_text='Active r0002')).to_be_attached()
     atlas_page.open_workspace('write', 'manuscript')

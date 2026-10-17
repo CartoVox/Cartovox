@@ -21,6 +21,7 @@ from world.manifest import atomic_write_json
 
 
 WORLD_ID = "world_professionalization"
+WORLD_NAME = "Meridian Test World"
 HEIGHT = 24
 WIDTH = 48
 SEASONS = ("midwinter", "spring", "midsummer", "autumn")
@@ -145,8 +146,16 @@ def _saved_fields() -> dict[str, np.ndarray]:
 
 
 def build_professionalization_world(root: Path,
-                                    world_id: str = WORLD_ID) -> Path:
-    """Create and return a compact, disposable, populated world directory."""
+                                    world_id: str = WORLD_ID, *,
+                                    name: str = WORLD_NAME) -> Path:
+    """Create and return a compact, disposable, populated world directory.
+
+    ``name`` is written everywhere the world says its own name (manifest,
+    summary, lore and overview), as a built world does. A name only in the
+    manifest is undone by the first lore save, which takes the Library's
+    name from the lore -- and since world folders follow their names, the
+    folder then moves to ``<name>-<hex>``.
+    """
     world = Path(root) / world_id
     world.mkdir(parents=True, exist_ok=True)
     fields = _saved_fields()
@@ -178,12 +187,12 @@ def build_professionalization_world(root: Path,
     }
     summary = {
         "schema_version": 1,
-        "world_name": "Meridian Test World",
+        "world_name": name,
         "cradles": [places["west"]],
         "secondary_centres": [places["east"]],
         "towns": [],
         "names": {
-            "world": "Meridian Test World",
+            "world": name,
             "cities": {"C1": "Westhaven", "s1": "Eastmere"},
             "realms": {"C1": "Westreach", "C2": "Eastmark"},
         },
@@ -196,7 +205,7 @@ def build_professionalization_world(root: Path,
     _write_json(world / "world.json", {
         "schema_version": 1,
         "id": world_id,
-        "name": "Meridian Test World",
+        "name": name,
         "seed": 20260830,
         "preset": "balanced",
         "created_at": 1,
@@ -252,7 +261,7 @@ def build_professionalization_world(root: Path,
     lore = {
         "schema_version": 3,
         "field_status_schema_version": 1,
-        "world_name": "Meridian Test World",
+        "world_name": name,
         "realms": [
             {"id": "realm_0", "name": "Westreach", "capital": "Westhaven",
              "culture_id": "", "culture_name": "", "government_type": "Council",
@@ -330,7 +339,7 @@ def build_professionalization_world(root: Path,
 
     (world / "codex" / "_generated").mkdir(parents=True, exist_ok=True)
     (world / "codex" / "_generated" / "Overview.md").write_text(
-        "# Meridian Test World\n\nDisposable professionalization fixture.\n",
+        f"# {name}\n\nDisposable professionalization fixture.\n",
         encoding="utf-8")
     (world / "vectors").mkdir(parents=True, exist_ok=True)
     (world / "vectors" / "world_map.svg").write_text(

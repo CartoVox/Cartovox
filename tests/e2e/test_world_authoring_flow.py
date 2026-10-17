@@ -42,7 +42,7 @@ def open_tool(page, name):
 def reopen(atlas_page):
     atlas_page.reload()
     page = atlas_page.page
-    page.get_by_role('button', name='Open Meridian Test World', exact=True).click()
+    page.locator('#archive-grid .card-media-open[data-world-id="world_professionalization"]').click()
     expect(page.locator('#tab-studio.active')).to_be_visible()
     expect(page.locator('#active-world-title')).to_contain_text('Meridian Test World')
     expect(page.locator('#active-world-badge')).to_be_hidden()

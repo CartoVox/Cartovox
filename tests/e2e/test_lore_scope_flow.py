@@ -128,7 +128,7 @@ def test_a_generated_realms_history_is_written_from_its_page_and_kept_through_a_
 
     atlas_page.reload()
     # The edit recorded a revision, so the world opens past r0001.
-    page.get_by_role("button", name="Open Meridian Test World", exact=True).click()
+    page.locator('#archive-grid .card-media-open[data-world-id="world_professionalization"]').click()
     page.wait_for_function("document.getElementById('active-world-title')?.textContent?.includes('Meridian Test World')")
     page.locator("#active-world-badge").wait_for(state="hidden")
     atlas_page.open_workspace("write", "dossier")

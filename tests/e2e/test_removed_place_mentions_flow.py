@@ -95,7 +95,7 @@ def test_accepted_natural_region_report_journey(atlas_page, tmp_path, monkeypatc
     assert (root / 'physiography.json').read_bytes() == sidecar
     event = read_history(root)['events'][-1]['geography']['natural_regions']
     assert event['status'] == 'recorded' and event['unpaired'] == ['phys_0000']
-    page.get_by_role('button', name='Open Meridian Test World', exact=True).click()
+    page.locator('#archive-grid .card-media-open[data-world-id="world_professionalization"]').click()
     page.locator('#tab-studio.active').wait_for(state='visible')
     revision = load_manifest(str(root))['active_revision']
     page.locator('#world-dashboard .eyebrow').filter(has_text=f'Active {revision}').wait_for(state='attached')

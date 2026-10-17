@@ -33,6 +33,11 @@ if str(TESTS_ROOT) not in sys.path:
 from source_helpers import code_between, strip_comments  # noqa: E402,F401
 
 E2E_ENABLED = os.environ.get("ATLAS_E2E") == "1"
+#: The saved world every journey starts from, reset before each one.
+FIXTURE_ID = "world_professionalization"
+FIXTURE_NAME = "Meridian Test World"
+#: Every world id the harness has built this session (_build_saved_fixture).
+_BUILT_FIXTURES: set[str] = {FIXTURE_ID}
 VIEWPORTS = (
     {"name": "desktop", "width": 1440, "height": 1000},
     {"name": "laptop", "width": 1280, "height": 720},
@@ -119,22 +124,19 @@ class AtlasBrowserPage:
         assert actual == chosen, f'Requested {chosen}; browser applied {actual}'
 
     def open_fixture_world(self) -> None:
-        # Found by the card's title, not the button's name: the name ("Open
-        # Meridian Test World") follows the interface language.
-        card = self.page.locator("#archive-grid article.world-card").filter(
-            has=self.page.locator("h3.card-title", has_text=re.compile(
-                r"^Meridian Test World(\s+(New|Neu|Nouveau|Nuevo|Novo|Nowy))?$"))
-        ).locator("button.card-media-open")
+        # Found by the world's id, which is neither words (the button's name
+        # follows the interface language) nor unique to it: any world can be
+        # called "Meridian Test World", and a copy of the fixture is.
+        card = self.page.locator(
+            f'#archive-grid button.card-media-open[data-world-id="{FIXTURE_ID}"]')
         card.wait_for(state="visible")
         card.click()
         self.page.locator("#tab-studio.active").wait_for(state="visible")
-        self.page.wait_for_function("""() =>
-          document.getElementById('active-world-title')?.textContent
-            ?.includes('Meridian Test World')
-        """)
+        self.page.wait_for_function(
+            "id => state.activeWorldId === id", arg=FIXTURE_ID)
         self.page.locator("#active-world-badge").wait_for(state="hidden")
         self.page.locator("#world-dashboard .eyebrow").filter(
-            has_text="Active r0001").wait_for(state="attached")
+            has_text="r0001").wait_for(state="attached")
         # Opening is complete only once the initial raster and viewport tiles
         # finish. Tests can then author or change workspaces without racing old
         # canonical reads. Strict error collectors remain active throughout.
@@ -356,9 +358,15 @@ def _remove_fixture_tree(fixture_path: Path) -> None:
             time.sleep(0.1)
 
 
-def _remove_moved_fixtures(worlds: Path, fixture_id: str) -> None:
-    """A journey that renamed the fixture moved its folder with the name
-    (world/world_move.py); the next journey starts from the fixture alone."""
+def _remove_moved_fixtures(worlds: Path) -> None:
+    """A journey that renamed a harness world moved its folder with the name
+    (world/world_move.py); the next journey starts from the fixture alone.
+
+    Every world the harness has built counts, not only the Meridian fixture:
+    a journey's own fixture (a province world, a recovery world) renamed and
+    moved is left behind by teardown code that removes it by its old id, and
+    the Library then shows a stranger in every later journey.
+    """
     if not worlds.is_dir():
         return
     for folder in worlds.iterdir():
@@ -368,19 +376,18 @@ def _remove_moved_fixtures(worlds: Path, fixture_id: str) -> None:
             manifest = json.loads((folder / "world.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        if fixture_id in (manifest.get("former_ids") or []):
+        if _BUILT_FIXTURES.intersection(manifest.get("former_ids") or []):
             _remove_fixture_tree(folder)
     (worlds / ".moved.json").unlink(missing_ok=True)
 
 
 def _fixture_world(data_root: Path) -> Path:
-    fixture_path = data_root / "worlds" / "world_professionalization"
-    _remove_moved_fixtures(data_root / "worlds", "world_professionalization")
+    fixture_path = data_root / "worlds" / FIXTURE_ID
+    _remove_moved_fixtures(data_root / "worlds")
     if fixture_path.exists():
         _remove_fixture_tree(fixture_path)
     return _build_saved_fixture(
-        "world_professionalization", "Meridian Test World",
-        "Browser fixture baseline")
+        FIXTURE_ID, FIXTURE_NAME, "Browser fixture baseline")
 
 
 def _build_saved_fixture(world_id: str, display_name: str,
@@ -390,11 +397,11 @@ def _build_saved_fixture(world_id: str, display_name: str,
     from world.manager import rebuild_index
     from world.paths import worlds_root
 
+    _BUILT_FIXTURES.add(world_id)
     world_dir = build_professionalization_world(
-        worlds_root(), world_id=world_id)
-    if display_name != "Meridian Test World":
+        worlds_root(), world_id=world_id, name=display_name)
+    if display_name != FIXTURE_NAME:
         update_manifest(str(world_dir), {
-            "name": display_name,
             "tags": ["fixture", "browser-recovery"],
             "notes": "Disposable recovery-path browser fixture.",
         })
