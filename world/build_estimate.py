@@ -106,6 +106,10 @@ REFERENCE_SECONDS: Dict[str, Dict[str, float]] = {
 #: 80.2 against 240.8 at Full).
 CLIMATE_WITHOUT_KERNEL = {"sketch": 1.6, "quick": 2.2, "full": 3.0}
 CLIMATE_PHASES = ("climate", "climate_final")
+#: The phases a new world and a rebuild run alike, so a new world's timing of
+#: them says how fast this machine rebuilds.
+SIMULATION_PHASES = ("tectonics", "climate", "glaciation", "hydrology", "climate_final",
+                     "biomes", "resources")
 
 #: The plate stage of the standard twelve-plate publication batch on the
 #: reference machine (docs/PERFORMANCE.md, 16 October 2026); a selection is
@@ -207,6 +211,34 @@ def _generation_band(cfg: Any, tier: str, request: Mapping[str, Any],
     return tuple(band) if band else None
 
 
+def _rebuild_skips(kind: str) -> tuple:
+    """The phases ``kind`` of rebuild does not run, as world/override.py skips them."""
+    from .override import LOCAL_SKIPPED_PHASES
+    from .stage_checkpoint import SKIPPED_PHASES, TERRAIN_SKIPPED_PHASES
+    return {"names_rebuild": SKIPPED_PHASES, "peoples_rebuild": TERRAIN_SKIPPED_PHASES,
+            "local_rebuild": LOCAL_SKIPPED_PHASES}.get(kind, ())
+
+
+def quote(kind: str, *, width: int, height: int, atlas: bool = False,
+          history: Optional[Sequence[Mapping[str, Any]]] = None) -> Optional[Dict[str, Any]]:
+    """The band a rebuild's window will open with, for the review before it:
+    ``{"range_seconds", "range_text", "basis", "text"}``, or None."""
+    from dataclasses import replace
+    from .config import CONFIG
+    from .generation_preflight import _duration, _range_text
+    skip = _rebuild_skips(kind) + (() if atlas else ("plates",))
+    expected = prior(kind, replace(CONFIG, width=int(width), height=int(height)), skip=skip,
+                     atlas_request={"draw": bool(atlas), "selection": {}}, history=history)
+    if expected is None:
+        return None
+    band = [int(expected.band[0]), int(expected.band[1])]
+    text = _range_text(band, _duration)
+    where = ("on this machine, from its own rebuilds" if expected.basis == "history"
+             else "on the reference machine; this one has not timed a rebuild like it yet")
+    return {"range_seconds": band, "range_text": text, "basis": expected.basis,
+            "text": f"About {text} {where}."}
+
+
 def prior(kind: str, cfg: Any, *, skip: Sequence[str] = (),
           atlas_request: Optional[Mapping[str, Any]] = None,
           history: Optional[Sequence[Mapping[str, Any]]] = None,
@@ -231,6 +263,19 @@ def prior(kind: str, cfg: Any, *, skip: Sequence[str] = (),
         shared = [key for key in measured if reference.get(key)]
         ratio = (sum(measured[key] for key in shared)
                  / sum(reference[key] for key in shared)) if shared else 1.0
+        local = bool(measured)
+        if not shared and family != "generation":
+            # No rebuild of this kind timed yet: this machine's new worlds of
+            # the grid give its pace on the simulation phases they share.
+            # Their "names" is only the naming, so it is not compared.
+            built = _history_seconds(_matching_history(
+                history, "generation", int(cfg.width), int(cfg.height)))
+            new_world = reference_seconds("generation", tier)
+            common = [key for key in built if new_world.get(key) and key in SIMULATION_PHASES]
+            if common:
+                ratio = (sum(built[key] for key in common)
+                         / sum(new_world[key] for key in common))
+                local = True
         seconds = {key: measured.get(key, value * ratio)
                    for key, value in reference.items() if key not in skip}
         if "plates" not in skip and request.get("draw"):
@@ -242,8 +287,8 @@ def prior(kind: str, cfg: Any, *, skip: Sequence[str] = (),
         if family == "generation":
             band = _generation_band(cfg, tier, request, history, memory_profile, source_kind)
         if band is None:
-            band = _band(total, bool(measured))
+            band = _band(total, local)
         return Prior(seconds=seconds, band=(float(band[0]), float(band[1])),
-                     basis="history" if measured else "reference")
+                     basis="history" if local else "reference")
     except Exception:  # noqa: BLE001 - an estimate never fails a build
         return None

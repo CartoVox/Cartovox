@@ -413,11 +413,15 @@ def plan(edits: Optional[Mapping[str, Any]] = None, *,
             "untouched": upstream_of(shallowest) if shallowest else [],
         },
         "checkpoint": _checkpoint_note(bool(resimulated)),
-        "estimate": (_resume_estimate(atlas) if resuming else
-                     _peoples_estimate(atlas) if at_peoples else
-                     _local_estimate(float(local_share), atlas) if local else
-                     _estimate(bool(resimulated), history, width=width,
-                               height=height, tier=tier, atlas=atlas)),
+        "estimate": _with_band(
+            (_resume_estimate(atlas) if resuming else
+             _peoples_estimate(atlas) if at_peoples else
+             _local_estimate(float(local_share), atlas) if local else
+             _estimate(bool(resimulated), history, width=width,
+                       height=height, tier=tier, atlas=atlas)),
+            ("names_rebuild" if resuming else "peoples_rebuild" if at_peoples
+             else "local_rebuild" if local else "rebuild" if resimulated else None),
+            history, width=width, height=height, atlas=atlas),
         "waste": (None if resuming or at_peoples or local else
                   _waste_note(entries, bool(resimulated), shallowest)),
         "browsing": "The map, the Compendium and every export stay usable while "
@@ -469,6 +473,26 @@ def _estimate(resimulated: bool,
     record["text"] = ("Re-simulating runs the same cascade a build does. "
                       + record["text"])
     return record
+
+
+def _with_band(record: Dict[str, Any], kind: Optional[str],
+               history: Optional[Sequence[Mapping[str, Any]]], *,
+               width: int, height: int, atlas: bool) -> Dict[str, Any]:
+    """The band the rebuild's window will open with (world/build_estimate.py),
+    said before it starts, so the review and the build quote the same figure."""
+    if kind is None or not width or not height:
+        return record
+    from world.build_estimate import quote
+    band = quote(kind, width=width, height=height, atlas=atlas, history=history)
+    if band is None:
+        return record
+    if kind == "rebuild":
+        # Read from this machine's rebuilds, or its new worlds' pace, rather
+        # than from new worlds of the grid alone.
+        return {**record, "band": band, "known": band["basis"] == "history",
+                "range_seconds": band["range_seconds"],
+                "text": f"Re-simulating runs the whole cascade again. {band['text']}"}
+    return {**record, "band": band, "text": f"{record['text']} {band['text']}"}
 
 
 def _resume_estimate(atlas: bool) -> Dict[str, Any]:

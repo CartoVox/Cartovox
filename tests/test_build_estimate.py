@@ -322,3 +322,26 @@ def test_a_real_build_reports_its_time_left_from_its_phases(tmp_path, monkeypatc
     assert estimates[-1]["eta"] == 0
     fractions = [fraction for fraction, _row in seen]
     assert fractions == sorted(fractions) and fractions[-1] == 1.0
+
+
+def test_the_rebuild_review_quotes_the_band_the_rebuild_opens_with():
+    """Before a rebuild starts, the review says the same band its window will
+    open with: this machine's pace when its new worlds have been timed."""
+    from world import build_estimate, build_history
+    from world.edit_plan import plan
+    edits = {"elevation_nudges": [{"id": "a", "lat": 0, "lon": 0, "radius_km": 100,
+                                   "mode": "delta", "delta_m": 500}]}
+    reviewed = plan(edits, width=1440, height=720, history=[])
+    band = build_estimate.quote("rebuild", width=1440, height=720, history=[])
+    assert reviewed["estimate"]["band"] == band and band["basis"] == "reference"
+    assert band["text"] in reviewed["estimate"]["text"]
+    resumed = plan(edits, width=1440, height=720, history=[], resumes=True)
+    assert resumed["estimate"]["band"]["range_seconds"][1] < band["range_seconds"][1]
+    # A machine that has timed new worlds of this grid is quoted at its pace.
+    reference = build_estimate.reference_seconds("generation", "full")
+    row = {"seconds": 900.0, "width": 1440, "height": 720,
+           "workload": {"build_kind": "generation", "machine": build_history.timing_machine()},
+           "phases": [{"key": key, "seconds": value * 3.0} for key, value in reference.items()]}
+    slow = build_estimate.quote("rebuild", width=1440, height=720, history=[row])
+    assert slow["basis"] == "history"
+    assert slow["range_seconds"][0] >= 2.5 * band["range_seconds"][0]
