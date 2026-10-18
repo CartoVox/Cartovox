@@ -374,6 +374,45 @@ class CompareTests(Fixture):
         self.assertLess(out["changed"]["axial_tilt_deg"]["to"], 5000.0)
 
 
+    def test_global_temperature_is_a_change_on_the_greenhouse_warming(self):
+        out = lab.compare_climate(self.world, {"global_temperature_change_c": 5.0})
+        changed = out["changed"]["global_temperature_change_c"]
+        self.assertEqual(changed["field"], "atmospheric_greenhouse_c")
+        self.assertEqual((changed["from"], changed["to"], changed["change"]),
+                         (0.0, 5.0, 5.0))
+        warmer = next(row for row in out["comparisons"]
+                      if row["field"] == "temp_annual")
+        self.assertGreater(warmer["mean_change"], 3.0)
+        with self.assertRaises(ValueError):
+            lab.compare_climate(self.world, {"global_temperature_change_c": "hot"})
+
+
+class ApplyPlanTests(Fixture):
+    def test_the_plan_names_the_change_and_the_fields_it_writes(self):
+        plan = lab.apply_plan(self.world, {"global_temperature_change_c": -3})
+        self.assertEqual(plan["fields"], {"atmospheric_greenhouse_c": -3.0})
+        self.assertEqual(plan["label"], "Climate: global temperature −3 °C")
+        plan = lab.apply_plan(self.world, {"axial_tilt_deg": 30})
+        self.assertEqual(plan["label"], "Climate: axial tilt 23.4° → 30°")
+
+    def test_nothing_unread_unchanged_or_mixed_is_applied(self):
+        for changes in ({}, {"biome_count": 3}, {"axial_tilt_deg": 23.4},
+                        {"global_temperature_change_c": 0},
+                        {"axial_tilt_deg": "steep"},
+                        {"global_temperature_change_c": 2,
+                         "atmospheric_greenhouse_c": 4}):
+            with self.assertRaises(ValueError, msg=changes):
+                lab.apply_plan(self.world, changes)
+
+    def test_planning_never_touches_the_world(self):
+        path = os.path.join(self.world, "world_config.json")
+        with open(path, "rb") as handle:
+            before = handle.read()
+        lab.apply_plan(self.world, {"global_temperature_change_c": 5})
+        with open(path, "rb") as handle:
+            self.assertEqual(handle.read(), before)
+
+
 class ReviewBundleTests(Fixture):
     def test_a_bundle_carries_what_a_reviewer_needs_to_reproduce_it(self):
         bundle = lab.review_bundle(

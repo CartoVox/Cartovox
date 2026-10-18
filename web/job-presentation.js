@@ -15,6 +15,7 @@
     version_update: ['Updating to this version', 'World updated', 'Update failed', 'Update stopped'],
     restore: ['Restoring a revision', 'Revision restored', 'Revision restore failed', 'Revision restore stopped'],
     erosion: ['Applying erosion', 'Erosion complete', 'Erosion failed', 'Erosion stopped'],
+    climate: ['Applying the climate change', 'Climate change applied', 'Climate change failed', 'Climate change stopped'],
     resolution_upgrade: ['Building full resolution', 'Full-resolution world ready', 'Resolution upgrade failed', 'Resolution upgrade stopped'],
     render_studio: ['Rendering a map', 'Map render ready', 'Map rendering failed', 'Map rendering stopped'],
     living_history: ['Running history', 'History written', 'History run failed', 'History run stopped'],

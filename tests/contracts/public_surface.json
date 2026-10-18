@@ -380,6 +380,7 @@
     "id:btn-clear-heightfield": "button",
     "id:btn-clear-map-focus": "button",
     "id:btn-clear-undo-history": "button",
+    "id:btn-climate-apply": "button",
     "id:btn-climate-compare": "button",
     "id:btn-climate-explain": "button",
     "id:btn-climate-lab": "button",

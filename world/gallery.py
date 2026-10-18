@@ -28,6 +28,7 @@ GALLERY_SCHEMA_VERSION = 1
 EDIT_KINDS = {
     "sculpt": "the terrain was edited",
     "erosion": "erosion settings were applied",
+    "climate": "a climate change was applied",
     "generated_lore": "generated lore was turned off or back on",
     # Realms & settlements, a cleared or drawn realm: the borders moved.
     "civilisation": "the realms and settlements were rebuilt",

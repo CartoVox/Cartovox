@@ -50,6 +50,7 @@
     "btn-build-draft": "NESTED:rebuild-drafts-panel",
     "btn-clear-edits": "MODE:sculpt",
     "btn-clear-map-focus": "NESTED:map-viewport",
+    "btn-climate-apply": "NESTED:btn-climate-lab",
     "btn-climate-compare": "NESTED:btn-climate-lab",
     "btn-climate-explain": "MODE:tools",
     "btn-climate-lab": "MODE:tools",

@@ -16,6 +16,9 @@
           fetch: (...args) => window.fetch(...args),
           escapeHtml: actions.escapeHtml,
           displayMetricUnit: actions.displayMetricUnit,
+          requestConfirmation: actions.requestConfirmation,
+          // An applied change is a whole rebuild, followed in the build window.
+          startJob: (worldId, options) => services.generationRunnerDomain.attach(worldId, options),
         });
       }
 

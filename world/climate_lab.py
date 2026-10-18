@@ -853,6 +853,130 @@ COMPARABLE = {
     "climate_samples_per_year": "Climate samples a year",
 }
 
+#: An author asks for a warmer or colder planet, not for a greenhouse: this
+#: is a change in degrees, added to the greenhouse warming the world already
+#: has, which is added to every temperature before the climate is solved
+#: (world/climate.py). A tester looked for "global temperature" and found
+#: only the greenhouse.
+TEMPERATURE_CHANGE = "global_temperature_change_c"
+TEMPERATURE_FIELD = "atmospheric_greenhouse_c"
+
+#: How a changed value is written in a label: after the number.
+UNITS = {
+    "axial_tilt_deg": "°", "day_length_hours": " h", "year_length_days": " days",
+    "surface_pressure_bar": " bar", "solar_constant": " W/m²",
+    "atmospheric_greenhouse_c": " °C", TEMPERATURE_CHANGE: " °C",
+}
+
+
+def _value_for(name: str, value: Any) -> Any:
+    """The value as the config field holds it, or ValueError in plain words."""
+    from .config import clamp_field
+
+    if name == "rotation_direction":
+        if value not in ("prograde", "retrograde"):
+            raise ValueError("spin direction must be prograde or retrograde")
+        return value
+    if isinstance(value, bool):
+        raise ValueError(f"{COMPARABLE[name].lower()} must be a number")
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"{COMPARABLE[name].lower()} must be a number") from None
+    if not math.isfinite(number):
+        raise ValueError(f"{COMPARABLE[name].lower()} must be a finite number")
+    if name == "climate_samples_per_year":
+        number = int(round(number))
+    return clamp_field(name, number)[0]
+
+
+def requested_changes(base_cfg: Any, changes: Mapping[str, Any]):
+    """The config fields a change asks for, what the author asked, and refusals.
+
+    Returns ``(fields, changed, rejected)``: ``fields`` maps config fields to
+    their new values, ``changed`` describes each request as the author made
+    it (``{"label", "field", "from", "to"}``, plus ``"change"`` for the
+    global temperature), and ``rejected`` says why anything else was refused.
+    """
+    fields: Dict[str, Any] = {}
+    changed: Dict[str, Any] = {}
+    rejected: Dict[str, str] = {}
+    for name, value in (changes or {}).items():
+        field = TEMPERATURE_FIELD if name == TEMPERATURE_CHANGE else name
+        if field not in COMPARABLE:
+            rejected[name] = ("not a parameter the climate model reads; a "
+                              "difference map for it would have no mechanism "
+                              "behind it")
+            continue
+        if field in fields:
+            rejected[name] = ("the global temperature and the greenhouse "
+                              "warming are one setting; change one of them")
+            continue
+        current = getattr(base_cfg, field, None)
+        try:
+            if name == TEMPERATURE_CHANGE:
+                try:
+                    step = None if isinstance(value, bool) else float(value)
+                except (TypeError, ValueError):
+                    step = None
+                if step is None or not math.isfinite(step):
+                    raise ValueError("global temperature must be a number of degrees")
+                wanted = _value_for(field, float(current or 0.0) + step)
+            else:
+                wanted = _value_for(field, value)
+        except (TypeError, ValueError) as exc:
+            rejected[name] = str(exc)
+            continue
+        fields[field] = wanted
+        changed[name] = {"label": ("Global temperature" if name == TEMPERATURE_CHANGE
+                                   else COMPARABLE[field]),
+                         "field": field, "from": current, "to": wanted}
+        if name == TEMPERATURE_CHANGE:
+            changed[name]["change"] = round(float(wanted) - float(current or 0.0), 3)
+    return fields, changed, rejected
+
+
+def _number(value: Any) -> str:
+    return f"{value:g}" if isinstance(value, (int, float)) else str(value)
+
+
+def change_label(changed: Mapping[str, Mapping[str, Any]]) -> str:
+    """What a restore point is called: the change, not merely that one was made."""
+    parts = []
+    for name, row in changed.items():
+        unit = UNITS.get(name, "")
+        if name == TEMPERATURE_CHANGE:
+            step = float(row.get("change") or 0.0)
+            parts.append(f"global temperature {'+' if step >= 0 else '−'}"
+                         f"{_number(abs(step))}{unit}")
+        else:
+            parts.append(f"{str(row['label']).lower()} {_number(row['from'])}{unit} "
+                         f"→ {_number(row['to'])}{unit}")
+    return "Climate: " + ", ".join(parts)
+
+
+def apply_plan(world_dir: str, changes: Mapping[str, Any]) -> Dict[str, Any]:
+    """What applying a compared change to this world writes, before it runs.
+
+    Applying is a whole rebuild with the changed settings in the world's own
+    config, the Erosion Lab's accept (world/world_update_job_runners.py), so
+    nothing here touches the world. ValueError when nothing would change.
+    """
+    from .config import load_saved_config
+    from .manifest import read_json
+
+    saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    base_cfg, _migration = load_saved_config(saved)
+    fields, changed, rejected = requested_changes(base_cfg, changes)
+    if rejected:
+        raise ValueError("; ".join(f"{name}: {why}" for name, why in rejected.items()))
+    if not fields:
+        raise ValueError("Nothing was changed. Pick a parameter and a value.")
+    if all(getattr(base_cfg, field, None) == value for field, value in fields.items()):
+        raise ValueError("This world already has that climate setting.")
+    return {"fields": fields, "changed": changed, "label": change_label(changed)}
+
+
 #: Working grid for a comparison. Climate is re-solved twice, so this trades
 #: a coarse answer now against an exact one in several minutes — and the
 #: question a comparison asks is "which way and roughly how much".
@@ -884,28 +1008,17 @@ def compare_climate(world_dir: str, changes: Mapping[str, Any],
     import dataclasses
 
     from .climate import Climate
-    from .config import LIMITS, clamp_field, load_saved_config
+    from .config import load_saved_config
     from .manifest import read_json
     from .sphere import Grid
 
-    requested = {}
-    rejected = {}
-    for name, value in (changes or {}).items():
-        if name not in COMPARABLE:
-            rejected[name] = ("not a parameter the climate model reads; a "
-                              "difference map for it would have no mechanism "
-                              "behind it")
-            continue
-        try:
-            requested[name] = clamp_field(name, value)[0]
-        except (TypeError, ValueError) as exc:
-            rejected[name] = str(exc)
-    if not requested:
-        raise ValueError("Nothing comparable was changed. Comparable: "
-                         + ", ".join(sorted(COMPARABLE)))
-
     saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     base_cfg, _migration = load_saved_config(saved)
+    requested, changed, rejected = requested_changes(base_cfg, changes)
+    if not requested:
+        raise ValueError("Nothing comparable was changed. Comparable: "
+                         + ", ".join(sorted([*COMPARABLE, TEMPERATURE_CHANGE])))
+
     fields = _read_fields(world_dir, ("elevation", "land"))
     elevation = _downsample(fields["elevation"], height, width)
     land = (_downsample(np.asarray(fields["land"], dtype=float), height,
@@ -957,10 +1070,7 @@ def compare_climate(world_dir: str, changes: Mapping[str, Any],
 
     return {
         "schema_version": SCHEMA_VERSION,
-        "changed": {name: {"label": COMPARABLE[name],
-                           "from": getattr(base_cfg, name, None),
-                           "to": value}
-                    for name, value in requested.items()},
+        "changed": changed,
         "rejected": rejected,
         "resolution": {"width": width, "height": height},
         "comparisons": comparisons,

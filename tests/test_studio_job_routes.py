@@ -66,7 +66,8 @@ def test_job_registry_is_unique_governed_and_matches_examples():
     # (`/naming-families`, a rebuild from the names onward); 18 since a
     # world's history can be run (`/history/run`, Living History); 19 since
     # a world an older build made can be updated to this one
-    # (`/version-update`, a full rebuild after keeping a copy).
+    # (`/version-update`, a full rebuild after keeping a copy); 20 since a
+    # Climate Lab comparison can be applied (`/climate-apply`, a full rebuild).
     # A reviewed atlas can now refresh and bind as a cancellable job.
     assert len(keys) == len(set(keys))
     assert '/api/animations' in keys
@@ -282,6 +283,48 @@ def test_resimulate_and_erosion_validate_before_launching(tmp_path):
     with patch("world.world_update_job_runners.run_erosion_accept") as run:
         spec.runner("handle")
     assert run.call_args.args[1].updated_config["erosion_strength"] == 2.0
+
+
+def test_a_climate_change_is_previewed_then_applied_as_a_whole_rebuild(tmp_path):
+    """The Climate Lab's apply mirrors the Erosion Lab's accept: validated
+    before launch, the saved recipe untouched until the worker runs, and a
+    preview that prices it without launching anything."""
+    world = _world(tmp_path)
+    path = f"/api/worlds/{WORLD_ID}/climate-apply"
+    for body in ({"changes": "warmer"}, {"changes": {}},
+                 {"changes": {"biome_count": 3}},
+                 {"changes": {"global_temperature_change_c": "lots"}},
+                 {"changes": {"global_temperature_change_c": 0}}):
+        bad, launcher = _dispatch(tmp_path, path, body)
+        assert bad.status == 400, body
+        assert launcher.launches == []
+
+    preview, launcher = _dispatch(
+        tmp_path, path, {"changes": {"global_temperature_change_c": 5}, "preview": True})
+    assert preview.status == 200 and launcher.launches == []
+    assert preview.body["label"] == "Climate: global temperature +5 °C"
+    changed = preview.body["changed"]["global_temperature_change_c"]
+    assert (changed["field"], changed["from"], changed["to"]) == (
+        "atmospheric_greenhouse_c", 0.0, 5.0)
+    # The rebuild review's figure: the band a whole rebuild opens with.
+    assert "About" in preview.body["estimate"]["text"]
+
+    response, launcher = _dispatch(
+        tmp_path, path, {"changes": {"global_temperature_change_c": 5}})
+    assert response.status == 200
+    assert response.body["label"] == "Climate: global temperature +5 °C"
+    spec = launcher.launches[0]
+    assert spec.kind == "climate" and spec.first_step == response.body["label"]
+    assert spec.cancellable is False and spec.memory_estimate_bytes > 0
+    assert "atmospheric_greenhouse_c" not in json.loads(
+        (world / "world_config.json").read_text(encoding="utf-8"))
+    with patch("world.world_update_job_runners.run_erosion_accept") as run:
+        spec.runner("handle")
+    accepted = run.call_args.args[1]
+    assert accepted.updated_config["atmospheric_greenhouse_c"] == 5.0
+    assert accepted.updated_config["seed"] == 991
+    assert (accepted.revision_kind, accepted.subject) == ("climate", "climate")
+    assert accepted.label == "Climate: global temperature +5 °C"
 
 
 def test_a_revision_that_cannot_be_restored_whole_is_refused_before_launch(tmp_path):

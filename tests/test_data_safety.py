@@ -125,6 +125,14 @@ def test_resimulation_refuses_a_world_whose_seed_is_unknown(tmp_path):
     assert erosion.status == 409 and erosion.body["reason"] == "no_seed"
     assert launches == []
 
+    climate = dispatch_job_route(
+        f"/api/worlds/{WORLD_ID}/climate-apply",
+        body={"changes": {"global_temperature_change_c": 5}}, worlds_root=str(tmp_path),
+        context={"worlds_root": lambda: str(tmp_path),
+                 "launch": lambda spec: launches.append(spec) or ({}, 200)})
+    assert climate.status == 409 and climate.body["reason"] == "no_seed"
+    assert launches == []
+
 
 def test_rebuild_routes_no_longer_fall_back_to_a_default_seed():
     """A fresh generation may default its seed; a rebuild of a saved world may not."""

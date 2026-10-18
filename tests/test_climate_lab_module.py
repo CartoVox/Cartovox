@@ -65,11 +65,14 @@ def test_climate_lab_lifecycle_owns_each_listener_once_and_disposes():
     """)
     assert result["same"] is True
     assert result["initialized"] is False
-    assert len(result["added"]) == 6
-    assert len(result["removed"]) == 6
+    assert len(result["added"]) == 7
+    assert len(result["removed"]) == 7
     assert all(row[3] is True for row in result["removed"])
     assert "Axial tilt" in result["options"]
-    assert result["firstParameter"] == ["axial_tilt_deg", "Axial tilt"]
+    # What a tester looking for a warmer or colder planet asks for leads.
+    assert result["firstParameter"] == ["global_temperature_change_c",
+                                        "Global temperature (± °C)"]
+    assert "Greenhouse warming" not in result["options"]
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
@@ -201,3 +204,91 @@ def test_failed_season_read_cannot_resurrect_previous_layer_values():
     """)
     assert result == {"hasFrames": False, "disabled": True,
                       "error": "Saved seasonal field is invalid"}
+
+
+APPLY_HARNESS = """
+  const calls = [], confirmations = [], jobs = [];
+  const control = id => ({id, value:'', innerHTML:'', textContent:'', placeholder:'',
+    hidden:true,
+    classList:{contains(){return true;}, add(){}, toggle(name, on){
+      if (name === 'hidden') this.owner.hidden = on; }},
+    setAttribute(){}, addEventListener(type, handler){
+      this.handlers ??= {}; this.handlers[type] = handler; },
+    removeEventListener(){}});
+  const ids = ['climate-lab-panel', 'btn-climate-lab', 'btn-close-climate-lab',
+    'climate-lab-layer', 'climate-lab-season', 'btn-climate-compare',
+    'btn-climate-review', 'climate-lab-parameter', 'climate-lab-value',
+    'climate-lab-compare', 'btn-climate-apply', 'climate-lab-apply-status'];
+  const controls = Object.fromEntries(ids.map(id => {
+    const made = control(id); made.classList.owner = made; return [id, made]; }));
+  const controller = climateLab.create({
+    document:{getElementById:id => controls[id]}, state:{activeWorldId:'w1'},
+    escapeHtml:String, displayMetricUnit:(value, unit) => `${value} ${unit}`,
+    async requestConfirmation(options) { confirmations.push(options); return CONFIRM; },
+    startJob(worldId, options) { jobs.push([worldId, options]); return true; },
+    async fetch(url, options={}) {
+      const body = options.body ? JSON.parse(options.body) : null;
+      calls.push([url, body]);
+      if (url.endsWith('/climate-compare')) return {ok:true, async json(){return {
+        changed:{global_temperature_change_c:{label:'Global temperature',
+          field:'atmospheric_greenhouse_c', from:0, to:5, change:5}},
+        comparisons:[{label:'Annual mean temperature', before_mean:9, after_mean:14, unit:'C'}],
+        note:'Coarse.'};}};
+      return {ok:true, async json(){return {label:'Climate: global temperature +5 °C',
+        changed:{}, estimate:{text:'About 2–4 min on this machine, from its own rebuilds.'}};}};
+    },
+  });
+  controller.init();
+  controls['climate-lab-parameter'].value = 'global_temperature_change_c';
+  controls['climate-lab-value'].value = '5';
+"""
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_compared_change_is_confirmed_with_its_estimate_then_rebuilt():
+    result = _run("const CONFIRM = true;" + APPLY_HARNESS + """
+      const hiddenBefore = controls['btn-climate-apply'].hidden;
+      return controller.compare().then(async () => {
+        const shown = !controls['btn-climate-apply'].hidden;
+        const comparison = controls['climate-lab-compare'].innerHTML;
+        await controller.apply();
+        return {hiddenBefore, shown, comparison, calls, confirmations, jobs,
+          placeholder: controls['climate-lab-value'].placeholder,
+          hiddenAfter: controls['btn-climate-apply'].hidden,
+          status: controls['climate-lab-apply-status'].textContent};
+      });
+    """)
+    assert result["hiddenBefore"] is True and result["shown"] is True
+    assert "Global temperature +5 °C (greenhouse warming 0 → 5)" in result["comparison"]
+    change = {"global_temperature_change_c": 5}
+    assert [call[1] for call in result["calls"]] == [
+        {"changes": change}, {"changes": change, "preview": True}, {"changes": change}]
+    assert result["calls"][1][0] == "/api/worlds/w1/climate-apply"
+    [asked] = result["confirmations"]
+    assert asked["confirmLabel"] == "Apply and rebuild"
+    assert "Climate: global temperature +5 °C." in asked["description"]
+    assert "About 2–4 min" in asked["description"]
+    assert "restore point" in asked["description"]
+    [[world, options]] = result["jobs"]
+    assert world == "w1" and options["kind"] == "climate"
+    assert result["hiddenAfter"] is True
+    assert result["status"] == "Rebuilding: Climate: global temperature +5 °C."
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_declined_or_edited_comparison_never_starts_a_rebuild():
+    result = _run("const CONFIRM = false;" + APPLY_HARNESS + """
+      return controller.compare().then(async () => {
+        await controller.apply();
+        const declined = calls.length;
+        // A new value is not what was compared: nothing is offered to apply.
+        controls['climate-lab-value'].handlers.input();
+        const forgotten = controller.compared();
+        await controller.apply();
+        return {declined, after: calls.length, forgotten, jobs,
+          hidden: controls['btn-climate-apply'].hidden};
+      });
+    """)
+    assert result["declined"] == 2 and result["after"] == 2
+    assert result["forgotten"] is None and result["jobs"] == []
+    assert result["hidden"] is True

@@ -408,7 +408,7 @@ READ_COMPUTE_SUFFIXES = (
 )
 JOB_CONTROL_SUFFIXES = (
     "/atlas/render-deferred", "/atlas/render-unlabelled",
-    "/atlas/render-variants", "/erosion-lab/accept", "/generated-lore", "/civilisation", "/naming-families",
+    "/atlas/render-variants", "/erosion-lab/accept", "/climate-apply", "/generated-lore", "/civilisation", "/naming-families",
     "/render-studio/render", "/reseed", "/resimulate", "/restore", "/upgrade-resolution", "/rebuild-drafts",
     "/history/run", "/geologic-history/run",
 )
