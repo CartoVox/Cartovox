@@ -1960,7 +1960,9 @@ def inspect(data: bytes, filename: str = "",
         follow = bool(follow_biomes) and _cover_guided(guided)
         result["guides"] = {"layers": guided["reports"], "errors": guided["errors"],
                             "follow_biomes": follow,
-                            "summary": guided["summary"](bool(follow_biomes))}
+                            "summary": guided["summary"](bool(follow_biomes)),
+                            **({"error_previews": guided["error_previews"]}
+                               if guided.get("error_previews") else {})}
     # What the map cannot say, asked as questions whose answers are plain
     # settings; a drawing's painted cover counts like a colour map's classes.
     from .import_interview import build_interview
@@ -2965,6 +2967,9 @@ def apply_guides(source: Mapping[str, Any], cleaned: Mapping[str, Any],
             if strict:
                 raise
             result["errors"][layer] = str(exc)
+            if getattr(exc, "preview", None):
+                # Boundary lines refused for open ends: each one ringed.
+                result.setdefault("error_previews", {})[layer] = exc.preview
             continue
         result["files"].append((guide_filename(layer, entry["filename"]), entry["data"]))
     reports = result["reports"]

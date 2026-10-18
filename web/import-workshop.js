@@ -1022,9 +1022,9 @@
           </div>`;
         }
         return `<ul class="import-guide-rule-list">
-          <li><strong data-i18n="Boundary lines:">Boundary lines:</strong> thin closed black or grey lines on plain white; each closed interior is a plate.</li>
+          <li><strong data-i18n="Boundary lines:">Boundary lines:</strong> thin black or grey lines on white, as a PNG or JPEG; each closed interior is a plate. Specks, lettering, gaps up to 1% of the width and lines that stop at the left or right edge are forgiven; an open end left over is ringed in red on the picture.</li>
           <li><strong data-i18n="Plate colours:">Plate colours:</strong> exact solid colours, one per plate, with no outlines, labels or blended edges.</li>
-          <li><strong data-i18n="Painted lines:">Painted lines:</strong> lines in one bright colour painted over any picture of your map, such as a render of your GeoJSON files. Thick strokes, small gaps and loose ends are fine; you pick or confirm the colour, and place the picture on your land.</li>
+          <li><strong data-i18n="Painted lines:">Painted lines:</strong> lines in one bright colour, or black lines on a light picture, painted over any picture of your map, such as a render of your GeoJSON files. Thick strokes, small gaps and loose ends are fine; you pick or confirm the colour, and place the picture on your land.</li>
           <li>2 to 16 connected plates, each at least 1% of the sheet. The left and right edges join, as on a globe.</li>
           <li>Geometry guides the generated relief. Speed, direction and boundary types remain simulated, and a heightmap keeps priority over generated relief.</li>
         </ul>`;
@@ -1075,7 +1075,12 @@
         const chosen = guides[kind]?.data_url ? guides[kind] : null;
         const read = chosen ? (report?.layers || {})[kind] : null;
         const error = chosen ? (report?.errors || {})[kind] : null;
-        const picture = read?.preview_data_url
+        // Boundary lines refused for open ends come with the lines drawn
+        // and each open end ringed, so the author can find them.
+        const refused = error ? (report?.error_previews || {})[kind] : null;
+        const picture = refused
+          ? `<figure class="import-guide-picture"><img src="${escapeHtml(refused)}" alt="${escapeHtml(`The open ends in ${chosen.name}`)}" data-import-guide-picture="${kind}" data-import-guide-open-ends><figcaption data-i18n="White is your line, amber a bridged gap; a red ring marks an open end that closes nothing.">White is your line, amber a bridged gap; a red ring marks an open end that closes nothing.</figcaption></figure>`
+          : read?.preview_data_url
           ? `<figure class="import-guide-picture"><img src="${escapeHtml(read.preview_data_url)}" alt="${escapeHtml(`How CartoVox read ${chosen.name}`)}" data-import-guide-picture="${kind}"><figcaption>${escapeHtml({
             height: 'As read: grey land, white highest; blue sea',
             koppen: 'As read: each zone in its colour; checkered grey is not recognised',

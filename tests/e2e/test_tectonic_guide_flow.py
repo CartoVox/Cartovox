@@ -49,8 +49,10 @@ def test_boundary_or_colour_guide_is_previewed_errors_block_confirmation_and_for
     page.screenshot(path=str(tmp_path / 'tectonic-boundary-review.png'))
     image = Image.new('L', (96,48), 255); ImageDraw.Draw(image).line((20,20,60,20), fill=0, width=2)
     refused = choose_guide(page, png(np.asarray(image)), 'open-lines.png')
-    assert refused['guides']['errors']['tectonic']
+    assert 'Painted lines' in refused['guides']['errors']['tectonic']
     assert page.locator('[data-confirm-import]').is_disabled()
+    # The open ends are ringed on a picture of the lines, where the plates would be.
+    assert row.locator('[data-import-guide-open-ends]').is_visible()
     with page.expect_response('**/api/import-workshop/inspect', timeout=90000):
         row.locator('[data-import-tectonic-format]').select_option('plate-colors')
     page.wait_for_function("document.querySelector('#import-workshop')?.getAttribute('aria-busy') !== 'true'")

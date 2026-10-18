@@ -164,3 +164,15 @@ def test_grey_shading_and_coloured_annotations_are_still_refused():
     ImageDraw.Draw(coloured).rectangle((100, 250, 300, 300), fill=(220, 30, 30))
     with pytest.raises(ValueError, match='coloured annotations'):
         plates(encode(coloured))
+
+
+def test_the_import_page_gets_the_ringed_picture_with_the_refusal():
+    yy, xx = np.mgrid[:48, :96]
+    land = ((xx - 48) / 32) ** 2 + ((yy - 24) / 18) ** 2 < 1
+    main = encode(Image.fromarray(np.where(land, 255, 0).astype(np.uint8)))
+    image = Image.new('L', (96, 48), 255)
+    ImageDraw.Draw(image).line((20, 20, 60, 20), fill=0, width=2)
+    guides = {'tectonic': {'data': encode(image), 'filename': 'open.png', 'format': 'boundary-lines'}}
+    review = iw.inspect(main, 'coast.png', kind='land-water', guides=guides)
+    assert 'open ends: 2 line ends close nothing' in review['guides']['errors']['tectonic']
+    assert review['guides']['error_previews']['tectonic'].startswith('data:image/png;base64,')
