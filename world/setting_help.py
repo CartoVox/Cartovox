@@ -271,6 +271,9 @@ MODULE_SYSTEM: Dict[str, str] = {
     "projection": "projection",
     "sphere": "projection",
     "generation_preflight": "generation_preflight",
+    # Prices a build or a rebuild for the grid it runs on; it reads the
+    # width and height only to quote the time.
+    "build_estimate": "generation_preflight",
     # Validates the saved recipe before recovering an interrupted build.
     "rebuild_recovery": "generation_preflight",
     # Execution profiles bound resource use; these reads plan the run rather
