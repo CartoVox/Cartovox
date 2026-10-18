@@ -228,6 +228,11 @@ def _symbol(draw: ImageDraw.ImageDraw, kind: str, status: Optional[str], x: floa
         draw.ellipse((x - r, y, x + r, y + .7 * r), fill="#73c5d7", outline=_INK)
         draw.line([(x, y), (x, y - r)], fill=_INK, width=line)
         draw.line([(x - r, y - .5 * r), (x, y - r), (x + r, y - .5 * r)], fill=colour, width=line)
+    elif kind == "depression":
+        # A hollow: a downward wedge under a datum line.
+        draw.line([(x - r, y - .6 * r), (x + r, y - .6 * r)], fill=_INK, width=line)
+        draw.polygon([(x - .8 * r, y - .3 * r), (x + .8 * r, y - .3 * r), (x, y + r)],
+                     fill=colour, outline=_INK, width=line)
     else:  # pragma: no cover - every kind has a symbol
         draw.ellipse((x - r, y - r, x + r, y + r), fill=fill, outline=outline)
 

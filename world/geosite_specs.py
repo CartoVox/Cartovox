@@ -10,7 +10,8 @@ SCHEMA_VERSION = 1
 
 #: Bump when any rule, count or name changes, so cached files are rebuilt.
 #: 6: waterfall drops follow the drawn channel (channel_receiver), not the split flow.
-RULES_VERSION = 6
+#: 7: dry depressions below the sea's level are landmarks.
+RULES_VERSION = 7
 
 
 CACHE_DIR = ".geosites-cache"
@@ -25,7 +26,7 @@ FAMILIES = (
     ("coast", "Coastal landforms"),
     ("spring", "Hot springs"),
     ("vent", "Sea-floor vents"),
-    ("landmark", "Peaks, waterfalls and oases"),
+    ("landmark", "Peaks, waterfalls, oases and depressions"),
 )
 
 
@@ -80,6 +81,8 @@ KINDS = (
      "Routed river reach with over 1% gradient; individual falls cannot be resolved at world-grid scale."),
     ("oasis", "landmark", "Oasis candidate", "#5d9959",
      "Shallow groundwater in desert ground (aridity < 0.5); salinity and drinking-water quality are unknown."),
+    ("depression", "landmark", "Depression", "#4f7a52",
+     "Dry ground below sea level in a hollow the ocean does not reach."),
 )
 
 

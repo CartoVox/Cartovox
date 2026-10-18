@@ -42,7 +42,8 @@ _GENERICS = {
 
 _GENERICS.update({"peak": ("Mount {s}", "{s} Peak"),
                   "waterfall": ("{s} Falls", "The Falls of {s}"),
-                  "oasis": ("{s} Oasis", "The Wells of {s}")})
+                  "oasis": ("{s} Oasis", "The Wells of {s}"),
+                  "depression": ("The {s} Depression", "The {s} Sink", "{s} Basin")})
 
 
 _COMPOSE_KIND = {

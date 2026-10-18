@@ -85,7 +85,7 @@ KINDS: Tuple[Tuple[str, str, str], ...] = (
     ("coasts", "Coastal landform", "waters"),
     ("springs", "Hot spring", "lands"),
     ("vents", "Sea-floor vent", "waters"),
-    ("landmarks", "Peak, waterfall or oasis", "lands"),
+    ("landmarks", "Peak, waterfall, oasis or depression", "lands"),
     ("characters", "Character", "peoples"),
 )
 KIND_LABELS = {kind: label for kind, label, _group in KINDS}
@@ -3787,10 +3787,12 @@ def _geosite_dossier(world: _World, kind: str, fid: str) -> Dict[str, Any]:
         elif site["family"] == "cave":
             label = "Entrance at" if site["kind"] != "sinkholes" else "Ground level"
         elif site["family"] == "landmark" and site["kind"] != "peak":
-            label = "Ground level"
+            label = "Below sea level" if elevation < 0 else "Ground level"
         else:
             label = "Summit" if elevation > 0 else "Summit below the sea"
         facts.append(_fact(label, _m(abs(elevation))))
+    if site.get("below_sea_level_km2"):
+        facts.append(_fact("Ground below sea level", _km2(site["below_sea_level_km2"]), DERIVED))
     if site.get("age_myr") is not None:
         facts.append(_fact("Age", f"about {_fmt(site['age_myr'], 1)} million years", DERIVED))
     if site.get("length_km"):

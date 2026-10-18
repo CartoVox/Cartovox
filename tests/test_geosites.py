@@ -168,7 +168,7 @@ def _of(records, kind):
 # ------------------------------------------------------------------ the rules
 
 def test_every_kind_has_a_family_a_colour_and_a_short_note():
-    assert len(geosite_specs.KIND_IDS) == len(set(geosite_specs.KIND_IDS)) == 23
+    assert len(geosite_specs.KIND_IDS) == len(set(geosite_specs.KIND_IDS)) == 24
     for kind, family, label, colour, note in geosite_specs.KINDS:
         assert family in geosite_specs.FAMILY_LABELS
         assert colour.startswith("#") and len(colour) == 7
@@ -247,6 +247,28 @@ def test_the_glacier_cut_inlet_is_a_fjord_and_the_warm_one_a_lagoon():
     lagoons = _of(records, "lagoon")
     assert lagoons and all(160 <= row["col"] < 190 for row in lagoons)
     assert not any(row["kind"] == "fjord" and row["col"] < 200 for row in records)
+
+
+def test_dry_ground_below_the_sea_is_a_depression_at_its_floor():
+    assert not _of(_placed(), "depression")
+    fields = _fields()
+    hollow = np.zeros(fields["land"].shape, dtype=bool)
+    hollow[74:78, 66:72] = True
+    fields["elevation"] = np.where(hollow, np.float32(-40.0), fields["elevation"])
+    fields["elevation"][76, 69] = -86.0
+    fields["salt_pan"] = hollow & (np.arange(COLS)[None, :] < 68)
+    assert fields["land"][hollow].all()
+    records, _ground = geosites.place(fields, seed=4401, radius_km=RADIUS, plumes=_plumes())
+    sites = _of(records, "depression")
+    assert len(sites) == 1
+    site = sites[0]
+    assert (site["row"], site["col"]) == (76, 69)
+    assert site["lowest_m"] == -86 and site["holds"] == "a salt flat"
+    assert site["below_sea_level_km2"] > 0
+    # Appended after the older landmarks, so their ids and names hold.
+    before = [row["id"] for row in _placed() if row["family"] == "landmark"]
+    after = [row["id"] for row in records if row["family"] == "landmark"]
+    assert after[:len(before)] == before
 
 
 def test_placement_is_deterministic_and_follows_the_seed():

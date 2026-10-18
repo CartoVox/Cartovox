@@ -245,4 +245,42 @@ def landmarks(g: _Ground, fields: Mapping[str, Any], seed: int) -> List[Dict[str
         for r, c, _ in _pick(g, 12 - depth, oasis, 80, 140, _rng(seed, "landmark-oases")):
             rows.append(_record(g, "oasis", r, c, depth_to_water_m=round(float(depth[r, c]), 1),
                                 reason="dry ground over shallow groundwater; water salinity and potability are not modelled"))
+    rows.extend(depressions(g, fields))
+    return rows
+
+
+#: The most dry depressions a world names, largest first.
+DEPRESSION_LIMIT = 12
+
+
+def depressions(g: _Ground, fields: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    """Dry ground below the sea's level: one site per hollow, at its floor.
+
+    A hollow the ocean does not reach is land (world/sea_basins.py); where
+    evaporation keeps it from filling, its floor stands below the datum, as
+    Death Valley's and the Qattara's do. Each connected stretch of such dry
+    ground is one depression, placed at its lowest cell, largest first.
+    """
+    from .sea_basins import water_components
+    dry = g.ground & (g.elevation < 0.0)
+    if not dry.any():
+        return []
+    labels, areas = water_components(g.grid, dry)
+    pan = (np.asarray(fields["salt_pan"], dtype=bool)
+           if "salt_pan" in g.has else np.zeros(g.shape, dtype=bool))
+    beside = g.grid.neighbors8(g.lake.astype(np.int8)).max(axis=0) > 0
+    rows = []
+    for label in range(min(int(areas.size), DEPRESSION_LIMIT)):
+        cells = labels == label
+        floor = np.where(cells, g.elevation, np.inf)
+        r, c = np.unravel_index(int(np.argmin(floor)), g.shape)
+        salt = bool((cells & pan).any())
+        lake = bool((cells & beside).any())
+        holds = ("a salt flat and a lake" if salt and lake else "a salt flat" if salt
+                 else "a lake's shore" if lake else "dry ground")
+        rows.append(_record(g, "depression", r, c,
+                            lowest_m=int(round(float(g.elevation[r, c]))),
+                            below_sea_level_km2=int(round(float(areas[label]))),
+                            holds=holds,
+                            reason=f"{holds} below the sea's level in a hollow the ocean does not reach"))
     return rows
