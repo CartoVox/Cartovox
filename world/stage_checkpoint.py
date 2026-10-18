@@ -114,6 +114,8 @@ READ: Dict[str, frozenset] = {
         "flow_angle_rad", "is_major_river", "is_river", "lake", "lake_depth", "lake_id",
         "lake_nodes", "lake_outlet", "lake_regime_id", "river_courses", "river_reaches", "rivers",
         "salt_pan", "depression_basins", "deltas", "tides", "groundwater_storage_mm",
+        # The archive's drowned valleys (world/coastal_forms.py).
+        "coastal_form_m",
         'groundwater_recharge_mm_yr', 'groundwater_baseflow_mm_yr',
         'surface_liquid_season_names', 'surface_liquid_seasonal_mm', 'surface_liquid_annual_mm',
         "terrain_slope_m_m"}),
