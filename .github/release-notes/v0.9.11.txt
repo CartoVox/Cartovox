@@ -1,4 +1,6 @@
-CartoVox Delta V10 — in development
+CartoVox Delta V10 — 18 October 2026
+
+Your Delta access code carries over and the licence is unchanged.
 
 Delta V10 is the tenth Delta release. Everything below is new or fixed since
 Delta V9, which was shared with invited testers on 17 October 2026. Worlds
@@ -23,6 +25,12 @@ rain, rivers, towns and names can move.
   Stream along the eastern coasts and wetter subtropical summers.
 - **CartoVox follows your language almost everywhere**, Settlement Studio
   and the welcome tour included.
+
+## Create
+
+- The "Sharpening…" line in the corner of the Create map preview is readable
+  in the light theme. It had been pale grey on a light background while the
+  map sharpened.
 
 ## Imported and drawn worlds
 
@@ -66,6 +74,10 @@ rain, rivers, towns and names can move.
   was rebuilt. If a river your edit turned into another valley made that
   area larger than the review before Apply estimated, the message says so
   and gives both figures.
+- A sculpt that reaches out under the sea, such as a ridge along the coast,
+  rebuilds only the area it touches again, as its review promises. It had
+  been rebuilding the whole world (about 45 s instead of 24 s on a Quick
+  world).
 
 ## Maps and exports
 - The heightmap's "Under the ice" choice now appears only on a world that
@@ -107,6 +119,15 @@ rain, rivers, towns and names can move.
   tropical rain belt and the equatorial forests get back some of the rain
   they had lost. Mediterranean woodland is a little rarer on the wetter
   coasts.
+
+## Speed and memory
+
+- Build times are measured again for this release and still match what
+  Create quotes: about 35 seconds for Sketch, 55 seconds for Quick and 3
+  minutes for Full on the reference Mac.
+- Low memory is measured again for this release: building a Low memory world
+  and opening its map takes about 3.2 GB on the reference Mac, inside its 4
+  GB promise.
 
 ## Saving, updating and the Library
 
