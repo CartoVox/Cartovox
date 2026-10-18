@@ -235,8 +235,23 @@
     canon: 'Your canon',
   });
 
+  /* What made a world's recorded build (world/build_history.py's
+     WORLD_BUILD_KINDS, kept in world.json), and the tier it was built at.
+     The Library's card and details and the World tab's build record say
+     these words, through the catalog, and no others. */
+  const BUILD_KINDS = Object.freeze({
+    new: 'New build',
+    whole_rebuild: 'Whole rebuild',
+    local_rebuild: 'Local rebuild',
+    update: 'Version update',
+    resolution_upgrade: 'Resolution upgrade',
+  });
+  const BUILD_TIERS = Object.freeze({ sketch: 'Sketch', quick: 'Quick', full: 'Full' });
+
   return {
     PROVENANCE,
+    BUILD_KINDS,
+    BUILD_TIERS,
     trackWork,
     confirmThen,
     appState,

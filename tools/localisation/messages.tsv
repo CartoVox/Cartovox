@@ -7547,3 +7547,17 @@ Water cisterns	Wasserzisternen	Citernes d’eau	Aljibes	Cisternas de água	Cyste
 Water direction (degrees)	Wasserrichtung (Grad)	Direction de l’eau (degrés)	Dirección del agua (grados)	Direção da água (graus)	Kierunek wody (stopnie)
 Your settlement plan	Dein Siedlungsplan	Votre plan de localité	Tu plano del asentamiento	O seu plano da povoação	Twój plan osady
 Generate a plan or import matching drawing files to review and edit the map here.	Erzeuge einen Plan oder importiere passende Zeichnungsdateien, um die Karte hier zu prüfen und zu bearbeiten.	Générez un plan ou importez des fichiers de dessin correspondants pour examiner et modifier la carte ici.	Genera un plano o importa archivos de dibujo compatibles para revisar y editar el mapa aquí.	Gere um plano ou importe ficheiros de desenho correspondentes para rever e editar o mapa aqui.	Wygeneruj plan albo zaimportuj pasujące pliki rysunku, aby przejrzeć i edytować mapę tutaj.
+New build	Neuer Aufbau	Nouvelle création	Creación nueva	Criação nova	Nowe tworzenie
+Whole rebuild	Vollständiger Neuaufbau	Reconstruction complète	Reconstrucción completa	Reconstrução completa	Pełna przebudowa
+Local rebuild	Lokaler Neuaufbau	Reconstruction locale	Reconstrucción local	Reconstrução local	Lokalna przebudowa
+Version update	Versionsaktualisierung	Mise à jour de version	Actualización de versión	Atualização de versão	Aktualizacja wersji
+Resolution upgrade	Auflösungserhöhung	Passage à une résolution supérieure	Mejora de resolución	Aumento de resolução	Zwiększenie rozdzielczości
+Built in {time}	Erstellt in {time}	Créé en {time}	Creado en {time}	Criado em {time}	Utworzono w {time}
+Rebuilt in {time}	Neu aufgebaut in {time}	Reconstruit en {time}	Reconstruido en {time}	Reconstruído em {time}	Przebudowano w {time}
+Rebuilt locally in {time}	Lokal neu aufgebaut in {time}	Reconstruit localement en {time}	Reconstruido localmente en {time}	Reconstruído localmente em {time}	Przebudowano lokalnie w {time}
+Updated in {time}	Aktualisiert in {time}	Mis à jour en {time}	Actualizado en {time}	Atualizado em {time}	Zaktualizowano w {time}
+Upgraded in {time}	Hochgestuft in {time}	Amélioré en {time}	Mejorado en {time}	Melhorado em {time}	Ulepszono w {time}
+Wall time of its last build, on the machine that built it	Tatsächliche Dauer des letzten Aufbaus auf dem Rechner, der ihn ausgeführt hat	Durée réelle de sa dernière création, sur la machine qui l’a faite	Duración real de su última creación, en el equipo que la hizo	Duração real da sua última criação, no computador que a fez	Rzeczywisty czas ostatniego tworzenia na komputerze, który je wykonał
+Last build	Letzter Aufbau	Dernière création	Última creación	Última criação	Ostatnie tworzenie
+Earlier builds	Frühere Aufbauten	Créations précédentes	Creaciones anteriores	Criações anteriores	Wcześniejsze tworzenia
+Last build: {facts}	Letzter Aufbau: {facts}	Dernière création : {facts}	Última creación: {facts}	Última criação: {facts}	Ostatnie tworzenie: {facts}

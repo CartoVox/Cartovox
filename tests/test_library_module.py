@@ -526,3 +526,36 @@ def test_library_views_search_filter_and_sort_without_changing_the_source():
                       'names': ['b', 'a', 'c'], 'accent': ['a'], 'seed': ['c'],
                       'favourites': ['b', 'c'], 'unfinished': ['b'], 'updates': ['a'],
                       'combined': ['c'], 'noMatch': [], 'unchanged': True}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_card_and_its_details_say_how_long_the_last_builds_took():
+    """The world's own record (world.json ``builds``, newest first): the card
+    says the last build's kind, wall time and tier; the details add a short
+    history. A world from before the record says nothing, not a guess."""
+    result = _run_library("""
+        const grid = { innerHTML: '', setAttribute() {}, removeAttribute() {}, querySelector: () => null, querySelectorAll: () => [] };
+        const hero = { innerHTML: '', hidden: true, querySelectorAll: () => [] };
+        const controller = library.create({
+          document: { getElementById: id => (id === 'library-continue' ? hero : null), dispatchEvent() {} },
+          state: {}, elements: { archiveGrid: grid },
+          value: String, figure: String, displayUnit: (unit, value) => String(value),
+        });
+        controller.render([
+          { id: 'timed', name: 'Timed', ready: true, updated_at: 300, stats: {}, builds: [
+            { kind: 'local_rebuild', tier: 'full', seconds: 190.4, finished_at: 300 },
+            { kind: 'whole_rebuild', tier: 'full', seconds: 724, finished_at: 200 },
+            { kind: 'new', tier: 'quick', seconds: 75, finished_at: 100 },
+            { kind: 'a guess', tier: 'full', seconds: 1, finished_at: 50 }] },
+          { id: 'older', name: 'Older', ready: true, updated_at: 100, stats: {} },
+        ]);
+        const cards = grid.innerHTML.split('<article').slice(1);
+        return { timed: cards.find(card => card.includes('Timed')),
+                 older: cards.find(card => card.includes('Older')), details: hero.innerHTML };
+    """)
+    assert 'class="card-details card-build"' in result["timed"]
+    assert "Rebuilt locally in 3m 10s</span>" in result["timed"] and "<span>Full</span>" in result["timed"]
+    assert "card-build" not in result["older"]
+    assert "<dt>Last build</dt><dd>Local rebuild · Full · 3m 10s</dd>" in result["details"]
+    assert "<dt>Earlier builds</dt><dd>Whole rebuild · 12m 04s\nNew build · 1m 15s</dd>" in result["details"]
+    assert "a guess" not in result["details"]

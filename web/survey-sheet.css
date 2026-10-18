@@ -2420,6 +2420,9 @@ body.cmdk-open .ui-tip { display: none; }
 #app .build-timing-bar { display: block; height: 6px; border-radius: 0; background: var(--bg-sunken); overflow: hidden; }
 #app .build-timing-bar i { display: block; height: 100%; background: var(--accent); border-radius: 0; }
 #app .build-timing-value { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--ink-3); }
+/* The world's own record of its builds (world.json), newest first. */
+#app .build-timings .build-history-heading { margin: 0 0 var(--space-1); font-size: var(--text-sm); color: var(--ink-3); }
+#app .build-history-list { list-style: none; margin: 0 0 var(--space-3); padding: 0; display: grid; gap: var(--space-1); font: var(--text-xs)/1.5 var(--mono); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 
 /* --- clickable chips: one cursor, one lift ------------------------------ */
 /* Buttons default to an arrow cursor, so every toolbar chip that had not

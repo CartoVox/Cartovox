@@ -797,7 +797,7 @@
                ${escapeHtml(String(data.preset || 'balanced'))} preset apart from the
                seed. All ${escapeHtml(String(data.field_count))} other settings are as
                that preset left them.</p>`}
-          ${renderBuildTimings(data.build)}
+          ${renderBuildTimings(data.build, data.builds)}
           ${renderBuildRecordAtlas(data.atlas || {})}
           ${renderLineage(data.lineage)}
           ${renderInterviewRecord(data.interview)}
@@ -989,9 +989,41 @@
 
       /* Where the build's time went, measured rather than estimated. The
          phases are the pipeline's own; the bars are shares of the total. */
-      function renderBuildTimings(build) {
+      /* One recorded build (world.json's ``builds``): what made it, at which
+         tier, how long it took and the day it finished. */
+      function buildFacts(row, { day = true } = {}) {
+        const tier = Helpers.BUILD_TIERS[row.tier];
+        let finished = '';
+        try {
+          finished = day && row.finished_at
+            ? new Date(Number(row.finished_at) * 1000).toLocaleDateString(undefined, { dateStyle: 'medium' }) : '';
+        } catch (_error) { finished = ''; }
+        // Said as the Library's card says it (web/formatting.js).
+        const took = globalThis.AtlasFormatting?.duration?.(Number(row.seconds)) ?? formatSeconds(row.seconds);
+        return [t(Helpers.BUILD_KINDS[row.kind]), tier ? t(tier) : '', took, finished]
+          .filter(Boolean).join(' · ');
+      }
+
+      /* The world's own record of its builds, newest first, with a short
+         history below the last one. A world from before the record began
+         has none, and the summary's phase timings stand alone. */
+      function renderBuildHistory(builds) {
+        const rows = (Array.isArray(builds) ? builds : [])
+          .filter(row => Helpers.BUILD_KINDS[row?.kind] && Number(row.seconds) > 0);
+        if (!rows.length) return '';
+        const [last, ...earlier] = rows;
+        return `
+          <p class="build-last"><strong>${escapeHtml(t('Last build: {facts}', { facts: buildFacts(last) }))}</strong></p>
+          ${earlier.length ? `<p class="build-history-heading">${escapeHtml(t('Earlier builds'))}</p>
+            <ol class="build-history-list">${earlier.slice(0, 5).map(row =>
+              `<li>${escapeHtml(buildFacts(row))}</li>`).join('')}</ol>` : ''}`;
+      }
+
+      function renderBuildTimings(build, builds) {
+        const history = renderBuildHistory(builds);
         if (!build || !Number.isFinite(Number(build.total_seconds))) {
-          return '<p class="side-note" data-i18n="Build time was not recorded for this world; worlds built from now on record every phase.">Build time was not recorded for this world; worlds built from now on record every phase.</p>';
+          return history ? `<div class="build-timings">${history}</div>`
+            : '<p class="side-note" data-i18n="Build time was not recorded for this world; worlds built from now on record every phase.">Build time was not recorded for this world; worlds built from now on record every phase.</p>';
         }
         const total = Math.max(1, Number(build.total_seconds));
         const phases = (build.phases || [])
@@ -1001,7 +1033,7 @@
           ? ` at ${value(build.grid.width)} × ${value(build.grid.height)}` : '';
         return `
           <div class="build-timings">
-            <p><strong>Built in ${escapeHtml(formatSeconds(total))}</strong>${escapeHtml(grid)} on this machine.</p>
+            ${history || `<p><strong>Built in ${escapeHtml(formatSeconds(total))}</strong>${escapeHtml(grid)} on this machine.</p>`}
             ${phases.length ? `<ol class="build-timing-list">${phases.slice(0, 8).map(row => {
               const share = Math.min(100, Math.round(100 * Number(row.seconds) / total));
               return `<li>

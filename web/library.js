@@ -243,6 +243,27 @@
           .sort((a, b) => lastActivity(b) - lastActivity(a))[0];
     }
 
+    /* A world's recorded builds (world.json), and how one is said. */
+    const recordedBuilds = world => (Array.isArray(world.builds) ? world.builds : [])
+      .filter(row => Helpers.BUILD_KINDS[row?.kind] && Number(row.seconds) > 0);
+    const buildKind = row => t(Helpers.BUILD_KINDS[row.kind]);
+    const buildTier = row => (Helpers.BUILD_TIERS[row.tier] ? t(Helpers.BUILD_TIERS[row.tier]) : '');
+    const BUILT_IN = Object.freeze({
+      new: 'Built in {time}',
+      whole_rebuild: 'Rebuilt in {time}',
+      local_rebuild: 'Rebuilt locally in {time}',
+      update: 'Updated in {time}',
+      resolution_upgrade: 'Upgraded in {time}',
+    });
+
+    /* The card's line for its newest build: how long, and at which tier. */
+    function cardBuild(world) {
+      const last = recordedBuilds(world)[0];
+      if (!last) return '';
+      const tier = buildTier(last);
+      return `<p class="card-details card-build"><span data-tip="${escapeHtml(t('Wall time of its last build, on the machine that built it'))}">${escapeHtml(t(BUILT_IN[last.kind], { time: formatting.duration(last.seconds) }))}</span>${tier ? `<span aria-hidden="true"> · </span><span>${escapeHtml(tier)}</span>` : ''}</p>`;
+    }
+
     /* The Continue readout: the measured figures a card keeps in small
        print, given the room beside the name. A figure the summary lacks is
        left out rather than shown as a dash. */
@@ -274,6 +295,18 @@
       if (world.id) rows.push(['Folder', world.id]);
       if (finite(world.revision_count) && Number(world.revision_count) > 1) {
         rows.push(['Revisions', number(Number(world.revision_count))]);
+      }
+      // How long its builds took, newest first; a world from before the
+      // record began has none, and says nothing rather than guessing.
+      const builds = recordedBuilds(world);
+      if (builds.length) {
+        const [last, ...earlier] = builds;
+        rows.push(['Last build', [buildKind(last), buildTier(last), formatting.duration(last.seconds)]
+          .filter(Boolean).join(' · ')]);
+        if (earlier.length) {
+          rows.push(['Earlier builds', earlier.slice(0, 3)
+            .map(row => `${buildKind(row)} · ${formatting.duration(row.seconds)}`).join('\n')]);
+        }
       }
       const created = Number(world.created_at) || 0;
       if (created) {
@@ -456,6 +489,7 @@
               </div>
               <p class="card-activity"><span class="card-status">${escapeHtml(statusLabel)}</span>${saved && !pending ? ` · <time>${escapeHtml(saved)}</time>` : ''}</p>
               ${details.length ? `<p class="card-details">${details.join('<span aria-hidden="true"> · </span>')}</p>` : ''}
+              ${pending ? '' : cardBuild(w)}
               <div class="card-actions">
                 ${pending ? recovery?.available
                   ? `<button class="btn btn-primary btn-sm" data-ui-action="rebuild-world" data-world-id="${worldId}"${updates.current ? ` disabled data-disabled-reason="${escapeHtml(t('Another world is being rebuilt.'))}"` : ''}>${escapeHtml(t('Rebuild saved world'))}</button>`
