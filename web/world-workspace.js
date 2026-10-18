@@ -40,7 +40,7 @@
         'btn-map-measure', 'btn-lore-overlay', 'btn-climate-explain', 'btn-world-facts',
         'btn-region-lens', 'btn-saved-child-maps', 'btn-turn-world', 'btn-open-voxels',
         'btn-report-map',
-        'btn-director-audit', 'btn-erosion-lab',
+        'btn-director-audit', 'btn-erosion-lab', 'btn-coast-lab',
         'btn-nations', 'btn-political-hierarchy',
         'btn-climate-lab', 'btn-weather-year', 'btn-planet-advisor',
         'btn-open-render', 'btn-add-hotspot',
@@ -63,7 +63,7 @@
        (world-facts.js), so it sits with the other readings in Inspect. */
     const TOOL_GROUPS = Object.freeze([
       Object.freeze({ title: 'Inspect', count: 9 }),
-      Object.freeze({ title: 'Geography', count: 2 }),
+      Object.freeze({ title: 'Geography', count: 3 }),
       Object.freeze({ title: 'Peoples', count: 2 }),
       Object.freeze({ title: 'Simulation', count: 3 }),
       Object.freeze({ title: 'Artwork', count: 2 }),
@@ -91,6 +91,7 @@
       'weather-year-panel': 'tools',
       'director-audit-panel': 'tools',
       'erosion-lab-panel': 'tools',
+      'coast-lab-panel': 'tools',
       'planet-advisor-panel': 'tools',
       'nations-panel': 'tools',
       'world-facts-panel': 'tools',
@@ -121,6 +122,7 @@
       'weather-year-panel': Object.freeze({ kind: 'view' }),
       'director-audit-panel': Object.freeze({ kind: 'view' }),
       'erosion-lab-panel': Object.freeze({ kind: 'view' }),
+      'coast-lab-panel': Object.freeze({ kind: 'view' }),
       'planet-advisor-panel': Object.freeze({ kind: 'view' }),
       // Its waiting edits are the Sculptor's pending list.
       'nations-panel': Object.freeze({ kind: 'world' }),

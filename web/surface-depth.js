@@ -59,10 +59,11 @@
        laboratories that interrogate the planet behind it. Measure, the lore
        overlay, the regional lens, turn, zoom and "report something wrong"
        stay; the climate explainer, climate lab, weather year, director
-       audit, erosion lab and Planet Advisor wait until they are asked for. */
+       audit, erosion lab, coast lab and Planet Advisor wait until they are
+       asked for. */
     const ADVANCED_TOOLS = Object.freeze([
       'btn-climate-explain', 'btn-climate-lab', 'btn-weather-year',
-      'btn-director-audit', 'btn-erosion-lab', 'btn-planet-advisor',
+      'btn-director-audit', 'btn-erosion-lab', 'btn-coast-lab', 'btn-planet-advisor',
     ]);
 
     /* The panels that present the world as a planet. This is the most

@@ -76,6 +76,7 @@
     'btn-weather-year': 'weather-year-panel',
     'btn-director-audit': 'director-audit-panel',
     'btn-erosion-lab': 'erosion-lab-panel',
+    'btn-coast-lab': 'coast-lab-panel',
     'btn-planet-advisor': 'planet-advisor-panel',
     'btn-nations': 'nations-panel',
     'btn-world-facts': 'world-facts-panel',

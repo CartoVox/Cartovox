@@ -49,6 +49,20 @@
         });
       }
 
+      function composeCoastLabDomain() {
+        return window.AtlasCoastLab.create({
+          document,
+          window,
+          state,
+          fetch: (...args) => window.fetch(...args),
+          escapeHtml: actions.escapeHtml,
+          displayUnit: actions.displayUnit,
+          requestConfirmation: actions.requestConfirmation,
+          // An applied try is a whole rebuild, followed in the build window.
+          startJob: (worldId, options) => services.generationRunnerDomain.attach(worldId, options),
+        });
+      }
+
       function composeRenderStudioDomain() {
         return services.workspaceAssets.defer('render', () => window.AtlasRenderStudio.create({
           storage: localStorage,
@@ -310,6 +324,7 @@
         composeClimateLabDomain,
         composeWeatherYearDomain,
         composeErosionLabDomain,
+        composeCoastLabDomain,
         composeRenderStudioDomain,
         composeTesterReportsDomain,
         composeTectonicDirectorDomain,

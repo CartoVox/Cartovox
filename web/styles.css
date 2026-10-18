@@ -4020,7 +4020,7 @@ input[type=range]::-moz-range-thumb {
 #tab-studio > .studio-layout .sculptor,
 #tab-studio > .studio-layout #render-studio,
 .cell-inspector, .lore-overlay-panel, .lore-feature-card, .region-explorer,
-.climate-lab-panel, .weather-year-panel, .director-audit-panel, .erosion-lab-panel {
+.climate-lab-panel, .weather-year-panel, .director-audit-panel, .erosion-lab-panel, .coast-lab-panel {
   --ink:    var(--dock-ink);
   --ink-2:  var(--dock-ink-2);
   --ink-3:  var(--dock-ink-3);
@@ -8914,14 +8914,14 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
    The last section is "What this is not" on purpose: the item asks the lab to
    make the approximation clearer, and a measured imbalance is harder to skim
    past than an adjective. */
-.erosion-lab-panel {
+.erosion-lab-panel, .coast-lab-panel {
   position: absolute; left: 14px; top: 60px; width: 370px; max-width: 52vw;
   max-height: 80%; overflow-y: auto; z-index: 6;
   background: var(--map-scrim);
   border: 1px solid var(--line); border-radius: 0; padding: var(--space-3) 14px;
   box-shadow: 0 10px 30px rgba(0,0,0,0.35);
 }
-.erosion-lab-panel h5 { margin: 14px 0 6px; font-size: var(--text-md); }
+.erosion-lab-panel h5, .coast-lab-panel h5 { margin: 14px 0 6px; font-size: var(--text-md); }
 .erosion-controls { display: grid; gap: 10px; margin: 10px 0; }
 .erosion-control {
   padding: var(--space-2) var(--space-2); border: 1px solid var(--line); border-radius: 0;
@@ -9613,7 +9613,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
      its own title bar. */
   #tab-studio #map-viewport > :is(.cell-inspector, .lore-overlay-panel,
     .lore-feature-card, .region-explorer, .climate-lab-panel,
-    .weather-year-panel, .director-audit-panel, .erosion-lab-panel,
+    .weather-year-panel, .director-audit-panel, .erosion-lab-panel, .coast-lab-panel,
     .sculpt-preview-panel) {
     top: 62px;
     max-height: calc(100% - 128px);

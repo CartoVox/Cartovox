@@ -189,6 +189,7 @@ Object.defineProperties(appServices, {
   climateLabDomain: { get: () => climateLabDomain },
   weatherYearDomain: { get: () => weatherYearDomain },
   erosionLabDomain: { get: () => erosionLabDomain },
+  coastLabDomain: { get: () => coastLabDomain },
   renderStudioDomain: { get: () => renderStudioDomain },
   testerReportsDomain: { get: () => testerReportsDomain },
   tectonicDirectorDomain: { get: () => tectonicDirectorDomain },
@@ -512,6 +513,8 @@ const climateLabDomain = workspaceAssets.defer('world', () => appActions.compose
 const weatherYearDomain = workspaceAssets.defer('world', () => appActions.composeWeatherYearDomain(), {close: () => false});
 
 const erosionLabDomain = workspaceAssets.defer('world', () => appActions.composeErosionLabDomain(), {hasPreview: () => false});
+
+const coastLabDomain = workspaceAssets.defer('world', () => appActions.composeCoastLabDomain(), {close: () => false});
 
 const renderStudioDomain = appActions.composeRenderStudioDomain();
 

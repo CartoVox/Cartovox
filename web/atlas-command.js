@@ -63,6 +63,8 @@
     ['btn-weather-year', 'Weather year', 'y'],
     ['btn-director-audit', 'Tectonics audit', 't'],
     ['btn-erosion-lab', 'Erosion Lab', 'e'],
+    ['btn-coast-lab', 'Coast Lab: what the sea did to the coasts', null,
+      'coast coastline shore sea waves wear erosion bays capes cliffs fjords estuary depth bathymetry sea level cross-section'],
     ['btn-report-map', 'Report this map', null],
     ['btn-open-sculptor', 'Sculpt terrain', 's'],
     ['btn-open-render', 'Render Studio', 'n', 'edit artwork oblique relief colours colors layered export'],

@@ -29,6 +29,7 @@
         actions.setupClimateLab();
         services.weatherYearDomain.init();
         actions.setupErosionLab();
+        services.coastLabDomain.init();
         actions.setupRenderStudio();
         actions.setupTesterReports();
         actions.setupTectonicDirector();

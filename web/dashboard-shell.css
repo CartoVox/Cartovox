@@ -946,7 +946,7 @@ body.has-map-surface-fallback { overflow: hidden; }
 
 /* One predictable inspector dock; tool switching replaces instead of stacks. */
 #map-viewport :is(.cell-inspector, .lore-overlay-panel, .lore-feature-card,
-  .region-explorer, .climate-lab-panel, .weather-year-panel, .director-audit-panel, .erosion-lab-panel) {
+  .region-explorer, .climate-lab-panel, .weather-year-panel, .director-audit-panel, .erosion-lab-panel, .coast-lab-panel) {
   top: 10px;
   right: 10px;
   left: auto;
@@ -1144,7 +1144,7 @@ body.has-map-surface-fallback { overflow: hidden; }
   .home-start-card { grid-template-columns: 36px minmax(0, 1fr); text-align: left; }
   .manual-workspace-tour { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #map-viewport :is(.cell-inspector, .lore-overlay-panel, .lore-feature-card,
-    .region-explorer, .climate-lab-panel, .weather-year-panel, .director-audit-panel, .erosion-lab-panel) {
+    .region-explorer, .climate-lab-panel, .weather-year-panel, .director-audit-panel, .erosion-lab-panel, .coast-lab-panel) {
     top: auto;
     right: 8px;
     bottom: 48px;

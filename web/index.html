@@ -251,6 +251,7 @@
   <link rel="stylesheet" href="/world-workspace.css">
   <link rel="stylesheet" href="/nations.css">
   <link rel="stylesheet" href="/world-facts.css">
+  <link rel="stylesheet" href="/coast-lab.css">
   <link rel="stylesheet" href="/sculpt-workspace.css">
   <link rel="stylesheet" href="/object-panel.css">
   <link rel="stylesheet" href="/map-discovery.css">
@@ -2049,7 +2050,7 @@
                 <button id="btn-focus-map"
                         class="btn btn-ghost btn-sm hud-action map-focus-action map-focus-header"
                         type="button" aria-pressed="false"
-                        aria-controls="world-context-panel world-planet generated-map-library map-layer-legend editor-toolbar render-studio cell-inspector lore-feature-card region-explorer climate-lab-panel weather-year-panel director-audit-panel erosion-lab-panel planet-advisor-panel nations-panel world-facts-panel map-measure-panel"
+                        aria-controls="world-context-panel world-planet generated-map-library map-layer-legend editor-toolbar render-studio cell-inspector lore-feature-card region-explorer climate-lab-panel weather-year-panel director-audit-panel erosion-lab-panel coast-lab-panel planet-advisor-panel nations-panel world-facts-panel map-measure-panel"
                         title="Temporarily put panels away without losing their state" data-i18n="Fullscreen" data-i18n-attrs="title">
                   Fullscreen
                 </button>
@@ -3868,6 +3869,72 @@
                   <p id="erosion-status" class="side-note" role="status" aria-live="polite" data-panel-status></p>
                 </div>
               </section>
+              <!-- The Coast Lab (coast-lab.js): what the sea did to the
+                   coasts, exact from what the world saved, a depth view with
+                   a cross-section on click, and a try of other coast
+                   settings that writes nothing until it is applied. -->
+              <section id="coast-lab-panel" data-panel="floating" class="coast-lab-panel hidden world-tool-drawer"
+                       aria-label="Coast Lab" data-i18n-attrs="aria-label">
+                <div class="explorer-panel-head">
+                  <div><span class="eyebrow" data-i18n="Coast Lab">Coast Lab</span>
+                    <strong data-i18n="What the sea did">What the sea did</strong></div>
+                  <button type="button" id="btn-close-coast-lab" class="icon-btn" data-panel-close
+                          aria-label="Close Coast Lab" data-i18n-attrs="aria-label">×</button>
+                </div>
+                <div id="coast-lab-body" class="world-drawer-body coast-lab-body">
+                  <div class="coast-lab-modes" role="group" aria-label="Coast Lab view" data-i18n-attrs="aria-label">
+                    <button type="button" class="coast-lab-mode" data-coast-mode="saved" aria-pressed="true" data-i18n="What happened">What happened</button>
+                    <button type="button" class="coast-lab-mode" data-coast-mode="try" aria-pressed="false" data-i18n="Try settings">Try settings</button>
+                  </div>
+                  <p id="coast-lab-sources" class="side-note coast-lab-sources hidden" data-keep-note></p>
+                  <div class="coast-lab-view">
+                    <img id="coast-lab-depth" class="coast-lab-depth" alt="Depth view of the coasts; click a coast for its cross-section"
+                         data-i18n-attrs="alt">
+                    <span id="coast-lab-marker" class="coast-lab-marker hidden" aria-hidden="true"></span>
+                  </div>
+                  <div class="coast-lab-row">
+                    <button type="button" class="btn btn-ghost btn-sm" data-coast-zoom="world" data-i18n="Whole world">Whole world</button>
+                    <button type="button" class="btn btn-ghost btn-sm" data-coast-zoom="in" data-i18n="Closer">Closer</button>
+                    <button type="button" class="btn btn-ghost btn-sm" data-coast-zoom="out" data-i18n="Wider">Wider</button>
+                    <select id="coast-lab-overlay" aria-label="Coast Lab overlay" data-i18n-attrs="aria-label">
+                      <option value="change" data-i18n="What changed">What changed</option>
+                      <option value="landforms" data-i18n="Landforms">Landforms</option>
+                      <option value="none" data-i18n="Depth only">Depth only</option>
+                    </select>
+                  </div>
+                  <div id="coast-lab-legend" class="coast-lab-legend"></div>
+                  <label class="coast-lab-control-head" for="coast-lab-sea-level">
+                    <span data-i18n="Sea level">Sea level</span>
+                    <output id="coast-lab-sea-level-value"></output>
+                  </label>
+                  <input id="coast-lab-sea-level" type="range" min="-120" max="0" step="5" value="0">
+                  <p class="side-note" data-i18n="Lower the sea to a glacial lowstand to see the shelf it would expose. Nothing is simulated again.">Lower the sea to a glacial lowstand to see the shelf it would expose. Nothing is simulated again.</p>
+                  <p id="coast-lab-scale" class="side-note coast-lab-scale" data-keep-note></p>
+                  <div id="coast-lab-try" class="coast-lab-try hidden">
+                    <div id="coast-lab-controls" class="coast-lab-controls"></div>
+                    <div class="coast-lab-row">
+                      <label><span data-i18n="Try detail">Try detail</span>
+                        <select id="coast-lab-divisor"></select>
+                      </label>
+                      <button type="button" id="btn-coast-lab-try" class="btn btn-ghost btn-sm" data-i18n="Try these settings">Try these settings</button>
+                    </div>
+                  </div>
+                  <h5 data-i18n="Cross-section">Cross-section</h5>
+                  <div id="coast-lab-section" class="coast-lab-section" aria-live="polite">
+                    <p class="side-note" data-i18n="Click a coast in the depth view to see its ground before and after.">Click a coast in the depth view to see its ground before and after.</p>
+                  </div>
+                  <h5 data-i18n="Before and after">Before and after</h5>
+                  <p id="coast-lab-change" class="side-note" data-keep-note></p>
+                  <table id="coast-lab-counts" class="coast-lab-counts"></table>
+                  <p id="coast-lab-counts-note" class="side-note" data-keep-note></p>
+                  <div class="brief-actions">
+                    <button type="button" id="btn-coast-lab-apply" class="btn btn-primary btn-sm hidden"
+                            title="Rebuild this world with the coast settings you tried; the world as it is now stays as a restore point"
+                            data-i18n="Apply to this world" data-i18n-attrs="title">Apply to this world</button>
+                  </div>
+                  <p id="coast-lab-status" class="side-note" role="status" aria-live="polite" data-panel-status></p>
+                </div>
+              </section>
               <!-- Stage six: what the finished world made of the intent. -->
               <section id="director-audit-panel" data-panel="floating" class="director-audit-panel hidden world-tool-drawer"
                        aria-label="World tectonics" data-i18n-attrs="aria-label">
@@ -4516,6 +4583,9 @@
                           aria-pressed="false"
                           aria-controls="erosion-lab-panel"
                           title="See what erosion moved, and what it approximates" data-i18n="Erosion Lab" data-i18n-attrs="title">Erosion Lab</button>
+                  <button id="btn-coast-lab" class="hud-action" type="button"
+                          aria-pressed="false" aria-controls="coast-lab-panel"
+                          title="What the sea did to the coasts, with depths and a cross-section" data-i18n="Coast Lab" data-i18n-attrs="title">Coast Lab</button>
                   <button id="btn-planet-advisor" class="hud-action" type="button"
                           aria-pressed="false" aria-controls="planet-advisor-panel"
                           title="Could this world exist? Plates, rivers and climate cross-checked" data-i18n="Advisor" data-i18n-attrs="title">Advisor</button>
@@ -8197,6 +8267,7 @@
   <script src="planet-advisor.js" defer></script>
   <script src="world-facts.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="erosion-lab.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="coast-lab.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="persistent-undo.js" defer></script>
   <script src="render-command-history.js" defer type="application/x-cartovox-workspace" data-workspace-asset="render"></script>
   <script src="render-scenes.js" defer type="application/x-cartovox-workspace" data-workspace-asset="render"></script>

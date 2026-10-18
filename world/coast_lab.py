@@ -663,6 +663,8 @@ def summary(world_dir: str) -> Dict[str, Any]:
                       "step_m": SEA_LEVEL_STEP_M},
         "contours_m": list(CONTOURS_M),
         "overlays": list(OVERLAYS),
+        # The change overlay's two colours, for the legend beside the picture.
+        "inks": {"remove": [int(v) for v in _REMOVE], "add": [int(v) for v in _ADD]},
     }
 
 
@@ -882,7 +884,7 @@ def cross_section(world_dir: str, lat: Any, lon: Any, *, mode: str = "saved",
         east, north, norm = 1.0, 0.0, 1.0
     east, north = east / norm, north / norm
 
-    half_km = max(150.0, 8.0 * cell_km)
+    half_km = max(150.0, 6.0 * cell_km)
     step_km = cell_km / 4.0
     along = np.arange(-half_km, half_km + 0.5 * step_km, step_km)
     lat0 = float(grid.lat_deg[r0])

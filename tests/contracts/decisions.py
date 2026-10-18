@@ -230,6 +230,9 @@ WORLD = {
         "#deposits-panel": "NESTED:btn-deposits",
         "#director-audit-panel": "NESTED:btn-director-audit",
         "#erosion-lab-panel": "NESTED:btn-erosion-lab",
+        # What the sea did to the coasts (coast-lab.js); its try sliders,
+        # legend, counts and cross-section are drawn by script.
+        "#coast-lab-panel": "NESTED:btn-coast-lab",
         "#lore-overlay-panel": "NESTED:btn-lore-overlay",
         "#lore-feature-card": "NESTED:btn-lore-overlay",
         "#map-measure-panel": "NESTED:btn-map-measure",

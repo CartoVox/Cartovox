@@ -165,7 +165,7 @@ class AtlasBrowserPage:
         "btn-open-voxels", "btn-open-render",
         "btn-climate-lab", "btn-weather-year", "btn-director-audit",
         "btn-erosion-lab", "btn-planet-advisor", "btn-nations", "btn-political-hierarchy",
-        "btn-world-facts",
+        "btn-world-facts", "btn-coast-lab",
     )
 
     def open_world_tool(self, selector: str):

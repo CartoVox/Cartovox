@@ -82,6 +82,8 @@ STATUS = {
     "nations-panel": "nations-status",
     # Measuring, or why the facts could not be read (world-facts.js).
     "world-facts-panel": "world-facts-status",
+    # Reading the coasts, a try, or a rebuild started (coast-lab.js).
+    "coast-lab-panel": "coast-lab-status",
 }
 
 FLOATING = {
@@ -89,6 +91,7 @@ FLOATING = {
     "climate-lab-panel", "weather-year-panel", "lore-overlay-panel",
     "lore-feature-card", "deposits-panel", "region-explorer",
     "planet-advisor-panel", "nations-panel", "world-facts-panel",
+    "coast-lab-panel",
 }
 
 #: Dialogs outside the contract, and why.

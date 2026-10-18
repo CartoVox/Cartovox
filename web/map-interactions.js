@@ -26,6 +26,7 @@
       '.weather-year-panel',
       '.director-audit-panel',
       '.erosion-lab-panel',
+      '.coast-lab-panel',
       '.map-measure-panel',
       '.map-hud',
       '.map-dock-resolution',

@@ -211,6 +211,7 @@
         services.weatherYearDomain.close();
         document.getElementById('director-audit-panel')?.classList.add('hidden');
         document.getElementById('erosion-lab-panel')?.classList.add('hidden');
+        services.coastLabDomain?.close();
       }
 
       async function followSceneLink(params) {
