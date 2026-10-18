@@ -223,7 +223,8 @@ def run_resolution_upgrade(handle: JobHandle,
         stats = resimulate_with_overrides(
             spec.target_world_id, spec.seed, spec.preset, {},
             log_callback=handle.log, progress_callback=handle.progress,
-            cancel_callback=handle.cancel, name_continuity=True)
+            cancel_callback=handle.cancel, name_continuity=True,
+            build_kind="resolution_upgrade")
         update_manifest(target_dir, {
             "name": prepared["target_name"],
             "project_status": "completed",
@@ -466,7 +467,7 @@ def run_version_update(handle: JobHandle, spec: VersionUpdateSpec) -> None:
             log_callback=handle.log, progress_callback=handle.progress,
             cancel_callback=handle.cancel, commit_callback=_commit,
             merge_existing=True, name_continuity=True, reuse_checkpoint=False,
-            migrate_legacy_datum=True)
+            migrate_legacy_datum=True, build_kind="update")
         seconds = round(time.time() - started, 1)
         # The Library name is the author's, whatever the rebuild's namer says.
         if name_before and (load_manifest(world_dir) or {}).get("name") != name_before:

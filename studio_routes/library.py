@@ -85,6 +85,7 @@ def get_build_record(world_id: str | None, world_dir: str | None,
     from world.config import load_saved_config
     from world.presets import get_preset_config
     from world.setting_help import provenance
+    from world.build_history import world_builds
 
     manifest = load_manifest(world_dir) or {}
     saved_raw = read_json(
@@ -194,6 +195,8 @@ def get_build_record(world_id: str | None, world_dir: str | None,
         # Measured on this machine when the world was built; older worlds
         # have no record and say so rather than estimating.
         "build": build_timings if isinstance(build_timings, dict) else None,
+        # Every recorded build's wall time, newest first (world.json).
+        "builds": world_builds(manifest),
     })
 
 

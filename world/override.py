@@ -468,7 +468,8 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                               name_continuity: bool = False,
                               reuse_checkpoint: bool = True,
                               migrate_legacy_datum: bool = False,
-                              local: bool = False) -> Dict[str, Any]:
+                              local: bool = False,
+                              build_kind: str = "whole_rebuild") -> Dict[str, Any]:
     """Re-run the world with the author's tongues installed, as the build had them.
 
     ``commit_callback`` is called once, at the last point where stopping
@@ -492,6 +493,10 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     edits reach, when :mod:`world.edit_influence` says that is a small part
     (:mod:`world.local_rebuild`). The Sculptor's Apply asks for it; anything
     else, and "Rebuild the whole world instead", rebuilds the whole planet.
+
+    ``build_kind`` is what the world's manifest calls this build when its wall
+    time is recorded (``world.build_history.WORLD_BUILD_KINDS``); a local
+    rebuild that runs is recorded as one whatever the caller said.
     """
     from .names import installed_tongues
     from .tongues import specs_from_world_dir
@@ -554,7 +559,7 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                 register=register, commit_callback=_commit,
                 name_continuity=name_continuity, precommit_hold=hold,
                 reuse_checkpoint=reuse_checkpoint, datum_migration=datum_migration,
-                local=local)
+                local=local, build_kind=build_kind)
     except BaseException:
         if not committed:
             hold.restore()
@@ -611,7 +616,8 @@ def generate_world(cfg: PlanetConfig, atlas_enabled: bool = False,
             recipe_rivers.mark_adopted(out_dir)
 
     ctx = SimpleNamespace(
-        generation=True, world_id=os.path.basename(os.path.realpath(out_dir)),
+        generation=True, build_kind="new",
+        world_id=os.path.basename(os.path.realpath(out_dir)),
         seed=int(cfg.seed), preset=None, out_dir=out_dir, cfg=cfg, grid=grid,
         overrides_data=overrides_data, terrain_protection=None,
         previous_summary={}, previous_health={}, names_before=None,
@@ -738,7 +744,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
                                precommit_hold=None,
                                reuse_checkpoint: bool = True,
                                datum_migration=None,
-                               local: bool = False) -> Dict[str, Any]:
+                               local: bool = False,
+                               build_kind: str = "whole_rebuild") -> Dict[str, Any]:
     """
     Re-simulate the entire world cascade after applying author sculpt edits and custom POIs.
     """
@@ -851,7 +858,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         names_before=names_before, name_continuity=name_continuity,
         repair_attempts=repair_attempts, register=register, t_start=t_start,
         cancel_callback=cancel_callback, commit_callback=commit_callback,
-        precommit_hold=precommit_hold, write_author_edits=_write_author_edits)
+        precommit_hold=precommit_hold, write_author_edits=_write_author_edits,
+        build_kind=build_kind)
     from .generation_policy import story_config
     ctx.story_cfg = story_config(cfg)
     ctx.story_seed = int(ctx.story_cfg.seed)
@@ -2741,6 +2749,13 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     step("verifying the saved world and recording its completed outputs")
     publication.finish(out_dir, numerical=bool(cfg.save_npz), summary=bool(cfg.save_json))
     prog.finish()
+    # The wall time of this build, sealed with the world it made, for the
+    # Library (world/build_history.record_world).
+    from .build_history import record_world
+    from .generation_quality import tier_for_grid
+    record_world(out_dir, time.time() - t_start, tier=tier_for_grid(cfg.width),
+                 kind=("local_rebuild" if getattr(ctx, "local_influence", None) is not None
+                       else ctx.build_kind))
     if ctx.generation:
         _finish_generation(ctx, stats, plates_meta, deferred_plates,
                            climate_workers=getattr(sim.clim, 'execution_workers', 1))

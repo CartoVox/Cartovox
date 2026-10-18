@@ -250,6 +250,10 @@ def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
     entry["version_update"] = (version_offer(world_dir, manifest=manifest)
                                if manifest else None)
     entry["kept_version"] = kept_from(manifest)
+    # How long its builds took on the machine that made them, newest first;
+    # a world published before the record began has none.
+    from .build_history import world_builds
+    entry["builds"] = world_builds(manifest)
     from .rebuild_recovery import offer as recovery_offer
     entry["rebuild_recovery"] = recovery_offer(world_dir, manifest=manifest) if manifest else None
     if project_status == "failed":

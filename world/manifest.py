@@ -1002,6 +1002,8 @@ def update_manifest(world_dir: str, updates: Dict[str, Any]) -> Dict[str, Any]:
     allowed = {"name", "is_favorite", "tags", "notes",
                "resolved_config", "active_revision", "health", "project_status",
                "memory_profile",
+               # Each publication's wall time (world/build_history.record_world).
+               "builds",
                "interrupted_job", "example_world", "starter_world"}
     for key, value in updates.items():
         if key in allowed:

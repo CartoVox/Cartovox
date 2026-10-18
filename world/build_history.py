@@ -229,3 +229,64 @@ def summary(data_root: Optional[str] = None) -> Dict[str, Any]:
         "note": "Timings from finished builds on this machine. Nothing is "
                 "sent anywhere; the file sits beside your worlds.",
     }
+
+
+# ---------------------------------------------------------------------------
+# Each world's own builds, kept in its manifest (world.json)
+# ---------------------------------------------------------------------------
+#
+# The history above belongs to this machine and does not say which world a
+# row was. The Library asks the other question -- how long did *this* world
+# take -- so every publication also writes its wall time into the world's
+# manifest, which copies, backups and kept versions carry with it. A world
+# published before this record existed has none and shows none.
+
+#: What made the build: a new world, a rebuild of all of it, a rebuild of the
+#: area an edit reached (world/local_rebuild.py), an update to this version
+#: (world/version_update.py), or a finer-tier copy (world/resolution_upgrade.py).
+WORLD_BUILD_KINDS = ("new", "whole_rebuild", "local_rebuild", "update",
+                     "resolution_upgrade")
+
+#: Enough for the Library's short history; the newest is the card's figure.
+WORLD_BUILDS_KEPT = 8
+
+
+def _world_build(row: Any) -> Optional[Dict[str, Any]]:
+    if not isinstance(row, Mapping) or row.get("kind") not in WORLD_BUILD_KINDS:
+        return None
+    seconds, finished = row.get("seconds"), row.get("finished_at")
+    if (type(seconds) not in (int, float) or not math.isfinite(seconds) or seconds <= 0
+            or type(finished) not in (int, float) or not math.isfinite(finished)):
+        return None
+    return {"seconds": round(float(seconds), 1), "kind": row["kind"],
+            "tier": str(row.get("tier") or ""), "finished_at": int(finished)}
+
+
+def world_builds(manifest: Optional[Mapping[str, Any]]) -> List[Dict[str, Any]]:
+    """A world's recorded builds, newest first; empty when it has none."""
+    rows = (manifest or {}).get("builds")
+    if not isinstance(rows, list):
+        return []
+    kept = [row for row in map(_world_build, rows) if row is not None]
+    return kept[::-1][:WORLD_BUILDS_KEPT]
+
+
+def record_world(world_dir: str, seconds: float, *, kind: str, tier: str) -> bool:
+    """Add one published build to the world's manifest. Returns whether it was.
+
+    Only a world that already has a manifest is written: a folder built from
+    the command line is not a Library world, and inventing a manifest for it
+    would make it one. Best-effort like :func:`record`.
+    """
+    from .manifest import load_manifest, update_manifest, utc_timestamp
+    try:
+        row = _world_build({"seconds": seconds, "kind": kind, "tier": tier,
+                            "finished_at": utc_timestamp()})
+        manifest = load_manifest(world_dir)
+        if row is None or manifest is None:
+            return False
+        rows = world_builds(manifest)[::-1] + [row]
+        update_manifest(world_dir, {"builds": rows[-WORLD_BUILDS_KEPT:]})
+        return True
+    except (OSError, ValueError, TypeError):
+        return False
