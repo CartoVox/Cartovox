@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import os
 import sys
+import time
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any
@@ -157,6 +158,36 @@ def release_freed_blocks() -> None:
     for block in blocks:
         if block:
             libc.free(block)
+
+
+#: Below this much free memory a running build hands back what it holds
+#: freed (the cache's parked blocks, and on macOS the freed blocks the system
+#: allocator keeps) at its next progress report. Parked blocks spare a roomy
+#: machine the page-fault tax; on a machine that is out of memory they are
+#: memory the next stage has to page for.
+PRESSURE_SHARE = 0.10
+PRESSURE_BYTES = 2 * 1024 ** 3
+RELIEF_INTERVAL_S = 10.0
+_last_relief = 0.0
+
+
+def relieve(available: int, total: int, *, now: float | None = None) -> bool:
+    """Trim when the machine is short of memory, at most every ten seconds.
+
+    Returns whether it trimmed. Values are never touched: only memory already
+    freed is handed back.
+    """
+    global _last_relief
+    if total <= 0 or available <= 0:
+        return False
+    if available >= max(PRESSURE_BYTES, total * PRESSURE_SHARE):
+        return False
+    now = time.monotonic() if now is None else now
+    if now - _last_relief < RELIEF_INTERVAL_S:
+        return False
+    _last_relief = now
+    trim()
+    return True
 
 
 def parked_bytes() -> int:

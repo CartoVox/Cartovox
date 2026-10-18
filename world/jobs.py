@@ -473,6 +473,16 @@ def worker_health(job: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+def _release_read_caches() -> None:
+    """What the server read for open worlds is not needed while a build
+    simulates beside it (world/read_caches.py). Never fails a build."""
+    try:
+        from .read_caches import release
+        release()
+    except Exception:  # noqa: BLE001 - a memory courtesy, not a step
+        pass
+
+
 def _apply_estimate(job: dict[str, Any],
                     estimator: Callable[[], Mapping[str, Any] | None]) -> bool:
     """Write a build's own estimate of its time left into its record."""
@@ -946,6 +956,10 @@ class JobRegistry:
                     job["eta"] = None
                 if checkpoint is not None:
                     checkpoint.write(job)
+            # A machine out of memory gets back what the build holds freed,
+            # at a report, between steps (world/allocator.relieve).
+            from .allocator import relieve
+            relieve(*_machine_memory_cached())
 
         def cancel_cb() -> None:
             with lock:
@@ -1070,6 +1084,8 @@ class JobRegistry:
         @allocation_scope()
         def run() -> None:
             try:
+                if spec.memory_class == HIGH_MEMORY:
+                    _release_read_caches()
                 spec.runner(handle)
             except Exception as error:  # a runner must never die silently
                 handle.fail(error, f"Failed: {error}")

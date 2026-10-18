@@ -78,6 +78,38 @@ def test_a_failed_reading_never_fails_the_status_poll(monkeypatch):
     assert app_memory.measure_cached()["app_bytes"] is None
 
 
+def test_a_build_clears_what_the_server_read_for_open_worlds(monkeypatch):
+    """Opening a Full world filled about 200 MB of read caches that stayed
+    beside the build simulating next to them (world/read_caches.py)."""
+    from world import climate_explain, gazetteer, hazard_maps, read_caches
+    from world.stage_checkpoint import _code_fingerprint
+    monkeypatch.setitem(climate_explain._MODEL_CACHE, ("probe", 1.0), {"model": 1})
+    monkeypatch.setitem(gazetteer._INDEX_CACHE, "probe", ((), {}))
+    cached = [value for value in vars(hazard_maps).values() if hasattr(value, "cache_info")]
+    assert cached
+    _code_fingerprint()
+    assert read_caches.release() >= 2
+    assert not climate_explain._MODEL_CACHE and not gazetteer._INDEX_CACHE
+    assert all(value.cache_info().currsize == 0 for value in cached)
+    # The process's identity is read once per process and is left alone.
+    assert _code_fingerprint.cache_info().currsize == 1
+
+
+def test_a_machine_short_of_memory_gets_the_builds_freed_memory_back(monkeypatch):
+    from world import allocator
+    trimmed = []
+    monkeypatch.setattr(allocator, "trim", lambda: trimmed.append(1))
+    monkeypatch.setattr(allocator, "_last_relief", 0.0)
+    gib = 1024 ** 3
+    assert allocator.relieve(20 * gib, 32 * gib, now=100.0) is False       # roomy
+    assert allocator.relieve(int(1.5 * gib), 32 * gib, now=100.0) is True   # short
+    assert allocator.relieve(int(1.5 * gib), 32 * gib, now=105.0) is False  # not again yet
+    assert allocator.relieve(int(1.5 * gib), 32 * gib, now=111.0) is True
+    assert allocator.relieve(0, 0, now=200.0) is False                      # unreadable
+    assert len(trimmed) == 2
+    assert allocator.parked_bytes() >= 0
+
+
 def test_the_job_status_reports_the_app_beside_the_worker():
     from world.jobs import worker_health
     health = worker_health({"started_at": 0, "last_activity_at": 0})
