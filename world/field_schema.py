@@ -63,6 +63,13 @@ FIELD_METADATA: Dict[str, Dict[str, str]] = {
     "drainage_terrain_delta_m": {"title": "Delivered terrain repair before climate reconciliation; positive fill, negative cut", "units": "m"},
     "drainage_terrain_protected": {"title": "Ground excluded from automatic drainage terrain repair", "units": "boolean"},
     "delta_built_ground": {"title": "Ground a river delta built out into the sea after drainage repair", "units": "boolean"},
+    "coastal_deposit_m": {"title": "Ground the sea built after drainage repair: barriers, spits and atoll islands raised from the sea, lagoons behind them", "units": "metres, positive raised"},
+    "coastal_deposit_kind": {"title": "What the sea built in each cell", "units": "category: 0 none, 1 barrier, 2 lagoon, 3 inlet, 4 spit, 5 atoll island"},
+    "barrier_density": {"title": "Sub-grid barrier-island and lagoon coast on the coast's own sea cells", "units": "0 to 1"},
+    "spit_density": {"title": "Sub-grid spit past a coast corner the drift runs off", "units": "0 to 1"},
+    "reef_kind": {"title": "Reef field", "units": "category: 0 none, 1 fringing, 2 barrier, 3 bank, 4 atoll"},
+    "reef_density": {"title": "Sub-grid reef cover", "units": "0 to 1"},
+    "cay_density": {"title": "Sub-grid sand cays on reefs shallower than 10 m", "units": "0 to 1"},
     "coastal_wear_m": {"title": "Change the waves made to the ground: negative where a coast was cut back, positive where a cliff was raised", "units": "metres",
                        "note": "Saved only when coastal erosion ran; imported and drawn coasts are held at 0."},
     "coastal_form_m": {"title": "Ground the sea drowned after drainage repair: valleys cut toward the glacial lowstand and tidal funnels", "units": "metres, negative lowered"},
@@ -332,7 +339,8 @@ DUNE_FIELDS = frozenset({"dune_type_id", "dune_drift_deg"})
 DUNE_SIZE_FIELDS = frozenset({"dune_sand_thickness_m", "dune_height_m"})
 OPTIONAL_FIELDS = GEOLOGIC_FIELDS | DUNE_FIELDS | DUNE_SIZE_FIELDS | set(MOISTURE_STATE_FIELDS) | {
     "ground_surface", "lithology_authored", "delta_built_ground", "coastal_form_m", "bio_realm",
-    "ice_thickness_m", "coastal_wear_m"}
+    "ice_thickness_m", "coastal_wear_m", "coastal_deposit_m", "coastal_deposit_kind",
+    "barrier_density", "spit_density", "reef_kind", "reef_density", "cay_density"}
 # Frozen for v1. Adding a new optional export must not invalidate older v1
 # worlds. A changed required set needs a new archive version and reader branch.
 REQUIRED_V1_FIELDS = frozenset("""

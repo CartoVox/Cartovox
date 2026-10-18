@@ -171,6 +171,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "delta_building": "hydrology",
     # Valleys the sea drowned since the glacial lowstand, after the deltas.
     "coastal_forms": "hydrology",
+    # Barriers, lagoons, spits, reefs and atolls, after the drowned valleys.
+    "coastal_deposits": "hydrology",
     "built_ground": "hydrology",
     # A local rebuild runs the erosion passes again inside an edit's footprint.
     "local_rebuild": "hydrology",
@@ -1156,6 +1158,21 @@ DEFINITIONS: Dict[str, str] = {
     "craton_shape_spread": "How much continents differ from one another in "
                            "temperament. 0 makes every landmass the same kind "
                            "of shape; higher lets one come out wildly lobed.",
+    "coastal_deposition": "How much the sea builds on its coasts. Where the "
+                          "waves drive sand along a shallow, low-tide coast "
+                          "and the rivers or worn cliffs supply it, it builds "
+                          "barrier islands with lagoons behind them, cut by "
+                          "tidal inlets, and spits running on past the "
+                          "corners; in warm, clear, shallow sea away from "
+                          "muddy river mouths, reefs fringe the coasts, line "
+                          "the shelf edges and cover the banks, with sand "
+                          "cays where they are shallowest, and sunken "
+                          "volcanoes become atolls. On the Full grid the "
+                          "largest barriers, lagoons, spits and atolls are "
+                          "built as cells; smaller ones, and every one on "
+                          "coarser grids, are recorded for finer maps to "
+                          "draw. 1 is the default, 2 doubles the sand and the "
+                          "reefs' growth, 0 builds nothing.",
     "coast_raggedness": "How ragged every shore is: the gulfs, peninsulas and "
                         "fringe of islands warped into a coastline. 0 leaves "
                         "the smooth edge of the continental crust; 2 doubles "
@@ -1580,6 +1597,7 @@ HINTS: Dict[str, str] = {
     "continent_isolated_zones": "Zones ringed by 1,800 km of ocean with no sea lanes.",
     "continent_zone_gap_km": "Sea between reachable zones; wider keeps its ocean clear of islands.",
     "coast_raggedness": "0 smooth, 1 the default, 2 doubles every bay.",
+    "coastal_deposition": "Barrier islands, lagoons, spits, reefs and atolls; 0 builds none.",
     "coast_margin_typing": "Trench-facing coasts stay straight, rifted ones bayed, showing plate motion.",
     "coastal_erosion": "Soft ground between hard headlands becomes bays; hard rock stands as capes.",
     "craton_max_latitude_deg": "How near the poles continents may start; 90 removes the limit.",
@@ -2155,6 +2173,7 @@ FIELD_INTRODUCED_VERSION: Dict[str, int] = {
     "glacial_sea_level_drop_m": 33,
     "ice_sheet_hold_c": 33,
     "glacial_fjord_depth_m": 34,
+    "coastal_deposition": 35,
 }
 
 _POOL_SOLVER_RETIRED = ("Read only by the pre-graph lake and salt-pan solver, "

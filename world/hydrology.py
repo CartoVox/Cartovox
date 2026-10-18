@@ -2095,6 +2095,17 @@ class Hydrology:
             formed = getattr(self, "coastal_form_m", None)
             if formed is not None:
                 fields["coastal_form_m"] = np.asarray(formed, dtype=np.float64)
+            # Barriers, spits and atoll islands the sea built and the lagoons
+            # behind them (world/coastal_deposits.py), exact, with the kinds
+            # and densities child maps draw from.
+            deposited = getattr(self, "coastal_deposit_m", None)
+            if deposited is not None:
+                fields["coastal_deposit_m"] = np.asarray(deposited, dtype=np.float64)
+            from .coastal_deposits import FIELD_DTYPES
+            for name, dtype in FIELD_DTYPES.items():
+                values = getattr(self, name, None)
+                if values is not None:
+                    fields[name] = np.asarray(values, dtype=dtype)
         season_keys = ("midwinter", "spring", "midsummer", "autumn")
         for index, key in enumerate(season_keys):
             if index < self.runoff_seasonal_mm.shape[0]:

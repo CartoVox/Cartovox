@@ -395,4 +395,37 @@ def shape_coast(cfg, grid, hydro, elev: np.ndarray, land: np.ndarray, *,
               - z0.astype(np.float32).astype(np.float64))
     change[~drowned] = 0.0
     return {"elevation": z, "land": new_land, "change_m": change, "drowned": drowned,
-            "report": report}
+            "report": report,
+            # Whose load stays in the valley it drowned: none reaches the coast.
+            "ria_mouths": [int(row["mouth"]) for row in ria_rows]}
+
+
+def form_coast(cfg, grid, hydro, elev: np.ndarray, land: np.ndarray, *,
+               blocked: Optional[np.ndarray] = None,
+               built_deltas: Sequence[Mapping[str, Any]] = (),
+               glacial_intensity: Optional[np.ndarray] = None,
+               climate=None, hotspots=None,
+               wear_m: Optional[np.ndarray] = None) -> Optional[Dict[str, Any]]:
+    """The coast the sea leaves: the valleys its rise drowned
+    (:func:`shape_coast`), then the barriers, lagoons, spits, reefs and atolls
+    it builds on that coast (world/coastal_deposits.py).
+
+    Returns ``None`` when neither step ran, else the final elevation and
+    land with each step's own result (``forms``, ``deposits``; either may be
+    ``None``).
+    """
+    from .coastal_deposits import deposit_coast
+    formed = shape_coast(cfg, grid, hydro, elev, land, blocked=blocked,
+                         built_deltas=built_deltas, glacial_intensity=glacial_intensity)
+    if formed is not None:
+        elev, land = formed["elevation"], formed["land"]
+    deposits = deposit_coast(
+        cfg, grid, hydro, elev, land, blocked=blocked, built_deltas=built_deltas,
+        drowned=None if formed is None else formed["drowned"], climate=climate,
+        hotspots=hotspots, wear_m=wear_m,
+        sinks=() if formed is None else formed["ria_mouths"])
+    if formed is None and deposits is None:
+        return None
+    if deposits is not None:
+        elev, land = deposits["elevation"], deposits["land"]
+    return {"elevation": elev, "land": land, "forms": formed, "deposits": deposits}

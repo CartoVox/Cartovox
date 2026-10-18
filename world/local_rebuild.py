@@ -239,6 +239,23 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         if (_dilate(delta != 0, reach) & formed).any():
             raise LocalUnavailable("the edit moves ground within reach of a valley or "
                                    "estuary the sea drowned")
+    # Barriers, lagoons, spits and atoll islands the sea built
+    # (world/coastal_deposits.py) are read off the coast within the drift's
+    # reach along it: held the same way, and the same refusal when the edit
+    # moves ground within that reach. The reefs and the densities are kept
+    # as saved; the sand an edited catchment sends down is the next full
+    # rebuild's to measure again.
+    deposit = getattr(hyd_saved, "coastal_deposit_m", None)
+    deposited = (np.zeros(land.shape, dtype=bool) if deposit is None
+                 else np.asarray(deposit, dtype=np.float64) != 0)
+    if deposited.any():
+        from .coastal_deposits import REACH_KM as DEPOSIT_REACH_KM
+        deposit_reach = int(np.ceil(DEPOSIT_REACH_KM / (np.pi * float(grid.radius_km) / grid.h)))
+        if (_dilate(delta != 0, deposit_reach) & deposited).any():
+            raise LocalUnavailable("the edit moves ground within reach of a barrier, "
+                                   "lagoon or spit the sea built")
+    # Raised out of the sea after the repair, as the fans were.
+    built_up = deposited & land
     sealed = sealed_mask(grid, region_briefs)
     wear_protection = ctx.terrain_protection
     # The edit worn by the erosion passes inside its footprint, as a full
@@ -252,7 +269,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     stored = getattr(saved, "stored_overrides", None) or {}
     # The land the full rebuild's erosion and repair read: before the fans
     # were built and before the sea drowned its valleys.
-    read_land = (land & ~fan) | formed
+    read_land = (land & ~fan & ~built_up) | formed
     before, record_wear, line_cut = wear(
         grid, cfg, unworn, delta, saved_before, read_land, masks["water"],
         sealed=sealed, protection=wear_protection,
@@ -270,7 +287,8 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     repaired, repair_delta, terrain_repair = repair(
         grid, cfg, before, read_land, protected=protected)
     # At the archive's precision, as a full rebuild routes its final ground.
-    elev = np.where(fan | formed, old_elev, repaired).astype(np.float32).astype(np.float64)
+    elev = np.where(fan | formed | deposited, old_elev,
+                    repaired).astype(np.float32).astype(np.float64)
     outside = ~masks["water"]
     moved = outside & (np.abs(elev - (old_elev + delta)) > 1e-3)
     if moved.any():
@@ -312,6 +330,12 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     hyd.tides = hyd_saved.tides
     if form is not None:
         hyd.coastal_form_m = form
+    if deposit is not None:
+        hyd.coastal_deposit_m = deposit
+    from .coastal_deposits import FIELDS as DEPOSIT_FIELDS
+    for name in DEPOSIT_FIELDS:
+        if getattr(hyd_saved, name, None) is not None:
+            setattr(hyd, name, getattr(hyd_saved, name))
     if record_wear is not None:
         # The ground the next local rebuild wears its edit from.
         hyd.erosion_before_m = (unworn + delta).astype(np.float32)
@@ -364,6 +388,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         coastal_erosion_report=published.get("coastal_erosion"),
         delta_report=published.get("delta_building"),
         coastal_forms_report=published.get("coastal_forms"),
+        coastal_deposits_report=published.get("coastal_deposits"),
         aquifer_storage_scale_mm=(published.get("aquifers") or {}).get("storage_scale_mm"),
         frame_record=saved.frame_record, seam_shift=saved.seam_shift,
         **held_ground(ctx.out_dir, published, masks["ground"])))

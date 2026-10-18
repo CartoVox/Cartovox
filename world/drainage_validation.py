@@ -77,6 +77,23 @@ def saved_checks(root, archive):
                 or not np.isfinite(delta).all() or not np.isfinite(z).all()):
             raise ValueError('Visible drainage repair fields have invalid shapes, types or values')
         delivered = z
+        if 'coastal_deposit_m' in names:
+            # What the sea built last, after the repair, the fans and the
+            # drowned valleys: barriers, spits and atoll islands raised out of
+            # the sea, and the lagoons behind them, sea before and after. The
+            # saved change gives back the heights before it.
+            built = np.asarray(archive['coastal_deposit_m'])
+            if built.shape != z.shape or built.dtype != np.float64 or not np.isfinite(built).all():
+                raise ValueError('Coastal-deposit ground has an invalid shape, type or values')
+            changed = built != 0
+            if changed.any():
+                raised = changed & land
+                old = z - built
+                if (np.any(old[changed] >= 0) or np.any(z[raised] <= 0) or np.any(built[raised] <= 0)
+                        or np.any(z[changed & ~land] >= 0) or np.any(protected[changed])):
+                    raise ValueError('Coastal-deposit ground was not built on the sea')
+                z = np.where(changed, old, z)
+                land = land & ~raised
         if 'delta_built_ground' in names:
             # A delta built out into the sea after the repair is its own ground:
             # sea before it (its heights are the repair's, untouched at sea),

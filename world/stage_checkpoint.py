@@ -114,8 +114,10 @@ READ: Dict[str, frozenset] = {
         "flow_angle_rad", "is_major_river", "is_river", "lake", "lake_depth", "lake_id",
         "lake_nodes", "lake_outlet", "lake_regime_id", "river_courses", "river_reaches", "rivers",
         "salt_pan", "depression_basins", "deltas", "tides", "groundwater_storage_mm",
-        # The archive's drowned valleys (world/coastal_forms.py).
-        "coastal_form_m",
+        # The archive's drowned and built coasts (world/coastal_forms.py,
+        # world/coastal_deposits.py).
+        "coastal_form_m", "coastal_deposit_m", "coastal_deposit_kind", "barrier_density",
+        "spit_density", "reef_kind", "reef_density", "cay_density",
         'groundwater_recharge_mm_yr', 'groundwater_baseflow_mm_yr',
         'surface_liquid_season_names', 'surface_liquid_seasonal_mm', 'surface_liquid_annual_mm',
         "terrain_slope_m_m"}),
@@ -185,6 +187,8 @@ TERRAIN_READ: Optional[Dict[str, frozenset]] = {
         # A local rebuild wears an edit from the ground before erosion, and
         # adds a new river line's valley to the saved ones.
         "erosion_before_m", "line_valley_cut_m", "coastal_form_m",
+        "coastal_deposit_m", "coastal_deposit_kind", "barrier_density", "spit_density",
+        "reef_kind", "reef_density", "cay_density",
         "snowmelt_fraction", "snowpack_mm", "snowpack_initial_mm", "snow_accumulation_mm_yr",
         "snow_reflection_season_names", "snow_reflection_seasonal_fraction",
         "stream_order", "substrate_permeability", "tides",
@@ -667,7 +671,8 @@ def round_ground(grid: Any, *objects: Any) -> None:
 # These saved fields deliberately retain float64. A difference of float32
 # heights need not itself be exactly representable in float32.
 EXACT_ARCHIVE_FIELDS = frozenset({('Hydrology', 'terrain_repair_delta_m'),
-                                   ('Hydrology', 'coastal_form_m')})
+                                   ('Hydrology', 'coastal_form_m'),
+                                   ('Hydrology', 'coastal_deposit_m')})
 
 
 def _stage_objects(sim: SimpleNamespace) -> List[Any]:

@@ -1,0 +1,310 @@
+"""Barriers, lagoons, spits, reefs, cays and atolls (world/coastal_deposits.py).
+
+On a synthetic coast at the Full grid's 26.6 km cells: barriers stand only on
+shallow, low-tide coasts the drift does not strip and a river supplies, with
+lagoons the sea reaches through their inlets; reefs grow only in warm, clear,
+shallow water and fringe a tropical island; a sunken hotspot summit in the
+reef zone is an atoll; held ground is never built on; 0 builds nothing; a
+coarser grid keeps only the densities. On a small real world: the fields are
+saved, the drainage repair's record still checks out, and a local rebuild that
+moves ground near the built coast hands over to a full one.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+import os
+import re
+import shutil
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from world import coastal_deposits as cd
+from world.config import CONFIG
+from world.sea_basins import land_mask, sea_basins
+from world.sphere import Grid
+
+W, H = 1440, 720
+COAST = 300          # the first sea row
+TOP = 250            # each river's first channel row
+WARM_COLS = 500      # the coldest season is warm west of this column
+
+
+def _coast(width=W, height=H, shelf_m=8.0, island=False, bank=False, summits=()):
+    """Land north of the coast row on a coastal plain; a shallow shelf three
+    cells wide, a deeper one beyond it, then the deep sea."""
+    grid = Grid(width, height, 6100.0)
+    scale = height / H
+    coast, top = int(COAST * scale), int(TOP * scale)
+    rows = np.arange(height)[:, None] + np.zeros((1, width), dtype=int)
+    land = rows < coast
+    elev = np.where(land, 50.0 + (coast - 1 - rows) * 40.0, -3000.0)
+    elev[(rows >= coast) & (rows < coast + 3)] = -shelf_m
+    elev[(rows >= coast + 3) & (rows < coast + 6)] = -40.0
+    if island:
+        r, c = int(500 * scale), int(300 * width / W)
+        elev[r:r + 2, c:c + 2] = 500.0
+        land[r:r + 2, c:c + 2] = True
+    for r, c, z in summits:
+        elev[int(r * scale), int(c * width / W)] = z
+    return grid, elev.astype(float), land, coast, top
+
+
+def _hydro(grid, elev, land, coast, top, rivers):
+    """A routed river for each ``col``, running due south into the sea: a
+    200,000 km² basin with 2 km of relief at 20 °C (BQART ~55 Mt a year)."""
+    h, w = land.shape
+    records = []
+    for col in rivers:
+        col = int(col * w / W)
+        path = [row * w + col for row in range(top, coast + 1)]
+        records.append({"path": np.array(path), "terminal_kind": "ocean",
+                        "drainage_km2": 200000.0, "discharge_m3yr": 2.0e11, "length_km": 1.0})
+    shape = (h, w)
+    return SimpleNamespace(
+        g=grid, cfg=CONFIG, land=land, elev=np.where(land, 2000.0, elev), rivers=records,
+        water=np.zeros(shape, dtype=bool), lake_nodes=[],
+        drainage_basin_id=land.astype(np.int64), temp=np.full(shape, 20.0))
+
+
+def _climate(shape, west_east=0.5):
+    """Waves running onshore, eastward along the coast west of the middle and
+    westward east of it: the drift meets in the middle and parts at the seam."""
+    h, w = shape
+    cols = np.arange(w)[None, :] + np.zeros((h, 1), dtype=int)
+    east = np.where(cols < w // 2, west_east, -west_east)
+    north = np.full(shape, 0.87)
+    temp = np.where(cols < WARM_COLS * w // W, 26.0, 12.0)
+    return SimpleNamespace(wind_u_annual=east * 5.0, wind_v_annual=north * 5.0,
+                           temp_coldest=temp.astype(float))
+
+
+def _forcing(tide=1.0, wave=1.5):
+    return lambda records: [{"wave_height_m": wave, "tidal_range_m": tide,
+                             "tide_period_hours": 12.4} for _ in records]
+
+
+def _deposit(rivers=(0, 720), tide=1.0, shelf_m=8.0, cfg=CONFIG, blocked=None,
+             width=W, height=H, **coast):
+    chains = coast.pop("chains", ())
+    grid, elev, land, row, top = _coast(width, height, shelf_m, **coast)
+    hydro = _hydro(grid, elev, land, row, top, rivers)
+    # Each chain's first link is the live plume, the rest have sunk.
+    hotspots = [{"chain": [(grid.xyz[int(r * height / H), int(c * width / W)], 0.6 if k else 0.0)
+                           for k, (r, c) in enumerate(chain)]}
+                for chain in chains]
+    out = cd.deposit_coast(cfg, grid, hydro, elev, land, blocked=blocked,
+                           climate=_climate(land.shape), hotspots=hotspots,
+                           forcing_at=_forcing(tide))
+    return SimpleNamespace(grid=grid, elev=elev, land=land, row=row, out=out)
+
+
+@pytest.fixture(scope="module")
+def built():
+    return _deposit()
+
+
+def test_barriers_stand_on_shallow_low_tide_supplied_coasts_the_drift_does_not_strip(built):
+    out, row = built.out, built.row
+    density = out["fields"]["barrier_density"]
+    kind = out["fields"]["coastal_deposit_kind"]
+    # Where the drift meets, beside a river: barrier coast, built as cells.
+    assert density[row, 715:726].min() >= cd.BUILD_DENSITY
+    assert (kind[row, 690:750] == 2).sum() >= 10 and (kind[row + 1, 690:750] == 1).any()
+    # Where it parts, beside the other river: the drift strips the shore.
+    assert density[row, 0] == 0.0 and density[row, W - 1] == 0.0
+    # Far from any river, a gentle shelf holds sub-cell barriers only.
+    assert 0.0 < density[row, 360] < cd.BUILD_DENSITY and kind[:, 300:420].max() == 0
+    assert out["report"]["barrier_systems"] >= 1 and out["report"]["builds_cells"]
+    # A deep coast or a big tide holds none.
+    deep = _deposit(rivers=(720,), shelf_m=60.0).out
+    assert deep["fields"]["barrier_density"].max() == 0.0
+    tidal = _deposit(rivers=(720,), tide=6.0).out
+    assert tidal["fields"]["barrier_density"].max() == 0.0
+    assert not np.isin(tidal["fields"]["coastal_deposit_kind"], (1, 2, 3)).any()
+    # Without a river's sand nothing is built.
+    starved = _deposit(rivers=()).out
+    assert not np.isin(starved["fields"]["coastal_deposit_kind"], (1, 2, 3)).any()
+
+
+def test_lagoons_join_the_sea_through_their_inlets_and_no_lake_is_made(built):
+    out, grid = built.out, built.grid
+    kind = out["fields"]["coastal_deposit_kind"]
+    lagoon, inlet, barrier = kind == 2, kind == 3, kind == 1
+    assert lagoon.any() and inlet.any() and barrier.any()
+    land = out["land"]
+    assert not land[lagoon].any() and not land[inlet].any() and land[barrier].all()
+    labels, _ = sea_basins(grid, ~land)
+    assert (labels[lagoon] == 0).all() and (labels[inlet] == 0).all()
+    assert np.array_equal(land_mask(grid, out["elevation"]), land)
+    z = out["elevation"]
+    assert ((z[lagoon] <= -cd.LAGOON_DEPTH_M[0]) & (z[lagoon] >= -cd.LAGOON_DEPTH_M[1])).all()
+    assert ((z[barrier] >= cd.BARRIER_HEIGHT_M[0]) & (z[barrier] <= cd.BARRIER_HEIGHT_M[1])).all()
+    # The change is exact: the old heights come back from it.
+    change = out["change_m"]
+    assert change.dtype == np.float64
+    old = z.astype(np.float32).astype(np.float64) - change
+    assert np.array_equal(old, built.elev.astype(np.float32).astype(np.float64))
+    assert (change[barrier] > 0).all() and not change[~(barrier | lagoon)].any()
+
+
+def test_reefs_grow_only_in_warm_clear_shallow_water_and_fringe_a_tropical_island():
+    run = _deposit(rivers=(250, 720), island=True)
+    fields, row = run.out["fields"], run.row
+    reef, density, cay = fields["reef_kind"], fields["reef_density"], fields["cay_density"]
+    # Warm and clear, on the shelf: a bank with cays on its shallowest part.
+    assert reef[row + 2, 60] == 3 and density[row + 2, 60] > 0.5 and cay[row + 2, 60] > 0.0
+    # Off the muddy river's mouth, little or nothing, more with distance from
+    # it; in the cold, nothing.
+    assert density[row + 2, 250] < 0.2
+    assert density[row + 2, 253] < density[row + 2, 258] < density[row + 2, 290]
+    assert density[:, WARM_COLS + 2:].max() == 0.0
+    # The deep sea grows none; a tropical island is fringed.
+    assert density[600, 100] == 0.0
+    assert (reef[499:503, 299:303] == 1).sum() >= 8
+
+
+def test_a_sunken_hotspot_summit_in_warm_water_is_an_atoll():
+    summits = ((600, 200, -100.0), (600, 1000, -100.0), (620, 200, -900.0))
+    chains = (((610, 210), (600, 200)), ((610, 1010), (600, 1000)), ((630, 210), (620, 200)))
+    run = _deposit(rivers=(720,), summits=summits, chains=chains)
+    fields = run.out["fields"]
+    assert fields["reef_kind"][600, 200] == 4
+    assert fields["coastal_deposit_kind"][600, 200] == 5 and run.out["land"][600, 200]
+    assert run.out["elevation"][600, 200] == cd.ATOLL_HEIGHT_M
+    # Cold water, or a summit sunk too deep: no atoll.
+    assert fields["reef_kind"][600, 1000] == 0 and fields["reef_kind"][620, 200] == 0
+    assert run.out["report"]["atolls"] == 1 and run.out["report"]["atoll_islands"] == 1
+    # A coarser grid flags the atoll and builds no cell.
+    coarse = _deposit(rivers=(720,), width=720, height=360, summits=summits, chains=chains)
+    assert coarse.out["fields"]["reef_kind"][300, 100] == 4
+    assert coarse.out["change_m"] is None and not coarse.out["report"]["builds_cells"]
+    assert coarse.out["fields"]["barrier_density"].max() > 0.0
+
+
+def test_held_ground_is_never_built_on_and_zero_builds_nothing(built):
+    blocked = np.zeros((H, W), dtype=bool)
+    blocked[:, 640:800] = True
+    out = _deposit(blocked=blocked).out
+    fields = out["fields"]
+    assert not fields["coastal_deposit_kind"][blocked].any()
+    assert fields["barrier_density"][blocked].max() == 0.0
+    assert fields["reef_density"][blocked].max() == 0.0
+    assert np.array_equal(out["elevation"][blocked], built.elev[blocked])
+    off = dataclasses.replace(CONFIG, coastal_deposition=0.0)
+    assert _deposit(cfg=off, width=360, height=180).out is None
+    more = _deposit(cfg=dataclasses.replace(CONFIG, coastal_deposition=2.0)).out
+    assert (more["fields"]["barrier_density"] >= built.out["fields"]["barrier_density"]).all()
+
+
+def test_the_setting_is_a_bounded_schema_35_option():
+    from world.config import CONFIG_SCHEMA_VERSION, LIMITS
+    from world.setting_help import FIELD_INTRODUCED_VERSION
+    assert CONFIG.coastal_deposition == 1.0 and LIMITS["coastal_deposition"] == (0.0, 2.0)
+    assert CONFIG_SCHEMA_VERSION >= 35 and FIELD_INTRODUCED_VERSION["coastal_deposition"] == 35
+
+
+# ---------------------------------------------------------------------------
+# A small real world
+# ---------------------------------------------------------------------------
+
+@pytest.fixture(scope="module")
+def world(tmp_path_factory):
+    root = tmp_path_factory.mktemp("coastal-deposits")
+    previous = os.environ.get("CARTOVOX_DATA_DIR")
+    os.environ["CARTOVOX_DATA_DIR"] = str(root / "data")
+    patch = pytest.MonkeyPatch()
+    # Build the systems as cells on this coarse grid, as the Full grid does.
+    patch.setattr(cd, "CELL_MAX_KM", 120.0)
+    try:
+        from generate import build_world
+        built = root / "built"
+        build_world(dataclasses.replace(
+            CONFIG, seed=31, width=360, height=180, out_dir=str(built), moisture_iterations=40,
+            current_iterations=60, erosion_passes=1, n_cradles=4, n_secondary=6, n_towns=40),
+            atlas_enabled=False)
+        yield SimpleNamespace(root=root, built=built)
+    finally:
+        patch.undo()
+        if previous is None:
+            os.environ.pop("CARTOVOX_DATA_DIR", None)
+        else:
+            os.environ["CARTOVOX_DATA_DIR"] = previous
+
+
+def test_the_deposits_are_saved_and_the_repair_still_checks_out(world):
+    from world.drainage_validation import saved_checks
+    with np.load(world.built / "world_data.npz") as saved:
+        archive = {name: np.asarray(saved[name]) for name in saved.files}
+    for name, dtype in cd.FIELD_DTYPES.items():
+        assert archive[name].dtype == dtype and archive[name].shape == archive["land"].shape
+    assert "coastal_deposit_m" in archive, "the test world builds nothing"
+    change = archive["coastal_deposit_m"]
+    kind = archive["coastal_deposit_kind"]
+    assert change.dtype == np.float64 and (change != 0).any()
+    raised = np.isin(kind, (1, 4, 5))
+    assert archive["land"][raised].all() and (change[raised] > 0).all()
+    assert not archive["land"][kind == 2].any()
+    assert not (raised & archive["delta_built_ground"]).any()
+    results = saved_checks(world.built, archive)
+    assert all(r.status == "pass" for r in results), [(r.id, r.status, r.message)
+                                                      for r in results]
+    summary = json.loads((world.built / "world_summary.json").read_text())
+    report = summary["coastal_deposits"]
+    assert report["lagoon_cells"] == int((kind == 2).sum())
+    assert report["reef_cells"] == int((archive["reef_kind"] > 0).sum())
+
+
+def test_a_local_rebuild_that_moves_ground_near_the_built_coast_runs_in_full(world, tmp_path, monkeypatch):
+    from world import override
+    from world.override import resimulate_with_overrides
+    with np.load(world.built / "world_data.npz") as saved:
+        built = saved["coastal_deposit_m"] != 0
+        land = saved["land"].astype(bool)
+        ice = saved["ice_fraction"] > 0
+        formed = (saved["coastal_form_m"] != 0) if "coastal_form_m" in saved.files else None
+    h, w = land.shape
+
+    def grow(mask):
+        out = mask | np.roll(mask, 1, axis=1) | np.roll(mask, -1, axis=1)
+        out[1:] |= mask[:-1]
+        out[:-1] |= mask[1:]
+        return out
+
+    # Land off the shore, free of ice, within the reach the deposits read
+    # (300 km: three cells here) of a built cell, and out of the drowned
+    # valleys' reach, so this refusal is the deposits' own.
+    shore = grow(~land)
+    near = grow(grow(grow(built)))
+    site = land & ~shore & ~grow(grow(ice)) & near
+    if formed is not None:
+        site &= ~grow(grow(grow(formed)))
+    assert site.any(), "no inland ground lies within reach of the built coast"
+    cells = np.argwhere(site)
+    r, c = cells[np.argmin(np.abs(cells[:, 0] - h / 2))]
+    lat, lon = 90.0 - (r + 0.5) * 180.0 / h, -180.0 + (c + 0.5) * 360.0 / w
+    edits = {"elevation_nudges": [{"id": "edit_by_the_lagoon", "lat": lat, "lon": lon,
+                                   "radius_km": 60.0, "mode": "delta", "delta_m": 200.0,
+                                   "strength": 1.0}]}
+
+    class Full(Exception):
+        pass
+
+    def whole_world(ctx):
+        raise Full()
+
+    monkeypatch.setattr(override, "_simulate_world", whole_world)
+    target = tmp_path / "edited"
+    shutil.copytree(world.built, target)
+    log = []
+    seed = int(json.loads((target / "world_config.json").read_text())["seed"])
+    with pytest.raises(Full):
+        resimulate_with_overrides("probe", seed, "balanced", edits, output_dir=str(target),
+                                  register=False, name_continuity=True,
+                                  log_callback=log.append, local=True)
+    said = "\n".join(log)
+    assert re.search(r"a local rebuild was not possible \(the edit moves ground within reach "
+                     r"of a barrier, lagoon or spit the sea built\)", said), said

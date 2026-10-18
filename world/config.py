@@ -207,6 +207,12 @@ class PlanetConfig:
     # high islets stand. 0.6 cuts bays up to about 230 km deep; 0 leaves
     # every coast as the plates drew it. Imported and drawn coasts are held.
     coastal_erosion: float = 0.6
+    # The sea builds as well as wears: drift on shallow, low-tide shelves
+    # with sand to spare raises barrier islands with lagoons behind them and
+    # spits past the corners, and reefs, cays and atolls grow in warm clear
+    # shallow water. 1 is the default; 2 doubles the sand and reef growth;
+    # 0 builds none. Imported and drawn coasts are held.
+    coastal_deposition: float = 1.0
 
     # Keeps continental nuclei out of the polar caps. 90 = no limit. Land still
     # reaches roughly one craton radius (~15 deg) further poleward than this.
@@ -996,6 +1002,7 @@ LIMITS = {
     "continent_zone_gap_km": (420.0, 4000.0),
     "coast_raggedness": (0.0, 2.0),
     "coastal_erosion": (0.0, 2.0),
+    "coastal_deposition": (0.0, 2.0),
     "n_igneous_provinces": (0, 12),
     "igneous_province_km": (150.0, 3000.0),
     "igneous_province_height_m": (0.0, 4000.0),
@@ -1419,7 +1426,9 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #:    keeps land ice to bare ground's summers, as before).
 #: 34 adds glacial_fjord_depth_m (how far below the sea the outlet glaciers
 #:    cut their troughs; 0 cuts no fjords, as before).
-CONFIG_SCHEMA_VERSION = 34
+#: 35 adds coastal_deposition (0 builds no barriers, lagoons, spits, reefs
+#:    or atolls, as before).
+CONFIG_SCHEMA_VERSION = 35
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 
