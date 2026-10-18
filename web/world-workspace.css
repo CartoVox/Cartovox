@@ -2197,6 +2197,10 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   max-height: calc(100% - var(--map-tool-card-bottom, 150px) - var(--world-readout-clearance, var(--world-workspace-bottom)));
 }
 #app #tab-studio .map-minimap-close { top: 4px; right: 4px; }
+/* A planet pushed down by the HD card reaches the minimap's corner; the
+   minimap is the one the author is steering with, so it stands over the
+   planet (15) rather than vanishing under it. */
+#app #tab-studio .map-minimap { z-index: 16; }
 
 /* Panels that move by their headers and fold to them (map-panel-move.js).
    The one last moved stands over the others, under the top row (19). */
