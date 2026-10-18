@@ -308,3 +308,21 @@ def test_a_local_rebuild_that_moves_ground_near_the_built_coast_runs_in_full(wor
     said = "\n".join(log)
     assert re.search(r"a local rebuild was not possible \(the edit moves ground within reach "
                      r"of a barrier, lagoon or spit the sea built\)", said), said
+
+
+def test_a_built_atoll_island_is_still_read_as_an_atoll():
+    from world.geosite_ground import _Ground
+    from world.geosite_volcanic import _hotspot_volcanoes
+    rows, cols, r, c = 180, 360, 100, 200
+    land = np.zeros((rows, cols), dtype=bool)
+    elev = np.full((rows, cols), -4000.0)
+    land[r, c], elev[r, c] = True, cd.ATOLL_HEIGHT_M
+    lat, lon = 90.0 - (r + 0.5), -180.0 + (c + 0.5)
+    plumes = [{"id": "plume_1", "chain": [{"lat": lat + 6.0, "lon": lon, "age_fraction": 0.0},
+                                          {"lat": lat, "lon": lon, "age_fraction": 0.5}]}]
+    fields = {"land": land, "elevation": elev, "temp_annual": np.full((rows, cols), 26.0)}
+    assert "shield" in [s["kind"] for s in _hotspot_volcanoes(_Ground(fields), plumes, 1)]
+    reef = np.zeros((rows, cols), dtype=np.int8)
+    reef[r, c] = 4
+    kinds = [s["kind"] for s in _hotspot_volcanoes(_Ground({**fields, "reef_kind": reef}), plumes, 1)]
+    assert "atoll" in kinds and "shield" not in kinds

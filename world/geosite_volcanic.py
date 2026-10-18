@@ -61,6 +61,12 @@ def _hotspot_volcanoes(g: _Ground, plumes: Sequence[Mapping[str, Any]], seed: in
                                            if k == 0 else
                                            f"An older caldera on the plume's track, about {age:.0f} "
                                            "million years old"), **common))
+            elif g.land[r, c] and k > 0 and int(g.reef_kind[r, c]) == 4:
+                # The low island the reef built on a sunken summit
+                # (world/coastal_deposits.py): an atoll, not a volcano.
+                out.append(_record(g, "atoll", r, c, status="extinct", setting="hotspot",
+                                   reason=(f"A hotspot volcano about {age:.1f} million years old, sunk "
+                                           "below warm water while its reef kept growing"), **common))
             elif g.land[r, c]:
                 out.append(_record(g, "shield", r, c, status=status, setting="hotspot",
                                    reason=("Standing over a mantle plume today" if k == 0 else

@@ -146,6 +146,7 @@ FIELDS = (
     "glacial_erosion_m", "glacial_intensity", "coastal_tidal_range_m", "biome_id",
     "lake", "realm", "resource_hydrocarbons", "resource_evaporites",
     "is_river", "channel_receiver", "discharge_mean_m3s", "aridity", "salt_pan",
+    "reef_kind",
 )
 
 

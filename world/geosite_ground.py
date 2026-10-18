@@ -261,6 +261,8 @@ class _Ground:
         self.realm = get("realm", -1, np.int32)
         self.hydrocarbons = get("resource_hydrocarbons")
         self.evaporites = get("resource_evaporites")
+        # The reef fields the sea grew (world/coastal_deposits.py); 4 an atoll.
+        self.reef_kind = get("reef_kind", 0, np.int8)
 
         from .surface import BEDROCK_INDEX
         self.rock = {key: self.land & (self.bedrock == index) for key, index in BEDROCK_INDEX.items()}
