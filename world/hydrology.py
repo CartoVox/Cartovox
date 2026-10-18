@@ -2090,6 +2090,11 @@ class Hydrology:
             for fan in getattr(self, "built_deltas", None) or []:
                 built[np.asarray(fan["cells"], dtype=np.int64)] = True
             fields["delta_built_ground"] = built.reshape(self.land.shape)
+            # Valleys the sea drowned and funnels the tide opened after the
+            # repair (world/coastal_forms.py): their own ground too, exact.
+            formed = getattr(self, "coastal_form_m", None)
+            if formed is not None:
+                fields["coastal_form_m"] = np.asarray(formed, dtype=np.float64)
         season_keys = ("midwinter", "spring", "midsummer", "autumn")
         for index, key in enumerate(season_keys):
             if index < self.runoff_seasonal_mm.shape[0]:

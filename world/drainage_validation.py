@@ -91,6 +91,18 @@ def saved_checks(root, archive):
                                      'or is not low land after it')
                 z = np.where(fan, before.astype(float), z)
                 land = land & ~fan
+        if 'coastal_form_m' in names:
+            # Valleys the sea drowned after the repair: land the repair read,
+            # sea after it; the saved change gives back the repaired heights.
+            form = np.asarray(archive['coastal_form_m'])
+            if form.shape != z.shape or form.dtype != np.float64 or not np.isfinite(form).all():
+                raise ValueError('Coastal-form ground has an invalid shape, type or values')
+            drowned = form != 0
+            if drowned.any():
+                if np.any(form > 0) or land[drowned].any() or np.any(z[drowned] >= 0):
+                    raise ValueError('Coastal-form ground was not lowered into the sea')
+                z = np.where(drowned, z - form, z)
+                land = land | drowned
         # Two rounded float32 heights may differ by many orders of magnitude.
         # Subtracting their delta can lose a tiny original height even in
         # float64. Keep both surfaces instead of weakening fingerprint checks.

@@ -1392,6 +1392,7 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     # was drawn with; kept areas are never filled.
     delta_building = None
     request_outcomes = {}
+    coastal_forms_change = coastal_forms_report = None
     if terrain_import is None:
         from .delta_building import build_deltas
         mouths = (hyd if not np.any(repair_delta)
@@ -1408,6 +1409,21 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
                 report = delta_building["report"]
                 step(f"  deltas: {report['fans']} built out into the sea "
                      f"({report['area_km2']:,.0f} km², {report['land_share_added']:.2%} of land)")
+        # The sea's rise since the last glacial lowstand drowns the valleys
+        # the rivers cut toward it, and the big tides open funnels at mouths
+        # no delta fills (world/coastal_forms.py); kept areas, built ground
+        # and the fans are held. Saved as its own ground (``coastal_form_m``).
+        from .coastal_forms import shape_coast
+        formed = shape_coast(cfg, grid, mouths, elev, land, blocked=repair_protected,
+                             built_deltas=built_deltas, glacial_intensity=glacial.intensity)
+        if formed is not None:
+            elev, land = formed["elevation"], formed["land"]
+            hyd.elev = elev
+            coastal_forms_change, coastal_forms_report = formed["change_m"], formed["report"]
+            step(f"  drowned coasts: {coastal_forms_report['rias']} river valleys and "
+                 f"{coastal_forms_report['estuaries']} tidal estuaries "
+                 f"({coastal_forms_report['drowned_km2']:,.0f} km² under the sea)")
+        formed = None
         mouths = None
     delta_report = (delta_building["report"] if delta_building is not None else None)
     if delta_requests:
@@ -1476,6 +1492,8 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     hyd.terrain_repair_delta_m = repair_delta
     hyd.terrain_repair_before_m = repair_before
     hyd.terrain_repair_protected = repair_protected
+    if coastal_forms_change is not None:
+        hyd.coastal_form_m = coastal_forms_change
     feature_edit_report = {
         "hydrology": apply_hydrology_feature_removals(
             grid, hyd, feature_removals),
@@ -1509,7 +1527,8 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         feature_removals=feature_removals, feature_edit_report=feature_edit_report,
         climate_zone_report=climate_zone_report, sand_air_report=sand_air_report,
         climate_coupling=climate_coupling, coastal_erosion_report=coastal_erosion_report,
-        delta_report=delta_report, frame_record=frame_record, seam_shift=seam_shift))
+        delta_report=delta_report, coastal_forms_report=coastal_forms_report,
+        frame_record=frame_record, seam_shift=seam_shift))
 
 
 def _finish_ground(ctx: SimpleNamespace, ground: SimpleNamespace) -> SimpleNamespace:
@@ -1726,6 +1745,9 @@ def _finish_ground(ctx: SimpleNamespace, ground: SimpleNamespace) -> SimpleNames
         published["coastal_erosion"] = coastal_erosion_report
     if delta_report:
         published["delta_building"] = delta_report
+    coastal_forms_report = getattr(ground, "coastal_forms_report", None)
+    if coastal_forms_report:
+        published["coastal_forms"] = coastal_forms_report
     if dunes["report"]["erg_km2"] > 0:
         published["dune_fields"] = dunes["report"]
     if ground_surface is not None:
@@ -2303,6 +2325,8 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
         stats["coastal_erosion"] = published["coastal_erosion"]
     if published.get("delta_building"):
         stats["delta_building"] = published["delta_building"]
+    if published.get("coastal_forms"):
+        stats["coastal_forms"] = published["coastal_forms"]
     # What a local rebuild solved again, and what it held (world/local_rebuild.py).
     if published.get("local_rebuild"):
         stats["local_rebuild"] = published["local_rebuild"]

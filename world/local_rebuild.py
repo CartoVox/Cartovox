@@ -223,6 +223,22 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     fan = fan.reshape(land.shape)
     if np.any(delta[fan]):
         raise LocalUnavailable("the edit reshapes a delta the world built out into the sea")
+    # Valleys the sea drowned (world/coastal_forms.py) are read off the
+    # ground within their reach inland and the rivers that run into them. As
+    # with the fans, they stand as the last full rebuild left them unless the
+    # edit moves ground within that reach; a catchment the edit turns water
+    # into or out of, and the load that refills it, are the next full
+    # rebuild's to measure again.
+    form = getattr(hyd_saved, "coastal_form_m", None)
+    formed = (np.zeros(land.shape, dtype=bool) if form is None
+              else np.asarray(form, dtype=np.float64) != 0)
+    from .coastal_forms import MAX_REACH_KM
+    from .edit_influence import _dilate
+    reach = int(np.ceil(MAX_REACH_KM / (np.pi * float(grid.radius_km) / grid.h)))
+    if formed.any():
+        if (_dilate(delta != 0, reach) & formed).any():
+            raise LocalUnavailable("the edit moves ground within reach of a valley or "
+                                   "estuary the sea drowned")
     sealed = sealed_mask(grid, region_briefs)
     wear_protection = ctx.terrain_protection
     # The edit worn by the erosion passes inside its footprint, as a full
@@ -234,8 +250,11 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         raise LocalUnavailable("the saved ground does not hold the ground before erosion")
     unworn = saved_before if unworn is None else np.asarray(unworn, dtype=np.float64)
     stored = getattr(saved, "stored_overrides", None) or {}
+    # The land the full rebuild's erosion and repair read: before the fans
+    # were built and before the sea drowned its valleys.
+    read_land = (land & ~fan) | formed
     before, record_wear, line_cut = wear(
-        grid, cfg, unworn, delta, saved_before, land & ~fan, masks["water"],
+        grid, cfg, unworn, delta, saved_before, read_land, masks["water"],
         sealed=sealed, protection=wear_protection,
         removals=(stored.get("feature_removals", []), feature_removals),
         saved_cut=getattr(hyd_saved, "line_valley_cut_m", None))
@@ -247,11 +266,11 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         protected |= wear_protection.mask
     if sealed is not None:
         # Built ground on the land the repair reads, as a full rebuild keeps it.
-        protected |= np.asarray(sealed, dtype=bool) & land & ~fan
+        protected |= np.asarray(sealed, dtype=bool) & read_land
     repaired, repair_delta, terrain_repair = repair(
-        grid, cfg, before, land & ~fan, protected=protected)
+        grid, cfg, before, read_land, protected=protected)
     # At the archive's precision, as a full rebuild routes its final ground.
-    elev = np.where(fan, old_elev, repaired).astype(np.float32).astype(np.float64)
+    elev = np.where(fan | formed, old_elev, repaired).astype(np.float32).astype(np.float64)
     outside = ~masks["water"]
     moved = outside & (np.abs(elev - (old_elev + delta)) > 1e-3)
     if moved.any():
@@ -291,6 +310,8 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     hyd.terrain_repair_before_m = before.astype(np.float32)
     hyd.terrain_repair_protected = protected
     hyd.tides = hyd_saved.tides
+    if form is not None:
+        hyd.coastal_form_m = form
     if record_wear is not None:
         # The ground the next local rebuild wears its edit from.
         hyd.erosion_before_m = (unworn + delta).astype(np.float32)
@@ -342,6 +363,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         climate_coupling=coupling,
         coastal_erosion_report=published.get("coastal_erosion"),
         delta_report=published.get("delta_building"),
+        coastal_forms_report=published.get("coastal_forms"),
         aquifer_storage_scale_mm=(published.get("aquifers") or {}).get("storage_scale_mm"),
         frame_record=saved.frame_record, seam_shift=saved.seam_shift,
         **held_ground(ctx.out_dir, published, masks["ground"])))

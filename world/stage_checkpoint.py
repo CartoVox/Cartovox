@@ -182,7 +182,7 @@ TERRAIN_READ: Optional[Dict[str, frozenset]] = {
         "land", "sealed", "sealed_runoff_schema", "sealed_glacier_melt_mm_yr", "sealed_urban_loss_mm_yr", "built_ground_drains", "lake_routing", "terrain_repair_delta_m", "terrain_repair_before_m", "terrain_repair_protected",
         # A local rebuild wears an edit from the ground before erosion, and
         # adds a new river line's valley to the saved ones.
-        "erosion_before_m", "line_valley_cut_m",
+        "erosion_before_m", "line_valley_cut_m", "coastal_form_m",
         "snowmelt_fraction", "snowpack_mm", "snowpack_initial_mm", "snow_accumulation_mm_yr",
         "snow_reflection_season_names", "snow_reflection_seasonal_fraction",
         "stream_order", "substrate_permeability", "tides",
@@ -664,7 +664,8 @@ def round_ground(grid: Any, *objects: Any) -> None:
 
 # These saved fields deliberately retain float64. A difference of float32
 # heights need not itself be exactly representable in float32.
-EXACT_ARCHIVE_FIELDS = frozenset({('Hydrology', 'terrain_repair_delta_m')})
+EXACT_ARCHIVE_FIELDS = frozenset({('Hydrology', 'terrain_repair_delta_m'),
+                                   ('Hydrology', 'coastal_form_m')})
 
 
 def _stage_objects(sim: SimpleNamespace) -> List[Any]:

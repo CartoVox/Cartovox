@@ -167,6 +167,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     # Bounded drainage cuts on the finished terrain, inside the water stage.
     "drainage_terrain": "hydrology",
     "delta_building": "hydrology",
+    # Valleys the sea drowned since the glacial lowstand, after the deltas.
+    "coastal_forms": "hydrology",
     "built_ground": "hydrology",
     # A local rebuild runs the erosion passes again inside an edit's footprint.
     "local_rebuild": "hydrology",
@@ -1314,8 +1316,9 @@ DEFINITIONS: Dict[str, str] = {
 
     # --- glacial history ---
     "glaciation_enabled": "Whether a cold phase is reconstructed at all. Off "
-                          "leaves a world with no glacial erosion, no till and "
-                          "no ice-carved lakes.",
+                          "leaves a world with no glacial erosion, no till, "
+                          "no ice-carved lakes and no river valleys drowned by "
+                          "the sea's rise after it.",
 
     # --- resources ---
     "resource_model_enabled": "Whether geological resource provinces are "
@@ -1716,8 +1719,8 @@ HINTS: Dict[str, str] = {
     # --- surface ---
     "soil_profile_depth_m": "Mature soil depth on workable ground.",
     # --- glacial history ---
-    "glaciation_enabled": "Off: no glacial erosion, till or ice-carved lakes.",
-    "glacial_history_strength": "0 disables; above 1 a stronger ice-age legacy.",
+    "glaciation_enabled": "Off: no glacial erosion, till, ice-carved lakes or drowned valleys.",
+    "glacial_history_strength": "0 disables; above 1 a stronger ice-age legacy and deeper drowned valleys.",
     "glacial_max_cooling_c": "Ice-age cooling relative to the present.",
     "glacial_sheet_reach_km": "How far ice sheets spread from where snow persists.",
     "glacial_max_deposition_m": "Till and moraine left as the ice retreated.",
