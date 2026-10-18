@@ -17,3 +17,13 @@ This note grows as the work lands.
   pixels), and suggests reading the map as Painted lines instead.
 - Painted lines now find black lines on a light picture by themselves, so a
   black-on-white plate map reads without picking a colour.
+
+## Saving, updating and the Library
+
+- Each world in the Library now shows how long its last build took on your
+  computer, what kind of build it was (a new world, a whole rebuild, a local
+  rebuild, a version update or a resolution upgrade) and at which tier. The
+  world's details list its earlier builds too, and the World tab's "How this
+  world was built" panel gives the full short history with dates. Copies and
+  backups keep these times. Worlds last built before this version show no
+  time until they are next rebuilt.
