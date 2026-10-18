@@ -31,6 +31,28 @@ This note grows as the work lands.
 - The app does less work while the map just sits there: the spinning
   planet's coordinates update four times a second, and the help hints no
   longer rescan the whole page several times a second.
+- The time left on a build or rebuild is now worked out from each stage of
+  the build and how fast this machine has done it so far, instead of a
+  straight line through the progress bar. A rebuild that used to say about
+  40 minutes and finish in 10 now says close to what it takes, and the
+  figure keeps updating during long quiet stages instead of counting down to
+  nothing.
+- A rebuild of a world without atlas plates no longer sits under a third of
+  the bar for most of the run and then jumps to the end.
+- Until the first stage has finished, the build window and the progress dock
+  give a range ("about 2–5 min left") rather than one exact-looking figure;
+  then one figure and how sure it is.
+- The rebuild review now says roughly how long the rebuild will take, for
+  whole, local and partial rebuilds, using the same range the rebuild then
+  starts with. Rebuilds are timed and remembered on this machine, so later
+  estimates use its own speed.
+- The build window's memory line now shows the whole app, as the system's
+  monitor counts it, with the build's and the window's shares beside it
+  ("CartoVox using 24 GB (build 11 GB, window 13 GB)"). It used to show only
+  the build's part.
+- A build no longer keeps the data the app had read for open worlds sitting
+  beside it (about 200 MB per Full world opened), and on Windows it hands
+  back the memory it was keeping for reuse when the machine runs short.
 
 ## Saving, updating and the Library
 
@@ -41,3 +63,8 @@ This note grows as the work lands.
   world was built" panel gives the full short history with dates. Copies and
   backups keep these times. Worlds last built before this version show no
   time until they are next rebuilt.
+
+## Known limits
+
+- On Windows the memory line has not yet been checked against Task Manager
+  on a real machine; it counts each part the way Task Manager does.
