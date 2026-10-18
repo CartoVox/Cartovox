@@ -215,6 +215,9 @@ def prepare_resolution_upgrade(source_dir: str, target_dir: str,
             "memory_profile": 'standard',
             "tags": list(source_manifest.get("tags") or []),
             "notes": source_manifest.get("notes") or "",
+            # The same world: its name is drawn from the same recipe.
+            **({"creation_name_key": source_manifest["creation_name_key"]}
+               if source_manifest.get("creation_name_key") else {}),
         })
         atomic_write_json(os.path.join(target_dir, "resolution_upgrade.json"), {
             "source_world_id": os.path.basename(os.path.abspath(source_dir)),

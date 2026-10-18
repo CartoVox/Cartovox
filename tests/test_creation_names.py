@@ -26,3 +26,13 @@ def test_automatic_duplicate_names_are_reserved_without_renaming_existing_worlds
     assert load_manifest(str(tmp_path / 'first'))['name'] == 'Aeth'
     assert load_manifest(str(tmp_path / 'second'))['name'] == 'aeth 2'
     assert reserve_generated_name(str(tmp_path / 'new'), 'Aeth') == chosen
+
+
+def test_the_recipe_key_is_kept_in_the_manifest_for_naming_to_read(tmp_path):
+    # update_manifest drops keys it does not know; this one was dropped, so
+    # every new world was named as if it had no recipe.
+    from world.manifest import update_manifest
+    ensure_manifest(str(tmp_path), world_id='w', seed=42, name='World 42')
+    key = recipe_key(PlanetConfig(seed=42))
+    update_manifest(str(tmp_path), {'creation_name_key': key})
+    assert load_manifest(str(tmp_path))['creation_name_key'] == key

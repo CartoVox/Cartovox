@@ -4,6 +4,15 @@ Delta V11 is the eleventh Delta release. Everything below is new or fixed
 since Delta V10, which was shared with invited testers on 18 October 2026.
 This note grows as the work lands.
 
+## Create
+
+- A new world's own name is now drawn from everything you chose for it, not
+  the seed alone, and a new world never takes the name of one already in
+  your Library: a second world built from the same settings becomes
+  "Nimadolen 2". This was meant to arrive in Delta V7 but never took effect.
+  Worlds you already have keep their names; Library › Update to this version
+  is offered for them, and updating keeps their names too.
+
 ## Imported and drawn worlds
 
 - A tectonic plate map read as Boundary lines no longer has to be a perfect

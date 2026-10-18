@@ -21,7 +21,7 @@ import studio
 
 from world import world_update_job_runners
 from world.config import CONFIG
-from world.manifest import ensure_manifest, load_manifest
+from world.manifest import ensure_manifest, load_manifest, update_manifest
 from world.resolution_upgrade import (prepare_resolution_upgrade,
                                       resolution_upgrade_plan)
 
@@ -110,6 +110,7 @@ def test_preparation_creates_a_separate_project_and_copies_author_state(
         tmp_path):
     source = tmp_path / "world_quick"
     _quick_world(source)
+    update_manifest(str(source), {"creation_name_key": "a1b2c3d4e5f6a1b2c3d4e5f6"})
     (source / "lore_overrides.json").write_text(
         json.dumps({"renames": {"realms": {"realm:1": "Home"}}}),
         encoding="utf-8")
@@ -129,6 +130,7 @@ def test_preparation_creates_a_separate_project_and_copies_author_state(
     assert manifest["id"] == "world_full_copy"
     assert manifest["project_status"] == "generating"
     assert manifest["name"] == "The Quick One - Full simulation"
+    assert manifest["creation_name_key"] == "a1b2c3d4e5f6a1b2c3d4e5f6"
     assert prepared["source"]["width"] == 720
     assert prepared["target"]["width"] == 1440
 
