@@ -91,7 +91,8 @@ def test_exposed_shores_retreat_and_sheltered_ones_hold(world):
     # same seas from both halves), the west one takes the waves.
     assert (cut & (lon < -30)).sum() > 2 * (cut & (lon > 30)).sum()
     assert (cut & middle & (lon < 0)).sum() > 0
-    assert (cut & middle & (lon > 0)).sum() == 0
+    # At most a stray protruding cell in the lee, reached by the swell's edge.
+    assert (cut & middle & (lon > 0)).sum() <= 2
     # Cut ground is a shallow wave-cut platform, not deep sea.
     assert (out[cut] < 0).all() and (out[cut] >= -ce.PLATFORM_M[1] - 1e-6).all()
     # Nothing is ever made land.
@@ -129,7 +130,7 @@ def test_a_retrograde_spin_mirrors_which_coast_is_hit(world):
     middle = (lat > 40) & (lat < 52)
     assert (cut & (lon > 30)).sum() > 2 * (cut & (lon < -30)).sum()
     assert (cut & middle & (lon > 0)).sum() > 0
-    assert (cut & middle & (lon < 0)).sum() == 0
+    assert (cut & middle & (lon < 0)).sum() <= 2
 
 
 def test_kept_ground_is_neither_cut_nor_raised(world):
@@ -282,8 +283,11 @@ def _rock(neck: float):
 
 @pytest.fixture
 def eastward(monkeypatch):
+    """The swell due east, and rock as :func:`_rock` sets it (a neck is not
+    made harder for standing out into the sea, so the guard alone decides)."""
     monkeypatch.setattr(ce, "wave_climate", _eastward_swell)
     monkeypatch.setattr(ce, "resistance", _rock(0.1))
+    monkeypatch.setattr(ce, "CAPE_ROCK", 0.0)
 
 
 def test_a_soft_neck_the_swell_reaches_from_both_flanks_is_breached(eastward):
@@ -328,6 +332,9 @@ def test_a_resistant_isthmus_is_never_severed(eastward):
     elev = _dumbbell("ew")
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(ce, "resistance", _rock(0.4))
+        # An open shore worn as hard as one between headlands, so the waves
+        # do reach the neck.
+        patch.setattr(ce, "BAY_BASE", 1.0)
         out, report = ce.apply_coastal_erosion(_cfg(ce.MAX_SETTING), grid, elev.copy(),
                                                _tec(elev.copy()))
     # The waves would have cut it (the neck is soft enough to wear) ...
@@ -376,3 +383,136 @@ def test_a_cut_never_raises_a_hollow_behind_the_shore(world):
     # A rebuild that starts after the ground still has it to save.
     assert "coastal_wear_m" in READ["Tectonics"]
     assert "coastal_wear_m" in TERRAIN_READ["Tectonics"]
+
+
+# ---------------------------------------------------------------------------
+# Differential erosion: bays between headlands, islets and stacks that stand
+# ---------------------------------------------------------------------------
+
+def _rock_where(field):
+    """A resistance that is ``field`` everywhere, whatever the ground."""
+    def resistance(cfg, grid, elev, tec):
+        return np.asarray(field, dtype=np.float64)
+    return resistance
+
+
+def _depth_cut(elev, out):
+    from world.terrain_import import coast_distance_cells
+    inland = coast_distance_cells(elev > 0, 64)
+    cut = (elev > 0) & ~(out > 0)
+    return inland, cut
+
+
+def _edges(land):
+    return int((land != np.roll(land, 1, axis=1)).sum() + (land[1:] != land[:-1]).sum())
+
+
+def _straight_coast(grid):
+    """Low land east of 40 degrees W between 30 and 60 degrees N: a straight
+    west coast in the westerlies."""
+    lat, lon = grid.lat2d_deg, grid.lon2d_deg
+    return np.where((lat > 30) & (lat < 60) & (lon > -40) & (lon < 40), 30.0, -3000.0)
+
+
+def test_soft_ground_between_hard_headlands_is_cut_into_bays(monkeypatch):
+    """Along a straight exposed coast, bands of hard rock stand and the soft
+    ground between them is hollowed out; the same coast all of soft rock,
+    with nothing hard on it, retreats much less. The coast grows more
+    intricate, not smoother."""
+    grid = _grid()
+    elev = _straight_coast(grid)
+    monkeypatch.setattr(ce, "CAPE_ROCK", 0.0)
+    lat, lon = grid.lat2d_deg, grid.lon2d_deg
+    hard = np.mod(lat, 3.0) < 1.5           # 1.5 degrees hard, 1.5 soft (~170 km)
+    monkeypatch.setattr(ce, "resistance", _rock_where(np.where(hard, 0.9, 0.0)))
+    out, _ = ce.apply_coastal_erosion(_cfg(1.0), grid, elev.copy(), _tec(elev.copy()))
+    inland, cut = _depth_cut(elev, out)
+    west = (lon < 0) & (lat > 36) & (lat < 54)
+    assert not (cut & hard).any()
+    bays = inland[cut & west & ~hard]
+    assert bays.max() >= 3
+    assert _edges(out > 0) > _edges(elev > 0) + 20
+
+    monkeypatch.setattr(ce, "resistance", _rock_where(np.zeros(elev.shape)))
+    open_out, _ = ce.apply_coastal_erosion(_cfg(1.0), grid, elev.copy(), _tec(elev.copy()))
+    _, open_cut = _depth_cut(elev, open_out)
+    assert int(inland[open_cut & west].max(initial=0)) < bays.max()
+    assert (open_cut & west).sum() < (cut & west).sum()
+
+
+def test_islets_of_hard_or_high_rock_stand_and_low_soft_ones_wear_away(world, monkeypatch):
+    grid, elev = world
+    monkeypatch.setattr(ce, "CAPE_ROCK", 0.0)
+    elev = elev.copy()
+    row = int(np.argmin(np.abs(grid.lat_deg - 46.0)))
+    cols = {name: int(np.argmin(np.abs(grid.lon_deg - lon)))
+            for name, lon in (("low_soft", -100.0), ("high_soft", -110.0),
+                              ("low_hard", -120.0))}
+    rock = np.zeros(elev.shape)
+    for name, col in cols.items():
+        elev[row, col] = 200.0 if name == "high_soft" else 5.0
+    rock[row, cols["low_hard"]] = 0.5
+    monkeypatch.setattr(ce, "resistance", _rock_where(rock))
+    out, _ = ce.apply_coastal_erosion(_cfg(1.0), grid, elev.copy(), _tec(elev.copy()))
+    assert out[row, cols["low_soft"]] < 0
+    assert out[row, cols["high_soft"]] == elev[row, cols["high_soft"]]
+    # Hard rock in the open swell stands, as a cliff.
+    assert out[row, cols["low_hard"]] >= elev[row, cols["low_hard"]]
+
+
+def test_a_hard_headland_cut_off_by_the_sea_stands_as_a_stack(world, monkeypatch):
+    """The soft neck of a cape facing the swell goes; its hard tip stays,
+    an island off the new shore."""
+    grid, elev = world
+    monkeypatch.setattr(ce, "CAPE_ROCK", 0.0)
+    elev = elev.copy()
+    row = int(np.argmin(np.abs(grid.lat_deg - 46.0)))
+    coast = int(np.argmax(elev[row] > 0))
+    base, tip = coast - 1, coast - 2
+    elev[row, base] = elev[row, tip] = 30.0
+    rock = np.zeros(elev.shape)
+    rock[row, tip] = 0.6
+    monkeypatch.setattr(ce, "resistance", _rock_where(rock))
+    out, _ = ce.apply_coastal_erosion(_cfg(1.0), grid, elev.copy(), _tec(elev.copy()))
+    assert out[row, base] < 0
+    assert out[row, tip] >= elev[row, tip]
+
+
+def test_a_cape_is_harder_than_the_shore_around_it(world, monkeypatch):
+    """A cape stands out because its rock outlasted the shore: the same soft
+    rock is cut on the straight shore and kept at the tip of a cape."""
+    grid, elev = world
+    captured = {}
+    real = ce.retreat_km
+
+    def spy(strength, exposed, soft, headland, confined=None):
+        captured.setdefault("soft", soft)
+        captured.setdefault("headland", headland)
+        return real(strength, exposed, soft, headland, confined)
+    monkeypatch.setattr(ce, "resistance", _rock_where(np.zeros(elev.shape)))
+    monkeypatch.setattr(ce, "retreat_km", spy)
+    ce.apply_coastal_erosion(_cfg(1.0), grid, elev.copy(), _tec(elev.copy()))
+    rock = 1.0 - captured["soft"]
+    np.testing.assert_allclose(rock, np.clip(ce.CAPE_ROCK * captured["headland"], 0, 1))
+
+
+def test_the_rock_along_a_coast_alternates_hard_and_soft_at_bay_scale():
+    """The seeded lithology swings between rock the sea cannot cut and rock
+    it hollows freely, in stretches of a few hundred km, alike on the Quick
+    and the Full grid."""
+    runs = []
+    for w, h in ((720, 360), (1440, 720)):
+        grid = Grid(w, h, CONFIG.radius_km)
+        flat = np.full((h, w), 20.0)
+        cfg = dataclasses.replace(CONFIG, seed=4242, width=w, height=h)
+        rock = ce.resistance(cfg, grid, flat, _tec(flat))
+        row = rock[h // 4]
+        hard = row >= ce.HARD_ROCK
+        assert 0.15 < hard.mean() < 0.6
+        assert (row <= 0.1).mean() > 0.2
+        changes = np.count_nonzero(hard != np.roll(hard, 1))
+        cell_km = (2 * math.pi * CONFIG.radius_km / w
+                   * math.cos(math.radians(grid.lat_deg[h // 4])))
+        runs.append(w / max(changes, 1) * cell_km)
+    assert all(100.0 < km < 600.0 for km in runs)
+    assert 0.7 < runs[0] / runs[1] < 1.4

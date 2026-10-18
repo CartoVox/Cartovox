@@ -24,19 +24,29 @@ What it reads, kept honest and simple, because the climate has not run yet:
   facing a long fetch is hit hardest; one with land upwind is sheltered.
 * **What the coast is made of.** Ground already standing high near the shore,
   coasts near an ocean trench or a mountain belt, and flood-basalt provinces
-  are resistant; low coastal plains on quiet margins are soft. A slow,
-  seeded lithology field (its own noise, not a shared random stream) varies
-  the rock along a coast, so hard and soft stretches alternate the way they
-  do on a discordant coast and the sea cuts bays between headlands.
+  are resistant; low coastal plains on quiet margins are soft. A seeded
+  lithology field (its own noise, not a shared random stream) swings the
+  rock along a coast sharply between ground the sea cannot cut and ground it
+  hollows freely, in stretches of one to three hundred km -- the same on
+  every grid -- the way hard and soft beds alternate on a discordant coast.
+  A cape is harder than the shore around it (:data:`CAPE_ROCK`): it stands
+  out into the sea because its rock outlasted the coast beside it.
 * **Its shape.** A shore cell with little land around it is a headland and
-  takes more of the wave's energy.
+  takes a little more of the wave's energy; soft shore with hard coast on
+  both sides of it along the shore lies between headlands
+  (:func:`_between_headlands`).
 
-What it does: exposed soft ground is cut back a cell at a time to a shallow
-wave-cut platform, as far as the wave drive on the shore reaches, so the
-retreat stays bounded: :data:`RETREAT_KM` per unit of the setting on a fully
-exposed, soft, straight shore, up to :data:`MAX_DRIVE` times that on a soft
-cape (135 km at 1, about five cells at 1440 x 720), and nothing on hard rock
-or in the lee. Exposed resistant shores keep their
+What it does: differential erosion. Exposed soft ground between hard
+headlands is cut back a cell at a time to a shallow wave-cut platform, as
+far as the wave drive reaches or until the headlands shelter it, so the sea
+carves bays and the hard stretches stand out as capes. An open soft shore
+with nothing hard beside it retreats much less (:data:`BAY_BASE`), so
+straight coasts do not simply move inland. The retreat stays bounded:
+:data:`RETREAT_KM` x :data:`MAX_DRIVE` per unit of the setting at the most
+(234 km at 0.6), and nothing on hard rock or in the lee. Islets of hard or
+high rock stand -- most small islands are rock that outlasted the coast
+around them -- and only low, soft ones wear away; a hard headland the sea
+cuts off is left as a stack. Exposed resistant shores keep their
 ground and gain a cliff: the first cells inland are raised toward a minimum
 height that scales with the setting, never above the ground behind them, so
 no hollow is made where water could not drain. Sheltered coasts are left as
@@ -72,9 +82,10 @@ MAX_SETTING = 2.0
 FETCH_CAP_KM = 1800.0
 #: A strait or sound narrower than this raises no sea worth the name.
 FETCH_FLOOR_KM = 150.0
-#: How far an exposed, soft, straight shore retreats per unit of the
-#: setting; a soft headland goes up to :data:`MAX_DRIVE` times as far.
-RETREAT_KM = 90.0
+#: How far soft ground in the open swell between headlands retreats per
+#: unit of the setting at a drive of 1 (see :func:`retreat_km`); the drive
+#: reaches :data:`MAX_DRIVE` at the most.
+RETREAT_KM = 260.0
 #: Depth of the wave-cut platform left where land was cut away.
 PLATFORM_M = (12.0, 40.0)
 #: The cliff a fully exposed, fully resistant shore stands at per unit.
@@ -94,6 +105,46 @@ MAX_DRIVE = 1.5
 HEADLAND_KM = 120.0
 #: Own noise stream for the rock along a coast.
 LITHOLOGY_SEED_SALT = 0x5EA_C0A57
+#: The rock along a coast: how much it swings between hard and soft, how
+#: sharply it changes from one to the other, and how often. A frequency of
+#: 25 on the unit sphere and two octaves give stretches of one to three
+#: hundred km, a few cells at 720 x 360 and twice as many at 1440 x 720; a
+#: finer octave would be noise from cell to cell at Quick.
+LITHOLOGY_CONTRAST = 0.8
+LITHOLOGY_SHARPNESS = 5.0
+LITHOLOGY_FREQ = 25.0
+LITHOLOGY_OCTAVES = 2
+#: How much more of the swell a cape takes than a straight shore (drive x
+#: base + gain x headland).
+HEADLAND_BASE = 1.0
+HEADLAND_GAIN = 0.4
+#: How much harder the rock of a cape is than the shore around it (x the
+#: headland measure of the coast before the wear).
+CAPE_ROCK = 0.5
+#: Rock this hard does not give way to the waves (see :func:`retreat_km`).
+HARD_ROCK = 0.55
+#: Soft shore with hard coast on both sides of it along the shore, within
+#: this reach, lies between headlands: its drive is scaled by
+#: :data:`BAY_BASE` + :data:`BAY_GAIN`, an open soft shore's by
+#: :data:`BAY_BASE` alone.
+BAY_KM = 150.0
+#: Hard ground this near the sea is coast a bay can be cut between.
+BAY_COAST_KM = 110.0
+#: Hard coast counts as lying along the shore within the cone where the
+#: shore's line takes at least this share of the distance (0.4: 66 degrees).
+BAY_CONE = 0.4
+BAY_BASE = 0.3
+BAY_GAIN = 2.0
+#: An island smaller than this is an islet ...
+ISLET_KM2 = 40_000.0
+#: ... and the waves wear it away only where it is lower than this and its
+#: rock softer than :data:`ISLET_SOFT`: most islets are rock that outlasted
+#: the coast around them.
+ISLET_LOW_M = 20.0
+ISLET_SOFT = 0.3
+#: A piece of the coast the cut leaves standing alone goes with it only if
+#: its rock is softer than this; a harder one stays, a stack.
+STACK_ROCK = 0.5
 #: A cut that would part two bodies of land each at least this large is
 #: cutting through an isthmus, not taking a stack off a cape.
 ISTHMUS_SIDE_KM2 = 20_000.0
@@ -291,8 +342,8 @@ def resistance(cfg, grid, elev: np.ndarray, tec) -> np.ndarray:
         rock = rock + 0.6 * np.clip(igneous, 0.0, 1.0)
     # Hard and soft stretches alternate along a coast at a few hundred km.
     noise = Noise3D((int(getattr(cfg, "seed", 0)) ^ LITHOLOGY_SEED_SALT) & 0x7FFFFFFF)
-    lith = noise.fbm(grid.xyz, 3, 18.0, 2.2, 0.55, offset=31.7)
-    rock = rock + 0.35 * np.tanh(3.0 * lith)
+    lith = noise.fbm(grid.xyz, LITHOLOGY_OCTAVES, LITHOLOGY_FREQ, 2.2, 0.55, offset=31.7)
+    rock = rock + LITHOLOGY_CONTRAST * np.tanh(LITHOLOGY_SHARPNESS * lith)
     return np.clip(rock, 0.0, 1.0)
 
 
@@ -516,12 +567,74 @@ def _headland(grid, land: np.ndarray) -> np.ndarray:
     return np.clip((0.62 - frac) / 0.35, 0.0, 1.0)
 
 
+def _between_headlands(grid, land: np.ndarray, shore: np.ndarray,
+                       hard: np.ndarray) -> np.ndarray:
+    """1 on soft shore with hard coast on both sides of it along the shore
+    within :data:`BAY_KM`, 0 elsewhere.
+
+    The shore's line runs across the slope of the land share around it.
+    Hard ground at the coast (within :data:`BAY_COAST_KM` of the sea) is
+    looked for within :data:`BAY_KM` in two cones (:data:`BAY_CONE`), one
+    each way along that line; ground straight behind the shore is in
+    neither.
+    """
+    out = np.zeros(land.shape, dtype=np.float64)
+    rows, cols = np.nonzero(shore & ~hard)
+    if rows.size == 0:
+        return out
+    h, w = land.shape
+    cell_km = math.pi * float(grid.radius_km) / h
+    coast = ~land
+    for _ in range(max(1, int(round(BAY_COAST_KM / cell_km)))):
+        coast = coast | _touching(coast)
+    hard_coast = hard & land & coast
+    share = grid.smooth_km(land.astype(np.float64), BAY_KM)
+    east = 0.5 * (np.roll(share, -1, axis=1) - np.roll(share, 1, axis=1))
+    north = np.zeros_like(share)
+    north[1:-1] = 0.5 * (share[:-2] - share[2:])
+    gx, gy = east[rows, cols], north[rows, cols]
+    norm = np.hypot(gx, gy)
+    ok = norm > 1e-9
+    tx = np.where(ok, -gy / np.maximum(norm, 1e-9), 0.0)
+    ty = np.where(ok, gx / np.maximum(norm, 1e-9), 0.0)
+    # A cell's width in km, never taken narrower than a third of its height.
+    wide_km = cell_km * np.maximum(np.cos(np.deg2rad(np.asarray(grid.lat_deg)[rows])), 0.35)
+    reach_rows = max(1, int(math.ceil(BAY_KM / cell_km)))
+    reach_cols = max(1, int(math.ceil(BAY_KM / float(wide_km.min()))))
+    plus = np.zeros(rows.size, dtype=bool)
+    minus = np.zeros(rows.size, dtype=bool)
+    for dr in range(-reach_rows, reach_rows + 1):
+        rr = rows + dr
+        inside = (rr >= 0) & (rr < h)
+        rr = np.clip(rr, 0, h - 1)
+        dy = -dr * cell_km
+        for dc in range(-reach_cols, reach_cols + 1):
+            dx = dc * wide_km
+            dist = np.hypot(dx, dy)
+            along = dx * tx + dy * ty
+            near = inside & (dist <= BAY_KM) & (np.abs(along) >= BAY_CONE * dist) & (dist > 0)
+            if not near.any():
+                continue
+            hit = near & hard_coast[rr, (cols + dc) % w]
+            plus |= hit & (along > 0)
+            minus |= hit & (along < 0)
+    out[rows, cols] = (plus & minus & ok).astype(np.float64)
+    return out
+
+
 def retreat_km(strength: float, exposed: np.ndarray, soft: np.ndarray,
-               headland: np.ndarray) -> np.ndarray:
-    """How far each shore cell's ground is worn back, in km."""
+               headland: np.ndarray, confined: Optional[np.ndarray] = None) -> np.ndarray:
+    """How far each shore cell's ground is worn back, in km.
+
+    ``confined`` (0..1, :func:`_between_headlands`) marks soft ground between
+    hard headlands, which is hollowed into a bay; an open soft shore with
+    nothing hard beside it retreats less (:data:`BAY_BASE`).
+    """
     open_sea = np.clip(exposed / FULL_EXPOSURE, 0.0, 1.0)
     give = np.clip((soft - 0.45) / 0.45, 0.0, 1.0)
-    drive = open_sea * give * (0.6 + 1.4 * headland)
+    drive = open_sea * give * (HEADLAND_BASE + HEADLAND_GAIN * headland)
+    if confined is not None:
+        drive = drive * (BAY_BASE + BAY_GAIN * confined)
     return RETREAT_KM * strength * np.clip(
         (drive - DRIVE_FLOOR) / (1.0 - DRIVE_FLOOR), 0.0, MAX_DRIVE)
 
@@ -545,8 +658,17 @@ def erode(cfg, grid, elev: np.ndarray, tec, held: Optional[np.ndarray] = None
     land0 = land_mask(grid, out)
     waves = wave_climate(grid, cfg)
     rock = resistance(cfg, grid, out, tec)
+    # A cape stands out into the sea because its rock outlasted the shore
+    # around it.
+    rock = np.clip(rock + CAPE_ROCK * _headland(grid, land0), 0.0, 1.0)
     soft = 1.0 - rock
     keep = np.zeros(out.shape, dtype=bool) if held is None else held
+    # Islets of hard or high rock stand; only low, soft ones wear away.
+    bodies = _components(land0)
+    area = np.asarray(grid.cell_area_km2, dtype=np.float64)
+    body_km2 = np.bincount(bodies[land0], weights=area[land0])
+    islet = land0 & (body_km2[np.maximum(bodies, 0)] < ISLET_KM2)
+    standing = islet & ~((out < ISLET_LOW_M) & (rock < ISLET_SOFT))
     cell_km = math.pi * float(grid.radius_km) / grid.h
     most_km = RETREAT_KM * strength * MAX_DRIVE
     passes = max(0, min(12, int(math.ceil(most_km / cell_km - 0.5))))
@@ -561,10 +683,13 @@ def erode(cfg, grid, elev: np.ndarray, tec, held: Optional[np.ndarray] = None
         shore = _shore(land)
         exposed = exposure(grid, land, shore, waves)
         exposed_last = exposed
-        reach = retreat_km(strength, exposed, soft, _headland(grid, land))
+        # Only shore the swell reaches can be hollowed; the rest need not be asked.
+        confined = _between_headlands(grid, land, shore & (exposed > 0.0), rock >= HARD_ROCK)
+        reach = retreat_km(strength, exposed, soft, _headland(grid, land), confined)
         # The k-th cell back from the shore gives way once the retreat
         # passes its middle.
-        go = shore & (reach > (k + 0.5) * cell_km) & ~keep & (out < UNCUTTABLE_M)
+        go = (shore & (reach > (k + 0.5) * cell_km) & ~keep & ~standing
+              & (out < UNCUTTABLE_M))
         go, opened, held_back = _guard_isthmuses(grid, land, go, rock, waves, breaches_left)
         breaches += opened
         breaches_left -= len(opened)
@@ -583,7 +708,7 @@ def erode(cfg, grid, elev: np.ndarray, tec, held: Optional[np.ndarray] = None
     # stays, a stack off the new shore.
     if cut.any():
         alone = (land & ~_touching(land) & _touching(land0) & _touching(cut)
-                 & (rock < 0.5) & ~keep & (out < UNCUTTABLE_M))
+                 & (rock < STACK_ROCK) & ~keep & ~standing & (out < UNCUTTABLE_M))
         if alone.any():
             out[alone] = np.minimum(out[alone], -PLATFORM_M[0])
             land &= ~alone

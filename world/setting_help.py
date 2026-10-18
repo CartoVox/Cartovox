@@ -1155,17 +1155,19 @@ DEFINITIONS: Dict[str, str] = {
                         "fringe of islands warped into a coastline. 0 leaves "
                         "the smooth edge of the continental crust; 2 doubles "
                         "every bay. 1 is how CartoVox draws coasts by default.",
-    "coastal_erosion": "How hard the sea wears the coasts it reaches. Soft "
-                       "capes facing a long stretch of open sea under the "
-                       "prevailing wind are cut back and soft shores hollow "
-                       "into bays, while exposed hard rock stands as cliffs; "
-                       "sheltered coasts barely change. A narrow neck of soft "
-                       "ground the swell reaches from both sides may be "
-                       "breached into a strait; a hard one is never cut "
-                       "through. 0.6, the default, cuts a soft cape back "
-                       "about 80 km; 0 leaves every coast as the plates drew "
-                       "it. An imported or drawn map keeps the coast it was "
-                       "drawn with.",
+    "coastal_erosion": "How hard the sea wears the coasts it reaches. Where "
+                       "soft ground lies between hard headlands facing open "
+                       "sea under the prevailing wind, the waves hollow it "
+                       "into bays and the hard rock stands out as capes and "
+                       "cliffs; islets of hard or high rock stand, and a hard "
+                       "headland the sea cuts off is left as a stack. Open "
+                       "soft shores and sheltered coasts change little. A "
+                       "narrow neck of soft ground the swell reaches from "
+                       "both sides may be breached into a strait; a hard one "
+                       "is never cut through. 0.6, the default, cuts bays up "
+                       "to about 230 km deep; 0 leaves every coast as the "
+                       "plates drew it. An imported or drawn map keeps the "
+                       "coast it was drawn with.",
     "coast_margin_typing": "Keep coasts that face a subduction trench straighter "
                            "and rifted coasts bayed and island-strewn, so a "
                            "continent's outline says which way its plates move. "
@@ -1573,7 +1575,7 @@ HINTS: Dict[str, str] = {
     "continent_zone_gap_km": "Sea between reachable zones; wider keeps its ocean clear of islands.",
     "coast_raggedness": "0 smooth, 1 the default, 2 doubles every bay.",
     "coast_margin_typing": "Trench-facing coasts stay straight, rifted ones bayed, showing plate motion.",
-    "coastal_erosion": "Wind-facing soft capes retreat, bays deepen, hard rock stands as cliffs.",
+    "coastal_erosion": "Soft ground between hard headlands becomes bays; hard rock stands as capes.",
     "craton_max_latitude_deg": "How near the poles continents may start; 90 removes the limit.",
     # --- tectonics: relief ---
     "continental_base_m": "Height of continental crust before mountains are added.",
@@ -2099,10 +2101,9 @@ DEFAULT_RATIONALES: Dict[str, str] = {
                            "without turning every plate into a reference chart.",
     "lake_display_profile": "Balanced display hides only minor unnamed water "
                             "on general maps while preserving every solved lake in data.",
-    "coastal_erosion": "0.6 cuts a soft cape back about 80 km and costs about "
-                       "1% of the land (0.8 to 1.3% on the four reference "
-                       "worlds), enough to shape bays and cliffs without "
-                       "redrawing the continents.",
+    "coastal_erosion": "0.6 makes coasts more varied, not smoother: on the "
+                       "four reference worlds shores grow 2 to 4% longer, "
+                       "with more bays and islets, for under 1% of the land.",
 }
 
 FIELD_INTRODUCED_VERSION: Dict[str, int] = {
