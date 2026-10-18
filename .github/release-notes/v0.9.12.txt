@@ -40,6 +40,18 @@ This note grows as the work lands.
   m below sea level, as Earth's enclosed basins do. In a desert it is a salt
   flat or a salty lake there; in a wet climate it is still a lake to its
   brim, only shallower. Ground you imported or protected is never changed.
+- The sea now carves every new world's coasts by default (Coastal erosion
+  0.6 in Advanced). The rock along a coast alternates between hard and soft:
+  where soft ground lies between hard headlands facing the open sea, the
+  waves hollow it into bays, and the hard rock stands out as capes, cliffs
+  and sea stacks. Small islands of hard or high rock stay; only low, soft
+  islets wear away. Coasts come out longer and more indented than before,
+  with more bays and islets, for under 1% of the land. Set it to 0 for
+  coasts exactly as the plates drew them.
+- A narrow neck of land joining two sizeable landmasses is no longer cut
+  through by accident. Only a short neck of soft ground that the swell
+  reaches from both sides can be breached into a strait, and only a few in
+  any world; a neck of hard rock is never severed.
 
 ## Imported and drawn worlds
 
@@ -56,6 +68,10 @@ This note grows as the work lands.
   black-on-white plate map reads without picking a colour.
 - Fjords are never cut into an imported or drawn coast, kept areas or built
   ground; those coasts stay as drawn.
+- An imported map or a world you drew keeps its coastline exactly as drawn,
+  whether you asked for its ground rebuilt or kept as supplied. Only the
+  generated ground around a map that covers part of the world is worn by the
+  sea.
 
 ## Editing a built world
 
@@ -106,6 +122,12 @@ This note grows as the work lands.
   ground lies below sea level and whether it holds a salt flat or a lake's
   shore. Click a cell there and the inspector says how far below sea level
   it is.
+
+## The living world
+
+- Each world now keeps a record of what the waves did to every cell, where a
+  coast was cut back and where a cliff was raised, in its saved data and in
+  the scientific data export.
 
 ## Speed and memory
 

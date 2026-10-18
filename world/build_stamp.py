@@ -74,7 +74,7 @@ from typing import Any, Dict, Mapping, Optional
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 69
+GENERATOR_EPOCH = 70
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -290,6 +290,9 @@ GENERATOR_CHANGES = (
     (69, "Delta V11",
      "Pull-apart basins sink where continental transforms open; enclosed "
      "sea-floor pockets fill with sediment to about -450 m."),
+    (70, "Delta V11",
+     "Sea carves coasts by default: soft ground between hard headlands "
+     "becomes bays; imported and drawn coasts stay as drawn."),
 )
 
 
