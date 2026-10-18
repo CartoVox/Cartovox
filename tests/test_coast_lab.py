@@ -20,6 +20,8 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 
+from world.build_stamp import STAMP_FIELD, current_stamp
+
 from world import coast_lab as cl
 from world.coastal_erosion import erode
 from world.sea_basins import land_mask
@@ -72,7 +74,8 @@ def _write_world(directory: Path, *, wear_saved=True, setting=1.2, fjord=False):
     np.savez_compressed(str(directory / "world_data.npz"), **arrays)
     (directory / "world_config.json").write_text(json.dumps({
         "seed": 7, "width": COLUMNS, "height": ROWS, "radius_km": RADIUS_KM,
-        "coastal_erosion": setting, "glacial_fjord_depth_m": 600.0}), encoding="utf-8")
+        "coastal_erosion": setting, "glacial_fjord_depth_m": 600.0,
+        STAMP_FIELD: current_stamp()}), encoding="utf-8")
     return ground, land_mask(grid, ground), report
 
 
@@ -137,6 +140,23 @@ def test_a_world_that_saved_no_wear_says_so(tmp_path):
     assert {row["id"]: row["state"] for row in summary["sources"]}["wear"] == "off"
     before, after = summary["counts"]["before"], summary["counts"]["after"]
     assert before["shoreline_km"] == after["shoreline_km"]
+
+
+def test_drowned_valleys_are_missing_only_from_worlds_made_before_the_step(tmp_path):
+    # The step saves its ground only when it drowned something: a world made
+    # since has none to show, one made before cannot say.
+    current = tmp_path / "current" / WORLD_ID
+    _write_world(current)
+    assert {row["id"]: row["state"] for row in cl.summary(str(current))["sources"]}["forms"] == "saved"
+    older = tmp_path / "older" / WORLD_ID
+    _write_world(older)
+    path = older / "world_config.json"
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    saved[STAMP_FIELD] = dict(saved[STAMP_FIELD], generator_epoch=cl.FORMS_EPOCH - 1)
+    path.write_text(json.dumps(saved), encoding="utf-8")
+    summary = cl.summary(str(older))
+    assert {row["id"]: row["state"] for row in summary["sources"]}["forms"] == "missing"
+    assert not summary["exact"]
 
 
 # ---------------------------------------------------------------------------

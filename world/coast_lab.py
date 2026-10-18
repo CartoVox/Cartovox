@@ -34,7 +34,6 @@ from __future__ import annotations
 
 from collections import OrderedDict
 import dataclasses
-import importlib.util
 import math
 import os
 import threading
@@ -254,6 +253,11 @@ def _touching8(grid, mask: np.ndarray) -> np.ndarray:
     return grid.neighbors8(np.asarray(mask, dtype=np.int8)).max(axis=0) > 0
 
 
+#: The generator epoch from which every build ran the drowned-valley step
+#: (world/coastal_forms.py, world/build_stamp.py).
+FORMS_EPOCH = 71
+
+
 def _source(source_id: str, state: str) -> Dict[str, Any]:
     return {"id": source_id, "state": state}
 
@@ -267,6 +271,9 @@ def _load(world_dir: str) -> Saved:
     from .sphere import Grid
 
     cfg = _saved_config(world_dir)
+    from .build_stamp import epoch_of
+    from .manifest import read_json
+    made = epoch_of(read_json(os.path.join(world_dir, "world_config.json"), {}) or {})
     with np.load(_data_path(world_dir), allow_pickle=False) as data:
         files = set(data.files)
 
@@ -304,10 +311,11 @@ def _load(world_dir: str) -> Saved:
     sources.append(_source("fjords", "saved" if same(density)
                            else "off" if depth <= 0.0 or not glaciated else "missing"))
     # The drowned valleys follow the glacial history's lowstand: none without
-    # it, and none from a generator that does not shape them yet.
-    if importlib.util.find_spec(f"{__package__}.coastal_forms") is not None or same(form):
-        sources.append(_source("forms", "saved" if same(form)
-                               else "off" if not glaciated else "missing"))
+    # it. The step saves its ground only when it drowned something, so a world
+    # made since it existed (FORMS_EPOCH) and saving none had none to drown.
+    sources.append(_source("forms", "saved" if same(form)
+                           else "off" if not glaciated
+                           else "saved" if made >= FORMS_EPOCH else "missing"))
 
     zero = np.zeros(shape, dtype=np.float64)
     # A centimetre is float rounding, not a step's work.
