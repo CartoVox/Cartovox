@@ -1248,6 +1248,14 @@ DEFINITIONS: Dict[str, str] = {
     "equator_sst_c": "Sea surface temperature at the equator, before "
                      "currents and seasons move it.",
     "polar_sst_c": "Sea surface temperature at the poles, before ice.",
+    "atmospheric_greenhouse_c": "A warmer or colder planet: degrees added to "
+                                "every temperature before the climate is "
+                                "solved, on top of what the star and the "
+                                "orbit give. 5 makes the whole world about "
+                                "5 °C warmer and -5 about as much colder; "
+                                "ice, sea ice, deserts and forests follow. "
+                                "On a built world, the Climate Lab compares "
+                                "a change and applies it with a rebuild.",
     "lapse_rate_c_per_km": "How fast the air cools with height. Earth's "
                            "environmental average is about 6.5 °C per "
                            "kilometre. This is the single number that decides "
@@ -1508,7 +1516,7 @@ HINTS: Dict[str, str] = {
     "star_mass_solar": "Also sets the solar tide and, with the orbit, the year.",
     "orbital_eccentricity": "0 is a circle; Earth's is about 0.017.",
     "periapsis_phase_deg": "0 puts the closest approach at northern midwinter.",
-    "atmospheric_greenhouse_c": "Added to the whole planet's temperature before the climate is solved.",
+    "atmospheric_greenhouse_c": "Warmer or colder planet: degrees added to every temperature before the climate is solved.",
     "ocean_salinity_ppt": "Saltier seas freeze colder.",
     "target_ice_fraction": "-1 lets ice emerge; otherwise the climate is tuned to reach this.",
     "moon_orbital_period_days": "Sets the lunar month of the world's calendar.",
@@ -2012,6 +2020,8 @@ LABEL_WORDS = {
 
 LABEL_OVERRIDES = {
     "story_seed": "Story seed",
+    # A tester looked for "global temperature" and found only a greenhouse.
+    "atmospheric_greenhouse_c": "Global temperature (greenhouse)",
     "rotation_direction": "Spin direction",
     "terrain_relief_placement": "Borrowed relief placement",
     "terrain_land_heights": "Land heights from the picture",
