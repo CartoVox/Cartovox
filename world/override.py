@@ -1155,6 +1155,19 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         step(f"  imported author heightfield: "
              f"{terrain_import.report['realized_land_fraction']:.1%} land")
 
+    # Sea floor the coast closed off is a lake's basin on land; over the ages
+    # it has filled with sediment and salt. An author's imported ground is
+    # theirs, and the pull-apart basins are hollows of their own.
+    from .tectonics import fill_relict_pockets, is_dry_world
+    if terrain_import is None and not is_dry_world(cfg):
+        elev, pockets = fill_relict_pockets(
+            grid, elev, land, tec.continental_mask,
+            keep=getattr(tec, "pull_apart", np.zeros(elev.shape)) < 0.0)
+        if pockets.any():
+            tec.elevation = elev
+            step(f"  {int(pockets.sum())} cells of enclosed sea floor filled to a "
+                 f"sediment floor", phase="tectonics")
+
     # Flat land stands under the author's edits in every rebuild, exactly as
     # it stood when the world was first built.
     from .flat_land import apply_land_relief

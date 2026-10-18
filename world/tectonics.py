@@ -65,6 +65,45 @@ def ease_latitude(lat, lim):
 def is_dry_world(cfg) -> bool:
     return float(getattr(cfg, "target_land_fraction", 0.3)) >= DRY_WORLD_LAND_FRACTION
 
+
+def fill_relict_pockets(grid, elevation, land, continental, keep=None):
+    """Raise the beds of enclosed pockets of sea floor to a sediment floor.
+
+    A pocket is a connected stretch of land below the datum (a hollow the
+    ocean does not reach) that lies mostly on oceanic crust: sea floor the
+    coast closed off. Its oceanic cells deeper than ``POCKET_FILL_FROM_M``
+    are raised into the band down to ``POCKET_FLOOR_M``, keeping the old
+    bed's order, so the deepest point stays where it was. Continental
+    hollows (rifts, pull-apart basins, interior sags) and the ``keep`` cells
+    are never touched; whether the raised floor then holds water is the lake
+    model's call. Returns ``(elevation, filled_mask)``.
+    """
+    from .sea_basins import water_components
+    elevation = np.asarray(elevation)
+    land = np.asarray(land, dtype=bool)
+    oceanic = ~np.asarray(continental, dtype=bool)
+    deep = land & oceanic & (elevation < POCKET_FILL_FROM_M)
+    if keep is not None:
+        deep &= ~np.asarray(keep, dtype=bool)
+    if not deep.any():
+        return elevation, deep
+    labels, _areas = water_components(grid, land & (elevation < 0.0))
+    count = int(labels.max()) + 1
+    inside = labels >= 0
+    cells = np.bincount(labels[inside], minlength=count)
+    on_ocean = np.bincount(labels[inside], weights=oceanic[inside].astype(float), minlength=count)
+    relict = on_ocean > 0.5 * cells
+    fill = deep & relict[np.maximum(labels, 0)] & inside
+    if not fill.any():
+        return elevation, fill
+    lowest = np.full(count, np.inf)
+    np.minimum.at(lowest, labels[fill], elevation[fill].astype(float))
+    span = POCKET_FILL_FROM_M - lowest[labels[fill]]
+    share = (POCKET_FILL_FROM_M - elevation[fill]) / np.maximum(span, 1e-6)
+    out = np.array(elevation, copy=True)
+    out[fill] = POCKET_FILL_FROM_M + (POCKET_FLOOR_M - POCKET_FILL_FROM_M) * share
+    return out, fill
+
 #: Open sea kept between two counted continents, and between two zones of
 #: them that can still reach each other. Both are wide enough to survive the
 #: coarsest grid the seed search measures on (240 columns, ~160 km a cell),
@@ -172,6 +211,16 @@ PULL_APART_STEPOVER = (0.58, 0.72)
 PULL_APART_SEGMENT_SCALE = 5.5
 PULL_APART_HALF_WIDTH_KM = 45.0
 PULL_APART_INLAND_KM = (120.0, 320.0)
+
+#: Relict sea floor the coast closed off (fill_relict_pockets). Such a pocket
+#: is land holding a lake (world/sea_basins.py), but its bed is still the
+#: ocean's, kilometres deep, and in a desert it evaporated to dry ground no
+#: Earth basin has. Over geological time an enclosed basin fills with the
+#: sediment and evaporites its catchment brings, so the bed is raised to a
+#: floor between these two heights, flat but for the order of the old bed:
+#: Earth's lowest dry land is the Dead Sea shore at about -430 m.
+POCKET_FILL_FROM_M = -430.0
+POCKET_FLOOR_M = -450.0
 
 # How far a promoted deep-time lookup wanders, in history cells. Under one
 # cell: enough to dissolve the magnified staircase, not enough to move a
