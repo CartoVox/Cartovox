@@ -464,6 +464,8 @@ def test_rebuilds_are_kept_apart_and_never_quoted_for_a_new_world(tmp_path):
     rebuild = dict(rows[-1], width=CONFIG.width, height=CONFIG.height)
     report = preflight(cfg=CONFIG, tier="full", history=[rebuild])
     assert report["time"]["known"] is False
+    checklist = cc.estimate([rebuild], tier="full", width=CONFIG.width, height=CONFIG.height)
+    assert checklist["known"] is False and checklist["samples"] == 0
 
 
 def test_a_corrupt_file_loses_nothing_but_itself(tmp_path):

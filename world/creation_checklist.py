@@ -316,7 +316,14 @@ def estimate(history: Optional[Sequence[Mapping[str, Any]]] = None, *,
     any other build — anyone who had run the tests would have been told their
     next world would take about six seconds.
     """
-    rows = [row for row in (history or []) if row.get("seconds")]
+    # New worlds only: a rebuild records its own timing as a rebuild, and one
+    # that starts at the names says nothing about how long a world takes.
+    def new_world(row: Mapping[str, Any]) -> bool:
+        workload = row.get("workload")
+        kind = workload.get("build_kind") if isinstance(workload, Mapping) else None
+        return kind in (None, "generation", "unknown")
+
+    rows = [row for row in (history or []) if row.get("seconds") and new_world(row)]
     shape = _shape_note(tier, atlas, samples_per_year)
     if not rows:
         return {
