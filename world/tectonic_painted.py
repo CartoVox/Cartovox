@@ -356,14 +356,17 @@ def thin(mask: np.ndarray) -> np.ndarray:
     return work
 
 
-def line_ends(skeleton: np.ndarray, *, spur: int):
+def line_ends(skeleton: np.ndarray, *, spur: int, apart: bool = False):
     """The ends of thinned lines, each with the way the line runs out of it.
 
     An end is a cell whose neighbours form one short run (a thinned line can
     finish in a little stair). An end that meets a branch within ``spur``
     steps is a burr thinning leaves on a thick stroke, not an end -- unless
     burrs are all that branch has besides one line, which is how a thick
-    stroke's blunt end thins: a fork. That branch is the end."""
+    stroke's blunt end thins: a fork. That branch is the end. With
+    ``apart`` the lines leaving a branch are told apart four-connected, so
+    two that leave it diagonally side by side -- common where thin drawn
+    lines cross -- are not taken for one."""
     import cv2
     height, width = skeleton.shape
     ring = _ring(skeleton)
@@ -402,12 +405,13 @@ def line_ends(skeleton: np.ndarray, *, spur: int):
         around = {(r + dy, (c + dx) % width) for r, c in members for dy, dx in NEIGHBOURS
                   if 0 <= r + dy < height and skeleton[r + dy, (c + dx) % width]} - members
         groups, left = 0, set(around)
+        steps = NEIGHBOURS[:4] if apart else NEIGHBOURS
         while left:
             groups += 1
             stack = [left.pop()]
             while stack:
                 r, c = stack.pop()
-                joined = {(r + dy, (c + dx) % width) for dy, dx in NEIGHBOURS} & left
+                joined = {(r + dy, (c + dx) % width) for dy, dx in steps} & left
                 left -= joined
                 stack.extend(joined)
         if groups - len(ends) <= 1:
@@ -436,7 +440,8 @@ def _along(skeleton: np.ndarray, start: Tuple[int, int], limit: int) -> set:
     return reached
 
 
-def bridge(mask: np.ndarray, gap: float, *, wrap: bool) -> Tuple[np.ndarray, np.ndarray]:
+def bridge(mask: np.ndarray, gap: float, *, wrap: bool, work_width: int = END_WIDTH,
+           apart: bool = False) -> Tuple[np.ndarray, np.ndarray]:
     """The strokes with their gaps bridged, and the loose ends left over.
 
     Each end of a thinned line looks ahead (not behind it) for the nearest
@@ -444,12 +449,14 @@ def bridge(mask: np.ndarray, gap: float, *, wrap: bool) -> Tuple[np.ndarray, np.
     of its own -- or the picture's edge, which closes a region as a line
     does (the left and right edges of a whole-world sheet wrap and do not).
     An end with nothing in reach is loose and divides nothing. Loose ends
-    come back as [row, column] shares of the picture, for its preview."""
+    come back as [row, column] shares of the picture, for its preview.
+    Ends are found at most ``work_width`` wide (boundary lines, already
+    thin, pass their own width); ``apart`` is line_ends'."""
     import cv2
     small = mask
-    if mask.shape[1] > END_WIDTH:
-        height = max(2, round(mask.shape[0] * END_WIDTH / mask.shape[1]))
-        small = cv2.resize(mask.astype(np.uint8) * 255, (END_WIDTH, height),
+    if mask.shape[1] > work_width:
+        height = max(2, round(mask.shape[0] * work_width / mask.shape[1]))
+        small = cv2.resize(mask.astype(np.uint8) * 255, (work_width, height),
                            interpolation=cv2.INTER_AREA) >= 96
     height, width = small.shape
     scale = mask.shape[1] / width, mask.shape[0] / height
@@ -461,7 +468,7 @@ def bridge(mask: np.ndarray, gap: float, *, wrap: bool) -> Tuple[np.ndarray, np.
     lines = mask.astype(np.uint8)
     thickness = max(2, int(round(2 * scale[0])))
     loose = []
-    for (row, column), away in line_ends(skeleton, spur=max(3, width // 100)):
+    for (row, column), away in line_ends(skeleton, spur=max(3, width // 100), apart=apart):
         reach = gap * width + (2 * float(inset[row, column]) if gap > 0 else 0)
         targets = []
         if reach >= 1 and len(points):

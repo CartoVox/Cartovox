@@ -1,12 +1,18 @@
 """Reviewed plate geometry, independent of simulated Euler rotations.
 
-Boundary lines are dark closed networks on plain white; plate colours are
+Boundary lines are dark closed networks on white paper; plate colours are
 opaque, exact colour regions. Both use a cylindrical sheet with longitude
-wrapping. Painted lines are rough strokes of one colour over any picture --
-often a render of the author's own map -- read with a colour tolerance,
-thick strokes thinned to their middles and small gaps bridged; that picture
-may cover only part of the sheet, placed where the author's land is. No
-format supplies speed, direction or boundary type.
+wrapping. Boundary lines forgive what a drawing picks up on its way to the
+importer: antialiased or JPEG-grey edges, stray specks and lettering, gaps
+up to BOUNDARY_GAP of the width, spurs past a junction, a line that stops
+at the left or right edge with nothing across the seam, and regions under
+1% (they join the plate beside them). Open ends left after that refuse the
+map, each one ringed on a picture of the lines. Painted lines are rough
+strokes of one colour over any picture -- often a render of the author's
+own map -- read with a colour tolerance, thick strokes thinned to their
+middles and small gaps bridged; that picture may cover only part of the
+sheet, placed where the author's land is. No format supplies speed,
+direction or boundary type.
 """
 from __future__ import annotations
 
@@ -27,6 +33,29 @@ MAX_PLATES = 16
 MAX_PIXELS = 4_194_304
 MIN_REGION_SHARE = .01
 MOTION_NOTE = 'Plate geometry is supplied; speed, direction and boundary type are simulated, not read from the image.'
+#: Boundary lines: gaps up to this share of the width are bridged.
+BOUNDARY_GAP = .01
+#: A mark on its own narrower and shorter than this share of the width,
+#: whose box could not hold a plate, is a speck or a letter, not a boundary.
+SPECK_REACH = .03
+#: Paper is lighter than this grey away from the lines; nearer them,
+#: antialiasing and JPEG ringing may be any grey.
+PAPER_GREY = 200
+#: A pixel whose channels differ by more than this is coloured, not grey.
+COLOURED = 48
+#: An open end is listed by its place on the picture, up to this many.
+LISTED_ENDS = 6
+
+
+class LooseEnds(ValueError):
+    """Boundary lines with open ends left after every forgiveness: where
+    they are, as [row, column] shares of the picture, and the picture of
+    the lines with each one ringed."""
+
+    def __init__(self, message, loose, preview):
+        super().__init__(message)
+        self.loose = loose
+        self.preview = preview
 
 
 def neighbours(array):
@@ -89,11 +118,14 @@ def skeleton(mask):
 def fill_lines(labels):
     """Grow the lowest adjacent id into line pixels, one cell per step."""
     result = labels.copy()
+    # Past every id, so regions beyond MAX_PLATES grow too and may be
+    # folded into their neighbours before the plates are counted.
+    beyond = max(MAX_PLATES, int(result.max())) + 1
     for _ in range(64):
         if (result > 0).all():
             return result - 1
-        candidate = np.minimum.reduce([np.where(n > 0, n, MAX_PLATES + 1) for n in neighbours(result)])
-        add = (result == 0) & (candidate <= MAX_PLATES)
+        candidate = np.minimum.reduce([np.where(n > 0, n, beyond) for n in neighbours(result)])
+        add = (result == 0) & (candidate < beyond)
         if not add.any():
             break
         result[add] = candidate[add]
@@ -127,37 +159,23 @@ def read(data, filename, main_source, operations=(), *, format='boundary-lines',
     if format == 'painted-lines':
         from .tectonic_painted import read as read_painted
         return read_painted(data, filename, main_source, operations, options or {})
+    # Boundary lines may be a JPEG: its grey edges and noise are forgiven.
+    # Plate colours must be exact, so only a PNG will do.
+    kinds = ('PNG', 'JPEG') if format == 'boundary-lines' else ('PNG',)
     try:
         with Image.open(io.BytesIO(data)) as image:
-            if image.format != 'PNG' or image.width * image.height > MAX_PIXELS or min(image.size) < 8:
-                raise ValueError('Use an opaque PNG tectonic guide, at least 8 pixels each way and at most 4 megapixels.')
+            if image.format not in kinds or image.width * image.height > MAX_PIXELS or min(image.size) < 8:
+                raise ValueError('Use an opaque PNG tectonic guide (or a JPEG, for boundary lines), '
+                                 'at least 8 pixels each way and at most 4 megapixels.')
             rgba = np.asarray(image.convert('RGBA'))
     except (OSError, Image.DecompressionBombError) as error:
         raise ValueError('The tectonic guide could not be read as a PNG.') from error
     if not (rgba[..., 3] == 255).all():
         raise ValueError('The tectonic guide must be opaque; every sheet cell needs a plate region.')
     rgb = rgba[..., :3]
+    notes = []
     if format == 'boundary-lines':
-        if np.ptp(rgb, axis=2).max() > 4:
-            raise ValueError('Boundary lines must be black or grey on plain white, without coloured annotations.')
-        lines = rgb.mean(axis=2) <= 128
-        if not .0001 < lines.mean() < .15 or np.percentile(rgb.mean(axis=2)[~lines], 1) < 240:
-            raise ValueError('Use thin dark boundary lines on a plain white background.')
-        thin = skeleton(lines)
-        ring = np.pad(thin, ((1, 1), (0, 0)))
-        degree = np.zeros(thin.shape, np.uint8)
-        for dy in (-1, 0, 1):
-            for dx in (-1, 0, 1):
-                if dy or dx:
-                    degree += np.roll(ring[1 + dy:1 + dy + thin.shape[0]], dx, 1)
-        endpoints = thin & (degree <= 1)
-        endpoints[[0, -1]] = False  # Lines can meet the sheet's polar edges.
-        if endpoints.any():
-            raise ValueError('The boundary network has open ends or annotations; close the plate regions first.')
-        labels, count = components(~lines)
-        if not 2 <= count <= MAX_PLATES:
-            raise ValueError('A boundary guide needs 2–16 closed interiors; open lines do not define plates.')
-        ids = fill_lines(labels)
+        ids, notes = boundary_lines(rgb)
     else:
         colours, inverse = np.unique(rgb.reshape(-1, 3), axis=0, return_inverse=True)
         if not 2 <= len(colours) <= MAX_PLATES:
@@ -179,8 +197,182 @@ def read(data, filename, main_source, operations=(), *, format='boundary-lines',
         'format': format, 'read_as': format, 'plate_count': count, 'shape': original_shape,
         'fitted_to': list(ids.shape), 'operations_repeated': [step['op'] for step in moved],
         'source_sha256': hashlib.sha256(data).hexdigest(), 'summary': f'{count} supplied plate regions. {MOTION_NOTE}',
-        'notes': ['Fitted to the main map and given the same geometric edits; longitude wraps.'],
+        'notes': ['Fitted to the main map and given the same geometric edits; longitude wraps.', *notes],
     }}
+
+
+def _plural(count, one, many):
+    return f'{count} {one if count == 1 else many}'
+
+
+def endpoints(thin):
+    """Cells of a thinned network with at most one neighbour. Columns wrap;
+    the polar rows do not count, since lines may meet the sheet's poles."""
+    ring = np.pad(thin, ((1, 1), (0, 0)))
+    degree = np.zeros(thin.shape, np.uint8)
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            if dy or dx:
+                degree += np.roll(ring[1 + dy:1 + dy + thin.shape[0]], dx, 1)
+    ends = thin & (degree <= 1)
+    ends[[0, -1]] = False
+    return ends
+
+
+def specks(lines):
+    """The lines without the marks on their own too small to bound a plate
+    -- specks, dots, lettering -- and how many there were.
+
+    A mark is one 8-connected piece of line, joined across the left/right
+    seam. It is dropped when it reaches less than SPECK_REACH of the width
+    each way and its box is under 1% of the sheet: whatever such a mark
+    closes is too small to be a plate, so no readable guide holds one."""
+    import cv2
+    height, width = lines.shape
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(lines.astype(np.uint8), connectivity=8)
+    if count <= 1:
+        return lines, 0
+    parent = list(range(count))
+
+    def root(value):
+        while parent[value] != value:
+            parent[value] = parent[parent[value]]
+            value = parent[value]
+        return value
+
+    left, right = labels[:, 0], labels[:, -1]
+    for dy in (-1, 0, 1):
+        rows = np.arange(max(0, -dy), height - max(0, dy))
+        for a, b in zip(left[rows], right[rows + dy]):
+            if a and b:
+                a, b = root(int(a)), root(int(b))
+                parent[max(a, b)] = min(a, b)
+    groups = {}
+    for index in range(1, count):
+        groups.setdefault(root(index), []).append(index)
+    limit = max(2.0, SPECK_REACH * width)
+    small = np.zeros(count, bool)
+    for members in groups.values():
+        top = min(stats[i, cv2.CC_STAT_TOP] for i in members)
+        bottom = max(stats[i, cv2.CC_STAT_TOP] + stats[i, cv2.CC_STAT_HEIGHT] for i in members)
+        if len(members) == 1:
+            across = int(stats[members[0], cv2.CC_STAT_WIDTH])
+        else:  # Across the seam: the columns it covers.
+            across = int(np.isin(labels, members).any(axis=0).sum())
+        tall = bottom - top
+        if max(tall, across) < limit and tall * across < MIN_REGION_SHARE * lines.size:
+            small[members] = True
+    return lines & ~small[labels], int(sum(small[members[0]] for members in groups.values()))
+
+
+def boundary_lines(rgb):
+    """Plate ids (from 0) read from dark boundary lines on white, and notes
+    saying what was forgiven on the way.
+
+    Lines are pixels darker than mid-grey. Specks and lettering go first;
+    a network with no open end then reads exactly as it always has. Open
+    ends are bridged the way painted lines are (world/tectonic_painted.py)
+    -- to the nearest line ahead, or a polar edge, within BOUNDARY_GAP of
+    the width -- and spurs that overshoot a junction are let be. An end at
+    the left or right edge joins a line within reach across the seam, or,
+    with none there, stops at the sheet's edge, as on a flat drawing.
+    Any end left over refuses the map as LooseEnds."""
+    import cv2
+    grey = rgb.mean(axis=2)
+    if (np.ptp(rgb, axis=2) > COLOURED).mean() > .001:
+        raise ValueError('Boundary lines must be black or grey on plain white, without coloured annotations.')
+    lines = grey <= 128
+    # Away from the lines the paper is near white; next to them antialiased
+    # edges and JPEG ringing may be any grey.
+    near = cv2.dilate(lines.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+    stray = int((~near & (grey < PAPER_GREY)).sum())
+    if not .0001 < lines.mean() < .15 or stray > .01 * (~lines).sum():
+        raise ValueError('Use thin dark boundary lines on a plain white background.')
+    lines, dropped = specks(lines)
+    notes = []
+    if dropped:
+        notes.append(f'{_plural(dropped, "speck or small mark", "specks or small marks")} away from '
+                     'the lines, such as dots or lettering, '
+                     f'{"was" if dropped == 1 else "were"} left out.')
+    if not lines.any():
+        raise ValueError('Use thin dark boundary lines on a plain white background.')
+    if endpoints(skeleton(lines)).any():
+        lines, mended = _mend(rgb, lines)
+        notes += mended
+    labels, count = components(~lines)
+    if count < 2:
+        raise ValueError('A boundary guide needs 2–16 closed interiors; open lines do not define plates.')
+    ids = fill_lines(labels)
+    sizes = np.bincount(ids.ravel(), minlength=count)
+    small = np.nonzero(sizes < MIN_REGION_SHARE * ids.size)[0]
+    if len(small):
+        # Too small to be a plate: each joins the plate beside it.
+        from .tectonic_painted import _nearest_fill
+        kept = np.setdiff1d(np.arange(count), small)
+        if len(kept) < 2:
+            raise ValueError('A boundary guide needs 2–16 closed interiors; open lines do not define plates.')
+        lookup = np.zeros(count, np.int32)
+        lookup[kept] = np.arange(1, len(kept) + 1)
+        ids = (_nearest_fill(lookup[ids], wrap=True) - 1).astype(np.int16)
+        notes.append(f'{_plural(len(small), "region", "regions")} under 1% of the sheet '
+                     f'joined the plate beside {"it" if len(small) == 1 else "them"}.')
+    if not 2 <= len(np.unique(ids)) <= MAX_PLATES:
+        raise ValueError('A boundary guide needs 2–16 closed interiors; open lines do not define plates.')
+    return ids, notes
+
+
+def _mend(rgb, lines):
+    """The lines with their gaps bridged and seam ends joined, and notes;
+    LooseEnds when open ends remain."""
+    import cv2
+    from .tectonic_painted import PREVIEW_WIDTH, _small, bridge, lines_picture
+    height, width = lines.shape
+    gap = BOUNDARY_GAP
+    bridged, loose = bridge(lines, gap, wrap=True, work_width=width, apart=True)
+    reach = max(2, int(round(gap * width)))
+    open_ends, edge_ends, joined = [], 0, 0
+    for share_row, share_column in loose:
+        row, column = int(share_row * height), int(share_column * width)
+        if reach <= column < width - reach:
+            open_ends.append((share_row, share_column))
+            continue
+        # At the left or right edge: a line within reach across the seam
+        # is the same line carrying on; with none, the line stops at the
+        # sheet's edge, as on a flat drawing, and divides nothing there.
+        here, there = (0, width - 1) if column < reach else (width - 1, 0)
+        rows = np.arange(max(0, row - reach), min(height, row + reach + 1))
+        across = rows[bridged[rows, there]]
+        if not len(across):
+            edge_ends += 1
+            continue
+        meet = int(across[np.argmin(np.abs(across - row))])
+        cv2.line(bridged.view(np.uint8), (column, row), (here, row), 1)
+        bridged[min(row, meet):max(row, meet) + 1, there] = True
+        joined += 1
+    added = bridged & ~lines
+    count = cv2.connectedComponents(added.astype(np.uint8), connectivity=8)[0] - 1 if added.any() else 0
+    notes = []
+    if count:
+        notes.append(f'{_plural(count, "gap", "gaps")} of up to {gap:.0%} of the width '
+                     f'{"was" if count == 1 else "were"} bridged.')
+    if edge_ends:
+        notes.append(f'{_plural(edge_ends, "line stops", "lines stop")} at the left or right edge '
+                     'with nothing across the seam, so '
+                     f'{"it divides" if edge_ends == 1 else "they divide"} nothing there.')
+    if open_ends:
+        where = ', '.join(f'({int(c * width)}, {int(r * height)})' for r, c in open_ends[:LISTED_ENDS])
+        more = len(open_ends) - LISTED_ENDS
+        preview = lines_picture({'rgb': _small(rgb, PREVIEW_WIDTH), 'strokes': lines, 'lines': bridged,
+                                 'loose': np.array(open_ends, float)})
+        one = len(open_ends) == 1
+        raise LooseEnds(
+            f'The boundary network has open ends: {_plural(len(open_ends), "line end", "line ends")} '
+            f'{"closes" if one else "close"} nothing, ringed in red on the picture, at pixel '
+            f'{where}{f" and {more} more" if more > 0 else ""} (x across, y down). Join '
+            f'{"it" if one else "each"} to the line it meets or run it off the edge, or read the map '
+            'as Painted lines, which reads black lines too and lets open ends be.',
+            [list(end) for end in open_ends], preview)
+    return bridged, notes
 
 
 def resize(ids, width, height, *, whole_plates=False):

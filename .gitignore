@@ -200,6 +200,8 @@ node_modules/
 !tests/e2e/baselines/**/*.png
 # Zipped shapefiles the import journeys upload.
 !/tests/fixtures/delta-v9/*/*.zip
+# Plate maps the tectonic guide tests read.
+!/tests/fixtures/tectonic/*.png
 # Scraped market research, saved competitor pages and one-off name scans
 # from the 2026-09-11 audit: evidence, not product.
 /research/
