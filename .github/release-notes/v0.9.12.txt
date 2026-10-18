@@ -12,6 +12,9 @@ This note grows as the work lands.
   "Nimadolen 2". This was meant to arrive in Delta V7 but never took effect.
   Worlds you already have keep their names; Library › Update to this version
   is offered for them, and updating keeps their names too.
+- The Advanced setting that makes the whole planet warmer or colder is now
+  called "Global temperature (greenhouse)" (it was "Atmospheric
+  greenhouse"), and its help says so in plain words.
 
 ## Imported and drawn worlds
 
@@ -26,6 +29,19 @@ This note grows as the work lands.
   pixels), and suggests reading the map as Painted lines instead.
 - Painted lines now find black lines on a light picture by themselves, so a
   black-on-white plate map reads without picking a colour.
+
+## Editing a built world
+
+- The Climate Lab can now apply a change to the world, not just preview it.
+  After you compare a change, "Apply to this world" asks first, saying what
+  is rebuilt and roughly how long it will take, then rebuilds the whole
+  world with the new setting. Places keep their names where they still
+  exist, your edits are kept, and the world as it was stays in its history
+  as a restore point named for the change.
+- The Climate Lab's list of changes now starts with "Global temperature (±
+  °C)": enter 5 for a planet about 5 °C warmer or -5 for a colder one,
+  measured from the world as built. It replaces the separate "Greenhouse
+  warming" entry, which was the same setting.
 
 ## Speed and memory
 
