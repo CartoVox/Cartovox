@@ -81,7 +81,9 @@ def _rank_status(rows: List[Dict[str, Any]], activity: Sequence[float],
 #: can split one inlet or one barrier coast into pieces, and a map that names
 #: each piece names the same place three times.
 _SPACING_KM = {"fjord": 140.0, "sound": 260.0, "lagoon": 340.0, "barrier": 320.0,
-               "cay": 300.0, "atoll": 120.0}
+               "cay": 300.0, "atoll": 120.0, "ria": 220.0, "estuary": 220.0,
+               "headland": 350.0, "sea_cliffs": 450.0, "isthmus": 500.0, "island_arc": 900.0,
+               "spit": 300.0, "barrier_reef": 600.0, "fringing_reef": 600.0}
 
 
 def _thin(g: _Ground, rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:

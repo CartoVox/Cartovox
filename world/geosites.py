@@ -70,23 +70,57 @@ Coastal landforms
 =============  ===============================================================
 kind           found from
 =============  ===============================================================
-fjord          a deep, narrow inlet between steep walls on ground the ice
-               scoured (Sognefjord, Milford Sound)
+fjord          a stretch of coast the outlet glaciers cut, read from the
+               saved troughs (``fjord_density``): the inlets drowned whole
+               and the fjords narrower than a cell (Sognefjord, Milford
+               Sound); on an author's own map, a deep, narrow inlet between
+               steep walls on ground the ice scoured
 sound          a narrow channel between two separate landmasses, smaller than
                the straits the world already names (Puget Sound, the Solent)
-lagoon         shallow water almost enclosed by low land (Venice, Aveiro)
-barrier        a run of low, sandy coast over a shallow shelf with modest
-               tides, where barrier islands and a lagoon behind them form
-               (the Outer Banks, Padre Island, the Frisian islands)
-cay            a cluster of tiny, low islands on warm shallow banks (the
-               Florida Keys, the Exumas)
-atoll          a reef ring on a sunken hotspot volcano in warm water (Bikini,
-               the Maldives)
+lagoon         a lagoon the drift closed off behind barrier islands it
+               built, with its inlets (``coastal_deposit_kind``; Venice,
+               Aveiro); without saved deposits, shallow water almost
+               enclosed by low land
+barrier        a run of coast whose barrier islands are narrower than a cell
+               (``barrier_density``; the Outer Banks, Padre Island, the
+               Frisian islands); without saved deposits, a low sandy coast
+               on a shallow shelf with modest tides
+cay            a shallow reef bank where sand cays stand (``cay_density``;
+               the Florida Keys, the Exumas); without saved deposits, a
+               cluster of tiny, low islands on warm shallow banks
+atoll          a sunken hotspot volcano the reef made an atoll
+               (``reef_kind`` 4; Bikini, the Maldives); without saved
+               reefs, a summit just under warm water
+spit           a ridge of sand the drift built past a bend in the coast, or
+               a corner it runs off (``spit_density``; Spurn Head, the
+               Curonian Spit)
+barrier_reef   a reef field along a shelf's edge (``reef_kind`` 2; the Great
+               Barrier Reef, the Belize reef)
+fringing_reef  a stretch of coast where the fringing reef thrives
+               (``reef_kind`` 1; the Red Sea coasts)
+ria            a river valley the sea's rise since the last ice age drowned
+               (``coastal_form_m``; Chesapeake Bay, the rias of Galicia)
+estuary        a drowned river mouth a big tide keeps open as a funnel (the
+               Severn, the Firth of Forth)
+headland       a cape the waves worked and could not cut (``coastal_wear_m``;
+               Land's End, Cape Wrath)
+sea_cliffs     a run of shore the swell raised into cliffs (the Cliffs of
+               Moher, the White Cliffs of Dover)
+isthmus        a neck of land that alone joins two large landmasses (Panama,
+               Corinth)
+island_arc     a chain of islands beside an ocean-ocean subduction boundary
+               (the Aleutians, the Lesser Antilles)
 =============  ===============================================================
 
-Names are composed by the world's own tongues -- the tongue of the realm the
-site lies in, else of the nearest realm, else the world's old tongue -- with an
-English generic ("Mount Varkesh", "Heldrun Fjord", "The Ossa Cays").
+Rias, estuaries, headlands, sea cliffs, isthmuses, island arcs, spits and
+reefs, and the fjords, lagoons, barriers, cays and atolls of a world that saved
+its coastal steps, are read from what those steps saved
+(world/geosite_shaped.py). Names are composed by the world's own tongues --
+the tongue of the realm the site lies in, else of the nearest realm, else the
+world's old tongue -- with an English generic ("Mount Varkesh", "Heldrun
+Fjord", "The Ossa Cays"), or a tongue's own where it has one ("Varn Ness").
+A drowned valley or an estuary takes its river's name where the river has
+one ("The Firth of Varn", "Varn Water").
 
 Ground, candidate selection, family rules and naming have separate owners;
 this module assembles records and owns the persisted cache and API payloads.
@@ -105,7 +139,7 @@ from world.geosite_candidates import _unitv
 from world.geosite_caves import caves
 from world.geosite_coastal import coastal_landforms, landmarks
 from world.geosite_ground import _Ground
-from world.geosite_inputs import _read_json, _settlements, fingerprint
+from world.geosite_inputs import _read_json, _river_cells, _settlements, fingerprint
 from world.geosite_naming import _Namer
 from world.geosite_specs import (
     CACHE_DIR,
@@ -131,9 +165,15 @@ _PREFIX = {"volcano": "V", "cave": "K", "coast": "F", "spring": "H", "vent": "D"
 
 def place(fields: Mapping[str, Any], *, seed: int, radius_km: float = 6100.0,
           plumes: Sequence[Mapping[str, Any]] = (),
-          named_waters: Sequence[Tuple[int, int]] = ()) -> Tuple[List[Dict[str, Any]], _Ground]:
+          named_waters: Sequence[Tuple[int, int]] = (), authored: bool = False,
+          coastal_forms: Optional[Mapping[str, Any]] = None,
+          river_cells: Optional[Mapping[int, str]] = None
+          ) -> Tuple[List[Dict[str, Any]], _Ground]:
     """Every site of one world before names and settlements. Pure: the same
-    fields, seed and plumes give the same list."""
+    fields, seed and plumes give the same list. ``authored`` marks an
+    imported or drawn map's coast, ``coastal_forms`` is the build's report of
+    its drowned valleys and estuaries, and ``river_cells`` maps a channel
+    cell (flat index) to the id of the named river it runs in."""
     g = _Ground(fields, radius_km=radius_km)
     volcano_rows = volcanoes(g, seed, plumes)
     atolls = [row for row in volcano_rows if row["kind"] == "atoll"]
@@ -141,7 +181,9 @@ def place(fields: Mapping[str, Any], *, seed: int, radius_km: float = 6100.0,
     for k, row in enumerate(volcano_rows, 1):
         row["id"] = f"V{k}"
     cave_rows = caves(g, seed, volcano_rows)
-    coast_rows = atolls + coastal_landforms(g, seed, atolls, named_waters)
+    coast_rows = atolls + coastal_landforms(g, seed, atolls, named_waters, authored=authored,
+                                            forms=coastal_forms, river_cells=river_cells,
+                                            volcanoes=volcano_rows)
     # Springs and vents last, clear of every other site, so the sites and
     # names above are the same with or without them.
     taken = [_unitv(row["lat"], row["lon"]) for row in volcano_rows + cave_rows + coast_rows]
@@ -173,7 +215,10 @@ def build(world_dir: str) -> Dict[str, Any]:
     named = [(int(site["row"]), int(site["col"]))
              for site in ((summary.get("names") or {}).get("water_sites") or [])
              if isinstance(site, dict) and site.get("row") is not None]
-    records, g = place(fields, seed=seed, radius_km=radius_km, plumes=plumes, named_waters=named)
+    records, g = place(fields, seed=seed, radius_km=radius_km, plumes=plumes, named_waters=named,
+                       authored=bool(config.get("terrain_heightmap_path")),
+                       coastal_forms=summary.get("coastal_forms"),
+                       river_cells=_river_cells(world_dir, summary))
     settlements = _settlements(world_dir)
     s_lat = np.array([s["lat"] for s in settlements], dtype=float)
     s_lon = np.array([s["lon"] for s in settlements], dtype=float)
@@ -190,7 +235,10 @@ def build(world_dir: str) -> Dict[str, Any]:
         realm = int(g.realm[record["row"], record["col"]])
         record["realm"] = realm if realm >= 0 else None
         record["kind_label"] = KIND_LABELS[record["kind"]]
+        if record.get("river_id"):
+            record["river"] = namer.river_name(record["river_id"])
         record.update(namer.name(record))
+        record.pop("generic", None)
         record.setdefault("name", None)
         record["label"] = record["name"] or KIND_LABELS[record["kind"]]
     counts: Dict[str, int] = {}
@@ -431,7 +479,8 @@ def geojson_features(world_dir: str) -> List[Dict[str, Any]]:
                  "name": site.get("label"), "kind": site["kind"],
                  "kind_label": site.get("kind_label")}
         for key in ("status", "elevation_m", "age_myr", "length_km", "depth_m", "temperature_c",
-                    "temperature_class", "vent_type", "reason", "drop_across_cell_m", "depth_to_water_m"):
+                    "temperature_class", "vent_type", "reason", "drop_across_cell_m", "depth_to_water_m",
+                    "river", "tidal_range_m", "width_km", "islands"):
             if site.get(key) is not None:
                 props[key] = site[key]
         town = site.get("nearest_settlement") or {}

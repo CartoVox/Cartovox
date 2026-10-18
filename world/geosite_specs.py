@@ -11,7 +11,10 @@ SCHEMA_VERSION = 1
 #: Bump when any rule, count or name changes, so cached files are rebuilt.
 #: 6: waterfall drops follow the drawn channel (channel_receiver), not the split flow.
 #: 7: dry depressions below the sea's level are landmarks.
-RULES_VERSION = 7
+#: 8: fjords from the carved troughs; drowned valleys, estuaries, headlands,
+#:    sea cliffs, isthmuses and island arcs from the ground the sea shaped;
+#:    lagoons, barriers, spits, cays, reefs and atolls from the ground it built.
+RULES_VERSION = 8
 
 
 CACHE_DIR = ".geosites-cache"
@@ -83,6 +86,26 @@ KINDS = (
      "Shallow groundwater in desert ground (aridity < 0.5); salinity and drinking-water quality are unknown."),
     ("depression", "landmark", "Depression", "#4f7a52",
      "Dry ground below sea level in a hollow the ocean does not reach."),
+    # Read from the ground the coastal steps shaped (world/geosite_shaped.py).
+    ("ria", "coast", "Drowned valley", "#bc488c",
+     "A river valley the sea flooded as it rose after the last ice age."),
+    ("estuary", "coast", "Estuary", "#7a5aa6",
+     "A river mouth big tides scoured into a funnel narrowing inland."),
+    ("headland", "coast", "Headland", "#78603e",
+     "Hard rock the waves could not cut, standing out into the sea."),
+    ("sea_cliffs", "coast", "Sea cliffs", "#b24034",
+     "A coast of hard rock the swell undercuts into cliffs."),
+    ("isthmus", "coast", "Isthmus", "#9a8a4a",
+     "A narrow neck of land joining two large landmasses."),
+    ("island_arc", "coast", "Island arc", "#c4643a",
+     "A curved chain of volcanic islands above an ocean subduction zone."),
+    # Read from the ground the sea built (world/coastal_deposits.py).
+    ("spit", "coast", "Spit", "#d8b878",
+     "A ridge of sand the drift carries on past a bend in the coast."),
+    ("barrier_reef", "coast", "Barrier reef", "#e5786a",
+     "Coral along a shelf's edge, a lagoon of calm water behind it."),
+    ("fringing_reef", "coast", "Fringing reefs", "#f2a48c",
+     "Coral growing right along a warm, clear coast."),
 )
 
 
@@ -146,7 +169,8 @@ FIELDS = (
     "glacial_erosion_m", "glacial_intensity", "coastal_tidal_range_m", "biome_id",
     "lake", "realm", "resource_hydrocarbons", "resource_evaporites",
     "is_river", "channel_receiver", "discharge_mean_m3s", "aridity", "salt_pan",
-    "reef_kind",
+    "reef_kind", "coastal_wear_m", "coastal_form_m", "fjord_density",
+    "coastal_deposit_kind", "barrier_density", "spit_density", "reef_density", "cay_density",
 )
 
 
@@ -154,6 +178,7 @@ FIELDS = (
 FINGERPRINT_FILES = (
     "world_data.npz", "world_config.json", "world_summary.json",
     "world_brief.json", "lexicon.json", "world_features.geojson",
+    "hydrology_graph.json",
 )
 
 

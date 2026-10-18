@@ -12,10 +12,15 @@ fissure field a cracked line, cinder cones three small cones, geyser field a
 spout, seamount a cone drawn in outline under the sea, guyot a flat-topped
 cone, atoll a broken ring; cave an arch, sinkhole field a ringed pit, lava tube
 a rust arch; fjord a notch, sound a channel, lagoon a filled oval, barrier
-islands a dashed line, cays a scatter of dots; hot spring a steaming pool
-(paler warm, darker boiling), vent field a smoking chimney (a dark plume for
-black smokers, a pale one for white), cold seep a string of bubbles. State:
-active filled and inked, dormant filled pale, extinct in outline only.
+islands a dashed line, cays a scatter of dots, drowned valley a branching
+inlet, estuary a funnel, headland a point, sea cliffs a hachured line,
+isthmus two bodies and their neck, island arc a curve of islands, spit a
+hooked ridge, reefs a broken line (fringing reefs under a stroke of shore); hot spring
+a steaming pool (paler warm, darker boiling), vent field a smoking chimney (a
+dark plume for black smokers, a pale one for white), cold seep a string of
+bubbles. State: active filled and inked, dormant filled pale, extinct in
+outline only. Headlands and sea cliffs are named only on a closer map
+(:data:`CLOSE_KINDS`).
 """
 
 from __future__ import annotations
@@ -48,6 +53,10 @@ VIEW_KINDS = {
     "landmark_sites": geosite_specs.LANDMARK_KINDS,
 }
 STATE_NOTE = "Filled: active · pale: dormant · outline: extinct."
+#: Landforms a few cells across, whose names stand only on a closer map (a
+#: render at least CLOSE_SCALE times the world grid); the symbol is always drawn.
+CLOSE_KINDS = frozenset({"headland", "sea_cliffs"})
+CLOSE_SCALE = 2
 
 _INK = (38, 34, 30)
 _PAPER = (244, 238, 224)
@@ -233,6 +242,51 @@ def _symbol(draw: ImageDraw.ImageDraw, kind: str, status: Optional[str], x: floa
         draw.line([(x - r, y - .6 * r), (x + r, y - .6 * r)], fill=_INK, width=line)
         draw.polygon([(x - .8 * r, y - .3 * r), (x + .8 * r, y - .3 * r), (x, y + r)],
                      fill=colour, outline=_INK, width=line)
+    elif kind == "ria":
+        # A valley branching inland from the sea.
+        for pts in ([(x, y + r), (x, y - 0.1 * r)], [(x, y - 0.1 * r), (x - 0.7 * r, y - r)],
+                    [(x, y - 0.1 * r), (x + 0.7 * r, y - r)]):
+            draw.line(pts, fill=_INK, width=line + 2)
+            draw.line(pts, fill=colour, width=line)
+    elif kind == "estuary":
+        # A funnel narrowing inland.
+        draw.polygon([(x - r, y + 0.8 * r), (x + r, y + 0.8 * r), (x + 0.2 * r, y - r),
+                      (x - 0.2 * r, y - r)], fill=colour, outline=_INK, width=1)
+    elif kind == "headland":
+        # A point of land standing out into the sea.
+        draw.polygon([(x - r, y - 0.6 * r), (x + r, y), (x - r, y + 0.6 * r)],
+                     fill=colour, outline=_INK, width=line)
+    elif kind == "sea_cliffs":
+        # A cliff line with its hachures falling seaward.
+        draw.line([(x - r, y - 0.3 * r), (x + r, y - 0.3 * r)], fill=_INK, width=line + 1)
+        for dx in (-0.7, 0.0, 0.7):
+            draw.line([(x + dx * r, y - 0.3 * r), (x + dx * r, y + 0.6 * r)], fill=colour, width=line)
+    elif kind == "isthmus":
+        # Two bodies of land and the neck between them.
+        draw.line([(x - 0.6 * r, y), (x + 0.6 * r, y)], fill=_INK, width=line + 2)
+        for dx in (-0.65, 0.65):
+            s = 0.42 * r
+            draw.ellipse((x + dx * r - s, y - s, x + dx * r + s, y + s), fill=colour, outline=_INK, width=1)
+    elif kind == "island_arc":
+        # Islands strung along a curve.
+        for t in (-0.9, -0.3, 0.3, 0.9):
+            cx, cy, s = x + t * r, y + 0.6 * r * (t * t) - 0.3 * r, 0.26 * r
+            draw.ellipse((cx - s, cy - s, cx + s, cy + s), fill=colour, outline=_INK, width=1)
+    elif kind == "spit":
+        # A ridge of sand hooking on past the coast.
+        draw.line([(x - r, y + 0.6 * r), (x, y), (x + 0.6 * r, y - 0.4 * r), (x + 0.4 * r, y - r)],
+                  fill=_INK, width=line + 2)
+        draw.line([(x - r, y + 0.6 * r), (x, y), (x + 0.6 * r, y - 0.4 * r), (x + 0.4 * r, y - r)],
+                  fill=colour, width=line)
+    elif kind in ("barrier_reef", "fringing_reef"):
+        # A broken line of coral; the fringing reef's hugs a stroke of shore.
+        if kind == "fringing_reef":
+            draw.line([(x - r, y - 0.5 * r), (x + r, y - 0.5 * r)], fill=_INK, width=line + 1)
+        for dx in (-0.8, -0.1, 0.6):
+            draw.line([(x + dx * r, y + 0.1 * r), (x + (dx + 0.4) * r, y + 0.1 * r)],
+                      fill=_INK, width=line + 2)
+            draw.line([(x + dx * r, y + 0.1 * r), (x + (dx + 0.4) * r, y + 0.1 * r)],
+                      fill=colour, width=line)
     else:  # pragma: no cover - every kind has a symbol
         draw.ellipse((x - r, y - r, x + r, y + r), fill=fill, outline=outline)
 
@@ -288,7 +342,7 @@ def draw_sites(image: Image.Image, world_dir: str, view_id: str, selected: Itera
     boxes: List[Tuple[float, float, float, float]] = []
     for row in sorted(sites, key=lambda row: (order.get(row.get("status"), 1), row["id"])):
         text = row.get("name")
-        if not text:
+        if not text or (row["kind"] in CLOSE_KINDS and scale < CLOSE_SCALE):
             continue
         x = (row["col"] + 0.5) * sx + r + 2 * unit
         y = (row["row"] + 0.5) * sy - 6 * unit

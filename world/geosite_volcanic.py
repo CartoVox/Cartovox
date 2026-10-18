@@ -20,6 +20,17 @@ from world.geosite_ground import (
 from world.geosite_specs import BLACK_SMOKER_C, VOLCANO_VIEW_KINDS
 
 
+def _atoll(g: _Ground, r: int, c: int, tropical: bool, z: float) -> bool:
+    """Whether a sunken summit is an atoll: where the world saved the reefs
+    the sea grew (world/coastal_deposits.py), where they made one here
+    (``reef_kind`` 4 within a cell); else a summit just under warm water."""
+    if "reef_kind" in g.has:
+        rows = slice(max(r - 1, 0), min(r + 2, g.rows))
+        cols = [(c + d) % g.cols for d in (-1, 0, 1)]
+        return bool((g.reef_kind[rows][:, cols] == 4).any())
+    return tropical and z > -150.0
+
+
 def _hotspot_volcanoes(g: _Ground, plumes: Sequence[Mapping[str, Any]], seed: int
                        ) -> List[Dict[str, Any]]:
     """Each plume's chain read against the relief it built: a shield where the
@@ -72,7 +83,7 @@ def _hotspot_volcanoes(g: _Ground, plumes: Sequence[Mapping[str, Any]], seed: in
                                    reason=("Standing over a mantle plume today" if k == 0 else
                                            "Built over a mantle plume; the plate has carried it "
                                            f"about {age:.1f} million years away"), **common))
-            elif tropical and z > -150.0 and k > 0:
+            elif _atoll(g, r, c, tropical, z) and k > 0:
                 out.append(_record(g, "atoll", r, c, status="extinct", setting="hotspot",
                                    reason=(f"A hotspot volcano about {age:.1f} million years old, sunk "
                                            "below warm water while its reef kept growing"), **common))
@@ -137,7 +148,7 @@ def _detected_hotspots(g: _Ground, seed: int) -> List[Dict[str, Any]]:
                           reason="A lone volcanic high far from any plate boundary: a hotspot volcano")
             island_rows.append(row)
             island_activity.append(min(rise / 4000.0, 1.0))
-        elif tropical and z > -150.0:
+        elif _atoll(g, r, c, tropical, z):
             row = _record(g, "atoll", r, c, status="extinct", setting="hotspot",
                           reason="A sunken volcano in warm water, ringed by reef")
         elif -2200.0 < z <= -150.0:

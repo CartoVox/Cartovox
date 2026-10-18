@@ -3716,6 +3716,20 @@ _GEOSITE_SEARCH_WORDS = {
     "hot_spring": ("hot springs", "thermal springs", "baths"),
     "vent_field": ("hydrothermal vents", "black smokers", "white smokers", "sea-floor vents"),
     "cold_seep": ("cold seeps", "methane seeps", "sea-floor vents"),
+    "fjord": ("fjords", "fjord coast", "sea loch"),
+    "ria": ("ria", "drowned valley", "inlet", "river mouth"),
+    "estuary": ("estuary", "firth", "river mouth", "tidal funnel"),
+    "headland": ("headland", "cape", "point", "ness", "promontory", "sea stacks"),
+    "sea_cliffs": ("sea cliffs", "cliffs", "sea stacks"),
+    "isthmus": ("isthmus", "land bridge", "neck of land"),
+    "island_arc": ("island arc", "island chain", "archipelago", "islands"),
+    "lagoon": ("lagoon", "barrier islands", "lido"),
+    "barrier": ("barrier islands", "sandbar", "lido"),
+    "spit": ("spit", "sandbar", "sand bar"),
+    "cay": ("cays", "keys", "reef bank"),
+    "atoll": ("atoll", "coral", "reef"),
+    "barrier_reef": ("barrier reef", "coral reef", "reef"),
+    "fringing_reef": ("fringing reef", "coral reef", "reef"),
 }
 _GEOSITE_KIND_OF = {family: kind for kind, family in GEOSITE_KINDS.items()}
 
@@ -3795,8 +3809,32 @@ def _geosite_dossier(world: _World, kind: str, fid: str) -> Dict[str, Any]:
         facts.append(_fact("Ground below sea level", _km2(site["below_sea_level_km2"]), DERIVED))
     if site.get("age_myr") is not None:
         facts.append(_fact("Age", f"about {_fmt(site['age_myr'], 1)} million years", DERIVED))
+    if site.get("river"):
+        facts.append(_fact("River", site["river"], DERIVED))
+        listed = {f"R{row['rank'] if isinstance(row.get('rank'), int) else index}"
+                  for index, row in enumerate(world.summary.get("rivers") or [], 1)
+                  if isinstance(row, Mapping)}
+        if site.get("river_id") in listed:
+            dossier["related"].append({"id": f"rivers:{site['river_id']}", "name": site["river"],
+                                       "kind": "rivers", "relation": "its river"})
+    if site.get("fjords") is not None:
+        facts.append(_fact("Fjords cut below the sea", str(site["fjords"]) if site["fjords"]
+                           else "none a whole cell wide; the fjords are narrower than the map's cells",
+                           DERIVED))
+    if site.get("tidal_range_m") is not None:
+        facts.append(_fact("Tidal range", f"about {_fmt(site['tidal_range_m'], 1)} m", DERIVED))
+    if site.get("mouth_width_km"):
+        facts.append(_fact("Width at the mouth", _km(site["mouth_width_km"]), DERIVED))
+    if site.get("drainage_km2"):
+        facts.append(_fact("River basin", _km2(site["drainage_km2"]), DERIVED))
+    if site.get("width_km"):
+        facts.append(_fact("Narrowest", _km(site["width_km"]), DERIVED))
+    if site.get("sides_km2"):
+        sides = site["sides_km2"]
+        facts.append(_fact("Joins", f"{_km2(sides[0])} of land to {_km2(sides[1])}", DERIVED))
     if site.get("length_km"):
-        word = "Known passages" if site["family"] == "cave" else "Length"
+        word = ("Known passages" if site["family"] == "cave" else "Fjorded coast"
+                if site.get("fjords") is not None else "Length")
         facts.append(_fact(word, _km(site["length_km"]),
                            SUGGESTION if site["family"] == "cave" else DERIVED))
     if site.get("depth_m"):
@@ -3808,6 +3846,25 @@ def _geosite_dossier(world: _World, kind: str, fid: str) -> Dict[str, Any]:
         facts.append(_fact("Water at map scale", _km2(site["area_km2"]), DERIVED))
     if site.get("islands"):
         facts.append(_fact("Islands seen at map scale", str(site["islands"]), DERIVED))
+    if site.get("highest_m"):
+        facts.append(_fact("Highest point", _m(site["highest_m"]), DERIVED))
+    if site.get("volcanoes"):
+        facts.append(_fact("Volcanoes", f"{site['volcanoes']}, {site.get('active_volcanoes') or 0} active",
+                           DERIVED))
+    if site.get("cliff_m"):
+        facts.append(_fact("Cliffs the waves raised", f"up to {_m(site['cliff_m'])}", DERIVED))
+    if site.get("top_m"):
+        facts.append(_fact("Cliff tops", f"up to {_m(site['top_m'])}", DERIVED))
+    if site.get("stacks"):
+        facts.append(_fact("Sea stacks at map scale", str(site["stacks"]), DERIVED))
+    if site.get("barrier_km"):
+        facts.append(_fact("Barrier islands", _km(site["barrier_km"]), DERIVED))
+    if site.get("inlets") is not None and site["kind"] == "lagoon":
+        facts.append(_fact("Tidal inlets", str(site["inlets"]), DERIVED))
+    if site.get("bank_km2"):
+        facts.append(_fact("Shallow reef bank", _km2(site["bank_km2"]), DERIVED))
+    if site.get("reef_km2"):
+        facts.append(_fact("Living reef", _km2(site["reef_km2"]), DERIVED))
     if site.get("name_say") or site.get("name_meaning"):
         dossier["pronunciation"] = {"say": site.get("name_say"), "gloss": site.get("name_meaning"),
                                     "language": site.get("name_language")}
@@ -3822,10 +3879,20 @@ def _geosite_dossier(world: _World, kind: str, fid: str) -> Dict[str, Any]:
              "spring": "The spring", "vent": "The vents", "landmark": "The landmark"}[site["family"]]
     dossier["sections"].append(_section("geosite", title, facts))
     _landmark_common(world, dossier, lat, lon, name=name, radius_km=200.0)
-    dossier["caveats"].append(
-        "Found by rules read over the saved geology and shore, not simulated eruptions, dissolution "
-        "or waves; a site is one cell of many kilometres.")
+    if site["kind"] in SHAPED_COAST_KINDS or (site["kind"] == "fjord" and site.get("fjords") is not None):
+        dossier["caveats"].append(
+            "Read from the saved ground and what the build's plates, waves, glaciers and rising sea "
+            "did to it; a site is one cell of many kilometres, and its finer shape is not drawn.")
+    else:
+        dossier["caveats"].append(
+            "Found by rules read over the saved geology and shore, not simulated eruptions, dissolution "
+            "or waves; a site is one cell of many kilometres.")
     return _finish(world, dossier)
+
+
+#: Coastal kinds read from the ground the coastal steps shaped (world/geosite_shaped.py).
+SHAPED_COAST_KINDS = frozenset({"ria", "estuary", "headland", "sea_cliffs", "isthmus", "island_arc",
+                                "spit", "barrier_reef", "fringing_reef"})
 
 
 def _land_dossier(world: _World, fid: str) -> Dict[str, Any]:

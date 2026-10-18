@@ -340,7 +340,7 @@ MAP_SPECIFIC_LIMITATIONS = {
     "faiths": "Only faiths the lore records; a generated world asks the question rather than invent one.",
     "volcanoes": "Sites and states are read from plate boundaries, rock and relief; no eruption is simulated and water temperatures are estimates.",
     "karst": "Potential from rock, rain, permeability and relief; caves are placed, not surveyed.",
-    "coastal_landforms": "Found from the saved shore at grid scale; inlets narrower than a cell are not seen.",
+    "coastal_landforms": "Read from the saved shore and what waves, ice and the rising sea did to it, at grid scale.",
     "species_ranges": "Habitat envelopes from annual climate, soil, relief and rivers (sea species: depth, sea temperature and the fisheries index); not a census of where a species lives, nor a yield or herd-size forecast.",
 }
 
@@ -432,7 +432,9 @@ STATIC_MAP_VIEWS = (
     {
         "id": "coastal_landforms", "group": "terrain", "title": "Coastal landforms",
         "filename": "__dynamic_coastal_landforms.png", "inspectable": True,
-        "description": "Named fjords, sounds, lagoons, barrier islands, cays and atolls.",
+        "description": "Named fjords, estuaries, headlands, cliffs, isthmuses, island arcs and other coastal landforms.",
+        "keywords": "fjord sound lagoon barrier cay atoll ria drowned valley estuary firth "
+                    "headland cape sea cliffs stacks isthmus island arc spit reef coral",
     },
     {
         "id": "natural_regions", "group": "terrain",

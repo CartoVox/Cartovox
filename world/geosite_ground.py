@@ -261,8 +261,22 @@ class _Ground:
         self.realm = get("realm", -1, np.int32)
         self.hydrocarbons = get("resource_hydrocarbons")
         self.evaporites = get("resource_evaporites")
-        # The reef fields the sea grew (world/coastal_deposits.py); 4 an atoll.
+        # What the sea built (world/coastal_deposits.py): each cell's built
+        # kind (1 barrier, 2 lagoon, 3 inlet, 4 spit, 5 atoll island), the
+        # sub-grid barrier, spit and cay densities, and the reef field
+        # (1 fringing, 2 barrier, 3 bank, 4 atoll) with its cover.
         self.reef_kind = get("reef_kind", 0, np.int8)
+        self.deposit_kind = get("coastal_deposit_kind", 0, np.int8)
+        self.barrier_density = get("barrier_density")
+        self.spit_density = get("spit_density")
+        self.reef_density = get("reef_density")
+        self.cay_density = get("cay_density")
+        # What the coastal steps did to the ground (world/coastal_erosion.py,
+        # world/glaciation.py, world/coastal_forms.py): metres, negative
+        # where the sea took ground; the sub-grid fjord troughs, 1 where cut.
+        self.wear = get("coastal_wear_m")
+        self.form = get("coastal_form_m")
+        self.fjord_density = get("fjord_density")
 
         from .surface import BEDROCK_INDEX
         self.rock = {key: self.land & (self.bedrock == index) for key, index in BEDROCK_INDEX.items()}

@@ -46,6 +46,73 @@ _GENERICS.update({"peak": ("Mount {s}", "{s} Peak"),
                   "depression": ("The {s} Depression", "The {s} Sink", "{s} Basin")})
 
 
+# The landforms the coastal steps shaped (world/geosite_shaped.py). A fjord
+# coast of many inlets is a system ("fjord_system"), named in the plural.
+_GENERICS.update({"fjord_system": ("The {s} Fjords", "{s} Fjords"),
+                  "ria": ("{s} Inlet", "The {s} Inlet", "{s} Ria"),
+                  "estuary": ("The {s} Estuary", "{s} Estuary", "The Mouth of {s}"),
+                  "headland": ("Cape {s}", "{s} Head", "{s} Point"),
+                  "sea_cliffs": ("The {s} Cliffs", "{s} Cliffs", "The Cliffs of {s}"),
+                  "isthmus": ("The {s} Isthmus", "The Isthmus of {s}"),
+                  "island_arc": ("The {s} Islands", "The {s} Isles", "The {s} Arc"),
+                  "spit": ("{s} Spit", "The {s} Spit", "The {s} Bar"),
+                  "barrier_reef": ("The {s} Reef", "The Great {s} Reef", "The {s} Barrier Reef"),
+                  "fringing_reef": ("The {s} Reefs", "The {s} Reef Coast")})
+
+
+#: Where a tongue has its own words for a landform (as its map generics in
+#: world/names.py do): the northern tongue's firths, waters and nesses, the
+#: desert tongue's ras, the old tongue's maws and horns.
+_FAMILY_GENERICS = {
+    "vahlen": {"estuary": ("The Firth of {s}", "{s} Firth", "{s} Water"),
+               "ria": ("{s} Water", "{s} Inlet"),
+               "headland": ("{s} Ness", "{s} Head"),
+               "isthmus": ("The {s} Neck", "The Isthmus of {s}")},
+    "aeloria": {"ria": ("The {s} Reach", "{s} Inlet"),
+                "headland": ("Cape {s}", "{s} Point")},
+    "qadir": {"estuary": ("The Mouth of {s}", "{s} Estuary"),
+              "headland": ("Ras {s}", "Cape {s}")},
+    "shen": {"estuary": ("The {s} Estuary", "{s} Mouth"),
+             "headland": ("{s} Point", "Cape {s}")},
+    "motu": {"ria": ("{s} Inlet", "{s} Harbour"),
+             "headland": ("{s} Point", "Cape {s}")},
+    "khorash": {"estuary": ("The {s} Maw", "The Mouth of {s}"),
+                "headland": ("The {s} Horn", "{s} Head")},
+}
+
+
+def _doubles(pattern: str, stem: str) -> bool:
+    """Whether the stem already holds the pattern's generic word ("fjord" in
+    "Skirafjord" for "{s} Fjords")."""
+    words = [word.lower() for word in pattern.replace("{s}", " ").split()]
+    words = [word[:-1] if word.endswith("s") and not word.endswith("ss") else word
+             for word in words if word not in ("the", "of")]
+    return any(len(word) > 3 and word in stem.lower() for word in words)
+
+
+def _patterns(key: str, family: Optional[str]) -> Tuple[str, ...]:
+    return (_FAMILY_GENERICS.get(family or "") or {}).get(key) or _GENERICS[key]
+
+
+def river_stem(name: str) -> str:
+    """The river's own word, without the generic its name wraps it in
+    ("The Varn", "Varn Water", "The Water of Varn" are all "Varn")."""
+    from .names import FAMILIES
+    core = str(name or "").strip()
+    if core.lower().startswith("the "):
+        core = core[4:].strip()
+    if " of " in core:
+        return core.rsplit(" of ", 1)[1].strip()
+    generics = {"river"}
+    for spec in FAMILIES.values():
+        for word in (spec.get("generic") or {}).get("river") or ():
+            generics.add(str(word).lower())
+    for word in sorted(generics, key=len, reverse=True):
+        if core.lower().endswith(" " + word):
+            return core[:-len(word) - 1].strip()
+    return core
+
+
 _COMPOSE_KIND = {
     "volcano": "range", "cave": "range", "coast": "bay", "spring": "river", "vent": "sea",
     "landmark": "range",
@@ -77,6 +144,40 @@ class _Namer:
             self.specs = {}
         self.g = g
         self._nearest = None
+        self.rivers = dict(names.get("rivers") or {})
+        self.river_roots = dict((names.get("etymology") or {}).get("rivers") or {})
+
+    def river_name(self, river_id: str) -> Optional[str]:
+        name = self.rivers.get(river_id)
+        return str(name) if name else None
+
+    def _named_for_river(self, record: Mapping[str, Any], rng) -> Dict[str, Any]:
+        """A drowned valley or an estuary named after its river, in the
+        river's own tongue: "The Firth of Varn", "Varn Water"."""
+        name = self.river_name(str(record.get("river_id") or ""))
+        if not name:
+            return {}
+        roots = self.river_roots.get(record["river_id"]) or {}
+        # The river's own word, unless the author has renamed it since.
+        stem = str(roots.get("stem") or "") if roots.get("name") == name else ""
+        stem = stem or river_stem(name)
+        if not stem:
+            return {}
+        language = roots.get("lang") if roots.get("name") == name else None
+        language = language or self._family(int(record["row"]), int(record["col"]))
+        patterns = _patterns(record["kind"], language)
+        first = int(rng.integers(len(patterns)))
+        # "Osk Water" may be the river's own name: the next generic, then.
+        tried = (patterns[(first + k) % len(patterns)].format(s=stem) for k in range(len(patterns)))
+        full = next((name for name in tried if name.casefold() not in self.taken), None)
+        if full is None:
+            return {}
+        self.taken.add(full.casefold())
+        out = {"name": full, "named_for": name}
+        if roots.get("name") == name:
+            out.update({"name_meaning": roots.get("gloss"), "name_say": roots.get("say"),
+                        "name_language": roots.get("lang")})
+        return {key: value for key, value in out.items() if value}
 
     def _nearest_realm(self) -> Optional[Tuple[np.ndarray, np.ndarray]]:
         """The nearest realm to every cell and how far it is, measured on a
@@ -109,9 +210,17 @@ class _Namer:
 
     def name(self, record: Mapping[str, Any]) -> Dict[str, Any]:
         from .names import FAMILIES as NAME_FAMILIES, Language, installed_tongues
+        # A coastal landform's name is drawn for its kind and place, not its
+        # number: one more fjord found does not rename every sound after it.
+        key = (f"{record['kind']}@{int(record['row'])},{int(record['col'])}"
+               if record.get("family") == "coast" else record["id"])
+        if record.get("river_id"):
+            named = self._named_for_river(record, _rng(self.seed, key, "river-name"))
+            if named:
+                return named
         family = self._family(int(record["row"]), int(record["col"]))
-        rng = _rng(self.seed, record["id"], "name")
-        patterns = _GENERICS[record["kind"]]
+        rng = _rng(self.seed, key, "name")
+        patterns = _patterns(record.get("generic") or record["kind"], family)
         pattern = patterns[int(rng.integers(len(patterns)))]
         if family is None:
             # A world with no tongues of its own (an imported map, say): the
@@ -135,10 +244,12 @@ class _Namer:
                 kind = _COMPOSE_KIND[record["family"]]
                 for attempt in range(8):
                     draw = np.random.default_rng(zlib.crc32(
-                        f"{self.seed}:geosite-name:{record['id']}:{attempt}".encode()))
+                        f"{self.seed}:geosite-name:{key}:{attempt}".encode()))
                     composed = language.compose(draw, kind)
                     stem = str(composed.get("stem") or "").strip()
-                    if not stem:
+                    # "Skirafjord Fjords": the stem already says what the
+                    # generic says.
+                    if not stem or _doubles(pattern, stem):
                         continue
                     full = pattern.format(s=stem)
                     if full.casefold() in self.taken or stem.casefold() in self.taken:

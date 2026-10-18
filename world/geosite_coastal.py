@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Mapping, Sequence, Tuple
+from types import SimpleNamespace
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -26,15 +27,32 @@ from world.geosite_ground import (
 # ---------------------------------------------------------------------------
 
 def coastal_landforms(g: _Ground, seed: int, atolls: Sequence[Mapping[str, Any]],
-                      named_waters: Sequence[Tuple[int, int]]) -> List[Dict[str, Any]]:
-    """Fjords, sounds, lagoons, barrier coasts and cays, read from the shape
-    of the shore, the depth of the water and the ground behind it.
+                      named_waters: Sequence[Tuple[int, int]], *, authored: bool = False,
+                      forms: Optional[Mapping[str, Any]] = None,
+                      river_cells: Optional[Mapping[int, str]] = None,
+                      volcanoes: Sequence[Mapping[str, Any]] = ()) -> List[Dict[str, Any]]:
+    """Fjords, sounds, lagoons, barrier coasts and cays, and the landforms
+    the coastal steps shaped: drowned valleys, estuaries, headlands, sea
+    cliffs, isthmuses and island arcs (world/geosite_shaped.py).
+
+    Fjords are read from the troughs the ice cut (``fjord_density``) where
+    the world saved them; an author's own map, or a world without them, has
+    its fjords found from the shape of the shore, as sounds, lagoons,
+    barrier coasts and cays still are. ``authored`` says the coast is an
+    imported or drawn map's; ``forms`` is the coastal-forms report and
+    ``river_cells`` the named river each channel cell runs in.
 
     Only the sea counts: water in a basin smaller than an inland sea (the
     90,000 km2 of world/sea_basins.py) is a lake whatever its level. A shore broken into
     a scatter of specks -- a fringe of one-cell islands -- is left alone: at
     the grid's scale that is noise, and a named lagoon in it would be too.
+
+    Lagoons, barrier coasts, spits, cays and reefs are read from the ground
+    the sea built (world/coastal_deposits.py: ``coastal_deposit_kind``, the
+    barrier, spit, reef and cay densities) where the world saved it, and
+    from the shape of the shore where it did not.
     """
+    from world import geosite_shaped as shaped
     out: List[Dict[str, Any]] = []
     rows, cols = g.shape
     water_labels, water_n = _components(g.sea)
@@ -91,29 +109,38 @@ def coastal_landforms(g: _Ground, seed: int, atolls: Sequence[Mapping[str, Any]]
             fresh = (nearest < 0) & (s >= 0)
             nearest = np.where(fresh, s, nearest)
             other |= (s >= 0) & (nearest >= 0) & (s != nearest)
-    # Fjords: deep, narrow inlets reaching inland between steep walls, on
-    # ground the ice scoured.
-    fjord_cells = ocean & (reach >= 2) & (reach < 99) & narrow & (land_f2 >= 0.55) & scoured \
-        & (speckle < 0.5) \
-        & (wall1 >= 500.0) & (g.elevation <= -80.0) & ~other
-    labels, n = _components(fjord_cells)
-    fjords = []
-    for cells in _component_cells(labels, n):
-        depth_reach = reach[cells[:, 0], cells[:, 1]]
-        if int(depth_reach.max()) < 3 or cells.shape[0] < 2:
-            continue
-        r, c = cells[int(np.argmax(depth_reach))]
-        length = int(round((int(depth_reach.max()) + 1) * g.cell_km))
-        depth = float(-g.elevation[cells[:, 0], cells[:, 1]].min())
-        wall = float(wall1[cells[:, 0], cells[:, 1]].max())
-        fjords.append((length, int(r), int(c), depth, wall))
-    fjords.sort(key=lambda t: (-t[0], -t[4], t[1], t[2]))
-    for length, r, c, depth, wall in fjords[:20]:
-        out.append(_record(g, "fjord", r, c, length_km=length, depth_m=int(round(depth)),
-                           wall_m=int(round(wall)),
-                           reason=(f"An inlet reaching about {length:,} km inland between walls of "
-                                   f"{int(wall):,} m, on ground the ice scoured")))
-    taken = fjord_cells.copy()
+    ctx = SimpleNamespace(ocean=ocean, solid=solid, coast=coast, reach=reach, wall1=wall1,
+                          wall2=wall2, land_f1=land_f1, land_f3=land_f3, scoured=scoured,
+                          speckle=speckle, named=named, taken=np.zeros(g.shape, dtype=bool))
+    if shaped.reads_fjords(g, authored):
+        # Fjords: the troughs the outlet glaciers cut.
+        out.extend(shaped.fjord_systems(g, ctx))
+        taken = ctx.taken.copy()
+    else:
+        # Fjords on an author's map: deep, narrow inlets reaching inland
+        # between steep walls, on ground the ice scoured.
+        fjord_cells = ocean & (reach >= 2) & (reach < 99) & narrow & (land_f2 >= 0.55) & scoured \
+            & (speckle < 0.5) \
+            & (wall1 >= 500.0) & (g.elevation <= -80.0) & ~other
+        labels, n = _components(fjord_cells)
+        fjords = []
+        for cells in _component_cells(labels, n):
+            depth_reach = reach[cells[:, 0], cells[:, 1]]
+            if int(depth_reach.max()) < 3 or cells.shape[0] < 2:
+                continue
+            r, c = cells[int(np.argmax(depth_reach))]
+            length = int(round((int(depth_reach.max()) + 1) * g.cell_km))
+            depth = float(-g.elevation[cells[:, 0], cells[:, 1]].min())
+            wall = float(wall1[cells[:, 0], cells[:, 1]].max())
+            fjords.append((length, int(r), int(c), depth, wall))
+        fjords.sort(key=lambda t: (-t[0], -t[4], t[1], t[2]))
+        for length, r, c, depth, wall in fjords[:20]:
+            out.append(_record(g, "fjord", r, c, length_km=length, depth_m=int(round(depth)),
+                               wall_m=int(round(wall)),
+                               reason=(f"An inlet reaching about {length:,} km inland between walls of "
+                                       f"{int(wall):,} m, on ground the ice scoured")))
+        taken = fjord_cells.copy()
+    ctx.taken = taken
 
     # Sounds: a narrow stretch of sea between two landmasses of some size.
     channel = ocean & other & ~taken & (speckle < 0.55) & (g.ice < 0.5)
@@ -135,6 +162,32 @@ def coastal_landforms(g: _Ground, seed: int, atolls: Sequence[Mapping[str, Any]]
                            reason=f"About {length:,} km of narrow sea between two separate landmasses"))
         taken[r, c] = True
 
+    # Lagoons, barrier coasts, spits, cays and reefs: the ground the sea
+    # built (world/coastal_deposits.py) where the world saved it.
+    if shaped.reads_deposits(g, authored):
+        out.extend(shaped.deposit_coasts(g, ctx, atolls))
+    else:
+        out.extend(_deposits_by_shape(g, ctx, atolls, land_labels, sizes))
+
+    # What the waves, the ice and the sea's rise shaped, after the older
+    # kinds so their ids and names hold; no two sites on one place.
+    out.extend(shaped.drowned_mouths(g, ctx, forms, river_cells or {}))
+    out.extend(shaped.worn_coast(g, ctx))
+    out.extend(shaped.isthmuses(g, ctx))
+    out.extend(shaped.island_arcs(g, volcanoes))
+    return shaped.clear_of(g, _thin(g, out), atolls)
+
+
+def _deposits_by_shape(g: _Ground, ctx, atolls: Sequence[Mapping[str, Any]],
+                       land_labels: np.ndarray, sizes: np.ndarray) -> List[Dict[str, Any]]:
+    """Lagoons, barrier coasts and cays read from the shape of the shore,
+    for a world that saved no coastal deposits (an author's map, or a world
+    built with ``coastal_deposition`` at 0)."""
+    ocean, solid, coast, reach, taken = ctx.ocean, ctx.solid, ctx.coast, ctx.reach, ctx.taken
+    land_f1, land_f3, wall2, scoured, speckle = (ctx.land_f1, ctx.land_f3, ctx.wall2,
+                                                 ctx.scoured, ctx.speckle)
+    rows, cols = g.shape
+    out: List[Dict[str, Any]] = []
     # Lagoons: shallow water almost enclosed by low land, out of the ice.
     lagoon_cells = ocean & (reach >= 1) & (reach < 99) & (land_f1 >= 0.6) & (g.elevation > -40.0) \
         & (wall2 < 150.0) & ~scoured & (g.temp > 4.0) & ~taken & (speckle < 0.45)
@@ -199,7 +252,7 @@ def coastal_landforms(g: _Ground, seed: int, atolls: Sequence[Mapping[str, Any]]
     for size, r, c in cays[:10]:
         out.append(_record(g, "cay", r, c, islands=int(size),
                            reason="Tiny, low islands of reef sand in warm, shallow, open water"))
-    return _thin(g, out)
+    return out
 
 
 def landmarks(g: _Ground, fields: Mapping[str, Any], seed: int) -> List[Dict[str, Any]]:

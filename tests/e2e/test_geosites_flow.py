@@ -5,7 +5,10 @@ tracks, karst and caves, and named fjords, atolls and lagoons. The fixture
 world has no plume or limestone of its own, so this gives it a plume chain
 running off its eastern coast and a limestone west; then it opens each view,
 filters a class, turns the tracks off, switches the karst map to sinkholes,
-and opens a volcano's dossier from the gazetteer.
+and opens a volcano's dossier from the gazetteer. It also gives the south
+coast what the sea did there (a river mouth drowned under a big tide, a run of
+cliffs the swell raised, a fringing reef), filters the cliffs off the coastal view, and finds
+the estuary in the gazetteer by the word "firth".
 """
 import json
 
@@ -37,6 +40,21 @@ def _give_the_fixture_a_plume_and_limestone(world_dir):
     chain = [(12, 33, 1400.0), (12, 36, -60.0), (12, 39, -1200.0)]
     for row, col, z in chain:
         elevation[row, col] = z
+    # The sea's work on the south coast: the river's mouth drowned under a
+    # big tide, and a run of cliffs the swell raised east of it.
+    elevation[18, 14] = -30.0
+    form = np.zeros(land.shape)
+    form[18, 14] = -290.0
+    tide = np.full(land.shape, 1.5, dtype=np.float32)
+    tide[17:20, 13:16] = 6.0
+    wear = np.zeros(land.shape, dtype=np.float32)
+    wear[18, 21:28] = 40.0
+    # And what it built: a fringing reef along the south-west coast.
+    reef = np.zeros(land.shape, dtype=np.int8)
+    reef[19, 5:12] = 1
+    fields.update(coastal_form_m=form, coastal_tidal_range_m=tide, coastal_wear_m=wear,
+                  reef_kind=reef, reef_density=np.where(reef > 0, 0.9, 0.0).astype(np.float32),
+                  barrier_density=np.zeros(land.shape, dtype=np.float32))
     fields["elevation"] = elevation
     fields["land"] = elevation > 0.0
     np.savez_compressed(archive, **fields)
@@ -99,9 +117,23 @@ def test_volcano_karst_and_coast_views_and_a_volcano_dossier(atlas_page, tmp_pat
     page.locator("#map-viewport").screenshot(path=str(tmp_path / "karst.png"))
 
     _open_view(atlas_page, "coastal_landforms")
+    cliffs = legend.locator('[data-map-class="sea_cliffs"]')
+    if not cliffs.is_visible():
+        page.get_by_role("button", name="Show classes", exact=True).click()
+    expect(legend.locator('[data-map-class="estuary"]')).to_be_checked()
+    cliffs.uncheck()
+    _shows(page, "coastal_landforms", include="!sea_cliffs")
     page.locator("#map-viewport").screenshot(path=str(tmp_path / "coasts.png"))
 
     world_id = page.evaluate("state.activeWorldId")
+    coasts = page.evaluate("""async (id) => {
+      const response = await fetch(`/api/worlds/${encodeURIComponent(id)}/geosites?family=coast`);
+      return response.json();
+    }""", world_id)
+    estuary = next(site for site in coasts["sites"] if site["kind"] == "estuary")
+    assert estuary["tidal_range_m"] == 6.0 and estuary["name"]
+    assert any(site["kind"] == "sea_cliffs" for site in coasts["sites"])
+    assert any(site["kind"] == "fringing_reef" for site in coasts["sites"])
     body = page.evaluate("""async (id) => {
       const response = await fetch(`/api/worlds/${encodeURIComponent(id)}/geosites?family=volcano`);
       return response.json();
@@ -119,5 +151,12 @@ def test_volcano_karst_and_coast_views_and_a_volcano_dossier(atlas_page, tmp_pat
     article = page.locator(".gazetteer-article")
     expect(article).to_contain_text(root["kind_label"])
     expect(article).to_contain_text(root["reason"])
+
+    # An estuary is found by the word an author would use for it.
+    page.locator("#gazetteer-search").fill("firth")
+    page.locator("#gazetteer-results [data-gazetteer-id]", has_text=estuary["name"]).first.click()
+    expect(page.locator(".gazetteer-article header h3")).to_have_text(estuary["name"])
+    expect(article).to_contain_text("Tidal range")
+    expect(article).to_contain_text("about 6.0 m")
     # Nothing here writes the saved world.
     assert (atlas_page.server.world_dir / "world_data.npz").read_bytes() == before
