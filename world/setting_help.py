@@ -168,6 +168,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "drainage_terrain": "hydrology",
     "delta_building": "hydrology",
     "built_ground": "hydrology",
+    # A local rebuild runs the erosion passes again inside an edit's footprint.
+    "local_rebuild": "hydrology",
     # Developer finite-water sessions: the hydrology's own elapsed clock.
     "finite_water_state": "hydrology",
     # A river course's mean flow at its end is its yearly volume over the world's year.
