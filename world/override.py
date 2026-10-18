@@ -1300,10 +1300,22 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
 
     step("glacial history: ice extent, flow, erosion and retreat deposits",
          phase="glaciation")
+    # An imported or drawn map keeps the coast it was drawn with, and built
+    # ground stays land: the ice may wear them, but cuts no fjord into them.
+    fjord_held = (np.ones(land.shape, dtype=bool) if terrain_import is not None
+                  else None if sealed_ground is None
+                  else np.asarray(sealed_ground, dtype=bool))
     glacial = Glaciation(
         grid, cfg, elev, land, clim, tectonics=tec,
-        terrain_protection=wear_protection).run()
+        terrain_protection=wear_protection, held=fjord_held).run()
     elev = glacial.elevation
+    if glacial.fjord_sea.any():
+        # The troughs the outlet glaciers cut below the sea are sea now.
+        land = land & ~glacial.fjord_sea
+        summary = glacial.summary
+        step(f"  fjords: {summary['fjord_cells']} cells of glacial trough flooded by "
+             f"the sea ({summary['fjord_area_km2']:,.0f} km², deepest "
+             f"{summary['deepest_fjord_m']:,.0f} m)")
 
     # 4. Hydrology Cascade
     step("hydrology: depression filling, flow routing, rivers, erosion",
@@ -3474,6 +3486,7 @@ def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None
             glacial_lake_potential=glacial.lake_potential.astype(np.float32),
             glacial_lake_density_per_10000_km2=(
                 glacial.lake_density_per_10000_km2.astype(np.float32)),
+            fjord_density=glacial.fjord_density.astype(np.float32),
             resource_primary_id=resources.primary_id.astype(np.int16),
             resource_prospectivity=resources.prospectivity.astype(np.float32),
             resource_diversity=resources.diversity.astype(np.int16),

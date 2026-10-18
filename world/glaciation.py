@@ -9,13 +9,33 @@ Individual kettle ponds and shield lakes are usually smaller than one global
 grid cell. They are therefore represented by an explicit sub-grid density
 field rather than by pretending each is a resolved lake polygon. Larger carved
 basins remain in the elevation field and can become ordinary routed lakes.
+
+Fjords are the one place the ice cuts below the sea. An outlet glacier that
+carried the sheet's ice to the shore overdeepened its trough (Earth's run 500
+to 1,300 m deep, behind a shallower sill at the mouth), and where that ice has
+since gone the sea stands in it. Only a trough deep enough to drown a whole
+cell is cut into the grid, and only where it opens to the ocean; every narrower
+one is the sub-grid ``fjord_density`` a finer map draws.
 """
 
 from __future__ import annotations
 
 import numpy as np
 
+from .ice_sheets import ICE_SHEET_COVER
 from .sphere import Noise3D, jump_flood_distance, smoothstep
+
+
+#: How far inland from the shore an outlet glacier's trough is cut below the
+#: sea (km). Earth's fjords reach 100-200 km in from their mouths.
+FJORD_REACH_KM = 150.0
+#: How deep below the datum a trough must be cut before the whole cell is sea.
+#: Shallower troughs stay land at the grid's scale, carried by fjord_density.
+FJORD_NOTCH_M = 250.0
+#: The sill at a fjord's mouth stands at this share of the trough's depth, and
+#: never shallower than FJORD_SILL_MIN_M below the sea.
+FJORD_SILL_SHARE = 0.35
+FJORD_SILL_MIN_M = 30.0
 
 
 _DY = np.array([-1, -1, 0, 1, 1, 1, 0, -1])
@@ -26,8 +46,11 @@ class Glaciation:
     """Derive a bounded glacial legacy and its terrain response."""
 
     def __init__(self, grid, cfg, elevation, land, climate, tectonics=None,
-                 terrain_protection=None):
+                 terrain_protection=None, held=None):
         self.terrain_protection = terrain_protection
+        # Ground whose coast is the author's (an imported or drawn map, built
+        # ground): the ice may wear it, but no fjord is cut into it.
+        self.held = None if held is None else np.asarray(held, dtype=bool)
         self.g = grid
         self.cfg = cfg
         self.original_elevation = np.asarray(elevation, dtype=float)
@@ -45,6 +68,8 @@ class Glaciation:
         self.deposition_m = np.zeros(shape, dtype=float)
         self.lake_potential = np.zeros(shape, dtype=float)
         self.lake_density_per_10000_km2 = np.zeros(shape, dtype=float)
+        self.fjord_density = np.zeros(shape, dtype=float)
+        self.fjord_sea = np.zeros(shape, dtype=bool)
         self.elevation = self.original_elevation.copy()
         self.summary = {
             "enabled": False,
@@ -219,6 +244,7 @@ class Glaciation:
         hollow = L & (elev <= 0.0)
         if hollow.any():
             modified = np.where(hollow, reshaped, modified)
+        modified = self._fjords(modified, erosion, deposition)
 
         lake_potential = np.clip(
             self.intensity * (0.22 + 0.78 * self.ice_flux)
@@ -241,6 +267,126 @@ class Glaciation:
             self.terrain_protection.restore(modified)
         self.elevation = modified
 
+    def _fjords(self, modified, erosion, deposition):
+        """Cut the outlet glaciers' troughs below the sea where the ice is gone.
+
+        A trough's depth below the datum scales with the ice that flowed
+        through it (``glacial_fjord_depth_m`` times the normalised flux), fades
+        out FJORD_REACH_KM inland, needs high ground beside it to confine the
+        ice and a cold-phase shore cold enough for the ice to have reached the
+        sea, and is cut only where today's ice sheet no longer covers it: the
+        land mask is the sea's reach over the ground (world/sea_basins.py), so
+        a trough still full of ice is held at the land floor like the rest.
+        A trough becomes sea only through its own cells to the ocean, never by
+        joining a lake's hollow, and never where it would cut a landmass in
+        two or drown an island whole. ``erosion`` and ``deposition`` are
+        updated in place on the cells cut.
+        """
+        cfg, g, L = self.cfg, self.g, self.land
+        shape = L.shape
+        self.fjord_density = np.zeros(shape, dtype=float)
+        self.fjord_sea = np.zeros(shape, dtype=bool)
+        depth = float(getattr(cfg, "glacial_fjord_depth_m", 0.0))
+        sea = ~L
+        if depth <= 0.0 or not sea.any() or not self.ice_flux.any():
+            return modified
+        elev = self.original_elevation
+        present_ice = np.asarray(
+            getattr(self.climate, "ice_fraction", np.zeros(shape)), dtype=float)
+        retreated = smoothstep(ICE_SHEET_COVER, 0.5 * ICE_SHEET_COVER, present_ice)
+        # From the cell's edge, not its centre, so a shore cell is as near the
+        # sea at every resolution.
+        shore_km = np.maximum(
+            jump_flood_distance(g, sea)[0] - 0.5 * float(g.dlat_km), 0.0)
+        reach = smoothstep(FJORD_REACH_KM, 0.0, shore_km)
+        ground = np.where(L, elev, 0.0)
+        walls = np.maximum(ground, g.neighbors8(ground).max(axis=0))
+        confined = 0.3 + 0.7 * smoothstep(150.0, 1200.0, walls)
+        # The ice must have reached the sea: a tidewater glacier needs a cold
+        # sea-level climate in the cold phase (Patagonia's calve today at a
+        # mean of about 7 °C), however much ice the high ground above held.
+        sea_level_cold = (self.cold_phase_temperature_c
+                          + float(cfg.lapse_rate_c_per_km) * ground / 1000.0)
+        tidewater = smoothstep(10.0, 4.0, sea_level_cold)
+        trough = np.where(L, (
+            depth * self.ice_flux * reach * retreated * confined * tidewater
+            * smoothstep(0.05, 0.30, self.intensity)), 0.0)
+
+        allowed = L.copy()
+        if self.held is not None and self.held.shape == shape:
+            allowed &= ~self.held
+        if self.terrain_protection is not None:
+            allowed &= ~self.terrain_protection.mask
+        self.fjord_density = np.where(
+            allowed, np.clip(trough / FJORD_NOTCH_M, 0.0, 1.0), 0.0)
+
+        candidate = allowed & (elev > 0.0) & (trough >= FJORD_NOTCH_M)
+        hollow = L & (elev <= 0.0)
+        if hollow.any():
+            candidate &= ~(g.neighbors8(hollow.astype(np.int8)).max(axis=0) > 0)
+        # A fjord is cut between walls: land the ice did not cut on both sides
+        # of the cell, along one of the four axes. A whole ice-front of deep
+        # cells is a coast the grid moves back, not a fjord, and a peninsula
+        # or an island the ice ran over is left standing.
+        flanks = g.neighbors8((L & ~candidate).astype(np.int8)) > 0
+        candidate &= np.any(flanks[:4] & flanks[4:], axis=0)
+        if not candidate.any():
+            return modified
+        from .sea_basins import water_components
+        labels, _ = water_components(g, sea | candidate)
+        carved = candidate & np.isin(labels, np.unique(labels[sea]))
+        carved = self._keep_landmasses_whole(carved)
+        if not carved.any():
+            return modified
+
+        # The sill: the mouth of a trough that runs on inland stands shallower
+        # than the basin behind it. A trough one cell long is the whole fjord.
+        at_sea = carved & (g.neighbors8(sea.astype(np.int8)).max(axis=0) > 0)
+        inland = carved & ~at_sea
+        mouth = at_sea & (g.neighbors8(inland.astype(np.int8)).max(axis=0) > 0)
+        floor = -np.where(
+            mouth, np.maximum(FJORD_SILL_SHARE * trough, FJORD_SILL_MIN_M), trough)
+        modified = np.where(carved, np.minimum(modified, floor), modified)
+        erosion[carved] = elev[carved] - modified[carved]
+        deposition[carved] = 0.0
+        self.fjord_density[carved] = 1.0
+        self.fjord_sea = carved
+        return modified
+
+    def _keep_landmasses_whole(self, carved):
+        """``carved`` without the troughs that would split a landmass or drown
+        one whole (four-connected land, as analysis.label_components counts)."""
+        g, L = self.g, self.land
+        from .sea_basins import water_components
+        before = _land_pieces(L)
+        for _ in range(8):
+            if not carved.any():
+                return carved
+            rest = L & ~carved
+            after = _land_pieces(rest)
+            # Each (landmass before, piece after) pair once.
+            pairs = np.unique(np.stack((before[rest], after[rest]), axis=1), axis=0)
+            split = np.flatnonzero(np.bincount(pairs[:, 0]) > 1)
+            drowned = np.setdiff1d(np.unique(before[L]), pairs[:, 0])
+            if not split.size and not drowned.size:
+                return carved
+            troughs, _ = water_components(g, carved)
+            culprits = set(np.unique(troughs[carved & np.isin(before, drowned)]))
+            if split.size:
+                # A trough that splits a landmass borders both of its parts;
+                # failing one, every trough beside the split landmass goes.
+                side = np.where(rest & np.isin(before, split), after, -1)
+                near = g.neighbors8(side)
+                beside = np.unique(troughs[carved & (near.max(axis=0) >= 0)])
+                splitting = set()
+                for label in beside:
+                    parts = near[:, troughs == label]
+                    if np.unique(parts[parts >= 0]).size > 1:
+                        splitting.add(label)
+                culprits |= splitting or set(beside)
+            carved = carved & ~np.isin(troughs, sorted(culprits))
+        return np.zeros_like(carved)
+
     def _summarize(self):
         area = np.asarray(self.g.cell_area_km2, dtype=float)
         land_area = float(area[self.land].sum())
@@ -260,6 +406,11 @@ class Glaciation:
                 (area * self.lake_density_per_10000_km2 / 10000.0).sum()))),
             "maximum_erosion_m": round(float(self.erosion_m.max()), 2),
             "maximum_deposition_m": round(float(self.deposition_m.max()), 2),
+            "fjord_cells": int(self.fjord_sea.sum()),
+            "fjord_area_km2": round(float(area[self.fjord_sea].sum()), 1),
+            "deepest_fjord_m": round(float(
+                -self.elevation[self.fjord_sea].min()) if self.fjord_sea.any()
+                else 0.0, 1),
         }
 
     def run(self):
@@ -271,3 +422,34 @@ class Glaciation:
         self._terrain_response()
         self._summarize()
         return self
+
+
+def _land_pieces(mask):
+    """Four-connected pieces of ``mask``, longitude wrapping and the top and
+    bottom rows edges (as analysis.label_components); ``-1`` off the mask."""
+    mask = np.asarray(mask, dtype=bool)
+    h, w = mask.shape
+    index = np.arange(h * w, dtype=np.int64).reshape(h, w)
+    pairs = [(index, np.roll(index, -1, axis=1)), (index[:-1], index[1:])]
+    flat = mask.ravel()
+    u = np.concatenate([a.ravel() for a, _ in pairs])
+    v = np.concatenate([b.ravel() for _, b in pairs])
+    keep = flat[u] & flat[v]
+    u, v = u[keep], v[keep]
+    parent = np.arange(h * w, dtype=np.int64)
+    while u.size:
+        pu, pv = parent[u], parent[v]
+        differ = pu != pv
+        if not differ.any():
+            break
+        u, v, pu, pv = u[differ], v[differ], pu[differ], pv[differ]
+        np.minimum.at(parent, np.maximum(pu, pv), np.minimum(pu, pv))
+        while True:
+            jumped = parent[parent]
+            if np.array_equal(jumped, parent):
+                break
+            parent = jumped
+    out = np.full(h * w, -1, dtype=np.int64)
+    roots = parent[flat]
+    out[flat] = np.unique(roots, return_inverse=True)[1]
+    return out.reshape(h, w)

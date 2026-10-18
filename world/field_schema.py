@@ -181,6 +181,7 @@ FIELD_METADATA: Dict[str, Dict[str, str]] = {
     "glacial_deposition_m": {"title": "Glacial till deposition depth", "units": "metres"},
     "glacial_lake_potential": {"title": "Post-glacial lake potential", "units": "0 to 1"},
     "glacial_lake_density_per_10000_km2": {"title": "Estimated sub-grid glacial lake density", "units": "lakes per 10000 square kilometres"},
+    "fjord_density": {"title": "Sub-grid fjord density (1 where the trough is sea)", "units": "0 to 1"},
     "resource_primary_id": {"title": "Dominant geological resource province", "units": "category"},
     "resource_prospectivity": {"title": "Strongest geological prospectivity", "units": "0 to 1"},
     "resource_diversity": {"title": "Deposit families above prospectivity threshold", "units": "count"},

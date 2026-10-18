@@ -2375,12 +2375,14 @@ COAST_OVERRIDES: Dict[str, Dict[str, Any]] = {
     "broken": {"land_break_m": 390.0, "land_break_scale": 155.0,
                "n_interior_basins": 5},
     # Deep, narrow, long inlets — the geometry of a drowned glacial valley.
-    # It deliberately does *not* switch the world's glacial history on: that
-    # would change lakes, till and erosion everywhere from a control that
-    # only says "coasts".
+    # The outlet glaciers cut their troughs deeper below the sea, so more of
+    # a glaciated coast is notched by fjords the sea now fills
+    # (world/glaciation.py). It deliberately does *not* switch the world's
+    # glacial history on: that would change lakes, till and erosion
+    # everywhere from a control that only says "coasts".
     "fjorded": {"land_break_m": 430.0, "land_break_scale": 205.0,
                 "land_break_reach_km": 240.0, "land_break_relief_m": 560.0,
-                "n_interior_basins": 5},
+                "n_interior_basins": 5, "glacial_fjord_depth_m": 1000.0},
     "drowned": {"land_break_m": 330.0, "land_break_scale": 120.0,
                 "n_interior_basins": 6, "shelf_outer_km": 320.0,
                 "coastal_plain_m": 55.0, "coastal_transition_km": 245.0,

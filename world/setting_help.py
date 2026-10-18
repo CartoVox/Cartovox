@@ -625,6 +625,7 @@ GATES: Dict[str, Tuple[str, ...]] = {
         "glacial_history_strength", "glacial_max_cooling_c",
         "glacial_sheet_reach_km", "glacial_max_erosion_m",
         "glacial_max_deposition_m", "glacial_lake_density",
+        "glacial_fjord_depth_m",
     ),
     "resource_model_enabled": (
         "resource_abundance", "banded_iron_peak_age_myr",
@@ -1714,6 +1715,7 @@ HINTS: Dict[str, str] = {
     "glacial_sheet_reach_km": "How far ice sheets spread from where snow persists.",
     "glacial_max_deposition_m": "Till and moraine left as the ice retreated.",
     "glacial_lake_density": "Abundance of small lake districts.",
+    "glacial_fjord_depth_m": "How deep below the sea outlet glaciers cut fjords; 0 cuts none.",
     # --- resources ---
     "resource_abundance": "Scales every deposit family.",
     "banded_iron_peak_age_myr": "When the ocean first held oxygen; younger crust has no banded iron.",
@@ -2135,6 +2137,7 @@ FIELD_INTRODUCED_VERSION: Dict[str, int] = {
     "terrain_guide_strength": 32,
     "glacial_sea_level_drop_m": 33,
     "ice_sheet_hold_c": 33,
+    "glacial_fjord_depth_m": 34,
 }
 
 _POOL_SOLVER_RETIRED = ("Read only by the pre-graph lake and salt-pan solver, "

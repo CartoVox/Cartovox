@@ -157,8 +157,8 @@ TERRAIN_READ: Optional[Dict[str, frozenset]] = {
         "realized_ice_fraction", "seasons", "sst_anomaly", "temp_annual", "temp_coldest",
         "temp_warmest", "wind_u_annual", "wind_v_annual"}),
     "Glaciation": frozenset({
-        "deposition_m", "erosion_m", "ice_flux", "intensity", "lake_density_per_10000_km2",
-        "lake_potential", "maximum_ice_thickness_m"}),
+        "deposition_m", "erosion_m", "fjord_density", "ice_flux", "intensity",
+        "lake_density_per_10000_km2", "lake_potential", "maximum_ice_thickness_m"}),
     "Hydrology": frozenset({
         "channel_bed_id", "channel_depth_m", "channel_downstream", "channel_morphology_id",
         "channel_regime_id", "channel_width_m", "conditioning", "conditioning_diagnostics",

@@ -496,6 +496,7 @@ class PlanetConfig:
     glacial_max_erosion_m: float = 185.0       # ordinary map-scale erosional ceiling
     glacial_max_deposition_m: float = 75.0     # retreat-margin till and moraine cover
     glacial_lake_density: float = 1.0          # sub-grid lake-district abundance
+    glacial_fjord_depth_m: float = 600.0       # outlet troughs cut below the sea; 0 cuts none
 
     # ================================================================
     # GEOLOGICAL RESOURCES
@@ -1084,6 +1085,7 @@ LIMITS = {
     "glacial_max_erosion_m": (0.0, 800.0),
     "glacial_max_deposition_m": (0.0, 400.0),
     "glacial_lake_density": (0.0, 3.0),
+    "glacial_fjord_depth_m": (0.0, 1300.0),
     "resource_abundance": (0.1, 3.0),
     "banded_iron_peak_age_myr": (0.0, 4500.0),
     "banded_iron_window_myr": (50.0, 3000.0),
@@ -1414,7 +1416,9 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #: 33 adds glacial_sea_level_drop_m (0 keeps the sea where the land fraction
 #:    solves it; the Ice age planet lowers it 120 m) and ice_sheet_hold_c (0
 #:    keeps land ice to bare ground's summers, as before).
-CONFIG_SCHEMA_VERSION = 33
+#: 34 adds glacial_fjord_depth_m (how far below the sea the outlet glaciers
+#:    cut their troughs; 0 cuts no fjords, as before).
+CONFIG_SCHEMA_VERSION = 34
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 
