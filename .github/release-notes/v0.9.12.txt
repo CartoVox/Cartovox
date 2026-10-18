@@ -111,6 +111,9 @@ This note grows as the work lands.
   approximate; nothing changes until you choose Apply to this world, which
   asks first, says roughly how long the rebuild takes and keeps the world as
   it is now as a restore point.
+- A quick (local) rebuild no longer renames a realm far from the edit when
+  the town it is ruled from is moved by the rebuild: the realm keeps its
+  name and language.
 
 ## Maps and exports
 
