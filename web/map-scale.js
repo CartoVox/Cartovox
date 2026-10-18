@@ -118,7 +118,7 @@
 
     function hide() {
       const scale = el('map-distance-scale');
-      if (scale) scale.hidden = true;
+      if (scale && !scale.hidden) scale.hidden = true;
     }
 
     /* The reading for what is on screen now, or null. Exported for tests. */
@@ -153,17 +153,26 @@
       const now = reading();
       if (!now) { hide(); return; }
       const bar = scale.querySelector('.map-distance-bar');
-      bar.style.width = `${now.pixels.toFixed(1)}px`;
+      const width = `${now.pixels.toFixed(1)}px`;
+      if (bar.style.width !== width) bar.style.width = width;
       if (bar.childElementCount !== now.segments) {
         bar.replaceChildren(...Array.from({ length: now.segments }, () => doc.createElement('i')));
       }
       const distance = formatDistance(now.km);
       const parallel = formatParallel(now.lat);
-      scale.querySelector('.map-distance-label').textContent = distance;
-      scale.querySelector('.map-distance-at').textContent = parallel;
-      scale.dataset.km = String(now.km);
-      scale.setAttribute('aria-label', t('Scale: the bar is {distance} on the ground, measured along the parallel {parallel}', { distance, parallel }));
-      scale.hidden = false;
+      // This runs on every frame the map moves. Rewriting an unchanged label
+      // still mutates the page, which restyles it and wakes every observer
+      // watching text and labels, so only what changed is written.
+      writeText(scale.querySelector('.map-distance-label'), distance);
+      writeText(scale.querySelector('.map-distance-at'), parallel);
+      if (scale.dataset.km !== String(now.km)) scale.dataset.km = String(now.km);
+      const label = t('Scale: the bar is {distance} on the ground, measured along the parallel {parallel}', { distance, parallel });
+      if (scale.getAttribute('aria-label') !== label) scale.setAttribute('aria-label', label);
+      if (scale.hidden) scale.hidden = false;
+    }
+
+    function writeText(target, text) {
+      if (target && target.textContent !== text) target.textContent = text;
     }
 
     function schedule() {

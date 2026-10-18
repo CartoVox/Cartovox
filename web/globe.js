@@ -531,7 +531,9 @@ class PlanetGlobe {
     // A hair west of the meridian is still the meridian, not "0.0°W".
     if (Math.abs(lon) < 0.05) lon = 0;
     if (Math.abs(lat) < 0.05) lat = 0;
-    hud.textContent = `${Math.abs(lat).toFixed(1)}°${lat >= 0 ? 'N' : 'S'}  ${Math.abs(lon).toFixed(1)}°${lon >= 0 ? 'E' : 'W'}${tail}`;
+    const text = `${Math.abs(lat).toFixed(1)}°${lat >= 0 ? 'N' : 'S'}  ${Math.abs(lon).toFixed(1)}°${lon >= 0 ? 'E' : 'W'}${tail}`;
+    // Called every frame the planet spins; an unchanged line is not rewritten.
+    if (hud.textContent !== text) hud.textContent = text;
   }
 
   onResize() {
@@ -664,7 +666,14 @@ class PlanetGlobe {
       if (this.mode === 'disks') this._spinDisks(-0.0016);
       // About the planet's own axis, wherever a drag has left it pointing.
       else this.sphere.rotateY(0.0016);
-      this._updateHud();
+      // The spin moves the centre a tenth of a degree a frame, so the readout
+      // changed every frame, and each change of text restyles the page under
+      // the map beside it. Four times a second is as often as anyone reads it.
+      const now = performance.now();
+      if (!(now - (this._hudAt || 0) < 250)) {
+        this._hudAt = now;
+        this._updateHud();
+      }
     }
     if (!this.renderer) return;
     if (this.mode === 'disks' && this.diskScene) {

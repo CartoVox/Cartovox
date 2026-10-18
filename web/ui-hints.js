@@ -494,7 +494,11 @@
       const mark = note.hintMark;
       if (!mark) return;
       mark.hintSources = (mark.hintSources || []).filter(source => source.isConnected);
-      mark.hidden = !mark.hintSources.some(source => noteText(source));
+      // Written only when it changes: `hidden` is one of the attributes this
+      // module observes, so rewriting it on every scan scheduled the next
+      // scan, and the whole page was rescanned eight times a second forever.
+      const hidden = !mark.hintSources.some(source => noteText(source));
+      if (mark.hidden !== hidden) mark.hidden = hidden;
     }
 
     function unfoldNote(note) {

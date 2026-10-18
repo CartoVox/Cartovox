@@ -215,19 +215,32 @@
       : tabId === 'gallery' ? 'home' : null);
   }
 
+  /* The shell re-syncs on every class change inside the main view, which
+     during a map drag is every frame. Writing values that are already there
+     still mutates the page -- a restyle from <body> down and a wake-up for
+     every observer -- so only differences are written. */
+  function setAttributeIfChanged(element, name, value) {
+    if (value === null) {
+      if (element.hasAttribute(name)) element.removeAttribute(name);
+    } else if (element.getAttribute(name) !== value) {
+      element.setAttribute(name, value);
+    }
+  }
+
   function setActiveWorkspace(workspaceId) {
     const workspace = WORKSPACES[workspaceId];
     if (!workspace) return;
-    document.body.dataset.activeWorkspace = workspaceId;
+    if (document.body.dataset.activeWorkspace !== workspaceId) {
+      document.body.dataset.activeWorkspace = workspaceId;
+    }
     rememberLastWorkspace(workspaceId);
     document.querySelectorAll('.workspace-btn').forEach(button => {
       const active = button.dataset.workspace === workspaceId;
       button.classList.toggle('active', active);
-      if (active) button.setAttribute('aria-current', 'page');
-      else button.removeAttribute('aria-current');
+      setAttributeIfChanged(button, 'aria-current', active ? 'page' : null);
     });
     const label = document.getElementById('workspace-context-label');
-    if (label) label.textContent = workspace.label;
+    if (label && label.textContent !== workspace.label) label.textContent = workspace.label;
     if (document.body.classList.contains('layout-drawer-open')) {
       discoverLayoutZones();
       renderLayoutGroups();
@@ -237,9 +250,8 @@
   function syncContextNavigation(tabId = activeTabId()) {
     document.querySelectorAll('.tab-btn[data-tab]').forEach(button => {
       const active = button.dataset.tab === tabId;
-      button.setAttribute('aria-controls', `tab-${button.dataset.tab}`);
-      if (active) button.setAttribute('aria-current', 'page');
-      else button.removeAttribute('aria-current');
+      setAttributeIfChanged(button, 'aria-controls', `tab-${button.dataset.tab}`);
+      setAttributeIfChanged(button, 'aria-current', active ? 'page' : null);
     });
   }
 
