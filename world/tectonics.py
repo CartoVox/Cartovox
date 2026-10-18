@@ -155,6 +155,24 @@ CONTINENTAL_SWELL_INLAND_KM = (60.0, 520.0)
 #: in 100.
 BASIN_TRIES = 4096
 
+#: Pull-apart basins on continental transforms (Tectonics relief). The floor
+#: is the block's drop where the transform both shears fast and opens: the
+#: Dead Sea's has fallen about 1.2 km below the plateau beside it and Death
+#: Valley's about as far below the Panamint foothills. The opening band reads
+#: the share of divergence in the transform's motion (Tectonics.b_opening),
+#: the shear band its normalised intensity; the stepover band of a slow
+#: along-strike field picks which stretches of the fault step over; the
+#: half-width is the basin's (~40 km for the Dead Sea and Death Valley); and
+#: the inland band keeps a basin from opening at a coast, where it would be a
+#: gulf (the Gulf of California) rather than a hollow.
+PULL_APART_FLOOR_M = -1500.0
+PULL_APART_OPENING = (0.2, 0.6)
+PULL_APART_SHEAR = (0.15, 0.45)
+PULL_APART_STEPOVER = (0.58, 0.72)
+PULL_APART_SEGMENT_SCALE = 5.5
+PULL_APART_HALF_WIDTH_KM = 45.0
+PULL_APART_INLAND_KM = (120.0, 320.0)
+
 # How far a promoted deep-time lookup wanders, in history cells. Under one
 # cell: enough to dissolve the magnified staircase, not enough to move a
 # coastline the history actually resolved.
@@ -1791,6 +1809,11 @@ class Tectonics:
         self.is_boundary = is_boundary
         self.btype = btype
         self.b_intensity = intensity
+        # How far a continental transform also opens (0 pure strike-slip or
+        # closing, 1 at the divergent edge of the transform class): the
+        # transtension pull-apart basins grow from (relief, below).
+        self.b_opening = np.where(trans & own_cont & other_cont,
+                                  np.clip(-frac / 0.30, 0.0, 1.0), 0.0)
         self.b_overriding = overriding
         self.other_plate = other
         self.rel_speed = rel_mag
@@ -2253,6 +2276,29 @@ class Tectonics:
         elev += tr_int * 520.0 * np.exp(-((d_tr / 85.0) ** 2)) * (
             n.fbm(g.xyz, 3, 14.0, 2.0, 0.5, offset=77.3)
         )
+
+        # --- pull-apart basins on continental transforms.
+        #
+        # Where a transform between two continents also opens a little, the
+        # fault steps over and the block between its strands drops: the Dead
+        # Sea, Death Valley, the Salton Trough. Such a basin is a stretch of
+        # the fault a couple of hundred kilometres long, narrow, and closed
+        # at both ends where the strands rejoin -- so it is the one kind of
+        # continental hollow that sinks below the sea's level far from any
+        # sea. Whether it then holds a lake is the water's call
+        # (world/settled_water.py): a wet climate fills it to its rim, a dry
+        # one leaves a terminal lake or a salt pan below the datum.
+        opening = self._carry(TRANSFORM, self.b_opening)
+        stepover = self._carry(TRANSFORM, smoothstep(
+            PULL_APART_STEPOVER[0], PULL_APART_STEPOVER[1],
+            0.5 + 0.5 * n.fbm(g.xyz, 3, PULL_APART_SEGMENT_SCALE, 2.0, 0.5, offset=611.3)))
+        inland = smoothstep(PULL_APART_INLAND_KM[0], PULL_APART_INLAND_KM[1], signed)
+        self.pull_apart = (PULL_APART_FLOOR_M
+                           * smoothstep(PULL_APART_OPENING[0], PULL_APART_OPENING[1], opening)
+                           * smoothstep(PULL_APART_SHEAR[0], PULL_APART_SHEAR[1], tr_int)
+                           * stepover * inland
+                           * np.exp(-((d_tr / PULL_APART_HALF_WIDTH_KM) ** 2)))
+        elev += self.pull_apart
 
         # --- hotspots: mantle plumes fixed while plates slide over them.
         plume = self._hotspots(elev, ocean)
