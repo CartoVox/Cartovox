@@ -10,10 +10,10 @@ can carry it:
   downstream through open lakes to the sea, a lake with no outlet or a closed
   hollow (``drainage_basin_id``, world/catchments.py), plus every lake or
   hollow whose depression the edit touches, plus the basins under the
-  climate's footprint, whose rain changes. A new river line on a world
-  with erosion passes changes the ground along it and its valley's banks
-  (world/river_inclusion.carve_valleys), so those cells count as changed
-  ground, for the climate too. A river the edit turns into
+  climate's footprint, whose rain changes, and the sea floor the edit moves.
+  A new river line on a world with erosion passes changes the ground along
+  it and its valley's banks (world/river_inclusion.carve_valleys), so those
+  cells count as changed ground, for the climate too. A river the edit turns into
   another channel (a capture) can leave those basins; where it runs is
   known only once the edited ground is routed, so the local rebuild widens
   the footprint then by the old and new courses of every channel that turned,
@@ -439,7 +439,11 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
     seeds = _dilate(water_seeds | climate, 1) & land
     basins = np.unique(basin_id[seeds])
     basins = basins[basins > 0]
-    water = (np.isin(basin_id, basins) & land) | (water_seeds & land)
+    # The sea floor the edit raises or lowers too: the local rebuild wears the
+    # edit inside this footprint (world/local_rebuild.wear) and keeps the
+    # saved ground outside it, so a sculpt reaching out under the sea would
+    # lose its offshore part there.
+    water = (np.isin(basin_id, basins) & land) | (water_seeds & land) | height
     # A delta the world built splits its river among arms that reach the sea
     # as basins of their own: the whole fan, and the basins of its arms.
     fan = fields.get("delta_built_ground")

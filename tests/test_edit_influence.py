@@ -138,6 +138,18 @@ def test_a_small_edit_is_local_and_a_large_one_is_full(world):
     assert [row["code"] for row in large.report["blockers"]] == ["too_large"]
 
 
+def test_the_sea_floor_a_sculpt_moves_is_in_the_water_footprint(world):
+    # The local rebuild wears the edit inside the water footprint and keeps
+    # the saved ground outside it: sea floor the sculpt raises far offshore
+    # must be in it, or the rebuild loses it and falls back to a whole one.
+    result = _influence(world, _hill(17, 45, delta=800.0, radius=700.0))
+    land, _basin = _basins(world)
+    offshore = result.masks["height"] & ~land
+    offshore[14:] = False
+    assert offshore.any()
+    assert not (result.masks["height"] & ~result.masks["water"]).any()
+
+
 def test_an_edit_that_moves_the_coast_is_full(world):
     result = _influence(world, _hill(16, 45, delta=-2500.0, radius=150.0))
     assert result.report["decision"] == "full"
