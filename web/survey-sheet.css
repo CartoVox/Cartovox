@@ -937,7 +937,12 @@ body {
     aspect-ratio: auto;
     overflow: visible;
   }
-  #app #map-viewport:has(:is(#cell-inspector, #director-audit-panel):not(.hidden)) > :not(#cell-inspector, #director-audit-panel) { display: none; }
+  /* Everything else in the viewport, before and after the open panel. Not
+     `#map-viewport:has(...) > :not(...)`: :has() before a subject that names
+     nothing makes every :has() anchor restyle its subtree on any change, so
+     at this width each move of the map restyled the page. */
+  #app #map-viewport > :not(#cell-inspector, #director-audit-panel):has(~ :is(#cell-inspector, #director-audit-panel):not(.hidden)),
+  #app #map-viewport > :is(#cell-inspector, #director-audit-panel):not(.hidden) ~ :not(#cell-inspector, #director-audit-panel) { display: none; }
   #app #map-viewport :is(#cell-inspector, #director-audit-panel) {
     position: relative;
     inset: auto;

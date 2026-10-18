@@ -17,10 +17,13 @@
    panel's heading, campaign choice, Open tabletop and status keep their
    places while the form scrolls. Only the form gives way to the panel's
    height: shrinking from its full height took every row down with it, and
-   Open tabletop lost a third of its own. */
+   Open tabletop lost a third of its own. The other rows never shrink, editor
+   open or not: written as "the rows beside an open editor", with :has()
+   before a subject that names nothing, the rule made every :has() on the
+   page restyle its whole subtree on any change (tests/test_css_has_invalidation.py). */
 .campaign-author-tools:has(> .campaign-editor:not(.hidden)) { overflow: hidden; }
 .campaign-author-tools > .campaign-editor:not(.hidden) { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
-.campaign-author-tools:has(> .campaign-editor:not(.hidden)) > :not(.campaign-editor) { flex-shrink: 0; }
+.campaign-author-tools > :not(.campaign-editor) { flex-shrink: 0; }
 .campaign-editor-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .campaign-section-nav { flex: none; display: flex; gap: var(--space-2); padding-block: var(--space-2); background: var(--bg-panel); border-bottom: 1px solid var(--line); }
 .campaign-section-nav a { flex: 1; padding: var(--space-1); text-align: center; color: var(--ink-2); font-size: var(--text-sm); text-decoration: none; }
