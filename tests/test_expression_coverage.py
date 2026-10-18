@@ -118,6 +118,14 @@ def _hydrology_fields() -> set[str]:
                    for child in node.body for store in ast.walk(child)):
                 fields.update(item.value for item in node.iter.elts)
 
+    # The sea's deposit kinds and densities are saved from their module's
+    # own table (world/coastal_deposits.FIELD_DTYPES).
+    for node in ast.walk(function):
+        if (isinstance(node, ast.For)
+                and ast.unparse(node.iter) == "FIELD_DTYPES.items()"):
+            from world.coastal_deposits import FIELD_DTYPES
+            fields.update(FIELD_DTYPES)
+
     # A field saved under a condition is assigned by its constant name.
     for node in ast.walk(function):
         if (isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Store)
