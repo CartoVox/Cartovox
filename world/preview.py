@@ -53,6 +53,16 @@ SEA_STOPS = [
 ]
 
 
+#: Land below the datum (a dry hollow the ocean does not reach), in the band
+#: every saved map draws it in (world/map_appearance.land_ramp).
+def _below_sea_land() -> np.ndarray:
+    from .map_appearance import below_sea_land_colour
+    return below_sea_land_colour(LAND_STOPS).astype(np.float32)
+
+
+BELOW_SEA_LAND = _below_sea_land()
+
+
 def _fast_ramp(elev: np.ndarray, stops: List) -> np.ndarray:
     vals = np.array([s[0] for s in stops], dtype=np.float32)
     cols = np.array([s[1] for s in stops], dtype=np.float32)
@@ -77,7 +87,8 @@ def _fast_hillshade(grid: Grid, elev: np.ndarray, vert_exag: float = 4.5) -> np.
 
 def render_fast_relief(grid: Grid, elev: np.ndarray, land: np.ndarray) -> Image.Image:
     """Render an RGB relief PIL Image from elevation and landmask."""
-    land_rgb = _fast_ramp(elev, LAND_STOPS)
+    land_rgb = np.where((np.asarray(elev) < 0.0)[..., None], BELOW_SEA_LAND,
+                        _fast_ramp(elev, LAND_STOPS))
     sea_rgb = _fast_ramp(elev, SEA_STOPS)
     
     # Mix land and sea
@@ -132,6 +143,14 @@ def structure_for_config(cfg: PlanetConfig, seed: int,
         tec.intent = tectonic_intent
     elev = tec.run()
     land = tec.land
+    # Enclosed sea floor filled to its sediment floor, as the build does
+    # (world/override.py).
+    from .tectonics import fill_relict_pockets, is_dry_world
+    if not is_dry_world(cfg):
+        elev, pockets = fill_relict_pockets(grid, elev, land, tec.continental_mask,
+                                            keep=tec.pull_apart < 0.0)
+        if pockets.any():
+            tec.elevation = elev
     elev, levelled = apply_land_relief(cfg, grid, elev)
     if levelled:
         tec.elevation = elev

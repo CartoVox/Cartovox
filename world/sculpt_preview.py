@@ -304,6 +304,15 @@ FIELD_MAGIC = b"CVSF"
 FIELD_CONTENT_TYPE = "application/x-cartovox-sculpt-field"
 
 
+def _runs(mask) -> list:
+    """``[start, length]`` runs of the true cells of ``mask``, row-major."""
+    if mask is None:
+        return []
+    flat = np.concatenate(([False], np.asarray(mask, dtype=bool).ravel(), [False]))
+    edges = np.flatnonzero(flat[1:] != flat[:-1])
+    return [[int(start), int(stop - start)] for start, stop in zip(edges[::2], edges[1::2])]
+
+
 def field_payload(world_dir: str) -> bytes:
     """The saved elevation, packed for the browser's live sculpt engine.
 
@@ -324,6 +333,8 @@ def field_payload(world_dir: str) -> bytes:
         if "elevation" not in saved.files:
             raise KeyError("The saved numerical archive has no elevation field")
         elevation = np.asarray(saved["elevation"], dtype=np.float32)
+        land = (np.asarray(saved["land"], dtype=bool) if "land" in saved.files
+                else None)
     if elevation.ndim != 2 or not elevation.size:
         raise ValueError("The saved elevation field is not a world grid")
     overrides = read_json(os.path.join(world_dir, "overrides.json"), {}) or {}
@@ -337,6 +348,12 @@ def field_payload(world_dir: str) -> bytes:
         "radius_km": _world_radius_km(world_dir, manifest),
         "active_revision": str(manifest.get("active_revision") or "legacy"),
         "protections": protections,
+        # Saved land below the datum (a hollow the ocean does not reach), as
+        # [start, length] runs of row-major cells: the live map draws it as
+        # land in its own band, as the saved maps do.
+        "below_sea_land": _runs(land & (elevation <= 0.0)
+                                if land is not None and land.shape == elevation.shape
+                                else None),
         "dtype": "float32",
     }, separators=(",", ":")).encode("utf-8")
     body = np.ascontiguousarray(elevation, dtype="<f4").tobytes()

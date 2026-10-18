@@ -55,6 +55,10 @@
     [-2000.0, [30, 72, 124]], [-600.0, [44, 98, 152]], [-200.0, [66, 130, 176]],
     [-60.0, [108, 168, 200]], [0.0, [146, 196, 216]],
   ];
+  /* Land below sea level -- a dry hollow the ocean does not reach -- in its
+     own band, as every saved map draws it:
+     world/map_appearance.below_sea_land_colour(LAND_STOPS). */
+  const BELOW_SEA_LAND = [96, 125, 74];
   const MAX_LUT_WIDTH = 1600;
   const CHANGE_EPSILON_M = 0.05;
   const HILLSHADE_EXAGGERATION = 4.5;
@@ -108,6 +112,15 @@
     return { header, elevation: Float64Array.from(floats) };
   }
 
+  /** The saved land below the datum, from the header's [start, length] runs. */
+  function hollowMask(header) {
+    const runs = Array.isArray(header.below_sea_land) ? header.below_sea_land : [];
+    if (!runs.length) return null;
+    const mask = new Uint8Array(header.width * header.height);
+    for (const [start, length] of runs) mask.fill(1, start, start + length);
+    return mask;
+  }
+
   class LiveSculpt {
     constructor(options = {}) {
       this.engine = options.engine || root.AtlasSculptEngine;
@@ -120,6 +133,7 @@
       this.loading = null;
       this.grid = null;
       this.saved = null;
+      this.hollow = null;
       this.protections = [];
       this.committed = null;
       this.sequence = null;
@@ -185,6 +199,7 @@
     adopt(header, elevation) {
       this.grid = this.engine.createGrid(header.width, header.height, header.radius_km);
       this.saved = elevation;
+      this.hollow = hollowMask(header);
       this.protections = Array.isArray(header.protections) ? header.protections : [];
       this.fieldRevision = header.active_revision;
       this.ops = [];
@@ -202,6 +217,7 @@
       this.revision = null;
       this.grid = null;
       this.saved = null;
+      this.hollow = null;
       this.committed = null;
       this.stroke = null;
       this.lut = null;
@@ -555,6 +571,10 @@
       // through every projection and zoom.
       const period = Math.max(4, Math.round(w / 240));
       const band = Math.max(2, Math.round(period / 2));
+      // Land is above sea level, or a saved hollow the ocean does not reach
+      // (world/sea_basins.py), drawn in its own band below 0 m.
+      const hollow = this.hollow;
+      const wet = (index, height) => height <= 0 && !(hollow && hollow[index] === 1);
       for (let r = r0; r <= r1; r += 1) {
         const dxScale = 1 / (2 * grid.dlonKm[r] * 1000) * HILLSHADE_EXAGGERATION;
         const dyScale = 1 / (2 * grid.dlatKm * 1000) * HILLSHADE_EXAGGERATION;
@@ -575,10 +595,14 @@
             if (woodland && value > 0) this.hatchWoodland(colour, o, i, r, c, period, band, true);
             continue;
           }
-          const east = field[r * w + (c + 1) % w];
-          const west = field[r * w + (c - 1 + w) % w];
-          const south = r + 1 < h ? field[(r + 1) * w + c] : field[r * w + (c - half + w) % w];
-          const north = r > 0 ? field[(r - 1) * w + c] : field[r * w + (c - half + w) % w];
+          const ie = r * w + (c + 1) % w;
+          const iw = r * w + (c - 1 + w) % w;
+          const is = r + 1 < h ? (r + 1) * w + c : r * w + (c - half + w) % w;
+          const iN = r > 0 ? (r - 1) * w + c : r * w + (c - half + w) % w;
+          const east = field[ie];
+          const west = field[iw];
+          const south = field[is];
+          const north = field[iN];
           const dzdx = (east - west) * dxScale;
           const dzdy = (south - north) * dyScale;
           const slope = Math.atan(Math.hypot(dzdx, dzdy));
@@ -586,16 +610,16 @@
           let shade = Math.sin(SUN_ALTITUDE) * Math.cos(slope)
             + Math.cos(SUN_ALTITUDE) * Math.sin(slope) * Math.cos(SUN_AZIMUTH - aspect);
           shade = shade < 0 ? 0 : shade > 1 ? 1 : shade;
-          // The rebuild and saved maps define land strictly above sea level.
-          const land = value > 0;
+          const land = !wet(i, value);
           const ramp = land ? LAND_RAMP : SEA_RAMP;
           const k = rampIndex(ramp, value);
+          const tone = land && value < 0 ? BELOW_SEA_LAND : null;
           let factor = land ? (shade - 0.5) * 0.75 + 1 : (shade - 0.5) * 0.35 + 1;
           factor = land ? Math.min(1.4, Math.max(0.4, factor)) : Math.min(1.2, Math.max(0.7, factor));
-          let red = ramp.table[k] * factor;
-          let green = ramp.table[k + 1] * factor;
-          let blue = ramp.table[k + 2] * factor;
-          if (land && (east <= 0 || west <= 0 || south <= 0 || north <= 0)) {
+          let red = (tone ? tone[0] : ramp.table[k]) * factor;
+          let green = (tone ? tone[1] : ramp.table[k + 1]) * factor;
+          let blue = (tone ? tone[2] : ramp.table[k + 2]) * factor;
+          if (land && (wet(ie, east) || wet(iw, west) || wet(is, south) || wet(iN, north))) {
             red = red * 0.65 + 14; green = green * 0.65 + 10.5; blue = blue * 0.65 + 7;
           }
           colour[o] = red; colour[o + 1] = green; colour[o + 2] = blue; colour[o + 3] = 255;
@@ -771,5 +795,5 @@
     return [Math.min(a[0], b[0]), Math.max(a[1], b[1])];
   }
 
-  return { LiveSculpt, decodeField, LAND_STOPS, SEA_STOPS, WOODLAND_MIN_REACH };
+  return { LiveSculpt, decodeField, LAND_STOPS, SEA_STOPS, BELOW_SEA_LAND, WOODLAND_MIN_REACH };
 }));

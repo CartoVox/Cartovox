@@ -160,3 +160,76 @@ def test_the_resimulated_window_keeps_the_hollow_on_land():
                                  bounds=(6.0, -6.0, -8.0, 8.0), scale=4, seed=11)
     below = result["elevation"] < 0.0
     assert below.any() and result["land"][below].sum() > 100
+
+
+def test_the_create_preview_draws_the_hollow_in_the_same_band():
+    from world.preview import BELOW_SEA_LAND, LAND_STOPS, render_fast_relief
+    from world.sphere import Grid
+    assert np.allclose(BELOW_SEA_LAND, ma.below_sea_land_colour(LAND_STOPS))
+    assert np.allclose(ma.below_sea_land_colour(LAND_STOPS),
+                       ma.below_sea_land_colour(ma.ramp_stops("classic")[0]))
+    grid = Grid(96, 48, 6100.0)
+    elevation = np.full((48, 96), 300.0)
+    elevation[20:24, 40:46] = -150.0
+    flat = np.where(elevation < 0, 300.0, elevation)
+    everywhere = np.ones(elevation.shape, dtype=bool)
+    hollow = np.asarray(render_fast_relief(grid, elevation, everywhere), dtype=float)
+    plain = np.asarray(render_fast_relief(grid, flat, everywhere), dtype=float)
+    # The hollow's middle is the band's colour, shaded, and darker than plain land.
+    assert hollow[21:23, 42:44].sum() < plain[21:23, 42:44].sum()
+    middle = hollow[21, 42]
+    assert np.allclose(middle / middle.sum(), BELOW_SEA_LAND / BELOW_SEA_LAND.sum(), atol=0.02)
+
+
+def _sculpt_world(tmp_path):
+    from world.manifest import ensure_manifest
+    world = tmp_path / "world_hollow"
+    world.mkdir()
+    elevation = np.full((48, 96), -3000.0, dtype=np.float32)
+    elevation[10:38, 20:76] = 300.0
+    elevation[20:24, 40:46] = -150.0
+    land = elevation > 0
+    land[20:24, 40:46] = True
+    np.savez_compressed(world / "world_data.npz", elevation=elevation, land=land)
+    (world / "world_config.json").write_text('{"radius_km":6100}')
+    ensure_manifest(str(world), world_id=world.name)
+    return world
+
+
+def test_the_sculpt_field_names_the_saved_hollows(tmp_path):
+    import struct
+    from world.sculpt_preview import field_payload
+    payload = field_payload(str(_sculpt_world(tmp_path)))
+    length = struct.unpack("<I", payload[4:8])[0]
+    header = json.loads(payload[8:8 + length])
+    cells = [start + k for start, count in header["below_sea_land"] for k in range(count)]
+    assert sorted(cells) == sorted(r * 96 + c for r in range(20, 24) for c in range(40, 46))
+
+
+LIVE_COLOURS = """
+  const {BELOW_SEA_LAND} = require('./web/sculpt-live.js');
+  const bytes = Buffer.from(data.field, 'base64');
+  const decoded = decodeField(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+  const live = new LiveSculpt({engine});
+  live.adopt(decoded.header, decoded.elevation);
+  live.colourRows(0, live.grid.h - 1);
+  const at = (r, c) => Array.from(live.colour.slice((r * 96 + c) * 4, (r * 96 + c) * 4 + 3));
+  console.log(JSON.stringify({band: BELOW_SEA_LAND, middle: at(21, 42), rim: at(19, 42),
+                             land: at(15, 30), sea: at(2, 2)}));
+"""
+
+
+def test_the_live_sculpt_map_draws_the_hollow_as_land_in_its_band(tmp_path):
+    import base64
+    from tests.test_sculpt_sea_level import _browser
+    from world.sculpt_preview import field_payload
+    field = base64.b64encode(field_payload(str(_sculpt_world(tmp_path)))).decode()
+    out = _browser({"field": field}, LIVE_COLOURS)
+    land, _sea = ma.ramp_stops("classic")
+    assert np.allclose(out["band"], np.round(ma.below_sea_land_colour(land)))
+    middle = np.asarray(out["middle"], dtype=float)
+    band = np.asarray(out["band"], dtype=float)
+    assert np.allclose(middle / middle.sum(), band / band.sum(), atol=0.02)
+    # No coast ink round the hollow: its rim is shaded as the open land is.
+    assert np.allclose(out["rim"], out["land"], atol=3)
+    assert out["sea"][2] > out["sea"][1]
