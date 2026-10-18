@@ -103,7 +103,9 @@ READ: Dict[str, frozenset] = {
     "Climate": frozenset({
         "dist_to_sea", "precip_annual", "sst_anomaly", "temp_annual",
         "temp_coldest", "temp_warmest", "wind_u_annual", "wind_v_annual",
-        "orbital_state", "population_frames", "season_weights"}),
+        "orbital_state", "population_frames", "season_weights",
+        # The world summary's ice_sheet_area_km2 (worldbook.py).
+        "ice_thickness_m"}),
     "Hydrology": frozenset({
         "channel_regime_id", "discharge_min_m3s", "discharge_peak_m3s", "drainage_basins",
         "drainage_km2",
