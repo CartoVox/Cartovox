@@ -165,6 +165,30 @@ This note grows as the work lands.
   coast at the world's scale, and a coast with none of these is drawn
   exactly as before. Child maps refined before this update show the world's
   own cells until you press Refine again.
+- Fjords on the Coastal landforms map are now the ones the glaciers actually
+  cut, not guesses from the coast's shape. Each stretch of fjorded coast
+  gets one name, such as "The Uldonkai Fjords", and lists how many of its
+  fjords are cut below the sea. A glaciated world that showed 2 fjords now
+  shows about 14 fjord coasts.
+- The Coastal landforms map adds six landmarks: drowned river valleys and
+  estuaries (firths) where the sea rose over river mouths, bold headlands
+  and sea cliffs the waves left, isthmuses (the narrow necks joining two
+  large landmasses) and island arcs (a chain of volcanic islands named as
+  one). Each kind keeps a few of its most striking places, and headland and
+  cliff names appear once you zoom in.
+- Lagoons, barrier islands, cays and atolls on the map are now the ones the
+  sea built, and spits, barrier reefs and the coasts where fringing reefs
+  thrive are new landmarks. A lagoon is named once, behind its barrier, with
+  its tidal inlets. On Quick worlds, whose lagoons are smaller than the
+  map's cells, the barrier coast carries the name instead.
+- A drowned valley or estuary is named after its river where the river has a
+  name, in that river's language: "The Firth of Varn", "Varn Water", "The
+  Ryugawa Estuary". Some tongues use their own words, such as "Ness" and
+  "Firth" in the northern tongue, "Ras" for a cape in the desert tongue, and
+  "Maw" and "Horn" in the old tongue.
+- Adding or losing a fjord no longer renames every other coastal landmark.
+  Coastal names now follow the place, so existing sounds, lagoons and cays
+  get new names once with this update and then keep them.
 
 ## Writing, lore and history
 
@@ -173,6 +197,14 @@ This note grows as the work lands.
   ground lies below sea level and whether it holds a salt flat or a lake's
   shore. Click a cell there and the inspector says how far below sea level
   it is.
+- The World panel's dossier for each new coastal landmark lists what it is:
+  the river and its tide for an estuary, the river basin and depth for a
+  drowned valley, the fjords and length of fjorded coast for a fjord coast,
+  cliff heights and sea stacks for headlands and cliffs, the narrowest width
+  and the two landmasses an isthmus joins, the islands and volcanoes of an
+  island arc, a lagoon's barrier and inlets, and the living reef of a reef
+  coast. Find places and the gazetteer search find them by everyday words:
+  firth, cape, ness, land bridge, island chain, sandbar, coral reef.
 
 ## The living world
 
