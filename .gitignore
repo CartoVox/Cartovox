@@ -282,3 +282,4 @@ services/delta-service/node_modules/
 !docs/scientific-evidence/release-measurements-2026-10-16/*.md
 !docs/scientific-evidence/tester-geojson-plates-2026-10-17/*.md
 !docs/scientific-evidence/dry-depressions-2026-10-18/*.md
+!docs/scientific-evidence/rias-estuaries-2026-10-18/*.md
