@@ -289,6 +289,21 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
                 section.click()
             sweep.scan(f"world-facts-{index}")
 
+    def coast_lab():
+        # The Coast Lab (coast-lab.js): its modes, zoom buttons and overlay
+        # picker, a cross-section, and Try settings' sliders, try-detail
+        # choice and Tried column.
+        sweep.world()
+        atlas_page.open_world_tool("#btn-coast-lab")
+        page.locator("#coast-lab-counts tbody tr").first.wait_for(state="visible")
+        box = page.locator("#coast-lab-depth").bounding_box()
+        page.mouse.click(box["x"] + box["width"] * (30 / 360), box["y"] + box["height"] * 0.5)
+        page.locator("#coast-lab-section svg").wait_for(state="visible")
+        sweep.scan("coast-lab")
+        page.locator('[data-coast-mode="try"]').click()
+        page.locator("#coast-lab-counts thead th").nth(3).wait_for(state="visible")
+        sweep.scan("coast-lab-try")
+
     def inspector():
         # The cell inspector names the place beside its actions (Pin, Report
         # this place, ×); "Freshwater lake · la…" was cut there at every size.
@@ -392,7 +407,7 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
         surfaces += [
             ("palette", palette), ("deep-time", deep_time),
             ("exports", exports), ("tools", tools), ("nations", nations),
-            ("world-facts", world_facts),
+            ("world-facts", world_facts), ("coast-lab", coast_lab),
             ("inspector", inspector),
             ("sculptor", sculptor),
             ("render-studio", render),
