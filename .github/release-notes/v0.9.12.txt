@@ -52,6 +52,13 @@ This note grows as the work lands.
   through by accident. Only a short neck of soft ground that the swell
   reaches from both sides can be breached into a strait, and only a few in
   any world; a neck of hard rock is never severed.
+- Coasts now show the sea's rise since the last ice age: the valleys of big
+  rivers without a delta drown into long inlets of the sea (rias), and river
+  mouths with big tides open into funnel-shaped estuaries and firths. Worlds
+  with a stronger glacial history drown deeper; a world with no glacial
+  history (or an Ice age planet, already at its low sea) keeps its coast
+  exactly as before. Imported and drawn maps, kept areas and built ground
+  are never changed.
 
 ## Imported and drawn worlds
 
@@ -85,6 +92,13 @@ This note grows as the work lands.
   °C)": enter 5 for a planet about 5 °C warmer or -5 for a colder one,
   measured from the world as built. It replaces the separate "Greenhouse
   warming" entry, which was the same setting.
+- An edit whose rivers run into a drowned valley or estuary now rebuilds the
+  whole world rather than just the area around it, so the drowned coast is
+  worked out again with the edit.
+- A quick (local) rebuild after an edit no longer reroutes roads or redraws
+  realm borders outside the area it rebuilds: towns outside keep the roads
+  they had, and realms beside the area keep their borders, neighbours and
+  lore.
 
 ## Maps and exports
 
