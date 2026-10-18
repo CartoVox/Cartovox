@@ -62,6 +62,9 @@ This note grows as the work lands.
 - A build no longer keeps the data the app had read for open worlds sitting
   beside it (about 200 MB per Full world opened), and on Windows it hands
   back the memory it was keeping for reuse when the machine runs short.
+- On macOS, zooming World › Map with the wheel, a trackpad or a pinch no
+  longer stutters for a moment as the zoom starts, most noticeably on Full
+  worlds.
 
 ## Saving, updating and the Library
 
