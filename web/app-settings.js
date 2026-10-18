@@ -597,6 +597,7 @@
       'cartovox.mapMinimap',
       'cartovox.mapGrid',
       'cartovox.mapToolbar',
+      'cartovox.mapPanels',
       'cartovox.desktopWelcomeVersion',
       'cartovox.localDiagnosticsEnabled.v1',
       'cartovox.localDiagnostics.v1',

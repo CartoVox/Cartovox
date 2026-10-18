@@ -303,3 +303,76 @@ def test_hd_region_rebuilds_styles_and_downloads_without_changing_saved_ground(a
     expect(page.locator('.map-hd-img')).to_be_hidden()
     expect(page.locator('.map-hd-card')).to_be_hidden()
     assert ground.read_bytes() == before
+
+
+def _box_overlap(a, b):
+    return (min(a['x'] + a['width'], b['x'] + b['width']) - max(a['x'], b['x']) > 1
+            and min(a['y'] + a['height'], b['y'] + b['height']) - max(a['y'], b['y']) > 1)
+
+
+def test_hd_card_and_cell_inspector_never_cover_each_other_and_move_by_their_headers(atlas_page):
+    # A tester: "when you have an HD region up the ui element blocks the
+    # information box." The card docks at the top right, the inspector keeps
+    # the left column, and either can be dragged or folded out of the way.
+    if atlas_page.viewport['name'] == 'compact':
+        pytest.skip('below 900px the inspector is a bottom sheet and panels do not move')
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    _appearance(page, '#btn-map-hd')
+    page.get_by_role('button', name='Use Stretched & draw', exact=True).click()
+    _ready(page)
+    rect = page.evaluate("""() => AtlasMapGeometry.geoRectForImage(
+      document.getElementById('active-map-img'), AtlasEditorBridge.currentGeoFrame())""")
+    page.mouse.move(rect['left'] + rect['width'] * .45, rect['top'] + rect['height'] * .4)
+    page.mouse.down()
+    page.mouse.move(rect['left'] + rect['width'] * .55, rect['top'] + rect['height'] * .55, steps=8)
+    page.mouse.up()
+    expect(page.locator('.map-hd-head strong')).to_contain_text('HD region ·', timeout=90000)
+    page.evaluate('()=>inspectMapCell(0,-45)')
+    inspector = page.locator('#cell-inspector')
+    expect(inspector).to_be_visible()
+    card = page.locator('.map-hd-card')
+    assert not _box_overlap(card.bounding_box(), inspector.bounding_box())
+    assert not _box_overlap(card.bounding_box(), page.locator('#world-planet').bounding_box())
+
+    # Drag the inspector by its header; it follows and stays inside the map.
+    home = inspector.bounding_box()
+    head = page.locator('#cell-inspector > .cell-inspector-head').bounding_box()
+    page.mouse.move(head['x'] + 40, head['y'] + 10)
+    page.mouse.down()
+    page.mouse.move(head['x'] + 140, head['y'] + 10, steps=4)
+    page.mouse.move(head['x'] + 240, head['y'] + 10, steps=4)
+    page.mouse.up()
+    moved = inspector.bounding_box()
+    assert round(moved['x'] - home['x']) == 200 and round(moved['y'] - home['y']) == 0
+    expect(inspector).to_be_visible()
+    # The grip answers the keyboard and puts it back with Home; Escape is
+    # still the panel's own.
+    grip = inspector.get_by_role('button', name='Move this panel', exact=True)
+    grip.focus()
+    page.keyboard.press('ArrowDown')
+    page.keyboard.press('Home')
+    back = inspector.bounding_box()
+    assert (round(back['x']), round(back['y'])) == (round(home['x']), round(home['y']))
+
+    # Fold the HD card: its explanation goes, its controls stay.
+    card.get_by_role('button', name='Fold this panel', exact=True).click()
+    expect(page.locator('.map-hd-note')).to_be_hidden()
+    expect(page.get_by_role('button', name='Leave HD region', exact=True)).to_be_visible()
+    card.get_by_role('button', name='Unfold this panel', exact=True).click()
+    expect(page.locator('.map-hd-note')).to_be_visible()
+    # Dragged far off the corner, the card stops inside the map.
+    viewport = page.locator('#map-viewport').bounding_box()
+    title = page.locator('.map-hd-head strong').bounding_box()
+    page.mouse.move(title['x'] + 10, title['y'] + 5)
+    page.mouse.down()
+    page.mouse.move(title['x'] - 4000, title['y'] + 4000, steps=8)
+    page.mouse.up()
+    box = card.bounding_box()
+    assert box['x'] >= viewport['x'] + 7 and box['y'] + box['height'] <= viewport['y'] + viewport['height'] - 7
+    page.keyboard.press('Escape')
+    grip.focus()
+    page.keyboard.press('Escape')
+    expect(inspector).to_be_hidden()
+    page.get_by_role('button', name='Leave HD region', exact=True).click()
+    expect(card).to_be_hidden()

@@ -2091,6 +2091,7 @@
     "cartovox.mapGrid",
     "cartovox.mapMeasurements.v1.",
     "cartovox.mapMinimap",
+    "cartovox.mapPanels",
     "cartovox.mapToolbar",
     "cartovox.mapView",
     "cartovox.movedWorlds.v1",

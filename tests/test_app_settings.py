@@ -106,6 +106,10 @@ STATE_OWNERSHIP = {
         "map-dock.js", CLEAR,
         "where the World map's floating toolbar was dragged and whether it "
         "is hidden; a reset puts it back, shown, centred at the bottom"),
+    "cartovox.mapPanels": (
+        "map-panel-move.js", CLEAR,
+        "where the World map's tool panels and HD region card were dragged "
+        "and which are folded; a reset puts every panel back, unfolded"),
     "cartovox.desktopWelcomeVersion": (
         "workspace-navigation.js", CLEAR, ""),
     "cartovox.localDiagnosticsEnabled.v1": (

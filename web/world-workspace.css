@@ -2192,11 +2192,76 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   top: calc(var(--world-drawer-top) + var(--map-resolution-clearance, 0px) + 8px);
   z-index: 17;
 }
-#app #tab-studio .studio-layout:has(:is(.map-split-labels, .map-hd-card):not([hidden])) :is(#world-planet, #world-context-panel) {
+#app #tab-studio .studio-layout:has(:is(.map-split-labels:not([hidden]), .map-hd-card:not([hidden], .is-panel-moved))) #world-planet {
   top: var(--map-tool-card-bottom, 150px);
   max-height: calc(100% - var(--map-tool-card-bottom, 150px) - var(--world-readout-clearance, var(--world-workspace-bottom)));
 }
 #app #tab-studio .map-minimap-close { top: 4px; right: 4px; }
+
+/* Panels that move by their headers and fold to them (map-panel-move.js).
+   The one last moved stands over the others, under the top row (19). */
+#app #tab-studio #map-viewport > .is-panel-raised { z-index: 18; }
+#app #tab-studio #map-viewport > .world-tool-drawer.is-panel-folded {
+  bottom: auto; height: auto; overflow: hidden;
+}
+#app #tab-studio #map-viewport > .world-tool-drawer.is-panel-folded > :not(.cell-inspector-head, .explorer-panel-head),
+#app #tab-studio .map-hd-card.is-panel-folded :is(.map-hd-caption, .map-hd-note) { display: none; }
+#app #tab-studio .map-panel-control {
+  position: relative; flex: none;
+  width: var(--space-5); height: var(--control-h-sm); min-height: 0; padding: 0;
+  color: var(--dock-ink-3);
+}
+/* The inspector's actions row holds Report, the two controls and the
+   close; a tighter gap keeps "Map cell" on one line at laptop widths. */
+#app #tab-studio .cell-inspector-actions:has(> .map-panel-control) { gap: var(--space-1); }
+#app #tab-studio .map-panel-control:is(:hover, :focus-visible) { color: var(--dock-ink); }
+/* The toolbar grip's two rules (map-dock.css), a size smaller. */
+#app #tab-studio .map-panel-grip { cursor: grab; touch-action: none; }
+#app #tab-studio .map-panel-grip::before {
+  content: ''; position: absolute; left: 25%; right: 25%; top: calc(50% - 3px); height: 6px;
+  border-top: 1px solid currentColor; border-bottom: 1px solid currentColor; box-sizing: border-box;
+}
+#app #tab-studio .map-panel-fold .icon { transform: rotate(-90deg); }
+#app #tab-studio .is-panel-folded .map-panel-fold .icon { transform: rotate(90deg); }
+#app #tab-studio .is-panel-dragging :is(.map-panel-handle, .map-panel-grip) { cursor: grabbing; }
+#app #tab-studio .is-panel-dragging { box-shadow: var(--shadow-sheet); }
+/* The HD card's title row carries its two controls; the caption reads
+   beneath it. */
+#app #tab-studio :is(.map-hd-head, .explorer-panel-head) > .map-panel-fold { margin-left: auto; }
+/* Where a view's pin already stands in the row, it leads the group. */
+#app #tab-studio .explorer-panel-head:has(> .world-tool-ledge[data-tool-scope="view"]) > .map-panel-fold { margin-left: 0; }
+#app #tab-studio .map-hd-head > .map-hd-caption { order: 1; flex: 1 0 100%; }
+}
+
+/* The HD region card docks at the top right, under the resolution line and
+   above the planet (which steps below it), so it never covers the left
+   column where the cell inspector and every tool drawer open. The
+   comparison labels span the whole map, so that column, and the HD card,
+   start below them while they show. Headers are drag handles here. */
+@media (min-width: 900px) {
+@layer workspaces {
+  #app #tab-studio .map-hd-card { left: auto; right: var(--world-workspace-inset); }
+  #app #tab-studio .studio-layout:has(.map-split-labels:not([hidden])) :is(
+    .map-hd-card, #world-context-panel, #generated-map-library, #editor-toolbar, #render-studio,
+    #map-viewport > .world-tool-drawer
+  ) {
+    top: var(--map-compare-bottom, 150px);
+  }
+  #app #tab-studio .map-panel-handle { cursor: grab; touch-action: none; }
+  #app #tab-studio .map-panel-handle :is(button, a, select, input, label) { cursor: pointer; }
+}
+}
+
+/* Below that the drawers are bottom sheets; the HD card spans the map, so
+   the World drawer still starts under it, and nothing is dragged. */
+@media (max-width: 899px) {
+@layer workspaces {
+  #app #tab-studio .studio-layout:has(:is(.map-split-labels, .map-hd-card):not([hidden])) #world-context-panel {
+    top: var(--map-tool-card-bottom, 150px);
+    max-height: calc(100% - var(--map-tool-card-bottom, 150px) - var(--world-readout-clearance, var(--world-workspace-bottom)));
+  }
+  #app #tab-studio .map-panel-grip { display: none; }
+}
 }
 
 @media (max-width: 899px) {

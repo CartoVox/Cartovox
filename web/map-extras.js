@@ -961,6 +961,10 @@
       hd.card.append(head, controls, hd.nodes.note);
       host.appendChild(hd.card);
       resizer?.observe(hd.card);
+      // Moved by its header and folded to its title and controls
+      // (map-panel-move.js), like the tool drawers beside it.
+      win.AtlasMapPanelMove?.install?.(doc, win)?.attach(hd.card, {
+        key: 'map-hd-card', head, onChange: syncCardClearance });
 
       ['pointerdown', 'mousedown', 'click', 'wheel', 'dblclick'].forEach(type => {
         hd.card.addEventListener(type, event => event.stopPropagation());
@@ -1396,12 +1400,19 @@
       const layout = viewport()?.closest?.('.studio-layout');
       if (!layout) return;
       const top = layout.getBoundingClientRect().top;
-      const bottom = Math.max(0, ...[split.labels, hd.card]
+      const below = nodes => `${Math.ceil(Math.max(0, ...nodes
         .filter(node => node && !node.hidden)
-        .map(node => node.getBoundingClientRect().bottom - top));
-      const value = `${Math.ceil(bottom) + 8}px`;
-      if (layout.style.getPropertyValue('--map-tool-card-bottom') !== value) {
-        layout.style.setProperty('--map-tool-card-bottom', value);
+        .map(node => node.getBoundingClientRect().bottom - top))) + 8}px`;
+      // The planet clears both cards at the top right; the left column (and
+      // the HD card) clear only the comparison labels, which span the map.
+      // A card the author has dragged elsewhere leaves its home free.
+      const cards = below([split.labels, hd.card?.classList.contains('is-panel-moved') ? null : hd.card]);
+      const compare = below([split.labels]);
+      if (layout.style.getPropertyValue('--map-tool-card-bottom') !== cards) {
+        layout.style.setProperty('--map-tool-card-bottom', cards);
+      }
+      if (layout.style.getPropertyValue('--map-compare-bottom') !== compare) {
+        layout.style.setProperty('--map-compare-bottom', compare);
       }
     }
 
