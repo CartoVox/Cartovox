@@ -135,14 +135,21 @@ def _take(fields: Mapping[str, np.ndarray], name: str, window, dtype=float):
 # ---------------------------------------------------------------------------
 
 def conserve(fine: np.ndarray, coarse: np.ndarray, factor: int, *,
-             multiplicative: bool = False, iterations: int = 6) -> np.ndarray:
+             multiplicative: bool = False, iterations: int = 6,
+             fixed: np.ndarray = None) -> np.ndarray:
     """Make every block of `fine` average to its `coarse` cell, smoothly.
 
     A per-block correction is exact but steps at every block edge, which a
     hillshade shows as a grid. Spreading the correction bilinearly is smooth
     but only nearly exact, so it is iterated (each pass removes most of what
     is left) and the last hair of residual is taken out per block.
+
+    Cells marked `fixed` keep their values; the rest of each block carries
+    the whole correction (additive only). A block with no free cell keeps
+    its residual.
     """
+    if fixed is not None and np.any(fixed):
+        return _conserve_free(fine, coarse, factor, ~np.asarray(fixed, dtype=bool), iterations)
     out = np.asarray(fine, dtype=float).copy()
     coarse = np.asarray(coarse, dtype=float)
     for _ in range(int(iterations)):
@@ -158,6 +165,18 @@ def conserve(fine: np.ndarray, coarse: np.ndarray, factor: int, *,
     else:
         out += ds._expand(coarse - mean, factor)
     return out
+
+
+def _conserve_free(fine, coarse, factor, free, iterations):
+    out = np.asarray(fine, dtype=float).copy()
+    coarse = np.asarray(coarse, dtype=float)
+    share = ds._block_mean(free.astype(float), factor)
+    scale = np.where(share > 0.0, 1.0 / np.maximum(share, 1e-9), 0.0)
+    for _ in range(int(iterations)):
+        residual = (coarse - ds._block_mean(out, factor)) * scale
+        out += np.where(free, ds._bilinear(residual, factor), 0.0)
+    residual = (coarse - ds._block_mean(out, factor)) * scale
+    return out + np.where(free, ds._expand(residual, factor), 0.0)
 
 
 def _neighbourhood(field: np.ndarray, reducer) -> np.ndarray:

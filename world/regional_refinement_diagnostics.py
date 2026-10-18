@@ -152,7 +152,12 @@ def measure(result: Mapping[str, Any], fields: Mapping[str, np.ndarray]) -> Dict
         # A river is kept when a refined channel runs in its parent cell or
         # along its edge; its catchment is the most any fine cell of the
         # parent cell gathers, which is where the river leaves the cell.
-        grown = _neighbourhood(result["is_river"], np.max)[fine]
+        # A river whose lower course the coast forms drowned runs on as the
+        # estuary or the drowned valley (world/regional_coasts.py).
+        running = result["is_river"]
+        if result.get("coast_kind") is not None:
+            running = running | (np.asarray(result["coast_kind"]) > 0)
+        grown = _neighbourhood(running, np.max)[fine]
         present_blocks = grown.reshape(r1 - r0, factor, c1 - c0, factor).any(axis=(1, 3))
         block_best = drainage.reshape(r1 - r0, factor, c1 - c0, factor).max(axis=(1, 3))
         present = present_blocks[inner_rivers]
@@ -175,6 +180,8 @@ def measure(result: Mapping[str, Any], fields: Mapping[str, np.ndarray]) -> Dict
     block_land = land.reshape(r1 - r0, factor, c1 - c0, factor).mean(axis=(1, 3))
     agree = (block_land >= 0.5) == coarse_land
     out["coast"] = {"parent_cells_agreeing_share": _round(agree.mean(), 4)}
+    if result.get("coast_forms"):
+        out["coast"]["forms"] = dict(result["coast_forms"])
     distance = _coast_distance_km(result, coarse_land_all, window, fine, dy_km)
     if distance is not None:
         out["coast"].update(distance)
@@ -349,6 +356,15 @@ def _coast_distance_km(result, coarse_land_all, window, fine, dy_km):
     parent_coast = parent_land & ~_neighbourhood(parent_land, np.min) | (
         ~parent_land & _neighbourhood(parent_land, np.max))
     coast = land & ~_neighbourhood(land, np.min)
+    # The shores of the fjords and drowned valleys the child drew below the
+    # parent's cell size (world/regional_coasts.py) run inland by design:
+    # the offset is the open coast's, and they are counted on their own.
+    formed = result.get("coast_kind")
+    formed_shore = None
+    if formed is not None:
+        beside = coast & _neighbourhood(np.asarray(formed) > 0, np.max)
+        formed_shore = beside[fine]
+        coast = coast & ~beside
     coast = coast[fine]
     if not coast.any() or not parent_coast.any():
         return None
@@ -360,7 +376,10 @@ def _coast_distance_km(result, coarse_land_all, window, fine, dy_km):
     return {"mean_offset_km": _round(values.mean(), 2),
             "p95_offset_km": _round(np.percentile(values, 95), 2),
             "max_offset_km": _round(values.max(), 2),
-            "parent_cell_km": _round(dy_km * factor, 2)}
+            "parent_cell_km": _round(dy_km * factor, 2),
+            **({} if formed_shore is None else
+               {"formed_shore_share": _round(formed_shore.sum()
+                                             / max(int(formed_shore.sum() + coast.sum()), 1), 3)})}
 
 
 def _edge_agreement(result, fields, window, receiver_global, coarse_rivers, coarse_drainage):

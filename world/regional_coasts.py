@@ -1,0 +1,532 @@
+"""The coast a child map draws below its parent's cell size.
+
+At the Full tier a cell is 26.6 km across and a fjord 1 to 5 km wide, so the
+world keeps its sub-cell coast as saved fields rather than cells
+(world/glaciation.py, world/coastal_erosion.py, world/coastal_forms.py). A
+child map refined 8x or 16x has cells of 3.3 or 1.7 km, and draws them from
+those fields on its own ground:
+
+* **Fjords.** Where the world saved ``fjord_density`` (the outlet glaciers'
+  trough depth over :data:`world.glaciation.FJORD_NOTCH_M`), the child's own
+  valleys that reach the sea become troughs: the ice ran down the valleys to
+  the sea, and the world does not save its flow direction, so the trough
+  follows the valley's steepest descent to the shore. A valley becomes a
+  trough when its catchment is at least :data:`FJORD_CATCHMENT_KM2` over the
+  density, so where the density is high the side valleys are troughs too and
+  the fjord branches. Its floor stands the glaciation's trough depth below
+  the sea (less for a small catchment), with a sill at the mouth as the
+  world's fjords have; it is :data:`FJORD_WIDTH_KM` wide, U-shaped, and
+  drawn only where it covers half a fine cell, so a 2x map draws none of
+  its own and a 16x map draws them three cells wide.
+* **Drowned valleys.** Where the world drowned its coast
+  (``coastal_form_m`` below zero), the child's own rivers cut their lower
+  valleys toward the world's lowstand and the sea stands in them, as the
+  world's own step does (:func:`world.coastal_forms.incision_m`), at the
+  child's catchments, so a 16x map drowns the side valleys a 26 km cell
+  could not. At a mouth with a macrotidal range (``coastal_tidal_range_m``)
+  the funnel narrows inland up the child's main river
+  (:func:`world.coastal_forms.funnel`).
+* **Worn coasts.** Where the waves cut the world's coast back or raised a
+  cliff (``coastal_wear_m``), the coast band's generated detail is drawn as
+  headlands and bays (a smoother, sharpened pattern) rather than plain
+  noise, a cliffed shore stands at the cell's land height at its edge, and a
+  cut one keeps its wave-cut platform offshore.
+
+Every drowned cell joins the sea through drowned cells or the sea itself
+(never a lake: a hollow the parent holds as land, a lake or a salt pan, and
+the cells beside them, are never drowned), and a parent land cell keeps at
+least :data:`MIN_BLOCK_LAND` of its fine cells as land, so the coast still
+matches the parent's at the parent's scale. The drowned cells are held at
+their floor while each parent cell's mean height is put back on the rest
+(:func:`world.regional_refinement_geometry.conserve`, ``fixed``): the fjord's
+walls rise by what its trough took.
+
+Barrier islands, lagoons, reefs and cays raise sea to land rather than drown
+land; :class:`CoastShape` carries ``raised`` and ``top`` for them and the
+child's coast guard honours both.
+
+A window with none of these fields, or none set inside it, is refined exactly
+as before.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+from typing import Any, Dict, Optional
+
+import numpy as np
+
+from . import downscale as ds
+from .coastal_erosion import PLATFORM_M
+from .coastal_forms import (
+    COVER_SHARE,
+    ESTUARY_LENGTHS,
+    ESTUARY_MIN_TIDE_M,
+    MAX_REACH_KM,
+    MIN_DEPTH_M,
+    funnel,
+    incision_m,
+    lowstand_m,
+    reach_km,
+    valley_width_km,
+)
+from .glaciation import FJORD_NOTCH_M, FJORD_REACH_KM, FJORD_SILL_MIN_M, FJORD_SILL_SHARE
+from .regional_refinement_geometry import _neighbourhood, _take
+
+#: Saved fields a child map's coast reads. Any may be missing.
+COAST_FIELDS = ("fjord_density", "coastal_wear_m", "coastal_form_m", "coastal_tidal_range_m")
+
+#: Least fjord density a trough is cut at (a 50 m trough).
+FJORD_MIN_DENSITY = 0.2
+#: Catchment a valley needs, at a density of 1, to have carried an outlet
+#: glacier to the sea (km²); at density d it needs this over d.
+FJORD_CATCHMENT_KM2 = 150.0
+#: Catchment at which a trough is as deep and wide as its density allows
+#: (km²); a smaller one is cut shallower and narrower, by the square root of
+#: its share, to no less than :data:`FJORD_SMALLEST`.
+FJORD_FULL_KM2 = 2000.0
+FJORD_SMALLEST = 0.3
+#: A fjord's width, km: Earth's run about 1 to 5 km (Sognefjord 4.5).
+FJORD_WIDTH_KM = (1.0, 5.0)
+#: How far in from its mouth a fjord stands on its sill, km.
+FJORD_SILL_KM = 3.0
+#: Least catchment a river needs to open a tidal funnel at its mouth (km²):
+#: a stream's mouth on a macrotidal shore is a creek, not an estuary.
+ESTUARY_MIN_KM2 = 1000.0
+#: Least share of a parent land cell's fine cells left as land.
+MIN_BLOCK_LAND = 0.6
+#: Wave wear (metres, either sign) at which a coast band is drawn wholly as
+#: headlands and bays.
+WEAR_FULL_M = 20.0
+#: How sharply the headland-and-bay pattern goes from one to the other.
+WEAR_SHARPNESS = 2.5
+#: Own noise stream for the headlands and bays, so the rest of the child map
+#: draws the same numbers whether or not its coast was worn.
+WEAR_SEED_SALT = 0xC0A57_B4F
+#: Fine cells out from a worn shore the wave-cut platform reaches.
+PLATFORM_CELLS = 2
+
+#: What each drowned cell is.
+KINDS = {"fjord": 1, "drowned_valley": 2, "estuary": 3}
+
+
+@dataclass
+class CoastShape:
+    """What a child map's coast forms did: cells put below the sea (``water``
+    at ``floor``), cells raised above it (``raised`` to ``top``; none yet),
+    the ground with its cliffs and platforms, and the cells held while the
+    parent's cell means are put back (``hold``)."""
+
+    elevation: np.ndarray
+    water: np.ndarray
+    floor: np.ndarray
+    kind: np.ndarray
+    raised: Optional[np.ndarray] = None
+    top: Optional[np.ndarray] = None
+    #: Cells the parent's cell means are not put back on: the drowned cells
+    #: and the sea that joins them to the open sea.
+    hold: Optional[np.ndarray] = None
+    report: Dict[str, Any] = field(default_factory=dict)
+
+
+def coarse_fields(fields, window) -> Optional[Dict[str, np.ndarray]]:
+    """The window's saved coast fields that say anything, or None."""
+    out = {}
+    for name in COAST_FIELDS:
+        value = _take(fields, name, window)
+        if value is not None and np.any(np.abs(value) > 0.0):
+            out[name] = value
+    if "coastal_tidal_range_m" in out and "coastal_form_m" not in out:
+        del out["coastal_tidal_range_m"]
+    density = out.get("fjord_density")
+    if density is not None and not np.any(density >= FJORD_MIN_DENSITY):
+        del out["fjord_density"]
+    return out or None
+
+
+def worn_detail(coast, coarse_land, keep_land, keep_sea, detail, relief, rng, factor, spread):
+    """The coast band's generated detail as headlands and bays where the
+    waves wore the parent's coast, or None where they did not."""
+    wear = None if coast is None else coast.get("coastal_wear_m")
+    if wear is None:
+        return None
+    from .regional_refinement_geometry import on_ground
+    share = ds._bilinear(_neighbourhood(np.clip(np.abs(wear) / WEAR_FULL_M, 0.0, 1.0), np.max),
+                         factor)
+    # Over the coast band, fading out across its edge rather than stopping
+    # at the guard's blocks, where it would draw their outline in the sea.
+    band = _neighbourhood(coarse_land, np.max) & ~_neighbourhood(coarse_land, np.min)
+    share = np.clip(share, 0.0, 1.0) * np.clip(ds._bilinear(band.astype(float), factor), 0.0, 1.0)
+    if not share[~keep_land & ~keep_sea].any():
+        return None
+    # Two octaves from the parent cell's size down: stretches of hard and
+    # soft coast half a cell to a cell long, sharpened so a headland stands
+    # out and a bay between two is one smooth arc.
+    pattern = on_ground(ds._fbm(rng, detail.shape, octaves=2, start=max(coarse_land.shape)), spread)
+    pattern = np.tanh(WEAR_SHARPNESS * pattern / max(float(pattern.std()), 1e-9))
+    shaped = pattern * relief * ds.DETAIL_FRACTION / ds._FBM_RANGE
+    return detail * (1.0 - share) + shaped * share
+
+
+def carve(z, land, coarse, coarse_z, coarse_land, window, cfg, *, sea_level, receiver,
+          drainage, dy_km, dx_km, keep_sea, protected) -> Optional[CoastShape]:
+    """Drown the child's fjords and valleys and steepen its worn shores.
+
+    ``z`` and ``land`` are the eroded fine ground, ``receiver`` and
+    ``drainage`` its routing; ``protected`` is ground no water may reach
+    (dry hollows, lakes, salt pans). Returns None when nothing changes.
+    """
+    factor = window["factor"]
+    shape = z.shape
+    painter = _Painter(z, dy_km, dx_km, sea_level)
+    walk = _Valleys(land, receiver, drainage, dy_km, dx_km)
+    report: Dict[str, Any] = {}
+
+    density = coarse.get("fjord_density")
+    fjord_zone = np.zeros(shape, dtype=bool)
+    if density is not None:
+        coarse_d = np.where(coarse_land, np.clip(density, 0.0, 1.0), 0.0)
+        # The world cut its deepest troughs into the grid as sea: their own
+        # depth, and the density of the land beside them, reach the sea cells.
+        carved_sea = ~coarse_land & (density >= 1.0)
+        trough = np.where(carved_sea, np.maximum(sea_level - coarse_z, FJORD_NOTCH_M),
+                          coarse_d * FJORD_NOTCH_M)
+        coarse_d = np.where(coarse_land, coarse_d, _neighbourhood(coarse_d, np.max))
+        trough = np.where(coarse_land | carved_sea, trough, _neighbourhood(trough, np.max))
+        fine_d = np.clip(ds._bilinear(coarse_d, factor), 0.0, 1.0)
+        fine_trough = np.maximum(ds._bilinear(trough, factor), 0.0)
+        fjord_zone = fine_d >= FJORD_MIN_DENSITY
+        need = FJORD_CATCHMENT_KM2 / np.maximum(fine_d, FJORD_MIN_DENSITY)
+        candidate = fjord_zone & land & ~protected & (drainage >= need)
+        for mouth in walk.mouths(candidate):
+            for cell, along in walk.upstream(mouth, candidate, FJORD_REACH_KM):
+                size = float(np.clip(math.sqrt(drainage.flat[cell] / FJORD_FULL_KM2),
+                                     FJORD_SMALLEST, 1.0))
+                depth = float(fine_trough.flat[cell]) * size
+                sill = cell == mouth or along < FJORD_SILL_KM
+                if sill:
+                    depth = min(depth, max(FJORD_SILL_SHARE * depth, FJORD_SILL_MIN_M))
+                breadth = FJORD_WIDTH_KM[0] + (FJORD_WIDTH_KM[1] - FJORD_WIDTH_KM[0]) * \
+                    float(fine_d.flat[cell]) * size
+                if depth < MIN_DEPTH_M or not painter.wide_enough(cell, breadth):
+                    walk.stop()
+                    continue
+                for spot in painter.with_bridge(cell, walk.down(cell)):
+                    painter.trough(spot, breadth, depth, KINDS["fjord"], power=4, sill=sill)
+                painter.line(KINDS["fjord"], mouth, cell, breadth, walk.step_km(cell))
+
+    form = coarse.get("coastal_form_m")
+    lowstand = lowstand_m(cfg)
+    if form is not None and lowstand > 0.0:
+        formed = ds._expand(_neighbourhood(form < -0.5, np.max), factor).astype(bool) & ~fjord_zone
+        candidate = formed & land & ~protected
+        tide = coarse.get("coastal_tidal_range_m")
+        tide_near = None if tide is None else ds._expand(_neighbourhood(np.abs(tide), np.max), factor)
+        for mouth in walk.mouths(candidate):
+            area = float(drainage.flat[mouth])
+            cut0 = max(float(z.flat[mouth]) - sea_level, 0.0) + incision_m(area, lowstand)
+            # The cut fades inland as the world's does, cell by cell up the
+            # tree (a cell is reached after the one below it).
+            cuts = {}
+            for cell, along in walk.upstream(mouth, candidate, MAX_REACH_KM):
+                cut = cut0 if cell == mouth else cuts[walk.down(cell)] * math.exp(
+                    -walk.step_km(cell) / float(reach_km(drainage.flat[cell])))
+                cuts[cell] = cut
+                breadth = float(valley_width_km(drainage.flat[cell]))
+                if (cut <= MIN_DEPTH_M or float(z.flat[cell]) - cut >= sea_level - MIN_DEPTH_M
+                        or not painter.wide_enough(cell, breadth)):
+                    walk.stop()
+                    continue
+                for spot in painter.with_bridge(cell, walk.down(cell)):
+                    painter.valley(spot, breadth, cut, KINDS["drowned_valley"])
+                painter.line(KINDS["drowned_valley"], mouth, cell, breadth, walk.step_km(cell))
+            if (tide_near is None or area < ESTUARY_MIN_KM2
+                    or float(tide_near.flat[mouth]) < ESTUARY_MIN_TIDE_M):
+                continue
+            shape_m = funnel(float(tide_near.flat[mouth]), area)
+            mouth_width, length = shape_m["width_km"], shape_m["convergence_km"]
+            depth0 = min(shape_m["depth_m"], lowstand)
+            for cell, along in walk.main_stem(mouth, candidate):
+                breadth = mouth_width * math.exp(-along / length)
+                if along > ESTUARY_LENGTHS * length or not painter.wide_enough(cell, breadth):
+                    break
+                depth = max(depth0 * math.exp(-along / (2.0 * length)), MIN_DEPTH_M + 0.5)
+                for spot in painter.with_bridge(cell, walk.down(cell)):
+                    painter.trough(spot, breadth, depth, KINDS["estuary"], power=2)
+                painter.line(KINDS["estuary"], mouth, cell, breadth, walk.step_km(cell))
+
+    # Barrier islands, spits, lagoons and cays, once the world saves them,
+    # come in here: a lagoon's floor is painted like a trough's, and the
+    # barrier or cay goes in ``raised`` at its ``top``.
+    water = painter.drowned(land, protected)
+    water = _join_the_sea(water, land, coarse_land, factor)
+    water = _keep_parent_land(water, land, coarse_land, factor, drainage)
+    water = _join_the_sea(water, land, coarse_land, factor)
+    out = z.copy()
+    floor = np.where(water, np.minimum(painter.floor, z), np.inf)
+    out = np.where(water, floor, out)
+
+    wear = coarse.get("coastal_wear_m")
+    if wear is not None:
+        out = _worn_shore(out, land & ~water, wear, coarse_z, coarse_land, factor, sea_level,
+                          keep_sea, protected)
+
+    kind = np.where(water, painter.kind, 0).astype(np.int8)
+    if not water.any() and np.array_equal(out, z):
+        return None
+    report.update(painter.summary(water, kind, out))
+    # The sea within a parent cell of the drowned cells is held too, so the
+    # walls rising to keep each cell's mean cannot close a fjord's mouth.
+    near = _neighbourhood(water.reshape(coarse_land.shape[0], factor, coarse_land.shape[1],
+                                        factor).any(axis=(1, 3)), np.max)
+    hold = water | (~land & ds._expand(near, factor).astype(bool))
+    return CoastShape(elevation=out, water=water, floor=floor, kind=kind, hold=hold,
+                      report=report)
+
+
+# ---------------------------------------------------------------------------
+# Valleys to the sea
+# ---------------------------------------------------------------------------
+
+class _Valleys:
+    """The child's drainage tree, walked up from the sea."""
+
+    def __init__(self, land, receiver, drainage, dy_km, dx_km):
+        self.land = land.ravel()
+        self.receiver = receiver.ravel()
+        self.drainage = drainage.ravel()
+        self.width = land.shape[1]
+        self.dy_km = dy_km
+        self.dx_km = np.asarray(dx_km, dtype=float)
+        order = np.argsort(self.receiver, kind="stable")
+        counts = np.bincount(np.maximum(self.receiver, 0), minlength=self.receiver.size)
+        counts[0] -= int((self.receiver < 0).sum())
+        self.starts = np.concatenate(([0], np.cumsum(counts)))
+        self.children = order[int((self.receiver < 0).sum()):]
+        self._stopped = False
+
+    def mouths(self, candidate):
+        """Candidate cells that pour into the sea, largest catchment first."""
+        flat = candidate.ravel()
+        cells = np.flatnonzero(flat & (self.receiver >= 0))
+        cells = cells[~self.land[self.receiver[cells]]]
+        return cells[np.argsort(-self.drainage[cells], kind="stable")].tolist()
+
+    def down(self, cell):
+        return int(self.receiver[cell])
+
+    def step_km(self, cell):
+        below = int(self.receiver[cell])
+        if below < 0:
+            return 0.5 * self.dy_km
+        row, col = divmod(cell, self.width)
+        row_b, col_b = divmod(below, self.width)
+        return math.hypot((row_b - row) * self.dy_km, (col_b - col) * float(self.dx_km[row]))
+
+    def _up(self, cell):
+        return self.children[self.starts[cell]:self.starts[cell + 1]]
+
+    def stop(self):
+        """Walk no further up from the cell just yielded."""
+        self._stopped = True
+
+    def upstream(self, mouth, candidate, reach):
+        """Each candidate cell up the tree from ``mouth`` with its distance
+        from the sea, downstream before upstream, within ``reach`` km."""
+        flat = candidate.ravel()
+        stack = [(int(mouth), self.step_km(int(mouth)))]
+        while stack:
+            cell, along = stack.pop()
+            self._stopped = False
+            yield cell, along
+            if self._stopped or along > reach:
+                continue
+            for child in self._up(cell).tolist():
+                if flat[child]:
+                    stack.append((child, along + self.step_km(child)))
+
+    def main_stem(self, mouth, candidate):
+        """Up the largest tributary at every junction."""
+        flat = candidate.ravel()
+        cell, along = int(mouth), self.step_km(int(mouth))
+        while True:
+            yield cell, along
+            up = [child for child in self._up(cell).tolist() if flat[child]]
+            if not up:
+                return
+            cell = max(up, key=lambda child: self.drainage[child])
+            along += self.step_km(cell)
+
+
+class _Painter:
+    """Floors laid along valleys, a disc of the valley's width at a time."""
+
+    def __init__(self, z, dy_km, dx_km, sea_level):
+        self.z = z
+        self.shape = z.shape
+        self.dy_km = float(dy_km)
+        self.dx_km = np.asarray(dx_km, dtype=float)
+        self.sea = float(sea_level)
+        self.floor = np.full(z.shape, np.inf)
+        self.kind = np.zeros(z.shape, dtype=np.int8)
+        self.sill = np.full(z.shape, -np.inf)
+        self.lines = []
+
+    def line(self, kind, mouth, cell, breadth_km, step_km):
+        """Note a centre-line cell, for the report."""
+        self.lines.append((kind, int(mouth), int(cell), float(breadth_km), float(step_km)))
+
+    def summary(self, water, kind, ground):
+        """Per kind: how many reached the sea, their centre-line length and
+        the longest system's (a mouth and its branches), their widths, their cells and the deepest floor."""
+        out = {}
+        flat = water.ravel()
+        for name, code in KINDS.items():
+            rows = [row for row in self.lines if row[0] == code and flat[row[2]]]
+            cells = kind == code
+            if not rows and not cells.any():
+                continue
+            length = {}
+            for _kind, mouth, _cell, _breadth, step in rows:
+                length[mouth] = length.get(mouth, 0.0) + step
+            widths = np.array([row[3] for row in rows]) if rows else np.zeros(1)
+            out[name] = {"count": len(length), "cells": int(cells.sum()),
+                         "centre_line_km": round(sum(length.values()), 1),
+                         "longest_system_km": round(max(length.values(), default=0.0), 1),
+                         "width_km_p10_p50_p90": [round(float(v), 2) for v in
+                                                  np.percentile(widths, [10, 50, 90])],
+                         "deepest_m": round(float(self.sea - ground[cells].min()), 1)
+                         if cells.any() else 0.0}
+        return out
+
+    def cell_km(self, cell):
+        row = cell // self.shape[1]
+        return math.sqrt(self.dy_km * float(self.dx_km[row]))
+
+    def with_bridge(self, cell, below):
+        """The cell, and where its water steps diagonally to the next, the
+        lower of the two cells between, so a channel a cell wide is joined
+        edge to edge and not only at its corners."""
+        if below < 0:
+            return (cell,)
+        row, col = divmod(int(cell), self.shape[1])
+        row_b, col_b = divmod(int(below), self.shape[1])
+        if row == row_b or col == col_b:
+            return (cell,)
+        one, two = row * self.shape[1] + col_b, row_b * self.shape[1] + col
+        return (cell, one if self.z.flat[one] <= self.z.flat[two] else two)
+
+    def wide_enough(self, cell, breadth_km):
+        return breadth_km >= COVER_SHARE * self.cell_km(cell)
+
+    def _disc(self, cell, breadth_km):
+        row, col = divmod(int(cell), self.shape[1])
+        half = 0.5 * breadth_km
+        dx = float(self.dx_km[row])
+        reach_r, reach_c = int(half / self.dy_km), int(half / dx)
+        r0, r1 = max(row - reach_r, 0), min(row + reach_r + 1, self.shape[0])
+        c0, c1 = max(col - reach_c, 0), min(col + reach_c + 1, self.shape[1])
+        rows, cols = np.mgrid[r0:r1, c0:c1]
+        rho = np.hypot((rows - row) * self.dy_km, (cols - col) * dx) / max(half, 1e-9)
+        inside = rho <= 1.0
+        inside[row - r0, col - c0] = True
+        return (slice(r0, r1), slice(c0, c1)), np.minimum(rho, 1.0), inside
+
+    def _lay(self, window, floors, inside, kind):
+        current = self.floor[window]
+        lower = inside & (floors < current)
+        current[lower] = floors[lower]
+        self.kind[window][lower] = kind
+
+    def trough(self, cell, breadth_km, depth_m, kind, power, sill=False):
+        """A trough ``depth_m`` below the sea at its middle, ``power`` its
+        cross-section (4 a glacier's U, 2 a tidal channel's). A sill's floor
+        stands where the trough behind it would cut deeper."""
+        window, rho, inside = self._disc(cell, breadth_km)
+        floors = self.sea - depth_m * (1.0 - rho ** power)
+        self._lay(window, floors, inside, kind)
+        if sill:
+            current = self.sill[window]
+            np.copyto(current, np.maximum(current, floors), where=inside)
+
+    def valley(self, cell, breadth_km, cut_m, kind):
+        """A valley cut ``cut_m`` into its own ground at its middle."""
+        window, rho, inside = self._disc(cell, breadth_km)
+        self._lay(window, self.z[window] - cut_m * (1.0 - rho ** 2), inside, kind)
+
+    def drowned(self, land, protected):
+        """Land cells whose floor stands under the sea."""
+        self.floor = np.maximum(self.floor, self.sill)
+        near = _neighbourhood(protected, np.max)
+        return land & ~near & np.isfinite(self.floor) & (self.floor < self.sea - MIN_DEPTH_M)
+
+
+def _join_the_sea(water, land, coarse_land, factor):
+    """``water`` without the cells that do not reach the open sea through it:
+    those would be lakes. The open sea is the fine sea under the parent's."""
+    if not water.any():
+        return water
+    import cv2
+    wet = ~land | water
+    count, labels = cv2.connectedComponents(wet.astype(np.uint8), connectivity=8)
+    parent_sea = ds._expand(~coarse_land, factor).astype(bool) & ~land
+    open_labels = np.unique(labels[parent_sea])
+    return water & np.isin(labels, open_labels[open_labels > 0])
+
+
+def _keep_parent_land(water, land, coarse_land, factor, drainage):
+    """At most what leaves a parent land cell :data:`MIN_BLOCK_LAND` land:
+    the cells of the largest valleys stay drowned, the smallest go back."""
+    if not water.any():
+        return water
+    rows, cols = coarse_land.shape
+    blocks = lambda values: values.reshape(rows, factor, cols, factor).sum(axis=(1, 3))
+    after = blocks((land & ~water).astype(np.int64))
+    floor_count = math.ceil(MIN_BLOCK_LAND * factor * factor)
+    over = coarse_land & (after < floor_count)
+    if not over.any():
+        return water
+    budget = np.maximum(blocks(land.astype(np.int64)) - floor_count, 0).ravel()
+    block_of = ((np.arange(water.shape[0])[:, None] // factor) * cols
+                + (np.arange(water.shape[1])[None, :] // factor)).ravel()
+    cells = np.flatnonzero(water.ravel() & over.ravel()[block_of])
+    # Within each over-full block, largest catchment first.
+    cells = cells[np.lexsort((-drainage.ravel()[cells], block_of[cells]))]
+    blocks_of_cells = block_of[cells]
+    first = np.searchsorted(blocks_of_cells, blocks_of_cells, side="left")
+    rank = np.arange(cells.size) - first
+    out = water.copy().ravel()
+    out[cells[rank >= budget[blocks_of_cells]]] = False
+    return out.reshape(water.shape)
+
+
+def _worn_shore(z, land, wear, coarse_z, coarse_land, factor, sea_level, keep_sea, protected):
+    """A cliffed shore stands at its cell's land height at the edge; a cut
+    one keeps its wave-cut platform offshore."""
+    out = z.copy()
+    shore = land & ~_neighbourhood(land, np.min) & ~protected
+    cliffed = ds._expand(_neighbourhood(wear > 0.5, np.max), factor).astype(bool)
+    if (shore & cliffed).any():
+        height = ds._bilinear(np.where(coarse_land, np.maximum(coarse_z - sea_level, 0.0),
+                                       _neighbourhood(np.where(coarse_land, coarse_z - sea_level,
+                                                               0.0), np.max)), factor)
+        # Never above the ground behind it, so the cliff dams no water.
+        behind = _neighbourhood(np.where(land, z, -np.inf), np.max)
+        top = np.minimum(sea_level + height, behind)
+        out = np.where(shore & cliffed, np.maximum(out, top), out)
+    # The platform: deeper sea next to a cut shore is lifted toward the
+    # platform's floor, fully at the shore and less with each cell out,
+    # blended in over the cut stretch so it has no edge of its own.
+    cut = np.clip(ds._bilinear(_neighbourhood(wear < -0.5, np.max).astype(float), factor), 0.0, 1.0)
+    reach = np.zeros(z.shape)
+    near = land.copy()
+    for step in range(PLATFORM_CELLS):
+        grown = _neighbourhood(near, np.max)
+        reach = np.where(grown & ~near, 1.0 - step / PLATFORM_CELLS, reach)
+        near = grown
+    weight = np.where(~land & ~keep_sea & ~protected, cut * reach, 0.0)
+    if weight.any():
+        lifted = np.maximum(out, sea_level - PLATFORM_M[1])
+        out = out + weight * (lifted - out)
+    return out

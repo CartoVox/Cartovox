@@ -98,6 +98,16 @@ def render_sheet(result: Mapping[str, Any], bounds, view: str,
         hollow = np.asarray(saved_land, dtype=bool) & (z <= sea_level)
         if hollow.any():
             land |= _bilinear_at(hollow.astype(float), rows, cols) > 0.5
+    # A fjord or a drowned valley a cell or two wide is drawn from its own
+    # cells (world/regional_coasts.py): the interpolated height between its
+    # walls would close it up into a line of shore.
+    formed = result.get("coast_kind")
+    if formed is not None and np.any(formed):
+        drowned = _bilinear_at((np.asarray(formed) > 0).astype(float), rows, cols) > 0.35
+        land &= ~drowned
+        # Its depth is its floor's, not the walls' blended in.
+        elevation = np.where(drowned, np.minimum(elevation, _nearest_at(
+            np.where(np.asarray(formed) > 0, z, sea_level), rows, cols)), elevation)
     # The relief draws the lakes the parent's relief draws; the biomes all.
     lakes = result.get("lake_shown") if relief_view else result.get("lake")
     lake = land & (_bilinear_at(np.asarray(lakes if lakes is not None else np.zeros(z.shape),

@@ -18,7 +18,11 @@ checked against them:
 * **Coast.** Wherever a parent cell and all its neighbours are land (or all
   sea) the fine cells stay land (or sea). Only the band of parent cells that
   touch the coast is free, so the refined shoreline stays within one parent
-  cell of the parent's and gains its bays and headlands there.
+  cell of the parent's and gains its bays and headlands there. What the
+  world saved below its cell size is drawn too (world/regional_coasts.py):
+  fjords and drowned valleys reach inland up the child's own valleys, each
+  parent land cell staying mostly land, and worn shores get their headlands,
+  cliffs and platforms.
 * **Rivers.** Every parent river's course is burned into the fine terrain as
   a shallow corridor half a parent cell wide (the AGREE method), so the
   trunk rivers run where the world says they do while the fine relief picks
@@ -96,7 +100,8 @@ SAVED_ARRAYS = ("elevation", "land", "lake", "lake_shown", "salt_pan", "receiver
                 "drainage_km2", "discharge_m3s", "is_river", "river_drawn", "temperature_c",
                 "precip_mm", "biome_id", "dx_km", "realm", "canopy", "filled",
                 "temp_warmest", "temp_coldest", "runoff_annual_mm", "wind_u", "wind_v",
-                "soil_rockiness", "soil_drainage", "discharge_peak_m3s", "mean_flow_m3s")
+                "soil_rockiness", "soil_drainage", "discharge_peak_m3s", "mean_flow_m3s",
+                "coast_kind")
 
 
 def refinement_dir(world_dir: str, project_id: str, input_digest: str = "") -> str:

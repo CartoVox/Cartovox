@@ -9,6 +9,7 @@ from typing import Any, Dict, Mapping, Optional
 import numpy as np
 
 from . import downscale as ds
+from . import regional_coasts as coasts
 from world.regional_refinement_geometry import (
     _grid_geometry,
     _neighbourhood,
@@ -99,21 +100,41 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
     octaves = max(1, int(round(math.log2(factor))) + 2)
     noise = on_ground(ds._fbm(rng, shape, octaves=octaves, start=max(coarse_z.shape)), spread)
     detail = noise * relief * ds.DETAIL_FRACTION / ds._FBM_RANGE
-    z = conserve(ds._bilinear(coarse_z, factor) + detail, coarse_z, factor)
-    detail_amplitude = ds._bilinear(ds._block_mean(np.abs(detail), factor), factor)
 
     # -- coast: interior land stays land, open sea stays sea ----------------
     keep_land = ds._expand(_neighbourhood(coarse_land, np.min), factor).astype(bool)
     keep_sea = ds._expand(~_neighbourhood(coarse_land, np.max), factor).astype(bool)
+    # The world's sub-cell coast (fjords, drowned valleys, worn shores:
+    # world/regional_coasts.py), when it saved one here.
+    coast = coasts.coarse_fields(fields, window)
+    worn = coasts.worn_detail(coast, coarse_land, keep_land, keep_sea, detail, relief,
+                              _rng(seed ^ coasts.WEAR_SEED_SALT, bounds, factor), factor, spread)
+    if worn is not None:
+        detail = worn
+    z = conserve(ds._bilinear(coarse_z, factor) + detail, coarse_z, factor)
+    detail_amplitude = ds._bilinear(ds._block_mean(np.abs(detail), factor), factor)
     # A hollow below the datum that the parent holds as land -- a dry
     # depression, or a terminal lake's basin (world/sea_basins.py) -- stays
     # land at its own depth: the guard does not lift it to the coast's metre.
     held = keep_land & ds._expand(_neighbourhood(coarse_land & (coarse_z <= sea_level), np.max),
                                   factor).astype(bool)
+    # What the coast forms drowned stays at its floor, and what they raise
+    # (barriers, cays: none yet) at its height, wherever the guard would hold
+    # the parent's land or sea.
+    shaped = None
 
     def guard(values):
-        values = np.where(keep_land & ~held, np.maximum(values, sea_level + 1.0), values)
-        return np.where(keep_sea, np.minimum(values, sea_level - 1.0), values)
+        if shaped is None:
+            values = np.where(keep_land & ~held, np.maximum(values, sea_level + 1.0), values)
+            return np.where(keep_sea, np.minimum(values, sea_level - 1.0), values)
+        values = np.where(keep_land & ~held & ~shaped.water,
+                          np.maximum(values, sea_level + 1.0), values)
+        if shaped.raised is not None:
+            values = np.where(keep_sea & ~shaped.raised, np.minimum(values, sea_level - 1.0), values)
+            values = np.where(shaped.raised, np.maximum(values, shaped.top), values)
+        else:
+            values = np.where(keep_sea, np.minimum(values, sea_level - 1.0), values)
+        return np.where(shaped.water, np.minimum(values, shaped.floor), values)
 
     def land_of(values):
         return (values > sea_level) | held
@@ -173,8 +194,28 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
             z = np.where(land & (z > sea_level), np.maximum(z - cut, sea_level + 0.5), z)
     lap("erosion")
 
-    # Put the parent's cell means back, then the coast guard again.
-    z = guard(conserve(z, target_z, factor))
+    # -- coast forms on the eroded ground: the valleys that reach the sea --
+    if coast is not None:
+        land = land_of(z)
+        _filled, coast_receiver, _order, coast_drainage = _route(
+            z, land, exits & land, steps, sea_level, area, boundary["inflow_area"], floor)
+        protected = held.copy()
+        for name, threshold in (("lake", 0.3), ("salt_pan", 0.3)):
+            coarse_mask = _take(fields, name, window, float)
+            if coarse_mask is not None and coarse_mask.any():
+                protected = protected | (ds._bilinear(coarse_mask, factor) > threshold)
+        shaped = coasts.carve(z, land, coast, coarse_z, coarse_land, window, cfg,
+                              sea_level=sea_level, receiver=coast_receiver,
+                              drainage=coast_drainage, dy_km=dy_km, dx_km=dx_km,
+                              keep_sea=keep_sea, protected=protected)
+        if shaped is not None:
+            z = shaped.elevation
+    lap("coast")
+
+    # Put the parent's cell means back, then the coast guard again. The
+    # drowned cells keep their floor, and the sea beside them its depth: the
+    # land of their parent cells carries the mean.
+    z = guard(conserve(z, target_z, factor, fixed=None if shaped is None else shaped.hold))
     land = land_of(z)
     lap("conservation")
 
@@ -364,6 +405,8 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
         "biome_id": biome, "settlements": placed, "boundary": boundary,
         "realm": realm, "roads": refined_roads, "canopy": canopy,
         "elevation_target": target_z if edits else None, "edit_count": len(edits or ()),
+        "coast_kind": None if shaped is None else shaped.kind,
+        "coast_forms": None if shaped is None else shaped.report,
         "thresholds": {"area_km2": area_threshold, "discharge_m3s": flow_threshold},
         "lapse_c_per_km": lapse,
         "parent_thresholds": {"area_km2": parent_area, "mean_m3s": mean_minimum,

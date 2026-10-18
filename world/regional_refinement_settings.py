@@ -22,7 +22,12 @@ SCHEMA_VERSION = 1
 #: edge. The world's water crossing it leaves there and comes back, with its
 #: catchment, where it lands, and the converging cells round the pole hold
 #: their true areas. Child maps away from the pole row are the same bytes.
-ALGORITHM = "cartovox-regional-refinement-v6"
+#: v7 (18 October 2026): the coast draws what the world saved below its
+#: cell size: fjords up the valleys where it saved a fjord density, drowned
+#: valleys and tidal funnels where it drowned its coast, headlands, bays,
+#: cliffs and platforms where the waves wore it (world/regional_coasts.py).
+#: A child map with none of these is the same bytes.
+ALGORITHM = "cartovox-regional-refinement-v7"
 
 
 #: Refinement factors an author may choose. Sixteen is the county lens's:
@@ -151,6 +156,8 @@ PARENT_FIELDS = (
     "salt_pan", "temp_annual", "temp_warmest", "temp_coldest",
     "precip_annual", "runoff_annual_mm", "wind_u", "wind_v", "biome_id",
     "realm", "canopy", "soil_rockiness", "soil_drainage",
+    # The sub-cell coast (world/regional_coasts.py COAST_FIELDS).
+    "fjord_density", "coastal_wear_m", "coastal_form_m", "coastal_tidal_range_m",
 )
 
 
