@@ -59,6 +59,18 @@ This note grows as the work lands.
   history (or an Ice age planet, already at its low sea) keeps its coast
   exactly as before. Imported and drawn maps, kept areas and built ground
   are never changed.
+- The sea now builds coasts as well as wearing them. Where waves drive sand
+  along a shallow coast with small tides, and rivers or worn cliffs supply
+  it, barrier islands rise offshore with lagoons behind them, cut by tidal
+  inlets, and spits run on past the corners, as at Venice or the Outer
+  Banks. In warm, clear, shallow seas away from muddy river mouths, reefs
+  fringe the coasts and islands, line the shelf edges and cover the shallow
+  banks, with sand cays on the shallowest, and sunken volcanoes become
+  atolls.
+- A new Advanced setting, Coastal deposition, sets how much the sea builds:
+  1 by default, 2 for twice the sand and reef growth, 0 for none (the coasts
+  are then exactly as before). Imported and drawn maps keep the coasts they
+  were drawn with.
 
 ## Imported and drawn worlds
 
@@ -216,3 +228,7 @@ This note grows as the work lands.
 - The Coast Lab draws one colour per simulation cell: a single fjord or cay
   narrower than a cell does not show at this scale, and the panel says how
   large a cell is.
+- A simulation cell on the Full grid is about 27 km across, so only the
+  largest barrier, lagoon, spit and atoll systems are built as ground there.
+  Smaller ones, and every one on Quick and Sketch, are recorded for closer
+  regional maps to draw and are not yet drawn on the world map.
