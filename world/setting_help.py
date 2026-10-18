@@ -2129,6 +2129,11 @@ DEFAULT_RATIONALES: Dict[str, str] = {
     "coastal_erosion": "0.6 makes coasts more varied, not smoother: on the "
                        "four reference worlds shores grow 2 to 4% longer, "
                        "with more bays and islets, for under 1% of the land.",
+    "coastal_deposition": "1 lines 8 to 11% of the reference worlds' shores "
+                          "with barrier coast, about 25,000 to 38,000 km, the "
+                          "order of Earth's 21,000 km of barrier islands, and "
+                          "builds six large barrier and lagoon systems on each "
+                          "for about 0.01% more land.",
 }
 
 FIELD_INTRODUCED_VERSION: Dict[str, int] = {
