@@ -595,8 +595,10 @@ class MapEditor {
         if (this.gesture || this.markerDrag) return;
         // A hand dragging the map is not hovering it. Re-reading the plate
         // and redrawing the preview on every move of a pan cost a restyle
-        // each; the first move after the pan finds the hover again.
-        if (editorAppBridge().state?.isPanning) return;
+        // each; the first move after the pan finds the hover again. A brush
+        // ring still follows the pointer (once a frame) so it is where the
+        // next dab will land.
+        if (editorAppBridge().state?.isPanning && !this.isBrushTool()) return;
         const point = this.mapCoordinate(e, false);
         this.pointerCoordinate = point;
         this._pointerClient = { x: e.clientX, y: e.clientY };
