@@ -208,7 +208,7 @@ def test_wheel_ignores_interface_panels_then_zooms_about_the_pointer():
         clientX:410,clientY:220,deltaY:-1});
       const ignored={calls:calls.length,prevented};
       wheel({target:{closest:()=>null},preventDefault(){prevented++;},
-        clientX:510,clientY:270,deltaY:-1});
+        clientX:510,clientY:270,deltaY:-100});
       process.stdout.write(JSON.stringify({ignored,after:{calls,prevented,
         zoom:state.mapZoom,pan:state.mapPan,transform:stage.style.transform,
         scheduled}}));
@@ -217,7 +217,8 @@ def test_wheel_ignores_interface_panels_then_zooms_about_the_pointer():
     zoom = result["after"]["calls"][0]
     assert zoom[0] == "zoom"
     assert zoom[1]["point"] == {"x": 100, "y": 50}
-    assert zoom[1]["factor"] == 1.15
+    # One mouse notch is the 1.15x step it always was.
+    assert zoom[1]["factor"] == pytest.approx(2 ** 0.2)
     assert result["after"]["calls"][1][0] == "clamp"
     assert result["after"]["prevented"] == 1
     assert result["after"]["zoom"] == 2
@@ -257,6 +258,87 @@ def test_drag_threshold_clamps_and_updates_one_shared_stage_transform():
         },
         "stopped": False,
         "classOff": True,
+    }
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_wheel_zoom_follows_the_distance_scrolled_and_coalesces_into_one_frame():
+    result = _run("""
+      const factors=[];let writes=0;
+      const workspace={zoomAround:options=>{factors.push(options.factor);
+          return {zoom:state.mapZoom*options.factor,pan:{x:0,y:0}};},
+        clampPan:options=>options.pan};
+      const geometry={geoRectInLayout:()=>({width:700,height:350})};
+      const frames=[];
+      const controller=mapInteractions.create({document,window:windowTarget,state,
+        elements,mapWorkspace:workspace,mapGeometry:geometry,
+        requestAnimationFrame:callback=>frames.push(callback)});
+      controller.init();
+      Object.defineProperty(stage.style,'transform',{set(){writes++;},get(){return '';}});
+      const wheel=[...viewport.listeners.get('wheel')][0];
+      const event=extra=>({target:{closest:()=>null},preventDefault(){},
+        clientX:410,clientY:220,deltaMode:0,deltaY:0,...extra});
+      // A trackpad's two-finger scroll: many small deltas in one frame.
+      for (let i=0;i<3;i++) wheel(event({deltaY:-6}));
+      const queued={frames:frames.length,writes};
+      frames.shift()();
+      const trackpad=factors.pop();
+      wheel(event({deltaY:-3,ctrlKey:true}));frames.shift()();
+      const pinch=factors.pop();
+      wheel(event({deltaY:3,deltaMode:1}));frames.shift()();
+      const lines=factors.pop();
+      wheel(event({deltaY:-5000}));frames.shift()();
+      const flung=factors.pop();
+      process.stdout.write(JSON.stringify({queued,writes,trackpad,pinch,lines,flung}));
+    """)
+    # Three events, one frame, no transform written until it runs.
+    assert result["queued"] == {"frames": 1, "writes": 0}
+    assert result["trackpad"] == pytest.approx(2 ** (3 * 6 * 0.002))
+    # A pinch arrives as ctrl+wheel with small deltas and zooms ten times as fast.
+    assert result["pinch"] == pytest.approx(2 ** (3 * 0.02))
+    # Three lines are one notch of a line-mode mouse wheel.
+    assert result["lines"] == pytest.approx(2 ** -0.15)
+    # A flung wheel never more than doubles the zoom in one event.
+    assert result["flung"] == 2
+    assert result["writes"] == 4
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_drag_moves_the_map_once_a_frame_and_asks_for_detail_on_release():
+    result = _run("""
+      const workspace={clampPan:options=>options.pan};
+      const geometry={geoRectInLayout:()=>({width:700,height:350})};
+      const frames=[];let scheduled=0;
+      const controller=mapInteractions.create({document,window:windowTarget,state,
+        elements,mapWorkspace:workspace,mapGeometry:geometry,
+        requestAnimationFrame:callback=>frames.push(callback),
+        scheduleAutoMapDetail:()=>scheduled++,
+        currentMapCanMeasure:()=>true});
+      controller.init();
+      const down=[...viewport.listeners.get('mousedown')][0];
+      const move=[...windowTarget.listeners.get('mousemove')][0];
+      const up=[...windowTarget.listeners.get('mouseup')][0];
+      const hover=[...image.listeners.get('mousemove')][0];
+      down({button:0,target:{closest:()=>null},clientX:100,clientY:100,preventDefault(){}});
+      coords.textContent='before';
+      for (const x of [104,112,130]) { move({clientX:x,clientY:100}); hover({clientX:x,clientY:100}); }
+      const during={frames:frames.length,dragged:state.mapWasDragged,
+        transform:stage.style.transform||'',scheduled,readout:coords.textContent};
+      frames.shift()();
+      const framed={transform:stage.style.transform,scheduled};
+      move({clientX:150,clientY:90});
+      // Released before that move's frame came round: it still lands.
+      up();
+      process.stdout.write(JSON.stringify({during,framed,
+        released:{transform:stage.style.transform,scheduled,panning:state.isPanning}}));
+    """)
+    assert result["during"] == {
+        "frames": 1, "dragged": True, "transform": "", "scheduled": 0,
+        "readout": "before",
+    }
+    assert result["framed"] == {"transform": "translate(30px, 0px) scale(1)", "scheduled": 0}
+    assert result["released"] == {
+        "transform": "translate(50px, -10px) scale(1)", "scheduled": 1, "panning": False,
     }
 
 

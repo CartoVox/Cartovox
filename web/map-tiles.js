@@ -129,6 +129,16 @@
       return div;
     }
 
+    /* Ink keeps its width on screen whatever the map's CSS zoom. */
+    function ink(root) {
+      const zoom = Math.max(.1, state.mapZoom || 1);
+      for (const path of root.querySelectorAll('[data-ink-width]')) {
+        const width = String(Number(path.dataset.inkWidth) / zoom);
+        if (path.getAttribute('stroke-width') !== width) path.setAttribute('stroke-width', width);
+      }
+      if (root === layer) layer.dataset.inkZoom = String(state.mapZoom || 1);
+    }
+
     function layout() {
       const image = elements.activeMapImg, view = context.currentMapView();
       const source = view?.resolution?.source_dimensions;
@@ -170,9 +180,9 @@
       }
       Object.assign(layer.style, { left: `${rect.left}px`, top: `${rect.top}px`,
         width: `${rect.width}px`, height: `${rect.height}px` });
-      for (const path of layer.querySelectorAll('[data-ink-width]')) {
-        path.setAttribute('stroke-width', String(Number(path.dataset.inkWidth) / Math.max(.1, state.mapZoom || 1)));
-      }
+      // Thousands of paths: rewrite them only when the zoom has changed, not
+      // on every request a pan settles into.
+      if (layer.dataset.inkZoom !== String(state.mapZoom || 1)) ink(layer);
       if (group) {
         let shift = batch.offset - groupOffset;
         shift -= Math.round(shift);
@@ -212,7 +222,10 @@
         await Promise.all(Array.from({ length: Math.min(4, urls.length) }, worker));
         if (mine !== token || signal.aborted || !eligible(view)) return true;
         ready.append(...nodes);
+        // Drawn while they loaded, perhaps at a zoom that has since moved on.
+        ink(ready);
         layer.replaceChildren(ready); group = ready; groupOffset = batch.offset;
+        layer.dataset.inkZoom = String(state.mapZoom || 1);
         layer.dataset.level = batch.level;
         state.mapViewportDrawing = { width: batch.width, height: batch.height,
           tileSize: 512, tiles: nodes.length, view: view.id, revision: cap.revision };

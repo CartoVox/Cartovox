@@ -49,6 +49,14 @@
       let pendingFocus = null;
       let lastPlateWidth = 0;
       let turnSyncPending = false;
+      /* A gesture moves the picture at most once a frame. Pointer and wheel
+         events arrive faster than that (a trackpad sends two or three a
+         frame), and each one used to re-measure the plate, rewrite the
+         transform and ask for sharper tiles; now an event only records where
+         the hand is, and one frame callback applies the newest of them. */
+      let viewFrame = false;
+      let pendingPointer = null;
+      let pendingWheel = null;
 
       function node(id) {
         return doc.getElementById?.(id) || null;
@@ -126,6 +134,8 @@
         resizeObserver?.disconnect?.();
         resizeObserver = null;
         state.isPanning = false;
+        pendingPointer = null;
+        pendingWheel = null;
         viewport()?.classList?.remove('is-panning');
       }
 
@@ -355,6 +365,10 @@
       }
 
       function handleMouseUp() {
+        const wasPanning = state.isPanning || Boolean(state.zoomDrag);
+        // The last move of a drag is where the map comes to rest, even when
+        // its frame had not come round yet.
+        if (pendingPointer) flushViewFrame();
         const wasTurning = state.isPanning && turnArmed();
         // A right-drag that moved the map is a pan, not a request for the
         // browser's context menu.
@@ -364,6 +378,9 @@
         viewport()?.classList?.remove('is-panning', 'is-zooming');
         // The sheet only asks the server to redraw it once the hand is off.
         if (wasTurning) turnSheet(0, { settled: true });
+        // Sharper tiles are chosen for where the map came to rest, not for
+        // every place it passed through on the way.
+        else if (wasPanning && state.mapWasDragged) context.scheduleAutoMapDetail?.();
       }
 
       function handleContextMenu(event) {
@@ -374,41 +391,74 @@
 
       function handleWindowMouseMove(event) {
         if (state.zoomDrag) {
+          state.mapWasDragged = true;
+        } else if (!state.isPanning) {
+          return;
+        } else if (Math.hypot(
+          event.clientX - state.panPointerStart.x,
+          event.clientY - state.panPointerStart.y,
+        ) > 5) {
+          // Decided at once, not at the frame: the click that ends a press
+          // asks this before any frame has run.
+          state.mapWasDragged = true;
+        }
+        pendingPointer = { x: event.clientX, y: event.clientY };
+        scheduleViewFrame();
+      }
+
+      function scheduleViewFrame() {
+        if (viewFrame) return;
+        viewFrame = true;
+        requestFrame(flushViewFrame);
+      }
+
+      function flushViewFrame() {
+        viewFrame = false;
+        const pointer = pendingPointer;
+        const wheel = pendingWheel;
+        pendingPointer = null;
+        pendingWheel = null;
+        if (pointer) applyPointer(pointer);
+        if (wheel) {
+          applyView(workspace.zoomAround?.({
+            zoom: state.mapZoom,
+            pan: state.mapPan,
+            point: wheel.point,
+            factor: wheel.factor,
+          }), true);
+        }
+      }
+
+      function applyPointer(pointer) {
+        if (state.zoomDrag) {
           // Drag up to zoom in, down to zoom out, about the press point.
           const target = state.zoomDrag.zoom
-            * Math.exp(-(event.clientY - state.zoomDrag.y) / 160);
-          const next = workspace.zoomAround?.({
+            * Math.exp(-(pointer.y - state.zoomDrag.y) / 160);
+          applyView(workspace.zoomAround?.({
             zoom: state.mapZoom,
             pan: state.mapPan,
             point: state.zoomDrag.point,
             factor: target / (state.mapZoom || 1),
-          });
-          state.mapWasDragged = true;
-          applyView(next, true);
+          }), true, { detail: false });
           return;
         }
         if (!state.isPanning) return;
-        if (Math.hypot(
-          event.clientX - state.panPointerStart.x,
-          event.clientY - state.panPointerStart.y,
-        ) > 5) {
-          state.mapWasDragged = true;
-        }
         // Turning the world is a tool, not what a drag does. Off -- which is
         // how the map opens -- a drag pans and nothing else, because a drag
         // that quietly reprojected every overlay on the map made panning
         // feel like the map was fighting back.
-        const turning = turnArmed();
-        if (turning) {
-          const moved = event.clientX - state.panPointerStart.x;
-          state.panPointerStart.x = event.clientX;
+        if (turnArmed()) {
+          const moved = pointer.x - state.panPointerStart.x;
+          state.panPointerStart.x = pointer.x;
           turnSheet(moved, { settled: false });
         } else {
-          state.mapPan.x = event.clientX - state.panStart.x;
+          state.mapPan.x = pointer.x - state.panStart.x;
         }
-        state.mapPan.y = event.clientY - state.panStart.y;
+        state.mapPan.y = pointer.y - state.panStart.y;
         clampPan();
-        updateTransform({ detail: !turning });
+        // Neither a pan nor a turn asks for sharper tiles while the hand is
+        // down; the release does, once (handleMouseUp).
+        updateTransform({ detail: false });
       }
 
       function turnArmed() {
@@ -573,13 +623,24 @@
           x: event.clientX - rect.left - rect.width / 2,
           y: event.clientY - rect.top - rect.height / 2,
         };
-        const next = workspace.zoomAround?.({
-          zoom: state.mapZoom,
-          pan: state.mapPan,
+        // Several events can land in one frame; their zooms multiply, about
+        // the newest pointer position.
+        pendingWheel = {
           point,
-          factor: event.deltaY < 0 ? 1.15 : 0.87,
-        });
-        applyView(next, true);
+          factor: (pendingWheel?.factor || 1) * wheelZoomFactor(event),
+        };
+        scheduleViewFrame();
+      }
+
+      /* How much one wheel event zooms, in proportion to how far it scrolled.
+         A mouse notch (100 pixels, or 3 lines) is the 1.15x step it always
+         was; a trackpad sends the same distance as dozens of small events, so
+         a fixed step per event made a two-finger scroll or a pinch leap.
+         A pinch arrives as a ctrl+wheel with deltas a tenth the size. */
+      function wheelZoomFactor(event) {
+        const unit = event.deltaMode === 1 ? 0.05 : event.deltaMode === 2 ? 1 : 0.002;
+        const exponent = -Number(event.deltaY || 0) * unit * (event.ctrlKey ? 10 : 1);
+        return 2 ** Math.max(-1, Math.min(1, exponent));
       }
 
       function zoomIn() {
@@ -610,12 +671,12 @@
         return applied;
       }
 
-      function applyView(next, shouldClamp = false) {
+      function applyView(next, shouldClamp = false, options = undefined) {
         if (!next) return;
         state.mapZoom = next.zoom;
         state.mapPan = next.pan;
         if (shouldClamp) clampPan();
-        updateTransform();
+        updateTransform(options);
       }
 
       function mapPoint(event) {
@@ -634,6 +695,10 @@
       }
 
       function handleImageMouseMove(event) {
+        // The readout follows a hovering hand; one that is dragging the map
+        // reads nothing, and writing the coordinates on every move of a drag
+        // restyled the page each time. The next hover move catches up.
+        if (state.isPanning || state.zoomDrag) return;
         if (state.mapMeasureEnabled) {
           const point = context.currentMapCanMeasure?.()
             ? mapPoint(event) : null;
