@@ -159,6 +159,17 @@ def release_freed_blocks() -> None:
             libc.free(block)
 
 
+def parked_bytes() -> int:
+    """What the cache holds freed for reuse now (0 without it)."""
+    extension = _extension()
+    if extension is None or not extension.active():
+        return 0
+    try:
+        return int(extension.stats().get("cached_bytes") or 0)
+    except Exception:  # noqa: BLE001 - a reading, never a failure
+        return 0
+
+
 def stats() -> dict[str, Any]:
     extension = _extension()
     record = status()

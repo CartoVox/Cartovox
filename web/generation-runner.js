@@ -209,13 +209,27 @@
         if (!worker || typeof worker !== 'object') return null;
         const idle = Math.max(0, Number(worker.idle_seconds || 0));
         const rss = Number(worker.rss_bytes || 0);
+        const app = Number(worker.app_bytes || 0);
+        const build = Number(worker.worker_bytes || 0);
+        const windowBytes = worker.window_bytes === null || worker.window_bytes === undefined
+          ? null : Number(worker.window_bytes);
         const available = Number(worker.available_bytes || 0);
         const total = Number(worker.total_bytes || 0);
         const parts = [
           idle < 5 ? 'Worker active now'
             : `Worker last reported ${formatDuration(Math.round(idle))} ago`,
         ];
-        if (rss > 0) parts.push(`using ${formatGigabytes(rss)}`);
+        // The whole app as the system's monitor counts it, the build's share
+        // beside it; the worker alone was half of what Task Manager showed.
+        // Freed memory the build keeps for reuse (Windows) is said as such:
+        // it is handed back when the machine runs short.
+        const parked = Number(worker.parked_bytes || 0);
+        const kept = parked >= 0.5e9 ? `, ${formatGigabytes(parked)} of it kept for reuse` : '';
+        if (app > 0 && windowBytes !== null) {
+          parts.push(`CartoVox using ${formatGigabytes(app)} (build ${formatGigabytes(build)}${kept}, `
+            + `window ${formatGigabytes(windowBytes)})`);
+        } else if (build > 0) parts.push(`using ${formatGigabytes(build)}${kept}`);
+        else if (rss > 0) parts.push(`using ${formatGigabytes(rss)}`);
         if (total > 0) {
           parts.push(`${formatGigabytes(available)} free of ${formatGigabytes(total)}`);
         }

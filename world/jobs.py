@@ -447,12 +447,26 @@ def worker_health(job: Mapping[str, Any]) -> dict[str, Any]:
     free memory, and the seconds since the job last reported anything let the
     author, and the report they send, tell those apart.
     """
+    from .allocator import parked_bytes
+    from .app_memory import measure_cached
     from .process_memory import current_rss_bytes
 
     available, total = _machine_memory_cached()
     last = float(job.get("last_activity_at") or job.get("started_at") or time.time())
+    # On a tester's Windows machine this dialog said 11 GB while Task Manager
+    # said 23.9: the worker's working set leaves out the window host and its
+    # web view's processes (world/app_memory.py).
+    app = measure_cached()
     return {
         "rss_bytes": int(current_rss_bytes() or 0),
+        "app_bytes": int(app.get("app_bytes") or 0),
+        "worker_bytes": int(app.get("worker_bytes") or 0),
+        "window_bytes": (None if app.get("window_bytes") is None
+                         else int(app["window_bytes"])),
+        "memory_measure": app.get("measure") or "",
+        # Freed blocks the Windows buffer cache keeps for reuse: part of the
+        # build's figure, handed back when the machine runs short.
+        "parked_bytes": parked_bytes(),
         "available_bytes": int(available),
         "total_bytes": int(total),
         "idle_seconds": round(max(0.0, time.time() - last), 1),

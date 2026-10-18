@@ -1,0 +1,86 @@
+"""The whole app's memory, with the build's share (world/app_memory.py).
+
+A tester's build window said the worker used 11 GB while Task Manager said
+CartoVox used 23.9: the window host and its web view's processes were not in
+the figure. These check that the reading adds them, counts each process the
+way the platform's monitor does, and never fails a status poll.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+
+import pytest
+
+from world import app_memory
+
+
+def test_this_process_is_counted_as_the_platform_counts_it():
+    value = app_memory.process_bytes(os.getpid())
+    assert value is not None and value > 10 * 1024 ** 2
+    assert app_memory.process_bytes(2 ** 22 + 12345) is None
+
+
+def test_a_server_without_a_window_reports_only_itself(monkeypatch):
+    monkeypatch.delenv(app_memory.WORKER_ENV, raising=False)
+    reading = app_memory.measure()
+    assert reading["window_bytes"] is None
+    assert reading["app_bytes"] == reading["worker_bytes"] > 0
+    assert reading["measure"] == app_memory.MEASURE.get(sys.platform, app_memory.MEASURE["linux"])
+
+
+def test_the_desktop_worker_adds_its_window_and_the_web_view(monkeypatch):
+    """The window host is the worker's parent; its web view's processes are
+    found per platform (children on Windows and Linux, the processes it is
+    responsible for on macOS). A child process stands in for one here."""
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    try:
+        host = os.getppid()
+        monkeypatch.setenv(app_memory.WORKER_ENV, "1")
+        monkeypatch.setattr(app_memory, "window_processes",
+                            lambda parent, worker: [child.pid] if parent == host else [])
+        reading = app_memory.measure()
+        host_bytes = app_memory.process_bytes(host)
+        assert reading["processes"] == 3
+        assert reading["window_bytes"] >= host_bytes
+        assert reading["app_bytes"] == reading["worker_bytes"] + reading["window_bytes"]
+    finally:
+        child.kill()
+        child.wait()
+
+
+def test_descendants_follow_the_tree_and_leave_the_rest():
+    parents = {10: 1, 11: 10, 12: 11, 13: 10, 20: 1, 21: 20, 10_000: 10_000}
+    assert sorted(app_memory._descendants(10, parents)) == [11, 12, 13]
+    assert app_memory._descendants(99, parents) == []
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS finds WebKit's services by responsibility")
+def test_macos_finds_the_processes_an_app_is_responsible_for():
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    try:
+        responsible = app_memory._darwin().responsibility_get_pid_responsible_for_pid(child.pid)
+        assert child.pid in app_memory._darwin_responsible(responsible)
+    finally:
+        child.kill()
+        child.wait()
+
+
+def test_a_failed_reading_never_fails_the_status_poll(monkeypatch):
+    monkeypatch.setattr(app_memory, "_CACHE", (0.0, None))
+
+    def broken():
+        raise RuntimeError("no process table")
+
+    monkeypatch.setattr(app_memory, "measure", broken)
+    assert app_memory.measure_cached()["app_bytes"] is None
+
+
+def test_the_job_status_reports_the_app_beside_the_worker():
+    from world.jobs import worker_health
+    health = worker_health({"started_at": 0, "last_activity_at": 0})
+    assert health["app_bytes"] >= health["worker_bytes"] > 0
+    assert health["memory_measure"]
+    assert "window_bytes" in health

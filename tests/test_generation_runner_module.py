@@ -492,6 +492,34 @@ def test_worker_health_line_reads_memory_and_idleness():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_health_line_reports_the_whole_app_with_the_builds_share():
+    """A tester's dialog said the worker used 11 GB while Task Manager said
+    23.9: the window and its web view were not in the figure."""
+    result = _run("""
+      const controller=generationRunner.create({document,state:{},elements,
+        fetch:async()=>({ok:false}),setInterval,clearInterval});
+      controller.init();
+      const desktop=controller.describeHealth({idle_seconds:1,rss_bytes:11e9,
+        app_bytes:23.9e9,worker_bytes:11.2e9,window_bytes:12.7e9,
+        available_bytes:6e9,total_bytes:32e9});
+      const browser=controller.describeHealth({idle_seconds:1,rss_bytes:11e9,
+        app_bytes:10.5e9,worker_bytes:10.5e9,window_bytes:null,
+        available_bytes:6e9,total_bytes:32e9});
+      const parked=controller.describeHealth({idle_seconds:1,rss_bytes:11e9,
+        app_bytes:12e9,worker_bytes:11e9,window_bytes:1e9,parked_bytes:4e9,
+        available_bytes:6e9,total_bytes:32e9});
+      console.log(JSON.stringify({desktop,browser,parked}));
+    """)
+    assert result["desktop"]["text"] == (
+        "Worker active now · CartoVox using 24 GB (build 11 GB, window 13 GB)"
+        " · 6.0 GB free of 32 GB")
+    assert result["browser"]["text"] == "Worker active now · using 11 GB · 6.0 GB free of 32 GB"
+    assert result["parked"]["text"] == (
+        "Worker active now · CartoVox using 12 GB (build 11 GB, 4.0 GB of it kept"
+        " for reuse, window 1.0 GB) · 6.0 GB free of 32 GB")
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_the_clock_quotes_the_band_then_the_measured_figure():
     """Until a phase has finished the clock quotes the preflight's band; then
     one figure with the confidence the job reports, counted down each second."""

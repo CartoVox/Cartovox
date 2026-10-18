@@ -551,7 +551,9 @@ def test_running_status_reports_worker_health_and_last_activity():
     assert _wait(lambda: registry.jobs["world_health"]["progress"] >= 20)
     snapshot = registry.status_snapshot("world_health", "", 0)
     worker = snapshot["worker"]
-    assert set(worker) == {"rss_bytes", "available_bytes", "total_bytes",
+    # The whole app beside the worker (world/app_memory.py).
+    assert set(worker) == {"rss_bytes", "app_bytes", "worker_bytes", "window_bytes",
+                           "memory_measure", "parked_bytes", "available_bytes", "total_bytes",
                            "idle_seconds"}
     assert worker["rss_bytes"] > 0
     assert 0 <= worker["idle_seconds"] < 5
