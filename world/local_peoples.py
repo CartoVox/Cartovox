@@ -273,6 +273,14 @@ class HeldPeoples:
                                 ("family", "loan_from", "inherited_geographically")}
         if held:
             held["selected"] = list(self.language_intent.get("selected_families") or [])
+        # A realm seated on a town or centre placed again keeps its tongue
+        # too: its name is drawn in the tongue spoken at its seat, and one
+        # sited again near another hearth renamed the realm, however far it
+        # stood from the edit.
+        seats = {f"C{owner}": self.places[role] for owner, role in enumerate(self.seat_roles, 1)
+                 if not str(role).startswith("C") and role in self.places}
+        if seats:
+            held["realm_seats"] = seats
         return held
 
     def seat_records(self, civ: Any) -> Optional[List[dict]]:

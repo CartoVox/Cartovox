@@ -2004,7 +2004,9 @@ class NameForge:
         hearth id to its saved assignment (``family``, ``loan_from``,
         ``inherited_geographically``): the hearth keeps it, and only a hearth
         without one is given a tongue by the land. ``"selected"`` holds the
-        saved families."""
+        saved families, and ``"realm_seats"`` each realm's saved seat cell
+        by its ``C<owner>`` key: a realm whose seat was placed again speaks
+        the tongue it spoke there, and keeps its name."""
         self.g = grid
         self.cfg = cfg
         self.civ = civ
@@ -2298,6 +2300,8 @@ class NameForge:
         # A local rebuild: a hearth keeps the tongue it spoke, whatever the
         # language regions the land draws now.
         held_languages = dict(held_languages or {})
+        self._held_realm_seats = {str(key): (int(cell[0]), int(cell[1])) for key, cell in
+                                  (held_languages.get("realm_seats") or {}).items()}
         kept = {}
         for i, hearth_id in enumerate(self.hearth_ids):
             saved = held_languages.get(hearth_id)
@@ -2740,8 +2744,11 @@ class NameForge:
             if settle is not None else []
         for owner, seat in enumerate(realm_seats[len(self.civ.cradles):],
                                      len(self.civ.cradles) + 1):
-            lang = self.lang_at(seat["row"], seat["col"])
             key = f"C{owner}"
+            # A local rebuild: a realm speaks the tongue of its saved seat,
+            # as a hearth keeps its own (world/local_peoples.py).
+            lang = self.lang_at(*getattr(self, "_held_realm_seats", {}).get(
+                key, (seat["row"], seat["col"])))
             rrec = self._fresh(lang, ("minor-realm", key), "realm")
             out["realms"][key] = rrec["name"]
             out["languages"][key] = lang.key
