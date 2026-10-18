@@ -180,16 +180,17 @@
         if (pinned) term.scrollTop = term.scrollHeight;
       }
 
-      function setClock(percent, elapsed, eta) {
+      // The time left as the job states it: ``estimate`` is {eta, range,
+      // confidence}, the band and confidence as world/progress.py sends them.
+      function setClock(percent, elapsed, eta, estimate = {}) {
         const parts = [
           `${Math.round(percent)}%`,
           `elapsed ${formatDuration(elapsed)}`,
+          ...presentation.timeLeft({
+            eta, progress: percent, eta_range: estimate.range,
+            eta_confidence: estimate.confidence,
+          }, formatDuration, interactionState?.estimateConfidence),
         ];
-        if (eta !== null && eta !== undefined && eta > 0) {
-          parts.push(`about ${formatDuration(eta)} left`);
-          const confidence = interactionState?.estimateConfidence?.(percent, eta);
-          if (confidence) parts.push(`${confidence}-confidence estimate`);
-        }
         if (elements.generationClock) {
           elements.generationClock.textContent = parts.join('  ·  ');
         }
@@ -587,6 +588,9 @@
         let seen = 0;
         let elapsed = 0;
         let eta = null;
+        // The preflight's band for the time left and how sure the figure is,
+        // as the job last reported them (see setClock).
+        let estimate = { range: null, confidence: null };
         let percent = 0;
         let inFlight = false;
         let kind = options.kind || 'generation';
@@ -608,7 +612,10 @@
           releaseDrawingAfterWorldSwitch();
           elapsed += 1;
           if (eta !== null && eta > 0) eta = Math.max(0, eta - 1);
-          setClock(percent, elapsed, eta);
+          if (estimate.range) {
+            estimate = { ...estimate, range: estimate.range.map(value => Math.max(0, value - 1)) };
+          }
+          setClock(percent, elapsed, eta, estimate);
         }, 1000);
 
         timers.poll = setIntervalFn(async () => {
@@ -694,7 +701,11 @@
             announceStatus(reportedId, kind, data);
             if (typeof data.elapsed === 'number') elapsed = data.elapsed;
             eta = typeof data.eta === 'number' ? data.eta : null;
-            setClock(percent, elapsed, eta);
+            estimate = {
+              range: Array.isArray(data.eta_range) ? data.eta_range.map(Number) : null,
+              confidence: data.eta_confidence || null,
+            };
+            setClock(percent, elapsed, eta, estimate);
             setHealth(data.worker, data.status === 'running');
             context.showDock?.({
               kind,
@@ -705,6 +716,8 @@
               current_step: data.current_step,
               elapsed,
               eta,
+              eta_range: estimate.range,
+              eta_confidence: estimate.confidence,
               error: data.error,
             });
 

@@ -267,11 +267,14 @@ class InteractionStateIntegrationTests(unittest.TestCase):
         self.assertIn("current_step", GENERATION_RUNNER)
         self.assertIn("elapsed", GENERATION_RUNNER)
         self.assertIn("estimateConfidence", GENERATION_RUNNER)
-        self.assertIn("${confidence}-confidence estimate", GENERATION_RUNNER)
+        presentation = (ROOT / "web" / "job-presentation.js").read_text(encoding="utf-8")
+        # The build window and the dock word the time left in one place.
+        self.assertIn("${confidence}-confidence estimate", presentation)
+        self.assertIn("presentation.timeLeft(", GENERATION_RUNNER)
+        self.assertIn("presentation.timeLeft(", GENERATION_JOBS)
         self.assertIn("current safe simulation unit", GENERATION_RUNNER)
         self.assertIn("Saved. Open it now", GENERATION_JOBS)
-        self.assertIn("Your recipe is kept", (
-            ROOT / "web" / "job-presentation.js").read_text(encoding="utf-8"))
+        self.assertIn("Your recipe is kept", presentation)
         self.assertIn("dataset.interactionState = 'retrying'", GENERATION_RUNNER)
 
     def test_settings_reset_uses_atlas_confirmation_when_available(self):

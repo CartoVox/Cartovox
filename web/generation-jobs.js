@@ -149,13 +149,12 @@
       el.spinner.classList.toggle('hidden', !running);
 
       const elapsed = Number(job.elapsed || 0);
-      const confidence = interactionState?.estimateConfidence(
-        pct, Number(job.eta));
+      const left = presentation.timeLeft(
+        job, formatting.duration, interactionState?.estimateConfidence);
       el.clock.textContent = running
-        ? `${Math.round(pct)}%`
-          + (elapsed ? ` · ${formatting.duration(elapsed)}` : '')
-          + (job.eta ? ` · about ${formatting.duration(job.eta)} left` : '')
-          + (confidence ? ` · ${confidence}-confidence estimate` : '')
+        ? [`${Math.round(pct)}%`,
+          ...(elapsed ? [formatting.duration(elapsed)] : []),
+          ...left].join(' · ')
         : (elapsed ? formatting.duration(elapsed) : '');
 
       el.open.classList.toggle('hidden', job.status !== 'completed');

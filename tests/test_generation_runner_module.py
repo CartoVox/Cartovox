@@ -492,6 +492,40 @@ def test_worker_health_line_reads_memory_and_idleness():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_clock_quotes_the_band_then_the_measured_figure():
+    """Until a phase has finished the clock quotes the preflight's band; then
+    one figure with the confidence the job reports, counted down each second."""
+    result = _run("""
+      const controller=generationRunner.create({document,state:{},elements,
+        fetch:async()=>({ok:false}),setInterval,clearInterval,
+        formatDuration:seconds=>`${seconds}s`});
+      controller.init();
+      controller.setClock(4, 12, 160, {range:[150, 270], confidence:'low'});
+      const band=elements.generationClock.textContent;
+      controller.setClock(40, 90, 100, {range:null, confidence:'medium'});
+      const figure=elements.generationClock.textContent;
+      controller.setClock(40, 90, 100);
+      const fallback=elements.generationClock.textContent;
+      console.log(JSON.stringify({band,figure,fallback}));
+    """)
+    assert result["band"] == "4%  ·  elapsed 12s  ·  about 2–5 min left  ·  low-confidence estimate"
+    assert result["figure"] == "40%  ·  elapsed 90s  ·  about 100s left  ·  medium-confidence estimate"
+    assert result["fallback"] == "40%  ·  elapsed 90s  ·  about 100s left"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_duration_ranges_read_as_the_preflight_rounds_them():
+    module = (WEB / "job-presentation.js").as_posix()
+    source = f"""
+      const p=require({json.dumps(module)});
+      console.log(JSON.stringify([p.durationRange(30,60),p.durationRange(45,45),
+        p.durationRange(150,270),p.durationRange(600,600),p.durationRange(3600,7200)]));
+    """
+    out = subprocess.run([NODE, "-e", source], capture_output=True, text=True, timeout=60)
+    assert json.loads(out.stdout) == ["30–60s", "45s", "2–5 min", "10 min", "1–2 h"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_the_progress_track_reports_the_width_the_bar_shows():
     result = _run("""
       const track=node('track');track.removeAttribute=name=>track.setAttribute(name,'');

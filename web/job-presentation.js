@@ -98,5 +98,41 @@
     }
     return '';
   }
-  return { describe, workerWarning, WORKER_IDLE_WARNING_SECONDS };
+  /* "2–4 min": the band a build quotes before it has a pace of its own.
+     Whole minutes, as the preflight rounds its own band. */
+  function durationRange(low, high) {
+    const lo = Math.max(0, Math.round(Number(low) || 0));
+    const hi = Math.max(lo, Math.round(Number(high) || 0));
+    if (hi < 90) return lo === hi ? `${hi}s` : `${lo}–${hi}s`;
+    if (hi < 3600) {
+      const first = Math.max(1, Math.floor(lo / 60));
+      const last = Math.max(first, Math.ceil(hi / 60));
+      return first === last ? `${last} min` : `${first}–${last} min`;
+    }
+    const hours = value => (Math.round(value / 360) / 10).toString();
+    return `${hours(lo)}–${hours(hi)} h`;
+  }
+
+  /* What the build window and the dock say about the time left, as parts
+     ("about 2–4 min left", "low-confidence estimate"). A build reads it from
+     its phases (world/progress.py): the preflight's band until its first
+     phase has finished, then one figure and how sure it is. ``fallback`` is
+     the old reading by percentage, for a job that sends no confidence. */
+  function timeLeft(job, duration, fallback) {
+    if (!job || typeof job !== 'object') return [];
+    const range = Array.isArray(job.eta_range) && job.eta_range.length === 2
+      ? job.eta_range.map(Number) : null;
+    if (range && range.every(Number.isFinite) && range[1] > 0) {
+      return [`about ${durationRange(range[0], range[1])} left`,
+        `${job.eta_confidence || 'low'}-confidence estimate`];
+    }
+    const eta = Number(job.eta);
+    if (!Number.isFinite(eta) || eta <= 0) return [];
+    const confidence = job.eta_confidence
+      || (typeof fallback === 'function' ? fallback(Number(job.progress) || 0, eta) : null);
+    return [`about ${duration(eta)} left`,
+      ...(confidence ? [`${confidence}-confidence estimate`] : [])];
+  }
+
+  return { describe, workerWarning, durationRange, timeLeft, WORKER_IDLE_WARNING_SECONDS };
 }));
