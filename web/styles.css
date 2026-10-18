@@ -3386,6 +3386,16 @@ input[type=range]::-moz-range-thumb {
   display: block;
   filter: drop-shadow(0 8px 24px rgba(0,0,0,.55));
 }
+/* In WebKit (the macOS app) the plate is its own compositor layer at all
+   times. Without it the first frame of every zoom repainted the shadowed
+   plate and the sharp tiles over it at the new scale, a 60-100 ms stall on
+   a Full world. An image layer draws the picture's own pixels, scaled, so
+   it never blurs. Only WebKit knows the -apple-system-body font: Chromium
+   draws a layered image's drop shadow in the picture's colours, a glow
+   round the plate, and never had the stall. */
+@supports (font: -apple-system-body) {
+  #active-map-img { will-change: transform; }
+}
 #map-viewport.is-key-view > #map-container {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
