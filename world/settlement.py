@@ -696,6 +696,11 @@ class Settlements:
         labels = np.asarray([router.labels[r, c] for r, c in pts])
         pairs = candidate_pairs(vectors, labels, major_count=major_count,
             radius_km=g.radius_km, max_link_km=cfg.road_max_link_km, removed=removed)
+        if self.held is not None:
+            # A local rebuild: away from the edit the roads join the places
+            # they joined (world/local_peoples.py).
+            pairs = self.held.road_pairs(pairs, roles, pts, removed, vectors=vectors,
+                                         radius_km=g.radius_km, max_link_km=cfg.road_max_link_km)
 
         def rank(a, b):
             if a >= major_count or b >= major_count:

@@ -17,12 +17,15 @@ roads and realms, and the peoples are placed against them:
   its saved record; inside it each tier takes back as many sites as it held
   there (:meth:`world.civilization.Civilization._pick_held`). A new site is a
   port by the saved world's cut.
-* **Roads.** A road whose two places kept their sites and whose saved path
-  stays out of the region is laid on its saved path; the rest are routed.
+* **Roads.** A place that kept its site outside the region keeps the roads
+  it had, to the same places (:meth:`HeldPeoples.road_pairs`). A road
+  whose two places kept their sites and whose saved path stays out of the
+  region is laid on its saved path; the rest are routed.
 * **Realms.** Seated on the saved seats, in the saved order, grown at the
   saved reach and cut at the saved wilderness line. Only the realms whose
-  towns were placed on other cells take their new borders; every other realm
-  keeps its saved ground, cell for cell.
+  towns were placed on other cells take their new borders, and only inside
+  the region and away from the borders of the realms kept; every other
+  realm, and every cell outside the region, keeps its saved ground.
 * **Sea lanes.** A generated lane whose two harbours kept their sites, and
   whose saved course stays out of the region, is the saved lane; the lanes
   the network lays now are taken only where they reach the region.
@@ -124,6 +127,69 @@ class HeldPeoples:
         self.kept_roads += 1
         cells = path if list(ends) == [str(first), str(second)] else path[::-1]
         return [tuple(cell) for cell in cells.tolist()]
+
+    def road_pairs(self, pairs: List[Tuple[int, int]], roles: List[str], cells: List[Tuple[int, int]],
+                   removed: Any = (), *, vectors: Optional[np.ndarray] = None,
+                   radius_km: float = 0.0, max_link_km: float = float("inf")
+                   ) -> List[Tuple[int, int]]:
+        """The places the roads join: the saved world's at every place away from the region.
+
+        Which places a road joins is decided over the whole network (each
+        place's nearest neighbours, every group joined to the next), so a
+        town placed again inside the region took a link from a place outside
+        it: the road between two places outside went, or a new one reached a
+        capital outside and its realm's lore counted another route. A place
+        that stands where it stood outside the region keeps the roads it had,
+        to the same places (one to a town placed again is routed again, if
+        that town is still within a road's reach); a link the network finds
+        now at such a place is taken only where nothing else joins its two
+        ends. Roads between places inside the region are the network's.
+        """
+        index = {str(role): position for position, role in enumerate(roles)}
+        region = self.region
+
+        def stood(position: int) -> bool:
+            cell = tuple(int(v) for v in cells[position])
+            return tuple(self.places.get(str(roles[position])) or ()) == cell and not region[cell]
+
+        def within_reach(a: int, b: int) -> bool:
+            if vectors is None:
+                return True
+            dot = float(np.clip(np.dot(vectors[a], vectors[b]), -1.0, 1.0))
+            return float(np.arccos(dot)) * float(radius_km) <= float(max_link_km)
+
+        denied = {tuple(sorted(pair)) for pair in removed}
+        saved = []
+        for ends in self.road_order:
+            if len(ends) != 2 or ends[0] not in index or ends[1] not in index:
+                continue
+            pair = tuple(sorted((index[ends[0]], index[ends[1]])))
+            if (pair[0] != pair[1] and pair not in denied and (stood(pair[0]) or stood(pair[1]))
+                    and (stood(pair[0]) and stood(pair[1]) or within_reach(*pair))):
+                saved.append(pair)
+        saved_set = set(saved)
+        kept, drift = [], []
+        for pair in pairs:
+            pair = tuple(sorted(pair))
+            if pair in saved_set:
+                continue
+            (drift if stood(pair[0]) or stood(pair[1]) else kept).append(pair)
+        out = kept + saved
+        parent = list(range(len(roles)))
+
+        def root(a: int) -> int:
+            while parent[a] != a:
+                parent[a] = parent[parent[a]]
+                a = parent[a]
+            return a
+
+        for a, b in out:
+            parent[max(root(a), root(b))] = min(root(a), root(b))
+        for a, b in drift:
+            if root(a) != root(b):
+                parent[max(root(a), root(b))] = min(root(a), root(b))
+                out.append((a, b))
+        return sorted(set(out))
 
     def number_roads(self, settle: Any) -> None:
         """The generated roads in their saved numbers (see :func:`slots`)."""
@@ -227,19 +293,51 @@ class HeldPeoples:
         """New borders for the realms whose towns changed; the saved ones elsewhere.
 
         A realm keeps its saved ground unless one of its towns was placed on
-        another cell, or a new town was placed on its ground: then its whole
-        territory, as it was and as it is now, is drawn again.
+        another cell, or a new town was placed on its ground: then its
+        territory inside the region, as it was and as it is now, is drawn
+        again. Outside the region, and along the borders of every realm kept
+        as it was, the ground keeps its saved realm: a realm redrawn from a
+        seat placed again otherwise grew across the region's edge, or up to a
+        realm the edit never reached, and that realm read new neighbours.
         """
         before = {(int(rec["row"]), int(rec["col"])) for rows in self.sites.values() for rec in rows}
         now = {(int(rec["row"]), int(rec["col"])) for rec in
                list(civ.cradles) + list(civ.secondary) + list(getattr(civ, "towns", None) or [])}
-        touched = ({int(self.realm[cell]) for cell in before - now}
-                   | {int(realm[cell]) for cell in now - before}) - {-1}
-        touched = sorted(touched)
-        redrawn = np.isin(self.realm, touched) | np.isin(realm, touched)
-        self.touched_realms = touched
-        return (np.where(redrawn, realm, self.realm).astype(np.int16),
-                np.where(redrawn, growth, self.realm_growth).astype(np.float32))
+        left = {int(self.realm[cell]) for cell in before - now} - {-1}
+        placed = sorted(now - before)
+        touched = left | {int(realm[cell]) for cell in placed} | {int(self.realm[cell]) for cell in placed}
+        touched -= {-1}
+        # The realms redrawn are the ones a town left and the ones the towns
+        # placed again stand in once redrawn; which ground a redrawn realm
+        # may take depends on which realms are kept, so the two are settled
+        # together.
+        for _ in range(len(self.seat_roles) + 2):
+            out, reach = self._redraw(realm, growth, sorted(touched))
+            settled = (left | {int(out[cell]) for cell in placed}) - {-1}
+            if settled == touched:
+                break
+            touched = settled
+        self.touched_realms = sorted(touched)
+        return out, reach
+
+    def _redraw(self, realm: np.ndarray, growth: np.ndarray, touched: List[int]
+                ) -> Tuple[np.ndarray, np.ndarray]:
+        """The saved realms with ``touched`` drawn again inside the region."""
+        open_ground = self.region & (np.isin(self.realm, touched) | np.isin(realm, touched))
+        # Ground that shares an edge with a realm kept as it was keeps its
+        # saved realm, so that realm's borders, its neighbours and the lore
+        # read off them stand as they were; and a kept realm takes none of
+        # the redrawn ground (it is left unclaimed), so it keeps its own.
+        kept = (self.realm >= 0) & ~np.isin(self.realm, touched)
+        beside = np.roll(kept, 1, axis=1) | np.roll(kept, -1, axis=1)
+        beside[1:] |= kept[:-1]
+        beside[:-1] |= kept[1:]
+        open_ground &= ~beside
+        takes = open_ground & np.isin(realm, touched)
+        cleared = open_ground & ~takes
+        out = np.where(takes, realm, np.where(cleared, -1, self.realm))
+        reach = np.where(takes, growth, np.where(cleared, -1.0, self.realm_growth))
+        return out.astype(np.int16), reach.astype(np.float32)
 
     def report(self, civ: Any, settle: Any) -> Dict[str, Any]:
         """What was held and what was placed again, for the world's record."""
