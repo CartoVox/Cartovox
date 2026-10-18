@@ -293,7 +293,10 @@ def _replay(scale):
 
 
 @pytest.mark.parametrize("scale", [1.0, 3.0])
-def test_a_recorded_full_rebuild_is_quoted_far_closer(scale):
+def test_a_recorded_full_rebuild_is_quoted_far_closer(scale, monkeypatch):
+    # The fixture was recorded with the compiled moisture kernel; a checkout
+    # whose library is missing or stale would expect slower climate phases.
+    monkeypatch.setattr("world.transport_kernel.available", lambda: True)
     errors, seconds = _replay(scale)
     assert errors["new"] < errors["old"] / 3
     # Within about a tenth of the run on average, at either machine speed.

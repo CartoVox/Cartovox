@@ -616,7 +616,7 @@ def generate_world(cfg: PlanetConfig, atlas_enabled: bool = False,
             recipe_rivers.mark_adopted(out_dir)
 
     ctx = SimpleNamespace(
-        generation=True, build_kind="new",
+        generation=True, build_kind="new", world_build_kind="new",
         world_id=os.path.basename(os.path.realpath(out_dir)),
         seed=int(cfg.seed), preset=None, out_dir=out_dir, cfg=cfg, grid=grid,
         overrides_data=overrides_data, terrain_protection=None,
@@ -636,6 +636,8 @@ def generate_world(cfg: PlanetConfig, atlas_enabled: bool = False,
         skip.append("plates")
     if not cfg.fantasy_enabled:
         skip.append("fantasy")
+    # ctx.build_kind is the estimate's family from here on; the manifest's
+    # name for this build stays in ctx.world_build_kind.
     ctx.build_kind = "generation"
     prog = Progress(FULL_PIPELINE, progress_callback, skip=skip,
                     cancel_check=cancel_callback, prior=_build_prior(ctx, skip))
@@ -882,7 +884,7 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         repair_attempts=repair_attempts, register=register, t_start=t_start,
         cancel_callback=cancel_callback, commit_callback=commit_callback,
         precommit_hold=precommit_hold, write_author_edits=_write_author_edits,
-        build_kind=build_kind)
+        build_kind=build_kind, world_build_kind=build_kind)
     from .generation_policy import story_config
     ctx.story_cfg = story_config(cfg)
     ctx.story_seed = int(ctx.story_cfg.seed)
@@ -2803,7 +2805,7 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     from .generation_quality import tier_for_grid
     record_world(out_dir, time.time() - t_start, tier=tier_for_grid(cfg.width),
                  kind=("local_rebuild" if getattr(ctx, "local_influence", None) is not None
-                       else ctx.build_kind))
+                       else ctx.world_build_kind))
     workers = getattr(getattr(sim, "clim", None), "execution_workers", 1)
     if ctx.generation:
         _finish_generation(ctx, stats, plates_meta, deferred_plates)
