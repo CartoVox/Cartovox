@@ -446,6 +446,26 @@ def test_the_history_is_bounded(tmp_path):
     assert rows[-1]["seconds"] == 100 + bh.MAX_ROWS + 14
 
 
+def test_rebuilds_are_kept_apart_and_never_quoted_for_a_new_world(tmp_path):
+    """Rebuilds record their timings (the time left reads their phases), as
+    rebuilds: many of them must neither push the new worlds' timings out nor
+    stand in for one."""
+    from world.config import CONFIG
+    from world.generation_preflight import preflight
+    root = str(tmp_path)
+    for i in range(3):
+        bh.record(200 + i, cfg=CONFIG, build_kind="generation", data_root=root)
+    for i in range(bh.MAX_ROWS + 5):
+        bh.record(30 + i, cfg=CONFIG, build_kind="names_rebuild", data_root=root)
+    rows = bh.load(root)
+    kinds = [row["workload"]["build_kind"] for row in rows]
+    assert kinds.count("generation") == 3 and kinds.count("names_rebuild") == bh.MAX_ROWS
+    assert rows[-1]["seconds"] == 30 + bh.MAX_ROWS + 4
+    rebuild = dict(rows[-1], width=CONFIG.width, height=CONFIG.height)
+    report = preflight(cfg=CONFIG, tier="full", history=[rebuild])
+    assert report["time"]["known"] is False
+
+
 def test_a_corrupt_file_loses_nothing_but_itself(tmp_path):
     path = tmp_path / bh.FILENAME
     path.write_text("{ this is not json", encoding="utf-8")

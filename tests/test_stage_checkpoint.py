@@ -264,6 +264,12 @@ def test_a_pin_starts_at_the_names_and_draws_what_a_full_rebuild_draws(library):
     assert "starts at the names" in resumed_log
     assert "settlements kept their numbers" not in resumed_log
     assert "simulating the whole world" in full_log
+    # Each build records its timing as what it was: a rebuild's phases are read
+    # for the next rebuild's time left, never for a new world's.
+    from world.build_history import load
+    kinds = [row.get("workload", {}).get("build_kind")
+             for row in load(str(library.root / "data"))]
+    assert kinds[0] == "generation" and kinds[-2:] == ["names_rebuild", "rebuild"]
     assert _differences(full, resumed) == []
     assert "Bell of Tollmere" in (resumed / "world_summary.json").read_text(encoding="utf-8")
     # The world the resumed rebuild left still answers the next story edit.

@@ -46,9 +46,10 @@ from typing import Any, Dict, List, Mapping, Optional
 #:   for timing. Older records remain useful for geometry-based storage.
 SCHEMA_VERSION = 6
 
-#: Kept short deliberately. The useful signal is what this machine does *now* —
-#: an old record from before a hardware change or a slow stage being optimised
-#: makes the estimate worse, not better.
+#: Kept short deliberately, for new worlds and for rebuilds alike. The useful
+#: signal is what this machine does *now* — an old record from before a
+#: hardware change or a slow stage being optimised makes the estimate worse,
+#: not better.
 MAX_ROWS = 40
 
 FILENAME = "build_history.json"
@@ -143,6 +144,24 @@ def step_durations(step_log: List[Dict[str, Any]], total_seconds: float,
     return rows[:limit]
 
 
+def _latest_of_each_kind(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The newest MAX_ROWS new worlds and the newest MAX_ROWS rebuilds, in
+    order: an author who rebuilds one world forty times keeps the new worlds'
+    timings Create quotes from."""
+    def kind(row: Mapping[str, Any]) -> str:
+        workload = row.get("workload")
+        built = workload.get("build_kind") if isinstance(workload, Mapping) else None
+        return "generation" if built in (None, "generation", "unknown") else "rebuild"
+
+    kept, counts = [], {}
+    for row in reversed(rows):
+        family = kind(row)
+        if counts.get(family, 0) < MAX_ROWS:
+            counts[family] = counts.get(family, 0) + 1
+            kept.append(row)
+    return kept[::-1]
+
+
 def record(seconds: float, *, tier: str = "full", atlas: bool = False,
            width: int = 0, height: int = 0, samples_per_year: int = 4,
            atlas_quality: str = "", atlas_supersample: int = 0,
@@ -211,7 +230,7 @@ def record(seconds: float, *, tier: str = "full", atlas: bool = False,
                 "completed_plate_count": max(0, int(completed_plate_count)),
             })
         rows.append(row)
-        payload = {"schema_version": SCHEMA_VERSION, "builds": rows[-MAX_ROWS:]}
+        payload = {"schema_version": SCHEMA_VERSION, "builds": _latest_of_each_kind(rows)}
         from world.manifest import atomic_write_json
         atomic_write_json(_path(data_root), payload)
         return True

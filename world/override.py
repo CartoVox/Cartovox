@@ -636,6 +636,7 @@ def generate_world(cfg: PlanetConfig, atlas_enabled: bool = False,
         skip.append("plates")
     if not cfg.fantasy_enabled:
         skip.append("fantasy")
+    ctx.build_kind = "generation"
     prog = Progress(FULL_PIPELINE, progress_callback, skip=skip,
                     cancel_check=cancel_callback)
     step, build_timings = build_reporters(prog, t_start, log_callback)
@@ -652,6 +653,15 @@ def generate_world(cfg: PlanetConfig, atlas_enabled: bool = False,
     publication.begin(out_dir)
     ctx.commit_callback = lambda: publication.writing(out_dir)
     return _publish_world(ctx, _simulate_world(ctx))
+
+
+def _source_kind(ctx: SimpleNamespace) -> str:
+    """'authored' when the author's edits or drawn realms shape this build:
+    such a build is not evidence about how long a procedural recipe takes."""
+    authored = any(value for key, value in ctx.overrides_data.items()
+                   if key != "schema_version")
+    return "authored" if authored or (read_json(os.path.join(
+        ctx.out_dir, "nation_brief.json"), {}) or {}).get("realms") else "procedural"
 
 
 def _generation_atlas_request(atlas_enabled, atlas_region, atlas_plan,
@@ -891,6 +901,10 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
             else stage_checkpoint.TERRAIN_SKIPPED_PHASES if terrain is not None
             else LOCAL_SKIPPED_PHASES if influence is not None else ())
     skip = rebuild_skips(skip, ctx.atlas_request, cfg)
+    # What this rebuild is, for its estimate and for the timing it records.
+    ctx.build_kind = ("names_rebuild" if resumed is not None
+                      else "peoples_rebuild" if terrain is not None
+                      else "local_rebuild" if influence is not None else "rebuild")
 
     prog = Progress(RESIM_PIPELINE, progress_callback, skip=skip,
                     cancel_check=cancel_callback)
@@ -918,6 +932,7 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         except stage_checkpoint.CheckpointMiss as exc:
             stage_checkpoint.discard(out_dir)
             step(f"  the saved simulation did not hold {exc}; simulating the whole world")
+            ctx.build_kind = "rebuild"
     elif terrain is not None:
         step("  only the peoples changed since the last rebuild, so this one starts at "
              f"the peoples ({reason}); the ground is the one it stood on")
@@ -926,6 +941,7 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         except stage_checkpoint.CheckpointMiss as exc:
             stage_checkpoint.discard(out_dir)
             step(f"  the saved ground did not hold {exc}; simulating the whole world")
+            ctx.build_kind = "rebuild"
     elif influence is not None:
         from . import local_rebuild
         report = influence.report
@@ -939,6 +955,7 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
             ground = local_rebuild.rebuild_ground(ctx, saved, influence)
         except (local_rebuild.LocalUnavailable, stage_checkpoint.CheckpointMiss) as exc:
             step(f"  a local rebuild was not possible ({exc}); simulating the whole world")
+            ctx.build_kind = "rebuild"
         else:
             # The towns, roads and realms outside the area stay where they
             # stand (world/local_peoples.py).
@@ -2774,11 +2791,12 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     record_world(out_dir, time.time() - t_start, tier=tier_for_grid(cfg.width),
                  kind=("local_rebuild" if getattr(ctx, "local_influence", None) is not None
                        else ctx.build_kind))
+    workers = getattr(getattr(sim, "clim", None), "execution_workers", 1)
     if ctx.generation:
-        _finish_generation(ctx, stats, plates_meta, deferred_plates,
-                           climate_workers=getattr(sim.clim, 'execution_workers', 1))
+        _finish_generation(ctx, stats, plates_meta, deferred_plates)
     else:
         step(f"Re-simulation complete in {time.time() - t_start:.1f}s!")
+    _record_build(ctx, stats, plates_meta, deferred_plates, climate_workers=workers)
     return stats
 
 
@@ -3217,10 +3235,9 @@ def _follow_prose_links(ctx: SimpleNamespace, places_before: Mapping[str, Any],
 
 def _finish_generation(ctx: SimpleNamespace, stats: Dict[str, Any],
                        plates_meta: List[Dict[str, Any]],
-                       deferred_plates: List[Dict[str, Any]], *,
-                       climate_workers: int) -> None:
-    """Say what a new world holds, and record what it took on this machine."""
-    cfg, request, o = ctx.cfg, ctx.atlas_request, ctx.out_dir
+                       deferred_plates: List[Dict[str, Any]]) -> None:
+    """Say what a new world holds."""
+    request, o = ctx.atlas_request, ctx.out_dir
     if request["later"] and deferred_plates and not plates_meta:
         completion = ("maps, dossier, lore vault and data; publication-atlas "
                       "framing saved for later")
@@ -3235,28 +3252,37 @@ def _finish_generation(ctx: SimpleNamespace, stats: Dict[str, Any],
         completion = "maps, dossier, lore vault and data (illustrated atlas skipped)"
     ctx.step(f"done — {completion} all in {o}/")
 
-    # What this build actually took, so the review step can estimate the next
-    # one from this machine rather than from a number somebody else measured.
-    # Best-effort on purpose: losing a timing record must never lose a world
-    # that has just finished being built.
+
+def _record_build(ctx: SimpleNamespace, stats: Dict[str, Any],
+                  plates_meta: List[Dict[str, Any]],
+                  deferred_plates: List[Dict[str, Any]], *,
+                  climate_workers: int) -> None:
+    """Record what this build took on this machine, phase by phase.
+
+    The review step estimates the next new world from this machine rather
+    than from a number somebody else measured, and a build's time left reads
+    each phase's expected length from the same records (world/build_estimate.py).
+    Rebuilds are recorded as what they were, so they say how long a rebuild
+    takes and never how long a new world does. Best-effort on purpose: losing
+    a timing record must never lose a world that has just finished being built.
+    """
+    cfg, request, o = ctx.cfg, ctx.atlas_request, ctx.out_dir
     seconds = time.time() - ctx.t_start
     stats["build_seconds"] = round(seconds, 1)
     try:
         from .build_history import record as record_build, directory_size
         from .generation_quality import tier_for_grid
         from .low_memory import saved_profile
-        from .manifest import read_json
         selection = request["selection"]
         sheet_types = {"world": selection["include_world"],
                        "continents": selection["include_continents"],
                        "regions": selection["include_regions"]}
         record_build(seconds,
-                     cfg=cfg, build_kind='generation', memory_profile=saved_profile(o),
-                     source_kind=('authored' if any(value for key, value in ctx.overrides_data.items()
-                                                   if key != 'schema_version') or
-                                  (read_json(os.path.join(o, 'nation_brief.json'), {}) or {}).get('realms')
-                                  else 'procedural'),
-                     phases=(stats.get("build_timings") or {}).get("phases"),
+                     cfg=cfg, build_kind=getattr(ctx, "build_kind", "rebuild"),
+                     memory_profile=saved_profile(o), source_kind=_source_kind(ctx),
+                     # Read now that every phase has closed: the summary's copy
+                     # is taken before the styles are drawn.
+                     phases=ctx.build_timings(cfg.width, cfg.height)["phases"],
                      tier=tier_for_grid(cfg.width),
                      atlas=bool(request["draw"]),
                      width=int(cfg.width), height=int(cfg.height),
