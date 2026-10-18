@@ -155,6 +155,16 @@ This note grows as the work lands.
   level or drawing it as sea.
 - The Create previews and the live Sculpt map draw land below sea level in
   the same colour as the finished maps, with no coastline round it.
+- Refined child maps now draw the coast the world could only hint at. On a
+  glaciated coast, a 4x to 16x child map cuts narrow, deep fjords up its own
+  valleys, branching inland and opening to the sea over a shallower sill at
+  the mouth. Where the sea drowned the coast, its rivers' lower valleys are
+  drowned arms of the sea, with tidal funnels where big rivers meet big
+  tides, and a wave-worn coast gets headlands, bays, cliffs and a shallow
+  platform instead of plain noise. The child map still matches its world's
+  coast at the world's scale, and a coast with none of these is drawn
+  exactly as before. Child maps refined before this update show the world's
+  own cells until you press Refine again.
 
 ## Writing, lore and history
 
