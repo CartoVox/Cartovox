@@ -18,6 +18,20 @@ This note grows as the work lands.
 - Painted lines now find black lines on a light picture by themselves, so a
   black-on-white plate map reads without picking a colour.
 
+## Speed and memory
+
+- Dragging and zooming the World map is smooth again: a drag that ran at 7
+  to 12 frames a second now keeps up with the screen, on Quick and Full
+  worlds alike, and the map no longer asks for cell readings or sharper
+  tiles while it is being dragged.
+- Two-finger scrolling and pinching on a trackpad zoom the map smoothly, in
+  proportion to the gesture, instead of jumping a fixed step for every tiny
+  scroll event. A mouse wheel still zooms one familiar step per notch, about
+  the pointer.
+- The app does less work while the map just sits there: the spinning
+  planet's coordinates update four times a second, and the help hints no
+  longer rescan the whole page several times a second.
+
 ## Saving, updating and the Library
 
 - Each world in the Library now shows how long its last build took on your
