@@ -297,3 +297,25 @@ def test_painted_continental_contacts_lean_toward_collision(tmp_path, monkeypatc
         return hits / total
 
     assert convergent(tectonics.GUIDED_COLLISION_LEAN) > convergent(0.0) + .2
+
+
+def test_black_lines_on_a_light_picture_are_found_without_picking_a_colour():
+    """A plate map drawn for Boundary lines -- black on white -- reads as
+    painted lines by itself; on a dark picture black is not looked for."""
+    def sheet(background):
+        image = Image.new("RGB", (800, 400), background)
+        draw = ImageDraw.Draw(image)
+        draw.line([(0, 200), (800, 200)], fill=(0, 0, 0), width=3)
+        for x in (200, 600):
+            draw.line([(x, 0), (x, 200)], fill=(0, 0, 0), width=3)
+        stream = io.BytesIO()
+        image.save(stream, format="PNG")
+        return stream.getvalue()
+
+    source = {"field": np.zeros((180, 360))}
+    read = tg.read(sheet((255, 255, 255)), "lines.png", source, format="painted-lines")
+    assert read["report"]["plate_count"] == 3
+    assert read["report"]["painted"]["colour_source"] == "detected"
+    assert read["report"]["painted"]["line_colour"] == "#000000"
+    with pytest.raises(ValueError, match="no dark one on a light picture"):
+        tg.read(sheet((70, 90, 120)), "dusk.png", source, format="painted-lines")

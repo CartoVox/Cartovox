@@ -8,7 +8,8 @@ the lines must be thin, closed, dark and on plain white.
 
 This reads such a picture as it is. The line colour is the author's, or the
 most line-like vivid colour in the picture: of the vivid hues, the one whose
-pixels lie in narrow strokes rather than filled areas. Pixels within a
+pixels lie in narrow strokes rather than filled areas -- or, on a light
+picture with no vivid strokes, its black or dark lines. Pixels within a
 tolerance of it are the strokes; stray specks are dropped; gaps up to a
 share of the picture's width are closed (a morphological closing, which also
 joins a stroke that stops short of the picture's edge to that edge); and
@@ -59,6 +60,10 @@ VIVID_SATURATION = 100
 VIVID_VALUE = 60
 STROKE_WIDTH_SHARE = .04
 LINE_LIKE = .6
+#: Dark lines (any hue, every channel under DARK_VALUE) are looked for only
+#: on a picture whose median brightness is at least LIGHT_VALUE.
+DARK_VALUE = 96
+LIGHT_VALUE = 200
 #: A matched blob whose box is smaller than this share of the width is a speck.
 SPECK_SHARE = .006
 PREVIEW_WIDTH = 960
@@ -256,6 +261,33 @@ def line_colours(rgb: np.ndarray, limit: int = 5) -> List[Dict[str, Any]]:
     for row in found:
         row.pop("_score")
     return found
+
+
+def dark_lines(rgb: np.ndarray) -> List[Dict[str, Any]]:
+    """Black or dark lines on an otherwise light picture, as a line colour
+    candidate (none when the picture is not light, or the dark lies in
+    filled areas rather than strokes).
+
+    Read only when no vivid colour lies in strokes: on a coloured render,
+    dark coastlines and lettering are not the plate lines."""
+    import cv2
+    small = _small(rgb, 1024)
+    value = small.max(axis=2)
+    dark = value < DARK_VALUE
+    if not .0005 < dark.mean() < .15 or float(np.median(value)) < LIGHT_VALUE:
+        return []
+    size = max(5, int(round(small.shape[1] * STROKE_WIDTH_SHARE)) | 1)
+    disc = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size))
+    strokes = dark & ~(cv2.morphologyEx(dark.astype(np.uint8), cv2.MORPH_OPEN, disc) > 0)
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(strokes.astype(np.uint8), connectivity=8)
+    reach = np.maximum(stats[:, cv2.CC_STAT_WIDTH], stats[:, cv2.CC_STAT_HEIGHT])
+    runs = reach >= max(5, .02 * small.shape[1])
+    runs[0] = False
+    strokes = runs[labels]
+    if not strokes.any():
+        return []
+    return [{"hex": hex_colour(np.median(small[strokes], axis=0)), "share": round(float(dark.mean()), 5),
+             "line_like": round(float(strokes.sum() / max(1, dark.sum())), 3)}]
 
 
 def strokes(rgb: np.ndarray, colour: Sequence[int], tolerance: float) -> np.ndarray:
@@ -597,14 +629,19 @@ def read(data: bytes, filename: str, main_source: Mapping[str, Any],
     chosen = options(settings or {})
     rgb, original = decode(data)
     candidates = line_colours(rgb)
+    if "line_colour" not in chosen and not (candidates and candidates[0]["line_like"] >= LINE_LIKE):
+        # No vivid paint: black or dark lines on a light picture, such as a
+        # plate map drawn for Boundary lines.
+        candidates += dark_lines(rgb)
+    detected = next((row for row in candidates if row["line_like"] >= LINE_LIKE), None)
     if "line_colour" in chosen:
         colour, colour_source = parse_colour(chosen["line_colour"]), "chosen"
-    elif candidates and candidates[0]["line_like"] >= LINE_LIKE:
-        colour, colour_source = parse_colour(candidates[0]["hex"]), "detected"
+    elif detected is not None:
+        colour, colour_source = parse_colour(detected["hex"]), "detected"
     else:
         raise ValueError("No painted line colour could be found: no vivid colour on this "
-                         "picture lies in narrow strokes. Pick the colour your lines are "
-                         "painted in.")
+                         "picture, and no dark one on a light picture, lies in narrow strokes. "
+                         "Pick the colour your lines are painted in.")
     tolerance = float(chosen.get("tolerance", DEFAULT_TOLERANCE))
     gap = float(chosen.get("gap", DEFAULT_GAP))
     sheet_shape = np.shape(main_source["field"])
