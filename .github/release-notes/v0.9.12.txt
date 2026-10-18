@@ -15,6 +15,20 @@ This note grows as the work lands.
 - The Advanced setting that makes the whole planet warmer or colder is now
   called "Global temperature (greenhouse)" (it was "Atmospheric
   greenhouse"), and its help says so in plain words.
+- Fjords are carved now. Where a great outlet glacier of the last cold age
+  carried its ice to the sea, it cut its trough below sea level, and where
+  that ice has since melted the sea fills it: high-latitude mountain coasts
+  come out notched by fjords a few hundred metres deep, shallower at the
+  mouth. At this scale only the largest fjord systems show as notches in the
+  coast; every world also saves where the smaller fjords would be, for the
+  closer maps to draw later.
+- The "Fjorded" choice for coasts (and the word "fjords" in a brief) now
+  cuts those glacial troughs deeper, so more of a glaciated coast is
+  notched, instead of only roughening the coastline. It still does not give
+  a world an ice age it does not have.
+- New Advanced setting under glacial history, "Glacial fjord depth": how far
+  below the sea outlet glaciers cut their troughs (600 m by default; 0 cuts
+  no fjords).
 
 ## Imported and drawn worlds
 
@@ -29,6 +43,8 @@ This note grows as the work lands.
   pixels), and suggests reading the map as Painted lines instead.
 - Painted lines now find black lines on a light picture by themselves, so a
   black-on-white plate map reads without picking a colour.
+- Fjords are never cut into an imported or drawn coast, kept areas or built
+  ground; those coasts stay as drawn.
 
 ## Editing a built world
 
