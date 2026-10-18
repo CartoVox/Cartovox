@@ -29,6 +29,17 @@ This note grows as the work lands.
 - New Advanced setting under glacial history, "Glacial fjord depth": how far
   below the sea outlet glaciers cut their troughs (600 m by default; 0 cuts
   no fjords).
+- Where two continents slide past each other and pull slightly apart, the
+  ground between the fault's strands now sinks, as at the Dead Sea and Death
+  Valley. A world gets a handful of these long, narrow basins at most. In a
+  dry climate they sink below sea level as salt flats or salty lakes that
+  rivers run into and never leave; in a wet climate they fill to the brim as
+  deep lakes.
+- A small pocket of sea floor that the coast has closed off is no longer
+  kilometres deep: it has filled with sediment and salt to a floor near 450
+  m below sea level, as Earth's enclosed basins do. In a desert it is a salt
+  flat or a salty lake there; in a wet climate it is still a lake to its
+  brim, only shallower. Ground you imported or protected is never changed.
 
 ## Imported and drawn worlds
 
@@ -76,6 +87,25 @@ This note grows as the work lands.
   preferences puts them all back.
 - With an HD region up and the minimap open, the minimap no longer
   disappears under the planet.
+- Land below sea level now has a colour of its own on every map: a deeper
+  green than the lowest lowland, as atlases draw Death Valley or the Dead
+  Sea shore. Before, such ground was painted like a beach, the vector map
+  showed it as a hole to the sea and a coastline was drawn round it. The
+  relief key lists "Land below sea level" when the world has any, and lakes
+  and salt flats in these hollows are drawn as lakes and salt flats.
+- The HD region and the detailed window now keep a dry hollow below sea
+  level as land at its own depth, instead of raising it to just above sea
+  level or drawing it as sea.
+- The Create previews and the live Sculpt map draw land below sea level in
+  the same colour as the finished maps, with no coastline round it.
+
+## Writing, lore and history
+
+- Dry ground below sea level is named as a landmark, "the ... Depression" or
+  "the ... Sink", in the local language, with its lowest point, how much
+  ground lies below sea level and whether it holds a salt flat or a lake's
+  shore. Click a cell there and the inspector says how far below sea level
+  it is.
 
 ## Speed and memory
 
@@ -130,3 +160,5 @@ This note grows as the work lands.
 
 - On Windows the memory line has not yet been checked against Task Manager
   on a real machine; it counts each part the way Task Manager does.
+- While sculpting, a new hollow you dig below sea level is drawn as water
+  until the rebuild decides it is enclosed land.
