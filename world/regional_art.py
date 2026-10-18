@@ -35,7 +35,8 @@ def colours(view: str, elevation, sea_level: float, shade, land):
     if bands:
         step = 11000.0 / bands
         depth = np.floor(depth / step) * step
-    rgb = np.where(land[..., None], ramp(np.maximum(height, 0.0), land_ramp),
+    from .map_appearance import land_ramp as land_colours
+    rgb = np.where(land[..., None], land_colours(height, land_ramp),
                    ramp(depth, sea_ramp))
     relief = appearance["layer_styles"]["relief"]["opacity"]
     rgb *= (1.0 - relief + relief * (0.42 + 0.78 * shade))[..., None]
