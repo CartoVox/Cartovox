@@ -210,7 +210,9 @@
     }
 
     function onMove(event) {
-      if (!active || busy()) return;
+      // Nothing is read while the map is being dragged: a reading per pause
+      // of a pan was a request for a cell the hand had already left.
+      if (!active || busy() || appState().isPanning) return;
       const kind = layerKind();
       const st = appState();
       if (!kind || !st.activeWorldId) { clearReading(); return; }
