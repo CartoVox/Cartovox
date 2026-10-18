@@ -105,10 +105,18 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
     # -- coast: interior land stays land, open sea stays sea ----------------
     keep_land = ds._expand(_neighbourhood(coarse_land, np.min), factor).astype(bool)
     keep_sea = ds._expand(~_neighbourhood(coarse_land, np.max), factor).astype(bool)
+    # A hollow below the datum that the parent holds as land -- a dry
+    # depression, or a terminal lake's basin (world/sea_basins.py) -- stays
+    # land at its own depth: the guard does not lift it to the coast's metre.
+    held = keep_land & ds._expand(_neighbourhood(coarse_land & (coarse_z <= sea_level), np.max),
+                                  factor).astype(bool)
 
     def guard(values):
-        values = np.where(keep_land, np.maximum(values, sea_level + 1.0), values)
+        values = np.where(keep_land & ~held, np.maximum(values, sea_level + 1.0), values)
         return np.where(keep_sea, np.minimum(values, sea_level - 1.0), values)
+
+    def land_of(values):
+        return (values > sea_level) | held
 
     z = guard(z)
     # The author's strokes, laid on the generated relief before the rivers
@@ -150,7 +158,7 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
     lap("boundary")
 
     # -- erosion at the fine cell size ---------------------------------------
-    land = z > sea_level
+    land = land_of(z)
     if land.any():
         window_relief = float(np.percentile(z[land], 97) - np.percentile(z[land], 3))
         for _ in range(EROSION_PASSES):
@@ -162,12 +170,12 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
             if peak <= 0.0:
                 break
             cut = power / peak * window_relief * EROSION_STRENGTH / EROSION_PASSES
-            z = np.where(land, np.maximum(z - cut, sea_level + 0.5), z)
+            z = np.where(land & (z > sea_level), np.maximum(z - cut, sea_level + 0.5), z)
     lap("erosion")
 
     # Put the parent's cell means back, then the coast guard again.
     z = guard(conserve(z, target_z, factor))
-    land = z > sea_level
+    land = land_of(z)
     lap("conservation")
 
     # -- climate ------------------------------------------------------------

@@ -286,6 +286,42 @@ def ramp(values, stops):
                      for c in range(3)], axis=-1)
 
 
+#: How much darker (OKLab lightness) land below the sea's level is drawn than
+#: the lowest land. A dry depression -- Death Valley, the Qattara -- or the
+#: shore of a lake that evaporation holds below the datum, as the Dead Sea's,
+#: takes one band of its own, as on Earth's atlases: the lowland colour,
+#: deeper, so the hollow reads lower than any coast. Every ramp starts at
+#: 0 m, so without it such ground took the colour of a beach.
+BELOW_SEA_LAND_DARKEN = 0.11
+
+
+def below_sea_land_colour(land_stops):
+    """The colour land below the datum is drawn in under these land stops."""
+    lab = _to_oklab(np.asarray([land_stops[0][1]], dtype=float)[:, :3])
+    lab[:, 0] -= BELOW_SEA_LAND_DARKEN
+    return np.clip(_from_oklab(lab)[0], 0.0, 255.0)
+
+
+def land_ramp(values, stops):
+    """Land colours by height, ground below the datum in its own band."""
+    values = np.asarray(values, dtype=float)
+    rgb = ramp(np.maximum(values, 0.0), stops)
+    below = values < 0.0
+    if not np.any(below):
+        return rgb
+    return np.where(below[..., None], below_sea_land_colour(stops), rgb)
+
+
+def land_band_fill(values, stops):
+    """:func:`band_fill` for land, ground below the datum in its own band."""
+    values = np.asarray(values, dtype=float)
+    rgb = band_fill(np.maximum(values, 0.0), stops)
+    below = values < 0.0
+    if not np.any(below):
+        return rgb
+    return np.where(below[..., None], below_sea_land_colour(stops), rgb)
+
+
 _OKLAB_LMS = np.array([[0.4122214708, 0.5363325363, 0.0514459929],
                        [0.2119034982, 0.6806995451, 0.1073969566],
                        [0.0883024619, 0.2817188376, 0.6299787005]])

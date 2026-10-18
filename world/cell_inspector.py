@@ -64,6 +64,14 @@ FEATURE_EDIT_ACTIONS = {
 }
 
 
+def _surface_detail(elevation, land) -> str:
+    """A cell's height as its surface card reads it: land below the datum
+    is below sea level, not a negative elevation."""
+    if land and elevation is not None and elevation < 0:
+        return f"{-elevation:,.0f} m below sea level"
+    return f"{elevation:,.0f} m elevation"
+
+
 def _feature_actions(capability: str) -> list[str]:
     return list(FEATURE_EDIT_ACTIONS[capability])
 
@@ -1160,8 +1168,8 @@ def inspect_world_cell(world_dir: str, latitude: float,
             "name": "Island" if is_island else (
                 "Land surface" if land else "Sea floor"),
             "detail": ((f"{landmass_km2:,.0f} km² connected landmass"
-                        if is_island else
-                        f"{_round(_cell(data, 'elevation', row, col, shape), 0):,.0f} m elevation")),
+                        if is_island else _surface_detail(
+                            _round(_cell(data, 'elevation', row, col, shape), 0), land))),
             "anchor": anchor,
             "actions": _feature_actions("island" if is_island else "surface"),
         })

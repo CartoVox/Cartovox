@@ -662,6 +662,7 @@ class _Builder:
         self.names = self.source.summary.get("names") or {}
         self._elevation_gen = None
         self._surface_gen = None
+        self._shore_gen = None
 
         width_mm = PAPER_MM[options["size"]]
         self.width = width_mm * PT_PER_MM
@@ -697,6 +698,17 @@ class _Builder:
         if self._elevation_gen is None:
             self._elevation_gen = self.tracer.generator(self.source.elevation)
         return self._elevation_gen
+
+    @property
+    def shore_gen(self):
+        """The heights signed by the saved land, for the coast and the land's
+        outline: a dry hollow below the datum is land, not a hole to the sea."""
+        heights = land_heights(self.source)
+        if heights is self.source.elevation:
+            return self.elevation_gen
+        if self._shore_gen is None:
+            self._shore_gen = self.tracer.generator(heights)
+        return self._shore_gen
 
     @property
     def surface_gen(self):
@@ -768,7 +780,7 @@ class _Builder:
         if mode != "bands":
             from .map_appearance import ramp
             base = _hex(ramp(np.array([300.0]), self.land_stops)[0])
-            rings = self.polygon_rings(self.tracer.polygons(self.elevation_gen, 0.0, top))
+            rings = self.polygon_rings(self.tracer.polygons(self.shore_gen, 0.0, top))
             layer.items.append(Area(self.ids("land"), "Land", rings, base))
             if mode == "biomes":
                 layer.sublayers.append(self.biomes())
@@ -776,13 +788,27 @@ class _Builder:
         for low, _high, colour in bands:
             if low >= top:
                 continue
-            generator = self.elevation_gen if low <= 0 else self.surface_gen
+            generator = self.shore_gen if low <= 0 else self.surface_gen
             rings = self.polygon_rings(self.tracer.polygons(generator, low, top))
             if not rings:
                 continue
             name = "Land" if low <= 0 else f"Land above {_format_metres(low)}"
             layer.items.append(Area(self.ids(name), name, rings, colour))
+            if low <= 0:
+                layer.items.extend(self.below_sea_land())
         return layer
+
+    def below_sea_land(self) -> List[Area]:
+        """Dry ground below the sea's level, in its own band over the land."""
+        hollow = (np.asarray(self.source.elevation) < 0.0) & (land_heights(self.source) > 0.0)
+        if not hollow.any():
+            return []
+        from .map_appearance import below_sea_land_colour
+        rings = self.polygon_rings(self.mask_polygons(hollow))
+        if not rings:
+            return []
+        name = "Land below sea level"
+        return [Area(self.ids(name), name, rings, _hex(below_sea_land_colour(self.land_stops)))]
 
     def biomes(self) -> Layer:
         from .biomes import BIOME_COLORS, BIOME_NAMES
@@ -883,7 +909,7 @@ class _Builder:
 
     def coastline(self) -> Layer:
         layer = Layer(self.ids("Coastline"), "Coastline")
-        sheet = self.lens.lines(self.tracer.lines(self.elevation_gen, 0.0), min_length=1.0)
+        sheet = self.lens.lines(self.tracer.lines(self.shore_gen, 0.0), min_length=1.0)
         if sheet:
             layer.items.append(Lines(self.ids("coast"), "Coastline", sheet, COAST_INK,
                                      self.width_of(0.6)))

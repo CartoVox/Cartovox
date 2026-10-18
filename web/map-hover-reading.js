@@ -76,7 +76,11 @@
     }
     if (kind === 'relief') {
       const parts = [];
-      if (reading.elevation_m != null) parts.push(`${reading.land ? '' : 'sea floor '}${Math.round(reading.elevation_m)} m`);
+      if (reading.elevation_m != null) {
+        parts.push(reading.land && reading.elevation_m < 0
+          ? `${Math.round(-reading.elevation_m)} m below sea level`
+          : `${reading.land ? '' : 'sea floor '}${Math.round(reading.elevation_m)} m`);
+      }
       if (reading.biome) parts.push(reading.biome.name);
       return parts.join(' · ');
     }

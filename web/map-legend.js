@@ -534,7 +534,11 @@
               <span>${escape(number(scale.minimum))}</span>
               <i style="--map-property-gradient:${escape(gradient)}"></i>
               <span>${escape(number(scale.maximum))} ${escape(display.unit)}</span>
-            </div>`;
+            </div>${(scale.swatches || []).map(swatch => `
+            <span class="map-property-swatch">
+              <i style="--map-property-swatch:${escape(swatch.colour)}" aria-hidden="true"></i>
+              <span data-i18n="${escape(swatch.label)}">${escape(swatch.label)}</span>
+            </span>`).join('')}`;
           target.classList.add('is-interactive', 'is-variant');
           target.classList.remove('hidden');
           return;

@@ -1449,6 +1449,8 @@ def _relief_scale(world_dir: str) -> dict | None:
             if "elevation" not in data.files:
                 return None
             elevation = np.asarray(data["elevation"], dtype=float)
+            land = (np.asarray(data["land"], dtype=bool)
+                    if "land" in data.files else None)
     except (EOFError, OSError, ValueError, zipfile.BadZipFile):
         return None
     finite = elevation[np.isfinite(elevation)]
@@ -1459,10 +1461,20 @@ def _relief_scale(world_dir: str) -> dict | None:
     if not high > low:
         return None
 
-    from .map_appearance import band_ramp_stops, band_table, ramp, ramp_stops, tint_steps
+    from .map_appearance import (band_ramp_stops, band_table, below_sea_land_colour,
+                                 ramp, ramp_stops, tint_steps)
     from .presentation import load_presentation
     style = load_presentation(world_dir)["map_style"]
     land_stops, sea_stops = ramp_stops(style)
+    # Dry ground below the sea's level has a band of its own on the sheet
+    # (map_appearance.land_ramp), which a sea-to-summit gradient cannot
+    # show: the key names it beside the scale when the world has any.
+    swatches = []
+    if land is not None and land.shape == elevation.shape and np.any(land & (elevation < 0.0)):
+        stops_for_land = band_ramp_stops(style)[0] if tint_steps(style) else land_stops
+        swatches.append({"label": "Land below sea level",
+                         "colour": "#%02x%02x%02x" % tuple(
+                             int(round(float(v))) for v in below_sea_land_colour(stops_for_land))})
     if tint_steps(style):
         # A layer-tint sheet is stepped, so its key is: one flat block per band.
         land_bands, sea_bands = band_ramp_stops(style)
@@ -1478,7 +1490,8 @@ def _relief_scale(world_dir: str) -> dict | None:
                 right = (end - low) / (high - low) * 100.0
                 blocks.append("#%02x%02x%02x %.1f%% %.1f%%" % (*colour, left, right))
         return {"label": "Elevation, sea floor to summit", "unit": "m",
-                "minimum": low, "maximum": high, "gradient": blocks, "log": False}
+                "minimum": low, "maximum": high, "gradient": blocks, "log": False,
+                **({"swatches": swatches} if swatches else {})}
 
     # At the ramps' own breakpoints, and positioned. Even sampling walks past
     # whole bands -- the green lowland tint spans 0 to 150 m and covers a
@@ -1506,6 +1519,7 @@ def _relief_scale(world_dir: str) -> dict | None:
         "maximum": high,
         "gradient": stops,
         "log": False,
+        **({"swatches": swatches} if swatches else {}),
     }
 
 

@@ -1252,15 +1252,15 @@ def _layer_land(window: _Window) -> np.ndarray:
         rgb = np.broadcast_to(np.asarray(MONO_LAND, dtype=np.float64),
                               window.size[::-1] + (3,)).copy()
     else:
-        from .map_appearance import ramp, ramp_stops
+        from .map_appearance import land_ramp, ramp_stops
         stops = ramp_stops(window.plan.get("map_style"),
                            window.plan.get("appearance", {}).get("custom_ramp"))[0]
         tinted = _tint_stops(window, 0)
         if tinted is not None:
-            from .map_appearance import band_fill
-            rgb = band_fill(np.maximum(window.surface, 0.0), tinted)
+            from .map_appearance import land_band_fill
+            rgb = land_band_fill(window.surface, tinted)
         else:
-            rgb = ramp(np.maximum(window.surface, 0.0), stops)
+            rgb = land_ramp(window.surface, stops)
         if window.surface is not window.elevation:
             from .ice_sheets import wash_ice_sheets
             rgb = wash_ice_sheets(rgb, window.land,

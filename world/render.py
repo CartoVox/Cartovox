@@ -109,7 +109,8 @@ def _ramp(stops):
 #: The hypsometric breakpoints, named so a legend can be built from the
 #: same table the sheet is painted from rather than a copy of it.
 from .map_appearance import (ramp_stops, ramp, grade_colors, normalise_map_style,
-                             normalise_shallows, sea_colour_depth, sea_relief_shading)
+                             normalise_shallows, sea_colour_depth, sea_relief_shading,
+                             land_ramp)
 
 LAND_RAMP_STOPS, SEA_RAMP_STOPS = ramp_stops()
 LAND_RAMP = _ramp(LAND_RAMP_STOPS)
@@ -561,9 +562,9 @@ def _render_layer_tints(grid, cfg, elev, land, hydro, out_path, title, names, *,
     vector map's own (map_appearance.band_table), so the two agree. Lakes are
     the shallow sea band, coasts and rivers are drawn as on every sheet.
     """
-    from .map_appearance import band_fill, band_ramp_stops
+    from .map_appearance import band_fill, band_ramp_stops, land_band_fill
     land_stops, sea_stops = band_ramp_stops(map_style)
-    rgb = np.where(land[..., None], band_fill(np.maximum(elev, 0.0), land_stops),
+    rgb = np.where(land[..., None], land_band_fill(elev, land_stops),
                    band_fill(np.minimum(elev, -1e-6), sea_stops))
     from .lake_display import select_lakes_for_display
     displayed = getattr(hydro, "displayed_lakes", None) or select_lakes_for_display(
@@ -620,7 +621,7 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
     # 1 shows the seafloor's relief through the sea colour; a flat sea is flat.
     sea_relief = sea_relief_shading(shallows)
     land_stops, sea_stops = ramp_stops(map_style)
-    rgb = np.where(land[..., None], ramp(np.maximum(elev, 0.0), land_stops),
+    rgb = np.where(land[..., None], land_ramp(elev, land_stops),
                    ramp(sea_colour_depth(elev, shallows), sea_stops))
     if map_style == "graphical":
         rgb = _graphical_landcover(

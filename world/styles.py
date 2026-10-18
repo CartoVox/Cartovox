@@ -997,6 +997,13 @@ def render_imhof_style(grid, elev, land, hydro, names=None, width_px=1440,
     rgb = np.where(sh.mask[..., None],
                    _ramp(IMHOF_LAND_RAMP, np.maximum(sh.elev, 0.0)),
                    _ramp(IMHOF_SEA_RAMP, np.minimum(sh.elev, 0.0)))
+    # Land below the sea's level in its own band. Read from the cells, not
+    # the smoothed heights, which dip below zero along every coast.
+    hollow = np.asarray(land, dtype=bool) & (np.asarray(elev) < 0.0)
+    if hollow.any():
+        from .map_appearance import below_sea_land_colour
+        below = sh.mask & (sh.up(hollow.astype(np.float64)) > 0.5) & (sh.elev < 0.0)
+        rgb = np.where(below[..., None], below_sea_land_colour(IMHOF_LAND_RAMP), rgb)
     rgb = imhof_shade(rgb, sh.mask, height, light)
     img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8)).convert("RGBA")
 

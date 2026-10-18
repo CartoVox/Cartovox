@@ -549,7 +549,13 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
     rng = _rng(seed, bounds[0], bounds[2], scale)
     refined = refine_elevation(coarse_elevation, scale, rng)
     fine_elevation = refined["elevation"]
-    fine_land = fine_elevation > float(sea_level_m)
+    # A hollow below the datum the world holds as land (world/sea_basins.py)
+    # -- a dry depression or a terminal lake's basin -- stays land here.
+    coarse_land = take("land")
+    held = (np.zeros(fine_elevation.shape, dtype=bool) if coarse_land is None else
+            _expand((coarse_land > 0.5) & (coarse_elevation <= float(sea_level_m)),
+                    scale).astype(bool))
+    fine_land = (fine_elevation > float(sea_level_m)) | held
 
     km_per_cell = (math.pi * float(planet_radius_km) / height) / scale
 
@@ -585,7 +591,7 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
     fine_elevation = carved["elevation"]
     fine_elevation = fine_elevation + _expand(
         coarse_elevation - _block_mean(fine_elevation, scale), scale)
-    fine_land = fine_elevation > float(sea_level_m)
+    fine_land = (fine_elevation > float(sea_level_m)) | held
     drains = (~fine_land) | rim
 
     filled = fill_depressions(fine_elevation, drains)
@@ -672,7 +678,7 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
 MAX_SPAN_DEG = 60.0
 MIN_SPAN_DEG = 2.0
 
-SOURCE_FIELDS = ("elevation", "temp_annual", "precip_annual",
+SOURCE_FIELDS = ("elevation", "land", "temp_annual", "precip_annual",
                  "wind_u", "wind_v")
 
 
@@ -912,8 +918,8 @@ def render_window(result: Mapping[str, Any], out_path: str,
         rgb = np.where(land[..., None], rgb,
                        sea * (0.75 + 0.45 * shade[..., None]))
     else:
-        from .render import LAND_RAMP, SEA_RAMP
-        rgb = np.where(land[..., None], LAND_RAMP(np.maximum(elevation, 0.0)),
+        from .render import LAND_RAMP_STOPS, SEA_RAMP, land_ramp
+        rgb = np.where(land[..., None], land_ramp(elevation, LAND_RAMP_STOPS),
                        SEA_RAMP(np.minimum(elevation, 0.0)))
         rgb = rgb * np.where(land, 0.42 + 0.78 * shade, 0.80 + 0.30 * shade)[..., None]
         shelf = (~land) & (elevation > -260.0)

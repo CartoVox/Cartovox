@@ -656,7 +656,8 @@
         const isWater = s.kind === 'water';
         const isLake = s.water_body === 'lake';
         const elevationLabel = isWater
-          ? (isLake ? 'Lake-bed elevation' : 'Seafloor elevation') : 'Elevation';
+          ? (isLake ? 'Lake-bed elevation' : 'Seafloor elevation')
+          : (s.elevation_m < 0 ? 'Ground below sea level' : 'Elevation');
         const hasTidalEstimate = ['ocean', 'coastal'].includes(h.tidal_scope);
         const tidalLabel = h.tidal_scope === 'ocean' ? 'Ocean tidal estimate'
           : h.tidal_scope === 'coastal' ? 'Regional coastal tide' : 'Tides';

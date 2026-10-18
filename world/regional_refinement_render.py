@@ -78,7 +78,7 @@ def render_sheet(result: Mapping[str, Any], bounds, view: str,
     from PIL import Image
 
     from .biomes import BIOME_COLORS
-    from .render import LAND_RAMP, SEA_RAMP
+    from .render import LAND_RAMP_STOPS, SEA_RAMP, land_ramp
 
     if view not in REFINED_VIEWS:
         raise ValueError(f"Refined sheets are {', '.join(REFINED_VIEWS)}")
@@ -90,8 +90,14 @@ def render_sheet(result: Mapping[str, Any], bounds, view: str,
     elevation = _bilinear_at(z, rows, cols)
     sea_level = float(result.get("sea_level", 0.0))
     # Land is recomputed from the interpolated height, as the simulation
-    # defines it, so the coast is drawn smooth rather than cell by cell.
+    # defines it, so the coast is drawn smooth rather than cell by cell --
+    # with the hollows below the datum the refined land holds as land.
     land = elevation > sea_level
+    saved_land = result.get("land")
+    if saved_land is not None:
+        hollow = np.asarray(saved_land, dtype=bool) & (z <= sea_level)
+        if hollow.any():
+            land |= _bilinear_at(hollow.astype(float), rows, cols) > 0.5
     # The relief draws the lakes the parent's relief draws; the biomes all.
     lakes = result.get("lake_shown") if relief_view else result.get("lake")
     lake = land & (_bilinear_at(np.asarray(lakes if lakes is not None else np.zeros(z.shape),
@@ -100,7 +106,7 @@ def render_sheet(result: Mapping[str, Any], bounds, view: str,
     if artistic:
         rgb = art.colours(view, elevation, sea_level, shade, land)
     elif view == "relief":
-        rgb = np.where(land[..., None], LAND_RAMP(np.maximum(elevation - sea_level, 0.0)),
+        rgb = np.where(land[..., None], land_ramp(elevation - sea_level, LAND_RAMP_STOPS),
                        SEA_RAMP(np.minimum(elevation - sea_level, 0.0)))
         rgb = rgb * np.where(land, 0.42 + 0.78 * shade, 0.80 + 0.30 * shade)[..., None]
     elif view == "realms":

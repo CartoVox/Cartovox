@@ -225,7 +225,10 @@ def _draw(source, view: str, bounds: dict, options: dict):
     z = continuous(source.elevation)
     from .sea_basins import land_heights
     coast = land_heights(source)
-    land = (z if coast is source.elevation else continuous(coast)) > 0
+    # Signed by the saved land, so a dry hollow below the datum is land and
+    # no coastline is inked round it.
+    shore = z if coast is source.elevation else continuous(coast)
+    land = shore > 0
     # A small Grid with the tile's actual latitude and physical pixel size.
     # Its artificial wrap edges are entirely outside the overdraw halo.
     grid = Grid(size[0], size[1], source.radius_km)
@@ -274,7 +277,7 @@ def _draw(source, view: str, bounds: dict, options: dict):
     paths = []
     # Trace from these same interpolated samples so the ink matches the fill.
     for field, level, colour, weight, kind in (
-            (z, 0, "#364a39", 0.7, "coastline"),
+            (shore, 0, "#364a39", 0.7, "coastline"),
             (continuous(source.displayed.lake if view == "relief" else
                         source.lake if options["lakes"] else np.zeros_like(source.lake)),
              0.5, "#477a88", 0.65, "lakes")):
