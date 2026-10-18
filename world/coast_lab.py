@@ -91,14 +91,12 @@ OVERLAYS = ("none", "change", "landforms")
 _REMOVE = np.array([232, 118, 74], dtype=float)
 _ADD = np.array([96, 156, 214], dtype=float)
 
-# Sea depth (m below the sea) and land height (m) colour stops.
+# Sea depth colour stops, metres below the sea. Land takes the relief
+# map's own ramp, dry ground below the sea in its band (world/render.py).
 _SEA_STOPS = ((0.0, (196, 230, 238)), (20.0, (164, 211, 229)),
               (50.0, (126, 186, 217)), (120.0, (88, 152, 201)),
               (200.0, (62, 120, 180)), (1000.0, (38, 82, 142)),
               (4000.0, (22, 46, 98)))
-_LAND_STOPS = ((0.0, (206, 214, 170)), (300.0, (197, 192, 148)),
-               (1000.0, (178, 152, 112)), (2500.0, (150, 122, 98)),
-               (5000.0, (238, 234, 228)))
 _CONTOUR_INK = np.array([34, 64, 104], dtype=float)
 _SHORE_INK = np.array([24, 26, 30], dtype=float)
 _BEFORE_INK = np.array([250, 244, 226], dtype=float)
@@ -767,6 +765,8 @@ def depth_image(world_dir: str, *, mode: str = "saved", overlay: str = "none",
     (dashed) and after (solid) at the chosen sea level, and an overlay of
     what changed or of the landforms."""
     from PIL import Image
+    from .map_appearance import land_ramp
+    from .render import LAND_RAMP_STOPS
     from .sea_level_scenario import scenario_coast
 
     if overlay not in OVERLAYS:
@@ -789,7 +789,7 @@ def depth_image(world_dir: str, *, mode: str = "saved", overlay: str = "none",
     ground = coast.after[pick]
     depth = np.maximum(level - ground, 0.0)
     pixels = np.where(land_px[..., None],
-                      _ramp(np.maximum(ground - level, 0.0), _LAND_STOPS)
+                      land_ramp(ground - level, LAND_RAMP_STOPS)
                       * _shade(coast.grid, coast.after)[pick][..., None],
                       _ramp(depth, _SEA_STOPS))
     if coast.lake is not None:
