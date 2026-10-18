@@ -35,3 +35,22 @@ def test_the_simulation_phases_keep_their_measured_order():
     ordered = ["climate", "names", "styles", "maps", "tectonics", "hydrology"]
     values = [full[key] for key in ordered]
     assert values == sorted(values, reverse=True), values
+
+
+def test_a_rebuild_without_plates_hands_their_share_on():
+    """A whole rebuild of a world without plates (most worlds) used to keep
+    the plates' two-thirds of the bar: the bar sat under 35% for most of the
+    run, and the time left read off it was about three times too long."""
+    import dataclasses
+    from world.config import CONFIG
+    from world.override import rebuild_skips
+    from world.progress import Progress
+
+    skip = rebuild_skips((), {"draw": False}, CONFIG)
+    assert "plates" in skip
+    progress = Progress(RESIM_PIPELINE, skip=skip)
+    progress.enter("maps")
+    assert progress.fraction > 0.8
+    assert "plates" not in rebuild_skips((), {"draw": True}, CONFIG)
+    off = dataclasses.replace(CONFIG, fantasy_enabled=False)
+    assert rebuild_skips(("fantasy",), {"draw": True}, off) == ("fantasy",)

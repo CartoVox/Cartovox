@@ -14,7 +14,7 @@ import os
 import shutil
 import time
 from types import SimpleNamespace
-from typing import Dict, Any, List, Mapping, Optional
+from typing import Dict, Any, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 
 from .config import (CONFIG, PlanetConfig, apply_dict_overrides,
@@ -890,6 +890,7 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     skip = (stage_checkpoint.SKIPPED_PHASES if resumed is not None
             else stage_checkpoint.TERRAIN_SKIPPED_PHASES if terrain is not None
             else LOCAL_SKIPPED_PHASES if influence is not None else ())
+    skip = rebuild_skips(skip, ctx.atlas_request, cfg)
 
     prog = Progress(RESIM_PIPELINE, progress_callback, skip=skip,
                     cancel_check=cancel_callback)
@@ -968,6 +969,23 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
 
 #: Pipeline phases a local rebuild (world/local_rebuild.py) does not run.
 LOCAL_SKIPPED_PHASES = ("tectonics", "sculpt", "glaciation", "climate_final")
+
+
+def rebuild_skips(skip: Sequence[str], atlas_request: Mapping[str, Any],
+                  cfg: PlanetConfig) -> Tuple[str, ...]:
+    """The rebuild phases left out of the bar: those a resumed or local
+    rebuild does not run, and, as for a new world, the plates when the world
+    has none and the impossible layer when it is off.
+
+    Most worlds have no plates, and the plates' two-thirds of the bar used to
+    stay in it: the bar sat under 35% for nine-tenths of a whole rebuild and
+    jumped to 97% at the end, and the time left, read off the bar, was about
+    three times the real figure.
+    """
+    return tuple(skip) + tuple(
+        key for key, wanted in (("plates", atlas_request.get("draw")),
+                                ("fantasy", cfg.fantasy_enabled))
+        if not wanted and key not in skip)
 
 
 def _kept_ground(elev: np.ndarray, coverage, terrain_protection):
