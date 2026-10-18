@@ -1,4 +1,5 @@
-"""Coastal erosion: waves wear the shores they reach, and 0 is no step at all."""
+"""Coastal erosion: waves wear the shores they reach (0.6 by default), 0 is no
+step at all, and imported and drawn coasts are held."""
 
 from __future__ import annotations
 
@@ -54,8 +55,8 @@ def world():
     return grid, elev
 
 
-def test_the_setting_is_wired_and_defaults_to_nothing():
-    assert CONFIG.coastal_erosion == 0.0
+def test_the_setting_is_wired_and_wears_coasts_by_default():
+    assert CONFIG.coastal_erosion == 0.6
     assert LIMITS["coastal_erosion"] == (0.0, 2.0)
     assert CONFIG_SCHEMA_VERSION >= 27
 
@@ -188,3 +189,190 @@ def test_the_setting_is_described_beside_the_coasts():
             break
     else:
         raise AssertionError("coastal_erosion is not in the settings sheet")
+
+
+# ---------------------------------------------------------------------------
+# Imported and drawn coasts are held
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("ground", ["reconstruct", "as_supplied"])
+def test_an_imported_map_over_the_whole_world_is_left_alone(world, ground):
+    """However the author asked for the ground, a map keeps its coast; with
+    the whole world held there is nothing for the step to do."""
+    grid, elev = world
+    cfg = _cfg(ce.MAX_SETTING, terrain_ground=ground)
+    sheet = SimpleNamespace(coverage=None, authored_land=elev > 0)
+    held = ce.held_ground(cfg, elev, sheet, None)
+    assert held is not None and held.all()
+    tec = _tec(elev.copy())
+    out, report = ce.apply_coastal_erosion(cfg, grid, elev, tec, terrain_protection=held)
+    assert report is None and out is elev
+    assert not hasattr(tec, "coastal_wear_m")
+
+
+@pytest.mark.parametrize("ground", ["reconstruct", "as_supplied"])
+def test_a_drawn_sheet_keeps_its_coast_and_the_ground_around_it_wears(world, ground):
+    """A drawing (or an import) covering part of the world: its own sheet,
+    and the land it confirmed, are never cut or raised; the generated ground
+    beyond it wears as any other."""
+    grid, elev = world
+    cfg = _cfg(2.0, terrain_ground=ground)
+    coverage = grid.lon2d_deg < -20.0
+    authored = (elev > 0) & coverage
+    held = ce.held_ground(cfg, elev, SimpleNamespace(coverage=coverage,
+                                                     authored_land=authored), None)
+    assert np.array_equal(held, coverage)
+    out, report = ce.apply_coastal_erosion(cfg, grid, elev.copy(), _tec(elev.copy()),
+                                           terrain_protection=held)
+    assert np.array_equal(out[coverage], elev[coverage])
+    assert report["cells_eroded"] > 0
+    # A kept area beside the sheet is held too.
+    kept = (grid.lon2d_deg > 30.0)
+    both = ce.held_ground(cfg, elev, SimpleNamespace(coverage=coverage, authored_land=None),
+                          SimpleNamespace(mask=kept))
+    assert np.array_equal(both, coverage | kept)
+
+
+def test_held_ground_is_nothing_at_zero(world):
+    grid, elev = world
+    assert ce.held_ground(_cfg(0.0), elev, SimpleNamespace(coverage=None), None) is None
+
+
+# ---------------------------------------------------------------------------
+# Necks: held unless the swell breaches them from both flanks
+# ---------------------------------------------------------------------------
+
+def _eastward_swell(grid, spin="prograde"):
+    """Waves running due east at full strength in every row."""
+    return np.ones(grid.h), np.zeros(grid.h), np.ones(grid.h)
+
+
+NECK_ROW = int((90 - 47.6) / 0.5)
+NECK_COL = W // 2
+
+
+def _dumbbell(axis: str, length: int = 10):
+    """Two low blocks (about 60,000 km² each) joined by a neck one cell wide,
+    running east-west (along the swell) or north-south (across it)."""
+    elev = np.full((H, W), -3000.0)
+    r0, c0, half = NECK_ROW, NECK_COL, length // 2
+    if axis == "ew":
+        elev[r0, c0 - half:c0 + half] = 20.0
+        elev[r0 - 2:r0 + 2, c0 - half - 8:c0 - half] = 20.0
+        elev[r0 - 2:r0 + 2, c0 + half:c0 + half + 8] = 20.0
+    else:
+        elev[r0 - half:r0 + half, c0] = 20.0
+        elev[r0 - half - 6:r0 - half, c0 - 4:c0 + 4] = 20.0
+        elev[r0 + half:r0 + half + 6, c0 - 4:c0 + 4] = 20.0
+    return elev
+
+
+def _bodies(elev):
+    return int(ce._components(elev > 0).max()) + 1
+
+
+def _rock(neck: float):
+    """Hard blocks (the sea does not cut them) and a neck of the given rock."""
+    def resistance(cfg, grid, elev, tec):
+        rock = np.full(elev.shape, 0.9)
+        rock[NECK_ROW - 5:NECK_ROW + 5, NECK_COL - 5:NECK_COL + 5] = neck
+        return rock
+    return resistance
+
+
+@pytest.fixture
+def eastward(monkeypatch):
+    monkeypatch.setattr(ce, "wave_climate", _eastward_swell)
+    monkeypatch.setattr(ce, "resistance", _rock(0.1))
+
+
+def test_a_soft_neck_the_swell_reaches_from_both_flanks_is_breached(eastward):
+    grid = _grid()
+    elev = _dumbbell("ew", length=4)
+    out, report = ce.apply_coastal_erosion(_cfg(1.0), grid, elev.copy(), _tec(elev.copy()))
+    assert _bodies(elev) == 1
+    assert report["breaches"] == len(report["breached_necks"]) >= 1
+    assert _bodies(out) > 1
+    # The strait is cut where the neck was.
+    opened = (elev > 0) & ~(out > 0)
+    assert opened[NECK_ROW].any()
+    # Bounded: no breaches at all when the world is allowed none.
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(ce, "BREACHES_PER_UNIT", 0)
+        kept, none = ce.apply_coastal_erosion(_cfg(1.0), grid, elev.copy(), _tec(elev.copy()))
+    assert none["breaches"] == 0 and _bodies(kept) == 1
+    # A neck longer than a breach reaches is held whole.
+    long = _dumbbell("ew", length=10)
+    held, report = ce.apply_coastal_erosion(_cfg(1.0), grid, long.copy(), _tec(long.copy()))
+    assert report["breaches"] == 0 and _bodies(held) == 1
+
+
+def test_a_neck_attacked_from_one_side_only_holds(eastward, monkeypatch):
+    """Across the swell, the lee flank is never reached: the neck is held,
+    though the waves would otherwise have cut it through."""
+    grid = _grid()
+    elev = _dumbbell("ns")
+    out, report = ce.apply_coastal_erosion(_cfg(1.0), grid, elev.copy(), _tec(elev.copy()))
+    assert report["breaches"] == 0
+    assert report["isthmus_cells_held"] > 0
+    assert _bodies(out) == 1
+    monkeypatch.setattr(ce, "ISTHMUS_SIDE_KM2", math.inf)
+    cut, _ = ce.apply_coastal_erosion(_cfg(1.0), grid, elev.copy(), _tec(elev.copy()))
+    assert _bodies(cut) > 1
+
+
+def test_a_resistant_isthmus_is_never_severed(eastward):
+    """Rock too hard to breach (but soft enough to wear) keeps its isthmus,
+    even facing the swell on both flanks at the strongest setting."""
+    grid = _grid()
+    elev = _dumbbell("ew")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(ce, "resistance", _rock(0.4))
+        out, report = ce.apply_coastal_erosion(_cfg(ce.MAX_SETTING), grid, elev.copy(),
+                                               _tec(elev.copy()))
+    # The waves would have cut it (the neck is soft enough to wear) ...
+    assert report["isthmus_cells_held"] > 0
+    # ... but not through rock too hard to breach.
+    assert report["breaches"] == 0
+    assert _bodies(out) == 1
+
+
+# ---------------------------------------------------------------------------
+# What the step did is saved
+# ---------------------------------------------------------------------------
+
+def test_the_wear_is_kept_for_the_archive(world):
+    grid, elev = world
+    tec = _tec(elev.copy())
+    out, report = ce.apply_coastal_erosion(_cfg(1.0), grid, elev.copy(), tec)
+    wear = tec.coastal_wear_m
+    assert wear.dtype == np.float32 and wear.shape == elev.shape
+    np.testing.assert_allclose(wear, (out - elev).astype(np.float32))
+    cut = (elev > 0) & ~(out > 0)
+    assert (wear[cut] < 0).all()
+    assert int((wear < 0).sum()) == report["cells_eroded"]
+    # Raised only by a cliff, never by a cut.
+    assert wear.max() <= ce.CLIFF_M * 1.0 + 1e-3
+
+
+def test_a_cut_never_raises_a_hollow_behind_the_shore(world):
+    """A basin below the platform depth, which the sea reaches once the shore
+    in front of it is cut, keeps its own floor."""
+    grid, elev = world
+    hollow = elev.copy()
+    lat, lon = grid.lat2d_deg, grid.lon2d_deg
+    # A deep enclosed hollow just inside the exposed west coast.
+    row = int(np.argmin(np.abs(lat[:, 0] - 45.0)))
+    edge = max(int(np.argmax((elev[r] > 0) & (lon[r] > -90))) for r in (row - 1, row, row + 1))
+    pit = np.zeros(elev.shape, dtype=bool)
+    pit[row, edge + 2:edge + 4] = True          # ringed by land, two cells in
+    hollow[pit] = -300.0
+    out, _ = ce.apply_coastal_erosion(_cfg(2.0), grid, hollow.copy(), _tec(hollow.copy()))
+    assert (out[pit] <= hollow[pit]).all()
+    from world.field_schema import FIELD_METADATA, OPTIONAL_FIELDS
+    from world.stage_checkpoint import READ, TERRAIN_READ
+    assert "coastal_wear_m" in OPTIONAL_FIELDS
+    assert FIELD_METADATA["coastal_wear_m"]["units"] == "metres"
+    # A rebuild that starts after the ground still has it to save.
+    assert "coastal_wear_m" in READ["Tectonics"]
+    assert "coastal_wear_m" in TERRAIN_READ["Tectonics"]

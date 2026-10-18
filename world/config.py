@@ -204,8 +204,9 @@ class PlanetConfig:
     # Waves wear the shores they reach: a soft cape facing a long fetch of
     # open sea under the prevailing wind is cut back to a wave-cut platform,
     # soft shores between harder ground hollow into bays, and exposed hard
-    # rock stands as a cliff. 0 leaves every coast as the plates drew it.
-    coastal_erosion: float = 0.0
+    # rock stands as a cliff. 0.6 cuts a soft cape back about 80 km; 0 leaves
+    # every coast as the plates drew it. Imported and drawn coasts are held.
+    coastal_erosion: float = 0.6
 
     # Keeps continental nuclei out of the polar caps. 90 = no limit. Land still
     # reaches roughly one craton radius (~15 deg) further poleward than this.

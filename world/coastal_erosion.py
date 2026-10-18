@@ -7,9 +7,10 @@ tens of metres down, a soft shore between harder ground is hollowed into a
 bay, and where the rock is hard the land does not give way at all -- it
 stands as a cliff. A shore that faces away from the wind barely changes.
 
-``coastal_erosion`` (0 to 2) is that wear, applied once to the ground the
-tectonics raised and before anything reads its heights. 0 skips the step
-entirely, so every world is byte-for-byte what it was.
+``coastal_erosion`` (0 to 2, 0.6 by default) is that wear, applied once to
+the ground the tectonics raised and before anything reads its heights. 0
+skips the step entirely, so a world built at 0 is byte-for-byte what it was
+before the step existed.
 
 What it reads, kept honest and simple, because the climate has not run yet:
 
@@ -39,7 +40,20 @@ or in the lee. Exposed resistant shores keep their
 ground and gain a cliff: the first cells inland are raised toward a minimum
 height that scales with the setting, never above the ground behind them, so
 no hollow is made where water could not drain. Sheltered coasts are left as
-they are, and so is ground the author asked to keep.
+they are, and so is ground the author asked to keep and every coast an
+author imported or drew (:func:`held_ground`).
+
+A narrow neck of land is not cut through by accident: when the wear would
+part two sizeable bodies of land (:data:`ISTHMUS_SIDE_KM2` each), the cut is
+held back -- unless the neck is soft rock that the swell reaches from both
+flanks, which is how a sea breaches an isthmus into a strait. Those breaches
+are few (:data:`BREACHES_PER_UNIT` per unit of the setting, the most exposed
+first) and a resistant isthmus is never severed. Cutting the tip off a cape
+into a stack or an islet is not a breach and goes on as before.
+
+What the step did to each cell is kept (``tec.coastal_wear_m``: metres,
+negative where the sea cut the ground away, positive where a cliff was
+raised) and saved in the world's archive as ``coastal_wear_m``.
 """
 from __future__ import annotations
 
@@ -80,6 +94,23 @@ MAX_DRIVE = 1.5
 HEADLAND_KM = 120.0
 #: Own noise stream for the rock along a coast.
 LITHOLOGY_SEED_SALT = 0x5EA_C0A57
+#: A cut that would part two bodies of land each at least this large is
+#: cutting through an isthmus, not taking a stack off a cape.
+ISTHMUS_SIDE_KM2 = 20_000.0
+#: An isthmus is breached only through rock this soft or softer (0..1, see
+#: :func:`resistance`) ...
+BREACH_ROCK = 0.3
+#: ... along no more than this length of neck ...
+BREACH_KM = 250.0
+#: ... where the swell reaches both flanks at least this hard (the share of
+#: a fully open shore's exposure, from the waves arriving on each side).
+BREACH_EXPOSURE = 0.08
+#: Land with water this many cells away on both sides, along a row, a
+#: column or a diagonal, is a neck: what one pass of the wear could cut
+#: through.
+NECK_CELLS = 2
+#: The most breaches a world takes per unit of the setting.
+BREACHES_PER_UNIT = 5
 
 # Boundary types, as world.tectonics numbers them.
 _COLLIDE, _SUBDUCT, _ARC = 1, 2, 3
@@ -269,6 +300,216 @@ def resistance(cfg, grid, elev: np.ndarray, tec) -> np.ndarray:
 # The step
 # ---------------------------------------------------------------------------
 
+def _roots(n: int, u: np.ndarray, v: np.ndarray) -> np.ndarray:
+    """The root of each of ``n`` nodes joined by the edges ``u``--``v``.
+
+    Hooks each root to the smaller root beside it, shortcuts, and repeats,
+    as world/sea_basins.water_components does.
+    """
+    parent = np.arange(n, dtype=np.int64)
+    u = np.asarray(u, dtype=np.int64)
+    v = np.asarray(v, dtype=np.int64)
+    while u.size:
+        pu, pv = parent[u], parent[v]
+        differ = pu != pv
+        if not differ.any():
+            break
+        u, v, pu, pv = u[differ], v[differ], pu[differ], pv[differ]
+        np.minimum.at(parent, np.maximum(pu, pv), np.minimum(pu, pv))
+        while True:
+            jumped = parent[parent]
+            if np.array_equal(jumped, parent):
+                break
+            parent = jumped
+    return parent
+
+
+def _components(mask: np.ndarray) -> np.ndarray:
+    """Four-connected bodies of ``mask`` (longitude wraps): 0.. on it, -1 off it.
+
+    Four neighbours, not the surface-water graph's eight: two pieces of land
+    that touch only at a corner have a strait between them.
+    """
+    mask = np.asarray(mask, dtype=bool)
+    h, w = mask.shape
+    index = np.arange(mask.size, dtype=np.int64).reshape(h, w)
+    east = mask & np.roll(mask, -1, axis=1)
+    south = mask[:-1] & mask[1:]
+    parent = _roots(mask.size,
+                    np.concatenate([index[east], index[:-1][south]]),
+                    np.concatenate([np.roll(index, -1, axis=1)[east], index[1:][south]]))
+    labels = np.full(mask.size, -1, dtype=np.int64)
+    cells = np.flatnonzero(mask.ravel())
+    labels[cells] = np.unique(parent[cells], return_inverse=True)[1]
+    return labels.reshape(h, w)
+
+
+def _contacts(regions: np.ndarray, labels: np.ndarray) -> np.ndarray:
+    """Unique ``(region, label)`` pairs where a region cell has a 4-neighbour
+    of that label."""
+    pairs = []
+    for shift in ("east", "west", "south", "north"):
+        if shift in ("east", "west"):
+            near = np.roll(labels, -1 if shift == "east" else 1, axis=1)
+        else:
+            near = np.full_like(labels, -1)
+            if shift == "south":
+                near[:-1] = labels[1:]
+            else:
+                near[1:] = labels[:-1]
+        both = (regions >= 0) & (near >= 0)
+        pairs.append(np.stack([regions[both], near[both]], axis=1))
+    joined = np.concatenate(pairs)
+    return np.unique(joined, axis=0) if joined.size else joined.reshape(0, 2)
+
+
+def _flank_exposure(grid, open_land: np.ndarray, rows: np.ndarray, cols: np.ndarray,
+                    normal: Tuple[float, float], waves) -> Tuple[float, float]:
+    """How hard the swell reaches a neck from each of its two flanks.
+
+    ``normal`` (east, north) points from one flank to the other; each of the
+    swell's directions counts toward the flank its waves come in on, and one
+    running along the neck toward neither. Measured on ``open_land`` (the
+    neck already cut), the most exposed cell of the neck for each flank.
+    """
+    east, north, energy = waves
+    plus = np.zeros(rows.size)
+    minus = np.zeros(rows.size)
+    weight = sum(share for _angle, share in _SPREAD)
+    for angle, share in _SPREAD:
+        a = math.radians(angle)
+        ca, sa = math.cos(a), math.sin(a)
+        te = east[rows] * ca - north[rows] * sa
+        tn = east[rows] * sa + north[rows] * ca
+        reach = fetch_km(grid, open_land, rows, cols, -te, -tn)
+        wave = share * np.clip((reach - FETCH_FLOOR_KM)
+                               / (FETCH_CAP_KM - FETCH_FLOOR_KM), 0.0, 1.0)
+        # Upwind of the neck on the normal's side: the waves come in on it.
+        side = -te * normal[0] - tn * normal[1]
+        plus += np.where(side > 0.2, wave, 0.0)
+        minus += np.where(side < -0.2, wave, 0.0)
+    scale = energy[rows] / weight
+    return float((plus * scale).max()), float((minus * scale).max())
+
+
+def _shifted(mask: np.ndarray, dr: int, dc: int) -> np.ndarray:
+    """``mask`` at ``(row + dr, col + dc)``; False off the top and bottom."""
+    out = np.roll(mask, -dc, axis=1) if dc else mask.copy()
+    if dr > 0:
+        out = np.concatenate([out[dr:], np.zeros((dr, mask.shape[1]), dtype=bool)])
+    elif dr < 0:
+        out = np.concatenate([np.zeros((-dr, mask.shape[1]), dtype=bool), out[:dr]])
+    return out
+
+
+def _necks(land: np.ndarray) -> np.ndarray:
+    """Land with water within :data:`NECK_CELLS` on both sides of it, along
+    a row, a column or either diagonal."""
+    water = ~land
+    narrow = np.zeros(land.shape, dtype=bool)
+    for dr, dc in ((0, 1), (1, 0), (1, 1), (1, -1)):
+        ahead = np.zeros(land.shape, dtype=bool)
+        behind = np.zeros(land.shape, dtype=bool)
+        for i in range(1, NECK_CELLS + 1):
+            ahead |= _shifted(water, i * dr, i * dc)
+            behind |= _shifted(water, -i * dr, -i * dc)
+        narrow |= ahead & behind
+    return land & narrow
+
+
+def _guard_isthmuses(grid, land: np.ndarray, go: np.ndarray, rock: np.ndarray,
+                     waves, breaches_left: int):
+    """``go`` with every cut that would sever an isthmus held back, bar the
+    breaches the sea makes through soft necks it reaches from both flanks.
+
+    A stretch of cut shore that would part two bodies of land of at least
+    :data:`ISTHMUS_SIDE_KM2` is cutting through an isthmus. Its cells on the
+    neck itself (:func:`_necks`) are kept, which leaves the rest of that
+    shore to wear as before; should that not hold the land together, the
+    whole stretch is kept. A short, soft neck the swell reaches from both
+    flanks is breached instead, while ``breaches_left`` lasts.
+
+    Returns ``(go, breaches, held)``: the cut that may go ahead, the breaches
+    opened (each ``{"lat", "lon", "cells"}``), and the cells held back.
+    """
+    held = np.zeros(go.shape, dtype=bool)
+    breaches = []
+    if not go.any():
+        return go, breaches, held
+    go = go.copy()
+    h, w = go.shape
+    area = np.asarray(grid.cell_area_km2, dtype=np.float64)
+    radius = float(grid.radius_km)
+    cell_km = math.pi * radius / h
+    neck = _necks(land)
+    allowed = np.zeros(go.shape, dtype=bool)
+    for _ in range(16):
+        after = land & ~go
+        labels = _components(after)
+        if labels.max() < 1:
+            break
+        sizes = np.bincount(labels[after], weights=area[after])
+        regions = _components(go & ~allowed)
+        pairs = _contacts(regions, labels)
+        if not pairs.size:
+            break
+        # Stretches of cut shore joined through the small pieces they leave
+        # between them (an islet between two cuts) are one cut; a cut that
+        # touches two large bodies is cutting through an isthmus. A small
+        # piece touching one large body is a stack or an islet off a cape.
+        n_regions = int(regions.max()) + 1
+        big = sizes[pairs[:, 1]] >= ISTHMUS_SIDE_KM2
+        group = _roots(n_regions + labels.max() + 1, pairs[~big, 0],
+                       n_regions + pairs[~big, 1])[:n_regions]
+        sides = np.unique(np.stack([group[pairs[big, 0]], pairs[big, 1]], axis=1), axis=0)
+        roots, counts = np.unique(sides[:, 0], return_counts=True)
+        candidates = []
+        for root in roots[counts >= 2]:
+            parts = sides[sides[:, 0] == root, 1]
+            parts = parts[np.argsort(-sizes[parts], kind="stable")]
+            stretch = np.isin(regions, np.flatnonzero(group == root))
+            cells = stretch & neck
+            if not cells.any():
+                cells = stretch
+            rr, cc = np.nonzero(cells)
+            score = -1.0
+            if (breaches_left > 0 and rr.size * cell_km <= BREACH_KM
+                    and float(rock[cells].max()) <= BREACH_ROCK):
+                # The neck's line, between where it meets its two biggest bodies.
+                c0, lat0 = cc[0], float(np.deg2rad(grid.lat_deg[rr].mean()))
+                ends = []
+                for part in parts[:2]:
+                    pr, pc = np.nonzero(_touching(stretch) & (labels == part))
+                    dc = (pc - c0 + w // 2) % w - w // 2
+                    ends.append((dc.mean() * 2.0 * math.pi * radius / w * math.cos(lat0),
+                                 -pr.mean() * cell_km))
+                ax, ay = ends[1][0] - ends[0][0], ends[1][1] - ends[0][1]
+                length = math.hypot(ax, ay)
+                if length > 0.0:
+                    flanks = _flank_exposure(grid, after, rr, cc,
+                                             (-ay / length, ax / length), waves)
+                    if min(flanks) >= BREACH_EXPOSURE:
+                        score = min(flanks) * (1.0 - float(rock[cells].max()))
+            candidates.append((score, int(root), stretch, cells))
+        if not candidates:
+            break
+        # The most exposed, softest necks are breached first; every other
+        # cut through an isthmus is held back.
+        candidates.sort(key=lambda item: (-item[0], item[1]))
+        for score, _root, stretch, cells in candidates:
+            if score >= 0.0 and breaches_left > 0:
+                allowed |= stretch
+                breaches_left -= 1
+                rr, cc = np.nonzero(cells)
+                breaches.append({"lat": round(float(grid.lat_deg[rr].mean()), 2),
+                                 "lon": round(float(grid.lon_deg[cc[0]]), 2),
+                                 "cells": int(rr.size)})
+            else:
+                go &= ~cells
+                held |= cells
+    return go, breaches, held
+
+
 def _headland(grid, land: np.ndarray) -> np.ndarray:
     """0 (straight shore or bay) .. 1 (a cape with little land around it)."""
     frac = grid.smooth_km(land.astype(np.float64), HEADLAND_KM)
@@ -313,6 +554,9 @@ def erode(cfg, grid, elev: np.ndarray, tec, held: Optional[np.ndarray] = None
     land = land0.copy()
     cut = np.zeros(out.shape, dtype=bool)
     exposed_last = None
+    breaches_left = int(round(BREACHES_PER_UNIT * strength))
+    breaches = []
+    spared = np.zeros(out.shape, dtype=bool)
     for k in range(passes):
         shore = _shore(land)
         exposed = exposure(grid, land, shore, waves)
@@ -321,10 +565,16 @@ def erode(cfg, grid, elev: np.ndarray, tec, held: Optional[np.ndarray] = None
         # The k-th cell back from the shore gives way once the retreat
         # passes its middle.
         go = shore & (reach > (k + 0.5) * cell_km) & ~keep & (out < UNCUTTABLE_M)
+        go, opened, held_back = _guard_isthmuses(grid, land, go, rock, waves, breaches_left)
+        breaches += opened
+        breaches_left -= len(opened)
+        spared |= held_back
         if not go.any():
             break
         depth = PLATFORM_M[0] + (PLATFORM_M[1] - PLATFORM_M[0]) * exposed
-        out[go] = -depth[go]
+        # Never raised: a hollow already below the platform (a basin the sea
+        # reaches once the shore in front of it is cut) keeps its floor.
+        out[go] = np.minimum(out[go], -depth[go])
         land &= ~go
         cut |= go
 
@@ -335,7 +585,7 @@ def erode(cfg, grid, elev: np.ndarray, tec, held: Optional[np.ndarray] = None
         alone = (land & ~_touching(land) & _touching(land0) & _touching(cut)
                  & (rock < 0.5) & ~keep & (out < UNCUTTABLE_M))
         if alone.any():
-            out[alone] = -PLATFORM_M[0]
+            out[alone] = np.minimum(out[alone], -PLATFORM_M[0])
             land &= ~alone
             cut |= alone
 
@@ -363,9 +613,11 @@ def erode(cfg, grid, elev: np.ndarray, tec, held: Optional[np.ndarray] = None
     carried[keep] = 0.0
     before_cliff = out.copy()
     # Outer ring first: no cell is raised above the lowest ground behind it,
-    # so every cell keeps a path down to the sea and no hollow is made.
+    # so every cell keeps a path down to the sea and no hollow is made. A
+    # hollow below the datum (a basin the lake model fills or leaves dry) is
+    # not a cliff and is never raised.
     for r in range(rings, 0, -1):
-        band = (ring == r) & (carried > out)
+        band = (ring == r) & (carried > out) & (out > 0.0)
         if not band.any():
             continue
         behind = _neighbour_min(out, land & (ring > r) | (land & (ring == 0)))
@@ -389,25 +641,33 @@ def erode(cfg, grid, elev: np.ndarray, tec, held: Optional[np.ndarray] = None
         "cliff_ground_cells": int(cliff.sum()),
         "tallest_cliff_raise_m": round(float((out - before_cliff).max()), 1),
         "held_cells": int(keep.sum()),
+        "breaches": len(breaches),
+        "breached_necks": breaches,
+        "isthmus_cells_held": int((spared & land).sum()),
     }
     return out, report
 
 
 def held_ground(cfg, elev, terrain_import=None, terrain_protection=None
                 ) -> Optional[np.ndarray]:
-    """Ground the waves may not touch: the author's kept areas, and an
-    import the author asked to keep as supplied (its sheet, or the world)."""
+    """Ground the waves may not touch: the author's kept areas, and every
+    imported or drawn map's own sheet (the whole world when it covers it),
+    whether the author asked for the ground as supplied or rebuilt. A map
+    keeps the coast it was drawn with, as it keeps it from the deltas
+    (world/override.py); only the generated ground around a sheet that
+    covers part of the world is worn."""
     if setting(cfg) <= 0.0:
         return None
     shape = np.shape(elev)
     mask = _held_mask(terrain_protection, shape)
     if terrain_import is not None:
-        from .terrain_import import ground_as_supplied
-        if ground_as_supplied(cfg):
-            coverage = getattr(terrain_import, "coverage", None)
-            sheet = (np.ones(shape, dtype=bool) if coverage is None
-                     else np.asarray(coverage, dtype=bool))
-            mask = sheet if mask is None else (mask | sheet)
+        coverage = getattr(terrain_import, "coverage", None)
+        sheet = (np.ones(shape, dtype=bool) if coverage is None
+                 else np.asarray(coverage, dtype=bool).copy())
+        authored = getattr(terrain_import, "authored_land", None)
+        if authored is not None and np.shape(authored) == shape:
+            sheet |= np.asarray(authored, dtype=bool)
+        mask = sheet if mask is None else (mask | sheet)
     return mask
 
 
@@ -425,12 +685,19 @@ def apply_coastal_erosion(cfg, grid, elev: np.ndarray, tec, terrain_protection=N
     before = np.asarray(elev)
     if not (before > 0.0).any() or (before > 0.0).all():
         return elev, None
-    started = time.perf_counter()
     held = _held_mask(terrain_protection, before.shape)
+    if held is not None and held[land_mask(grid, before)].all():
+        # Every coast is held (an imported or drawn map over the whole
+        # world): nothing could change, so nothing is done.
+        return elev, None
+    started = time.perf_counter()
     worn, report = erode(cfg, grid, before, tec, held)
     worn = worn.astype(before.dtype, copy=False)
     report["seconds"] = round(time.perf_counter() - started, 2)
     if tec is not None:
         tec.elevation = worn
         tec.land = land_mask(grid, worn)
+        # What the waves did, cell by cell, for the archive.
+        tec.coastal_wear_m = (worn.astype(np.float64)
+                              - before.astype(np.float64)).astype(np.float32)
     return worn, report

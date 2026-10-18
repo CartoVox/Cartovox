@@ -3406,6 +3406,11 @@ def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None
         sand_arrays = {}
         if sim.ground_surface is not None:
             sand_arrays = {"ground_surface": sim.ground_surface.astype(np.int8)}
+        # What the waves did to each cell, saved only when they wore the
+        # coasts (world/coastal_erosion.py), so a world at 0 is unchanged.
+        coastal_arrays = {}
+        if getattr(tec, "coastal_wear_m", None) is not None:
+            coastal_arrays = {"coastal_wear_m": np.asarray(tec.coastal_wear_m, dtype=np.float32)}
         atomic_savez_compressed(
             f"{o}/world_data.npz",
             archive_schema_version=np.array(ARCHIVE_SCHEMA_VERSION, dtype=np.int16),
@@ -3523,6 +3528,7 @@ def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None
                                else np.zeros(biome_id.shape, np.float32)),
             **geologic_arrays,
             **sand_arrays,
+            **coastal_arrays,
             dune_type_id=sim.dunes["dune_type_id"].astype(np.int8),
             dune_drift_deg=sim.dunes["dune_drift_deg"].astype(np.float32),
             dune_sand_thickness_m=sim.dunes["dune_sand_thickness_m"].astype(np.float32),

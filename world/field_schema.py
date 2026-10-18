@@ -63,6 +63,8 @@ FIELD_METADATA: Dict[str, Dict[str, str]] = {
     "drainage_terrain_delta_m": {"title": "Delivered terrain repair before climate reconciliation; positive fill, negative cut", "units": "m"},
     "drainage_terrain_protected": {"title": "Ground excluded from automatic drainage terrain repair", "units": "boolean"},
     "delta_built_ground": {"title": "Ground a river delta built out into the sea after drainage repair", "units": "boolean"},
+    "coastal_wear_m": {"title": "Change the waves made to the ground: negative where a coast was cut back, positive where a cliff was raised", "units": "metres",
+                       "note": "Saved only when coastal erosion ran; imported and drawn coasts are held at 0."},
     "hydrology_runoff_source": {"title": "Land contributing local runoff before lake interception", "units": "boolean, 1 contributes",
                                 "note": "Sealed runoff model 1 includes built-ground drains; unmarked legacy worlds exclude sealed ground."},
     "sealed_runoff_mask": {"title": "Built land using prompt-drain runoff convention", "units": "boolean",
@@ -329,7 +331,7 @@ DUNE_FIELDS = frozenset({"dune_type_id", "dune_drift_deg"})
 DUNE_SIZE_FIELDS = frozenset({"dune_sand_thickness_m", "dune_height_m"})
 OPTIONAL_FIELDS = GEOLOGIC_FIELDS | DUNE_FIELDS | DUNE_SIZE_FIELDS | set(MOISTURE_STATE_FIELDS) | {
     "ground_surface", "lithology_authored", "delta_built_ground", "bio_realm",
-    "ice_thickness_m"}
+    "ice_thickness_m", "coastal_wear_m"}
 # Frozen for v1. Adding a new optional export must not invalidate older v1
 # worlds. A changed required set needs a new archive version and reader branch.
 REQUIRED_V1_FIELDS = frozenset("""

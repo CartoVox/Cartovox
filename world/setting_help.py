@@ -1159,8 +1159,13 @@ DEFINITIONS: Dict[str, str] = {
                        "capes facing a long stretch of open sea under the "
                        "prevailing wind are cut back and soft shores hollow "
                        "into bays, while exposed hard rock stands as cliffs; "
-                       "sheltered coasts barely change. 0 leaves every coast "
-                       "as the plates drew it.",
+                       "sheltered coasts barely change. A narrow neck of soft "
+                       "ground the swell reaches from both sides may be "
+                       "breached into a strait; a hard one is never cut "
+                       "through. 0.6, the default, cuts a soft cape back "
+                       "about 80 km; 0 leaves every coast as the plates drew "
+                       "it. An imported or drawn map keeps the coast it was "
+                       "drawn with.",
     "coast_margin_typing": "Keep coasts that face a subduction trench straighter "
                            "and rifted coasts bayed and island-strewn, so a "
                            "continent's outline says which way its plates move. "
@@ -2094,6 +2099,10 @@ DEFAULT_RATIONALES: Dict[str, str] = {
                            "without turning every plate into a reference chart.",
     "lake_display_profile": "Balanced display hides only minor unnamed water "
                             "on general maps while preserving every solved lake in data.",
+    "coastal_erosion": "0.6 cuts a soft cape back about 80 km and costs about "
+                       "1% of the land (0.8 to 1.3% on the four reference "
+                       "worlds), enough to shape bays and cliffs without "
+                       "redrawing the continents.",
 }
 
 FIELD_INTRODUCED_VERSION: Dict[str, int] = {

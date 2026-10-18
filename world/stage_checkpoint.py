@@ -99,7 +99,9 @@ STAGES = ("tec", "clim", "glacial", "hyd", "surface", "resources", "civ", "fant"
 #: Everything else small is kept anyway; everything else large is dropped.
 READ: Dict[str, frozenset] = {
     "Tectonics": frozenset({"btype", "hotspot_mask", "ridge_skeleton_mask", "terrain_import",
-                            "plate_guide", "tectonic_guide_report"}),
+                            "plate_guide", "tectonic_guide_report",
+                            # The archive's coastal_wear_m.
+                            "coastal_wear_m"}),
     "Climate": frozenset({
         "dist_to_sea", "precip_annual", "sst_anomaly", "temp_annual",
         "temp_coldest", "temp_warmest", "wind_u_annual", "wind_v_annual",
@@ -138,6 +140,7 @@ TERRAIN_READ: Optional[Dict[str, frozenset]] = {
         "foundation_crust_age_myr", "foundation_crust_thickness_km",
         "foundation_plate_group_id", "foundation_selected_age_myr",
         "foundation_terrane_id", "hotspot_mask", "igneous_province_intensity", "intent",
+        "coastal_wear_m",
         # Read by the water routing and the surface geology a local rebuild
         # (world/local_rebuild.py) runs again.
         "craton_field", "is_boundary", "other_plate", "rel_speed",

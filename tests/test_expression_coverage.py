@@ -172,6 +172,8 @@ EXPECTED_EXPANSIONS = {
     "soil_water_export_fields(sim.soil_water)",
     "geologic_arrays",
     "sand_arrays",
+    # Saved only when coastal erosion wore the coasts.
+    "coastal_arrays",
     # Only a fixed-light build saves its illumination; the label pins both the
     # condition and the field list, so a field added there is seen by name.
     "dict(illumination_model_version, illumination_fixed, substellar_lat_deg, "
@@ -221,6 +223,8 @@ def _saved_fields(relative_path: str) -> tuple[frozenset[str], frozenset[str]]:
         fields.update(_assigned_dict_keys(tree, "geologic_arrays"))
     if "sand_arrays" in expansions:
         fields.update(_assigned_dict_keys(tree, "sand_arrays"))
+    if "coastal_arrays" in expansions:
+        fields.update(_assigned_dict_keys(tree, "coastal_arrays"))
     if "moisture_export_fields(clim)" in expansions:
         fields.update(SOURCE_FIELD_NAMES)
         fields.add("moisture_provenance_schema")
