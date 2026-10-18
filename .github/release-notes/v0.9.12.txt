@@ -99,6 +99,18 @@ This note grows as the work lands.
   realm borders outside the area it rebuilds: towns outside keep the roads
   they had, and realms beside the area keep their borders, neighbours and
   lore.
+- A new Coast Lab (Tools, beside the Erosion Lab) shows what the sea did to
+  a world's coasts: a depth view with shelf contours, the shore before the
+  waves and ice dashed beside the shore after, what was cut away and raised,
+  and the bays, capes, cliffs, wave-cut platforms, fjords and lagoons each
+  in their own colour. Click any coast for a cross-section of its ground
+  before and after, with the sea and its tides; lower the sea by up to 120 m
+  to see the shelf a glacial lowstand would bare.
+- In the Coast Lab, Try settings wears the coasts again at another strength
+  or cuts the fjords deeper, counted beside the world as built and marked
+  approximate; nothing changes until you choose Apply to this world, which
+  asks first, says roughly how long the rebuild takes and keeps the world as
+  it is now as a restore point.
 
 ## Maps and exports
 
@@ -198,3 +210,6 @@ This note grows as the work lands.
   on a real machine; it counts each part the way Task Manager does.
 - While sculpting, a new hollow you dig below sea level is drawn as water
   until the rebuild decides it is enclosed land.
+- The Coast Lab draws one colour per simulation cell: a single fjord or cay
+  narrower than a cell does not show at this scale, and the panel says how
+  large a cell is.
