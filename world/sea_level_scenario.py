@@ -30,6 +30,29 @@ def validate_sea_level_delta(value: Any) -> float:
     return delta
 
 
+def scenario_coast(elevation: np.ndarray, canonical_land: np.ndarray,
+                   delta_m: float) -> np.ndarray:
+    """The land of a monotonic what-if coastline at any sea-level delta.
+
+    The rule :func:`scenario_fields` applies to its bounded choices, for a
+    caller with its own range (the Coast Lab's lowstand slider, -120 to 0 m):
+    a rise only submerges canonical land, a fall only exposes canonical water.
+    """
+    elevation = np.asarray(elevation, dtype=float)
+    canonical_land = np.asarray(canonical_land, dtype=bool)
+    if elevation.ndim != 2 or canonical_land.shape != elevation.shape:
+        raise ValueError("elevation and canonical land must share a 2D grid")
+    delta = float(delta_m)
+    if not np.isfinite(delta):
+        raise ValueError("sea-level delta must be a number")
+    finite = np.isfinite(elevation)
+    if delta > 0.0:
+        return canonical_land & finite & (elevation > delta)
+    if delta < 0.0:
+        return canonical_land | (finite & (elevation > delta))
+    return canonical_land.copy()
+
+
 def scenario_fields(elevation: np.ndarray, canonical_land: np.ndarray,
                     delta_m: float) -> dict[str, np.ndarray]:
     """Calculate a monotonic what-if coastline without changing canon.
@@ -41,16 +64,8 @@ def scenario_fields(elevation: np.ndarray, canonical_land: np.ndarray,
     """
     elevation = np.asarray(elevation, dtype=float)
     canonical_land = np.asarray(canonical_land, dtype=bool)
-    if elevation.ndim != 2 or canonical_land.shape != elevation.shape:
-        raise ValueError("elevation and canonical land must share a 2D grid")
     delta = validate_sea_level_delta(delta_m)
-    finite = np.isfinite(elevation)
-    if delta > 0.0:
-        scenario_land = canonical_land & finite & (elevation > delta)
-    elif delta < 0.0:
-        scenario_land = canonical_land | (finite & (elevation > delta))
-    else:
-        scenario_land = canonical_land.copy()
+    scenario_land = scenario_coast(elevation, canonical_land, delta)
     exposed = scenario_land & ~canonical_land
     submerged = canonical_land & ~scenario_land
     stable_land = canonical_land & scenario_land

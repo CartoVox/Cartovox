@@ -208,6 +208,7 @@ SERVICE_OWNER_RULES = (
     ("/import-workshop/mosaic", "world.import_mosaic"),
     ("/import-workshop/merge-vectors", "world.vector_merge"),
     ("/erosion-lab", "world.erosion_lab"),
+    ("/coast-lab", "world.coast_lab"),
     ("/generated-lore", "world.lore"),
     ("/civilisation", "world.civilization"),
     ("/naming-families", "world.names"),
@@ -338,7 +339,8 @@ def _response_contract(method: str, pattern: str) -> dict[str, Any]:
         media_type, shape = "image/png", "binary"
     elif any(marker in pattern for marker in (
             "/dynamic-map", "/scaled-map", "/downscale/image",
-            "/region/image", "/styles/", "/erosion-lab/overlay")):
+            "/region/image", "/styles/", "/erosion-lab/overlay",
+            "/coast-lab/image")):
         media_type, shape = "image/png", "binary"
     elif pattern.endswith("/map-tile"):
         media_type, shape = "negotiated file type", "binary"
@@ -395,7 +397,7 @@ READ_COMPUTE_POSTS = frozenset({
     "/api/world-canvas/export",
 })
 READ_COMPUTE_SUFFIXES = (
-    "/campaign-battle", "/climate-compare", "/erosion-lab/preview",
+    "/campaign-battle", "/climate-compare", "/coast-lab/try", "/erosion-lab/preview",
     "/feature-civilization-operation", "/feature-class-operation",
     "/feature-fantasy-operation", "/feature-realm-operation",
     "/feature-route-operation", "/feature-terrain-operation",
@@ -408,7 +410,7 @@ READ_COMPUTE_SUFFIXES = (
 )
 JOB_CONTROL_SUFFIXES = (
     "/atlas/render-deferred", "/atlas/render-unlabelled",
-    "/atlas/render-variants", "/erosion-lab/accept", "/climate-apply", "/generated-lore", "/civilisation", "/naming-families",
+    "/atlas/render-variants", "/erosion-lab/accept", "/climate-apply", "/coast-lab/apply", "/generated-lore", "/civilisation", "/naming-families",
     "/render-studio/render", "/reseed", "/resimulate", "/restore", "/upgrade-resolution", "/rebuild-drafts",
     "/history/run", "/geologic-history/run",
 )
@@ -438,7 +440,8 @@ def _side_effect(method: str, pattern: str) -> str:
         if any(marker in pattern for marker in (
                 "/scaled-map", "/map-tile", "/styles/", "/deposits")):
             return "local-cache-write"
-        if pattern.endswith(("/downscale", "/meaning", "/facts")):
+        if pattern.endswith(("/downscale", "/meaning", "/facts", "/coast-lab",
+                             "/coast-lab/image", "/coast-lab/section")):
             return "read-only-computation"
         return "read-only"
     if pattern in READ_COMPUTE_POSTS or pattern.endswith(READ_COMPUTE_SUFFIXES):

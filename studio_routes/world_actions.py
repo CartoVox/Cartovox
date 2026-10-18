@@ -750,6 +750,23 @@ def post_erosion_preview(_world_id: str, world_dir: str, body: Body,
         return JsonResponse({"error": str(exc)}, 400)
 
 
+def post_coast_lab_try(_world_id: str, world_dir: str, body: Body,
+                       _context: Context) -> JsonResponse:
+    """The Coast Lab's try: the same wear on the ground before the sea shaped
+    it, at other settings. Approximate, and nothing is written."""
+    from world.coast_lab import try_summary
+
+    settings = body.get("settings") or {}
+    if not isinstance(settings, dict):
+        return JsonResponse({"error": "Coast settings must be an object"}, 400)
+    try:
+        return JsonResponse(try_summary(world_dir, settings, body.get("divisor")))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 def _feature_operation(build: Callable[..., Any]) -> JsonResponse:
     try:
         return JsonResponse(build())
@@ -1044,6 +1061,8 @@ WORLD_ACTION_ROUTES = (
                  post_checkpoint),
     _world_route("/api/worlds/{world_id}/erosion-lab/preview",
                  "erosion-lab/preview", post_erosion_preview),
+    _world_route("/api/worlds/{world_id}/coast-lab/try",
+                 "coast-lab/try", post_coast_lab_try),
     _world_route("/api/worlds/{world_id}/feature-civilization-operation",
                  "feature-civilization-operation",
                  post_feature_civilization_operation),

@@ -29,6 +29,7 @@ EDIT_KINDS = {
     "sculpt": "the terrain was edited",
     "erosion": "erosion settings were applied",
     "climate": "a climate change was applied",
+    "coast": "coast settings were applied",
     "generated_lore": "generated lore was turned off or back on",
     # Realms & settlements, a cleared or drawn realm: the borders moved.
     "civilisation": "the realms and settlements were rebuilt",

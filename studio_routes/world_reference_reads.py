@@ -578,6 +578,68 @@ def get_erosion_overlay(_world_id: str, world_dir: str, query: Query,
     return BinaryResponse(output.getvalue(), content_type="image/png")
 
 
+def _coast_lab_view(query: Query) -> dict:
+    """The Coast Lab view a query asks for: saved or tried, at a sea level."""
+    from world import coast_lab as coast_lab_mod
+
+    settings = {}
+    for control_id in coast_lab_mod.CONTROL_IDS:
+        raw = query_value(query, control_id)
+        if raw is not None:
+            settings[control_id] = raw
+    return {"mode": query_value(query, "mode", "saved") or "saved",
+            "sea_level": query_value(query, "sea_level", "0"),
+            "settings": settings, "divisor": query_value(query, "divisor")}
+
+
+def get_coast_lab(_world_id: str, world_dir: str, _query: Query,
+                  _params: Mapping[str, str]) -> JsonResponse:
+    """What the sea did to this world's coasts, from what it saved."""
+    from world.coast_lab import summary
+    try:
+        return JsonResponse(summary(world_dir))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_coast_lab_image(_world_id: str, world_dir: str, query: Query,
+                        _params: Mapping[str, str]) -> RouteResponse:
+    """The Coast Lab's depth view of a window of the world, as a PNG. Drawn
+    in memory: nothing is written beside the world."""
+    from world.coast_lab import depth_image
+    try:
+        view = _coast_lab_view(query)
+        window = {key: query_value(query, key) for key in ("west", "south", "span_lon", "span_lat")
+                  if query_value(query, key) is not None}
+        image = depth_image(world_dir, overlay=query_value(query, "overlay", "none") or "none",
+                            window=window, width=query_value(query, "width", "720"), **view)
+        output = io.BytesIO()
+        image.save(output, format="PNG")
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    return BinaryResponse(output.getvalue(), content_type="image/png")
+
+
+def get_coast_lab_section(_world_id: str, world_dir: str, query: Query,
+                          _params: Mapping[str, str]) -> JsonResponse:
+    """The ground across the shore nearest a point, before and after."""
+    from world.coast_lab import cross_section
+    try:
+        return JsonResponse(cross_section(
+            world_dir, query_value(query, "lat"), query_value(query, "lon"),
+            **_coast_lab_view(query)))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except LookupError as exc:
+        return JsonResponse({"error": str(exc), "reason": "no_coast"}, 404)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 def get_tectonic_audit(_world_id: str, world_dir: str, _query: Query,
                        _params: Mapping[str, str]) -> JsonResponse:
     try:
