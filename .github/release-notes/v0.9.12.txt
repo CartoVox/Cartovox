@@ -43,6 +43,24 @@ This note grows as the work lands.
   measured from the world as built. It replaces the separate "Greenhouse
   warming" entry, which was the same setting.
 
+## Maps and exports
+
+- The HD region card no longer sits on top of the map cell inspector: it now
+  opens at the top right, above the planet, while the inspector and every
+  tool panel keep the left column. When Compare is on, both start below its
+  labels instead of under them.
+- The map cell inspector, the HD region card and the other map tool panels
+  can be moved: drag a panel by its header (mouse, pen or touch) and it
+  stays inside the map. The small grip button in each header does the same
+  from the keyboard with the arrow keys (Shift for longer steps); Home or a
+  double-click puts the panel back.
+- Each of those panels has a fold button that shrinks it to its header; the
+  HD region card folds away its explanation but keeps its controls. Where
+  panels were moved and which are folded is remembered, and resetting
+  preferences puts them all back.
+- With an HD region up and the minimap open, the minimap no longer
+  disappears under the planet.
+
 ## Speed and memory
 
 - Dragging and zooming the World map is smooth again: a drag that ran at 7
