@@ -3,3 +3,17 @@ CartoVox Delta V11 — in development
 Delta V11 is the eleventh Delta release. Everything below is new or fixed
 since Delta V10, which was shared with invited testers on 18 October 2026.
 This note grows as the work lands.
+
+## Imported and drawn worlds
+
+- A tectonic plate map read as Boundary lines no longer has to be a perfect
+  drawing: stray dots and lettering are left out, small gaps are bridged, a
+  line that overshoots a junction is let be, a line that stops at the left
+  or right edge stops there, and plates smaller than 1% join their
+  neighbour. Grey antialiased edges and JPEG files are fine. The guide's
+  notes say what was forgiven.
+- When a plate map still has open ends, the import page rings each one in
+  red on a picture of your lines, says how many there are and where (in
+  pixels), and suggests reading the map as Painted lines instead.
+- Painted lines now find black lines on a light picture by themselves, so a
+  black-on-white plate map reads without picking a colour.
