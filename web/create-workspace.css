@@ -2265,7 +2265,9 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
   visibility: hidden;
 }
 
-/* Sharpening, or why it could not: a quiet line in the map's corner. */
+/* Sharpening, or why it could not: a quiet line in the map's corner. Its
+   scrim is the strong one: while the map sharpens the light page can show
+   through, and the veil over paper reads 3.3:1. */
 :where(body.create-workspace-ready) #tab-explorer .create-choose-preview-state {
   position: absolute;
   right: 8px;
@@ -2275,7 +2277,7 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
   gap: var(--space-2);
   margin: 0;
   padding: 2px var(--space-2);
-  background: var(--map-scrim-veil);
+  background: var(--map-scrim-strong);
   color: var(--dock-ink-2);
   font: 400 var(--text-xs)/1.4 var(--mono);
 }
