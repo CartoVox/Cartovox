@@ -22,12 +22,23 @@ They only steer a bar, so being a few points out costs nothing; being in
 the right order, monotonic, and honest about which phase is the long one is
 what matters. Phases that are skipped for a given run (no atlas, no fantasy)
 have their weight redistributed automatically.
+
+A Studio build passes a `Prior` instead (world/build_estimate.py): what each
+phase is expected to take for this tier and this kind of build, from this
+machine's own finished builds or the reference ones. The bar is then weighted
+by those seconds, and the time left is read from the phases behind it: each
+finished phase says how this run's pace compares with the expected one, and
+the phases still to come are scaled by it. The straight line through the
+fraction it replaced quoted forty minutes for a ten-minute rebuild, because
+the first third of a rebuild's bar is most of its wall clock.
 """
 
 import contextlib
+import inspect
 import threading
 import time
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from dataclasses import dataclass
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 
 # ---------------------------------------------------------------------------
@@ -127,6 +138,46 @@ RESIM_PIPELINE: Sequence[Tuple[str, str, float]] = (
 )
 
 
+@dataclass(frozen=True)
+class Prior:
+    """What a run is expected to take before it has taken anything.
+
+    ``seconds`` holds each phase's expected wall clock; ``band`` is the whole
+    run's range as the preflight would quote it, shown until a phase has
+    finished and the run can be measured against it; ``basis`` says where the
+    figures came from ("history": this machine's builds, "reference": the
+    reference machine's).
+    """
+
+    seconds: Mapping[str, float]
+    band: Tuple[float, float]
+    basis: str = "reference"
+
+
+# How much the prior counts against what the run has measured, as a share of
+# the expected run at the expected pace: a two-second tectonics phase that ran
+# at half speed must not, alone, double the quote for the next ten minutes.
+PACE_PRIOR_SHARE = 0.05
+# Phases whose pace is read together, apart from the rest: the two climate
+# passes run the same solver, which a machine without the compiled kernel,
+# or with fewer cores, slows far more than it slows anything else.
+PACE_GROUPS = {"climate": "climate", "climate_final": "climate"}
+
+
+def _accepts_estimate(callback: Optional[Callable[..., Any]]) -> bool:
+    """Whether ``callback`` takes the ``estimate`` keyword, a callable that
+    returns `Progress.estimate()` (the Studio's job reporter does; the
+    benchmark's and the tests' two-argument ones do not)."""
+    if callback is None:
+        return False
+    try:
+        parameters = inspect.signature(callback).parameters.values()
+    except (TypeError, ValueError):
+        return False
+    return any(row.name == "estimate" or row.kind is inspect.Parameter.VAR_KEYWORD
+               for row in parameters)
+
+
 class Progress:
     """
     Turns "I am in phase X, part i of n" into a fraction that only ever goes up.
@@ -138,9 +189,19 @@ class Progress:
     def __init__(self, pipeline: Sequence[Tuple[str, str, float]],
                  callback: Optional[Callable[[float, str], None]] = None,
                  skip: Sequence[str] = (),
-                 cancel_check: Optional[Callable[[], None]] = None):
+                 cancel_check: Optional[Callable[[], None]] = None,
+                 prior: Optional[Prior] = None):
         skip = set(skip)
         kept = [(k, lbl, w) for k, lbl, w in pipeline if k not in skip]
+        self._prior = None
+        self._expected: Dict[str, float] = {}
+        if prior is not None:
+            expected = {k: max(0.0, float(prior.seconds.get(k, 0.0))) for k, _, _ in kept}
+            if sum(expected.values()) > 0:
+                # The bar counts each phase by its expected share of this run.
+                kept = [(k, lbl, expected[k]) for k, lbl, _ in kept]
+                self._prior = prior
+                self._expected = expected
         total = sum(w for _, _, w in kept) or 1.0
 
         self._labels = {}
@@ -154,8 +215,10 @@ class Progress:
             acc += weight
 
         self._callback = callback
+        self._estimates = self._prior is not None and _accepts_estimate(callback)
         self._cancel_check = cancel_check
         self._current: Optional[str] = None
+        self._finished = False
         self._fraction = 0.0
         # What each phase actually cost, so a finished build can say so and
         # the next estimate is read from this machine rather than guessed.
@@ -227,7 +290,77 @@ class Progress:
         self._check_cancelled()
         self._close_phase()
         self._current = None
+        self._finished = True
         self._emit(1.0, detail)
+
+    def estimate(self) -> Optional[Dict[str, Any]]:
+        """The time this run has left, read from the phases already behind it.
+
+        ``eta`` is seconds; ``range`` is the preflight's band for what is left,
+        given until the first phase has finished (before that the run has
+        measured nothing of this machine's pace); ``confidence`` grows with the
+        share of the expected run that has been measured. None without a prior.
+        """
+        if self._prior is None:
+            return None
+        if self._finished:
+            return {"eta": 0, "range": None, "confidence": "high",
+                    "basis": self._prior.basis}
+        expected = self._expected
+        total = sum(expected.values())
+        now = self._clock()
+        current = self._current
+        position = self._order.index(current) if current in self._order else -1
+        evidence = PACE_PRIOR_SHARE * total
+        # Seconds taken and expected so far, overall and per pace group.
+        actual = {None: 0.0}
+        planned = {None: 0.0}
+
+        def count(key: str, seconds: float) -> None:
+            for group in (None, PACE_GROUPS.get(key, "rest")):
+                actual[group] = actual.get(group, 0.0) + seconds
+                planned[group] = planned.get(group, 0.0) + expected[key]
+
+        def pace(key: str) -> float:
+            overall = (actual[None] + evidence) / (planned[None] + evidence)
+            group = PACE_GROUPS.get(key, "rest")
+            return ((actual.get(group, 0.0) + evidence * overall)
+                    / (planned.get(group, 0.0) + evidence))
+
+        for key in self._order:
+            if key != current and key in self._seconds:
+                count(key, self._seconds[key])
+        done_expected = planned[None]
+        remaining_now = 0.0
+        if current is not None:
+            spent = self._seconds.get(current, 0.0) + max(
+                0.0, now - self._started_at.get(current, now))
+            # The phase's own sub-steps are not read for its pace: the
+            # climate's first report says half done within seconds of a phase
+            # that then runs for a minute and a half. A phase that has run
+            # past its expected length has taken at least what it has taken;
+            # what is left of it is unknown, so a little.
+            duration = expected[current] * pace(current)
+            remaining_now = max(duration - spent, 0.05 * max(duration, spent))
+            count(current, spent + remaining_now)
+        # The phases to come, each at the pace its group has run at so far.
+        # A phase before the current one that never started was skipped.
+        eta = remaining_now + sum(
+            expected[key] * pace(key) for index, key in enumerate(self._order)
+            if index > position and key not in self._seconds)
+        band = None
+        if done_expected <= 0:
+            low, high = self._prior.band
+            share = eta / total
+            band = [int(round(low * share)), int(round(high * share))]
+        measured = done_expected / total
+        return {
+            "eta": int(round(eta)),
+            "range": band,
+            "confidence": ("low" if measured < 0.15 else "medium" if measured < 0.5
+                           else "high"),
+            "basis": self._prior.basis,
+        }
 
     def subfn(self) -> Callable[[float], None]:
         """A closure a sub-system can call with a plain 0..1 float."""
@@ -254,7 +387,12 @@ class Progress:
         if detail:
             label = f"{label} — {detail}"
         try:
-            self._callback(self._fraction, label)
+            if self._estimates:
+                # The estimator itself, which the Studio asks again at every
+                # status read: a long phase can go minutes between reports.
+                self._callback(self._fraction, label, estimate=self.estimate)
+            else:
+                self._callback(self._fraction, label)
         except Exception:
             # Progress reporting must never be able to fail a render.
             pass

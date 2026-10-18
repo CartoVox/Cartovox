@@ -1,0 +1,249 @@
+"""What a build is expected to take, phase by phase, before it starts.
+
+A build's time left is read from its phases (world/progress.py): each phase
+counts in the bar by its share of the build, and each finished phase says how
+this run's pace compares with the one expected. That needs a figure for every
+phase before the first has run, and the figure depends on the kind of build:
+a new Full world spends half its time on the climate, a whole rebuild spends
+most of its time naming, writing and drawing, and a local rebuild solves the
+climate and water again only where the edit reached.
+
+The figures come from this machine's own finished builds of the same grid and
+kind when there are any (build_history.json keeps each build's phases), and
+otherwise from the reference builds below. The band shown until a phase has
+finished is the one the preflight quotes for a new world, so Create and the
+build window agree; a rebuild's is built the same way around its own figure.
+"""
+
+from __future__ import annotations
+
+import statistics
+from typing import Any, Dict, Mapping, Optional, Sequence
+
+from .progress import Prior
+
+#: The kinds of build whose phases are timed alike. A story-only rebuild
+#: (it starts at the names) and a peoples-only one run the later phases of a
+#: whole rebuild, so they read its figures for the phases they run.
+FAMILY = {
+    "generation": "generation",
+    "rebuild": "rebuild",
+    "names_rebuild": "rebuild",
+    "peoples_rebuild": "rebuild",
+    "local_rebuild": "local_rebuild",
+}
+
+# Measured 18 October 2026 on the reference machine (world/generation_preflight
+# REFERENCE_MACHINE) with the compiled transport kernel, from main at 56501422:
+# Studio's starter brief, seed 20260914, each tier's new world, then the same
+# world rebuilt whole with nine mountain edits (three drawn ranges, six peaks)
+# and rebuilt locally with one peak. The record and the replay of each run's
+# progress are in docs/scientific-evidence/estimates-memory-2026-10-18.
+# Shares of the build's wall clock from its first phase to its last; the
+# rebuild pipeline counts dossier, lore and handbooks under "names" and the
+# roads and realms under "fantasy", as world/progress.py's RESIM_PIPELINE does.
+PHASE_SHARES: Dict[str, Dict[str, Dict[str, float]]] = {
+    "generation": {
+        "sketch": {"tectonics": .033, "climate": .053, "glaciation": .002, "hydrology": .019,
+                   "climate_final": .062, "biomes": .005, "resources": .043,
+                   "civilisation": .007, "fantasy": .008, "settlement": .020, "names": .050,
+                   "dossier": .006, "lore": .253, "maps": .097, "handbooks": .219,
+                   "styles": .122},
+        "quick": {"tectonics": .074, "climate": .179, "glaciation": .003, "hydrology": .040,
+                  "climate_final": .149, "biomes": .010, "resources": .054,
+                  "civilisation": .008, "fantasy": .015, "settlement": .018, "names": .033,
+                  "dossier": .010, "lore": .148, "maps": .075, "handbooks": .070,
+                  "styles": .114},
+        "full": {"tectonics": .070, "climate": .323, "glaciation": .005, "hydrology": .050,
+                 "climate_final": .193, "biomes": .011, "resources": .048,
+                 "civilisation": .007, "fantasy": .015, "settlement": .018, "names": .018,
+                 "dossier": .009, "lore": .068, "maps": .044, "handbooks": .023,
+                 "styles": .097},
+    },
+    "rebuild": {
+        "sketch": {"tectonics": .033, "sculpt": .001, "climate": .054, "glaciation": .002,
+                   "hydrology": .020, "climate_final": .058, "biomes": .006,
+                   "resources": .048, "civilisation": .006, "fantasy": .027, "names": .329,
+                   "maps": .282, "styles": .136},
+        "quick": {"tectonics": .059, "sculpt": .002, "climate": .172, "glaciation": .004,
+                  "hydrology": .038, "climate_final": .171, "biomes": .012,
+                  "resources": .063, "civilisation": .009, "fantasy": .036, "names": .221,
+                  "maps": .099, "styles": .115},
+        "full": {"tectonics": .083, "sculpt": .002, "climate": .313, "glaciation": .004,
+                 "hydrology": .049, "climate_final": .207, "biomes": .012, "resources": .051,
+                 "civilisation": .007, "fantasy": .039, "names": .105, "maps": .058,
+                 "styles": .071},
+    },
+    # A local rebuild solves no plates and no glaciers and runs the climate
+    # once; its edit here reached 6-8% of the land.
+    "local_rebuild": {
+        "sketch": {"climate": .184, "hydrology": .036, "biomes": .010, "resources": .081,
+                   "civilisation": .008, "fantasy": .056, "names": .165, "maps": .221,
+                   "styles": .238},
+        "quick": {"climate": .130, "hydrology": .076, "biomes": .021, "resources": .105,
+                  "civilisation": .010, "fantasy": .062, "names": .164, "maps": .177,
+                  "styles": .255},
+        "full": {"climate": .175, "hydrology": .110, "biomes": .027, "resources": .111,
+                 "civilisation": .010, "fantasy": .071, "names": .148, "maps": .109,
+                 "styles": .239},
+    },
+}
+
+#: A whole build on the reference machine, in seconds. A new world's are the
+#: preflight's own reference builds (BASE_DURATION_SECONDS sits around them);
+#: a rebuild's are this record's (whole: 39.4, 84.9 and 273.4 s; local: 22.9,
+#: 38.5 and 75.9 s), scaled by the ratio of the preflight's new worlds to this
+#: record's (47.6, 81.8 and 282.6 s, on a machine busy with other work).
+REFERENCE_SECONDS: Dict[str, Dict[str, float]] = {
+    "generation": {"sketch": 34.0, "quick": 55.7, "full": 177.3},
+    "rebuild": {"sketch": 28.1, "quick": 57.8, "full": 171.5},
+    "local_rebuild": {"sketch": 16.4, "quick": 26.2, "full": 47.6},
+}
+
+#: How much longer the two climate phases take without the compiled transport
+#: kernel, from the 16 October reference builds (docs/PERFORMANCE.md: climate
+#: and final climate 2.7 s against 4.3 at Sketch, 13.8 against 29.9 at Quick,
+#: 80.2 against 240.8 at Full).
+CLIMATE_WITHOUT_KERNEL = {"sketch": 1.6, "quick": 2.2, "full": 3.0}
+CLIMATE_PHASES = ("climate", "climate_final")
+
+#: The plate stage of the standard twelve-plate publication batch on the
+#: reference machine (docs/PERFORMANCE.md, 16 October 2026); a selection is
+#: scaled by its delivered pixels and supersampling as the preflight does.
+PLATE_STAGE_SECONDS = 704.5
+
+#: The band around a reference figure, as the preflight draws its own, and
+#: around one read from this machine's builds (the preflight's single-build
+#: band is 0.75-1.5; phases from several builds are steadier than one total).
+REFERENCE_BAND = (0.8, 1.5)
+HISTORY_BAND = (0.85, 1.3)
+#: How many of this machine's latest matching builds are read.
+HISTORY_ROWS = 5
+
+
+def reference_seconds(kind: str, tier: str) -> Dict[str, float]:
+    """Each phase's seconds on the reference machine for ``kind`` at ``tier``."""
+    family = FAMILY.get(kind, "rebuild")
+    shares = PHASE_SHARES[family].get(tier) or PHASE_SHARES[family]["full"]
+    total = REFERENCE_SECONDS[family].get(tier) or REFERENCE_SECONDS[family]["full"]
+    seconds = {key: share * total for key, share in shares.items()}
+    from .transport_kernel import available
+    if not available():
+        factor = CLIMATE_WITHOUT_KERNEL.get(tier, CLIMATE_WITHOUT_KERNEL["full"])
+        for key in CLIMATE_PHASES:
+            if key in seconds:
+                seconds[key] *= factor
+    return seconds
+
+
+def _matching_history(history: Sequence[Mapping[str, Any]], family: str,
+                      width: int, height: int) -> list:
+    from .build_history import timing_machine
+    machine = timing_machine()
+    rows = []
+    for row in reversed(list(history or [])):
+        workload = row.get("workload") if isinstance(row, Mapping) else None
+        if (isinstance(workload, Mapping)
+                and FAMILY.get(str(workload.get("build_kind"))) == family
+                and workload.get("machine") == machine
+                and row.get("width") == width and row.get("height") == height
+                and isinstance(row.get("phases"), list)):
+            rows.append(row)
+        if len(rows) >= HISTORY_ROWS:
+            break
+    return rows
+
+
+def _history_seconds(rows: Sequence[Mapping[str, Any]]) -> Dict[str, float]:
+    """Each phase's median over this machine's matching builds. Plates are
+    left out: how long they take is a question of which were drawn."""
+    seen: Dict[str, list] = {}
+    for row in rows:
+        for phase in row["phases"]:
+            if not isinstance(phase, Mapping) or phase.get("key") == "plates":
+                continue
+            seconds = phase.get("seconds")
+            if isinstance(seconds, (int, float)) and seconds >= 0:
+                seen.setdefault(str(phase.get("key")), []).append(float(seconds))
+    return {key: statistics.median(values) for key, values in seen.items()}
+
+
+def _plate_seconds(cfg: Any, tier: str, request: Mapping[str, Any]) -> float:
+    """The reference plate stage for the plates this build was asked for."""
+    from .generation_preflight import _reference_plate_work, selected_shape
+    options = {**dict(request.get("selection") or {}),
+               "quality": request.get("quality") or "publication"}
+    if request.get("label_output"):
+        options["label_output"] = request["label_output"]
+    shape = selected_shape(cfg, tier=tier, atlas=True, atlas_options=options)
+    return PLATE_STAGE_SECONDS * _reference_plate_work(cfg, shape)
+
+
+def _band(total: float, measured: bool) -> tuple:
+    """A band around a figure, rounded as the preflight rounds its own: the
+    reference band, or a narrower one around this machine's own phases."""
+    from .generation_preflight import _rounded_duration_range
+    low, high = HISTORY_BAND if measured else REFERENCE_BAND
+    return tuple(_rounded_duration_range(total * low, total * high))
+
+
+def _generation_band(cfg: Any, tier: str, request: Mapping[str, Any],
+                     history: Sequence[Mapping[str, Any]],
+                     memory_profile: str, source_kind: str) -> Optional[tuple]:
+    """The band Create's preflight quoted for this new world."""
+    from .generation_preflight import memory_estimate, selected_shape, time_estimate
+    draw = bool(request.get("draw"))
+    options = ({**dict(request.get("selection") or {}),
+                "quality": request.get("quality") or "publication",
+                **({"label_output": request["label_output"]}
+                   if request.get("label_output") else {})} if draw else None)
+    workers = memory_estimate(cfg)["climate_workers"]
+    shape = selected_shape(cfg, tier=tier, atlas=draw, atlas_options=options,
+                           atlas_source=bool(request.get("later")) or None,
+                           climate_workers=workers, memory_profile=memory_profile,
+                           source_kind=source_kind)
+    timing = time_estimate(history, cfg=cfg, shape=shape)
+    band = timing.get("range_seconds") or timing.get("reference_range_seconds")
+    return tuple(band) if band else None
+
+
+def prior(kind: str, cfg: Any, *, skip: Sequence[str] = (),
+          atlas_request: Optional[Mapping[str, Any]] = None,
+          history: Optional[Sequence[Mapping[str, Any]]] = None,
+          memory_profile: str = "standard",
+          source_kind: str = "procedural") -> Optional[Prior]:
+    """What ``kind`` of build on ``cfg``'s grid is expected to take, phase by
+    phase, on this machine. None when it cannot be worked out: the bar then
+    keeps its fixed weights and the time left its straight line."""
+    from .build_history import load
+    from .generation_quality import tier_for_grid
+    try:
+        tier = tier_for_grid(cfg.width)
+        family = FAMILY.get(kind, "rebuild")
+        if history is None:
+            history = load()
+        request = dict(atlas_request or {})
+        reference = reference_seconds(kind, tier)
+        rows = _matching_history(history, family, int(cfg.width), int(cfg.height))
+        measured = _history_seconds(rows)
+        # A phase this machine has not timed yet is the reference phase at
+        # the pace of the phases it has.
+        shared = [key for key in measured if reference.get(key)]
+        ratio = (sum(measured[key] for key in shared)
+                 / sum(reference[key] for key in shared)) if shared else 1.0
+        seconds = {key: measured.get(key, value * ratio)
+                   for key, value in reference.items() if key not in skip}
+        if "plates" not in skip and request.get("draw"):
+            seconds["plates"] = _plate_seconds(cfg, tier, request) * ratio
+        total = sum(seconds.values())
+        if total <= 0:
+            return None
+        band = None
+        if family == "generation":
+            band = _generation_band(cfg, tier, request, history, memory_profile, source_kind)
+        if band is None:
+            band = _band(total, bool(measured))
+        return Prior(seconds=seconds, band=(float(band[0]), float(band[1])),
+                     basis="history" if measured else "reference")
+    except Exception:  # noqa: BLE001 - an estimate never fails a build
+        return None

@@ -81,6 +81,10 @@ def new_job(world_id: str, seed: Any, preset: Any, first_line: str,
         "last_activity_at": time.time(),
         "elapsed": 0.0,
         "eta": None,
+        # The preflight's band for the time left, until the run has a pace of
+        # its own; then how sure the single figure is (world/progress.py).
+        "eta_range": None,
+        "eta_confidence": None,
         "cancellable": bool(cancellable),
         "atlas_phase": False,
         "atlas_completed": 0,
@@ -108,6 +112,8 @@ def job_card(world_id: str, job: Mapping[str, Any]) -> dict[str, Any]:
         "preset": job.get("preset"),
         "elapsed": job.get("elapsed"),
         "eta": job.get("eta"),
+        "eta_range": job.get("eta_range"),
+        "eta_confidence": job.get("eta_confidence"),
         "started_at": job.get("started_at"),
         "error": job.get("error") or "",
     }
@@ -453,6 +459,21 @@ def worker_health(job: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+def _apply_estimate(job: dict[str, Any],
+                    estimator: Callable[[], Mapping[str, Any] | None]) -> bool:
+    """Write a build's own estimate of its time left into its record."""
+    try:
+        estimate = estimator()
+    except Exception:  # noqa: BLE001 - a reading never fails a status poll
+        return False
+    if not estimate:
+        return False
+    job["eta"] = estimate.get("eta")
+    job["eta_range"] = estimate.get("range")
+    job["eta_confidence"] = estimate.get("confidence")
+    return True
+
+
 # ---------------------------------------------------------------------------
 # Launch specification and handle
 # ---------------------------------------------------------------------------
@@ -548,6 +569,7 @@ class JobHandle:
             job["progress"] = progress
             job["elapsed"] = round(time.time() - self.started, 1)
             job["eta"] = eta
+            job["eta_range"] = None
             if clear_atlas_phase:
                 job["atlas_phase"] = False
             job["current_step"] = current_step
@@ -570,6 +592,7 @@ class JobHandle:
             job["error"] = str(error)
             job["elapsed"] = round(time.time() - self.started, 1)
             job["eta"] = eta
+            job["eta_range"] = None
             job["current_step"] = current_step
             job["logs"].append(log_line)
             job["failure"] = classify_failure(error, kind=job.get("kind", ""))
@@ -590,6 +613,7 @@ class JobHandle:
                 return
             job["error"] = str(error)
             job["eta"] = eta
+            job["eta_range"] = None
             if current_step is not None:
                 job["current_step"] = current_step
             if log_traceback:
@@ -680,6 +704,10 @@ class JobRegistry:
         self.lock = threading.Lock()
         self.gate = gate or MEMORY_GATE
         self._checkpoints: dict[str, Checkpoint] = {}
+        #: The running build's own estimator (world/progress.py), asked again
+        #: at every status read: a phase can run for minutes without a report,
+        #: and a figure only re-read at reports counted down to nothing in it.
+        self._estimators: dict[str, Callable[[], Mapping[str, Any] | None]] = {}
         #: A world a job's world moved to when its folder took the world's
         #: name (world/world_move.py), mapped to the key the job runs under,
         #: so a status read by either id finds the one job.
@@ -779,6 +807,8 @@ class JobRegistry:
                 )
             else:
                 job = idle
+            if job.get("status") == "running":
+                self._refresh_estimate(world_id, job)
             # Copied all the way down while the lock is held: the response is
             # serialised after it is released, and a worker that grows a
             # nested record (outputs, memory, failure) meanwhile would tear
@@ -794,6 +824,12 @@ class JobRegistry:
                     time.time() - snapshot["started_at"], 1)
                 snapshot["worker"] = worker_health(snapshot)
         return snapshot
+
+    def _refresh_estimate(self, world_id: str, job: dict[str, Any]) -> None:
+        """The running build's time left as of now.  Callers hold ``lock``."""
+        estimator = self._estimators.get(world_id)
+        if estimator is not None:
+            _apply_estimate(job, estimator)
 
     def running(self, world_id: str) -> bool:
         with self.lock:
@@ -823,6 +859,7 @@ class JobRegistry:
 
         jobs = self.jobs
         lock = self.lock
+        estimators = self._estimators
         checkpoint = self._checkpoints.get(world_id)
 
         def log_cb(line: str) -> None:
@@ -835,7 +872,9 @@ class JobRegistry:
                     job["elapsed"] = time.time() - job["started_at"]
                     job["last_activity_at"] = time.time()
 
-        def progress_cb(fraction: float, label: str) -> None:
+        def progress_cb(fraction: float, label: str,
+                        estimate: Callable[[], Mapping[str, Any] | None] | None = None
+                        ) -> None:
             with lock:
                 job = jobs.get(world_id)
                 if job is None:
@@ -870,8 +909,13 @@ class JobRegistry:
                     job["atlas_active_plate"] = None
                 elif job.get("atlas_phase"):
                     job["atlas_phase"] = False
-                # Straight-line extrapolation on the weighted fraction. It is
+                # A build's pipeline reads its time left from its phases
+                # (world/progress.py); plates by the plates already drawn; a
+                # job without either by a straight line through the fraction,
                 # only honest once there is enough of the run behind it.
+                job["eta_range"] = None
+                job["eta_confidence"] = None
+                estimators.pop(world_id, None)
                 if job.get("atlas_phase") and job.get("atlas_plate_times"):
                     samples = job["atlas_plate_times"][-4:]
                     average = sum(samples) / len(samples)
@@ -879,6 +923,8 @@ class JobRegistry:
                                     - int(job.get("atlas_completed", 0)))
                     job["eta"] = round(
                         average * remaining + max(20.0, elapsed * 0.06))
+                elif estimate is not None and _apply_estimate(job, estimate):
+                    estimators[world_id] = estimate
                 elif job["progress"] >= 3.0 and elapsed > 5.0:
                     total = elapsed / (job["progress"] / 100.0)
                     job["eta"] = round(max(0.0, total - elapsed))
@@ -1025,6 +1071,7 @@ class JobRegistry:
             job = self.jobs.get(world_id)
             if job is not None and job.get("status") == "running":
                 return
+            self._estimators.pop(world_id, None)
         self.gate.release(self.name, world_id)
         # A finished job leaves nothing parked in the NumPy buffer cache, so
         # the next memory reading sees what the machine really has.

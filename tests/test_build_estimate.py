@@ -1,0 +1,324 @@
+"""The time left is read from the phases behind it (world/progress.py).
+
+A tester's rebuild quoted about forty minutes and finished in ten: the time
+left was a straight line through a bar whose first third is most of a
+rebuild. These drive the estimator with a clock, as the replay in
+docs/scientific-evidence/estimates-memory-2026-10-18 does with recorded runs.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+from pathlib import Path
+
+import pytest
+
+from world.progress import Prior, Progress
+
+
+PIPELINE = (
+    ("tectonics", "Tectonics", 1.0),
+    ("climate", "Climate", 1.0),
+    ("names", "Names", 1.0),
+    ("maps", "Maps", 1.0),
+)
+# Expected: 10 s, 60 s, 20 s, 10 s.
+PRIOR = Prior(seconds={"tectonics": 10.0, "climate": 60.0, "names": 20.0, "maps": 10.0},
+              band=(80.0, 150.0), basis="reference")
+
+
+class Clock:
+    def __init__(self):
+        self.now = 0.0
+
+    def __call__(self):
+        return self.now
+
+
+def _progress(prior=PRIOR, callback=None, skip=()):
+    clock = Clock()
+    progress = Progress(PIPELINE, callback, skip=skip, prior=prior)
+    progress._clock = clock
+    return progress, clock
+
+
+def test_the_bar_counts_each_phase_by_its_expected_share():
+    progress, _clock = _progress()
+    progress.enter("climate")
+    assert progress.fraction == pytest.approx(0.10)
+    progress.sub(0.5)
+    assert progress.fraction == pytest.approx(0.40)
+    progress.enter("names")
+    assert progress.fraction == pytest.approx(0.70)
+
+
+def test_a_run_at_the_expected_pace_quotes_what_is_left():
+    progress, clock = _progress()
+    progress.enter("tectonics")
+    clock.now = 10.0
+    progress.enter("climate")
+    clock.now = 40.0
+    assert progress.estimate()["eta"] == pytest.approx(60, abs=2)
+
+
+def test_a_slower_machine_is_read_from_its_first_phase():
+    """Three times slower than expected: once tectonics has finished, the
+    phases to come are quoted at that pace, not at the reference's."""
+    progress, clock = _progress()
+    progress.enter("tectonics")
+    clock.now = 30.0
+    progress.enter("climate")
+    estimate = progress.estimate()
+    # 90 s of expected work left, at a pace pulled most of the way to 3x.
+    assert 200 <= estimate["eta"] <= 270
+    assert estimate["range"] is None
+    assert estimate["confidence"] == "low"
+
+
+def test_the_preflight_band_is_shown_until_a_phase_has_finished():
+    progress, clock = _progress()
+    progress.enter("tectonics")
+    clock.now = 5.0
+    estimate = progress.estimate()
+    low, high = estimate["range"]
+    assert low < estimate["eta"] < high
+    assert (low, high) == pytest.approx((76, 143), abs=2)
+
+
+def test_a_phase_running_long_raises_the_quote_for_the_rest():
+    progress, clock = _progress()
+    progress.enter("tectonics")
+    clock.now = 10.0
+    progress.enter("climate")
+    clock.now = 70.0
+    on_time = progress.estimate()["eta"]
+    clock.now = 190.0          # climate has now taken three times its share
+    late = progress.estimate()["eta"]
+    assert late > on_time
+    # Tectonics ran on time, so names and maps are quoted slower, not at the
+    # climate's own threefold pace.
+    assert 45 <= late <= 90
+
+
+def test_the_climate_passes_share_a_pace_of_their_own():
+    """A machine without the compiled kernel slows the two climate passes far
+    more than anything else: the second is quoted at the first's pace."""
+    pipeline = (("tectonics", "T", 1.0), ("climate", "C", 1.0),
+                ("climate_final", "F", 1.0), ("names", "N", 1.0))
+    prior = Prior(seconds={"tectonics": 10.0, "climate": 30.0, "climate_final": 30.0,
+                           "names": 30.0}, band=(80.0, 150.0))
+    clock = Clock()
+    progress = Progress(pipeline, prior=prior)
+    progress._clock = clock
+    progress.enter("tectonics")
+    clock.now = 10.0
+    progress.enter("climate")
+    clock.now = 130.0          # four times its expected 30 s
+    progress.enter("climate_final")
+    eta = progress.estimate()["eta"]
+    # climate_final at nearly 4x (~110 s), names well under it (~50 s).
+    assert 140 <= eta <= 190
+
+
+def test_sub_steps_move_the_bar_but_do_not_set_the_pace():
+    """The climate reports half done within seconds of starting a phase that
+    then runs for a minute and a half; reading its pace from that quoted a
+    Full build at a quarter of its real time left."""
+    progress, clock = _progress()
+    progress.enter("tectonics")
+    clock.now = 10.0
+    progress.enter("climate")
+    before = progress.estimate()["eta"]
+    clock.now = 12.0
+    progress.sub(0.5)
+    assert progress.fraction == pytest.approx(0.40)
+    assert progress.estimate()["eta"] == pytest.approx(before - 2, abs=1)
+
+
+def test_skipped_phases_are_not_waited_for():
+    progress, clock = _progress(skip=("names",))
+    progress.enter("tectonics")
+    clock.now = 10.0
+    progress.enter("climate")
+    clock.now = 70.0
+    progress.enter("maps")
+    assert progress.estimate()["eta"] == pytest.approx(10, abs=2)
+    progress.finish()
+    assert progress.estimate()["eta"] == 0
+
+
+def test_only_a_callback_that_takes_the_estimate_is_given_it():
+    seen, plain = [], []
+
+    def reporter(fraction, label, estimate=None):
+        seen.append(estimate)
+
+    progress, _clock = _progress(callback=reporter)
+    progress.enter("tectonics")
+    # The estimator itself, so the Studio can ask again between reports.
+    assert seen and seen[-1]()["range"] is not None
+    two, _clock = _progress(callback=lambda fraction, label: plain.append(label))
+    two.enter("tectonics")
+    assert plain == ["Tectonics"]
+
+
+def test_without_a_prior_the_bar_keeps_its_weights():
+    progress = Progress(PIPELINE)
+    progress.enter("climate")
+    assert progress.fraction == pytest.approx(0.25)
+    assert progress.estimate() is None
+
+
+def test_the_job_record_carries_the_estimate_and_asks_again_at_each_read():
+    from world.jobs import JobRegistry, new_job
+    registry = JobRegistry("estimate-test")
+    registry.jobs["w"] = new_job("w", 1, "balanced", "start", "Preparing")
+    _log, progress_cb, _cancel = registry.reporters("w")
+    figures = iter([{"eta": 95, "range": [80, 140], "confidence": "low"},
+                    {"eta": 120, "range": None, "confidence": "medium"}])
+    progress_cb(0.1, "Climate", estimate=lambda: next(figures))
+    job = registry.jobs["w"]
+    assert (job["eta"], job["eta_range"], job["eta_confidence"]) == (95, [80, 140], "low")
+    # A long phase reports nothing for minutes; the status read asks anyway.
+    snapshot = registry.status_snapshot("w", "", 0)
+    assert (snapshot["eta"], snapshot["eta_range"], snapshot["eta_confidence"]) == (
+        120, None, "medium")
+    # A job without a pipeline keeps the straight line, and is not asked.
+    registry.jobs["w"]["started_at"] -= 100
+    progress_cb(0.5, "Drawing")
+    assert job["eta_range"] is None and job["eta"] == pytest.approx(100, abs=2)
+    assert registry.status_snapshot("w", "", 0)["eta"] == pytest.approx(100, abs=2)
+
+
+# -- the prior -----------------------------------------------------------------
+
+def test_a_reference_prior_covers_every_phase_the_build_runs():
+    from world import build_estimate
+    from world.config import CONFIG
+    cfg = dataclasses.replace(CONFIG, width=720, height=360)
+    prior = build_estimate.prior("rebuild", cfg, skip=("plates", "sculpt"),
+                                 atlas_request={"draw": False}, history=[])
+    assert prior.basis == "reference"
+    assert "plates" not in prior.seconds and "sculpt" not in prior.seconds
+    assert {"tectonics", "climate", "names", "maps"} <= set(prior.seconds)
+    low, high = prior.band
+    assert low < sum(prior.seconds.values()) < high
+    local = build_estimate.prior("local_rebuild", cfg, history=[],
+                                 skip=("tectonics", "sculpt", "glaciation", "climate_final", "plates"))
+    assert sum(local.seconds.values()) < sum(prior.seconds.values())
+
+
+def test_a_new_world_quotes_the_preflight_band():
+    from world import build_estimate
+    from world.config import CONFIG
+    from world.generation_preflight import BASE_DURATION_SECONDS, BASE_DURATION_SECONDS_WITHOUT_KERNEL
+    from world.transport_kernel import available
+    cfg = dataclasses.replace(CONFIG, width=1440, height=720)
+    prior = build_estimate.prior("generation", cfg, skip=("plates",), history=[],
+                                 atlas_request={"draw": False, "later": True})
+    bands = BASE_DURATION_SECONDS if available() else BASE_DURATION_SECONDS_WITHOUT_KERNEL
+    assert list(prior.band) == list(bands["full"])
+
+
+def test_this_machines_phases_replace_the_reference(monkeypatch):
+    from world import build_estimate, build_history
+    from world.config import CONFIG
+    cfg = dataclasses.replace(CONFIG, width=720, height=360)
+    reference = build_estimate.reference_seconds("rebuild", "quick")
+    machine = build_history.timing_machine()
+    row = {"seconds": 300.0, "width": 720, "height": 360,
+           "workload": {"build_kind": "rebuild", "machine": machine},
+           "phases": [{"key": key, "seconds": value * 2.0} for key, value in reference.items()
+                      if key != "climate"]}
+    other = dict(row, workload={"build_kind": "rebuild", "machine": {**machine, "host": "elsewhere"}},
+                 phases=[{"key": "climate", "seconds": 9999.0}])
+    prior = build_estimate.prior("names_rebuild", cfg, history=[row, other],
+                                 atlas_request={"draw": False})
+    assert prior.basis == "history"
+    assert prior.seconds["names"] == pytest.approx(reference["names"] * 2.0)
+    # A phase it has not timed is the reference's at this machine's pace.
+    assert prior.seconds["climate"] == pytest.approx(reference["climate"] * 2.0)
+
+
+# -- the replay ----------------------------------------------------------------
+
+FIXTURE = Path(__file__).parent / "fixtures" / "progress-full-rebuild-sculpt.jsonl"
+
+
+def _replay(scale):
+    """Error of the old straight line and of the new reading against the true
+    time left, sampled every second of a recorded Full rebuild with nine
+    mountain edits (its timeline stretched ``scale`` times: a slower machine)."""
+    from world import build_estimate
+    from world.config import CONFIG
+    from world.override import rebuild_skips
+    from world.progress import RESIM_PIPELINE
+    rows = [json.loads(line) for line in FIXTURE.read_text().splitlines() if line.strip()]
+    rows = [dict(row, t=row["t"] * scale) for row in rows]
+    cfg = dataclasses.replace(CONFIG, width=1440, height=720)
+    seen = {row["key"] for row in rows if row["key"]}
+    skip = rebuild_skips([k for k, _l, _w in RESIM_PIPELINE if k not in seen], {"draw": False}, cfg)
+    prior = build_estimate.prior("rebuild", cfg, skip=skip, atlas_request={"draw": False},
+                                 history=[])
+    clock = Clock()
+    progress = Progress(RESIM_PIPELINE, skip=skip, prior=prior)
+    progress._clock = clock
+    end = rows[-1]["t"]
+    # Each second as the window shows it: the old figure from the last report
+    # counted down; the new one asked of the estimator, as each status read is.
+    errors = {"old": [], "new": []}
+    cursor, old_pct, last, t = 0, 0.0, None, 1.0
+    while t < end:
+        while cursor < len(rows) and rows[cursor]["t"] <= t:
+            row = rows[cursor]
+            clock.now = row["t"]
+            old_pct = max(old_pct, row["old_fraction"] * 100.0)
+            if row["key"] is None:
+                progress.finish()
+            elif row["key"] != progress._current:
+                progress.enter(row["key"])
+            else:
+                progress.sub(row["sub"])
+            if old_pct >= 3.0 and row["t"] > 5.0:
+                last = (row["t"], row["t"] / (old_pct / 100.0) - row["t"])
+            cursor += 1
+        clock.now = t
+        truth = end - t
+        if last is not None:
+            errors["old"].append(abs(max(0.0, last[1] - (t - last[0])) - truth))
+        errors["new"].append(abs(progress.estimate()["eta"] - truth))
+        t += 1.0
+    return {name: sum(values) / len(values) for name, values in errors.items()}, end
+
+
+@pytest.mark.parametrize("scale", [1.0, 3.0])
+def test_a_recorded_full_rebuild_is_quoted_far_closer(scale):
+    errors, seconds = _replay(scale)
+    assert errors["new"] < errors["old"] / 3
+    # Within about a tenth of the run on average, at either machine speed.
+    assert errors["new"] < 0.12 * seconds
+
+
+def test_a_real_build_reports_its_time_left_from_its_phases(tmp_path, monkeypatch):
+    """The pipeline hands its estimator to a reporter that takes it, from the
+    band before the first phase finishes to nothing left at the end."""
+    monkeypatch.setenv("CARTOVOX_DATA_DIR", str(tmp_path / "data"))
+    from generate import build_world
+    from world.config import CONFIG
+    seen = []
+
+    def reporter(fraction, label, estimate=None):
+        seen.append((fraction, estimate() if estimate else None))
+
+    build_world(dataclasses.replace(
+        CONFIG, seed=7, width=96, height=48, out_dir=str(tmp_path / "w"),
+        moisture_iterations=20, current_iterations=40, erosion_passes=1,
+        n_cradles=4, n_secondary=6, n_towns=40), progress_callback=reporter)
+    estimates = [row for _fraction, row in seen if row]
+    assert len(estimates) == len(seen) > 10
+    assert estimates[0]["range"] is not None
+    assert any(row["range"] is None and row["eta"] > 0 for row in estimates)
+    assert estimates[-1]["eta"] == 0
+    fractions = [fraction for fraction, _row in seen]
+    assert fractions == sorted(fractions) and fractions[-1] == 1.0

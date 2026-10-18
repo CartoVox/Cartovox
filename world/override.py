@@ -638,7 +638,7 @@ def generate_world(cfg: PlanetConfig, atlas_enabled: bool = False,
         skip.append("fantasy")
     ctx.build_kind = "generation"
     prog = Progress(FULL_PIPELINE, progress_callback, skip=skip,
-                    cancel_check=cancel_callback)
+                    cancel_check=cancel_callback, prior=_build_prior(ctx, skip))
     step, build_timings = build_reporters(prog, t_start, log_callback)
     ctx.prog, ctx.step, ctx.build_timings = prog, step, build_timings
     step(f"seed {cfg.seed} — grid {cfg.width}x{cfg.height} "
@@ -662,6 +662,19 @@ def _source_kind(ctx: SimpleNamespace) -> str:
                    if key != "schema_version")
     return "authored" if authored or (read_json(os.path.join(
         ctx.out_dir, "nation_brief.json"), {}) or {}).get("realms") else "procedural"
+
+
+def _build_prior(ctx: SimpleNamespace, skip: Sequence[str]):
+    """What this build's phases are expected to take (world/build_estimate.py),
+    or None, which leaves the bar on its fixed weights."""
+    from .build_estimate import prior
+    from .low_memory import saved_profile
+    try:
+        return prior(ctx.build_kind, ctx.cfg, skip=skip, atlas_request=ctx.atlas_request,
+                     memory_profile=saved_profile(ctx.out_dir),
+                     source_kind=_source_kind(ctx))
+    except Exception:  # noqa: BLE001 - an estimate never fails a build
+        return None
 
 
 def _generation_atlas_request(atlas_enabled, atlas_region, atlas_plan,
@@ -907,7 +920,7 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
                       else "local_rebuild" if influence is not None else "rebuild")
 
     prog = Progress(RESIM_PIPELINE, progress_callback, skip=skip,
-                    cancel_check=cancel_callback)
+                    cancel_check=cancel_callback, prior=_build_prior(ctx, skip))
 
     step, build_timings = build_reporters(prog, t_start, log_callback)
     ctx.prog, ctx.step, ctx.build_timings = prog, step, build_timings
