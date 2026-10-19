@@ -25,6 +25,14 @@
           announce: actions.announceInteraction,
           openWorld: worldId => loadWorldIntoStudio(worldId, { fresh: true }),
           figure: actions.figure,
+          goCreate: async () => {
+            actions.switchTab('explorer');
+            await actions.answerCreateRoute('generate', window.AtlasCreateWorkspaceController?.knownPurpose() || 'writing', { silent: true });
+            services.createGenerationControlsDomain.setSeedShortcut(true);
+            window.AtlasCreateWorkspaceController?.go('build');
+          },
+          flushDocuments: () => services.renderStudioDomain.flush(),
+          flushManuscript: actions.flushManuscript,
           value: actions.num,
           displayUnit: actions.displayUnit,
           logError: (...args) => console.error(...args),

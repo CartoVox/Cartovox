@@ -4,6 +4,53 @@ Delta V11 is the eleventh Delta release. Everything below is new or fixed
 since Delta V10, which was shared with invited testers on 18 October 2026.
 This note grows as the work lands.
 
+## World collection and storage
+
+- Library now has a permanent World collection with illustrated collectible
+  cards, measured discovery traits, favourites, search, available/archived
+  filters and a rare-edition filter. Cards open in a larger view and share
+  through the device share sheet when supported, with PNG download fallback.
+  Card artwork and discovery facts persist independently of the world folder;
+  names and favourites follow the saved world. Ordinary seeded builds and
+  older worlds receive Standard cards.
+- Discover a world opens Create on the direct-build path. Its opt-in setting
+  requests a fresh procedural seed from the server. A separate secure random
+  draw awards Common (78.89%), Uncommon (20%), Rare (1%), Legendary (0.1%) or
+  Mythic (0.01%) editions. Rare editions have distinct foil-style frames.
+  These are cosmetic editions, not claims about geographic rarity or globally
+  verified ownership. All generation features remain available at every tier.
+- Edition receipts are recorded outside project folders and mirrored into
+  portable project/rebuild data. A successful generation gets one draw;
+  opening, copying, updating, restoring or recreating it cannot obtain another
+  draw from its seed. Shared/imported receipts retain their original identity.
+  Typing a seed or applying a saved recipe opts out of Discovery.
+- Archive to save space first prepares and verifies a local .cartovox package,
+  then shows its measured size and reclaimed bytes before confirmation. Cancel
+  keeps the world and removes the unused preview. The archive retains original
+  maps, numerical arrays, rivers, settlements, lore, sculpt inputs, imported
+  sources, manuscripts, campaigns, revisions, previous backups, exports and
+  unknown project files. Only recognised rebuildable display caches and
+  temporary/session files are omitted. Savings depend on the world's contents;
+  maps are preserved as original bytes rather than relying on a future renderer.
+- Referenced external generation-input files are bundled and their paths are
+  rebound on restore/import. Linked scenes remain in Scene Studio and their
+  recoverable snapshots are included in the portable package. Restoring a world
+  preserves current scene edits rather than rolling the scene library back.
+- Restore world checks package checksums, extracts into an unpublished stage
+  and returns the same world identity and card without rerunning generation.
+  Existing destination folders are never overwritten. Stale cards cannot
+  archive or change another world that reuses their old folder. Cleanup
+  checks its transaction ownership before removing staged files. Journals recover
+  interrupted archive/publication/cleanup operations; a failed or corrupted
+  package keeps the original world or the recoverable archive. World mutations
+  wait for active/queued jobs, and current map/manuscript edits are flushed.
+  A successful restore removes its redundant compressed package.
+- Collection cards and archives stay on this device, can be backed up using
+  Download backup, are counted in storage accounting and move with the chosen
+  save folder. The existing cache cleaner never removes collection archives.
+  Library retention uses the Library's supplied root, preventing a scoped read
+  from cleaning a different data folder.
+
 ## Map exploration and sharing
 
 - Atlas VTT exports now offer Include world maps, places and lore (GM), on

@@ -74,12 +74,12 @@
         return services.createRoutingDomain.applyCreateRoute(options);
       }
 
-      function answerCreateRoute(path, purpose) {
+      function answerCreateRoute(path, purpose, options = {}) {
         if (!path) return null;
         services.createRoute.path = String(path);
         services.createRoute.purpose = purpose == null ? null : String(purpose);
         services.createRoute.stage = 'path';
-        return services.createRoutingDomain.applyCreateRoute();
+        return services.createRoutingDomain.applyCreateRoute(options);
       }
 
       function renderSkippedRoute() {

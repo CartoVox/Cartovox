@@ -474,6 +474,7 @@
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               seed,
+              ...(node('collection-discover')?.checked ? { discover_card: true } : {}),
               preset,
               atlas,
               atlas_options: atlasOptions,
@@ -495,6 +496,7 @@
           if (!response.ok) {
             throw new Error(data.error || 'generation request failed');
           }
+          if (Number.isInteger(data.seed) && elements.headerSeedInput) elements.headerSeedInput.value = String(data.seed);
           state.activeJobId = data.world_id || null;
           if (state.cancelWhenStarted && state.activeJobId) {
             // Cancel was pressed while the request was still in flight.

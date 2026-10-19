@@ -231,6 +231,15 @@ def _reconcile_interrupted_generations(world_id=None):
     return reconciled
 
 
+def collection_if_idle(world_id, operation):
+    from world.document_lock import DocumentBusy
+    # Serialize against starts as well as inspecting the current snapshot.
+    with JOBS_LOCK:
+        if any(job.get('status') in ('running', 'queued') for job in JOBS.values()):
+            raise DocumentBusy('Wait for running or queued jobs to finish before changing collection storage.')
+        return operation()
+
+
 def static_content_type(file_path: str) -> str:
     """Return a stable MIME type for executable and text web assets.
 
@@ -805,6 +814,11 @@ class StudioHandler(BaseHTTPRequestHandler):
         if response is not None:
             return self._send_registered_response(response)
 
+        from studio_routes.collection import dispatch_collection_route
+        response = dispatch_collection_route('GET', path, context={'active_worlds': [row['world_id'] for row in active_jobs_snapshot()]})
+        if response is not None:
+            return self._send_registered_response(response)
+
         from studio_routes.scenes import dispatch_scene_route
         response = dispatch_scene_route('GET', path, query=query,
                                         context={'render_job': render_job_snapshot})
@@ -964,6 +978,11 @@ class StudioHandler(BaseHTTPRequestHandler):
             return callback()
 
     def _post_adapters(self, path, body):
+        from studio_routes.collection import dispatch_collection_route
+        response = dispatch_collection_route('POST', path, body=body, context={'with_idle': collection_if_idle})
+        if response is not None:
+            return self._send_registered_response(response)
+
         from studio_routes.scenes import dispatch_scene_route
         response = dispatch_scene_route('POST', path, body=body,
             context={'render_job': render_job_snapshot, 'launch_render': _launch_render_job})

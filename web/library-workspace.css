@@ -374,3 +374,20 @@
   #app .home-hero.is-compact .home-start-card::after { display: none; }
 }
 }
+
+@layer workspaces {
+  #app .world-collection { margin: 2rem 0; padding: 1rem; border: 1px solid var(--rule-2); border-radius: 12px; background: var(--sheet-2); }
+  #app .world-collection summary { cursor: pointer; font-size: 1.2rem; padding: .4rem 0; }
+  #app .collection-tools { display: flex; flex-wrap: wrap; gap: 1rem; align-items: end; margin: 1rem 0; }
+  #app .collection-tools label { display: grid; gap: .4rem; flex: 1 1 180px; min-width: 0; }
+  #app .collection-tools input, #app .collection-tools select { width: 100%; min-width: 0; }
+  #app .collection-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,260px),1fr)); gap: 1.2rem; }
+  #app .collection-card { min-width: 0; border: 1px solid var(--rule-2); border-radius: 14px; overflow: hidden; background: var(--sheet); }
+  #app .collection-picture { padding: 0; border: 0; width: 100%; display: block; background: #11212b; cursor: pointer; }
+  #app .collection-picture img { display: block; width: 100%; height: auto; aspect-ratio: 800/1080; object-fit: contain; }
+  #app .collection-card-body { padding: .8rem; }
+  #app .collection-card h3, #app .collection-card p { overflow-wrap: anywhere; }
+  #app .collection-card-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+  #collection-card-dialog { width: min(620px,92vw); max-height: 92vh; overflow: auto; padding: 1rem; color: var(--ink); background: var(--sheet); border: 1px solid var(--rule-2); border-radius: 12px; }
+  #collection-card-image { display: block; width: min(100%,420px); height: auto; margin: 0 auto; }
+}

@@ -738,6 +738,8 @@
       }
 
       async function applyRecipe(recipeId) {
+        const discover = doc?.getElementById?.('collection-discover');
+        if (discover) discover.checked = false;
         const recipe = readRecipes().find(entry => entry.id === recipeId);
         if (!recipe) return false;
         if (recipe.world && applyWorldRecipe) {

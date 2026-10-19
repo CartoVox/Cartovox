@@ -1496,6 +1496,8 @@
                             aria-label="Copy the seed" data-i18n="Copy" data-i18n-attrs="aria-label">Copy</button>
                   </div>
                 </div>
+                <label class="side-note"><input id="collection-discover" type="checkbox"> Discover a world: use a fresh random seed and receive one collectible edition draw.</label>
+                <p class="side-note" data-keep-note>Discovery editions are cosmetic and independent of geography. Uncommon 20%, Rare 1%, Legendary 0.1%, Mythic 0.01%; Common 78.89%. Seeded builds and imports keep ordinary cards. Local editions are not verified ownership certificates.</p>
                 <small id="create-chosen-settings-note" hidden data-i18n="This variation builds with its own coast and relief settings. Copying the seed alone does not repeat it.">This variation builds with its own coast and relief settings. Copying the seed alone does not repeat it.</small>
                 <dl id="create-choose-figures" class="create-choose-figures"></dl>
                 <div class="create-build-main">
@@ -6492,6 +6494,7 @@
               <h1 data-i18n="World Library">World Library</h1>
             </div>
             <div class="library-head-actions">
+              <button id="btn-open-collection" type="button" class="btn btn-ghost btn-sm" aria-controls="world-collection">World collection</button>
               <button id="btn-open-project-trash" type="button" class="btn btn-ghost btn-sm" aria-controls="trash-section"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg><span data-i18n="Trash">Trash<span id="library-trash-count"></span></span></button>
               <button id="btn-update-all-worlds" type="button" class="btn btn-ghost btn-sm" data-ui-action="update-all-worlds" hidden><svg class="icon" aria-hidden="true"><use href="#i-rotate"/></svg><span data-i18n="Update all">Update all</span></button>
             </div>
@@ -6528,6 +6531,25 @@
             <span id="library-shelf-status" class="library-shelf-status" role="status" aria-live="polite"></span>
           </div>
           <div id="archive-grid" class="card-grid"></div>
+
+          <details id="world-collection" class="world-collection">
+            <summary><strong>World collection</strong> <span id="collection-count"></span></summary>
+            <p>Permanent cards for your worlds. Archive a world to reclaim rebuildable caches while keeping its original maps and edited data in a verified local package.</p>
+            <div class="collection-tools">
+              <label>Search cards <input id="collection-search" type="search" aria-controls="collection-grid" placeholder="World name, seed or edition"></label>
+              <label>Show <select id="collection-filter" aria-controls="collection-grid"><option value="all">All cards</option><option value="favorites">Favourites</option><option value="archived">Archived worlds</option><option value="active">Available worlds</option><option value="rare">Rare, Legendary and Mythic</option></select></label>
+              <button id="collection-discover-open" type="button" class="btn btn-primary">Discover a world</button>
+            </div>
+            <p id="collection-status" role="status" aria-live="polite"></p>
+            <div id="collection-grid" class="collection-grid"></div>
+            <p class="side-note">Archived worlds remain on this device. Back up the collection or download its .cartovox package before changing computers. Linked scenes stay in Scene Studio, and their snapshots travel in the package. Existing scenes are never rolled back by restoring a world.</p>
+          </details>
+          <dialog id="collection-card-dialog" aria-labelledby="collection-card-title">
+            <h2 id="collection-card-title">World card</h2>
+            <img id="collection-card-image" alt="">
+            <p id="collection-card-description"></p>
+            <div class="btn-row"><button id="collection-card-share" type="button" class="btn btn-primary">Share card / save PNG</button><button id="collection-card-close" type="button" class="btn btn-ghost">Close</button></div>
+          </dialog>
 
           <!-- Trash folds away but always says how much it can give back. -->
           <details id="trash-section" class="trash-section">

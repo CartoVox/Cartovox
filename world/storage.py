@@ -265,6 +265,7 @@ def storage_report(worlds_root: str | None = None,
 
     owned = {}
     for key, path in (
+            ("world_collection", os.path.join(data_root, "world-collection")),
             ("trash", os.path.join(worlds_root, ".trash")),
             ("geologic_histories", os.path.join(worlds_root, ".geologic-history")),
             ("logs", os.path.join(data_root, "logs")),

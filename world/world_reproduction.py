@@ -36,7 +36,7 @@ DATA_FILES = {name for name in RECORD_FILES | set(AUTHORITATIVE_FILES)
     'species_overrides.json', 'divisions_overrides.json', 'world_myths.json'}
 DATA_FILES -= {'source_terrain_snapshot.npz', 'source_terrain_snapshot.npz.tectonics.npz', MARKER,
                'campaigns.json', 'regional_projects.json'}
-DATA_FILES.update({'WORLDBOOK.md', 'vectors_bundle.zip'})
+DATA_FILES.update({'WORLDBOOK.md', 'vectors_bundle.zip', 'collection-card.json'})
 MAP_NAME = re.compile(r'\d{2}_[a-zA-Z0-9_.-]+\.png\Z')
 ASSET_NAME = re.compile(r'[\w.-]+\.(?:png|webp|svg|json)\Z')
 

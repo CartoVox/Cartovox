@@ -589,6 +589,9 @@ def atlas_page(
         # Drawings live beside the worlds, not in the browser: one journey's
         # drafts would otherwise reopen as the next journey's canvas.
         shutil.rmtree(atlas_server.data_root / "drawing-drafts", ignore_errors=True)
+        # Collection metadata also lives outside the fixture world. A fresh
+        # fixture at the same path must not inherit another journey's card.
+        shutil.rmtree(atlas_server.data_root / "world-collection", ignore_errors=True)
     context = browser_engine.new_context(
         viewport={"width": viewport["width"], "height": viewport["height"]},
         device_scale_factor=getattr(request.node, "callspec", None).params.get("pixel_ratio", 1)

@@ -207,7 +207,9 @@ def get_worlds(_world_id: str | None, _world_dir: str | None, _query: Query,
     _context(context, "reconcile")()
     # Bounded display cache: the retention preference is applied at most
     # once an hour, on the listing every Library visit already makes.
-    maybe_enforce_retention()
+    from world.manager import worlds_dir
+    root = str(context.get("worlds_root", worlds_dir)())
+    maybe_enforce_retention(root, os.path.dirname(root))
     # Where the worlds are on disk, so the Library can show a world's folder
     # (each world's folder is its id inside this one).
     from world.manager import worlds_dir
@@ -371,6 +373,8 @@ def dispatch_library_route(
             world_dir, error = resolve_world_directory(worlds_root, world_id)
             if error:
                 return JsonResponse(error.body, error.status)
+        adapter_context = dict(context or {})
+        adapter_context.setdefault("worlds_root", lambda: worlds_root)
         return route.adapter(
-            world_id, world_dir, query or {}, params, context or {})
+            world_id, world_dir, query or {}, params, adapter_context)
     return None

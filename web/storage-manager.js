@@ -44,7 +44,8 @@
       evictable: (report.evictable_categories || []).includes(key),
     }));
     const owned = report.owned || {};
-    [['trash', 'Trash (recoverable deletions)'],
+    [['world_collection', 'World collection cards and archives'],
+     ['trash', 'Trash (recoverable deletions)'],
      ['geologic_histories', 'Deep Time histories'],
      ['update_downloads', 'Downloaded updates'],
      ['logs', 'Logs'],

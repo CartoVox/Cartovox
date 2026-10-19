@@ -95,7 +95,7 @@ def preferred_data_root() -> Path | None:
 
 #: Everything under the data root that moves with it when the author picks a
 #: new save folder. A shared library missing here would stay behind silently.
-LIBRARY_FOLDERS = ('worlds', 'scenes', 'structure-library', 'artwork-library',
+LIBRARY_FOLDERS = ('worlds', 'world-collection', 'scenes', 'structure-library', 'artwork-library',
                    'style-library', 'drawing-drafts', 'tracing-drafts', 'inbox', '.notes-inbox-location.json')
 
 

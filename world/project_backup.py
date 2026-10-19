@@ -36,7 +36,7 @@ REQUIRED = {"world.json", "world_summary.json", "world_data.npz"}
 DERIVED_DIRS = {"renders"}
 
 
-def _world_files(world_dir: str, *, include_cache: bool = False, include_vtt_exports: bool = True):
+def _world_files(world_dir: str, *, include_cache: bool = False, include_vtt_exports: bool = True, compact: bool = False):
     """Yield backup members; regenerable display cache stays out by default.
 
     Scaled display sheets, derived style images, generated Compendium pages, job
@@ -59,6 +59,10 @@ def _world_files(world_dir: str, *, include_cache: bool = False, include_vtt_exp
             relative = os.path.relpath(source, world_dir).replace(os.sep, "/")
             if not include_vtt_exports and re.fullmatch(r"exports/\.vtt-map-[^/]+\.zip", relative):
                 continue
+            if compact:
+                from .storage import classify_path
+                if classify_path(relative) == "derived_cache":
+                    continue
             if not include_cache and is_rebuildable_scaled_cache_path(relative):
                 continue
             if backup_excludes(relative, include_cache=include_cache):
@@ -69,7 +73,7 @@ def _world_files(world_dir: str, *, include_cache: bool = False, include_vtt_exp
 
 def export_project_backup(world_dir: str, *,
                           include_cache: bool = False, output_path: str | None = None,
-                          include_vtt_exports: bool = True) -> str:
+                          include_vtt_exports: bool = True, compact: bool = False) -> str:
     """Package committed world and linked scenes under ordered snapshot locks."""
     from .scene_library_lock import library_lock
     folder = Path(world_dir).resolve()
@@ -77,14 +81,14 @@ def export_project_backup(world_dir: str, *,
         # Scene enumeration, nested graph and archive bytes need one namespace
         # snapshot; a linked scene cannot be trashed halfway through its copy.
         with library_lock(folder.parent.parent / 'scenes'):
-            return _export_project_backup(world_dir, include_cache=include_cache, output_path=output_path, include_vtt_exports=include_vtt_exports)
-    return _export_project_backup(world_dir, include_cache=include_cache, output_path=output_path, include_vtt_exports=include_vtt_exports)
+            return _export_project_backup(world_dir, include_cache=include_cache, output_path=output_path, include_vtt_exports=include_vtt_exports, compact=compact)
+    return _export_project_backup(world_dir, include_cache=include_cache, output_path=output_path, include_vtt_exports=include_vtt_exports, compact=compact)
 
 
 @document_snapshot
 def _export_project_backup(world_dir: str, *, include_cache: bool = False,
                            output_path: str | None = None,
-                           include_vtt_exports: bool = True) -> str:
+                           include_vtt_exports: bool = True, compact: bool = False) -> str:
     """Package the complete committed project, including author state."""
     manifest = load_manifest(world_dir)
     if not manifest or not manifest.get("active_revision"):
@@ -100,7 +104,7 @@ def _export_project_backup(world_dir: str, *, include_cache: bool = False,
         "source_world_id": manifest.get("id") or os.path.basename(world_dir),
         "source_revision": manifest.get("active_revision"),
         "project_name": manifest.get("name"),
-        "includes_display_cache": bool(include_cache),
+        "includes_display_cache": bool(include_cache and not compact),
         "cache_note": ("Display cache is rebuilt automatically after "
                        "import; it is omitted unless requested."),
     }
@@ -156,7 +160,7 @@ def _export_project_backup(world_dir: str, *, include_cache: bool = False,
             archive.writestr(FILENAME, build_reader())
             total = count = 0
             for source, relative in _world_files(
-                    world_dir, include_cache=include_cache, include_vtt_exports=include_vtt_exports):
+                    world_dir, include_cache=include_cache, include_vtt_exports=include_vtt_exports, compact=compact):
                 if relative.startswith('linked_scenes/'):
                     raise ValueError('The linked_scenes backup namespace is reserved')
                 total += os.path.getsize(source)
@@ -261,6 +265,14 @@ def _import_project_backup(archive_path: str, worlds_dir: str, *,
                 with archive.open(info) as source, open(target, "wb") as output:
                     shutil.copyfileobj(source, output, length=1024 * 1024)
 
+            if 'collection-archive.json' in archive.namelist():
+                from .world_collection import rebind_inputs
+                if archive.getinfo('collection-archive.json').file_size > 64 * 1024 * 1024:
+                    raise ValueError('Collection archive index exceeds 64 MiB')
+                record = json.loads(archive.read('collection-archive.json'))
+                if not isinstance(record, dict) or record.get('schema_version') != 1:
+                    raise ValueError('Invalid collection archive index')
+                rebind_inputs(temporary, record.get('inputs', []))
             manifest_path = os.path.join(temporary, "world.json")
             with open(manifest_path, "r", encoding="utf-8") as handle:
                 manifest = json.load(handle)

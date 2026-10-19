@@ -413,6 +413,11 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
                     out_dir, atlas_options.get("edition"),
                     atlas_options.get("label_output"), stats.get("atlas_render"),
                     log=handle.log)
+        try:
+            from .world_collection import ensure
+            ensure(out_dir, stats=reg_stats)
+        except (OSError, ValueError) as exc:
+            handle.log(f"[collection] Card will be recovered on the next Library visit: {exc}")
         handle.complete(
             f"Finished in {time.time() - t0:.1f}s",
             outputs={"atlas_requested": atlas, "tier": spec.tier,

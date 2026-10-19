@@ -1011,7 +1011,7 @@ def update_manifest(world_dir: str, updates: Dict[str, Any]) -> Dict[str, Any]:
                "creation_name_key",
                # Each publication's wall time (world/build_history.record_world).
                "builds",
-               "interrupted_job", "example_world", "starter_world"}
+               "interrupted_job", "example_world", "starter_world", "collection_discovery"}
     for key, value in updates.items():
         if key in allowed:
             manifest[key] = value

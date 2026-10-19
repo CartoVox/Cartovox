@@ -838,6 +838,10 @@ def post_generate(body: Body, context: Context,
     from studio_routes.geologic_history import history_dir
 
     worlds_root = str(_context(context, "worlds_root")())
+    discovering = body.get("discover_card") is True
+    if discovering:
+        import secrets
+        body = dict(body, seed=secrets.randbelow(2**31))
     seed, error = number_field(body, "seed", 60613)
     if error is not None:
         return error
@@ -958,6 +962,12 @@ def post_generate(body: Body, context: Context,
     # is always safe.
     world_id = create_world_identity(worlds_root, world_name)
     out_dir = os.path.join(worlds_root, world_id)
+
+    if discovering:
+        if terrain or foundation_history_id or body.get("candidate"):
+            return JsonResponse({"error": "Discover a world uses a fresh procedural seed; shared candidates and imported foundations keep ordinary cards."}, 400)
+        from world.world_collection import issue_ticket
+        manifest_extras = dict(manifest_extras or {}, collection_discovery=issue_ticket(seed))
 
     n_over = len(user_overrides)
     opening = (f"[   0.0s] starting seed {seed}, preset {preset}"
