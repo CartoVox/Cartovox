@@ -2,6 +2,7 @@
 import hashlib
 import json
 import math
+import re
 import numpy as np
 
 
@@ -39,5 +40,37 @@ def plan(inputs,selection):
 
 
 def slot(plate):
+    plate = subject_record(plate)
     name=str(plate.get('file') or '')
     return str(plate.get('kind')),name if plate.get('custom_bounds') or plate.get('realm_subject') else name[:2]
+
+
+def subject_record(plate):
+    """Recover identity markers omitted by the first deferred-record writer."""
+    plate = dict(plate)
+    stem = str(plate.get('source_file') or plate.get('file') or '')
+    if plate.get('variant') == 'unlabelled':
+        stem = stem.removesuffix('-unlabelled')
+    realm = re.fullmatch(r'realm-(\d+)', stem)
+    if realm:
+        plate.update(realm_subject=True, realm_id=int(realm.group(1)))
+    elif re.fullmatch(r'custom-[0-9a-f]{12}', stem):
+        plate['custom_bounds'] = True
+    return plate
+
+
+def regional_choice(selection):
+    """Portable regional subjects, with framing only where it applies."""
+    from .author_plates import FOLLOW, normalise_choice
+    from .plates import region_framing_choice
+    subject = selection.get('region_plates')
+    if subject == 'rectangle':
+        bounds = selection.get('region_bounds')
+        rectangle(bounds)
+        return dict(region_plates='rectangle', region_bounds=list(bounds),
+                    region_title=selection.get('region_title') or 'Selected atlas region')
+    if subject == 'realms':
+        return dict(region_plates='realms',
+                    **({'region_outline': False} if selection.get('region_outline') is False else {}))
+    return {**({'region_plates': FOLLOW} if normalise_choice(subject) == FOLLOW else {}),
+            **region_framing_choice(selection)}

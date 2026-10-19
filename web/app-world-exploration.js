@@ -134,7 +134,11 @@
 
       function composeAtlasPlateBrowserDomain() {
         return window.AtlasPlateBrowser.create({
-          prepareRectangle:()=>{actions.setRegionLensArmed(false);actions.setClimateExplainArmed(false);actions.setMapMeasureEnabled(false);},
+          prepareRectangle:()=>{
+            actions.setRegionLensArmed(false);actions.setClimateExplainArmed(false);actions.setMapMeasureEnabled(false);
+            actions.hideWorldPanel('region-explorer', {persist:false});
+            actions.hideWorldPanel('cell-inspector', {persist:false});
+          },
           document,
           window,
           state,

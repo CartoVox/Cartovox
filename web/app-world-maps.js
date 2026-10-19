@@ -213,6 +213,7 @@
           captureLandmarks: () => ({enabled: Boolean(services.worldExplorationDomain.overlayEnabled()),
             categories: [...services.worldExplorationDomain.overlayCategories()], realm: state.relationsRealm || ''}),
           applyLandmarks: value => {
+            if (value.lettering) services.worldExplorationDomain.setLettering(value.lettering);
             services.worldExplorationDomain.setOverlayCategories(value.categories);
             state.relationsRealm = value.realm;
             services.worldExplorationDomain.setLoreEnabled(value.enabled);

@@ -61,6 +61,18 @@ def test_snapshot_copies_filters_and_restores_existing_owners():
     ''')
 
 
+def test_snapshot_keeps_independent_lettering_without_mutable_aliases():
+    run('''
+      state.mapLettering={text:false,icons:true,fixedSize:true,textSize:1.4,iconSize:.8};
+      const saved=controller.capture();
+      state.mapLettering.text=true;state.mapLettering.iconSize=1.6;
+      assert.equal(saved.landmarks.lettering.text,false);
+      assert.equal(saved.landmarks.lettering.iconSize,.8);
+      await controller.restore(saved,()=>true);
+      assert.deepEqual(calls.find(row=>row[0]==='landmarks')[1].lettering,saved.landmarks.lettering);
+    ''')
+
+
 def test_snapshot_keeps_the_rivers_shown_or_hidden_and_restores_them():
     run('''
       state.mapPresentation.rivers=false;

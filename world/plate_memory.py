@@ -112,12 +112,14 @@ def saved_plate_width(world_dir: str, plate: dict) -> int | None:
 # The fields that describe a plate well enough to render it later. Kept here
 # because both the pause path and the out-of-memory path record the same shape.
 PLATE_RECORD_KEYS = ("kind", "file", "title", "mode", "region", "width_px",
-                     "why", "label_output", "deferred_reason", "subject")
+                     "why", "label_output", "deferred_reason", "subject",
+                     "realm_subject", "realm_id", "custom_bounds", "projection", "world_format")
 
 
 def deferred_plate(plate: dict, reason: str = "") -> dict:
     """A plate reduced to the record that can rebuild it later."""
-    record = {key: value for key, value in plate.items()
+    from .atlas_subjects import subject_record
+    record = {key: value for key, value in subject_record(plate).items()
               if key in PLATE_RECORD_KEYS}
     if reason:
         record["deferred_reason"] = reason

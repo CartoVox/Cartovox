@@ -63,9 +63,17 @@ def clean_view(value):
     if not isinstance(look, dict) or set(look) - {'rivers'} != {'projection', 'map_style', 'shallows'} \
             or ('rivers' in look and type(look['rivers']) is not bool):
         raise ValueError('A map view needs its map appearance')
-    if not isinstance(layers, dict) or set(layers) != {'enabled', 'categories', 'realm'} \
+    if not isinstance(layers, dict) or set(layers) - {'lettering'} != {'enabled', 'categories', 'realm'} \
             or type(layers['enabled']) is not bool or not isinstance(layers['realm'], str):
         raise ValueError('Invalid borders and places selection')
+    lettering = {}
+    if 'lettering' in layers:
+        choice = layers['lettering']
+        if not isinstance(choice, dict) or set(choice) != {'text', 'icons', 'fixedSize', 'textSize', 'iconSize'} \
+                or any(type(choice[key]) is not bool for key in ('text', 'icons', 'fixedSize')):
+            raise ValueError('Invalid saved map lettering')
+        lettering = {'lettering': {**{key: choice[key] for key in ('text', 'icons', 'fixedSize')},
+                                  **{key: number(choice[key], .6, 1.8) for key in ('textSize', 'iconSize')}}}
     if not isinstance(grid, dict) or set(grid) != {'mode', 'size'} \
             or grid['mode'] not in ('off', 'square', 'hex') \
             or not isinstance(grid['size'], dict) or set(grid['size']) != {'square', 'hex'} \
@@ -88,7 +96,7 @@ def clean_view(value):
                              for key, item in look.items()},
             'turn': number(value['turn'], -180, 180), 'filters': filters,
             'landmarks': {'enabled': layers['enabled'], 'categories': strings(layers['categories']),
-                          'realm': text(layers['realm']) if layers['realm'] else ''},
+                          'realm': text(layers['realm']) if layers['realm'] else '', **lettering},
             'grid': {'mode': grid['mode'], 'size': dict(grid['size'])}}
 
 

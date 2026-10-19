@@ -44,6 +44,19 @@
     let labelRefreshWorld = null;
     let pendingLabelRefresh = null;
     let rectangleWorld = null,rectangleFirst = null;
+    function syncSubjectControls() {
+      const subject = doc.getElementById('atlas-generate-subject')?.value || 'hearths';
+      const regional = doc.getElementById('atlas-generate-regions')?.checked;
+      const frame = doc.getElementById('atlas-generate-region-frame');
+      const outline = doc.getElementById('atlas-generate-region-outline');
+      if (frame) frame.disabled = !regional || subject === 'realms' || subject === 'rectangle';
+      if (outline) outline.disabled = !regional || subject === 'rectangle';
+      const fields = doc.getElementById('atlas-rectangle-fields');
+      if (fields) {
+        fields.hidden = !regional || subject !== 'rectangle';
+        fields.disabled = fields.hidden;
+      }
+    }
     function cancelRectangle(){
       state.atlasRectangleArmed=false;rectangleFirst=null;
       const button=doc.getElementById('btn-atlas-rectangle');
@@ -77,6 +90,7 @@
       doc.getElementById('atlas-generate-regions').checked=true;
       doc.getElementById('atlas-generate-world').checked=false;
       doc.getElementById('atlas-generate-continents').checked=false;
+      syncSubjectControls();
       const form=doc.getElementById('atlas-generate-form');form.closest('details').open=true;
       switchTab('atlas');form.scrollIntoView({block:'center'});
       doc.getElementById('atlas-region-title').focus();
@@ -180,6 +194,8 @@
       const hasRegionPlates = deferred.some(plate => plate.kind === 'region');
       const regionFrame = render?.selection?.region_frame === 'close' ? 'close' : 'whole';
       const regionOutline = render?.selection?.region_outline !== false;
+      const customSubject = ['realms', 'rectangle'].includes(render?.selection?.region_plates);
+      const rectangleSubject = render?.selection?.region_plates === 'rectangle';
 
       const budget = memory && memory.peak_gb != null ? `
         <p class="side-note">Largest remaining sheet needs about
@@ -221,7 +237,7 @@
             <small data-i18n="Both versions is recommended.">Both versions is recommended.</small>
             <small data-i18n="Names and lore stay in the project even when plate labels are omitted.">Names and lore stay in the project even when plate labels are omitted.</small>
           </label>
-          ${authorRegions > 0 && render?.selection?.include_regions !== false ? `
+          ${authorRegions > 0 && !customSubject && render?.selection?.include_regions !== false ? `
           <label class="atlas-deferred-lettering" for="deferred-atlas-follow-regions">
             <span><input type="checkbox" id="deferred-atlas-follow-regions"
               ${render?.selection?.region_plates === 'mine' ? 'checked' : ''}>
@@ -232,7 +248,7 @@
           <label class="atlas-deferred-lettering" for="deferred-atlas-region-frame"
                  data-tip="Fit each regional plate to all of its region, or keep the closer view around its capital">
             <span data-i18n="Region frame">Region frame</span>
-            <select id="deferred-atlas-region-frame">
+            <select id="deferred-atlas-region-frame" ${customSubject ? 'disabled' : ''}>
               <option value="whole" ${regionFrame === 'whole' ? 'selected' : ''} data-i18n="Whole region">Whole region</option>
               <option value="close" ${regionFrame === 'close' ? 'selected' : ''} data-i18n="Around capital">Around capital</option>
             </select>
@@ -240,7 +256,7 @@
           <label class="atlas-deferred-lettering" for="deferred-atlas-region-outline"
                  data-tip="Outline each regional plate's own region and fade the land beyond it">
             <span data-i18n="Region border">Region border</span>
-            <select id="deferred-atlas-region-outline">
+            <select id="deferred-atlas-region-outline" ${rectangleSubject ? 'disabled' : ''}>
               <option value="drawn" ${regionOutline ? 'selected' : ''} data-i18n="Drawn">Drawn</option>
               <option value="none" ${regionOutline ? '' : 'selected'} data-i18n="None">None</option>
             </select>
@@ -458,6 +474,7 @@
     }
 
     async function loadAtlasPlates() {
+      if (rectangleWorld && rectangleWorld !== state.activeWorldId) cancelRectangle();
       const version = ++loadVersion;
       removeListeners(renderListeners);
       const list = doc.getElementById('atlas-plate-list');
@@ -701,8 +718,8 @@
             body: JSON.stringify({
               ...(quality ? { quality } : {}), label_output: labelOutput,
               ...(follow ? { region_plates: follow.checked ? 'mine' : 'hearths' } : {}),
-              ...(regionFrame ? { region_frame: regionFrame.value } : {}),
-              ...(regionOutline ? { region_outline: regionOutline.value !== 'none' } : {}),
+              ...(regionFrame && !regionFrame.disabled ? { region_frame: regionFrame.value } : {}),
+              ...(regionOutline && !regionOutline.disabled ? { region_outline: regionOutline.value !== 'none' } : {}),
             }) });
         const result = await response.json();
         if (!response.ok) {
@@ -1029,8 +1046,8 @@
       listen(doc.getElementById('btn-atlas-rectangle'),'click',armRectangle);
       listen(doc.getElementById('atlas-choose-rectangle'),'click',armRectangle);
       listen(doc.getElementById('atlas-generate-subject'),'change',event=>{
-        const fields=doc.getElementById('atlas-rectangle-fields');if(fields)fields.hidden=event.target.value!=='rectangle';
         doc.getElementById('atlas-generate-regions').checked=true;
+        syncSubjectControls();
       });
       listen(win,'keydown',event=>{if(event.key==='Escape' && state.atlasRectangleArmed)cancelRectangle();});
       listen(doc.getElementById('atlas-generate-form'), 'submit', event => {
@@ -1043,13 +1060,14 @@
           world_format: doc.getElementById('atlas-generate-world-format')?.value || 'both',
           projection: doc.getElementById('atlas-generate-projection')?.value || 'equal-earth',
           // Whole regions with their border drawn unless either is turned off.
-          ...(doc.getElementById('atlas-generate-region-frame')?.value === 'close'
+          ...(!doc.getElementById('atlas-generate-region-frame')?.disabled && doc.getElementById('atlas-generate-region-frame')?.value === 'close'
             ? { region_frame: 'close' } : {}),
-          ...(doc.getElementById('atlas-generate-region-outline')?.value === 'none'
+          ...(!doc.getElementById('atlas-generate-region-outline')?.disabled && doc.getElementById('atlas-generate-region-outline')?.value === 'none'
             ? { region_outline: false } : {}),
         };
         const status = doc.getElementById('atlas-generate-status');
-        if(atlasOptions.region_plates==='rectangle') {
+        if (!atlasOptions.include_regions) delete atlasOptions.region_plates;
+        if(atlasOptions.include_regions && atlasOptions.region_plates==='rectangle') {
           const values=['south','north','west','east'].map(key=>doc.getElementById('atlas-region-'+key)?.value);
           if(values.some(value=>value==='' || !Number.isFinite(Number(value)))){if(status)status.textContent='Choose two corners or enter all four rectangle coordinates.';return;}
           atlasOptions.region_bounds=values.map(Number);
@@ -1069,11 +1087,7 @@
         const world = doc.getElementById('atlas-generate-world');
         const format = doc.getElementById('atlas-generate-world-format');
         const projection = doc.getElementById('atlas-generate-projection');
-        const regions = doc.getElementById('atlas-generate-regions');
-        ['atlas-generate-region-frame', 'atlas-generate-region-outline'].forEach(id => {
-          const control = doc.getElementById(id);
-          if (control) control.disabled = !regions?.checked;
-        });
+        syncSubjectControls();
         if (format) format.disabled = !world?.checked;
         if (projection) projection.disabled = !world?.checked || format?.value === 'rectangular';
       });

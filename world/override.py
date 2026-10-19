@@ -722,12 +722,11 @@ def _generation_atlas_request(atlas_enabled, atlas_region, atlas_plan,
     }
 
 
-def _region_plates_choice(options: Mapping[str, Any]) -> Dict[str, str]:
-    """``{"region_plates": "mine"}`` when the author's regions frame the
-    regional plates (world/author_plates.py), else nothing."""
-    from .author_plates import FOLLOW, normalise_choice
-    return ({"region_plates": FOLLOW}
-            if normalise_choice(options.get("region_plates")) == FOLLOW else {})
+def _region_plates_choice(options: Mapping[str, Any]) -> Dict[str, Any]:
+    """Carry post-generation subject choices into generation and rebuilds."""
+    from .atlas_subjects import regional_choice
+    return {key: value for key, value in regional_choice(options).items()
+            if key in {"region_plates", "region_bounds", "region_title"}}
 
 
 def _rebuild_atlas_request(out_dir: str, previous_summary: Mapping[str, Any]
@@ -739,10 +738,15 @@ def _rebuild_atlas_request(out_dir: str, previous_summary: Mapping[str, Any]
         os.path.exists(os.path.join(out_dir, "16_atlas_world.png"))
     previous_atlas = dict(previous_summary.get("atlas_render") or {})
     selection = dict(previous_atlas.get("selection") or {})
+    from .deferred_atlas import _authored_completed_plates
+    authored_subjects = [plate for plate in _authored_completed_plates(
+        [*(previous_summary.get("atlas_plates") or []), *(previous_atlas.get("deferred") or [])])
+        if plate.get("custom_bounds") or plate.get("realm_subject")]
     return {
         "draw": has_plates,
         "later": bool(previous_atlas.get("available_later")) and not has_plates,
         "quality": str(previous_atlas.get("quality") or "publication"),
+        "authored_subjects": authored_subjects,
         "selection": {
             "include_world": bool(selection.get("include_world", True)),
             "include_continents": bool(selection.get("include_continents", True)),
@@ -2917,9 +2921,15 @@ def _chosen_plates(ctx: SimpleNamespace, sim: SimpleNamespace,
                            sim.settle, named, max_continents=cfg.plate_max_continents,
                            max_regions=cfg.plate_max_regions, **framing)
     from .author_plates import plan as _follow_regions
-    plates, note = _follow_regions(plates, grid, cfg, sim.land, ctx.out_dir,
-                                   request["selection"].get("region_plates"),
-                                   outline=framing["outline"])
+    from .atlas_subjects import plan as subject_plan, slot
+    subjects = subject_plan(dict(cfg=cfg, grid=grid, land=sim.land, settlement=sim.settle, names=named),
+                            request["selection"]) if request["selection"].get("include_regions", True) else []
+    if subjects is not None:
+        plates, note = [plate for plate in plates if plate['kind'] != 'region'] + subjects, None
+    else:
+        plates, note = _follow_regions(plates, grid, cfg, sim.land, ctx.out_dir,
+                                       request["selection"].get("region_plates"),
+                                       outline=framing["outline"])
     if note:
         ctx.step(f"  {note}")
     if request["region"]:
@@ -2937,6 +2947,23 @@ def _chosen_plates(ctx: SimpleNamespace, sim: SimpleNamespace,
     if request["filter"]:
         from .plates import select_plate_formats
         plates = select_plate_formats(plates, request["selection"])
+    # Separately authored sheets remain part of the world, even if the last
+    # atlas action drew only a world sheet or one different rectangle.
+    chosen = {slot(plate) for plate in plates}
+    for saved in request.get("authored_subjects") or []:
+        if slot(saved) not in chosen:
+            plate = dict(saved)
+            if plate.get("realm_subject"):
+                identifier = int(plate["realm_id"])
+                plate["title"] = (named.get("realms") or {}).get(f"C{identifier + 1}") or plate.get("title")
+                realm = getattr(sim.settle, 'realm', None)
+                if realm is not None and np.shape(realm) == np.shape(sim.land):
+                    cells = np.argwhere(np.asarray(sim.land, bool) & (realm == identifier))
+                    if cells.size:
+                        from .plates import _whole_window
+                        plate["region"] = _whole_window(grid, cells, cfg.plate_region_km * .6)
+            plates.append(plate)
+            chosen.add(slot(plate))
     return plates
 
 

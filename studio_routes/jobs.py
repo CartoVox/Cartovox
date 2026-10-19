@@ -454,7 +454,8 @@ def _atlas_options(body: Body) -> tuple[dict[str, Any] | None, JsonResponse | No
         return None, JsonResponse({
             "error": "Atlas edition must be none or one of: " + ", ".join(EDITION_PAGES)}, 400)
     from world.lake_display import normalise_lake_display_profile
-    subject=str(raw_atlas_options.get('region_plates') or 'hearths')
+    has_regions = bool(raw_atlas_options.get('include_regions', True))
+    subject = str(raw_atlas_options.get('region_plates') or 'hearths') if has_regions else 'hearths'
     if subject not in ('hearths','mine','realms','rectangle'):
         return None,JsonResponse({'error':'Choose hearths, your regions, all realms or a rectangle'},400)
     custom={}
@@ -483,7 +484,8 @@ def _atlas_options(body: Body) -> tuple[dict[str, Any] | None, JsonResponse | No
         **({"city_maps": raw_atlas_options["city_maps"]} if "city_maps" in raw_atlas_options else {}),
         # The author's drawn realms and child maps frame the regional plates
         # (world/author_plates.py); absent, the hearths do, as before.
-        **({'region_plates':subject} if subject!='hearths' else {}),**custom,
+        **({'region_plates': subject}
+           if has_regions and ('region_plates' in raw_atlas_options or subject != 'hearths') else {}), **custom,
         # Whole regions, outlined, unless the author turns either off
         # (world/plates.py); recorded only when they do.
         **region_framing_choice(raw_atlas_options),

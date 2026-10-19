@@ -58,6 +58,8 @@ def plate_reading(directory,fields,row,col,shape):
     ids=fields.get('plate_id')
     if ids is None or ids.shape!=shape:return None
     identifier=int(ids[row,col])
+    if identifier < 0:
+        return dict(line='No saved plate at this cell')
     provenance=read_json(os.path.join(directory,'tectonic_provenance.json'),{}) or {}
     plate=next((item for item in provenance.get('plates',[]) if item.get('id')==identifier),{})
     parts=[f'Plate {identifier+1}']
@@ -67,7 +69,9 @@ def plate_reading(directory,fields,row,col,shape):
         value=plate.get(key)
         if isinstance(value,(int,float)) and np.isfinite(value):parts.append(f'{label} {value:g} {unit}')
     pole=plate.get('euler_pole') or {}
-    if 'latitude_deg' in pole and 'longitude_deg' in pole:parts.append(f"Euler pole {pole['latitude_deg']:g}°, {pole['longitude_deg']:g}°")
+    if not isinstance(pole, dict):pole={}
+    if all(type(pole.get(key)) in (int, float) and np.isfinite(pole[key]) for key in ('latitude_deg', 'longitude_deg')):
+        parts.append(f"Euler pole {pole['latitude_deg']:g}°, {pole['longitude_deg']:g}°")
     east,north=fields.get('plate_velocity_east'),fields.get('plate_velocity_north')
     if east is not None and north is not None and east.shape==north.shape==shape:
         config=read_json(os.path.join(directory,'world_config.json'),{}) or {}

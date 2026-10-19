@@ -147,6 +147,7 @@
           loadRegionAt: actions.loadRegionAt,
           inspectMapCell,
           syncMapOverlays: actions.syncMapOverlays,
+          syncMapLettering: () => services.worldExplorationDomain?.syncLettering?.(),
           updateMapResolutionBadge: actions.updateMapResolutionBadge,
           scheduleAutoMapDetail: actions.scheduleAutoMapDetail,
           switchTab: actions.switchTab,

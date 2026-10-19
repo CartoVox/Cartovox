@@ -219,6 +219,32 @@ def test_recreated_world_can_render_a_new_illustrated_atlas(original,tmp_path):
     assert signature(target)==signature(source)
 
 
+def test_terrain_rebuild_keeps_separately_added_atlas_areas(original,tmp_path):
+    import shutil
+    from world.deferred_atlas import render_saved_atlas_variants
+    from world.override import resimulate_with_overrides
+    source, cfg = original
+    target = tmp_path / 'authored-atlas'
+    shutil.copytree(source, target)
+    config = read_json(str(target / 'world_config.json'))
+    config.update(out_dir=str(target), plate_width_world=420,
+                  plate_width_continent=420, plate_width_region=420)
+    (target / 'world_config.json').write_text(json.dumps(config))
+    for index, bounds in enumerate(([-20, 20, -80, 20], [-10, 30, 10, 90])):
+        render_saved_atlas_variants(str(target), label_output='both', atlas_options=dict(
+            include_world=False, include_continents=False, include_regions=True,
+            region_plates='rectangle', region_bounds=bounds, region_title=f'Authored coast {index}'))
+    before = read_json(str(target / 'world_summary.json'))
+    custom = {row['file'] for row in before['atlas_plates'] if row.get('custom_bounds')}
+    assert len(custom) == 4
+    resimulate_with_overrides('authored-atlas', cfg.seed, 'balanced', {}, output_dir=str(target),
+        register=False, name_continuity=True, reuse_checkpoint=False, log_callback=lambda *_: None)
+    after = read_json(str(target / 'world_summary.json'))
+    kept = [row for row in after['atlas_plates'] if row.get('custom_bounds')]
+    assert {row['file'] for row in kept} == custom
+    assert all((target / row['path']).is_file() for row in kept)
+
+
 def test_full_data_must_match_the_reviewed_ground(original):
     source,_=original
     payload=reproduction.pack(str(source))

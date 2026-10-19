@@ -30,7 +30,8 @@ def map_point(page, alternate=False):
       const xs=alternate?[.7,.6,.5,.4,.3]:[.4,.5,.3,.6,.7];
       for(const fy of [.3,.4,.2,.5,.6])for(const fx of xs){
         const x=left+(right-left)*fx,y=top+(bottom-top)*fy;
-        if(document.elementFromPoint(x,y)===image)return {x,y};
+        if(document.elementFromPoint(x,y)===image && AtlasMapGeometry.pointToLatLon(
+            mapInteractionsDomain.currentGeoRect(),x,y,{slack:1}))return {x,y};
       }
       throw new Error('No exposed map point');
     }""", alternate)
@@ -82,16 +83,47 @@ def test_camera_gradients_hover_lettering_and_moving_lens(atlas_page,tmp_path):
     page.locator('#map-lettering-text').check()
     page.locator('#map-lettering-iconSize').fill('1.5');page.locator('#map-lettering-iconSize').dispatch_event('input')
     assert page.locator('#lore-map-overlay').evaluate("el=>el.style.getPropertyValue('--lore-icon-size')")=='1.5'
+    page.locator('#map-lettering-text').uncheck()
+    page.locator('#map-lettering-textSize').fill('1.4');page.locator('#map-lettering-textSize').dispatch_event('input')
     page.locator('#map-view-menu > summary').click()
+    page.locator('#btn-map-views').click()
+    page.locator('#saved-map-name').fill('Independent lettering')
+    page.locator('#saved-map-save').click()
+    expect(page.locator('#saved-map-status')).to_have_text('View saved with this world.')
+    page.keyboard.press('Escape')
+    page.locator('#map-view-menu > summary').click()
+    page.locator('#map-lettering-text').check()
+    page.locator('#map-lettering-fixedSize').uncheck()
+    page.locator('#map-lettering-iconSize').fill('0.8');page.locator('#map-lettering-iconSize').dispatch_event('input')
+    page.locator('#map-view-menu > summary').click()
+    app.failures.ignore_navigation_aborts=True
+    page.reload();app.open_fixture_world()
+    page.locator('#btn-map-views').click();page.locator('[data-view-action="open"]').click()
+    expect(page.locator('#saved-map-views')).to_be_hidden(timeout=45000)
+    app.wait_for_map_ready()
+    expect(page.locator('#lore-map-overlay')).to_have_class(re.compile('hide-text'))
+    assert page.evaluate('state.mapLettering')==dict(text=False,icons=True,fixedSize=True,textSize=1.4,iconSize=1.5)
+    glyph=page.locator('#lore-map-overlay .lore-marker-glyph').first
+    height=glyph.bounding_box()['height']
+    page.locator('#btn-zoom-out').click(click_count=6);app.wait_for_map_ready()
+    assert page.evaluate('state.mapZoom')<1
+    assert glyph.bounding_box()['height']==pytest.approx(height,abs=1)
+    page.locator('#btn-zoom-reset').click();app.wait_for_map_ready()
     app.open_world_tool('#btn-region-lens');app.wait_for_map_ready()
     point=map_point(page);page.mouse.click(**point)
     expect(page.locator('#region-explorer')).to_be_visible()
+    page.wait_for_function('state.activeRegion !== null')
+    previous=page.evaluate('state.activeRegion.center')
+    page.locator('#btn-move-region-lens').click();page.keyboard.press('Escape')
+    expect(page.locator('#region-explorer')).to_be_visible()
+    assert page.evaluate('state.activeRegion.center')==previous
     page.locator('#btn-move-region-lens').click()
     assert page.evaluate('state.regionLensArmed')
     expect(page.locator('#region-explorer')).to_be_hidden()
     with page.expect_response(lambda response:'/region?' in response.url):
         point=map_point(page,alternate=True);page.mouse.click(**point)
     assert page.evaluate('state.regionLensArmed') is False
+    page.wait_for_function('previous=>state.activeRegion && JSON.stringify(state.activeRegion.center)!==JSON.stringify(previous)',arg=previous)
     expect(page.locator('#region-explorer')).to_be_visible()
     expect(page.locator('#cell-inspector')).to_be_hidden()
     page.screenshot(path=str(tmp_path/'map-feedback.png'))
@@ -100,8 +132,12 @@ def test_camera_gradients_hover_lettering_and_moving_lens(atlas_page,tmp_path):
 
 def test_rectangle_and_all_realm_plates_render_after_generation(atlas_page):
     app=atlas_page;page=app.page;folder=app.server.world_dir
-    config=json.loads((folder/'world_config.json').read_text());config.update(plate_width_region=600,plate_max_regions=1)
+    config=json.loads((folder/'world_config.json').read_text());config.update(plate_width_world=600,plate_width_region=600,plate_max_regions=1)
     (folder/'world_config.json').write_text(json.dumps(config))
+    summary=json.loads((folder/'world_summary.json').read_text())
+    source=json.loads((folder/'atlas_source.json').read_text())
+    source['civilization']=dict(cradles=summary['cradles'],secondary=summary['secondary_centres'],towns=[])
+    (folder/'atlas_source.json').write_text(json.dumps(source))
     expected=(folder/'world_data.npz').read_bytes()
     app.open_fixture_world();app.open_world_tool('#btn-atlas-rectangle');app.wait_for_map_ready()
     box=page.locator('#active-map-img').bounding_box()
@@ -131,3 +167,65 @@ def test_rectangle_and_all_realm_plates_render_after_generation(atlas_page):
     assert {row['subject']['realm'] for row in summary['atlas_plates'] if row.get('realm_subject')}=={0,1}
     assert all((folder/row['path']).is_file() for row in rectangles)
     assert (folder/'world_data.npz').read_bytes()==expected
+    page.locator('#btn-view-generated-world').click();app.open_workspace('world','atlas')
+    if not page.locator('.atlas-generate').evaluate('el=>el.open'):page.locator('.atlas-generate > summary').click()
+    page.locator('#atlas-generate-subject').select_option('hearths')
+    with page.expect_response('**/atlas/render-variants') as started:page.locator('#atlas-generate-submit').click()
+    assert started.value.ok
+    page.wait_for_function("document.getElementById('generation-modal').dataset.interactionState==='completed'",timeout=120000)
+    current=json.loads((folder/'world_summary.json').read_text())
+    assert current['atlas_render']['selection'].get('region_plates','hearths')=='hearths'
+    assert 'region_bounds' not in current['atlas_render']['selection']
+    page.locator('#btn-view-generated-world').click();app.open_workspace('world','atlas')
+    if not page.locator('.atlas-generate').evaluate('el=>el.open'):page.locator('.atlas-generate > summary').click()
+    page.locator('#atlas-generate-subject').select_option('rectangle')
+    page.locator('#atlas-region-north').fill('999')
+    page.locator('#atlas-generate-regions').uncheck();page.locator('#atlas-generate-world').check()
+    expect(page.locator('#atlas-rectangle-fields')).to_be_disabled()
+    with page.expect_response('**/atlas/render-variants') as started:page.locator('#atlas-generate-submit').click()
+    assert started.value.ok and 'region_plates' not in started.value.request.post_data_json['atlas_options']
+    page.wait_for_function("document.getElementById('generation-modal').dataset.interactionState==='completed'",timeout=120000)
+    assert all((folder/row['path']).is_file() for row in rectangles)
+    assert (folder/'world_data.npz').read_bytes()==expected
+
+
+def test_cancelled_realm_atlas_resumes_selected_realms(atlas_page,monkeypatch):
+    import threading
+    from world import atlas
+    app=atlas_page;page=app.page;folder=app.server.world_dir
+    config=json.loads((folder/'world_config.json').read_text());config.update(plate_width_region=600,plate_max_regions=1)
+    (folder/'world_config.json').write_text(json.dumps(config))
+    fields=(folder/'world_data.npz').read_bytes()
+    drawn=threading.Event();release=threading.Event();original=atlas.render_atlas;calls=[]
+    def hold_first(*args,**kwargs):
+        result=original(*args,**kwargs);calls.append(True)
+        if len(calls)==1:
+            drawn.set()
+            if not release.wait(20):raise RuntimeError('Cancellation test did not release the renderer')
+        return result
+    monkeypatch.setattr(atlas,'render_atlas',hold_first)
+    app.open_fixture_world();app.open_workspace('world','atlas')
+    page.locator('.atlas-generate > summary').click()
+    page.locator('#atlas-generate-world').uncheck();page.locator('#atlas-generate-continents').uncheck()
+    page.locator('#atlas-generate-subject').select_option('realms')
+    page.locator('#atlas-generate-quality').select_option('draft')
+    try:
+        page.locator('#atlas-generate-submit').click()
+        assert drawn.wait(15)
+        with page.expect_response('**/api/generate/cancel') as cancelled:page.locator('#btn-cancel-generation').click()
+        assert cancelled.value.ok
+    finally:release.set()
+    page.wait_for_function("document.getElementById('generation-modal').dataset.interactionState==='completed'",timeout=120000)
+    paused=json.loads((folder/'world_summary.json').read_text())
+    assert len(paused['atlas_render']['deferred'])==1
+    assert paused['atlas_render']['deferred'][0]['realm_subject']
+    page.locator('#btn-view-generated-world').click();app.open_workspace('world','atlas')
+    expect(page.locator('#deferred-atlas-region-frame')).to_be_disabled()
+    page.locator('#deferred-atlas-region-outline').select_option('none')
+    with page.expect_response('**/atlas/render-deferred') as resumed:page.locator('#btn-render-deferred-atlas-draft').click()
+    assert resumed.value.ok and 'region_plates' not in resumed.value.request.post_data_json
+    page.wait_for_function("document.getElementById('generation-modal').dataset.interactionState==='completed'",timeout=120000)
+    summary=json.loads((folder/'world_summary.json').read_text())
+    assert {row['realm_id'] for row in summary['atlas_plates'] if row.get('realm_subject')}=={0,1}
+    assert not summary['atlas_render']['deferred']
+    assert (folder/'world_data.npz').read_bytes()==fields

@@ -26,6 +26,24 @@ def _registry() -> JobRegistry:
     return JobRegistry("test", gate=MemoryGate())
 
 
+@pytest.mark.parametrize('kind', ['atlas_variants', 'atlas_deferred'])
+@pytest.mark.parametrize('mode', [None, 'run', 'atlas'])
+def test_standalone_atlas_cancellation_waits_for_plate_publication(kind, mode):
+    registry = _registry()
+    registry.jobs['plates'] = jobs.new_job('plates', 1, 'balanced', 'start', 'Loading',
+                                         cancellable=True, kind=kind)
+    log, progress, cancel = registry.reporters('plates')
+    progress(.1, 'Reading saved fields')
+    assert registry.jobs['plates']['atlas_phase'] is True
+    result, status = registry.request_cancel('plates', mode=mode)
+    assert status == 200 and result['status'] == 'deferring_atlas'
+    assert registry.jobs['plates']['skip_remaining_atlas']
+    assert not registry.jobs['plates'].get('cancel_requested')
+    progress(.5, 'completed plate 1 of 2')
+    log('Published the completed plate and saved the remaining plan')
+    cancel()  # Cooperative cancellation cannot interrupt the publication.
+
+
 class _StubHandle:
     """The parts of ``JobHandle`` a rebuild runner actually calls."""
 

@@ -101,6 +101,18 @@ This note grows as the work lands.
   rectangles are supported, and each chosen area gets its own stable plate
   identity. Named and unlabelled versions use the same saved geography;
   existing plates remain available and no world simulation is rerun.
+  Ocean-only and entirely inland rectangles also render without missing or
+  artificial coastlines. Switching back to Suggested regions clears stale
+  rectangle coordinates; world-only requests ignore unused region controls.
+  Cancelled realm and rectangle jobs retain their exact subjects on resume,
+  with fast stop requests handled between complete plates even before the
+  browser's first progress poll, so progress reporting cannot interrupt
+  publication of the completed sheets and remaining plan. Older deferred
+  records missing identity markers are recovered too, and pending records
+  keep their projection and world format. Framing changes
+  affect waiting sheets, and mismatched lettering companions are retained in
+  plates/retired rather than offered as matching pairs. Terrain rebuilds keep
+  separately added rectangles and realm plates, beyond the last atlas choice.
 - Tectonic plates now draw from saved plate fields with a Land fill slider,
   clear coastlines, coloured boundaries and motion arrows when available.
   Hover readings show the plate's saved area, oceanic reference age, Euler pole,
@@ -111,19 +123,29 @@ This note grows as the work lands.
   shelf continues to save and restore chosen positions. Explicit saved views,
   focused places and gestures made during loading take precedence over the
   automatic position retention.
+  Rapidly leaving and revisiting a loading layer ignores its older callbacks.
 - View → Overlay text and symbols separates lettering from symbols, gives
   each its own size control, and can keep their screen size steady while
   zooming. Choices are remembered for each world on this device, including on
   realm and subdivision maps. These controls affect interactive overlays;
   illustrated plates retain their named and unlabelled export choices.
+  Named views now carry these lettering choices through reload and project
+  backups; older views keep their compatible behaviour. Fixed-size lettering
+  updates on every zoom change, including below fit size, with stable symbol
+  strokes as well as shapes.
 - The open Regional lens has a Move regional lens button. Choose it, then
   click the new centre without opening the cell inspector instead. Its panel
   steps aside while choosing so the map remains reachable on narrow screens.
+  Escape cancels a move and returns to the previous lens. Atlas rectangle
+  selection also puts the lens and cell inspector aside to expose the map.
 - New generation and terrain rebuilds group tiny islands with nearby larger
   natural regions when their terrain and climate class match. Only islands
   of at most eight cells below the region area threshold and within 350 km
   qualify; remote islands, different terrain and held local-rebuild regions
   retain their identities. Sea cells stay outside the regions.
+  Hosts must meet the region area threshold. Grouped regions describe their
+  largest physical landmass by area, so extra small polar cells cannot make
+  a region containing a substantial island appear to be an isolated islet.
 - The lower-left hover reader now covers additional dynamic layers, including
   UV exposure and vegetation types. Readings follow the selected variant and
   saved native-cell classification, show units for numerical fields, and say
@@ -132,6 +154,8 @@ This note grows as the work lands.
   completed drawing marked busy. Realm atlas titles still follow name edits
   after a later request adds rectangle plates. Hover caches follow refreshed
   map revisions so rebuilding a world replaces its older cell readings.
+  Unassigned tectonic cells report that no plate is saved; unavailable Euler
+  pole numbers are omitted without breaking the rest of the reading.
 
 - Atlas VTT exports now offer Include world maps, places and lore (GM), on
   by default. Saved numbered maps, atlas plates and city plans become separate

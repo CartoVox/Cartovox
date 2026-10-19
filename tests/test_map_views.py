@@ -21,7 +21,10 @@ def view():
             'grid': {'mode': 'hex', 'size': {'square': '10', 'hex': '500'}}}
 
 
-def test_views_round_trip_project_backup_and_do_not_touch_simulation(tmp_path, view):
+@pytest.mark.parametrize('with_lettering', [False, True])
+def test_views_round_trip_project_backup_and_do_not_touch_simulation(tmp_path, view, with_lettering):
+    if with_lettering:
+        view['landmarks']['lettering'] = dict(text=False, icons=True, fixedSize=True, textSize=1.4, iconSize=.8)
     root = tmp_path / 'source'; root.mkdir()
     ensure_manifest(str(root), world_id='world_old', seed=7, name='Old Home', project_status='completed')
     update_manifest(str(root), {'active_revision': 'r0001'})
@@ -37,6 +40,15 @@ def test_views_round_trip_project_backup_and_do_not_touch_simulation(tmp_path, v
     destination = tmp_path / 'library'; destination.mkdir()
     restored = import_project_backup(export_project_backup(str(root)), str(destination))
     assert map_views.read(str(destination / restored['world_id'])) == saved
+
+
+@pytest.mark.parametrize('key,value', [('text', 'no'), ('iconSize', 5), ('textSize', float('nan'))])
+def test_invalid_lettering_does_not_write_a_bookmark(tmp_path, view, key, value):
+    view['landmarks']['lettering'] = dict(text=False, icons=True, fixedSize=True, textSize=1.4, iconSize=.8)
+    view['landmarks']['lettering'][key] = value
+    with pytest.raises(ValueError):
+        map_views.clean_view(dict(view, id='v1'))
+    assert not (tmp_path / 'map_views.json').exists()
 
 
 def test_rename_replace_delete_require_current_revision_and_keep_identity(tmp_path, view):

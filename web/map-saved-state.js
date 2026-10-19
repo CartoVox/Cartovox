@@ -17,6 +17,10 @@
         throw new Error('Open a saved world and wait for its map to finish drawing.');
       }
       const filter = catalog.dynamicMapFilter(layer);
+      const landmarks = captureLandmarks ? captureLandmarks() : {
+        enabled: Boolean(state.loreOverlayEnabled), categories: [...state.loreOverlayCategories],
+        realm: state.relationsRealm || ''};
+      if (state.mapLettering) landmarks.lettering = {...state.mapLettering};
       return {
         layer: layer.id, layer_title: layer.title, camera,
         presentation: {
@@ -27,9 +31,7 @@
         turn: projection.centreLongitude(),
         filters: filter ? {selected: [...filter.selected], overlays: {...filter.overlays},
           variant: filter.variant, parameters: {...filter.parameters}} : null,
-        landmarks: captureLandmarks ? captureLandmarks() : {
-          enabled: Boolean(state.loreOverlayEnabled), categories: [...state.loreOverlayCategories],
-          realm: state.relationsRealm || ''},
+        landmarks,
         grid: extras().captureGrid(),
       };
     }

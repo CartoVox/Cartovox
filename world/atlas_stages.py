@@ -637,7 +637,13 @@ def stage_coast_and_sea(canvas: Canvas, fields: PlateFields,
     Wp, Hp, mode = geometry.Wp, geometry.Hp, geometry.mode
     unit_px = geometry.unit_px             # one final-image pixel, in working px
 
-    canvas.sd = signed_px(resampler, geometry, L, ramp=Lf)
+    # A rectangle can contain only ocean or only inland ground. It has no
+    # shoreline in frame; use an out-of-band distance instead of an absent
+    # field (or an artificial coast along the edge of the crop).
+    if not L.any() or L.all():
+        canvas.sd = np.full((Hp, Wp), np.inf if L.all() else -np.inf, dtype=np.float32)
+    else:
+        canvas.sd = signed_px(resampler, geometry, L, ramp=Lf)
     sd = canvas.sd
 
     # Every stroke below is per pixel, so each is drawn a band of rows at a

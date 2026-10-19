@@ -476,7 +476,8 @@ def _group_small_islands(grid,labels,classes,areas,landmass_map,landmass_area,mi
         if (identifier not in fixed and counts[identifier]<=8 and areas[identifier]<minimum
                 and all(landmass_area.get(int(mass),minimum)<minimum for mass in masses)
                 and len(np.unique(values))==1):tiny.append(identifier)
-    hosts=set(areas)-set(tiny)-set(fixed)
+    hosts={identifier for identifier in set(areas)-set(tiny)-set(fixed)
+           if areas[identifier] >= minimum}
     labels=labels.copy();areas=dict(areas);joined=0
     for kind in sorted({dominant[identifier] for identifier in tiny}):
         candidates=[identifier for identifier in hosts if dominant[identifier]==kind]
@@ -658,8 +659,8 @@ def build_physiography(grid, elevation, land, *, moisture=None,
                 "max": round(float(heights[cells].max()), 1),
             },
             "relief_m": round(float(np.median(reliefs[cells])), 1),
-            "landmass_km2": round(float(landmass_area.get(
-                _dominant(landmasses_at[cells]), 0.0)), 1),
+            "landmass_km2": round(max((float(landmass_area.get(int(mass), 0.0))
+                                       for mass in np.unique(landmasses_at[cells])), default=0.0), 1),
             "coast_distance_km": round(float(np.median(coasts[cells])), 1),
             "neighbours": sorted(adjacency.get(region, set())),
         }

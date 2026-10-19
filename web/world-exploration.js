@@ -71,6 +71,7 @@
     const sculpting = () => Boolean(context.sculptLandmarks?.());
     const ownedListeners = [];
     let initialized = false, regionRequest = 0;
+    let regionReturn = null;
     let loadVersion = 0;
 
     function listen(target, type, handler, options) {
@@ -225,6 +226,7 @@
       const lettering=state.mapLettering || {text:true,icons:true,fixedSize:true,textSize:1,iconSize:1};
       svg.classList.toggle('hide-text',!lettering.text);
       svg.classList.toggle('hide-symbols',!lettering.icons);
+      svg.classList.toggle('is-fixed-lettering',lettering.fixedSize !== false);
       svg.style.setProperty('--lore-text-size',lettering.textSize);
       svg.style.setProperty('--lore-icon-size',lettering.iconSize);
       for (const key of ['text','icons','fixedSize','textSize','iconSize']) {
@@ -326,6 +328,12 @@
       const note = doc.getElementById('lore-overlay-note');
       if (note) note.textContent = '';
       refreshLoreOverlayVisibility();
+    }
+
+    function setMapLettering(value) {
+      state.mapLettering = {...(state.mapLettering || {}), ...value};
+      renderLoreOverlay();
+      saveLoreOverlayChoices();
     }
 
     /* The realm whose relations tint the map, and the realms' outlines. */
@@ -461,7 +469,7 @@
         marker.setAttribute(
           'transform', `translate(${(fraction.x * plate.width).toFixed(3)} `
             + `${(fraction.y * plate.height).toFixed(3)})`
-            + (state.mapLettering?.fixedSize!==false ? ` scale(${1/Math.max(1,state.mapZoom || 1)})` : ''));
+            + (state.mapLettering?.fixedSize!==false ? ` scale(${1/Math.max(.01,state.mapZoom || 1)})` : ''));
       });
       declutterProvinceNames();
       context.decorateOverlay?.(svg);
@@ -471,6 +479,18 @@
       syncLoreOverlay();
       syncMapMeasurementOverlay();
       syncEditorOverlay();
+    }
+
+    function syncLetteringZoom() {
+      const svg = elements.loreMapOverlay;
+      if (!svg) return;
+      const scale = state.mapLettering?.fixedSize !== false
+        ? ` scale(${1 / Math.max(.01, state.mapZoom || 1)})` : '';
+      svg.querySelectorAll('.lore-marker, .lore-draft-point').forEach(marker => {
+        const placed = marker.getAttribute('transform');
+        if (placed) marker.setAttribute('transform', placed.replace(/\s*scale\([^)]*\)/g, '') + scale);
+      });
+      declutterProvinceNames();
     }
 
     function closeLoreFeature() {
@@ -581,6 +601,8 @@
           ? 'Choose centre' : 'Regional lens';
       }
       if (state.regionLensArmed) {
+        regionReturn = state.activeRegion && !elements.regionExplorer?.classList.contains('hidden')
+          ? {world: state.activeWorldId, region: state.activeRegion} : null;
         // Free the map for the next centre, including on narrow windows
         // where the current lens occupies the whole exposed map area.
         regionRequest += 1;
@@ -595,6 +617,16 @@
         }
       } else if (elements.mapMouseCoords && !state.climateExplainArmed) {
         elements.mapMouseCoords.textContent = defaultMapMouseHint();
+      }
+      if (!state.regionLensArmed) regionReturn = null;
+    }
+
+    function cancelRegionSelection() {
+      const previous = regionReturn;
+      setRegionLensArmed(false);
+      if (previous?.world === state.activeWorldId && previous.region === state.activeRegion) {
+        claimWorldPanel('region-explorer');
+        elements.regionExplorer?.classList.remove('hidden');
       }
     }
 
@@ -802,12 +834,17 @@
       for (const key of ['text','icons','fixedSize','textSize','iconSize']) {
         listen(doc.getElementById('map-lettering-'+key),'input',event=>{
           state.mapLettering ||= {text:true,icons:true,fixedSize:true,textSize:1,iconSize:1};
-          state.mapLettering[key]=event.target.type==='checkbox'?event.target.checked:Number(event.target.value);
-          renderLoreOverlay();saveLoreOverlayChoices();
+          setMapLettering({[key]:event.target.type==='checkbox'?event.target.checked:Number(event.target.value)});
         });
       }
       listen(regionButton, 'click', () =>
-        setRegionLensArmed(!state.regionLensArmed));
+        state.regionLensArmed ? cancelRegionSelection() : setRegionLensArmed(true));
+      listen(doc, 'keydown', event => {
+        if (event.key === 'Escape' && state.regionLensArmed && !event.defaultPrevented) {
+          event.preventDefault();
+          cancelRegionSelection();
+        }
+      });
       listen(doc.getElementById('btn-move-region-lens'), 'click', () => setRegionLensArmed(true));
       listen(doc.getElementById('btn-climate-explain'), 'click', () =>
         setClimateExplainArmed(!state.climateExplainArmed));
@@ -905,6 +942,7 @@
     }
 
     function dispose() {
+      regionReturn = null;
       regionRequest++; state.pendingRegion = null;
       loadVersion += 1;
       while (ownedListeners.length) {
@@ -924,10 +962,12 @@
       restoreChoices: restoreLoreOverlayChoices,
       refreshVisibility: refreshLoreOverlayVisibility,
       syncLore: syncLoreOverlay,
+      syncLettering: syncLetteringZoom,
       syncAll: syncMapOverlays,
       closeFeature: closeLoreFeature,
       openFeature: openLoreFeature,
       setLoreEnabled: setLoreOverlayEnabled,
+      setLettering: setMapLettering,
       overlayEnabled, overlayCategories, setCategory: setOverlayCategory, setOverlayCategories,
       setRegionArmed: setRegionLensArmed,
       setClimateArmed: setClimateExplainArmed,

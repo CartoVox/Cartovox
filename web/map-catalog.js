@@ -188,6 +188,7 @@
         return true;
       }
       let initialized = false;
+      let displayVersion = 0;
       let catalogVersion = 0;
       // The world whose home view (the author's own imported picture, when
       // they chose to keep it as the map) has already been opened once; after
@@ -332,6 +333,7 @@
       }
 
       function dispose() {
+        displayVersion += 1;
         seasonPreferences.clear();
         releasePresentationDrawing();
         if (!initialized) return;
@@ -1204,6 +1206,7 @@
       let displayedWorld = null;
       function displayMapView(view, previous = null, camera = null) {
         if (!state.activeWorldId || !view?.available || !view.url) return;
+        const displayTicket = ++displayVersion;
         view = KeyView.display(state, view?.source_view || view);
         context.cancelMapDetailRequest?.();
         const worldId = state.activeWorldId;
@@ -1245,7 +1248,7 @@
         setMapFiltering(image, (Boolean(view.dynamic) || view.render_state === 'deferred') && !pictures.has(shownUrl));
         if(view.render_state === 'deferred' && elements.activeMapViewDescription)elements.activeMapViewDescription.textContent=`Drawing ${view.title} from saved world fields. The finished style is kept for later visits.`;
         image.addEventListener('error', async () => {
-          if (state.activeWorldId !== worldId
+          if (displayTicket !== displayVersion || state.activeWorldId !== worldId
               || state.activeLayer !== view.id
               || image.getAttribute('src') !== shownUrl) return;
           setMapFiltering(image, false);
@@ -1258,6 +1261,7 @@
                 if (!response.ok) {
                   const result = JSON.parse(await response.text());
                   if (typeof result.error === 'string'
+                      && displayTicket === displayVersion
                       && state.activeWorldId === worldId
                       && state.activeLayer === view.id
                       && image.getAttribute('src') === shownUrl) {
@@ -1269,7 +1273,7 @@
           }
         }, { once: true });
         image.addEventListener('load', () => {
-          if (state.activeWorldId !== worldId
+          if (displayTicket !== displayVersion || state.activeWorldId !== worldId
               || state.activeLayer !== view.id
               || image.getAttribute('src') !== shownUrl) return;
           setMapFiltering(image, false);
@@ -1312,6 +1316,7 @@
       }
 
       function refreshActiveDynamicMap() {
+        displayVersion += 1;
         const view = KeyView.display(state, state.mapCatalog.find(
           item => item.id === state.activeLayer));
         if (!view?.dynamic) return;

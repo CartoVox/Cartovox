@@ -47,6 +47,7 @@ RENDER_KINDS = frozenset({
     "atlas_variants", "atlas_unlabelled", "atlas_deferred", "render_studio",
     "player_atlas", "atlas_pdf",
 })
+PLATE_BATCH_KINDS = frozenset({"atlas_variants", "atlas_deferred"})
 
 
 #: Jobs that run beside a world build rather than taking its turn. A Deep
@@ -86,7 +87,7 @@ def new_job(world_id: str, seed: Any, preset: Any, first_line: str,
         "eta_range": None,
         "eta_confidence": None,
         "cancellable": bool(cancellable),
-        "atlas_phase": False,
+        "atlas_phase": kind in PLATE_BATCH_KINDS,
         "atlas_completed": 0,
         "atlas_total": 0,
         "atlas_plate_times": [],
@@ -931,7 +932,7 @@ class JobRegistry:
                     if duration > 0.05 and len(job["atlas_plate_times"]) < done:
                         job["atlas_plate_times"].append(round(duration, 2))
                     job["atlas_active_plate"] = None
-                elif job.get("atlas_phase"):
+                elif job.get("atlas_phase") and job.get("kind") not in PLATE_BATCH_KINDS:
                     job["atlas_phase"] = False
                 # A build's pipeline reads its time left from its phases
                 # (world/progress.py); plates by the plates already drawn; a
@@ -993,7 +994,11 @@ class JobRegistry:
                 return {"status": "cancelled", "world_id": world_id}, 200
             if job.get("status") != "running":
                 return {"status": job.get("status")}, 200
-            if mode == "atlas" and job.get("atlas_phase"):
+            # These jobs consist solely of atomic plate publications. A
+            # stale client may still send mode=run before its first poll;
+            # stop between plates so progress/log callbacks can record the
+            # completed sheet and the exact remaining plan.
+            if job.get("kind") in PLATE_BATCH_KINDS or (mode == "atlas" and job.get("atlas_phase")):
                 job["skip_remaining_atlas"] = True
                 job["current_step"] = (
                     "Finishing the current plate; remaining atlas sheets "

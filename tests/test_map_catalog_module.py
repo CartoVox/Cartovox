@@ -1007,3 +1007,20 @@ def test_palette_default_is_validated_and_applies_to_another_world(saved, expect
       process.stdout.write(JSON.stringify([first,second]));
     """.replace('SAVED', json.dumps(saved)))
     assert result == [expected, expected]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_revisiting_a_loading_layer_ignores_its_older_camera_callbacks():
+    result = _run("""
+      const state={...baseState,mapCatalog:['relief','temperature'].map(id=>({id,
+        available:true,title:id,url:'/'+id+'.png',layout:'world-map'}))};
+      let restored=0;
+      const controller=mapCatalog.create({document,window:windowTarget,state,elements,
+        mapWorkspace,requestAnimationFrame:()=>{},captureMapCamera:()=>({x:.5,y:.5,zoom:3}),
+        restoreMapCamera:()=>restored++});
+      controller.init();controller.selectMapView('relief');state.mapZoom=3;
+      controller.selectMapView('temperature');controller.selectMapView('relief');controller.selectMapView('temperature');
+      for(const listener of [...image.listeners.get('load')||[]])listener();
+      process.stdout.write(JSON.stringify({restored}));
+    """)
+    assert result == {'restored': 1}

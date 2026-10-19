@@ -49,6 +49,7 @@
       let focusVersion = 0;
       let pendingFocus = null;
       let lastPlateWidth = 0;
+      let letteringZoom = null;
       let turnSyncPending = false;
       /* A gesture moves the picture at most once a frame. Pointer and wheel
          events arrive faster than that (a trackpad sends two or three a
@@ -826,6 +827,10 @@
         }
         if (elements.loreMapOverlay) {
           elements.loreMapOverlay.style.transform = '';
+        }
+        if (letteringZoom !== state.mapZoom) {
+          letteringZoom = state.mapZoom;
+          context.syncMapLettering?.();
         }
         if (detail) context.scheduleAutoMapDetail?.();
       }
