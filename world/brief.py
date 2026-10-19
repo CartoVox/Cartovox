@@ -904,6 +904,10 @@ THESIS_SETTING_CUES = (
      {"reef_max_depth_m": 95.0, "reef_min_temp_c": 19.0},
      "wide coral reefs"),
     # --- what is in the ground -------------------------------------------
+    (r"\b(?:metal[ -]rich mountains?|ore[ -]rich mountains?|"
+     r"mountains? rich in (?:metals?|ores?))\b",
+     {"resource_mountain_bias": 1.0},
+     "metal-rich mountains, favouring suitable mountain geology"),
     (r"\b(ore|ores|mines?|mining|iron|gold|silver|mineral wealth|"
      r"rich veins?|deep delvings?)\b",
      {"resource_abundance": 1.5, "resource_min_prospectivity": 0.24},
@@ -1593,6 +1597,9 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
             _matches(THESIS_SETTING_CUES, lowered),
             key=lambda hit: hit[0].start()):
         evidence = match.group(0)
+        if "resource_mountain_bias" in values and (_negated(lowered, match) or
+                re.search(r"\b(?:not|without|no|avoid)\s+(?:any\s+)?$", lowered[max(0, match.start()-32):match.start()])):
+            continue
         if re.fullmatch(r"(?:ash(?:en)?|blighted|cursed) waste(?:land)?s?", match.group(0)):
             negated = _negated(lowered, match)
             if not negated:

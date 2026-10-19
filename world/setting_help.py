@@ -635,7 +635,7 @@ GATES: Dict[str, Tuple[str, ...]] = {
         "glacial_fjord_depth_m",
     ),
     "resource_model_enabled": (
-        "resource_abundance", "banded_iron_peak_age_myr",
+        "resource_abundance", "resource_mountain_bias", "banded_iron_peak_age_myr",
         "banded_iron_window_myr", "resource_min_prospectivity",
     ),
     # magic_source and magic_cost are deliberately *not* here. They look like
@@ -1749,6 +1749,7 @@ HINTS: Dict[str, str] = {
     "glacial_fjord_depth_m": "How deep below the sea outlet glaciers cut fjords; 0 cuts none.",
     # --- resources ---
     "resource_abundance": "Scales every deposit family.",
+    "resource_mountain_bias": "Favours metal-rich mountains where the saved geology already supports metals; 0 keeps the usual distribution.",
     "banded_iron_peak_age_myr": "When the ocean first held oxygen; younger crust has no banded iron.",
     "banded_iron_window_myr": "Width of that oxygenation window.",
     "resource_min_prospectivity": "Threshold for mapping a resource province.",

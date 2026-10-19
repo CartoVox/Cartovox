@@ -7339,8 +7339,8 @@ class MapEditor {
       return;
     }
     if (!region) return;
-    const lat = parseFloat(Number(region.lat).toFixed(2));
-    const lon = parseFloat(Number(region.lon).toFixed(2));
+    const lat = parseFloat(Number(region.lat).toFixed(6));
+    const lon = parseFloat(Number(region.lon).toFixed(6));
     const latSpan = Number(region.lat_span_deg).toFixed(1);
     const lonSpan = Number(region.lon_span_deg).toFixed(1);
     const shapeText = region.shape === 'circle'
@@ -7355,7 +7355,7 @@ class MapEditor {
         title: editorText('What is here?'),
         // The quoted words are the English ones the reading understands
         // (world/region_briefs.py), so they stay English in every language.
-        description: editorText('{shape}, centred at {lat}°, {lon}°. Say what is here in plain words: "a walled stone city" is built ground no river runs over, "a desert" dries it, "white gypsum sand" or "black volcanic sand" says what its ground is made of, "hills" add modest relief, "a deep lake" digs a basin whose water the climate settles, "delta" makes low marshy ground, "mountains" raise it, "do not change this" keeps it.',
+        description: editorText('{shape}, centred at {lat}°, {lon}°. Say what is here in plain words: "a walled stone city" is built ground no river runs over, "a desert" dries it, "white gypsum sand" or "black volcanic sand" says what its ground is made of, "hills" add modest relief, "a deep lake" digs a basin whose water the climate settles, "delta" makes low marshy ground, "mountains" raise it, "amethyst deposit" pins an author-placed deposit at the centre on land, "metal-rich mountains" raise ground and place rich metal deposits inside it, "do not change this" keeps it. After rebuilding, turn on Deposits to see the mineral pins.',
           { shape: shapeText, lat, lon }),
         initial: '',
         confirmLabel: editorText('Read it'),

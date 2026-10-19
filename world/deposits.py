@@ -156,7 +156,8 @@ SCHEMA_VERSION = 1
 #: 7: every draw (the sampling key, grade, size, jitter and name) is the
 #:    site's own, keyed by its cell, so ground an edit did not touch keeps
 #:    its deposits and their names.
-RULES_VERSION = 7
+#: 8: authored region deposits and the metal-rich mountains brief setting.
+RULES_VERSION = 8
 CACHE_DIR = ".deposits-cache"
 CACHE_FILE = "deposits.json"
 
@@ -451,6 +452,7 @@ FINGERPRINT_FILES = (
     "transport_source.json", "atlas_source.json", "world_features.geojson", "world_brief.json", "lexicon.json",
     # Placers follow the delta's distributary arms (build reads them).
     "hydrology_graph.json",
+    "overrides.json",
 )
 
 
@@ -1015,7 +1017,7 @@ def _size(value: float) -> str:
 
 def place(fields: Mapping[str, Any], *, seed: int, radius_km: float = 6100.0,
           abundance: float = 1.0, minerals: Optional[Iterable[str]] = None,
-          distributaries: Sequence[Sequence[int]] = ()) -> List[Dict[str, Any]]:
+          distributaries: Sequence[Sequence[int]] = (), mountain_bias: float = 0.0) -> List[Dict[str, Any]]:
     """The deposits of one world, before settlements and names.
 
     Pure: the same fields and seed give the same list. Each record carries its
@@ -1039,6 +1041,10 @@ def place(fields: Mapping[str, Any], *, seed: int, radius_km: float = 6100.0,
         parts = settings[mineral]
         names = list(parts)
         stack = np.stack([parts[name] for name in names])
+        if spec['group'] == 'metals' and mountain_bias > 0:
+            # Enrich existing hosts, never create suitable geology from bare height.
+            stack *= 1.0 + min(float(mountain_bias), 2.0) * smoothstep(600.0, 2400.0, ground.elevation)
+            stack = np.clip(stack, 0.0, 1.0)
         score = stack.max(axis=0)
         best = float(score.max()) if score.size else 0.0
         if best < SCORE_FLOOR:
@@ -1306,6 +1312,68 @@ def _shore_realm(realm: np.ndarray, land: np.ndarray, r: int, c: int, steps: int
     return int(window[rr[k], cc[k]])
 
 
+def _authored_deposits(world_dir, fields, seed, radius_km):
+    from .region_briefs import normalise_region, read_description, region_mask
+    from .sphere import Grid
+
+    # The saved Sculpt operations are authoritative; a disabled or removed
+    # region immediately stops requesting sites, including on a cache refresh.
+    from .override import get_world_overrides
+    overrides = get_world_overrides(world_dir)
+    regions = overrides.get('region_briefs') or []
+    if not regions:
+        return [], []
+    land = np.asarray(fields['land'], dtype=bool)
+    h, w = land.shape
+    grid = Grid(w, h, radius_km)
+    records, outcomes = [], []
+    groups = {'metals': ('iron', 'copper', 'tin', 'silver', 'gold'),
+              'gems': ('amethyst', 'emerald', 'ruby', 'sapphire'),
+              'minerals': ('iron', 'copper', 'tin', 'silver', 'amethyst', 'salt')}
+    for index, raw in enumerate(regions):
+        region = normalise_region(raw, index)
+        if not region or not region['enabled']:
+            continue
+        reading = read_description(region['text'])
+        explicit = reading['minerals']
+        wanted = list(dict.fromkeys(explicit + [m for group in reading['mineral_groups'] for m in groups[group]]))
+        if not wanted:
+            continue
+        lat, lon = region['lat'], ((region['lon'] + 180) % 360) - 180
+        if not -90 <= lat <= 90:
+            outcomes.extend({'region': region['id'], 'mineral': m, 'status': 'unplaced',
+                             'note': 'The requested latitude is outside the world.'} for m in wanted)
+            continue
+        r = int(np.clip((90 - lat) / 180 * h, 0, h - 1))
+        c = int((lon + 180) / 360 * w) % w
+        mask = region_mask(grid, region) & land
+        cells = np.flatnonzero(mask)
+        for mineral in wanted:
+            # A specific mineral pins the centre. Rich-country requests spread
+            # sites within its drawn land, rather than piling every pin together.
+            rr, cc, y, x = r, c, lat, lon
+            if mineral not in explicit and cells.size:
+                cell = int(_rng(seed, region['id'], mineral, 'authored').choice(cells))
+                rr, cc = divmod(cell, w)
+                y, x = 90 - (rr + .5) * 180 / h, -180 + (cc + .5) * 360 / w
+            if not land[rr, cc] or (region['shape'] == 'polygon' and not mask[rr, cc]):
+                outcomes.append({'region': region['id'], 'mineral': mineral, 'status': 'unplaced',
+                                 'note': 'The requested position is water or outside the drawn land; move the region or raise its ground.'})
+                continue
+            spec = MINERALS_BY_ID[mineral]
+            name = region['name'] or 'Authored deposit'
+            token = hashlib.sha256(f"{region['id']}:{mineral}".encode()).hexdigest()[:16]
+            rich = bool(reading['mineral_groups']) or reading['mineral_rich']
+            records.append({'id': f'authored-{token}', 'mineral': mineral, 'row': rr, 'col': cc,
+                            'lat': round(y, 6), 'lon': round(x, 6), 'origin': 'authored',
+                            'authored_region': region['id'], 'name': f"{name} · {spec['name']}",
+                            'setting': 'authored', 'reason': 'placed by the author from a described region, rather than inferred from geology',
+                            'score': 1.0, 'richness': .8 if rich else .5,
+                            'grade': 'rich' if rich else 'workable', 'size': 'medium'})
+            outcomes.append({'region': region['id'], 'mineral': mineral, 'status': 'placed'})
+    return records, outcomes
+
+
 def build(world_dir: str) -> Dict[str, Any]:
     """Place, reach and name every deposit of a saved world (uncached)."""
     path = os.path.join(world_dir, "world_data.npz")
@@ -1322,7 +1390,10 @@ def build(world_dir: str) -> Dict[str, Any]:
     graph = _read_json(os.path.join(world_dir, "hydrology_graph.json")) or {}
     splits = (graph.get("lake_routing") or {}).get("distributary_splits") or []
     records = place(fields, seed=seed, radius_km=radius_km, abundance=abundance,
-                    distributaries=[(row["cell"], row["arm"]) for row in splits])
+                    distributaries=[(row["cell"], row["arm"]) for row in splits],
+                    mountain_bias=float(config.get('resource_mountain_bias', 0.0) or 0.0))
+    authored, requests = _authored_deposits(world_dir, fields, seed, radius_km)
+    records.extend(authored)
     shape = fields["land"].shape
     rows, cols = shape
     settlements = _settlements(world_dir)
@@ -1367,7 +1438,9 @@ def build(world_dir: str) -> Dict[str, Any]:
         spec = MINERALS_BY_ID[record["mineral"]]
         record["mineral_name"] = spec["name"]
         record["group"] = spec["group"]
-        if worked:
+        if record.get('origin') == 'authored':
+            pass  # The author's name survives reach/status changes and rebuilds.
+        elif worked:
             record.update(namer.name(record, realm_id))
         else:
             record["name"] = None
@@ -1386,6 +1459,7 @@ def build(world_dir: str) -> Dict[str, Any]:
         "minerals": catalogue(counts),
         "groups": [{"id": key, "label": label} for key, label in GROUPS],
         "deposits": records,
+        "authored_requests": requests,
     }
 
 
@@ -1565,7 +1639,8 @@ def route_payload(world_dir: str, *, minerals: Optional[Sequence[str]] = None,
         "total": len(result.get("deposits") or []),
         "count": len(chosen),
         "note": "Placed from this world's own rock, plates, rivers and climate; "
-                "worked sites lie within reach of a town or road.",
+                "author-placed sites are marked separately. Worked sites lie within reach of a town or road.",
+        "authored_requests": result.get('authored_requests') or [],
         "deposits": chosen,
     }
 
@@ -1593,6 +1668,7 @@ def geojson_features(world_dir: str) -> List[Dict[str, Any]]:
                 "size": record["size"],
                 "status": record["status"],
                 "reason": record["reason"],
+                "origin": record.get('origin', 'geological'),
                 "nearest_settlement": town.get("name"),
                 "nearest_settlement_km": town.get("distance_km"),
                 **({"offshore": True, "depth_m": record.get("depth_m")}

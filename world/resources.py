@@ -266,6 +266,11 @@ class GeologicalResources:
             "strategic": strategic,
             "geothermal": geothermal,
         }
+        bias = float(getattr(self.cfg, 'resource_mountain_bias', 0.0))
+        if bias > 0:
+            mountain = smoothstep(600.0, 2400.0, self.elevation)
+            for key in ('iron', 'banded_iron', 'copper', 'precious', 'strategic'):
+                values[key] *= 1.0 + bias * mountain
         self.potentials = {
             key: np.where(L, np.clip(value * abundance, 0.0, 1.0), 0.0)
             for key, value in values.items()

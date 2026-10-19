@@ -512,6 +512,7 @@ class PlanetConfig:
     # tonnages. Tectonics and basin history decide what can plausibly occur.
     resource_model_enabled: bool = True
     resource_abundance: float = 1.0            # scales all deposit-family potentials
+    resource_mountain_bias: float = 0.0        # favour metal deposits in existing mountain geology
     # Banded iron formations are a dated event, not a preference: they record
     # the interval when a world's ocean first carried free oxygen, and they
     # stop once it does. Earth's peak is about 2,500 Myr ago. A world whose
@@ -1095,6 +1096,7 @@ LIMITS = {
     "glacial_lake_density": (0.0, 3.0),
     "glacial_fjord_depth_m": (0.0, 1300.0),
     "resource_abundance": (0.1, 3.0),
+    "resource_mountain_bias": (0.0, 2.0),
     "banded_iron_peak_age_myr": (0.0, 4500.0),
     "banded_iron_window_myr": (50.0, 3000.0),
     "resource_min_prospectivity": (0.0, 1.0),

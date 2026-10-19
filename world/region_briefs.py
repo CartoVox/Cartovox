@@ -452,6 +452,19 @@ def read_description(text: Any) -> Dict[str, Any]:
         if not any(term is row["term"] for row in matched):
             matched.append({"term": term, "word": word, "at": span[0]})
 
+    from .mineral_requests import read_requests
+    minerals = read_requests(lowered)
+    if minerals['matches']:
+        consumed.extend(match.span() for match in re.finditer(r'\b(?:deposits?|veins?|lodes?|ores?|geodes?|rich)\b', lowered))
+    for request in minerals['matches']:
+        consumed.append(request['span'])
+        if request.get('mineral'):
+            says = f"an author-placed {request['word']} deposit at this region's centre, if it is land"
+        else:
+            says = f"rich author-placed {request['group']} deposits within this region's land"
+        matched.append({'term': _term((request['word'],), kind='Mineral deposits', says=says),
+                        'word': request['word'], 'at': request['span'][0]})
+
     matched.sort(key=lambda row: row["at"])
     terrain = next((row["term"]["terrain"] for row in matched
                     if row["term"]["terrain"]), "")
@@ -539,6 +552,9 @@ def read_description(text: Any) -> Dict[str, Any]:
         "wetland": wetland,
         # Whether the words ask for a delta at the main river's mouth.
         "delta": any(row["term"].get("delta") for row in matched),
+        "minerals": minerals['minerals'],
+        "mineral_groups": minerals['groups'],
+        "mineral_rich": minerals['rich'],
     }
 
 

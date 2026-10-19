@@ -238,6 +238,13 @@
       setStatusText(data.total
         ? `Showing ${rows.length} of ${data.total} deposits · ${worked} worked`
         : 'This world’s rock holds no deposit rich enough to pin.');
+      const authoring = node('deposits-authoring-status');
+      if (authoring) {
+        const failed = (data.authored_requests || []).filter(row => row.status === 'unplaced');
+        authoring.classList.toggle('hidden', !failed.length);
+        authoring.textContent = failed.length
+          ? `${failed.length} requested deposits could not be placed on land: ${[...new Set(failed.map(row => row.mineral))].join(', ')}. Move the described region or raise its ground, then rebuild.` : '';
+      }
       renderList(rows);
       renderPins(enabled ? rows : []);
     }
@@ -323,6 +330,7 @@
         </div>
         ${meaning}
         <div class="deposit-card-chips">
+          ${row.origin === 'authored' ? '<span class="deposit-chip">Author placed</span>' : ''}
           <span class="deposit-chip grade-${escapeHtml(row.grade)}">${escapeHtml(row.grade)}</span>
           <span class="deposit-chip">${escapeHtml(row.size)}</span>
           <span class="deposit-chip status-${escapeHtml(row.status)}">${row.worked ? 'worked' : 'undiscovered'}</span>

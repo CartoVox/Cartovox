@@ -6,6 +6,11 @@ This note grows as the work lands.
 
 ## Create
 
+- "Metal-rich mountains" in a world's description now proposes richer
+  metal-bearing mountain geology. Applying the reading favours metals in
+  suitable high ground in both resource provinces and individual deposits;
+  it keeps the geological host requirements and leaves fuel settings alone.
+
 - A new world's own name is now drawn from everything you chose for it, not
   the seed alone, and a new world never takes the name of one already in
   your Library: a second world built from the same settings becomes
@@ -93,6 +98,19 @@ This note grows as the work lands.
   sea.
 
 ## Editing a built world
+
+- Sculpt → Describe a region now understands mineral requests such as
+  "amethyst deposit", "tin and silver deposits" and "metal-rich mountains".
+  Specific minerals pin the region's centre on land; rich metal or gem
+  country spreads rich deposits inside its drawn land. Mountains and hills
+  still shape the terrain at the same time. Apply and rebuild, then turn on
+  Deposits to inspect, search and filter the new sites.
+- These deposits are marked "Author placed" in their cards and identified
+  in GeoJSON exports, alongside the usual geological prospects. Their
+  coordinates and names survive reloads and rebuilds. Disabling or removing
+  the described region removes its requested pins; requests centred on
+  water are reported as unplaced. Region centres now retain six decimal
+  places instead of rounding them to two.
 
 - The Climate Lab can now apply a change to the world, not just preview it.
   After you compare a change, "Apply to this world" asks first, saying what
