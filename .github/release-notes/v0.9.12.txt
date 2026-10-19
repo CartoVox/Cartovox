@@ -20,8 +20,8 @@ This note grows as the work lands.
   that ice has since melted the sea fills it: high-latitude mountain coasts
   come out notched by fjords a few hundred metres deep, shallower at the
   mouth. At this scale only the largest fjord systems show as notches in the
-  coast; every world also saves where the smaller fjords would be, for the
-  closer maps to draw later.
+  coast; the smaller fjords are drawn in the HD region and in refined child
+  maps.
 - The "Fjorded" choice for coasts (and the word "fjords" in a brief) now
   cuts those glacial troughs deeper, so more of a glaciated coast is
   notched, instead of only roughening the coastline. It still does not give
@@ -194,6 +194,24 @@ This note grows as the work lands.
   mouths of the world's named rivers are picked first. A river the world
   leaves unnamed still gives its drowned valley a name in the local
   language.
+- The HD region now draws the same coast as a refined child map: fjords up
+  the valleys of a glaciated coast, drowned valleys and tidal funnels, worn
+  headlands and bays, and what the sea built. It also keeps the world's
+  coast where the world has it. Inland land no longer opens into small pools
+  of sea, open sea no longer grows islands of noise, and the grid of squares
+  that used to show in its seas is gone. It is as quick as before.
+- Child maps and the HD region draw the coasts the sea built. Barrier
+  islands stand offshore with shallow lagoons behind them and inlets every
+  50–100 km, and spits run on past the corners of a coast. Reefs fringe warm
+  coasts, run along the shelf edge with a lagoon behind, and spread over
+  shallow banks. Small sand cays stand on the shallowest reefs, and atolls
+  are rings round a lagoon. Barriers and lagoons the world itself built stay
+  where they are. Reefs show as their own colour on the relief and
+  illustrated sheets and as reef on the biome sheet. Spits, cays and the
+  smallest barriers appear on 16x child maps.
+- In the HD region the air over the sea is now as warm as the sea's surface,
+  where before deep water read warmer than the coast beside it. Its rivers
+  no longer cut channels far below the sea in steep ground.
 
 ## Writing, lore and history
 
