@@ -193,7 +193,7 @@
 
       async function openAppFile(url, target) {
         const address = String(url || '');
-        if (!address.startsWith('/api/') || target === '_self') return window.open(address, target);
+        if (!address.startsWith('/api/')) return window.open(address, target);
         let filename = decodeURIComponent(address.split('?')[0].split('/').pop() || 'download');
         // Held until the file is saved: the shared notice would leave after 7 s,
         // long before a large export is ready.
@@ -207,6 +207,12 @@
             let reason = '';
             try { reason = (await response.json())?.error || ''; } catch (_error) { reason = ''; }
             throw new Error(reason || `The server answered ${response.status}.`);
+          }
+          if (/\/export\/project_backup(?:\?|$)/.test(address)
+              && response.headers?.get?.('Content-Type')?.includes('application/json')) {
+            let reason = '';
+            try { reason = (await response.json())?.error || ''; } catch (_) { /* damaged error body */ }
+            throw new Error(reason || 'The server returned a message instead of a project backup.');
           }
           const disposition = response.headers?.get?.('Content-Disposition') || '';
           const extended = /(?:^|;)\s*filename\*=UTF-8''([^;]+)/i.exec(disposition);

@@ -15,8 +15,8 @@ from .scene_library_lock import synchronized as library_transaction
 from .windows_safe import rename_path
 
 FORMAT = 'atlas-scene-tree'
-MAX_ARCHIVE = 24 * 1024 * 1024
-MAX_EXPANDED = 512 * 1024 * 1024
+MAX_ARCHIVE = 1024 * 1024 * 1024
+MAX_EXPANDED = 2 * 1024 * 1024 * 1024
 MAX_FILES = 10000
 ID = re.compile(r'scene_[0-9a-f]{32}')
 MARKER = '.tree-import-owner'
@@ -113,15 +113,15 @@ def export_backup(identifier):
             data = scenes.export_backup(key)
             _, count, size = inspect_scene(data); files += count; expanded += size
             if files > MAX_FILES or expanded > MAX_EXPANDED:
-                raise ValueError('Scene trees support 10,000 files and 512 MiB expanded. Export smaller branches.')
+                raise ValueError('Scene trees support 10,000 files and 2 GiB expanded. Export smaller branches.')
             filename = f'scenes/{key}.atlas-scene'
             manifest['scenes'].append(dict(id=key, file=filename, sha256=hashlib.sha256(data).hexdigest()))
             archive.writestr(filename, data)
             if output.tell() > MAX_ARCHIVE:
-                raise ValueError('Scene trees support 24 MiB. Export smaller branches.')
+                raise ValueError('Scene trees support 1 GiB. Export smaller branches.')
         archive.writestr('tree.json', json.dumps(manifest))
     if output.tell() > MAX_ARCHIVE:
-        raise ValueError('Scene trees support 24 MiB. Export smaller branches.')
+        raise ValueError('Scene trees support 1 GiB. Export smaller branches.')
     return output.getvalue()
 
 
@@ -129,10 +129,10 @@ def export_backup(identifier):
 @synchronized
 def import_backup(encoded):
     if not isinstance(encoded, str) or len(encoded) > MAX_ARCHIVE*4//3+4:
-        raise ValueError('Scene trees must be at most 24 MiB')
+        raise ValueError('Scene trees must be at most 1 GiB')
     data = base64.b64decode(encoded, validate=True)
     if len(data) > MAX_ARCHIVE:
-        raise ValueError('Scene trees must be at most 24 MiB')
+        raise ValueError('Scene trees must be at most 1 GiB')
     folder = scenes.root(); folder.mkdir(parents=True, exist_ok=True); recover(folder)
     payloads, originals = {}, {}
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
@@ -160,7 +160,7 @@ def import_backup(encoded):
                 raise ValueError('Scene-tree checksum mismatch')
             original,count,size=inspect_scene(packed);files+=count;expanded+=size
             if files>MAX_FILES or expanded>MAX_EXPANDED:
-                raise ValueError('Scene tree exceeds 10,000 files or 512 MiB expanded')
+                raise ValueError('Scene tree exceeds 10,000 files or 2 GiB expanded')
             if not isinstance(original,dict) or original.get('id')!=entry['id']:
                 raise ValueError('Scene-tree identity mismatch')
             # Validate references before traversing attacker-controlled metadata.

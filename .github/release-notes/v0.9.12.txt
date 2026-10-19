@@ -6,6 +6,55 @@ This note grows as the work lands.
 
 ## Map exploration and sharing
 
+- Atlas VTT exports now offer Include world maps, places and lore (GM), on
+  by default. Saved numbered maps, atlas plates and city plans become separate
+  native maps/scenes. Individual settlements and landmarks keep their original
+  coordinates, IDs and linked notes. Realms are included independently of the
+  majority owner of a hex, so small or island realms do not disappear.
+- The Atlas world index carries generated and authored prose, author note
+  frontmatter/statuses, Chronicle records, cultures, religions, political and
+  location relationships, markets, regiments, diplomacy and trade when present
+  in the source world. Original structured records remain available alongside
+  editable reference notes. Roads, railways and sea lanes become editable
+  drawing strokes with source records retained; geography creates no walls.
+  Note-to-note and note-to-image links are remapped to their exported paths.
+  Atlas does not run CartoVox's world simulation or its political systems.
+- GM world collections include an original CartoVox project snapshot. Choose
+  the original collection ZIP in Import project backup to restore that source
+  world, its author state and linked scenes. Atlas edits are separate from this
+  snapshot. Embedded snapshots omit earlier generated VTT transfer ZIPs to
+  avoid repeatedly nesting past transfers; ordinary complete backups keep
+  them. Keep the original download: Atlas re-exports supported image/PDF
+  attachments, rather than the CartoVox project attachment. Players' copies
+  exclude the original project and GM world material, retaining their existing
+  secret filtering. World material can be turned off for a smaller map bundle.
+- VTT note pins default to Sparse, with at most 128 spaced glyphs on a map,
+  instead of covering every hex with a GM pin. All and None are explicit
+  choices. Hex reference notes remain complete; large sheets group adjacent
+  hex references into at most 2,000 notes without losing per-hex facts.
+- Hex sheets now support up to 100,000 hexes instead of 20,000. Native bundles
+  support up to 20,000 reference notes instead of 3,000. Atlas hex pictures
+  use the renderer's 24-pixel minimum instead of Foundry's 50-pixel grid rule.
+  The setup counts the actual odd-row hex footprint and reports the cropped
+  VTT picture dimensions, matching exported rows, columns, hex count and pixels.
+- Atlas collection export/import now supports 512 MiB, up from 64 MiB export
+  and 24 MiB import, with matching upload handling. Import supports 100,000
+  files, 1 GiB expanded content and 64 MiB scene/manifest documents. Scene
+  reference text can show up to 2,000 notes within 16 MiB instead of 100 within
+  1 MiB; originals remain in the retained collection. Scene and scene-tree
+  backups now support 1 GiB compressed, with matching imports, so a larger
+  retained Atlas collection can be backed up again. Scene trees allow 2 GiB
+  expanded content. The collection picker supports all 512 world maps plus
+  the main map. Oversized scene previews fit local image limits while retaining
+  original Atlas images and coordinates in the source collection. Native Atlas pictures
+  retain its 8K/32-million-pixel ceiling. Larger originals stay unchanged in
+  the project snapshot, while native map copies fit that ceiling.
+- Complete-backup Save now checks HTTP failures and rejects JSON error replies
+  instead of saving an API-error file as a backup. It explicitly includes saved
+  projections, derived display sheets/styles, generated reference pages and
+  Render Studio exports. Backup restore supports 100,000 files and 40 GiB
+  expanded content, increased from 20,000 files and 8 GiB; export checks those
+  bounds too. The existing bounded 20 GiB raw backup-upload limit is unchanged.
 - Compatible map views now share a season preference for each world. Natural
   colour, sailing conditions and saved seasonal winds use their existing
   controls; opening a named seasonal wind sheet explicitly selects its season.

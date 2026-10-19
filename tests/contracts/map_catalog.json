@@ -62,6 +62,7 @@
     "maritime_accessibility": {"evidence": "proxy", "group": "water_air"},
     "moisture_provenance": {"evidence": "deterministic_derivative", "group": "water_air"},
     "monsoon": {"evidence": "deterministic_derivative", "group": "climate"},
+    "natural_colour": {"evidence": "heuristic", "group": "terrain"},
     "natural_regions": {"evidence": "heuristic", "group": "terrain"},
     "ocean_biodiversity": {"evidence": "heuristic", "group": "life_society"},
     "ocean_crust_age": {"evidence": "simulated_field", "group": "terrain"},

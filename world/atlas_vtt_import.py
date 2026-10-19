@@ -9,9 +9,12 @@ import math
 from pathlib import Path
 import zipfile
 
-MAX_ARCHIVE = 24 * 1024 * 1024
-MAX_CONTENTS = 64 * 1024 * 1024
+MAX_ARCHIVE = 512 * 1024 * 1024
+MAX_CONTENTS = 1024 * 1024 * 1024
 FILENAME = 'atlas-vtt-source.json'
+MAX_DISPLAY_NOTES = 2000
+MAX_DISPLAY_NOTE_BYTES = 512 * 1024
+MAX_DISPLAY_TEXT_BYTES = 16 * 1024 * 1024
 
 
 def safe_path(path):
@@ -21,8 +24,8 @@ def safe_path(path):
 
 
 def _json(data):
-    if len(data) > 2 * 1024 * 1024:
-        raise ValueError('Atlas scene and manifest documents support up to 2 MiB each')
+    if len(data) > 64 * 1024 * 1024:
+        raise ValueError('Atlas scene and manifest documents support up to 64 MiB each')
     try:
         return json.loads(data, parse_constant=lambda _: (_ for _ in ()).throw(ValueError('Nonfinite Atlas value')))
     except (UnicodeError, json.JSONDecodeError) as error:
@@ -31,14 +34,14 @@ def _json(data):
 
 def unpack(encoded):
     if not isinstance(encoded, str) or len(encoded) > (MAX_ARCHIVE + 2) // 3 * 4:
-        raise ValueError('Atlas collection imports support up to 24 MiB')
+        raise ValueError('Atlas collection imports support up to 512 MiB')
     raw = base64.b64decode(encoded, validate=True)
     if len(raw) > MAX_ARCHIVE:
-        raise ValueError('Atlas collection imports support up to 24 MiB')
+        raise ValueError('Atlas collection imports support up to 512 MiB')
     with zipfile.ZipFile(io.BytesIO(raw)) as archive:
         entries = archive.infolist()
         names = [entry.filename for entry in entries]
-        if (len(entries) > 10000 or len(set(names)) != len(names)
+        if (len(entries) > 100000 or len(set(names)) != len(names)
                 or sum(entry.file_size for entry in entries) > MAX_CONTENTS):
             raise ValueError('Atlas collection exceeds its file or uncompressed size limit')
         for entry in entries:
@@ -50,7 +53,7 @@ def unpack(encoded):
             raise ValueError('Choose an Atlas VTT collection export (.atlas-collection.zip)')
         manifest = _json(archive.read('manifest.json'))
         if (not isinstance(manifest, dict) or type(manifest.get('format')) is not int
-                or not 2 <= manifest['format'] <= 8 or not isinstance(manifest.get('collection'), dict)
+                or not 2 <= manifest['format'] <= 9 or not isinstance(manifest.get('collection'), dict)
                 or not isinstance(manifest.get('assets'), list) or not isinstance(manifest.get('files'), list)):
             raise ValueError('Unsupported or damaged Atlas collection manifest')
         files = {}
@@ -79,8 +82,8 @@ def unpack(encoded):
         if path not in files or not str(path).endswith('.atlasmap'):
             raise ValueError('An Atlas scene is missing its native map file')
         scenes.append(dict(path=path, name=str(asset.get('name') or 'Atlas map')[:80], owner=asset.get('id')))
-    if not scenes or len(scenes) > 100 or len({row['path'] for row in scenes}) != len(scenes):
-        raise ValueError('Choose a collection with 1–100 distinct native Atlas scenes')
+    if not scenes or len(scenes) > 513 or len({row['path'] for row in scenes}) != len(scenes):
+        raise ValueError('Choose a collection with 1–513 distinct native Atlas scenes')
     return raw, manifest, files, scenes
 
 
@@ -110,18 +113,31 @@ def prepare(encoded, scene_path):
     if not isinstance(image_path, str) or image_path not in files:
         raise ValueError('The Atlas scene needs a bundled PNG or JPEG background')
     from PIL import Image
+    from .map_reference import MAX_BYTES, MAX_PIXELS
+    warnings = []
     try:
         with Image.open(io.BytesIO(files[image_path])) as image:
-            if image.format not in ('PNG', 'JPEG'):
-                raise ValueError('Choose an Atlas scene with a PNG or JPEG background')
-            mime = 'image/jpeg' if image.format == 'JPEG' else 'image/png'
+            if (image.format not in ('PNG', 'JPEG') or getattr(image, 'n_frames', 1) != 1
+                    or max(image.size) > 8192 or image.width * image.height > 32_000_000):
+                raise ValueError('Choose a still Atlas map up to 8K and 32 million pixels')
+            width, height = image.size
+            scale = min(1., math.sqrt(MAX_PIXELS / (width * height)))
+            image = image.convert('RGBA')
+            if scale < 1:
+                image = image.resize((max(1, int(width * scale)), max(1, int(height * scale))), Image.Resampling.LANCZOS)
+            while True:
+                output = io.BytesIO()
+                image.save(output, 'PNG')
+                if output.tell() <= MAX_BYTES:
+                    break
+                image = image.resize((max(1, int(image.width * .8)), max(1, int(image.height * .8))), Image.Resampling.LANCZOS)
+            if image.size != (width, height):
+                warnings.append('The scene preview is reduced to fit local image limits. The original image and Atlas coordinates remain in the retained collection.')
     except (OSError, Image.DecompressionBombError) as error:
         raise ValueError('The Atlas background is damaged or exceeds image limits') from error
     from .scene_image_import import background
-    reference, canvas = background(choice['name'], 'data:' + mime + ';base64,' + base64.b64encode(files[image_path]).decode())
+    reference, canvas = background(choice['name'], 'data:image/png;base64,' + base64.b64encode(output.getvalue()).decode())
     from .map_scene import clean as clean_scene, ratio
-    warnings = []
-    width, height = reference['width'], reference['height']
     native_grid = native.get('grid') or {}
     if not isinstance(native_grid, dict) or not isinstance(native.get('lighting') or {}, dict):
         raise ValueError('Damaged Atlas grid or lighting settings')
@@ -243,7 +259,7 @@ def prepare(encoded, scene_path):
         if not isinstance(pin, dict):
             raise ValueError('Damaged Atlas note pin')
         path = pin.get('notePath')
-        if isinstance(path, str) and path in files and len(files[path]) <= 256 * 1024 and len(notes) < 100 and note_bytes + len(files[path]) * 3 <= 1024 * 1024:
+        if isinstance(path, str) and path in files and len(files[path]) <= MAX_DISPLAY_NOTE_BYTES and len(notes) < MAX_DISPLAY_NOTES and note_bytes + len(files[path]) * 3 <= MAX_DISPLAY_TEXT_BYTES:
             note_bytes += len(files[path]) * 3
             loaded_pins += 1
             paths.add(path)
@@ -259,12 +275,12 @@ def prepare(encoded, scene_path):
     for file in manifest['files']:
         path = file['vaultPath']
         if (file.get('role') == 'linked-note' and choice['owner'] in (file.get('owners') or [])
-                and path not in paths and path.endswith('.md') and len(files[path]) <= 256 * 1024
-                and len(notes) < 100 and note_bytes + len(files[path]) * 3 <= 1024 * 1024):
+                and path not in paths and path.endswith('.md') and len(files[path]) <= MAX_DISPLAY_NOTE_BYTES
+                and len(notes) < MAX_DISPLAY_NOTES and note_bytes + len(files[path]) * 3 <= MAX_DISPLAY_TEXT_BYTES):
             note_bytes += len(files[path]) * 3
             notes.append(dict(name=names.get(path, Path(path).stem), text=files[path].decode('utf-8', errors='replace'), x=None, y=None))
     if len(native_objects.get('pins') or {}) > loaded_pins:
-        warnings.append('Some note pins are available only in the original collection; the scene shows up to 100 bundled text notes.')
+        warnings.append('Some note pins are available only in the original collection; the scene shows up to 2,000 bundled text notes within 16 MiB.')
     darkness = min(.95, max(0., 1 - _number((native.get('lighting') or {}).get('ambient', 1))))
     lighting = clean_lighting(dict(LIGHTING, lights=lights, darkness=darkness,
         enabled=bool((native.get('lighting') or {}).get('enabled')) and (not native_lights or mixed_lights)))
@@ -276,7 +292,7 @@ def read(folder):
     path = Path(folder) / FILENAME
     if not path.exists():
         return None
-    if path.is_symlink() or path.stat().st_size > (MAX_ARCHIVE + 2) // 3 * 4 + 2 * 1024 * 1024:
+    if path.is_symlink() or path.stat().st_size > (MAX_ARCHIVE + 2) // 3 * 4 + 64 * 1024 * 1024:
         raise ValueError('Damaged Atlas source snapshot')
     source = json.loads(path.read_text(encoding='utf-8'))
     if not isinstance(source, dict) or source.get('version') != 1:

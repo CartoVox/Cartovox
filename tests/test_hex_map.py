@@ -576,8 +576,10 @@ def test_every_hex_output_of_a_refined_child_map_has_the_rivers_its_picture_draw
     with zipfile.ZipFile(io.BytesIO(data)) as bundle:
         prefix = next(name for name in bundle.namelist() if name.endswith("/content.json"))
         journals = json.loads(bundle.read(prefix))["journals"]
-    noted = {journal["key"][4:] for journal in journals if journal["key"].startswith("hex:")
-             and re.search(r"<dt>river</dt><dd>True</dd>", journal["pages"][0]["text"]["content"])}
+    noted = {number for journal in journals if journal['key'].startswith('hex:')
+             for number, section in re.findall(r'<h3>([^<]+)</h3>(.*?)(?=<h3>|$)',
+                 journal['pages'][0]['text']['content'], flags=re.S)
+             if '<dt>river</dt><dd>True</dd>' in section}
     assert noted == drawn
     # Universal VTT's hex table.
     data, _meta = vtt_maps.build(str(world), "dd2vtt", size, REGION, project_id="north",

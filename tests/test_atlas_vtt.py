@@ -270,3 +270,65 @@ def test_import_uses_collection_measurement_rules_instead_of_a_stale_scene_copy(
     raw = rewrite(raw, change)
     _, appearance, _ = atlas_vtt_import.prepare(encoded(raw), opened(raw)[2])
     assert appearance['scene']['unit'] == 'm' and appearance['scene']['cell_size'] == expected
+
+
+def test_large_retained_collection_survives_scene_and_tree_backups(tmp_path, monkeypatch):
+    import os
+    from world import scene_tree
+    monkeypatch.setattr(scene_projects, 'data_root', lambda: str(tmp_path))
+    attachment = os.urandom(26 * 1024 * 1024)
+    def extend(files):
+        manifest = json.loads(files['manifest.json'])
+        path = 'cartovox-large/notes/original.bin'
+        files['files/' + path] = attachment
+        manifest['files'].append(dict(vaultPath=path, role='note-attachment',
+            sha256=hashlib.sha256(attachment).hexdigest(), linkedFrom=[]))
+        files['manifest.json'] = json.dumps(manifest).encode()
+    raw = rewrite(native_bundle(), extend)
+    assert len(raw) > 24 * 1024 * 1024
+    _, _, path = opened(raw)
+    response = dispatch_scene_route('POST', '/api/scenes/import-atlas', body=dict(archive=encoded(raw), scene_path=path))
+    assert response.status == 201
+    identifier = response.body['scene']['id']
+    backup = scene_projects.export_backup(identifier)
+    assert len(backup) > 24 * 1024 * 1024
+    copy = scene_projects.import_backup(encoded(backup))
+    assert atlas_vtt_import.read(scene_projects.resolve(copy['id']))['archive'] == encoded(raw)
+    tree = scene_tree.export_backup(identifier)
+    assert len(tree) > 24 * 1024 * 1024
+    restored = scene_tree.import_backup(encoded(tree))
+    assert atlas_vtt_import.read(scene_projects.resolve(restored['scene']['id']))['archive'] == encoded(raw)
+
+
+def test_native_8k_map_keeps_coordinates_when_local_preview_is_reduced():
+    image = picture((8000, 4000))
+    # Use an ordinary native scene, whose walls/pins are expressed in original pixels.
+    native = atlas_vtt.geometry(features(), image, name='Large map', square=1, extent=(0,0,20,10))
+    raw = atlas_vtt.collection(image, native, name='Large map', identity='large',
+        notes=[dict(key='center',name='Center',text='Center')],
+        pins=[dict(journal='center',text='Center',x=4000,y=2000)])
+    _, _, path = opened(raw)
+    _, appearance, source = atlas_vtt_import.prepare(encoded(raw),path)
+    # Preview fitting must not move original coordinates or alter the retained ZIP.
+    reference = appearance['reference']
+    assert reference['width'] * reference['height'] <= 16_000_000
+    assert source['notes'][0]['x'] == 50
+    assert source['notes'][0]['y'] == 50
+    assert source['archive'] == encoded(raw)
+    assert any('preview is reduced' in row for row in source['warnings'])
+
+
+def test_collection_picker_supports_512_world_scenes_and_the_main_map():
+    def extend(files):
+        manifest=json.loads(files['manifest.json'])
+        original=next(row for row in manifest['assets'] if row['type']=='scene')
+        content=files['files/'+original['data']['mapPath']]
+        for index in range(512):
+            identifier='extra-scene-'+str(index)
+            path='cartovox-scenes/'+identifier+'.atlasmap'
+            manifest['assets'].append(dict(original,id=identifier,data=dict(mapPath=path),filePath=path))
+            files['files/'+path]=content
+            manifest['files'].append(dict(vaultPath=path,role='scene-map',owners=[identifier],sha256=hashlib.sha256(content).hexdigest()))
+        files['manifest.json']=json.dumps(manifest).encode()
+    report=atlas_vtt_import.inspect(encoded(rewrite(native_bundle(),extend)))
+    assert len(report['scenes'])==513

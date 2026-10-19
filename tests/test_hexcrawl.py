@@ -35,7 +35,7 @@ def world(tmp_path):
 def test_the_plan_counts_hexes_and_refuses_what_cannot_be_played(world):
     plan = hexcrawl.plan(6371.0, 500, {"north": 40, "south": -20, "west": 0, "east": 60})
     assert plan["within_limit"] and plan["middle_latitude"] == 10.0
-    assert plan["columns"] == int(np.ceil(60 * 111.19 * np.cos(np.radians(10)) / 500)) + 1
+    assert plan["columns"] == int(np.floor(60 * 111.19 * np.cos(np.radians(10)) / 500)) + 1
     assert not hexcrawl.plan(6371.0, 5)["within_limit"]
     with pytest.raises(ValueError, match="km across"):
         hexcrawl.plan(6371.0, 0.5)

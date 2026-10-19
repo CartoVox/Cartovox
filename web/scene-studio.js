@@ -610,7 +610,7 @@ let renderStudioDomain;
       node('scene-atlas-choices').hidden = true; atlasArchive = '';
       try {
         const data = await trackWork(async () => {
-          if (file.size > 24 * 1024 * 1024) throw Error('Atlas collection imports support up to 24 MiB. Export a smaller collection from Atlas.');
+          if (file.size > 512 * 1024 * 1024) throw Error('Atlas collection imports support up to 512 MiB. Export a smaller collection from Atlas.');
           const encoded = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1]); reader.onerror = () => reject(Error('Could not read this collection.')); reader.readAsDataURL(file); });
           const report = await json('/api/scenes/import-atlas', {archive: encoded});
           atlasArchive = encoded; return report;
@@ -662,7 +662,7 @@ let renderStudioDomain;
         // The file input sits inside its button-styled label; that label is
         // what the author pressed, so it is what shows the wait.
         await trackWork(async()=>{
-          if(file.size>24*1024*1024)throw Error('Scene trees must be at most 24 MiB.');
+          if(file.size>1024*1024*1024)throw Error('Scene trees must be at most 1 GiB.');
           const archive=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);});
           const result=await json('/api/scenes/import-tree',{archive});await refresh();transferBusy=false;await openScene(result.scene);
           transferStatus(`Imported ${result.count} scene${result.count===1?'':'s'} as independent copies. Internal parents are reconnected; world links need an explicit choice.`);
@@ -675,7 +675,7 @@ let renderStudioDomain;
       if(transferBusy){event.target.value='';status('Wait for scene transfer to finish.');return;}
       try {
         await trackWork(async () => {
-          if (file.size > 24*1024*1024) throw Error('Scene backups must be at most 24 MiB.');
+          if (file.size > 1024*1024*1024) throw Error('Scene backups must be at most 1 GiB.');
           const archive = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result.split(',')[1]); reader.onerror = reject; reader.readAsDataURL(file); });
           const result = await json('/api/scenes/import', {archive}); await refresh(); await openScene(result.scene);
         }, {control: event.target.closest('label'), working: 'Importing…',

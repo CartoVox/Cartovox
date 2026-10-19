@@ -132,7 +132,7 @@ def test_changed_sources_abort_publication(saved, monkeypatch):
 def test_vtt_limits_and_incomplete_projects_are_explicit(saved):
     with pytest.raises(ValueError, match='2K, 4K or 8K'):
         vtt_maps.build(saved, 'foundry', 500, BOUNDS, options={'long_side':16384})
-    with pytest.raises(ValueError, match='3,000 hex notes'):
+    with pytest.raises(ValueError, match='100,000 hexes'):
         vtt_maps.build(saved, 'foundry', 1)
     with pytest.raises(ValueError, match='Choose a saved child map'):
         vtt_maps.build(saved, 'foundry', project_id='gone', reference=True)

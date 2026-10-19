@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import io
+import hashlib
 import os
 import posixpath
 import re
@@ -21,8 +23,9 @@ from .windows_safe import replace_file
 
 BACKUP_SCHEMA_VERSION = 1
 BACKUP_FILENAME = "project_backup.cartovox"
-MAX_FILES = 20_000
-MAX_UNCOMPRESSED_BYTES = 8 * 1024 * 1024 * 1024
+MAX_FILES = 100_000
+MAX_COMPRESSED_BYTES = 20 * 1024 * 1024 * 1024
+MAX_UNCOMPRESSED_BYTES = 40 * 1024 * 1024 * 1024
 REQUIRED = {"world.json", "world_summary.json", "world_data.npz"}
 
 
@@ -33,7 +36,7 @@ REQUIRED = {"world.json", "world_summary.json", "world_data.npz"}
 DERIVED_DIRS = {"renders"}
 
 
-def _world_files(world_dir: str, *, include_cache: bool = False):
+def _world_files(world_dir: str, *, include_cache: bool = False, include_vtt_exports: bool = True):
     """Yield backup members; regenerable display cache stays out by default.
 
     Scaled display sheets, derived style images, generated Compendium pages, job
@@ -48,12 +51,14 @@ def _world_files(world_dir: str, *, include_cache: bool = False):
         directories[:] = sorted(
             name for name in directories
             if not name.startswith(".tmp")
-            and not (root == world_dir and name in DERIVED_DIRS))
+            and not (not include_cache and root == world_dir and name in DERIVED_DIRS))
         for filename in sorted(files):
             if filename == BACKUP_FILENAME or filename.startswith(".tmp-"):
                 continue
             source = os.path.join(root, filename)
             relative = os.path.relpath(source, world_dir).replace(os.sep, "/")
+            if not include_vtt_exports and re.fullmatch(r"exports/\.vtt-map-[^/]+\.zip", relative):
+                continue
             if not include_cache and is_rebuildable_scaled_cache_path(relative):
                 continue
             if backup_excludes(relative, include_cache=include_cache):
@@ -63,7 +68,8 @@ def _world_files(world_dir: str, *, include_cache: bool = False):
 
 
 def export_project_backup(world_dir: str, *,
-                          include_cache: bool = False) -> str:
+                          include_cache: bool = False, output_path: str | None = None,
+                          include_vtt_exports: bool = True) -> str:
     """Package committed world and linked scenes under ordered snapshot locks."""
     from .scene_library_lock import library_lock
     folder = Path(world_dir).resolve()
@@ -71,19 +77,21 @@ def export_project_backup(world_dir: str, *,
         # Scene enumeration, nested graph and archive bytes need one namespace
         # snapshot; a linked scene cannot be trashed halfway through its copy.
         with library_lock(folder.parent.parent / 'scenes'):
-            return _export_project_backup(world_dir, include_cache=include_cache)
-    return _export_project_backup(world_dir, include_cache=include_cache)
+            return _export_project_backup(world_dir, include_cache=include_cache, output_path=output_path, include_vtt_exports=include_vtt_exports)
+    return _export_project_backup(world_dir, include_cache=include_cache, output_path=output_path, include_vtt_exports=include_vtt_exports)
 
 
 @document_snapshot
-def _export_project_backup(world_dir: str, *, include_cache: bool = False) -> str:
+def _export_project_backup(world_dir: str, *, include_cache: bool = False,
+                           output_path: str | None = None,
+                           include_vtt_exports: bool = True) -> str:
     """Package the complete committed project, including author state."""
     manifest = load_manifest(world_dir)
     if not manifest or not manifest.get("active_revision"):
         raise ValueError("Only a committed world can be backed up")
-    output = os.path.join(world_dir, BACKUP_FILENAME)
+    output = output_path or os.path.join(world_dir, BACKUP_FILENAME)
     fd, temporary = tempfile.mkstemp(prefix=".tmp-cartovox-", suffix=".cartovox",
-                                     dir=world_dir)
+                                     dir=os.path.dirname(os.path.abspath(output)))
     os.close(fd)
     metadata = {
         "schema_version": BACKUP_SCHEMA_VERSION,
@@ -146,13 +154,27 @@ def _export_project_backup(world_dir: str, *, include_cache: bool = False) -> st
                              json.dumps(metadata, indent=2, ensure_ascii=False) + "\n")
             from .free_reader import build as build_reader, FILENAME
             archive.writestr(FILENAME, build_reader())
+            total = count = 0
             for source, relative in _world_files(
-                    world_dir, include_cache=include_cache):
+                    world_dir, include_cache=include_cache, include_vtt_exports=include_vtt_exports):
                 if relative.startswith('linked_scenes/'):
                     raise ValueError('The linked_scenes backup namespace is reserved')
+                total += os.path.getsize(source)
+                count += 1
+                if total > MAX_UNCOMPRESSED_BYTES or count > MAX_FILES:
+                    raise ValueError('Project backup exceeds 40 GB expanded or 100,000 files')
                 archive.write(source, f"project/{relative}")
             for folder, name in linked:
-                archive.writestr('project/linked_scenes/' + name, scenes.export_folder(folder))
+                packed = scenes.export_folder(folder)
+                with zipfile.ZipFile(io.BytesIO(packed)) as scene_archive:
+                    expanded = sum(info.file_size for info in scene_archive.infolist())
+                total += len(packed) + expanded
+                count += 1
+                if total > MAX_UNCOMPRESSED_BYTES or count > MAX_FILES:
+                    raise ValueError('Project backup exceeds 40 GB expanded or 100,000 files')
+                archive.writestr('project/linked_scenes/' + name, packed)
+        if os.path.getsize(temporary) > MAX_COMPRESSED_BYTES:
+            raise ValueError('Project backup exceeds the 20 GiB import limit; remove unneeded exports or display cache first')
         replace_file(temporary, output)
     except Exception:
         try:
@@ -189,13 +211,16 @@ def import_project_backup(archive_path: str, worlds_dir: str, *,
 
 
 def _import_project_backup(archive_path: str, worlds_dir: str, *,
-                           manifest_updates: Dict[str, Any] | None = None) -> Dict[str, Any]:
+                           manifest_updates: Dict[str, Any] | None = None,
+                           _from_atlas: bool = False) -> Dict[str, Any]:
     """Validate and import a backup under a fresh non-colliding world ID."""
     from .world_scene_import import recover
     recover(Path(worlds_dir).resolve().parent/'scenes')
     if not zipfile.is_zipfile(archive_path):
         raise ValueError("That file is not a CartoVox project backup")
     with zipfile.ZipFile(archive_path) as archive:
+        if 'atlas-project.json' not in archive.namelist() and not _from_atlas:
+            return _import_atlas_project(archive, worlds_dir, manifest_updates)
         try:
             metadata = json.loads(archive.read("atlas-project.json").decode("utf-8"))
         except (KeyError, UnicodeDecodeError, json.JSONDecodeError) as exc:
@@ -214,7 +239,7 @@ def _import_project_backup(archive_path: str, worlds_dir: str, *,
             seen.add(relative)
             total += int(info.file_size)
             if total > MAX_UNCOMPRESSED_BYTES:
-                raise ValueError("Project backup expands beyond the 8 GB safety limit")
+                raise ValueError("Project backup expands beyond the 40 GB safety limit")
             members.append((info, relative))
             if len(members) > MAX_FILES:
                 raise ValueError("Project backup contains too many files")
@@ -289,7 +314,7 @@ def _import_project_backup(archive_path: str, worlds_dir: str, *,
                 with zipfile.ZipFile(packed) as scene_archive:
                     expanded += sum(info.file_size for info in scene_archive.infolist())
                 if expanded > MAX_UNCOMPRESSED_BYTES:
-                    raise ValueError('World and scenes expand beyond the 8 GB safety limit')
+                    raise ValueError('World and scenes expand beyond the 40 GB safety limit')
             if linked:
                 from . import scene_tree, scene_hierarchy, world_scene_import
                 payloads, originals = {}, {}
@@ -330,3 +355,41 @@ def _import_project_backup(archive_path: str, worlds_dir: str, *,
             raise
     return {"world_id": world_id, "metadata": metadata,
             "scene_ids": imported_scene_ids}
+
+
+def _import_atlas_project(archive, worlds_dir, manifest_updates):
+    """Recover only the checksummed original project, never interpret VTT edits as simulation."""
+    from .atlas_vtt_import import safe_path
+    try:
+        info = archive.getinfo('manifest.json')
+        if info.file_size > 64 * 1024 * 1024:
+            raise ValueError('Atlas manifest exceeds 64 MiB')
+        manifest = json.loads(archive.read(info))
+        candidates = [row for row in manifest.get('files', []) if isinstance(row, dict)
+            and row.get('role') == 'note-attachment'
+            and str(row.get('vaultPath', '')).endswith('/cartovox-project.cartovox')]
+        if len(candidates) != 1:
+            raise ValueError('This collection has no original CartoVox project. Import its editable maps through Scene Studio instead.')
+        record = candidates[0]
+        if not safe_path(record['vaultPath']):
+            raise ValueError('Unsafe Atlas project path')
+        name = 'files/' + record['vaultPath']
+        if archive.namelist().count(name) != 1:
+            raise ValueError('The Atlas original project is missing or duplicated')
+        info = archive.getinfo(name)
+        if info.file_size > MAX_UNCOMPRESSED_BYTES or info.flag_bits & 1 or stat.S_ISLNK(info.external_attr >> 16):
+            raise ValueError('Invalid Atlas project attachment')
+        fd, temporary = tempfile.mkstemp(prefix='.atlas-project-', suffix='.cartovox', dir=worlds_dir)
+        try:
+            digest = hashlib.sha256()
+            with os.fdopen(fd, 'wb') as target, archive.open(info) as source:
+                while chunk := source.read(1024 * 1024):
+                    digest.update(chunk); target.write(chunk)
+            if not record.get('sha256') or digest.hexdigest() != record['sha256']:
+                raise ValueError('The original CartoVox project does not match its checksum')
+            return _import_project_backup(temporary, worlds_dir,
+                manifest_updates=manifest_updates, _from_atlas=True)
+        finally:
+            os.unlink(temporary)
+    except (KeyError, TypeError, AttributeError, json.JSONDecodeError) as exc:
+        raise ValueError('That file is not a complete CartoVox backup or an Atlas collection with an original project') from exc

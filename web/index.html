@@ -7018,6 +7018,11 @@
               <option value="hex" selected data-i18n="Illustrated hexcrawl">Illustrated hexcrawl</option>
               <option value="reference" data-i18n="Saved child map reference (gridless)">Saved child map reference (gridless)</option>
             </select></label>
+            <label><span>VTT note pins</span><select id="hexcrawl-vtt-pins">
+              <option value="sparse" selected>Sparse (keep the map readable)</option>
+              <option value="all">All (can overlap at whole-world fit)</option>
+              <option value="none">None (keep notes in the library)</option>
+            </select></label>
             <p class="side-note" data-keep-note data-i18n="Foundry targets native odd-row hex grids. Atlas VTT imports maps and linked notes through its Obsidian Asset Manager. Atlas hex maps and regional references stay gridless, with scale notes included. Universal VTT needs grid calibration from the included metadata. Terrain supplies no walls or lights.">Foundry targets native odd-row hex grids. Atlas VTT imports maps and linked notes through its Obsidian Asset Manager. Atlas hex maps and regional references stay gridless, with scale notes included. Universal VTT needs grid calibration from the included metadata. Terrain supplies no walls or lights.</p>
           </div>
           <div id="hexcrawl-illustrated" class="hexmap-options" hidden>
@@ -7053,6 +7058,10 @@
           </div>
           <div id="hexcrawl-player-option" class="hexmap-toggles" hidden>
             <label data-tip="Leaves out pins marked GM only, hotspots, and story pins and places of power your active campaign has not revealed, including their exported notes. Your own copy, unticked, shows everything. VTT notes remain GM-facing until reviewed and shared."><input id="hexcrawl-players" type="checkbox"> Players' copy</label>
+          </div>
+          <div id="hexcrawl-world-material-option" class="hexmap-toggles" hidden>
+            <label><input id="hexcrawl-world-material" type="checkbox" checked> Include world maps, places and lore (GM)</label>
+            <p class="side-note">Includes saved maps, atlas plates, city plans, linked notes, original structured records and a restorable CartoVox project. Cultures, politics and history are reference notes in Atlas. Keep the original ZIP to restore the source project; Atlas edits are separate. Players' copies omit this GM material.</p>
           </div>
           <p id="hexcrawl-plan" class="atlas-pdf-status" role="status" aria-live="polite" data-panel-status></p>
         </div>

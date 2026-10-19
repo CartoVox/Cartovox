@@ -19,9 +19,9 @@ from .windows_safe import rename_path
 
 FORMAT = 'atlas-scene-project'
 LAYERS = ('scene', 'objects', 'lighting', 'scene_grid', 'captions')
-MAX_ARCHIVE = 24 * 1024 * 1024
+MAX_ARCHIVE = 1024 * 1024 * 1024
 MAX_FILES = 10000
-BACKUP_OVERHEAD = 4096 + 65536 + 48 * 1024 * 1024
+BACKUP_OVERHEAD = 768 * 1024 * 1024  # Retained 512 MiB Atlas ZIP, base64, notes and source metadata.
 
 
 def root():
@@ -290,7 +290,7 @@ def _export_folder(world_dir):
                 raise ValueError('The scene contains an unsupported asset')
             archive.write(path, path.relative_to(folder).as_posix())
     if output.tell() > MAX_ARCHIVE:
-        raise ValueError('Scene backups support up to 24 MiB compressed. Export individual recipes for larger projects.')
+        raise ValueError('Scene backups support up to 1 GiB compressed. Export individual recipes for larger projects.')
     return output.getvalue()
 
 
@@ -306,10 +306,10 @@ def import_backup(encoded, *, destination_root=None, world_rebind=None, nested=F
     if destination_root.is_symlink() or len(list(destination_root.glob('scene_*'))) >= 100:
         raise ValueError('The scene library is unavailable or already holds 100 projects')
     if not isinstance(encoded, str) or len(encoded) > MAX_ARCHIVE * 4 // 3 + 4:
-        raise ValueError('Scene backups must be at most 24 MiB')
+        raise ValueError('Scene backups must be at most 1 GiB')
     data = base64.b64decode(encoded, validate=True)
     if len(data) > MAX_ARCHIVE:
-        raise ValueError('Scene backups must be at most 24 MiB')
+        raise ValueError('Scene backups must be at most 1 GiB')
     destination_root.mkdir(parents=True, exist_ok=True)
     staged = Path(tempfile.mkdtemp(prefix='.import-', dir=destination_root))
     try:

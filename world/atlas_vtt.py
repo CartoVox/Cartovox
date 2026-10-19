@@ -1,6 +1,6 @@
 """Independent Atlas VTT native collection writer; no upstream runtime code.
 
-Format pinned to ByteMirror/atlas-vtt 40743f02 (collection 6, scene 4).
+Collection 6 and scene 4, checked against atlas-vtt/atlas-vtt 3d682211.
 Images and all coordinates travel together. Geography never invents walls.
 """
 from __future__ import annotations
@@ -8,6 +8,8 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import posixpath
+import re
 import time
 from uuid import NAMESPACE_URL, uuid5
 import zipfile
@@ -16,7 +18,8 @@ from PIL import Image
 
 from . import vtt_export as vtt
 
-MAX_BYTES = 64 * 1024 * 1024
+MAX_BYTES = 512 * 1024 * 1024
+MAX_IMAGE_BYTES = 64 * 1024 * 1024
 
 
 def encode(value):
@@ -38,7 +41,7 @@ def state(name, calibration):
 
 
 def image_size(data):
-    if not isinstance(data, bytes) or not data or len(data) > MAX_BYTES:
+    if not isinstance(data, bytes) or not data or len(data) > MAX_IMAGE_BYTES:
         raise ValueError('Atlas VTT needs the map picture; export a preview first')
     try:
         with Image.open(io.BytesIO(data)) as image:
@@ -114,7 +117,7 @@ def geometry(geojson, image, *, name='Map', square=vtt.DEFAULT_GRID, extent=None
     return result
 
 
-def collection(image, native, *, name, identity=None, notes=(), pins=(), metadata=None):
+def collection(image, native, *, name, identity=None, notes=(), pins=(), metadata=None, world=None):
     """One native scene, background, library records and portable Markdown notes."""
     image_size(image)
     uid = str(uuid5(NAMESPACE_URL, 'cartovox:atlas:' + str(identity or hashlib.sha256(image).hexdigest())))
@@ -145,15 +148,75 @@ def collection(image, native, *, name, identity=None, notes=(), pins=(), metadat
     add(scene_record, encode(dict(mapPath=scene_path)), 'asset-file', [scene_id])
     native = json.loads(encode(native))
     native['background'] = background
+    base_notes = list(notes)
+    world_notes = list((world or {}).get('notes') or [])
+    for group in (base_notes, world_notes):
+        keys = [str(note.get('key', index)) for index, note in enumerate(group)]
+        if len(keys) != len(set(keys)):
+            raise ValueError('Atlas notes need unique source IDs; repair duplicated world references before exporting')
+    # A regional reference and the world Gazetteer can name the same entity.
+    # Keep one richer original record, with both sets of pins linked to it.
+    merged = {str(note.get('key', index)): note for index, note in enumerate(base_notes)}
+    merged.update({str(note['key']): note for note in world_notes})
+    notes = list(merged.values())
+    if len(notes) > 20_000:
+        raise ValueError('Atlas collections support up to 20,000 linked notes; turn off world material or export a smaller region')
+    note_keys = [str(note.get('key', index)) for index, note in enumerate(notes)]
+    if len(note_keys) != len(set(note_keys)):
+        raise ValueError('Atlas notes need unique source IDs; repair duplicated world references before exporting')
+    world_keys = {str(note['key']) for note in (world or {}).get('notes', [])}
+    def note_id(index):
+        key = note_keys[index]
+        suffix = hashlib.sha256(key.encode()).hexdigest()[:16] if key in world_keys else str(index + 1)
+        return 'note-' + suffix + '-' + uid
+    def map_id_for(item):
+        return 'world-map-' + hashlib.sha256(item['key'].encode()).hexdigest()[:16] + '-' + uid
     paths = {}
+    source_paths = {}
+    map_paths = {item['key']: prefix+'/maps/'+map_id_for(item)+'.png'
+                 for item in (world or {}).get('maps', [])}
     for index, note in enumerate(notes):
-        identifier = 'note-' + str(index + 1) + '-' + uid
+        identifier = note_id(index)
         path = prefix + '/notes/' + identifier + '.md'
+        paths[str(note.get('key', index))] = path
+        if note.get('source_path'):
+            source_paths[note['source_path']] = path
+    for index, note in enumerate(notes):
+        identifier = note_id(index)
+        path = paths[str(note.get('key', index))]
         label = str(note.get('name') or note.get('title') or 'Map note')[:120]
         text = str(note.get('text') or '')
-        add(path, ('# ' + label + '\n\n' + text + '\n').encode('utf-8'), 'linked-note', [identifier, scene_id])
+        if note.get('html'):
+            from html.parser import HTMLParser
+            class Text(HTMLParser):
+                def __init__(self):
+                    super().__init__(); self.parts = []
+                def handle_data(self, value):
+                    self.parts.append(value)
+                def handle_endtag(self, tag):
+                    if tag in {'p', 'li', 'dt', 'dd', 'h1', 'h2', 'h3'}:
+                        self.parts.append('\n')
+            parser = Text(); parser.feed(text); text = ''.join(parser.parts)
+        if world and note.get('key') == 'cartovox-world-index':
+            text += '\n\n## Saved maps\n' + '\n'.join('[[' + item['key'] + '|' + item['name'] + ']]' for item in world['maps'])
+        text = _remap_links(text, note.get('source_path'), paths, {**source_paths, **map_paths})
+        if world and note.get('key') == 'cartovox-world-index':
+            text += '\n\n[[%s/notes/cartovox-project.cartovox|Original CartoVox project backup]]\n' % prefix
+            text += '\n[[%s/notes/cartovox-world.json|Structured entity and original-path index]]\n' % prefix
+        content = text if note.get('source_path') else '# ' + label + '\n\n' + text
+        if note.get('source_record') is not None:
+            content = '---\ncartovox: ' + json.dumps(note['source_record'], ensure_ascii=False) + '\n---\n\n' + content
+        add(path, (content + '\n').encode('utf-8'), 'linked-note', [identifier, scene_id])
         asset(identifier, 'note', label, notePath=path)
-        paths[str(note.get('key', index))] = path
+    if world:
+        from .vtt_maps import sparse_pins
+        native['objects']['drawings'].update({row['id']: row for row in world['routes']})
+        combined = list({(str(pin.get('journal') or pin.get('key')), round(pin['x'],6), round(pin['y'],6)): pin
+                         for pin in list(pins) + list(world['pins'])}.values())
+        pins = ([] if world.get('pin_mode') == 'none' else combined
+                if world.get('pin_mode') == 'all' else sparse_pins(combined, *image_size(image)))
+        if metadata is not None:
+            metadata.update(map_pin_count=len(pins), world_material=world['counts'])
     for index, pin in enumerate(pins):
         path = paths.get(str(pin.get('journal') or pin.get('key')))
         if not path:
@@ -165,6 +228,30 @@ def collection(image, native, *, name, identity=None, notes=(), pins=(), metadat
     if metadata:
         add(prefix + '/notes/cartovox-grid.json', encode(metadata), 'note-attachment', [scene_id])
     add(scene_path, encode(dict(state=native, version=4)), 'scene-map', [scene_id])
+    if world:
+        index_path = paths['cartovox-world-index']
+        backup_path = prefix + '/notes/cartovox-project.cartovox'
+        add(backup_path, world['backup'], 'note-attachment', [scene_id])
+        roles[backup_path]['linkedFrom'] = [index_path]
+        records = dict(schema_version=1, source='CartoVox saved world',
+            entities=[dict(row, notePath=paths.get(row['note_key'])) for row in world['entities']],
+            original_note_paths=source_paths, original_map_paths=map_paths, counts=world['counts'])
+        add(prefix+'/notes/cartovox-world.json', encode(records), 'note-attachment', [scene_id])
+        for index, item in enumerate(world['maps']):
+            mid = map_id_for(item)
+            sid = mid.replace('world-map-', 'world-scene-', 1)
+            picture_path = prefix+'/maps/'+mid+'.png'
+            record_path = prefix+'/maps/'+mid+'.json'
+            asset_record = asset(mid, 'map', item['name'], mapFilePath=picture_path, filePath=record_path)
+            add(picture_path, item['image'], 'background', [mid, sid])
+            add(record_path, encode(asset_record), 'asset-file', [mid])
+            spath = prefix+'/scenes/'+sid+'.atlasmap'
+            srecord = prefix+'/scenes/'+sid+'.json'
+            asset(sid, 'scene', item['name'], mapId=mid, data=dict(mapPath=spath), filePath=srecord)
+            add(srecord, encode(dict(mapPath=spath)), 'asset-file', [sid])
+            saved = state(item['name'], grid(100, enabled=False, unit='units'))
+            saved['background'] = picture_path
+            add(spath, encode(dict(state=saved, version=4)), 'scene-map', [sid])
     manifest = dict(format=6, exportedAt=now,
         collection=dict(id=collection_id, uid=uid, version=1, name=name, tags={},
                         settings=dict(conditions=[], gridDefaults=dict(unitType=native['grid']['unitType'],
@@ -172,6 +259,9 @@ def collection(image, native, *, name, identity=None, notes=(), pins=(), metadat
                             measurementMode='abstract' if native['grid']['measurementType'] == 'abstract' else 'metric')),
                         createdAt=now, modifiedAt=now, description='Maps and notes from CartoVox'),
         release=dict(kind='share'), assets=assets, files=list(roles.values()))
+    if world:
+        manifest['cartovoxProject'] = dict(vaultPath=backup_path,
+            sha256=hashlib.sha256(world['backup']).hexdigest(), counts=world['counts'])
     readme = (name + '\n\nIn Atlas VTT (Obsidian desktop), open Asset Manager → Import collection, '
         'choose this .atlas-collection.zip, review and import. Open the scene in the imported collection.\n'
         'Backgrounds, native walls, doors, grid and linked Markdown notes are included. '
@@ -182,8 +272,18 @@ def collection(image, native, *, name, identity=None, notes=(), pins=(), metadat
         'collection creates a new CartoVox scene. Supported walls, doors and lights become editable; '
         'the original collection is retained with its notes and unsupported features.\n'
         'Review GM notes before sharing. This bridge does not install or embed Obsidian or Atlas VTT.\n')
+    if world:
+        readme += ('\nWORLD MATERIAL\nSaved maps and city plans are separate native maps/scenes. '
+            'Places keep individual coordinates, IDs and linked notes. Cultures, religions, politics, '
+            'markets, diplomacy, trade and history are editable reference notes with original structured data, '
+            'not Atlas simulation systems. Roads, railways and sea lanes are editable drawing strokes, not walls. '
+            'All hexes remain in grouped reference notes; sparse map pins keep the background readable. '
+            'The original CartoVox project includes author state and original image bytes, even when a native '
+            'map must fit Atlas\'s 8K/32-million-pixel ceiling. Restore this original collection ZIP using '
+            'CartoVox Import project backup. Atlas edits are separate from that source snapshot. '
+            'Keep the original download: Atlas re-exports image/PDF attachments, not the .cartovox project attachment.\n')
     if sum(map(len, files.values())) > MAX_BYTES:
-        raise ValueError('Atlas collections support up to 64 MiB; choose a smaller map')
+        raise ValueError('Atlas collections support up to 512 MiB; turn off world material or choose a smaller map')
     output = io.BytesIO()
     with zipfile.ZipFile(output, 'w', zipfile.ZIP_DEFLATED) as archive:
         archive.writestr('manifest.json', encode(manifest))
@@ -191,8 +291,31 @@ def collection(image, native, *, name, identity=None, notes=(), pins=(), metadat
         for path, content in files.items():
             archive.writestr('files/' + path, content)
     if output.tell() > MAX_BYTES:
-        raise ValueError('Atlas collections support up to 64 MiB')
+        raise ValueError('Atlas collections support up to 512 MiB')
     return output.getvalue()
+
+
+def _remap_links(text, source, paths, originals):
+    """Preserve original note destinations after Atlas assigns portable paths."""
+    def resolve(target):
+        if target in paths:
+            return paths[target]
+        candidates = [target, target + '.md']
+        if source:
+            candidates += [posixpath.normpath(posixpath.join(posixpath.dirname(source), value)) for value in candidates[:]]
+        for candidate in candidates:
+            if candidate in originals:
+                return originals[candidate]
+        matches = [path for original, path in originals.items()
+                   if target in {posixpath.basename(original), posixpath.splitext(posixpath.basename(original))[0]}]
+        return matches[0] if len(matches) == 1 else None
+    def wiki(match):
+        target, heading, label = match.group(1), match.group(2) or '', match.group(3)
+        destination = resolve(target)
+        return '[[' + destination + heading + '|' + (label or target) + ']]' if destination else match.group(0)
+    text = re.sub(r'\[\[([^\]|#]+)(#[^\]|]+)?(?:\|([^\]]+))?\]\]', wiki, text)
+    return re.sub(r'\[([^\]]+)\]\(([^)#]+\.(?:md|png|webp|jpg|jpeg))(#[^)]*)?\)',
+        lambda m: '['+m[1]+']('+ (resolve(m[2]) or m[2]) +(m[3] or '')+')', text)
 
 
 def scene_notes(folder, appearance, image):

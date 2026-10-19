@@ -33,8 +33,8 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 import numpy as np
 
-#: Beyond this many hexes a sheet is neither printable nor playable.
-MAX_HEXES = 20_000
+#: Bound table construction independently of picture and consumer limits.
+MAX_HEXES = 100_000
 SIZE_KM = (1.0, 2000.0)
 SQRT3 = math.sqrt(3.0)
 
@@ -60,12 +60,14 @@ def plan(radius_km: float, size_km: float, bounds: Any = None) -> Dict[str, Any]
     middle = math.radians((north + south) / 2.0)
     width_km = (east - west) * km_per_degree * max(math.cos(middle), 0.05)
     height_km = (north - south) * km_per_degree
-    columns = int(math.ceil(width_km / size_km)) + 1
-    rows = int(math.ceil(height_km / (size_km * SQRT3 / 2.0))) + 1
-    return {"size_km": float(size_km), "columns": columns, "rows": rows, "hexes": columns * rows,
-            "within_limit": columns * rows <= MAX_HEXES,
+    columns = int(math.floor(width_km / size_km + 1e-10)) + 1
+    rows = int(math.floor(height_km / (size_km * SQRT3 / 2.0) + 1e-10)) + 1
+    odd_columns = max(0, int(math.floor(width_km / size_km - .5 + 1e-10)) + 1)
+    count = ((rows + 1) // 2) * columns + (rows // 2) * odd_columns
+    return {"size_km": float(size_km), "columns": columns, "odd_columns": odd_columns, "rows": rows, "hexes": count,
+            "within_limit": count <= MAX_HEXES,
             "region": {"north": north, "south": south, "west": west, "east": east},
-            "middle_latitude": round(math.degrees(middle), 2)}
+            "middle_latitude": math.degrees(middle)}
 
 
 def _hex_of(x_km, y_km, size_km):
@@ -204,6 +206,8 @@ def build(world_dir: str, size_km: float, bounds: Any = None, *, refined: Option
             "lake": bool(fields["lake"][rr, cc].any()) if "lake" in fields else False,
             "coast": bool(land.any() and not land.all()),
             "realm": realm or "",
+            "realms": [realm_names.get(f'C{value + 1}', f'C{value + 1}')
+                       for value in np.unique(realm_cells).tolist()],
         }
 
     # Column then row, each padded to the same width, so no two hexes can
@@ -211,12 +215,14 @@ def build(world_dir: str, size_km: float, bounds: Any = None, *, refined: Option
     digits = max(2, len(str(max(shape["columns"], shape["rows"]))))
     hexes = []
     for row in range(shape["rows"]):
-        for column in range(shape["columns"]):
+        for column in range(shape['odd_columns'] if row & 1 else shape['columns']):
             cx, cy = _centre(column, row, size_km)
             lat = north - cy / km_per_degree
             lon = west + cx / (km_per_degree * squeeze)
-            if not (south <= lat <= north and west <= lon <= east):
-                continue
+            # The plan already clips centres. Avoid losing a boundary hex to
+            # floating-point roundoff after converting kilometres back to degrees.
+            lat = min(north, max(south, lat))
+            lon = min(east, max(west, lon))
             members = groups.get(row * 1_000_000 + column)
             if members is None and refined is not None:
                 # A hex smaller than a cell reads the cell under its middle.

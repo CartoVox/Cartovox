@@ -78,14 +78,16 @@ def test_reference_players_filter_notes_preserve_exact_terrain_and_gm(saved, kin
     expected = foundry_module.region_image(saved, project)
     before = foundry_module._world_stamp(saved)
     monkeypatch.setattr(regional_refinement, '_run_project', lambda *_a, **_k: pytest.fail('Export reran refinement'))
-    # Compare every member to the source captured before this patch, not ZIP timestamps.
+    # Keep the old reference image as the geography baseline. V11 adds pin
+    # policy metadata and optional GM world material, so whole bundles grow.
     baseline = types.ModuleType('world._baseline_vtt_maps'); baseline.__package__ = 'world'
     source = FIXTURE / 'baseline-vtt_maps.py.txt'
     exec(compile(source.read_text(), str(source), 'exec'), baseline.__dict__)
     base, _ = baseline.build(saved, kind, project_id='east', reference=True)
     gm, gm_meta = vtt_maps.build(saved, kind, project_id='east', reference=True)
     explicit, _ = vtt_maps.build(saved, kind, project_id='east', reference=True, options={'players':False})
-    assert unpack(gm, kind) == unpack(base, kind) == unpack(explicit, kind)
+    assert unpack(gm, kind) == unpack(explicit, kind)
+    assert material(unpack(gm,kind),kind)[0] == material(unpack(base,kind),kind)[0]
     broken, _ = baseline.build(saved, kind, project_id='east', reference=True, options={'players':True})
     players, meta = vtt_maps.build(saved, kind, project_id='east', reference=True, options={'players':True})
     files = unpack(players, kind)
@@ -111,7 +113,7 @@ def test_reference_players_filter_notes_preserve_exact_terrain_and_gm(saved, kin
         (evidence / f'gm-{suffix}.zip').write_bytes(gm)
         (evidence / f'comparison-{suffix}.json').write_text(json.dumps(dict(
             kind=kind, refined=refined, metadata=meta, source_sha256=hashlib.sha256(source.read_bytes()).hexdigest(),
-            gm_members_equal=True, image_sha256=hashlib.sha256(picture).hexdigest(),
+            gm_reference_image_equal=True, image_sha256=hashlib.sha256(picture).hexdigest(),
             fixture_sha256={name:hashlib.sha256((saved / name).read_bytes()).hexdigest() for name in
                 ('world.json','world_data.npz','world_summary.json','world_features.geojson','world_hotspots.json','overrides.json','regional_projects.json') if (saved / name).is_file()},
             baseline_hidden_pin_present=True, current_hidden_pin_present=False), indent=2))

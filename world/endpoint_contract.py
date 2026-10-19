@@ -21,6 +21,8 @@ from studio_routes.request import (
     MAX_OUTLINE_JSON_BODY_BYTES,
     MAX_STRUCTURE_LIBRARY_BODY_BYTES,
     MAX_PROJECT_BACKUP_BYTES,
+    MAX_ATLAS_COLLECTION_BODY_BYTES,
+    MAX_SCENE_BACKUP_BODY_BYTES,
 )
 
 
@@ -477,6 +479,10 @@ def endpoint_contracts(studio_path: Path | None = None) -> list[dict[str, Any]]:
         accepts_body = method in {"POST", "PATCH"}
         max_body = (MAX_PROJECT_BACKUP_BYTES if raw_upload else
                     MAX_JSON_BODY_BYTES if accepts_body else 0)
+        if method == 'POST' and pattern in ('/api/scenes/import', '/api/scenes/import-tree'):
+            max_body = MAX_SCENE_BACKUP_BODY_BYTES
+        if method == 'POST' and pattern == '/api/scenes/import-atlas':
+            max_body = MAX_ATLAS_COLLECTION_BODY_BYTES
         if method == "POST" and pattern == "/api/scenes":
             max_body = MAX_SETTLEMENT_JSON_BODY_BYTES
         if pattern in {"/api/tracing-drafts", "/api/drawing-drafts"}:

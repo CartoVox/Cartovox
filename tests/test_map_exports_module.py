@@ -131,7 +131,7 @@ def test_backup_waits_for_document_save_and_keeps_original_requested_world():
       process.stdout.write(JSON.stringify({before,calls}));
     """)
     assert result == {'before': 0, 'calls': [
-        ['open', '/api/worlds/world-a/export/project_backup', '_self']]}
+        ['open', '/api/worlds/world-a/export/project_backup?include_cache=1', '_self']]}
 
 
 @pytest.mark.skipif(not NODE, reason="node is required")

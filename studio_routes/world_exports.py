@@ -690,7 +690,8 @@ def get_vtt_map(world_id: str, world_dir: str, query: Query,
             compass=query_flag(query, 'compass', True), pins=query_flag(query, 'pins', True),
             pin_names=query_flag(query, 'pin_names', True), players=query_flag(query, 'players', False))
         path, _meta = vtt_maps.export(world_dir, kind, float(_query_value(query, 'size_km', '100')), bounds,
-            project_id=_query_value(query, 'project', ''), reference=query_flag(query, 'reference', False), options=options)
+            project_id=_query_value(query, 'project', ''), reference=query_flag(query, 'reference', False), options=options,
+            world_material=query_flag(query, 'world_material', True), pin_mode=_query_value(query, 'pin_mode', 'sparse'))
         return FileResponse(path, download_name=f'{_stem(world_dir)}.atlas-collection.zip' if kind == 'atlas' else f'{_stem(world_dir)}_{kind}_map.zip', content_type='application/zip')
     except vtt_maps.NotReady as exc:
         return JsonResponse({'error': str(exc), 'reason':'vtt_not_ready'}, 409)

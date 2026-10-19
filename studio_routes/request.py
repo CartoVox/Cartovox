@@ -28,6 +28,8 @@ MAX_WRITING_IMPORT_BODY_BYTES = 176 * 1024 * 1024  # a 128 MB file, base64.
 # base64: what a map loads (render-structures.js PORTABLE_FILE_BYTES) a
 # structure library imports too, one entry to a request if it must.
 MAX_STRUCTURE_LIBRARY_BODY_BYTES = 192 * 1024 * 1024
+MAX_ATLAS_COLLECTION_BODY_BYTES = 704 * 1024 * 1024  # 512 MiB collection, base64 and metadata.
+MAX_SCENE_BACKUP_BODY_BYTES = 1408 * 1024 * 1024  # 1 GiB scene/tree backup, base64.
 MAX_PROJECT_BACKUP_BYTES = 20 * 1024 * 1024 * 1024
 
 

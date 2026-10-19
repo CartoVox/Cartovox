@@ -51,6 +51,8 @@ from studio_routes.request import (
     MAX_OUTLINE_JSON_BODY_BYTES,
     MAX_WRITING_IMPORT_BODY_BYTES,
     MAX_STRUCTURE_LIBRARY_BODY_BYTES,
+    MAX_ATLAS_COLLECTION_BODY_BYTES,
+    MAX_SCENE_BACKUP_BODY_BYTES,
     MAX_PROJECT_BACKUP_BYTES,
     LOOPBACK_HOSTS,
     SESSION_HEADER,
@@ -921,6 +923,10 @@ class StudioHandler(BaseHTTPRequestHandler):
             json_limit = MAX_WRITING_IMPORT_BODY_BYTES
         if path == "/api/structure-library":
             json_limit = MAX_STRUCTURE_LIBRARY_BODY_BYTES
+        if path in ('/api/scenes/import', '/api/scenes/import-tree'):
+            json_limit = MAX_SCENE_BACKUP_BODY_BYTES
+        if path == '/api/scenes/import-atlas':
+            json_limit = MAX_ATLAS_COLLECTION_BODY_BYTES
         if path in ("/api/import-workshop/inspect", "/api/import-workshop/mosaic",
                     "/api/import-workshop/merge-vectors",
                     "/api/generate"):

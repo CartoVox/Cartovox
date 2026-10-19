@@ -135,7 +135,7 @@
     }
 
     /* A hexcrawl's size, mirrored from world/hexcrawl.py plan(). */
-    const MAX_HEXES = 20000;
+    const MAX_HEXES = 100000;
     function hexPlan(radiusKm, sizeKm, bounds) {
       const size = Number(sizeKm);
       if (!(size >= 1 && size <= 2000)) return { error: 'A hex must be 1 to 2,000 km across' };
@@ -148,9 +148,11 @@
       const middle = (b.north + b.south) / 2 * Math.PI / 180;
       const widthKm = (b.east - b.west) * kmPerDegree * Math.max(Math.cos(middle), 0.05);
       const heightKm = (b.north - b.south) * kmPerDegree;
-      const columns = Math.ceil(widthKm / size) + 1;
-      const rows = Math.ceil(heightKm / (size * Math.sqrt(3) / 2)) + 1;
-      return { columns, rows, hexes: columns * rows, within_limit: columns * rows <= MAX_HEXES };
+      const columns = Math.floor(widthKm / size + 1e-10) + 1;
+      const rows = Math.floor(heightKm / (size * Math.sqrt(3) / 2) + 1e-10) + 1;
+      const oddColumns = Math.max(0, Math.floor(widthKm / size - .5 + 1e-10) + 1);
+      const hexes = Math.ceil(rows / 2) * columns + Math.floor(rows / 2) * oddColumns;
+      return { columns, rows, hexes, within_limit: hexes <= MAX_HEXES };
     }
 
     /* An illustrated hex map's picture, mirrored from world/hex_map.py
@@ -372,7 +374,7 @@
         listen(node('btn-dl-hexcrawl'), 'click', showHexSetup);
         for (const id of ['hexcrawl-size', 'hexcrawl-region', 'hexcrawl-format', 'hexcrawl-pixels',
           'hexcrawl-stamps', 'hexcrawl-names', 'hexcrawl-numbers', 'hexcrawl-borders', 'hexcrawl-compass',
-          'hexcrawl-pins', 'hexcrawl-pin-names', 'hexcrawl-players', 'hexcrawl-vtt-map']) {
+          'hexcrawl-pins', 'hexcrawl-pin-names', 'hexcrawl-players', 'hexcrawl-vtt-map', 'hexcrawl-world-material', 'hexcrawl-vtt-pins']) {
           listen(node(id), 'input', renderHexPlan);
           listen(node(id), 'change', renderHexPlan);
         }
@@ -1292,21 +1294,26 @@
         const illustrated = hexIllustrated();
         const picture = illustrated && !plan.error
           ? hexMapPlan(plan.columns, plan.rows, node('hexcrawl-pixels')?.value || 4096,
-            ['foundry', 'atlas'].includes(node('hexcrawl-format')?.value) ? 50 : HEX_MAP_MIN_PX) : null;
+            node('hexcrawl-format')?.value === 'foundry' ? 50 : HEX_MAP_MIN_PX) : null;
+        if (picture && hexVtt()) {
+          picture.width -= 2 * picture.margin;
+          picture.height -= 2 * picture.margin;
+        }
         if (hexVtt() && picture && (Number(node('hexcrawl-pixels')?.value || 4096) > 8192 || picture.width * picture.height > 32000000)) {
           picture.ok = false; picture.reason = 'VTT bundles support at most 8K and 32 million pixels; choose a smaller picture.';
         }
         const reference = hexReference();
         const child = node('hexcrawl-region')?.value?.startsWith('child:');
         const summary = node('hexcrawl-plan');
-        const ok = reference ? Boolean(child && region) : !plan.error && plan.within_limit && (!picture || picture.ok)
-          && !(['foundry', 'atlas'].includes(node('hexcrawl-format')?.value) && plan.hexes > 3000);
+        const ok = reference ? Boolean(child && region) : !plan.error && plan.within_limit && (!picture || picture.ok);
         const options = node('hexcrawl-illustrated');
         if (options) options.hidden = !illustrated;
         if (node('hexcrawl-player-option')) node('hexcrawl-player-option').hidden = !(illustrated || reference);
         // Pin names follow the pins: without pins there is nothing to name.
         if (node('hexcrawl-pin-names')) node('hexcrawl-pin-names').disabled = !node('hexcrawl-pins')?.checked;
         if (node('hexcrawl-vtt-source')) node('hexcrawl-vtt-source').hidden = !hexVtt();
+        if (node('hexcrawl-world-material-option')) node('hexcrawl-world-material-option').hidden = node('hexcrawl-format')?.value !== 'atlas';
+        if (node('hexcrawl-world-material')) node('hexcrawl-world-material').disabled = Boolean(node('hexcrawl-players')?.checked);
         if (summary) {
           const regionText = region
             ? `${region.north}° to ${region.south}° latitude and ${region.west}° to ${region.east}° longitude.`
@@ -1321,10 +1328,14 @@
               ? ` Picture ${picture.width.toLocaleString('en-US')} × ${picture.height.toLocaleString('en-US')} px; set a VTT's hex grid to ${picture.hex_px} px (pointy-top, odd rows shifted east).`
               : ` ${picture.reason}`;
           }
-          if (['foundry', 'atlas'].includes(node('hexcrawl-format')?.value) && plan.hexes > 3000 && !reference) text += ' Native VTT collections support at most 3,000 hex notes; use larger hexes or a smaller region.';
+          if (['foundry', 'atlas'].includes(node('hexcrawl-format')?.value) && !reference) {
+            const pins = node('hexcrawl-vtt-pins')?.value || 'sparse';
+            text += ' Hex reference notes are grouped on large maps. ' + (pins === 'none' ? 'Map pins are hidden.' : pins === 'all' ? 'All map pins are included.' : 'Map pins are sparse.') + ' All hex references remain in the notes.';
+          }
           // Say what a players' copy leaves out while it is chosen.
           if (reference) text = child && region ? 'Saved child map reference: gridless, with geographic positions. No metric distances, walls or lights are assigned.' : 'Choose a saved child map under Region for its reference export.';
           if ((illustrated || reference) && node('hexcrawl-players')?.checked) text += " Players' copy: pins marked GM only, hotspots, and story pins and places of power your active campaign has not revealed are left out.";
+          else if (node('hexcrawl-format')?.value === 'atlas' && node('hexcrawl-world-material')?.checked) text += ' Includes saved world maps, city plans, linked lore and structured records, plus the original project for restoring in CartoVox. Atlas edits remain separate from that snapshot.';
           summary.textContent = text;
           summary.classList?.toggle('is-error', !ok);
         }
@@ -1356,6 +1367,8 @@
         // A child map is read as its own map in every format: its refined
         // ground, lakes and rivers, and its pins.
         else if (choice.startsWith('child:')) query += `&project=${encodeURIComponent(choice.slice(6))}`;
+        if (hexVtt() && !preview) query += `&pin_mode=${encodeURIComponent(node('hexcrawl-vtt-pins')?.value || 'sparse')}`;
+        if (node('hexcrawl-format')?.value === 'atlas' && !preview) query += `&world_material=${node('hexcrawl-world-material')?.checked && !node('hexcrawl-players')?.checked ? '1' : '0'}`;
         return query;
       }
 
@@ -1891,7 +1904,7 @@
               return;
             }
             await openExternal(
-              `/api/worlds/${worldId}/export/project_backup`, context.flushDocuments ? '_self' : '_blank');
+              `/api/worlds/${worldId}/export/project_backup?include_cache=1`, context.flushDocuments ? '_self' : '_blank');
           });
         }
       }
