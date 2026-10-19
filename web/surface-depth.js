@@ -51,7 +51,7 @@
        history, moisture provenance, maritime accessibility -- and answering
        it unprompted, forty-five tiles at a time, is the overwhelm itself. */
     const CORE_MAP_VIEWS = Object.freeze([
-      'relief', 'globes', 'biomes', 'biome_key', 'realms', 'civilization',
+      'relief', 'natural_colour', 'globes', 'biomes', 'biome_key', 'realms', 'civilization',
       'landmarks_routes', 'drainage', 'temperature', 'precipitation',
     ]);
 

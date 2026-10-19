@@ -4,6 +4,45 @@ Delta V11 is the eleventh Delta release. Everything below is new or fixed
 since Delta V10, which was shared with invited testers on 18 October 2026.
 This note grows as the work lands.
 
+## Map exploration and sharing
+
+- World → Natural colour draws the saved terrain, vegetation, rivers,
+  lakes, snow and ice as a natural-colour picture. Its season picker offers
+  only seasons with saved temperature evidence. Older worlds retain an
+  annual view. Vegetation dormancy and seasonal freezing colours are
+  illustrative proxies, identified in the key and provenance. Changing the
+  view never changes the simulation, and the selected season travels into
+  picture exports.
+- Climate Lab comparisons now show aligned current, scenario and difference
+  maps for temperature and annual rainfall, alongside the measured summaries.
+  Current and scenario share one colour scale; differences use a signed,
+  zero-centred scale with units. These pictures come from the two existing
+  comparison solves on fixed terrain and never apply the scenario by
+  themselves. Unavailable visual evidence leaves an explained summary view.
+- Export → 3D and printing → Terrain kit downloads aligned native-resolution
+  ground elevations in lossless NPY metres, a 16-bit heightmap PNG, the saved
+  categorical coastline, available river/lake masks, natural colour and
+  Köppen climate, and saved water features. A README and JSON manifest give
+  the scale, sea level, climate colours, checksums and any missing layers.
+  Heights are the rock under ice; inland basins below zero remain land in
+  the coastline mask. A running or changing world cannot produce a mixed
+  revision bundle. Older worlds with a nonzero sea-level datum must be
+  updated before exporting, so their heights are never silently relabelled.
+  Rebuild map remains the way to carry authored features,
+  and project backup preserves the whole project.
+- Create → Describe → Advanced → Recipes can create and load a compact
+  sharing code for a procedural Create sheet. Codes retain the seed,
+  settings, brief, tectonic intentions and build options, including the
+  memory profile. Loading uses the existing review before replacing the
+  sheet. Damaged and unsupported codes receive an explanation; generator
+  changes are reported. Imported/drawn foundations, Deep Time and large
+  authored recipes continue to travel in files rather than losing inputs.
+- Deep Time → Find a stage in this history searches saved eras for one
+  dominant supercontinent, a measured breakup, or dispersed continents.
+  It uses dry-land measurements and rift records, previews the latest match,
+  and says when none exists or older measurements are missing. It never
+  keeps an era or generates a world automatically.
+
 ## Create
 
 - "Metal-rich mountains" in a world's description now proposes richer

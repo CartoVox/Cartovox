@@ -17,8 +17,9 @@ Four surfaces, each answering a question the maps cannot:
 * **The review bundle** — seed, resolved configuration, seasonal evidence and
   the places a reviewer chose, in one file they can send back.
 
-Nothing here re-runs the simulation. Every answer is read from the solved
-fields, which is also why each one states what it could not account for.
+The inspectors read saved solved fields. The comparison below re-solves
+climate twice on fixed coarse terrain; its summary and map previews use those
+same two results and state their resolution and limits.
 """
 
 from __future__ import annotations
@@ -984,6 +985,64 @@ COMPARE_WIDTH = 180
 COMPARE_HEIGHT = 90
 
 
+def _comparison_maps(first: np.ndarray, second: np.ndarray,
+                     land: np.ndarray, field: str) -> Dict[str, Any]:
+    """Pictures of the two already-solved arrays, with shared colour scales.
+
+    No field is stretched independently and the difference is computed before
+    colour mapping. These preview pixels retain the comparison grid's extent.
+    """
+    import base64
+    import io
+    from PIL import Image
+
+    if first.shape != second.shape or first.shape != land.shape:
+        raise ValueError("Climate comparison fields must share the terrain grid")
+    if not np.isfinite(first).all() or not np.isfinite(second).all():
+        return {"available": False,
+                "note": "Map previews are unavailable because the solved fields contain missing or nonfinite values."}
+    difference = second - first
+    low, high = float(min(first.min(), second.min())), float(max(first.max(), second.max()))
+    maximum_change = float(np.max(np.abs(difference)))
+    absolute_colours = ([(40, 85, 163), (238, 231, 197), (177, 47, 53)]
+                        if field == "temp_annual" else
+                        [(242, 231, 187), (61, 159, 131), (32, 76, 131)])
+    difference_colours = [(40, 98, 166), (244, 243, 239), (179, 56, 53)]
+    # The same coastline locates both fields without substituting terrain for
+    # climate. Mark only land-side cells; longitude wraps, latitude does not.
+    coast = land & ((land != np.roll(land, 1, axis=1))
+                    | (land != np.roll(land, -1, axis=1)))
+    coast[1:] |= land[1:] & ~land[:-1]
+    coast[:-1] |= land[:-1] & ~land[1:]
+
+    def png(values, minimum, maximum, colours):
+        normal = (np.clip((values - minimum) / (maximum - minimum), 0, 1)
+                  if maximum > minimum else np.full(values.shape, 0.5))
+        ramp = np.asarray(colours, dtype=float)
+        position = normal * (len(ramp) - 1)
+        lower = np.minimum(position.astype(int), len(ramp) - 2)
+        blend = (position - lower)[..., None]
+        rgb = np.rint(ramp[lower] * (1 - blend) + ramp[lower + 1] * blend).astype(np.uint8)
+        rgb[coast] = (30, 36, 43)
+        output = io.BytesIO()
+        Image.fromarray(rgb).save(output, format="PNG")
+        return "data:image/png;base64," + base64.b64encode(output.getvalue()).decode("ascii")
+
+    return {
+        "available": True, "width": int(first.shape[1]), "height": int(first.shape[0]),
+        "projection": "equirectangular", "extent": [-180, -90, 180, 90],
+        "unit": "°C" if field == "temp_annual" else "mm/year",
+        "before_png": png(first, low, high, absolute_colours),
+        "after_png": png(second, low, high, absolute_colours),
+        "difference_png": png(difference, -maximum_change, maximum_change, difference_colours),
+        "scale": {"min": low, "max": high,
+                  "colours": ["#%02x%02x%02x" % colour for colour in absolute_colours]},
+        "difference_scale": {"min": -maximum_change, "max": maximum_change,
+                             "colours": ["#%02x%02x%02x" % colour for colour in difference_colours]},
+        "note": "Current and scenario are solved on the same fixed terrain and share one colour scale. Difference is scenario minus current: blue decreases, red increases, pale means no change. Dark lines mark the same coastline. North is up; the full globe runs from 180°W to 180°E.",
+    }
+
+
 def _downsample(field: np.ndarray, height: int, width: int) -> np.ndarray:
     source = np.asarray(field, dtype=float)
     rows = np.clip((np.arange(height) + 0.5) / height * source.shape[0],
@@ -1066,6 +1125,8 @@ def compare_climate(world_dir: str, changes: Mapping[str, Any],
                 round(float(np.average(difference[land], weights=area[land])),
                       digits) if land.any() else None),
             "largest_changes": found["locations"],
+            **({"maps": _comparison_maps(first, second, land, key)}
+               if key in ("temp_annual", "precip_annual") else {}),
         })
 
     return {

@@ -25,6 +25,10 @@ from PIL import Image
 from .hazard_maps import REQUIRED_FIELDS as _HAZARD_FIELDS, MONSOON_RECIPE_VERSION
 from .sphere import Grid
 from .environment_maps import SCALED_VIEWS as ENVIRONMENT_VIEWS
+from .natural_colour import (
+    REQUIRED_FIELDS as NATURAL_COLOUR_FIELDS,
+    OPTIONAL_FIELDS as NATURAL_COLOUR_OPTIONAL_FIELDS,
+)
 from .windows_safe import replace_file
 
 
@@ -50,6 +54,13 @@ SCALED_CACHE_MIN_EVICTION_AGE_SECONDS = 60
 # the archive at the requested density instead.
 SCALED_VIEW_REGISTRY = MappingProxyType({
     **ENVIRONMENT_VIEWS,
+    "natural_colour": {
+        "output": "__dynamic_natural_colour.png", "renderer": "dynamic",
+        "required_fields": NATURAL_COLOUR_FIELDS,
+        "optional_fields": NATURAL_COLOUR_OPTIONAL_FIELDS,
+        "dynamic_filter": True, "dynamic_mode": "natural",
+        "computed": "natural_colour", "recipe_version": 1,
+    },
     "landmark_sites": {
         "output": "__scaled_landmark_sites.png", "renderer": "dynamic",
         "required_fields": ("elevation", "land"), "primary_field": "landmark_ground",

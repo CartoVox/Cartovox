@@ -20,6 +20,7 @@
 
     const RECIPE_KIND = 'cartovox-world-recipe';
     const MAX_RECIPE_BYTES = 48 * 1024 * 1024;
+    const MAX_CODE_CHARS = 16384;
 
     function slug(value) {
       return String(value || '').replace(/[^a-z0-9]+/gi, '-')
@@ -91,6 +92,7 @@
       const announce = context.announce || (() => {});
       const setStatus = context.setStatus || (() => {});
       const hooks = context.hooks || {};
+      const clipboard = context.clipboard;
       const removeListeners = [];
       let initialized = false;
       let busy = false;
@@ -203,6 +205,7 @@
         }
         hooks.applyGenerationOptions?.({
           tier: recipe.tier, atlas: recipe.atlas,
+          memory_profile: recipe.memory_profile,
           atlas_options: recipe.atlas_options,
         });
         hooks.updateOverrideCount?.();
@@ -334,9 +337,68 @@
         });
       }
 
-      /* The Create sheet's single Import button lives with the saved
-         recipes; this domain owns no controls of its own. */
+      async function codeRequest(action, body) {
+        const response = await request(`/api/recipe/code/${action}`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'The sharing code could not be read.');
+        return result;
+      }
+
+      async function createCode() {
+        if (busy) return null;
+        busy = true;
+        try {
+          const recipe = hooks.collectWorldRecipe?.();
+          if (!recipe) throw new Error('The Create sheet could not be read.');
+          const result = await trackWork(() => codeRequest('encode', { recipe }), {
+            control: node('btn-settings-copy-code'), working: 'Creating code…',
+          });
+          const field = node('settings-recipe-code');
+          if (field) { field.value = result.code; field.focus?.(); field.select?.(); }
+          let copied = false;
+          try { if (clipboard?.writeText) { await clipboard.writeText(result.code); copied = true; } }
+          catch (_error) { /* The selectable field remains available without clipboard access. */ }
+          setStatus(`${copied ? 'Copied' : 'Created'} a sharing code for this Create sheet. ${
+            copied ? 'Paste it into another CartoVox Create sheet.' : 'Copy the code from the box.'} It carries the seed and inputs; results can change between generator versions.`);
+          return result.code;
+        } catch (error) {
+          setStatus(error.message);
+          return null;
+        } finally {
+          busy = false;
+        }
+      }
+
+      async function importCode(value = node('settings-recipe-code')?.value) {
+        if (busy) return null;
+        if (typeof value !== 'string' || !value.trim() || value.length > MAX_CODE_CHARS) {
+          setStatus(`Paste a complete sharing code of at most ${MAX_CODE_CHARS} characters.`);
+          return null;
+        }
+        busy = true;
+        try {
+          const result = await trackWork(() => codeRequest('decode', { code: value }), {
+            control: node('btn-settings-load-code'), working: 'Checking code…',
+          });
+          return await confirmAndApply(result, {
+            label: result.summary?.world_name || 'this sharing code',
+            eyebrow: 'Recipe sharing code',
+          });
+        } catch (error) {
+          setStatus(error.message);
+          return null;
+        } finally {
+          busy = false;
+        }
+      }
+
       function init() {
+        if (initialized) return true;
+        listen(node('btn-settings-copy-code'), 'click', () => createCode());
+        listen(node('btn-settings-load-code'), 'click', () => importCode());
         initialized = true;
         return true;
       }
@@ -353,6 +415,8 @@
         replicateWorld,
         importFile,
         importRaw,
+        createCode,
+        importCode,
         inspect,
         apply,
         confirmAndApply,
@@ -360,5 +424,5 @@
       });
     }
 
-    return { create, fileName, shapeProblems, describe, RECIPE_KIND, MAX_RECIPE_BYTES };
+    return { create, fileName, shapeProblems, describe, RECIPE_KIND, MAX_RECIPE_BYTES, MAX_CODE_CHARS };
   }));

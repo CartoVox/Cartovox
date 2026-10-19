@@ -56,6 +56,17 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
     native_land = np.asarray(data["land"], dtype=bool)
     fields["elevation"] = upsample_scientific(elevation, scale)
     fields["land"] = upsample_categorical(native_land, scale)
+    if computed == "natural_colour":
+        from .natural_colour import native_rgb
+        rgb = native_rgb(data, season_key)
+        # Keep the saved land/water footprint while interpolating colour
+        # within each domain. Ocean blue never bleeds onto a land cell.
+        fields["natural_colour_rgb"] = np.stack([
+            np.where(fields["land"],
+                     upsample_scientific(rgb[..., channel], scale, valid=native_land),
+                     upsample_scientific(rgb[..., channel], scale, valid=~native_land))
+            for channel in range(3)], axis=-1)
+        return _FieldBundle(fields)
     scalar = (variant or SCALED_VIEW_REGISTRY[view_id]).get("scalar") or {}
     domain = (native_land if scalar.get("mask_ocean") else
               ~native_land if scalar.get("mask_land") else None)

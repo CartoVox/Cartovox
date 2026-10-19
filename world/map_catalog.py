@@ -350,9 +350,20 @@ from .environment_maps import CATALOG_VIEWS as ENVIRONMENT_VIEWS, BY_ID as ENVIR
 MAP_EVIDENCE_CLASS_BY_ID.update({key: row["evidence"] for key, row in ENVIRONMENT_BY_ID.items()})
 MAP_SPECIFIC_LIMITATIONS.update({key: row["limitation"] for key, row in ENVIRONMENT_BY_ID.items()})
 MAP_EVIDENCE_CLASS_BY_ID["landmark_sites"] = "heuristic"
+MAP_EVIDENCE_CLASS_BY_ID["natural_colour"] = "heuristic"
+MAP_SPECIFIC_LIMITATIONS["natural_colour"] = (
+    "Illustrative colours from saved terrain, biomes and canopy, not satellite observations. "
+    "Vegetation dormancy and seasonal water freezing are temperature proxies. "
+    "Saved snow reflection is not measured albedo; older worlds use fixed year-end snow "
+    "or permanent ice biomes and expose only seasons with saved temperature evidence.")
 MAP_SPECIFIC_LIMITATIONS["landmark_sites"] = "Prominent peaks and water-site candidates at grid scale. River drops do not resolve individual waterfalls; groundwater salinity and potability are unknown."
 
 STATIC_MAP_VIEWS = (
+    {
+        "id": "natural_colour", "group": "terrain", "title": "Natural colour",
+        "filename": "__dynamic_natural_colour.png", "inspectable": True,
+        "description": "A natural-colour terrain view with saved vegetation, rivers, lakes, snow and ice. Choose annual or an available saved season.",
+    },
     {
         "id": "relief", "group": "terrain", "title": "Physical relief",
         "filename": "01_relief.png", "inspectable": True,
@@ -977,6 +988,7 @@ for _season in ("midwinter", "spring", "midsummer", "autumn"):
 
 
 VIEW_INVALIDATION_STAGES = {
+    "natural_colour": ("climate", "hydrology", "biomes", "glaciation", "render"),
     "sailing_chart": ("climate", "settlement", "lore", "render"),
     "relief": ("hydrology", "render"),
     "sea_level_scenario": ("tectonics", "render"),
@@ -1904,6 +1916,9 @@ def _visual_contract(view: dict) -> dict:
     if value_scale:
         legend = {"mode": "continuous", "available": True,
                   "source": "value_scale"}
+    elif mode == "natural":
+        legend = {"mode": "illustrative", "available": True,
+                  "source": "dynamic.colour_key"}
     elif mode == "variants":
         legend = {"mode": "variant", "available": True,
                   "source": "dynamic.variants"}
@@ -1926,6 +1941,8 @@ def _visual_contract(view: dict) -> dict:
     spec = SCALED_VIEW_REGISTRY.get(view_id) or {}
     if value_scale and spec.get("scalar"):
         palette_id = str(spec["scalar"].get("cmap") or view_id)
+    elif mode == "natural":
+        palette_id = "natural-colour-illustration"
     elif mode == "variants":
         palette_id = "variant-selectable"
     elif mode == "categories":

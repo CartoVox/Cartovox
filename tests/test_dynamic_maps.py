@@ -1033,7 +1033,8 @@ class LegendCoverageTests(unittest.TestCase):
                 if not spec:
                     continue           # honestly unavailable, not unreadable
                 readable = (spec.get("categories") or spec.get("variants")
-                            or spec.get("value_scale"))
+                            or spec.get("value_scale")
+                            or (spec.get("mode") == "natural" and spec.get("colour_key")))
                 if not readable:
                     missing.append(f"{view_id} ({spec.get('mode')})")
             self.assertEqual(missing, [],

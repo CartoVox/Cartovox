@@ -402,6 +402,7 @@
         listen(node('btn-atlas-pdf-cancel'), 'click', closePdfSetup);
         listen(node('btn-dl-vector-zip'), 'click', exportVectorBundle);
         listen(node('btn-dl-scientific-zip'), 'click', exportScientificBundle);
+        listen(node('btn-dl-terrain-kit'), 'click', exportTerrainKit);
         listen(node('btn-dl-project-backup'), 'click', exportProjectBackup);
         listen(node('btn-import-project'), 'click', chooseProjectBackup);
         listen(node('project-backup-file'), 'change', importProjectBackup);
@@ -1865,6 +1866,17 @@
         }
       }
 
+      function exportTerrainKit(event) {
+        event?.preventDefault?.();
+        const worldId = requireWorld(
+          'Terrain kit needs a saved world',
+          'Open or generate a saved world before exporting its terrain.');
+        if (worldId) {
+          return exportWork('the Terrain kit', () => openExternal(
+            `/api/worlds/${worldId}/export/terrain-kit`, '_blank'));
+        }
+      }
+
       async function exportProjectBackup(event) {
         event?.preventDefault?.();
         const worldId = requireWorld(
@@ -1975,6 +1987,7 @@
         startConfiguredPdf,
         exportVectorBundle,
         exportScientificBundle,
+        exportTerrainKit,
         exportProjectBackup,
         chooseProjectBackup,
         importProjectBackup,

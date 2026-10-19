@@ -1433,6 +1433,12 @@ a { color: inherit; text-decoration: none; }
   background: var(--bg-panel);
 }
 .history-timeline input { width: 100%; }
+.history-stage-search {
+  display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2);
+}
+.history-stage-search .brief-field { flex: 1 1 220px; min-width: 0; }
+.history-stage-search select { width: 100%; max-width: 100%; }
+.history-stage-search .side-note { flex: 1 0 100%; margin: 0; }
 .history-timeline-labels {
   display: flex;
   justify-content: space-between;
@@ -8444,6 +8450,16 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
 .climate-lab-row .climate-lab-parameter { flex-basis: 100%; }
 .climate-lab-compare { margin-top: 6px; }
 .climate-lab-compare .cell-reading { padding: 2px 0; font-size: var(--text-base); }
+.climate-comparison-maps { margin: 10px 0; border: 1px solid var(--line); padding: 8px; }
+.climate-comparison-maps summary { cursor: pointer; font-size: var(--text-base); font-weight: 600; }
+.climate-comparison-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.climate-comparison-maps figure { margin: 8px 0; min-width: 0; }
+.climate-comparison-maps figcaption { margin-bottom: 4px; font-size: var(--text-sm); }
+.climate-comparison-maps img { display: block; width: 100%; height: auto; image-rendering: pixelated; border: 1px solid var(--line); }
+.climate-comparison-legend { font-size: var(--text-xs); margin: 6px 0; }
+.climate-comparison-ramp { display: block; height: 8px; border: 1px solid var(--line); }
+.climate-comparison-legend > div { display: flex; justify-content: space-between; gap: 4px; }
+.climate-comparison-legend span { overflow-wrap: anywhere; }
 
 /* ---- Weather year ----------------------------------------------------------
    A radar loop for a planet. Wider than the other docked tools because the

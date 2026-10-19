@@ -44,7 +44,7 @@ def _run(script):
         'btn-print-stl-cancel','print-stl-shape','print-stl-format','print-stl-flat-fields',
         'print-stl-globe-fields','print-stl-diameter','print-stl-exaggeration','print-stl-body',
         'print-stl-wall','print-stl-stand','print-stl-drain','print-stl-split',
-        'btn-dl-vector-zip','btn-dl-scientific-zip',
+        'btn-dl-vector-zip','btn-dl-scientific-zip','btn-dl-terrain-kit',
         'btn-dl-project-backup','btn-import-project','project-backup-file'];
       const nodes=new Map(ids.map(id=>[id,control(id)]));
       const created=[];let lastBlob=null;
@@ -560,11 +560,11 @@ def test_terrain_export_controls_use_the_active_world_and_require_one():
     result = _run("""
       const controller=exportsModule.create(base);controller.init();
       const event={preventDefault(){}};
-      for (const id of ['btn-dl-geojson','btn-dl-kml','btn-dl-stl','btn-dl-obj']) {
+      for (const id of ['btn-dl-geojson','btn-dl-kml','btn-dl-stl','btn-dl-obj','btn-dl-terrain-kit']) {
         [...nodes.get(id).listeners.get('click')][0](event);
       }
       state.activeWorldId=null;
-      for (const id of ['btn-dl-kml','btn-dl-stl','btn-dl-obj']) {
+      for (const id of ['btn-dl-kml','btn-dl-stl','btn-dl-obj','btn-dl-terrain-kit']) {
         [...nodes.get(id).listeners.get('click')][0](event);
       }
       process.stdout.write(JSON.stringify(calls.filter(row=>row[0]==='open')));
@@ -574,6 +574,7 @@ def test_terrain_export_controls_use_the_active_world_and_require_one():
         ["open", "/api/worlds/world-a/export/kml", "_blank"],
         ["open", "/api/worlds/world-a/export/stl", "_blank"],
         ["open", "/api/worlds/world-a/export/obj", "_blank"],
+        ["open", "/api/worlds/world-a/export/terrain-kit", "_blank"],
     ]
 
 

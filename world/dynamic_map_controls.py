@@ -256,7 +256,7 @@ def _precipitation_categories() -> list[dict]:
 def _view_categories(world_dir: str, view_id: str,
                      data: np.lib.npyio.NpzFile) -> list[dict]:
     if SCALED_VIEW_REGISTRY[view_id].get("dynamic_mode") in {
-            "scalar", "variants"}:
+            "scalar", "variants", "natural"}:
         return []
     if SCALED_VIEW_REGISTRY[view_id].get("computed") == "environment":
         from .environment_maps import categories
@@ -493,6 +493,9 @@ def seasonal_source_issue(world_dir: str, view_id: str) -> str | None:
     """Only reject seasonal inputs actually consumed by this dynamic view."""
     if view_id not in DYNAMIC_VIEW_IDS:
         return None
+    if view_id == "natural_colour":
+        from .natural_colour import saved_source_issue
+        return saved_source_issue(world_dir)
     if view_id == 'uv_exposure':
         from .snow_reflection import saved_reflection_issue
         issue = saved_reflection_issue(world_dir)
@@ -534,6 +537,20 @@ def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
             if view_id in {"languages", "faiths", "states", "counties"} and not categories:
                 return None
             fields = set(data.files)
+            if view_id == "natural_colour":
+                from .natural_colour import source_spec, COLOUR_KEY
+                source = source_spec(data)
+                return {
+                    "schema_version": DYNAMIC_MAP_SCHEMA_VERSION,
+                    "mode": "natural", "categories": [], "overlays": [],
+                    "colour_key": list(COLOUR_KEY),
+                    "parameters": [{"key": "season", "label": "Season", "default": "annual",
+                                    "options": [{"key": "annual", "label": "Annual"}] + [
+                                        {"key": season, "label": season.capitalize()}
+                                        for season in source["seasons"]]}],
+                    "optional_source_fields": source["optional_source_fields"],
+                    "reading_note": source["reading_note"], "recipe": source["recipe"],
+                }
             if view_id == "maritime_accessibility":
                 from .decision_maps import reachable_maritime_ports
                 maritime_origins = reachable_maritime_ports(world_dir, data)

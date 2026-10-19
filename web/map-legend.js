@@ -359,7 +359,7 @@
       }
 
       function render(view) {
-        if (view?.dynamic && !['scalar', 'variants'].includes(view.dynamic.mode)) {
+        if (view?.dynamic && !['scalar', 'variants', 'natural'].includes(view.dynamic.mode)) {
           const filter = context.dynamicMapFilter?.(view);
           const structure = JSON.stringify([view.id, view.title, view.dynamic,
             Boolean(filter?.expanded), Boolean(context.mapClassesAreCollapsed?.())]);
@@ -386,6 +386,27 @@
 
       function paint(view) {
         if (!target) return;
+        if (view?.dynamic?.mode === 'natural') {
+          const filter = context.dynamicMapFilter?.(view) || {};
+          target.innerHTML = `
+            <div class="map-property-head"><strong>${escape(view.title || 'Natural colour')}</strong></div>
+            ${(view.dynamic.parameters || []).map(parameter => `
+              <label class="map-browse-pick"><span>${escape(parameter.label)}</span>
+                <select data-map-parameter="${escape(parameter.key)}" aria-label="${escape(parameter.label)}">
+                  ${(parameter.options || []).map(option => `<option value="${escape(option.key)}"
+                    ${option.key === (filter.parameters?.[parameter.key] || parameter.default) ? 'selected' : ''}>${escape(option.label)}</option>`).join('')}
+                </select></label>`).join('')}
+            ${(view.dynamic.colour_key || []).map(swatch => `
+              <span class="map-property-swatch">
+                <i style="--map-property-swatch:${escape(swatch.colour)}" aria-hidden="true"></i>
+                <span>${escape(swatch.label)}</span>
+              </span>`).join('')}
+            ${view.dynamic.reading_note ? `<p class="map-reading-note">${escape(view.dynamic.reading_note)}</p>` : ''}`;
+          target.classList.remove('is-browse');
+          target.classList.add('is-interactive', 'is-variant');
+          target.classList.remove('hidden');
+          return;
+        }
         if (view?.dynamic?.mode === 'variants') {
           const filter = context.dynamicMapFilter?.(view) || {};
           const variants = view.dynamic.variants || [];

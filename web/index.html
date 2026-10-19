@@ -1140,6 +1140,17 @@
                       <input type="file" id="settings-recipe-file" accept="application/json,.json"
                              aria-label="Choose a recipe file to import" hidden data-i18n-attrs="aria-label">
                     </div>
+                    <div class="recipe-sharing">
+                      <label class="brief-field" for="settings-recipe-code"><span data-i18n="Recipe sharing code">Recipe sharing code</span>
+                        <textarea id="settings-recipe-code" rows="3" maxlength="16384" spellcheck="false"
+                                  aria-label="Recipe sharing code" data-i18n-attrs="aria-label"></textarea>
+                      </label>
+                      <div class="advanced-recipe-actions">
+                        <button type="button" id="btn-settings-copy-code" class="btn btn-ghost btn-sm" data-i18n="Create sharing code">Create sharing code</button>
+                        <button type="button" id="btn-settings-load-code" class="btn btn-ghost btn-sm" data-i18n="Load code">Load code</button>
+                      </div>
+                      <p class="side-note" data-i18n="Share procedural Create settings as a code. Imported maps and Deep Time foundations travel in recipe files.">Share procedural Create settings as a code. Imported maps and Deep Time foundations travel in recipe files.</p>
+                    </div>
                     <p id="settings-recipe-status" class="advanced-recipe-status" role="status" aria-live="polite"></p>
                     <div class="recipe-saved">
                       <span class="eyebrow" data-i18n="Your recipes">Your recipes</span>
@@ -1985,6 +1996,17 @@
                 </div>
                 <input id="history-timeline" type="range" min="0" max="0" value="0" step="1"
                        aria-label="Select a geological era" data-i18n-attrs="aria-label">
+              </div>
+              <div class="history-stage-search">
+                <label class="brief-field"><span data-i18n="Find a stage in this history">Find a stage in this history</span>
+                  <select id="history-stage-target">
+                    <option value="assembled" data-i18n="One dominant supercontinent">One dominant supercontinent</option>
+                    <option value="breakup" data-i18n="Continents breaking apart">Continents breaking apart</option>
+                    <option value="dispersed" data-i18n="Dispersed continents">Dispersed continents</option>
+                  </select>
+                </label>
+                <button type="button" id="btn-find-history-stage" class="btn btn-ghost btn-sm" data-i18n="Find matching era">Find matching era</button>
+                <p id="history-stage-result" class="side-note" role="status" aria-live="polite"></p>
               </div>
               <div id="history-metrics" class="history-metrics"></div>
               <div>
@@ -4405,6 +4427,11 @@
                           <div class="export-menu-column">
                             <section class="export-group" role="group" aria-labelledby="export-group-3d">
                               <h3 class="export-group-title" id="export-group-3d" role="presentation" data-i18n="3D and printing">3D and printing</h3>
+                              <a href="#" id="btn-dl-terrain-kit" class="export-item" role="menuitem"
+                                 data-tip="Native heights, coastline, water masks and available climate and natural-colour pictures, with scale information">
+                                <span class="export-item-text"><span class="export-item-title" data-i18n="Terrain kit">Terrain kit</span></span>
+                                <span class="export-badge">ZIP</span>
+                              </a>
                               <div class="export-item export-chooser" role="none">
                                 <span class="export-item-text">
                                   <span class="export-item-title" data-i18n="Terrain surface">Terrain surface</span>

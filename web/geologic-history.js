@@ -22,6 +22,63 @@
     ];
     const PLATE_SCALE = 2;
 
+    const HISTORY_STAGES = Object.freeze({
+      assembled: { label: 'Assembled supercontinent',
+        criterion: 'at least 75% of dry land in the largest landmass' },
+      breakup: { label: 'Breaking apart',
+        criterion: 'at least two landmasses, a fall of at least 3 percentage points in the largest share since the preceding saved era, and recorded continental rifting or opened rifts' },
+      dispersed: { label: 'Dispersed continents',
+        criterion: 'at least three landmasses with no more than 55% of dry land in the largest' },
+    });
+
+    /* Search measured map geography, never the scheduled phase labels. The
+       saved land counts already exclude raster crumbs. These are explicit
+       authoring criteria, not a claim that the cycle reached a named phase. */
+    function findHistoryStage(history, target) {
+      const stage = HISTORY_STAGES[target];
+      if (!stage) return { index: null, message: 'Choose a geological stage to find.' };
+      const snapshots = Array.isArray(history?.snapshots) ? history.snapshots : [];
+      const measured = snapshot => {
+        const metrics = snapshot?.metrics || {};
+        const share = metrics.largest_land_component_share;
+        const bodies = metrics.land_components;
+        return typeof share === 'number' && Number.isFinite(share)
+          && share > 0 && share <= 1 && Number.isInteger(bodies) && bodies >= 1
+          && typeof snapshot?.age_myr === 'number' && Number.isFinite(snapshot.age_myr)
+          ? { share, bodies } : null;
+      };
+      let found = null;
+      let measuredCount = 0;
+      snapshots.forEach((snapshot, index) => {
+        const current = measured(snapshot);
+        if (!current) return;
+        measuredCount += 1;
+        let matches = false;
+        if (target === 'assembled') matches = current.share >= 0.75;
+        if (target === 'dispersed') matches = current.bodies >= 3 && current.share <= 0.55;
+        if (target === 'breakup' && index > 0) {
+          const previous = measured(snapshots[index - 1]);
+          const events = snapshot.events_since_previous_snapshot || {};
+          const rifting = [events.continental_rifting, events.opened_rift]
+            .some(value => typeof value === 'number' && Number.isFinite(value) && value > 0);
+          matches = !!previous && snapshot.age_myr > snapshots[index - 1].age_myr
+            && current.bodies >= 2 && previous.share - current.share >= 0.03 - 1e-9
+            && rifting;
+        }
+        if (matches && (found === null || snapshot.age_myr > snapshots[found].age_myr)) {
+          found = index;
+        }
+      });
+      if (found === null) return { index: null,
+        message: measuredCount
+          ? `No saved era matches ${stage.label.toLowerCase()}: ${stage.criterion}. Try another stage or inspect the timeline. Only saved eras were searched.`
+          : 'No saved era has the landmass measurements needed for this search. Run a new history or inspect the timeline manually.' };
+      const snapshot = snapshots[found];
+      const metrics = measured(snapshot);
+      return { index: found,
+        message: `Latest matching saved era: ${Math.round(snapshot.age_myr)} Myr. ${stage.label}: ${metrics.bodies} landmasses; ${Math.round(metrics.share * 100)}% of dry land in the largest. Criterion: ${stage.criterion}. Preview only; use Keep this era as foundation to choose it.` };
+    }
+
     function create(context = {}) {
       const doc = context.document || {};
       const win = context.window || {};
@@ -59,6 +116,15 @@
       function historySnapshot() {
         const snapshots = state.activeGeologicHistory?.snapshots || [];
         return snapshots[state.activeGeologicSnapshot] || null;
+      }
+
+      function findStage(target) {
+        stopHistoryPlayback();
+        const result = findHistoryStage(state.activeGeologicHistory, target);
+        if (result.index !== null) renderGeologicSnapshot(result.index);
+        const status = doc.getElementById?.('history-stage-result');
+        if (status) status.textContent = result.message;
+        return result;
       }
 
       function formatHistoryMetric(value, kind) {
@@ -319,6 +385,8 @@
       function showGeologicHistory(history) {
         stopHistoryPlayback();
         state.activeGeologicHistory = history;
+        const stageStatus = doc.getElementById('history-stage-result');
+        if (stageStatus) stageStatus.textContent = '';
         setHistoryStageMode(false);
         const forcingNote = doc.getElementById('history-stage-copy');
         if (forcingNote && history.climate_forcing?.scope) {
@@ -1491,6 +1559,9 @@
           stopHistoryPlayback();
           renderGeologicSnapshot(event.target.value);
         });
+        listen(doc.getElementById('btn-find-history-stage'), 'click', () => {
+          findStage(doc.getElementById('history-stage-target')?.value);
+        });
         listen(elements.historyPlayToggle, 'click', toggleHistoryPlayback);
         listen(elements.historyPlaySpeed, 'change', () => {
           if (state.historyPlaybackTimer) startHistoryPlayback();
@@ -1724,6 +1795,7 @@
         render: renderGeologicSnapshot,
         dispose,
         snapshot: historySnapshot,
+        findStage,
         formatMetric: formatHistoryMetric,
         formatOrbitMetric,
         stopPlayback: stopHistoryPlayback,
@@ -1741,5 +1813,5 @@
       return controller;
     }
 
-    return { create };
+    return { create, findHistoryStage };
   }));

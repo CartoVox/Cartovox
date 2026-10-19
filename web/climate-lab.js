@@ -122,6 +122,43 @@
           + `<em>${escapeHtml(data.resolution_note || '')}</em>`;
       }
 
+      function comparisonMaps(row) {
+        const maps = row.maps;
+        const unavailable = note => `<p class="side-note climate-comparison-unavailable">${escapeHtml(note)}</p>`;
+        if (!maps) return '';
+        if (!maps.available) return unavailable(maps.note || 'Map previews are unavailable for this comparison.');
+        const validScale = scale => scale && Number.isFinite(scale.min)
+          && Number.isFinite(scale.max) && scale.max >= scale.min
+          && Array.isArray(scale.colours) && scale.colours.length === 3
+          && scale.colours.every(colour => /^#[a-f0-9]{6}$/i.test(colour));
+        if (![maps.before_png, maps.after_png, maps.difference_png].every(
+          url => typeof url === 'string' && /^data:image\/png;base64,[a-z0-9+/]+=*$/i.test(url))
+          || !validScale(maps.scale) || !validScale(maps.difference_scale)
+          || !Number.isInteger(maps.width) || maps.width < 1
+          || !Number.isInteger(maps.height) || maps.height < 1) {
+          return unavailable('Map previews could not be read. Compare again; the summary remains available.');
+        }
+        const label = row.label || 'Climate';
+        const unit = maps.unit || row.unit || '';
+        const value = number => `${Number(number).toLocaleString(undefined, {maximumFractionDigits: 2})} ${unit}`;
+        const legend = (scale, difference = false) => `<div class="climate-comparison-legend">
+          <span class="climate-comparison-ramp" aria-hidden="true" style="background:linear-gradient(to right,${scale.colours.join(',')})"></span>
+          <div><span>${escapeHtml(value(scale.min))}</span>${difference ? `<span>${escapeHtml(value(0))}</span>` : ''}<span>${escapeHtml(value(scale.max))}</span></div>
+        </div>`;
+        return `<details class="climate-comparison-maps"${row.field === 'temp_annual' ? ' open' : ''}>
+          <summary>${escapeHtml(label)} maps</summary>
+          <p class="side-note">Current and scenario share this scale (${escapeHtml(unit)}):</p>
+          ${legend(maps.scale)}
+          <div class="climate-comparison-pair">${[
+            ['Current', maps.before_png], ['Scenario', maps.after_png],
+          ].map(([name, url]) => `<figure><figcaption>${name}</figcaption><img src="${escapeHtml(url)}" width="${maps.width}" height="${maps.height}" alt="${escapeHtml(`${label}: ${name.toLowerCase()}, full globe`)}"></figure>`).join('')}</div>
+          <figure class="climate-comparison-difference"><figcaption>Difference · scenario − current</figcaption>
+            <img src="${escapeHtml(maps.difference_png)}" width="${maps.width}" height="${maps.height}" alt="${escapeHtml(`${label}: scenario minus current, full globe`)}">
+            ${legend(maps.difference_scale, true)}</figure>
+          <p class="side-note">${escapeHtml(maps.note || '')} Comparison grid: ${maps.width} × ${maps.height}; current is recalculated at this resolution.</p>
+        </details>`;
+      }
+
       async function runComparison() {
         const host = doc.getElementById?.('climate-lab-compare');
         const parameter = doc.getElementById?.('climate-lab-parameter')?.value;
@@ -152,7 +189,9 @@
             + (data.comparisons || []).map(row => `
               <div class="cell-reading"><span>${escapeHtml(row.label)}</span>
                 <strong>${escapeHtml(displayMetricUnit(row.before_mean, row.unit, 2))} → ${escapeHtml(displayMetricUnit(row.after_mean, row.unit, 2))}</strong>
-              </div>`).join('')
+              </div>${comparisonMaps(row)}`).join('')
+            + (!(data.comparisons || []).some(row => row.maps)
+              ? '<p class="side-note climate-comparison-unavailable">This comparison has summary values only. Compare again with a version that provides map previews.</p>' : '')
             + `<p class="side-note">${escapeHtml(data.note || '')}</p>`;
           climate.compared = { worldId, changes: { [parameter]: Number(raw) } };
           showApply(true);

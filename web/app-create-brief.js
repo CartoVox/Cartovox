@@ -233,6 +233,8 @@
             return ['sketch', 'quick', 'full'].includes(chosen?.value)
               ? chosen.value : 'full';
           })(),
+          memory_profile: document.getElementById('header-memory-profile')?.value === 'low_memory'
+            ? 'low_memory' : 'standard',
           atlas: atlasNode ? Boolean(atlasNode.checked) : true,
           atlas_options: services.createGenerationControlsDomain.atlasOptions(),
           terrain_import: upload ? {

@@ -109,7 +109,10 @@ def describe(spec: Mapping[str, Any], title: str, *, variant: Optional[str] = No
             note = str(option.get("note") or "") or note
             if option.get("note"):
                 option_notes.append(str(option["note"]))
-    if mode == "variants":
+    if mode == "natural":
+        swatches = [(str(row["label"]), str(row["colour"]))
+                    for row in spec.get("colour_key") or []]
+    elif mode == "variants":
         rows = spec.get("variants") or []
         active = next((row for row in rows if row.get("key") == variant), rows[0] if rows else None)
         if active:

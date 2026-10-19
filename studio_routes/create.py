@@ -155,6 +155,24 @@ def post_celestial_summary(body: Mapping[str, Any]) -> JsonResponse:
     return JsonResponse(describe_celestial(resolved))
 
 
+def post_recipe_code_encode(body: Mapping[str, Any]) -> JsonResponse:
+    """Pack a procedural recipe locally; nothing is uploaded or generated."""
+    from world.recipe_code import encode
+    try:
+        return JsonResponse(encode(body.get("recipe")))
+    except (TypeError, ValueError, OverflowError, RecursionError) as error:
+        return JsonResponse({"error": str(error)}, 422)
+
+
+def post_recipe_code_decode(body: Mapping[str, Any]) -> JsonResponse:
+    """Unpack into the same checked recipe used by file imports."""
+    from world.recipe_code import decode
+    try:
+        return JsonResponse(decode(body.get("code")))
+    except (TypeError, ValueError, OverflowError, RecursionError) as error:
+        return JsonResponse({"error": str(error)}, 422)
+
+
 def post_described_region_reading(body: Mapping[str, Any]) -> JsonResponse:
     """What a drawn region's description asks for, and what went unread.
 

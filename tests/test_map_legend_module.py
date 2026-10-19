@@ -61,6 +61,27 @@ def test_continuous_scale_preserves_logarithmic_low_end_and_units():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_natural_colour_shows_saved_season_picker_and_evidence_note():
+    result = _run("""
+      const controller=legendModule.create(base);
+      const view={id:'natural_colour',title:'Natural colour',dynamic:{mode:'natural',
+        parameters:[{key:'season',label:'Season',default:'annual',options:[
+          {key:'annual',label:'Annual'},{key:'midwinter',label:'Midwinter'}]}],
+        reading_note:'Illustration from saved data; thermal ice is a proxy.'}};
+      filters.set('natural_colour',{parameters:{season:'midwinter'}});
+      controller.render(view);
+      process.stdout.write(JSON.stringify({html:target.innerHTML,classes:[...classes].sort()}));
+    """)
+    assert 'data-map-parameter="season"' in result["html"]
+    assert 'value="midwinter"' in result["html"]
+    assert "'selected'" not in result["html"]
+    assert "selected>Midwinter" in result["html"]
+    assert "thermal ice is a proxy" in result["html"]
+    assert "Visible classes" not in result["html"]
+    assert result["classes"] == ["is-interactive", "is-variant"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_variant_category_static_and_missing_legends_keep_distinct_contracts():
     result = _run("""
       const controller=legendModule.create(base);

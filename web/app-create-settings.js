@@ -89,10 +89,12 @@
           Blob: window.Blob,
           URL: window.URL,
           FileReader: window.FileReader,
+          clipboard: window.navigator?.clipboard,
           requestConfirmation: actions.requestConfirmation,
           announce: actions.announceInteraction,
           setStatus: message => setRecipeStatus(message),
           hooks: {
+            collectWorldRecipe: () => actions.collectWorldRecipe(),
             switchTab: actions.switchTab,
             syncPresetUI: actions.syncPresetUI,
             loadSettingsSchema,

@@ -74,6 +74,9 @@ def _render(data_path: str, view_id: str, variant_key: str,
         land = np.asarray(render_data["land"], dtype=bool)
         if elevation.ndim != 2 or land.shape != elevation.shape:
             raise ValueError("saved map fields do not share a two-dimensional grid")
+        if view_id == "natural_colour":
+            from .natural_colour import png_from_fields
+            return png_from_fields(render_data)
         grid = Grid(elevation.shape[1], elevation.shape[0], 6371.0)
         rgb, shade = _neutral_geography(grid, elevation, land, spec["map_style"],
                                         spec.get("shallows", "glow"))

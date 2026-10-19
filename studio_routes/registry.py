@@ -12,6 +12,7 @@ from studio_routes.create import (
     post_tongue_preview,
     get_briefs, get_planet_classes, get_presets, get_workflows,
     post_celestial_summary, post_planet_class_resolution,
+    post_recipe_code_encode, post_recipe_code_decode,
 )
 from studio_routes.creation import (
     get_creation_checklist, get_example_world, post_creation_checklist,
@@ -84,6 +85,8 @@ class ExactRoute:
 
 
 EXACT_ROUTES = (
+    ExactRoute('POST', '/api/recipe/code/encode', post_recipe_code_encode, 'body'),
+    ExactRoute('POST', '/api/recipe/code/decode', post_recipe_code_decode, 'body'),
     ExactRoute("GET", "/api/artwork-library", get_artwork, "query"),
     ExactRoute("POST", "/api/artwork-library", post_artwork, "body"),
     ExactRoute("GET", "/api/artwork-library/preview", get_artwork_preview, "query"),

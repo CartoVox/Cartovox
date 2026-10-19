@@ -909,6 +909,21 @@ def get_scientific_zip(world_id: str, world_dir: str, _query: Query,
         zip_path, download_name=f"{_stem(world_dir)}_scientific_data.zip")
 
 
+def get_terrain_kit(world_id: str, world_dir: str, _query: Query,
+                    _params: Mapping[str, str]) -> RouteResponse:
+    from world.terrain_kit import export, NotReady
+    try:
+        path = export(world_dir)
+    except NotReady as exc:
+        return JsonResponse({'error': str(exc)}, 409)
+    except FileNotFoundError as exc:
+        return JsonResponse({'error': str(exc)}, 404)
+    except (OSError, KeyError, ValueError, zipfile.BadZipFile) as exc:
+        return JsonResponse({'error': str(exc)}, 400)
+    return FileResponse(path, download_name=f'{_stem(world_dir)}_terrain_kit.zip',
+                        content_type='application/zip', remove_after=True)
+
+
 def get_handbooks_zip(world_id: str, world_dir: str, _query: Query,
                       _params: Mapping[str, str]) -> RouteResponse:
     return _saved_file(
@@ -960,6 +975,7 @@ def get_codex_zip(world_id: str, world_dir: str, _query: Query,
 
 
 WORLD_EXPORT_ROUTES = (
+    _world_route('/api/worlds/{world_id}/export/terrain-kit', 'export/terrain-kit', get_terrain_kit),
     _world_route('/api/worlds/{world_id}/export/vtt-map', 'export/vtt-map', get_vtt_map),
     _world_route('/api/worlds/{world_id}/export/roll-table', 'export/roll-table', get_roll_table),
     _world_route('/api/worlds/{world_id}/export/foundry-module', 'export/foundry-module', get_foundry_module),
