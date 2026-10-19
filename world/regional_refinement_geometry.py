@@ -145,8 +145,8 @@ def conserve(fine: np.ndarray, coarse: np.ndarray, factor: int, *,
     is left) and the last hair of residual is taken out per block.
 
     Cells marked `fixed` keep their values; the rest of each block carries
-    the whole correction (additive only). A block with no free cell keeps
-    its residual.
+    the whole correction (additive only). A block with no free cell takes
+    its last residual evenly over all its cells, so every block is exact.
     """
     if fixed is not None and np.any(fixed):
         return _conserve_free(fine, coarse, factor, ~np.asarray(fixed, dtype=bool), iterations)
@@ -172,11 +172,19 @@ def _conserve_free(fine, coarse, factor, free, iterations):
     coarse = np.asarray(coarse, dtype=float)
     share = ds._block_mean(free.astype(float), factor)
     scale = np.where(share > 0.0, 1.0 / np.maximum(share, 1e-9), 0.0)
+    # Spread smoothly, a block's correction at most four times its own
+    # (a block with few free cells would otherwise push the bilinear spread
+    # far into its neighbours); the last, exact step makes up the rest.
+    smooth = np.minimum(scale, 4.0)
     for _ in range(int(iterations)):
-        residual = (coarse - ds._block_mean(out, factor)) * scale
+        residual = (coarse - ds._block_mean(out, factor)) * smooth
         out += np.where(free, ds._bilinear(residual, factor), 0.0)
     residual = (coarse - ds._block_mean(out, factor)) * scale
-    return out + np.where(free, ds._expand(residual, factor), 0.0)
+    out = out + np.where(free, ds._expand(residual, factor), 0.0)
+    held = share <= 0.0
+    if held.any():
+        out = out + ds._expand(np.where(held, coarse - ds._block_mean(out, factor), 0.0), factor)
+    return out
 
 
 def _neighbourhood(field: np.ndarray, reducer) -> np.ndarray:

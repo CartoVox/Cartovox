@@ -156,7 +156,8 @@ def measure(result: Mapping[str, Any], fields: Mapping[str, np.ndarray]) -> Dict
         # estuary or the drowned valley (world/regional_coasts.py).
         running = result["is_river"]
         if result.get("coast_kind") is not None:
-            running = running | (np.asarray(result["coast_kind"]) > 0)
+            from .regional_coasts import drawn_water
+            running = running | drawn_water(np.asarray(result["coast_kind"]))
         grown = _neighbourhood(running, np.max)[fine]
         present_blocks = grown.reshape(r1 - r0, factor, c1 - c0, factor).any(axis=(1, 3))
         block_best = drainage.reshape(r1 - r0, factor, c1 - c0, factor).max(axis=(1, 3))
@@ -356,13 +357,16 @@ def _coast_distance_km(result, coarse_land_all, window, fine, dy_km):
     parent_coast = parent_land & ~_neighbourhood(parent_land, np.min) | (
         ~parent_land & _neighbourhood(parent_land, np.max))
     coast = land & ~_neighbourhood(land, np.min)
-    # The shores of the fjords and drowned valleys the child drew below the
-    # parent's cell size (world/regional_coasts.py) run inland by design:
-    # the offset is the open coast's, and they are counted on their own.
+    # The shores of the fjords, drowned valleys, barriers and spits the child
+    # drew below the parent's cell size (world/regional_coasts.py) run inland
+    # or offshore by design: the offset is the open coast's, and they are
+    # counted on their own.
     formed = result.get("coast_kind")
     formed_shore = None
     if formed is not None:
-        beside = coast & _neighbourhood(np.asarray(formed) > 0, np.max)
+        from .regional_coasts import drawn_land, drawn_water
+        formed = np.asarray(formed)
+        beside = coast & _neighbourhood(drawn_water(formed) | drawn_land(formed), np.max)
         formed_shore = beside[fine]
         coast = coast & ~beside
     coast = coast[fine]

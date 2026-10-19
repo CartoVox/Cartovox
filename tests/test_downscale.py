@@ -158,8 +158,11 @@ class ClimateTests(unittest.TestCase):
             fields_for(ramp_world()), bounds=(30.0, 10.0, -40.0, -10.0),
             scale=4, seed=11)
         elevation, temperature = result["elevation"], result["temperature_c"]
-        high = elevation > np.percentile(elevation, 90)
-        low = elevation < np.percentile(elevation, 10)
+        # On the ground: over the sea the air stands at the surface, so the
+        # sea's floor says nothing about how warm it is.
+        land = result["land"]
+        high = land & (elevation > np.percentile(elevation[land], 90))
+        low = land & (elevation < np.percentile(elevation[land], 10))
         self.assertGreater(float(temperature[low].mean()),
                            float(temperature[high].mean()))
 

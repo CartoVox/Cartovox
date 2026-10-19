@@ -101,13 +101,23 @@ def render_sheet(result: Mapping[str, Any], bounds, view: str,
     # A fjord or a drowned valley a cell or two wide is drawn from its own
     # cells (world/regional_coasts.py): the interpolated height between its
     # walls would close it up into a line of shore.
+    # So is a barrier island, a spit or a cay the sea built offshore.
     formed = result.get("coast_kind")
+    seabed = None
     if formed is not None and np.any(formed):
-        drowned = _bilinear_at((np.asarray(formed) > 0).astype(float), rows, cols) > 0.35
-        land &= ~drowned
-        # Its depth is its floor's, not the walls' blended in.
+        from .regional_coasts import drawn_land, drawn_water
+        formed = np.asarray(formed)
+        wet, dry = drawn_water(formed), drawn_land(formed)
+        drowned = _bilinear_at(wet.astype(float), rows, cols) > 0.35
+        built = (_bilinear_at(dry.astype(float), rows, cols) > 0.5) & ~drowned
+        land = (land & ~drowned) | built
+        # Its depth is its floor's, not the walls' blended in; its height its own.
         elevation = np.where(drowned, np.minimum(elevation, _nearest_at(
-            np.where(np.asarray(formed) > 0, z, sea_level), rows, cols)), elevation)
+            np.where(wet, z, sea_level), rows, cols)), elevation)
+        elevation = np.where(built, np.maximum(elevation, _nearest_at(
+            np.where(dry, z, sea_level + 1.0), rows, cols)), elevation)
+        from .regional_coasts import seabed_masks
+        seabed = seabed_masks(formed, lambda values: _bilinear_at(values, rows, cols))
     # The relief draws the lakes the parent's relief draws; the biomes all.
     lakes = result.get("lake_shown") if relief_view else result.get("lake")
     lake = land & (_bilinear_at(np.asarray(lakes if lakes is not None else np.zeros(z.shape),
@@ -134,6 +144,10 @@ def render_sheet(result: Mapping[str, Any], bounds, view: str,
                                 (0.7, (66, 152, 96)), (1.0, (30, 78, 160))])
         rgb = tint * (0.55 + 0.6 * shade)[..., None]
         rgb = np.where(land[..., None], rgb, sea * (0.75 + 0.45 * shade[..., None]))
+    if seabed is not None and relief_view:
+        # Reefs and lagoons, a seabed class (world/regional_deposits.py).
+        from .regional_coasts import tint_seabed
+        rgb = np.where(land[..., None], rgb, tint_seabed(rgb, *seabed, stipple=artistic))
     pans = result.get("salt_pan")
     if relief_view and pans is not None and np.any(pans):
         # A salt pan is drawn as the world's relief draws it: a pale flat.

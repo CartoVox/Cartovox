@@ -52,7 +52,10 @@ from typing import Any, Dict, Mapping, Optional, Tuple
 
 import numpy as np
 
-SCHEMA_VERSION = 1
+#: 2 (18 October 2026): a coast guard, and the sub-cell coast the world
+#: saved (world/regional_coasts.py): fjords, drowned valleys, worn shores,
+#: barriers, lagoons, spits, reefs, cays and atolls.
+SCHEMA_VERSION = 2
 
 #: Refinement factors an author may ask for. Beyond eight the generated
 #: component dominates what the simulation contributed.
@@ -92,6 +95,12 @@ RIVER_MIN_CATCHMENT_CELLS = 45.0
 #: valley organisation from running water rather than from noise. A few
 #: stream-power passes turn the one into the other.
 EROSION_PASSES = 5
+
+#: Most a channel cuts in one pass, as a multiple of the 99th-percentile cut.
+INCISION_CEILING = 3.0
+
+#: Rounds of putting the coarse means back with the coast guard between.
+GUARD_PASSES = 2
 
 #: Stream-power incision, dz = -K * A^m * S^n. The exponents are the standard
 #: detachment-limited pair; K is set per window from the relief so that total
@@ -197,8 +206,8 @@ def _coarse_relief(field: np.ndarray, radius: int = 1) -> np.ndarray:
 
 
 def refine_elevation(coarse: np.ndarray, scale: int, rng, *,
-                     detail_fraction: float = DETAIL_FRACTION
-                     ) -> Dict[str, np.ndarray]:
+                     detail_fraction: float = DETAIL_FRACTION,
+                     shape_detail=None) -> Dict[str, np.ndarray]:
     """Add sub-grid relief that averages back to the coarse field exactly.
 
     Two properties make this disciplined rather than arbitrary:
@@ -226,6 +235,8 @@ def refine_elevation(coarse: np.ndarray, scale: int, rng, *,
     octaves = max(1, int(round(math.log2(scale))) + 2)
     noise = _fbm(rng, base.shape, octaves=octaves, start=max(coarse.shape))
     detail = noise * relief * float(detail_fraction) / _FBM_RANGE
+    if shape_detail is not None:
+        detail = shape_detail(detail, relief)
 
     # Correct the *whole* field, not just the detail. A bilinear base is
     # smooth rather than block-constant, so its own block means already
@@ -241,16 +252,19 @@ def refine_elevation(coarse: np.ndarray, scale: int, rng, *,
 
 def downscale_temperature(coarse_temp: np.ndarray, fine_elevation: np.ndarray,
                           coarse_elevation: np.ndarray, scale: int,
-                          lapse_c_per_km: float) -> np.ndarray:
+                          lapse_c_per_km: float, sea_level_m: float = 0.0) -> np.ndarray:
     """Temperature on the fine terrain, by the environmental lapse rate.
 
     This is the part that is genuinely solved rather than generated. The
     coarse model already applied the lapse rate to the coarse elevation, so
     what is added here is the lapse over the *difference* — the valley floor
-    that the global grid averaged away, and the ridge above it.
+    that the global grid averaged away, and the ridge above it. Over the sea
+    the air stands at the sea's surface, not on its floor.
     """
+    sea = float(sea_level_m)
     base = _bilinear(coarse_temp, scale)
-    delta_km = (fine_elevation - _bilinear(coarse_elevation, scale)) / 1000.0
+    delta_km = (np.maximum(fine_elevation, sea)
+                - _bilinear(np.maximum(coarse_elevation, sea), scale)) / 1000.0
     return base - delta_km * float(lapse_c_per_km)
 
 
@@ -309,27 +323,21 @@ def fill_depressions(elevation: np.ndarray, drains: np.ndarray,
     few hundred numpy passes rather than a priority queue over a million
     cells.
     """
+    import cv2
+
     elevation = np.asarray(elevation, dtype=float)
     drains = np.asarray(drains, dtype=bool)
     filled = np.where(drains, elevation, np.inf)
+    # The lowest of the four edge neighbours, as one morphological erosion
+    # (the same numbers as four shifted copies, in a fraction of the time).
+    # A bounded patch: beyond its edge is nothing to drain to.
+    cross = np.array([[0, 1, 0], [1, 0, 1], [0, 1, 0]], dtype=np.uint8)
 
     for _ in range(int(max_passes)):
         previous = filled
-        candidates = [filled]
-        for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            shifted = np.full_like(filled, np.inf)
-            src = np.roll(np.roll(filled, dy, axis=0), dx, axis=1)
-            # A bounded patch: nothing wraps in either direction.
-            if dy == 1:
-                shifted[1:, :] = src[1:, :]
-            elif dy == -1:
-                shifted[:-1, :] = src[:-1, :]
-            elif dx == 1:
-                shifted[:, 1:] = src[:, 1:]
-            else:
-                shifted[:, :-1] = src[:, :-1]
-            candidates.append(shifted + epsilon)
-        lowered = np.minimum.reduce(candidates)
+        neighbours = cv2.erode(filled, cross, borderType=cv2.BORDER_CONSTANT,
+                               borderValue=float("inf"))
+        lowered = np.minimum(filled, neighbours + epsilon)
         filled = np.where(drains, elevation, np.maximum(elevation, lowered))
         if np.allclose(filled, previous, equal_nan=True):
             break
@@ -460,6 +468,7 @@ def erode(elevation: np.ndarray, land: np.ndarray, drains: np.ndarray,
                    - np.percentile(elevation[land], 3))
     filled = elevation
     accumulation = np.zeros(elevation.shape)
+    receiver = np.full(elevation.shape, -1, dtype=np.int64)
     for _ in range(int(passes)):
         filled = fill_depressions(elevation, drains)
         flow = accumulate_flow(filled, land, np.where(land, cell_area, 0.0))
@@ -473,11 +482,16 @@ def erode(elevation: np.ndarray, land: np.ndarray, drains: np.ndarray,
             break
         # Normalised so one pass removes at most `strength`/passes of the
         # window's relief from the most active channels.
-        incision = (power / peak) * relief * (strength / max(passes, 1))
+        # The few channels above the 99th percentile cut at most
+        # INCISION_CEILING times as much: unbounded, a trunk river crossing
+        # the window's steepest ground was cut kilometres below the sea.
+        incision = (np.minimum(power / peak, INCISION_CEILING) * relief
+                    * (strength / max(passes, 1)))
         elevation = np.where(land, elevation - np.clip(incision, 0.0, None),
                              elevation)
+        receiver = flow["receiver"]
     return {"elevation": elevation, "filled": filled,
-            "accumulation": accumulation}
+            "accumulation": accumulation, "receiver": receiver}
 
 
 def _steepest_descent(field: np.ndarray, km_per_cell: float) -> np.ndarray:
@@ -510,11 +524,28 @@ def _window_slice(bounds, height, width, scale_deg_lat, scale_deg_lon,
     return row0, row1, col0, col1
 
 
+def _exact_means(fine, coarse, scale, sea_level, hold=None):
+    """The last of each coarse cell's mean put back exactly, on the cells far
+    enough from the sea level that it moves no coast: the guard has already
+    placed the coast, and this keeps it there. A cell with none so far takes
+    it on every cell."""
+    residual = coarse - _block_mean(fine, scale)
+    per_cell = _expand(np.abs(residual), scale)
+    eligible = np.abs(fine - sea_level) > 4.0 * per_cell + 1e-6
+    if hold is not None:
+        eligible &= ~hold
+    share = _block_mean(eligible.astype(float), scale)
+    usable = share >= 0.25
+    spread = np.where(usable, residual / np.maximum(share, 1e-9), residual)
+    weights = np.where(_expand(usable, scale).astype(bool), eligible, True)
+    return fine + np.where(weights, _expand(spread, scale), 0.0)
+
+
 def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
                      scale: int, seed: int, planet_radius_km: float = 6100.0,
                      lapse_c_per_km: float = 6.2,
                      sea_level_m: float = 0.0,
-                     margin: int = MARGIN_CELLS) -> Dict[str, Any]:
+                     margin: int = MARGIN_CELLS, cfg=None) -> Dict[str, Any]:
     """Re-simulate one lat/lon window at `scale` times the global resolution.
 
     `fields` needs `elevation` and may carry `temp_annual`, `precip_annual`,
@@ -546,27 +577,40 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
         return np.asarray(field, dtype=float)[np.ix_(rows, columns)]
 
     coarse_elevation = elevation[np.ix_(rows, columns)]
+    sea = float(sea_level_m)
     rng = _rng(seed, bounds[0], bounds[2], scale)
-    refined = refine_elevation(coarse_elevation, scale, rng)
+    # The coast guard, as a child map's (world/regional_coasts.py): a cell
+    # whose parent and its eight neighbours are land stays land, one whose
+    # are all sea stays sea; the coast band between is free, and draws the
+    # sub-cell coast the world saved there.
+    from . import regional_coasts as coasts
+    from .regional_refinement_geometry import _neighbourhood, conserve
+    saved_land = take("land")
+    coarse_land = (coarse_elevation > sea) if saved_land is None else saved_land > 0.5
+    keep_land = _expand(_neighbourhood(coarse_land, np.min), scale).astype(bool)
+    keep_sea = _expand(~_neighbourhood(coarse_land, np.max), scale).astype(bool)
+    window = {"rows": rows, "cols": columns, "factor": scale}
+    coast = coasts.coarse_fields(fields, window)
+    flat = np.ones(coarse_elevation.shape[0] * scale)
+
+    def worn(detail, relief):
+        shaped_detail = coasts.worn_detail(
+            coast, coarse_land, keep_land, keep_sea, detail, relief,
+            _rng(seed ^ coasts.WEAR_SEED_SALT, bounds[0], bounds[2], scale), scale, flat)
+        return detail if shaped_detail is None else shaped_detail
+
+    refined = refine_elevation(coarse_elevation, scale, rng,
+                               shape_detail=None if coast is None else worn)
     fine_elevation = refined["elevation"]
     # A hollow below the datum the world holds as land (world/sea_basins.py)
     # -- a dry depression or a terminal lake's basin -- stays land here.
-    coarse_land = take("land")
-    held = (np.zeros(fine_elevation.shape, dtype=bool) if coarse_land is None else
-            _expand((coarse_land > 0.5) & (coarse_elevation <= float(sea_level_m)),
-                    scale).astype(bool))
-    fine_land = (fine_elevation > float(sea_level_m)) | held
+    held = (np.zeros(fine_elevation.shape, dtype=bool) if saved_land is None else
+            _expand(coarse_land & (coarse_elevation <= sea), scale).astype(bool))
+    fine_elevation = coasts.guard(fine_elevation, keep_land=keep_land, keep_sea=keep_sea,
+                                  held=held, sea_level=sea)
+    fine_land = (fine_elevation > sea) | held
 
     km_per_cell = (math.pi * float(planet_radius_km) / height) / scale
-
-    coarse_temp = take("temp_annual")
-    fine_temp = (None if coarse_temp is None else downscale_temperature(
-        coarse_temp, fine_elevation, coarse_elevation, scale, lapse_c_per_km))
-
-    coarse_precip = take("precip_annual")
-    fine_precip = (None if coarse_precip is None else downscale_precipitation(
-        coarse_precip, fine_elevation, scale, take("wind_u"), take("wind_v"),
-        km_per_cell))
 
     # Hydrology on the refined surface. The rim of the padded window drains
     # outward, which is why the margin exists: the treatment never reaches
@@ -588,11 +632,53 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
     # water reorganises the landscape inside a coarse cell without changing
     # the elevation that cell reports.
     carved = erode(fine_elevation, fine_land, drains, cell_area, km_per_cell)
-    fine_elevation = carved["elevation"]
-    fine_elevation = fine_elevation + _expand(
-        coarse_elevation - _block_mean(fine_elevation, scale), scale)
-    fine_land = (fine_elevation > float(sea_level_m)) | held
+    # Rivers cut their valleys down to the sea, not below it, as a child
+    # map's do: a channel steeper than the most active one would otherwise
+    # be cut without bound.
+    fine_elevation = np.where(fine_elevation > sea,
+                              np.maximum(carved["elevation"],
+                                         np.minimum(fine_elevation, sea + 0.5)),
+                              carved["elevation"])
+    # The coast the world saved below its cell size, on the eroded ground,
+    # its valleys read off the last erosion pass's routing. The sea a drowned
+    # cell must reach is the window's own: water joined to the fine sea under
+    # the parent's sea cells, or to the window's edge (world/regional_coasts.py).
+    shaped = None
+    if coast is not None:
+        fine_lat = 90.0 - (row0 + (np.arange(fine_elevation.shape[0]) + 0.5) / scale) * lat_step
+        dx_km = km_per_cell * (lon_step / lat_step) * np.cos(np.deg2rad(np.clip(fine_lat, -89.9, 89.9)))
+        protected = held.copy()
+        shaped = coasts.carve(
+            fine_elevation, fine_land, coast, coarse_elevation, coarse_land, window, cfg,
+            sea_level=sea, receiver=carved["receiver"], drainage=carved["accumulation"],
+            dy_km=km_per_cell, dx_km=np.maximum(dx_km, km_per_cell * 0.02), keep_sea=keep_sea,
+            protected=protected,
+            rng=_rng(seed ^ coasts.DEPOSIT_SEED_SALT, bounds[0], bounds[2], scale))
+        if shaped is not None:
+            fine_elevation = shaped.elevation
+    # Put the coarse means back, smoothly, with the guard between, then
+    # exactly: water reorganises the landscape inside a coarse cell without
+    # changing the elevation that cell reports. What the coast forms drew
+    # holds its ground; the rest of its coarse cell carries the mean.
+    hold = None if shaped is None else shaped.hold
+    for _ in range(GUARD_PASSES):
+        fine_elevation = coasts.guard(
+            conserve(fine_elevation, coarse_elevation, scale, fixed=hold),
+            keep_land=keep_land, keep_sea=keep_sea, held=held, sea_level=sea, shaped=shaped)
+    fine_elevation = _exact_means(fine_elevation, coarse_elevation, scale, sea, hold)
+    fine_land = (fine_elevation > sea) | held
+    coasts.settle_seabed(shaped, fine_land)
     drains = (~fine_land) | rim
+
+    # Heat and rain on the finished ground.
+    coarse_temp = take("temp_annual")
+    fine_temp = (None if coarse_temp is None else downscale_temperature(
+        coarse_temp, fine_elevation, coarse_elevation, scale, lapse_c_per_km, sea))
+
+    coarse_precip = take("precip_annual")
+    fine_precip = (None if coarse_precip is None else downscale_precipitation(
+        coarse_precip, fine_elevation, scale, take("wind_u"), take("wind_v"),
+        km_per_cell))
 
     filled = fill_depressions(fine_elevation, drains)
     runoff = np.ones(fine_elevation.shape)
@@ -660,6 +746,8 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
                 _block_mean(reported_elevation, scale) - coarse_inner))), 9),
         },
         "river_cells": int(crop(rivers).sum()),
+        "coast_kind": None if shaped is None else crop(shaped.kind),
+        "coast_forms": None if shaped is None else shaped.report,
         "channel_threshold_km2": round(float(channel_threshold), 2),
         "relief_gain_m": round(float(
             reported_elevation[reported_land].std()
@@ -680,6 +768,13 @@ MIN_SPAN_DEG = 2.0
 
 SOURCE_FIELDS = ("elevation", "land", "temp_annual", "precip_annual",
                  "wind_u", "wind_v")
+
+#: The sub-cell coast the window reads too, where the world saved it
+#: (world/regional_coasts.py COAST_FIELDS).
+COAST_SOURCE_FIELDS = (
+    "fjord_density", "coastal_wear_m", "coastal_form_m", "coastal_tidal_range_m",
+    "coastal_deposit_kind", "barrier_density", "spit_density", "reef_kind",
+    "reef_density", "cay_density")
 
 
 def window_bounds(lat: float, lon: float, span_deg: float):
@@ -752,7 +847,8 @@ def _saved_fields(world_dir: str):
 
     with np.load(data_path) as archive:
         fields = {name: np.asarray(archive[name], dtype=float)
-                  for name in SOURCE_FIELDS if name in archive.files}
+                  for name in (*SOURCE_FIELDS, *COAST_SOURCE_FIELDS)
+                  if name in archive.files}
     if "elevation" not in fields:
         raise ValueError("This world's data grid has no elevation")
     return fields, cfg, os.stat(data_path).st_mtime_ns
@@ -763,7 +859,7 @@ def _resimulate(world_dir: str, bounds, scale: int) -> Dict[str, Any]:
 
     data_path = os.path.join(world_dir, "world_data.npz")
     stamp = os.stat(data_path).st_mtime_ns if os.path.isfile(data_path) else 0
-    key = (os.path.abspath(world_dir), stamp,
+    key = (SCHEMA_VERSION, os.path.abspath(world_dir), stamp,
            tuple(round(float(value), 4) for value in bounds), int(scale))
     cached = _RECENT.get(key)
     if cached is not None:
@@ -776,7 +872,7 @@ def _resimulate(world_dir: str, bounds, scale: int) -> Dict[str, Any]:
         seed=int(getattr(cfg, "seed", 0)),
         planet_radius_km=float(getattr(cfg, "radius_km", 6100.0)),
         lapse_c_per_km=float(getattr(cfg, "lapse_rate_c_per_km", 6.2)),
-        sea_level_m=float(getattr(cfg, "sea_level_m", 0.0)))
+        sea_level_m=float(getattr(cfg, "sea_level_m", 0.0)), cfg=cfg)
     result["requested_scale"] = int(scale)
     if len(_RECENT) >= _RECENT_LIMIT:
         _RECENT.pop(next(iter(_RECENT)))
@@ -925,6 +1021,12 @@ def render_window(result: Mapping[str, Any], out_path: str,
         shelf = (~land) & (elevation > -260.0)
         rgb = np.where(shelf[..., None],
                        rgb * 0.85 + np.array([110.0, 168.0, 190.0]) * 0.15, rgb)
+        kind = result.get("coast_kind")
+        if kind is not None and np.any(kind):
+            # Reefs and lagoons, a seabed class (world/regional_deposits.py).
+            from .regional_coasts import seabed_masks, tint_seabed
+            reef, shallow = seabed_masks(kind, lambda values: values)
+            rgb = np.where(land[..., None], rgb, tint_seabed(rgb, reef, shallow))
         coast = land & ~(
             np.roll(land, 1, 0) & np.roll(land, -1, 0)
             & np.roll(land, 1, 1) & np.roll(land, -1, 1))

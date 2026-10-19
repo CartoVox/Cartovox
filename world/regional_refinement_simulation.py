@@ -124,17 +124,8 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
     shaped = None
 
     def guard(values):
-        if shaped is None:
-            values = np.where(keep_land & ~held, np.maximum(values, sea_level + 1.0), values)
-            return np.where(keep_sea, np.minimum(values, sea_level - 1.0), values)
-        values = np.where(keep_land & ~held & ~shaped.water,
-                          np.maximum(values, sea_level + 1.0), values)
-        if shaped.raised is not None:
-            values = np.where(keep_sea & ~shaped.raised, np.minimum(values, sea_level - 1.0), values)
-            values = np.where(shaped.raised, np.maximum(values, shaped.top), values)
-        else:
-            values = np.where(keep_sea, np.minimum(values, sea_level - 1.0), values)
-        return np.where(shaped.water, np.minimum(values, shaped.floor), values)
+        return coasts.guard(values, keep_land=keep_land, keep_sea=keep_sea, held=held,
+                            sea_level=sea_level, shaped=shaped)
 
     def land_of(values):
         return (values > sea_level) | held
@@ -207,7 +198,8 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
         shaped = coasts.carve(z, land, coast, coarse_z, coarse_land, window, cfg,
                               sea_level=sea_level, receiver=coast_receiver,
                               drainage=coast_drainage, dy_km=dy_km, dx_km=dx_km,
-                              keep_sea=keep_sea, protected=protected)
+                              keep_sea=keep_sea, protected=protected,
+                              rng=_rng(seed ^ coasts.DEPOSIT_SEED_SALT, bounds, factor))
         if shaped is not None:
             z = shaped.elevation
     lap("coast")
@@ -217,6 +209,7 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
     # land of their parent cells carries the mean.
     z = guard(conserve(z, target_z, factor, fixed=None if shaped is None else shaped.hold))
     land = land_of(z)
+    coasts.settle_seabed(shaped, land)
     lap("conservation")
 
     # -- climate ------------------------------------------------------------
@@ -365,8 +358,14 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
     lap("hydrology")
 
     # -- biomes -------------------------------------------------------------
+    # Where the world saved its reefs, the reef seabed is theirs as drawn
+    # (world/regional_deposits.py), not the warm-shallow-water rule.
+    reefs = None
+    if fields.get("reef_kind") is not None:
+        reefs = (np.zeros(shape, dtype=bool) if shaped is None
+                 else np.isin(shaped.kind, coasts.REEF_KINDS))
     biome = _downscale_biomes(fields, window, cfg, z, land, lake, climate, rain,
-                              fine_lat, rng, pan=pan)
+                              fine_lat, rng, pan=pan, reefs=reefs)
     lap("biomes")
 
     placed = _site_settlements(settlements, window, z, land, lake, rivers, drainage,
@@ -435,7 +434,7 @@ def _lake_backwater(lake: np.ndarray, drainage: np.ndarray) -> np.ndarray:
 
 
 def _downscale_biomes(fields, window, cfg, z, land, lake, climate, rain, fine_lat, rng,
-                      pan=None):
+                      pan=None, reefs=None):
     """Analogue downscaling of the parent's biomes onto the fine climate.
 
     Each fine cell takes a class drawn on its own side of the polar line, as
@@ -544,7 +543,9 @@ def _downscale_biomes(fields, window, cfg, z, land, lake, climate, rain, fine_la
     sea = ~land
     shelf = sea & (z > -float(getattr(cfg, "shelf_sea_depth_m", 220.0)))
     out = np.where(shelf, BIOME_INDEX["shelf"], out)
-    if fine_temp is not None:
+    if reefs is not None:
+        out = np.where(reefs & sea, BIOME_INDEX["reef"], out)
+    elif fine_temp is not None:
         reef = shelf & (z > -float(getattr(cfg, "reef_max_depth_m", 70.0))) & (
             fine_temp > float(getattr(cfg, "reef_min_temp_c", 21.0)))
         out = np.where(reef, BIOME_INDEX["reef"], out)

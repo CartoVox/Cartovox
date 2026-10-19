@@ -27,7 +27,11 @@ SCHEMA_VERSION = 1
 #: valleys and tidal funnels where it drowned its coast, headlands, bays,
 #: cliffs and platforms where the waves wore it (world/regional_coasts.py).
 #: A child map with none of these is the same bytes.
-ALGORITHM = "cartovox-regional-refinement-v7"
+#: v8 (18 October 2026): and what the sea built: barrier islands with their
+#: lagoons and inlets, spits, reefs, cays and atolls, from the world's
+#: deposit fields (world/regional_deposits.py); where the world saved its
+#: reefs, the reef seabed is theirs.
+ALGORITHM = "cartovox-regional-refinement-v8"
 
 
 #: Refinement factors an author may choose. Sixteen is the county lens's:
@@ -158,6 +162,8 @@ PARENT_FIELDS = (
     "realm", "canopy", "soil_rockiness", "soil_drainage",
     # The sub-cell coast (world/regional_coasts.py COAST_FIELDS).
     "fjord_density", "coastal_wear_m", "coastal_form_m", "coastal_tidal_range_m",
+    "coastal_deposit_kind", "barrier_density", "spit_density", "reef_kind", "reef_density",
+    "cay_density",
 )
 
 

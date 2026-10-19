@@ -72,10 +72,14 @@ from .coastal_forms import (
     valley_width_km,
 )
 from .glaciation import FJORD_NOTCH_M, FJORD_REACH_KM, FJORD_SILL_MIN_M, FJORD_SILL_SHARE
+from .regional_deposits import FIELDS as DEPOSIT_FIELDS
+from .regional_deposits import KINDS as DEPOSIT_KINDS
+from .regional_deposits import SEED_SALT as DEPOSIT_SEED_SALT
 from .regional_refinement_geometry import _neighbourhood, _take
 
 #: Saved fields a child map's coast reads. Any may be missing.
-COAST_FIELDS = ("fjord_density", "coastal_wear_m", "coastal_form_m", "coastal_tidal_range_m")
+COAST_FIELDS = ("fjord_density", "coastal_wear_m", "coastal_form_m", "coastal_tidal_range_m",
+                *DEPOSIT_FIELDS)
 
 #: Least fjord density a trough is cut at (a 50 m trough).
 FJORD_MIN_DENSITY = 0.2
@@ -107,8 +111,55 @@ WEAR_SEED_SALT = 0xC0A57_B4F
 #: Fine cells out from a worn shore the wave-cut platform reaches.
 PLATFORM_CELLS = 2
 
-#: What each drowned cell is.
-KINDS = {"fjord": 1, "drowned_valley": 2, "estuary": 3}
+#: What each drawn cell is: drowned land, and what the sea built
+#: (world/regional_deposits.py).
+KINDS = {"fjord": 1, "drowned_valley": 2, "estuary": 3, **DEPOSIT_KINDS}
+#: Kinds drawn as water from their own cells, kinds drawn as land, and the
+#: reef classes of the seabed (water left at its depth).
+WATER_KINDS = (1, 2, 3, KINDS["lagoon"], KINDS["inlet"])
+LAND_KINDS = (KINDS["barrier"], KINDS["spit"], KINDS["cay"], KINDS["atoll_island"])
+REEF_KINDS = (KINDS["fringing_reef"], KINDS["barrier_reef"], KINDS["bank_reef"],
+              KINDS["atoll_reef"])
+SHALLOW_KINDS = (KINDS["lagoon"], KINDS["reef_lagoon"])
+#: Reef and lagoon tints on the sheets.
+REEF_TINT = np.array([86.0, 200.0, 186.0])
+LAGOON_TINT = np.array([150.0, 214.0, 206.0])
+
+
+def settle_seabed(shaped, land):
+    """The seabed classes left on what the means put back made land: a
+    reef or a reef's lagoon there is not drawn."""
+    if shaped is not None:
+        seabed = np.isin(shaped.kind, (*REEF_KINDS, KINDS["reef_lagoon"]))
+        shaped.kind = np.where(seabed & land, 0, shaped.kind).astype(np.int8)
+
+
+def drawn_water(kind):
+    return np.isin(kind, WATER_KINDS)
+
+
+def drawn_land(kind):
+    return np.isin(kind, LAND_KINDS)
+
+
+def seabed_masks(kind, sample):
+    """Reef and lagoon masks at a sheet's pixels: ``sample`` interpolates a
+    fine field to them, so their edges are as smooth as the coast's."""
+    kind = np.asarray(kind)
+    return (sample(np.isin(kind, REEF_KINDS).astype(float)) > 0.5,
+            sample(np.isin(kind, SHALLOW_KINDS).astype(float)) > 0.5)
+
+
+def tint_seabed(rgb, reef, shallow, stipple=False):
+    """Reefs and lagoons on a sheet; an art view's reefs are stippled as well
+    as tinted."""
+    rgb = np.where(shallow[..., None], rgb * 0.6 + LAGOON_TINT * 0.4, rgb)
+    rgb = np.where(reef[..., None], rgb * 0.55 + REEF_TINT * 0.45, rgb)
+    if stipple and reef.any():
+        rows, cols = np.indices(reef.shape)
+        dots = reef & (rows % 3 == 0) & ((cols + rows // 3) % 3 == 0)
+        rgb = np.where(dots[..., None], rgb * 0.7, rgb)
+    return rgb
 
 
 @dataclass
@@ -128,6 +179,24 @@ class CoastShape:
     #: and the sea that joins them to the open sea.
     hold: Optional[np.ndarray] = None
     report: Dict[str, Any] = field(default_factory=dict)
+
+
+def guard(values, *, keep_land, keep_sea, held, sea_level, shaped=None):
+    """The coast guard: interior land stays land and open sea stays sea,
+    except what the coast forms drowned (held at its floor) and what the sea
+    built (held at its top). A hollow below the datum the parent holds as
+    land (``held``) keeps its own depth."""
+    if shaped is None:
+        values = np.where(keep_land & ~held, np.maximum(values, sea_level + 1.0), values)
+        return np.where(keep_sea, np.minimum(values, sea_level - 1.0), values)
+    values = np.where(keep_land & ~held & ~shaped.water,
+                      np.maximum(values, sea_level + 1.0), values)
+    if shaped.raised is not None:
+        values = np.where(keep_sea & ~shaped.raised, np.minimum(values, sea_level - 1.0), values)
+        values = np.where(shaped.raised, np.maximum(values, shaped.top), values)
+    else:
+        values = np.where(keep_sea, np.minimum(values, sea_level - 1.0), values)
+    return np.where(shaped.water, np.minimum(values, shaped.floor), values)
 
 
 def coarse_fields(fields, window) -> Optional[Dict[str, np.ndarray]]:
@@ -170,7 +239,7 @@ def worn_detail(coast, coarse_land, keep_land, keep_sea, detail, relief, rng, fa
 
 
 def carve(z, land, coarse, coarse_z, coarse_land, window, cfg, *, sea_level, receiver,
-          drainage, dy_km, dx_km, keep_sea, protected) -> Optional[CoastShape]:
+          drainage, dy_km, dx_km, keep_sea, protected, rng=None) -> Optional[CoastShape]:
     """Drown the child's fjords and valleys and steepen its worn shores.
 
     ``z`` and ``land`` are the eroded fine ground, ``receiver`` and
@@ -273,16 +342,33 @@ def carve(z, land, coarse, coarse_z, coarse_land, window, cfg, *, sea_level, rec
                           keep_sea, protected)
 
     kind = np.where(water, painter.kind, 0).astype(np.int8)
-    if not water.any() and np.array_equal(out, z):
-        return None
     report.update(painter.summary(water, kind, out))
     # The sea within a parent cell of the drowned cells is held too, so the
     # walls rising to keep each cell's mean cannot close a fjord's mouth.
     near = _neighbourhood(water.reshape(coarse_land.shape[0], factor, coarse_land.shape[1],
                                         factor).any(axis=(1, 3)), np.max)
     hold = water | (~land & ds._expand(near, factor).astype(bool))
+
+    # What the sea built, on the coast as it now stands.
+    raised = top = None
+    built = None
+    if rng is not None:
+        from .regional_deposits import build
+        built = build(out, land & ~water, coarse, coarse_z, coarse_land, factor,
+                      sea_level=sea_level, dy_km=dy_km, dx_km=dx_km, keep_sea=keep_sea,
+                      protected=protected, avoid=water, rng=rng)
+    if built is not None:
+        raised, top = built.raised, built.top
+        out = np.where(raised, top, np.where(built.water, built.floor, out))
+        floor = np.where(built.water, built.floor, floor)
+        water = water | built.water
+        kind = np.where(built.kind > 0, built.kind, kind).astype(np.int8)
+        hold = hold | raised | built.water
+        report["deposits"] = built.report
+    if not water.any() and raised is None and np.array_equal(out, z):
+        return None
     return CoastShape(elevation=out, water=water, floor=floor, kind=kind, hold=hold,
-                      report=report)
+                      raised=raised, top=top, report=report)
 
 
 # ---------------------------------------------------------------------------

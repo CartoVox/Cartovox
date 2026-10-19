@@ -1,0 +1,272 @@
+"""Child maps and the HD region draw what the sea built
+(world/regional_deposits.py) and the sub-cell coast (world/regional_coasts.py).
+
+The synthetic world is test_regional_coasts.py's dome, with a shallow shelf
+on its east coast carrying a barrier density and one barrier the world built
+(a barrier cell with its lagoon behind it), fringing reefs and an offshore
+bank with cays on its west coast, and two atolls: an island the world built
+and a sunken one. What is pinned: barrier strips stand offshore with their
+lagoons behind, every lagoon reaches the open sea, the built cells stay as
+built, the parent's land and sea agree at its scale, the reefs are a seabed
+class the biomes and sheets draw, atolls are rings; and the HD region draws
+the same coast with a guard, its means exact and its time bounded.
+"""
+
+from __future__ import annotations
+
+import cv2
+import numpy as np
+import pytest
+
+from tests.test_regional_coasts import FJORD_BOUNDS, _fields, _world
+from world import downscale as ds
+from world import regional_coasts, regional_deposits
+from world import regional_refinement as rr
+from world.biomes import BIOME_INDEX
+from world.regional_refinement_geometry import _neighbourhood
+from world.regional_refinement_render import render_sheet
+
+KINDS = regional_coasts.KINDS
+
+
+def _cell(lat, lon):
+    return int(round(90.0 - lat - 0.5)), int(round(lon + 180.0 - 0.5))
+
+
+def _deposit_fields():
+    fields = dict(_fields())
+    land = np.array(fields["land"])
+    elevation = np.array(fields["elevation"], dtype=np.float32)
+    shape = land.shape
+    lat = 90.0 - (np.arange(shape[0]) + 0.5)
+    lon = -180.0 + (np.arange(shape[1]) + 0.5)
+    lat2, lon2 = np.meshgrid(lat, lon, indexing="ij")
+    shore = ~land & _neighbourhood(land, np.max)
+    second = ~land & ~shore & _neighbourhood(shore, np.max)
+    east = (lon2 > 0) & (np.abs(lat2) < 9)
+    west = (lon2 < 0) & (np.abs(lat2) < 9)
+    # A shallow shelf on both coasts, as the deposits need.
+    elevation = np.where((east | west) & shore, -12.0, elevation)
+    elevation = np.where((east | west) & second, -28.0, elevation)
+    barrier = np.where(east & shore, 0.8, 0.0).astype(np.float32)
+    kind = np.zeros(shape, dtype=np.int8)
+    # One barrier the world built at the equator: its cell offshore, the
+    # lagoon between it and the coast.
+    rows, cols = np.nonzero(east & shore & (np.abs(lat2) < 1.0))
+    lagoon_r, lagoon_c = int(rows[0]), int(cols[np.argmax(cols)])
+    kind[lagoon_r, lagoon_c] = 2
+    elevation[lagoon_r, lagoon_c] = -3.0
+    kind[lagoon_r, lagoon_c + 1] = 1
+    elevation[lagoon_r, lagoon_c + 1] = 2.0
+    land[lagoon_r, lagoon_c + 1] = True
+    barrier[lagoon_r, lagoon_c] = 0.0
+    reef = np.where(west & shore, 1, 0).astype(np.int8)
+    density = np.where(west & shore, 0.8, 0.0).astype(np.float32)
+    # A bank offshore of the west coast, with cays on it.
+    bank = (np.abs(lat2) < 2.5) & (lon2 > -40.5) & (lon2 < -36.0) & ~land
+    elevation = np.where(bank, -6.0, elevation)
+    reef = np.where(bank, 3, reef).astype(np.int8)
+    density = np.where(bank, 0.9, density).astype(np.float32)
+    cays = np.where(bank, 0.8, 0.0).astype(np.float32)
+    # An atoll island the world built, and a sunken atoll, out east.
+    island = _cell(0.5, 60.5)
+    sunken = _cell(6.5, 60.5)
+    elevation[island] = 2.0
+    land[island] = True
+    kind[island] = 5
+    reef[island] = 4
+    elevation[sunken] = -40.0
+    reef[sunken] = 4
+    fields.update({
+        "elevation": elevation, "land": land, "coastal_deposit_kind": kind,
+        "barrier_density": barrier, "spit_density": np.zeros(shape, np.float32),
+        "reef_kind": reef, "reef_density": density, "cay_density": cays,
+    })
+    fields.pop("fjord_density")
+    fields.pop("coastal_form_m")
+    return fields, (lagoon_r, lagoon_c)
+
+
+@pytest.fixture(scope="module")
+def tropic(tmp_path_factory):
+    fields, lagoon = _deposit_fields()
+    world = _world(tmp_path_factory.mktemp("deposits"), "tropic", fields)
+    return world, fields, lagoon
+
+
+def _window_blocks(result, values):
+    factor = result["factor"]
+    rows, cols = len(result["window"]["rows"]), len(result["window"]["cols"])
+    return values.reshape(rows, factor, cols, factor)
+
+
+def _coarse(result, fields, name):
+    window = result["window"]
+    return np.asarray(fields[name])[np.ix_(window["rows"], window["cols"])]
+
+
+def test_barrier_islands_stand_offshore_with_lagoons_that_reach_the_sea(tropic):
+    world, fields, _lagoon = tropic
+    result = rr.run(str(world), (-6.0, 6.0, 22.0, 34.0), 8)
+    kind = result["coast_kind"]
+    barrier = kind == KINDS["barrier"]
+    lagoon = kind == KINDS["lagoon"]
+    assert barrier.sum() > 20 and lagoon.sum() > 20
+    # Low land, the lagoon shallow water behind it.
+    assert result["land"][barrier].all()
+    assert result["elevation"][barrier].max() <= regional_deposits.BARRIER_HEIGHT_M[1] + 1e-6
+    assert not result["land"][lagoon].any()
+    assert -5.0 - 1e-6 <= result["elevation"][lagoon].min()
+    assert result["elevation"][lagoon].max() <= -2.0 + 1e-6
+    # Every lagoon reaches the open sea, through an inlet or round an end.
+    wet = (~result["land"]).astype(np.uint8)
+    _count, labels = cv2.connectedComponents(wet, connectivity=8)
+    coarse_land = _coarse(result, fields, "land")
+    keep_sea = ds._expand(~_neighbourhood(coarse_land, np.max), result["factor"]).astype(bool)
+    edge = np.zeros(wet.shape, bool)
+    edge[0, :] = edge[-1, :] = edge[:, 0] = edge[:, -1] = True
+    open_labels = np.unique(labels[(keep_sea | edge) & (wet > 0)])
+    assert np.isin(labels[lagoon], open_labels).all()
+    # The parent's sea is still sea at its scale.
+    share = _window_blocks(result, result["land"]).mean(axis=(1, 3))
+    assert (share[~coarse_land] < 0.5).all()
+    assert result["coast_forms"]["deposits"]["barrier_islands"] >= 1
+
+
+def test_the_barrier_the_world_built_stays_as_built(tropic):
+    world, fields, (row, col) = tropic
+    lat, lon = 90.0 - (row + 0.5), -180.0 + (col + 0.5)
+    result = rr.run(str(world), (lat - 3.0, lat + 3.0, lon - 4.0, lon + 4.0), 8)
+    window = result["window"]
+    factor = result["factor"]
+    local_r = row - window["row0"]
+    local_c = (col - window["col0"]) % len(fields["land"][0])
+    block = lambda r, c: (slice(r * factor, (r + 1) * factor), slice(c * factor, (c + 1) * factor))
+    barrier = result["land"][block(local_r, local_c + 1)]
+    lagoon = result["land"][block(local_r, local_c)]
+    assert barrier.mean() >= 0.5 and lagoon.mean() < 0.5
+    heights = result["elevation"][block(local_r, local_c + 1)][barrier]
+    assert heights.max() <= 3.0 + 1e-6
+    assert result["coast_forms"]["deposits"]["built_cells_kept"] == 2
+
+
+def test_reefs_are_a_seabed_class_the_biomes_draw(tropic):
+    world, fields, _lagoon = tropic
+    result = rr.run(str(world), (-6.0, 6.0, -44.0, -24.0), 8)
+    kind = result["coast_kind"]
+    reefs = np.isin(kind, regional_coasts.REEF_KINDS)
+    assert (kind == KINDS["fringing_reef"]).sum() > 10
+    assert (kind == KINDS["bank_reef"]).sum() > 10
+    assert not result["land"][reefs].any()
+    # The biomes draw the reefs where they are drawn, and only there.
+    assert (result["biome_id"][reefs] == BIOME_INDEX["reef"]).all()
+    assert not (result["biome_id"][~reefs] == BIOME_INDEX["reef"]).any()
+    # The sheets colour them.
+    drawn = render_sheet(result, (-6.0, 6.0, -44.0, -24.0), "relief", width_px=500)
+    plain = render_sheet({**result, "coast_kind": None}, (-6.0, 6.0, -44.0, -24.0), "relief",
+                         width_px=500)
+    assert drawn != plain
+
+
+def test_cays_stand_on_the_bank_at_16x(tropic):
+    world, _fields, _lagoon = tropic
+    result = rr.run(str(world), (-3.0, 3.0, -42.0, -35.0), 16)
+    cays = result["coast_kind"] == KINDS["cay"]
+    assert cays.any() and result["land"][cays].all()
+    # Single cells on the reef: a sliver of the bank.
+    assert cays.sum() < 0.1 * np.isin(result["coast_kind"], regional_coasts.REEF_KINDS).sum()
+
+
+def test_atolls_are_rings(tropic):
+    world, fields, _lagoon = tropic
+    result = rr.run(str(world), (-2.0, 9.0, 56.0, 65.0), 8)
+    kind = result["coast_kind"]
+    island = kind == KINDS["atoll_island"]
+    assert island.any() and result["land"][island].all()
+    # The island's lagoon is water inside it, and its parent cell is land.
+    row, col = _cell(0.5, 60.5)
+    window = result["window"]
+    factor = result["factor"]
+    r, c = row - window["row0"], (col - window["col0"]) % 360
+    block = (slice(r * factor, (r + 1) * factor), slice(c * factor, (c + 1) * factor))
+    assert result["land"][block].mean() >= 0.5
+    middle = (r * factor + factor // 2, c * factor + factor // 2)
+    assert not result["land"][middle]
+    # The sunken atoll is a reef ring with its lagoon inside.
+    assert (kind == KINDS["atoll_reef"]).sum() > 8
+    assert (kind == KINDS["reef_lagoon"]).any()
+
+
+def test_the_deposits_are_reproducible(tropic):
+    world, _fields, _lagoon = tropic
+    first = rr.run(str(world), (-6.0, 6.0, 22.0, 34.0), 8)
+    second = rr.run(str(world), (-6.0, 6.0, 22.0, 34.0), 8)
+    for name in ("elevation", "land", "coast_kind", "biome_id"):
+        assert np.array_equal(first[name], second[name]), name
+
+
+# ---------------------------------------------------------------------------
+# The HD region
+# ---------------------------------------------------------------------------
+
+def _hd(fields, bounds, scale, **kwargs):
+    names = (*ds.SOURCE_FIELDS, *ds.COAST_SOURCE_FIELDS)
+    return ds.downscale_window({name: fields[name] for name in names if name in fields},
+                               bounds=bounds, scale=scale, seed=7, planet_radius_km=1525.0,
+                               **kwargs)
+
+
+def test_the_hd_region_draws_the_fjords_and_keeps_its_means():
+    fields = _fields()
+    south, north, west, east = FJORD_BOUNDS
+    result = _hd(fields, (north, south, west, east), 8)
+    kind = result["coast_kind"]
+    fjord = kind == KINDS["fjord"]
+    assert fjord.sum() > 30
+    assert not result["land"][fjord].any()
+    assert result["conservation"]["max_block_mean_error_m"] == 0.0
+    # Interior land stays land and open sea stays sea: the parent's coast at
+    # its scale.
+    assert result["coast_forms"]["fjord"]["count"] >= 3
+    again = _hd(fields, (north, south, west, east), 8)
+    assert np.array_equal(again["elevation"], result["elevation"])
+    assert np.array_equal(again["coast_kind"], kind)
+
+
+def test_the_hd_region_draws_what_the_sea_built():
+    fields, _lagoon = _deposit_fields()
+    result = _hd(fields, (6.0, -6.0, 22.0, 34.0), 8)
+    kind = result["coast_kind"]
+    assert (kind == KINDS["barrier"]).any() and (kind == KINDS["lagoon"]).any()
+    assert result["conservation"]["max_block_mean_error_m"] == 0.0
+    path = None
+    import tempfile, os
+    with tempfile.TemporaryDirectory() as folder:
+        path = ds.render_window(result, os.path.join(folder, "hd.png"))
+        assert os.path.getsize(path) > 0
+
+
+def test_the_hd_region_keeps_interior_land_and_open_sea():
+    fields = {name: value for name, value in _fields().items()
+              if name not in regional_coasts.COAST_FIELDS}
+    south, north, west, east = FJORD_BOUNDS
+    result = _hd(fields, (north, south, west, east), 4)
+    assert result["coast_kind"] is None
+    factor = result["scale"]
+    margin = ds.MARGIN_CELLS
+    h, w = np.shape(fields["elevation"])
+    row0 = int(np.floor((90.0 - north) / (180.0 / h))) - margin
+    col0 = int(np.floor((west + 180.0) / (360.0 / w))) - margin
+    rows = np.arange(row0, row0 + result["land"].shape[0] // factor + 2 * margin)
+    cols = np.arange(col0, col0 + result["land"].shape[1] // factor + 2 * margin) % w
+    coarse = np.asarray(fields["land"])[np.ix_(rows, cols)]
+    inner = coarse[margin:-margin, margin:-margin]
+    interior = _neighbourhood(coarse, np.min)[margin:-margin, margin:-margin]
+    open_sea = ~_neighbourhood(coarse, np.max)[margin:-margin, margin:-margin]
+    blocks = result["land"].reshape(inner.shape[0], factor, inner.shape[1], factor).transpose(0, 2, 1, 3)
+    assert blocks[interior].all()
+    assert not blocks[open_sea].any()
+
+
+def test_the_hd_version_moved():
+    assert ds.SCHEMA_VERSION == 2
