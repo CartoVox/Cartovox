@@ -206,6 +206,83 @@
       let pdfPlan = null;
       let pdfJobWorld = null;
 
+      let foundationWorld = null;
+      let foundationRevision = 'legacy';
+      let reviewedPlateMap = null;
+      let plateReviewVersion = 0;
+
+      function clearPlateReview() {
+        plateReviewVersion += 1;
+        reviewedPlateMap = null;
+        node('terrain-foundation-apply').disabled = true;
+        node('terrain-foundation-preview').hidden = true;
+        node('terrain-foundation-status').textContent = 'Choose a PNG or JPEG and review its plate regions.';
+      }
+
+      async function foundationRequest(worldId, body) {
+        const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/terrain-foundation`, {
+          method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Could not update the terrain foundation.');
+        return data;
+      }
+
+      async function keepCurrentTerrain(event) {
+        event?.preventDefault?.();
+        const id = state.activeWorldId;
+        const revision = String(state.activeWorldData?.active_revision || 'legacy');
+        if (!id || state.isGenerating) return;
+        if (!await context.requestConfirmation?.({title: 'Keep current terrain for rebuilds?',
+          description: 'The saved heights and coastline, including applied Sculpt edits, become the foundation for future rebuilds and version updates. Existing terrain edits are baked once. Climate, rivers and settlements are simulated again. A restore point is kept; restore it to remove baked terrain edits. Apply pending Sculpt edits first.',
+          confirmLabel: 'Keep and rebuild'})) return;
+        try {
+          await foundationRequest(id, {action: 'keep', active_revision: revision});
+          context.holdWorldDrawing?.(id);
+          context.followJob?.(id);
+        } catch (error) { context.announce?.('failed', 'Could not keep terrain', error.message); }
+      }
+
+      async function reviewPlateMap() {
+        const file = node('terrain-foundation-file').files?.[0];
+        if (!file) { node('terrain-foundation-status').textContent = 'Choose a plate map first.'; return; }
+        clearPlateReview();
+        const version = plateReviewVersion;
+        node('terrain-foundation-status').textContent = 'Reading plate regions…';
+        try {
+          if (file.size > 18 * 1024 * 1024) throw new Error('Choose a plate map under 18 MB.');
+          const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader(); reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(new Error('Could not read this file.')); reader.readAsDataURL(file);
+          });
+          const payload = {name: file.name, data_url: dataUrl,
+            format: node('terrain-foundation-format').value, active_revision: foundationRevision};
+          const data = await foundationRequest(foundationWorld, {...payload, action: 'inspect'});
+          if (version !== plateReviewVersion) return;
+          reviewedPlateMap = payload;
+          node('terrain-foundation-preview').src = data.preview_data_url;
+          node('terrain-foundation-preview').hidden = false;
+          node('terrain-foundation-status').textContent = data.report.summary;
+          node('terrain-foundation-apply').disabled = false;
+        } catch (error) {
+          if (version === plateReviewVersion) node('terrain-foundation-status').textContent = error.message;
+        }
+      }
+
+      async function applyPlateMap() {
+        if (!reviewedPlateMap || state.isGenerating || foundationWorld !== state.activeWorldId) return;
+        node('terrain-foundation-apply').disabled = true;
+        try {
+          await foundationRequest(foundationWorld, {...reviewedPlateMap, action: 'apply'});
+          node('terrain-foundation-dialog').close();
+          context.holdWorldDrawing?.(foundationWorld);
+          context.followJob?.(foundationWorld);
+        } catch (error) {
+          node('terrain-foundation-status').textContent = error.message;
+          node('terrain-foundation-apply').disabled = false;
+        }
+      }
+
       function node(id) {
         return doc.getElementById?.(id) || null;
       }
@@ -220,6 +297,26 @@
         if (initialized) return controller;
         initialized = true;
         context.setupMapCatalog?.();
+        listen(node('btn-dl-rebuild-map'), 'click', event => {
+          event.preventDefault();
+          const id = requireWorld('Rebuild map needs a saved world', 'Open a saved world first.');
+          if (id) exportWork('the rebuild map', () => openExternal(`/api/worlds/${id}/export/heightmap?format=rebuild`, '_blank'));
+        });
+        listen(node('btn-keep-current-terrain'), 'click', keepCurrentTerrain);
+        listen(node('btn-apply-plate-map'), 'click', event => {
+          event.preventDefault();
+          if (!state.activeWorldId || state.isGenerating) return;
+          foundationWorld = state.activeWorldId;
+          foundationRevision = String(state.activeWorldData?.active_revision || 'legacy');
+          node('terrain-foundation-file').value = '';
+          clearPlateReview();
+          node('terrain-foundation-dialog').showModal();
+        });
+        listen(node('terrain-foundation-close'), 'click', () => node('terrain-foundation-dialog').close());
+        listen(node('terrain-foundation-file'), 'change', clearPlateReview);
+        listen(node('terrain-foundation-format'), 'change', clearPlateReview);
+        listen(node('terrain-foundation-review'), 'click', reviewPlateMap);
+        listen(node('terrain-foundation-apply'), 'click', applyPlateMap);
         listen(node('btn-export-dropdown'), 'click', toggleMenu);
         listen(node('btn-export-dropdown'), 'keydown', onButtonKey);
         listen(node('export-dropdown-menu'), 'keydown', onMenuKey);

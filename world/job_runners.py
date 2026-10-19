@@ -142,6 +142,10 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
         cfg = dataclasses.replace(
             cfg, tectonic_intent_path="tectonic_intent.json")
     terrain_preparation = spec.terrain_preparation
+    if (terrain_preparation or {}).get("rebuild_snapshot"):
+        cfg = dataclasses.replace(cfg, terrain_source_sea_level_m=0.0, sea_level_m=0.0,
+                                  geologic_foundation_path='',
+                                  tectonic_intent_path='' if terrain_preparation.get("tectonic_guide") else cfg.tectonic_intent_path)
     if spec.terrain_bytes is not None and terrain_preparation is not None:
         cfg = dataclasses.replace(
             cfg, terrain_heightmap_path=spec.terrain_filename,
@@ -177,6 +181,12 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
     validate_run(spec.memory_profile, tier=spec.tier, atlas=atlas)
     cfg, memory_adjustments = resolve_memory(cfg, spec.memory_profile)
     quality_adjustments.update(memory_adjustments)
+    if (terrain_preparation or {}).get("rebuild_grid"):
+        rows, columns = terrain_preparation["rebuild_grid"]
+        cfg = dataclasses.replace(cfg, width=columns, height=rows)
+        for name in ("width", "height"):
+            quality_adjustments.pop(name, None)
+        handle.log(f"[import] keeping the rebuild map's native {columns}×{rows} simulation grid")
     # This is a renderer policy shared by relief and illustrated sheets, so it
     # remains meaningful when the atlas itself is disabled.
     cfg = dataclasses.replace(
@@ -214,6 +224,9 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
                 os.unlink(plate_sidecar(terrain_path))
             except FileNotFoundError:
                 pass
+        snapshot = terrain_preparation.get("rebuild_snapshot")
+        if snapshot:
+            atomic_write_json(os.path.join(out_dir, "overrides.json"), snapshot["author_edits"])
         class_raster = terrain_preparation.get("class_index")
         if class_raster is not None:
             # The map's classes ride beside the heightfield so the build can

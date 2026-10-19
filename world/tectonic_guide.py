@@ -465,20 +465,30 @@ def load_sidecar(source, width=None, height=None):
             land = archive['authored_land']
             report = json.loads(str(archive['metadata']))
             if (ids.ndim != 2 or ids.dtype.kind not in 'iu' or land.shape != ids.shape
-                    or not np.isin(land, (0, 1)).all() or ids.size > 8_388_608
-                    or not isinstance(report, dict) or report.get('schema_version') != SCHEMA_VERSION):
+                    or not np.isin(land, (0, 1)).all()
+                    or not isinstance(report, dict) or report.get('schema_version') != SCHEMA_VERSION
+                    or ids.size > (16_777_216 if report.get('rebuild_snapshot') is True else 8_388_608)):
                 raise ValueError('Invalid tectonic guide archive')
             covered = ids >= 0
             values = np.unique(ids[covered])
-            if not 2 <= len(values) <= MAX_PLATES or not np.array_equal(values, np.arange(len(values))) or (ids < -1).any():
+            saved_regions = report.get('rebuild_snapshot') is True
+            limit = 64 if saved_regions else MAX_PLATES
+            if not 2 <= len(values) <= limit or not np.array_equal(values, np.arange(len(values))) or (ids < -1).any():
                 raise ValueError('Invalid tectonic guide plate ids')
-            validate_regions(ids, partial=True)
+            from .terrain_snapshot import validate_saved_plates
+            if saved_regions:
+                validate_saved_plates(ids)
+            else:
+                validate_regions(ids, partial=True)
             if width is not None:
                 ids = resize(ids, width, height, whole_plates=True)
                 land = resize(land, width, height) != 0
                 if not np.array_equal(np.unique(ids[ids >= 0]), values):
                     raise ValueError('A tectonic guide plate disappears at this simulation resolution; use a larger grid or broader regions.')
-                validate_regions(ids, partial=True)
+                if saved_regions:
+                    validate_saved_plates(ids)
+                else:
+                    validate_regions(ids, partial=True)
             return {'plate_id': ids, 'authored_land': np.asarray(land, bool), 'report': report}
     except (KeyError, TypeError, OSError, ValueError) as error:
         raise ValueError(f'The archived tectonic guide could not be read: {error}') from error

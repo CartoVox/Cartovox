@@ -769,6 +769,21 @@
           if (keeps) upload.confirmation_lost = null;
           // An outcome this reading no longer offers falls back to a rebuild.
           upload.outcomes = Array.isArray(data.outcomes) ? data.outcomes : [];
+          if (data.recommended_outcome && !carry) {
+            cleanup.outcome = data.recommended_outcome;
+            cleanup.complete_world = false;
+            if (data.rebuild_snapshot) {
+              cleanup.despeckle = false;
+              cleanup.crop_frame = false;
+              cleanup.extent_chosen = true;
+              cleanup.import_rivers = 'generated';
+              cleanup.rivers_chosen = true;
+              if (Number.isInteger(data.rebuild_seed)) {
+                const seed = node('header-seed-input');
+                if (seed) { seed.value = String(data.rebuild_seed); seed.dispatchEvent(new Event('input', {bubbles:true})); }
+              }
+            }
+          }
           if (!upload.outcomes.some(row => row.id === cleanup.outcome && row.available)) {
             cleanup.outcome = 'reconstruct';
           }

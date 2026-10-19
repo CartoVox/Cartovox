@@ -359,7 +359,7 @@ def _guides_from_world(world_dir: str, report: Mapping[str, Any], notes: List[st
     return guides
 
 
-def build_recipe(world_dir: str, *, embed_terrain: bool = True) -> Dict[str, Any]:
+def build_recipe(world_dir: str, *, embed_terrain: bool = True, current_terrain: bool = False) -> Dict[str, Any]:
     """Everything needed to build this world again, as one document."""
     manifest = load_manifest(world_dir)
     if not manifest:
@@ -396,7 +396,22 @@ def build_recipe(world_dir: str, *, embed_terrain: bool = True) -> Dict[str, Any
             tectonic_intent = None
     else:
         tectonic_intent = None
-    terrain = _terrain_from_world(world_dir, revision, notes, embed=embed_terrain)
+    terrain = None if current_terrain else _terrain_from_world(world_dir, revision, notes, embed=embed_terrain)
+    if current_terrain:
+        from .terrain_snapshot import capture
+        payload = capture(world_dir)
+        if len(payload) > MAX_EMBEDDED_TERRAIN_BYTES:
+            raise ValueError("This terrain exceeds the recipe limit; export the Rebuild map separately.")
+        terrain = {"name": "rebuild-map.npz", "size": len(payload),
+                   "data_url": "data:application/octet-stream;base64," + base64.b64encode(payload).decode(),
+                   "interpretation": {"kind": "elevation-metres", "sea_level": 0.0,
+                                      "operations": [], "crop_frame": False, "complete_world": False,
+                                      "outcome": "as_supplied", "import_rivers": "none"}}
+        overrides = _normalise_overrides(saved_config, [])
+        tectonic_intent = None
+        if brief:
+            brief = dict(brief, region_briefs=[])
+        notes.append("Saved terrain includes sculpted heights and coastline. Authored edits travel with the rebuild map; climate, rivers, settlements and generated lore are simulated again and may change between generator versions. Use a project backup to preserve the whole project unchanged.")
     history_id = metadata.get("geologic_history_id") or None
     if history_id:
         notes.append("This world was promoted from a deep-time history. A "
@@ -558,7 +573,7 @@ def _normalise_terrain(raw: Any, notes: List[str], problems: List[str],
         "interpretation": {
             "kind": kind,
             "crop_frame": interpretation_raw.get("crop_frame") is not False,
-            "sea_level": min(0.99, max(0.01, sea_level)),
+            "sea_level": 0.0 if kind == "elevation-metres" else min(0.99, max(0.01, sea_level)),
             "ocean_sensitivity": min(0.45, max(0.08, ocean)),
             "operations": operations,
             "complete_world": bool(interpretation_raw.get("complete_world", False)),

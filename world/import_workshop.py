@@ -304,9 +304,15 @@ def read_source(data: bytes, filename: str = "", *,
                                         else "")}
     if extension in (".npy", ".npz"):
         authored_land = None
+        rebuild = None
+        snapshot_plates = None
         try:
             loaded = np.load(io.BytesIO(data), allow_pickle=False)
             if isinstance(loaded, np.lib.npyio.NpzFile):
+                from .terrain_snapshot import read_metadata
+                rebuild = read_metadata(loaded)
+                if rebuild is not None and "plate_id" in loaded.files:
+                    snapshot_plates = np.asarray(loaded["plate_id"]).copy()
                 keys = [key for key in loaded.files
                         if np.asarray(loaded[key]).ndim == 2]
                 preferred = [key for key in (
@@ -318,12 +324,17 @@ def read_source(data: bytes, filename: str = "", *,
                     raise ValueError("the archive contains no 2D numeric grid")
                 array_key = candidates[0]
                 array = np.asarray(loaded[array_key])
+                if rebuild and (array_key != "elevation" or "authored_land" not in loaded.files):
+                    raise ValueError("A rebuild map needs elevation and authored_land grids")
                 if "authored_land" in loaded.files:
                     mask = loaded["authored_land"]
                     if mask.shape != array.shape or not np.isin(mask, (0, 1)).all():
                         loaded.close()
                         raise ValueError("Invalid authored land mask")
                     authored_land = np.asarray(mask, dtype=bool)
+                    if rebuild and snapshot_plates is not None:
+                        from .terrain_snapshot import plate_guide
+                        plate_guide(snapshot_plates, authored_land)
                 loaded.close()
             else:
                 array_key, array = None, loaded
@@ -335,6 +346,8 @@ def read_source(data: bytes, filename: str = "", *,
             raise ValueError("A numeric heightfield must be two-dimensional")
         if not np.isfinite(array).all():
             raise ValueError("A numeric heightfield must be finite throughout")
+        if rebuild is not None and array.size > 16_777_216:
+            raise ValueError("This rebuild map exceeds the supported saved-world grid limit")
         array, original_shape = _bounded_numeric(array)
         if authored_land is not None:
             authored_land = np.asarray(Image.fromarray(authored_land).resize(
@@ -343,6 +356,7 @@ def read_source(data: bytes, filename: str = "", *,
                 "shape": original_shape,
                 "working_shape": [int(v) for v in array.shape],
                 "units": "metres", "array_key": array_key,
+                **({"rebuild_snapshot": rebuild, "snapshot_plates": snapshot_plates} if rebuild else {}),
                 **({"authored_land": authored_land} if authored_land is not None else {})}
 
     if extension in (".csv", ".tsv", ".txt", ".asc"):
@@ -441,6 +455,16 @@ def read_source(data: bytes, filename: str = "", *,
                 raise ValueError(
                     "That image has too many pixels to decode safely; resize "
                     "it below 80 megapixels first")
+            if image.info.get("cartovox:heightmap"):
+                scale = json.loads(image.info["cartovox:heightmap"])
+                low, step = float(scale["low_m"]), float(scale["metres_per_step"])
+                if not np.isfinite([low, step]).all() or step < 0 or image.mode not in {"L", "I", "I;16", "I;16B", "I;16L"}:
+                    raise ValueError("Invalid CartoVox heightmap elevation scale")
+                values = low + np.asarray(image, dtype=np.float64) * step
+                values, original_shape = _bounded_numeric(values)
+                return {"kind": "elevation-metres", "field": values, "rgb": None,
+                        "shape": original_shape, "working_shape": list(values.shape),
+                        "units": "metres, from the CartoVox PNG scale", "cartovox_heightmap": True}
             original_mode = str(image.mode)
             if original_mode in {"I", "I;16", "I;16B", "I;16L", "F"}:
                 scalar = image.copy()
@@ -1431,6 +1455,8 @@ def resolve_sea_level(cleaned: Mapping[str, Any], kind: str,
     ``sea_level`` of None means "read it from the sheet". A number means the
     author moved the slider, and an author's number is never overruled.
     """
+    if kind == "elevation-metres" and sea_level is None:
+        return 0.0, {"method": "metre datum", "detail": "zero metres is world sea level"}
     if sea_level is not None:
         return float(sea_level), {
             "method": "author", "detail": "you set this sea level"}
@@ -1866,6 +1892,11 @@ def inspect(data: bytes, filename: str = "",
     """
     source = read_source(
         data, filename, max_source_bytes=max_source_bytes, crop_frame=crop_frame)
+    if source.get("rebuild_snapshot"):
+        operations = [row for row in operations if row.get("op") != "despeckle"]
+        if operations or complete_world or (sea_level is not None and float(sea_level) != 0):
+            raise ValueError("Keep the rebuild map's original frame and zero metre waterline; use a PNG heightmap to reframe the terrain.")
+        complete_world = False
     result = preview(source, operations, kind=kind, sea_level=sea_level,
                      ocean_sensitivity=ocean_sensitivity,
                      import_rivers=import_rivers)
@@ -1878,6 +1909,10 @@ def inspect(data: bytes, filename: str = "",
         land, result.get("interpretation"),
         shape=source.get("working_shape") or source["shape"],
         vector=source.get("vector"))
+    if source.get("rebuild_snapshot") or source.get("cartovox_heightmap"):
+        result["recommended_outcome"] = "as_supplied"
+        result["rebuild_snapshot"] = bool(source.get("rebuild_snapshot"))
+        result["rebuild_seed"] = (source.get("rebuild_snapshot") or {}).get("seed")
     result["source"] = {"filename": str(filename or ""),
                         "shape": source["shape"],
                         "working_shape": source.get("working_shape",
@@ -3025,6 +3060,10 @@ def prepare_generation(data: bytes, filename: str = "",
         raise ValueError("World surroundings must be generated terrain or ocean")
     if not np.isfinite(coverage_fraction) or not np.isfinite(centre_latitude):
         raise ValueError("Map size and latitude must be finite numbers")
+    if source.get("rebuild_snapshot") and (operations or complete_world or (sea_level is not None and float(sea_level) != 0)):
+        raise ValueError("Keep the rebuild map's original frame and zero metre waterline; use a PNG heightmap to reframe the terrain.")
+    if source.get("rebuild_snapshot"):
+        outcome = "as_supplied"
     detected = detect_kind(source)
     resolved = kind if kind in (
         "heightfield", "land-water", "colour-map", "elevation-metres",
@@ -3091,6 +3130,20 @@ def prepare_generation(data: bytes, filename: str = "",
                          if isinstance(c, str)],
         evidence=evidence))
 
+    if source.get("rebuild_snapshot"):
+        # Review at the bounded working size, then carry the untouched native
+        # samples into generation. A large saved world must not be silently
+        # downsampled by the picture workshop's preview budget.
+        if guides:
+            raise ValueError("Import the rebuild map on its own; apply a new plate map after building it.")
+        with np.load(io.BytesIO(data), allow_pickle=False) as archive:
+            native = archive["elevation"]
+            rows, columns = native.shape
+            if columns != rows * 2 or not 16 <= columns <= 5760 or not 8 <= rows <= 2880:
+                raise ValueError("A rebuild map must be a full 2:1 saved-world grid, at most 5760 × 2880 cells.")
+            output_cleaned = {**output_cleaned, "field": native.copy()}
+            land = np.asarray(archive["authored_land"], bool)
+            guide_land = land.copy()
     output = io.BytesIO()
     completion = None
     # A combined picture's uncovered parts (world/import_mosaic.py): already
@@ -3145,6 +3198,8 @@ def prepare_generation(data: bytes, filename: str = "",
         arrays = {"elevation": field, "authored_land": authored_land.astype(np.uint8)}
         if coverage is not None:
             arrays["coverage"] = coverage.astype(np.uint8)
+        if source.get("rebuild_snapshot"):
+            arrays["cartovox_rebuild"] = np.array(json.dumps(source["rebuild_snapshot"]))
         np.savez_compressed(output, **arrays)
         extension = ".npz"
         terrain_mode = "auto"
@@ -3194,6 +3249,9 @@ def prepare_generation(data: bytes, filename: str = "",
         class_index = canvas_classes
 
     tectonic_guide = guided.get("tectonic_guide")
+    if tectonic_guide is None and source.get("snapshot_plates") is not None:
+        from .terrain_snapshot import plate_guide
+        tectonic_guide = plate_guide(source["snapshot_plates"], land)
     if tectonic_guide is not None:
         from .tectonic_guide import SCHEMA_VERSION as PLATE_GUIDE_SCHEMA, resize as resize_plates
         ids = tectonic_guide["plate_id"]
@@ -3217,6 +3275,7 @@ def prepare_generation(data: bytes, filename: str = "",
 
     prepared = {
         "data": output.getvalue(),
+        **({"rebuild_snapshot": source["rebuild_snapshot"], "rebuild_grid": list(land.shape)} if source.get("rebuild_snapshot") else {}),
         "extension": extension,
         "terrain_image_mode": terrain_mode,
         "terrain_sea_level_fraction": float(prepared_sea_level),
@@ -3310,6 +3369,8 @@ def prepare_generation(data: bytes, filename: str = "",
             }),
         },
     }
+    if source.get("rebuild_snapshot", {}).get("drawn_canvas"):
+        prepared["report"]["drawn_canvas"] = source["rebuild_snapshot"]["drawn_canvas"]
     if outcome_record is not None:
         prepared["report"]["outcome"] = outcome_record
     if map_labels:

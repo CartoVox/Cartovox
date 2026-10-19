@@ -79,6 +79,40 @@ This note grows as the work lands.
 
 ## Imported and drawn worlds
 
+- Export → Rebuild map saves the current ground and sea floor in lossless
+  metres, the categorical coastline, saved plate regions and authored
+  features, including applied Sculpt edits and described mineral deposits.
+  Feed the NPZ file into Create → Import; the review defaults to keeping
+  supplied heights and the full world frame. Large worlds keep their native
+  samples even though the preview is smaller. The original simulation grid
+  and seed are restored automatically; export a world recipe to carry the
+  other settings with the terrain.
+- World recipe exports now embed the current terrain and authored features
+  instead of only the original imported picture. Later sculpting therefore
+  travels with the recipe. Climate, rivers, biomes, settlements and generated
+  lore are simulated again and can change with settings or generator
+  versions; use a project backup when the whole project must stay unchanged.
+- CartoVox heightmap PNGs now import using their embedded metre scale,
+  including 8-bit and 16-bit exports, and default to keeping supplied
+  heights. A PNG is quantised to its grey steps; use Rebuild map for lossless
+  ground, the exact coastline and authored features. Ordinary PNGs without
+  CartoVox scale metadata retain the usual interpretation workflow.
+- Export → Apply a plate map to this world lets an existing world take a
+  hand-drawn tectonic map, including worlds first built from a heightmap.
+  Review boundary lines, plate colours or painted lines on the saved coast,
+  then apply and rebuild. Current heights and coastline stay in place;
+  plate motion and boundary types remain simulated. A stale review is
+  refused, simultaneous jobs cannot rewrite the same world, and a restore
+  point is kept before changing the foundation.
+- Export → Keep current terrain for rebuilds makes the saved ground,
+  including applied Sculpt work, the foundation for future rebuilds and
+  version updates. Existing height edits are baked once, while their records,
+  described features and story pins remain available. New Sculpt edits still
+  work. Disabling or removing a baked edit does not undo its captured
+  heights: the Sculpt list explains this, and the preceding revision can be
+  restored to return to the earlier foundation. Cancellation or failure
+  before the world is written puts the previous foundation back.
+
 - A tectonic plate map read as Boundary lines no longer has to be a perfect
   drawing: stray dots and lettering are left out, small gaps are bridged, a
   line that overshoots a junction is let be, a line that stops at the left

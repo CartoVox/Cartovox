@@ -169,7 +169,7 @@ def test_replicating_a_world_applies_every_input_in_dependency_order():
         statuses,announcements}}));
     """)
     assert result["fetches"] == [
-        {"url": "/api/worlds/world_1/recipe?embed_terrain=1", "method": "GET"},
+        {"url": "/api/worlds/world_1/recipe?embed_terrain=1&terrain=current", "method": "GET"},
         {"url": "/api/recipe/inspect", "method": "POST"}]
     assert result["confirmations"] == 1
     assert result["dialog"]["title"] == "Load Tapurangi into Create?"

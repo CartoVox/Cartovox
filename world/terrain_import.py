@@ -511,6 +511,7 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
         raise ValueError('A nonzero source sea level applies only to numeric NPY/NPZ imports')
     coverage = None
     authored_land = None
+    snapshot = False
 
     if extension in (".npy", ".npz"):
         loaded = np.load(source, allow_pickle=False)
@@ -518,6 +519,8 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
             if "elevation" not in loaded.files:
                 raise ValueError("A completed .npz import needs an elevation grid")
             raw = loaded["elevation"]
+            from .terrain_snapshot import read_metadata
+            snapshot = read_metadata(loaded) is not None
             if "authored_land" in loaded.files:
                 mask = loaded["authored_land"]
                 if mask.shape != raw.shape or not np.isin(mask, (0, 1)).all():
@@ -546,7 +549,11 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
             raise ValueError('Numeric heightfield exceeds the supported finite elevation range')
         land = elevation > 0.0
         reconciled_cells = 0
-        if authored_land is not None:
+        if snapshot and authored_land is not None:
+            from .tectonic_guide import resize
+            authored_land = resize(authored_land.astype(np.int16), grid.w, grid.h).astype(bool)
+            land = authored_land.copy()
+        elif authored_land is not None:
             authored_land, elevation, moved_cells = _confirmed_coast(
                 authored_land, raw, relative, elevation, grid)
             land = authored_land.copy()
@@ -577,7 +584,10 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
                 "conflicting_water_height_m": -1.0,
                 "consistent_heights": "retained",
             }
-            if source_level:
+            if snapshot:
+                mapping["coastline"].update(source="saved categorical coastline", height_reconciled_cells=0,
+                    conflicting_land_height_m="retained", conflicting_water_height_m="retained")
+            if source_level and not snapshot:
                 mapping["coastline"]["moved_with_source_sea_level_cells"] = moved_cells
     else:
         try:

@@ -299,6 +299,7 @@ class ResimulateSpec:
     recovery: bool = False
     #: Rebuild only the area the edits reach when that is small (world/local_rebuild.py).
     local: bool = False
+    terrain_foundation: Mapping[str, Any] | None = None
 
 
 def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
@@ -306,6 +307,7 @@ def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
 
     world_dir = spec.world_dir
     overrides = dict(spec.overrides)
+    previous_foundation = None
     t0 = time.time()
     before_status = (load_manifest(world_dir) or {}).get("project_status") or "incomplete"
     # A rebuild replaces the saved archive and every derived map.  Until it
@@ -330,6 +332,16 @@ def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
                                               "project_status": before_status})
             if not plan or not plan["available"]:
                 raise ValueError((plan or {}).get("reason") or "This world no longer needs recovery.")
+        if spec.terrain_foundation is not None:
+            from . import terrain_snapshot
+            expected = spec.terrain_foundation['active_revision']
+            if str((load_manifest(world_dir) or {}).get('active_revision') or 'legacy') != expected:
+                raise ValueError('The world changed while this request waited. Reload and try again.')
+            data = terrain_snapshot.capture(world_dir, spec.terrain_foundation.get('guide'))
+            record_revision(world_dir, kind='pre_terrain_foundation', label='Before keeping current terrain',
+                            resolved_config=_saved_config(world_dir))
+            previous_foundation = terrain_snapshot.remember_files(world_dir)
+            terrain_snapshot.install(world_dir, data)
         stats = resimulate_with_overrides(
             spec.world_id, spec.seed, spec.preset, overrides,
             log_callback=handle.log, progress_callback=handle.progress,
@@ -337,9 +349,15 @@ def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
             commit_callback=_commit,
             merge_existing=(spec.override_strategy == "append"),
             name_continuity=True, local=spec.local)
+        revision_kind = "rebuild_recovery" if spec.recovery else "sculpt"
+        revision_label = "Rebuilt interrupted world" if spec.recovery else "Terrain sculpt"
+        if spec.terrain_foundation is not None:
+            revision_kind = "terrain_foundation"
+            revision_label = ("Kept current terrain with supplied plates"
+                              if spec.terrain_foundation.get('guide') is not None
+                              else "Kept current terrain")
         record_revision(
-            world_dir, kind="rebuild_recovery" if spec.recovery else "sculpt",
-            label="Rebuilt interrupted world" if spec.recovery else "Terrain sculpt",
+            world_dir, kind=revision_kind, label=revision_label,
             resolved_config=_saved_config(world_dir),
             extra={
                 "operation_count": sum(
@@ -366,6 +384,8 @@ def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
         handle.complete(f"Finished in {time.time() - t0:.1f}s", eta=None,
                         clear_atlas_phase=False, outputs=outputs)
     except GenerationCancelled as exc:
+        if previous_foundation is not None and not committed:
+            terrain_snapshot.restore_files(world_dir, previous_foundation)
         # Cancellation is refused once the commit begins, so a cancelled
         # rebuild leaves the previous world as it was, including an incomplete
         # world whose recovery was cancelled before it could finish.
@@ -374,6 +394,8 @@ def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
             exc, "Re-simulation cancelled",
             "[cancelled] Re-simulation stopped at a safe pipeline boundary.")
     except Exception as exc:
+        if previous_foundation is not None and not committed:
+            terrain_snapshot.restore_files(world_dir, previous_foundation)
         # Before the commit the saved world is untouched.  After it, the
         # archive holds the rebuilt fields while the active revision still
         # describes the previous ones, and no revision records the new state.

@@ -177,6 +177,10 @@ def get_heightmap(world_id: str, world_dir: str, query: Query,
     ``ground=bed`` asks for the ground under the ice sheets rather than the
     top of the ice."""
     try:
+        if _query_value(query, "format") == "rebuild":
+            from world.terrain_snapshot import export
+            return FileResponse(export(world_dir), download_name=f"{_stem(world_dir)}_rebuild-map.npz",
+                                content_type="application/octet-stream")
         from world.heightmap import export_heightmap
         ground = _query_value(query, "ground", "surface") or "surface"
         result = export_heightmap(world_dir, _query_value(query, "bits", "16") or "16", ground)
@@ -884,7 +888,7 @@ def get_world_recipe(world_id: str, world_dir: str, query: Query,
     from world.world_recipe import build_recipe
     embed = query_flag(query, "embed_terrain", True)
     try:
-        recipe = build_recipe(world_dir, embed_terrain=embed)
+        recipe = build_recipe(world_dir, embed_terrain=embed, current_terrain=_query_value(query, "terrain") == "current")
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, ValueError) as exc:

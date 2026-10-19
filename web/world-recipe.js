@@ -66,14 +66,14 @@
       if (summary.has_terrain) {
         parts.push(summary.terrain_drawn
           ? 'the hand-drawn foundation (you confirm its coastline again)'
-          : 'the imported foundation map (you confirm its coastline again)');
+          : 'the terrain foundation, including saved sculpting when exported (you confirm its coastline again)');
       }
       parts.push((summary.tier === 'sketch' ? 'Sketch output'
         : summary.tier === 'quick' ? 'Quick output' : 'full output'));
       const last = parts.pop();
       const list = parts.length ? `${parts.join(', ')} and ${last}` : last;
       return `Loads ${list} onto the Create sheet. ${includeSeed && Number.isInteger(summary.seed)
-        ? 'With the same seed, generating again rebuilds the same world.'
+        ? 'The same seed is restored. Saved terrain is kept when supplied; simulated features can change with generator versions.'
         : 'Without the seed you get a different world built the same way.'} Nothing generates until you ask.`;
     }
 
@@ -108,7 +108,7 @@
 
       async function fetchWorldRecipe(worldId) {
         const response = await request(
-          `/api/worlds/${encodeURIComponent(worldId)}/recipe?embed_terrain=1`);
+          `/api/worlds/${encodeURIComponent(worldId)}/recipe?embed_terrain=1&terrain=current`);
         const data = await response.json();
         if (!response.ok) {
           throw new Error(data.error || 'This world did not save what it was built with.');
@@ -156,7 +156,7 @@
           const notes = (recipe.notes || []).length
             ? ` ${recipe.notes.length} note${recipe.notes.length === 1 ? '' : 's'} inside say what it cannot carry.`
             : '';
-          setStatus(`Exported ${fileName(recipe)}. It holds the seed, preset, settings, World Brief, realm roster, tectonic intent and foundation map — no maps, lore or paths.${notes}`);
+          setStatus(`Exported ${fileName(recipe)}. It holds the seed, preset, settings, World Brief, realm roster, saved terrain and authored features. Climate, rivers, settlements and generated lore are simulated again.${notes}`);
           announce('success', 'World recipe exported', fileName(recipe),
             'Anyone with CartoVox can import it in Create to rebuild this world.');
           return recipe;

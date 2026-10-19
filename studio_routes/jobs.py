@@ -982,13 +982,22 @@ def post_generate(body: Body, context: Context,
         nation_brief=nation_brief, tectonic_intent=tectonic_intent,
         manifest_extras=dict(manifest_extras) if manifest_extras else None,
         planet_profile=inputs["planet_profile"])
+    memory_bytes = tier_estimate_bytes(tier, memory_profile)
+    grid = ((terrain or {}).get("preparation") or {}).get("rebuild_grid")
+    if grid:
+        from dataclasses import replace
+        from world.config import CONFIG
+        from world.generation_preflight import memory_estimate
+        from world.low_memory import PROFILE, resolve
+        cfg, _ = resolve(replace(CONFIG, height=grid[0], width=grid[1]), memory_profile)
+        memory_bytes = int(memory_estimate(cfg, workers=1 if memory_profile == PROFILE else None)["estimate_bytes"])
     return _launch(context, JobLaunch(
         world_id=world_id, seed=seed, preset=preset, first_line=opening,
         first_step="Preparing the simulation…",
         runner=lambda handle: _run_generation(handle, spec, promise),
         kind="generation", cancellable=True, world_dir=out_dir,
         exclusive=True, exclusive_conflict=_generation_conflict,
-        memory_estimate_bytes=tier_estimate_bytes(tier, memory_profile),
+        memory_estimate_bytes=memory_bytes,
         started_response={"seed": seed}))
 
 
@@ -1868,6 +1877,53 @@ def post_resimulate(world_id: str, world_dir: str, body: Body,
                           "rebuild_scope": rebuild_scope}))
 
 
+def post_terrain_foundation(world_id: str, world_dir: str, body: Body,
+                            context: Context) -> JsonResponse:
+    """Apply reviewed plates on the current saved terrain, or keep it alone."""
+    from world.tectonic_guide import read as read_plates, preview
+    manifest = load_manifest(world_dir) or {}
+    revision = str(manifest.get('active_revision') or 'legacy')
+    if str(body.get('active_revision') or '') != revision:
+        return JsonResponse({'error': 'This world changed. Reload it before keeping terrain or applying plates.'}, 409)
+    if body.get('action') not in {'inspect', 'apply', 'keep'}:
+        return JsonResponse({'error': 'Choose inspect, apply or keep.'}, 400)
+    guide = None
+    try:
+        if body.get('action') != 'keep':
+            url = str(body.get('data_url') or '')
+            header, separator, encoded = url.partition(',')
+            if not separator or not header.startswith('data:') or not header.endswith(';base64') or len(encoded) > 24 * 1024 * 1024:
+                raise ValueError('Choose a plate map PNG or JPEG under 18 MB.')
+            data = base64.b64decode(encoded, validate=True)
+            with np.load(os.path.join(world_dir, 'world_data.npz'), allow_pickle=False) as saved:
+                land = np.asarray(saved['land'], bool)
+            guide = read_plates(data, str(body.get('name') or 'plates.png'),
+                                {'field': land.astype(float)},
+                                format=str(body.get('format') or 'boundary-lines'))
+            guide['authored_land'] = land
+            guide['report'].update(schema_version=1, supplied_height_priority=True, regional=False)
+            if body['action'] == 'inspect':
+                return JsonResponse({'report': guide['report'], 'preview_data_url': preview(guide['plate_id'], land),
+                                     'active_revision': revision})
+        seed = saved_world_seed(world_dir)
+        if seed is None:
+            raise ValueError('This world does not record its seed.')
+    except (ValueError, TypeError, OSError, KeyError, binascii.Error) as exc:
+        return JsonResponse({'error': str(exc)}, 400)
+    preset = str(manifest.get('preset') or 'balanced')
+    spec = world_update_job_runners.ResimulateSpec(
+        world_id, world_dir, seed, preset, {}, 'append',
+        terrain_foundation={'active_revision': revision, 'guide': guide})
+    return _launch(context, JobLaunch(
+        world_id=world_id, seed=seed, preset=preset,
+        first_line=f'[   0.0s] keeping current terrain for {world_id}',
+        first_step='Keeping saved heights and coastline…',
+        runner=lambda handle: world_update_job_runners.run_resimulate(handle, spec),
+        kind='resimulate', cancellable=True, world_dir=world_dir,
+        world_conflict=_project_conflict(world_id),
+        memory_estimate_bytes=saved_world_estimate_bytes(world_dir)))
+
+
 def post_version_update(world_id: str, world_dir: str, body: Body,
                         context: Context) -> JsonResponse:
     """Update to this version: keep a copy, then rebuild with this generator.
@@ -2037,6 +2093,8 @@ WORLD_JOB_ROUTES = (
                  "naming-families", post_naming_families),
     _world_route("/api/worlds/{world_id}/upgrade-resolution",
                  "upgrade-resolution", post_upgrade_resolution),
+    _world_route("/api/worlds/{world_id}/terrain-foundation", "terrain-foundation",
+                 post_terrain_foundation),
     _world_route("/api/worlds/{world_id}/resimulate", "resimulate",
                  post_resimulate),
     _world_route("/api/worlds/{world_id}/reseed", "reseed", post_reseed),

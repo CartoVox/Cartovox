@@ -4435,6 +4435,11 @@
                                      data-tip="16-bit, of the rock under any ice sheet rather than the top of the ice" data-i18n="Under the ice" data-i18n-attrs="aria-label">Under the ice</a>
                                 </span>
                               </div>
+                              <a href="#" id="btn-dl-rebuild-map" class="export-item" role="menuitem">
+                                <span class="export-item-text"><span class="export-item-title">Rebuild map (saved terrain and edits)</span></span><span class="export-badge">NPZ</span>
+                              </a>
+                              <a href="#" id="btn-keep-current-terrain" class="export-item" role="menuitem"><span class="export-item-text"><span class="export-item-title">Keep current terrain for rebuilds</span></span></a>
+                              <a href="#" id="btn-apply-plate-map" class="export-item" role="menuitem"><span class="export-item-text"><span class="export-item-title">Apply a plate map to this world…</span></span></a>
                               <a href="#" id="btn-dl-print-stl" class="export-item" role="menuitem">
                                 <span class="export-item-text">
                                   <span class="export-item-title" data-i18n="Printable terrain or globe">Printable terrain or globe</span>
@@ -6730,6 +6735,20 @@
     <!-- A layered vector map: one file an artist opens in Illustrator,
          Affinity or Inkscape and restyles. Drawn on request in the map's own
          projection; world/vector_map.py owns the layers. -->
+    <dialog id="terrain-foundation-dialog" aria-labelledby="terrain-foundation-title" style="max-width:min(640px,94vw);max-height:90vh;overflow:auto;border:1px solid var(--border);border-radius:12px;padding:24px;background:var(--bg-panel);color:var(--text-primary)">
+      <h2 id="terrain-foundation-title">Apply a plate map</h2>
+      <p>Choose a map covering the whole world in the same 2:1 frame. Saved heights, coastline and sculpting become the ground for future rebuilds. Plate regions follow your map; motion and boundary types are simulated. A restore point is kept first.</p>
+      <p>Apply any pending Sculpt edits before using this control.</p>
+      <label>Plate map <input id="terrain-foundation-file" type="file" accept=".png,.jpg,.jpeg"></label>
+      <label>Read as <select id="terrain-foundation-format"><option value="boundary-lines">Boundary lines</option><option value="plate-colors">Plate colours</option><option value="painted-lines">Painted lines</option></select></label>
+      <p id="terrain-foundation-status" role="status">Choose a PNG or JPEG and review its plate regions.</p>
+      <img id="terrain-foundation-preview" alt="Reviewed plate regions on the saved coastline" hidden style="width:100%;height:auto">
+      <div class="modal-actions">
+        <button type="button" id="terrain-foundation-close" class="btn btn-ghost">Cancel</button>
+        <button type="button" id="terrain-foundation-review" class="btn btn-secondary">Review plates</button>
+        <button type="button" id="terrain-foundation-apply" class="btn btn-primary" disabled>Apply and rebuild</button>
+      </div>
+    </dialog>
     <div id="vector-map-modal" class="modal hidden" role="dialog" aria-modal="true"
          aria-labelledby="vector-map-title">
       <div class="modal-content atlas-pdf-content vector-map-content">

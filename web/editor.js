@@ -4896,7 +4896,9 @@ class MapEditor {
     const changes = this.appliedChangeCount();
     if (status) status.textContent = changes
       ? `${changes} change${changes === 1 ? '' : 's'} pending.`
-      : 'Replayed on every rebuild.';
+      : this.appliedEdits.some(row => row.baked_terrain)
+        ? 'Saved terrain includes baked edits. Disabling or removing them keeps their heights; restore the revision before keeping terrain to undo them.'
+        : 'Replayed on every rebuild.';
     list.replaceChildren(...this.appliedEdits.map(operation => {
       const item = document.createElement('li');
       item.classList.toggle('is-disabled', operation.enabled === false);
@@ -4939,7 +4941,7 @@ class MapEditor {
       remove.title = 'Remove this edit on the next rebuild';
       actions.append(toggle, remove);
       title.textContent = label;
-      description.textContent = `${operation.domain || 'world'} · ${state}`;
+      description.textContent = `${operation.domain || 'world'} · ${state}${operation.baked_terrain ? ' · heights baked into saved terrain' : ''}`;
       const result = this.riverLineApi()?.isLine(operation) ? this.riverLineOutcome(operation) : null;
       if (result) {
         description.textContent += ` · ${({ river: 'kept as a river', partial: 'partly dry',

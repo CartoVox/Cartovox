@@ -688,6 +688,8 @@ def normalise_region(region: Mapping[str, Any], index: int = 0) -> Optional[Dict
             return None
         if out["lat_span_deg"] <= 0 or out["lon_span_deg"] <= 0:
             return None
+    if region.get("baked_terrain"):
+        out["baked_terrain"] = str(region["baked_terrain"])
     return out
 
 
@@ -746,6 +748,9 @@ def terrain_operations(regions: Iterable[Mapping[str, Any]]) -> List[Dict[str, A
     for index, raw in enumerate(regions or ()):
         region = normalise_region(raw, index)
         if region is None or not region["enabled"]:
+            continue
+        from .terrain_snapshot import baked
+        if baked(region):
             continue
         reading = read_description(region["text"])
         if reading["terrain"] in _SHAPED:

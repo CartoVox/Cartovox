@@ -269,7 +269,10 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
     # met its trunk. Carved courses combine by their deepest cut likewise.
     range_raise = None
     range_cut = None
+    from .terrain_snapshot import baked
     for nudge in enabled_operations(nudges):
+        if baked(nudge):
+            continue
         if nudge.get("mode") == "protect":
             if protected is None:
                 protected = np.zeros(out.shape, dtype=bool)
@@ -1224,9 +1227,11 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     nudges = list(overrides_data.get("elevation_nudges", [])) + region_terrain
     if nudges:
         step(f"applying {len(nudges)} terrain sculpt edits...", phase="sculpt")
+        before_sculpt = elev
         elev = apply_elevation_nudges(grid, elev, nudges, terrain_protection=terrain_protection)
-        from .sea_basins import land_mask
-        land = land_mask(grid, elev)
+        if not np.array_equal(elev, before_sculpt):
+            from .sea_basins import land_mask
+            land = land_mask(grid, elev)
 
     # Ground the author asked for as supplied: what the import gave, with
     # their own sculpting on top, is held against glacial and river wear the

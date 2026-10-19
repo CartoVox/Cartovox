@@ -158,6 +158,9 @@
 
       function composeMapExportsDomain() {
         return window.AtlasMapExports.create({
+          requestConfirmation: actions.requestConfirmation,
+          holdWorldDrawing: worldId => services.generationRunnerDomain.holdDrawing(worldId),
+          followJob: worldId => actions.pollGenerationLogs(worldId, { kind: 'resimulate' }),
           flushDocuments: () => services.renderStudioDomain.flush(),
           document,
           state,
