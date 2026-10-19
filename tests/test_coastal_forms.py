@@ -108,6 +108,10 @@ def test_a_big_river_drowns_its_valley_into_the_sea_and_makes_no_lake():
     saved = z.astype(np.float32).astype(np.float64)
     np.testing.assert_array_equal(saved - change, elev.astype(np.float32).astype(np.float64))
     assert formed["report"]["rias"] == 1 and formed["report"]["estuaries"] == 0
+    # The report says which river cut it: its main channel from the mouth up.
+    trunk = formed["report"]["ria_mouths"][0]["trunk"]
+    assert trunk == [_cell(row, 100) for row in range(COAST - 1, TOP - 1, -1)][:cf.TRUNK_CELLS]
+    json.dumps(formed["report"])
 
 
 def test_ground_the_ocean_does_not_reach_is_never_drowned():
@@ -148,6 +152,7 @@ def test_a_funnel_opens_only_at_a_macrotidal_mouth_no_delta_fills():
     assert report["estuaries"] == 1 and report["rias"] == 0
     row = report["estuary_mouths"][0]
     assert row["tidal_range_m"] == 8.0 and row["mouth_width_km"] == pytest.approx(32.0)
+    assert row["trunk"][0] == _cell(COAST - 1, 200) and row["drainage_km2"] == 20000.0
     # Deepest at the mouth, by the tide.
     assert formed["elevation"][COAST - 1, 200] == pytest.approx(-(2 * 8.0 + 2.0))
 

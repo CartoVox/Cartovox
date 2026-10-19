@@ -51,6 +51,9 @@ climate, which then sees the new coast.
 The change is saved per cell as ``coastal_form_m`` (metres, negative where
 the ground was lowered, exact in float64), so the drainage repair's record
 still describes the repair and a local rebuild keeps the formed coast.
+Each drowned valley and funnel in the report keeps its river's main channel
+from the mouth upstream (``trunk``, :data:`TRUNK_CELLS` flat cells), so the
+landmark can take the name of the river that cut it.
 """
 
 from __future__ import annotations
@@ -104,6 +107,9 @@ ESTUARY_DEPTH_LIMITS_M = (6.0, 40.0)
 GLACIATED = 0.5
 #: Rows at each pole never shaped.
 POLAR_ROWS = 2
+#: Cells of each river's main channel, from its mouth upstream, the report
+#: keeps to say which river a drowned valley or funnel is.
+TRUNK_CELLS = 48
 
 
 def lowstand_m(cfg) -> float:
@@ -240,6 +246,12 @@ def shape_coast(cfg, grid, hydro, elev: np.ndarray, land: np.ndarray, *,
     target = np.full(z_flat.size, np.inf)
     ria_rows: List[Dict[str, Any]] = []
 
+    def trunk(m):
+        # Which river this is: its main channel from the mouth upstream, so
+        # whatever names the river after the final water is routed can be
+        # found along it (world/geosite_shaped.py).
+        return [int(cell) for cell in m["path"][::-1][:TRUNK_CELLS]]
+
     def lower(cells, heights):
         np.minimum.at(target, cells, heights)
 
@@ -290,6 +302,7 @@ def shape_coast(cfg, grid, hydro, elev: np.ndarray, land: np.ndarray, *,
         lower(cells_a[keep], filled[keep])
         ria_rows.append({"mouth": int(m["mouth"]), "last_land": int(last),
                          "_cells": np.unique(cells_a[keep]),
+                         "trunk": trunk(m),
                          "drainage_km2": round(float(m["record"]["drainage_km2"]), 1),
                          "incision_m": round(cut0 - z_flat[last], 1),
                          "infill_share": round(fill, 3),
@@ -334,6 +347,8 @@ def shape_coast(cfg, grid, hydro, elev: np.ndarray, land: np.ndarray, *,
             lower(cells_a, np.minimum(np.asarray(heights), -MIN_DEPTH_M))
             estuary_rows.append({"mouth": int(m["mouth"]), "last_land": int(m["last_land"]),
                                  "_cells": np.unique(cells_a),
+                                 "trunk": trunk(m),
+                                 "drainage_km2": round(float(m["record"]["drainage_km2"]), 1),
                                  "tidal_range_m": round(tide, 2),
                                  "mouth_width_km": round(width0, 1),
                                  "convergence_km": round(lb, 1),

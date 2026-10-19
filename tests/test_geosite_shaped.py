@@ -19,7 +19,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from world import geosite_naming, geosite_shaped, geosites
+from world import geosite_naming, geosite_shaped, geosite_specs, geosites
 from world.tectonics import ARC
 
 ROWS, COLS = 180, 360
@@ -136,6 +136,20 @@ def test_drowned_mouths_are_rias_or_estuaries_by_the_report_and_the_tide():
     assert sorted(row["col"] for row in _of(_placed(fields), "ria")) == [40, 100]
 
 
+def test_a_drowned_valley_is_named_for_the_river_the_report_says_cut_it():
+    # The final water left the named river's channel far up the valley, out
+    # of reach of the drowned water: the report's trunk still finds it.
+    forms = dict(FORMS, ria_mouths=[dict(FORMS["ria_mouths"][0],
+                                         trunk=[_flat(r, 40) for r in range(80, 55, -1)])])
+    upstream = {_flat(62, 41): "R7", _flat(77, 40): "R9", _flat(78, 40): "R9"}
+    ria = _of(_placed(coastal_forms=forms, river_cells=upstream), "ria")[0]
+    assert ria["river_id"] == "R9"          # the nearest named cell up its own channel
+    ria = _of(_placed(coastal_forms=forms, river_cells={_flat(62, 41): "R7"}), "ria")[0]
+    assert ria["river_id"] == "R7"          # beside the trunk, far upstream
+    # Without a trunk the drowned water's own neighbours decide, as before.
+    assert "river_id" not in _of(_placed(river_cells={_flat(62, 41): "R7"}), "ria")[0]
+
+
 def test_a_cut_report_trusts_the_tide_over_a_listed_valley():
     forms = dict(FORMS, estuaries=40)
     forms["ria_mouths"] = FORMS["ria_mouths"] + [
@@ -236,7 +250,7 @@ def test_drowned_mouths_take_their_rivers_names_in_the_rivers_tongue(tmp_path):
                                for p in geosite_naming._FAMILY_GENERICS["vahlen"]["estuary"]}
     names = [row["name"] for row in result["sites"] if row.get("name")]
     assert len(names) == len(set(names))
-    assert result["rules_version"] == 8
+    assert result["rules_version"] == geosite_specs.RULES_VERSION
     counts = {row["id"]: row["count"] for row in result["kinds"]}
     assert all(counts[kind] for kind in ("ria", "estuary", "headland", "sea_cliffs",
                                          "isthmus", "island_arc"))

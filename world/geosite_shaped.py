@@ -203,6 +203,28 @@ def _river_beside(g: _Ground, cells: np.ndarray, river_cells: Mapping[int, str])
     return min(ids, key=lambda rid: (int(rid[1:]) if rid[1:].isdigit() else 1 << 30, rid))
 
 
+def _river_up_trunk(g: _Ground, trunk: Sequence[int], river_cells: Mapping[int, str]) -> Optional[str]:
+    """The named river along the main channel the coastal-forms step cut the
+    valley or funnel with (its report's ``trunk``, from the mouth upstream):
+    the first of its cells, or a cell beside one, that a named river runs in
+    once the final water is routed."""
+    if not river_cells:
+        return None
+    for cell in trunk or ():
+        if not isinstance(cell, int) or not 0 <= cell < g.rows * g.cols:
+            continue
+        r, c = divmod(cell, g.cols)
+        found = river_cells.get(cell)
+        if found is None:
+            rows, cols = _around(g, np.array([[r, c]]), 1)
+            ids = {river_cells.get(int(flat)) for flat in rows * g.cols + cols} - {None}
+            found = min(ids, key=lambda rid: (int(rid[1:]) if rid[1:].isdigit() else 1 << 30, rid)) \
+                if ids else None
+        if found:
+            return found
+    return None
+
+
 def drowned_mouths(g: _Ground, ctx, forms: Optional[Mapping[str, Any]],
                    river_cells: Mapping[int, str]) -> List[Dict[str, Any]]:
     """A drowned valley (ria) or a tidal estuary per connected stretch of
@@ -213,6 +235,10 @@ def drowned_mouths(g: _Ground, ctx, forms: Optional[Mapping[str, Any]],
     the river's valley drowned with it, since the tide keeps it open. A
     stretch the report does not list (it keeps the largest two dozen of
     each) is an estuary where the saved tide is a macrotidal one.
+
+    Its river is the one the report says cut it (the named river found along
+    the main channel it keeps), else a named river beside the drowned water;
+    a stretch with neither takes an invented name.
     """
     from .coastal_forms import ESTUARY_MIN_TIDE_M
     drowned = ctx.ocean & (g.form < 0.0)
@@ -254,7 +280,12 @@ def drowned_mouths(g: _Ground, ctx, forms: Optional[Mapping[str, Any]],
         drainage = float(row.get("drainage_km2") or 0.0)
         extra = {"depth_m": int(round(depth)), "area_km2": int(round(area, -2)),
                  "tidal_range_m": round(tide, 1)}
-        river = _river_beside(g, cells, river_cells)
+        # The river that cut it, found along its own channel; else the named
+        # river beside the drowned water.
+        river = None
+        for tag in (row, tagged.get("estuary"), tagged.get("ria")):
+            river = river or _river_up_trunk(g, (tag or {}).get("trunk") or (), river_cells)
+        river = river or _river_beside(g, cells, river_cells)
         if river:
             extra["river_id"] = river
         if kind == "estuary":
@@ -273,7 +304,9 @@ def drowned_mouths(g: _Ground, ctx, forms: Optional[Mapping[str, Any]],
         found[kind].append((drainage, area, int(r), int(c), extra, reason))
     out = []
     for kind, limit in (("ria", RIA_LIMIT), ("estuary", ESTUARY_LIMIT)):
-        found[kind].sort(key=lambda t: (-t[0], -t[1], t[2], t[3]))
+        # The mouths of the world's named rivers first: a firth is known by
+        # its river, and the world names only its largest rivers.
+        found[kind].sort(key=lambda t: ("river_id" not in t[4], -t[0], -t[1], t[2], t[3]))
         for _drainage, _area, r, c, extra, reason in found[kind][:limit * 3]:
             out.append(_record(g, kind, r, c, reason=reason, **extra))
     return out

@@ -14,7 +14,9 @@ SCHEMA_VERSION = 1
 #: 8: fjords from the carved troughs; drowned valleys, estuaries, headlands,
 #:    sea cliffs, isthmuses and island arcs from the ground the sea shaped;
 #:    lagoons, barriers, spits, cays, reefs and atolls from the ground it built.
-RULES_VERSION = 8
+#: 9: a drowned valley or estuary is named for the river the coastal-forms
+#:    report says cut it.
+RULES_VERSION = 9
 
 
 CACHE_DIR = ".geosites-cache"
