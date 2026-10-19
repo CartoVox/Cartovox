@@ -228,16 +228,16 @@
         return data;
       }
 
-      async function keepCurrentTerrain(event) {
+      async function keepCurrentTerrain(event, preserveWorld = false) {
         event?.preventDefault?.();
         const id = state.activeWorldId;
         const revision = String(state.activeWorldData?.active_revision || 'legacy');
         if (!id || state.isGenerating) return;
-        if (!await context.requestConfirmation?.({title: 'Keep current terrain for rebuilds?',
-          description: 'The saved heights and coastline, including applied Sculpt edits, become the foundation for future rebuilds and version updates. Existing terrain edits are baked once. Climate, rivers and settlements are simulated again. A restore point is kept; restore it to remove baked terrain edits. Apply pending Sculpt edits first.',
+        if (!await context.requestConfirmation?.({title: preserveWorld ? 'Keep rivers, settlements and lore for rebuilds?' : 'Keep current terrain for rebuilds?',
+          description: preserveWorld ? 'Saved rivers, settlements, their names and IDs, generated and authored lore, and the complete numerical world are preserved. Rebuilds redraw maps and books from these records. Apply pending Sculpt edits first. To simulate changes later, use Keep current terrain for rebuilds. A restore point is kept first.' : 'This switches to terrain-only preservation: rivers, settlements and generated lore may be re-simulated. The saved heights and coastline, including applied Sculpt edits, become the foundation for future rebuilds and version updates. Existing terrain edits are baked once. Climate, rivers and settlements are simulated again. A restore point is kept; restore it to remove baked terrain edits. Apply pending Sculpt edits first.',
           confirmLabel: 'Keep and rebuild'})) return;
         try {
-          await foundationRequest(id, {action: 'keep', active_revision: revision});
+          await foundationRequest(id, {action: 'keep', active_revision: revision, preserve_world: preserveWorld});
           context.holdWorldDrawing?.(id);
           context.followJob?.(id);
         } catch (error) { context.announce?.('failed', 'Could not keep terrain', error.message); }
@@ -303,6 +303,7 @@
           if (id) exportWork('the rebuild map', () => openExternal(`/api/worlds/${id}/export/heightmap?format=rebuild`, '_blank'));
         });
         listen(node('btn-keep-current-terrain'), 'click', keepCurrentTerrain);
+        listen(node('btn-keep-current-world'), 'click', event => keepCurrentTerrain(event, true));
         listen(node('btn-apply-plate-map'), 'click', event => {
           event.preventDefault();
           if (!state.activeWorldId || state.isGenerating) return;

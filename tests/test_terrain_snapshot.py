@@ -73,7 +73,7 @@ def test_install_restore_and_current_recipe(tmp_path):
     assert json.loads((tmp_path / 'world_config.json').read_text())['terrain_ground'] == 'as_supplied'
     assert (tmp_path / (snapshot.FILENAME + '.tectonics.npz')).exists()
     from world.world_recipe import build_recipe, normalise_recipe
-    recipe = build_recipe(str(tmp_path), current_terrain=True)
+    recipe = build_recipe(str(tmp_path), current_terrain=True, preserve_world=False)
     normal = normalise_recipe(recipe)
     assert not normal['problems']
     assert normal['recipe']['terrain_import']['interpretation']['sea_level'] == 0

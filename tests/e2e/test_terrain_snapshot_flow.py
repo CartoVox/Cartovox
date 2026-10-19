@@ -30,6 +30,7 @@ def completed(page):
 
 def test_saved_plates_export_import_and_rebuild(atlas_page, tmp_path):
     page = atlas_page.page
+    page.add_init_script("window.addEventListener('atlas:ready', () => { window.__roundTripReady = true; });")
     world_id, directory, _ = _built_world(atlas_page.viewport['name'])
     # A real height edit is applied before capturing the exported foundation.
     from world.override import resimulate_with_overrides
@@ -39,6 +40,7 @@ def test_saved_plates_export_import_and_rebuild(atlas_page, tmp_path):
     with np.load(directory / 'world_data.npz') as saved:
         heights, coast = saved['elevation'].copy(), saved['land'].copy()
     atlas_page.reload()
+    page.wait_for_function('window.__roundTripReady === true')
     page.locator(f'#archive-grid [data-world-id="{world_id}"].card-media-open').click()
     page.locator('#tab-studio.active').wait_for()
     atlas_page.wait_for_map_ready()
@@ -69,6 +71,33 @@ def test_saved_plates_export_import_and_rebuild(atlas_page, tmp_path):
     page.locator('#text-input-modal:not(.hidden)').wait_for()
     page.locator('#text-input-submit').click()
     completed(page)
+    # Out-of-band author input is made with the viewer closed, as when a tester
+    # edits a companion lore file with CartoVox shut. No stale tile may read it.
+    atlas_page.failures.ignore_navigation_aborts = True
+    try:
+        page.goto(atlas_page.server.url.rstrip('/') + '/api/presets')
+    finally:
+        atlas_page.failures.ignore_navigation_aborts = False
+    # Author canon using the same save/reapply path as the Lore editor.
+    from world.lore_override import get_lore_overrides, save_lore_overrides, reapply_to_world
+    author = get_lore_overrides(str(directory))
+    author.setdefault('renames', {}).setdefault('cities', {})['C1'] = 'Silver Gate'
+    author.setdefault('settlements', {})['C1'] = {'history':'Tester canon: the river treaty was signed here.'}
+    save_lore_overrides(str(directory), author)
+    reapply_to_world(str(directory), strict=True)
+    from test_world_reproduction import signature
+    expected = signature(directory)
+    page.goto(atlas_page.server.url)
+    page.wait_for_function('window.__roundTripReady === true')
+    page.locator(f'#archive-grid [data-world-id="{world_id}"].card-media-open').click()
+    page.locator('#tab-studio.active').wait_for()
+    atlas_page.wait_for_map_ready()
+    exports(page)
+    page.locator('#btn-keep-current-world').click()
+    page.locator('#text-input-modal:not(.hidden)').wait_for()
+    page.locator('#text-input-submit').click()
+    completed(page)
+    assert signature(directory) == expected
     exports(page)
     with page.expect_download() as download:
         page.locator('#btn-dl-rebuild-map').click()
@@ -85,6 +114,10 @@ def test_saved_plates_export_import_and_rebuild(atlas_page, tmp_path):
     assert page.evaluate('state.terrainImportUpload.interpretation.outcome') == 'as_supplied'
     assert page.evaluate('state.terrainImportUpload.interpretation.operations') == []
     assert page.evaluate('state.terrainImportUpload.interpretation.sea_level') == 0
+    page.locator('#create-step-details').click()
+    expect(page.locator('[data-import-preserve-world]')).to_be_checked()
+    assert page.locator('[data-preserved-world-choice]').evaluate('el => el.scrollWidth <= el.clientWidth')
+    page.screenshot(path=str(tmp_path / 'preserved-world-import.png'))
     page.locator('#create-step-review').click()
     page.locator('[data-confirm-import]').click()
     page.locator('[data-import-continue]').click()
@@ -114,9 +147,19 @@ def test_saved_plates_export_import_and_rebuild(atlas_page, tmp_path):
         np.testing.assert_array_equal(rebuilt['elevation'], heights)
         np.testing.assert_array_equal(rebuilt['land'], coast)
         np.testing.assert_array_equal(rebuilt['plate_id'], plates)
+    assert signature(rebuilt_dir) == expected
+    # A fresh full rebuild, with cache reuse disabled by the saved-world mode,
+    # still keeps the exact river graph, settlements and generated/authored lore.
+    from world.override import resimulate_with_overrides
+    resimulate_with_overrides(target, 991, 'balanced', {}, name_continuity=True,
+        reuse_checkpoint=False, local=False, log_callback=lambda *_: None)
+    assert signature(rebuilt_dir) == expected
     atlas_page.reload()
+    page.wait_for_function('window.__roundTripReady === true')
     page.locator(f'#archive-grid [data-world-id="{target}"].card-media-open').click()
     page.wait_for_function('id => state.activeWorldId === id && state.activeWorldData?.id === id', arg=target)
     page.locator('#tab-studio.active').wait_for()
     atlas_page.wait_for_map_ready()
     assert page.evaluate('state.activeWorldId') == target
+
+    assert page.evaluate("state.activeWorldData.summary.names.cities.C1") == 'Silver Gate'

@@ -59,6 +59,7 @@
         // What the author wants from the map (world/import_outcomes.py):
         // reconstruct, as_supplied, picture or project.
         outcome: 'reconstruct',
+        preserve_world: true,
         // Transient: set when the author types a share of the planet, and
         // cleared as soon as the server answers with the width that reaches
         // it. The width, not the target, is what a world is generated from.
@@ -109,6 +110,7 @@
         cleanup.import_rivers = 'author';
         cleanup.rivers_chosen = false;
         cleanup.outcome = 'reconstruct';
+        cleanup.preserve_world = true;
         cleanup.target_land_fraction = null;
         cleanup.target_out_of_reach = null;
         cleanup.coverage_ceiling = 0.90;
@@ -771,6 +773,7 @@
           if (keeps) upload.confirmation_lost = null;
           // An outcome this reading no longer offers falls back to a rebuild.
           upload.outcomes = Array.isArray(data.outcomes) ? data.outcomes : [];
+          upload.preserved_world = Boolean(data.preserved_world);
           if (data.recommended_outcome && !carry) {
             cleanup.outcome = data.recommended_outcome;
             cleanup.complete_world = false;
@@ -808,6 +811,7 @@
             ocean_margin: cleanup.ocean_margin,
             import_rivers: riverMode(),
             outcome: cleanup.outcome,
+            preserve_world: cleanup.preserve_world,
             operations: importOperations(),
             legend: importLegend(),
             reading: data.reading ? {
@@ -1760,6 +1764,12 @@
           ${interview || '<p class="side-note" data-keep-note data-i18n="This map leaves nothing open to ask about: everything it does not say is left to CartoVox.">This map leaves nothing open to ask about: everything it does not say is left to CartoVox.</p>'}
           </div>
           <div class="import-controls" role="region" aria-label="Map details" tabindex="0" data-i18n-attrs="aria-label">
+          ${data.preserved_world ? `<fieldset class="import-world-extent" data-preserved-world-choice>
+            <legend>Recreate this saved world</legend>
+            <label class="import-extent-choice"><input type="checkbox" data-import-preserve-world ${cleanup.preserve_world ? 'checked' : ''}>
+              <span class="import-extent-copy"><strong>Keep rivers, settlements, names and lore</strong>
+              <em>Uses the saved world's settings and records to rebuild maps and books. Uncheck to simulate new features on the same terrain. To change simulation settings or Sculpt after recreating it, choose Export → Keep current terrain for rebuilds.</em></span></label>
+          </fieldset>` : ''}
           ${renderOutcomes(data.outcomes)}
           ${renderMapNames(data.label_reading)}
           </div>
@@ -2200,6 +2210,7 @@
         cleanup.ocean_margin = Number.isFinite(Number(interpretation.ocean_margin))
           ? Math.min(1, Math.max(0, Number(interpretation.ocean_margin))) : 1;
         cleanup.import_rivers = interpretation.import_rivers ?? 'author';
+        cleanup.preserve_world = interpretation.preserve_world !== false;
         cleanup.outcome = OUTCOME_IDS.includes(interpretation.outcome)
           ? interpretation.outcome : 'reconstruct';
         cleanup.extent_chosen = true;
@@ -2780,6 +2791,11 @@
             const input = box?.querySelector?.('[data-measure-value]');
             const unit = box?.querySelector?.('[data-measure-unit]');
             recordMeasurement(measureId, input?.value, unit ? unit.value : null, panel);
+            return;
+          }
+          if (event.target.dataset.importPreserveWorld !== undefined) {
+            cleanup.preserve_world = Boolean(event.target.checked);
+            if (state.terrainImportUpload?.interpretation) state.terrainImportUpload.interpretation.preserve_world = cleanup.preserve_world;
             return;
           }
           if (event.target.dataset.importNamesLanguage !== undefined) {

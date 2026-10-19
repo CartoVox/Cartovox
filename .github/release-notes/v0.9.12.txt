@@ -158,13 +158,33 @@ This note grows as the work lands.
   Feed the NPZ file into Create → Import; the review defaults to keeping
   supplied heights and the full world frame. Large worlds keep their native
   samples even though the preview is smaller. The original simulation grid
-  and seed are restored automatically; export a world recipe to carry the
-  other settings with the terrain.
-- World recipe exports now embed the current terrain and authored features
-  instead of only the original imported picture. Later sculpting therefore
-  travels with the recipe. Climate, rivers, biomes, settlements and generated
-  lore are simulated again and can change with settings or generator
-  versions; use a project backup when the whole project must stay unchanged.
+  and seed are restored automatically. Full-world preservation also restores
+  the saved settings; a terrain-only import uses the chosen build settings.
+- Rebuild maps and world recipes now also carry the saved river network,
+  seasonal water fields, settlements and their IDs, names, realm borders,
+  roads, generated lore and authored canon. Import defaults to "Keep rivers,
+  settlements, names and lore": maps and handbooks are rebuilt from the saved
+  world instead of rolling a new simulation. The numerical archive, river
+  graph, settlement records and lore stay exact, including after another
+  rebuild and reload. This also preserves the saved climate and biomes.
+  City plans, heraldry, the dossier and vector bundle travel with these
+  records; the Compendium and realm handbooks rebuild from the saved canon.
+- Import → Details lets you uncheck that preservation choice to simulate new
+  features from the saved terrain. Heightmap PNGs remain terrain-only: use a
+  Rebuild map or world recipe to recreate the world's rivers and peoples.
+  The original simulation grid and seed are retained. Full-world recipes now
+  support larger embedded records, up to the same 256 MB source-file ceiling.
+- Export → Keep rivers, settlements and lore for rebuilds captures an existing
+  world, including applied Sculpt changes and current lore edits. Future
+  rebuilds redraw that saved world. A restore point is kept first. New
+  simulation settings, Sculpt operations and plate changes require switching
+  back with Export → Keep current terrain for rebuilds, so preserved features
+  cannot be silently re-rolled. Names and lore can still be edited normally.
+  Preserved worlds retain the original simulation provenance; a separate
+  redraw stamp records which build refreshed their maps and books.
+- World recipes include the current saved world rather than only the original
+  imported picture. Manuscripts, campaigns and scenes remain part of the
+  separate project-backup workflow.
 - CartoVox heightmap PNGs now import using their embedded metre scale,
   including 8-bit and 16-bit exports, and default to keeping supplied
   heights. A PNG is quantised to its grey steps; use Rebuild map for lossless

@@ -19,7 +19,7 @@
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
     const RECIPE_KIND = 'cartovox-world-recipe';
-    const MAX_RECIPE_BYTES = 48 * 1024 * 1024;
+    const MAX_RECIPE_BYTES = 384 * 1024 * 1024;
     const MAX_CODE_CHARS = 16384;
 
     function slug(value) {
@@ -74,7 +74,7 @@
       const last = parts.pop();
       const list = parts.length ? `${parts.join(', ')} and ${last}` : last;
       return `Loads ${list} onto the Create sheet. ${includeSeed && Number.isInteger(summary.seed)
-        ? 'The same seed is restored. Saved terrain is kept when supplied; simulated features can change with generator versions.'
+        ? 'The same seed is restored. Rebuild maps carrying a saved world keep rivers, settlements, names and lore; terrain-only imports simulate features again.'
         : 'Without the seed you get a different world built the same way.'} Nothing generates until you ask.`;
     }
 
@@ -158,7 +158,7 @@
           const notes = (recipe.notes || []).length
             ? ` ${recipe.notes.length} note${recipe.notes.length === 1 ? '' : 's'} inside say what it cannot carry.`
             : '';
-          setStatus(`Exported ${fileName(recipe)}. It holds the seed, preset, settings, World Brief, realm roster, saved terrain and authored features. Climate, rivers, settlements and generated lore are simulated again.${notes}`);
+          setStatus(`Exported ${fileName(recipe)}. It holds the seed, preset, settings, World Brief, realm roster, saved terrain and authored features. Saved rivers, settlements, names and lore travel with the world.${notes}`);
           announce('success', 'World recipe exported', fileName(recipe),
             'Anyone with CartoVox can import it in Create to rebuild this world.');
           return recipe;

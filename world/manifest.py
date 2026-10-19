@@ -64,6 +64,7 @@ AUTHORITATIVE_FILES = (
     "source_terrain_snapshot.npz",
     "source_terrain_snapshot.npz.tectonics.npz",
     "terrain_import_recipe.json",
+    "world_reproduction.json",
     "simulation_health.json",
     "campaigns.json",
     "roll_tables.json",

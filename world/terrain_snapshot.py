@@ -92,7 +92,7 @@ def read_metadata(archive):
             'seed': raw.get('seed') if type(raw.get('seed')) is int and 0 <= raw['seed'] < 2**63 else None}
 
 
-def capture(world_dir, guide=None):
+def capture(world_dir, guide=None, *, preserve_world=False):
     from .override import get_world_overrides
     with np.load(os.path.join(world_dir, 'world_data.npz'), allow_pickle=False) as saved:
         elevation = np.asarray(saved['elevation'], dtype=np.float32)
@@ -112,6 +112,11 @@ def capture(world_dir, guide=None):
     if plates is not None:
         validate_saved_plates(plates)
         arrays['plate_id'] = plates
+    if preserve_world:
+        if guide is not None:
+            raise ValueError('Apply plate changes before keeping the full world.')
+        from .world_reproduction import MEMBER, pack
+        arrays[MEMBER] = np.frombuffer(pack(world_dir), dtype=np.uint8)
     output = io.BytesIO()
     np.savez_compressed(output, **arrays)
     return output.getvalue()
@@ -137,17 +142,18 @@ def plate_guide(ids, land):
                        'summary': 'Saved plate regions; motion and boundary types are simulated.'}}
 
 
-def export(world_dir):
+def export(world_dir, *, preserve_world=True):
     path = os.path.join(world_dir, 'exports', 'rebuild-map.npz')
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    atomic_write_bytes(path, capture(world_dir))
+    atomic_write_bytes(path, capture(world_dir, preserve_world=preserve_world))
     return path
 
 
 # All files changed before a rebuild commits. The caller restores these on
 # cancellation/failure; revisions also capture them for the author's Undo.
 FOUNDATION_FILES = ('world_config.json', 'overrides.json', FILENAME,
-                    FILENAME + '.tectonics.npz', 'terrain_import_recipe.json')
+                    FILENAME + '.tectonics.npz', 'terrain_import_recipe.json', 'world_reproduction.json',
+                    'atlas_source.json')
 
 
 def install(world_dir, data):
@@ -157,6 +163,11 @@ def install(world_dir, data):
         if meta is None:
             raise ValueError('A saved terrain snapshot is required')
         guide = plate_guide(archive['plate_id'], archive['authored_land']) if 'plate_id' in archive.files else None
+        preserve = 'cartovox_world' in archive.files
+        if preserve:
+            from .world_reproduction import unpack
+            records = unpack(archive['cartovox_world'].tobytes(),
+                             elevation=archive['elevation'], land=archive['authored_land'])
     cfg = read_json(os.path.join(world_dir, 'world_config.json'), {})
     if not cfg:
         raise ValueError('This world has no saved configuration')
@@ -180,6 +191,10 @@ def install(world_dir, data):
         'outcome': {'id': 'as_supplied', 'ground': 'as_supplied'},
         'rebuild_snapshot': True,
         **({'drawn_canvas': meta['drawn_canvas']} if meta.get('drawn_canvas') else {})})
+    from .world_reproduction import enable, disable
+    if preserve and not os.path.isfile(os.path.join(world_dir, 'atlas_source.json')):
+        atomic_write_bytes(os.path.join(world_dir, 'atlas_source.json'), records['atlas_source.json'])
+    (enable if preserve else disable)(world_dir)
 
 
 def remember_files(world_dir):

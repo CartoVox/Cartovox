@@ -5,11 +5,11 @@ Brief, the overrides its author changed, its realm roster, its tectonic
 intent and the map it was imported or drawn from. What it did not have was
 one document an author could hand to someone else and say "build this".
 
-That is what a recipe is. It carries the *inputs* to a generation, nothing
-derived: seed, preset, the settings changed from that preset, the World
-Brief, the realm roster and the authored plates, the output options, and the foundation map
-(embedded, with the same interpretation the author confirmed) when there
-was one. Anything that cannot travel — a deep-time history, a foundation
+It carries the inputs to generation: seed, preset, changed settings, the World
+Brief, realm roster, authored plates and output options. A current-world
+export embeds the saved simulation and canon so rivers, settlements and lore
+can be recreated exactly; an input recipe keeps the original foundation map.
+Anything that cannot travel — a deep-time history, a foundation
 larger than the embed limit — is named in `notes` rather than silently
 dropped, so the person opening the recipe knows what they will and will not
 get back.
@@ -43,7 +43,7 @@ RECIPE_FILE = "world_recipe.json"
 #: The largest foundation map a recipe will carry inline. A drawn world is a
 #: few hundred kilobytes; a scanned atlas can be tens of megabytes, and past
 #: this it belongs in a project backup, not a text file.
-MAX_EMBEDDED_TERRAIN_BYTES = 16 * 1024 * 1024
+MAX_EMBEDDED_TERRAIN_BYTES = 256 * 1024 * 1024
 
 TERRAIN_MIME = {
     ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
@@ -359,7 +359,7 @@ def _guides_from_world(world_dir: str, report: Mapping[str, Any], notes: List[st
     return guides
 
 
-def build_recipe(world_dir: str, *, embed_terrain: bool = True, current_terrain: bool = False) -> Dict[str, Any]:
+def build_recipe(world_dir: str, *, embed_terrain: bool = True, current_terrain: bool = False, preserve_world: bool = True) -> Dict[str, Any]:
     """Everything needed to build this world again, as one document."""
     manifest = load_manifest(world_dir)
     if not manifest:
@@ -399,19 +399,19 @@ def build_recipe(world_dir: str, *, embed_terrain: bool = True, current_terrain:
     terrain = None if current_terrain else _terrain_from_world(world_dir, revision, notes, embed=embed_terrain)
     if current_terrain:
         from .terrain_snapshot import capture
-        payload = capture(world_dir)
+        payload = capture(world_dir, preserve_world=preserve_world)
         if len(payload) > MAX_EMBEDDED_TERRAIN_BYTES:
             raise ValueError("This terrain exceeds the recipe limit; export the Rebuild map separately.")
         terrain = {"name": "rebuild-map.npz", "size": len(payload),
                    "data_url": "data:application/octet-stream;base64," + base64.b64encode(payload).decode(),
                    "interpretation": {"kind": "elevation-metres", "sea_level": 0.0,
                                       "operations": [], "crop_frame": False, "complete_world": False,
-                                      "outcome": "as_supplied", "import_rivers": "none"}}
+                                      "outcome": "as_supplied", "import_rivers": "none", "preserve_world": preserve_world}}
         overrides = _normalise_overrides(saved_config, [])
         tectonic_intent = None
         if brief:
             brief = dict(brief, region_briefs=[])
-        notes.append("Saved terrain includes sculpted heights and coastline. Authored edits travel with the rebuild map; climate, rivers, settlements and generated lore are simulated again and may change between generator versions. Use a project backup to preserve the whole project unchanged.")
+        notes.append("The saved world includes exact terrain, rivers, settlements, names and lore. Recreate the saved world to preserve them; choose terrain-only import to simulate new features. Manuscripts, campaigns and scenes still need a project backup." if preserve_world else "This recipe keeps current terrain only. Rivers, settlements and generated lore are simulated again.")
     history_id = metadata.get("geologic_history_id") or None
     if history_id:
         notes.append("This world was promoted from a deep-time history. A "
@@ -572,6 +572,7 @@ def _normalise_terrain(raw: Any, notes: List[str], problems: List[str],
         "data_url": data_url,
         "interpretation": {
             "kind": kind,
+            "preserve_world": interpretation_raw.get("preserve_world") is not False,
             "crop_frame": interpretation_raw.get("crop_frame") is not False,
             "sea_level": 0.0 if kind == "elevation-metres" else min(0.99, max(0.01, sea_level)),
             "ocean_sensitivity": min(0.45, max(0.08, ocean)),

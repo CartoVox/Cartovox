@@ -297,6 +297,11 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
     # Every build solves its climate seasons side by side when this machine
     # has spare memory for them; Low memory keeps to one at a time.
     try:
+        if (terrain_preparation or {}).get('world_reproduction') is not None:
+            from .world_reproduction import restore
+            cfg = restore(out_dir, terrain_preparation['world_reproduction'],
+                          terrain_filename=spec.terrain_filename)
+            seed = int(cfg.seed)
         with worker_policy(spec.memory_profile):
             stats = build_world(cfg, atlas_enabled=atlas,
                                 log_callback=handle.log,

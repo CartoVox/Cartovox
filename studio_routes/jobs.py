@@ -574,6 +574,7 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
         # What the author wants from the map: rebuilt, kept as supplied,
         # kept as the picture, or taken as a project with its own places.
         outcome=str(interpretation.get("outcome") or "reconstruct"),
+        preserve_world=interpretation.get("preserve_world") is not False,
         # Names read off the picture and accepted in the review
         # (world.map_text); they become towns and labels like a drawing's.
         map_labels=(interpretation.get("map_labels")
@@ -1890,6 +1891,9 @@ def post_terrain_foundation(world_id: str, world_dir: str, body: Body,
         return JsonResponse({'error': 'This world changed. Reload it before keeping terrain or applying plates.'}, 409)
     if body.get('action') not in {'inspect', 'apply', 'keep'}:
         return JsonResponse({'error': 'Choose inspect, apply or keep.'}, 400)
+    from world.world_reproduction import enabled as preserved_world
+    if body.get('action') != 'keep' and preserved_world(world_dir):
+        return JsonResponse({'error': 'This world is keeping its rivers, settlements and lore. Use Keep current terrain for rebuilds before changing its plates.'}, 409)
     guide = None
     try:
         if body.get('action') != 'keep':
@@ -1916,7 +1920,8 @@ def post_terrain_foundation(world_id: str, world_dir: str, body: Body,
     preset = str(manifest.get('preset') or 'balanced')
     spec = world_update_job_runners.ResimulateSpec(
         world_id, world_dir, seed, preset, {}, 'append',
-        terrain_foundation={'active_revision': revision, 'guide': guide})
+        terrain_foundation={'active_revision': revision, 'guide': guide,
+                            'preserve_world': body.get('preserve_world') is True})
     return _launch(context, JobLaunch(
         world_id=world_id, seed=seed, preset=preset,
         first_line=f'[   0.0s] keeping current terrain for {world_id}',

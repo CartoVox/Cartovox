@@ -593,6 +593,13 @@ def generate_world(cfg: PlanetConfig, atlas_enabled: bool = False,
     The caller installs the author's tongues and the cancel probe
     (``generate.build_world``).
     """
+    from .world_reproduction import enabled, check_edits, rebuild
+    if enabled(cfg.out_dir):
+        check_edits(cfg.out_dir, cfg, get_world_overrides(cfg.out_dir))
+        return rebuild(cfg, atlas_enabled=atlas_enabled, atlas_plan=atlas_plan,
+                       atlas_stop_callback=atlas_stop_callback,
+                       log_callback=log_callback, progress_callback=progress_callback,
+                       cancel_callback=cancel_callback)
     from .terrain_datum import generation_config
     cfg = generation_config(cfg)
     t_start = time.time()
@@ -784,6 +791,12 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     from .terrain_datum import generation_config
     cfg = (datum_migration.config if datum_migration is not None
            else generation_config(cfg, saved_world=True))
+    from .world_reproduction import enabled, check_edits, rebuild
+    if enabled(out_dir):
+        edits = _resolve_override_submission(out_dir, overrides_data, merge_existing=merge_existing)
+        check_edits(out_dir, cfg, edits)
+        return rebuild(cfg, log_callback=log_callback, progress_callback=progress_callback,
+                       cancel_callback=cancel_callback, commit_callback=commit_callback, begin=False)
     os.makedirs(out_dir, exist_ok=True)
     # Density drawings are display caches, not revision state. Retire them at
     # the start of a full rebuild so no request can reuse a pre-simulation PNG

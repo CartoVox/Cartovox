@@ -306,11 +306,18 @@ def read_source(data: bytes, filename: str = "", *,
         authored_land = None
         rebuild = None
         snapshot_plates = None
+        world_reproduction = None
         try:
             loaded = np.load(io.BytesIO(data), allow_pickle=False)
             if isinstance(loaded, np.lib.npyio.NpzFile):
                 from .terrain_snapshot import read_metadata
                 rebuild = read_metadata(loaded)
+                if rebuild and 'cartovox_world' in loaded.files:
+                    world = loaded['cartovox_world']
+                    from .world_reproduction import MAX_BUNDLE
+                    if world.ndim != 1 or world.dtype != np.uint8 or world.nbytes > MAX_BUNDLE:
+                        raise ValueError('Invalid saved-world rebuild data')
+                    world_reproduction = world.tobytes()
                 if rebuild is not None and "plate_id" in loaded.files:
                     snapshot_plates = np.asarray(loaded["plate_id"]).copy()
                 keys = [key for key in loaded.files
@@ -356,7 +363,7 @@ def read_source(data: bytes, filename: str = "", *,
                 "shape": original_shape,
                 "working_shape": [int(v) for v in array.shape],
                 "units": "metres", "array_key": array_key,
-                **({"rebuild_snapshot": rebuild, "snapshot_plates": snapshot_plates} if rebuild else {}),
+                **({"rebuild_snapshot": rebuild, "snapshot_plates": snapshot_plates, "world_reproduction": world_reproduction} if rebuild else {}),
                 **({"authored_land": authored_land} if authored_land is not None else {})}
 
     if extension in (".csv", ".tsv", ".txt", ".asc"):
@@ -1913,6 +1920,7 @@ def inspect(data: bytes, filename: str = "",
         result["recommended_outcome"] = "as_supplied"
         result["rebuild_snapshot"] = bool(source.get("rebuild_snapshot"))
         result["rebuild_seed"] = (source.get("rebuild_snapshot") or {}).get("seed")
+        result["preserved_world"] = source.get("world_reproduction") is not None
     result["source"] = {"filename": str(filename or ""),
                         "shape": source["shape"],
                         "working_shape": source.get("working_shape",
@@ -3031,6 +3039,7 @@ def prepare_generation(data: bytes, filename: str = "",
                        guides: Optional[Mapping[str, Any]] = None,
                        follow_biomes: bool = True,
                        outcome: str = "reconstruct",
+                       preserve_world: bool = True,
                        map_labels: Optional[Sequence[Mapping[str, Any]]] = None,
                        ) -> Dict[str, Any]:
     """Turn the confirmed preview into the exact foundation generation uses.
@@ -3062,6 +3071,11 @@ def prepare_generation(data: bytes, filename: str = "",
         raise ValueError("Map size and latitude must be finite numbers")
     if source.get("rebuild_snapshot") and (operations or complete_world or (sea_level is not None and float(sea_level) != 0)):
         raise ValueError("Keep the rebuild map's original frame and zero metre waterline; use a PNG heightmap to reframe the terrain.")
+    reproduction = source.get('world_reproduction') if preserve_world else None
+    if reproduction is not None:
+        from .world_reproduction import unpack
+        with np.load(io.BytesIO(data), allow_pickle=False) as native:
+            unpack(reproduction, elevation=native['elevation'], land=native['authored_land'])
     if source.get("rebuild_snapshot"):
         outcome = "as_supplied"
     detected = detect_kind(source)
@@ -3200,6 +3214,8 @@ def prepare_generation(data: bytes, filename: str = "",
             arrays["coverage"] = coverage.astype(np.uint8)
         if source.get("rebuild_snapshot"):
             arrays["cartovox_rebuild"] = np.array(json.dumps(source["rebuild_snapshot"]))
+            if reproduction is not None:
+                arrays["cartovox_world"] = np.frombuffer(reproduction, dtype=np.uint8)
         np.savez_compressed(output, **arrays)
         extension = ".npz"
         terrain_mode = "auto"
@@ -3275,6 +3291,7 @@ def prepare_generation(data: bytes, filename: str = "",
 
     prepared = {
         "data": output.getvalue(),
+        **({"world_reproduction": reproduction} if reproduction is not None else {}),
         **({"rebuild_snapshot": source["rebuild_snapshot"], "rebuild_grid": list(land.shape)} if source.get("rebuild_snapshot") else {}),
         "extension": extension,
         "terrain_image_mode": terrain_mode,
