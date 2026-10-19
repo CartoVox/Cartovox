@@ -109,6 +109,8 @@
 
       function composeMapInteractionsDomain() {
         return window.AtlasMapInteractions.create({
+          atlasRectanglePoint:point=>services.atlasPlateBrowserDomain?.rectanglePoint?.(point),
+          cancelAtlasRectangle:()=>services.atlasPlateBrowserDomain?.cancelRectangle?.(),
           document,
           window,
           state,

@@ -557,7 +557,7 @@ def _draw_maritime_ports(image: Image.Image, world_dir: str,
 
 def _paint_scalar(rgb: np.ndarray, data: _FieldBundle, view_id: str,
                   land: np.ndarray,
-                  variant_key: str | None = None, map_style="natural", value_scale=None) -> np.ndarray:
+                  variant_key: str | None = None, map_style="natural", value_scale=None, palette="default") -> np.ndarray:
     """Paint a clean field plate, rerendered rather than resizing a sheet."""
     from matplotlib import colormaps
     from matplotlib.colors import ListedColormap
@@ -592,7 +592,11 @@ def _paint_scalar(rgb: np.ndarray, data: _FieldBundle, view_id: str,
         (values - float(vmin)) / (float(vmax) - float(vmin)), 0.0, 1.0)
     colors = scalar.get("colors")
     # A listed ramp paints its colours as steps; a smooth one blends them.
-    if colors and scalar.get("smooth"):
+    if palette != 'default':
+        from .map_palettes import PALETTES
+        if palette not in PALETTES:raise ValueError('Unknown colour gradient')
+        colormap=colormaps[palette]
+    elif colors and scalar.get("smooth"):
         from matplotlib.colors import LinearSegmentedColormap
         colormap = LinearSegmentedColormap.from_list(
             f"{view_id}-ramp", list(colors))

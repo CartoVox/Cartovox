@@ -53,6 +53,10 @@ SCALED_CACHE_MIN_EVICTION_AGE_SECONDS = 60
 # would only enlarge their labels and margins.  Dynamic views are painted from
 # the archive at the requested density instead.
 SCALED_VIEW_REGISTRY = MappingProxyType({
+    'tectonics': {'output':'__dynamic_tectonics.png','renderer':'dynamic',
+        'required_fields':('elevation','land','plate_id'),'primary_field':'plate_id',
+        'dynamic_filter':True,'recipe_version':1,
+        'optional_fields':('boundary_type','plate_velocity_east','plate_velocity_north')},
     **ENVIRONMENT_VIEWS,
     "natural_colour": {
         "output": "__dynamic_natural_colour.png", "renderer": "dynamic",
@@ -1332,6 +1336,7 @@ FIELD_RESAMPLING = MappingProxyType({
     "lithology_authored": "categorical",
     "bedrock_id": "categorical",
     "boundary_type": "categorical",
+    'plate_id':'categorical','plate_velocity_east':'continuous','plate_velocity_north':'continuous',
     "biome_id": "categorical",
     "realm": "categorical",
     "channel_regime_id": "categorical",

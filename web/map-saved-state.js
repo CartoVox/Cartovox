@@ -104,7 +104,7 @@
         // A saved season becomes this world's preference, just like choosing
         // it in the legend. Scenario Journey direction remains per view.
         catalog.restoreMapSeason?.(layer, view.filters?.parameters?.season);
-        catalog.selectMapView(view.layer);
+        catalog.selectMapView(view.layer, {preserveCamera: false});
         await ready(current); guard();
         interactions.turnTo(view.turn);
         if (!interactions.restoreCamera(view.camera)) throw new Error('The map position could not be restored. Try again.');

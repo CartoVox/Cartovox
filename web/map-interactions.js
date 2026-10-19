@@ -753,6 +753,8 @@
         const editor = context.mapEditor?.();
         if (editor && editor.activeTool !== 'view') return;
         const point = mapPoint(event);
+        if(state.atlasRectangleArmed && (state.mapMeasureEnabled || state.regionLensArmed || state.climateExplainArmed || context.hotspotsArmed?.()))context.cancelAtlasRectangle?.();
+        if(state.atlasRectangleArmed && point){context.atlasRectanglePoint?.(point);return;}
         if (state.mapMeasureEnabled) {
           if (context.currentMapCanMeasure?.() && point) {
             context.addMapMeasurePoint?.(point);
@@ -908,7 +910,7 @@
         cancelPendingFocus();
         const version = focusVersion;
         context.switchTab?.('studio');
-        context.selectMapView?.(targetLayer);
+        context.selectMapView?.(targetLayer, {preserveCamera: false});
         const focus = () => {
           pendingFocus = null;
           if (version !== focusVersion || state.activeWorldId !== worldId

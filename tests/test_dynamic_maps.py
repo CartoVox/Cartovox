@@ -376,7 +376,7 @@ class DynamicMapTests(unittest.TestCase):
                  "shelf", "port_connection", "opportunity"])
             self.assertEqual(
                 [row["key"] for row in maritime["parameters"]],
-                ["origin", "season", "direction"])
+                ["origin", "season", "direction", "palette"])
             self.assertEqual(
                 {row["key"] for row in maritime["parameters"][0]["options"]},
                 {"C1", "s1"})

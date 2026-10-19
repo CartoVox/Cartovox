@@ -230,6 +230,9 @@ class ResolutionContractTests(unittest.TestCase):
             "present_ice_cover": "categorical",
             "lithology_authored": "categorical",
             "boundary_type": "categorical",
+            "plate_id": "categorical",
+            "plate_velocity_east": "continuous",
+            "plate_velocity_north": "continuous",
             "biome_id": "categorical",
             "realm": "categorical",
             "channel_regime_id": "categorical",
@@ -330,7 +333,7 @@ class ResolutionContractTests(unittest.TestCase):
             [row["key"] for row in SCALED_VIEW_REGISTRY[
                 "crust_history"]["variants"]],
             ["crust_age", "igneous_provinces"])
-        self.assertNotIn("tectonics", SCALED_VIEW_REGISTRY)
+        self.assertTrue(SCALED_VIEW_REGISTRY["tectonics"]["dynamic_filter"])
         self.assertNotIn("seasonal_temperature", SCALED_VIEW_REGISTRY)
 
     def test_contract_is_explicit_about_drawing_not_simulation_detail(self):

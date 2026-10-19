@@ -519,6 +519,9 @@
         } else if (input.matches?.('[data-map-parameter]')) {
           if (!filter.parameters) filter.parameters = {};
           filter.parameters[input.dataset.mapParameter] = input.value;
+          if (input.dataset.mapParameter === 'palette') {
+            try { storage?.setItem(`cartovox.mapPalette.${view.id}`, input.value); } catch (_) { /* Session choice still applies. */ }
+          }
           if (view.id === 'species_ranges' && input.dataset.mapParameter === 'compare_species'
               && input.value === 'none') filter.variant = 'suitability';
           refreshActiveDynamicMap();
@@ -1077,7 +1080,7 @@
               || null,
             parameters: Object.fromEntries(
               (view.dynamic.parameters || []).map(parameter => [
-                parameter.key, parameter.default
+                parameter.key, preferredParameter(view,parameter) || parameter.default
                   || parameter.options?.[0]?.key || '',
               ])),
             expanded: false,
@@ -1094,6 +1097,14 @@
         const season = mapSeason(view);
         if (seasonParameter(view) && season?.effective) filter.parameters.season = season.effective;
         return filter;
+      }
+
+      function preferredParameter(view,parameter) {
+        if (parameter.key !== 'palette') return null;
+        try {
+          const value=storage?.getItem(`cartovox.mapPalette.${view.id}`);
+          return parameter.options?.some(row=>row.key===value) ? value : null;
+        } catch (_) { return null; }
       }
 
       function mapClassesAreCollapsed() {
@@ -1190,11 +1201,17 @@
         }
       }
 
-      function displayMapView(view) {
+      let displayedWorld = null;
+      function displayMapView(view, previous = null, camera = null) {
         if (!state.activeWorldId || !view?.available || !view.url) return;
         view = KeyView.display(state, view?.source_view || view);
         context.cancelMapDetailRequest?.();
         const worldId = state.activeWorldId;
+        const keepCamera = displayedWorld === worldId && camera
+          && node('map-keep-view')?.checked !== false
+          && previous?.layout === 'world-map' && view.layout === 'world-map'
+          && (previous.projection?.id || 'equirectangular') === (view.projection?.id || 'equirectangular');
+        displayedWorld = worldId;
         const activeUrl = mapViewUrl(view);
         view._mapDetailWorldId = worldId;
         state.mapDetailActiveScale = context.mapDetailOriginalScale?.(view);
@@ -1207,13 +1224,13 @@
         renderInteractionPoints(view);
         const image = elements.activeMapImg;
         if (!image) return;
-        // The view opens at home; the denser drawing it settles on depends
-        // on that zoom, so it is set before choosing what to show first.
-        const reset = workspace?.resetView?.() || {
+        // Choose the retained or home camera before choosing drawing density.
+        const reset = keepCamera ? {zoom: state.mapZoom, pan: state.mapPan} : workspace?.resetView?.() || {
           zoom: 1, pan: { x: 0, y: 0 },
         };
         state.mapZoom = reset.zoom;
         state.mapPan = reset.pan;
+        const retainedPosition = {zoom: state.mapZoom, x: state.mapPan.x, y: state.mapPan.y};
         // Seen before at the density it would settle on: show that drawing
         // straight away rather than the plain sheet and then the swap.
         const detail = context.mapDetailTarget?.(view);
@@ -1256,6 +1273,11 @@
               || state.activeLayer !== view.id
               || image.getAttribute('src') !== shownUrl) return;
           setMapFiltering(image, false);
+          // A gesture made while this image loads is a newer camera choice.
+          if (keepCamera && state.mapZoom === retainedPosition.zoom
+              && state.mapPan.x === retainedPosition.x && state.mapPan.y === retainedPosition.y) {
+            context.restoreMapCamera?.(camera);
+          }
           if(view.render_state === 'deferred'){view.render_state='ready';renderMapCatalog();if(elements.activeMapViewDescription)elements.activeMapViewDescription.textContent=view.description;}
           if (held) context.updateMapResolutionBadge?.(view);
           const selectedDetail = context.mapDetailSelection?.(view);
@@ -1277,12 +1299,9 @@
           globeUrl === activeUrl ? image : null, globeUrl,
           globeView?.geo_frame || null);
 
-        // Which meridian the sheet is opened at is part of the view, so it
-        // resets with the rest of it. Without this, showing a sheet left the
-        // zoom and the pan at home and the world still turned, and on any
-        // projection the browser cannot tile that meant a picture at one
-        // meridian under overlays drawn at another.
-        context.resetMapTurn?.();
+        // Retain the meridian only when both views support the same turn.
+        // Otherwise the picture and its geographic overlays could disagree.
+        if (!keepCamera || previous?.turnable !== view.turnable) context.resetMapTurn?.();
         context.updateMapTransform?.();
         // Start screen-density rendering while the preview loads. A first
         // opening no longer waits for a coarse sheet before asking for detail.
@@ -1306,7 +1325,6 @@
         context.updateMapDetailControl?.(view);
         const image = elements.activeMapImg;
         if (!image) return;
-        setMapFiltering(image, true);
         const detailTarget = context.mapDetailTarget?.(view);
         if (detailTarget && !detailTarget.original) {
           context.requestMapDetail?.(view, { force: true });
@@ -1316,6 +1334,7 @@
           }
           return;
         }
+        setMapFiltering(image, true);
         state.mapDetailActiveScale = context.mapDetailOriginalScale?.(view);
         state.mapDetailActiveUrl = activeUrl;
         context.updateMapResolutionBadge?.(view);
@@ -1351,9 +1370,11 @@
         return true;
       }
 
-      function selectMapView(viewId) {
+      function selectMapView(viewId, options = {}) {
         const view = state.mapCatalog.find(item => item.id === viewId);
         if (!view || !view.available) return false;
+        const previous = state.mapCatalog.find(item => item.id === state.activeLayer);
+        const camera = options.preserveCamera === false ? null : context.captureMapCamera?.();
         if (windSeason(view)) {
           // A named sheet is an explicit season choice; do not silently open
           // a differently named sheet because of the previous preference.
@@ -1366,7 +1387,7 @@
         renderMapCatalog();
         const viewName = node('map-view-name');
         if (viewName) viewName.textContent = view.title || view.id;
-        displayMapView(view);
+        displayMapView(view, previous, camera);
         return true;
       }
 

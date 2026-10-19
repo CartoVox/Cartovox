@@ -38,7 +38,7 @@
     const ACTIONS = Object.freeze({
       tools: Object.freeze([
         'btn-map-measure', 'btn-lore-overlay', 'btn-climate-explain', 'btn-world-facts',
-        'btn-region-lens', 'btn-saved-child-maps', 'btn-turn-world', 'btn-open-voxels',
+        'btn-region-lens', 'btn-atlas-rectangle', 'btn-saved-child-maps', 'btn-turn-world', 'btn-open-voxels',
         'btn-report-map',
         'btn-director-audit', 'btn-erosion-lab', 'btn-coast-lab',
         'btn-nations', 'btn-political-hierarchy',

@@ -43,6 +43,44 @@
     let loadVersion = 0;
     let labelRefreshWorld = null;
     let pendingLabelRefresh = null;
+    let rectangleWorld = null,rectangleFirst = null;
+    function cancelRectangle(){
+      state.atlasRectangleArmed=false;rectangleFirst=null;
+      const button=doc.getElementById('btn-atlas-rectangle');
+      button?.setAttribute('aria-pressed','false');if(button)button.textContent='Atlas rectangle';
+    }
+
+    function armRectangle() {
+      if (!state.activeWorldId) return;
+      rectangleWorld=state.activeWorldId;rectangleFirst=null;
+      context.prepareRectangle?.();
+      state.atlasRectangleArmed=!state.atlasRectangleArmed;
+      state.regionLensArmed=false;state.mapMeasureEnabled=false;state.climateExplainArmed=false;
+      const button=doc.getElementById('btn-atlas-rectangle');
+      button?.setAttribute('aria-pressed',String(state.atlasRectangleArmed));
+      if(button)button.textContent=state.atlasRectangleArmed?'Choose first atlas corner':'Atlas rectangle';
+      if(state.atlasRectangleArmed){switchTab('studio');selectMapView('relief');}
+    }
+
+    function rectanglePoint(point) {
+      if (!state.atlasRectangleArmed || rectangleWorld!==state.activeWorldId) {cancelRectangle();return;}
+      const button=doc.getElementById('btn-atlas-rectangle');
+      if(!rectangleFirst){rectangleFirst=point;if(button)button.textContent='Choose opposite atlas corner';return;}
+      const south=Math.min(rectangleFirst.lat,point.lat),north=Math.max(rectangleFirst.lat,point.lat);
+      let west=Math.min(rectangleFirst.lon,point.lon),east=Math.max(rectangleFirst.lon,point.lon);
+      if(east-west>180)[west,east]=[east,west];
+      for(const [key,value] of Object.entries({south,north,west,east}))doc.getElementById('atlas-region-'+key).value=value.toFixed(4);
+      state.atlasRectangleArmed=false;rectangleFirst=null;
+      button?.setAttribute('aria-pressed','false');if(button)button.textContent='Atlas rectangle';
+      doc.getElementById('atlas-generate-subject').value='rectangle';
+      doc.getElementById('atlas-rectangle-fields').hidden=false;
+      doc.getElementById('atlas-generate-regions').checked=true;
+      doc.getElementById('atlas-generate-world').checked=false;
+      doc.getElementById('atlas-generate-continents').checked=false;
+      const form=doc.getElementById('atlas-generate-form');form.closest('details').open=true;
+      switchTab('atlas');form.scrollIntoView({block:'center'});
+      doc.getElementById('atlas-region-title').focus();
+    }
 
     function listen(target, type, handler, options, bucket = ownedListeners) {
       if (!target || typeof target.addEventListener !== 'function') return;
@@ -988,9 +1026,17 @@
         return controller;
       }
       initialized = true;
+      listen(doc.getElementById('btn-atlas-rectangle'),'click',armRectangle);
+      listen(doc.getElementById('atlas-choose-rectangle'),'click',armRectangle);
+      listen(doc.getElementById('atlas-generate-subject'),'change',event=>{
+        const fields=doc.getElementById('atlas-rectangle-fields');if(fields)fields.hidden=event.target.value!=='rectangle';
+        doc.getElementById('atlas-generate-regions').checked=true;
+      });
+      listen(win,'keydown',event=>{if(event.key==='Escape' && state.atlasRectangleArmed)cancelRectangle();});
       listen(doc.getElementById('atlas-generate-form'), 'submit', event => {
         event.preventDefault();
         const atlasOptions = {
+          region_plates:doc.getElementById('atlas-generate-subject')?.value || 'hearths',
           include_world: Boolean(doc.getElementById('atlas-generate-world')?.checked),
           include_continents: Boolean(doc.getElementById('atlas-generate-continents')?.checked),
           include_regions: Boolean(doc.getElementById('atlas-generate-regions')?.checked),
@@ -1003,6 +1049,12 @@
             ? { region_outline: false } : {}),
         };
         const status = doc.getElementById('atlas-generate-status');
+        if(atlasOptions.region_plates==='rectangle') {
+          const values=['south','north','west','east'].map(key=>doc.getElementById('atlas-region-'+key)?.value);
+          if(values.some(value=>value==='' || !Number.isFinite(Number(value)))){if(status)status.textContent='Choose two corners or enter all four rectangle coordinates.';return;}
+          atlasOptions.region_bounds=values.map(Number);
+          atlasOptions.region_title=doc.getElementById('atlas-region-title')?.value || 'Selected atlas region';
+        }
         if (!atlasOptions.include_world && !atlasOptions.include_continents && !atlasOptions.include_regions) {
           if (status) status.textContent = 'Choose at least one sheet type.';
           return;
@@ -1076,6 +1128,7 @@
     }
 
     function dispose() {
+      state.atlasRectangleArmed=false;rectangleFirst=null;rectangleWorld=null;
       pendingLabelRefresh = null;
       stageObserver?.disconnect?.();
       stageObserver = null;
@@ -1108,6 +1161,7 @@
     }
 
     const controller = Object.freeze({
+      rectanglePoint,cancelRectangle,
       init: setupAtlasViewer,
       render: loadAtlasPlates,
       dispose,

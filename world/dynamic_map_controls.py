@@ -255,6 +255,11 @@ def _precipitation_categories() -> list[dict]:
 
 def _view_categories(world_dir: str, view_id: str,
                      data: np.lib.npyio.NpzFile) -> list[dict]:
+    if view_id=='tectonics':
+        from matplotlib import colormaps
+        from matplotlib.colors import to_hex
+        return [_category(str(int(value)),f'Plate {int(value)+1}',to_hex(colormaps['tab20'](int(value)%20)),int(value))
+                for value in np.unique(data['plate_id']) if value>=0]
     if SCALED_VIEW_REGISTRY[view_id].get("dynamic_mode") in {
             "scalar", "variants", "natural"}:
         return []
@@ -827,6 +832,13 @@ def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
     style = presentation["map_style"]
     spec["map_style"] = style
     spec["shallows"] = presentation["shallows"]
+    if view_id=='tectonics':
+        spec['parameters']=[dict(key='land_fill',label='Land fill',default='50',control='range',options=[
+            dict(key=str(value),label=f'{value}%') for value in range(0,101,5)])]
+        spec['reading_note']='Dark coastlines distinguish land from sea. Hover a plate for its saved area, oceanic reference age and rotation. Motion speed is modelled, not measured.'
+    if spec.get('mode') in {'scalar','variants'}:
+        from .map_palettes import options
+        spec.setdefault('parameters',[]).append(dict(key='palette',label='Colour gradient',default='default',options=options()))
     if not presentation["rivers"]:
         # The author switched the rivers off for this world's maps: a data
         # map opens without them too, and its own Rivers box can still
@@ -864,6 +876,10 @@ def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
     for scale in [spec.get("value_scale")] + list(spec.get("variants", [])):
         if scale and scale.get("gradient"):
             scale["gradient"] = [grade_hex(color, style) for color in scale["gradient"]]
+    for parameter in spec.get('parameters',[]):
+        if parameter['key']=='palette':
+            for option in parameter['options']:
+                option['gradient']=[grade_hex(color,style) for color in option['gradient']]
     return spec
 
 

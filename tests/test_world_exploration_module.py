@@ -66,7 +66,10 @@ def test_world_exploration_lifecycle_owns_all_seventeen_listeners_once():
         *[["add", id_, event] for id_, event in (
             ("btn-lore-overlay", "click"),
             ("btn-close-lore-overlay", "click"),
+            ('map-lettering-text','input'),('map-lettering-icons','input'),('map-lettering-fixedSize','input'),
+            ('map-lettering-textSize','input'),('map-lettering-iconSize','input'),
             ("btn-region-lens", "click"),
+            ('btn-move-region-lens','click'),
             ("btn-climate-explain", "click"),
             ("btn-close-region", "click"),
             ("btn-close-lore-feature", "click"),
@@ -117,6 +120,7 @@ def test_overlay_preferences_are_world_scoped_and_drop_unknown_categories():
         # with the world's other overlay choices; on unless turned off.
         "writes": [["cartovox.loreOverlay.world_7", {
             "enabled": True, "categories": ["capitals"], "sculpt": True,
+            'lettering':dict(text=True,icons=True,fixedSize=True,textSize=1,iconSize=1),
             "known": ["capitals", "wonders"],
             "realm_enabled": True, "realm_categories": ["capitals"],
             "political": {

@@ -134,6 +134,7 @@
 
       function composeAtlasPlateBrowserDomain() {
         return window.AtlasPlateBrowser.create({
+          prepareRectangle:()=>{actions.setRegionLensArmed(false);actions.setClimateExplainArmed(false);actions.setMapMeasureEnabled(false);},
           document,
           window,
           state,

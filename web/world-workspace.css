@@ -1677,9 +1677,8 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .map-dock-readout 
     grid-template-columns: minmax(0, 1fr);
   }
   :where(body.world-workspace-ready) #tab-studio #map-view-name { display: none; }
-  /* No hover on a phone, so no coordinate line; the key stays, because the
-     class filter lives in it. */
-  :where(body.world-workspace-ready) #tab-studio .world-readout-line { display: none; }
+  /* Narrow windows can still have a mouse or stylus. Keep saved-cell
+     readings available alongside the class filter at every window width. */
   :where(body.world-workspace-ready) #tab-studio .map-dock-readout {
     width: 100%;
     justify-self: stretch;

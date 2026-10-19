@@ -102,6 +102,7 @@
       try {
         storage?.setItem(loreOverlayStorageKey(), JSON.stringify({
           enabled: state.loreOverlayEnabled,
+          lettering: state.mapLettering,
           categories: Array.from(state.loreOverlayCategories),
           // Every category the author has been offered, so one added later
           // arrives with its own default rather than unticked.
@@ -137,6 +138,10 @@
       state.loreOverlayKnown = new Set(
         [...valid, ...(Array.isArray(saved?.known) ? saved.known : [])]);
       state.loreOverlayEnabled = Boolean(saved?.enabled);
+      const lettering=saved?.lettering || {};
+      state.mapLettering={text:lettering.text!==false,icons:lettering.icons!==false,fixedSize:lettering.fixedSize!==false,
+        textSize:Math.max(.6,Math.min(1.8,Number(lettering.textSize)||1)),
+        iconSize:Math.max(.6,Math.min(1.8,Number(lettering.iconSize)||1))};
       for (const view of politicalViews) {
         const key = view === 'realms' ? 'realm' : view;
         const choice = view === 'realms'
@@ -217,6 +222,15 @@
       const svg = elements.loreMapOverlay;
       const choices = elements.loreOverlayCategories;
       if (!data || !svg || !choices) return;
+      const lettering=state.mapLettering || {text:true,icons:true,fixedSize:true,textSize:1,iconSize:1};
+      svg.classList.toggle('hide-text',!lettering.text);
+      svg.classList.toggle('hide-symbols',!lettering.icons);
+      svg.style.setProperty('--lore-text-size',lettering.textSize);
+      svg.style.setProperty('--lore-icon-size',lettering.iconSize);
+      for (const key of ['text','icons','fixedSize','textSize','iconSize']) {
+        const input=doc.getElementById('map-lettering-'+key);
+        if (input) { if (input.type==='checkbox') input.checked=lettering[key]; else input.value=lettering[key]; }
+      }
       renderedMapView = currentMapView()?.id;
       const selected = overlayCategories();
       const colour = new Map(
@@ -446,7 +460,8 @@
         if (!fraction) return;
         marker.setAttribute(
           'transform', `translate(${(fraction.x * plate.width).toFixed(3)} `
-            + `${(fraction.y * plate.height).toFixed(3)})`);
+            + `${(fraction.y * plate.height).toFixed(3)})`
+            + (state.mapLettering?.fixedSize!==false ? ` scale(${1/Math.max(1,state.mapZoom || 1)})` : ''));
       });
       declutterProvinceNames();
       context.decorateOverlay?.(svg);
@@ -547,7 +562,15 @@
       else { renderLoreOverlay(); saveLoreOverlayChoices(); }
     }
 
+    function cancelAtlasSelection() {
+      if(!state.atlasRectangleArmed)return;
+      state.atlasRectangleArmed=false;
+      const button=doc.getElementById('btn-atlas-rectangle');
+      button?.setAttribute('aria-pressed','false');if(button)button.textContent='Atlas rectangle';
+    }
+
     function setRegionLensArmed(armed) {
+      if(armed)cancelAtlasSelection();
       if (armed && state.climateExplainArmed) setClimateExplainArmed(false);
       if (armed && state.mapMeasureEnabled) setMapMeasureEnabled(false);
       state.regionLensArmed = Boolean(armed && state.activeWorldId);
@@ -558,6 +581,11 @@
           ? 'Choose centre' : 'Regional lens';
       }
       if (state.regionLensArmed) {
+        // Free the map for the next centre, including on narrow windows
+        // where the current lens occupies the whole exposed map area.
+        regionRequest += 1;
+        state.pendingRegion = null;
+        elements.regionExplorer?.classList.add('hidden');
         const view = currentMapView();
         if (!view || view.layout !== 'world-map'
             || view.inspectable === false) selectMapView('relief');
@@ -571,6 +599,7 @@
     }
 
     function setClimateExplainArmed(armed) {
+      if(armed)cancelAtlasSelection();
       if (armed && state.regionLensArmed) setRegionLensArmed(false);
       if (armed && state.mapMeasureEnabled) setMapMeasureEnabled(false);
       state.climateExplainArmed = Boolean(armed && state.activeWorldId);
@@ -770,8 +799,16 @@
         setLoreOverlayEnabled(!overlayEnabled()));
       listen(doc.getElementById('btn-close-lore-overlay'), 'click', () =>
         setLoreOverlayEnabled(false));
+      for (const key of ['text','icons','fixedSize','textSize','iconSize']) {
+        listen(doc.getElementById('map-lettering-'+key),'input',event=>{
+          state.mapLettering ||= {text:true,icons:true,fixedSize:true,textSize:1,iconSize:1};
+          state.mapLettering[key]=event.target.type==='checkbox'?event.target.checked:Number(event.target.value);
+          renderLoreOverlay();saveLoreOverlayChoices();
+        });
+      }
       listen(regionButton, 'click', () =>
         setRegionLensArmed(!state.regionLensArmed));
+      listen(doc.getElementById('btn-move-region-lens'), 'click', () => setRegionLensArmed(true));
       listen(doc.getElementById('btn-climate-explain'), 'click', () =>
         setClimateExplainArmed(!state.climateExplainArmed));
       listen(doc.getElementById('btn-close-region'), 'click', () =>

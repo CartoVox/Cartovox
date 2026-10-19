@@ -26,8 +26,8 @@ an incidental strip of whatever surrounds it.
 Deliberate limits
 -----------------
 
-* Regions are contiguous. A landform that appears in three separate places is
-  three regions, because that is what an author names separately.
+* Tiny nearby islands may share a region with matching ground across a short
+  sea gap. Larger islands and remote islands retain their own regions.
 * Field availability varies by world age. A world saved before surface
   geology existed has no bedrock, and one built before the resource model has
   no drainage. Every input except elevation and land is optional and the
@@ -60,6 +60,7 @@ MIN_REGION_KM2 = 120_000.0
 #: fixed area. The threshold is scaled to the world's own land so a small
 #: planet does not come out with four regions and a large one with thousands.
 TARGET_REGION_COUNT = 160
+ISLAND_GROUP_REACH_KM = 350.0
 
 #: A river corridor needs at least this much catchment to be its own region.
 RIVER_CORRIDOR_MIN_DRAINAGE_KM2 = 120_000.0
@@ -461,6 +462,37 @@ def _label_for(landform: str, character: str) -> str:
     return f"{tone} {form}"
 
 
+def _group_small_islands(grid,labels,classes,areas,landmass_map,landmass_area,minimum,fixed=frozenset()):
+    """Attach tiny islands to nearby matching regions, never through sea chains."""
+    counts=np.bincount(labels[labels>=0])
+    ordered=np.argsort(labels.ravel(),kind='stable');sorted_labels=labels.ravel()[ordered]
+    def cells(identifier):return ordered[np.searchsorted(sorted_labels,identifier,'left'):np.searchsorted(sorted_labels,identifier,'right')]
+    tiny=[];dominant={}
+    for identifier in areas:
+        indices=cells(identifier)
+        values=classes.ravel()[indices]
+        dominant[identifier]=int(_dominant(values))
+        masses=np.unique(landmass_map.ravel()[indices])
+        if (identifier not in fixed and counts[identifier]<=8 and areas[identifier]<minimum
+                and all(landmass_area.get(int(mass),minimum)<minimum for mass in masses)
+                and len(np.unique(values))==1):tiny.append(identifier)
+    hosts=set(areas)-set(tiny)-set(fixed)
+    labels=labels.copy();areas=dict(areas);joined=0
+    for kind in sorted({dominant[identifier] for identifier in tiny}):
+        candidates=[identifier for identifier in hosts if dominant[identifier]==kind]
+        if not candidates:continue
+        mask=np.isin(labels,candidates)&(classes==kind)
+        distance,nearest=jump_flood_distance(grid,mask,labels=labels)
+        for identifier in tiny:
+            if dominant[identifier]!=kind:continue
+            indices=cells(identifier)
+            closest=indices[np.argmin(distance.flat[indices])]
+            target=int(nearest.flat[closest])
+            if target in hosts and distance.flat[closest]<=ISLAND_GROUP_REACH_KM:
+                labels.flat[indices]=target;areas[target]+=areas.pop(identifier);joined+=1
+    return labels,areas,joined
+
+
 def build_physiography(grid, elevation, land, *, moisture=None,
                        temperature=None, biome_id=None, bedrock_id=None,
                        drainage_km2=None, is_river=None,
@@ -549,6 +581,8 @@ def build_physiography(grid, elevation, land, *, moisture=None,
     # each other, so "has no neighbour" would miss it entirely.
     landmass_map, landmasses = label_components(grid, land)
     landmass_area = {row["id"]: float(row["area_km2"]) for row in landmasses}
+    labels,areas,grouped=_group_small_islands(grid,labels,classes,areas,landmass_map,landmass_area,minimum_km2,fixed)
+    merged+=grouped
 
     contacts = _neighbour_pairs(labels)
     adjacency: Dict[int, set] = {}
@@ -611,6 +645,7 @@ def build_physiography(grid, elevation, land, *, moisture=None,
             "area_km2": round(float(areas[region]), 1),
             "area_share": round(float(cell_area.sum() / land_total), 5),
             "cells": int(cells.size),
+            'landmass_count':int(len(np.unique(landmasses_at[cells]))),
             "centroid": {
                 "latitude_deg": round(float(np.average(latitudes,
                                                        weights=cell_area)), 3),

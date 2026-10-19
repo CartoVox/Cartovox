@@ -87,7 +87,7 @@ def _dynamic_map_options(query: Query, control_spec: Mapping) -> dict:
     }
     for parameter in control_spec.get("parameters") or []:
         key = str(parameter.get("key") or "")
-        if key not in {"origin", "season", "direction", "sea_level_delta", "species", "compare_species"}:
+        if key not in {"origin", "season", "direction", "sea_level_delta", "species", "compare_species", "palette", "land_fill"}:
             continue
         values = query.get(key) or ()
         options[key] = values[0] if values else parameter.get("default")

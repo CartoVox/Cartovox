@@ -190,7 +190,8 @@ def get_reading(_world_id: str, world_dir: str, query: Query,
                 world_dir, lat, lon, query_value(query, "species", "") or None,
                 query_value(query, "compare_species", "none"),
                 query_value(query, "variant", "suitability")))
-        return JsonResponse(read_point(world_dir, lat, lon, season, layer))
+        parameters={key:query_value(query,key,'') for key in ('variant','origin','season','direction','sea_level_delta','species','compare_species') if query_value(query,key,'')}
+        return JsonResponse(read_point(world_dir, lat, lon, season, layer, parameters))
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, KeyError, ValueError) as exc:

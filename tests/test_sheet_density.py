@@ -332,14 +332,17 @@ def test_the_catalog_offers_tiers_or_says_why_not(world):
 
     reasons = {view_id: views[view_id]["resolution"].get("reason")
                for view_id in ("wind_midwinter", "civilization",
-                               "imported_map", "tectonics")}
+                               "imported_map")}
     assert views["style_ink"]["resolution"]["mode"] == "sheet_redraw"
     assert reasons == {
         "wind_midwinter": "seasonal_fields_saved_coarse",
         "civilization": "traced_rivers_not_saved",
         "imported_map": "authored_picture",
-        "tectonics": "required_saved_fields_missing",
     }
+    # Interactive plate colour/fill needs the saved grid, not the optional
+    # provenance report used to reconstruct the older captioned sheet.
+    assert views["tectonics"]["resolution"]["mode"] == "saved_field_rerender"
+    assert views["tectonics"]["resolution"]["selector"] is True
     for view_id in reasons:
         assert views[view_id]["resolution"]["mode"] == "original_only"
         assert views[view_id]["resolution"]["selector"] is False

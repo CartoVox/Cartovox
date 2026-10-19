@@ -204,7 +204,7 @@ def _keyed(response: RouteResponse, world_dir: str, view: str, control_spec: Map
         title = next((row["title"] for row in STATIC_MAP_VIEWS if row["id"] == view), view)
         key = describe(control_spec, title, variant=options.get("variant"),
                        parameters={name: options.get(name) for name in
-                                   ("origin", "season", "direction", "sea_level_delta", "species", "compare_species")
+                                   ("origin", "season", "direction", "sea_level_delta", "species", "compare_species", "palette", "land_fill")
                                    if options.get(name) is not None},
                        selected=options.get("selected_keys"))
     else:
@@ -376,7 +376,12 @@ def get_scaled_map(world_id: str, world_dir: str, query: Query,
 
     view = query_value(query, "view", "") or ""
     if view in sheet_density.SHEET_REGISTRY:
-        return _scaled_sheet(world_id, world_dir, query, view)
+        # Tectonics can now be an interactive saved-field picture. Keep the
+        # captioned-sheet fallback for older worlds without those fields.
+        from world.dynamic_map_controls import dynamic_map_spec
+        if not (SCALED_VIEW_REGISTRY.get(view, {}).get("dynamic_filter")
+                and dynamic_map_spec(world_dir, view)):
+            return _scaled_sheet(world_id, world_dir, query, view)
     if view not in SCALED_SOURCE_FILES:
         return JsonResponse({
             "error": "That view cannot be redrawn from saved numerical fields.",

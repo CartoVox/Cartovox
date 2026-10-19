@@ -89,6 +89,50 @@ This note grows as the work lands.
 
 ## Map exploration and sharing
 
+- Continuous map layers now offer a Colour gradient picker, including Viridis,
+  Cividis, Magma, blue and blue-to-red ramps. The choice becomes that layer's
+  default on this device. Pictures, higher-density drawings, on-screen scales
+  and downloaded keys use the same ramp; numerical values and units stay the
+  same. Named map views retain their selected ramp.
+- Atlas → Generate selected sheets can now illustrate every saved realm,
+  including realms beyond the suggested regional-plate count, with up to 256
+  realm plates per request. A Selected rectangle can be entered as coordinates
+  or marked with two corners using World → Tools → Atlas rectangle. Date-line
+  rectangles are supported, and each chosen area gets its own stable plate
+  identity. Named and unlabelled versions use the same saved geography;
+  existing plates remain available and no world simulation is rerun.
+- Tectonic plates now draw from saved plate fields with a Land fill slider,
+  clear coastlines, coloured boundaries and motion arrows when available.
+  Hover readings show the plate's saved area, oceanic reference age, Euler pole,
+  angular rotation and local modelled movement speed where those records exist.
+- Changing map layers now keeps zoom, position and a compatible map turn when
+  the world and projection match. View → Keep position can switch this off;
+  different projections still open at their home view. The existing named-view
+  shelf continues to save and restore chosen positions. Explicit saved views,
+  focused places and gestures made during loading take precedence over the
+  automatic position retention.
+- View → Overlay text and symbols separates lettering from symbols, gives
+  each its own size control, and can keep their screen size steady while
+  zooming. Choices are remembered for each world on this device, including on
+  realm and subdivision maps. These controls affect interactive overlays;
+  illustrated plates retain their named and unlabelled export choices.
+- The open Regional lens has a Move regional lens button. Choose it, then
+  click the new centre without opening the cell inspector instead. Its panel
+  steps aside while choosing so the map remains reachable on narrow screens.
+- New generation and terrain rebuilds group tiny islands with nearby larger
+  natural regions when their terrain and climate class match. Only islands
+  of at most eight cells below the region area threshold and within 350 km
+  qualify; remote islands, different terrain and held local-rebuild regions
+  retain their identities. Sea cells stay outside the regions.
+- The lower-left hover reader now covers additional dynamic layers, including
+  UV exposure and vegetation types. Readings follow the selected variant and
+  saved native-cell classification, show units for numerical fields, and say
+  when no value is available rather than inventing a zero. Narrow windows
+  retain the reader too. Repeated map control changes no longer leave a
+  completed drawing marked busy. Realm atlas titles still follow name edits
+  after a later request adds rectangle plates. Hover caches follow refreshed
+  map revisions so rebuilding a world replaces its older cell readings.
+
 - Atlas VTT exports now offer Include world maps, places and lore (GM), on
   by default. Saved numbered maps, atlas plates and city plans become separate
   native maps/scenes. Individual settlements and landmarks keep their original

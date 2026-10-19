@@ -939,3 +939,71 @@ def test_shared_season_uses_real_saved_wind_entries_and_restores_saved_views():
     assert result['refused'] is False
     assert result['restored'] == 'wind_midwinter'
     assert result['returned'] == 'midwinter'
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize("departure", ["same", "projection", "world", "disabled", "sheet", "explicit", "gesture"])
+def test_layer_camera_preserves_only_compatible_world_maps(departure):
+    result = _run("""
+      const state={...baseState};
+      const keep=control('map-keep-view');keep.checked=true;nodes[keep.id]=keep;
+      const first={id:'relief',available:true,title:'Relief',url:'/relief.png',
+        layout:'world-map',projection:{id:'equal-earth'}};
+      const second={...first,id:'temperature',url:'/temperature.png'};
+      state.mapCatalog=[first,second];
+      let restores=0;
+      const controller=mapCatalog.create({document,window:windowTarget,state,elements,
+        mapWorkspace,requestAnimationFrame:()=>{},
+        captureMapCamera:()=>({zoom:3,longitude:24,latitude:15}),
+        restoreMapCamera:()=>restores++});
+      controller.init();controller.selectMapView('relief');
+      state.mapZoom=3;state.mapPan={x:35,y:18};
+      if(DEPARTURE==='projection')second.projection={id:'robinson'};
+      if(DEPARTURE==='world')state.activeWorldId='world-b';
+      if(DEPARTURE==='disabled')keep.checked=false;
+      if(DEPARTURE==='sheet')second.layout='sheet';
+      controller.selectMapView('temperature',DEPARTURE==='explicit'?{preserveCamera:false}:{});
+      if(DEPARTURE==='gesture'){state.mapZoom=4;state.mapPan={x:55,y:24};}
+      for(const listener of [...image.listeners.get('load')||[]])listener();
+      process.stdout.write(JSON.stringify({zoom:state.mapZoom,pan:state.mapPan,restores}));
+    """.replace('DEPARTURE', json.dumps(departure)))
+    if departure == "same":
+        assert result == {"zoom": 3, "pan": {"x": 35, "y": 18}, "restores": 1}
+    elif departure == "gesture":
+        assert result == {"zoom": 4, "pan": {"x": 55, "y": 24}, "restores": 0}
+    else:
+        assert result == {"zoom": 1, "pan": {"x": 0, "y": 0}, "restores": 0}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_repeating_a_dynamic_detail_control_does_not_leave_a_busy_image():
+    result = _run("""
+      const state={...baseState,activeLayer:'temperature'};
+      const view={id:'temperature',available:true,url:'/temperature.png',layout:'world-map',
+        dynamic:{mode:'scalar',categories:[],parameters:[],overlays:[]}};
+      state.mapCatalog=[view];
+      const controller=mapCatalog.create({document,window:windowTarget,state,elements,
+        mapDetailTarget:()=>({url:'/ready-detail.png',original:false}),
+        cancelMapDetailRequest:()=>image.removeAttribute('aria-busy'),
+        requestMapDetail:()=>{}});
+      controller.refreshActiveDynamicMap();controller.refreshActiveDynamicMap();
+      process.stdout.write(JSON.stringify({busy:image.getAttribute('aria-busy')}));
+    """)
+    assert result == {"busy": None}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize("saved,expected", [("cividis", "cividis"), ("obsolete", "default")])
+def test_palette_default_is_validated_and_applies_to_another_world(saved, expected):
+    result = _run("""
+      const state={...baseState};
+      const controller=mapCatalog.create({document,window:windowTarget,state,elements,
+        storage:{getItem:key=>key==='cartovox.mapPalette.temperature'?SAVED:null}});
+      const view={id:'temperature',dynamic:{mode:'scalar',categories:[],overlays:[],
+        parameters:[{key:'palette',default:'default',options:[{key:'default'},{key:'cividis'}]}]}};
+      const first=controller.dynamicMapFilter(view).parameters.palette;
+      state.activeWorldId='world-b';
+      const second=controller.dynamicMapFilter(view).parameters.palette;
+      process.stdout.write(JSON.stringify([first,second]));
+    """.replace('SAVED', json.dumps(saved)))
+    assert result == [expected, expected]

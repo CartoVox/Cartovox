@@ -62,3 +62,38 @@ def test_the_reading_route_answers_quickly_and_validates_its_query(tmp_path):
         f"/api/worlds/{world_id}/reading", query={"lat": ["north"]},
         worlds_root=str(tmp_path))
     assert bad.status == 400 and "lat" in bad.body["error"]
+
+
+def test_browser_hover_cache_follows_refreshed_map_source():
+    import json
+    import shutil
+    import subprocess
+    from pathlib import Path
+    import pytest
+    node=shutil.which('node')
+    if not node:pytest.skip('Node is required')
+    module=Path(__file__).resolve().parents[1]/'web/map-hover-reading.js'
+    script=r"""
+      global.state={activeWorldId:'one',activeLayer:'uv_exposure',mapCatalog:[
+        {id:'uv_exposure',layout:'world-map',dynamic:{mode:'variants'},url:'/map?rev=one'}]};
+      const api=require(MODULE),listeners={};
+      let calls=0,time=1000;Date.now=()=>time;
+      const image={naturalWidth:360,getBoundingClientRect:()=>({left:0,top:0,width:360,height:180}),
+        addEventListener:(name,fn)=>listeners[name]=fn,removeEventListener:()=>{}};
+      const reading={style:{},textContent:'',hidden:true};
+      const nodes={'active-map-img':image,'map-mouse-coords':{},'map-hover-reading':reading};
+      const doc={getElementById:id=>nodes[id],addEventListener:()=>{},removeEventListener:()=>{}};
+      const win={setTimeout,fetch:async()=>({ok:true,json:async()=>({layer_reading:{line:'UV '+(++calls)}})})};
+      const controller=api.create(doc,win);controller.init();
+      (async()=>{
+        const move=async()=>{time+=100;listeners.mousemove({clientX:180,clientY:90});await new Promise(setImmediate);};
+        await move();await move();
+        const before=calls;
+        state.mapCatalog[0].url='/map?rev=two';await move();
+        process.stdout.write(JSON.stringify({before,after:calls,line:reading.textContent}));
+        controller.dispose();
+      })().catch(error=>{console.error(error);process.exit(1);});
+    """.replace('MODULE',json.dumps(str(module)))
+    result=subprocess.run([node,'-e',script],text=True,capture_output=True,timeout=30)
+    assert result.returncode==0,result.stderr
+    assert json.loads(result.stdout)=={'before':1,'after':2,'line':'UV 2'}

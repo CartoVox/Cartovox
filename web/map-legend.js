@@ -79,6 +79,10 @@
       let categoryStructure = null;
       const escape = context.escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
 
+      function paletteGradient(view,filter,fallback) {
+        const option=view.dynamic?.parameters?.find(row=>row.key==='palette')?.options?.find(row=>row.key===filter.parameters?.palette);
+        return option?.gradient?.length ? option.gradient : fallback;
+      }
       function scaleDisplay(scale) {
         const kind = units.kindForMetricUnit?.(scale?.unit);
         return {
@@ -424,8 +428,9 @@
           const filter = context.dynamicMapFilter?.(view) || {};
           const variants = view.dynamic.variants || [];
           const parameters = view.dynamic.parameters || [];
-          const active = variants.find(row => row.key === filter.variant)
-            || variants[0];
+          const selectedVariant = variants.find(row => row.key === filter.variant) || variants[0];
+          const active = selectedVariant && {...selectedVariant,
+            gradient: paletteGradient(view,filter,selectedVariant.gradient)};
           if (!active) {
             hide();
             return;
@@ -543,7 +548,8 @@
           ? (view.dynamic.mode === 'scalar' ? view.dynamic.value_scale : null)
           : view?.value_scale;
         if (continuousScale) {
-          const scale = continuousScale;
+          const filter=context.dynamicMapFilter?.(view) || {};
+          const scale = {...continuousScale,gradient:paletteGradient(view,filter,continuousScale.gradient)};
           const display = scaleDisplay(scale);
           // Significant digits keep a logarithmic low end from becoming zero.
           const number = (value) => {
@@ -560,6 +566,7 @@
           const gradient = `linear-gradient(90deg, ${
             (scale.gradient || []).join(', ')})`;
           target.innerHTML = `
+            ${(view.dynamic?.parameters || []).map(parameter=>`<label class="map-property-parameter">${escape(parameter.label)}<select data-map-parameter="${escape(parameter.key)}">${parameter.options.map(option=>`<option value="${escape(option.key)}" ${option.key===(filter.parameters?.[parameter.key] || parameter.default)?'selected':''}>${escape(option.label)}</option>`).join('')}</select></label>`).join('')}
             <div class="map-property-head">
               <strong data-i18n="Scale">Scale</strong>
               <span>${escape(scale.label)}${scale.log ? ' · logarithmic' : ''}</span>
@@ -588,6 +595,9 @@
           const classesCollapsed = Boolean(context.mapClassesAreCollapsed?.());
           target.innerHTML = `
             <div class="map-filter-head">
+              ${(view.dynamic.parameters || []).map(parameter=>parameter.control==='range'
+                ? `<label>${escape(parameter.label)}<input type="range" min="0" max="100" step="5" data-map-parameter="${escape(parameter.key)}" value="${escape(filter.parameters?.[parameter.key] || parameter.default)}"><output>${escape(filter.parameters?.[parameter.key] || parameter.default)}%</output></label>`
+                : `<label>${escape(parameter.label)}<select data-map-parameter="${escape(parameter.key)}">${parameter.options.map(option=>`<option value="${escape(option.key)}" ${option.key===(filter.parameters?.[parameter.key] || parameter.default)?'selected':''}>${escape(option.label)}</option>`).join('')}</select></label>`).join('')}
               <div>
                 <strong data-i18n="Visible classes">Visible classes</strong>
                 <span data-map-class-count>${filter.selected.size} of ${categories.length} selected</span>

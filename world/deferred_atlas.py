@@ -23,6 +23,7 @@ from .plates import (WORLD_PLATE_FILENAME, WORLD_UNLABELLED_FILENAME, choose_pla
 from .sheet_files import drop_png_twin, find_sheet
 from .sphere import Grid
 from .windows_safe import replace_file
+from .atlas_subjects import slot as _subject_slot
 
 
 SOURCE_FILE = "atlas_source.json"
@@ -498,6 +499,8 @@ def _fresh_plates(inputs: Mapping[str, Any], world_dir: str,
     selection = selection or {}
     framing = region_framing(selection)
     cfg = inputs["cfg"]
+    from .atlas_subjects import plan as subject_plan
+    subjects=subject_plan(inputs,selection)
     fresh = choose_plates(
         inputs["grid"], cfg, inputs["land"], inputs["elevation"],
         inputs["hydrology"], inputs["civilization"], inputs["fantasy"],
@@ -505,6 +508,8 @@ def _fresh_plates(inputs: Mapping[str, Any], world_dir: str,
         max_continents=cfg.plate_max_continents,
         max_regions=cfg.plate_max_regions, **framing,
     )
+    if subjects is not None:
+        return [row for row in fresh if row['kind']!='region']+subjects,None
     return plan(fresh, inputs["grid"], cfg, inputs["land"], world_dir,
                 selection.get("region_plates"), outline=framing["outline"])
 
@@ -588,11 +593,20 @@ def _current_plate_titles(inputs: Mapping[str, Any],
     """Current canon titles matched to stable numeric plate slots."""
     selection = (inputs["summary"].get("atlas_render") or {}).get("selection") or {}
     fresh, _note = _fresh_plates(inputs, world_dir, selection if world_dir else None)
-    return {
-        (str(plate.get("kind")), str(plate.get("file") or "")[:2]):
+    titles = {
+        _subject_slot(plate):
             str(plate.get("title") or "")
         for plate in fresh
     }
+    # A later rectangle request does not remove earlier realm sheets. Their
+    # names must still follow canon, even outside the suggested-plate limit.
+    names = (inputs.get("names") or {}).get("realms") or {}
+    for plate in _authored_completed_plates(inputs["summary"].get("atlas_plates") or []):
+        if plate.get("realm_subject"):
+            identifier = plate.get("realm_id")
+            if identifier is not None and names.get(f"C{int(identifier) + 1}"):
+                titles[_subject_slot(plate)] = names[f"C{int(identifier) + 1}"]
+    return titles
 
 
 def render_saved_atlas_variants(
@@ -630,14 +644,15 @@ def render_saved_atlas_variants(
         fresh, _note = _fresh_plates(inputs, world_dir, {
             "region_plates": atlas_options.get(
                 "region_plates", (render_state.get("selection") or {}).get("region_plates")),
-            **region_framing_choice(atlas_options)})
+            **region_framing_choice(atlas_options),
+            **{key:atlas_options[key] for key in ('region_bounds','region_title') if key in atlas_options}})
         # Canon names can change a suggested filename. Reuse the existing
         # slot so a redesign replaces that sheet rather than leaving a second
         # copy with the old name in the collection.
-        old_files = {(str(plate.get("kind")), str(plate.get("file") or "")[:2]):
+        old_files = {_subject_slot(plate):
                      plate["file"] for plate in authored if plate.get("kind") != "world"}
         fresh = [dict(plate, file=old_files.get(
-            (str(plate.get("kind")), str(plate.get("file") or "")[:2]), plate["file"]))
+            _subject_slot(plate), plate["file"]))
                  for plate in fresh]
         authored = select_plate_formats(fresh, atlas_options)
         if not authored:
@@ -658,7 +673,7 @@ def render_saved_atlas_variants(
             stopped = True
             break
         plate = dict(source_plate, label_output=requested)
-        slot = (str(plate.get("kind")), str(plate.get("file") or "")[:2])
+        slot = _subject_slot(plate)
         if titles.get(slot):
             plate["title"] = titles[slot]
         paths = plate_output_paths(plate, plates_dir)

@@ -44,6 +44,7 @@
   /* The line for a layer, from a reading. Exported for tests. */
   function readingText(kind, reading) {
     if (!reading) return '';
+    if (kind === 'layer') return reading.layer_reading?.line || 'No saved reading at this cell';
     if (kind === 'species') return reading.species?.line || '';
     if (kind === 'hazard') return reading.hazard ? reading.hazard.line : '';
     if (kind === 'koppen') {
@@ -107,11 +108,11 @@
     function layerKind() {
       const st = appState();
       const layer = st.activeLayer;
-      if (!layer || !LAYERS[layer]) return null;
+      if (!layer) return null;
       const view = Array.isArray(st.mapCatalog) ? st.mapCatalog.find(row => row.id === layer) : null;
       if (globalThis.AtlasMapKeyView?.enabled(st, view)) return null;
       if (view && view.layout && view.layout !== 'world-map') return null;
-      return LAYERS[layer];
+      return LAYERS[layer] || (view?.dynamic?.mode==='natural' ? 'biome' : layer==='tectonics' || view?.dynamic ? 'layer' : null);
     }
 
     function busy() {
@@ -227,13 +228,15 @@
       const season = WIND_SEASON[layer] || '';
       /* Cells are a quarter degree on the finest saved grids; key at that. */
       const filter = st.dynamicMapFilters?.[`${st.activeWorldId}:${layer}`] || {};
-      const speciesQuery = kind === 'species' ? '&' + new URLSearchParams({
+      const speciesQuery = kind === 'layer' ? '&'+new URLSearchParams({...filter.parameters,variant:filter.variant || ''}).toString() : kind === 'species' ? '&' + new URLSearchParams({
         species: filter.parameters?.species || 'cattle',
         compare_species: filter.parameters?.compare_species || 'none',
         variant: filter.variant || 'suitability',
       }).toString() : '';
-      const key = `${st.activeWorldId}:${speciesQuery}:${layer}:${(Math.round(point.lat * 4) / 4).toFixed(2)},${(Math.round(point.lon * 4) / 4).toFixed(2)}`;
       const view = Array.isArray(st.mapCatalog) ? st.mapCatalog.find(row => row.id === layer) : null;
+      // A refreshed catalogue carries a new source revision in its URL.
+      // Do not reuse a pre-edit reading after the saved world is rebuilt.
+      const key = `${st.activeWorldId}:${view?.url || ''}:${speciesQuery}:${layer}:${(Math.round(point.lat * 4) / 4).toFixed(2)},${(Math.round(point.lon * 4) / 4).toFixed(2)}`;
       /* Maps that cannot be inspected get their coordinates here; the
          inspectable ones already show them. */
       const overrideBase = Boolean(view && view.inspectable === false);
@@ -253,7 +256,7 @@
       last = now;
       show(baseText, '…', overrideBase);
       fetchReading(st.activeWorldId, key, point.lat, point.lon, season,
-        kind === 'hazard' || kind === 'species' ? layer : '', speciesQuery).then(reading => {
+        ['hazard','species','layer'].includes(kind) ? layer : '', speciesQuery).then(reading => {
         if (current?.key !== key) return;
         show(current.base, readingText(kind, reading), current.overrideBase);
       });

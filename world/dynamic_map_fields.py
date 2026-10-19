@@ -48,6 +48,7 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
         # and measures distance to the coast in native cells.
         wanted = {"elevation", "land"}
     wanted.update({"is_river", "drainage_km2", "lake"})
+    if view_id=='tectonics':wanted.update({'boundary_type','plate_velocity_east','plate_velocity_north'} & set(data.files))
     if view_id == "geological_survey":
         wanted.add("boundary_type")
     fields: dict[str, np.ndarray] = {}

@@ -49,7 +49,7 @@ def _render(data_path: str, view_id: str, variant_key: str,
             cradles_enabled: bool, arid_support_enabled: bool,
             scale: int, tracks_enabled: bool = False,
             active_only: bool = False, marine_sediments: bool = False,
-            land_deposits: bool = False, ice_cover: bool = False, *,
+            land_deposits: bool = False, ice_cover: bool = False, palette_key: str = 'default', land_fill_key: str = '50', *,
             map_style: str = "natural", shallows: str = "glow") -> bytes:
     world_dir = os.path.dirname(data_path)
     with np.load(data_path, allow_pickle=False) as data:
@@ -87,10 +87,13 @@ def _render(data_path: str, view_id: str, variant_key: str,
             if view_id == "ocean_crust_age":
                 rgb[~np.isfinite(render_data["ocean_age_myr"])] = (244, 241, 232)
 
-        if spec.get("mode") in {"scalar", "variants"}:
+        if view_id=='tectonics':
+            from .tectonic_map import paint
+            rgb=paint(rgb,render_data,categories,selected,land,float(land_fill_key)/100)
+        elif spec.get("mode") in {"scalar", "variants"}:
             rgb = _paint_scalar(
                 rgb, render_data, view_id, land, variant_key or None, spec["map_style"],
-                value_scale=spec.get("value_scale"))
+                value_scale=spec.get("value_scale"),palette=palette_key)
         elif view_id == "resources":
             rgb = _paint_resources(
                 rgb, shade, render_data, categories, selected, land)
@@ -254,6 +257,8 @@ def render_dynamic_map(world_dir: str, view_id: str,
                        sea_level_delta: str | None = None,
                        species: str | None = None,
                        compare_species: str | None = None,
+                       palette: str | None = None,
+                       land_fill: str | None = None,
                        scale: int = 1) -> bytes:
     """Render one filtered PNG without mutating the saved world."""
     if view_id not in DYNAMIC_VIEW_IDS:
@@ -273,11 +278,11 @@ def render_dynamic_map(world_dir: str, view_id: str,
     variant_key = str(validate_view_variant(view_id, variant) or "")
     supplied_parameters = {
         "origin": origin, "season": season, "direction": direction,
-        "sea_level_delta": sea_level_delta, "species": species, "compare_species": compare_species,
+        "sea_level_delta": sea_level_delta, "species": species, "compare_species": compare_species, "palette":palette,'land_fill':land_fill,
     }
     parameter_values = {"origin": "", "season": "annual",
                         "direction": "outbound", "sea_level_delta": "0",
-                        "species": "", "compare_species": "none"}
+                        "species": "", "compare_species": "none", "palette":"default",'land_fill':'50'}
     for parameter in spec.get("parameters") or []:
         key = str(parameter.get("key") or "")
         options = {
@@ -342,7 +347,7 @@ def render_dynamic_map(world_dir: str, view_id: str,
         bool(rivers), bool(lakes), bool(graticule), bool(labels),
         bool(spread), bool(wild_crops), bool(cradles), bool(arid_support),
         scale, bool(tracks), bool(active_only),
-        bool(marine_sediments), bool(land_deposits), bool(ice_cover))
+        bool(marine_sediments), bool(land_deposits), bool(ice_cover),parameter_values['palette'],parameter_values['land_fill'])
     # Kept in memory and in the world's render cache (world/render_cache.py),
     # keyed by the files the view is drawn from and the look -- not by when
     # presentation.json was saved, which a projection change also touches.

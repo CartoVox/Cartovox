@@ -74,6 +74,8 @@
 
       function composeMapCatalogDomain() {
         return window.AtlasMapCatalog.create({
+          captureMapCamera: () => services.mapInteractionsDomain?.captureCamera?.(),
+          restoreMapCamera: camera => services.mapInteractionsDomain?.restoreCamera?.(camera),
           document,
           window,
           state,

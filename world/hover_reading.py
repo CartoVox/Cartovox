@@ -82,7 +82,7 @@ def _load_fields(world_dir: str) -> Dict[str, Any]:
     if not os.path.isfile(data_path):
         raise FileNotFoundError("This world has no saved data grid")
     wanted = ["elevation", "land", "biome_id", "temp_annual", "precip_annual",
-              "wind_u", "wind_v", "drainage_km2", "aridity"]
+              "wind_u", "wind_v", "drainage_km2", "aridity", "plate_id", "plate_velocity_east", "plate_velocity_north"]
     wanted += [f"season_{season}_wind_{axis}" for season in SEASONS for axis in "uv"]
     fields: Dict[str, Any] = {}
     # The saved winds already blow the way the planet's spin sent them; the
@@ -167,7 +167,7 @@ def _value(field, row: int, col: int, shape) -> Optional[float]:
 
 def read_point(world_dir: str, latitude: float, longitude: float,
                season: Optional[str] = None,
-               layer: Optional[str] = None) -> Dict[str, Any]:
+               layer: Optional[str] = None, parameters=None) -> Dict[str, Any]:
     """Everything a hover line needs about one place."""
     fields = _load_fields(world_dir)
     elevation = fields["elevation"]
@@ -241,4 +241,10 @@ def read_point(world_dir: str, latitude: float, longitude: float,
             reading["hazard"] = hazard_reading(world_dir, str(layer), row, col)
         except (KeyError, LookupError, ValueError):
             pass
+    if layer:
+        from .layer_reading import reading as layer_reading,plate_reading
+        try:
+            reading['layer_reading']=(plate_reading(world_dir,fields,row,col,shape) if layer=='tectonics'
+                                      else layer_reading(world_dir,layer,row,col,parameters))
+        except (OSError,KeyError,ValueError):reading['layer_reading']=None
     return reading

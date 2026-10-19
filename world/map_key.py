@@ -102,6 +102,7 @@ def describe(spec: Mapping[str, Any], title: str, *, variant: Optional[str] = No
     for parameter in spec.get("parameters") or []:
         key = str(parameter.get("key"))
         chosen = str((parameters or {}).get(key) or parameter.get("default") or "")
+        if key=='palette' and chosen=='default':continue
         option = next((row for row in parameter.get("options") or []
                        if str(row.get("key")) == chosen), None)
         if option and not (key == "compare_species" and (chosen == "none" or variant in (None, "suitability"))):
@@ -146,6 +147,10 @@ def describe(spec: Mapping[str, Any], title: str, *, variant: Optional[str] = No
         if contract.get("marine_data_available") is False and any(o.get("domain") == "sea" for o in selected_options):
             note += " Marine habitat inputs are unavailable; uncoloured cells are not zero suitability."
         note += " Lake surfaces are excluded from marine envelopes; wetland species are land-cell envelopes."
+    if scale:
+        palette=next((row for row in spec.get('parameters',[]) if row.get('key')=='palette'),{})
+        option=next((row for row in palette.get('options',[]) if row.get('key')==(parameters or {}).get('palette')),{})
+        if option.get('gradient'):scale['gradient']=list(option['gradient'])
     return {"title": str(title or ""), "choices": choices, "note": note or str(spec.get("reading_note") or ""),
             "scale": scale, "swatches": swatches}
 

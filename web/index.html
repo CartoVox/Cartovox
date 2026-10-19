@@ -4214,6 +4214,7 @@
                 </div>
                 <div class="world-drawer-body">
                   <div class="region-controls">
+                    <button type="button" id="btn-move-region-lens" class="btn btn-ghost btn-sm">Move regional lens</button>
                     <label><span data-i18n="Named region">Named region</span><select id="region-preset"><option value="" data-i18n="Choose on map">Choose on map</option></select></label>
                     <label><span data-i18n="Radius">Radius</span><select id="region-radius"></select></label>
                     <label><span data-i18n="Map">Map</span><select id="region-view"></select></label>
@@ -4558,6 +4559,14 @@
                     </div>
                   </div>
                   <div class="map-appearance-control">
+                    <fieldset class="map-lettering-controls"><legend>Overlay text and symbols</legend>
+                      <label><input id="map-lettering-text" type="checkbox" checked>Text</label>
+                      <label><input id="map-lettering-icons" type="checkbox" checked>Symbols</label>
+                      <label><input id="map-lettering-fixedSize" type="checkbox" checked>Keep size while zooming</label>
+                      <label>Text size<input id="map-lettering-textSize" type="range" min="0.6" max="1.8" step="0.1" value="1"></label>
+                      <label>Symbol size<input id="map-lettering-iconSize" type="range" min="0.6" max="1.8" step="0.1" value="1"></label>
+                    </fieldset>
+                    <label class="map-detail-control"><input type="checkbox" id="map-keep-view" checked>Keep position between matching projections</label>
                     <label class="map-detail-control" for="map-style-select">
                       <span data-i18n="Map look">Map look</span>
                       <select id="map-style-select" aria-describedby="map-style-note" disabled>
@@ -4625,6 +4634,7 @@
                   <button id="btn-region-lens" class="hud-action" type="button"
                           title="A temporary close view; not the Lands gazetteer, not a child map"
                           aria-pressed="false" aria-controls="region-explorer" data-i18n="Regional lens" data-i18n-attrs="title">Regional lens</button>
+                  <button id="btn-atlas-rectangle" class="hud-action" type="button" aria-pressed="false">Atlas rectangle</button>
                   <button id="btn-climate-lab" class="hud-action" type="button"
                           aria-pressed="false" aria-controls="climate-lab-panel"
                           title="Test the climate against a changed season, tilt or ocean" data-i18n="Climate Lab" data-i18n-attrs="title">Climate Lab</button>
@@ -4820,6 +4830,19 @@
                   <label data-i18n="World"><input id="atlas-generate-world" type="checkbox" checked> World</label>
                   <label data-i18n="Continents"><input id="atlas-generate-continents" type="checkbox" checked> Continents</label>
                   <label data-i18n="Regions"><input id="atlas-generate-regions" type="checkbox"> Regions</label>
+                </fieldset>
+                <label>Regional subjects<select id="atlas-generate-subject">
+                  <option value="hearths">Suggested regions</option><option value="realms">All realms</option>
+                  <option value="mine">My drawn realms and child maps</option><option value="rectangle">Selected rectangle</option>
+                </select></label>
+                <fieldset id="atlas-rectangle-fields" hidden><legend>Rectangle coordinates</legend>
+                  <label>Title<input id="atlas-region-title" maxlength="120" value="Selected atlas region"></label>
+                  <label>South<input id="atlas-region-south" type="number" min="-90" max="90" step="any"></label>
+                  <label>North<input id="atlas-region-north" type="number" min="-90" max="90" step="any"></label>
+                  <label>West<input id="atlas-region-west" type="number" min="-180" max="180" step="any"></label>
+                  <label>East<input id="atlas-region-east" type="number" min="-180" max="180" step="any"></label>
+                  <button id="atlas-choose-rectangle" type="button" class="btn btn-ghost btn-sm">Choose two corners on map</button>
+                  <small>West greater than east crosses the date line.</small>
                 </fieldset>
                 <label data-tip="Fit each regional plate to all of its region, or keep the closer view around its capital" data-i18n="Region frame">Region frame
                   <select id="atlas-generate-region-frame" disabled>
