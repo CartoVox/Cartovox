@@ -377,3 +377,30 @@ def test_sharper_preview_discloses_the_current_unmeasured_shape_boundary():
     assert 'Left to you:' in result['html'] and 'Current geometry checks do not observe rifts.' in result['html']
     assert 'chosen ice-age scenario' in result['html']
     assert 'Saved-world mismatch' not in result['html']
+
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize('mode', ['recipe', 'keep_ground'])
+def test_resolution_upgrade_sends_explicit_selected_terrain_mode(mode):
+    result = _run("""
+      (async()=>{
+        controls['resolution-upgrade-terrain-mode']={value:MODE};
+        const sent=[],confirmations=[],polls=[];
+        const controller=worldDashboard.create({document,
+          state:{activeWorldId:'source',activeWorldData:{name:'Source',resolution:{width:720,height:360,full_width:1440,full_height:720}}},
+          requestConfirmation:async value=>{confirmations.push(value);return true;},
+          fetch:async(url,options)=>{sent.push({url,body:JSON.parse(options.body)});return {ok:true,json:async()=>({world_id:'copy'})};},
+          pollGenerationLogs:id=>polls.push(id)});
+        controller.init();await controller.upgradeResolution();
+        process.stdout.write(JSON.stringify({sent,confirmations,polls}));
+      })();
+    """.replace('MODE', json.dumps(mode)))
+    assert result['sent'] == [{'url': '/api/worlds/source/upgrade-resolution', 'body': {'terrain_mode': mode}}]
+    assert result['polls'] == ['copy']
+    notice = result['confirmations'][0]['description']
+    assert 'The Quick project remains untouched' in notice
+    if mode == 'keep_ground':
+        assert 'nearest neighbour' in notice and 'no new subcell terrain evidence' in notice
+    else:
+        assert 'same seed and saved recipe' in notice

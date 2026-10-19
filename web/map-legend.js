@@ -69,7 +69,7 @@
        keeps their place when the key is drawn again. */
     const FOCUS_ATTRIBUTES = Object.freeze([
       'data-map-parameter-search', 'data-map-parameter-group',
-      'data-map-parameter', 'data-map-variant', 'data-map-class',
+      'data-map-season', 'data-map-parameter', 'data-map-variant', 'data-map-class',
       'data-map-overlay', 'data-map-filter-action',
     ]);
 
@@ -362,7 +362,7 @@
         if (view?.dynamic && !['scalar', 'variants', 'natural'].includes(view.dynamic.mode)) {
           const filter = context.dynamicMapFilter?.(view);
           const structure = JSON.stringify([view.id, view.title, view.dynamic,
-            Boolean(filter?.expanded), Boolean(context.mapClassesAreCollapsed?.())]);
+            Boolean(filter?.expanded), Boolean(context.mapClassesAreCollapsed?.()), context.mapSeason?.(view)]);
           // A redraw can arrive while a label is being pressed. Keep its
           // input alive so the browser can finish that click's activation.
           if (filter && categoryStructure === structure
@@ -380,7 +380,20 @@
           categoryStructure = structure;
         } else categoryStructure = null;
         const mark = focusMark();
+        const season = context.mapSeason?.(view);
+        // Keep the existing season parameter as the single picker; only maps
+        // without one need a shared control above their ordinary key.
         paint(view);
+        if (season && target) {
+          const hasPicker = season.options.length && (view.dynamic?.parameters || []).some(row => row.key === 'season');
+          const picker = !hasPicker && season.options.length ? `
+            <label class="map-browse-pick"><span>Season</span>
+              <select data-map-season aria-label="Season">${season.options.map(row => `
+                <option value="${escape(row.key)}" ${row.key === season.effective ? 'selected' : ''}>${escape(row.label)}</option>`).join('')}</select>
+            </label>` : '';
+          target.insertAdjacentHTML('afterbegin', `<div class="map-season-state">${picker}<p class="map-reading-note" data-map-season-note>${escape(season.note)}</p></div>`);
+          target.classList.remove('hidden');
+        }
         restoreFocus(mark);
       }
 

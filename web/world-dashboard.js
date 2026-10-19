@@ -446,6 +446,7 @@
               ? ` (${value(bestDrawingWidth)} × ${value(bestDrawingHeight)})` : ''} from this exact saved world. The simulation remains ${value(savedResolution.width)} × ${value(savedResolution.height)}; no geography or lore is changed.</span>` : ''}
             ${simulationUpgradeAvailable ? `<span><b>Full simulation rebuild</b> uses the same seed and saved recipe in a separate ${value(savedResolution.full_width)} × ${value(savedResolution.full_height)} project, then rebuilds the complete Map Library. Broad geography should remain familiar, but finer coastlines, rivers, climate boundaries, settlements, names, and generated lore can change. This Quick project stays untouched.</span>` : ''}
             ${atlasLater ? '<span data-i18n="The saved numerical fields and plate framing are ready. Creating the atlas later does not re-run terrain, climate, rivers, settlements, names, or lore.">The saved numerical fields and plate framing are ready. Creating the atlas later does not re-run terrain, climate, rivers, settlements, names, or lore.</span>' : ''}
+            ${simulationUpgradeAvailable ? '<label>Terrain for the finer project <select id="resolution-upgrade-terrain-mode"><option value="recipe">Rebuild the saved recipe</option><option value="keep_ground">Keep current ground and coastline</option></select></label><span>Keep current ground resamples saved metre heights and the categorical coast. It adds cells without inventing finer terrain; climate, rivers, ice, settlements and lore can change.</span>' : ''}
             <div class="dashboard-output-actions">
               ${simulationUpgradeAvailable ? '<button type="button" class="btn btn-primary btn-sm" data-ui-action="upgrade-simulation-resolution" data-i18n="Rebuild at full simulation resolution">Rebuild at full simulation resolution</button>' : ''}
               ${bestDrawingAvailable ? `<button type="button" class="btn ${simulationUpgradeAvailable ? 'btn-ghost' : 'btn-primary'} btn-sm" data-ui-action="use-best-quality-maps">${bestDrawingEnabled ? 'Use automatic map detail' : 'Use best-quality drawings'}</button>` : ''}
@@ -680,10 +681,18 @@
         const resolution = world.resolution || {};
         const source = `${value(resolution.width)} × ${value(resolution.height)}`;
         const target = `${value(resolution.full_width)} × ${value(resolution.full_height)}`;
+        const terrainMode = node('resolution-upgrade-terrain-mode')?.value === 'keep_ground' ? 'keep_ground' : 'recipe';
+        const keepGround = terrainMode === 'keep_ground';
         if (!await context.requestConfirmation?.({
           eyebrow: 'Full simulation rebuild',
           title: `Rebuild ${world.name || sourceWorldId} at ${target}?`,
-          description: 'CartoVox will create a separate full-resolution project from '
+          description: keepGround
+            ? `CartoVox will create a separate ${target} project using the current saved ground. `
+              + 'Ground elevations are interpolated in metres within each coastline side and the categorical coastline is resampled by nearest neighbour. '
+              + 'Existing terrain edits are baked once and kept areas follow the new grid. '
+              + 'There is no new subcell terrain evidence. Climate, rivers, ice, biomes, settlements, names, lore '
+              + 'and the complete Map Library rebuild and can change. The Quick project remains untouched.'
+            : 'CartoVox will create a separate full-resolution project from '
             + 'the same seed and saved recipe, then re-run tectonics, climate, rivers, '
             + 'biomes, settlements, names, lore, and the complete Map Library. '
             + `Moving from ${source} to ${target} adds real simulated detail, so broad `
@@ -705,7 +714,7 @@
             `/api/worlds/${encodeURIComponent(sourceWorldId)}/upgrade-resolution`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: '{}',
+              body: JSON.stringify({terrain_mode: terrainMode}),
             });
           const result = await response.json();
           if (!initialized || version !== commandVersion

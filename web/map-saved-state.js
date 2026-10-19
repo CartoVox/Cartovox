@@ -101,6 +101,9 @@
           Object.assign(filter, {...view.filters, selected: new Set(view.filters.selected),
             overlays: {...view.filters.overlays}, parameters: {...view.filters.parameters}});
         }
+        // A saved season becomes this world's preference, just like choosing
+        // it in the legend. Scenario Journey direction remains per view.
+        catalog.restoreMapSeason?.(layer, view.filters?.parameters?.season);
         catalog.selectMapView(view.layer);
         await ready(current); guard();
         interactions.turnTo(view.turn);

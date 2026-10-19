@@ -1733,10 +1733,13 @@ def post_upgrade_resolution(source_world_id: str, source_dir: str, body: Body,
     worlds_root = str(_context(context, "worlds_root")())
     try:
         target_tier = normalise_tier(body.get("tier") or "full")
-    except ValueError as exc:
+        terrain_mode = body.get("terrain_mode", "recipe")
+        if not isinstance(terrain_mode, str) or terrain_mode not in {"recipe", "keep_ground"}:
+            raise ValueError("Terrain mode must be recipe or keep_ground.")
+    except (TypeError, ValueError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
     try:
-        upgrade_plan = resolution_upgrade_plan(source_dir, target_tier)
+        upgrade_plan = resolution_upgrade_plan(source_dir, target_tier, terrain_mode)
         seed = saved_world_seed(source_dir)
         if seed is None:
             raise ValueError(
@@ -1756,7 +1759,7 @@ def post_upgrade_resolution(source_world_id: str, source_dir: str, body: Body,
     target_dir = os.path.join(worlds_root, target_world_id)
     spec = world_update_job_runners.ResolutionUpgradeSpec(
         source_world_id, source_dir, target_world_id, target_dir, seed, preset,
-        target_tier)
+        target_tier, terrain_mode)
     return _launch(context, JobLaunch(
         world_id=target_world_id, seed=seed, preset=preset,
         first_line=(f"[   0.0s] rebuilding {source_world_id} at "

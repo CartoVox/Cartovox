@@ -31,6 +31,7 @@ def run(body):
       const controller=create({state, captureLandmarks:()=>captureLandmarks ? captureLandmarks() : {
         enabled:state.loreOverlayEnabled,categories:[...state.loreOverlayCategories],realm:state.relationsRealm},
         catalog:{dynamicMapFilter:()=>filter, selectMapView:id=>calls.push(['layer',id]),
+          restoreMapSeason:(view,value)=>calls.push(['season',view.id,value]),
           changePresentation: async value=>{calls.push(['presentation',value]);Object.assign(state.mapPresentation,value);return true;}},
         interactions:{captureCamera:()=>({x:.7,y:.3,zoom:2}),restoreCamera:value=>restoreCamera(value),turnTo:value=>calls.push(['turn',value])},
         projection:{centreLongitude:()=>20,PROJECTIONS:{equirectangular:{},robinson:{}}},
@@ -55,7 +56,7 @@ def test_snapshot_copies_filters_and_restores_existing_owners():
       await controller.restore(saved,()=>true);
       assert.deepEqual([...filter.selected],['mountain']);
       assert.equal(filter.parameters.season,'winter');
-      assert.deepEqual(calls.map(row=>row[0]),['pause','presentation','layer','turn','camera','landmarks','grid','release']);
+      assert.deepEqual(calls.map(row=>row[0]),['pause','presentation','season','layer','turn','camera','landmarks','grid','release']);
       assert.deepEqual(calls.find(row=>row[0]==='landmarks')[1],saved.landmarks);
     ''')
 
@@ -111,3 +112,15 @@ def test_failed_camera_releases_drawing_and_keeps_error():
       assert.equal(calls.at(-1)[0],'release');
       assert.equal(calls.some(row=>row[0]==='grid'),false);
     ''')
+
+
+
+def test_restore_applies_the_saved_season_before_selecting_and_drawing():
+    run("""
+      const saved=controller.capture();
+      await controller.restore(saved,()=>true);
+      const season=calls.findIndex(row=>row[0]==='season');
+      const drawing=calls.findIndex(row=>row[0]==='layer');
+      assert.equal(calls[season][2],'winter');
+      assert.ok(season>=0 && season<drawing);
+    """)

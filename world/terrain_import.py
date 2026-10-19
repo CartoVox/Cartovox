@@ -550,8 +550,12 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
         land = elevation > 0.0
         reconciled_cells = 0
         if snapshot and authored_land is not None:
-            from .tectonic_guide import resize
-            authored_land = resize(authored_land.astype(np.int16), grid.w, grid.h).astype(bool)
+            # Keep saved dry basins and categorical coasts, while never mixing
+            # ocean-floor heights into land (or land heights into ocean) when
+            # a preserved foundation moves onto a finer grid. Same-grid data
+            # stays exact; no +/-1 m sign reconciliation applies to snapshots.
+            authored_land, elevation, _moved = _confirmed_coast(
+                authored_land, relative, relative, elevation, grid)
             land = authored_land.copy()
         elif authored_land is not None:
             authored_land, elevation, moved_cells = _confirmed_coast(

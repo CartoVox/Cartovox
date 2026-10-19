@@ -144,6 +144,49 @@
       const requestFrame = context.requestAnimationFrame
         || (callback => callback());
       const setTimeoutFn = context.setTimeout || setTimeout;
+      const seasonPreferences = new Map();
+      const SEASON_LABELS = {annual: 'Annual', midwinter: 'Midwinter', spring: 'Spring', midsummer: 'Midsummer', autumn: 'Autumn'};
+      const SHARED_SEASON_VIEWS = new Set(['natural_colour', 'maritime_accessibility']);
+      function seasonParameter(view) {
+        return SHARED_SEASON_VIEWS.has(view?.id)
+          ? view.dynamic?.parameters?.find(row => row.key === 'season') : null;
+      }
+      function windSeason(view) {
+        return /^wind_(midwinter|spring|midsummer|autumn)$/.exec(view?.id || '')?.[1] || null;
+      }
+      function mapSeason(view) {
+        if (!state.activeWorldId || !view) return null;
+        const preferred = seasonPreferences.get(state.activeWorldId) || 'annual';
+        const parameter = seasonParameter(view);
+        const options = parameter?.options || (windSeason(view)
+          ? state.mapCatalog.filter(row => row.available && windSeason(row)).map(row => ({key: windSeason(row), label: SEASON_LABELS[windSeason(row)]})) : []);
+        const effective = windSeason(view) || (parameter
+          ? (options.some(row => row.key === preferred) ? preferred
+            : options.some(row => row.key === 'annual') ? 'annual' : parameter.default || options[0]?.key)
+          : null);
+        if (!options.length && preferred === 'annual') return null;
+        return {preferred, effective, options,
+          label: SEASON_LABELS[preferred] || preferred,
+          note: effective === preferred ? 'Season follows compatible maps in this world.'
+            : effective ? `${SEASON_LABELS[preferred]} unavailable here; showing ${SEASON_LABELS[effective] || effective}. Your preferred season is retained.`
+            : `${SEASON_LABELS[preferred]} retained for compatible maps. This view keeps its saved annual, composite or nonseasonal content.`};
+      }
+      function restoreMapSeason(view, value) {
+        value = value || windSeason(view);
+        const choices = mapSeason(view);
+        if (!choices?.options.some(row => row.key === value)) return false;
+        seasonPreferences.set(state.activeWorldId, value);
+        return true;
+      }
+      function setMapSeason(value) {
+        const view = state.mapCatalog.find(row => row.id === state.activeLayer);
+        const choices = mapSeason(view);
+        if (!choices?.options.some(row => row.key === value)) return false;
+        restoreMapSeason(view, value);
+        if (windSeason(view)) return selectMapView(`wind_${value}`);
+        refreshActiveDynamicMap();
+        return true;
+      }
       let initialized = false;
       let catalogVersion = 0;
       // The world whose home view (the author's own imported picture, when
@@ -289,6 +332,7 @@
       }
 
       function dispose() {
+        seasonPreferences.clear();
         releasePresentationDrawing();
         if (!initialized) return;
         initialized = false;
@@ -457,6 +501,11 @@
         const input = event.target;
         const view = state.mapCatalog.find(
           item => item.id === state.activeLayer);
+        if (input.matches?.('[data-map-season]')
+            || (input.dataset?.mapParameter === 'season' && seasonParameter(view))) {
+          setMapSeason(input.value);
+          return;
+        }
         const filter = dynamicMapFilter(view);
         if (!filter) return;
         if (input.matches?.('[data-map-variant]')) {
@@ -548,6 +597,7 @@
       }
 
       function clearMapCatalog(label = 'No world open', options = {}) {
+        seasonPreferences.clear();
         node('map-viewport')?.classList?.remove('is-key-view');
         const stage = node('map-container');
         if (stage) stage.scrollTop = 0;
@@ -1041,6 +1091,8 @@
               || parameter.options?.[0]?.key || '';
           }
         }
+        const season = mapSeason(view);
+        if (seasonParameter(view) && season?.effective) filter.parameters.season = season.effective;
         return filter;
       }
 
@@ -1302,6 +1354,11 @@
       function selectMapView(viewId) {
         const view = state.mapCatalog.find(item => item.id === viewId);
         if (!view || !view.available) return false;
+        if (windSeason(view)) {
+          // A named sheet is an explicit season choice; do not silently open
+          // a differently named sheet because of the previous preference.
+          seasonPreferences.set(state.activeWorldId, windSeason(view));
+        }
         state.activeLayer = view.id;
         state.activeMapGroup = view.group;
         rememberView(state.activeWorldId, view.id);
@@ -1765,6 +1822,9 @@
         renderInteractionPoints,
         renderMapCatalog,
         selectMapGroup,
+        mapSeason,
+        setMapSeason,
+        restoreMapSeason,
         dynamicMapFilterKey,
         dynamicMapFilter,
         mapClassesAreCollapsed,

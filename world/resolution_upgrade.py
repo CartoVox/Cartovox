@@ -55,13 +55,16 @@ def _preserved_terrain(world_dir: str) -> int:
 
 
 def resolution_upgrade_plan(world_dir: str,
-                            target_tier: str = "full") -> Dict[str, Any]:
+                            target_tier: str = "full",
+                            terrain_mode: str = "recipe") -> Dict[str, Any]:
     """Describe the finer-simulation rebuild available for ``world_dir``.
 
     ``target_tier`` names the tier to rebuild at. A Sketch world can become
     Quick without paying for Full, which is the point of having a ladder.
     """
     target_tier = normalise_tier(target_tier)
+    if not isinstance(terrain_mode, str) or terrain_mode not in {"recipe", "keep_ground"}:
+        raise ValueError("Terrain mode must be recipe or keep_ground.")
     saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     if not isinstance(saved, dict) or not saved:
         raise ValueError(
@@ -84,19 +87,30 @@ def resolution_upgrade_plan(world_dir: str,
         raise ValueError(
             f"This world already uses the {target_tier} simulation tier.")
     kept = _preserved_terrain(world_dir)
-    if kept:
+    if kept and terrain_mode == "recipe":
         raise ValueError(
             f"This world keeps the saved heights of {kept} area{'s' if kept != 1 else ''} (kept rivers or "
             "lake basins, Preserve brush areas or regions described as kept). Those heights belong to "
             "this world's grid and a finer simulation cannot carry them, so the upgrade would stop "
             "part-way. Switch those edits off in Edits, upgrade, then keep them again in the finer world.")
+    if terrain_mode == "keep_ground":
+        from .datum_migration_validation import current_datum_recorded
+        current_datum_recorded(saved)
+        _validate_keep_ground(world_dir, cfg, finer_cfg)
     return {
+        "terrain_mode": terrain_mode,
         "source": source,
         "target": target,
         "target_tier": target_tier,
         "adjustments": adjustments,
         "migration": migration,
         "notice": (
+            "Saved ground elevations (rock under ice) are resampled in metres with bilinear interpolation within each coastline side; "
+            "the saved categorical coastline uses nearest-neighbour resampling. Existing "
+            "terrain edits are baked once. This adds simulation cells, not new measured "
+            "terrain or exact subcell geography. Rivers, climate, ice, biomes, settlements, "
+            "names and lore rebuild and can change. The source project stays untouched."
+            if terrain_mode == "keep_ground" else
             "The same seed and saved author recipe will be evaluated on a "
             "finer simulation grid. Broad geography should remain familiar, "
             "but coastlines, rivers, climate boundaries, settlements, names, "
@@ -159,9 +173,10 @@ def _stamp_source_grid(target_dir: str, source: Dict[str, Any]) -> None:
 def prepare_resolution_upgrade(source_dir: str, target_dir: str,
                                target_world_id: str,
                                target_tier: str = "full",
+                               terrain_mode: str = "recipe",
                                ) -> Tuple[Any, Dict[str, Any]]:
     """Create the isolated project shell consumed by the finer re-simulation."""
-    plan = resolution_upgrade_plan(source_dir, target_tier)
+    plan = resolution_upgrade_plan(source_dir, target_tier, terrain_mode)
     saved = read_json(os.path.join(source_dir, "world_config.json"), {}) or {}
     cfg, _migration = load_saved_config(saved)
     cfg, _adjustments = enforce_studio_quality(
@@ -175,6 +190,10 @@ def prepare_resolution_upgrade(source_dir: str, target_dir: str,
     source_name = str(source_manifest.get("name") or f"World {seed}")
     target_name = f"{source_name} - {plan['target_tier'].capitalize()} simulation"
 
+    terrain_snapshot = None
+    if terrain_mode == "keep_ground":
+        from .terrain_snapshot import capture
+        terrain_snapshot = capture(source_dir)
     os.makedirs(target_dir, exist_ok=False)
     try:
         for filename in (*AUTHORITATIVE_FILES, *EXTRA_AUTHOR_FILES):
@@ -183,8 +202,8 @@ def prepare_resolution_upgrade(source_dir: str, target_dir: str,
 
         path_updates = {}
         for field in SOURCE_FIELDS:
-            path_updates[field] = _copy_configured_source(
-                source_dir, target_dir, getattr(cfg, field, ""))
+            path_updates[field] = ("" if terrain_snapshot is not None else _copy_configured_source(
+                source_dir, target_dir, getattr(cfg, field, "")))
 
         # A foundation manifest refers to its numeric companion.  Keep the
         # pair local even though only the manifest is named in the config.
@@ -195,8 +214,18 @@ def prepare_resolution_upgrade(source_dir: str, target_dir: str,
         _stamp_source_grid(target_dir, plan["source"])
 
         cfg = dataclasses.replace(
-            cfg, seed=int(seed), out_dir=target_dir, **path_updates)
+            cfg, seed=int(seed), out_dir=target_dir,
+            # Flattening was already applied to the saved ground; applying it
+            # to this imported snapshot would level it a second time.
+            land_relief="generated" if terrain_snapshot is not None else cfg.land_relief,
+            **path_updates)
         write_world_config(target_dir, cfg)
+        if terrain_snapshot is not None:
+            from .terrain_snapshot import install
+            install(target_dir, terrain_snapshot)
+            cfg, _migration = load_saved_config(read_json(
+                os.path.join(target_dir, "world_config.json"), {}))
+            _carry_terrain_protection(target_dir, cfg)
 
         # An existing illustrated atlas should be rebuilt against the finer
         # simulation.  The re-simulator uses directory presence as that intent.
@@ -230,3 +259,84 @@ def prepare_resolution_upgrade(source_dir: str, target_dir: str,
 
     return cfg, {**plan, "seed": int(seed), "preset": preset,
                  "target_name": target_name}
+
+
+
+def _carry_terrain_protection(target_dir: str, cfg) -> None:
+    """Rebind kept areas to the resampled snapshot, never to old-grid samples.
+
+    Geographic brushes and polygons already scale by coordinates. Feature
+    footprints carry their coverage onto the new grid, including kept lake
+    basins whose safety check requires explicit current-grid provenance.
+    """
+    from .terrain_import import import_heightfield
+    from .terrain_protection import TerrainProtection
+    from .region_briefs import terrain_operations
+    from .sphere import Grid
+    edits_path = os.path.join(target_dir, "overrides.json")
+    edits = read_json(edits_path, {}) or {}
+    shape = (int(cfg.height), int(cfg.width))
+    edits = _resample_protection_edits(edits, shape, cfg.radius_km)
+    atomic_write_json(edits_path, edits)
+    old = os.path.join(target_dir, "terrain_preservation.npz")
+    if os.path.exists(old):
+        os.unlink(old)
+    operations = list(edits.get("elevation_nudges", [])) + terrain_operations(edits.get("region_briefs", []))
+    grid = Grid(cfg.width, cfg.height, cfg.radius_km)
+    terrain = import_heightfield(cfg, grid)
+    protection = TerrainProtection.from_elevation(grid, terrain.elevation, operations)
+    if protection is not None:
+        protection.save(target_dir, grid)
+
+
+
+def _resample_protection_edits(edits, shape, radius_km):
+    from copy import deepcopy
+    from .terrain_footprint import decode_mask, encode_mask
+    edits = deepcopy(edits)
+    for operation in edits.get("elevation_nudges", []):
+        if operation.get("mode") == "protect" and operation.get("footprint") is not None:
+            operation["footprint"] = encode_mask(decode_mask(operation["footprint"], shape))
+            operation["source_radius_km"] = radius_km
+    return edits
+
+
+def _validate_keep_ground(world_dir, cfg, finer_cfg):
+    import numpy as np
+    from .edit_schema import enabled_operations
+    from .override import get_world_overrides
+    from .region_briefs import terrain_operations
+    from .sphere import Grid
+    from .terrain_protection import TerrainProtection, sculpt_protection_mask
+    from .terrain_snapshot import validate_saved_plates, bake_edits
+    with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as saved:
+        if not {"elevation", "land"}.issubset(saved.files):
+            raise ValueError("Keep current ground requires saved elevations and a categorical coastline.")
+        elevation, land = saved["elevation"], saved["land"]
+        if (elevation.shape != (cfg.height, cfg.width) or land.shape != elevation.shape
+                or not np.isfinite(elevation).all() or not np.isin(land, (0, 1)).all()):
+            raise ValueError("Keep current ground requires finite saved elevations and a categorical coastline on the saved recipe grid.")
+        if "plate_id" in saved.files:
+            validate_saved_plates(saved["plate_id"])
+            if saved["plate_id"].shape != elevation.shape:
+                raise ValueError("Saved plate regions must match the saved terrain grid.")
+    edits = get_world_overrides(world_dir)
+    operations = list(edits.get("elevation_nudges", [])) + terrain_operations(edits.get("region_briefs", []))
+    # Refuse corrupt or mismatched original preservation records before making
+    # a target directory. Do not quietly substitute today's heights for them.
+    TerrainProtection.from_world(Grid(cfg.width, cfg.height, cfg.radius_km), world_dir, operations)
+    target_edits = _resample_protection_edits(bake_edits(edits),
+                                            (finer_cfg.height, finer_cfg.width), cfg.radius_km)
+    operations = list(target_edits.get("elevation_nudges", [])) + terrain_operations(target_edits.get("region_briefs", []))
+    grid = Grid(finer_cfg.width, finer_cfg.height, finer_cfg.radius_km)
+    from .terrain_import import _confirmed_coast, _resize_float
+    from .surface_water_boundary import surface_heads
+    coast, heights, _moved = _confirmed_coast(land.astype(bool), elevation, elevation,
+        _resize_float(elevation, grid.w, grid.h), grid)
+    # A preserved coastline cannot silently flood or acquire an above-water
+    # ocean floor. Report unsupported saved/resampled terrain before a job
+    # creates a derivative, rather than clamping away its requested heights.
+    surface_heads(grid, heights, coast)
+    for operation in enabled_operations(operations):
+        if operation.get("mode") == "protect":
+            sculpt_protection_mask(grid, operation)

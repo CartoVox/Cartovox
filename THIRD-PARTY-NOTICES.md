@@ -1,5 +1,20 @@
 # Third-party notices
 
+## Earth elevation example
+
+The optional offline import example in `web/assets/reference/` contains a
+one-degree sample of NOAA ETOPO 2022 v1 ice-surface elevations, taken from
+the 60 arc-second global grid. Rows are north to south and elevations are
+metres above the EGM2008 geoid. It is an educational terrain input, not an
+observed climate product. Sampling misses small islands and local peaks.
+
+NOAA National Centers for Environmental Information. 2022: ETOPO 2022
+15 Arc-Second Global Relief Model. DOI: https://doi.org/10.25921/fd45-gt74.
+Accessed 19 October 2026. NOAA dedicates these data under CC0-1.0; see
+https://www.ncei.noaa.gov/access/metadata/landing-page/bin/iso?id=gov.noaa.ngdc.mgg.dem%3Aetopo_2022.
+The adjacent JSON records the exact sampling request, orientation, checksum
+and limitations. `tools/build_earth_example.py` reproduces the packaged sample.
+
 CartoVox includes the third-party components listed below. Each is licensed to you
 under its own terms, which apply to that component. Where a component's terms conflict
 with the CartoVox End User License Agreement (`EULA.md`), that component's terms

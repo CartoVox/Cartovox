@@ -240,3 +240,30 @@ def test_non_height_regions_keep_their_original_behaviour_when_captured(text):
     edits=snapshot.bake_edits({'region_briefs':[region]})
     assert 'baked_terrain' not in edits['region_briefs'][0]
     assert terrain_operations(edits['region_briefs']) == expected
+
+
+
+@pytest.mark.parametrize('scale', [1, 2])
+def test_snapshot_coastline_resampling_keeps_own_side_heights_and_dry_basin(tmp_path, scale):
+    from world.terrain_import import import_heightfield
+    from world.manifest import atomic_write_json
+    cfg = dataclasses.replace(CONFIG, width=180, height=90, out_dir=str(tmp_path))
+    heights = np.full((90, 180), -.25, np.float32)
+    land = np.zeros(heights.shape, bool); land[:, 90:] = True
+    heights[land] = .4
+    # Explicitly below-sea inland ground survives without a sign clamp.
+    heights[40:50, 140:150] = -25.
+    np.savez_compressed(tmp_path / 'world_data.npz', elevation=heights, land=land)
+    atomic_write_json(str(tmp_path / 'world_config.json'), dataclasses.asdict(cfg))
+    snapshot.install(str(tmp_path), snapshot.capture(str(tmp_path)))
+    cfg = dataclasses.replace(cfg, width=180*scale, height=90*scale,
+        terrain_heightmap_path=snapshot.FILENAME, terrain_ground='as_supplied')
+    imported = import_heightfield(cfg, Grid(cfg.width, cfg.height, cfg.radius_km))
+    np.testing.assert_array_equal(imported.land, land.repeat(scale, axis=0).repeat(scale, axis=1))
+    if scale == 1:
+        np.testing.assert_array_equal(imported.elevation, heights)
+    else:
+        np.testing.assert_array_equal(imported.elevation[:, 179], -.25)
+        np.testing.assert_array_equal(imported.elevation[:, 180], np.float32(.4))
+        np.testing.assert_array_equal(imported.elevation[84:96, 284:296], -25.)
+    assert imported.report['mapping']['coastline']['height_reconciled_cells'] == 0

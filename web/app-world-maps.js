@@ -56,6 +56,7 @@
           escapeHtml: actions.escapeHtml,
           dynamicMapFilter,
           mapClassesAreCollapsed,
+          mapSeason: view => services.mapCatalogDomain?.mapSeason?.(view),
         });
       }
 

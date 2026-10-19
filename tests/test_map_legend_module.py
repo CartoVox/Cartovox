@@ -19,7 +19,7 @@ def _run(script):
     source = textwrap.dedent(f"""
       const legendModule=require({json.dumps(module)});
       const classes=new Set(['hidden']);
-      const target={{innerHTML:'',classList:{{
+      const target={{innerHTML:'',insertAdjacentHTML(position,markup){{this.innerHTML=markup+this.innerHTML;}},classList:{{
         add(...names){{names.forEach(name=>classes.add(name));}},
         remove(...names){{names.forEach(name=>classes.delete(name));}},
         contains(name){{return classes.has(name);}}
@@ -314,3 +314,41 @@ def test_a_redraw_keeps_the_keyboard_where_it_was():
     """)
     assert result["afterSearch"] == {"attr": "species", "fresh": True, "range": [2, 2]}
     assert result["chip"] == "sea"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_shared_season_uses_one_existing_picker_and_explains_unsupported_view():
+    result = _run("""
+      const options=[{key:'annual',label:'Annual'},{key:'midsummer',label:'Midsummer'}];
+      const preference={preferred:'midsummer',effective:'midsummer',options,
+        note:'Season follows compatible maps in this world.'};
+      const controller=legendModule.create({...base,mapSeason:()=>preference});
+      const view={id:'natural_colour',title:'Natural colour',dynamic:{mode:'natural',
+        parameters:[{key:'season',label:'Season',default:'annual',options}]}};
+      filters.set(view.id,{parameters:{season:'midsummer'}});controller.render(view);
+      const natural=target.innerHTML;
+      preference.options=[];preference.effective=null;
+      preference.note='Midsummer retained for compatible maps. This view keeps its saved annual, composite or nonseasonal content.';
+      controller.render({id:'temperature'});
+      process.stdout.write(JSON.stringify({natural,unsupported:target.innerHTML,hidden:classes.has('hidden')}));
+    """)
+    assert result['natural'].count('<select') == 1
+    assert 'data-map-parameter="season"' in result['natural']
+    assert 'value="midsummer"' in result['natural']
+    assert '<select' not in result['unsupported']
+    assert 'Midsummer retained' in result['unsupported']
+    assert result['hidden'] is False
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_saved_wind_legend_gets_only_available_season_entries():
+    result = _run("""
+      const controller=legendModule.create({...base,mapSeason:()=>({preferred:'midwinter',effective:'midwinter',
+        options:[{key:'midwinter',label:'Midwinter'},{key:'spring',label:'Spring'}],note:'Season follows compatible maps in this world.'})});
+      controller.render({id:'wind_midwinter',title:'Midwinter winds'});
+      process.stdout.write(JSON.stringify({html:target.innerHTML}));
+    """)
+    assert result['html'].count('<select') == 1
+    assert 'data-map-season' in result['html']
+    assert 'selected>Midwinter' in result['html']
+    assert 'Midsummer' not in result['html']

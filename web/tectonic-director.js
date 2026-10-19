@@ -68,6 +68,7 @@
         undo: [],
         mapTool: 'select',
         selected: null,
+        selectedPlates: new Set(),
         marginStart: null,
         drag: null,
         suppressMapClick: false,
@@ -111,10 +112,76 @@
           director.doc = emptyDocument();
         }
         director.undo = [];
+        director.selected = null;
+        director.selectedPlates.clear();
       }
 
       function documentsMatch() {
         return JSON.stringify(director.doc) === JSON.stringify(director.applied);
+      }
+
+      function pruneSelection() {
+        const ids = new Set(director.doc.plates.map(plate => plate.id));
+        director.selectedPlates.forEach(id => {
+          if (!ids.has(id)) director.selectedPlates.delete(id);
+        });
+        if (director.selected && !entry(director.selected.kind, director.selected.id)) {
+          director.selected = null;
+        }
+      }
+
+      function pendingChanges() {
+        const parts = [];
+        for (const kind of ['plates', 'cratons', 'margins', 'hotspots']) {
+          const before = new Map(director.applied[kind].map(item => [item.id, item]));
+          const after = new Map(director.doc[kind].map(item => [item.id, item]));
+          const added = [...after.keys()].filter(id => !before.has(id)).length;
+          const removed = [...before.keys()].filter(id => !after.has(id)).length;
+          const edited = [...after].filter(([id, item]) => before.has(id)
+            && JSON.stringify(item) !== JSON.stringify(before.get(id))).length;
+          const label = { plates: 'plate', cratons: 'shield', margins: 'margin',
+            hotspots: 'hotspot' }[kind];
+          for (const [count, action] of [[added, 'added'], [edited, 'edited'], [removed, 'removed']]) {
+            if (count) parts.push(`${count} ${label}${count === 1 ? '' : 's'} ${action}`);
+          }
+        }
+        if (director.doc.name !== director.applied.name) parts.push('plan renamed');
+        return parts;
+      }
+
+      function selectPlate(id, selected = true) {
+        if (!entry('plates', id)) return;
+        if (selected) director.selectedPlates.add(id);
+        else director.selectedPlates.delete(id);
+        render();
+      }
+
+      function batchEditPlates(values = {}) {
+        pruneSelection();
+        const patch = {};
+        if (values.continental === true || values.continental === false
+            || values.continental === 'auto') patch.continental = values.continental;
+        for (const [key, min, max] of [
+          ['drift_bearing_deg', 0, 359], ['speed_scale', 0.1, 4],
+        ]) {
+          if (values[key] === undefined || values[key] === '') continue;
+          if (!finite(values[key]) || Number(values[key]) < min || Number(values[key]) > max) {
+            return { ok: false, message: `${key === 'speed_scale' ? 'Speed' : 'Bearing'} must be between ${min} and ${max}.` };
+          }
+          patch[key] = Number(values[key]);
+        }
+        if (!director.selectedPlates.size || !Object.keys(patch).length) {
+          return { ok: false, message: 'Select plates and choose at least one change.' };
+        }
+        const before = snapshot();
+        director.doc.plates.filter(plate => director.selectedPlates.has(plate.id))
+          .forEach(plate => Object.entries(patch).forEach(([key, value]) => {
+            if (value === 'auto') delete plate[key];
+            else plate[key] = value;
+          }));
+        const changed = JSON.stringify(before) !== JSON.stringify(director.doc);
+        commit(before, { message: `Updated ${director.selectedPlates.size} selected plates in the unapplied draft. Check, then use this plan.` });
+        return { ok: true, changed };
       }
 
       function saveDraft() {
@@ -225,11 +292,19 @@
             ? 'Unapplied draft — generation still uses the last applied tectonic plan.'
             : 'Draft matches the applied tectonic plan.');
         }
+        const summary = doc.getElementById?.('director-pending-changes');
+        if (summary) {
+          const changes = pendingChanges();
+          summary.textContent = changes.length
+            ? `Pending: ${changes.join(' · ')}. Check, then use this plan.`
+            : 'No pending tectonic changes.';
+        }
       }
 
       function commit(before, options = {}) {
         if (JSON.stringify(before) === JSON.stringify(director.doc)) return;
         director.undo.push(cloneDocument(before));
+        pruneSelection();
         if (director.undo.length > 50) director.undo.shift();
         invalidateCheck();
         saveDraft();
@@ -246,6 +321,7 @@
         const prior = director.undo.pop();
         if (!prior) return;
         director.doc = cloneDocument(prior);
+        pruneSelection();
         invalidateCheck();
         saveDraft();
         render();
@@ -264,6 +340,7 @@
         director.doc = cloneDocument(director.applied);
         invalidateCheck();
         director.selected = null;
+        director.selectedPlates.clear();
         director.marginStart = null;
         saveDraft();
         render();
@@ -273,6 +350,7 @@
       function clearDraft() {
         const before = snapshot();
         director.doc = emptyDocument();
+        director.selectedPlates.clear();
         director.selected = null;
         director.marginStart = null;
         commit(before, {
@@ -287,6 +365,7 @@
         director.applied = emptyDocument();
         director.undo = [];
         director.selected = null;
+        director.selectedPlates.clear();
         director.marginStart = null;
         invalidateCheck();
         saveApplied();
@@ -354,6 +433,28 @@
         card.dataset.directorKind = kind;
         card.dataset.directorId = entry.id;
         card.classList.toggle('has-conflict', problemSubjects(kind).has(entry.id));
+        if (kind === 'plates') {
+          const label = doc.createElement('label');
+          label.className = 'director-plate-selection';
+          const checkbox = doc.createElement('input');
+          checkbox.type = 'checkbox';
+          checkbox.checked = director.selectedPlates.has(entry.id);
+          checkbox.setAttribute('aria-label', `Select ${entry.name || entry.id} for batch editing`);
+          checkbox.dataset.directorPlateSelect = entry.id;
+          listenRendered(checkbox, 'change', () => {
+            const checked = checkbox.checked;
+            selectPlate(entry.id, checked);
+            const stage = director.activeStage || 'plates';
+            Array.from(doc.getElementById?.(`director-stage-${stage}`)
+              ?.querySelectorAll?.('[data-director-plate-select]') || [])
+              .find(node => node.dataset.directorPlateSelect === entry.id)?.focus?.();
+          });
+          label.appendChild(checkbox);
+          const text = doc.createElement('span');
+          text.textContent = 'Select';
+          label.appendChild(text);
+          card.appendChild(label);
+        }
         rowFields.forEach((field) => {
           let control;
           if (field.options) {
@@ -514,8 +615,9 @@
       function seedMarkup(kind, item, index) {
         if (!finite(item.lat) || !finite(item.lon)) return '';
         const target = projected(item);
-        const selected = director.selected?.kind === kind
-          && director.selected.id === item.id;
+        const selected = (director.selected?.kind === kind
+          && director.selected.id === item.id)
+          || (kind === 'plates' && director.selectedPlates.has(item.id));
         const marginStart = kind === 'plates' && director.marginStart === item.id;
         const conflict = problemSubjects(kind).has(item.id);
         const classes = [
@@ -530,6 +632,7 @@
           : '<circle class="director-seed-shape" r="13"></circle>';
         return `<g class="${classes}" data-director-kind="${kind}" `
           + `data-director-id="${escapeHtml(item.id)}" tabindex="0" role="button" `
+          + `aria-pressed="${String(selected)}" `
           + `aria-label="${escapeHtml(label)}, ${Number(item.lat).toFixed(1)} degrees latitude, `
           + `${Number(item.lon).toFixed(1)} degrees longitude" `
           + `transform="translate(${target.x.toFixed(2)} ${target.y.toFixed(2)})">`
@@ -554,7 +657,7 @@
         if (director.mapTool === 'delete') {
           return 'Choose a seed or margin to delete from the draft.';
         }
-        return '';
+        return 'Select plate checkboxes for batch edits. Shift-click a plate marker to add or remove it from the selection.';
       }
 
       function renderMap() {
@@ -682,12 +785,17 @@
           return;
         }
         if (['plates', 'cratons', 'margins'].includes(kind)) {
+          if (kind === 'plates' && (event.shiftKey || event.ctrlKey || event.metaKey)) {
+            selectPlate(id, !director.selectedPlates.has(id));
+            return;
+          }
           director.selected = { kind, id };
         } else director.selected = null;
         renderMap();
       }
 
       function handleMapPointerDown(event) {
+        if (event.shiftKey || event.ctrlKey || event.metaKey) return;
         const svg = doc.getElementById?.('director-map');
         const handle = event.target.closest?.('[data-director-handle]');
         const target = event.target.closest?.('[data-director-kind]');
@@ -764,14 +872,20 @@
         if ((event.key === 'Enter' || event.key === ' ') && target) {
           event.preventDefault();
           if (MouseEventCtor) {
-            target.dispatchEvent(new MouseEventCtor('click', { bubbles: true }));
+            target.dispatchEvent(new MouseEventCtor('click', { bubbles: true,
+              shiftKey: event.shiftKey, ctrlKey: event.ctrlKey, metaKey: event.metaKey }));
+            Array.from(doc.getElementById?.('director-map')
+              ?.querySelectorAll?.('[data-director-kind]') || []).find(node =>
+              node.dataset.directorKind === target.dataset.directorKind
+              && node.dataset.directorId === target.dataset.directorId)?.focus?.();
           }
           return;
         }
         if (event.key === 'Escape') {
           director.selected = null;
+          director.selectedPlates.clear();
           director.marginStart = null;
-          renderMap();
+          render();
           return;
         }
         if ((event.key === 'Delete' || event.key === 'Backspace')
@@ -812,10 +926,82 @@
         updateStages();
       }
 
+      function renderBatchControls(block) {
+        const group = doc.createElement('fieldset');
+        group.className = 'director-batch';
+        const legend = doc.createElement('legend');
+        legend.textContent = `Batch edit · ${director.selectedPlates.size} plates selected`;
+        group.appendChild(legend);
+        const actions = doc.createElement('div');
+        actions.className = 'director-batch-actions';
+        for (const [label, select] of [['Select all plates', true], ['Clear selection', false]]) {
+          const button = doc.createElement('button');
+          button.type = 'button';
+          button.className = 'btn btn-ghost btn-sm';
+          button.textContent = label;
+          listenRendered(button, 'click', () => {
+            director.selectedPlates = new Set(select ? director.doc.plates.map(plate => plate.id) : []);
+            render();
+          });
+          actions.appendChild(button);
+        }
+        group.appendChild(actions);
+        const controls = {};
+        for (const [key, title, options] of [
+          ['continental', 'Crust', [['', 'Keep existing crust'], ['true', 'Continental'], ['false', 'Oceanic'], ['auto', 'Generated crust']]],
+          ['drift_bearing_deg', 'Bearing (0–359°)', null],
+          ['speed_scale', 'Speed (0.1–4×)', null],
+        ]) {
+          const label = doc.createElement('label');
+          const text = doc.createElement('span');
+          text.textContent = title;
+          label.appendChild(text);
+          const input = doc.createElement(options ? 'select' : 'input');
+          input.dataset.directorBatchField = key;
+          input.setAttribute('aria-label', `Batch ${title}`);
+          if (options) {
+            for (const [value, text] of options) {
+              const option = doc.createElement('option');
+              option.value = value;
+              option.textContent = text;
+              input.appendChild(option);
+            }
+          } else {
+            input.type = 'number';
+            input.placeholder = 'Keep existing';
+            input.min = key === 'speed_scale' ? '0.1' : '0';
+            input.max = key === 'speed_scale' ? '4' : '359';
+            input.step = '0.1';
+          }
+          controls[key] = input;
+          label.appendChild(input);
+          group.appendChild(label);
+        }
+        const status = doc.createElement('p');
+        status.className = 'side-note';
+        status.setAttribute('role', 'status');
+        status.textContent = 'Blank fields keep each plate’s value. Changes stay in the draft until you check and use this plan.';
+        const apply = doc.createElement('button');
+        apply.type = 'button';
+        apply.className = 'btn btn-ghost btn-sm';
+        apply.textContent = 'Change selected plates';
+        apply.disabled = !director.selectedPlates.size;
+        listenRendered(apply, 'click', () => {
+          const values = Object.fromEntries(Object.entries(controls).map(([key, input]) => [key, input.value]));
+          if (values.continental === '') delete values.continental;
+          else if (values.continental !== 'auto') values.continental = values.continental === 'true';
+          const result = batchEditPlates(values);
+          if (!result.ok) status.textContent = result.message;
+        });
+        group.append(apply, status);
+        block.appendChild(group);
+      }
+
       function render() {
         const host = doc.getElementById?.('director-stages');
         const catalog = director.catalog;
         if (!host || !catalog) return;
+        pruneSelection();
         clearRenderedListeners();
         host.innerHTML = '';
         const navigation = doc.createElement('div');
@@ -823,6 +1009,11 @@
         navigation.setAttribute('role', 'group');
         navigation.setAttribute('aria-label', 'Tectonic settings');
         host.appendChild(navigation);
+        const pending = doc.createElement('p');
+        pending.id = 'director-pending-changes';
+        pending.className = 'director-pending-changes';
+        pending.setAttribute('role', 'status');
+        host.appendChild(pending);
         const labels = { cratons: 'Shields', plates: 'Plates', margins: 'Margins',
           hotspots: 'Hotspots', motion: 'Motion', audit: 'Conflicts' };
         catalog.stages.forEach((stage) => {
@@ -864,6 +1055,7 @@
           }
 
           const kind = stage.id === 'motion' ? 'plates' : stage.id;
+          if (kind === 'plates') renderBatchControls(block);
           const rows = doc.createElement('div');
           rows.className = 'director-rows';
           director.doc[kind].forEach((item, index) => {
@@ -1060,6 +1252,8 @@
         director.doc = cloneDocument(document);
         director.applied = cloneDocument(document);
         director.undo = [];
+        director.selected = null;
+        director.selectedPlates.clear();
         invalidateCheck();
         saveApplied();
         if (initialized) {
@@ -1265,6 +1459,10 @@
         audit: loadAudit,
         closeAudit,
         undo,
+        selectPlate,
+        batchEditPlates,
+        pendingChanges,
+        selectedPlateIds: () => [...director.selectedPlates],
         reset: resetDraft,
         clear: clearDraft,
         clearAll,

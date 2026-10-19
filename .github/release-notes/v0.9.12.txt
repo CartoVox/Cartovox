@@ -6,6 +6,11 @@ This note grows as the work lands.
 
 ## Map exploration and sharing
 
+- Compatible map views now share a season preference for each world. Natural
+  colour, sailing conditions and saved seasonal winds use their existing
+  controls; opening a named seasonal wind sheet explicitly selects its season.
+  Views without seasonal evidence explain their annual fallback and retain
+  the preference. Saved map views and picture exports keep the selected view.
 - World → Natural colour draws the saved terrain, vegetation, rivers,
   lakes, snow and ice as a natural-colour picture. Its season picker offers
   only seasons with saved temperature evidence. Older worlds retain an
@@ -45,6 +50,25 @@ This note grows as the work lands.
 
 ## Create
 
+- The starting cards explain what each route produces. A visible note points
+  to the time, memory and disk estimate shown before the final build.
+- Create → Import → Try Earth elevations opens an offline 1° sample of NOAA
+  ETOPO 2022 in the existing coastline and height review. Metre elevations and
+  sea level zero are retained; confirmation is still required. The bundled
+  CC0 reference is sampled, so small islands and peaks can be missed. Climate
+  is simulated from the chosen planet settings, not observed Earth weather.
+- The plate director can select several plates with row checkboxes or
+  Shift/Ctrl/Cmd clicks on the map. Set crust, bearing or speed for the whole
+  selection in one undoable edit. A summary distinguishes pending changes
+  from the applied plan; Check and Use this plan still control application.
+- Deep Time → Continue history (+100 Myr) resumes a new history from the
+  final simulator checkpoint, including random streams, mantle/plume state,
+  collision memory, painted rotations and climate feedback. The original
+  history and its kept foundation remain saved. Continuing retains the
+  original forcing clock; it does not stretch and restart the old run.
+  Older histories and incompatible solver/runtime versions explain why a
+  fresh cycle is required. Continuations remain within bounded era and step
+  limits, and a failed or cancelled run leaves its source unchanged.
 - "Metal-rich mountains" in a world's description now proposes richer
   metal-bearing mountain geology. Applying the reading favours metals in
   suitable high ground in both resource provinces and individual deposits;
@@ -118,6 +142,16 @@ This note grows as the work lands.
 
 ## Imported and drawn worlds
 
+- Sculpt → Terrain adjustments links the existing brushes, erosion bench
+  and Coast Lab. Both labs return to pending Sculpt edits. Navigation keeps
+  the pending strokes and existing preview/apply workflow; lab previews use
+  the saved ground until edits are explicitly applied.
+- The full-resolution simulation rebuild now offers Keep current ground and
+  coastline. It creates a separate project using coast-aware interpolated
+  metre heights and a nearest-neighbour categorical coast, bakes existing terrain edits
+  once, and carries kept areas to the finer grid. More cells add no measured
+  subcell terrain. Rivers, climate, ice, biomes, settlements and lore rebuild
+  and can change. Rebuild the saved recipe remains the default choice.
 - Export → Rebuild map saves the current ground and sea floor in lossless
   metres, the categorical coastline, saved plate regions and authored
   features, including applied Sculpt edits and described mineral deposits.

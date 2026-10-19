@@ -3463,27 +3463,40 @@ class GeologicCycle:
         else:
             snapshot.phase = "dispersal"
 
-    def run(self, *, progress_callback=None, cancel_callback=None) -> GeologicHistory:
+    def run(self, *, progress_callback=None, cancel_callback=None,
+            history: Optional[GeologicHistory] = None,
+            end_myr: Optional[float] = None) -> GeologicHistory:
         if cancel_callback is not None:
             cancel_callback()
-        history = GeologicHistory(self.cfg)
-        history.snapshots.append(self._snapshot())
-        self._name_phase(history)
-        next_snapshot = float(self.cfg.snapshot_interval_myr)
+        target = self.cfg.duration_myr if end_myr is None else float(end_myr)
+        if not math.isfinite(target) or target <= self.state.time_myr:
+            raise ValueError("history endpoint must be finite and later than the checkpoint")
+        if history is None:
+            history = GeologicHistory(self.cfg)
+            history.snapshots.append(self._snapshot())
+            self._name_phase(history)
+        elif not history.snapshots or history.snapshots[-1].age_myr != self.state.time_myr:
+            raise ValueError("continuation must start at the final saved era")
+        # The original dynamics clock controls the CO2 ramp and plate timetable.
+        # Only the displayed timeline grows; never retime already simulated eras.
+        history.config = dataclasses.replace(self.cfg, duration_myr=target,
+            lookahead_myr=self.cfg.lookahead_myr + target - self.cfg.duration_myr)
+        next_snapshot = (math.floor(self.state.time_myr / self.cfg.snapshot_interval_myr)
+                         + 1) * float(self.cfg.snapshot_interval_myr)
         cumulative = {name: 0 for name in (
             "seafloor_spreading", "continental_rifting", "opened_rift", "subduction",
             "island_arc", "hotspot_volcanism", "juvenile_crust",
             "continental_collision", "continental_escape", "terrane_suture")}
 
-        while self.state.time_myr < self.cfg.duration_myr - 1e-9:
+        while self.state.time_myr < target - 1e-9:
             if cancel_callback is not None:
                 cancel_callback()
             dt = min(self.cfg.step_myr,
-                     self.cfg.duration_myr - self.state.time_myr)
+                     target - self.state.time_myr)
             events = self.step(dt)
             if progress_callback is not None:
-                progress_callback(float(self.state.time_myr) / self.cfg.duration_myr,
-                                  f"Simulating {self.state.time_myr:g} of {self.cfg.duration_myr:g} Myr")
+                progress_callback(float(self.state.time_myr) / target,
+                                  f"Simulating {self.state.time_myr:g} of {target:g} Myr")
             for name, value in events.items():
                 cumulative[name] = cumulative.get(name, 0) + int(value)
             history.event_ledger.append({
@@ -3491,7 +3504,7 @@ class GeologicCycle:
                 **{name: int(value) for name, value in events.items()},
             })
             if (self.state.time_myr + 1e-9 >= next_snapshot
-                    or self.state.time_myr >= self.cfg.duration_myr - 1e-9):
+                    or self.state.time_myr >= target - 1e-9):
                 history.snapshots.append(self._snapshot(cumulative))
                 self._name_phase(history)
                 cumulative = {name: 0 for name in cumulative}

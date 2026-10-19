@@ -54,6 +54,8 @@ class HistorySpec:
     plate_bytes: bytes | None = None
     selected_age_myr: float | None = None
     tectonic_tempo: str = "measured"
+    source_history_id: str | None = None
+    extra_myr: float = 100.0
 
 
 def _beat(directory: str) -> None:
@@ -87,14 +89,34 @@ def run_history(handle, spec: HistorySpec) -> None:
                 with open(os.path.join(staging, name), "wb") as stream:
                     stream.write(raw)
         handle.progress(0.01, "Preparing the geological cycle")
-        cycle = GeologicCycle(spec.cfg, spec.initial_mask, spec.plate_mask)
-        history = cycle.run(cancel_callback=handle.cancel,
-            progress_callback=lambda fraction, label: handle.progress(.05 + .65 * fraction, label))
+        progress = lambda fraction, label: handle.progress(.05 + .65 * fraction, label)
+        source = None
+        if spec.source_history_id:
+            from .geologic_checkpoint import continue_checkpoint
+            source = history_dir(spec.worlds_root, spec.source_history_id)
+            cycle, history = continue_checkpoint(source, spec.extra_myr,
+                cancel_callback=handle.cancel, progress_callback=progress)
+            for name in ("initial_continent.png", "initial_plates.png"):
+                original = os.path.join(source, name)
+                if os.path.isfile(original):
+                    shutil.copyfile(original, os.path.join(staging, name))
+        else:
+            cycle = GeologicCycle(spec.cfg, spec.initial_mask, spec.plate_mask)
+            history = cycle.run(cancel_callback=handle.cancel, progress_callback=progress)
         handle.cancel()
         handle.progress(.70, "Saving geological eras and timeline")
         manifest = save_history(history, staging, selected_age_myr=spec.selected_age_myr,
             render_frames=True, cancel_callback=handle.cancel,
             progress_callback=lambda fraction, label: handle.progress(.70 + .25 * fraction, label))
+        from .geologic_checkpoint import save_checkpoint
+        manifest["continuation"] = save_checkpoint(cycle, history, staging)
+        if source:
+            manifest["continued_from"] = {
+                "history_id": spec.source_history_id,
+                "terminal_age_myr": history.config.duration_myr - spec.extra_myr,
+                "extra_myr": spec.extra_myr,
+                "forcing_duration_myr": cycle.cfg.duration_myr}
+        atomic_write_json(os.path.join(staging, "history.json"), manifest)
         handle.cancel()
         # This new directory is published as one commit; existing completed
         # histories are never overwritten, even if an ID was supplied badly.
@@ -136,7 +158,8 @@ def _launch(spec: HistorySpec):
     atomic_write_json(os.path.join(directory, "request.json"), {
         "history_id": spec.history_id, "kind": KIND, "owner_pid": os.getpid(),
         "owner_token": SERVER_TOKEN, "created_at": time.time(), "config": vars(spec.cfg),
-        "controls": {"tectonic_tempo": spec.tectonic_tempo}})
+        "controls": {"tectonic_tempo": spec.tectonic_tempo},
+        "continued_from": spec.source_history_id})
     _beat(directory)
     body, status = REGISTRY.launch(JobLaunch(
         world_id=spec.history_id, seed=spec.cfg.seed, preset="Deep Time",

@@ -31,6 +31,8 @@
       const openCanvas = typeof context.openCanvas === 'function'
         ? context.openCanvas : (() => false);
       const FileReaderClass = context.FileReader;
+      let exampleVersion = 0;
+      const EARTH_REFERENCE_NOTE = 'NOAA ETOPO 2022 ice-surface elevations, sampled at 1° (CC0). Metres and sea level zero are preserved. Small islands and peaks can be missed. Your planet settings control the generated climate; it is not observed Earth weather.';
       const trackWork = (task, options) => Helpers.trackWork(task, options);
       const schedule = context.setTimeout || setTimeout;
       const cancel = context.clearTimeout || clearTimeout;
@@ -1496,6 +1498,7 @@
             ${importSourceControls()}
           </div>
           ${renderReconfirm()}
+          ${upload?.bundled_reference === 'earth-etopo2022-1deg' ? `<p class="side-note" data-keep-note data-earth-reference>${escapeHtml(EARTH_REFERENCE_NOTE)}</p>` : ''}
           <!-- Page 1, the coastline: what is land and what is sea, and every
                control that changes it. Confirming here is what Build needs. -->
           <div class="import-review-layout import-page" data-import-page="review">
@@ -2139,8 +2142,9 @@
       /* A foundation map carried by a world recipe. It returns exactly as it
          was confirmed elsewhere, minus the confirmation: the coastline check
          runs again here, on the machine that will simulate it. */
-      function restoreUpload(upload) {
+      function restoreUpload(upload, options = {}) {
         if (!upload?.data_url) return false;
+        exampleVersion += 1;
         const interpretation = upload.interpretation || {};
         resetImportCleanup();
         state.terrainImportOriginal = null;
@@ -2150,6 +2154,8 @@
           size: Number(upload.size) || upload.data_url.length,
           data_url: upload.data_url,
           interpretation: null,
+          ...(options.reference === 'earth-etopo2022-1deg'
+            ? {bundled_reference: options.reference} : {}),
           // Only the accepted names travel in a recipe; every reading keeps
           // them until the picture's names are read again.
           ...(Array.isArray(interpretation.map_labels) && interpretation.map_labels.length
@@ -2228,7 +2234,7 @@
         freshReading = true;
         const status = node('terrain-heightfield-status');
         if (status) {
-          status.textContent = `${state.terrainImportUpload.name} · from a world recipe · reading the coastline…`;
+          status.textContent = `${state.terrainImportUpload.name} · from ${options.origin || 'a world recipe'} · reading the coastline…`;
         }
         node('btn-clear-heightfield')?.classList.remove('hidden');
         const input = node('terrain-heightfield-file');
@@ -2535,6 +2541,7 @@
 
       function readImportFile(file) {
         if (!file) return false;
+        exampleVersion += 1;
         const input = node('terrain-heightfield-file');
         const status = node('terrain-heightfield-status');
         const clearButton = node('btn-clear-heightfield');
@@ -2581,6 +2588,43 @@
         if (status) status.textContent = `Reading ${file.name}…`;
         reader.readAsDataURL(file);
         return true;
+      }
+
+      async function loadEarthExample() {
+        const button = node('btn-import-earth-example');
+        if (button?.disabled) return false;
+        const version = ++exampleVersion;
+        const before = state.terrainImportUpload;
+        if (button) button.disabled = true;
+        const note = node('earth-example-note');
+        if (note) note.textContent = 'Reading the bundled Earth elevations…';
+        try {
+          const [response, source] = await Promise.all([
+            fetch('/assets/reference/earth-etopo2022-1deg.npz'),
+            fetch('/assets/reference/earth-etopo2022-1deg.json'),
+          ]);
+          if (!response.ok || !source.ok) throw new Error('The bundled Earth example could not be read.');
+          const [blob, metadata] = await Promise.all([response.blob(), source.json()]);
+          if (metadata.schema_version !== 1 || metadata.width !== 360 || metadata.height !== 180) {
+            throw new Error('The bundled Earth example metadata is unsupported.');
+          }
+          const dataUrl = await readAsDataUrl(blob);
+          if (!initialized || version !== exampleVersion || state.terrainImportUpload !== before) {
+            if (initialized && note) note.textContent = 'Kept your newer selected map. The Earth example was not loaded.';
+            return false;
+          }
+          restoreUpload({name: 'Earth-NOAA-ETOPO-2022-1deg.npz', size: blob.size,
+            data_url: dataUrl, interpretation: {kind: 'auto', outcome: 'as_supplied',
+              crop_frame: false, complete_world: false, sea_level: 0, operations: []}},
+            {origin: 'the bundled Earth example', reference: 'earth-etopo2022-1deg'});
+          if (note) note.textContent = EARTH_REFERENCE_NOTE;
+          return true;
+        } catch (error) {
+          if (initialized && version === exampleVersion && note) note.textContent = error.message;
+          return false;
+        } finally {
+          if (button) button.disabled = false;
+        }
       }
 
       /* Ask before throwing work away. Without a dialog to ask through (a
@@ -2652,6 +2696,7 @@
       }
 
       function clearTerrainImport() {
+        exampleVersion += 1;
         state.terrainImportUpload = null;
         state.terrainImportOriginal = null;
         state.terrainImportTrace = null;
@@ -2689,6 +2734,7 @@
         listen(input, 'change', () => readImportFiles(input.files));
         listen(node('btn-clear-heightfield'), 'click', requestRemoveMap);
         listen(node('btn-draw-world'), 'click', () => openCanvas());
+        listen(node('btn-import-earth-example'), 'click', loadEarthExample);
         ['dragenter', 'dragover'].forEach(name => listen(drop, name, event => {
           event.preventDefault();
           drop.classList.add('dropping');
@@ -3069,6 +3115,7 @@
       }
 
       function dispose() {
+        exampleVersion += 1;
         removeListeners.splice(0).forEach(remove => remove());
         if (inspectTimer) cancel(inspectTimer);
         inspectTimer = null;
@@ -3096,6 +3143,7 @@
         renderImportWorkshop,
         confirmImport,
         readImportFile,
+        loadEarthExample,
         clearTerrainImport,
         requestRemoveMap,
         reviewMap,

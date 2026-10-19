@@ -261,6 +261,7 @@
   <link rel="stylesheet" href="/make-guides.css">
   <link rel="stylesheet" href="/create-workspace.css">
   <link rel="stylesheet" href="/create-advanced.css">
+  <link rel="stylesheet" href="/tectonic-director-batch.css">
   <link rel="stylesheet" href="/write-workspace.css">
   <link rel="stylesheet" href="/library-workspace.css">
   <link rel="stylesheet" href="/manuscript-design.css">
@@ -1266,6 +1267,7 @@
                      across sheets): arranged and combined into one picture that
                      this same import then reads (import-mosaic.js). -->
                 <div class="door-links">
+                  <button type="button" class="text-btn" id="btn-import-earth-example" data-i18n="Try Earth elevations">Try Earth elevations</button>
                   <button type="button" class="text-btn heightfield-mosaic-btn" id="btn-import-mosaic"
                           title="Parts of one map; overlapping files place themselves" data-i18n="Combine several files" data-i18n-attrs="title">Combine several files</button>
                   <button type="button" class="text-btn" data-open-tracing-drafts data-i18n="Resume tracing">Resume tracing</button>
@@ -1274,6 +1276,7 @@
                 <input id="terrain-mosaic-files" type="file" multiple hidden
                        accept="image/png,image/jpeg,image/tiff,image/webp,image/bmp,image/gif"
                        aria-label="Choose the map files to combine" data-i18n-attrs="aria-label">
+                <p id="earth-example-note" class="side-note" data-keep-note role="status" aria-live="polite">An offline 1° NOAA elevation example. Review the coastline before building.</p>
                 <!-- The bench between choosing a file and getting a planet.
                      Without it a coastline read the wrong way round only
                      surfaced minutes later, in a world the author had not
@@ -2008,6 +2011,10 @@
                 <button type="button" id="btn-find-history-stage" class="btn btn-ghost btn-sm" data-i18n="Find matching era">Find matching era</button>
                 <p id="history-stage-result" class="side-note" role="status" aria-live="polite"></p>
               </div>
+              <div class="history-actions">
+                <button type="button" id="btn-continue-history" class="btn btn-ghost btn-sm" disabled data-i18n="Continue history (+100 Myr)">Continue history (+100 Myr)</button>
+              </div>
+              <p id="history-continuation-note" class="side-note" role="status" aria-live="polite" data-i18n="Continue from the final era into a new history; the original stays saved.">Continue from the final era into a new history; the original stays saved.</p>
               <div id="history-metrics" class="history-metrics"></div>
               <div>
                 <span class="field-label" data-i18n="Events since the previous era">Events since the previous era</span>
@@ -2301,6 +2308,14 @@
                         data-panel-close aria-label="Close Sculptor" data-i18n-attrs="aria-label"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
               </summary>
               <div class="sculptor-body">
+                <details class="terrain-workflow-guide">
+                  <summary data-i18n="Terrain adjustments">Terrain adjustments</summary>
+                  <p class="side-note">Shape local ground with the brushes, then Preview or run a Quick look before Apply &amp; re-simulate. Process labs preview the saved ground; pending Sculpt strokes stay in Sculpt.</p>
+                  <div class="btn-row">
+                    <button type="button" class="text-btn" data-terrain-workshop="erosion" data-i18n="Tune erosion">Tune erosion</button>
+                    <button type="button" class="text-btn" data-terrain-workshop="coasts" data-i18n="Tune coasts">Tune coasts</button>
+                  </div>
+                </details>
                 <div class="sculpt-tool-picker">
                   <label for="sculpt-tool-select" data-i18n="Tool">Tool</label>
                   <select id="sculpt-tool-select" aria-label="Sculpt tool" data-i18n-attrs="aria-label"></select>
@@ -3867,6 +3882,8 @@
                           aria-label="Close Erosion Lab" data-i18n-attrs="aria-label">×</button>
                 </div>
                 <div class="world-drawer-body">
+                  <p class="side-note">Preview erosion on the saved ground, inspect its changes, then apply a reviewed rebuild.</p>
+                  <button type="button" class="text-btn" data-terrain-workshop="sculpt" data-i18n="Return to pending Sculpt edits">Return to pending Sculpt edits</button>
                   <p id="erosion-note" class="side-note"></p>
                   <div id="erosion-controls" class="erosion-controls"></div>
                   <div class="erosion-row">
@@ -3904,6 +3921,7 @@
                           aria-label="Close Coast Lab" data-i18n-attrs="aria-label">×</button>
                 </div>
                 <div id="coast-lab-body" class="world-drawer-body coast-lab-body">
+                  <button type="button" class="text-btn" data-terrain-workshop="sculpt" data-i18n="Return to pending Sculpt edits">Return to pending Sculpt edits</button>
                   <div class="coast-lab-modes" role="group" aria-label="Coast Lab view" data-i18n-attrs="aria-label">
                     <button type="button" class="coast-lab-mode" data-coast-mode="saved" aria-pressed="true" data-i18n="What happened">What happened</button>
                     <button type="button" class="coast-lab-mode" data-coast-mode="try" aria-pressed="false" data-i18n="Try settings">Try settings</button>
@@ -6447,24 +6465,25 @@
               <button type="button" class="home-start-card" data-open-tab="explorer" data-create-choice="generate"
                       title="Brief, shortlist, then build" data-i18n-attrs="title">
                 <svg class="icon"><use href="#i-generate"/></svg>
-                <span><strong data-i18n="Generate a world">Generate a world</strong></span>
+                <span><strong data-i18n="Generate a world">Generate a world</strong><small data-i18n="Describe it, compare candidates, then build a complete world.">Describe it, compare candidates, then build a complete world.</small></span>
               </button>
               <button type="button" class="home-start-card" data-open-import
                       title="Keep its coasts; simulate the rest" data-i18n-attrs="title">
                 <svg class="icon"><use href="#i-open"/></svg>
-                <span><strong data-i18n="Import a map">Import a map</strong></span>
+                <span><strong data-i18n="Import a map">Import a map</strong><small data-i18n="Review your coastline and heights; simulate climate and life on them.">Review your coastline and heights; simulate climate and life on them.</small></span>
               </button>
               <button type="button" class="home-start-card" data-open-draw
                       title="Paint the coasts; simulate the rest" data-i18n-attrs="title">
                 <svg class="icon"><use href="#i-sculpt"/></svg>
-                <span><strong data-i18n="Draw a world">Draw a world</strong></span>
+                <span><strong data-i18n="Draw a world">Draw a world</strong><small data-i18n="Paint and sculpt the starting terrain; keep an editable draft.">Paint and sculpt the starting terrain; keep an editable draft.</small></span>
               </button>
               <button type="button" class="home-start-card" data-open-tab="history"
                       title="Simulate a geological history first" data-i18n-attrs="title">
                 <svg class="icon"><use href="#i-rotate"/></svg>
-                <span><strong data-i18n="Begin with Deep Time">Begin with Deep Time</strong></span>
+                <span><strong data-i18n="Begin with Deep Time">Begin with Deep Time</strong><small data-i18n="Run a geological history, keep an era, then build its finished world.">Run a geological history, keep an era, then build its finished world.</small></span>
               </button>
             </div>
+            <p class="side-note" data-keep-note id="home-start-timing">Before the final build, Create shows an estimate for time, memory and disk space based on your settings. Deep Time runs its history first.</p>
           </section>
           <header class="page-head">
             <div>

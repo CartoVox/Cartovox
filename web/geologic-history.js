@@ -104,6 +104,7 @@
       const animation = Animations.create({document: doc, window: win, fetch: request,
         id: 'history-animation-export', source: () => ({kind: 'deep-time', history_id: state.activeGeologicHistory?.id || ''})});
       let initialized = false;
+      let historyRunning = false;
       let generatedRequest = 0;
       let generatedReloadTimer = null;
 
@@ -382,9 +383,48 @@
         }
       }
 
+      function continuationBlockedReason(history) {
+        if (!history?.continuation?.available) return history?.continuation?.reason
+          || 'This history has no continuation checkpoint. Start a new cycle to enable continuation.';
+        const cfg = history.config || {};
+        const terminal = Number(history.continuation.terminal_age_myr);
+        const step = Number(cfg.step_myr);
+        const interval = Number(cfg.snapshot_interval_myr);
+        if (![terminal, step, interval].every(Number.isFinite) || step <= 0 || interval <= 0) {
+          return 'This history lacks the interval settings needed for continuation. Start a new cycle.';
+        }
+        if ((terminal + 100) / step > 400 || (terminal + 100) / interval > 80) {
+          return 'Continuing by 100 Myr would exceed the supported 400 steps or 80 timeline intervals. Start a new cycle.';
+        }
+        if ([step, interval].some(value => Math.abs(100 / value - Math.round(100 / value)) > 1e-7)) {
+          return 'The 100 Myr continuation does not fit this history’s whole step and snapshot intervals.';
+        }
+        return '';
+      }
+
+      function updateContinuationAvailability(history = state.activeGeologicHistory) {
+        const button = doc.getElementById('btn-continue-history');
+        if (!button) return;
+        const reason = historyRunning ? 'Wait for the current geological cycle to finish.'
+          : continuationBlockedReason(history);
+        const setDisabled = (typeof window !== 'undefined' && window.AtlasInteractionState?.setDisabled) || null;
+        if (setDisabled) setDisabled(button, Boolean(reason), reason);
+        else {
+          button.disabled = Boolean(reason);
+          if (button.dataset) {
+            if (reason) button.dataset.disabledReason = reason;
+            else delete button.dataset.disabledReason;
+          }
+        }
+      }
+
       function showGeologicHistory(history) {
         stopHistoryPlayback();
         state.activeGeologicHistory = history;
+        updateContinuationAvailability(history);
+        const continuationNote = doc.getElementById('history-continuation-note');
+        if (continuationNote) continuationNote.textContent = continuationBlockedReason(history)
+          || 'Continue from the final era into a new history. The original stays saved; the original climate and plate timing continue.';
         const stageStatus = doc.getElementById('history-stage-result');
         if (stageStatus) stageStatus.textContent = '';
         setHistoryStageMode(false);
@@ -489,7 +529,6 @@
         let plateHints = [];
         let plateDrag = null;
         let maskValid = false;
-        let historyRunning = false;
         let runningJob = null;
         let pollTimer = null;
         let pollVersion = 0;
@@ -600,7 +639,7 @@
               const cfg = history?.config || job.config || {};
               const kept = Number(history?.selected_foundation?.selected_age_myr);
               const keptNote = Number.isFinite(kept)
-                ? ` Holding ${Math.round(kept)} Myr, where the continents stand most apart — scrub to any other era and keep that one instead.` : '';
+                ? ` Holding ${Math.round(kept)} Myr as the foundation — scrub to any other era and keep that one instead.` : '';
               const paintedNote = cfg.plate_mask
                 ? ` The ${cfg.n_plates} plates you painted carried their outlines through the run.` : '';
               const aheadNote = Number(cfg.lookahead_myr) > 0
@@ -809,6 +848,7 @@
               delete field.dataset.historyBusy;
             }
           });
+          updateContinuationAvailability();
           canvas.setAttribute('aria-disabled', String(busy));
           if (!busy) { updateUndoButtons(); renderPlateSpeed(); }
           if (busy) elements.historyRunStatus.textContent = 'Submitting the geological cycle…';
@@ -1570,6 +1610,31 @@
           if (doc.hidden) stopHistoryPlayback();
         });
         listen(elements.btnEditHistoryFoundation, 'click', openHistoryEditor);
+        listen(doc.getElementById('btn-continue-history'), 'click', async () => {
+          const history = state.activeGeologicHistory;
+          if (historyRunning || continuationBlockedReason(history)) return;
+          historyRunning = true;
+          setRunBusy(true);
+          updateRunAvailability();
+          try {
+            const response = await request(`/api/geologic-history/${encodeURIComponent(history.id)}/continue`, {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ extra_myr: 100 }),
+            });
+            const job = await response.json();
+            if (!response.ok) throw new Error(job.error || 'Could not continue this history');
+            if (!job.history_id || !job.job_url) throw new Error('The server did not return a continuation job');
+            followJob(job.history_id);
+          } catch (error) {
+            elements.historyRunStatus.textContent = `Could not continue: ${error.message}`;
+          } finally {
+            if (!runningJob) {
+              historyRunning = false;
+              setRunBusy(false);
+              updateRunAvailability();
+            }
+          }
+        });
         listen(elements.btnRunHistory, 'click', async () => {
           if (!commitPlateSpeed()) return;
           if (elements.btnRunHistory.disabled) return;

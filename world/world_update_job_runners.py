@@ -194,6 +194,7 @@ class ResolutionUpgradeSpec:
     seed: int
     preset: str
     target_tier: str = "full"
+    terrain_mode: str = "recipe"
 
 
 def run_resolution_upgrade(handle: JobHandle,
@@ -207,7 +208,7 @@ def run_resolution_upgrade(handle: JobHandle,
     try:
         _cfg, prepared = prepare_resolution_upgrade(
             spec.source_dir, target_dir, spec.target_world_id,
-            spec.target_tier)
+            spec.target_tier, spec.terrain_mode)
         handle.checkpoint.world_dir = target_dir
         handle.log(
             f"[upgrade] source project left untouched; rebuilding a "
@@ -238,6 +239,7 @@ def run_resolution_upgrade(handle: JobHandle,
                 "source_resolution": prepared["source"],
                 "target_resolution": prepared["target"],
                 "continuity_notice": prepared["notice"],
+                "terrain_mode": prepared["terrain_mode"],
             },
         )
         rebuild_index()

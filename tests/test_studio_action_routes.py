@@ -50,8 +50,9 @@ def test_registries_are_unique_governed_and_match_examples():
     # could come back; 31 adds durable geology, 32 sync safety, 33 cave scenes.
     # Flag-artwork preview is 34; named map views 35; place shortlists 36;
     # the Nations panel's staged nation operation 37; the River line tool's
-    # divide check 38; 40 with its branch check.
-    assert len(world_patterns) == len(set(world_patterns)) == 40
+    # divide check 38; 40 with its branch check; Sculpt review is 41.
+    assert len(world_patterns) == len(set(world_patterns)) == 41
+    assert "/api/worlds/{world_id}/sculpt-review" in world_patterns
     assert "/api/worlds/{world_id}/river-branch-check" in world_patterns
     assert "/api/worlds/{world_id}/nation-operation" in world_patterns
     assert "/api/worlds/{world_id}/river-line-check" in world_patterns
@@ -61,7 +62,9 @@ def test_registries_are_unique_governed_and_match_examples():
     assert "/api/worlds/{world_id}/geology" in world_patterns
     history = [(route.method, route.pattern) for route in HISTORY_ROUTES]
     # 6 before the editor could show the plates a run would seed.
-    assert len(history) == len(set(history)) == 9
+    # A terminal checkpoint can now continue without restarting its solver.
+    assert len(history) == len(set(history)) == 10
+    assert ("POST", "/api/geologic-history/{history_id}/continue") in history
     inventory = {(row["method"], row["pattern"]) for row in route_inventory()}
     assert {("POST", p) for p in patterns + world_patterns} <= inventory
     assert set(history) <= inventory

@@ -194,3 +194,37 @@ def test_history_composition_carries_editor_and_forwards_commands():
     """)
     assert result == {'editor':{'name':'mask-math'},
                       'calls':[['init'],['render',2],['restore'],['show',{'id':'history'}]]}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_continuation_control_explains_limits_and_interval_alignment():
+    result = _run("""
+      const nodes = {};
+      const node = id => nodes[id] ??= {id, dataset:{}, textContent:'',
+        disabled:false, classList:{remove(){},add(){},toggle(){}},setAttribute(){}};
+      const elements = {historyTimeline:{}, historyEditorClosed:node('closed'),
+        historyEmpty:node('empty'), historyResult:node('result')};
+      const controller = geologic.create({document:{getElementById:node}, elements});
+      const show = (terminal, step, interval, available=true) => {
+        controller.show({config:{duration_myr:terminal,step_myr:step,snapshot_interval_myr:interval},
+          continuation:{available,terminal_age_myr:terminal},snapshots:[]});
+        return {disabled:node('btn-continue-history').disabled,
+          reason:node('btn-continue-history').dataset.disabledReason || '',
+          note:node('history-continuation-note').textContent};
+      };
+      return {ordinary:show(420,5,20),lastAllowed:show(1900,5,50),
+        steps:show(2000,5,50),eras:show(1520,5,20),unaligned:show(300,5,30),
+        legacy:show(420,5,20,false),reenabled:show(420,5,20)};
+    """)
+    for name in ('ordinary', 'lastAllowed', 'reenabled'):
+        assert result[name]['disabled'] is False
+        assert result[name]['reason'] == ''
+        assert 'original stays saved' in result[name]['note']
+    for name in ('steps', 'eras'):
+        assert result[name]['disabled'] is True
+        assert '400 steps or 80 timeline intervals' in result[name]['reason']
+        assert result[name]['note'] == result[name]['reason']
+    assert result['unaligned']['disabled'] is True
+    assert 'whole step and snapshot intervals' in result['unaligned']['reason']
+    assert result['legacy']['disabled'] is True
+    assert 'no continuation checkpoint' in result['legacy']['reason']

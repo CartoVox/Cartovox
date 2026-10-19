@@ -885,6 +885,18 @@
       function init() {
         if (active || !buildShell()) return controller;
         active = true;
+        listen(doc, 'click', event => {
+          const shortcut = event.target.closest?.('[data-terrain-workshop]');
+          if (!shortcut) return;
+          const id = {erosion: 'erosion-lab-panel', coasts: 'coast-lab-panel',
+                      sculpt: 'editor-toolbar'}[shortcut.dataset.terrainWorkshop];
+          if (!id || !active) return;
+          event.preventDefault();
+          if (!panelIsOpen(id)) workbenchButton(id)?.click();
+          const panel = node(id);
+          const focus = panel?.querySelector?.('button, input, select, summary');
+          focus?.focus?.();
+        });
         doc.body?.classList.add('world-workspace-ready');
         clearPanels();
         setWorldPanel(false);

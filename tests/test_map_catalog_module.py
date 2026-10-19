@@ -867,3 +867,75 @@ def test_every_category_shows_visible_and_accessible_availability_counts():
     assert 'aria-hidden="true">2/2</span>' in result
     assert 'aria-hidden="true">1/2</span>' in result
     assert 'aria-hidden="true">0/1</span>' in result
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_shared_season_retains_preference_across_supported_legacy_and_worlds():
+    result = _run("""
+      const seasons=['annual','midwinter','spring','midsummer','autumn'].map(key=>({key,label:key}));
+      const natural={id:'natural_colour',title:'Natural',available:true,group:'terrain',url:'/natural',
+        dynamic:{mode:'natural',endpoint:'/map?view=natural_colour',parameters:[{key:'season',default:'annual',options:seasons}]}};
+      const maritime={...natural,id:'maritime_accessibility',dynamic:{...natural.dynamic,
+        endpoint:'/map?view=maritime_accessibility',parameters:[{key:'origin',default:'port-a',options:[{key:'port-a'}]},
+          {key:'season',default:'annual',options:seasons}]}};
+      const legacy={...natural,dynamic:{...natural.dynamic,parameters:[{key:'season',default:'annual',options:seasons.slice(0,1)}]}};
+      const scenario={...natural,id:'bird_migration',dynamic:{...natural.dynamic,
+        parameters:[{key:'season',default:'spring',options:seasons.slice(2,3)}]}};
+      const state={...baseState,mapCatalog:[natural,maritime,scenario],activeLayer:'natural_colour'};
+      const controller=mapCatalog.create({document,window:windowTarget,state,elements,mapWorkspace,URL,origin:'http://local',requestAnimationFrame:()=>{}});
+      controller.init();
+      controller.setMapSeason('midsummer');
+      const summer=controller.dynamicMapFilter(natural).parameters.season;
+      const marine=controller.dynamicMapFilter(maritime);marine.parameters.origin='port-a';marine.variant='travel';
+      const marineSeason=marine.parameters.season;
+      const legacySeason=controller.dynamicMapFilter(legacy).parameters.season;
+      const fallback=controller.mapSeason(legacy);
+      const unsupported=controller.mapSeason({id:'temperature'});
+      const scenarioSeason=controller.dynamicMapFilter(scenario).parameters.season;
+      const rejected=controller.restoreMapSeason(scenario,'spring');
+      const originalWorld=controller.mapViewUrl(natural);
+      state.activeWorldId='world-b';const other=controller.dynamicMapFilter(natural).parameters.season;
+      state.activeWorldId='world-a';const back=controller.dynamicMapFilter(natural).parameters.season;
+      const perView={origin:marine.parameters.origin,variant:marine.variant};
+      controller.dispose();controller.init();const disposed=controller.dynamicMapFilter(natural).parameters.season;
+      process.stdout.write(JSON.stringify({summer,marineSeason,legacySeason,fallback,unsupported,scenarioSeason,rejected,other,back,disposed,originalWorld,perView}));
+    """)
+    assert result['summer'] == result['marineSeason'] == result['back'] == 'midsummer'
+    assert result['legacySeason'] == result['other'] == result['disposed'] == 'annual'
+    assert result['fallback']['preferred'] == 'midsummer'
+    assert result['fallback']['effective'] == 'annual'
+    assert 'unavailable here' in result['fallback']['note']
+    assert result['unsupported']['effective'] is None
+    assert 'saved annual, composite or nonseasonal' in result['unsupported']['note']
+    assert result['scenarioSeason'] == 'spring' and result['rejected'] is False
+    assert 'season=midsummer' in result['originalWorld']
+    assert result['perView'] == {'origin': 'port-a', 'variant': 'travel'}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_shared_season_uses_real_saved_wind_entries_and_restores_saved_views():
+    result = _run("""
+      const seasons=['annual','midwinter','spring','midsummer','autumn'].map(key=>({key,label:key}));
+      const natural={id:'natural_colour',title:'Natural',group:'terrain',available:true,url:'/natural',
+        dynamic:{mode:'natural',endpoint:'/map?view=natural_colour',parameters:[{key:'season',default:'annual',options:seasons}]}};
+      const winds=['midwinter','spring','midsummer'].map(key=>({id:'wind_'+key,title:key+' winds',
+        available:true,group:'water_air',url:'/wind_'+key+'.png',layout:'world-map'}));
+      const state={...baseState,mapCatalog:[natural,...winds],activeLayer:'natural_colour'};
+      const controller=mapCatalog.create({document,window:windowTarget,state,elements,mapWorkspace,URL,origin:'http://local',requestAnimationFrame:()=>{}});
+      controller.init();controller.setMapSeason('midsummer');controller.selectMapView('wind_midwinter');
+      const followed={id:state.activeLayer,url:image.src,season:controller.mapSeason(winds[2])};
+      controller.setMapSeason('spring');const spring={id:state.activeLayer,url:image.src};
+      const refused=controller.setMapSeason('autumn');
+      controller.restoreMapSeason(winds[0]);controller.selectMapView('wind_midwinter');
+      const restored=state.activeLayer;
+      controller.selectMapView('natural_colour');const returned=controller.dynamicMapFilter(natural).parameters.season;
+      process.stdout.write(JSON.stringify({followed,spring,refused,restored,returned}));
+    """)
+    assert result['followed']['id'] == 'wind_midwinter'
+    assert result['followed']['url'].endswith('/wind_midwinter.png')
+    assert len(result['followed']['season']['options']) == 3
+    assert result['spring']['id'] == 'wind_spring'
+    assert result['spring']['url'].endswith('/wind_spring.png')
+    assert result['refused'] is False
+    assert result['restored'] == 'wind_midwinter'
+    assert result['returned'] == 'midwinter'

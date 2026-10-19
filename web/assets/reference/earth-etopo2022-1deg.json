@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "name": "Earth elevation example",
+  "dataset": "NOAA ETOPO 2022 v1, ice surface",
+  "source": "https://www.ngdc.noaa.gov/thredds/dodsC/global/ETOPO2022/60s/60s_surface_elev_netcdf/ETOPO_2022_v1_60s_N90W180_surface.nc",
+  "request": "https://www.ngdc.noaa.gov/thredds/dodsC/global/ETOPO2022/60s/60s_surface_elev_netcdf/ETOPO_2022_v1_60s_N90W180_surface.nc.ascii?z[30:60:10770][30:60:21570]",
+  "citation": "NOAA National Centers for Environmental Information. 2022: ETOPO 2022 15 Arc-Second Global Relief Model. https://doi.org/10.25921/fd45-gt74",
+  "license": "CC0-1.0",
+  "license_source": "https://www.ncei.noaa.gov/access/metadata/landing-page/bin/iso?id=gov.noaa.ngdc.mgg.dem%3Aetopo_2022",
+  "accessed": "2026-10-19",
+  "width": 360,
+  "height": 180,
+  "row_order": "north to south",
+  "column_order": "west to east",
+  "projection": "equirectangular",
+  "sea_level_m": 0,
+  "units": "metres above EGM2008 geoid",
+  "sampling": "One nearest source sample per degree from the 60 arc-second surface grid, source pixel indices 30:60:10770 by 30:60:21570; rows reversed. Source sample centres are offset +1/120 degree from nominal degree cell centres. Not an area average; small islands and peaks can be missed.",
+  "sha256": "8fa31dd32fe2132c82a54c1eb8909e9cc8b791dd2231e8a0d8b71d5d0918358b",
+  "source_response_sha256": "b7d411642f8cf91de8c4c4d2fe630d5250a7d650cfc4b267e85b3af48306180b"
+}

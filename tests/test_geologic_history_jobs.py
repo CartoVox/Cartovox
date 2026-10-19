@@ -230,6 +230,7 @@ def test_actual_async_job_matches_direct_solver_and_saved_fields_exactly(tmp_pat
     final = tmp_path / ".geologic-history" / response.body["history_id"]
     archived = dict(manifest)
     archived.pop("id")
+    assert archived.pop("continuation")["available"] is True
     for snapshot in archived["snapshots"]: snapshot.pop("frame_url", None)
     assert archived == expected
     with np.load(final / "history_data.npz") as actual, np.load(expected_dir / "history_data.npz") as baseline:
@@ -381,3 +382,85 @@ def test_nested_malformed_publication_is_unavailable_and_not_listed(tmp_path, re
     assert dispatch_history_route("GET", "/api/geologic-histories", worlds_root=str(tmp_path)).body == {"histories": []}
     assert dispatch_history_route("GET", f"/api/geologic-history/{history_id}", worlds_root=str(tmp_path)).status == 404
     assert (final / "history.json").read_bytes() == original
+
+
+def test_continuation_resumes_terminal_checkpoint_and_preserves_original(tmp_path, registry):
+    from world.geologic_checkpoint import load_checkpoint
+    source = wait_for_history(tmp_path, _submit(tmp_path))
+    source_id = source['id']
+    source_dir = tmp_path / '.geologic-history' / source_id
+    original = {p.relative_to(source_dir): p.read_bytes() for p in source_dir.rglob('*') if p.is_file()}
+    response = dispatch_history_route('POST', f'/api/geologic-history/{source_id}/continue',
+        worlds_root=str(tmp_path), body={'extra_myr': 100, 'seed': 999, 'duration_myr': 999})
+    result = wait_for_history(tmp_path, response)
+    assert result['id'] != source_id
+    assert result['continued_from']['history_id'] == source_id
+    assert result['continued_from']['forcing_duration_myr'] == 100
+    assert result['config']['duration_myr'] == 200
+    assert result['selected_foundation']['selected_age_myr'] == source['selected_foundation']['selected_age_myr']
+    assert original == {p.relative_to(source_dir): p.read_bytes() for p in source_dir.rglob('*') if p.is_file()}
+    result_dir = tmp_path / '.geologic-history' / result['id']
+    cycle, history = load_checkpoint(result_dir)
+    cfg = replace(CycleConfig(), seed=7, width=96, height=48, duration_myr=100,
+        step_myr=10, snapshot_interval_myr=50, n_plates=5, breakup_end_myr=36, convergence_start_myr=46)
+    expected = GeologicCycle(cfg).run(end_myr=200)
+    for got, wanted in zip(history.snapshots, expected.snapshots):
+        for name in ('elevation_m', 'plate_id', 'temperature_c', 'crust_thickness_km'):
+            np.testing.assert_array_equal(getattr(got.state, name), getattr(wanted.state, name))
+    assert cycle.cfg.duration_myr == 100
+    assert history.event_ledger == expected.event_ledger
+    with np.load(source_dir / 'history_data.npz') as prior, np.load(result_dir / 'history_data.npz') as later:
+        for key in prior.files:
+            np.testing.assert_array_equal(prior[key], later[key])
+    # The continued run can itself be extended from its new terminal state.
+    second = dispatch_history_route('POST', f'/api/geologic-history/{result["id"]}/continue',
+        worlds_root=str(tmp_path), body={'extra_myr': 100})
+    again = wait_for_history(tmp_path, second)
+    assert again['config']['duration_myr'] == 300
+    assert again['continued_from']['forcing_duration_myr'] == 100
+
+
+def test_continuation_rejects_legacy_mismatch_and_bad_intervals(tmp_path, registry):
+    source = wait_for_history(tmp_path, _submit(tmp_path))
+    route = f'/api/geologic-history/{source["id"]}/continue'
+    for extra in (float('nan'), -100, 21, 450):
+        response = dispatch_history_route('POST', route, worlds_root=str(tmp_path), body={'extra_myr': extra})
+        assert response.status == 400
+    directory = tmp_path / '.geologic-history' / source['id']
+    manifest_path = directory / 'history.json'
+    saved = json.loads(manifest_path.read_text())
+    saved['config']['seed'] = 444
+    atomic_write_json(str(manifest_path), saved)
+    response = dispatch_history_route('POST', route, worlds_root=str(tmp_path))
+    assert response.status == 400 and 'does not match' in response.body['error']
+    (directory / 'continuation.json').unlink()
+    response = dispatch_history_route('POST', route, worlds_root=str(tmp_path))
+    assert response.status == 400 and 'no continuation checkpoint' in response.body['error']
+
+
+@pytest.mark.parametrize('outcome', ['cancel', 'fail'])
+def test_interrupted_continuation_keeps_every_original_file(tmp_path, registry, monkeypatch, outcome):
+    source = wait_for_history(tmp_path, _submit(tmp_path))
+    source_dir = tmp_path / '.geologic-history' / source['id']
+    before = {p.relative_to(source_dir): p.read_bytes() for p in source_dir.rglob('*') if p.is_file()}
+    original_step = GeologicCycle.step
+    began, release = threading.Event(), threading.Event()
+    def held_step(self, dt):
+        began.set()
+        release.wait(5)
+        if outcome == 'fail':
+            raise ValueError('continuation failure for test')
+        return original_step(self, dt)
+    monkeypatch.setattr(GeologicCycle, 'step', held_step)
+    response = dispatch_history_route('POST', f'/api/geologic-history/{source["id"]}/continue',
+        worlds_root=str(tmp_path), body={'extra_myr': 100})
+    assert response.status == 202, response.body
+    assert began.wait(2)
+    if outcome == 'cancel':
+        cancel = dispatch_history_route('POST', response.body['cancel_url'], worlds_root=str(tmp_path))
+        assert cancel.status == 200
+    release.set()
+    terminal = _terminal(tmp_path, response.body['history_id'])
+    assert terminal['status'] == ('cancelled' if outcome == 'cancel' else 'failed')
+    assert not (tmp_path / '.geologic-history' / response.body['history_id']).exists()
+    assert before == {p.relative_to(source_dir): p.read_bytes() for p in source_dir.rglob('*') if p.is_file()}

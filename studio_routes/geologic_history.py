@@ -383,6 +383,42 @@ def post_history_run(worlds_root: str, _query: Query,
         return JsonResponse({"error": str(exc)}, 400)
 
 
+def post_history_continue(worlds_root: str, _query: Query,
+                          params: Mapping[str, str], body: Mapping[str, Any]) -> JsonResponse:
+    from world.geologic_checkpoint import load_checkpoint
+    from world.geologic_history_jobs import HistorySpec, launch_history
+    try:
+        source_id = params["history_id"]
+        directory = history_dir(worlds_root, source_id)
+        # Validate compatibility before starting a worker; no request values can
+        # replace the saved seed, forcing, geometry or plate state.
+        cycle, history = load_checkpoint(directory)
+        manifest = read_json(os.path.join(directory, "history.json"), {})
+        from world.geologic_history import _config_dict
+        import json
+        expected_config = json.loads(json.dumps(_config_dict(history.config)))
+        if (not valid_history_manifest(manifest) or not manifest.get("snapshots")
+                or float(manifest["snapshots"][-1]["age_myr"]) != cycle.state.time_myr
+                or manifest.get("config") != expected_config):
+            raise ValueError("The checkpoint does not match this history's terminal era and configuration")
+        extra = float(body.get("extra_myr", 100))
+        target = cycle.state.time_myr + extra
+        if (not math.isfinite(extra) or extra <= 0 or extra > 400
+                or target / cycle.cfg.step_myr > 400
+                or target / cycle.cfg.snapshot_interval_myr > 80
+                or any(abs(extra / d - round(extra / d)) > 1e-7 for d in
+                       (cycle.cfg.step_myr, cycle.cfg.snapshot_interval_myr))):
+            raise ValueError("Continue in whole snapshot and step intervals up to 400 Myr, within 400 steps and 80 eras")
+        selected = manifest.get("selected_foundation") or {}
+        result, status = launch_history(HistorySpec(
+            f"history_{uuid.uuid4().hex[:12]}", worlds_root, history.config,
+            selected_age_myr=selected.get("selected_age_myr"),
+            source_history_id=source_id, extra_myr=extra))
+        return JsonResponse(result, status)
+    except Exception as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 def get_history_job(worlds_root: str, _query: Query, params: Mapping[str, str],
                     _body: Mapping[str, Any]) -> JsonResponse:
     from world.geologic_history_jobs import history_job_status
@@ -448,6 +484,9 @@ HISTORY_ROUTES = (
            r"^/api/geologic-history/initial-plates$", post_initial_plates),
     _route("POST", "/api/geologic-history/run",
            r"^/api/geologic-history/run$", post_history_run),
+    _route("POST", "/api/geologic-history/{history_id}/continue",
+           r"^/api/geologic-history/(?P<history_id>[^/]+)/continue$",
+           post_history_continue),
     _route("POST", "/api/geologic-history/{history_id}/select",
            r"^/api/geologic-history/(?P<history_id>[^/]+)/select$",
            post_history_select),
