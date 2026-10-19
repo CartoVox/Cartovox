@@ -19,8 +19,11 @@
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
   const { chapterLinks, resolveLinkTarget, encodePath, figureSrc } = Text;
-  const searchWorld = gazetteerKit ? gazetteerKit.searchWorld : () => [];
-  const gazetteerIdFor = gazetteerKit ? gazetteerKit.gazetteerIdFor : () => null;
+  // Write can resume before the lazily loaded World scripts on a page reload.
+  // Resolve the shared kit when used, rather than keeping an absent kit forever.
+  const getGazetteerKit = () => gazetteerKit || globalThis.AtlasGazetteer;
+  const searchWorld = (...args) => getGazetteerKit()?.searchWorld(...args) || [];
+  const gazetteerIdFor = (...args) => getGazetteerKit()?.gazetteerIdFor(...args) || null;
 
   function create(ctx) {
     const { view, ids, hub, deps, el, listen } = ctx;
@@ -45,7 +48,7 @@
        when the author opened the entry from the panel itself; a hand-over
        from the chapter (`reveal`) scrolls but leaves the caret in the prose. */
     function showTitle(focus) {
-      gazetteerKit?.revealNode?.(el(ids.sideTitle), { focus });
+      getGazetteerKit()?.revealNode?.(el(ids.sideTitle), { focus });
     }
 
     async function openLinkTarget(target, { reveal = false } = {}) {
@@ -196,8 +199,9 @@
     }
 
     function dossierRenderers() {
-      if (!gazetteerKit) return null;
-      return gazetteerKit.renderers({
+      const kit = getGazetteerKit();
+      if (!kit) return null;
+      return kit.renderers({
         escapeHtml,
         figureSrc: path => figureSrc(view.worldId, path),
         canInsertFigure: Boolean(view.chapter),
@@ -288,7 +292,8 @@
       const open = el(ids.sideOpen);
       if (open) open.disabled = Boolean((page.missing && !dossier) || page.loading || page.failed);
       const insert = el(ids.sideInsert);
-      if (insert) insert.disabled = Boolean((page.missing && !dossier) || page.loading || page.failed || !view.chapter);
+      if (insert) insert.disabled = Boolean((page.missing && !dossier) || page.loading || page.failed
+        || !view.chapter || view.conflict || view.draftBusy);
       const brief = el(ids.sideBrief);
       if (brief) brief.disabled = !dossier?.brief_markdown;
       const pin = el(ids.sidePin);
@@ -381,7 +386,8 @@
       listen(el(ids.sideInsert), 'click', () => {
         const page = view.sidePage;
         const surface = ctx.editor.surface;
-        if (!page || page.missing || !surface) return;
+        if (!page || (page.missing && !view.sideDossier) || page.loading || page.failed
+            || !view.chapter || view.conflict || view.draftBusy || !surface) return;
         surface.insertLink?.(page.title);
         setSideOpen(false);
       });

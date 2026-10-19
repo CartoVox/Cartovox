@@ -104,6 +104,13 @@ This note grows as the work lands.
   °C)": enter 5 for a planet about 5 °C warmer or -5 for a colder one,
   measured from the world as built. It replaces the separate "Greenhouse
   warming" entry, which was the same setting.
+- After a climate rebuild, the Climate Lab now reads the saved world's new
+  seasons and clears the old comparison, review and "Rebuilding" message.
+  A later comparison starts from the new settings. Old requests cannot put
+  the previous readings back, and failed or cancelled rebuilds say so.
+- A rebuild finishing in the background now refreshes the open world while
+  keeping the workspace you moved to, including Travel or Write. Opening a
+  newly generated world from the build window still works as before.
 - An edit whose rivers run into a drowned valley or estuary now rebuilds the
   whole world rather than just the area around it, so the drowned coast is
   worked out again with the edit.
@@ -123,6 +130,13 @@ This note grows as the work lands.
   approximate; nothing changes until you choose Apply to this world, which
   asks first, says roughly how long the rebuild takes and keeps the world as
   it is now as a restore point.
+- The Coast Lab's "before" ground now reverses saved coastal deposition too:
+  newly built barriers, spits and atolls no longer appear to have already
+  existed, and lagoons recover their earlier depth. The depth view,
+  cross-section, land gained and landform colours use that corrected record.
+  Older worlds with no deposition record say the reconstruction is
+  incomplete. Try settings keeps saved deposits and drowned valleys fixed
+  and explains that a whole rebuild simulates them again.
 - A quick (local) rebuild no longer renames a realm far from the edit when
   the town it is ruled from is moved by the rebuild: the realm keeps its
   name and language.
@@ -214,6 +228,20 @@ This note grows as the work lands.
   no longer cut channels far below the sea in steep ground.
 
 ## Writing, lore and history
+
+- Insert link in Manuscript's World panel now works for named landmarks
+  with a dossier but no Markdown page, including fjords. The link saves
+  with the chapter, reopens the dossier after a reload and passes Checks
+  while the feature exists. Missing features and incorrect file paths are
+  still reported; an unreadable world index is marked as unchecked. Link
+  insertion also respects chapter conflicts and ongoing draft operations.
+  Resuming Write before the World scripts finish loading no longer leaves
+  reference search and dossier links unavailable until the next reload.
+- World reference and gazetteer searches now put actual feature types ahead
+  of unrelated names containing the word: "fjord" finds fjords before towns
+  named Fjord, and "reef", "estuary", "capital" and other type queries work
+  the same way. Exact place names still lead, synonyms find the real feature,
+  and group filters and vault-only searches keep their scope.
 
 - Dry ground below sea level is named as a landmark, "the ... Depression" or
   "the ... Sink", in the local language, with its lowest point, how much

@@ -194,6 +194,28 @@
         showApply(false);
       }
 
+      // A reload can replace this world's saved climate without changing its
+      // id. Invalidate in-flight readings as well as the visible old baseline.
+      async function worldChanged(worldId) {
+        if (!initialized || worldId !== state.activeWorldId) return;
+        seasonsVersion += 1;
+        comparisonVersion += 1;
+        reviewVersion += 1;
+        applyVersion += 1;
+        climate.frames = null;
+        forgetComparison();
+        for (const id of ['climate-lab-compare', 'climate-lab-review',
+          'climate-lab-apply-status', 'climate-lab-season-readout']) {
+          const node = doc.getElementById?.(id);
+          if (node) node.textContent = '';
+        }
+        const slider = doc.getElementById?.('climate-lab-season');
+        if (slider) slider.disabled = true;
+        if (!doc.getElementById?.('climate-lab-panel')?.classList.contains('hidden')) {
+          await loadSeasons();
+        }
+      }
+
       /* Rebuild the world with the compared change, as the Erosion Lab's
          accept does: say what it does and how long it takes, ask, then hand
          the job to the build window. */
@@ -239,7 +261,17 @@
           if (status) status.textContent = t('Rebuilding: {label}.', { label: result.label });
           startJob(worldId, { kind: 'climate', startText: result.label,
             subtitle: t('Climate Lab · whole rebuild'),
-            doneText: t('{label}. A restore point is in this world’s history.', { label: result.label }) });
+            doneText: t('{label}. A restore point is in this world’s history.', { label: result.label }),
+            onFailure: data => {
+              if (currentWorld(version, applyVersion, worldId) && status) {
+                status.textContent = data?.error || t('The rebuild failed. Check the build window for details.');
+              }
+            },
+            onCancel: () => {
+              if (currentWorld(version, applyVersion, worldId) && status) {
+                status.textContent = t('The rebuild was cancelled.');
+              }
+            } });
         } catch (error) {
           if (currentWorld(version, applyVersion, worldId) && status) {
             status.textContent = error.message;
@@ -334,6 +366,7 @@
         render: renderSeason,
         dispose,
         load: loadSeasons,
+        worldChanged,
         compare: runComparison,
         apply: applyComparison,
         writeReview,

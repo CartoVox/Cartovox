@@ -44,8 +44,11 @@ def test_the_coast_lab_reads_draws_tries_and_asks_before_rebuilding(atlas_page):
 
     # The fixture's continent ends at 146° W on the equator: a click just
     # off it draws the cross-section of that coast.
+    # On a compact screen the saved-source notes can put the image below
+    # the drawer's fold; bring it into view before choosing its coordinates.
+    depth.scroll_into_view_if_needed()
     box = depth.bounding_box()
-    page.mouse.click(box['x'] + box['width'] * (30 / 360), box['y'] + box['height'] * 0.5)
+    depth.click(position={'x': box['width'] * (30 / 360), 'y': box['height'] * 0.5})
     page.locator('#coast-lab-section svg.coast-section-svg').wait_for(state='visible')
     section = page.locator('#coast-lab-section').inner_text()
     assert 'From inland out to sea' in section

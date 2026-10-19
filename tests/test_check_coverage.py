@@ -24,7 +24,7 @@ def families(report):
     return {row['id']: row for row in report['coverage']['checks']}
 
 
-def test_index_failure_retains_link_findings_and_reports_partial_coverage(book, monkeypatch):
+def test_index_failure_defers_world_link_findings_and_reports_partial_coverage(book, monkeypatch):
     healthy = continuity_report(str(book), 'Coverage')
     assert healthy['totals']['scene_issues'] == 1
     assert healthy['coverage']['complete'] is True
@@ -34,8 +34,10 @@ def test_index_failure_retains_link_findings_and_reports_partial_coverage(book, 
     monkeypatch.setattr(gazetteer, 'build_gazetteer_index', fail)
     report = continuity_report(str(book), 'Coverage')
     assert report['totals']['scene_issues'] == 0
-    assert report['totals']['unresolved_links'] == 1
-    assert families(report)['references']['status'] == 'checked'
+    # A bare link can resolve to a physical feature with no Markdown page.
+    # Without the index, calling it broken would be a false finding.
+    assert report['totals']['unresolved_links'] == 0
+    assert families(report)['references']['status'] == 'unavailable'
     assert families(report)['spelling']['status'] == 'unavailable'
     assert report['coverage']['complete'] is False
     assert report['chapters'][0]['complete'] is False

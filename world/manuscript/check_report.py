@@ -173,6 +173,8 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
     day_hours = (gz._num((world_summary.get('planet') or {}).get('day_length_hours'))
                  or gz._num(world_config.get('day_length_hours')) or 24.0)
     current_names = {str(entry.get("name") or "").casefold() for entry in entries}
+    reference_names = current_names | {
+        str(alias).casefold() for entry in entries for alias in entry.get("aliases", ())}
     chapters, misfits = [], set()
     totals = {"unresolved_links": 0, "below_target": 0, "scene_issues": 0,
               "low_confidence": 0, "settled": 0, "accepted": 0}
@@ -199,13 +201,17 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
                 stem = lower.rsplit("/", 1)[-1]
                 resolved = (by_path.get(f"codex/{lower}") or by_path.get(f"codex/_generated/{lower}")
                             or by_path.get(lower) or by_title.get(stem))
-                if resolved is None and target.casefold() not in seen:
+                # Named world features have dossiers even when they have no
+                # Markdown page. Explicit file paths must still resolve as files.
+                world_reference = "/" not in lower and lower in reference_names
+                if resolved is None and not world_reference and target.casefold() not in seen:
                     seen.add(target.casefold())
                     unresolved.append({"target": target, "kind": "link",
                                        "suggestions": prose.nearest_titles(stem, (p["title"] for p in targets))})
             return unresolved
 
-        unresolved = coverage.run("references", 1, reference_issues, blocked=text_error or targets_error, default=[])
+        unresolved = coverage.run("references", 1, reference_issues,
+                                  blocked=text_error or targets_error or index_error, default=[])
         words = count_words(text)
         below = coverage.run("targets", int(bool(row["target_words"])),
                              lambda: words < row["target_words"], blocked=text_error, default=False)

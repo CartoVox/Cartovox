@@ -508,7 +508,7 @@ const generationRecipesDomain = appActions.composeGenerationRecipesDomain();
 
 const createPresetsDomain = appActions.composeCreatePresetsDomain();
 
-const climateLabDomain = workspaceAssets.defer('world', () => appActions.composeClimateLabDomain(), {hasFrames: () => false});
+const climateLabDomain = workspaceAssets.defer('world', () => appActions.composeClimateLabDomain(), {hasFrames: () => false, worldChanged: () => {}});
 
 const weatherYearDomain = workspaceAssets.defer('world', () => appActions.composeWeatherYearDomain(), {close: () => false});
 

@@ -1,7 +1,7 @@
 """The Coast Lab: what the sea did to a world's coasts, and what it would do.
 
 A tester asked for "an erosion preview that shows more of a depth visual of
-the changing coasts". Three steps shape a coast in CartoVox, and each saves
+the changing coasts". Four steps shape a coast in CartoVox, and each saves
 what it did to every cell:
 
 * the waves' wear (world/coastal_erosion.py) as ``coastal_wear_m``: metres,
@@ -11,7 +11,8 @@ what it did to every cell:
   where a trough was cut below the sea, with the cut itself in
   ``glacial_erosion_m``;
 * the drowned valleys and estuaries of the last rise of the sea as
-  ``coastal_form_m``, the same sign convention as the wear.
+  ``coastal_form_m``, the same sign convention as the wear;
+* built barriers, lagoons, spits and atolls as ``coastal_deposit_m``.
 
 **What happened** is read from those fields and is exact: the ground before
 the sea shaped it is the saved ground minus the saved changes, so its
@@ -189,6 +190,8 @@ class Coast:
     lake: Optional[np.ndarray] = None
     divisor: int = 1
     report: Optional[Dict[str, Any]] = None
+    deposit: Optional[np.ndarray] = None
+    deposit_kind: Optional[np.ndarray] = None
 
     @property
     def km_per_cell(self) -> float:
@@ -256,6 +259,7 @@ def _touching8(grid, mask: np.ndarray) -> np.ndarray:
 #: The generator epoch from which every build ran the drowned-valley step
 #: (world/coastal_forms.py, world/build_stamp.py).
 FORMS_EPOCH = 71
+DEPOSITS_EPOCH = 72
 
 
 def _source(source_id: str, state: str) -> Dict[str, Any]:
@@ -284,6 +288,8 @@ def _load(world_dir: str) -> Saved:
         land = field("land", bool)
         wear = field("coastal_wear_m")
         form = field("coastal_form_m")
+        deposit = field("coastal_deposit_m")
+        deposit_kind = field("coastal_deposit_kind", np.uint8)
         density = field("fjord_density")
         glacial_cut = field("glacial_erosion_m")
         tide = field("coastal_tidal_range_m")
@@ -316,22 +322,29 @@ def _load(world_dir: str) -> Saved:
     sources.append(_source("forms", "saved" if same(form)
                            else "off" if not glaciated
                            else "saved" if made >= FORMS_EPOCH else "missing"))
+    sources.append(_source("deposits", "saved" if same(deposit)
+                           else "off" if float(getattr(cfg, "coastal_deposition", 1.0) or 0.0) <= 0.0
+                           else "saved" if made >= DEPOSITS_EPOCH else "missing"))
 
     zero = np.zeros(shape, dtype=np.float64)
     # A centimetre is float rounding, not a step's work.
     wear = np.where(np.abs(wear) < 0.01, 0.0, wear) if same(wear) else zero
     form = np.where(np.abs(form) < 0.01, 0.0, form) if same(form) else zero
+    # The deposit field includes float32 rounding; keep every saved metre
+    # so reversing it recovers the earlier ground, including shallow lagoons.
+    deposit = deposit if same(deposit) else zero
     density = density if same(density) else zero
     carved = (density >= 1.0) & ~land
     fjord_cut = np.where(carved & same(glacial_cut),
                          glacial_cut if same(glacial_cut) else zero, 0.0)
-    before = after - wear - form + fjord_cut
-    before_land = _land_before(grid, land, before, wear, form, carved)
+    before = after - deposit - wear - form + fjord_cut
+    before_land = _land_before(grid, land, before, wear, form, carved, deposit)
 
     coast = Coast(grid=grid, before=before, after=after, before_land=before_land,
                   after_land=land.copy(), wear=wear, form=form, carved=carved,
                   fjord_density=density, tide=tide if same(tide) else None,
-                  lake=(lake & land) if same(lake) else None)
+                  lake=(lake & land) if same(lake) else None,
+                  deposit=deposit, deposit_kind=deposit_kind if same(deposit_kind) else None)
     trough = _saved_trough(grid, coast, depth) if sources[1]["state"] == "saved" else None
     rock = {"btype": btype if same(btype) else np.zeros(shape, dtype=np.int16),
             "b_intensity": intensity if same(intensity) else zero,
@@ -341,7 +354,7 @@ def _load(world_dir: str) -> Saved:
                  rock_inputs=rock, geosites=_coastal_sites(world_dir))
 
 
-def _land_before(grid, land, before, wear, form, carved) -> np.ndarray:
+def _land_before(grid, land, before, wear, form, carved, deposit=None) -> np.ndarray:
     """The coast before the sea shaped it, from what each step saved.
 
     The waves cut only land and raise only land (a cliff never moves the
@@ -360,11 +373,13 @@ def _land_before(grid, land, before, wear, form, carved) -> np.ndarray:
     if (wear < 0.0).any() or carved.any():
         out |= ~land & (before <= 0.0) & land_mask(grid, before)
     formed = form != 0.0
+    if deposit is not None:
+        formed |= deposit != 0.0
     out[formed] = before[formed] > 0.0
     return out
 
 
-def _land_after(grid, before_land, after, wear, form, carved) -> np.ndarray:
+def _land_after(grid, before_land, after, wear, form, carved, deposit=None) -> np.ndarray:
     """A tried coast: land the waves cut below the sea, the fjords, and a
     hollow a cut opened to the sea, are sea."""
     from .sea_basins import land_mask
@@ -373,6 +388,8 @@ def _land_after(grid, before_land, after, wear, form, carved) -> np.ndarray:
     if (wear < 0.0).any() or carved.any():
         out &= ~((after <= 0.0) & ~land_mask(grid, after))
     formed = form != 0.0
+    if deposit is not None:
+        formed |= deposit != 0.0
     out[formed] = after[formed] > 0.0
     return out
 
@@ -472,6 +489,8 @@ def _try(saved: Saved, settings: Mapping[str, float], divisor: int) -> Coast:
                         divisor, "max")
     held = _coarse(saved.held.astype(float), divisor, "max") > 0.0
     form = _coarse(base_coast.form, divisor)
+    deposit = (_coarse(base_coast.deposit, divisor) if base_coast.deposit is not None
+               else np.zeros_like(before))
 
     ground = before.copy()
     report: Dict[str, Any] = {"wear": None, "fjords": None, "held_everywhere": False}
@@ -509,8 +528,10 @@ def _try(saved: Saved, settings: Mapping[str, float], divisor: int) -> Coast:
                                                 FJORD_SILL_MIN_M), trough)
             ground = np.where(carved, np.minimum(ground, floor), ground)
         report["fjords"] = {"cells": int(carved.sum())}
-    after = ground + form
-    after_land = _land_after(grid, before_land, after, wear, form, carved)
+    # Like drowned valleys, saved deposition stays fixed in this approximation;
+    # only a whole rebuild can simulate its response to the tried coast.
+    after = ground + form + deposit
+    after_land = _land_after(grid, before_land, after, wear, form, carved, deposit)
     if divisor == 1:
         density = base_coast.fjord_density
     else:
@@ -518,7 +539,8 @@ def _try(saved: Saved, settings: Mapping[str, float], divisor: int) -> Coast:
     return Coast(grid=grid, before=before, after=after, before_land=before_land,
                  after_land=after_land, wear=wear, form=form, carved=carved,
                  fjord_density=np.where(carved, 1.0, np.minimum(density, 0.999)),
-                 tide=None, divisor=divisor, report=report,
+                 tide=None, divisor=divisor, report=report, deposit=deposit,
+                 deposit_kind=base_coast.deposit_kind if divisor == 1 else None,
                  lake=(None if base_coast.lake is None else
                        _coarse(base_coast.lake.astype(float), divisor) >= 0.5))
 
@@ -567,7 +589,10 @@ def landform_map(coast: Coast, sites: Optional[List[Dict[str, Any]]] = None) -> 
     }
     cape, bay = capes_and_bays(grid, land)
     claims["cape"], claims["bay"] = cape, bay
-    lagoon = np.zeros(land.shape, dtype=bool)
+    lagoon = (coast.deposit_kind == 2 if coast.deposit_kind is not None
+              else np.zeros(land.shape, dtype=bool))
+    if coast.deposit_kind is not None:
+        claims["barrier"] |= (coast.deposit_kind == 1) & land
     for site in sites or ():
         kind = site.get("kind")
         if kind not in ("lagoon", "barrier"):

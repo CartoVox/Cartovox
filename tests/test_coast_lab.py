@@ -159,6 +159,23 @@ def test_drowned_valleys_are_missing_only_from_worlds_made_before_the_step(tmp_p
     assert not summary["exact"]
 
 
+def test_deposition_record_is_missing_only_before_its_step_unless_disabled(tmp_path):
+    directory = tmp_path / WORLD_ID
+    _write_world(directory)
+    path = directory / 'world_config.json'
+    cfg = json.loads(path.read_text())
+    summary = cl.summary(str(directory))
+    assert summary['sources'][-1] == {'id': 'deposits', 'state': 'saved'}
+    cfg[STAMP_FIELD]['generator_epoch'] = cl.DEPOSITS_EPOCH - 1
+    path.write_text(json.dumps(cfg))
+    summary = cl.summary(str(directory))
+    assert summary['sources'][-1] == {'id': 'deposits', 'state': 'missing'}
+    assert not summary['exact']
+    cfg['coastal_deposition'] = 0
+    path.write_text(json.dumps(cfg))
+    assert cl.summary(str(directory))['sources'][-1] == {'id': 'deposits', 'state': 'off'}
+
+
 # ---------------------------------------------------------------------------
 # Trying other settings: the simulation's own wear, bounded
 # ---------------------------------------------------------------------------

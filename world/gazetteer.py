@@ -1038,9 +1038,13 @@ def build_gazetteer_index(world_dir: str) -> Dict[str, Any]:
             world.page_for("places_of_power", str(name))))
 
     for kind, site in _geosite_rows(world_dir):
-        entries.append(_entry(kind, str(site["id"]), str(site["name"]), _geosite_subtitle(site),
-                              site.get("lat"), site.get("lon"),
-                              aliases=_GEOSITE_SEARCH_WORDS.get(site["kind"], ())))
+        entry = _entry(kind, str(site["id"]), str(site["name"]), _geosite_subtitle(site),
+                       site.get("lat"), site.get("lon"),
+                       aliases=_GEOSITE_SEARCH_WORDS.get(site["kind"], ()))
+        entry["feature_kind"] = site["kind"]
+        entry["feature_terms"] = [site["kind"].replace("_", " "),
+                                  *_GEOSITE_SEARCH_WORDS.get(site["kind"], ())]
+        entries.append(entry)
 
     # Author-made characters: their pages in codex/characters.
     try:

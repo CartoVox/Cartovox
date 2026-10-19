@@ -694,6 +694,56 @@ def test_world_panel_opens_a_vault_page_and_names_a_missing_one():
     assert result.get("sideStored") in (None, "open") or json.loads(result["sideStored"])["open"] is True
 
 
+@pytest.mark.parametrize('guard', ['', 'conflict', 'draftBusy'])
+def test_world_dossier_without_page_inserts_saves_and_reopens_a_link(guard):
+    harness = HARNESS.replace('return json({});', """
+      if(url.endsWith('/manuscript/links'))return json({targets:[]});
+      if(url.endsWith('/gazetteer'))return json({entries:[{id:'coasts:F1',kind:'coasts',
+        group:'waters',name:'Aghlun Fjords',subtitle:'Fjord',page:null,search:'aghlun fjords'}]});
+      if(url.includes('/gazetteer/entry'))return json({id:'coasts:F1',kind:'coasts',
+        kind_label:'Coastal landform',name:'Aghlun Fjords',pages:[],sections:[]});
+      return json({});
+    """)
+    result = _run("const state={activeWorldId:'w1'},announcements=[];let confirmAnswer=false;" + harness + """
+      server.books=[{id:'Book',title:'Book',chapters:[{file:'One',title:'One'}]}];
+      controller.init();await controller.load();
+      await controller.openGazetteerEntry('coasts:F1',{reveal:true});
+      const missing=controller.view.sidePage.missing;
+      if(GUARD)controller.view[GUARD]=true;
+      controller.render();const disabled=control('manuscript-side-insert').disabled;
+      handlers.get('manuscript-side-insert:click')();
+      const guarded=controller.view.text;
+      if(GUARD){controller.view[GUARD]=false;controller.render();
+        handlers.get('manuscript-side-insert:click')();}
+      await controller.save();
+      await controller.load({force:true});
+      await controller.openLinkTarget('Aghlun Fjords',{reveal:true});
+      return {missing,disabled,guarded,saved:server.chapter.markdown,text:controller.view.text,
+        dossier:controller.view.sideDossier.id,fileReads:calls.filter(r=>r.url.includes('/file/')).length};
+    """.replace('GUARD', json.dumps(guard)))
+    assert result['missing'] is True and result['disabled'] is bool(guard)
+    if guard:
+        assert result['guarded'] == ''
+    assert result['saved'] == result['text'] == '[[Aghlun Fjords]]'
+    assert result['dossier'] == 'coasts:F1' and result['fileReads'] == 0
+
+
+def test_world_references_work_when_write_scripts_load_before_world_scripts():
+    result = _run("""
+      const fs=require('fs'),vm=require('vm'),path=require('path');
+      const web=path.dirname(require.resolve(MODULE));
+      const sandbox={AtlasManuscriptText:require(path.join(web,'manuscript-text.js'))};
+      vm.runInNewContext(fs.readFileSync(path.join(web,'manuscript-world.js'),'utf8'),sandbox);
+      const index={entries:[{id:'coasts:F1',name:'Aghlun Fjords',kind:'coasts',
+        feature_kind:'fjord',search:'aghlun fjords'}]};
+      const before=sandbox.AtlasManuscriptWorld.gazetteerIdFor(index,'Aghlun Fjords');
+      sandbox.AtlasGazetteer=require(path.join(web,'gazetteer.js'));
+      return {before,id:sandbox.AtlasManuscriptWorld.gazetteerIdFor(index,'Aghlun Fjords'),
+        rows:sandbox.AtlasManuscriptWorld.searchWorld(index,[],'fjord').map(r=>r.title)};
+    """.replace('MODULE', json.dumps(str(WEB / 'manuscript.js'))))
+    assert result == {'before': None, 'id': 'coasts:F1', 'rows': ['Aghlun Fjords']}
+
+
 def test_phase_two_markup_carries_the_editor_mount_menu_and_panel():
     for control in (
         "manuscript-editor-mount", "manuscript-editor-pane", "manuscript-format",

@@ -58,6 +58,7 @@
       'wear:off': () => t('Wave wear was off for this world.'),
       'fjords:missing': () => t('This world was built before fjords were cut below the sea.'),
       'forms:missing': () => t('This world was built before drowned valleys and estuaries were saved.'),
+      'deposits:missing': () => t('This world was built before coastal deposition was saved.'),
     });
     const FJORD_UNAVAILABLE = Object.freeze({
       missing: () => t('This world was built before fjords were cut below the sea.'),
@@ -406,6 +407,7 @@
         const parts = [t('Coast roughness is the box-counting dimension of the shore: 1 is a smooth line, higher is more ragged.')];
         if (tried) {
           parts.push(t('Tried is approximate: the same wear on the ground before the sea, which the rivers and your sculpting have already moved.'));
+          parts.push(t('Saved drowned valleys and coastal deposits stay fixed; applying settings simulates them again in the whole rebuild.'));
           if (resolution?.divisor > 1) {
             parts.push(t('Tried on a {columns} × {rows} grid, {divisor} times coarser than the world: the sea cuts in coarser steps.',
               { columns: resolution.columns, rows: resolution.rows, divisor: resolution.divisor }));

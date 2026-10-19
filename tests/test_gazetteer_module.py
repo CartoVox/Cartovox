@@ -48,6 +48,36 @@ DOSSIER = """
 """
 
 
+def test_feature_queries_lead_incidental_names_but_keep_exact_names_and_filters():
+    result = _run("""
+      const entries = Array.from({length:20}, (_, i) => ({id:`cities:${i}`,
+        name:`Fjord Town ${i}`, kind:'cities', group:'places', subtitle:'Town', search:'fjord town'}));
+      entries.push(
+        {id:'coasts:F1', name:'Aghlun Fjords', kind:'coasts', group:'waters',
+          feature_kind:'fjord', subtitle:'Fjord · 2076 km', search:'aghlun fjords sea loch'},
+        {id:'coasts:E1', name:'Quiet Firth', kind:'coasts', group:'waters', feature_kind:'estuary'},
+        {id:'coasts:R1', name:'Blue Ring', kind:'coasts', group:'waters', feature_kind:'fringing_reef'},
+        {id:'cities:C1', name:'Highport', kind:'cities', group:'places', subtitle:'Capital · West'},
+        {id:'rivers:R1', name:'Silver Thread', kind:'rivers', group:'waters'});
+      const index={entries}, find=(query,group='') => gazetteer.searchWorld(index,[],query,group).map(r=>r.title);
+      const before=find(' FJORD ');
+      entries.push({id:'cities:exact',name:'Fjord',kind:'cities',group:'places',search:'fjord'});
+      return {before, exact:find('fjord'), plural:find('fjords'), synonym:find('sea loch'),
+        estuary:find('estuaries'), reef:find('reef'), capital:find('capital'), river:find('rivers'),
+        filtered:find('fjord','waters'), pages:gazetteer.searchWorld(index,[{title:'Fjord Notes',path:'notes.md'}],'fjord','pages'),
+        partial:find('aghl'), none:find('<script>')};
+    """)
+    assert result['before'][0] == 'Aghlun Fjords' and len(result['before']) == 14
+    assert result['exact'][:2] == ['Fjord', 'Aghlun Fjords']
+    for key in ('plural', 'synonym', 'filtered', 'partial'):
+        assert result[key] == ['Aghlun Fjords']
+    assert result['estuary'] == ['Quiet Firth']
+    assert result['reef'] == ['Blue Ring']
+    assert result['capital'] == ['Highport'] and result['river'] == ['Silver Thread']
+    assert [r['title'] for r in result['pages']] == ['Fjord Notes']
+    assert result['none'] == []
+
+
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_renderers_escape_everything_and_honour_their_options():
     result = _run(DOSSIER + """

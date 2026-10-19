@@ -245,6 +245,7 @@
               state.activeLayer = null;
             }
             await actions.loadMapCatalog();
+            await services.climateLabDomain?.worldChanged?.(world.id);
             await actions.loadTravelLab({ force: true });
             await actions.loadWorldExploration({ force: changedWorld });
             // A rebuilt world places its deposits again from the new rock.

@@ -780,7 +780,9 @@
                 if (!copy.sheets && finishedId
                     && (!elements.generationModal?.classList?.contains('hidden')
                       || state.activeWorldId === finishedId)) {
-                  await context.loadWorldIntoStudio?.(finishedId);
+                  await context.loadWorldIntoStudio?.(finishedId, {
+                    restoreTab: state.activeWorldId !== finishedId,
+                  });
                 }
               } catch (error) {
                 logError('Generation world-open hook failed:', error);

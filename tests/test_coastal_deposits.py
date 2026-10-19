@@ -107,6 +107,39 @@ def built():
     return _deposit()
 
 
+def test_coast_lab_reverses_and_preserves_saved_deposits_through_read_try_and_section(built, tmp_path):
+    from world import coast_lab as cl
+    from world.build_stamp import STAMP_FIELD, current_stamp
+    from test_coast_lab import _folder_hashes
+
+    out = built.out
+    assert out['change_m'] is not None
+    np.savez_compressed(tmp_path / 'world_data.npz', elevation=out['elevation'].astype(np.float32),
+                        land=out['land'], coastal_deposit_m=out['change_m'], **out['fields'])
+    (tmp_path / 'world_config.json').write_text(json.dumps({
+        'seed': 7, 'width': W, 'height': H, 'radius_km': 6100,
+        'coastal_erosion': 0, 'glacial_history_strength': 0,
+        STAMP_FIELD: current_stamp()}))
+    before_files = _folder_hashes(str(tmp_path))
+    saved = cl.load(str(tmp_path))
+    assert saved.exact and saved.sources[-1] == {'id': 'deposits', 'state': 'saved'}
+    np.testing.assert_array_equal(saved.coast.before, built.elev.astype(np.float32))
+    np.testing.assert_array_equal(saved.coast.before_land, built.land)
+    barriers = out['fields']['coastal_deposit_kind'] == 1
+    assert barriers.any() and not saved.coast.before_land[barriers].any()
+    assert saved.coast.after_land[barriers].all()
+    summary = cl.summary(str(tmp_path))
+    assert summary['counts']['change']['land_given_km2'] > 0
+    assert next(row for row in summary['landforms'] if row['id'] == 'barrier')['cells'] >= int(barriers.sum())
+    tried = cl.try_coast(str(tmp_path), {'wear': 0, 'fjord_depth': 0}, divisor=1)
+    np.testing.assert_array_equal(tried.after, saved.coast.after)
+    np.testing.assert_array_equal(tried.after_land, saved.coast.after_land)
+    # Cross-section and both depth images use the same reconstructed ground.
+    assert cl.cross_section(str(tmp_path), 15, 0)['before_m']
+    assert cl.depth_image(str(tmp_path))
+    assert _folder_hashes(str(tmp_path)) == before_files
+
+
 def test_barriers_stand_on_shallow_low_tide_supplied_coasts_the_drift_does_not_strip(built):
     out, row = built.out, built.row
     density = out["fields"]["barrier_density"]

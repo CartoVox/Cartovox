@@ -67,6 +67,23 @@ def test_a_broken_link_names_the_page_it_was_probably_meant_for(tmp_path):
     assert nearest_titles("x", ["X-ray"]) == []
 
 
+def test_world_dossier_links_resolve_without_pages_but_bad_paths_still_fail(tmp_path, monkeypatch):
+    from world import gazetteer
+    original = gazetteer.build_gazetteer_index
+
+    def with_fjord(world):
+        index = original(world)
+        return {**index, 'entries': [*index['entries'], {
+            'id': 'coasts:F1', 'kind': 'coasts', 'name': 'Aghlun Fjords',
+            'lat': 40, 'lon': 10, 'page': None}]}
+
+    monkeypatch.setattr(gazetteer, 'build_gazetteer_index', with_fjord)
+    report = _report(tmp_path, 'See [[Aghlun Fjords]] and [[Aghlun Fjords#The coast]] '
+                     'but [[wrong/Aghlun Fjords.md]] and [[Unknown Fjords]].')
+    assert {row['target'] for row in report['chapters'][0]['unresolved_links']} == {
+        'wrong/Aghlun Fjords.md', 'Unknown Fjords'}
+
+
 def test_a_journey_far_too_short_for_the_distance_is_reported(tmp_path):
     report = _report(tmp_path, "Highport lay a week's ride from Eastwatch, or so the trader swore.\n")
     distance = _issues(report, "distance")

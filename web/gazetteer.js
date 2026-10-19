@@ -60,15 +60,37 @@
     biomes: 4, lands: 5, world: 1,
   });
 
+  // A type query should find the thing itself before unrelated places whose
+  // names happen to contain that word. Exact names still lead every search.
+  const FEATURE_QUERIES = Object.freeze({
+    fjord: ['fjord', 'fjords', 'fjord coast', 'sea loch'],
+    estuary: ['estuary', 'estuaries', 'firth'],
+    ria: ['ria', 'rias', 'drowned valley'],
+    reef: ['reef', 'reefs', 'coral reef'],
+    barrier: ['barrier', 'barriers', 'barrier island', 'barrier islands'],
+    lagoon: ['lagoon', 'lagoons'], spit: ['spit', 'spits'],
+    atoll: ['atoll', 'atolls'], cay: ['cay', 'cays'],
+    capital: ['capital', 'capitals'], town: ['town', 'towns'],
+    city: ['city', 'cities'], river: ['river', 'rivers'],
+    lake: ['lake', 'lakes'], ocean: ['ocean', 'oceans'],
+    desert: ['desert', 'deserts'], range: ['range', 'ranges', 'mountain range'],
+  });
+  const KIND_TYPES = Object.freeze({ rivers: 'river', lakes: 'lake', oceans: 'ocean',
+    deserts: 'desert', ranges: 'range' });
+
   /* Named things in the world, then vault pages that are not one of them.
      `group` narrows to a gazetteer group; 'pages' keeps only vault pages. */
   function searchWorld(gazetteer, targets, query, group = '', limit = 14) {
     const needle = String(query || '').trim().toLowerCase();
-    const scoreOf = (name, extra) => {
-      if (!needle) return 3;
-      if (name.startsWith(needle)) return 0;
-      if (name.includes(needle)) return 1;
-      if (extra && extra.includes(needle)) return 2;
+    const intent = Object.keys(FEATURE_QUERIES).find(key => FEATURE_QUERIES[key].includes(needle));
+    const scoreOf = (name, extra, featureType = '', featureTerms = []) => {
+      if (!needle) return 5;
+      if (name === needle) return 0;
+      if (intent && featureType === intent) return 1;
+      if (featureTerms.some(term => String(term).toLowerCase() === needle)) return 1.5;
+      if (name.startsWith(needle)) return 2;
+      if (name.includes(needle)) return 3;
+      if (extra && extra.includes(needle)) return 4;
       return -1;
     };
     const rows = [];
@@ -82,7 +104,12 @@
       for (const entry of gazetteer?.entries || []) {
         if (group && entry.group !== group) continue;
         const name = String(entry.name || '').toLowerCase();
-        const score = scoreOf(name, String(entry.search || ''));
+        const subtype = String(entry.subtitle || '').split(' · ')[0].trim().toLowerCase();
+        const type = entry.feature_kind || KIND_TYPES[entry.kind]
+          || (['cities', 'coasts'].includes(entry.kind) ? subtype.replaceAll(' ', '_') : '');
+        const featureType = ['barrier_reef', 'fringing_reef'].includes(type) ? 'reef' : type;
+        const score = scoreOf(name, String(entry.search || '').toLowerCase(), featureType,
+          entry.feature_terms || []);
         if (score < 0) continue;
         rows.push({ score, rank: (GAZETTEER_RANK[entry.kind] ?? 5) * 10 + (entry.rank || 0), row: {
           title: entry.name, subtitle: entry.subtitle || '', label: entry.kind_label || '',

@@ -72,6 +72,26 @@ def _run(script):
     return json.loads(result.stdout)
 
 
+@pytest.mark.parametrize('active,modal,expected', [
+    ('rebuilt', False, False), ('rebuilt', True, False),
+    ('other', True, True), ('other', False, None),
+])
+def test_finished_rebuild_refreshes_without_taking_over_navigation(active, modal, expected):
+    result = _run("""
+      const opened=[],state={activeWorldId:ACTIVE};
+      if(MODAL)elements.generationModal.classList.remove('hidden');
+      const controller=generationRunner.create({document,state,elements,
+        setInterval,clearInterval,loadArchive:async()=>{},
+        loadWorldIntoStudio:async(id,options)=>opened.push([id,options.restoreTab]),
+        fetch:async()=>({ok:true,json:async()=>({status:'completed',world_id:'rebuilt',
+          progress:100,logs:[],log_from:0,log_total:0})})});
+      controller.init();controller.poll('rebuilt');
+      timerCallbacks.get(2)().then(()=>{
+        controller.dispose();process.stdout.write(JSON.stringify(opened));});
+    """.replace('ACTIVE', json.dumps(active)).replace('MODAL', json.dumps(modal)))
+    assert result == ([] if expected is None else [['rebuilt', expected]])
+
+
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_start_preserves_recipe_before_exact_request_and_hands_off_to_poller():
     result = _run("""

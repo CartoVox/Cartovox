@@ -206,6 +206,53 @@ def test_failed_season_read_cannot_resurrect_previous_layer_values():
                       "error": "Saved seasonal field is invalid"}
 
 
+@pytest.mark.parametrize('visible', [False, True])
+def test_world_reload_invalidates_old_frames_comparisons_and_pending_requests(visible):
+    result = _run("""
+      const nodes={},get=id=>nodes[id]??={value:'0',textContent:'',innerHTML:'',options:[],
+        addEventListener(){},removeEventListener(){},setAttribute(){},
+        classList:{contains(){return !VISIBLE;},toggle(){},add(){}}};
+      get('climate-lab-layer').value='temperature';
+      get('climate-lab-parameter').value='global_temperature_change_c';
+      get('climate-lab-value').value='3';
+      let release,hold=false,mean=8,calls=0;
+      const controller=climateLab.create({document:{getElementById:get},state:{activeWorldId:'w'},
+        displayMetricUnit:v=>String(v),fetch:async url=>{
+          if(url.includes('climate-compare'))return await new Promise(resolve=>release=()=>resolve({
+            ok:true,json:async()=>({changed:{},comparisons:[]})}));
+          calls++;const savedMean=mean;
+          if(hold)await new Promise(resolve=>release=resolve);
+          return {ok:true,json:async()=>({available:true,frames:[{season:'Winter',min:0,max:20,mean:savedMean}]})};
+        }});
+      controller.init();return (async()=>{
+        await controller.load();get('climate-lab-apply-status').textContent='Rebuilding';
+        const pending=controller.compare();while(!release)await Promise.resolve();
+        mean=11;await controller.worldChanged('w');release();await pending;
+        const staleCompared=controller.compared(),status=get('climate-lab-apply-status').textContent;
+        if(!VISIBLE)await controller.load();
+        // A seasonal response begun before a later reload must not replace it.
+        release=null;hold=true;const old=controller.load();
+        while(!release)await Promise.resolve();hold=false;mean=14;
+        await controller.worldChanged('w');release();await old;
+        if(!VISIBLE)await controller.load();
+        controller.render();return {staleCompared,status,mean:get('climate-lab-season-readout').innerHTML,
+          hasFrames:controller.hasFrames(),calls};
+      })();
+    """.replace('VISIBLE', json.dumps(visible)))
+    assert result['staleCompared'] is None and result['status'] == ''
+    assert 'global mean 14' in result['mean'] and result['hasFrames']
+
+
+@pytest.mark.parametrize('outcome', ['onFailure', 'onCancel'])
+def test_failed_or_cancelled_climate_apply_stops_showing_rebuilding(outcome):
+    result = _run('const CONFIRM=true;' + APPLY_HARNESS + """
+      return (async()=>{await controller.compare();await controller.apply();
+        jobs[0][1].OUTCOME({error:'The simulation failed.'});
+        return controls['climate-lab-apply-status'].textContent;})();
+    """.replace('OUTCOME', outcome))
+    assert result == ('The simulation failed.' if outcome == 'onFailure' else 'The rebuild was cancelled.')
+
+
 APPLY_HARNESS = """
   const calls = [], confirmations = [], jobs = [];
   const control = id => ({id, value:'', innerHTML:'', textContent:'', placeholder:'',
