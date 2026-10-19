@@ -189,6 +189,11 @@ This note grows as the work lands.
 - Adding or losing a fjord no longer renames every other coastal landmark.
   Coastal names now follow the place, so existing sounds, lagoons and cays
   get new names once with this update and then keep them.
+- More drowned valleys and estuaries on the Coastal landforms map carry the
+  name of their river. Each is now traced to the river that cut it, and the
+  mouths of the world's named rivers are picked first. A river the world
+  leaves unnamed still gives its drowned valley a name in the local
+  language.
 
 ## Writing, lore and history
 
