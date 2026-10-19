@@ -83,6 +83,28 @@ def test_discover_entry_uses_create_and_seed_typing_opts_out(atlas_page):
     expect(page.locator('#collection-discover')).not_to_be_checked()
 
 
+def test_prepared_backup_after_reload_can_be_downloaded_and_removed(atlas_page):
+    page,card=collection(atlas_page)
+    identifier=card.get_attribute('data-collection-id')
+    # Model a closed tab after preview preparation, before its confirmation.
+    response=page.request.post(atlas_page.server.url.rstrip('/')+f'/api/collection/{identifier}/archive',
+        headers={'X-Atlas-Session':page.locator('meta[name="atlas-session-token"]').get_attribute('content')},
+        data={'preview':True})
+    assert response.ok
+    package=atlas_page.server.world_dir.parent.parent/'world-collection'/identifier/response.json()['card']['archive']['file']
+    assert package.exists()
+    atlas_page.reload();page,card=collection(atlas_page)
+    expect(card).to_contain_text('Prepared backup')
+    expect(card).to_contain_text('World kept')
+    expect(card).not_to_contain_text('reclaimed')
+    with page.expect_download() as event:card.locator('[data-collection-action="backup"]').click()
+    with zipfile.ZipFile(event.value.path()) as archive:assert archive.testzip() is None
+    card.locator('[data-collection-action="discard"]').click()
+    expect(page.locator('#collection-status')).to_contain_text('World kept')
+    expect(card.locator('[data-collection-action="discard"]')).to_have_count(0)
+    assert not package.exists() and atlas_page.server.world_dir.is_dir()
+
+
 def test_real_discovery_generation_mints_one_card_and_reopening_keeps_it(atlas_page,monkeypatch):
     if atlas_page.viewport['name']!='desktop':
         pytest.skip('The real simulation is exercised once; collection controls run at all three sizes.')

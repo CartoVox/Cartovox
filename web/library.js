@@ -659,13 +659,14 @@
           <button class="collection-picture" type="button" data-collection-action="view" aria-label="View card for ${escapeHtml(card.name)}"><img loading="lazy" src="/api/collection/${id}/image?v=${card.updated_at}" alt="${escapeHtml(card.edition)} edition: ${escapeHtml(card.name)}"></button>
           <div class="collection-card-body"><h3>${escapeHtml(card.name)}</h3>
           <p>${escapeHtml(card.edition)} edition · ${escapeHtml(card.origin)} · ${escapeHtml(card.state)}</p>
-          ${card.archive ? `<p>Archive ${formatBytes(card.archive.bytes)} · ${card.archive.saved_bytes >= 0 ? formatBytes(card.archive.saved_bytes)+' reclaimed' : 'Includes linked-scene recovery copies'}</p>` : ''}
+          ${card.archive ? `<p>${card.state === 'active' ? 'Prepared backup '+formatBytes(card.archive.bytes)+' · World kept' : 'Archive '+formatBytes(card.archive.bytes)+' · '+(card.archive.saved_bytes >= 0 ? formatBytes(card.archive.saved_bytes)+' reclaimed' : 'Includes linked-scene recovery copies')}</p>` : ''}
           <div class="collection-card-actions">
           ${command ? `<button type="button" class="btn btn-primary btn-sm" data-collection-action="${command}">${command === 'restore' ? 'Restore world' : 'Open world'}</button>` : ''}
           ${card.state === 'active' ? '<button type="button" class="btn btn-ghost btn-sm" data-collection-action="archive">Archive to save space</button>' : ''}
           <button type="button" class="btn btn-ghost btn-sm" data-collection-action="favorite" aria-pressed="${card.is_favorite}">${card.is_favorite ? 'Unfavourite' : 'Favourite'}</button>
           <button type="button" class="btn btn-ghost btn-sm" data-collection-action="share">Share card</button>
-          ${card.state === 'archived' ? '<button type="button" class="btn btn-ghost btn-sm" data-collection-action="backup">Download backup</button>' : ''}
+          ${card.archive ? '<button type="button" class="btn btn-ghost btn-sm" data-collection-action="backup">Download backup</button>' : ''}
+          ${card.state === 'active' && card.archive ? '<button type="button" class="btn btn-ghost btn-sm" data-collection-action="discard">Remove prepared backup</button>' : ''}
           </div></div></article>`;
       }).join('') : '<p>No cards match this view. Finished worlds receive a permanent card when the Library opens.</p>';
       grid.querySelectorAll('button').forEach(button => { button.disabled = collectionBusy; });
@@ -744,6 +745,7 @@
           await loadArchive();
           if (action==='restore') { collectionStatus('World restored with its saved maps and edited data.');await context.openWorld(data.card.world_id); }
           else if (action==='archive') collectionStatus(`World archived. ${data.card.archive.saved_bytes >= 0 ? formatBytes(data.card.archive.saved_bytes)+' reclaimed.' : 'Recovery package includes linked scenes and may be larger than the world folder.'} The card stays in your collection.`);
+          else if (action==='discard') collectionStatus('World kept. The unused archive preview was removed.');
           else collectionStatus('Favourite saved.');
         },{control:button,working:'Working…',notice:{title:'Collection operation is still working',detail:'Keep CartoVox open while its saved files are verified.'}});
       } catch (error) { collectionStatus(error.message); }

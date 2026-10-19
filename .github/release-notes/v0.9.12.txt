@@ -50,6 +50,42 @@ This note grows as the work lands.
   save folder. The existing cache cleaner never removes collection archives.
   Library retention uses the Library's supplied root, preventing a scoped read
   from cleaning a different data folder.
+- A discovery ticket replay now reads its current collection receipt rather
+  than replacing it with the first draw's snapshot. A copied world with a
+  missing card marker cannot take over the original card, reset its traits or
+  hide its archived recovery package. A separate saved project pointer repairs
+  lost markers, including imported cards whose discovery ticket is elsewhere.
+  Damaged receipts are reported without drawing another edition. A failed
+  card save after the draw reuses that same draw on retry.
+- Restore cleanup now keeps its journal through world publication, archive
+  removal and ownership-marker removal. Restarting at any of those steps
+  finishes cleanup, and another archive/restore remains possible. A failed
+  initial restore journal creates no abandoned stage. Archive cleanup also
+  recovers ownership markers after the staged folder is already gone, and
+  keeps its verified package if the original folder has disappeared.
+- Archiving checks the renamed source again before committing deletion, so
+  edits arriving during publication stop the archive and return the edited
+  world. Required generation inputs are retained even inside a cache folder;
+  missing local inputs stop archiving. Downloaded collection packages receive
+  the same full checksum verification when imported as project backups.
+- A prepared archive left by closing the page can now be downloaded or removed
+  from its card. Its label says the world is kept; it reports reclaimed space
+  only after the world has actually been archived. Failed removal keeps the
+  backup reference for retry. If the active world folder disappears, its
+  verified prepared backup becomes restorable instead of being discarded.
+- Portable collection imports now rebind absolute paths to inputs inside the
+  original world too, so a restored copy can rebuild without the old folder.
+  Restoring also keeps the archived linked-scene backups under the world's
+  snapshots/collection-scenes folder before removing its package. They can be
+  imported as scene backups if a scene was deleted or changed while the world
+  was archived; current Scene Studio projects keep their edits. Repeated
+  restores reuse identical recovery snapshots rather than duplicating them.
+- Restored worlds keep a valid completed-build record after input paths are
+  relocated or recorded display caches are omitted. Existing changes to the
+  simulation's saved outputs are still reported rather than marked verified.
+- Switching from Discover to an imported map, a selected geological era or a
+  chosen candidate clears the leftover discovery selection before building.
+  Those foundations keep their chosen seeds and ordinary collection receipts.
 
 ## Map exploration and sharing
 

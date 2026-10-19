@@ -192,8 +192,11 @@ def test_linked_scenes_and_their_snapshots_are_preserved(saved):
     card=cards.ensure(saved);archived=cards.archive(card['id'])
     with zipfile.ZipFile(cards.archive_file(archived)) as package:
         assert 'project/linked_scenes/'+scene['id']+'.atlas-scene' in package.namelist()
+        snapshot=package.read('project/linked_scenes/'+scene['id']+'.atlas-scene')
     cards.restore(card['id'])
     assert {p.relative_to(directory).as_posix():p.read_bytes() for p in directory.rglob('*') if p.is_file()}==before
+    recovered=list((saved/'snapshots'/'collection-scenes').glob(scene['id']+'-*.atlas-scene'))
+    assert len(recovered)==1 and recovered[0].read_bytes()==snapshot
 
 
 def test_interrupted_archive_and_cleanup_recover_without_data_loss(saved,monkeypatch):
@@ -259,22 +262,32 @@ def test_previous_backups_are_preserved_as_original_project_files(saved):
 def test_real_generated_named_world_and_rebuild_receipt_round_trip(tmp_path,monkeypatch,simulated_world):
     from test_world_reproduction import signature
     from world import world_reproduction
-    source,_=simulated_world
+    source,cfg=simulated_world
     data=tmp_path/'library';monkeypatch.setenv('CARTOVOX_DATA_DIR',str(data))
     directory=data/'worlds'/'world-edited';directory.parent.mkdir(parents=True)
     shutil.copytree(source,directory)
     # The simulation fixture includes authored settlement names and histories.
     manifest=load_manifest(str(directory)) or {}
-    manifest['id']=directory.name
+    manifest.update(id=directory.name,seed=cfg.seed)
     atomic_write_json(str(directory/'world.json'),manifest)
     record_revision(str(directory),kind='generation',label='Saved edited world')
+    update_manifest(str(directory),{'collection_discovery':cards.issue_ticket(manifest['seed'])})
+    draws=[];monkeypatch.setattr(cards.secrets,'randbelow',lambda size:draws.append(size) or 0)
     card=cards.ensure(directory)
     expected=signature(directory)
+    from world import terrain_snapshot
+    from world.override import resimulate_with_overrides
+    terrain_snapshot.install(str(directory),terrain_snapshot.capture(str(directory),preserve_world=True))
+    resimulate_with_overrides(directory.name,manifest['seed'],'balanced',{},output_dir=str(directory),register=False,
+                             reuse_checkpoint=False,log_callback=lambda *_:None)
+    assert signature(directory)==expected
+    assert cards.ensure(directory)['id']==card['id']
     portable=world_reproduction.unpack(world_reproduction.pack(str(directory)))
     assert json.loads(portable[cards.MARKER])['id']==card['id']
     cards.archive(card['id']);cards.restore(card['id'])
     assert signature(directory)==expected
     assert cards.ensure(directory)['id']==card['id']
+    assert cards.read(card['id'])['edition']=='mythic' and draws==[10000]
 
 
 def test_reused_folder_identity_cannot_open_archive_or_edit_an_unrelated_world(saved):
@@ -345,3 +358,302 @@ def test_sculpted_heights_and_durable_brush_records_are_restored_exactly(saved):
     expected={name:(saved/name).read_bytes() for name in ('world_data.npz','overrides.json')}
     card=cards.ensure(saved);cards.archive(card['id']);cards.restore(card['id'])
     assert all((saved/name).read_bytes()==value for name,value in expected.items())
+
+
+def test_ticket_replay_from_a_markerless_copy_cannot_replace_an_archived_receipt(saved,monkeypatch):
+    seed=load_manifest(str(saved))['seed']
+    update_manifest(str(saved),{'collection_discovery':cards.issue_ticket(seed)})
+    draws=[]
+    monkeypatch.setattr(cards.secrets,'randbelow',lambda size:draws.append(size) or 0)
+    card=cards.ensure(saved)
+    clone=saved.parent/'markerless-copy';shutil.copytree(saved,clone)
+    update_manifest(str(clone),{'id':clone.name})
+    (clone/cards.MARKER).unlink()
+    manifest=load_manifest(str(clone));manifest.pop('collection_card_id')
+    atomic_write_json(str(clone/'world.json'),manifest)
+    archived=cards.archive(card['id']);package=cards.archive_file(archived)
+    assert cards.ensure(clone)['id']==card['id']
+    assert cards.read(card['id'])==archived
+    assert cards.archive_file(cards.read(card['id']))==package
+    cards.restore(card['id'])
+    assert cards.ensure(saved)['edition']=='mythic' and draws==[10000]
+
+
+def test_markerless_ticket_replay_keeps_original_traits_and_binding(saved,monkeypatch):
+    update_manifest(str(saved),{'collection_discovery':cards.issue_ticket(load_manifest(str(saved))['seed'])})
+    monkeypatch.setattr(cards.secrets,'randbelow',lambda _:0)
+    first=cards.ensure(saved)
+    clone=saved.parent/'copy';shutil.copytree(saved,clone)
+    update_manifest(str(clone),{'id':clone.name,'name':'Another name'})
+    (clone/cards.MARKER).unlink()
+    manifest=load_manifest(str(clone));manifest.pop('collection_card_id')
+    atomic_write_json(str(clone/'world.json'),manifest)
+    assert cards.ensure(clone)==first
+    assert cards.read(first['id'])==first
+
+
+def test_imported_receipt_without_marker_or_local_ticket_does_not_get_a_second_card(saved,tmp_path,monkeypatch):
+    update_manifest(str(saved),{'collection_discovery':cards.issue_ticket(load_manifest(str(saved))['seed'])})
+    monkeypatch.setattr(cards.secrets,'randbelow',lambda _:0)
+    original=cards.ensure(saved)
+    elsewhere=tmp_path/'other-library';destination=elsewhere/'worlds'/saved.name
+    destination.parent.mkdir(parents=True);shutil.copytree(saved,destination)
+    monkeypatch.setenv('CARTOVOX_DATA_DIR',str(elsewhere))
+    imported=cards.ensure(destination)
+    (destination/cards.MARKER).unlink()
+    assert cards.ensure(destination)['id']==imported['id']==original['id']
+    assert len(cards.listing()['cards'])==1
+
+
+@pytest.mark.parametrize('interrupt_at',['publish','active_commit','archive_unlink'])
+def test_restore_recovery_finishes_publication_and_cleanup(saved,monkeypatch,interrupt_at):
+    card=cards.ensure(saved);expected=retained(saved)
+    cards.archive(card['id']);source=cards.archive_file(cards.read(card['id']))
+    class Interrupted(BaseException):pass
+    real_rename=cards.rename_path;real_write=cards.write;real_unlink=Path.unlink
+    def rename(*args):
+        real_rename(*args)
+        if interrupt_at=='publish':raise Interrupted()
+    def write(value):
+        real_write(value)
+        if interrupt_at=='active_commit' and value['state']=='active':raise Interrupted()
+    def unlink(path,*args,**kwargs):
+        real_unlink(path,*args,**kwargs)
+        if interrupt_at=='archive_unlink' and path==source:raise Interrupted()
+    with monkeypatch.context() as patch:
+        patch.setattr(cards,'rename_path',rename);patch.setattr(cards,'write',write);patch.setattr(Path,'unlink',unlink)
+        with pytest.raises(Interrupted):cards.restore(card['id'])
+    result=cards.listing()
+    assert not result['damaged'] and result['cards'][0]['state']=='active'
+    assert cards.read(card['id'])['archive'] is None and not source.exists()
+    assert not list(saved.parent.glob('.collection-*'))
+    assert retained(saved)==expected
+    cards.archive(card['id']);cards.restore(card['id'])
+    assert retained(saved)==expected
+
+
+def test_restore_journal_failure_does_not_leave_staging_files(saved,monkeypatch):
+    card=cards.ensure(saved);cards.archive(card['id']);real=cards.write
+    def fail(value):
+        if value['state']=='restoring':raise OSError('Full disk before restore')
+        return real(value)
+    with monkeypatch.context() as patch:
+        patch.setattr(cards,'write',fail)
+        with pytest.raises(OSError,match='Full disk'):cards.restore(card['id'])
+    assert not list(saved.parent.glob('.collection-*'))
+    assert cards.restore(card['id'])['state']=='active'
+
+
+def test_archive_cleanup_owner_is_recovered_even_when_staged_world_is_gone(saved,monkeypatch):
+    card=cards.ensure(saved);real=Path.unlink
+    def fail(path,*args,**kwargs):
+        if path.name=='.collection-'+card['id']+'.owner':raise OSError('Owner cleanup failed')
+        return real(path,*args,**kwargs)
+    with monkeypatch.context() as patch:
+        patch.setattr(Path,'unlink',fail)
+        with pytest.raises(OSError,match='Owner cleanup'):cards.archive(card['id'])
+    cards.restore(card['id'])
+    assert not list(saved.parent.glob('.collection-*'))
+    assert cards.archive(card['id'])['state']=='archived'
+
+
+def test_edits_arriving_at_archive_rename_are_kept(saved,monkeypatch):
+    card=cards.ensure(saved);real=cards.rename_path
+    def changed(source,destination):
+        real(source,destination)
+        if Path(source)==saved:(Path(destination)/'late-author-edit.md').write_text('Keep this edit')
+    monkeypatch.setattr(cards,'rename_path',changed)
+    with pytest.raises(ValueError,match='changed'):cards.archive(card['id'])
+    assert saved.is_dir() and (saved/'late-author-edit.md').read_text()=='Keep this edit'
+    assert cards.read(card['id'])['state']=='active'
+
+
+def test_portable_import_verifies_collection_inventory_before_publishing(saved,tmp_path):
+    from world.project_backup import import_project_backup
+    card=cards.ensure(saved);cards.archive(card['id'])
+    original=cards.archive_file(cards.read(card['id']));damaged=tmp_path/'damaged.cartovox'
+    with zipfile.ZipFile(original) as source,zipfile.ZipFile(damaged,'w',zipfile.ZIP_DEFLATED) as target:
+        for item in source.infolist():
+            data=source.read(item)
+            if item.filename=='project/world_data.npz':data=b'Corrupted edited heights'
+            target.writestr(item,data)
+    destination=tmp_path/'imported-worlds';destination.mkdir()
+    with pytest.raises(ValueError,match='checksum|size mismatch'):import_project_backup(str(damaged),str(destination))
+    assert not list(destination.iterdir())
+
+
+@pytest.mark.parametrize('absolute',[False,True])
+def test_required_import_in_a_cache_folder_survives_and_missing_input_blocks_archive(saved,absolute):
+    path=saved/'.stage-cache'/'only-input.npz';path.parent.mkdir();path.write_bytes(b'Imported authored terrain')
+    config=json.loads((saved/'world_config.json').read_text());config['terrain_heightmap_path']=str(path) if absolute else '.stage-cache/only-input.npz'
+    atomic_write_json(str(saved/'world_config.json'),config)
+    card=cards.ensure(saved)
+    cards.archive(card['id']);cards.restore(card['id'])
+    assert path.read_bytes()==b'Imported authored terrain'
+    path.unlink()
+    with pytest.raises(ValueError,match='missing'):cards.archive(card['id'])
+    assert saved.is_dir() and cards.read(card['id'])['state']=='active'
+
+
+def test_discovery_draw_survives_failure_before_catalogue_or_marker(saved,monkeypatch):
+    update_manifest(str(saved),{'collection_discovery':cards.issue_ticket(load_manifest(str(saved))['seed'])})
+    calls=[];monkeypatch.setattr(cards.secrets,'randbelow',lambda size:calls.append(size) or 11)
+    with monkeypatch.context() as patch:
+        patch.setattr(cards,'write',lambda _:(_ for _ in ()).throw(OSError('Catalogue unavailable')))
+        with pytest.raises(OSError):cards.ensure(saved)
+    card=cards.ensure(saved)
+    assert card['edition']=='rare' and calls==[10000]
+    assert cards.ensure(saved)['id']==card['id']
+
+
+@pytest.mark.parametrize('broken',['[]','{','{"id":"broken"}'])
+def test_damaged_marker_reports_a_problem_without_drawing_again(saved,monkeypatch,broken):
+    update_manifest(str(saved),{'collection_discovery':cards.issue_ticket(load_manifest(str(saved))['seed'])})
+    calls=[];monkeypatch.setattr(cards.secrets,'randbelow',lambda size:calls.append(size) or 0)
+    card=cards.ensure(saved);(saved/cards.MARKER).write_text(broken)
+    result=cards.listing()
+    assert result['damaged'] and calls==[10000]
+    assert cards.read(card['id'])['edition']=='mythic'
+
+
+def test_archive_journal_with_missing_original_keeps_the_verified_recovery_package(saved,monkeypatch):
+    card=cards.ensure(saved);real=cards.write
+    class Interrupted(BaseException):pass
+    def stop(value):
+        if value['state']=='archived':raise Interrupted()
+        real(value)
+    with monkeypatch.context() as patch:
+        patch.setattr(cards,'write',stop)
+        with pytest.raises(Interrupted):cards.archive(card['id'])
+    shutil.rmtree(saved.parent/('.collection-'+card['id']))
+    with cards.transaction():recovered=cards.recover(cards.read(card['id']))
+    assert recovered['state']=='archived' and cards.archive_file(recovered).is_file()
+    assert cards.restore(card['id'])['state']=='active'
+
+
+def test_portable_collection_import_rebinds_absolute_project_local_inputs(saved,tmp_path):
+    from world.project_backup import import_project_backup
+    source=saved/'authored-heightmap.png';source.write_bytes((saved/'01_relief.png').read_bytes())
+    config=json.loads((saved/'world_config.json').read_text());config['terrain_heightmap_path']=str(source)
+    atomic_write_json(str(saved/'world_config.json'),config)
+    card=cards.ensure(saved);archived=cards.archive(card['id'])
+    elsewhere=tmp_path/'elsewhere'/'worlds';elsewhere.mkdir(parents=True)
+    imported=elsewhere/import_project_backup(str(cards.archive_file(archived)),str(elsewhere))['world_id']
+    config=json.loads((imported/'world_config.json').read_text())
+    assert config['terrain_heightmap_path']=='authored-heightmap.png'
+    assert (imported/config['terrain_heightmap_path']).read_bytes()==(imported/'01_relief.png').read_bytes()
+
+
+def test_restore_retains_snapshots_of_deleted_or_changed_linked_scenes(saved):
+    import base64
+    from world import scene_projects as scenes
+    scene=scenes.create('The original tavern');directory=scenes.resolve(scene['id'])
+    value=json.loads((directory/'scene.json').read_text())
+    value['link']={'world_id':saved.name,'world_created_at':load_manifest(str(saved))['created_at']}
+    atomic_write_json(str(directory/'scene.json'),value)
+    card=cards.ensure(saved);archived=cards.archive(card['id'])
+    package=cards.archive_file(archived)
+    with zipfile.ZipFile(package) as archive:snapshot=archive.read('project/linked_scenes/'+scene['id']+'.atlas-scene')
+    shutil.rmtree(directory)
+    cards.restore(card['id'])
+    backups=list((saved/'snapshots'/'collection-scenes').glob('*.atlas-scene'))
+    assert len(backups)==1 and backups[0].read_bytes()==snapshot and not package.exists()
+    recovered=scenes.import_backup(base64.b64encode(backups[0].read_bytes()).decode())
+    assert recovered['name']=='The original tavern (Imported)'
+    # Archiving/restoring again keeps that only recovery copy, without
+    # duplicating it or rolling current imported scenes back.
+    cards.archive(card['id']);cards.restore(card['id'])
+    assert backups[0].read_bytes()==snapshot and scenes.resolve(recovered['id']).is_dir()
+
+
+def test_pending_restore_does_not_delete_an_unowned_marker(saved,monkeypatch):
+    card=cards.ensure(saved);cards.archive(card['id'])
+    class Interrupted(BaseException):pass
+    with monkeypatch.context() as patch:
+        patch.setattr(cards,'rename_path',lambda *_:(_ for _ in ()).throw(Interrupted()))
+        with pytest.raises(Interrupted):cards.restore(card['id'])
+    pending=cards.read(card['id']);stage,owner=cards.restore_paths(pending)
+    shutil.rmtree(stage);owner.write_text('An unrelated owner')
+    with cards.transaction(),pytest.raises(ValueError,match='ownership'):cards.recover(pending)
+    assert owner.read_text()=='An unrelated owner'
+    assert cards.archive_file(cards.read(card['id'])).is_file()
+
+
+@pytest.mark.parametrize('changed',[False,True])
+def test_input_relocation_preserves_only_an_already_valid_completion_seal(saved,tmp_path,changed):
+    from world import publication
+    source=tmp_path/'external-heightmap.png';source.write_bytes((saved/'01_relief.png').read_bytes())
+    config=json.loads((saved/'world_config.json').read_text());config['terrain_heightmap_path']=str(source)
+    atomic_write_json(str(saved/'world_config.json'),config)
+    seal=dict(schema_version=1,phase='complete',build_id='a'*32,
+              files={name:cards._digest(saved/name) for name in publication._inventory(saved)},
+              outputs={'numerical':True,'summary':True})
+    atomic_write_json(str(saved/publication.FILENAME),seal)
+    assert publication.verify(saved)['verified']
+    if changed:(saved/'world_lore.json').write_text('{}')
+    card=cards.ensure(saved);cards.archive(card['id']);source.unlink();cards.restore(card['id'])
+    assert publication.verify(saved)['verified'] is (not changed)
+
+
+def test_disagreeing_project_receipts_are_reported_without_minting_a_card(saved):
+    card=cards.ensure(saved)
+    update_manifest(str(saved),{'collection_card_id':'card_'+'1'*32})
+    result=cards.listing()
+    assert result['damaged'] and len(result['cards'])==1
+    assert result['cards'][0]['id']==card['id']
+
+
+def test_copy_cannot_take_a_card_when_original_marker_is_missing(saved):
+    card=cards.ensure(saved)
+    clone=saved.parent/'copied-world';shutil.copytree(saved,clone)
+    update_manifest(str(clone),{'id':clone.name})
+    (saved/cards.MARKER).unlink()
+    assert cards.ensure(clone)==card
+    assert cards.read(card['id'])['world_id']==saved.name
+    # Direct archive calls repair the missing marker before packing, without
+    # depending on a prior Library refresh to make the package restorable.
+    cards.archive(card['id']);cards.restore(card['id'])
+    assert cards.ensure(saved)['id']==card['id']
+
+
+def test_archive_rollback_cleanup_remains_journalled_until_it_finishes(saved,monkeypatch):
+    card=cards.ensure(saved);real_write=cards.write;real_unlink=Path.unlink
+    class Interrupted(BaseException):pass
+    def stop(value):
+        if value['state']=='archived':raise Interrupted()
+        return real_write(value)
+    with monkeypatch.context() as patch:
+        patch.setattr(cards,'write',stop)
+        with pytest.raises(Interrupted):cards.archive(card['id'])
+    def fail(path,*args,**kwargs):
+        if path.name=='.collection-'+card['id']+'.owner':raise OSError('Rollback cleanup failed')
+        return real_unlink(path,*args,**kwargs)
+    with monkeypatch.context() as patch,cards.transaction():
+        patch.setattr(Path,'unlink',fail)
+        with pytest.raises(OSError,match='Rollback cleanup'):cards.recover(cards.read(card['id']))
+    assert saved.is_dir() and cards.read(card['id'])['state']=='archiving'
+    with cards.transaction():assert cards.recover(cards.read(card['id']))['state']=='active'
+    assert not list(saved.parent.glob('.collection-*'))
+    cards.archive(card['id']);cards.restore(card['id'])
+
+
+def test_prepared_backup_becomes_recoverable_when_active_world_disappears(saved):
+    card=cards.ensure(saved);expected=retained(saved)
+    cards.archive(card['id'],prepare_only=True);shutil.rmtree(saved)
+    with pytest.raises(ValueError,match='unused preview'):cards.discard_preview(card['id'])
+    assert cards.listing()['cards'][0]['state']=='archived'
+    cards.restore(card['id']);assert retained(saved)==expected
+
+
+def test_discard_failure_keeps_its_reference_and_missing_preview_can_be_cleared(saved,monkeypatch):
+    card=cards.ensure(saved);cards.archive(card['id'],prepare_only=True)
+    package=cards.archive_file(cards.read(card['id']));real=Path.unlink
+    def fail(path,*args,**kwargs):
+        if path==package:raise OSError('Preview is in use')
+        return real(path,*args,**kwargs)
+    with monkeypatch.context() as patch:
+        patch.setattr(Path,'unlink',fail)
+        with pytest.raises(OSError,match='in use'):cards.discard_preview(card['id'])
+    assert cards.archive_file(cards.read(card['id']))==package
+    package.unlink()
+    assert cards.discard_preview(card['id'])['archive'] is None and saved.exists()

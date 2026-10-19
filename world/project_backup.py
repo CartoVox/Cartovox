@@ -231,6 +231,13 @@ def _import_project_backup(archive_path: str, worlds_dir: str, *,
             raise ValueError("Project backup metadata is missing or invalid") from exc
         if metadata.get("format") != "cartovox-project-backup":
             raise ValueError("That archive is not a CartoVox project backup")
+        # Collection downloads use the same importer as ordinary backups.
+        # Verify their full inventory here too, before creating a world or
+        # publishing any of its linked scene snapshots.
+        collection_record = None
+        if 'collection-archive.json' in archive.namelist():
+            from .world_collection import _verified
+            collection_record = _verified(archive_path)
         members = []
         seen = set()
         total = 0
@@ -265,14 +272,9 @@ def _import_project_backup(archive_path: str, worlds_dir: str, *,
                 with archive.open(info) as source, open(target, "wb") as output:
                     shutil.copyfileobj(source, output, length=1024 * 1024)
 
-            if 'collection-archive.json' in archive.namelist():
+            if collection_record is not None:
                 from .world_collection import rebind_inputs
-                if archive.getinfo('collection-archive.json').file_size > 64 * 1024 * 1024:
-                    raise ValueError('Collection archive index exceeds 64 MiB')
-                record = json.loads(archive.read('collection-archive.json'))
-                if not isinstance(record, dict) or record.get('schema_version') != 1:
-                    raise ValueError('Invalid collection archive index')
-                rebind_inputs(temporary, record.get('inputs', []))
+                rebind_inputs(temporary, collection_record.get('inputs', []))
             manifest_path = os.path.join(temporary, "world.json")
             with open(manifest_path, "r", encoding="utf-8") as handle:
                 manifest = json.load(handle)

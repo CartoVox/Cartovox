@@ -75,9 +75,11 @@ def read(identifier):
             or not WORLD.fullmatch(str(value.get('world_id', '')))
             or value.get('edition') not in COLORS
             or value.get('state') not in ('active','archived','archiving','restoring')
+            or (value.get('archive') is not None and not isinstance(value['archive'],dict))
             or not isinstance(value.get('name'),str) or len(value['name'])>240
             or type(value.get('is_favorite')) is not bool):
         raise ValueError('Damaged collection card')
+    validate_artwork_fields(value)
     return value
 
 
@@ -108,6 +110,52 @@ def measured_traits(stats):
     return result
 
 
+def project_marker(directory):
+    path=safe_folder(Path(directory)/MARKER)
+    if not path.exists(): return {}
+    if not path.is_file() or path.stat().st_size>1024*1024:
+        raise ValueError('The collection receipt is damaged; existing awards were kept')
+    marker=json.loads(path.read_text(encoding='utf-8'))
+    if not isinstance(marker,dict) or not isinstance(marker.get('id'),str) or not ID.fullmatch(marker['id']):
+        raise ValueError('The collection receipt is damaged; existing awards were kept')
+    return marker
+
+
+def portable_marker(directory,card):
+    portable={key:card[key] for key in ('schema_version','id','edition','origin','created_at','traits','seed','name','discovery_revision') if key in card}
+    marker=dict(schema_version=1,id=card['id'],receipt=portable)
+    path=Path(directory)/MARKER
+    if read_json(str(path))!=marker:
+        atomic_write_json(str(path),marker)
+        sync_directory(directory)
+    # A second project-local pointer can repair a lost marker without guessing
+    # from a seed, folder name or second-resolution creation timestamp.
+    manifest=load_manifest(str(directory)) or {}
+    if manifest.get('collection_card_id')!=card['id']:
+        atomic_write_json(str(Path(directory)/'world.json'),dict(manifest,collection_card_id=card['id']))
+        sync_directory(directory)
+
+
+def receipt_card(receipt,identifier):
+    if (not isinstance(receipt,dict) or receipt.get('id')!=identifier
+            or not isinstance(identifier,str) or not ID.fullmatch(identifier)
+            or receipt.get('schema_version')!=1 or receipt.get('edition') not in COLORS):
+        raise ValueError('The imported collection receipt is damaged')
+    validate_artwork_fields(receipt)
+    return dict(receipt)
+
+
+def validate_artwork_fields(card):
+    traits=card.get('traits',[])
+    if (not isinstance(traits,list) or len(traits)>32 or any(
+            not isinstance(row,dict) or not isinstance(row.get('label'),str)
+            or not isinstance(row.get('unit'),str) or len(row['label'])>240 or len(row['unit'])>40
+            or not isinstance(row.get('value'),(int,float)) or isinstance(row.get('value'),bool)
+            or not math.isfinite(row['value']) for row in traits)
+            or not isinstance(card.get('origin','saved'),str)):
+        raise ValueError('Damaged collection artwork receipt')
+
+
 def ensure(world_dir, *, stats=None):
     """One receipt per project; old/imported worlds get cards without a new draw."""
     directory = safe_folder(world_dir)
@@ -115,32 +163,43 @@ def ensure(world_dir, *, stats=None):
         manifest = load_manifest(str(directory)) or {}
         if not manifest.get('active_revision') or manifest.get('project_status') not in (None,'completed'):
             return None
-        marker = read_json(str(safe_folder(directory/MARKER)), {}) or {}
-        identifier = marker.get('id')
-        if isinstance(identifier,str) and ID.fullmatch(identifier):
+        marker = project_marker(directory)
+        if marker and manifest.get('collection_card_id') and marker['id']!=manifest['collection_card_id']:
+            raise ValueError('The project collection identities disagree; all receipts were kept')
+        identifier = marker.get('id') or manifest.get('collection_card_id')
+        card=None
+        if identifier:
+            if not isinstance(identifier,str) or not ID.fullmatch(identifier):
+                raise ValueError('The collection identity is damaged; no new draw was made')
             try:
                 card = read(identifier)
             except FileNotFoundError:
                 # A portable project carries its original receipt. It never
                 # receives another edition draw in the receiving library.
-                card = marker.get('receipt')
-                if not isinstance(card,dict) or card.get('id') != identifier or card.get('edition') not in COLORS:
-                    raise ValueError('The imported collection receipt is damaged')
-                card = dict(card, state='active', world_id=directory.name, origin='imported', archive=None)
-            if card['state'] == 'archived' or (card['world_id'] != directory.name and bound_world(card)):
-                return card  # A copy shares its original card, never a new award.
+                card = dict(receipt_card(marker.get('receipt'),identifier), state='active',
+                            world_id=directory.name, origin='imported', archive=None)
         else:
-            identifier = 'card_'+uuid4().hex
-            card = dict(schema_version=1,id=identifier,world_id=directory.name,
-                        created_at=time.time(),edition='standard',origin='saved',state='active',archive=None)
+            birth=manifest.get('created_at')
             ticket = manifest.get('collection_discovery')
-            if isinstance(ticket,str) and re.fullmatch(r'[0-9a-f]{32}',ticket):
+            if card is None and isinstance(ticket,str) and re.fullmatch(r'[0-9a-f]{32}',ticket):
                 ticket_path = safe_folder(root()/'tickets'/(ticket+'.json'))
-                receipt = read_json(str(ticket_path),{}) or {}
-                if ticket_path.is_file() and 'seed' in receipt and receipt['seed'] == manifest.get('seed'):
-                    if receipt.get('reward'):
-                        card = receipt['reward']
-                    else:
+                if ticket_path.is_file():
+                    receipt=json.loads(ticket_path.read_text(encoding='utf-8'))
+                    if not isinstance(receipt,dict): raise ValueError('Damaged discovery ticket; no new draw was made')
+                    if 'reward' in receipt:
+                        reward=receipt.get('reward')
+                        reward=receipt_card(reward,reward.get('id') if isinstance(reward,dict) else None)
+                        # Always prefer the current catalogue over the original
+                        # draw snapshot. Replaying it must never reset an archive
+                        # or steal an available world's card for a copied folder.
+                        try: card=read(reward['id'])
+                        except FileNotFoundError: card=reward
+                    elif receipt.get('seed') == manifest.get('seed'):
+                        card=dict(schema_version=1,id='card_'+uuid4().hex,world_id=directory.name,
+                            world_created_at=birth,created_at=time.time(),edition='standard',
+                            origin='saved',state='active',archive=None,
+                            traits=measured_traits(discovery_stats(directory,stats)),
+                            discovery_revision=manifest.get('active_revision'))
                         roll = secrets.randbelow(10000)
                         edition = next(name for name,end in EDITIONS if roll < end)
                         card.update(edition=edition,origin='discovered',ticket=ticket)
@@ -148,8 +207,15 @@ def ensure(world_dir, *, stats=None):
                         # between these writes can only replay the same receipt.
                         atomic_write_json(str(ticket_path),dict(receipt,reward=card))
                         sync_directory(ticket_path.parent)
-            card['traits'] = measured_traits(discovery_stats(directory,stats))
-            card['discovery_revision'] = manifest.get('active_revision')
+            if card is None:
+                card=dict(schema_version=1,id='card_'+uuid4().hex,world_id=directory.name,
+                          created_at=time.time(),edition='standard',origin='saved',state='active',archive=None)
+        if card['state'] != 'active' or (card['world_id'] != directory.name and bound_world(card)):
+            portable_marker(directory,card)
+            return card  # Copies share a receipt; only recover() finishes journals.
+        if 'traits' not in card: card['traits']=measured_traits(discovery_stats(directory,stats))
+        card.setdefault('discovery_revision',manifest.get('active_revision'))
+        card['world_created_at']=manifest.get('created_at')
         card.update(name=manifest.get('name') or directory.name,seed=manifest.get('seed'),
                     is_favorite=bool(manifest.get('is_favorite')),updated_at=manifest.get('updated_at') or time.time())
         if card['world_id'] != directory.name:
@@ -165,11 +231,7 @@ def ensure(world_dir, *, stats=None):
                 from .windows_safe import atomic_write_bytes
                 atomic_write_bytes(str(thumbnail),output.getvalue())
         write(card)
-        portable={key:card[key] for key in ('schema_version','id','edition','origin','created_at','traits','seed','name','discovery_revision') if key in card}
-        marker_value=dict(schema_version=1,id=card['id'],receipt=portable)
-        if marker != marker_value:
-            atomic_write_json(str(directory/MARKER),marker_value)
-            sync_directory(directory)
+        portable_marker(directory,card)
         return card
 
 
@@ -187,10 +249,18 @@ def _digest(path):
     return digest.hexdigest()
 
 
-def inventory(directory):
+def inventory(directory, *, source_directory=None):
     """Every retained byte, including unknown files; reject links before packing."""
     from .storage import classify_path
-    result={}; total=0
+    result={}; total=0; required_inputs=set()
+    config=read_json(str(Path(directory)/'world_config.json'),{}) or {}
+    if not isinstance(config,dict):raise ValueError('Invalid saved generation config')
+    for field,value in config.items():
+        if field.endswith('_path') and isinstance(value,str) and value:
+            source=(Path(value) if Path(value).is_absolute() else Path(directory)/value).resolve()
+            origin=Path(source_directory or directory).resolve() if Path(value).is_absolute() else Path(directory).resolve()
+            if source.is_relative_to(origin):
+                required_inputs.add(source.relative_to(origin).as_posix())
     for folder,dirs,files in os.walk(directory):
         for name in dirs+files:
             path=Path(folder)/name
@@ -198,7 +268,7 @@ def inventory(directory):
         for name in files:
             path=Path(folder)/name; relative=path.relative_to(directory).as_posix()
             if (name.startswith('.tmp-') or relative in SKIP
-                    or classify_path(relative)=='derived_cache'):
+                    or (classify_path(relative)=='derived_cache' and relative not in required_inputs)):
                 continue
             size=path.stat().st_size; total+=size
             result['project/'+relative]=dict(size=size,sha256=_digest(path))
@@ -215,6 +285,7 @@ def _verified(archive_path, expected=None, destination=None):
                 or INDEX not in names or archive.getinfo(INDEX).file_size>64*1024*1024):
             raise ValueError('Invalid collection archive inventory')
         document=json.loads(archive.read(INDEX))
+        if not isinstance(document,dict):raise ValueError('Invalid collection archive inventory')
         records=document.get('files')
         if document.get('schema_version') != 1 or not isinstance(records,dict) or not {'project/'+name for name in REQUIRED}<=set(records):
             raise ValueError('Incomplete collection archive')
@@ -251,13 +322,18 @@ def _verified(archive_path, expected=None, destination=None):
         return document
 
 
-def archive_file(card):
+def archive_path(card):
     value=card.get('archive') or {}
+    if not isinstance(value,dict):raise ValueError('Invalid collection archive record')
     filename=value.get('file','')
-    if not re.fullmatch(r'archive-[0-9a-f]{32}\.cartovox',filename):
+    if not isinstance(filename,str) or not re.fullmatch(r'archive-[0-9a-f]{32}\.cartovox',filename):
         raise ValueError('This card has no recoverable archive')
-    path=safe_folder(card_folder(card['id'])/filename)
-    if _digest(path)!=value.get('sha256'): raise ValueError('Collection archive checksum mismatch; the saved archive was kept')
+    return safe_folder(card_folder(card['id'])/filename)
+
+
+def archive_file(card):
+    path=archive_path(card)
+    if _digest(path)!=card['archive'].get('sha256'): raise ValueError('Collection archive checksum mismatch; the saved archive was kept')
     return path
 
 
@@ -272,33 +348,81 @@ def recover(card):
             if directory.exists(): raise ValueError('Archive recovery found two world folders; both were kept')
             rename_path(staged,directory)
             sync_directory(directory.parent)
+        if not directory.exists():
+            # Never discard the only remaining recovery copy, even if an
+            # external cleanup removed the unpublished original directory.
+            _verified(archive_file(card))
+            card['state']='archived';write(card)
+            return recover(card)
+        if not bound_world(card,directory):
+            raise ValueError('Archive recovery world identity changed; all files were kept')
         pending=card.get('archive')
-        card.pop('cleanup_token',None)
-        card.update(state='active',archive=None);write(card)
         owner.unlink(missing_ok=True)
         if pending and re.fullmatch(r'archive-[0-9a-f]{32}\.cartovox',pending.get('file','')):
             (card_folder(card['id'])/pending['file']).unlink(missing_ok=True)
-    elif card['state']=='restoring':
-        stage_name=card.get('restore_stage','')
-        if stage_name:
-            if not re.fullmatch(r'\.collection-restore-[0-9a-f]{32}',stage_name):
-                raise ValueError('Invalid restore recovery record')
-            stage=safe_folder(paths.worlds_root()/stage_name)
-            owner=paths.worlds_root()/(stage_name+'.owner')
-            if stage.exists():
-                if not owner.is_file() or owner.is_symlink() or owner.read_text()!=card['id']:
-                    raise ValueError('Restore recovery ownership could not be verified; files were kept')
-                shutil.rmtree(stage)
-            owner.unlink(missing_ok=True)
+        sync_directory(directory.parent);sync_directory(card_folder(card['id']))
+        card.pop('cleanup_token',None)
+        card.update(state='active',archive=None);write(card)
+    elif card['state']=='restoring' or (card['state']=='active' and card.get('restore_stage')):
+        stage,restore_owner=restore_paths(card)
+        if bound_world(card,directory):
+            return finish_restore(card)
+        if card['state']=='active':
+            raise ValueError('The restored world is unavailable; its recovery package was kept')
+        if stage.exists() or restore_owner.exists():
+            require_restore_owner(card,restore_owner)
+            if stage.exists():shutil.rmtree(stage)
+            restore_owner.unlink(missing_ok=True)
+            sync_directory(stage.parent)
         card.pop('restore_stage',None)
-        marker=read_json(str(directory/MARKER),{}) or {}
-        card['state']='active' if directory.is_dir() and marker.get('id')==card['id'] else 'archived'
-        write(card)
-    if card['state']=='archived' and staged.exists():
+        card['state']='archived';write(card)
+    elif card['state']=='active' and card.get('archive') and not directory.exists():
+        # A prepared backup can be the only surviving copy if its active
+        # folder was removed while the confirmation page was closed.
+        document=_verified(archive_file(card))
+        if document.get('card_id')!=card['id'] or document.get('world_id')!=card['world_id']:
+            raise ValueError('Prepared backup identity changed; the package was kept')
+        card['state']='archived';write(card)
+    if card['state']=='archived' and (staged.exists() or owner.exists()):
         require_stage_owner(card,staged)
         _verified(archive_file(card))
-        shutil.rmtree(staged)
+        if staged.exists():shutil.rmtree(staged)
         owner.unlink(missing_ok=True)
+        sync_directory(staged.parent)
+    return card
+
+
+def restore_paths(card):
+    name=card.get('restore_stage','')
+    if not isinstance(name,str) or not re.fullmatch(r'\.collection-restore-[0-9a-f]{32}',name):
+        raise ValueError('Invalid restore recovery record')
+    return (safe_folder(paths.worlds_root()/name),safe_folder(paths.worlds_root()/(name+'.owner')))
+
+
+def require_restore_owner(card,owner):
+    if not owner.is_file() or owner.stat().st_size>4096 or owner.read_text()!=card['id']:
+        raise ValueError('Restore recovery ownership could not be verified; files were kept')
+
+
+def finish_restore(card):
+    """Keep the cleanup journal until both publication and removal are durable."""
+    stage,owner=restore_paths(card)
+    if stage.exists(): raise ValueError('Restore found two world folders; both were kept')
+    if owner.exists(): require_restore_owner(card,owner)
+    if not bound_world(card): raise ValueError('Restored world identity changed; the recovery package was kept')
+    card['state']='active'
+    if card.get('archive'):card['last_archive']=card['archive']
+    write(card)  # Publish availability before deleting the redundant backup.
+    if card.get('archive'):
+        source=archive_path(card)
+        if source.exists():archive_file(card).unlink()
+        sync_directory(source.parent)
+    owner.unlink(missing_ok=True);sync_directory(owner.parent)
+    card.update(archive=None)
+    card.pop('restore_stage',None);card.pop('cleanup_token',None)
+    write(card)
+    from .manager import rebuild_index,invalidate_search_index
+    rebuild_index();invalidate_search_index()
     return card
 
 
@@ -331,6 +455,7 @@ def archive(identifier, *, prepare_only=False):
         if card['state']!='active' or not bound_world(card,directory): raise ValueError('Only the original available world can be archived; this card no longer matches that folder')
         with document_lock(directory):
             claim(directory)
+            portable_marker(directory,card)
             manifest=load_manifest(str(directory)) or {}
             if manifest.get('project_status') not in (None,'completed') or not manifest.get('active_revision'):
                 raise ValueError('Finish the world before archiving it')
@@ -357,10 +482,17 @@ def archive(identifier, *, prepare_only=False):
                             continue
                         source=Path(value) if Path(value).is_absolute() else directory/value
                         source=source.resolve()
-                        if source.is_relative_to(directory.resolve()): continue
                         if not source.is_file():
                             raise ValueError(f'Referenced generation input {field} is missing. Resolve it before archiving; the world was kept.')
                         safe_folder(source)
+                        if source.is_relative_to(directory.resolve()):
+                            # Native restore keeps the folder ID; portable
+                            # import does not. Absolute project-local paths
+                            # must travel as relative references as well.
+                            if Path(value).is_absolute():
+                                inputs.append(dict(field=field,path=source.relative_to(directory.resolve()).as_posix(),
+                                                   source=str(source),sha256=_digest(source)))
+                            continue
                         relative='.collection-inputs/'+field+'/'+hashlib.sha256(str(source).encode()).hexdigest()[:16]+source.suffix
                         checksum=_digest(source)
                         bundle.write(source,'project/'+relative)
@@ -400,9 +532,12 @@ def archive(identifier, *, prepare_only=False):
                     return card
                 rename_path(directory,staged)
                 sync_directory(directory.parent)
+                if inventory(staged,source_directory=directory)[0]!=before:
+                    raise ValueError('The world changed during archive publication; all edits were kept')
                 card['state']='archived';write(card)
                 shutil.rmtree(staged)
                 owner.unlink(missing_ok=True)
+                sync_directory(directory.parent)
             except Exception:
                 # Once the archive is committed it remains the source of truth;
                 # incomplete cleanup is recovered next time the collection opens.
@@ -430,10 +565,16 @@ def restore(identifier):
         source=archive_file(card)
         stage_name='.collection-restore-'+uuid4().hex
         staged=paths.worlds_root()/stage_name;owner=paths.worlds_root()/(stage_name+'.owner')
-        owner.write_text(identifier);staged.mkdir()
+        # Journal before allocating files. A failed journal write leaves no
+        # unpublished directories for the user to find and remove manually.
         card.update(state='restoring',restore_stage=stage_name);write(card)
         try:
+            with owner.open('x',encoding='utf-8') as stream:
+                stream.write(identifier);stream.flush();os.fsync(stream.fileno())
+            sync_directory(owner.parent)
+            staged.mkdir();sync_directory(staged.parent)
             document=_verified(source,destination=staged)
+            retain_scene_snapshots(source,staged,document)
             manifest=load_manifest(str(staged)) or {}
             marker=read_json(str(staged/MARKER),{}) or {}
             if (marker.get('id') != identifier or document.get('card_id')!=identifier or document.get('world_id')!=directory.name
@@ -443,17 +584,12 @@ def restore(identifier):
             if bool(manifest.get('is_favorite')) != card['is_favorite']:
                 from .manifest import update_manifest
                 update_manifest(str(staged),{'is_favorite':card['is_favorite']})
-            card.update(state='restoring',restore_stage=staged.name);write(card)
+            sync_directory(staged)
             rename_path(staged,directory)
             sync_directory(directory.parent)
-            card.update(state='active',last_archive=card['archive'],archive=None);card.pop('restore_stage',None);write(card)
-            source.unlink(missing_ok=True);owner.unlink(missing_ok=True)
             # All original maps are restored from saved bytes, never rerolled.
-            from .manager import rebuild_index, invalidate_search_index
-            rebuild_index();invalidate_search_index()
-            return card
+            return finish_restore(card)
         except Exception:
-            if staged.exists(): shutil.rmtree(staged)
             recover(read(identifier))
             raise
 
@@ -508,26 +644,86 @@ def card_image(identifier):
 
 def discard_preview(identifier):
     with transaction():
-        card=read(identifier)
+        card=recover(read(identifier))
         if card['state']!='active': raise ValueError('Only an unused preview can be discarded')
         if card.get('archive'):
-            path=archive_file(card)
-            card['archive']=None;write(card);path.unlink(missing_ok=True)
+            if not bound_world(card):raise ValueError('The original world is unavailable; its prepared backup was kept')
+            path=archive_path(card)
+            if path.exists():archive_file(card).unlink()
+            sync_directory(path.parent)
+            card['archive']=None;write(card)
         return card
 
 
 def rebind_inputs(directory,inputs):
     if not isinstance(inputs,list) or len(inputs)>128: raise ValueError('Invalid archived generation inputs')
     config=read_json(str(Path(directory)/'world_config.json'),{}) or {}
+    if not isinstance(config,dict): raise ValueError('Invalid archived generation config')
+    # Rebinding is a storage relocation, not a new simulation. Keep an
+    # already-valid completion seal valid, without certifying stale outputs.
+    from . import publication
+    seal=read_json(str(Path(directory)/publication.FILENAME))
+    seal_changed=False
+    if seal is not None:
+        verification=publication.verify(directory,seal)
+        if not verification['verified']:
+            from .storage import classify_path
+            missing=verification.get('missing',[])
+            if (missing and not verification.get('changed') and not verification.get('added')
+                    and all(classify_path(name)=='derived_cache' for name in missing)):
+                # Older completion records also sealed generated display
+                # pages. Their deliberate cache omission cannot make the
+                # retained simulation look like an interrupted generation.
+                for name in missing:seal['files'].pop(name)
+                seal_changed=True
+                verification=publication.verify(directory,seal)
+            if not verification['verified']:seal=None
     for row in inputs:
+        if not isinstance(row,dict): raise ValueError('Invalid archived generation input')
         field=row.get('field','');relative=row.get('path','')
-        if (field not in config or not re.fullmatch(r'[a-z_]+_path',field) or not relative.startswith('.collection-inputs/')
+        if (not isinstance(field,str) or not isinstance(relative,str) or not relative
+                or field not in config or not re.fullmatch(r'[a-z_]+_path',field)
+                or PurePosixPath(relative).is_absolute() or str(PurePosixPath(relative))!=relative
                 or '..' in PurePosixPath(relative).parts or '\\' in relative or ':' in relative):
             raise ValueError('Invalid archived input path')
         path=safe_folder(Path(directory)/relative)
         if not path.is_file() or _digest(path)!=row.get('sha256'): raise ValueError('Archived input checksum mismatch')
         config[field]=relative
-    if inputs: atomic_write_json(str(Path(directory)/'world_config.json'),config)
+    if inputs:
+        config_path=Path(directory)/'world_config.json'
+        atomic_write_json(str(config_path),config)
+        if seal is not None:
+            seal['files']['world_config.json']=_digest(config_path)
+            seal_changed=True
+    if seal is not None and seal_changed:
+        atomic_write_json(str(Path(directory)/publication.FILENAME),seal)
+
+
+def retain_scene_snapshots(source,directory,document):
+    """Keep the archived scene bytes while leaving current Scene Studio edits alone.
+
+    Deleting the package must not delete the only snapshot of a scene removed
+    or changed while its world was archived. Content-addressed ordinary scene
+    backups remain importable, and repeat restores deduplicate identical bytes.
+    """
+    entries={name:record for name,record in document['files'].items() if name.startswith('project/linked_scenes/')}
+    if not entries:return
+    folder=safe_folder(Path(directory)/'snapshots'/'collection-scenes');folder.mkdir(parents=True,exist_ok=True)
+    with zipfile.ZipFile(source) as archive:
+        for name,record in entries.items():
+            if not re.fullmatch(r'project/linked_scenes/scene_[0-9a-f]{32}\.atlas-scene',name):
+                raise ValueError('Invalid linked scene recovery path')
+            target=folder/(PurePosixPath(name).stem+'-'+record['sha256']+'.atlas-scene')
+            if target.exists():
+                if _digest(target)!=record['sha256']:raise ValueError('A scene recovery copy conflicts with a saved file; the archive was kept')
+                continue
+            digest=hashlib.sha256()
+            with archive.open(name) as payload,target.open('xb') as output:
+                while block:=payload.read(1024*1024):
+                    digest.update(block);output.write(block)
+                output.flush();os.fsync(output.fileno())
+            if digest.hexdigest()!=record['sha256']:raise ValueError('Linked scene recovery checksum mismatch')
+    sync_directory(folder);sync_directory(folder.parent)
 
 
 def sync_directory(directory):
@@ -568,8 +764,12 @@ def discovery_stats(directory,stats=None):
 def bound_world(card,directory=None):
     directory=directory if directory is not None else world_path(card)
     if not directory.is_dir(): return False
-    marker=read_json(str(safe_folder(directory/MARKER)),{}) or {}
-    return isinstance(marker,dict) and marker.get('id')==card['id']
+    marker=project_marker(directory)
+    manifest=load_manifest(str(directory)) or {}
+    pointer=manifest.get('collection_card_id')
+    if pointer and pointer!=card['id']:return False
+    if card.get('world_created_at') is not None and manifest.get('created_at')!=card['world_created_at']:return False
+    return marker.get('id')==card['id'] if marker else pointer==card['id']
 
 
 def require_stage_owner(card,stage):

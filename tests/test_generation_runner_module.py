@@ -156,6 +156,29 @@ def test_start_preserves_recipe_before_exact_request_and_hands_off_to_poller():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize('foundation',['procedural','import','era','candidate'])
+def test_discovery_selection_only_applies_to_fresh_procedural_builds(foundation):
+    result=_run("""
+      const kind=FOUNDATION,requests=[];
+      nodes['collection-discover']=node('collection-discover');
+      nodes['collection-discover'].checked=true;
+      const state={activePreset:'balanced',isGenerating:false,
+        terrainImportUpload:kind==='import'?{interpretation:{confirmed:true}}:null};
+      const controller=generationRunner.create({document,state,elements,setInterval,clearInterval,
+        seedValue:Number,chosenCandidate:()=>kind==='candidate'?{seed:77881}:null,
+        fetch:async(url,options)=>{requests.push(JSON.parse(options.body));
+          return {ok:true,json:async()=>({world_id:'world-new'})};}});
+      controller.init();
+      controller.start('77881','balanced',kind==='era'?{foundationHistoryId:'era-2'}:{}).then(()=>{
+        process.stdout.write(JSON.stringify({request:requests[0],checked:nodes['collection-discover'].checked}));
+      });
+    """.replace('FOUNDATION',json.dumps(foundation)))
+    assert result['request'].get('discover_card',False) is (foundation=='procedural')
+    assert result['checked'] is (foundation=='procedural')
+    assert result['request']['seed']==77881
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_an_already_started_job_is_adopted_by_the_complete_generation_ui():
     result = _run("""
       const docks=[];const stores=[];const resets=[];

@@ -417,6 +417,12 @@
         const overrides = inputs.overrides || {};
         const overrideCount = Object.keys(overrides).length;
         const candidate = context.chosenCandidate?.(seed) || null;
+        const discoveryBox = node('collection-discover');
+        const discovering = Boolean(discoveryBox?.checked && !imported
+          && !options.foundationHistoryId && !candidate);
+        // Switching from Discover to an import, kept era or chosen candidate
+        // must not randomize that foundation's seed or leave a rejected build.
+        if (discoveryBox && !discovering) discoveryBox.checked = false;
         state.rememberedRecipe = context.rememberGenerationRecipe?.(preset)
           || null;
         context.setGenerationRecipeNote?.(null);
@@ -474,7 +480,7 @@
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               seed,
-              ...(node('collection-discover')?.checked ? { discover_card: true } : {}),
+              ...(discovering ? { discover_card: true } : {}),
               preset,
               atlas,
               atlas_options: atlasOptions,
