@@ -12,7 +12,6 @@ import hashlib
 import json
 import os
 import platform
-from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -56,10 +55,10 @@ def file_hash(path):
         return None
 
 
-@lru_cache(maxsize=1)
 def renderer_identity():
     # A conservative closure: any world-code change invalidates publication
-    # reuse. This also covers imported renderer helpers and scientific constants.
+    # reuse. Source bytes are process-cached inside _code_fingerprint, while
+    # mutable backend/native policy must be checked on every product key.
     from . import stage_checkpoint
     import PIL
     import matplotlib

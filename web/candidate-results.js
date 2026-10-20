@@ -9,6 +9,9 @@
     'use strict';
 
     const candidateKey = world => Number(world?.choice_id ?? world?.seed);
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+      ?? key.replace(/\{(\w+)\}/g, (match, name) =>
+        Object.hasOwn(values, name) ? String(values[name]) : match);
 
     function create(context = {}) {
       const doc = context.document || {};
@@ -41,15 +44,22 @@
       // the comparison or the result sets change, so the rail, the step's
       // heading and Choose follow.
       const onChange = context.onChange || (() => {});
+      const detailFor = context.detailFor || (() => null);
+      const selectedTier = context.selectedTier || (() => null);
       let initialized = false;
       let searchVersion = 0;
       let curationVersion = 0;
       let activeSearch = null;
       const pause = context.pause || (ms => new Promise(resolve => setTimeout(resolve, ms)));
 
+      function onLanguageChanged() {
+        if (initialized && state.candidateCompareOpen) renderCompare();
+      }
+
       function init() {
         if (initialized) return controller;
         initialized = true;
+        doc.defaultView?.addEventListener?.('atlas:interface-language-changed', onLanguageChanged);
         if (!currentWorlds().length && !state.searchResult) render();
         return controller;
       }
@@ -57,6 +67,7 @@
       function dispose() {
         if (!initialized) return;
         initialized = false;
+        doc.defaultView?.removeEventListener?.('atlas:interface-language-changed', onLanguageChanged);
         searchVersion += 1;
         curationVersion += 1;
         if (activeSearch) {
@@ -682,9 +693,9 @@
         const judge = reviewCount(contract) || (contract?.fully_evaluated === false ? 1 : 0);
         const stamp = contractStamp(contract);
         const count = scored.length
-          ? `${passed} of ${scored.length} active checks passed` : 'No scored checks';
-        const text = stamp.tone === 'failed' ? `${count} · missed`
-          : judge ? `${count} · ${judge} to judge` : count;
+          ? t('{passed} of {total} active checks passed', { passed, total: scored.length }) : t('No scored checks');
+        const text = stamp.tone === 'failed' ? t('{count} · missed', { count })
+          : judge ? t('{count} · {review} to judge', { count, review: judge }) : count;
         const lines = checks.map(check => {
           const found = check.scored === false ? '' : measured(check);
           return `${check.scored === false ? '?' : check.passed ? '✓' : '!'} ${
@@ -1108,10 +1119,10 @@
       /* Two to six candidates side by side: one column each, the same facts
          in rows. A row where every column says the same thing steps back, so
          what tells them apart is what reads first. */
-      function renderCompare() {
+      function renderCompare(options = {}) {
         const container = doc.getElementById?.('compare-grid');
         if (!container) {
-          onChange();
+          if (options.notify !== false) onChange();
           return [];
         }
         const selected = pool().filter(item =>
@@ -1127,7 +1138,7 @@
               dataset: { uiAction: 'close-comparison' },
             },
           });
-          onChange();
+          if (options.notify !== false) onChange();
           return [];
         }
         const facts = selected.map(figures);
@@ -1152,6 +1163,30 @@
             escapeHtml(label)}</th>${values.map((text, index) =>
             cell(text, tip?.(index))).join('')}</tr>`;
         });
+        // Reuse only the selected-tier pass already measured on Choose.
+        // These are additional facts: the original shortlist rows and its
+        // ranking remain unchanged, including after a native check fails.
+        const tier = selectedTier();
+        if (['sketch', 'quick', 'full'].includes(tier)) {
+          const tierName = { sketch: t('Sketch'), quick: t('Quick'), full: t('Full') }[tier];
+          const details = selected.map(detailFor);
+          const nativeFacts = details.map(item => item ? figures(item) : null);
+          const nativeRows = [
+            [t('{tier} structural fit', { tier: tierName }), index => details[index]
+              ? fitSummary(details[index].contract || {}).text : t('Not checked')],
+            [t('{tier} major continents', { tier: tierName }), index => nativeFacts[index]?.continents ?? '—'],
+            [t('{tier} largest landmass', { tier: tierName }), index => nativeFacts[index]?.largest ?? '—'],
+          ];
+          for (const [label, read] of nativeRows) {
+            body.push(`<tr class="compare-native"><th scope="row">${escapeHtml(label)}</th>${
+              selected.map((_, index) => cell(read(index),
+                t('Structural preview at the selected build grid; the finished simulation is checked after generation.'))).join('')}</tr>`);
+          }
+          body.push(`<tr class="compare-detail-actions"><th scope="row"></th>${
+            selected.map(item => `<td><button type="button" class="text-btn compare-check"
+              data-seed="${escapeHtml(candidateKey(item))}">${escapeHtml(
+                t('Inspect at {tier} detail', { tier: tierName }))}</button></td>`).join('')}</tr>`);
+        }
         body.push(`<tr class="compare-stories"><th scope="row">Worth writing</th>${
           selected.map(item => `<td><ul class="story-affordances">${
             (item.story_affordances || []).map(story =>
@@ -1166,7 +1201,12 @@
           selected.map(item => `<td><button type="button" class="text-btn compare-remove"
             data-ui-action="candidate-compare" data-seed="${escapeHtml(candidateKey(item))}"
             aria-label="Remove ${escapeHtml(candidateName(item))} from the comparison" data-i18n="Remove">Remove</button></td>`).join('')}</tr>`);
-        container.innerHTML = `<table class="compare-table"><thead><tr><td></td>${selected.map(item => {
+        const focused = doc.activeElement;
+        const focusedKind = container.contains?.(focused)
+          ? ['compare-pick', 'compare-check', 'compare-remove']
+            .find(kind => focused.classList?.contains(kind)) : null;
+        const focusedSeed = focusedKind ? focused.dataset?.seed : null;
+        const markup = `<table class="compare-table"><thead><tr><td></td>${selected.map(item => {
           const seed = escapeHtml(candidateKey(item));
           const chosen = isSelected(item);
           return `<th scope="col"><button type="button" class="compare-pick${
@@ -1176,7 +1216,17 @@
             : '<span class="candidate-image-missing" data-i18n="Preview image expired">Preview image expired</span>'}<span>${
             escapeHtml(candidateName(item))}</span></button></th>`;
         }).join('')}</tr></thead><tbody>${body.join('')}</tbody></table>`;
-        onChange();
+        if (container.innerHTML !== markup) {
+          container.innerHTML = markup;
+          // Selection and completed detail checks may refresh this table
+          // while a keyboard user is on a column control.
+          if (focusedKind) {
+            [...(container.querySelectorAll?.(`.${focusedKind}`) || [])]
+              .find(control => control.dataset?.seed === focusedSeed)
+              ?.focus?.({ preventScroll: true });
+          }
+        }
+        if (options.notify !== false) onChange();
         return selected;
       }
 

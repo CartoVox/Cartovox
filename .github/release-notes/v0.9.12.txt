@@ -386,6 +386,24 @@ This note grows as the work lands.
 
 ## Generation and small-edit performance
 
+- Checkpoints now identify application code by its bytes, so an identical
+  source copy with different file times can retain verified simulation and
+  publication work. Changed code, runtime or native libraries still invalidate
+  reuse; missing identities and older cache keys fall back to a safe rebuild.
+  Experimental Metal fields cannot qualify CPU checkpoint/publication reuse,
+  including after switching the machine setting back to CPU. Signing,
+  saved-field precision and authored-input checks remain in place.
+- A paired Quick-world test retained actual checkpoint and local-sculpt paths
+  after file-time-only source changes, preserving author/Campaign content and
+  matching numeric/pixel/selected-data outputs. First code hashing is measured
+  separately; this is one local cohort, not an across-device speed claim. See
+  docs/scientific-evidence/checkpoint-content-identity-v11-2026-10-20/README.md.
+- Final integration passed 440 backend/module checks, three genuine V8–V10
+  edited-world cache/full comparisons and nine complete browser workflows.
+  Original edited ground, authored files/lore and Campaign data are preserved;
+  build/save/reopen, local sculpt, archive/cancel/restore/share and language
+  switching are covered. Thirteen opt-in native Metal qualification cases were
+  not enabled; they are skipped and are not counted as passes.
 - Reduced repeated work while publishing a world or applying a small edit:
   land/water measurements are reused within that operation, naming prepares
   its word weights once per language, and market pricing shares its ordered
@@ -767,6 +785,13 @@ This note grows as the work lands.
 
 ## Create preview consistency
 
+- Candidate comparison now keeps inspected Sketch/Quick/Full structural fit,
+  continent count and largest-landmass share beside the original fast-search
+  facts. Inspect at the selected detail opens the existing Choose workflow;
+  returning keeps its cached measurements. Unchecked candidates are labelled,
+  keyboard focus survives refresh, and comparison adds no automatic solves or
+  changes to ranking. New labels follow live interface-language changes across
+  all six catalogues. These remain structural previews of the selected grid.
 - The detailed map in Build and Preview this seed now follows the selected
   Sketch, Quick or Full numerical grid instead of always using Quick detail.
   The server resolves that grid through the same quality policy as generation.
@@ -791,6 +816,12 @@ This note grows as the work lands.
 
 ## Coarse shortlist geology
 
+- Further shoreline-distance experiments were rejected: lower average drift
+  came with new starter/continent-count failures, and the largest outlier
+  already diverged before coastal breakup. No additional physical model change
+  ships from that trial; epoch 73 and the fast search grid remain unchanged.
+  Failed cases and per-stage measurements are retained in
+  docs/scientific-evidence/coast-distance-trial-2026-10-20/README.md.
 - Procedural worlds now choose their global spreading systems on the same
   sampling grid at every production tier. Previously a shortlist and its
   Sketch, Quick or Full build could choose different ridge anchors and Euler

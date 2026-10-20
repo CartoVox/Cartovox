@@ -560,3 +560,72 @@ def test_a_plate_is_kept_only_while_its_files_are_the_ones_recorded(tmp_path, mo
     checkpoint.discard(str(world))
     assert checkpoint.plate_record(str(world)) == {}
     assert not (world / checkpoint.CACHE_DIR).exists()
+
+
+@pytest.mark.parametrize('ground', [False, True])
+def test_opaque_legacy_code_identity_is_refused_before_unpickling(library, monkeypatch, ground):
+    """A valid local signature cannot turn old stat identity into byte proof."""
+    world = library.place(library.first)
+    data_name = checkpoint.TERRAIN_DATA_NAME if ground else checkpoint.DATA_NAME
+    signature_name = checkpoint.TERRAIN_SIGNATURE_NAME if ground else checkpoint.SIGNATURE_NAME
+    folder = world / checkpoint.CACHE_DIR
+    with zipfile.ZipFile(folder / data_name) as archive:
+        members = {name: archive.read(name) for name in archive.namelist()}
+    meta = json.loads(members['meta.json'])
+    meta['components']['code'] = 'source:old-version:opaque-stat-key'
+    meta['key'] = checkpoint._key(meta['components'])
+    members['meta.json'] = json.dumps(meta).encode()
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as archive:
+        for name, payload in members.items():
+            archive.writestr(name, payload)
+    payload = buffer.getvalue()
+    (folder / data_name).write_bytes(payload)
+    (folder / signature_name).write_text(checkpoint._sign(checkpoint._secret(False), payload))
+    monkeypatch.setattr(checkpoint._Unpickler, 'load',
+                        lambda *a: pytest.fail('A legacy opaque identity must not unpickle'))
+    ctx = checkpoint._planning_ctx(str(world), {})
+    resumed, reason = (checkpoint.resume_terrain(ctx) if ground else checkpoint.resume(ctx))
+    assert resumed is None and reason == 'CartoVox itself changed'
+    (folder / signature_name).write_text('0' * 64)
+    resumed, reason = (checkpoint.resume_terrain(ctx) if ground else checkpoint.resume(ctx))
+    assert resumed is None and 'not written by this installation' in reason
+
+
+def test_touch_only_source_reuses_both_checkpoints_real_bytes_refuse_both(
+        library, monkeypatch, tmp_path):
+    from world import paths, transport_kernel
+    from world.override import get_world_overrides
+    world = library.place(library.first)
+    source = Path(paths.project_root())
+    copied = tmp_path / 'copied-code'
+    copied.mkdir()
+    for path in [*(source / 'world').rglob('*.py'), *source.glob('*.py')]:
+        relative = path.relative_to(source)
+        target = copied / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, target)
+    native_path = transport_kernel.library_path()
+    monkeypatch.setattr(transport_kernel, 'library_path', lambda: native_path)
+    monkeypatch.setattr(paths, 'project_root', lambda: copied)
+    edits = get_world_overrides(str(world))
+    def decisions():
+        checkpoint._code_fingerprint.cache_clear()
+        return (checkpoint.would_resume(str(world), edits),
+                checkpoint.would_resume_terrain(str(world), edits))
+    try:
+        assert decisions() == ((True, ''), (True, ''))
+        for path in copied.rglob('*.py'):
+            stat = path.stat()
+            os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000))
+        assert decisions() == ((True, ''), (True, ''))
+        physical = copied / 'world' / 'climate.py'
+        stat = physical.stat()
+        data = physical.read_bytes()
+        physical.write_bytes(data.replace(b'0.0', b'0.1', 1))
+        os.utime(physical, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+        assert physical.stat().st_size == stat.st_size
+        assert decisions() == ((False, 'CartoVox itself changed'),
+                               (False, 'CartoVox itself changed'))
+    finally:
+        checkpoint._code_fingerprint.cache_clear()

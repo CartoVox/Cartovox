@@ -151,3 +151,70 @@ def test_failed_final_pass_keeps_the_draft_and_retries_its_checks():
     assert result['failed']['facts'] is None
     assert result['failed']['image'].endswith('480')
     assert 'selected build detail' in result['failed']['status']
+
+
+def test_comparison_keeps_coarse_facts_beside_cached_native_checks_without_new_solves():
+    result = _run(r"""
+      (async()=>{
+        const radio=node('tier');radio.value='sketch';
+        document.querySelector=()=>radio;
+        const stage=document.getElementById('create-stage-build');
+        stage.hidden=false;stage.getClientRects=()=>[{}];
+        const worlds=[101,102].map(choice_id=>({seed:9,choice_id,preset:'balanced',
+          label:'World '+choice_id,thumbnail:'data:image/png;base64,coarse',
+          stats:{continent_count:4,land_fraction_pct:30},
+          metrics:{major_continent_count:4,largest_land_share:.82},
+          contract:{passed:true,checks:[{id:'largest',label:'Largest landmass',scored:true,passed:true}]}}));
+        const original=JSON.stringify(worlds);
+        const state={activePreset:'balanced',candidateWorlds:worlds,candidateCuration:{},
+          compareSeeds:new Set([101,102])};
+        let signature='original';let native;const sent=[];
+        const comparison=results.create({document,state,
+          value:(v,u='')=>v==null?'—':v+u,rounded:String,displayUnit:()=>'',
+          detailFor:world=>native.detailFor(world),selectedTier:()=>radio.value});
+        native=view.create({document,state,Image,window:{},results:comparison,
+          briefSignature:()=>signature,
+          generationInputs:({candidate})=>({overrides:{variant:candidate}}),
+          fetch:async(url,options)=>{
+            const body=JSON.parse(options.body);sent.push(body);
+            return {ok:true,json:async()=>({thumbnail:'data:image/png;base64,native',
+              stats:{continent_count:body.overrides.variant===101?2:3},
+              metrics:{major_continent_count:body.overrides.variant===101?2:3,
+                largest_land_share:body.overrides.variant===101?.43:.59},
+              contract:{passed:false,checks:[{scored:true,passed:false,label:'Largest landmass'}]}})};
+          }}).init();
+        const markup=()=>{comparison.renderCompare();return document.getElementById('compare-grid').innerHTML;};
+        const before=markup();
+        const settle=async test=>{
+          for(let i=0;i<50&&!test();i++)await new Promise(resolve=>setImmediate(resolve));
+          if(!test())throw Error('Native preview did not settle');
+        };
+        native.syncChoose('candidate',worlds[0]);
+        await settle(()=>native.detailFor(worlds[0]));
+        native.syncChoose('candidate',worlds[1]);
+        await settle(()=>native.detailFor(worlds[1]));
+        const checked=markup();const count=sent.length;
+        markup();markup();
+        radio.value='full';const otherTier=markup();
+        radio.value='sketch';signature='changed';const changedInputs=markup();
+        signature='original';const restored=markup();
+        native.dispose();
+        process.stdout.write(JSON.stringify({before,checked,otherTier,changedInputs,restored,
+          sent,count,after:sent.length,unchanged:original===JSON.stringify(worlds)}));
+      })().catch(error=>{console.error(error);process.exitCode=1;});
+    """)
+    assert result['before'].count('Not checked') == 2
+    assert 'Inspect at Sketch detail' in result['before']
+    assert '<th scope="row">Major continents</th><td>4</td><td>4</td>' in result['checked']
+    assert '<th scope="row">Largest landmass</th><td' in result['checked']
+    assert result['checked'].count('82%') == 2
+    assert '<th scope="row">Sketch major continents</th><td' in result['checked']
+    assert '43%' in result['checked'] and '59%' in result['checked']
+    assert 'Not checked' not in result['checked']
+    assert result['otherTier'].count('Not checked') == 2
+    assert 'Full major continents' in result['otherTier']
+    assert result['changedInputs'].count('Not checked') == 2
+    assert result['restored'] == result['checked']
+    assert [row['overrides']['variant'] for row in result['sent']] == [101, 102]
+    assert {row['tier'] for row in result['sent']} == {'sketch'}
+    assert result['count'] == result['after'] == 2 and result['unchanged']

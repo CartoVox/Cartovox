@@ -42,6 +42,15 @@ simulation (the archive, the physical data maps, their provenance) are not
 rewritten by a resumed rebuild, so their sizes and times are part of the
 check too.
 
+**Code identity.** Every world module and top-level Python helper is bound
+by actual bytes, not file times. The frozen build binds executable bytes.
+This remains a conservative process snapshot, without claiming hot reload or
+a narrower per-stage dependency closure. Runtime versions and native transport
+selection/bytes are bound too; mutable backend changes are checked on each
+use. Experimental Metal cannot qualify reuse because its float32 kernels are
+chosen by local precision/speed checks rather than bitwise CPU equivalence.
+Old opaque identities are never translated into compatible byte keys.
+
 **Safety.** The checkpoint is a pickle, so it is signed with a secret kept
 outside every world folder (:func:`_secret`) and refused unless the signature
 matches: a world folder shared or imported from elsewhere cannot bring a
@@ -347,34 +356,135 @@ def _file_digest(path: str) -> Optional[str]:
         return None
 
 
-@functools.lru_cache(maxsize=1)
-def _code_fingerprint() -> str:
-    """Changes whenever the code that simulates could have changed.
+def _source_content_identity(root: str) -> str:
+    """The complete existing source closure, plus top-level Python helpers.
 
-    Read once per process: the code that runs is the code that was loaded,
-    even if a source checkout changes underneath a long rebuild.
+    Keep every world module: an unrelated-looking shared helper can still be
+    read by simulation, capture, validation, or publication. No stage closure
+    is assumed here. Names are included to catch added/removed modules too.
+    """
+    rows = []
+
+    def unreadable(error):
+        raise error
+
+    for directory, dirs, files in os.walk(os.path.join(root, "world"), onerror=unreadable):
+        dirs[:] = sorted(d for d in dirs if d != "__pycache__")
+        if any(os.path.islink(os.path.join(directory, name)) for name in dirs):
+            raise OSError("A linked source subtree has no qualified dependency closure")
+        for name in sorted(files):
+            if name.endswith(".py"):
+                path = os.path.join(directory, name)
+                rows.append((os.path.relpath(path, root), _content_sha256(path)))
+    if not rows:
+        raise OSError("The application world source closure is unavailable")
+    for name in sorted(os.listdir(root)):
+        if name.endswith(".py"):
+            rows.append((name, _content_sha256(os.path.join(root, name))))
+    return _digest_bytes(_canonical(rows).encode())
+
+
+def _content_sha256(path: str) -> str:
+    """Read real bytes in bounded, unbuffered pieces; never trust stat data."""
+    digest = hashlib.sha256()
+    with open(path, "rb", buffering=0) as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+@functools.lru_cache(maxsize=1)
+def _process_code_identity() -> str:
+    """One process's loaded-code boundary; mutable execution inputs are below.
+
+    Versioned content keys intentionally do not translate old opaque/stat keys.
+    An unreadable/unknown closure cannot qualify a persistent checkpoint.
     """
     import world
-    APP_VERSION = world.__version__
-    if getattr(sys, "frozen", False):
-        executable = sys.executable
+    try:
+        if getattr(sys, "frozen", False):
+            kind, digest = "frozen", _content_sha256(sys.executable)
+        else:
+            from .paths import project_root
+            kind, digest = "source", _source_content_identity(str(project_root()))
+    except OSError:
+        return "unavailable-bytes-v2"
+    return f"{kind}-bytes-v2:{world.__version__}:{digest}"
+
+
+def _native_execution_identity() -> tuple:
+    """Requested native transport/allocator bytes, not their file times.
+
+    Native loading is process-cached. If its bytes/selection change after the
+    process snapshot, do not tag old loaded code with a new on-disk identity.
+    """
+    from .transport_kernel import enabled, library_path
+    path = library_path()
+    try:
+        digest = _content_sha256(str(path))
+    except FileNotFoundError:
+        digest = "absent"
+    except OSError:
+        digest = "unreadable:" + secrets.token_hex(16)
+    from .allocator import _extension, wanted
+    extension = _extension()
+    allocator_digest = "absent"
+    if extension is not None:
         try:
-            stat = os.stat(executable)
-            return f"frozen:{APP_VERSION}:{stat.st_size}:{stat.st_mtime_ns}"
-        except OSError:
-            return f"frozen:{APP_VERSION}"
-    from .paths import project_root
-    root = str(project_root())
-    rows = []
-    for folder in ("world",):
-        for directory, dirs, files in os.walk(os.path.join(root, folder)):
-            dirs[:] = sorted(d for d in dirs if d != "__pycache__")
-            for name in sorted(files):
-                if name.endswith(".py"):
-                    path = os.path.join(directory, name)
-                    stat = os.stat(path)
-                    rows.append((os.path.relpath(path, root), stat.st_size, stat.st_mtime_ns))
-    return f"source:{APP_VERSION}:{_digest_bytes(_canonical(rows).encode())}"
+            allocator_digest = _content_sha256(str(extension.__file__))
+        except (OSError, AttributeError):
+            allocator_digest = "unreadable:" + secrets.token_hex(16)
+    return enabled(), digest, wanted(), allocator_digest
+
+
+@functools.lru_cache(maxsize=1)
+def _process_execution_identity() -> tuple:
+    import platform
+    from importlib.metadata import PackageNotFoundError, version
+    try:
+        scipy_version = version("scipy")
+    except PackageNotFoundError:
+        scipy_version = "absent"
+    return (sys.implementation.cache_tag, tuple(sys.version_info[:3]), sys.platform,
+            platform.machine(), sys.byteorder, np.__version__, scipy_version,
+            _native_execution_identity())
+
+
+def _code_fingerprint() -> str:
+    """Loaded code by bytes, with execution policy checked on every use.
+
+    Touch-only copies retain identity. Real byte changes, even with the same
+    size and timestamps, miss in the next process. Source identity remains a
+    process snapshot as before; runtime/backend choices are not frozen by it.
+    Experimental Metal is not bitwise CPU-equivalent and qualifies kernels
+    dynamically, so it must not qualify simulation or publication reuse.
+    """
+    from .gpu_acceleration import choice
+    source = _process_code_identity()
+    runtime = _process_execution_identity()
+    native = _native_execution_identity()
+    if (source == "unavailable-bytes-v2" or choice() != "cpu"
+            or native != runtime[-1]):
+        return "unqualified-bytes-v2:" + secrets.token_hex(16)
+    return source + ":runtime-v1:" + _digest_bytes(_canonical(runtime).encode())
+
+
+def _grid_code_fingerprint(grid: Any = None) -> str:
+    # A running grid keeps the processor chosen at construction. Switching the
+    # machine back to CPU must not bless fields already computed using Metal.
+    if getattr(grid, "gpu_backend", "cpu") != "cpu":
+        return "unqualified-bytes-v2:" + secrets.token_hex(16)
+    return _code_fingerprint()
+
+
+def _clear_code_identity() -> None:
+    _process_code_identity.cache_clear()
+    _process_execution_identity.cache_clear()
+
+
+# Keep the process-identity inspection/reset interface used by support/tests.
+_code_fingerprint.cache_clear = _clear_code_identity
+_code_fingerprint.cache_info = _process_code_identity.cache_info
 
 
 def _referenced_file(cfg: Any, field: str) -> Optional[str]:
@@ -516,7 +626,7 @@ def head_inputs(ctx: SimpleNamespace, *, cfg: Any = None, overrides: Any = None,
     edits = {key: value for key, value in (overrides or {}).items() if key != "custom_pois"}
     return {
         "schema": SCHEMA_VERSION,
-        "code": _code_fingerprint(),
+        "code": _grid_code_fingerprint(getattr(ctx, "grid", None)),
         "seed": int(ctx.seed),
         "name_continuity": name_continuity,
         "config": _digest_bytes(_canonical(_simulated_config(cfg)).encode()),
@@ -1503,7 +1613,7 @@ def terrain_inputs(ctx: SimpleNamespace, *, cfg: Any = None, overrides: Any = No
     previous_summary = ctx.previous_summary if previous_summary is None else previous_summary
     return {
         "schema": SCHEMA_VERSION,
-        "code": _code_fingerprint(),
+        "code": _grid_code_fingerprint(getattr(ctx, "grid", None)),
         "seed": int(ctx.seed),
         "config": _digest_bytes(_canonical(_terrain_config(cfg)).encode()),
         "edits": _digest_bytes(_canonical(terrain_edits(overrides)).encode()),
@@ -1766,7 +1876,7 @@ def plate_fingerprint(plate: Mapping[str, Any], grid: Any, names: Mapping[str, A
             continue
         inside.append([index, powers.get(f"P{index}"), region])
     return _digest_bytes(_canonical({
-        "code": _code_fingerprint(),
+        "code": _grid_code_fingerprint(grid),
         "plate": plate,
         "names": {key: value for key, value in (names or {}).items() if key != "powers"},
         "powers": inside,
@@ -1942,7 +2052,7 @@ def plate_reach_digest(plate: Mapping[str, Any], grid: Any, cfg: Any, sim: Any,
             reaches.append(record)
     digest = hashlib.sha256()
     _feed(digest, {
-        "code": _code_fingerprint(),
+        "code": _grid_code_fingerprint(grid),
         "plate": dict(plate),
         "config": {key: value for key, value in dataclasses.asdict(cfg).items()
                    if key != "out_dir"} if dataclasses.is_dataclass(cfg) else repr(cfg),

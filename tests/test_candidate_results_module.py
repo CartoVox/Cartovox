@@ -735,3 +735,74 @@ def test_a_card_that_passes_every_measure_still_shows_what_is_left_to_judge():
     assert 'contract-badge review' in result['html'] and '>Check</span>' in result['html']
     assert '1 left for you to judge' in result['html'] and 'A smooth coast' in result['html']
     assert 'check missed' not in result['html']
+
+
+@pytest.mark.skipif(not NODE, reason='node is required to exercise browser modules')
+def test_native_comparison_localizes_live_without_changing_authored_names_or_focus():
+    result = _run(r"""
+      const fs=require('fs');
+      const ui=require('./web/interface-language.js');
+      const catalogs=Object.fromEntries(ui.LANGUAGES.map(language=>[language,
+        ui.catalog(JSON.parse(fs.readFileSync('./web/locales/'+language+'.json','utf8')),language)]));
+      let language='en';
+      globalThis.AtlasInterfaceLanguage={t:(key,values)=>ui.message(catalogs[language],key,values)};
+      const events=new Map();
+      document.defaultView={
+        addEventListener:(name,handler)=>events.set(name,handler),
+        removeEventListener:(name,handler)=>{if(events.get(name)===handler)events.delete(name);}
+      };
+      const table=controls['compare-grid'];let markup='';let buttons=[];let restores=0;
+      Object.defineProperty(table,'innerHTML',{get:()=>markup,set:value=>{
+        markup=value;buttons=[];
+        for(const match of value.matchAll(/<button[^>]*class="([^"]*)"[^>]*data-seed="([^"]*)"/g)){
+          const button=node('button');button.dataset.seed=match[2];
+          for(const kind of match[1].split(' '))button.classList.add(kind);
+          button.focus=options=>{document.activeElement=button;if(options?.preventScroll)restores++;};
+          buttons.push(button);
+        }
+      }});
+      table.contains=element=>buttons.includes(element);
+      table.querySelectorAll=selector=>buttons.filter(button=>button.classList.contains(selector.slice(1)));
+      const worlds=[{seed:1,label:'Quick',preset:'balanced',thumbnail:'data:image/png;base64,x',
+        stats:{continent_count:4},metrics:{major_continent_count:4,largest_land_share:.8},
+        contract:{checks:[{scored:true,passed:true}]}},
+        {seed:2,label:'Name <author>',preset:'balanced',stats:{continent_count:3},metrics:{major_continent_count:3}}];
+      const original=JSON.stringify(worlds);
+      const state={candidateWorlds:worlds,candidateCuration:{},compareSeeds:new Set([1,2]),candidateCompareOpen:true};
+      const controller=candidateResults.create({document,state,escapeHtml,
+        value:(number,unit='')=>number==null?'—':number+unit,
+        detailFor:world=>world.seed===1?{metrics:{major_continent_count:2,largest_land_share:.4},
+          contract:{checks:[{scored:true,passed:true}]}}:null,
+        selectedTier:()=> 'quick'}).init();
+      controller.init();controller.renderCompare();
+      const focused=table.querySelectorAll('.compare-pick')[0];focused.focus();
+      const rows=[];
+      for(const chosen of ui.LANGUAGES){
+        language=chosen;events.get('atlas:interface-language-changed')();
+        const messages=catalogs[chosen],tier=messages.Quick;
+        rows.push({language:chosen,markup:table.innerHTML,
+          expected:{label:ui.message(messages,'{tier} structural fit',{tier}),
+            continents:ui.message(messages,'{tier} major continents',{tier}),
+            largest:ui.message(messages,'{tier} largest landmass',{tier}),
+            inspect:ui.message(messages,'Inspect at {tier} detail',{tier}),
+            unchecked:messages['Not checked'],
+            fit:ui.message(messages,'{passed} of {total} active checks passed',{passed:1,total:1}),
+            tip:messages['Structural preview at the selected build grid; the finished simulation is checked after generation.']},
+          focus:document.activeElement?.dataset.seed,
+          focusKind:document.activeElement?.classList.contains('compare-pick')});
+      }
+      const activeEvents=events.size;
+      controller.dispose();
+      process.stdout.write(JSON.stringify({rows,restores,activeEvents,remainingEvents:events.size,
+        unchanged:JSON.stringify(worlds)===original}));
+    """)
+    assert [row['language'] for row in result['rows']] == ['en', 'de', 'fr', 'es', 'pt', 'pl']
+    for row in result['rows']:
+        for text in row['expected'].values():
+            assert text.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('"', '&quot;') in row['markup']
+        assert '<span>Quick</span>' in row['markup']
+        assert '<span>Name &lt;author&gt;</span>' in row['markup']
+        assert row['focus'] == '1' and row['focusKind']
+    assert result['restores'] >= 5
+    assert result['activeEvents'] == 1 and result['remainingEvents'] == 0
+    assert result['unchanged']

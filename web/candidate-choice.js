@@ -425,6 +425,7 @@
           const shown = viewName();
           renderHead(shown, compareOpen);
           renderRail(shown, compareOpen);
+          if (compareOpen) results.renderCompare?.({ notify: false });
           view?.syncCandidates?.();
           return renderChoose();
         } finally {
@@ -470,7 +471,12 @@
           if (pick) select(pick.dataset.seed);
         };
         listen(elements.seedGrid, 'click', onPick);
-        listen(node('compare-grid'), 'click', onPick);
+        listen(node('compare-grid'), 'click', event => {
+          const check = event.target?.closest?.('.compare-check');
+          if (check) {
+            if (select(check.dataset.seed)) goOn();
+          } else onPick(event);
+        });
         listen(node('btn-candidates-back'), 'click', back);
         listen(node('btn-open-compare'), 'click', () =>
           (state.candidateCompareOpen ? closeCompare() : openCompare()));

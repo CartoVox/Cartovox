@@ -58,6 +58,8 @@
           displayUnit: actions.displayUnit,
           interactionState: InteractionState,
           logError: (...args) => console.error(...args),
+          detailFor: world => services.candidateViewDomain?.detailFor(world),
+          selectedTier: () => document.querySelector('input[name="header-tier"]:checked')?.value,
           onChange: () => services.candidateChoiceDomain.sync(),
         });
       }
@@ -77,7 +79,10 @@
           generationInputs: options => actions.generationInputs(options),
           briefSignature: () => services.createGenerationControlsDomain.briefSignature(),
           seedValue: actions.generationSeedValue,
-          onSharp: () => services.candidateChoiceDomain.renderChoose(),
+          onSharp: () => {
+            services.candidateChoiceDomain.renderChoose();
+            if (state.candidateCompareOpen) services.candidateResultsDomain.renderCompare();
+          },
           onChooseShown: () => services.candidateChoiceDomain.sync(),
         });
       }
