@@ -677,12 +677,36 @@ This note grows as the work lands.
   selected-tier measurements are still pending.
 - These are structural previews: final erosion, coastal processes and climate
   still run during generation. Coarse-shortlist land bridges can still differ;
-  this work does not change saved terrain or the generator epoch. FUTURE-WORKS
+  exact agreement is not guaranteed by a coarse raster. FUTURE-WORKS
   now separates completed V10/V11 work from dated measurements and remaining
   research, including the coarse-grid topology limitation.
 - Verified selected-tier previews and Low memory across three viewport sizes,
   failed-detail retry and stale responses, a real Sketch preview/build/save/
   reopen, and real candidate search, comparison, variations and Quick build.
+
+## Coarse shortlist geology
+
+- Procedural worlds now choose their global spreading systems on the same
+  sampling grid at every production tier. Previously a shortlist and its
+  Sketch, Quick or Full build could choose different ridge anchors and Euler
+  poles from identical inputs, moving entire mountain belts and land bridges.
+- The shortlist stays at 240 by 120 and keeps its existing terrain calculations;
+  cards do not run a larger terrain solve. Production relief keeps its own
+  grid and fine detail. Imported plate guides, coastline refits
+  and Deep Time foundations retain their supplied boundary geometry.
+- Generator epoch 73 records this physical change. Updating or procedurally
+  regenerating an older world may move belts, coasts and downstream features;
+  the normal generator-change notice applies. Existing saved world files are
+  not rewritten by these changes. Tiny straits and bridges can still resolve
+  differently between grids; the measured limits are retained in FUTURE-WORKS.
+- Paired diagnostics cover 28 seed/geography combinations at Sketch and Quick,
+  plus six at Full. Mean largest-landmass-share drift falls in all three sets;
+  all 28 shortlist terrain hashes match the previous generator. Some individual
+  cases still worsen, so the evidence packet retains the full results.
+  Isolated 24-seed searches stayed about ten seconds on the test machine.
+- Verified pins and RNG state, imported/refitted plates, Deep Time promotion,
+  saved/edited-world reproduction, and real preview/search/variation/build/
+  save/reopen workflows.
 
 ## Speed and memory
 

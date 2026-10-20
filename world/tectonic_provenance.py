@@ -122,6 +122,8 @@ def build_tectonic_provenance(grid, tectonics, elevation: np.ndarray,
     ]
     motion_summary = {
         "kind": getattr(tectonics, "motion_model", "deep_time_euler_motions"),
+        **({"reference_grid": list(tectonics.motion_reference_grid)}
+           if hasattr(tectonics, "motion_reference_grid") else {}),
         "primary_ridge_count": len(ridge_anchors),
         "mean_plate_alignment_away_from_ridges": (
             round(float(np.mean(alignments)), 4) if alignments else None),

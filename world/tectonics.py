@@ -13,6 +13,9 @@ Pipeline
   6. Solve for the sea level that hits the target land fraction.
 """
 
+import copy
+import dataclasses
+
 import numpy as np
 
 from .sphere import (Grid, Noise3D, ground_offsets_km, jump_flood_distance,
@@ -20,6 +23,10 @@ from .sphere import (Grid, Noise3D, ground_offsets_km, jump_flood_distance,
 
 # Boundary classes
 NONE, COLLIDE, SUBDUCT, ARC, RIFT, RIDGE, TRANSFORM = range(7)
+
+# Spreading systems organize the whole planet, independently of its output
+# raster. Reuse the fast search grid; do not make every card a larger solve.
+MOTION_REFERENCE_SHAPE = (240, 120)
 
 # Earth has roughly 40% continental crust and 29% dry land: the surplus is
 # continental shelf, drowned but still continent. A world needs at least this
@@ -457,6 +464,10 @@ class Tectonics:
             return
         n = cfg.n_plates
         guide = self.plate_guide
+        reference_rng = (copy.deepcopy(rng) if guide is None
+                         and g.w >= MOTION_REFERENCE_SHAPE[0]
+                         and g.h >= MOTION_REFERENCE_SHAPE[1]
+                         and (g.w, g.h) != MOTION_REFERENCE_SHAPE else None)
         if guide is not None:
             if self.foundation is not None or self.intent is not None:
                 raise ValueError("A tectonic image guide cannot be combined with pinned tectonic intent or a deep-time foundation.")
@@ -555,7 +566,7 @@ class Tectonics:
                 self.craton_field = np.where(covered, supplied_field, self.craton_field)
             self.continental_mask = np.where(covered, supplied_crust, self.continental_mask)
         self._report(0.36)
-        self._assign_correlated_plate_motions()
+        self._assign_snapshot_motions(reference_rng)
         if guide is not None:
             self.tectonic_guide_report = {**guide["report"], "effective_plate_count": n,
                 "constrained_cells": int(np.count_nonzero(guide["plate_id"] >= 0)),
@@ -745,6 +756,33 @@ class Tectonics:
             if norm > 1e-9:
                 lean[identity] = tangent / norm
         return lean
+
+    def _assign_snapshot_motions(self, reference_rng):
+        """Choose the same global spreading systems on every production grid.
+
+        Ranking contacts on the output raster changed the selected plate pairs
+        and Euler poles between the shortlist and its build. Only this global
+        choice uses a reference grid: plates, boundary detail and relief still
+        run on the requested grid. Authored guides and history retain their own
+        geometry. Small diagnostic grids retain the inexpensive native solve.
+        """
+        if reference_rng is None:
+            self._assign_correlated_plate_motions()
+            self.motion_reference_grid = (self.grid.w, self.grid.h)
+            return
+        width, height = MOTION_REFERENCE_SHAPE
+        cfg = dataclasses.replace(self.cfg, width=width, height=height)
+        reference = Tectonics(Grid(width, height, cfg.radius_km), cfg, reference_rng)
+        reference.intent = self.intent
+        reference.build_plates()
+        for plate, source in zip(self.plates, reference.plates):
+            plate.euler = source.euler.copy()
+            for name in ("motion_anchor_id", "motion_alignment"):
+                if hasattr(source, name):
+                    setattr(plate, name, getattr(source, name))
+        self.primary_ridge_anchors = copy.deepcopy(reference.primary_ridge_anchors)
+        self.motion_model = reference.motion_model
+        self.motion_reference_grid = MOTION_REFERENCE_SHAPE
 
     def _assign_correlated_plate_motions(self):
         """Organize snapshot Euler rotations around a few spreading systems.
