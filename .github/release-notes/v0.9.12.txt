@@ -10,6 +10,9 @@ This note grows as the work lands.
   row of Open/Restore, Archive, Favourite and Share icons. Action names appear
   on hover and keyboard focus. More info reveals the world status and backup
   details, with prepared-backup downloads and removal kept there too.
+- Card names, editions, seeds, traits and footer text now use larger type in
+  the artwork and shared PNG. Wider gallery tiles use the available horizontal
+  space to keep those details readable, with long text fitted inside the frame.
 - The larger card viewer gives more space to the artwork, with Share beside
   Close. Removed its explanatory paragraph and the collection's introductory
   and footer copy. Search, filters and archive confirmation remain available.

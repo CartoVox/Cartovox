@@ -639,22 +639,22 @@ def card_image(identifier):
         def font(size):
             try: return ImageFont.truetype(str(paths.resource_root()/'web/vendor/fonts/Archivo-Variable.ttf'),size)
             except OSError: return ImageFont.load_default(size=size)
-        def text(y,value,size=26,fill='#edf1e5'):
+        def text(y,value,size=36,fill='#edf1e5'):
             value=str(value)
-            while draw.textlength(value,font=font(size))>700 and len(value)>1: value=value[:-2]+'…'
+            while draw.textlength(value,font=font(size))>710 and len(value)>1: value=value[:-2]+'…'
             draw.text((45,y),value,font=font(size),fill=fill)
-        text(40,'CARTOVOX · WORLD COLLECTION',22,color)
-        text(90,card.get('name','World'),38)
-        text(148,card['edition'].upper()+' EDITION',26,color)
+        text(40,'CARTOVOX · WORLD COLLECTION',26,color)
+        text(85,card.get('name','World'),52)
+        text(158,card['edition'].upper()+' EDITION',32,color)
         thumb=safe_folder(folder/'thumbnail.png')
         if thumb.is_file():
             with Image.open(thumb) as art: image.paste(ImageOps.fit(art.convert('RGB'),(710,380)),(45,205))
-        text(615,'Seed '+str(card.get('seed','—')),22)
+        text(610,'Seed '+str(card.get('seed','—')),32)
         for i,trait in enumerate(card.get('traits',[])[:4]):
-            text(665+i*48,trait['label']+': '+str(trait['value'])+trait['unit'])
-        text(880,'Origin: '+card.get('origin','saved').title(),22)
-        text(925,card['id'],18,color)
-        text(970,'Local collectible · Geography stays reproducible',18)
+            text(665+i*58,trait['label']+': '+str(trait['value'])+trait['unit'])
+        text(900,'Origin: '+card.get('origin','saved').title(),30)
+        text(950,card['id'],22,color)
+        text(995,'Local collectible · Geography stays reproducible',24)
         output=io.BytesIO();image.save(output,'PNG');return output.getvalue()
 
 
