@@ -44,6 +44,13 @@
 #app .travel-report-section, #app .travel-journal, #app .travel-weather { scroll-margin-top: var(--space-4); }
 #app .travel-report-section:focus-visible, #app .travel-journal:focus-visible, #app .travel-weather:focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: 3px; }
 #app .travel-report-section { margin-top: var(--space-4); }
+/* Show every route choice instead of leaving alternatives beyond a narrow
+   horizontal scroll. The cards share only the space their captions need. */
+#app .travel-route-choices > div { flex-wrap: wrap; overflow: visible; }
+#app .travel-alternative { flex: 1 1 145px; min-width: 0; }
+#app .travel-alternative strong { font-size: var(--text-sm); }
+#app .travel-alternative span { font-size: var(--text-xs); }
+#app .travel-journal-day { grid-template-columns: minmax(8em, max-content) minmax(0, 1fr); }
 }
 
 @media (max-width: 620px) {

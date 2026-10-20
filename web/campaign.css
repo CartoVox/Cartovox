@@ -35,6 +35,30 @@
 .campaign-export-options > .btn { width: 100%; text-align: left; }
 .campaign-export-options .campaign-token-option { white-space: normal; }
 body.campaign-player-presenting .campaign-export-menu { display: none; }
+
+/* Give the campaign identity its own minimum share before actions wrap. */
+#app .campaign-head { flex-direction: row; flex-wrap: wrap; gap: var(--space-3); }
+#app .campaign-head > div:first-child { flex: 1 1 16rem; min-width: 0; }
+#app #campaign-player-controls { flex: 1 1 36rem; min-width: 0; margin: 0; justify-content: flex-start; }
+#app .campaign-profile-row .travel-field { min-width: 0; margin-bottom: 0; }
+#app .campaign-editor input[type="checkbox"] { width: auto; height: auto; min-height: 0; padding: 0; margin: 0; }
+#app #campaign-map-views label { grid-template-columns: auto minmax(0, 1fr) auto; }
+#app .campaign-check-list label > span { min-width: 0; overflow-wrap: anywhere; }
+#app #campaign-table-panel .btn-row { flex-wrap: wrap; }
+#app .campaign-table-line > select { flex: 1 0 8rem; min-width: 0; max-width: 100%; }
+#app .campaign-clock-days { flex: none; white-space: nowrap; }
+}
+
+@media (max-width: 620px) {
+@layer workspaces {
+  #app .campaign-head #campaign-player-controls:not(.hidden) {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2);
+  }
+  #app #campaign-player-controls > :is(select, #campaign-exit-present) { grid-column: 1 / -1; min-width: 0; }
+  #app #campaign-player-controls > :is(button, details) { min-width: 0; margin: 0; }
+  #app #campaign-player-controls .btn { height: auto; min-height: var(--control-h); white-space: normal; }
+  #app .campaign-export-menu > summary { width: 100%; }
+}
 }
 /* GM table authoring stays in the campaign sidebar, outside the map image. */
 @layer components {
@@ -137,7 +161,7 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
 .campaign-battle-body:has(> .campaign-battle-result:not(.hidden)) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .campaign-battle-setup, .campaign-battle-result { display: grid; gap: var(--space-3); min-width: 0; align-content: start; }
 .campaign-battle-setup[hidden] { display: none; }
-.campaign-battle-sides { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-3); }
+.campaign-battle-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: var(--space-3); }
 .campaign-battle-side, .campaign-battle-fields, .campaign-battle-result { padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg-raised); }
 .campaign-battle-side { display: grid; gap: var(--space-2); min-width: 0; align-content: start; }
 .campaign-battle-side-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }

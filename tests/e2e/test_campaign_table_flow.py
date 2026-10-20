@@ -3,6 +3,7 @@ import json
 import re
 import pytest
 from playwright.sync_api import expect
+from test_recent_ui_layout_flow import appearance
 pytestmark = pytest.mark.e2e
 
 
@@ -16,8 +17,10 @@ def saved(atlas_page):
     return next(row for row in data['campaigns'] if row['id'] == data['active_id'])
 
 
-def test_the_table_keeps_time_tokens_quests_and_arrows(atlas_page, tmp_path):
+@pytest.mark.parametrize('theme', ['dark', 'light'])
+def test_the_table_keeps_time_tokens_quests_and_arrows(atlas_page, tmp_path, theme):
     page = atlas_page.page
+    appearance(atlas_page, theme)
     atlas_page.open_fixture_world()
     atlas_page.open_tab('campaign')
     page.locator('#campaign-player-summary').wait_for(state='visible')
@@ -35,6 +38,13 @@ def test_the_table_keeps_time_tokens_quests_and_arrows(atlas_page, tmp_path):
     box = layer.bounding_box()
     layer.click(position={'x': box['width'] * .5, 'y': box['height'] * .5})
     status(page, 'Token placed.')
+    kind = page.locator('#campaign-tokens [data-token-field="kind"]')
+    assert kind.bounding_box()['width'] >= 120
+    kind.select_option('marker')
+    status(page, 'Saved.')
+    assert saved(atlas_page)['tokens'][0]['kind'] == 'marker'
+    kind.select_option('party')
+    status(page, 'Saved.')
     token = page.locator('#campaign-table-layer [data-campaign-token]')
     expect(token).to_have_count(1)
     mark = token.locator('circle').bounding_box()

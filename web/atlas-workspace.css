@@ -110,18 +110,5 @@
 #app #atlas-generate-status:empty { display: none; }
 }
 
-/* Keep the collections and waiting tiles readable below desktop width. */
-@media (max-width: 899px) {
-@layer workspaces {
-
-  #app .atlas-collections { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
-}
-@media (max-width: 620px) {
-@layer workspaces {
-
-  #app .atlas-collections { grid-template-columns: minmax(0, 1fr); }
-}
-
-}
+/* Three short destinations keep one row at every width; their captions
+   can wrap inside a tab without pushing the sheet list down. */

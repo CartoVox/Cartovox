@@ -47,7 +47,7 @@ html:has(body.scene-desk-open), .scene-desk-open { overflow: clip; }
 }
 .scene-tool-finder > label:has(#map-document-select) {
   display: flex; align-items: center; gap: var(--space-2);
-  flex: 0 1 200px; min-width: 0; margin: 0;
+  flex: 1 1 280px; min-width: 0; margin: 0;
   font-weight: 500; font-size: var(--text-sm);
 }
 .scene-tool-finder #map-document-select { flex: 1; min-width: 0; }
@@ -105,7 +105,15 @@ html:has(body.scene-desk-open), .scene-desk-open { overflow: clip; }
   border: 0;
   padding: 0;
   background: transparent;
+  --dock-bg: var(--sheet-2);
+  --dock-bg-panel: var(--sheet-3);
+  --dock-bg-hover: var(--sheet-3);
+  --dock-ink: var(--ink);
+  --dock-ink-2: var(--ink-2);
+  --dock-ink-3: var(--ink-3);
+  --dock-line-strong: var(--line-strong);
 }
+:is(#app, .scene-page).scene-desk-open #render-object-view-controls select { color-scheme: inherit; }
 .scene-desk-open .scene-canvas-column > .render-row select { flex: 1; min-width: 0; width: auto; }
 .scene-desk-open .scene-canvas-column #render-object-viewport {
   flex: 1 1 auto; min-height: 260px; max-height: none;
@@ -129,13 +137,21 @@ html:has(body.scene-desk-open), .scene-desk-open { overflow: clip; }
 }
 .scene-desk-open .scene-inspector-panel { overflow: visible; max-height: none; scrollbar-gutter: auto; }
 .scene-desk-open .scene-inspector-head { padding: var(--space-2); }
-.scene-desk-open .scene-inspector-tabs { padding: 0 var(--space-2) var(--space-2); }
+.scene-desk-open .scene-inspector-tabs { display: flex; flex-wrap: wrap; padding: 0 var(--space-2) var(--space-2); }
+.scene-desk-open .scene-inspector-tab { flex: 1 0 auto; min-width: 0; }
 .scene-desk-open #render-composition-controls { padding: 0 var(--space-2) var(--space-3); }
-.scene-desk-open #scene-canvas-settings > .render-row,
 .scene-desk-open .map-document-controls { grid-template-columns: minmax(0, 1fr); }
+.scene-desk-open #scene-canvas-settings > .render-row { grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); align-items: end; }
+.scene-desk-open #scene-canvas-settings > label { display: grid; gap: var(--space-1); margin-block: var(--space-2); }
+.scene-desk-open #scene-canvas-settings > label select { width: 100%; min-width: 0; }
 .scene-desk-open #render-composition-controls .render-row { flex-wrap: wrap; }
 .scene-desk-open #render-composition-controls .render-row > label { min-width: 0; flex: 1 1 130px; }
 .scene-desk-open #render-composition-controls :is(select, input, textarea) { max-width: 100%; }
+/* Shared world-render guidance has no visible content in a local scene. */
+.scene-desk-open .render-scope:not(:has(> :not([hidden]))) { display: none; }
+.scene-task-sidebar :is(#scene-fog, #scene-navigation, #scene-hotspots) > h3 {
+  margin: var(--space-3) 0 var(--space-2); font: 600 var(--text-base)/1.4 var(--sans);
+}
 .scene-document-status {
   display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3);
   max-height: 5rem; overflow: auto; min-height: 0;
@@ -174,6 +190,8 @@ html:has(body.scene-desk-open), .scene-desk-open { overflow: clip; }
   .scene-desk-open .scene-tool-rail { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .scene-desk-open .scene-tool-button { min-height: 44px; font-size: var(--text-sm); }
   .scene-desk-open .scene-canvas-column { overflow: visible; }
+  .scene-desk-open .scene-canvas-column > .render-row > label:has(#render-object-mode) { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1 1 180px; }
+  .scene-desk-open .scene-inspector-toggle { align-self: end; }
   .scene-desk-open .scene-canvas-column #render-object-viewport { flex: none; height: 48dvh; min-height: 260px; }
   .scene-desk-open .scene-task-sidebar { max-height: 65dvh; }
   .scene-desk-open .scene-document-status { margin-block: var(--space-2); }

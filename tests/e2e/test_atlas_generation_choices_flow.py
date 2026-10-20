@@ -19,6 +19,16 @@ def test_selected_atlas_formats_draw_without_resimulation(atlas_page):
     fields = (root / "world_data.npz").read_bytes()
     atlas_page.open_fixture_world()
     atlas_page.open_workspace('world', 'atlas')
+    tabs = page.locator('#atlas-collections [role="tab"]')
+    boxes = [tab.bounding_box() for tab in tabs.all()]
+    assert len(boxes) == 3
+    assert max(box['y'] for box in boxes) - min(box['y'] for box in boxes) < 1
+    assert page.locator('#atlas-collections').bounding_box()['height'] <= 64
+    tabs.first.focus()
+    page.keyboard.press('ArrowRight')
+    expect(page.locator('#atlas-collection-panel-styles')).to_be_visible()
+    page.keyboard.press('ArrowLeft')
+    expect(page.locator('#atlas-collection-panel-plates')).to_be_visible()
     form = page.locator('#atlas-generate-form')
     page.locator('.atlas-generate > summary').click()
     expect(form).to_be_visible()

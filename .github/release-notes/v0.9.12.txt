@@ -734,6 +734,29 @@ This note grows as the work lands.
 - The phone header uses the app mark beside Search, avoiding a crowded
   wordmark at enlarged text sizes across Create, World and Write.
 
+## Atlas, Travel, Campaign and scene-map visual consistency
+
+- Atlas keeps Plates, Map styles and Reading desks in one compact row on
+  phones as well as desktop. Captions can wrap within their tabs; keyboard
+  switching, sheet review and generation remain directly available.
+- Travel route alternatives wrap into the available width instead of hiding
+  later choices in a sideways strip. Their captions follow the app's text
+  scale, and longer day ranges have enough room in the travel journal.
+- Campaign titles have a clear share of the header before actions wrap.
+  Phones pair the board and battle actions, while the map selector keeps its
+  own row. Campaign selection and creation controls align at their bottom
+  edge; reveal lists use native-size checkboxes and fitted title columns.
+  Session controls wrap together, and token selectors keep enough width to
+  read their type beside colour, sight range and player visibility.
+- Battle setup shares spare space between the sides actually present,
+  removing empty columns without squeezing longer force names or controls.
+- Scene maps give the saved-map selector more room and keep all five
+  inspector contexts within the sidebar. Canvas and grid settings share
+  compact columns, with aligned inputs; phone tool captions sit above their
+  selectors. Zoom controls now use the scene desk's current theme, including
+  their native select menu. Fog, navigation and hotspot headings use the
+  app's control typography, and export omits an empty world-render box.
+
 ## Known limits
 
 - On Windows the memory line has not yet been checked against Task Manager

@@ -58,6 +58,14 @@ def test_result_and_direct_reports_preserve_layout_and_input_identity(atlas_page
         expect(page.locator(f'#{target}')).to_be_focused()
         box = page.locator(f'#{target}').bounding_box()
         assert 0 <= box['y'] < atlas_page.viewport['height']
+        if control == 'route':
+            choices = page.locator('.travel-route-choices > div')
+            assert choices.evaluate('el => el.scrollWidth <= el.clientWidth + 1')
+            outer = choices.bounding_box()
+            for choice in choices.locator('[data-travel-choice]').all():
+                bounds = choice.bounding_box()
+                assert outer['x'] <= bounds['x']
+                assert bounds['x'] + bounds['width'] <= outer['x'] + outer['width'] + 1
     assert page.locator('#travel-journal li').count() == len(solved['journal'])
     assert page.locator('[data-travel-choice]').count() == 1 + len(solved['alternatives'])
     previous = summary.inner_text()
