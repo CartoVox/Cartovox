@@ -401,9 +401,9 @@
   #app .collection-tools > .btn { min-height: var(--control-h); }
   #app #collection-status { margin: var(--space-3) 0; font-size: var(--text-sm); overflow-wrap: anywhere; }
   #app #collection-status:empty { display: none; }
-  #app .collection-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); align-items: start; gap: var(--space-5) var(--space-4); }
+  #app .collection-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); align-items: start; gap: var(--space-5) var(--space-4); }
   #app .collection-grid > p { grid-column: 1 / -1; margin: 0; color: var(--ink-2); font-size: var(--text-sm); }
-  #app .collection-card { display: grid; gap: var(--space-2); min-width: 0; }
+  #app .collection-card { display: grid; gap: var(--space-2); min-width: 0; width: 100%; max-width: 300px; }
   #app .collection-picture { padding: 0; border: 0; width: 100%; display: block; background: transparent; cursor: pointer; }
   #app .collection-picture img { display: block; width: 100%; height: auto; aspect-ratio: 800/1080; object-fit: contain; }
   #app .collection-card-body:not([hidden]) { display: grid; gap: var(--space-2); min-width: 0; padding: var(--space-3); background: var(--sheet-3); border: 1px solid var(--rule); }
@@ -436,6 +436,7 @@
 @layer workspaces {
   #app .home-hero.is-compact .home-start-actions { grid-template-columns: minmax(0, 1fr); }
   #app .collection-filter { flex: 1 1 160px; }
+  #app .collection-card { justify-self: center; }
   #app .collection-card-actions .icon-btn { width: 44px; height: 44px; }
 }
 }
