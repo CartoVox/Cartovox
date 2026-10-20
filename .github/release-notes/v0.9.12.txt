@@ -708,6 +708,32 @@ This note grows as the work lands.
   backups keep these times. Worlds last built before this version show no
   time until they are next rebuilt.
 
+## Workspace visual consistency
+
+- Library removes the extra build-estimate sentence beneath its creation
+  shortcuts. World collection now uses the same centred shelf alignment as
+  World Library and Trash on wide windows, including 2560 and 3282 pixels.
+- Create keeps the permanent-daylight and crop-led-settlement checkboxes
+  aligned with their captions and help buttons. The Build performance selector
+  fits its column on phones, including enlarged text. Time, memory and storage
+  estimates remain in Build, beside the action they describe.
+- Short World tools use their content height on desktop instead of covering
+  most of the map with empty space. Longer readings keep bounded scrolling;
+  moving a short panel keeps its size, and comparisons leave room above tools.
+  Enlarged weather views and stable phone tool tabs retain their layout.
+  Phone tool text follows the compact app scale
+  while retaining the text-entry size floor.
+- Manuscript's phone panel bar gives its seven destinations the full row,
+  with Chapters and Panel above it, leaving more space for prose and panel
+  contents. The existing tabs, keyboard navigation, close and Focus controls
+  remain in place. Find options keep native-size checkboxes beside their labels.
+- Compendium's World facts, religion/language trees and Flag maker entries
+  share the section list's icons, indentation and quiet styling. Lore import
+  uses stacked form labels, a fitted source selector and matching file picker;
+  imported pages keep their reading typography.
+- The phone header uses the app mark beside Search, avoiding a crowded
+  wordmark at enlarged text sizes across Create, World and Write.
+
 ## Known limits
 
 - On Windows the memory line has not yet been checked against Task Manager

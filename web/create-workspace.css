@@ -1047,6 +1047,16 @@ body.create-workspace-ready {
   margin: 0;
 }
 
+/* Help stays beside a switch's caption instead of making a second row
+   that moves its checkbox away from the text. */
+:where(body.create-workspace-ready) #tab-explorer :is(.celestial-switch, .domestication-intent) > span {
+  display: block; min-width: 0;
+}
+:where(body.create-workspace-ready) #tab-explorer :is(.celestial-switch, .domestication-intent) strong { display: inline; font-size: var(--text-base); }
+:where(body.create-workspace-ready) #tab-explorer .celestial-switch { align-items: start; }
+:where(body.create-workspace-ready) #tab-explorer :is(.celestial-switch, .domestication-intent) > input { flex: none; margin-top: .2em; }
+:where(body.create-workspace-ready) #tab-explorer #header-memory-profile { width: 100%; min-width: 0; max-width: 100%; }
+
 /* Guided Limits keep complete request text and let controls wrap on phones. */
 .brief-limits-editor { display: grid; gap: var(--space-3); min-width: 0; }
 .brief-limit-presets { display: flex; flex-wrap: wrap; gap: var(--space-2); }

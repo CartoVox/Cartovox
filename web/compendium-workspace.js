@@ -32,14 +32,15 @@
       places_of_power: 'star', relations: 'disks', raw_dossier: 'library', lore: 'lore',
       companion: 'brief-story', impact: 'search', notes: 'library', names: 'wc-annotate',
       lexicon: 'brief-tongues', renames: 'shuffle', descriptions: 'lore', lore_import: 'download' };
-    for (const link of nav.querySelectorAll('.codex-nav-link')) {
+    const authoringIcons = { 'btn-open-world-facts': 'library', 'btn-open-lineages': 'disks', 'btn-open-flags': 'wc-territory' };
+    for (const link of nav.querySelectorAll('.codex-nav-link, .codex-authoring-link')) {
       const caption = make('span'); caption.append(...link.childNodes);
       // Keep translated captions separate from their decorative icons.
       if (link.hasAttribute('data-i18n')) {
         caption.setAttribute('data-i18n', link.getAttribute('data-i18n'));
         link.removeAttribute('data-i18n');
       }
-      link.append(icon(sectionIcons[link.dataset.view] || 'lore'), caption);
+      link.append(icon(authoringIcons[link.id] || sectionIcons[link.dataset.view] || 'lore'), caption);
     }
     const groups = [];
     const icons = { overview: 'target', reference: 'globe', writing: 'lore', canon: 'chronicle' };

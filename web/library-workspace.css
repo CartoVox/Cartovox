@@ -253,7 +253,6 @@
 #app .home-hero.is-compact .home-start-card strong { font: 550 var(--text-base)/1.25 var(--sans); }
 #app .home-hero.is-compact .home-start-card:hover { border-color: var(--library-route-colour); background: color-mix(in srgb, var(--library-route-colour) 11%, var(--sheet-2)); }
 #app .home-hero.is-compact .home-start-card small { font-size: var(--text-xs); }
-#app .home-hero.is-compact #home-start-timing { max-width: none; font-size: var(--text-xs); }
 
 /* --- trash, folded ---------------------------------------------------------- */
 #app .trash-section { margin-top: 36px; padding-top: 0; border-top: 0; }
@@ -381,7 +380,7 @@
 @layer workspaces {
   /* The collection is another shelf on the Library sheet. Full-size artwork
      belongs in its viewer and shared PNG, rather than every browsing tile. */
-  #app .world-collection { margin: var(--space-5) 0; padding: 0; border: 0; background: transparent; }
+  #app .world-collection { margin: var(--space-5) auto; padding: 0; border: 0; background: transparent; }
   #app .collection-summary {
     display: flex; align-items: baseline; gap: var(--space-3);
     padding: var(--space-2) var(--space-5) 10px 0; border-bottom: 1px solid var(--rule-2);

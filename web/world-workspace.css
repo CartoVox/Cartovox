@@ -1806,11 +1806,21 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 @layer workspaces {
 
   #app #map-viewport > .world-tool-drawer {
-    --world-drawer-text: max(var(--text-lg), 16px);
-    --world-drawer-heading: var(--text-xl);
+    --world-drawer-text: max(var(--text-base), 16px);
+    --world-drawer-heading: max(var(--text-lg), 18px);
   }
 }
 
+}
+@media (min-width: 900px) {
+@layer workspaces {
+  /* Short readings use their content height; longer tools retain a bounded
+     scrolling body. Moving a reading keeps the same content-sized frame. */
+  #app #tab-studio #map-viewport > .world-tool-drawer:not(.is-enlarged) {
+    bottom: auto; height: auto;
+    max-height: calc(100% - var(--world-drawer-top) - var(--world-readout-clearance, var(--world-workspace-bottom)));
+  }
+}
 }
 @layer workspaces {
 
@@ -2253,6 +2263,9 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
     #map-viewport > .world-tool-drawer
   ) {
     top: var(--map-compare-bottom, 150px);
+  }
+  #app #tab-studio .studio-layout:has(.map-split-labels:not([hidden])) #map-viewport > .world-tool-drawer:not(.is-enlarged) {
+    max-height: calc(100% - var(--map-compare-bottom, 150px) - var(--world-readout-clearance, var(--world-workspace-bottom)));
   }
   #app #tab-studio .map-panel-handle { cursor: grab; touch-action: none; }
   #app #tab-studio .map-panel-handle :is(button, a, select, input, label) { cursor: pointer; }

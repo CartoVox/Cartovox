@@ -40,5 +40,8 @@
 #map-discovery-status { margin: 0; font-size: var(--text-sm); color: var(--dock-ink-2); line-height: 1.4; }
 @media (max-width: 899px) {
   #rail-search .search-entry-label { font-size: var(--text-sm); }
+  /* The wordmark and Search are one compact entry in the phone header. */
+  #rail-search .brand-text { display: none; }
+  #rail-search .brand-mark { flex: none; }
 }
 }

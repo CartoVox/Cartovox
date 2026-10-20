@@ -16,10 +16,31 @@
 .compendium-section > summary .codex-nav-heading { flex: 1; margin: 0; }
 .compendium-section-count { font: var(--text-xs)/1 var(--mono); color: var(--ink-3); }
 .compendium-section-status { margin: var(--space-2) 0; color: var(--ink-3); font-size: var(--text-sm); }
-.compendium-section .codex-nav-link { display: flex; align-items: start; gap: var(--space-2); }
-.compendium-section .codex-nav-link > .icon { flex: none; width: 15px; height: 15px; margin-top: 1px; color: var(--ink-3); }
+.compendium-section :is(.codex-nav-link, .codex-authoring-link) { display: flex; align-items: start; gap: var(--space-2); }
+.compendium-section :is(.codex-nav-link, .codex-authoring-link) > .icon { flex: none; width: 15px; height: 15px; margin-top: 1px; color: var(--ink-3); }
+.compendium-section .codex-authoring-link {
+  width: 100%; height: auto; min-height: 0; margin: 0; padding: 6px var(--space-2);
+  border: 0; border-radius: 0; background: transparent; color: var(--ink-3);
+  font: 400 var(--text-base)/1.5 var(--sans); text-align: left; white-space: normal; cursor: pointer;
+}
+.compendium-section .codex-authoring-link:hover { background: var(--sheet-3); color: var(--ink); }
+.compendium-section .codex-authoring-link > span { min-width: 0; overflow-wrap: anywhere; }
 .compendium-section .codex-nav-link.active > .icon { color: var(--accent); }
 .compendium-desk #dossier-content > :is(p, ul, ol, blockquote) { max-width: 75ch; }
+
+/* Import commands are a form; imported pages below keep their reading face. */
+#app #tab-dossier .lore-import-view > label {
+  display: grid; gap: var(--space-1); min-width: 0; margin: var(--space-3) 0;
+  color: var(--ink-2); font: var(--text-sm)/1.5 var(--sans);
+}
+#app #tab-dossier .lore-import-view > label:first-of-type { max-width: min(100%, 24rem); }
+#app #tab-dossier .lore-import-view > label :is(input, select) { width: 100%; max-width: 100%; min-width: 0; margin: 0; font: var(--text-base)/1.5 var(--sans); }
+#app #tab-dossier .lore-import-view > p { font: var(--text-base)/1.5 var(--sans); color: var(--ink-2); margin-block: var(--space-2); }
+#app #tab-dossier .lore-import-view > h3 { margin: var(--space-4) 0 var(--space-2); }
+#app #tab-dossier .lore-import-view input::file-selector-button {
+  padding: var(--space-2) var(--space-3); margin-right: var(--space-2);
+  border: 0; background: var(--sheet-4); color: var(--ink); font: inherit; cursor: pointer;
+}
 
 /* One scrolling desk, with section navigation and the original undo controls
    always in reach. Feature controllers still own each card's fields. */
@@ -258,7 +279,7 @@
     font: 550 var(--text-base)/1.3 var(--sans); color: var(--ink-2);
     letter-spacing: 0; text-transform: none;
   }
-  #app #tab-dossier .codex-nav-link { padding: 6px var(--space-2) 6px 28px; line-height: 1.3; }
+  #app #tab-dossier :is(.codex-nav-link, .codex-authoring-link) { padding: 6px var(--space-2) 6px 28px; line-height: 1.3; }
   #app #tab-dossier .codex-nav-link.active { background: var(--accent-dim); }
   #app #tab-dossier .compendium-side-actions {
     flex: 0 0 auto; margin-top: var(--space-3); padding-top: var(--space-2);

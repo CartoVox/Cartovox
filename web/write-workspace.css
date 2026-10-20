@@ -13,6 +13,26 @@ body.write-workspace-ready {
   --write-strip-h: 52px;
 }
 
+/* Find toggles are inline choices, not the full-width fields above them. */
+#app #manuscript-side .manuscript-find-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  min-height: var(--control-h-sm);
+  white-space: nowrap;
+  font: var(--text-sm)/1.4 var(--sans);
+}
+
+#app #manuscript-side .manuscript-find-options input[type="checkbox"] {
+  flex: none;
+  width: auto;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+}
+
 /* Strip ---------------------------------------------------------------- */
 :where(body.write-workspace-ready) #tab-manuscript .manuscript-toolbar.write-strip {
   display: block;
@@ -1159,6 +1179,11 @@ body.manuscript-focus #app #manuscript-main.side-open .manuscript-body { grid-te
 @layer workspaces {
   /* Keep the labelled tabs compact enough to leave room for the page. */
   #app .write-panel-bar [data-side-tab]::before { display: none; }
+  #app .write-panel-bar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-1); padding: var(--space-1) var(--space-2); }
+  #app .write-panel-bar #write-chapters-toggle { grid-column: 1; grid-row: 1; justify-self: start; }
+  #app .write-panel-bar #write-panel-toggle { grid-column: 3; grid-row: 1; justify-self: end; }
+  #app .write-panel-bar #manuscript-side-tabs { grid-column: 1 / -1; grid-row: 2; gap: 0; }
+  #app .write-panel-bar #manuscript-side-tabs button { flex: 1 0 auto; padding-inline: var(--space-1); font-size: var(--text-sm); }
   /* The book list scrolls within a shorter row; Chapters can return all of
      that space to writing. Brew, Read and the plotline grid retain their own
      specialised rows (the grid owns the page, manuscript-scenes.css). */

@@ -33,6 +33,7 @@ def test_optional_panels_are_direct_and_preserve_editing(atlas_page, tmp_path, a
         assert 0 <= box['x'] and box['x'] + box['width'] <= atlas_page.viewport['width']
     # The visible Chapters action presses the existing collapse controller.
     if atlas_page.viewport['name'] == 'compact':
+        assert page.locator('#write-panel-bar').bounding_box()['height'] <= 84
         page.locator('#write-chapter-menu > summary').click()
         menu_box = page.locator('#write-chapter-menu .write-menu-body').bounding_box()
         assert menu_box['y'] >= 0
@@ -59,6 +60,16 @@ def test_optional_panels_are_direct_and_preserve_editing(atlas_page, tmp_path, a
         expect(page.locator(f'#{panel_id}')).to_be_visible()
         expect(page.locator('#write-panel-toggle')).to_have_attribute('aria-expanded', 'true')
         assert page.locator('#manuscript-side').evaluate('el => el.scrollWidth <= el.clientWidth + 1')
+        if target == 'search':
+            page.locator('#manuscript-book-search').fill('lantern')
+            expect(page.locator('#manuscript-search-results')).to_contain_text('lantern')
+            for option in ('case', 'whole', 'regex'):
+                toggle = page.locator(f'#manuscript-find-{option}')
+                assert toggle.bounding_box()['width'] <= 24
+                toggle.check()
+                expect(toggle).to_be_checked()
+                toggle.uncheck()
+            page.locator('#manuscript-side').screenshot(path=str(tmp_path / 'manuscript-find.png'))
         page.locator('#write-panel-toggle').click()
         expect(page.locator('#manuscript-side')).to_be_hidden()
         expect(page.locator(f'#manuscript-side-tabs [data-side-tab="{target}"]')).to_be_visible()
