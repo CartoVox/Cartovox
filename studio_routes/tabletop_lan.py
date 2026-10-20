@@ -1,8 +1,9 @@
-"""The players' listener on the local network, open only while invited.
+"""The player-only listener, open only while invited.
 
 The studio server stays on loopback and keeps every authoring route behind
 its session token and window key. Inviting players starts a second, separate
-listener on this machine's local-network address and an ephemeral port, which
+listener on this machine's local-network address (or loopback behind the
+game master's explicit HTTPS reverse proxy) and an ephemeral port, which
 knows nine paths under ``/t/<invitation token>/`` and nothing else: the
 player page and its files, join, the table, its picture, a live stream and
 one action route. Revoking the invitation, closing the table or quitting the
@@ -11,6 +12,7 @@ docs/online-tabletop.md the design and the security review.
 """
 import base64
 from http.cookies import CookieError, SimpleCookie
+from functools import wraps
 import hashlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import ipaddress
@@ -43,8 +45,17 @@ MAX_CONNECTIONS = 48
 STREAM_BEAT = 15
 
 _lock = threading.Lock()
+_lifecycle = threading.RLock()
 _current = None  # (Invitation, server) while players are invited
 _assets = None
+
+
+def _serialized(function):
+    @wraps(function)
+    def guarded(*args, **kwargs):
+        with _lifecycle:
+            return function(*args, **kwargs)
+    return guarded
 
 
 def lan_address() -> str | None:
@@ -87,24 +98,32 @@ def current(scene: str | None = None) -> 'invite.Invitation | None':
     if entry is None or entry[0].closed or (scene and entry[0].scene != scene):
         return None
     if entry[0].expired():
-        close()
+        close(expected=entry[0])
         return None
     return entry[0]
 
 
-def close() -> None:
+@_serialized
+def close(*, expected=None) -> None:
     global _current
     with _lock:
+        if expected is not None and (_current is None or _current[0] is not expected):
+            return
         entry, _current = _current, None
     if entry is None:
         return
     invitation, server = entry
     invitation.close()
-    # shutdown() waits for serve_forever, so ask from a thread of our own.
+    # Proxy upstreams often use a fixed port. Finish their shutdown before
+    # returning so the next invitation can reuse it immediately. GM commands
+    # and the watchdog run outside the player listener's serving thread.
     def stop() -> None:
         server.shutdown()
         server.server_close()
-    threading.Thread(target=stop, name='cartovox-table-close', daemon=True).start()
+    if server.secure:
+        stop()
+    else:
+        threading.Thread(target=stop, name='cartovox-table-close', daemon=True).start()
 
 
 def _watch(invitation):
@@ -116,26 +135,65 @@ def _watch(invitation):
             with _lock:
                 mine = _current is not None and _current[0] is invitation
             if mine:
-                close()
+                close(expected=invitation)
             else:
                 invitation.close()
 
 
-def _open(scene, document, floor):
+def public_origin(value):
+    """One HTTPS root origin, supplied explicitly by the game master.
+
+    No DNS lookup or proxy headers are trusted here. The external proxy must
+    preserve this exact Host, and must run on this computer: its upstream is
+    always loopback, never the Studio listener.
+    """
+    if not isinstance(value, str) or len(value) > 300 or any(c.isspace() for c in value):
+        raise ValueError('Enter the HTTPS origin of your player-only reverse proxy')
+    try:
+        parts = urllib.parse.urlsplit(value)
+        host, port = parts.hostname, parts.port
+    except ValueError:
+        raise ValueError('Enter the HTTPS origin of your player-only reverse proxy') from None
+    if (parts.scheme != 'https' or not host or parts.username is not None or parts.password is not None
+            or parts.path not in ('', '/') or parts.query or parts.fragment
+            or parts.netloc.endswith(':') or not 1 <= (port or 443) <= 65535 or port == 0):
+        raise ValueError('Use an HTTPS root origin without a path, credentials, query or fragment')
+    labels = host.split('.')
+    if (len(host) > 253 or len(labels) < 2 or host.endswith(('.localhost', '.local'))
+            or any(not re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?', label) for label in labels)):
+        raise ValueError('Use the public DNS name of your HTTPS player proxy')
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        pass
+    else:
+        raise ValueError('Use the public DNS name of your HTTPS player proxy')
+    return 'https://' + host + (f':{port}' if port and port != 443 else '')
+
+
+@_serialized
+def _open(scene, document, floor, *, transport='lan', origin=None):
     global _current
+    if transport not in ('lan', 'proxy'):
+        raise ValueError('Choose local network or HTTPS reverse proxy')
+    origin = public_origin(origin) if transport == 'proxy' else None
     tabletop.read(scene, document, player=True, floor=floor)  # The table exists.
-    host = lan_address()
+    host = '127.0.0.1' if origin else lan_address()
     if host is None:
         raise ValueError('CartoVox could not find a local network on this computer. Connect to Wi-Fi or a wired network, then invite players again.')
     close()
     invitation = invite.Invitation(scene, document, floor)
     family = socket.AF_INET6 if ':' in host else socket.AF_INET
-    server = TableServer((host, _port()), TableHandler, family)
+    server = TableServer((host, _port()), TableHandler, family, reuse_address=bool(origin))
     server.invitation = invitation
     port = server.server_address[1]
     authority = f'[{host}]:{port}' if family == socket.AF_INET6 else f'{host}:{port}'
-    server.authority = authority
-    invitation.url = f'http://{authority}/t/{invitation.token}/'
+    server.origin = origin or f'http://{authority}'
+    server.authority = urllib.parse.urlsplit(server.origin).netloc
+    server.secure = origin is not None
+    invitation.transport = transport
+    invitation.backend = f'http://{authority}' if origin else None
+    invitation.url = f'{server.origin}/t/{invitation.token}/'
     with _lock:
         _current = (invitation, server)
     threading.Thread(target=server.serve_forever, name='cartovox-table', daemon=True).start()
@@ -148,7 +206,8 @@ def status(scene: str) -> dict:
     if invitation is None:
         return dict(open=False)
     invitation.touch_desk()
-    return dict(open=True, url=invitation.url, qr=invitation_qr(invitation), document=invitation.document,
+    return dict(open=True, url=invitation.url, transport=invitation.transport, backend=invitation.backend,
+                qr=invitation_qr(invitation), document=invitation.document,
                 floor=invitation.floor, moves=invitation.moves, players=invitation.roster(),
                 pings=invitation.recent_pings())
 
@@ -166,7 +225,7 @@ def command(scene: str, body: dict) -> dict:
     if floor is not None and (type(floor) is not int or not -5 <= floor <= 10):
         raise ValueError('Choose a floor from -5 to 10')
     if action == 'open':
-        _open(scene, document, floor)
+        _open(scene, document, floor, transport=body.get('transport', 'lan'), origin=body.get('origin'))
         return status(scene)
     if action == 'close':
         if current(scene) is not None:
@@ -192,8 +251,9 @@ class TableServer(socketserver.ThreadingMixIn, HTTPServer):
     daemon_threads = True
     allow_reuse_address = False
 
-    def __init__(self, address, handler, family):
+    def __init__(self, address, handler, family, *, reuse_address=False):
         self.address_family = family
+        self.allow_reuse_address = reuse_address
         self._slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
         super().__init__(address, handler)
 
@@ -264,13 +324,17 @@ class TableHandler(BaseHTTPRequestHandler):
 
     def _same_origin(self, navigation=False):
         """Host names this listener; a browser says the page itself asked."""
-        if self.headers.get('Host', '') != self.server.authority:
+        if self.headers.get_all('Host') != [self.server.authority]:
+            return False
+        if self.server.secure and len(self.headers.get_all('Origin', [])) > 1:
             return False
         site = (self.headers.get('Sec-Fetch-Site') or '').lower()
         if not navigation and site and site not in ('same-origin', 'none'):
             return False
         origin = self.headers.get('Origin')
-        if origin and origin != 'http://' + self.server.authority and not (navigation and origin == 'null'):
+        if origin and origin != self.server.origin and not (navigation and origin == 'null'):
+            return False
+        if self.server.secure and self.command == 'POST' and origin != self.server.origin:
             return False
         return True
 
@@ -295,7 +359,7 @@ class TableHandler(BaseHTTPRequestHandler):
             else:
                 self._send(404, b'Not found', 'text/plain; charset=utf-8')
             return None
-        if invitation.closed:
+        if invitation.closed or invitation.expired():
             self._refuse('The game master closed this table', 410)
             return None
         return invitation, match[2]
@@ -359,6 +423,8 @@ class TableHandler(BaseHTTPRequestHandler):
                     return self._refuse('Too many requests; wait a moment', 429)
                 player = invitation.join(body, self._player_cookie())
                 cookie = f'{COOKIE}={player}; Path=/t/{invitation.token}/; HttpOnly; SameSite=Strict'
+                if self.server.secure:
+                    cookie += '; Secure'
                 return self._json({'ok': True}, headers={'Set-Cookie': cookie})
             if rest == 'act':
                 player = self._player_cookie()
@@ -432,6 +498,7 @@ class TableHandler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header('Content-Type', 'text/event-stream; charset=utf-8')
             self.send_header('Cache-Control', 'no-store')
+            self.send_header('X-Accel-Buffering', 'no')
             self.send_header('X-Content-Type-Options', 'nosniff')
             self.send_header('Referrer-Policy', 'no-referrer')
             self.end_headers()
@@ -439,7 +506,7 @@ class TableHandler(BaseHTTPRequestHandler):
             while True:
                 with tabletop.CHANGED:
                     seen = tabletop.changes
-                if invitation.closed or invitation.streams.get(player) is not stream:
+                if invitation.closed or invitation.expired() or invitation.streams.get(player) is not stream:
                     self.wfile.write(b'event: closed\ndata: {}\n\n')
                     return
                 try:

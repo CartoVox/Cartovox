@@ -13,8 +13,13 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture(scope='module')
-def server_url(tmp_path_factory):
-    data = tmp_path_factory.mktemp('workspace-loading')
+def server_data_root(tmp_path_factory):
+    return tmp_path_factory.mktemp('workspace-loading')
+
+
+@pytest.fixture(scope='module')
+def server_url(server_data_root):
+    data = server_data_root
     env = dict(os.environ, CARTOVOX_DATA_DIR=str(data), MPLCONFIGDIR=str(data / 'mpl'))
     code = "import studio; server, port=studio.create_server(port=0); print(f'http://127.0.0.1:{port}/',flush=True); server.serve_forever()"
     process = subprocess.Popen([sys.executable, '-u', '-c', code], cwd=ROOT, env=env,
@@ -40,6 +45,7 @@ def page(playwright_browser, server_url):
     context = playwright_browser.new_context(viewport={'width':1440,'height':900})
     context.add_init_script('performance.setResourceTimingBufferSize(3000);')
     context.add_init_script(f"localStorage.setItem('cartovox.desktopWelcomeVersion', '{APP_VERSION}');")
+    context.add_init_script(f"localStorage.setItem('cartovox.tourSeenVersion.v1', '{APP_VERSION}');")
     page = context.new_page()
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
@@ -59,7 +65,7 @@ def test_library_does_not_fetch_unopened_workspace_groups(page):
     for name in ('manuscript.js','vendor/atlas-editor.min.js','chronicle.js','render-studio.js',
                  'world-canvas.js','editor.js','voxels.js','vendor/three.min.js',
                  'travel.js','campaign.js','lore-import.js','geologic-history.js',
-                 'import-viewer.js','import-mosaic.js'):
+                 'import-viewer.js','import-mosaic.js','map-exports.js','map-view-picture.js'):
         assert '/' + name not in scripts
     assert page.evaluate('typeof AtlasManuscript') == 'undefined'
     assert page.evaluate('typeof AtlasRenderStudio') == 'undefined'
@@ -163,6 +169,14 @@ def test_world_then_create_initializes_late_tools_and_shares_three_once(page):
     assert page.evaluate("window.planetGlobe instanceof PlanetGlobe && planetGlobe.ready")
     assert page.evaluate("typeof THREE.WebGLRenderer") == 'function'
     assert '/world-canvas.js' not in requested_scripts(page)
+    assert page.evaluate('typeof AtlasMapExports.create') == 'function'
+    assert page.evaluate('typeof AtlasMapViewPicture.create') == 'function'
+    # Export's initializer also owns the map catalog listeners. They must be
+    # installed before the first World action, and only once after returning.
+    page.locator('#btn-export-dropdown').dispatch_event('click')
+    assert page.locator('#btn-export-dropdown').get_attribute('aria-expanded') == 'true'
+    page.locator('#btn-export-dropdown').dispatch_event('click')
+    assert page.locator('#btn-export-dropdown').get_attribute('aria-expanded') == 'false'
     page.evaluate("switchTab('explorer')")
     page.wait_for_selector('#tab-explorer.active')
     assert page.evaluate('typeof AtlasWorldCanvas.create') == 'function'
@@ -171,6 +185,8 @@ def test_world_then_create_initializes_late_tools_and_shares_three_once(page):
     assert requested_scripts(page).count('/vendor/three.min.js') == 1
     assert requested_scripts(page).count('/editor.js') == 1
     assert requested_scripts(page).count('/world-canvas.js') == 1
+    assert requested_scripts(page).count('/map-exports.js') == 1
+    assert requested_scripts(page).count('/map-view-picture.js') == 1
 
 
 @pytest.mark.parametrize('workspace', ['explorer','studio','region-project'])
@@ -200,6 +216,33 @@ def test_failed_world_dependency_can_be_retried_without_opening_create(page):
     assert '/world-canvas.js' not in requested_scripts(page)
 
 
+def test_export_assets_stay_deferred_in_create_and_retry_on_first_world_open(page):
+    page.evaluate("switchTab('explorer')")
+    page.wait_for_selector('#tab-explorer.active')
+    assert '/map-exports.js' not in requested_scripts(page)
+    assert '/map-view-picture.js' not in requested_scripts(page)
+    failures = []
+
+    def fail_once(route):
+        if not failures:
+            failures.append(True)
+            route.abort()
+        else:
+            route.continue_()
+
+    page.route('**/map-exports.js', fail_once)
+    page.evaluate("switchTab('studio')")
+    page.wait_for_function("document.body.innerText.includes('Workspace could not open')")
+    assert not page.evaluate("workspaceAssets.isLoaded('world')")
+    page.evaluate("switchTab('studio')")
+    page.wait_for_selector('#tab-studio.active')
+    page.locator('#btn-export-dropdown').dispatch_event('click')
+    assert page.locator('#btn-export-dropdown').get_attribute('aria-expanded') == 'true'
+    page.locator('#btn-export-dropdown').dispatch_event('click')
+    assert page.locator('#btn-export-dropdown').get_attribute('aria-expanded') == 'false'
+    assert requested_scripts(page).count('/map-view-picture.js') == 1
+
+
 def test_deep_time_restores_its_shelf_on_first_open_once(page):
     reads=[]
     def index(route):
@@ -215,3 +258,97 @@ def test_deep_time_restores_its_shelf_on_first_open_once(page):
     assert requested_scripts(page).count('/geologic-history.js') == 1
     assert len(reads) == 1
     assert '/vendor/three.min.js' not in requested_scripts(page)
+
+
+def test_cold_library_backup_chooser_cancel_asset_retry_and_warm_reimport_preserve_author_data(
+        page, tmp_path, server_data_root):
+    import json
+    from professionalization_world import build_professionalization_world
+    from world.manifest import record_revision, read_json
+    from world.project_backup import export_project_backup
+
+    source = build_professionalization_world(tmp_path / 'source', name='Authored backup fixture')
+    (source / 'author_notes.md').write_text('# Kept notes\nThe crystal road belongs to the author.\n')
+    lore = read_json(str(source / 'world_lore.json'), {})
+    lore['timeline'][0]['events'][0]['event'] = 'Authored crystal road opened'
+    (source / 'world_lore.json').write_text(json.dumps(lore, indent=2) + '\n')
+    record_revision(str(source), kind='generate', label='Edited backup fixture',
+                    resolved_config=read_json(str(source / 'world_config.json'), {}))
+    backup = export_project_backup(str(source), include_cache=True)
+    preserved = {name: (source / name).read_bytes() for name in
+        ('author_notes.md', 'world_lore.json', 'lore_overrides.json', 'overrides.json',
+         'world_data.npz', 'campaigns.json')}
+
+    def kept_values(expected, actual, path=()):
+        # Opening this older-format fixture adds derived provinces and field
+        # provenance. Every original authored value must still be present.
+        if isinstance(expected, dict):
+            assert isinstance(actual, dict) and expected.keys() <= actual.keys()
+            allowed_additions = {'field_status'} | ({'provinces'} if not path else set())
+            assert actual.keys() - expected.keys() <= allowed_additions
+            for key, value in expected.items():
+                kept_values(value, actual[key], (*path, key))
+        elif isinstance(expected, list):
+            assert isinstance(actual, list) and len(actual) == len(expected)
+            for index, (old, new) in enumerate(zip(expected, actual)):
+                kept_values(old, new, (*path, index))
+        else:
+            assert actual == expected
+
+    def assert_restored(identifier):
+        for name, expected in preserved.items():
+            actual = (server_data_root / 'worlds' / identifier / name).read_bytes()
+            if name == 'world_lore.json':
+                kept_values(json.loads(expected), json.loads(actual))
+            else:
+                assert actual == expected, name
+    uploads = []
+    page.on('request', lambda request: uploads.append(request.url) if
+            request.method == 'POST' and request.url.endswith('/api/project-backup/import') else None)
+
+    # Opening/cancelling the native chooser must keep World deferred.
+    with page.expect_file_chooser() as chooser:
+        page.locator('#btn-import-project').click()
+    chooser.value.set_files([])
+    assert not page.evaluate("workspaceAssets.isLoaded('world')")
+    assert '/map-exports.js' not in requested_scripts(page)
+
+    failures = []
+    def fail_once(route):
+        if not failures:
+            failures.append(True)
+            route.abort()
+        else:
+            route.continue_()
+    page.route('**/map-exports.js', fail_once)
+    with page.expect_file_chooser() as chooser:
+        page.locator('#btn-import-project').click()
+    chooser.value.set_files(backup)
+    page.wait_for_function("document.body.innerText.includes('Project backup was not imported')")
+    page.wait_for_function("!document.getElementById('btn-import-project').disabled")
+    assert not page.evaluate("workspaceAssets.isLoaded('world')")
+    assert page.locator('#project-backup-file').input_value() == ''
+    assert uploads == []
+
+    imported = []
+    for _ in range(2):
+        previous = page.evaluate('state.activeWorldId')
+        with page.expect_response(lambda response: response.request.method == 'POST'
+                and response.url.endswith('/api/project-backup/import')) as response:
+            with page.expect_file_chooser() as chooser:
+                page.locator('#btn-import-project').click()
+            chooser.value.set_files(backup)
+        assert response.value.status == 201
+        page.wait_for_function("previous=>Boolean(state.activeWorldId)&&state.activeWorldId!==previous", arg=previous)
+        identifier = page.evaluate('state.activeWorldId')
+        imported.append(identifier)
+        page.wait_for_function("id=>state.activeWorldId===id", arg=identifier)
+        page.wait_for_function("!document.getElementById('btn-import-project').disabled")
+        assert_restored(identifier)
+        page.evaluate("switchTab('archive')")
+        page.wait_for_selector('#tab-archive.active')
+    assert len(uploads) == 2 and len(set(imported)) == 2
+    assert page.evaluate("workspaceAssets.isLoaded('world')")
+    for identifier in imported:
+        assert_restored(identifier)
+    assert all((source / name).read_bytes() == expected for name, expected in preserved.items())

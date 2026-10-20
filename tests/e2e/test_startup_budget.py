@@ -36,5 +36,6 @@ def test_library_script_budget_and_deferred_workspaces(atlas_page, request):
     for asset in ('manuscript.js', 'vendor/atlas-editor.min.js', 'chronicle.js',
                   'render-studio.js', 'world-canvas.js', 'editor.js', 'voxels.js',
                   'vendor/three.min.js', 'travel.js', 'campaign.js', 'lore-import.js',
-                  'geologic-history.js', 'import-viewer.js', 'import-mosaic.js'):
+                  'geologic-history.js', 'import-viewer.js', 'import-mosaic.js',
+                  'map-exports.js', 'map-view-picture.js'):
         assert '/' + asset not in paths, f"Library eagerly loaded {asset}: {target}"

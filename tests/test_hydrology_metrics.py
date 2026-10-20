@@ -125,6 +125,54 @@ def test_saved_world_metrics_are_measured_without_writing(tmp_path):
     json.dumps(report)
 
 
+@pytest.mark.parametrize('source,summary,expected,count,origin', [
+    ({'hydrology': {'deltas': [{'row': 1, 'col': 4}]}},
+     {'deltas': [{'row': 2, 'col': 1}]}, 1.0, 1, 'atlas_source'),
+    ({}, {'deltas': [{'row': 1, 'col': 4}, {'row': 2, 'col': 1}]},
+     0.5, 2, 'world_summary'),
+    ({'hydrology': []}, {'deltas': [{'row': 1, 'col': 4}]},
+     1.0, 1, 'world_summary'),
+    ({'hydrology': {'deltas': [{'row': None, 'col': 4}]}},
+     {'deltas': [{'row': 1, 'col': 4}]}, 1.0, 1, 'world_summary'),
+    ({'hydrology': {'deltas': []}}, {'deltas': [{'row': 1, 'col': 4}]},
+     None, 0, 'atlas_source'),
+    ({'hydrology': {'deltas': [{'row': 10**1000, 'col': 4}]}},
+     {'deltas': [{'row': 1, 'col': 4}]}, 1.0, 1, 'world_summary'),
+    ({'hydrology': {'deltas': [{'row': 1, 'col': 10**1000}]}},
+     {'deltas': [{'row': 1, 'col': 4}]}, 1.0, 1, 'world_summary'),
+    ({}, {}, None, None, None),
+])
+def test_saved_delta_diagnostics_use_real_atlas_or_summary_positions_without_writes(
+        tmp_path, source, summary, expected, count, origin):
+    land = np.ones((4, 6), dtype=bool)
+    land[:, 5] = False
+    np.savez(tmp_path / 'world_data.npz', land=land)
+    (tmp_path / 'atlas_source.json').write_text(json.dumps(source))
+    (tmp_path / 'world_summary.json').write_text(json.dumps(summary))
+    before = {path.name: path.read_bytes() for path in tmp_path.iterdir()}
+    report = hm.hydrology_metrics(tmp_path)
+    assert report['metrics']['delta_coastal_share'] == expected
+    assert report['detail']['deltas']['count'] == count
+    assert report['detail']['deltas']['source'] == origin
+    assert {path.name: path.read_bytes() for path in tmp_path.iterdir()} == before
+
+
+@pytest.mark.parametrize('records', [
+    'not records', [{'lat': 0, 'lon': 0}], [None],
+    [{'row': 1.5, 'col': 4}], [{'row': True, 'col': 4}],
+    [{'row': 4, 'col': 4}], [{'row': 1, 'col': -1}],
+    [{'row': float('nan'), 'col': 4}],
+    [{'row': 10**1000, 'col': 4}], [{'row': 1, 'col': 10**1000}],
+    [{'row': -(10**1000), 'col': 4}],
+])
+def test_malformed_delta_positions_are_unavailable_not_invented(tmp_path, records):
+    np.savez(tmp_path / 'world_data.npz', land=np.ones((4, 6), dtype=bool))
+    (tmp_path / 'world_summary.json').write_text(json.dumps({'deltas': records}))
+    report = hm.hydrology_metrics(tmp_path)
+    assert report['metrics']['delta_coastal_share'] is None
+    assert report['detail']['deltas']['count'] is None
+
+
 def test_basin_bifurcation_is_measured_within_one_network():
     from world.hydrology_metrics import (basin_bifurcation,
                                          horton_bifurcation_ratio,

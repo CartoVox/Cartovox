@@ -10,13 +10,32 @@ import ast
 import csv
 import html
 import json
+import hashlib
 from pathlib import Path
 import re
+from collections import Counter
 
 ROOT=Path(__file__).resolve().parents[1]
 LANGUAGES=('en','de','fr','es','pt','pl')
 LEAF=re.compile(r'<(h[1-6]|legend|label|summary|button|span|option|a|small|strong|p)(\s[^>]*|)>([^<>]*)</\1>',re.S)
 ATTR=re.compile(r'\b(aria-label|title|placeholder)="([^"]*)"')
+TOKENS=re.compile(r'\{([A-Za-z][A-Za-z0-9_]*)\}')
+
+
+def validate_row(row):
+    """Match the runtime catalogue's inert-text/placeholder contract at source."""
+    if len(row)!=6 or not all(isinstance(text,str) and text for text in row):
+        raise ValueError('Incomplete locale message: '+repr(row))
+    key=row[0]
+    # JavaScript's catalogue validator measures UTF-16 code units, including
+    # two units for supplementary characters such as emoji.
+    units=lambda text:len(text.encode('utf-16-le',errors='surrogatepass'))//2
+    if units(key)>2000 or any(units(text)>4000 or re.search(r'[<>\x00-\x08\x0b\x0c\x0e-\x1f]',text) for text in row):
+        raise ValueError('Messages must be bounded inert text: '+repr(key))
+    expected=Counter(TOKENS.findall(key))
+    for language,text in zip(LANGUAGES,row):
+        if Counter(TOKENS.findall(text))!=expected:
+            raise ValueError(f'Placeholder mismatch in {language}: {key!r}')
 
 
 def catalogs():
@@ -25,9 +44,10 @@ def catalogs():
         rows=csv.reader(source,delimiter='\t');header=next(rows)
         if header!=['English',*LANGUAGES[1:]]:raise ValueError('Invalid locale source columns')
         for row in rows:
-            if len(row)!=6 or not all(row) or row[0] in result['en']:raise ValueError('Incomplete or duplicate locale message: '+repr(row))
-            if any('\x00' in text or '<' in text or '>' in text for text in row):raise ValueError('Messages must be inert text')
+            validate_row(row)
+            if row[0] in result['en']:raise ValueError('Duplicate locale message: '+repr(row[0]))
             for language,text in zip(LANGUAGES,row):result[language][row[0]]=text
+    if len(result['en'])>10000:raise ValueError('Interface language catalog is too large')
     return result
 
 
@@ -96,10 +116,44 @@ def missing_keys(messages):
     return sorted(set(missing))
 
 
+def review_packet(values, output):
+    """Export exact text and source context for human review, without approval."""
+    output=Path(output)
+    output.mkdir(parents=True,exist_ok=False)
+    contexts={key:set() for key in values['en']}
+    for path in sorted((ROOT/'web').glob('*')):
+        if path.suffix not in ('.js','.html') or path.name=='interface-language.js':continue
+        for kind,key in marked_keys(path.read_text(encoding='utf-8')):
+            if key in contexts:contexts[key].add(f'{path.relative_to(ROOT)} ({kind})')
+    for path,key in server_keys():
+        if key in contexts:contexts[key].add(f'{path.relative_to(ROOT)} (Text)')
+    source=ROOT/'tools/localisation/messages.tsv'
+    summary={'schema_version':1,'source_sha256':hashlib.sha256(source.read_bytes()).hexdigest(),
+             'native_review':'pending','locales':{}}
+    for language in LANGUAGES[1:]:
+        rows=[]
+        for key,text in sorted(values[language].items()):
+            rows.append({'key':key,'translation':text,'unchanged_from_english':text==key,
+                'source_references':sorted(contexts[key]),'review_status':'unreviewed',
+                'review_comment':'','entry_sha256':hashlib.sha256(
+                    json.dumps([language,key,text],ensure_ascii=False).encode('utf-8')).hexdigest()})
+        filename=f'{language}.json'
+        body=json.dumps({'locale':language,'source_sha256':summary['source_sha256'],
+                         'native_review':'pending','entries':rows},ensure_ascii=False,indent=2)+'\n'
+        (output/filename).write_text(body,encoding='utf-8')
+        summary['locales'][language]={'entries':len(rows),
+            'unchanged_from_english':sum(row['unchanged_from_english'] for row in rows),
+            'packet_file':filename,'packet_sha256':hashlib.sha256(body.encode('utf-8')).hexdigest()}
+    (output/'summary.json').write_text(json.dumps(summary,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+    return summary
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check',action='store_true');parser.add_argument('--mark',action='store_true')
     parser.add_argument('--exclude',action='append',default=[])
+    parser.add_argument('--review-out',type=Path,
+                        help='export source-bound, unreviewed native-language review packets into a new folder')
     args=parser.parse_args();values=catalogs();changed=[]
     for language,messages in values.items():
         path=ROOT/'web/locales'/f'{language}.json'
@@ -119,6 +173,9 @@ def main():
     missing=missing_keys(values['en'])
     for row in missing:print('Not in tools/localisation/messages.tsv: '+row)
     if missing or (args.check and changed):raise SystemExit(1)
+    if args.review_out:
+        review_packet(values,args.review_out)
+        print('Native-language review packets written; review remains pending: '+str(args.review_out))
 
 
 if __name__=='__main__':main()

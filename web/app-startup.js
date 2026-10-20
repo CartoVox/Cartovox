@@ -8,6 +8,31 @@
   'use strict';
   function create(environment) {
     const { InteractionState, actions, elements, services, state } = environment;
+    function installLibraryProjectImport() {
+      const t = key => window.AtlasInterfaceLanguage?.t(key) ?? key;
+      const button = document.getElementById('btn-import-project');
+      const input = document.getElementById('project-backup-file');
+      let busy = false;
+      // The chooser must open in the click's user gesture. Loading the World
+      // first both wastes work on cancellation and can consume that gesture.
+      button?.addEventListener('click', () => { if (!busy) input?.click(); });
+      input?.addEventListener('change', async () => {
+        if (busy || !input.files?.[0]) return;
+        busy = true;
+        if (button) { button.disabled = true; button.textContent = t('Importing project…'); }
+        try {
+          await services.mapExportsDomain.ensure();
+          await services.mapExportsDomain.importProjectBackup();
+        } catch (error) {
+          actions.announceInteraction('failed', t('Project backup was not imported'), error.message,
+            t('No existing world was changed. Check the backup file and try again.'));
+        } finally {
+          busy = false;
+          input.value = '';
+          if (button) { button.disabled = false; button.textContent = t('Import project backup'); }
+        }
+      });
+    }
     function installWorkspaceBoot() {
       document.addEventListener('DOMContentLoaded', async () => {
         document.addEventListener('click', async event => {
@@ -54,6 +79,7 @@
         actions.setupWorldPanelManager();
         actions.setupMapDetail();
         actions.setupLayerSwitcher();
+        installLibraryProjectImport();
         actions.setupLandsBrowser();
         actions.setupCodexContent();
         actions.setupCodexBrowser();

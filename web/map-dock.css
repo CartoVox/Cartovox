@@ -386,6 +386,28 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
 }
 
 }
+@media (min-width: 1100px) {
+@layer components {
+
+  /* Rebuild tools expanded the list. Use the available horizontal room on
+     desktop/laptop instead of hiding backup formats below a scroll fade. */
+  #app #tab-studio #export-dropdown-menu.export-menu {
+    width: min(960px, calc(100vw - 24px));
+  }
+  #app #tab-studio #export-dropdown-menu .export-menu-columns {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  #app #tab-studio #export-dropdown-menu .export-menu-column { display: contents; }
+  #app #tab-studio #export-dropdown-menu .export-group[aria-labelledby="export-group-3d"] {
+    grid-column: 3; grid-row: 1 / span 3;
+  }
+  #app #tab-studio #export-dropdown-menu .export-group[aria-labelledby="export-group-records"] {
+    grid-column: 1 / span 2;
+  }
+}
+
+}
+
 @media (prefers-reduced-motion: reduce) {
 @layer components {
 

@@ -188,12 +188,20 @@
 <section id="tabletop-invite" class="tabletop-invite" hidden aria-labelledby="tabletop-invite-title">
   <div class="tabletop-invite-head"><h2 id="tabletop-invite-title" data-i18n="Invite players">Invite players</h2><button type="button" id="tabletop-invite-close" class="btn btn-ghost" data-panel-close aria-label="Close invite players" data-i18n-attrs="aria-label">&times;</button></div>
   <div id="tabletop-invite-start">
+    <label><span id="tabletop-invite-transport-label" data-i18n="Connection">Connection</span><select id="tabletop-invite-transport" aria-labelledby="tabletop-invite-transport-label"><option value="lan" data-i18n="Local network">Local network</option><option value="proxy" data-i18n="HTTPS reverse proxy">HTTPS reverse proxy</option></select></label>
+    <div id="tabletop-invite-proxy" hidden>
+      <label><span data-i18n="Public HTTPS origin">Public HTTPS origin</span><input id="tabletop-invite-origin" type="url" maxlength="300" placeholder="https://play.example.com" autocomplete="off" spellcheck="false"></label>
+      <p class="side-note" data-i18n="Bring your own HTTPS proxy on this computer. Forward only the player listener and preserve Host; never forward Studio. See docs/online-tabletop.md for setup.">Bring your own HTTPS proxy on this computer. Forward only the player listener and preserve Host; never forward Studio. See docs/online-tabletop.md for setup.</p>
+    </div>
+    <div id="tabletop-invite-lan">
     <p class="side-note" data-i18n="Players on the same Wi-Fi or local network join from their own phone, tablet or computer. They see only what the player window shows.">Players on the same Wi-Fi or local network join from their own phone, tablet or computer. They see only what the player window shows.</p>
     <p class="side-note" data-i18n="Your computer may ask whether CartoVox may accept incoming connections. Allow it for private networks only.">Your computer may ask whether CartoVox may accept incoming connections. Allow it for private networks only.</p>
+    </div>
     <button type="button" id="tabletop-invite-begin" class="btn btn-primary" data-i18n="Start inviting">Start inviting</button>
   </div>
   <div id="tabletop-invite-live" hidden>
-    <p class="side-note" data-i18n="Share the link or let players scan the code. Anyone on this network with the link can join until you revoke it or close this table.">Share the link or let players scan the code. Anyone on this network with the link can join until you revoke it or close this table.</p>
+    <p class="side-note" data-i18n="Anyone with this link can join until you revoke it or close this table.">Anyone with this link can join until you revoke it or close this table.</p>
+    <label id="tabletop-invite-backend-row" hidden><span data-i18n="Proxy upstream · player listener only">Proxy upstream · player listener only</span><input id="tabletop-invite-backend" readonly aria-label="Player proxy upstream" data-i18n-attrs="aria-label"></label>
     <div class="tabletop-invite-link"><input id="tabletop-invite-url" readonly aria-label="Invitation link" data-i18n-attrs="aria-label"><button type="button" id="tabletop-invite-copy" class="btn btn-secondary" data-i18n="Copy link">Copy link</button></div>
     <div id="tabletop-invite-qr" role="img" aria-label="QR code for the invitation link" data-i18n-attrs="aria-label"></div>
     <label data-i18n="Players may move their own token">Players may move their own token<select id="tabletop-invite-moves"><option value="never" data-i18n="Never">Never</option><option value="turn" data-i18n="On their turn">On their turn</option><option value="any" data-i18n="Any time">Any time</option></select></label>

@@ -559,7 +559,7 @@ const surfaceDepthDomain = appActions.composeSurfaceDepthDomain();
 
 const mapCatalogDomain = appActions.composeMapCatalogDomain();
 
-const mapExportsDomain = appActions.composeMapExportsDomain();
+const mapExportsDomain = workspaceAssets.defer('world', () => appActions.composeMapExportsDomain());
 
 const mapMeasurementDomain = appActions.composeMapMeasurementDomain();
 

@@ -126,7 +126,8 @@ def test_cli_cannot_replace_a_baseline_from_failed_or_unreviewed_runs(
 
 
 @pytest.mark.parametrize("dirty,unchanged", [(True, True), (False, False)])
-def test_world_baseline_requires_unchanged_clean_source(tmp_path, monkeypatch, dirty, unchanged):
+@pytest.mark.parametrize('worlds',[False,True])
+def test_baseline_requires_unchanged_clean_source(tmp_path, monkeypatch, dirty, unchanged, worlds):
     import calibrate
     human = tmp_path / "summary.md"
     human.write_text("Synthetic calibration\n")
@@ -135,6 +136,72 @@ def test_world_baseline_requires_unchanged_clean_source(tmp_path, monkeypatch, d
                           "source_unchanged": unchanged},
               "requires_explanation": False, "baseline": {},
               "human_summary": str(human), "raw": "raw", "contact_sheet": "sheet"}
-    monkeypatch.setattr(calibrate, "run_world_calibration", lambda *a, **k: result)
-    assert calibrate.main(["--worlds", "--write-baseline", str(target)]) == 1
+    monkeypatch.setattr(calibrate, "run_world_calibration" if worlds else 'run_calibration', lambda *a, **k: result)
+    assert calibrate.main([*(['--worlds'] if worlds else []), "--write-baseline", str(target)]) == 1
     assert not target.exists()
+
+
+def test_structural_cohort_detects_code_changes_with_unchanged_git_status(tmp_path,monkeypatch):
+    cohort=calibration.Cohort('test','unit source binding',(1,),48,24)
+    monkeypatch.setitem(calibration.COHORTS,'test',cohort)
+    before={'commit':'same','tree':'same','dirty':True,'changes':[' M world/climate.py'],
+            'source_code_sha256':'before','runtime':{'python':'same'}}
+    after={**before,'source_code_sha256':'after'}
+    snapshots=iter([before,after])
+    monkeypatch.setattr(calibration,'calibration_source_snapshot',lambda:next(snapshots))
+    result=calibration.run_calibration('test',out_dir=tmp_path,
+        preview_builder=lambda *a,**k:{'metrics':_metrics(1),'thumbnail':_thumbnail()})
+    assert result['summary']['source_unchanged'] is False
+    raw=json.loads(Path(result['raw']).read_text())
+    assert raw['source_before']==before and raw['summary']['source']==after
+
+
+def test_diagnostic_source_equality_ignores_docs_but_checks_runtime():
+    before={'commit':'same','tree':'same','source_code_sha256':'same',
+            'dirty':True,'changes':[' M FUTURE-WORKS.md'],'runtime':{'numpy':'x'}}
+    assert calibration.same_calibration_source(before,{**before,'changes':[' M other-doc.md']})
+    assert not calibration.same_calibration_source(before,{**before,'runtime':{'numpy':'y'}})
+
+
+def test_calibration_source_binding_omits_collection_authoring_ids(monkeypatch):
+    from desktop.build import release_evidence
+    secret = 'card_private_authoring_id'
+    monkeypatch.setattr(release_evidence, 'source_snapshot', lambda root: {
+        'dirty': True, 'changes': [f'?? world-collection/{secret}/card.json',
+                                  ' M world/calibration.py']})
+    snapshot = calibration.calibration_source_snapshot()
+    assert snapshot['dirty'] is True
+    assert snapshot['omitted_user_data_change_count'] == 1
+    assert snapshot['changes'] == [' M world/calibration.py']
+    assert snapshot['source_hashes']['world/calibration.py']
+    assert secret not in json.dumps(snapshot)
+
+
+@pytest.mark.parametrize('status', [
+    '?? "world-collection/card_private_authoring_id/a b.json"',
+    ' M "world-collection/card_private_authoring_id/a b.json"',
+    'M "world-collection/card_private_authoring_id/a b.json"',
+    r'?? "world-collection/card_private_authoring_id/monde\303\251.json"',
+    'R  "world-collection/card_private_authoring_id/old file.json" -> "other/new file.json"',
+    'R  "other/old file.json" -> "world-collection/card_private_authoring_id/new file.json"',
+    'R "world-collection/card_private_authoring_id/old file.json" -> "other/new file.json"',
+])
+def test_collection_provenance_omits_quoted_renamed_and_stripped_status_paths(monkeypatch, status):
+    from desktop.build import release_evidence
+    remaining = ' M world/calibration.py'
+    monkeypatch.setattr(release_evidence, 'source_snapshot', lambda root: {
+        'dirty': True, 'changes': [status, remaining]})
+    snapshot = calibration.calibration_source_snapshot()
+    assert snapshot['dirty'] is True
+    assert snapshot['changes'] == [remaining]
+    assert snapshot['omitted_user_data_change_count'] == 1
+    assert 'card_private_authoring_id' not in json.dumps(snapshot)
+
+
+@pytest.mark.parametrize('status', [
+    ' M world/calibration.py', 'M world/calibration.py',
+    '?? "other/world-collection/file name.json"',
+    'R  "world/old name.py" -> "world/new name.py"',
+])
+def test_collection_status_filter_retains_noncollection_source_changes(status):
+    assert not calibration._collection_status_change(status)

@@ -88,6 +88,37 @@ def test_init_is_idempotent_and_dispose_removes_all_listeners():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required")
+def test_application_owned_project_import_does_not_install_duplicate_library_listeners():
+    result = _run("""
+      const controller=exportsModule.create({...base,projectImportOwnedExternally:true});
+      controller.init();
+      process.stdout.write(JSON.stringify({
+        chooser:nodes.get('btn-import-project').listeners.get('click')?.size||0,
+        upload:nodes.get('project-backup-file').listeners.get('change')?.size||0,
+        directImport:typeof controller.importProjectBackup
+      }));
+    """)
+    assert result == {'chooser': 0, 'upload': 0, 'directImport': 'function'}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required")
+def test_project_import_busy_and_reset_follow_the_current_interface_language():
+    result = _run("""
+      globalThis.AtlasInterfaceLanguage={t:key=>'translated:'+key};
+      let during='';
+      nodes.get('project-backup-file').files=[{name:'kept.cartovox'}];
+      const controller=exportsModule.create({...base,fetch:async()=>{
+        during=nodes.get('btn-import-project').textContent;
+        return {ok:true,json:async()=>({world_id:'imported'})};
+      }});
+      controller.init();await controller.importProjectBackup();
+      process.stdout.write(JSON.stringify({during,after:nodes.get('btn-import-project').textContent}));
+    """)
+    assert result == {'during': 'translated:Importing project…',
+                      'after': 'translated:Import project backup'}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required")
 def test_foundry_export_control_has_one_owned_listener_and_requires_a_world():
     result = _run("""
       const button=control('btn-dl-foundry-module');nodes.set(button.id,button);

@@ -161,6 +161,11 @@ def test_full_world_cohort_records_every_seed_with_a_fake_builder(tmp_path):
     assert raw["kind"] == "full-world"
     assert all(row["attempts"] == 1 and row["fallback_jobs"] == 0 for row in raw["records"])
     assert raw["records"][0]["missing_metrics"]
+    assert raw["records"][0]["metrics"]["build_seconds"] > 0
+    assert raw["records"][0]["metrics"]["peak_rss_mb"] == 512.0
+    assert not {"build_seconds", "peak_rss_mb"}.intersection(
+        raw["records"][0]["missing_metrics"])
+    assert "moisture_closure_relative" in raw["records"][0]["missing_metrics"]
     assert Path(result["human_summary"]).read_text(encoding="utf-8").startswith(
         "# Atlas full-world calibration")
     assert Path(result["contact_sheet"]).is_file()

@@ -228,3 +228,140 @@ def test_a_public_address_is_never_offered(monkeypatch):
                               ('192.168.1.20', '192.168.1.20'), ('127.0.0.1', '127.0.0.1')]:
         monkeypatch.setenv(lan.HOST_ENV, address)
         assert lan.lan_address() == expected, address
+
+
+@pytest.mark.parametrize('origin', [None, '', 'http://play.example.com', 'https://localhost',
+    'https://play.localhost', 'https://play.local', 'https://127.0.0.1', 'https://[::1]',
+    'https://user:pass@play.example.com', 'https://play.example.com/t/',
+    'https://play.example.com?x=1', 'https://play.example.com#x',
+    'https://play.example.com:0', 'https://play.example.com:', 'https://play.example.com:65536',
+    'https://play.example.com\r\nHost: evil.example', 'https://-bad.example', 'https://a..example'])
+def test_proxy_configuration_is_explicit_https_root_only_and_does_not_revoke_a_live_table(library, origin):
+    identifier = table_with_secrets()
+    original = lan.command(identifier, {'action': 'open'})['url']
+    with pytest.raises(ValueError):
+        lan.command(identifier, {'action': 'open', 'transport': 'proxy', 'origin': origin})
+    assert lan.status(identifier)['url'] == original
+
+
+def test_proxy_transport_binds_only_loopback_and_keeps_host_origin_and_cookie_protections(library, monkeypatch):
+    identifier = table_with_secrets()
+    before = (scenes.resolve(identifier) / 'tabletop.json').read_bytes()
+    monkeypatch.setenv(lan.HOST_ENV, '8.8.8.8')  # Cannot change the proxy's bind target.
+    opened = lan.command(identifier, {'action': 'open', 'transport': 'proxy',
+                                      'origin': 'https://Play.Example.com:443/'})
+    assert opened['transport'] == 'proxy'
+    assert opened['url'].startswith('https://play.example.com/t/')
+    assert opened['backend'].startswith('http://127.0.0.1:')
+    path = urllib.parse.urlsplit(opened['url']).path
+    backend = opened['backend'] + path
+    headers = {'Host': 'play.example.com', 'Origin': 'https://play.example.com',
+               'Sec-Fetch-Site': 'same-origin'}
+    assert request(backend)[0] == 403  # Direct backend URL is not an alternate invitation.
+    assert request(backend, headers=headers)[0] == 200
+    token = path.rstrip('/').rsplit('/', 1)[1]
+    assert request(backend.replace(token, 'A' * 32), headers=headers)[0] == 404
+    assert request(backend + 'state', headers=headers)[0] == 401
+    local = urllib.parse.urlsplit(opened['backend'])
+    duplicate = http.client.HTTPConnection(local.hostname, local.port, timeout=10)
+    duplicate.putrequest('GET', path, skip_host=True)
+    duplicate.putheader('Host', 'play.example.com')
+    duplicate.putheader('Host', 'evil.example')
+    duplicate.endheaders()
+    assert duplicate.getresponse().status == 403
+    duplicate.close()
+    duplicate = http.client.HTTPConnection(local.hostname, local.port, timeout=10)
+    duplicate.putrequest('POST', path + 'join', skip_host=True)
+    for name, value in [('Host', 'play.example.com'), ('Origin', 'https://play.example.com'),
+                        ('Origin', 'https://evil.example'), ('Content-Type', 'application/json'),
+                        ('Content-Length', '2')]:
+        duplicate.putheader(name, value)
+    duplicate.endheaders(b'{}')
+    assert duplicate.getresponse().status == 403
+    duplicate.close()
+    for wrong in ({'Host': 'evil.example'}, {'Origin': 'http://play.example.com'},
+                  {'Origin': 'https://evil.example'}, {'Sec-Fetch-Site': 'cross-site'}):
+        assert request(backend + 'join', 'POST', {'name': 'Ada', 'color': '#3366cc'},
+                       headers={**headers, **wrong})[0] == 403
+    assert request(backend + 'join', 'POST', {'name': 'Ada', 'color': '#3366cc'},
+                   headers={'Host': 'play.example.com'})[0] == 403
+    # Proxy headers cannot replace or override the configured public authority.
+    assert request(backend, headers={'Forwarded': 'host=play.example.com;proto=https',
+                                    'X-Forwarded-Host': 'play.example.com'})[0] == 403
+    code, response_headers, _ = request(backend + 'join', 'POST', {'name': 'Ada', 'color': '#3366cc'},
+        headers={**headers, 'Forwarded': 'host=evil.example;proto=http'})
+    assert code == 200
+    cookie = response_headers['Set-Cookie']
+    assert all(value in cookie for value in ('Secure', 'HttpOnly', 'SameSite=Strict', 'Path=' + path))
+    cookie = cookie.split(';')[0]
+    code, _, body = request(backend + 'state', headers=headers, cookie=cookie)
+    assert code == 200
+    assert json.loads(body)['table'] == table.read(identifier, player=True)
+    assert all(secret not in body.decode() for secret in ('secret past', 'dragon sleeps', 'betrayer', identifier))
+    for suffix in ('../../api/scenes', 'world.json', 'tabletop.json', '%2e%2e/api/scenes'):
+        assert request(backend + suffix, headers=headers, cookie=cookie)[0] == 404
+    assert request(opened['backend'] + '/api/scenes', headers=headers, cookie=cookie)[0] == 404
+    assert (scenes.resolve(identifier) / 'tabletop.json').read_bytes() == before
+    lan.current(identifier).desk_seen -= invite.DESK_TIMEOUT + 1
+    assert request(backend + 'state', headers=headers, cookie=cookie)[0] == 410
+    assert request(backend + 'join', 'POST', {'name': 'Ada', 'color': '#3366cc'}, headers=headers)[0] == 410
+
+
+def test_proxy_fixed_port_reinvite_reuses_upstream_but_never_old_link_or_player(library, monkeypatch):
+    identifier = table_with_secrets()
+    first = lan.command(identifier, {'action': 'open', 'transport': 'proxy', 'origin': 'https://play.example.com'})
+    port = urllib.parse.urlsplit(first['backend']).port
+    monkeypatch.setenv(lan.PORT_ENV, str(port))
+    old_path = urllib.parse.urlsplit(first['url']).path
+    headers = {'Host': 'play.example.com', 'Origin': 'https://play.example.com'}
+    code, sent, _ = request(first['backend'] + old_path + 'join', 'POST',
+        {'name': 'Ada', 'color': '#3366cc'}, headers=headers)
+    assert code == 200
+    cookie = sent['Set-Cookie'].split(';')[0]
+    lan.command(identifier, {'action': 'close'})
+    second = lan.command(identifier, {'action': 'open', 'transport': 'proxy', 'origin': 'https://play.example.com'})
+    assert second['backend'] == first['backend'] and second['url'] != first['url']
+    assert request(second['backend'] + old_path, headers=headers, cookie=cookie)[0] == 404
+    new_path = urllib.parse.urlsplit(second['url']).path
+    assert request(second['backend'] + new_path + 'state', headers=headers, cookie=cookie)[0] == 401
+
+
+def test_concurrent_proxy_invites_leave_only_one_listener_and_old_watchdog_cannot_close_it(library, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    identifier = table_with_secrets()
+    servers = []
+    original = lan.TableServer
+
+    def record_server(*args, **kwargs):
+        server = original(*args, **kwargs)
+        servers.append(server)
+        return server
+
+    monkeypatch.setattr(lan, 'TableServer', record_server)
+    body = {'action': 'open', 'transport': 'proxy', 'origin': 'https://play.example.com'}
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        futures = [workers.submit(lan.command, identifier, body) for _ in range(2)]
+        for future in futures:
+            future.result(timeout=10)
+    assert len(servers) == 2
+    live = lan.current(identifier)
+    assert sum(not server.invitation.closed for server in servers) == 1
+    previous = next(server for server in servers if server.invitation is not live)
+    assert previous.socket.fileno() == -1
+    lan.close(expected=previous.invitation)  # A delayed old expiry callback.
+    assert lan.current(identifier) is live and not live.closed
+
+
+def test_failed_proxy_bind_leaves_no_current_listener(library, monkeypatch):
+    import socket
+    identifier = table_with_secrets()
+    before = (scenes.resolve(identifier) / 'tabletop.json').read_bytes()
+    with socket.socket() as occupied:
+        occupied.bind(('127.0.0.1', 0))
+        occupied.listen()
+        monkeypatch.setenv(lan.PORT_ENV, str(occupied.getsockname()[1]))
+        with pytest.raises(OSError):
+            lan.command(identifier, {'action': 'open', 'transport': 'proxy', 'origin': 'https://play.example.com'})
+        assert lan.status(identifier) == {'open': False}
+        assert occupied.fileno() >= 0
+    assert (scenes.resolve(identifier) / 'tabletop.json').read_bytes() == before

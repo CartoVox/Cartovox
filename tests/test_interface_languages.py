@@ -8,6 +8,66 @@ import pytest
 ROOT=Path(__file__).resolve().parents[1]
 
 
+def language_tool():
+    spec=importlib.util.spec_from_file_location('language_review',ROOT/'tools/update_interface_languages.py')
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.parametrize('bad',[
+    ['Open {name}', 'Öffnen', 'Ouvrir {name}', 'Abrir {name}', 'Abrir {name}', 'Otwórz {name}'],
+    ['Open {name}', '{name} {name}', '{name}', '{name}', '{name}', '{name}'],
+    ['Save', '<b>Save</b>', 'Save', 'Save', 'Save', 'Save'],
+    ['Save', 'x\x01', 'Save', 'Save', 'Save', 'Save'],
+    ['Save', 'x'*4001, 'Save', 'Save', 'Save', 'Save'],
+])
+def test_locale_source_rejects_messages_the_runtime_cannot_load(bad):
+    with pytest.raises(ValueError):language_tool().validate_row(bad)
+
+
+@pytest.mark.parametrize('key_limit',[True,False])
+def test_locale_source_matches_javascript_utf16_length_boundaries(key_limit):
+    tool=language_tool()
+    row=['🌍'*1000]*6 if key_limit else ['World', '🌍'*2000, 'World', 'World', 'World', 'World']
+    tool.validate_row(row)
+    row[0 if key_limit else 1]+='🌍'
+    with pytest.raises(ValueError,match='bounded inert text'):tool.validate_row(row)
+
+
+def test_native_review_export_binds_exact_entries_and_does_not_claim_review(tmp_path,monkeypatch):
+    tool=language_tool()
+    monkeypatch.setattr(tool,'ROOT',tmp_path)
+    source=tmp_path/'tools/localisation/messages.tsv';source.parent.mkdir(parents=True)
+    source.write_text('fixture translation source',encoding='utf-8')
+    web=tmp_path/'web';web.mkdir()
+    (web/'sample.js').write_text("t('Open {name}')",encoding='utf-8')
+    monkeypatch.setattr(tool,'server_keys',lambda:[])
+    values={lang:{'Atlas':'Atlas','Open {name}':f'{lang} {{name}}'} for lang in tool.LANGUAGES}
+    before=json.dumps(values)
+    report=tool.review_packet(values,tmp_path/'review')
+    assert report['native_review']=='pending' and json.dumps(values)==before
+    assert all(row['entries']==2 and row['unchanged_from_english']==1 for row in report['locales'].values())
+    packet=json.loads((tmp_path/'review/de.json').read_text())
+    entry=next(row for row in packet['entries'] if row['key']=='Open {name}')
+    assert entry['source_references']==['web/sample.js (t())']
+    assert entry['review_status']=='unreviewed' and entry['translation']=='de {name}'
+    with pytest.raises(FileExistsError):tool.review_packet(values,tmp_path/'review')
+
+
+def test_new_v11_tool_messages_and_parser_examples_are_present_in_every_locale():
+    values=language_tool().catalogs()
+    keys={'Recipe sharing code','Continue history (+100 Myr)','Find matching era',
+          'Terrain kit','Try Earth elevations','Tune coasts','Tune erosion',
+          'The rebuild was cancelled.','Public HTTPS origin'}
+    explanation=next(key for key in values['en'] if key.startswith('{shape}, centred at {lat}')
+                     and 'amethyst deposit' in key)
+    for language in ('de','fr','es','pt','pl'):
+        assert all(values[language][key]!=key for key in keys)
+        # The region parser reads English cue phrases, regardless of UI locale.
+        for command in ('amethyst deposit','metal-rich mountains','do not change this','a deep lake'):
+            assert command in values[language][explanation]
+
+
 def node(source):
     result=subprocess.run(['node','-e',source],capture_output=True,text=True,check=True)
     return json.loads(result.stdout)

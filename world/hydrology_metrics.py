@@ -569,6 +569,39 @@ def delta_placement(deltas: Sequence[Mapping[str, Any]], land: np.ndarray) -> di
             "coastal_share": (coastal / len(deltas)) if deltas else None}
 
 
+def _saved_delta_positions(source, summary, shape):
+    """Prefer atlas records, then real summary positions on compact worlds.
+
+    An explicit empty atlas list is authoritative. Malformed or absent records
+    are unavailable, rather than invented zero coordinates or a partial sample.
+    """
+    hydrology = source.get("hydrology")
+    choices = (("atlas_source", hydrology), ("world_summary", summary))
+    for name, container in choices:
+        records = container.get("deltas") if isinstance(container, Mapping) else None
+        if not isinstance(records, list):
+            continue
+        valid = True
+        for record in records:
+            if not isinstance(record, Mapping):
+                valid = False
+                break
+            for key, limit in zip(("row", "col"), shape):
+                value = record.get(key)
+                if (isinstance(value, bool) or not isinstance(value, (int, float))
+                        # Bounds first: converting an arbitrary JSON integer
+                        # to float in isfinite can itself overflow.
+                        or not 0 <= value < limit
+                        or not math.isfinite(value) or int(value) != value):
+                    valid = False
+                    break
+            if not valid:
+                break
+        if valid:
+            return records, name
+    return None, None
+
+
 def diagnose(metrics: Mapping[str, Any]) -> list[dict[str, str]]:
     """Name the most likely pipeline stage behind each out-of-band metric.
 
@@ -722,10 +755,12 @@ def hydrology_metrics(world_dir: str | Path) -> dict[str, Any]:
                 * float(config.get("day_length_hours") or 24.0) * 3600.0)
     balance = (water_balance(fields, basins, radius_km=radius_km, seconds_per_year=float(year))
                if "land" in fields else {"ratio": None})
-    deltas = ((source.get("hydrology") or {}).get("deltas") or [])
+    deltas, delta_source = (_saved_delta_positions(source, summary, fields["land"].shape)
+                            if "land" in fields else (None, None))
     placement = (delta_placement(deltas, fields["land"])
-                 if "land" in fields else {"count": len(deltas), "coastal": 0,
-                                           "coastal_share": None})
+                 if deltas is not None else {"count": None, "coastal": None,
+                                             "coastal_share": None})
+    placement["source"] = delta_source
     metrics = {
         "bifurcation_ratio_mean": orders["bifurcation_ratio_mean"],
         "bifurcation_ratio_tokunaga": form["tokunaga"]["ratio"],

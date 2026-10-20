@@ -101,7 +101,8 @@ def test_rename_requires_review_for_quick_export_and_refresh_binds_current_names
         response = page.evaluate("""async name => {
           const response = await fetch('/api/worlds/world_professionalization/names', {
             method:'PATCH', headers:{'Content-Type':'application/json'},
-            body:JSON.stringify({entity_id:'cities:C1',selected:name,locked:true})});
+            body:JSON.stringify({entity_id:'cities:C1',selected:name,locked:true,
+                                 revision:state.activeWorldData.names_revision})});
           return {status:response.status, body:await response.json()};
         }""", name)
         assert response['status'] == 200

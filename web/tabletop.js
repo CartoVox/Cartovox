@@ -542,7 +542,7 @@
     } catch (error) {status(error.message);}
   });
 
-  // Players on the local network: studio_routes/tabletop_lan.py serves them
+  // Player-only transport: studio_routes/tabletop_lan.py serves them
   // the same player projection as the player window, from their own devices.
   const inviteStatus = (key, values = {}) => {node('tabletop-invite-status').textContent = key ? t(key, values) : '';};
   function showInvite(show) {
@@ -567,7 +567,15 @@
     node('tabletop-invite-open').textContent = t(open ? 'Players invited' : 'Invite players');
     node('tabletop-invite-begin').disabled = inviteBusy || !data;
     node('tabletop-invite-revoke').disabled = inviteBusy;
+    const proxy = node('tabletop-invite-transport').value === 'proxy';
+    node('tabletop-invite-proxy').hidden = !proxy;
+    node('tabletop-invite-lan').hidden = proxy;
+    node('tabletop-invite-origin').required = proxy;
+    node('tabletop-invite-transport').disabled = inviteBusy;
+    node('tabletop-invite-origin').disabled = inviteBusy;
     if (!open) return;
+    node('tabletop-invite-backend-row').hidden = !invite.backend;
+    node('tabletop-invite-backend').value = invite.backend || '';
     if (node('tabletop-invite-url').value !== invite.url) {node('tabletop-invite-url').value = invite.url; qrCode(invite.qr);}
     node('tabletop-invite-moves').value = invite.moves;
     const list = node('tabletop-invite-players'), focused = document.activeElement?.dataset.invitePlayer;
@@ -641,7 +649,14 @@
   node('tabletop-invite-open').addEventListener('click', () => showInvite(node('tabletop-invite').hidden));
   node('tabletop-invite-close').addEventListener('click', () => showInvite(false));
   node('tabletop-invite').addEventListener('keydown', event => {if (event.key === 'Escape') {event.stopPropagation(); showInvite(false);}});
-  node('tabletop-invite-begin').addEventListener('click', () => inviteCommand({action: 'open', document: map, floor: data.floor}, 'Players can join with the link or the code.'));
+  node('tabletop-invite-transport').addEventListener('change', drawInvite);
+  node('tabletop-invite-begin').addEventListener('click', () => {
+    const transport = node('tabletop-invite-transport').value;
+    if (transport === 'proxy' && !node('tabletop-invite-origin').reportValidity()) return;
+    inviteCommand({action: 'open', document: map, floor: data.floor, transport,
+      origin: transport === 'proxy' ? node('tabletop-invite-origin').value.trim() : undefined},
+    'Players can join with the link or the code.');
+  });
   node('tabletop-invite-revoke').addEventListener('click', () => inviteCommand({action: 'close'}, 'Invitation revoked. Everyone who joined is disconnected.'));
   node('tabletop-invite-moves').addEventListener('change', () => inviteCommand({action: 'moves', moves: node('tabletop-invite-moves').value}, 'Player moves saved.'));
   node('tabletop-invite-copy').addEventListener('click', async () => {

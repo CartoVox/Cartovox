@@ -53,7 +53,11 @@ def test_failed_startup_can_reload_without_losing_saved_work(
         'ATLAS_E2E_ARTIFACTS', 'out/test-artifacts/e2e'))
     artifacts = artifact_root / request.node.name
     manifest = atlas_server.world_dir / 'world.json'
-    saved_manifest = manifest.read_bytes()
+    saved_manifest = json.loads(manifest.read_text())
+    from world.manifest import AUTHORITATIVE_FILES
+    protected = {name:(atlas_server.world_dir / name).read_bytes()
+                 for name in (*AUTHORITATIVE_FILES,'world_data.npz')
+                 if (atlas_server.world_dir / name).is_file()}
     pattern = f'**/{asset}'
 
     def break_asset(route):
@@ -104,7 +108,15 @@ def test_failed_startup_can_reload_without_losing_saved_work(
         expect(page.get_by_role(
             'button', name='Open Meridian Test World', exact=True)).to_be_visible()
         assert page.evaluate("localStorage.getItem('cartovox.e2eStartupDraft')") == 'Keep this draft'
-        assert manifest.read_bytes() == saved_manifest
+        actual = json.loads(manifest.read_text())
+        # First Library load can enroll a legacy fixture in its collection.
+        # Only that explicit link may be added; all prior manifest data and
+        # every saved authoritative file remain exact through the reload.
+        if 'collection_card_id' not in saved_manifest:
+            assert str(actual.pop('collection_card_id')).startswith('card_')
+        assert actual == saved_manifest
+        assert all((atlas_server.world_dir / name).read_bytes()==body
+                   for name,body in protected.items())
         # Once startup finishes, operation faults must not replace the app
         # with the startup dialog. Those have their own recovery surfaces.
         page.evaluate("window.dispatchEvent(new ErrorEvent('error', {message: 'Later operation'}))")

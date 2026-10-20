@@ -308,6 +308,40 @@ This note grows as the work lands.
   and says when none exists or older measurements are missing. It never
   keeps an era or generates a world automatically.
 
+## Remaining-work improvements
+
+- Detailed build previews now show measured coastline stress when a one-cell
+  coastal change splits or joins large landmasses. This adds no work to fast
+  shortlist searches and changes no terrain, ranking or finished-world facts.
+  It is a sensitivity check, not a promise about unresolved narrow straits.
+- Library and Create defer the map-export controller and its picture helper
+  until World is used or a backup is selected. First-use initialization and
+  failed-load retry are
+  preserved. Backup import still opens immediately from a cold Library, with
+  cancellation, failed-load retry and one upload per selection after World opens.
+  The measured empty-Library payload falls by two scripts and
+  122,837 bytes; the small timing cohort shows no meaningful launch-time gain.
+  The expanded Export groups also use available desktop/laptop width so backup
+  formats no longer hide below the menu; compact screens retain scrolling.
+- Scene-table invitations can use a host-provided HTTPS reverse proxy, with
+  the player listener kept on loopback and Studio inaccessible through it.
+  Host/Origin, secure player cookies, privacy, expiry, revoke and fixed-port
+  reconnect are checked, along with concurrent invitation lifecycle fixes.
+  This is opt-in advanced hosting; no relay, certificate, DNS or public
+  endpoint is provisioned. Setup and remaining limits: docs/online-tabletop.md.
+- Added missing localized text for newer V11 tools and remote-table controls.
+  Catalogue builds now catch runtime-invalid placeholders, text and size
+  before writing files. Source-bound packets support fluent review without
+  marking unreviewed translations approved.
+- Calibration receipts now bind code bytes and runtime identity for both
+  structural and saved-world cohorts. Dirty/interrupted source cannot replace
+  a baseline. Compact-world reports distinguish unavailable metrics from
+  measured build resources and can inspect saved delta positions without
+  requiring atlas generation. Earlier baselines remain unchanged.
+  Both fresh six-seed diagnostic cohorts complete; the compact-world report
+  retains its resource-review exit rather than silently accepting time/RSS
+  differences from the older fixture. This is not production-tier qualification.
+
 ## Name edits across windows
 
 - Name locks, meaning edits and batch renames now refuse stale saves when

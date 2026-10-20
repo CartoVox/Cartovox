@@ -7,6 +7,9 @@ from dataclasses import dataclass
 import io
 import json
 import math
+import hashlib
+import platform
+import shlex
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
@@ -19,6 +22,57 @@ from .preview import generate_preview
 
 CALIBRATION_SCHEMA_VERSION = 1
 BASELINE_SCHEMA_VERSION = 1
+
+
+def _collection_status_change(row: str) -> bool:
+    """Omit either side of a collection rename, including quoted paths.
+
+    The shared Git helper strips the first record's leading status space.
+    Split the status rather than relying on fixed columns; unquote path
+    boundaries before checking the ASCII collection root. Git's octal escapes
+    can occur in the suffix without changing that root.
+    """
+    parts = row.strip().split(maxsplit=1)
+    if len(parts) != 2:
+        return False
+    try:
+        paths = shlex.split(parts[1])
+    except ValueError:
+        # Malformed status text must not accidentally publish a private path.
+        return 'world-collection/' in parts[1]
+    return any(path == 'world-collection' or path.startswith('world-collection/')
+               for path in paths)
+
+
+def calibration_source_snapshot() -> dict:
+    """Bind diagnostic cohorts to code bytes, including already-dirty files."""
+    from desktop.build.release_evidence import source_snapshot
+    from .transport_kernel import library_path
+    root = Path(__file__).resolve().parents[1]
+    source = source_snapshot(root)
+    # The caller may have an unrelated local collection beside the source.
+    # Preserve dirty state and code-byte identity without publishing its IDs.
+    changes = source.get('changes', [])
+    source['changes'] = [row for row in changes if not _collection_status_change(row)]
+    source['omitted_user_data_change_count'] = len(changes) - len(source['changes'])
+    source['changes_policy'] = 'World collection authoring paths omitted; original dirty flag retained.'
+    paths = [root/'generate.py', *(root/'world').glob('*.py')]
+    paths.extend(path for path in (root/'native').rglob('*')
+                 if path.is_file() and path.suffix in {'.c','.h','.mm','.rs','.toml','.py'}
+                 and not {'build','target','__pycache__'}.intersection(path.relative_to(root).parts))
+    hashes = {path.relative_to(root).as_posix():hashlib.sha256(path.read_bytes()).hexdigest()
+              for path in sorted(paths)}
+    source['source_hashes'] = hashes
+    source['source_code_sha256'] = hashlib.sha256(json.dumps(hashes,sort_keys=True).encode()).hexdigest()
+    library = library_path()
+    source['runtime'] = {'python':platform.python_version(),'numpy':np.__version__,
+        'transport_library_sha256':hashlib.sha256(library.read_bytes()).hexdigest() if library.is_file() else None}
+    return source
+
+
+def same_calibration_source(before, after) -> bool:
+    return all(before.get(key) == after.get(key)
+               for key in ('commit','tree','source_code_sha256','runtime'))
 
 
 @dataclass(frozen=True)
@@ -305,6 +359,7 @@ def run_calibration(
     preview_builder: Callable[..., Mapping[str, Any]] = generate_preview,
 ) -> dict[str, Any]:
     cohort = COHORTS[cohort_name]
+    source_before = calibration_source_snapshot()
     records = []
     for seed in cohort.seeds:
         try:
@@ -324,6 +379,9 @@ def run_calibration(
                 "error": f"{type(error).__name__}: {error}",
             })
     summary = summarize_records(records, cohort=cohort, preset=preset)
+    source_after = calibration_source_snapshot()
+    summary['source'] = source_after
+    summary['source_unchanged'] = same_calibration_source(source_before, source_after)
     comparison = None
     if baseline_path:
         baseline = json.loads(Path(baseline_path).read_text(encoding="utf-8"))
@@ -334,6 +392,7 @@ def run_calibration(
     raw_path.write_text(json.dumps({
         "schema_version": CALIBRATION_SCHEMA_VERSION,
         "summary": summary, "comparison": comparison,
+        "source_before": source_before,
         "drift_note": drift_note,
         "records": [{key: value for key, value in row.items()
                      if key != "thumbnail"} for row in records],

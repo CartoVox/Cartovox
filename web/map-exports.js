@@ -180,6 +180,7 @@
 
     function create(context = {}) {
       const doc = context.document || {};
+      const t = key => globalThis.AtlasInterfaceLanguage?.t(key) ?? key;
       const state = context.state || {};
       // Direct aliases keep all routes visible to endpoint governance.
       const request = context.fetch;
@@ -407,8 +408,10 @@
         listen(node('btn-dl-scientific-zip'), 'click', exportScientificBundle);
         listen(node('btn-dl-terrain-kit'), 'click', exportTerrainKit);
         listen(node('btn-dl-project-backup'), 'click', exportProjectBackup);
-        listen(node('btn-import-project'), 'click', chooseProjectBackup);
-        listen(node('project-backup-file'), 'change', importProjectBackup);
+        if (!context.projectImportOwnedExternally) {
+          listen(node('btn-import-project'), 'click', chooseProjectBackup);
+          listen(node('project-backup-file'), 'change', importProjectBackup);
+        }
         return controller;
       }
 
@@ -1919,7 +1922,7 @@
         if (input) input.value = '';
         if (button) {
           button.disabled = false;
-          button.textContent = 'Import project backup';
+          button.textContent = t('Import project backup');
         }
       }
 
@@ -1931,7 +1934,7 @@
         const version = ++operationVersion;
         if (button) {
           button.disabled = true;
-          button.textContent = 'Importing project…';
+          button.textContent = t('Importing project…');
         }
         try {
           // The label above stays while the imported world then opens; the
@@ -1944,7 +1947,7 @@
             });
             return { response: answer, result: await answer.json() };
           }, {
-            control: button, working: 'Importing project…',
+            control: button, working: t('Importing project…'),
             notice: { title: 'Still importing the project backup',
                       detail: 'A large backup takes a while to unpack. Existing worlds are not changed.' },
           });
@@ -1958,8 +1961,8 @@
         } catch (error) {
           if (version !== operationVersion || !initialized) return;
           announce(
-            'failed', 'Project backup was not imported', error.message,
-            'No existing world was changed. Check the backup file and try again.');
+            'failed', t('Project backup was not imported'), error.message,
+            t('No existing world was changed. Check the backup file and try again.'));
         } finally {
           if (version !== operationVersion || !initialized) return;
           resetImportControl();

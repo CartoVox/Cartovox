@@ -30,7 +30,7 @@ from PIL import Image
 
 from .calibration import (
     COHORTS, Cohort, baseline_from_summary, compare_baseline, format_summary,
-    render_contact_sheet, summarize_records,
+    render_contact_sheet, summarize_records, calibration_source_snapshot, same_calibration_source,
 )
 from .manifest import read_json
 from .measurements import area_mean
@@ -614,8 +614,7 @@ def run_world_calibration(
     """Generate the cohort's compact worlds and record every collector."""
 
     cohort = WORLD_COHORTS[cohort_name]
-    from desktop.build.release_evidence import source_snapshot
-    source_before = source_snapshot(Path(__file__).resolve().parents[1])
+    source_before = calibration_source_snapshot()
     if seeds is not None:
         cohort = Cohort(cohort.name, cohort.purpose, tuple(int(s) for s in seeds),
                         cohort.width, cohort.height)
@@ -652,7 +651,10 @@ def run_world_calibration(
                 "simulation_settings": built.get("simulation_settings"),
                 "metrics": {key: value for key, value in metrics.items()
                             if value is not None},
-                "missing_metrics": collected["missing"],
+                # Build resources are injected after the saved-world collector;
+                # report only values that remain unavailable in this record.
+                "missing_metrics": [key for key in collected["missing"]
+                                    if metrics.get(key) is None],
                 "warnings": warnings,
                 "thumbnail": _thumbnail(world_dir),
             })
@@ -669,10 +671,9 @@ def run_world_calibration(
         records, cohort=cohort, preset=preset, metric_labels=WORLD_METRICS)
     summary["kind"] = "full-world"
     summary["schema_version"] = WORLD_CALIBRATION_SCHEMA_VERSION
-    source_after = source_snapshot(Path(__file__).resolve().parents[1])
+    source_after = calibration_source_snapshot()
     summary["source"] = source_after
-    summary["source_unchanged"] = all(source_before.get(key) == source_after.get(key)
-                                      for key in ("commit", "tree", "dirty", "changes"))
+    summary["source_unchanged"] = same_calibration_source(source_before, source_after)
     summary["execution"] = {"requested_jobs": len(cohort.seeds), "attempted_jobs": len(records),
                             "failed_jobs": summary["failure_count"], "fallback_jobs": 0,
                             "policy": "One attempt per seed; no fallback, retry or substitute world."}

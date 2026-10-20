@@ -329,6 +329,16 @@ def generate_preview(
                      "finished simulation; preview values are estimates.")),
         },
     }
+
+    # Only the chosen build-detail preview pays for the stress check. It is
+    # separate from metrics/contracts, so shortlist ranking and final facts
+    # retain their original definitions. No additional terrain solve occurs.
+    if tier is not None:
+        from .topology_sensitivity import coastline_sensitivity
+        sensitivity = coastline_sensitivity(grid, land)
+        result['preview']['coastline_sensitivity'] = sensitivity
+        if sensitivity['note']:
+            result['preview']['note'] += ' ' + sensitivity['note']
     
     if cfg.illumination_mode == "fixed":
         result["preview"]["illumination"] = {
