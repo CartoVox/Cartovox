@@ -44,6 +44,27 @@ def current_limit() -> int:
     return MAX_WORKERS if limit is None else limit
 
 
+def artwork_workers(count: int, bytes_per_worker: int = 128 * 1024**2) -> int:
+    """Small independent drawings, bounded by spare RAM and the run's policy."""
+    requested = min(current_limit(), max(1, count), os.cpu_count() or 1)
+    if requested <= 1:
+        return 1
+    from .plate_memory import machine_memory
+    from .performance import allowance_bytes
+    from .process_memory import current_rss_bytes
+    available, _total = machine_memory()
+    if available <= 0:
+        return 1
+    allowance = allowance_bytes()
+    if allowance:
+        resident = current_rss_bytes()
+        if resident <= 0:
+            return 1
+        available = min(available, max(0, allowance - resident))
+    spare = max(0, available - max(RESERVE_BYTES, available // 5))
+    return max(1, min(requested, spare // max(1, bytes_per_worker)))
+
+
 def season_bytes_per_cell() -> int:
     """What one more season solved alongside takes, per grid cell."""
     from .transport_kernel import available

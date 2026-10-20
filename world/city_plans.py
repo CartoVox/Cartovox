@@ -855,6 +855,19 @@ def sheet_facts(plan: dict) -> List[str]:
     return facts
 
 
+def _paper_texture(tooth: np.ndarray) -> Image.Image:
+    """The identical paper pixels, without full-size floating RGB copies."""
+    height, width = tooth.shape
+    pixels = np.empty((height, width, 3), np.uint8)
+    paper = np.array(PAPER, dtype=np.float32)
+    for start in range(0, height, 128):
+        rows = slice(start, start + 128)
+        factor = 1.0 + (tooth[rows] - 128.0) / 900.0
+        band = paper * factor[..., None]
+        pixels[rows] = np.clip(band, 0, 255, out=band).astype(np.uint8)
+    return Image.fromarray(pixels)
+
+
 def render_city_plan(plan: dict, out_path: str, width_px: int = DEFAULT_WIDTH_PX,
                      seed: int = 0) -> Image.Image:
     """Draw one plan to a PNG sheet and return the image."""
@@ -863,7 +876,6 @@ def render_city_plan(plan: dict, out_path: str, width_px: int = DEFAULT_WIDTH_PX
     H = int(W * 0.78)
     Wp, Hp = W * SS, H * SS
     rng = np.random.default_rng(_seed_for(seed, plan["key"]) + 17)
-    sheet = Image.new("RGB", (Wp, Hp), PAPER)
     # The map field is a square at the left; the cartouche column sits at the
     # right. The field is drawn on its own image so nothing outside the
     # plan -- a road running off the edge, a wood beyond the fields -- can
@@ -882,8 +894,7 @@ def render_city_plan(plan: dict, out_path: str, width_px: int = DEFAULT_WIDTH_PX
     tooth = rng.normal(0.0, 1.0, (Hp // 8, Wp // 8))
     tooth = np.asarray(Image.fromarray(np.clip(128 + tooth * 6, 0, 255).astype(np.uint8))
                        .resize((Wp, Hp), Image.BILINEAR), dtype=np.float32)
-    arr = np.asarray(sheet).astype(np.float32) * (1.0 + (tooth - 128.0) / 900.0)[..., None]
-    sheet = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8))
+    sheet = _paper_texture(tooth)
     d = ImageDraw.Draw(img, "RGBA")
 
     cx, cy = plan["centre"]

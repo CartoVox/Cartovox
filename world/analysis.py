@@ -6,6 +6,13 @@ the world dossier reports: continent areas, mountain-range lengths, river
 lengths, desert extents, island inventories and climate-zone budgets.
 """
 
+import copy
+import functools
+import hashlib
+import threading
+from collections import OrderedDict
+from contextlib import contextmanager
+
 import numpy as np
 from .measurements import area_mean
 
@@ -25,6 +32,37 @@ ISLAND_MIN_AREA_KM2 = 4.0e4
 #: How the two thresholds are said to an author, wherever a count is shown.
 ISLAND_DEFINITION = (f"landmasses of {ISLAND_MIN_AREA_KM2:,.0f} km² up to "
                      f"{CONTINENT_MIN_AREA_KM2 / 1e6:g} million km²")
+
+COMPONENT_CACHE_BYTES = 64 * 1024**2
+_COMPONENT_SCOPE = threading.local()
+
+
+@contextmanager
+def component_cache():
+    """Reuse exact measurements only within this thread's publication.
+
+    Every lookup hashes the actual mask and grid geometry. Returned arrays
+    and records belong to the caller; the kept copies cannot be edited by a
+    dossier or validator. Nothing survives the operation, even on failure.
+    """
+    if getattr(_COMPONENT_SCOPE, 'cache', None) is not None:
+        yield
+        return
+    _COMPONENT_SCOPE.cache = OrderedDict()
+    _COMPONENT_SCOPE.size = 0
+    try:
+        yield
+    finally:
+        _COMPONENT_SCOPE.cache = None
+        _COMPONENT_SCOPE.size = 0
+
+
+def memoized_components(function):
+    @functools.wraps(function)
+    def run(*args, **kwargs):
+        with component_cache():
+            return function(*args, **kwargs)
+    return run
 
 
 def cells_by_label(labels):
@@ -51,6 +89,33 @@ def landmass_counts(areas_km2):
 
 
 def label_components(grid, mask, min_area_km2=0.0):
+    cache = getattr(_COMPONENT_SCOPE, 'cache', None)
+    if cache is None:
+        return _label_components(grid, mask, min_area_km2)
+    digest = hashlib.sha256()
+    for value in (np.asarray(mask, dtype=bool), grid.cell_area_km2,
+                  grid.xyz, grid.lat2d_deg):
+        array = np.ascontiguousarray(value)
+        digest.update(str((array.dtype.str, array.shape)).encode())
+        digest.update(memoryview(array).cast('B'))
+    key = (grid.w, grid.h, grid.radius_km, float(min_area_km2), digest.digest())
+    if key in cache:
+        result, size = cache.pop(key)
+        cache[key] = (result, size)
+        return copy.deepcopy(result)
+    result = _label_components(grid, mask, min_area_km2)
+    # Include a conservative allowance for each Python record and array header.
+    size = result[0].nbytes + sum(row['cells'].nbytes + 2048 for row in result[1])
+    if size <= COMPONENT_CACHE_BYTES:
+        while cache and _COMPONENT_SCOPE.size + size > COMPONENT_CACHE_BYTES:
+            _old, (_value, removed) = cache.popitem(last=False)
+            _COMPONENT_SCOPE.size -= removed
+        cache[key] = (copy.deepcopy(result), size)
+        _COMPONENT_SCOPE.size += size
+    return result
+
+
+def _label_components(grid, mask, min_area_km2=0.0):
     """
     Flood-fill connected regions of `mask`, four-connected.
 

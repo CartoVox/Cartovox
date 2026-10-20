@@ -158,3 +158,13 @@ def test_a_small_peak_is_reviewed_and_rebuilt_locally(atlas_page):
     artifact = Path("out/test-artifacts/local-rebuild")
     artifact.mkdir(parents=True, exist_ok=True)
     page.screenshot(path=str(artifact / "local-rebuild-finished.png"))
+    # The saved result must survive leaving the worker and reopening the app.
+    kept = {name:(world_dir / name).read_bytes() for name in
+            ('world_data.npz','world_lore.json','overrides.json')}
+    atlas_page.reload()
+    page.locator('.workspace-btn[data-workspace="home"]').click()
+    page.get_by_role('button', name='Open Local Rebuild Journey', exact=True).click()
+    page.locator('#tab-studio.active').wait_for(state='visible', timeout=120_000)
+    atlas_page.wait_for_map_ready()
+    assert all((world_dir / name).read_bytes() == body for name,body in kept.items())
+    assert page.evaluate('window.mapEditor.pendingEdits.elevation_nudges.length') == 0

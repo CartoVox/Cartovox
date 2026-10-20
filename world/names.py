@@ -1606,6 +1606,7 @@ class Language:
 
         self.generic = spec["generic"]
         self.stress = spec.get("stress", "penultimate")
+        self._prepared_banks = {}
 
     # -- sound ---------------------------------------------------------
 
@@ -1631,12 +1632,20 @@ class Language:
         return {"prefix": self.prefixes, "suffix": self.suffixes}.get(slot, self.stems)
 
     def _take(self, rng, slot, kind, used, narrow):
-        bank = [m for m in self._bank(slot) if m["form"].lower() not in used]
+        key = (slot, kind)
+        if key not in self._prepared_banks:
+            primary, broad = PRIMARY_DOMAINS.get(kind, ()), BROAD_DOMAINS.get(kind, ())
+            self._prepared_banks[key] = [
+                (m, m['form'].lower(), bool(_overlap(m['tags'], primary)),
+                 1 + _overlap(m['tags'], broad) * 6) for m in self._bank(slot)]
+        prepared = self._prepared_banks[key]
+        bank = [row for row in prepared if row[1] not in used]
         if not bank:
-            bank = self._bank(slot)
-        pool = _preferred_pool(bank, kind) if narrow else bank
-        broad = BROAD_DOMAINS.get(kind, ())
-        chosen = _pick_weighted(rng, pool, lambda m: 1 + _overlap(m["tags"], broad) * 6)
+            bank = prepared
+        pool = ([row for row in bank if row[2]] or [row for row in bank if row[3] > 1]
+                or bank) if narrow else bank
+        picked = _pick_weighted(rng, pool, lambda row: row[3])
+        chosen = picked[0] if picked else None
         if chosen:
             used.add(chosen["form"].lower())
         return chosen

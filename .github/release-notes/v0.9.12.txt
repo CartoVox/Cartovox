@@ -308,6 +308,27 @@ This note grows as the work lands.
   and says when none exists or older measurements are missing. It never
   keeps an era or generates a world automatically.
 
+## Generation and small-edit performance
+
+- Reduced repeated work while publishing a world or applying a small edit:
+  land/water measurements are reused within that operation, naming prepares
+  its word weights once per language, and market pricing shares its ordered
+  maker lists. Names, prices and world features retain the same results;
+  climate iterations and the physical model have not been reduced.
+- City-plan paper backgrounds use smaller temporary arrays with identical
+  pixels. Coat-of-arms pictures can draw together when memory permits; Low
+  memory remains serial. PNGs and their design markers still publish in order,
+  with pending drawing work drained before the world writer releases its lock.
+- Measured current Sketch, Quick, Full and Low memory generation, plus
+  cold-process and repeated name edits, checkpoint rebuilds and inland sculpts.
+  The measurement tools now distinguish inland edits from legitimate coastal
+  fallbacks, accept explicitly deferred styles and compare city-plan WebP pixels.
+  Timing audits are separated from saved world content in comparisons.
+- Checked unchanged numeric fields, maps and saved records against the prior
+  source, alongside edited-world reopen, local rebuild, reproduction and
+  archive/restore workflows. Results and measurement limits are recorded in
+  docs/scientific-evidence/generation-small-edits-v11-2026-10-20/README.md.
+
 ## Create
 
 - The starting cards explain what each route produces. A visible note points

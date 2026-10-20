@@ -1070,7 +1070,8 @@ def _local_ways(row: Mapping[str, Any], rows: List[Mapping[str, Any]], radius_km
 
 def _bought(row: Mapping[str, Any], other: Mapping[str, Any], good: str,
             link: Optional[Mapping[str, Any]], leg: Optional[Mapping[str, Any]],
-            made: Optional[Callable[[], Mapping[str, Mapping[str, Any]]]] = None) -> Optional[Dict[str, Any]]:
+            made: Optional[Callable[[], Mapping[str, Mapping[str, Any]]]] = None,
+            *, sources=None) -> Optional[Dict[str, Any]]:
     """The cheapest way from this market's seat to a good another market holds.
 
     A good the other market's towns make, or its author put at its seat,
@@ -1094,7 +1095,7 @@ def _bought(row: Mapping[str, Any], other: Mapping[str, Any], good: str,
     # only the cheapest copied: this runs for every market, good and other
     # market, and copying every path first was most of a reckoning.
     best, rank = None, None
-    for key, _weight in _sources(other, good):
+    for key, _weight in (_sources(other, good) if sources is None else sources):
         if key not in paths:
             continue
         path = paths[key]
@@ -1519,6 +1520,10 @@ def reckon(rows: List[Dict[str, Any]], radius_km: float = 6100.0,
     the road the town's goods come by, and the price says so.
     """
     local = [_local_ways(row, rows, radius_km) for row in rows]
+    # Supplies and their makers do not change during a reckoning. Share their
+    # ordered lists across buyers, without retaining anything across edits.
+    makers = [{good: _sources(row, good) for good in row.get('supply') or {}
+               if good not in _CRAFTS} for row in rows]
     carried: Dict[Tuple[int, str], List[str]] = {}
     for other, row in enumerate(rows):
         for key, catch in (row.get("carried_inland") or {}).items():
@@ -1548,7 +1553,9 @@ def reckon(rows: List[Dict[str, Any]], radius_km: float = 6100.0,
             # inland, can sell it; the rest give no way and are passed over.
             for other in [index] + [other for other in sellers[good] if other != index]:
                 way = local[index].get(good) if other == index else _bought(
-                    row, rows[other], good, links[other], local[other].get(good), partial(made, other))
+                    row, rows[other], good, links[other], local[other].get(good),
+                    partial(made, other) if good in _CRAFTS else None,
+                    sources=makers[other].get(good, ()))
                 ways = [(way, False)] + [(_carried(row, rows[other], key, links[other]), True)
                                          for key in carried.get((other, good), ())]
                 for way, by_land in ways:

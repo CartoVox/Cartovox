@@ -39,7 +39,7 @@ from .resources import GeologicalResources
 from .civilization import Civilization
 from .settlement import Settlements
 from .fantasy import Fantasy
-from .analysis import landmass_counts
+from .analysis import landmass_counts, memoized_components
 from .names import NameForge
 from .plate_memory import deferred_plate, out_of_memory_note
 from .allocator import trim as allocator_trim, allocation_scope, release_freed_blocks
@@ -2074,6 +2074,7 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
         terrain_kept=getattr(terrain, "kept", None))
 
 
+@memoized_components
 def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     """Story pins, names, lore and every file the rebuild writes.
 

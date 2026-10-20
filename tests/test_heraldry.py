@@ -171,17 +171,15 @@ def test_overlapping_read_and_save_publish_one_complete_design(world, monkeypatc
     release = threading.Event()
     second_started = threading.Event()
     second_finished = threading.Event()
-    first_thread = []
     draw_png = heraldry_png.png
 
     def pause_first_picture(*args, **kwargs):
-        if threading.get_ident() == first_thread[0] and not entered.is_set():
+        if not entered.is_set():
             entered.set()
             assert release.wait(5), "The first drawing was never released"
         return draw_png(*args, **kwargs)
 
     def first_draw():
-        first_thread.append(threading.get_ident())
         return h.write(str(world))
 
     def authored_draw():

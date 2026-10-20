@@ -678,6 +678,7 @@ def _write_arms(world_dir: str, lore: Optional[Mapping[str, Any]],
     folder = os.path.join(world_dir, FOLDER)
     os.makedirs(folder, exist_ok=True)
     keep = set()
+    drawings = []
     for row in rows:
         name = f"{row['id']}.svg"
         picture = f"{row['id']}.png"
@@ -685,14 +686,21 @@ def _write_arms(world_dir: str, lore: Optional[Mapping[str, Any]],
         text = svg(row["spec"], title=f"Arms of {row['name']}: {row['blazon']}")
         target = os.path.join(folder, name)
         changed = _read_text(target) != text
-        # The same arms as a picture, for manuscripts (world/heraldry_png.py);
-        # drawn again only when the design changed. Publish it before the SVG
-        # design marker, so a failed picture is still redrawn on the next call.
-        if changed or not os.path.isfile(os.path.join(folder, picture)):
-            from .heraldry_png import png
-            _publish_drawing(os.path.join(folder, picture), png(row["spec"], PNG_WIDTH))
-        if changed:
-            _publish_drawing(target, text.encode("utf-8"))
+        drawings.append((row, picture, target, text, changed,
+                         changed or not os.path.isfile(os.path.join(folder, picture))))
+    from .generation_performance import artwork_workers
+    from contextlib import closing
+    workers = artwork_workers(sum(item[5] for item in drawings))
+    with closing(_arm_pictures(drawings, workers)) as pictures:
+        for item, body in zip(drawings, pictures):
+            row, picture, target, text, changed, redraw = item
+            # The same arms as a picture, for manuscripts (world/heraldry_png.py);
+            # drawn again only when the design changed. Publish it before the SVG
+            # design marker, so a failed picture is still redrawn on the next call.
+            if redraw:
+                _publish_drawing(os.path.join(folder, picture), body)
+            if changed:
+                _publish_drawing(target, text.encode("utf-8"))
     for stale in os.listdir(folder):
         if stale.endswith((".svg", ".png")) and stale not in keep:
             try:
@@ -703,6 +711,31 @@ def _write_arms(world_dir: str, lore: Optional[Mapping[str, Any]],
         "schema_version": SCHEMA_VERSION,
         "realms": [{key: row[key] for key in ("id", "key", "name", "authored", "blazon", "spec")} for row in rows]})
     return rows
+
+
+def _arm_pictures(drawings, workers):
+    """Draw privately; only the parent publishes PNGs and their SVG markers.
+
+    At most one drawing per worker is in flight. A failed publication never
+    leaves a later worker writing files after this writer releases its lock.
+    """
+    from .heraldry_png import png
+    def draw(item):
+        return png(item[0]['spec'], PNG_WIDTH) if item[5] else None
+    if workers <= 1:
+        yield from map(draw, drawings)
+        return
+    from collections import deque
+    from concurrent.futures import ThreadPoolExecutor
+    from itertools import islice
+    iterator = iter(drawings)
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix='arms-picture') as pool:
+        pending = deque(pool.submit(draw, item) for item in islice(iterator, workers))
+        while pending:
+            yield pending.popleft().result()
+            item = next(iterator, None)
+            if item is not None:
+                pending.append(pool.submit(draw, item))
 
 
 def _read_text(path: str) -> Optional[str]:
