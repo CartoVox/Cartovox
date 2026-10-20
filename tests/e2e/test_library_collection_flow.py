@@ -51,6 +51,24 @@ def test_collection_tools_and_entry_routes_stay_direct(atlas_page, tmp_path, cou
     if atlas_page.viewport['width'] >= 1100:
         assert max(item['y'] for item in starts) - min(item['y'] for item in starts) <= 1
         assert max(item['width'] for item in starts) - min(item['width'] for item in starts) <= 1
+    if atlas_page.viewport['name'] == 'desktop' and count == 1:
+        for width in (1440, 1920, 2560, 3282):
+            page.set_viewport_size({'width': width, 'height': 1000})
+            hero = page.locator('.home-hero').bounding_box()
+            resume = page.locator('#library-continue').bounding_box()
+            shelf = page.locator('#archive-grid').bounding_box()
+            assert hero['x'] == pytest.approx(resume['x'], abs=1)
+            assert hero['width'] == pytest.approx(resume['width'], abs=1)
+            assert hero['x'] == pytest.approx(shelf['x'], abs=1)
+            assert hero['width'] == pytest.approx(shelf['width'], abs=1)
+            assert page.locator('.home-start-card').evaluate_all("""buttons => {
+                const box = document.querySelector('#library-continue').getBoundingClientRect();
+                return buttons.every(button => {
+                    const r = button.getBoundingClientRect();
+                    return r.left >= box.left - 1 && r.right <= box.right + 1;
+                });
+            }""")
+        page.set_viewport_size({'width': atlas_page.viewport['width'], 'height': atlas_page.viewport['height']})
     if atlas_page.viewport['name'] == 'desktop' and count == 1 and appearance[0] == 'cartovox-dark':
         for width, columns in [(1024, 2), (768, 2), (620, 1), (320, 1)]:
             page.set_viewport_size({'width': width, 'height': 1000})

@@ -704,7 +704,9 @@ This note grows as the work lands.
 - Start something new now places its four illustrated routes in one equal-width
   row on desktop, two columns on smaller windows and readable full-width rows
   on phones. The options now show only their icon and name in compact buttons;
-  removed their explanatory descriptions and hover copy.
+  removed their explanatory descriptions and hover copy. The start row also
+  shares the centred width limit of the larger Library card and saved-world
+  shelf, keeping its buttons inside those boundaries on wide displays.
 - World collection now sits directly on the Library sheet with a matching
   section heading and controls, without an oversized surrounding panel. Card
   artwork fills each tile above icon actions; More info reveals metadata and
