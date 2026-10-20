@@ -43,6 +43,9 @@ def test_collection_tools_and_entry_routes_stay_direct(atlas_page, tmp_path, cou
     expect(cards).to_have_count(count)
     expect(page.locator('#tab-archive')).to_have_attribute('data-library-size', 'collection')
     assert page.locator('.home-start-actions button').count() == 4
+    expect(page.locator('.home-start-card small')).to_have_count(0)
+    assert page.locator('.home-start-card').evaluate_all(
+        'rows => rows.every(el => el.getBoundingClientRect().height <= 48 && !el.title)')
     starts = page.locator('.home-start-actions button').evaluate_all(
         'rows => rows.map(el => ({y:el.getBoundingClientRect().y, width:el.getBoundingClientRect().width}))')
     if atlas_page.viewport['width'] >= 1100:

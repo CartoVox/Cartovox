@@ -16,7 +16,9 @@ def test_home_guidance_and_offline_earth_review(atlas_page, tmp_path):
     expect(cards).to_have_count(4)
     for card in cards.all():
         card.scroll_into_view_if_needed()
-        assert card.locator('small').inner_text().strip()
+        expect(card.locator('small')).to_have_count(0)
+        assert card.get_attribute('title') is None
+        assert card.locator('strong').inner_text().strip()
         assert card.evaluate('el => el.scrollWidth <= el.clientWidth + 1')
     expect(page.locator('#home-start-timing')).to_have_count(0)
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')

@@ -703,8 +703,8 @@ This note grows as the work lands.
 
 - Start something new now places its four illustrated routes in one equal-width
   row on desktop, two columns on smaller windows and readable full-width rows
-  on phones. Descriptions wrap within each route instead of pushing Deep Time
-  onto a separate desktop row.
+  on phones. The options now show only their icon and name in compact buttons;
+  removed their explanatory descriptions and hover copy.
 - World collection now sits directly on the Library sheet with a matching
   section heading and controls, without an oversized surrounding panel. Card
   artwork fills each tile above icon actions; More info reveals metadata and

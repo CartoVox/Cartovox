@@ -398,6 +398,14 @@ def test_a_library_start_card_opens_create_on_its_route(atlas_page):
     assert page.locator("#create-route-title").inner_text() == (
         "Generate a new world · Running a game")
 
+    atlas_page.open_workspace("home", "archive")
+    page.locator('#tab-archive [data-open-draw]').click()
+    page.locator('#world-canvas-canvas').wait_for(state='visible')
+    page.locator('#world-canvas-close').click()
+    atlas_page.open_workspace("home", "archive")
+    page.locator('.home-start-card[data-open-tab="history"]').click()
+    page.locator('#tab-history.active').wait_for(state='visible')
+
 
 def test_two_custom_tongues_survive_reload_and_the_next_brief_collection(atlas_page):
     page = atlas_page.page

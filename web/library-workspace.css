@@ -223,6 +223,7 @@
   font-weight: 500;
   color: var(--ink);
 }
+#app .home-start-card { min-height: 42px; padding-block: var(--space-2); }
 #app .home-hero.is-compact .home-start-actions {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -252,7 +253,6 @@
 }
 #app .home-hero.is-compact .home-start-card strong { font: 550 var(--text-base)/1.25 var(--sans); }
 #app .home-hero.is-compact .home-start-card:hover { border-color: var(--library-route-colour); background: color-mix(in srgb, var(--library-route-colour) 11%, var(--sheet-2)); }
-#app .home-hero.is-compact .home-start-card small { font-size: var(--text-xs); }
 
 /* --- trash, folded ---------------------------------------------------------- */
 #app .trash-section { margin-top: 36px; padding-top: 0; border-top: 0; }
