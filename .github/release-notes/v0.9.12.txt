@@ -91,6 +91,23 @@ This note grows as the work lands.
   in a saved generated raster and keep their exact ownership. They no longer
   reject these snapshots as an invalid hand-drawn guide; newly drawn guides
   still require connected plate regions.
+- Archive ownership is journalled before creating its cleanup marker, so an
+  abrupt exit cannot leave an active world stuck behind an untracked marker.
+  Valid markers left by the earlier writer are recovered when the original
+  world is still present; unrelated markers and recovery packages are kept.
+  A mismatched saved folder identity now stops archiving before any world is
+  removed, preventing a package that the normal Restore action cannot accept.
+- Edited-world compatibility tests now generate and sculpt bounded worlds with
+  the tagged Delta V8, V9 and V10 code. Real process exits cover archive and
+  restore publication/cleanup, plus regeneration before and after publication
+  begins. Retained files, lore, views, added atlas areas and pending realm
+  sheets survive recovery and repeat builds. Terrain snapshots also retain
+  V8's original enclosed-water mask instead of reclassifying it as land.
+- Held V8 redraws retain older lake/population evidence and its existing
+  diagnostics. Completion requires unchanged simulation and canon and the
+  same known legacy failures; new errors or changed records still block it.
+  Those earlier failures remain visible rather than being marked repaired or
+  certified by a redraw. Fresh generation keeps its normal validation checks.
 - Switching from Discover to an imported map, a selected geological era or a
   chosen candidate clears the leftover discovery selection before building.
   Those foundations keep their chosen seeds and ordinary collection receipts.

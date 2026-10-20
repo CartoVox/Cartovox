@@ -221,6 +221,18 @@ def test_snapshot_keeps_drawn_geometry_and_does_not_readopt_removed_roads(tmp_pa
     assert pending(str(tmp_path)) == []
 
 
+def test_snapshot_keeps_legacy_enclosed_water_mask(tmp_path):
+    from world.terrain_import import import_heightfield
+    elevation, land, cfg = saved(tmp_path)
+    land[40, 80] = False
+    elevation[40, 80] = -20
+    np.savez_compressed(tmp_path/'world_data.npz', elevation=elevation, land=land)
+    (tmp_path/'snapshot.npz').write_bytes(snapshot.capture(str(tmp_path)))
+    result = import_heightfield(dataclasses.replace(cfg, terrain_heightmap_path='snapshot.npz',
+        terrain_ground='as_supplied'), Grid(96, 48, cfg.radius_km))
+    np.testing.assert_array_equal(result.land, land)
+
+
 def test_revision_restore_returns_to_pre_snapshot_foundation(tmp_path):
     from world.manifest import restore_revision_files
     saved(tmp_path)

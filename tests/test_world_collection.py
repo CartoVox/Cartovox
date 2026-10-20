@@ -26,6 +26,33 @@ def retained(directory):
     return {name:info['sha256'] for name,info in cards.inventory(directory)[0].items()}
 
 
+@pytest.mark.parametrize('valid', [True, False])
+def test_pre_journal_archive_marker_from_older_writer_is_recovered_safely(saved,valid):
+    card=cards.ensure(saved);expected=retained(saved)
+    owner=saved.parent/('.collection-'+card['id']+'.owner')
+    atomic_write_json(str(owner),dict(card_id=card['id'] if valid else 'unrelated',token='a'*32))
+    package=cards.card_folder(card['id'])/'archive-unreferenced.cartovox'
+    package.write_bytes(b'Keep this older recovery package')
+    result=cards.listing()
+    assert bool(result['damaged']) is not valid
+    assert owner.exists() is not valid
+    assert retained(saved)==expected and package.read_bytes()==b'Keep this older recovery package'
+    if valid:
+        cards.archive(card['id']);cards.restore(card['id'])
+        assert retained(saved)==expected
+
+
+def test_mismatched_folder_identity_is_rejected_before_archiving(saved):
+    card=cards.ensure(saved)
+    manifest=load_manifest(str(saved))
+    atomic_write_json(str(saved/'world.json'),dict(manifest,id='original-folder-name'))
+    before=retained(saved)
+    with pytest.raises(ValueError,match='identity does not match'):
+        cards.archive(card['id'])
+    assert saved.is_dir() and retained(saved)==before
+    assert cards.read(card['id'])['archive'] is None
+
+
 def test_edited_world_archive_restore_and_portable_backup(saved,tmp_path):
     for name in ['codex/author.md','writing/manuscript.json','campaigns.json','chronicle.json',
                  'overrides.json','unknown/future-version.data','renders/my-only-export/portrait.png']:

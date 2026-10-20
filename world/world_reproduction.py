@@ -199,6 +199,51 @@ def check_edits(world_dir, cfg, edits):
         raise ValueError('This world is preserving its rivers, settlements and lore. Choose Export → Keep current terrain for rebuilds to re-simulate features before changing simulation settings or Sculpt edits.')
 
 
+def _preserved_records(world_dir):
+    """Bind legacy validation to retained simulation and canon, not new artwork."""
+    root = Path(world_dir)
+    from .publication import _fingerprint
+    result = {}
+    for name in sorted(DATA_FILES):
+        path = root/name
+        if not path.is_file() or name.endswith(('.md', '.zip')):
+            continue
+        if name == 'world_summary.json':
+            summary = json.loads(path.read_bytes())
+            for key in ('atlas_render', 'atlas_plates'):
+                summary.pop(key, None)
+            data = json.dumps(summary, sort_keys=True).encode()
+            result[name] = hashlib.sha256(data).hexdigest()
+        else:
+            result[name] = _fingerprint(path)
+    return result
+
+
+def legacy_validation_baseline(world_dir):
+    """Older evidence may be kept, never silently upgraded into a new proof."""
+    from .build_stamp import GENERATOR_EPOCH, read_stamp
+    from .scientific_validation import validate_saved_world
+    stamp = read_stamp(read_json(str(Path(world_dir)/'world_config.json'), {}))
+    if not stamp or stamp['generator_epoch'] >= GENERATOR_EPOCH:
+        return None
+    validation = validate_saved_world(world_dir)
+    errors = [row for row in validation['checks'] if row['status'] == 'error']
+    incompatible = [row for row in errors if row['evidence'].get('failure_kind') != 'physical_contradiction']
+    # V8 carried earlier lake and population evidence under the same model
+    # versions. Keep those exact diagnostics when redrawing unchanged data;
+    # malformed arrays and every other invariant remain publication blockers.
+    if not incompatible or any(row['id'] not in {'hydrology.lake_flux', 'lore.military_evidence'}
+                               for row in incompatible):
+        return None
+    return dict(stamp=stamp, errors=errors, files=_preserved_records(world_dir))
+
+
+def preserves_legacy_validation(world_dir, validation, baseline):
+    return bool(baseline and enabled(str(world_dir))
+        and baseline['files'] == _preserved_records(world_dir)
+        and baseline['errors'] == [row for row in validation['checks'] if row['status'] == 'error'])
+
+
 def rebuild(cfg, *, log_callback=None, progress_callback=None, cancel_callback=None,
             commit_callback=None, begin=True, atlas_enabled=False, atlas_plan=None,
             atlas_stop_callback=None, **_unused):
@@ -214,6 +259,7 @@ def rebuild(cfg, *, log_callback=None, progress_callback=None, cancel_callback=N
     lore = read_json(str(root/'world_lore.json'), None)
     if not isinstance(lore, dict):
         raise ValueError('This world has no saved lore to preserve')
+    legacy_validation = legacy_validation_baseline(root)
     cancel()
     record = publication.begin(str(root)) if begin else None
     committed = False
@@ -270,7 +316,7 @@ def rebuild(cfg, *, log_callback=None, progress_callback=None, cancel_callback=N
         marker = read_json(str(root/MARKER), {})
         marker['redrawn_with'] = current_stamp()
         atomic_write_json(str(root/MARKER), marker)
-        publication.finish(str(root), numerical=True, summary=True)
+        publication.finish(str(root), numerical=True, summary=True, preserved_legacy=legacy_validation)
         progress(1.0, 'Saved world recreated')
         return summary
     except BaseException:

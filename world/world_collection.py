@@ -341,6 +341,17 @@ def recover(card):
     """Resume only owned, journalled operations; never guess that a copy is disposable."""
     directory=world_path(card); staged=directory.parent/('.collection-'+card['id'])
     owner=staged.with_name(staged.name+'.owner')
+    if (card['state']=='active' and owner.exists() and not staged.exists()
+            and not card.get('cleanup_token') and bound_world(card,directory)):
+        # The first writer could stop after creating this marker but before
+        # journalling it. Only remove a valid marker for this still-present
+        # original world; leave every unreferenced recovery package alone.
+        safe_folder(owner)
+        value=read_json(str(owner)) if owner.is_file() and owner.stat().st_size<=4096 else None
+        if (not isinstance(value,dict) or set(value)!={'card_id','token'}
+                or value['card_id']!=card['id'] or not re.fullmatch(r'[0-9a-f]{32}',str(value['token']))):
+            raise ValueError('Archive cleanup ownership could not be verified; files were kept')
+        owner.unlink();sync_directory(owner.parent)
     if card['state']=='archiving':
         if owner.exists(): require_stage_owner(card,staged)
         if staged.exists():
@@ -457,6 +468,8 @@ def archive(identifier, *, prepare_only=False):
             claim(directory)
             portable_marker(directory,card)
             manifest=load_manifest(str(directory)) or {}
+            if manifest.get('id')!=directory.name:
+                raise ValueError('The saved world identity does not match its folder; all files were kept. Restore the original folder name before archiving.')
             if manifest.get('project_status') not in (None,'completed') or not manifest.get('active_revision'):
                 raise ValueError('Finish the world before archiving it')
             before,total=inventory(directory)
@@ -520,8 +533,6 @@ def archive(identifier, *, prepare_only=False):
                 if staged.exists() or owner.exists(): raise ValueError('Archive recovery is required before retrying')
                 if not prepare_only:
                     token=uuid4().hex
-                    atomic_write_json(str(owner),dict(card_id=identifier,token=token))
-                    sync_directory(directory.parent)
                     card['cleanup_token']=token
                 card.update(state='active' if prepare_only else 'archiving',archive=dict(file=filename,sha256=_digest(target),bytes=target.stat().st_size,
                     original_bytes=original_bytes,saved_bytes=original_bytes-target.stat().st_size,retained_bytes=total))
@@ -530,6 +541,11 @@ def archive(identifier, *, prepare_only=False):
                     if previous and previous.get('file') != filename and re.fullmatch(r'archive-[0-9a-f]{32}\.cartovox',previous.get('file','')):
                         (card_folder(identifier)/previous['file']).unlink(missing_ok=True)
                     return card
+                # Journal ownership before creating a marker or moving files.
+                # A process exit before this journal leaves no orphan marker
+                # that an active card cannot safely recover on its next visit.
+                atomic_write_json(str(owner),dict(card_id=identifier,token=token))
+                sync_directory(directory.parent)
                 rename_path(directory,staged)
                 sync_directory(directory.parent)
                 if inventory(staged,source_directory=directory)[0]!=before:
