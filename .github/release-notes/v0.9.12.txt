@@ -10,7 +10,14 @@ This note grows as the work lands.
   row of Open/Restore, Archive, Favourite and Share icons. Action names appear
   on hover and keyboard focus. More info reveals the world status and backup
   details, with prepared-backup downloads and removal kept there too.
-- Card names, editions, seeds, traits and footer text now use larger type in
+- Card artwork now has engraved compass mounts, metallic edition frames,
+  subtle survey contours, a serif world title and a two-column trait display.
+  Each edition has its own palette and ornament; appearance stays tied to the
+  existing receipt without changing edition odds or rerolling saved cards.
+  The complete saved map fits inside its frame, including wide imported maps.
+- Removed the card ID and collectible/reproducibility slogan from the artwork
+  and shared PNG. Card ID is available under More info.
+- Card names, editions, seeds and traits now use larger type in
   the artwork and shared PNG. Wider gallery tiles use the available horizontal
   space to keep those details readable, with long text fitted inside the frame.
 - The larger card viewer gives more space to the artwork, with Share beside

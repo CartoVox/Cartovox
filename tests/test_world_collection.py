@@ -124,11 +124,46 @@ def test_same_seed_cannot_reproduce_a_rare_edition(saved,tmp_path,monkeypatch):
 
 def test_exported_card_is_a_real_image_with_persistent_receipt(saved):
     card=cards.ensure(saved)
-    with Image.open(io.BytesIO(cards.card_image(card['id']))) as image:
+    receipt=cards.read(card['id'])
+    artwork=cards.card_image(card['id'])
+    assert cards.card_image(card['id'])==artwork
+    assert cards.read(card['id'])==receipt
+    with Image.open(io.BytesIO(artwork)) as image:
         assert image.size==(800,1080) and image.format=='PNG'
     assert (cards.card_folder(card['id'])/'thumbnail.png').is_file()
     cards.archive(card['id'])
     assert cards.card_image(card['id']).startswith(b'\x89PNG')
+
+
+@pytest.mark.parametrize('edition', list(cards.COLORS))
+@pytest.mark.parametrize('name', ['The Northern Kingdoms and Their Outlying Isles', 'W'*240])
+def test_card_artwork_keeps_map_edges_and_text_inside_frame(tmp_path,monkeypatch,edition,name):
+    from PIL import ImageDraw
+    from world.collection_artwork import render_card
+    source=Image.new('RGB',(300,60),'#123456')
+    source.paste((255,0,255),(0,0,12,60))
+    source.paste((0,255,255),(288,0,300,60))
+    thumbnail=tmp_path/'wide-map.png';source.save(thumbnail)
+    identifier='card_'+'a'*32
+    card=dict(id=identifier,name=name,edition=edition,seed=2147483647,origin='imported',
+              traits=[dict(label=label,value=value,unit=unit) for label,value,unit in
+                      [('Continents',8,''),('Islands',46,''),('Land',29.0,'%'),('Highest peak',10746,' m')]])
+    drawn=[]
+    original=ImageDraw.ImageDraw.text
+    def track_text(draw,xy,text,*args,**kwargs):
+        bounds=draw.textbbox(xy,text,font=kwargs.get('font'))
+        assert 34<=bounds[0]<bounds[2]<=766 and 34<=bounds[1]<bounds[3]<=1045,(text,bounds)
+        for previous,box in drawn:
+            assert bounds[2]<=box[0] or bounds[0]>=box[2] or bounds[3]<=box[1] or bounds[1]>=box[3],(previous,text)
+        drawn.append((text,bounds))
+        return original(draw,xy,text,*args,**kwargs)
+    monkeypatch.setattr(ImageDraw.ImageDraw,'text',track_text)
+    with Image.open(io.BytesIO(render_card(card,thumbnail))) as image:
+        colors={color:count for count,color in image.getcolors(800*1080)}
+        assert colors.get((255,0,255),0)>20 and colors.get((0,255,255),0)>20
+    text=' '.join(value for value,_ in drawn)
+    assert identifier not in text and 'Local collectible' not in text and 'reproducible' not in text
+    assert '10746 m' in text and '2147483647' in text
 
 
 def test_corrupt_archive_never_overwrites_or_publishes_a_world(saved):

@@ -681,6 +681,7 @@
           </div>
           <div id="collection-info-${id}" class="collection-card-body" ${expanded ? '' : 'hidden'}><h3>${escapeHtml(card.name)}</h3>
           <p>${escapeHtml(card.edition)} edition · ${escapeHtml(card.origin)} · ${escapeHtml(card.state)}</p>
+          <p class="collection-receipt">Card ID <code>${id}</code></p>
           ${card.archive ? `<p>${card.state === 'active' ? 'Prepared backup '+formatBytes(card.archive.bytes)+' · World kept' : 'Archive '+formatBytes(card.archive.bytes)+' · '+(card.archive.saved_bytes >= 0 ? formatBytes(card.archive.saved_bytes)+' reclaimed' : 'Includes linked-scene recovery copies')}</p>
           <div class="collection-backup-actions"><button type="button" class="btn btn-ghost btn-sm" data-collection-action="backup">Download backup</button>
           ${card.state === 'active' ? '<button type="button" class="btn btn-ghost btn-sm" data-collection-action="discard">Remove prepared backup</button>' : ''}</div>` : ''}

@@ -19,7 +19,7 @@ import time
 from uuid import uuid4
 import zipfile
 
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+from PIL import Image
 
 from . import paths
 from .document_lock import document_lock
@@ -626,36 +626,8 @@ def favorite(identifier,value):
 def card_image(identifier):
     with transaction():
         card=read(identifier);folder=card_folder(identifier)
-        color=COLORS[card['edition']]
-        image=Image.new('RGB',(800,1080),'#11212b');draw=ImageDraw.Draw(image)
-        draw.rounded_rectangle((12,12,787,1067),radius=30,outline=color,width=8)
-        if card['edition'] in ('rare','legendary','mythic'):
-            # A foil-like frame is keyed to the minted card identity, never its seed.
-            phase=int(hashlib.sha256(identifier.encode()).hexdigest()[:4],16)%70
-            for offset in range(-1080+phase,800,70):
-                draw.line((offset,20,offset+1080,1060),fill='#294453',width=2)
-            draw.rounded_rectangle((32,28,768,1052),radius=22,outline=color,width=2)
-            draw.rounded_rectangle((36,190,764,599),radius=12,fill='#11212b',outline=color,width=3)
-        def font(size):
-            try: return ImageFont.truetype(str(paths.resource_root()/'web/vendor/fonts/Archivo-Variable.ttf'),size)
-            except OSError: return ImageFont.load_default(size=size)
-        def text(y,value,size=36,fill='#edf1e5'):
-            value=str(value)
-            while draw.textlength(value,font=font(size))>710 and len(value)>1: value=value[:-2]+'…'
-            draw.text((45,y),value,font=font(size),fill=fill)
-        text(40,'CARTOVOX · WORLD COLLECTION',26,color)
-        text(85,card.get('name','World'),52)
-        text(158,card['edition'].upper()+' EDITION',32,color)
-        thumb=safe_folder(folder/'thumbnail.png')
-        if thumb.is_file():
-            with Image.open(thumb) as art: image.paste(ImageOps.fit(art.convert('RGB'),(710,380)),(45,205))
-        text(610,'Seed '+str(card.get('seed','—')),32)
-        for i,trait in enumerate(card.get('traits',[])[:4]):
-            text(665+i*58,trait['label']+': '+str(trait['value'])+trait['unit'])
-        text(900,'Origin: '+card.get('origin','saved').title(),30)
-        text(950,card['id'],22,color)
-        text(995,'Local collectible · Geography stays reproducible',24)
-        output=io.BytesIO();image.save(output,'PNG');return output.getvalue()
+        from .collection_artwork import render_card
+        return render_card(card, safe_folder(folder/'thumbnail.png'))
 
 
 def discard_preview(identifier):
