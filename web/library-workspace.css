@@ -378,8 +378,7 @@
 }
 
 @layer workspaces {
-  /* The collection is another shelf on the Library sheet. Full-size artwork
-     belongs in its viewer and shared PNG, rather than every browsing tile. */
+  /* The artwork leads; details stay available through each card’s info control. */
   #app .world-collection { margin: var(--space-5) auto; padding: 0; border: 0; background: transparent; }
   #app .collection-summary {
     display: flex; align-items: baseline; gap: var(--space-3);
@@ -391,7 +390,6 @@
   #app .collection-summary h2 { margin: 0; font: 500 var(--text-xl)/1.3 var(--serif); }
   #app #collection-count { font: var(--text-xs)/1.3 var(--mono); color: var(--ink-3); }
   #app .collection-summary:hover h2 { color: var(--brass); }
-  #app .collection-intro { margin: var(--space-3) 0; color: var(--ink-2); font-size: var(--text-sm); }
   #app .collection-tools {
     display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3);
     align-items: end; margin: var(--space-3) 0 var(--space-4);
@@ -403,41 +401,40 @@
   #app .collection-tools > .btn { min-height: var(--control-h); }
   #app #collection-status { margin: var(--space-3) 0; font-size: var(--text-sm); overflow-wrap: anywhere; }
   #app #collection-status:empty { display: none; }
-  #app .collection-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 268px), 1fr)); gap: 18px; }
+  #app .collection-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 224px), 1fr)); align-items: start; gap: var(--space-5) var(--space-4); }
   #app .collection-grid > p { grid-column: 1 / -1; margin: 0; color: var(--ink-2); font-size: var(--text-sm); }
-  #app .collection-card {
-    display: flex; flex-direction: column; gap: var(--space-3); min-width: 0;
-    padding: var(--space-3); border: 1px solid var(--rule); background: var(--sheet-3);
-  }
-  #app .collection-card-overview { display: grid; grid-template-columns: 88px minmax(0, 1fr); align-items: start; gap: var(--space-3); }
-  #app .collection-picture { padding: 0; border: 0; width: 100%; display: block; background: transparent; color: var(--ink-2); cursor: pointer; }
+  #app .collection-card { display: grid; gap: var(--space-2); min-width: 0; }
+  #app .collection-picture { padding: 0; border: 0; width: 100%; display: block; background: transparent; cursor: pointer; }
   #app .collection-picture img { display: block; width: 100%; height: auto; aspect-ratio: 800/1080; object-fit: contain; }
-  #app .collection-picture span { display: block; margin-top: var(--space-1); font-size: var(--text-xs); }
-  #app .collection-picture:hover span { color: var(--accent); }
-  #app .collection-card-body { display: grid; gap: var(--space-2); min-width: 0; }
-  #app .collection-card h3 { margin: 0; font: 500 var(--text-xl)/1.25 var(--serif); }
+  #app .collection-card-body:not([hidden]) { display: grid; gap: var(--space-2); min-width: 0; padding: var(--space-3); background: var(--sheet-3); border: 1px solid var(--rule); }
+  #app .collection-card h3 { margin: 0; font: 500 var(--text-lg)/1.25 var(--serif); }
   #app .collection-card p { margin: 0; color: var(--ink-2); font-size: var(--text-xs); line-height: 1.5; }
   #app .collection-card :is(h3, p) { overflow-wrap: anywhere; }
-  #app .collection-card-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: auto; }
-  #app .collection-card-actions .btn { height: auto; min-height: var(--control-h-sm); max-width: 100%; white-space: normal; }
-  #app .collection-card-actions .btn-ghost { background: var(--sheet-4); color: var(--ink); }
-  #app .collection-card-actions .btn-ghost:hover { background: var(--bg-hover); }
-  #app .world-collection > .side-note { max-width: 85ch; font-size: var(--text-xs); line-height: 1.5; margin-top: var(--space-3); }
+  #app .collection-card-actions, .collection-viewer-actions { display: flex; justify-content: center; gap: var(--space-2); }
+  .collection-action { position: relative; flex: 0 0 auto; }
+  #app .collection-action[aria-pressed="true"] { color: var(--brass); background: var(--accent-dim); }
+  #app .collection-action[aria-pressed="true"] .icon { fill: currentColor; }
+  .collection-action-label { display: none; position: absolute; z-index: 2; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); width: max-content; max-width: 180px; padding: 5px 8px; background: var(--sheet); color: var(--ink); border: 1px solid var(--rule); border-radius: 4px; font: 400 var(--text-xs)/1.35 var(--sans); white-space: normal; pointer-events: none; }
+  .collection-action:is(:hover, :focus-visible) .collection-action-label { display: block; }
+  .collection-viewer-actions { flex-shrink: 0; }
+  .collection-viewer-actions .collection-action-label { top: calc(100% + 6px); bottom: auto; left: auto; right: 0; transform: none; }
+  #app .collection-backup-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  #app .collection-backup-actions .btn { height: auto; min-height: var(--control-h-sm); max-width: 100%; white-space: normal; }
   #collection-card-dialog {
-    box-sizing: border-box; width: min(480px, calc(100vw - var(--space-5)));
-    max-height: calc(100dvh - var(--space-5)); overflow: auto; padding: var(--space-4);
+    box-sizing: border-box; width: min(600px, calc(100vw - var(--space-5)));
+    max-height: calc(100dvh - var(--space-5)); overflow: auto; padding: var(--space-3);
     color: var(--ink); background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--space-3);
   }
   #collection-card-dialog::backdrop { background: color-mix(in srgb, var(--dock-bg) 45%, transparent); }
   #collection-card-dialog > header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3); }
-  #collection-card-title { margin: 0; font: 500 var(--text-xl)/1.25 var(--serif); overflow-wrap: anywhere; }
-  #collection-card-image { display: block; max-width: 100%; width: auto; height: auto; max-height: min(54dvh, 460px); margin: 0 auto; }
-  #collection-card-description { margin: var(--space-3) 0; font-size: var(--text-xs); line-height: 1.5; }
+  #collection-card-title { min-width: 0; margin: 0; font: 500 var(--text-xl)/1.25 var(--serif); overflow-wrap: anywhere; }
+  #collection-card-image { display: block; max-width: 100%; width: auto; height: auto; max-height: calc(100dvh - 150px); margin: 0 auto; }
 }
 
 @media (max-width: 620px) {
 @layer workspaces {
   #app .home-hero.is-compact .home-start-actions { grid-template-columns: minmax(0, 1fr); }
   #app .collection-filter { flex: 1 1 160px; }
+  #app .collection-card-actions .icon-btn { width: 44px; height: 44px; }
 }
 }

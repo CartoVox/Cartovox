@@ -6,6 +6,17 @@ This note grows as the work lands.
 
 ## World collection and storage
 
+- Collection cards now put the artwork first, filling each tile above a compact
+  row of Open/Restore, Archive, Favourite and Share icons. Action names appear
+  on hover and keyboard focus. More info reveals the world status and backup
+  details, with prepared-backup downloads and removal kept there too.
+- The larger card viewer gives more space to the artwork, with Share beside
+  Close. Removed its explanatory paragraph and the collection's introductory
+  and footer copy. Search, filters and archive confirmation remain available.
+- Checked the collection in both themes on desktop, laptop and phone, including
+  long names, keyboard labels, More info, filtering, PNG downloads and edited
+  world archive/cancel/restore with exact retained-file comparisons.
+
 - Library now has a permanent World collection with illustrated collectible
   cards, measured discovery traits, favourites, search, available/archived
   filters and a rare-edition filter. Cards open in a larger view and share
@@ -684,11 +695,11 @@ This note grows as the work lands.
   on phones. Descriptions wrap within each route instead of pushing Deep Time
   onto a separate desktop row.
 - World collection now sits directly on the Library sheet with a matching
-  section heading, controls and card actions. Compact collectible previews
-  replace the oversized full-art tiles and surrounding panel. View card opens
-  the complete artwork in a fitted viewer; shared PNGs keep the original art.
-  Search, filters, favourites, prepared backups, archive and restore remain
-  available. Long names and extra backup actions wrap within their cards.
+  section heading and controls, without an oversized surrounding panel. Card
+  artwork fills each tile above icon actions; More info reveals metadata and
+  backup actions. Clicking the artwork opens a fitted viewer; shared PNGs keep
+  the original art. Search, filters, favourites, prepared backups, archive and
+  restore remain available. Long names and backup actions wrap within More info.
 - Collection and Trash use the shared disclosure chevron. The card viewer
   follows the app's typography and close-button placement, with its image
   sized to the current window.

@@ -32,12 +32,20 @@ def test_cards_archive_cancel_restore_favorite_and_share(atlas_page,tmp_path):
     identifier=card.get_attribute('data-collection-id')
     card.locator('[data-collection-action="view"]').click()
     expect(page.locator('#collection-card-dialog')).to_be_visible()
-    expect(page.locator('#collection-card-description')).to_contain_text('independent of the world seed')
+    expect(page.locator('#collection-card-description')).to_have_count(0)
+    expect(page.locator('#collection-card-image')).to_be_visible()
     with page.expect_download() as event:page.locator('#collection-card-share').click()
     assert Path(event.value.path()).read_bytes().startswith(b'\x89PNG')
+    viewer_png = Path(event.value.path()).read_bytes()
     page.locator('#collection-card-close').click()
+    with page.expect_download() as event:card.locator('[data-collection-action="share"]').click()
+    assert Path(event.value.path()).read_bytes() == viewer_png
+    card.locator('[data-collection-action="info"]').click()
     card.locator('[data-collection-action="favorite"]').click()
     expect(card.locator('[data-collection-action="favorite"]')).to_have_attribute('aria-pressed','true')
+    expect(card.locator('.collection-card-body')).to_be_visible()
+    expect(card.locator('[data-collection-action="info"]')).to_have_attribute('aria-expanded','true')
+    card.locator('[data-collection-action="info"]').click()
     page.locator('#collection-filter').select_option('favorites')
     expect(page.locator('#collection-grid .collection-card')).to_have_count(1)
     # First cancel after the package has been prepared and verified.
@@ -56,6 +64,7 @@ def test_cards_archive_cancel_restore_favorite_and_share(atlas_page,tmp_path):
     expect(card.locator('[data-collection-action="restore"]')).to_be_visible()
     page.locator('#collection-filter').select_option('archived')
     page.screenshot(path=str(tmp_path/'archived-collection.png'))
+    card.locator('[data-collection-action="info"]').click()
     with page.expect_download() as event:card.locator('[data-collection-action="backup"]').click()
     with zipfile.ZipFile(event.value.path()) as archive:
         assert archive.testzip() is None
@@ -70,6 +79,8 @@ def test_cards_archive_cancel_restore_favorite_and_share(atlas_page,tmp_path):
     expect(card).to_have_attribute('data-collection-id',identifier)
     expect(card.locator('[data-collection-action="favorite"]')).to_have_attribute('aria-pressed','true')
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+    card.locator('[data-collection-action="open"]').click()
+    atlas_page.wait_for_map_ready()
 
 
 def test_discover_entry_uses_create_and_seed_typing_opts_out(atlas_page):
@@ -94,6 +105,9 @@ def test_prepared_backup_after_reload_can_be_downloaded_and_removed(atlas_page):
     package=atlas_page.server.world_dir.parent.parent/'world-collection'/identifier/response.json()['card']['archive']['file']
     assert package.exists()
     atlas_page.reload();page,card=collection(atlas_page)
+    expect(card.locator('.collection-card-body')).not_to_be_visible()
+    card.locator('[data-collection-action="info"]').click()
+    expect(card.locator('.collection-card-body')).to_be_visible()
     expect(card).to_contain_text('Prepared backup')
     expect(card).to_contain_text('World kept')
     expect(card).not_to_contain_text('reclaimed')
@@ -132,7 +146,8 @@ def test_real_discovery_generation_mints_one_card_and_reopening_keeps_it(atlas_p
     before=card['id']
     page.locator('#collection-search').fill(card['name'])
     target=page.locator('[data-collection-id="'+before+'"]')
-    expect(target).to_contain_text('mythic edition')
+    target.locator('[data-collection-action="info"]').click()
+    expect(target.locator('.collection-card-body')).to_contain_text('mythic edition')
     target.locator('[data-collection-action="open"]').click()
     atlas_page.wait_for_map_ready()
     page,_=collection(atlas_page)

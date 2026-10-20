@@ -635,10 +635,24 @@
     let collectionReadVersion = 0;
     let selectedCard = null;
     let collectionBusy = false;
+    const expandedCollectionCards = new Set();
     const collectionNode = id => doc?.getElementById?.(id);
     function collectionStatus(message) {
       const node = collectionNode('collection-status');
       if (node) node.textContent = message;
+    }
+    // Keep labels available to keyboard and assistive-technology users while
+    // giving the artwork, rather than duplicate metadata, the browsing space.
+    function collectionIcon(action, label, attributes = '') {
+      const icons = {
+        open: '<use href="#i-open"/>',
+        archive: '<path d="M4 8h16v12H4zM3 4h18v4H3zM9 12h6"/>',
+        restore: '<path d="M4 8h16v12H4zM3 4h18v4H3zM12 17v-6m-3 3 3-3 3 3"/>',
+        favorite: '<use href="#i-star"/>',
+        share: '<path d="M5 13v7h14v-7M12 16V3m-4 4 4-4 4 4"/>',
+        info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v1"/>',
+      };
+      return `<button type="button" class="icon-btn collection-action" data-collection-action="${action}" aria-label="${escapeHtml(label)}" ${attributes}><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${icons[action]}</svg><span class="collection-action-label" aria-hidden="true">${escapeHtml(label)}</span></button>`;
     }
     function renderCollection() {
       const grid = collectionNode('collection-grid');
@@ -655,19 +669,21 @@
       grid.innerHTML = cards.length ? cards.map(card => {
         const id = escapeHtml(card.id);
         const command = card.state === 'archived' ? 'restore' : card.state === 'active' ? 'open' : '';
-        return `<article class="collection-card" data-edition="${escapeHtml(card.edition)}" data-collection-id="${id}">
-          <div class="collection-card-overview">
-          <button class="collection-picture" type="button" data-collection-action="view" aria-label="View card for ${escapeHtml(card.name)}"><img loading="lazy" src="/api/collection/${id}/image?v=${card.updated_at}" alt="${escapeHtml(card.edition)} edition: ${escapeHtml(card.name)}"><span>View card</span></button>
-          <div class="collection-card-body"><h3>${escapeHtml(card.name)}</h3>
+        const expanded = expandedCollectionCards.has(card.id);
+        return `<article class="collection-card" data-edition="${escapeHtml(card.edition)}" data-collection-id="${id}" aria-label="${escapeHtml(card.name)}">
+          <button class="collection-picture" type="button" data-collection-action="view" aria-label="View card for ${escapeHtml(card.name)}"><img loading="lazy" src="/api/collection/${id}/image?v=${card.updated_at}" alt="${escapeHtml(card.edition)} edition: ${escapeHtml(card.name)}"></button>
+          <div class="collection-card-actions">
+          ${command ? collectionIcon(command, command === 'restore' ? 'Restore world' : 'Open world') : ''}
+          ${card.state === 'active' ? collectionIcon('archive', 'Archive to save space') : ''}
+          ${collectionIcon('favorite', card.is_favorite ? 'Unfavourite' : 'Favourite', `aria-pressed="${card.is_favorite}"`)}
+          ${collectionIcon('share', 'Share card')}
+          ${collectionIcon('info', 'More info', `aria-expanded="${expanded}" aria-controls="collection-info-${id}"`)}
+          </div>
+          <div id="collection-info-${id}" class="collection-card-body" ${expanded ? '' : 'hidden'}><h3>${escapeHtml(card.name)}</h3>
           <p>${escapeHtml(card.edition)} edition · ${escapeHtml(card.origin)} · ${escapeHtml(card.state)}</p>
-          ${card.archive ? `<p>${card.state === 'active' ? 'Prepared backup '+formatBytes(card.archive.bytes)+' · World kept' : 'Archive '+formatBytes(card.archive.bytes)+' · '+(card.archive.saved_bytes >= 0 ? formatBytes(card.archive.saved_bytes)+' reclaimed' : 'Includes linked-scene recovery copies')}</p>` : ''}
-          </div></div><div class="collection-card-actions">
-          ${command ? `<button type="button" class="btn ${command === 'restore' ? 'btn-primary' : 'btn-ghost'} btn-sm" data-collection-action="${command}">${command === 'restore' ? 'Restore world' : 'Open world'}</button>` : ''}
-          ${card.state === 'active' ? '<button type="button" class="btn btn-ghost btn-sm" data-collection-action="archive">Archive to save space</button>' : ''}
-          <button type="button" class="btn btn-ghost btn-sm" data-collection-action="favorite" aria-pressed="${card.is_favorite}">${card.is_favorite ? 'Unfavourite' : 'Favourite'}</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-collection-action="share">Share card</button>
-          ${card.archive ? '<button type="button" class="btn btn-ghost btn-sm" data-collection-action="backup">Download backup</button>' : ''}
-          ${card.state === 'active' && card.archive ? '<button type="button" class="btn btn-ghost btn-sm" data-collection-action="discard">Remove prepared backup</button>' : ''}
+          ${card.archive ? `<p>${card.state === 'active' ? 'Prepared backup '+formatBytes(card.archive.bytes)+' · World kept' : 'Archive '+formatBytes(card.archive.bytes)+' · '+(card.archive.saved_bytes >= 0 ? formatBytes(card.archive.saved_bytes)+' reclaimed' : 'Includes linked-scene recovery copies')}</p>
+          <div class="collection-backup-actions"><button type="button" class="btn btn-ghost btn-sm" data-collection-action="backup">Download backup</button>
+          ${card.state === 'active' ? '<button type="button" class="btn btn-ghost btn-sm" data-collection-action="discard">Remove prepared backup</button>' : ''}</div>` : ''}
           </div></article>`;
       }).join('') : '<p>No cards match this view. Finished worlds receive a permanent card when the Library opens.</p>';
       grid.querySelectorAll('button').forEach(button => { button.disabled = collectionBusy; });
@@ -706,7 +722,6 @@
       collectionNode('collection-card-title').textContent=card.name;
       collectionNode('collection-card-image').src=`/api/collection/${encodeURIComponent(card.id)}/image?v=${card.updated_at}`;
       collectionNode('collection-card-image').alt=`${card.edition} edition world card for ${card.name}`;
-      collectionNode('collection-card-description').textContent=`${card.edition} edition · ${card.origin}. Measured traits describe the discovery snapshot. Edition odds are independent of the world seed. This locally recorded card is not a verified ownership certificate.`;
       collectionNode('collection-card-dialog').showModal();
     }
     async function collectionAction(event) {
@@ -715,6 +730,14 @@
       const card=collectionCards.find(row => row.id === button.closest('[data-collection-id]')?.dataset.collectionId);
       if (!card) return;
       const action=button.dataset.collectionAction;
+      if (action==='info') {
+        const expanded = !expandedCollectionCards.has(card.id);
+        if (expanded) expandedCollectionCards.add(card.id);
+        else expandedCollectionCards.delete(card.id);
+        button.setAttribute('aria-expanded', String(expanded));
+        collectionNode(button.getAttribute('aria-controls')).hidden = !expanded;
+        return;
+      }
       if (action==='view') { viewCollectionCard(card); return; }
       if (action==='open') { await context.openWorld(card.world_id); return; }
       ++collectionReadVersion;

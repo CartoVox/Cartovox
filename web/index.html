@@ -6556,7 +6556,6 @@
 
           <details id="world-collection" class="world-collection">
             <summary class="collection-summary"><h2>World collection</h2> <span id="collection-count"></span></summary>
-            <p class="collection-intro">Keep your world cards here. Archive to save space while preserving original maps and edited data.</p>
             <div class="collection-tools">
               <label class="collection-search">Search cards <input id="collection-search" type="search" aria-controls="collection-grid" placeholder="World name, seed or edition"></label>
               <label class="collection-filter">Show <select id="collection-filter" aria-controls="collection-grid"><option value="all">All cards</option><option value="favorites">Favourites</option><option value="archived">Archived worlds</option><option value="active">Available worlds</option><option value="rare">Rare, Legendary and Mythic</option></select></label>
@@ -6564,13 +6563,16 @@
             </div>
             <p id="collection-status" role="status" aria-live="polite"></p>
             <div id="collection-grid" class="collection-grid"></div>
-            <p class="side-note">Archived worlds remain on this device. Back up the collection or download its .cartovox package before changing computers. Linked scenes stay in Scene Studio, and their snapshots travel in the package. Existing scenes are never rolled back by restoring a world.</p>
           </details>
           <dialog id="collection-card-dialog" aria-labelledby="collection-card-title">
-            <header><h2 id="collection-card-title">World card</h2><button id="collection-card-close" type="button" class="icon-btn" data-panel-close aria-label="Close world card">×</button></header>
+            <header>
+              <h2 id="collection-card-title">World card</h2>
+              <div class="collection-viewer-actions">
+                <button id="collection-card-share" type="button" class="icon-btn collection-action" aria-label="Share card / save PNG"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13v7h14v-7M12 16V3m-4 4 4-4 4 4"/></svg><span class="collection-action-label" aria-hidden="true">Share card / save PNG</span></button>
+                <button id="collection-card-close" type="button" class="icon-btn" data-panel-close aria-label="Close world card">×</button>
+              </div>
+            </header>
             <img id="collection-card-image" alt="">
-            <p id="collection-card-description"></p>
-            <div class="btn-row"><button id="collection-card-share" type="button" class="btn btn-primary btn-sm">Share card / save PNG</button></div>
           </dialog>
 
           <!-- Trash folds away but always says how much it can give back. -->
