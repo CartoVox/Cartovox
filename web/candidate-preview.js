@@ -25,6 +25,7 @@
       // The build's structural inputs (AtlasCreateWorkflow.generationInputs),
       // so the preview of a seed is the world that seed builds.
       const generationInputs = context.generationInputs || (() => ({}));
+      const inputSignature = context.inputSignature || (() => '');
       const generationAction = context.generationAction
         || (() => ({ label: 'Generate this world' }));
       const syncPresetUI = context.syncPresetUI || (() => {});
@@ -36,6 +37,13 @@
       const onPreview = context.onPreview || (() => {});
       let initialized = false;
       let previewVersion = 0;
+      let requestedPreview = null;
+      let requestedTier = null;
+      const tierListeners = [];
+      function selectedTier() {
+        const value = doc.querySelector?.('input[name="header-tier"]:checked')?.value;
+        return ['sketch', 'quick', 'full'].includes(value) ? value : null;
+      }
 
       function previewNode(id) {
         return doc.getElementById?.(id) || null;
@@ -48,11 +56,23 @@
       }
 
       function init() {
+        if (initialized) return controller;
         initialized = true;
+        const refresh = () => Promise.resolve().then(() => {
+          if (initialized && requestedPreview && !state.activeWorldId
+              && requestedTier !== selectedTier()) preview(...requestedPreview);
+        });
+        const controls = [...(doc.querySelectorAll?.('input[name="header-tier"]') || []),
+          previewNode('header-memory-profile'), previewNode('header-atlas')];
+        for (const control of controls) {
+          control?.addEventListener?.('change', refresh);
+          if (control) tierListeners.push([control, refresh]);
+        }
         return controller;
       }
 
       function cancel(options = {}) {
+        requestedPreview = null;
         previewVersion += 1;
         setBusy(false);
         if (options.hide) {
@@ -64,6 +84,8 @@
       function dispose() {
         if (!initialized) return;
         initialized = false;
+        tierListeners.splice(0).forEach(([radio, handler]) => radio.removeEventListener?.('change', handler));
+        requestedPreview = null;
         cancel({ hide: true });
       }
 
@@ -108,6 +130,9 @@
         const matchingChoice = !state.createSeedShortcut && subject
           && Number(subject.seed) === Number(seed) ? choiceId : null;
         if (!initialized) return null;
+        requestedPreview = [seed, preset, choiceId];
+        const tier = selectedTier();
+        requestedTier = tier;
         const version = ++previewVersion;
         setBusy(true);
         if (elements.mapMouseCoords) {
@@ -171,6 +196,7 @@
           }
           previewContext?.classList?.remove('hidden');
 
+          const signature = inputSignature();
           const response = await request('/api/preview', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -179,6 +205,7 @@
               preset,
               width: 720,
               height: 360,
+              ...(tier ? { tier } : {}),
               ...generationInputs({ candidate: matchingChoice }),
             }),
           });
@@ -200,7 +227,8 @@
           await decodeThumbnail(data.thumbnail);
           if (!isCurrent(version)) return null;
           state.activeWorldData = data;
-          state.lastPreview = { seed: Number(seed), preset: String(preset), data };
+          state.lastPreview = { seed: Number(seed), preset: String(preset),
+            inputSignature: signature, data };
           onPreview(state.lastPreview);
           if (elements.activeMapImg) elements.activeMapImg.src = data.thumbnail;
           win.planetGlobe?.updateTexture?.(data.thumbnail);

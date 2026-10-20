@@ -329,8 +329,12 @@
         if (kind === 'seed') {
           const seed = seedValue();
           const last = state.lastPreview;
-          subject = last && seed !== null && Number(last.seed) === seed ? last.data
-            : view?.sharpFor?.(seed) || null;
+          const tier = doc.querySelector?.('input[name="header-tier"]:checked')?.value || null;
+          const matching = last && seed !== null && Number(last.seed) === seed
+            && last.preset === (state.activePreset || 'balanced')
+            && (last.data?.preview?.tier || null) === tier
+            && last.inputSignature === briefSignature();
+          subject = view?.sharpFor?.(seed) || (matching ? last.data : null);
         }
         const title = node('create-choose-title');
         if (title) title.textContent = foundation ? foundation.name || 'Your map'
@@ -339,7 +343,7 @@
         const empty = node('create-choose-empty');
         const picture = foundation
           ? foundation.placement_data_url || foundation.preview_data_url || ''
-          : subject?.thumbnail || '';
+          : subject?.thumbnail || (kind === 'seed' ? view?.previewImageFor?.(seedValue()) : '') || '';
         if (image) {
           image.hidden = !picture;
           if (picture && image.getAttribute?.('src') !== picture) image.src = picture;
@@ -363,8 +367,8 @@
         if (seedOut) seedOut.textContent = world ? String(world.seed) : '';
         const recipeNote = node('create-chosen-settings-note');
         if (recipeNote) recipeNote.hidden = !world?.variation_overrides;
-        // A chosen candidate's sharper map, once drawn at the size a Quick
-        // build simulates, answers for it here: its own figures and checks,
+        // A chosen candidate's sharper map, drawn at the selected build grid,
+        // answers for it here: its own figures and checks,
         // with a line for each check that changed since the card.
         const detail = kind === 'candidate' ? view?.detailFor?.(world) || null : null;
         const shown = detail || subject;

@@ -165,6 +165,13 @@ def post_preview(body: Body, _params: Mapping[str, str],
     seed, error = number_field(body, "seed", 60613)
     if error is not None:
         return error
+    tier = body.get("tier")
+    if tier is not None:
+        from world.generation_quality import normalise_tier
+        try:
+            tier = normalise_tier(tier)
+        except (TypeError, ValueError) as exc:
+            return JsonResponse({"error": str(exc)}, 400)
     preset = body.get("preset", "balanced")
     width = body.get("width", 720)
     height = body.get("height", 360)
@@ -182,6 +189,7 @@ def post_preview(body: Body, _params: Mapping[str, str],
         zones = zone_plan(normalised)
         preview = generate_preview(seed, preset=preset, width=width,
                                    height=height, overrides=overrides,
+                                   **({"tier": tier} if tier is not None else {}),
                                    tectonic_intent=intent,
                                    climate_zones=zones["applied"],
                                    measured_zones=zones["measured"],
@@ -198,6 +206,7 @@ def post_preview(body: Body, _params: Mapping[str, str],
         preset, overrides = compiled_overrides(inputs, preset=preset)
         preview = generate_preview(seed, preset=preset, width=width,
                                    height=height, overrides=overrides,
+                                   **({"tier": tier} if tier is not None else {}),
                                    tectonic_intent=intent)
     preview["inputs_hash"] = inputs_hash(inputs)
     return JsonResponse(preview)

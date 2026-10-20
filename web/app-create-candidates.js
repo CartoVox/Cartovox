@@ -136,6 +136,7 @@
           renderStatsStrip: actions.renderStatsStrip,
           renderActiveCodexView: actions.renderActiveCodexView,
           generationInputs: options => actions.generationInputs(options),
+          inputSignature: () => services.createGenerationControlsDomain.briefSignature(),
           generationAction: actions.currentGenerationActionModel,
           syncPresetUI: actions.syncPresetUI,
           saveWorkspace: actions.saveCandidateWorkspace,

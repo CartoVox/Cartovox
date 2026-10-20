@@ -660,6 +660,30 @@ This note grows as the work lands.
   coast was cut back and where a cliff was raised, in its saved data and in
   the scientific data export.
 
+## Create preview consistency
+
+- The detailed map in Build and Preview this seed now follows the selected
+  Sketch, Quick or Full numerical grid instead of always using Quick detail.
+  The server resolves that grid through the same quality policy as generation.
+  The fast shortlist remains at its existing small grid.
+- Build facts and checks come from the selected-tier preview rather than an
+  earlier draft pass. Switching tier, including through Low memory, refreshes
+  the map and keeps cached detail separate by tier. Late responses cannot
+  replace the newly selected detail. A failed final detail check is reported
+  even when its draft image is still visible.
+- A previous World preview cannot override Build's current facts just because
+  its seed matches: preset, detail tier and creation inputs must match too.
+  A draft image also clears the seed panel's empty placeholder while its
+  selected-tier measurements are still pending.
+- These are structural previews: final erosion, coastal processes and climate
+  still run during generation. Coarse-shortlist land bridges can still differ;
+  this work does not change saved terrain or the generator epoch. FUTURE-WORKS
+  now separates completed V10/V11 work from dated measurements and remaining
+  research, including the coarse-grid topology limitation.
+- Verified selected-tier previews and Low memory across three viewport sizes,
+  failed-detail retry and stale responses, a real Sketch preview/build/save/
+  reopen, and real candidate search, comparison, variations and Quick build.
+
 ## Speed and memory
 
 - Dragging and zooming the World map is smooth again: a drag that ran at 7

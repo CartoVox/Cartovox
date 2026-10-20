@@ -200,6 +200,7 @@ def generate_preview(
     climate_zones: Optional[List[Dict[str, Any]]] = None,
     measured_zones: Optional[List[Dict[str, Any]]] = None,
     region_briefs: Optional[List[Dict[str, Any]]] = None,
+    tier: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Generate a fast preview of a world in ~0.3-0.6 seconds.
@@ -220,13 +221,18 @@ def generate_preview(
     
     # Build config
     cfg = get_preset_config(preset)
-    cfg = dataclasses.replace(cfg, seed=seed, width=width, height=height)
+    cfg = dataclasses.replace(cfg, seed=seed)
+    if tier is None:
+        cfg = dataclasses.replace(cfg, width=width, height=height)
     # One coercion policy, not two. This used to hand-roll its own type
     # conversion with no bounds and no finiteness check, so a preview accepted
     # values the committed generator refuses — `target_land_fraction: NaN`
     # sailed through and returned a preview of an entirely-land planet.
     cfg = apply_dict_overrides(cfg, overrides)
-
+    if tier is not None:
+        from .generation_quality import enforce_studio_quality, normalise_tier
+        tier = normalise_tier(tier)
+        cfg, _ = enforce_studio_quality(cfg, tier=tier)
 
     grid, tec, elev, land = structure_for_config(cfg, seed, tectonic_intent)
 
@@ -310,12 +316,17 @@ def generate_preview(
         "metrics": metrics,
         "preview": {
             "approximate": True,
+            "tier": tier,
             "resolution": [int(cfg.width), int(cfg.height)],
-            "note": ("Low-resolution structural preview; the production grid "
+            "note": (("Structural preview at the selected build grid. Erosion, "
+                      "coastal processes and the finished climate are applied during "
+                      "generation; saved-world checks measure the finished simulation.")
+                     if tier is not None else
+                     ("Low-resolution structural preview; the production grid "
                      "can join or split landmasses and change their shares, "
                      "small islands, coast detail, continent counts, and "
                      "latitude-band shares. Saved-world checks measure the "
-                     "finished simulation; preview values are estimates."),
+                     "finished simulation; preview values are estimates.")),
         },
     }
     

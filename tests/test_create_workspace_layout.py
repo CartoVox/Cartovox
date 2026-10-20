@@ -1649,6 +1649,7 @@ def test_a_typed_seed_gets_the_same_view_once_previewed(browser):
     that seed when there is one."""
     page = _open(browser, width=1440, height=900)
     try:
+        page.locator('#header-tier-quick').evaluate('(radio) => { radio.checked = true; }')
         _cards(page)
         page.evaluate("() => { window.previewDelay = 400; }")
         _publish(page, "describe candidates build", path="seed", progress="build")
@@ -1668,10 +1669,11 @@ def test_a_typed_seed_gets_the_same_view_once_previewed(browser):
         assert calls[0]["seed"] == 60613 and calls[0]["width"] == 480
         assert page.locator("#create-choose-sharp").is_visible()
         assert not page.locator("#create-choose-empty").is_visible()
+        page.wait_for_function("window.view.sharpFor(60613) !== null")
         assert page.locator("#create-choose-figures dt").count() == 6
         assert page.locator("#create-choose-stories li").inner_text() == "Four rival shores"
-        # The World map's preview of the same seed, when there is one, is
-        # what the numbers come from.
+        # An older World preview must not override the current detailed
+        # preview's figures and checks merely because its seed matches.
         page.evaluate("""pixel => { window.candidateState.lastPreview = { seed: 60613,
           data: { thumbnail: pixel, stats: { continent_count: 4, land_fraction_pct: 30 },
             metrics: { island_count: 9, largest_land_share: .5, major_continent_count: 4 },
@@ -1679,7 +1681,7 @@ def test_a_typed_seed_gets_the_same_view_once_previewed(browser):
               actual: '4 major continents', target: 'exactly 3' }] },
             story_affordances: ['Four rival shores'] } };
           window.choice.renderChoose(); }""", PIXEL)
-        assert page.locator("#create-choose-checks li.miss").count() == 1
+        assert page.locator("#create-choose-checks li.miss").count() == 0
         # A different seed in the field is not the one previewed: its own
         # preview follows once the typing pauses.
         before = len(page.evaluate("window.previewCalls"))
@@ -1703,6 +1705,7 @@ def test_choose_draws_the_world_sharp_in_the_soft_ones_place(browser):
     and the neighbours come with it."""
     page = _open(browser, width=1440, height=900)
     try:
+        page.locator('#header-tier-quick').evaluate('(radio) => { radio.checked = true; }')
         _cards(page, selected=1002)
         page.evaluate("() => { window.previewDelay = 300; }")
         _publish(page, "describe candidates build", progress="build")
@@ -1762,6 +1765,7 @@ def test_choose_shows_the_checks_at_the_size_a_quick_build_simulates(browser):
     checks, with a plain line for each one that changed since the card."""
     page = _open(browser, width=390, height=844)
     try:
+        page.locator('#header-tier-quick').evaluate('(radio) => { radio.checked = true; }')
         _cards(page, selected=1002)
         page.evaluate("""() => {
           const card = window.candidateState.candidateWorlds.find(world => world.seed === 1002);

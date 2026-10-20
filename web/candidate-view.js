@@ -27,7 +27,7 @@
     const SEED_PAUSE_MS = 500;
     // Sharp previews kept for swapping back and forth on Choose.
     const SHARP_CACHE = 12;
-    // Two passes: about three seconds, then the World map preview's size.
+    // Legacy passes; tier-aware requests use the selected build grid below.
     const SHARP_PASSES = Object.freeze([
       Object.freeze({ width: 480, height: 240 }),
       Object.freeze({ width: 720, height: 360 }),
@@ -452,13 +452,21 @@
         return Boolean(stage && !stage.hidden && stage.getClientRects?.().length);
       }
 
-      function sharpKeyFor(subject) {
-        return subject ? `${subject.choice_id ?? subject.seed}|${subject.preset}|${briefSignature()}` : '';
+      function selectedTier() {
+        const value = doc.querySelector?.('input[name="header-tier"]:checked')?.value;
+        return ['sketch', 'quick', 'full'].includes(value) ? value : null;
       }
 
-      /* A world's sharp maps by width; the largest is shown, the first one
-         drawn gives the seed path its numbers (so they do not change when
-         the larger one lands). */
+      function targetWidth(tier) {
+        return ({ sketch: 360, quick: 720, full: 1440 })[tier] || 720;
+      }
+
+      function sharpKeyFor(subject) {
+        return subject ? `${subject.choice_id ?? subject.seed}|${subject.preset}|${briefSignature()}|${subject.tier || ""}` : '';
+      }
+
+      /* Cache each tier separately. Draft images can appear early; measured
+         facts come from the pass using the build's own numerical grid. */
       function remember(key, width, data) {
         const entry = Object.assign({}, sharpCache.get(key) || {}, { [width]: data });
         sharpCache.delete(key);
@@ -471,23 +479,30 @@
         return widths.length ? { width: widths[0], data: entry[widths[0]] } : null;
       }
 
-      function sharpFor(seed) {
+      function seedEntry(seed) {
         if (seed === null || seed === undefined) return null;
         const preset = state.activePreset || 'balanced';
-        const entry = sharpCache.get(`${seed}|${preset}|${briefSignature()}`);
-        const first = SHARP_PASSES.find(pass => entry?.[pass.width]);
-        return first ? entry[first.width] : null;
+        const tier = selectedTier();
+        return sharpCache.get(sharpKeyFor({ seed, preset, tier }));
       }
 
-      /* A chosen candidate measured at the size a Quick build simulates
-         (720 x 360), once that pass has landed. It estimates the structure
+      function sharpFor(seed) {
+        return seedEntry(seed)?.[targetWidth(selectedTier())] || null;
+      }
+
+      function previewImageFor(seed) {
+        return largest(seedEntry(seed))?.data?.thumbnail || '';
+      }
+
+      /* A chosen candidate measured at its selected build tier, once that
+         pass has landed. It estimates the structure
          at that grid; the finished simulation is checked again after build.
          Null before it lands. */
       function detailFor(world) {
         if (!world) return null;
         const key = sharpKeyFor({ seed: Number(world.seed), choice_id: world.choice_id,
-          preset: world.preset || state.activePreset || 'balanced' });
-        return sharpCache.get(key)?.[SHARP_PASSES[SHARP_PASSES.length - 1].width] || null;
+          preset: world.preset || state.activePreset || 'balanced', tier: selectedTier() });
+        return sharpCache.get(key)?.[targetWidth(selectedTier())] || null;
       }
 
       function checkText(check) {
@@ -526,11 +541,14 @@
         });
       }
 
-      /* The first pass in about three seconds; the second, the size the World
-         map's own preview and a Quick build draw. A chosen candidate always
-         gets the second, for its checks (detailFor); a typed seed only when
-         the box is wide enough to show the difference. */
+      /* A draft may arrive first; facts wait for the selected build grid.
+         Standalone callers without a tier retain the older two-pass sizing. */
       function passesFor(subject) {
+        if (subject?.tier) {
+          const width = targetWidth(subject.tier);
+          const final = { width, height: width / 2, tier: subject.tier };
+          return width <= 480 ? [final] : [SHARP_PASSES[0], final];
+        }
         if (subject?.candidate) return SHARP_PASSES;
         const box = node('create-choose-image')?.parentElement?.clientWidth || 0;
         return box * (win.devicePixelRatio || 1) > SHARP_PASSES[0].width * 1.2
@@ -610,6 +628,7 @@
             preset: subject.preset,
             width: pass.width,
             height: pass.height,
+            ...(pass.tier ? { tier: pass.tier } : {}),
             ...generationInputs({ candidate: subject.choice_id ?? (subject.candidate ? subject.seed : null) }),
           }),
         });
@@ -629,7 +648,7 @@
          lands after the author moved on is kept for when they come back. */
       function sharpen(subject) {
         if (!subject || !request || !initialized) return false;
-        queued = subject;
+        queued = Object.hasOwn(subject, 'tier') ? subject : { ...subject, tier: selectedTier() };
         if (!pumping) pump();
         return true;
       }
@@ -653,16 +672,18 @@
                   remember(key, pass.width, data);
                 } catch (_error) {
                   // A larger pass that fails leaves the smaller one standing.
-                  if (current() && shown.key !== key) {
-                    setPreviewState('failed', 'Could not sharpen this map.');
+                  if (current()) {
+                    setPreviewState('failed', pass.tier
+                      ? 'Could not check this map at the selected build detail.'
+                      : 'Could not sharpen this map.');
                   }
                   break;
                 }
               }
               if (!current()) break;
               showSharp(data, key, pass.width);
-              // Every pass: the first gives a typed seed its numbers, the
-              // last gives a chosen candidate the checks its build will have.
+              // Redraw after every image; facts resolve from the cached
+              // selected-tier pass, and remain pending during the draft.
               onSharp({ seed: Number(subject.seed), preset: subject.preset, data });
             }
           }
@@ -793,6 +814,7 @@
             subject = { seed: Number(seed), preset: state.activePreset || 'balanced' };
           }
         }
+        if (subject) subject.tier = selectedTier();
         const previous = chooseSubject;
         chooseSubject = subject;
         if (kind === 'map') {
@@ -883,6 +905,16 @@
         const strip = node('create-choose-strip');
         listen(strip, 'click', onNeighbourClick);
         listen(strip, 'keydown', onNeighbourKey);
+        const refreshTier = () => Promise.resolve().then(() => {
+          if (initialized && chooseSubject && chooseSubject.tier !== selectedTier()) {
+            syncChoose(chooseSubject.candidate ? 'candidate' : 'seed', chosen());
+          }
+        });
+        for (const radio of doc.querySelectorAll?.('input[name="header-tier"]') || []) {
+          listen(radio, 'change', refreshTier);
+        }
+        listen(node('header-memory-profile'), 'change', refreshTier);
+        listen(node('header-atlas'), 'change', refreshTier);
         listen(node('create-choose-preview-state'), 'click', event => {
           if (event.target?.closest?.('.create-choose-retry') && chooseSubject) {
             requestedKey = sharpKeyFor(chooseSubject);
@@ -926,6 +958,7 @@
         hidePeek,
         sharpen,
         sharpFor,
+        previewImageFor,
         detailFor,
         changedChecks,
         spreadAxes,
