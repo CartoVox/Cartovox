@@ -8,9 +8,11 @@ request, so a saved world has them without a rebuild.
 from __future__ import annotations
 
 import json
+from io import BytesIO
 
 import numpy as np
 import pytest
+from PIL import Image
 
 from professionalization_world import build_professionalization_world
 from world import biodiversity, culture_maps, uv_exposure, vegetation_types as vt
@@ -18,7 +20,8 @@ from world.biomes import BIOME_INDEX
 from world.dynamic_map_controls import dynamic_map_spec
 from world.dynamic_maps import render_dynamic_map
 from world.map_catalog import (MAP_EVIDENCE_CLASS_BY_ID, MAP_SPECIFIC_LIMITATIONS,
-                               STATIC_MAP_VIEWS, VIEW_INVALIDATION_STAGES)
+                               STATIC_MAP_VIEWS, VIEW_INVALIDATION_STAGES,
+                               build_map_catalog)
 from world.upsample import SCALED_VIEW_REGISTRY
 
 NEW_VIEWS = {"vegetation_types": "life_society", "biodiversity": "life_society",
@@ -211,6 +214,76 @@ def test_an_imported_faith_covers_every_realm_that_follows_it(tmp_path):
     regions = culture_maps.faith_regions(str(world))
     assert [row["label"] for row in regions["categories"]] == ["Church of the Tide"]
     assert regions["categories"][0]["color"] == "#7a6ad8"
+
+
+@pytest.mark.parametrize("missing", ["languages", "faiths", "unmatched_faiths"])
+def test_catalog_does_not_revive_culture_maps_without_assignments(tmp_path, missing):
+    world = _culture_world(tmp_path,
+                           languages={} if missing == "languages" else None,
+                           religions=[] if missing == "faiths" else None)
+    if missing == "unmatched_faiths":
+        lore_path = world / "world_lore.json"
+        lore = json.loads(lore_path.read_text())
+        lore["religions"] = [{"id": "religion_1", "name": "The Unplaced Faith"}]
+        lore_path.write_text(json.dumps(lore))
+    absent = "languages" if missing == "languages" else "faiths"
+    views = {row["id"]: row for row in build_map_catalog("test", str(world))["views"]}
+    row = views[absent]
+    assert row["available"] is False
+    assert not row.get("url"), "must not advertise an image endpoint that cannot draw"
+    assert row["resolution"]["mode"] == "unavailable"
+    assert row["resolution"]["selector"] is False
+    assert row["contract"]["availability"]["reason"] == f"no_mapped_{absent}"
+    assert views["faiths" if absent == "languages" else "languages"]["available"]
+
+
+def test_catalog_recovers_after_assignments_arrive_without_rebuilding_terrain(tmp_path):
+    world = _culture_world(tmp_path, languages={}, religions=[])
+    terrain = (world / "world_data.npz").read_bytes()
+    before = {row["id"]: row for row in build_map_catalog("test", str(world))["views"]}
+    assert not before["languages"]["available"] and not before["faiths"]["available"]
+    summary_path, lore_path = world / "world_summary.json", world / "world_lore.json"
+    summary = json.loads(summary_path.read_text())
+    summary["names"]["languages"] = {"C1": "vahlen", "C2": "motu"}
+    summary_path.write_text(json.dumps(summary))
+    lore = json.loads(lore_path.read_text())
+    lore["religions"] = [{"id": "religion_1", "name": "Faith question for Westreach"}]
+    lore_path.write_text(json.dumps(lore))
+    after = {row["id"]: row for row in build_map_catalog("test", str(world))["views"]}
+    for view in ("languages", "faiths"):
+        assert after[view]["available"]
+        assert after[view]["dynamic"]["categories"]
+        assert "/dynamic-map?" in after[view]["url"]
+        assert render_dynamic_map(str(world), view).startswith(b"\x89PNG")
+    assert (world / "world_data.npz").read_bytes() == terrain
+
+
+@pytest.mark.parametrize("view", ["languages", "faiths"])
+@pytest.mark.parametrize("scale", [1, 2])
+@pytest.mark.parametrize("projection", ["equirectangular", "equal-earth"])
+def test_culture_map_routes_draw_filters_and_export_keys_without_changing_saved_data(
+        tmp_path, view, scale, projection):
+    from studio_routes.parsers import BinaryResponse
+    from studio_routes.world_map_reads import get_dynamic_map, get_scaled_map
+    world = _culture_world(tmp_path)
+    kept = {name: (world / name).read_bytes() for name in
+            ("world_data.npz", "world_summary.json", "world_lore.json")}
+    categories = dynamic_map_spec(str(world), view)["categories"]
+    query = {"view": [view], "scale": [str(scale)], "projection": [projection],
+             "include": [categories[0]["key"]]}
+    draw = get_dynamic_map if scale == 1 else get_scaled_map
+    plain = draw("test", str(world), query, {})
+    keyed = draw("test", str(world), dict(query, key=["1"]), {})
+    for response in (plain, keyed):
+        assert isinstance(response, BinaryResponse)
+        assert response.status == 200 and response.body.startswith(b"\x89PNG")
+        with Image.open(BytesIO(response.body)) as image:
+            image.verify()
+    with Image.open(BytesIO(plain.body)) as normal, Image.open(BytesIO(keyed.body)) as key:
+        assert key.width >= normal.width and key.height > normal.height
+    hidden = draw("test", str(world), dict(query, include=["_none"]), {})
+    assert hidden.body != plain.body, "the selected family or faith must be painted"
+    assert all((world / name).read_bytes() == body for name, body in kept.items())
 
 
 def test_both_maps_draw_and_their_areas_reach_the_borders_and_places_layers(tmp_path):

@@ -136,6 +136,14 @@ This note grows as the work lands.
 
 ## Map exploration and sharing
 
+- Fixed Languages and Faiths being offered on worlds whose saved data has no
+  mappable language or faith assignments. The numeric-terrain recovery path
+  now respects each dynamic layer's availability instead of requesting a
+  broken image. Missing assignments get a brief reason in the layer list;
+  existing assignments render without regenerating the world. Checked keys,
+  PNG exports, denser drawings, projections, reopening and edited faith data.
+- Removed the obsolete static-source declaration for Tectonic plates; its
+  dynamic map registry already declares the sources. No climate changes.
 - Continuous map layers now offer a Colour gradient picker, including Viridis,
   Cividis, Magma, blue and blue-to-red ramps. The choice becomes that layer's
   default on this device. Pictures, higher-density drawings, on-screen scales

@@ -796,10 +796,6 @@ STYLE_DESCRIPTIONS = {
 STATIC_VIEW_SOURCE_FIELDS = {
     "sailing_chart": sheet_density.SAILING_FIELDS,
     "globes": ("elevation", "land", "is_river", "lake"),
-    "tectonics": (
-        "plate_id", "boundary_type", "boundary_intensity",
-        "plate_velocity_east", "plate_velocity_north", "land",
-    ),
     "glacial": ("glacial_intensity", "land"),
     "currents": ("current_u", "current_v", "sst_anomaly", "land"),
     "tides": ("coastal_tidal_range_m", "land"),
@@ -1089,6 +1085,8 @@ UNAVAILABLE_REASON_MESSAGES = {
         "A saved sidecar report required by this map is missing."
     ),
     "not_generated": "This map product has not been generated for this world.",
+    "no_mapped_languages": "No realm language assignments are saved for this world.",
+    "no_mapped_faiths": "No faiths in the saved lore could be matched to realm territories.",
 }
 
 
@@ -1317,6 +1315,8 @@ def _original_only_reason(view: dict, product_kind: str, context: dict) -> str:
             os.path.isfile(os.path.join(context["world_dir"], filename))
             for filename in required_files):
         return "required_saved_reports_missing"
+    if view.get("_unavailable_reason"):
+        return view["_unavailable_reason"]
     if not view.get("available"):
         return "not_generated"
     sheet_reason = sheet_density.original_only_reason(view.get("id"))
@@ -1388,6 +1388,11 @@ def _resolution_capability(world_id: str, world_dir: str, view: dict,
                 for filename in required_files)
         and context["simulation_dimensions"]
         and not view.get("source_issue")
+        # Numeric terrain alone cannot make a computed view drawable. In
+        # particular, older worlds may have realms but no language/faith
+        # assignments. Do not resurrect a view its own renderer declined.
+        and (not SCALED_VIEW_REGISTRY[view_id].get("dynamic_filter")
+             or bool(view.get("dynamic")))
     )
     if can_rerender:
         if source_dimensions is None:
@@ -1614,6 +1619,8 @@ def _view_row(world_id: str, world_dir: str, definition: dict) -> dict:
 
     row["_source_file"] = served_file
     row["_source_is_dynamic"] = bool(dynamic)
+    if not available and definition["id"] in {"languages", "faiths"}:
+        row["_unavailable_reason"] = f"no_mapped_{definition['id']}"
     row["available"] = available
     row.setdefault("inspectable", False)
     row.setdefault("layout", "world-map")
@@ -2601,6 +2608,7 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
         view.pop("_source_is_dynamic", None)
         view.pop("_projection_id", None)
         view.pop("_framed", None)
+        view.pop("_unavailable_reason", None)
 
     from .map_appearance import style_options
     can_style = any(view.get("id") == "relief"

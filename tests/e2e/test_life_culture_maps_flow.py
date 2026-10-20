@@ -6,9 +6,11 @@ Borders and places. The fixture saves no tongue families, faiths, canopy or
 soil, so the journey gives it them first and puts every file back after.
 """
 import json
+from urllib.parse import urljoin
 
 import numpy as np
 import pytest
+from playwright.sync_api import expect
 
 pytestmark = pytest.mark.e2e
 
@@ -94,3 +96,66 @@ def test_life_culture_and_uv_maps_open_with_their_keys(atlas_page):
     finally:
         for name, content in saved.items():
             (world_dir / name).write_bytes(content)
+
+
+def test_missing_culture_layers_stay_disabled_then_open_when_data_is_available(atlas_page, tmp_path):
+    """Legacy worlds with numeric realms must not offer a broken image."""
+    if atlas_page.viewport["name"] != "desktop":
+        pytest.skip("saved-data availability is independent of the shell width")
+    page = atlas_page.page
+    world = atlas_page.server.world_dir
+    saved = {name: (world / name).read_bytes() for name in
+             ("world_data.npz", "world_summary.json", "world_lore.json")}
+    try:
+        summary = json.loads(saved["world_summary.json"])
+        summary.setdefault("names", {})["languages"] = {}
+        (world / "world_summary.json").write_text(json.dumps(summary))
+        lore = json.loads(saved["world_lore.json"])
+        lore["religions"] = []
+        (world / "world_lore.json").write_text(json.dumps(lore))
+        atlas_page.open_fixture_world()
+        atlas_page.open_map_library()
+        atlas_page.select_map_group("life_society")
+        for view, message in (
+                ("languages", "No realm language assignments"),
+                ("faiths", "No faiths in the saved lore")):
+            button = page.locator(f'[data-layer="{view}"]')
+            expect(button).to_be_disabled()
+            assert message in (button.get_attribute("data-tip") or button.get_attribute("title"))
+
+        # Reopen with existing saved assignments, without a terrain rebuild.
+        _give_the_fixture_peoples_and_ground(world)
+        terrain = (world / "world_data.npz").read_bytes()
+        lore = json.loads((world / "world_lore.json").read_text())
+        lore["religions"][0].update(name="The Tidekeepers", realm_id="realm_1",
+                                    primary_doctrine="Keep the author's edited doctrine.")
+        (world / "world_lore.json").write_text(json.dumps(lore))
+        atlas_page.reload()
+        atlas_page.open_fixture_world()
+        for view in ("languages", "faiths"):
+            legend = _open_view(atlas_page, "life_society", view)
+            if view == "faiths":
+                expect(legend).to_contain_text("The Tidekeepers")
+            # The actual displayed URL also remains a valid downloadable PNG.
+            source = page.locator('#active-map-img').get_attribute('src')
+            response = page.request.get(urljoin(page.url, source))
+            assert response.ok and response.body().startswith(b"\x89PNG")
+            page.locator('#map-key-toggle').click()
+            page.wait_for_function("""() => {
+              const img = document.getElementById('active-map-img');
+              return new URL(img.src).searchParams.get('key') === '1'
+                && img.complete && img.naturalWidth > 0 && !state.mapDetailPending;
+            }""")
+            page.locator('#map-container').screenshot(path=str(tmp_path / f'{view}-key.png'))
+            page.locator('#map-key-toggle').click()
+            page.wait_for_function("""() => {
+              const img = document.getElementById('active-map-img');
+              return new URL(img.src).searchParams.get('key') !== '1'
+                && img.complete && img.naturalWidth > 0 && !state.mapDetailPending;
+            }""")
+        assert (world / "world_data.npz").read_bytes() == terrain
+        assert json.loads((world / "world_lore.json").read_text())["religions"][0][
+            "primary_doctrine"] == "Keep the author's edited doctrine."
+    finally:
+        for name, content in saved.items():
+            (world / name).write_bytes(content)
