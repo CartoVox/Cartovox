@@ -83,6 +83,14 @@ This note grows as the work lands.
 - Restored worlds keep a valid completed-build record after input paths are
   relocated or recorded display caches are omitted. Existing changes to the
   simulation's saved outputs are still reported rather than marked verified.
+- Restoring or importing a held world also relocates its verified input paths
+  in the preservation recipe. Storage moves no longer block later regeneration
+  as though the simulation had been changed. Existing setting or Sculpt
+  changes still require the usual explicit release of held world features.
+- Terrain-only rebuilds accept disconnected plate fragments already present
+  in a saved generated raster and keep their exact ownership. They no longer
+  reject these snapshots as an invalid hand-drawn guide; newly drawn guides
+  still require connected plate regions.
 - Switching from Discover to an imported map, a selected geological era or a
   chosen candidate clears the leftover discovery selection before building.
   Those foundations keep their chosen seeds and ordinary collection receipts.
@@ -133,6 +141,11 @@ This note grows as the work lands.
   backups; older views keep their compatible behaviour. Fixed-size lettering
   updates on every zoom change, including below fit size, with stable symbol
   strokes as well as shapes.
+  Full-world rebuild maps and current-world recipes also carry named views,
+  including their cameras, gradients, filters and lettering, plus recoverable
+  retired atlas companions. Edited-world round trips cover terrain-only
+  rebuilds without double sculpting, held rivers/settlements/lore, atlas areas
+  and pending realm sheets, archive/restore, portable import and repeat rebuilds.
 - The open Regional lens has a Move regional lens button. Choose it, then
   click the new centre without opening the cell inspector instead. Its panel
   steps aside while choosing so the map remains reachable on narrow screens.

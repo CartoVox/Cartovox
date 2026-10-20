@@ -659,6 +659,10 @@ def rebind_inputs(directory,inputs):
     if not isinstance(inputs,list) or len(inputs)>128: raise ValueError('Invalid archived generation inputs')
     config=read_json(str(Path(directory)/'world_config.json'),{}) or {}
     if not isinstance(config,dict): raise ValueError('Invalid archived generation config')
+    from .world_reproduction import MARKER as reproduction_marker
+    held=read_json(str(Path(directory)/reproduction_marker))
+    held_config=held.get('config') if isinstance(held,dict) and held.get('enabled') is True else None
+    held_changed=False
     # Rebinding is a storage relocation, not a new simulation. Keep an
     # already-valid completion seal valid, without certifying stale outputs.
     from . import publication
@@ -688,6 +692,12 @@ def rebind_inputs(directory,inputs):
             raise ValueError('Invalid archived input path')
         path=safe_folder(Path(directory)/relative)
         if not path.is_file() or _digest(path)!=row.get('sha256'): raise ValueError('Archived input checksum mismatch')
+        # Relocate only an unchanged, verified input reference. Re-enabling
+        # the recipe here would wrongly approve other settings or Sculpt
+        # changes made since it was held.
+        if isinstance(held_config,dict) and held_config.get(field)==config[field]:
+            held_config[field]=relative
+            held_changed=True
         config[field]=relative
     if inputs:
         config_path=Path(directory)/'world_config.json'
@@ -695,6 +705,8 @@ def rebind_inputs(directory,inputs):
         if seal is not None:
             seal['files']['world_config.json']=_digest(config_path)
             seal_changed=True
+    if held_changed:
+        atomic_write_json(str(Path(directory)/reproduction_marker),held)
     if seal is not None and seal_changed:
         atomic_write_json(str(Path(directory)/publication.FILENAME),seal)
 

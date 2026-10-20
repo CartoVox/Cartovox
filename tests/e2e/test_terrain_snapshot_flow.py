@@ -98,6 +98,36 @@ def test_saved_plates_export_import_and_rebuild(atlas_page, tmp_path):
     page.locator('#text-input-submit').click()
     completed(page)
     assert signature(directory) == expected
+    # New exploration state travels with the edited world too, including
+    # lettering saved by its real control owner and an authored atlas area.
+    page.locator('#map-view-menu > summary').click()
+    page.locator('#map-lettering-text').uncheck()
+    page.locator('#map-lettering-iconSize').fill('1.4')
+    page.locator('#map-lettering-iconSize').dispatch_event('input')
+    page.locator('#map-view-menu > summary').click()
+    page.locator('#btn-map-views').click()
+    page.locator('#saved-map-name').fill('Edited coast before archiving')
+    page.locator('#saved-map-save').click()
+    expect(page.locator('#saved-map-status')).to_have_text('View saved with this world.')
+    page.keyboard.press('Escape')
+    atlas_page.open_workspace('world', 'atlas')
+    page.locator('.atlas-generate > summary').click()
+    page.locator('#atlas-generate-world').uncheck()
+    page.locator('#atlas-generate-continents').uncheck()
+    page.locator('#atlas-generate-regions').check()
+    page.locator('#atlas-generate-subject').select_option('rectangle')
+    for direction, value in dict(south=-20, north=20, west=170, east=-170).items():
+        page.locator('#atlas-region-'+direction).fill(str(value))
+    page.locator('#atlas-region-title').fill('Edited date-line coast')
+    page.locator('#atlas-generate-lettering').select_option('both')
+    page.locator('#atlas-generate-quality').select_option('draft')
+    page.locator('#atlas-generate-submit').click()
+    completed(page)
+    atlas_plates = json.loads((directory/'world_summary.json').read_text())['atlas_plates']
+    assert len(atlas_plates) == 2 and all(row['custom_bounds'] for row in atlas_plates)
+    kept = {name: (directory/name).read_bytes() for name in [
+        'map_views.json', 'physiography.json', 'overrides.json', *[row['path'] for row in atlas_plates]]}
+    atlas_page.open_workspace('world', 'studio')
     exports(page)
     with page.expect_download() as download:
         page.locator('#btn-dl-rebuild-map').click()
@@ -148,6 +178,7 @@ def test_saved_plates_export_import_and_rebuild(atlas_page, tmp_path):
         np.testing.assert_array_equal(rebuilt['land'], coast)
         np.testing.assert_array_equal(rebuilt['plate_id'], plates)
     assert signature(rebuilt_dir) == expected
+    assert all((rebuilt_dir/name).read_bytes() == data for name, data in kept.items())
     # A fresh full rebuild, with cache reuse disabled by the saved-world mode,
     # still keeps the exact river graph, settlements and generated/authored lore.
     from world.override import resimulate_with_overrides
@@ -163,3 +194,33 @@ def test_saved_plates_export_import_and_rebuild(atlas_page, tmp_path):
     assert page.evaluate('state.activeWorldId') == target
 
     assert page.evaluate("state.activeWorldData.summary.names.cities.C1") == 'Silver Gate'
+    from test_world_collection_flow import collection
+    page, _ = collection(atlas_page)
+    catalogue = page.request.get(atlas_page.server.url.rstrip('/')+'/api/collection').json()
+    # A portable copy shares the original receipt and cannot take over its
+    # archive controls. Exercise the original card while both worlds exist.
+    receipt = next(card for card in catalogue['cards'] if card['world_id'] == world_id)
+    card = page.locator('[data-collection-id="'+receipt['id']+'"]')
+    card.locator('[data-collection-action="archive"]').click()
+    confirm = page.get_by_role('dialog').filter(has=page.get_by_role('button', name='Archive world', exact=True))
+    expect(confirm).to_be_visible(timeout=60_000)
+    confirm.get_by_role('button', name='Archive world', exact=True).click()
+    expect(page.locator('#collection-status')).to_contain_text('World archived', timeout=60_000)
+    assert not directory.exists() and rebuilt_dir.exists()
+    card.locator('[data-collection-action="restore"]').click()
+    page.wait_for_function('id => state.activeWorldId === id && state.activeWorldData?.id === id', arg=world_id)
+    atlas_page.wait_for_map_ready()
+    assert signature(directory) == expected
+    assert all((directory/name).read_bytes() == data for name, data in kept.items())
+    page.locator('#btn-map-views').click()
+    page.locator('[data-view-action="open"]').click()
+    expect(page.locator('#saved-map-views')).to_be_hidden(timeout=45000)
+    assert page.evaluate('state.mapLettering.text') is False
+    assert page.evaluate('state.mapLettering.iconSize') == 1.4
+    # A fresh regeneration after restore keeps the held rivers and canon.
+    resimulate_with_overrides(world_id, 991, 'balanced', {}, name_continuity=True,
+        reuse_checkpoint=False, local=False, log_callback=lambda *_: None)
+    for kept_world in (directory, rebuilt_dir):
+        assert signature(kept_world) == expected
+        assert all((kept_world/name).read_bytes() == data for name, data in kept.items())
+    assert page.request.get(atlas_page.server.url.rstrip('/')+'/api/collection').json()['damaged'] == []

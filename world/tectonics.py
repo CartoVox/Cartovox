@@ -460,6 +460,10 @@ class Tectonics:
         if guide is not None:
             if self.foundation is not None or self.intent is not None:
                 raise ValueError("A tectonic image guide cannot be combined with pinned tectonic intent or a deep-time foundation.")
+            saved_regions = guide.get("report", {}).get("rebuild_snapshot") is True
+            if saved_regions:
+                from .terrain_snapshot import validate_saved_plates
+                validate_saved_plates(guide["plate_id"])
             guide_count = int(np.max(guide["plate_id"])) + 1
             self.guide_plate_count = guide_count
             n = guide_count if (guide["plate_id"] >= 0).all() else max(n, guide_count)
@@ -520,10 +524,14 @@ class Tectonics:
                 index = int(np.argmax(np.where(empty, score, -np.inf)))
                 owner.flat[index] = identity
             self.plate_id = self._flood_plate_owners(owner)
-            from .tectonic_guide import components
-            for identity in np.unique(self.plate_id):
-                if components(self.plate_id == identity)[1] != 1:
-                    raise ValueError("Tectonic guide completion produced disconnected plates; review broader connected regions.")
+            # Saved generated rasters can contain disconnected fragments.
+            # A snapshot reproduces those exact owners; only newly authored
+            # guides require connected regions after their exterior grows.
+            if not saved_regions:
+                from .tectonic_guide import components
+                for identity in np.unique(self.plate_id):
+                    if components(self.plate_id == identity)[1] != 1:
+                        raise ValueError("Tectonic guide completion produced disconnected plates; review broader connected regions.")
             self.plate_junctions_before = count_four_way_junctions(self.plate_id)
             self.plate_junctions_after = self.plate_junctions_before
             self.plate_junction_cells_reassigned = 0

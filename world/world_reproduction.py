@@ -36,7 +36,7 @@ DATA_FILES = {name for name in RECORD_FILES | set(AUTHORITATIVE_FILES)
     'species_overrides.json', 'divisions_overrides.json', 'world_myths.json'}
 DATA_FILES -= {'source_terrain_snapshot.npz', 'source_terrain_snapshot.npz.tectonics.npz', MARKER,
                'campaigns.json', 'regional_projects.json'}
-DATA_FILES.update({'WORLDBOOK.md', 'vectors_bundle.zip', 'collection-card.json'})
+DATA_FILES.update({'WORLDBOOK.md', 'vectors_bundle.zip', 'collection-card.json', 'map_views.json'})
 MAP_NAME = re.compile(r'\d{2}_[a-zA-Z0-9_.-]+\.png\Z')
 ASSET_NAME = re.compile(r'[\w.-]+\.(?:png|webp|svg|json)\Z')
 
@@ -47,6 +47,8 @@ def allowed(name):
         return False
     return (name in DATA_FILES or bool(MAP_NAME.fullmatch(name))
             or len(path.parts) == 2 and path.parts[0] in {'projection_sources', 'arms', 'city_plans', 'plates'}
+            and bool(ASSET_NAME.fullmatch(path.name))
+            or len(path.parts) == 3 and path.parts[:2] == ('plates', 'retired')
             and bool(ASSET_NAME.fullmatch(path.name)))
 
 
@@ -61,7 +63,7 @@ def pack(world_dir):
         raise ValueError('This world lacks saved river, settlement or lore records. Rebuild it once, or export a terrain-only rebuild map.')
     names = set(name for name in DATA_FILES if (root / name).is_file())
     names.update(p.name for p in root.iterdir() if p.is_file() and MAP_NAME.fullmatch(p.name))
-    for folder in ('projection_sources', 'arms', 'city_plans', 'plates'):
+    for folder in ('projection_sources', 'arms', 'city_plans', 'plates', 'plates/retired'):
         if (root / folder).is_symlink():
             raise ValueError('A rebuild map cannot carry linked directories')
         if (root / folder).is_dir():
