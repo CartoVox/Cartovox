@@ -34,6 +34,15 @@
     return typeof task === 'function' ? task() : task;
   }
 
+  // Keep a control's icon and marked label through busy/reset transitions.
+  // The message key must follow the label so later language changes work.
+  function setControlLabel(control, key, text = key) {
+    if (!control) return;
+    const label = control.querySelector?.('[data-i18n]') || control;
+    if (label.dataset) label.dataset.i18n = key;
+    label.textContent = text;
+  }
+
   /* Ask through the app's own dialog, then act only on a yes. A module that
      was handed no dialog falls back to the page's requestConfirmation (the
      app.js shim over dialogs.js); with neither, as in a Node test, the action
@@ -253,6 +262,7 @@
     BUILD_KINDS,
     BUILD_TIERS,
     trackWork,
+    setControlLabel,
     confirmThen,
     appState,
     clamp,

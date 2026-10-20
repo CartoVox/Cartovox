@@ -23,7 +23,8 @@
   function segmentKm(point, a, b, radiusKm) {
     const km = Math.PI * radiusKm / 180, scale = Math.cos(point[1] * RAD);
     const local = p => [wrap(p[0] - point[0]) * scale * km, (p[1] - point[1]) * km];
-    const [ax, ay] = local(a), [bx, by] = local(b), dx = bx - ax, dy = by - ay, length = dx * dx + dy * dy;
+    const [ax, ay] = local(a), bx = ax + wrap(b[0] - a[0]) * scale * km, by = (b[1] - point[1]) * km;
+    const dx = bx - ax, dy = by - ay, length = dx * dx + dy * dy;
     const t = length === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / length));
     return Math.hypot(ax + t * dx, ay + t * dy);
   }

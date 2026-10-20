@@ -19,7 +19,10 @@
       input?.addEventListener('change', async () => {
         if (busy || !input.files?.[0]) return;
         busy = true;
-        if (button) { button.disabled = true; button.textContent = t('Importing project…'); }
+        if (button) {
+          button.disabled = true;
+          window.AtlasHelpers.setControlLabel(button, 'Importing project…', t('Importing project…'));
+        }
         try {
           await services.mapExportsDomain.ensure();
           await services.mapExportsDomain.importProjectBackup();
@@ -29,7 +32,10 @@
         } finally {
           busy = false;
           input.value = '';
-          if (button) { button.disabled = false; button.textContent = t('Import project backup'); }
+          if (button) {
+            button.disabled = false;
+            window.AtlasHelpers.setControlLabel(button, 'Import project backup', t('Import project backup'));
+          }
         }
       });
     }

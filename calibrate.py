@@ -50,6 +50,10 @@ def main(argv: list[str] | None = None) -> int:
     if result["summary"]["failure_count"]:
         print("Failed seeds are retained as evidence; no baseline was replaced.")
         return 1
+    if result["summary"].get("source_unchanged") is False:
+        print("Calibration source or runtime changed during the cohort; "
+              "diagnostics are retained but this run cannot qualify.")
+        return 1
     if result["requires_explanation"]:
         print("Material drift requires --drift-note before acceptance.")
         return 2

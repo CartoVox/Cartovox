@@ -8,6 +8,7 @@ quick geographic stats and visual preview images in ~0.3-0.6s.
 import base64
 import dataclasses
 import io
+import logging
 import time
 from typing import Dict, List, Optional, Any
 
@@ -334,8 +335,24 @@ def generate_preview(
     # separate from metrics/contracts, so shortlist ranking and final facts
     # retain their original definitions. No additional terrain solve occurs.
     if tier is not None:
-        from .topology_sensitivity import coastline_sensitivity
-        sensitivity = coastline_sensitivity(grid, land)
+        try:
+            from .topology_sensitivity import coastline_sensitivity
+            sensitivity = coastline_sensitivity(grid, land)
+        except Exception as error:
+            from .jobs import GenerationCancelled
+            if isinstance(error, GenerationCancelled):
+                raise
+            # This is auxiliary analysis. An unavailable native backend or
+            # exhausted scratch memory must not discard a valid preview, nor
+            # present missing analysis as a stable coastline.
+            logging.getLogger(__name__).warning(
+                'Coast stress diagnostic unavailable: %s', type(error).__name__,
+                exc_info=True)
+            sensitivity = {
+                'schema_version': 1, 'available': False,
+                'resolution': [int(grid.w), int(grid.h)], 'sensitive': None,
+                'note': 'Coast stress check unavailable.',
+            }
         result['preview']['coastline_sensitivity'] = sensitivity
         if sensitivity['note']:
             result['preview']['note'] += ' ' + sensitivity['note']

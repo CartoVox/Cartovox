@@ -1922,7 +1922,7 @@
         if (input) input.value = '';
         if (button) {
           button.disabled = false;
-          button.textContent = t('Import project backup');
+          Helpers.setControlLabel(button, 'Import project backup', t('Import project backup'));
         }
       }
 
@@ -1934,7 +1934,7 @@
         const version = ++operationVersion;
         if (button) {
           button.disabled = true;
-          button.textContent = t('Importing project…');
+          Helpers.setControlLabel(button, 'Importing project…', t('Importing project…'));
         }
         try {
           // The label above stays while the imported world then opens; the

@@ -186,15 +186,37 @@ def quest_lines(campaign: Mapping[str, Any]) -> List[str]:
     return lines
 
 
-def build(world_dir: str, campaign_id: Optional[str] = None) -> Dict[str, Any]:
+def _conceal_sheet(sheet, fog, radius_km, max_width):
+    import numpy as np
+    from PIL import Image
+    source_width, source_height = sheet.size
+    width = min(source_width, max_width)
+    height = max(1, round(source_height * width / source_width))
+    # Nearest sampling has no contribution from adjacent covered pixels.
+    # Check the sampled source centres as well as the outgoing centres.
+    x = np.minimum(source_width - 1, np.floor((np.arange(width) + .5) * source_width / width))
+    y = np.minimum(source_height - 1, np.floor((np.arange(height) + .5) * source_height / height))
+    seen = campaign_fog.raster_visibility(fog, width, height, radius_km,
+        longitudes=-180 + (x + .5) * 360 / source_width,
+        latitudes=90 - (y + .5) * 180 / source_height)
+    seen &= campaign_fog.raster_visibility(fog, width, height, radius_km)
+    picture = sheet.resize((width, height), Image.Resampling.NEAREST)
+    pixels = np.asarray(picture.convert('RGB')).copy()
+    pixels[~seen] = (11, 12, 15)
+    return Image.fromarray(pixels)
+
+
+def build(world_dir: str, campaign_id: Optional[str] = None, *, max_width=4096) -> Dict[str, Any]:
     """The page, and what went into it."""
     campaign = _campaign(world_dir, campaign_id)
     source = _base(campaign)
-    sheet, relative = _sheet(world_dir, source)
     overlay = build_lore_overlay(world_dir)
     labels = {row["id"]: row["label"] for row in overlay.get("categories") or []}
     rows = []
     radius_km = float((overlay.get("planet") or {}).get("radius_km") or 6371.0)
+    transform = (lambda image: _conceal_sheet(image, campaign['fog'], radius_km, max_width)
+                 ) if (campaign.get('fog') or {}).get('enabled') else None
+    sheet, relative = _sheet(world_dir, source, max_width=max_width, transform=transform)
     for feature in overlay.get("features") or []:
         if not visible(feature, campaign):
             continue

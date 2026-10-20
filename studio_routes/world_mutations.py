@@ -43,6 +43,15 @@ def _world_route(pattern: str, suffix: str | None,
     )
 
 
+def patch_campaign_invite(world_id: str, world_dir: str, body: Body,
+                           _params: Mapping[str, str]) -> JsonResponse:
+    from .tabletop_lan import campaign_command
+    try:
+        return JsonResponse(campaign_command(world_id, world_dir, body))
+    except (OSError, KeyError, ValueError) as exc:
+        return JsonResponse({'error': str(exc)}, 400)
+
+
 def patch_historical_map(_world_id: str, world_dir: str, body: Body,
                          _params: Mapping[str, str]) -> JsonResponse:
     try:
@@ -597,6 +606,7 @@ WORLD_MUTATION_ROUTES = (
     _world_route("/api/worlds/{world_id}/history/pins", "history/pins", patch_history_pins),
     _world_route("/api/worlds/{world_id}/regional-projects",
                  "regional-projects", patch_regional_projects),
+    _world_route('/api/worlds/{world_id}/campaigns/invite', 'campaigns/invite', patch_campaign_invite),
     _world_route("/api/worlds/{world_id}/campaigns", "campaigns",
                  patch_campaigns),
     _world_route("/api/worlds/{world_id}/hotspots", "hotspots", patch_hotspots),

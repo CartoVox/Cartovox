@@ -32,6 +32,8 @@ HOST_ENV, PORT_ENV = 'CARTOVOX_TABLE_HOST', 'CARTOVOX_TABLE_PORT'
 COOKIE = 'cvx_table'
 ROUTE = re.compile(r'/t/([A-Za-z0-9_-]{32})/(.*)')
 ASSETS = {'table-player.js': 'application/javascript; charset=utf-8',
+          'campaign-player.js': 'application/javascript; charset=utf-8',
+          'campaign-player.css': 'text/css; charset=utf-8',
           'table-player.css': 'text/css; charset=utf-8',
           'styles.css': 'text/css; charset=utf-8',
           'tabletop.css': 'text/css; charset=utf-8'}
@@ -173,16 +175,20 @@ def public_origin(value):
 
 @_serialized
 def _open(scene, document, floor, *, transport='lan', origin=None):
-    global _current
     if transport not in ('lan', 'proxy'):
         raise ValueError('Choose local network or HTTPS reverse proxy')
     origin = public_origin(origin) if transport == 'proxy' else None
     tabletop.read(scene, document, player=True, floor=floor)  # The table exists.
+    return _listen(invite.Invitation(scene, document, floor), transport, origin)
+
+
+@_serialized
+def _listen(invitation, transport, origin):
+    global _current
     host = '127.0.0.1' if origin else lan_address()
     if host is None:
         raise ValueError('CartoVox could not find a local network on this computer. Connect to Wi-Fi or a wired network, then invite players again.')
     close()
-    invitation = invite.Invitation(scene, document, floor)
     family = socket.AF_INET6 if ':' in host else socket.AF_INET
     server = TableServer((host, _port()), TableHandler, family, reuse_address=bool(origin))
     server.invitation = invitation
@@ -196,8 +202,19 @@ def _open(scene, document, floor, *, transport='lan', origin=None):
     invitation.url = f'{server.origin}/t/{invitation.token}/'
     with _lock:
         _current = (invitation, server)
-    threading.Thread(target=server.serve_forever, name='cartovox-table', daemon=True).start()
-    threading.Thread(target=_watch, args=(invitation,), name='cartovox-table-watch', daemon=True).start()
+    worker = threading.Thread(target=server.serve_forever, name='cartovox-table', daemon=True)
+    try:
+        worker.start()
+        threading.Thread(target=_watch, args=(invitation,), name='cartovox-table-watch', daemon=True).start()
+    except BaseException:
+        invitation.close()
+        if worker.is_alive():
+            server.shutdown()
+        server.server_close()
+        with _lock:
+            if _current is not None and _current[0] is invitation:
+                _current = None
+        raise
     return invitation
 
 
@@ -228,8 +245,9 @@ def command(scene: str, body: dict) -> dict:
         _open(scene, document, floor, transport=body.get('transport', 'lan'), origin=body.get('origin'))
         return status(scene)
     if action == 'close':
-        if current(scene) is not None:
-            close()
+        prior = current(scene)
+        if prior is not None:
+            close(expected=prior)
         return dict(open=False)
     invitation = current(scene)
     if invitation is None:
@@ -245,6 +263,34 @@ def command(scene: str, body: dict) -> dict:
     else:
         raise ValueError('Unknown invitation action')
     return status(scene)
+
+
+def campaign_status(world_id, campaign_id):
+    from world.campaign_invite import scope
+    return status(scope(world_id, campaign_id))
+
+
+@_serialized
+def campaign_command(world_id, world_dir, body):
+    from world.campaign_invite import Invitation, scope
+    campaign_id = body.get('campaign')
+    if not isinstance(campaign_id, str) or not campaign_id or len(campaign_id) > 100:
+        raise ValueError('Choose a saved campaign first')
+    target = scope(world_id, campaign_id)
+    if body.get('action') == 'close':
+        prior = current(target)
+        if prior is not None and (not body.get('url') or body['url'] == prior.url):
+            close(expected=prior)
+        return dict(open=False)
+    if body.get('action') != 'open':
+        raise ValueError('Unknown invitation action')
+    transport = body.get('transport', 'lan')
+    if transport not in ('lan', 'proxy'):
+        raise ValueError('Choose local network or HTTPS reverse proxy')
+    origin = public_origin(body.get('origin')) if transport == 'proxy' else None
+    invitation = Invitation(os.path.dirname(world_dir), world_id, campaign_id)
+    _listen(invitation, transport, origin)
+    return status(target)
 
 
 class TableServer(socketserver.ThreadingMixIn, HTTPServer):
@@ -303,9 +349,11 @@ class TableHandler(BaseHTTPRequestHandler):
             self.send_header('X-Content-Type-Options', 'nosniff')
             # The link carries the invitation; never hand it to another site.
             self.send_header('Referrer-Policy', 'no-referrer')
-            self.send_header('X-Frame-Options', 'DENY')
+            self.send_header('X-Frame-Options', (headers or {}).get('X-Frame-Options', 'DENY'))
             self.send_header('Cross-Origin-Resource-Policy', 'same-origin')
             for key, value in (headers or {}).items():
+                if key == 'X-Frame-Options':
+                    continue
                 self.send_header(key, value)
             self.end_headers()
             if self.command != 'HEAD':
@@ -388,6 +436,19 @@ class TableHandler(BaseHTTPRequestHandler):
             player = self._player_cookie()
             if rest == 'state':
                 return self._json(invitation.view(player))
+            if getattr(invitation, 'kind', '') == 'campaign':
+                if rest == 'events':
+                    return self._events(invitation, player)
+                if rest == 'handout':
+                    invitation.player(player)
+                    _, page = invitation.snapshot()
+                    scripts = re.findall(rb'<script(?:\s[^>]*)?>(.*?)</script>', page, re.S)
+                    hashes = ' '.join("'sha256-" + base64.b64encode(hashlib.sha256(s).digest()).decode() + "'" for s in scripts)
+                    policy = ("sandbox allow-scripts; default-src 'none'; img-src data:; style-src 'unsafe-inline'; "
+                              f"script-src {hashes}; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
+                    return self._send(200, page, 'text/html; charset=utf-8',
+                        {'Content-Security-Policy': policy, 'X-Frame-Options': 'SAMEORIGIN'})
+                return self._send(404, b'Not found', 'text/plain; charset=utf-8')
             if rest == 'map.png':
                 return self._picture(invitation, player)
             if rest == 'events':
@@ -443,7 +504,8 @@ class TableHandler(BaseHTTPRequestHandler):
 
     # -- responses --------------------------------------------------------
     def _page(self):
-        asset = _web().read('table-player.html')
+        campaign = getattr(self.server.invitation, 'kind', '') == 'campaign'
+        asset = _web().read('campaign-player.html' if campaign else 'table-player.html')
         if asset is None:
             return self._send(404, b'Not found', 'text/plain; charset=utf-8')
         # The first-paint theme bootstrap is the page's one inline script;
@@ -453,6 +515,8 @@ class TableHandler(BaseHTTPRequestHandler):
         inline = source[start:source.index('</script>', start)]
         digest = base64.b64encode(hashlib.sha256(inline.encode('utf-8')).digest()).decode()
         policy = PAGE_POLICY.replace("script-src 'self'", f"script-src 'self' 'sha256-{digest}'")
+        if campaign:
+            policy += "; frame-src 'self'"
         self._send(200, asset[0], 'text/html; charset=utf-8', {'Content-Security-Policy': policy})
 
     def _asset(self, name):

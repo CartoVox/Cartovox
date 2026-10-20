@@ -91,6 +91,7 @@ def coastline_sensitivity(grid, land):
         effects.append(f'outset joins {joins} group' + ('s' if joins != 1 else ''))
     return {
         'schema_version': 1,
+        'available': True,
         'basis': 'one_cardinal_cell_coastal_perturbation',
         'resolution': [int(grid.w), int(grid.h)],
         'minimum_piece_area_km2': CONTINENT_MIN_AREA_KM2,

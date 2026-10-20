@@ -86,7 +86,8 @@ def _segment_km(point, a, b, radius_km):
     def local(p):
         return (_wrap(p[0] - point[0]) * scale * km, (p[1] - point[1]) * km)
 
-    (ax, ay), (bx, by) = local(a), local(b)
+    ax, ay = local(a)
+    bx, by = ax + _wrap(b[0] - a[0]) * scale * km, (b[1] - point[1]) * km
     dx, dy = bx - ax, by - ay
     length = dx * dx + dy * dy
     t = 0.0 if length == 0 else max(0.0, min(1.0, -(ax * dx + ay * dy) / length))
@@ -139,6 +140,66 @@ def visible(fog: Optional[Mapping[str, Any]], lon: float, lat: float,
         if reaches(step, lon, lat, radius_km):
             shown = step["op"] == "reveal"
     return shown
+
+
+def raster_visibility(fog, width: int, height: int, radius_km=EARTH_RADIUS_KM,
+                      *, longitudes=None, latitudes=None):
+    """Pixel-centre visibility, matching ``visible`` without a Python pixel loop.
+
+    Work in short latitude bands to bound the temporary arrays even for a
+    printable handout. No smoothing: covered pixels must contain no terrain.
+    """
+    import numpy as np
+    fog = clean(fog)
+    if not fog['enabled']:
+        return np.ones((height, width), dtype=bool)
+    result = np.zeros((height, width), dtype=bool)
+    lons = (-180 + (np.arange(width, dtype=float) + .5) * 360 / width
+            if longitudes is None else np.asarray(longitudes))
+    lats = (90 - (np.arange(height, dtype=float) + .5) * 180 / height
+            if latitudes is None else np.asarray(latitudes))
+    km = math.pi * radius_km / 180
+    for top in range(0, height, 32):
+        lat = lats[top:top + 32, None]
+        lon = np.broadcast_to(lons, (len(lat), width))
+        shown = result[top:top + len(lat)]
+        for step in fog['steps']:
+            points = step['points']
+            if step['kind'] == 'area':
+                xs = _unwrapped(points)
+                hit = np.zeros(lon.shape, dtype=bool)
+                for shift in (0., 360., -360.):
+                    inside = np.zeros(lon.shape, dtype=bool)
+                    for index, (_, y1) in enumerate(points):
+                        end = (index + 1) % len(points)
+                        y2 = points[end][1]
+                        if y1 == y2:
+                            continue
+                        crossing = ((y1 > lat) != (y2 > lat)) & (lon + shift <
+                            (xs[end] - xs[index]) * (lat - y1) / (y2 - y1) + xs[index])
+                        inside ^= crossing
+                    hit |= inside
+            elif step['kind'] == 'circle' or len(points) == 1:
+                x, y = points[0]
+                h = (np.sin(np.radians(y - lat) / 2) ** 2 + np.cos(np.radians(lat)) *
+                     math.cos(math.radians(y)) * np.sin(np.radians(x - lon) / 2) ** 2)
+                distance = 2 * radius_km * np.arcsin(np.minimum(1., np.sqrt(h)))
+                hit = distance <= step['radius_km']
+            else:
+                hit = np.zeros(lon.shape, dtype=bool)
+                scale = np.cos(np.radians(lat)) * km
+                for a, b in zip(points, points[1:]):
+                    ax = ((a[0] - lon + 180) % 360 - 180) * scale
+                    bx = ax + _wrap(b[0] - a[0]) * scale
+                    ay, by = (a[1] - lat) * km, (b[1] - lat) * km
+                    dx, dy = bx - ax, by - ay
+                    length = dx * dx + dy * dy
+                    t = np.zeros(lon.shape)
+                    np.divide(-(ax * dx + ay * dy), length, out=t, where=length != 0)
+                    t = np.clip(t, 0., 1.)
+                    hit |= np.hypot(ax + t * dx, ay + t * dy) <= step['radius_km']
+            shown[hit] = step['op'] == 'reveal'
+    return result
 
 
 def token_moved(fog: Dict[str, Any], token: Mapping[str, Any],

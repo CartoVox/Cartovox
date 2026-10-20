@@ -73,7 +73,7 @@ from studio_routes.world_reference_reads import (
     get_flags,
     get_calendar,
     get_campaign_snapshot_diff,
-    get_campaigns,
+    get_campaigns, get_campaign_invite,
     get_roll_tables,
     get_cartographer_packs,
     get_cell,
@@ -140,6 +140,7 @@ def _world_route(pattern: str, suffix: str,
 
 
 WORLD_READ_ROUTES = (
+    _world_route('/api/worlds/{world_id}/campaigns/invite', 'campaigns/invite', get_campaign_invite),
     _world_route('/api/worlds/{world_id}/map-measurements', 'map-measurements', get_map_measurements),
     _world_route('/api/worlds/{world_id}/place-finder', 'place-finder', get_place_finder),
     _world_route('/api/worlds/{world_id}/place-shortlists', 'place-shortlists', get_place_shortlists),

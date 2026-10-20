@@ -141,6 +141,23 @@ def test_baseline_requires_unchanged_clean_source(tmp_path, monkeypatch, dirty, 
     assert not target.exists()
 
 
+@pytest.mark.parametrize('worlds', [False, True])
+@pytest.mark.parametrize('unchanged,exit_code', [(False, 1), (True, 0)])
+def test_cli_requires_a_stable_source_even_without_writing_a_baseline(
+        tmp_path, monkeypatch, capsys, worlds, unchanged, exit_code):
+    import calibrate
+    human = tmp_path / 'summary.md'
+    human.write_text('Synthetic calibration\n')
+    result = {'summary': {'failure_count': 0, 'source_unchanged': unchanged},
+              'requires_explanation': False, 'human_summary': str(human),
+              'raw': 'retained-raw.json', 'contact_sheet': 'retained-sheet.png'}
+    monkeypatch.setattr(calibrate, 'run_world_calibration' if worlds else 'run_calibration',
+                        lambda *a, **k: result)
+    assert calibrate.main(['--worlds'] if worlds else []) == exit_code
+    if not unchanged:
+        assert 'source or runtime changed' in capsys.readouterr().out
+
+
 def test_structural_cohort_detects_code_changes_with_unchanged_git_status(tmp_path,monkeypatch):
     cohort=calibration.Cohort('test','unit source binding',(1,),48,24)
     monkeypatch.setitem(calibration.COHORTS,'test',cohort)

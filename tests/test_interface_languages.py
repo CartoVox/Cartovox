@@ -1,5 +1,7 @@
 """Offline dictionaries, inert messages, fallbacks and source ownership."""
 import importlib.util
+import csv
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -38,11 +40,14 @@ def test_native_review_export_binds_exact_entries_and_does_not_claim_review(tmp_
     tool=language_tool()
     monkeypatch.setattr(tool,'ROOT',tmp_path)
     source=tmp_path/'tools/localisation/messages.tsv';source.parent.mkdir(parents=True)
-    source.write_text('fixture translation source',encoding='utf-8')
     web=tmp_path/'web';web.mkdir()
     (web/'sample.js').write_text("t('Open {name}')",encoding='utf-8')
-    monkeypatch.setattr(tool,'server_keys',lambda:[])
-    values={lang:{'Atlas':'Atlas','Open {name}':f'{lang} {{name}}'} for lang in tool.LANGUAGES}
+    monkeypatch.setattr(tool,'server_keys',lambda *args:[])
+    with source.open('w',encoding='utf-8',newline='') as out:
+        csv.writer(out,delimiter='\t').writerows([
+            ['English',*tool.LANGUAGES[1:]],['Atlas']*6,
+            ['Open {name}',*[f'{lang} {{name}}' for lang in tool.LANGUAGES[1:]]]])
+    values=tool.catalogs()
     before=json.dumps(values)
     report=tool.review_packet(values,tmp_path/'review')
     assert report['native_review']=='pending' and json.dumps(values)==before
@@ -51,7 +56,67 @@ def test_native_review_export_binds_exact_entries_and_does_not_claim_review(tmp_
     entry=next(row for row in packet['entries'] if row['key']=='Open {name}')
     assert entry['source_references']==['web/sample.js (t())']
     assert entry['review_status']=='unreviewed' and entry['translation']=='de {name}'
+    assert report['context_source_sha256']['web/sample.js']==hashlib.sha256((web/'sample.js').read_bytes()).hexdigest()
     with pytest.raises(FileExistsError):tool.review_packet(values,tmp_path/'review')
+
+
+def test_review_export_rejects_stale_translations_before_creating_output(tmp_path,monkeypatch):
+    tool=language_tool();monkeypatch.setattr(tool,'ROOT',tmp_path)
+    source=tmp_path/'tools/localisation/messages.tsv';source.parent.mkdir(parents=True)
+    source.write_text('English\tde\tfr\tes\tpt\tpl\nSave\tSpeichern\tEnregistrer\tGuardar\tGuardar\tZapisz\n')
+    values=tool.catalogs()
+    source.write_text(source.read_text().replace('Speichern','Sichern'))
+    with pytest.raises(ValueError,match='Translations changed'):tool.review_packet(values,tmp_path/'review')
+    assert not (tmp_path/'review').exists()
+
+
+def test_review_export_rejects_changed_context_before_creating_output(tmp_path,monkeypatch):
+    tool=language_tool();monkeypatch.setattr(tool,'ROOT',tmp_path)
+    source=tmp_path/'tools/localisation/messages.tsv';source.parent.mkdir(parents=True)
+    source.write_text('English\tde\tfr\tes\tpt\tpl\nSave\tSpeichern\tEnregistrer\tGuardar\tGuardar\tZapisz\n')
+    web=tmp_path/'web';web.mkdir();context=web/'sample.js';context.write_text("t('Save')")
+    marked=tool.marked_keys
+    def changed(body):
+        context.write_text("t('Save'); // changed while preparing review")
+        return marked(body)
+    monkeypatch.setattr(tool,'marked_keys',changed)
+    with pytest.raises(ValueError,match='source changed'):tool.review_packet(tool.catalogs(),tmp_path/'review')
+    assert not (tmp_path/'review').exists()
+
+
+@pytest.mark.parametrize('change',['new_web_file','new_server_message'])
+def test_review_export_rejects_new_context_and_previously_unmarked_server_changes(tmp_path,monkeypatch,change):
+    tool=language_tool();monkeypatch.setattr(tool,'ROOT',tmp_path)
+    source=tmp_path/'tools/localisation/messages.tsv';source.parent.mkdir(parents=True)
+    source.write_text('English\tde\tfr\tes\tpt\tpl\nSave\tSpeichern\tEnregistrer\tGuardar\tGuardar\tZapisz\n')
+    web=tmp_path/'web';web.mkdir();(web/'sample.js').write_text("t('Save')")
+    world=tmp_path/'world';world.mkdir();server=world/'sample.py';server.write_text('value=1\n')
+    scan=tool.server_keys
+    def changed(hashes):
+        result=scan(hashes)
+        if change=='new_web_file':(web/'new.js').write_text("t('Save')")
+        else:server.write_text("from .ui_text import Text\nvalue=Text('Save')\n")
+        return result
+    monkeypatch.setattr(tool,'server_keys',changed)
+    with pytest.raises(ValueError,match='source changed'):tool.review_packet(tool.catalogs(),tmp_path/'review')
+    assert not (tmp_path/'review').exists()
+
+
+def test_catalogue_build_rejects_aggregate_utf16_limit_before_writing_any_locale(tmp_path,monkeypatch):
+    tool=language_tool();monkeypatch.setattr(tool,'ROOT',tmp_path)
+    source=tmp_path/'tools/localisation/messages.tsv';source.parent.mkdir(parents=True)
+    # Each final-locale entry passes the 4000-unit limit, yet its complete
+    # serialized response exceeds the browser loader's 2Mi-unit limit.
+    row=['Key','Save','Save','Save','Save','🌍'*2000];tool.validate_row(row)
+    with source.open('w',encoding='utf-8',newline='') as out:
+        writer=csv.writer(out,delimiter='\t');writer.writerow(['English',*tool.LANGUAGES[1:]])
+        writer.writerows([[f'Key {index}',*row[1:]] for index in range(530)])
+    web=tmp_path/'web/locales';web.mkdir(parents=True)
+    previous=web/'en.json';previous.write_text('existing catalogue')
+    monkeypatch.setattr('sys.argv',['update_interface_languages.py'])
+    with pytest.raises(ValueError,match='too large: pl'):tool.main()
+    assert previous.read_text()=='existing catalogue' and list(web.iterdir())==[previous]
+    assert tool.catalog_body('pl',{f'Key {i}':'🌍'*2000 for i in range(500)})
 
 
 def test_new_v11_tool_messages_and_parser_examples_are_present_in_every_locale():

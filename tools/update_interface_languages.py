@@ -11,6 +11,7 @@ import csv
 import html
 import json
 import hashlib
+import io
 from pathlib import Path
 import re
 from collections import Counter
@@ -22,6 +23,19 @@ ATTR=re.compile(r'\b(aria-label|title|placeholder)="([^"]*)"')
 TOKENS=re.compile(r'\{([A-Za-z][A-Za-z0-9_]*)\}')
 
 
+def utf16_units(text):
+    return len(text.encode('utf-16-le',errors='surrogatepass'))//2
+
+
+def catalog_body(language,messages):
+    body=json.dumps(dict(locale=language,messages=messages),ensure_ascii=False,sort_keys=True,indent=2)+'\n'
+    # The loader bounds response.text().length before parsing, not just each
+    # individual message. Large individually valid entries can exceed it.
+    if utf16_units(body)>2*1024*1024:
+        raise ValueError(f'Interface language catalog is too large: {language}')
+    return body
+
+
 def validate_row(row):
     """Match the runtime catalogue's inert-text/placeholder contract at source."""
     if len(row)!=6 or not all(isinstance(text,str) and text for text in row):
@@ -29,8 +43,7 @@ def validate_row(row):
     key=row[0]
     # JavaScript's catalogue validator measures UTF-16 code units, including
     # two units for supplementary characters such as emoji.
-    units=lambda text:len(text.encode('utf-16-le',errors='surrogatepass'))//2
-    if units(key)>2000 or any(units(text)>4000 or re.search(r'[<>\x00-\x08\x0b\x0c\x0e-\x1f]',text) for text in row):
+    if utf16_units(key)>2000 or any(utf16_units(text)>4000 or re.search(r'[<>\x00-\x08\x0b\x0c\x0e-\x1f]',text) for text in row):
         raise ValueError('Messages must be bounded inert text: '+repr(key))
     expected=Counter(TOKENS.findall(key))
     for language,text in zip(LANGUAGES,row):
@@ -38,9 +51,10 @@ def validate_row(row):
             raise ValueError(f'Placeholder mismatch in {language}: {key!r}')
 
 
-def catalogs():
+def catalogs(source_bytes=None):
     result={language:{} for language in LANGUAGES}
-    with (ROOT/'tools/localisation/messages.tsv').open(encoding='utf-8',newline='') as source:
+    if source_bytes is None:source_bytes=(ROOT/'tools/localisation/messages.tsv').read_bytes()
+    with io.StringIO(source_bytes.decode('utf-8'),newline='') as source:
         rows=csv.reader(source,delimiter='\t');header=next(rows)
         if header!=['English',*LANGUAGES[1:]]:raise ValueError('Invalid locale source columns')
         for row in rows:
@@ -48,6 +62,8 @@ def catalogs():
             if row[0] in result['en']:raise ValueError('Duplicate locale message: '+repr(row[0]))
             for language,text in zip(LANGUAGES,row):result[language][row[0]]=text
     if len(result['en'])>10000:raise ValueError('Interface language catalog is too large')
+    # Validate every locale before a normal build writes its first file.
+    for language,messages in result.items():catalog_body(language,messages)
     return result
 
 
@@ -91,12 +107,13 @@ def marked_keys(source):
     return [(kind,key) for kind,key in keys if key.strip()]
 
 
-def server_keys():
+def server_keys(source_hashes=None):
     """Every literal Text('…') message the server writes (world/ui_text.py),
     as (path, key): the client says them from the same catalog."""
     found=[]
     for path in sorted([*(ROOT/'world').glob('*.py'),*(ROOT/'studio_routes').glob('*.py')]):
-        source=path.read_text(encoding='utf-8')
+        body=path.read_bytes();source=body.decode('utf-8')
+        if source_hashes is not None:source_hashes[str(path.relative_to(ROOT))]=hashlib.sha256(body).hexdigest()
         if 'ui_text' not in source or path.name=='ui_text.py':continue
         for node in ast.walk(ast.parse(source)):
             if (isinstance(node,ast.Call) and isinstance(node.func,ast.Name) and node.func.id=='Text'
@@ -116,20 +133,34 @@ def missing_keys(messages):
     return sorted(set(missing))
 
 
+def review_context_paths():
+    return sorted([path for path in (ROOT/'web').glob('*')
+                   if path.suffix in ('.js','.html') and path.name!='interface-language.js']
+                  +list((ROOT/'world').glob('*.py'))+list((ROOT/'studio_routes').glob('*.py')))
+
+
 def review_packet(values, output):
     """Export exact text and source context for human review, without approval."""
     output=Path(output)
-    output.mkdir(parents=True,exist_ok=False)
+    if output.exists():raise FileExistsError(output)
+    source=ROOT/'tools/localisation/messages.tsv'
+    source_bytes=source.read_bytes()
+    if catalogs(source_bytes)!=values:
+        raise ValueError('Translations changed before review export; reload the source and retry.')
+    inventory=review_context_paths()
+    source_hashes={}
     contexts={key:set() for key in values['en']}
     for path in sorted((ROOT/'web').glob('*')):
         if path.suffix not in ('.js','.html') or path.name=='interface-language.js':continue
-        for kind,key in marked_keys(path.read_text(encoding='utf-8')):
+        body=path.read_bytes()
+        source_hashes[str(path.relative_to(ROOT))]=hashlib.sha256(body).hexdigest()
+        for kind,key in marked_keys(body.decode('utf-8')):
             if key in contexts:contexts[key].add(f'{path.relative_to(ROOT)} ({kind})')
-    for path,key in server_keys():
+    for path,key in server_keys(source_hashes):
         if key in contexts:contexts[key].add(f'{path.relative_to(ROOT)} (Text)')
-    source=ROOT/'tools/localisation/messages.tsv'
-    summary={'schema_version':1,'source_sha256':hashlib.sha256(source.read_bytes()).hexdigest(),
-             'native_review':'pending','locales':{}}
+    summary={'schema_version':2,'source_sha256':hashlib.sha256(source_bytes).hexdigest(),
+             'context_source_sha256':source_hashes,'native_review':'pending','locales':{}}
+    packets={}
     for language in LANGUAGES[1:]:
         rows=[]
         for key,text in sorted(values[language].items()):
@@ -139,11 +170,18 @@ def review_packet(values, output):
                     json.dumps([language,key,text],ensure_ascii=False).encode('utf-8')).hexdigest()})
         filename=f'{language}.json'
         body=json.dumps({'locale':language,'source_sha256':summary['source_sha256'],
+                         'context_source_sha256':source_hashes,
                          'native_review':'pending','entries':rows},ensure_ascii=False,indent=2)+'\n'
-        (output/filename).write_text(body,encoding='utf-8')
+        packets[filename]=body
         summary['locales'][language]={'entries':len(rows),
             'unchanged_from_english':sum(row['unchanged_from_english'] for row in rows),
             'packet_file':filename,'packet_sha256':hashlib.sha256(body.encode('utf-8')).hexdigest()}
+    if source.read_bytes()!=source_bytes or review_context_paths()!=inventory or any(
+            not (ROOT/path).is_file() or hashlib.sha256((ROOT/path).read_bytes()).hexdigest()!=digest
+            for path,digest in source_hashes.items()):
+        raise ValueError('Review source changed during export; retry with stable source.')
+    output.mkdir(parents=True,exist_ok=False)
+    for filename,body in packets.items():(output/filename).write_text(body,encoding='utf-8')
     (output/'summary.json').write_text(json.dumps(summary,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
     return summary
 
@@ -157,7 +195,7 @@ def main():
     args=parser.parse_args();values=catalogs();changed=[]
     for language,messages in values.items():
         path=ROOT/'web/locales'/f'{language}.json'
-        body=json.dumps(dict(locale=language,messages=messages),ensure_ascii=False,sort_keys=True,indent=2)+'\n'
+        body=catalog_body(language,messages)
         if not path.exists() or path.read_text(encoding='utf-8')!=body:
             changed.append(str(path.relative_to(ROOT)))
             if not args.check:path.parent.mkdir(parents=True,exist_ok=True);path.write_text(body,encoding='utf-8')

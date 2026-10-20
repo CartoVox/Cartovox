@@ -42,6 +42,15 @@ def _by_id() -> dict[str, dict]:
     return {row["id"]: row for row in endpoint_contracts()}
 
 
+def test_player_invitation_controls_are_ephemeral_and_campaign_owner_is_explicit():
+    rows=_by_id()
+    for identity in ('PATCH /api/worlds/{world_id}/campaigns/invite',
+                     'POST /api/scenes/{scene_id}/tabletop/invite'):
+        assert rows[identity]['side_effect']=='local-session-control'
+    assert rows['GET /api/worlds/{world_id}/campaigns/invite']['side_effect']=='read-only'
+    assert rows['PATCH /api/worlds/{world_id}/campaigns/invite']['owner']['service']=='world.campaign_invite'
+
+
 def test_route_inventory_is_additive_to_the_preservation_surface():
     preserved = {
         row["identity"] for row in build_feature_surface()["api_routes"]
@@ -293,6 +302,17 @@ def test_injected_transport_aliases_keep_extracted_domains_visible_to_governance
     assert "GET /api/worlds/{world_id}/handbooks/zip" in {
         action["id"] for action in lore_actions
     }
+
+
+def test_revision_aware_name_helper_keeps_literal_endpoints_in_inventory(tmp_path):
+    code=(ROOT/'web/codex-content.js').read_text()
+    fixture=tmp_path/'codex-content.js';fixture.write_text(code)
+    actions={row['id']:row for row in extract_frontend_actions(tmp_path)}
+    assert 'PATCH /api/worlds/{world_id}/names' in actions
+    assert 'PATCH /api/worlds/{world_id}/names/batch' in actions
+    assert 'PATCH /api/worlds/{world_id}/{path}' not in actions
+    fixture.write_text(code.replace("method: 'PATCH'", "method: 'POST'"))
+    assert 'PATCH /api/worlds/{world_id}/names' not in {row['id'] for row in extract_frontend_actions(tmp_path)}
 
 
 def test_report_is_deterministic_and_flags_unreferenced_server_routes():

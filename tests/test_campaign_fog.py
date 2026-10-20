@@ -22,6 +22,40 @@ def test_the_last_step_that_reaches_a_place_decides():
     assert fog.visible(covered, 9.5, 10) and not fog.visible(covered, 11, 10)
 
 
+def test_pixel_fog_matches_scalar_visibility_across_seams_circles_paths_and_covers():
+    import numpy as np
+    mixed = on(
+        {'op': 'reveal', 'kind': 'area', 'points': [[170, -55], [-145, -55], [-145, 60], [170, 60]]},
+        {'op': 'reveal', 'kind': 'circle', 'points': [[-20, 50]], 'radius_km': 1900},
+        {'op': 'reveal', 'kind': 'path', 'points': [[179, 25], [-170, 35], [40, 70]], 'radius_km': 600},
+        {'op': 'cover', 'kind': 'area', 'points': [[-178, 10], [-170, 12], [-167, 50], [-180, 45]]})
+    width, height = 89, 53
+    actual = fog.raster_visibility(mixed, width, height, 6100)
+    expected = np.array([[fog.visible(mixed, -180 + (x + .5) * 360 / width,
+        90 - (y + .5) * 180 / height, 6100) for x in range(width)] for y in range(height)])
+    assert np.array_equal(actual, expected)
+
+
+def test_short_dateline_corridor_never_reveals_greenwich_in_scalar_raster_or_browser():
+    import json
+    import shutil
+    import subprocess
+    from pathlib import Path
+    march = on({'op': 'reveal', 'kind': 'path', 'radius_km': 100,
+                'points': [[179, 0], [-179, 0]]})
+    for radius in (3000., 6371., 10000.):
+        assert not fog.visible(march, 0, 0, radius)
+        assert not fog.raster_visibility(march, 1, 1, radius)[0, 0]
+        assert fog.visible(march, 180, 0, radius) and fog.visible(march, -180, 0, radius)
+    node = shutil.which('node')
+    if not node:
+        pytest.skip('Node required for browser mirror parity')
+    script = f"const f=require({json.dumps(str(Path(__file__).resolve().parents[1] / 'web/campaign-fog.js'))});" + \
+        f"const fog={json.dumps(march)};console.log(JSON.stringify([3000,6371,10000].map(r=>[f.visible(fog,0,0,r),f.visible(fog,180,0,r)])));"
+    answer = subprocess.run([node, '-e', script], capture_output=True, text=True, check=True)
+    assert json.loads(answer.stdout) == [[False, True]] * 3
+
+
 def test_the_whole_world_is_one_area_walked_in_quarter_turns():
     world = on({"op": "reveal", "kind": "area", "points": [[-180, 90], [-90, 90], [0, 90], [90, 90], [180, 90],
                                                            [180, -90], [90, -90], [0, -90], [-90, -90], [-180, -90]]})

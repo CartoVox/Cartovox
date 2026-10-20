@@ -305,6 +305,7 @@ def test_cold_library_backup_chooser_cancel_asset_retry_and_warm_reimport_preser
     uploads = []
     page.on('request', lambda request: uploads.append(request.url) if
             request.method == 'POST' and request.url.endswith('/api/project-backup/import') else None)
+    page.evaluate("window.importIconProof = document.querySelector('#btn-import-project svg')")
 
     # Opening/cancelling the native chooser must keep World deferred.
     with page.expect_file_chooser() as chooser:
@@ -329,6 +330,10 @@ def test_cold_library_backup_chooser_cancel_asset_retry_and_warm_reimport_preser
     assert not page.evaluate("workspaceAssets.isLoaded('world')")
     assert page.locator('#project-backup-file').input_value() == ''
     assert uploads == []
+    assert page.evaluate("window.importIconProof === document.querySelector('#btn-import-project svg')")
+    page.evaluate("window.__atlasInterfaceLanguage.set('de')")
+    page.wait_for_function("document.querySelector('#btn-import-project [data-i18n]').textContent === 'Projektsicherung importieren'")
+    page.evaluate("window.__atlasInterfaceLanguage.set('en')")
 
     imported = []
     for _ in range(2):
@@ -348,6 +353,9 @@ def test_cold_library_backup_chooser_cancel_asset_retry_and_warm_reimport_preser
         page.evaluate("switchTab('archive')")
         page.wait_for_selector('#tab-archive.active')
     assert len(uploads) == 2 and len(set(imported)) == 2
+    assert page.evaluate("window.importIconProof === document.querySelector('#btn-import-project svg')")
+    page.evaluate("window.__atlasInterfaceLanguage.set('de')")
+    page.wait_for_function("document.querySelector('#btn-import-project [data-i18n]').textContent === 'Projektsicherung importieren'")
     assert page.evaluate("workspaceAssets.isLoaded('world')")
     for identifier in imported:
         assert_restored(identifier)

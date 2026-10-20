@@ -238,6 +238,12 @@ def get_campaigns(_world_id: str, world_dir: str, _query: Query,
         return JsonResponse({"error": str(exc)}, 400)
 
 
+def get_campaign_invite(world_id: str, _world_dir: str, query: Query,
+                        _params: Mapping[str, str]) -> JsonResponse:
+    from .tabletop_lan import campaign_status
+    return JsonResponse(campaign_status(world_id, (query.get('campaign') or [''])[0]))
+
+
 def get_hotspots(_world_id: str, world_dir: str, _query: Query,
                  _params: Mapping[str, str]) -> JsonResponse:
     from world.world_hotspots import read

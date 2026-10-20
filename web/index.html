@@ -5213,6 +5213,23 @@
                         aria-controls="campaign-battle" title="Resolve a clash between saved forces"
                         data-i18n-attrs="title"><span data-i18n="Battle simulator">Battle simulator</span></button>
                 <button type="button" id="campaign-present" class="btn btn-primary" disabled data-i18n="Present player view">Present player view</button>
+                <details id="campaign-invitation" class="campaign-export-menu">
+                  <summary class="btn btn-ghost" data-i18n="Invite players">Invite players</summary>
+                  <div class="campaign-export-options campaign-invite-options">
+                    <p class="side-note" data-i18n="Share a read-only live player handout. Saved reveals and campaign changes update automatically.">Share a read-only live player handout. Saved reveals and campaign changes update automatically.</p>
+                    <label><span id="campaign-invite-connection-label" data-i18n="Connection">Connection</span><select id="campaign-invite-connection" aria-labelledby="campaign-invite-connection-label"><option value="lan" data-i18n="Local network">Local network</option><option value="proxy" data-i18n="HTTPS reverse proxy">HTTPS reverse proxy</option></select></label>
+                    <label id="campaign-invite-origin-row" hidden><span data-i18n="Public HTTPS origin">Public HTTPS origin</span><input id="campaign-invite-origin" type="url" placeholder="https://play.example.com" maxlength="300" aria-label="Public HTTPS origin" data-i18n-attrs="aria-label"></label>
+                    <p id="campaign-invite-proxy-note" class="side-note" hidden data-i18n="Bring your own HTTPS proxy on this computer. Forward only the player listener and preserve Host; never forward Studio. See docs/online-tabletop.md for setup.">Bring your own HTTPS proxy on this computer. Forward only the player listener and preserve Host; never forward Studio. See docs/online-tabletop.md for setup.</p>
+                    <button type="button" id="campaign-invite-start" class="btn btn-primary" data-i18n="Start inviting">Start inviting</button>
+                    <div id="campaign-invite-live" hidden>
+                      <label><span data-i18n="Invitation link">Invitation link</span><input id="campaign-invite-link" readonly></label>
+                      <label id="campaign-invite-upstream-row" hidden><span data-i18n="Proxy upstream · player listener only">Proxy upstream · player listener only</span><input id="campaign-invite-upstream" readonly></label>
+                      <p id="campaign-invite-players" class="side-note" aria-live="polite"></p>
+                      <button type="button" id="campaign-invite-revoke" class="btn btn-ghost" data-i18n="Revoke invitation">Revoke invitation</button>
+                    </div>
+                    <p id="campaign-invite-status" class="side-note" role="status"></p>
+                  </div>
+                </details>
                 <details class="campaign-export-menu">
                   <summary class="btn btn-ghost" data-i18n="Player exports">Player exports</summary>
                   <div class="campaign-export-options">

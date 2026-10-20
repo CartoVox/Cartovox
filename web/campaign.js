@@ -160,6 +160,82 @@
     const document = context.document || {};
     const state = context.state || {};
     const request = context.fetch;
+    let onlineInvite = null, inviteTimer = null, inviteBusy = false, inviteEpoch = 0;
+    const inviteNode = id => document.getElementById?.('campaign-invite-' + id);
+    function drawInvitation() {
+      const proxy = inviteNode('connection')?.value === 'proxy';
+      if (!inviteNode('start')) return;
+      inviteNode('origin-row').hidden = !proxy;
+      inviteNode('proxy-note').hidden = !proxy;
+      inviteNode('origin').required = proxy;
+      inviteNode('start').hidden = Boolean(onlineInvite);
+      inviteNode('start').disabled = inviteBusy || !activeCampaign();
+      inviteNode('connection').disabled = inviteBusy || Boolean(onlineInvite);
+      inviteNode('origin').disabled = inviteBusy || Boolean(onlineInvite);
+      inviteNode('live').hidden = !onlineInvite;
+      if (onlineInvite) {
+        inviteNode('link').value = onlineInvite.url;
+        inviteNode('upstream-row').hidden = !onlineInvite.backend;
+        inviteNode('upstream').value = onlineInvite.backend || '';
+        inviteNode('players').textContent = (onlineInvite.players || []).map(row => row.name).join(', ') || t('No one has joined yet.');
+      }
+    }
+    async function closeInvitationRecord(old, keepalive = false) {
+      await request(`/api/worlds/${encodeURIComponent(old.world)}/campaigns/invite?campaign=${encodeURIComponent(old.campaign)}`,
+        {method: 'PATCH', keepalive, headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({action: 'close', campaign: old.campaign, url: old.url})}).catch(() => {});
+    }
+    async function endInvitation(keepalive = false) {
+      ++inviteEpoch; inviteBusy = false;
+      clearTimeout(inviteTimer);
+      const old = onlineInvite; onlineInvite = null; drawInvitation();
+      if (old) await closeInvitationRecord(old, keepalive);
+    }
+    async function pollInvitation() {
+      const old = onlineInvite;
+      if (!old) return;
+      if (state.activeWorldId !== old.world || activeCampaign()?.id !== old.campaign) return endInvitation();
+      try {
+        const response = await request(`/api/worlds/${encodeURIComponent(old.world)}/campaigns/invite?campaign=${encodeURIComponent(old.campaign)}`);
+        const data = await response.json();
+        if (onlineInvite !== old) return;
+        if (!response.ok) throw Error(data.error || t('The table did not answer.'));
+        if (!data.open) { onlineInvite = null; drawInvitation(); return; }
+        onlineInvite = {...old, ...data}; drawInvitation();
+      } catch (error) {
+        if (onlineInvite !== old) return;
+        inviteNode('status').textContent = error.message;
+      }
+      if (onlineInvite) inviteTimer = setTimeout(pollInvitation, 2000);
+    }
+    async function beginInvitation() {
+      const campaign = activeCampaign(), world = state.activeWorldId;
+      if (!campaign || !world || inviteBusy) return;
+      const transport = inviteNode('connection').value;
+      if (transport === 'proxy' && !inviteNode('origin').reportValidity()) return;
+      const epoch = ++inviteEpoch, view = campaignViewVersion;
+      inviteBusy = true; drawInvitation(); inviteNode('status').textContent = t('Opening the invitation…');
+      try {
+        const response = await request(`/api/worlds/${encodeURIComponent(world)}/campaigns/invite?campaign=${encodeURIComponent(campaign.id)}`, {method: 'PATCH', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({action: 'open', campaign: campaign.id, transport,
+            origin: transport === 'proxy' ? inviteNode('origin').value.trim() : undefined})});
+        const data = await response.json();
+        if (!response.ok) throw Error(data.error || t('The table did not answer.'));
+        const opened = {...data, world, campaign: campaign.id};
+        if (epoch !== inviteEpoch || view !== campaignViewVersion || !initialized
+            || world !== state.activeWorldId || campaign.id !== activeCampaign()?.id) {
+          await closeInvitationRecord(opened);
+          return;
+        }
+        onlineInvite = opened;
+        inviteNode('status').textContent = '';
+        inviteTimer = setTimeout(pollInvitation, 2000);
+      } catch (error) {
+        if (epoch === inviteEpoch && view === campaignViewVersion && initialized) inviteNode('status').textContent = error.message;
+      } finally {
+        if (epoch === inviteEpoch) { inviteBusy = false; drawInvitation(); }
+      }
+    }
     const localStorage = context.storage || {
       getItem: () => null,
       setItem: () => {},
@@ -806,6 +882,7 @@ function downloadTrackWeather(track) {
 function renderCampaignStudio() {
   const el = campaignElements();
   const campaign = activeCampaign();
+  drawInvitation();
   renderCampaignTemplates();
   const recoveredDraft = renderCampaignEditor(campaign);
   el.playerControls?.classList.toggle('hidden', !campaign);
@@ -1434,6 +1511,10 @@ function setupCampaignStudio() {
     if (state.campaignPlayerMode) savePlayerMode();
   });
   listen(el.present, 'click', () => setCampaignPlayerMode(true));
+  listen(inviteNode('connection'), 'change', drawInvitation);
+  listen(inviteNode('start'), 'click', beginInvitation);
+  listen(inviteNode('revoke'), 'click', () => endInvitation());
+  listen(document.defaultView, 'pagehide', () => endInvitation(true));
   listen(el.handout, 'click', downloadPlayerHandout);
   listen(el.vault, 'click', downloadPlayerVault);
   listen(el.atlas, 'click', downloadPlayerAtlas);
@@ -1543,6 +1624,7 @@ function setupCampaignStudio() {
 // ==========================================================================
 
     function dispose() {
+      endInvitation();
       ++campaignRequestVersion; ++campaignViewVersion;
       while (ownedListeners.length) {
         const listener = ownedListeners.pop();

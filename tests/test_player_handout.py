@@ -132,3 +132,27 @@ def test_only_the_campaign_board_cards_shown_to_players_reach_the_handout(tmp_pa
     # Without a shown card the page has no board at all.
     page = player_handout.build(str(_world(tmp_path / "again", monkeypatch)))["html"]
     assert "board" not in _data(page)
+
+
+def test_embedded_downsampled_map_contains_no_covered_source_pixels(tmp_path, monkeypatch):
+    import base64
+    import io
+    import numpy as np
+    from world import campaign_fog
+    fog = {'enabled': True, 'steps': [{'op': 'reveal', 'kind': 'area',
+        'points': [[-150, -75], [17.3, -75], [17.3, 75], [-150, 75]]}]}
+    world = _world(tmp_path, monkeypatch, fog=fog)
+    source = world / 'projection_sources' / '01_relief.png'
+    pixels = np.full((131, 259, 3), [55, 160, 112], dtype=np.uint8)
+    Image.fromarray(pixels).save(source)
+    first = player_handout.build(str(world), max_width=61)['html']
+    known = campaign_fog.raster_visibility(fog, 259, 131)
+    pixels[~known] = [245, 17, 199]
+    Image.fromarray(pixels).save(source)
+    second = player_handout.build(str(world), max_width=61)['html']
+    # Changed only hidden source pixels, including the downsampling boundary.
+    assert first == second
+    payload = re.search(r'data:image/jpeg;base64,([^"\s]+)', second).group(1)
+    picture = np.asarray(Image.open(io.BytesIO(base64.b64decode(payload))))
+    assert np.max(np.abs(picture[15, -3].astype(int) - [11, 12, 15])) <= 3
+    assert 'data:image' in second and str(source) not in second

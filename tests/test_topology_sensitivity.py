@@ -103,9 +103,50 @@ def test_detail_diagnostic_leaves_metrics_and_terrain_unchanged():
     assert detail['metrics'] == raw['metrics']
     assert detail['stats'] == raw['stats']
     diagnostic = detail['preview']['coastline_sensitivity']
+    assert diagnostic['available'] is True
     assert diagnostic['resolution'] == [360, 180]
     assert diagnostic['sensitive']
     assert diagnostic['note'] in detail['preview']['note']
+
+
+@pytest.mark.parametrize('backend', ['opencv', 'allocation'])
+def test_optional_diagnostic_failure_keeps_the_native_preview_and_facts(backend):
+    import cv2
+
+    expected = generate_preview(60613, width=360, height=180)
+    failure = cv2.error('native backend failed') if backend == 'opencv' else MemoryError('scratch allocation failed')
+    with patch('world.topology_sensitivity._labels', side_effect=failure):
+        actual = generate_preview(60613, tier='sketch')
+    assert actual['metrics'] == expected['metrics']
+    assert actual['stats'] == expected['stats']
+    assert actual['thumbnail'] == expected['thumbnail']
+    diagnostic = actual['preview']['coastline_sensitivity']
+    assert diagnostic['available'] is False
+    assert diagnostic['sensitive'] is None
+    assert diagnostic['resolution'] == [360, 180]
+    assert diagnostic['note'] in actual['preview']['note']
+    assert not any(key in diagnostic for key in ('split_landmass_count', 'joined_landmass_group_count'))
+
+
+def test_stable_diagnostic_is_available_and_not_confused_with_failed_analysis():
+    diagnostic = generate_preview(7, tier='sketch', include_image=False)['preview']['coastline_sensitivity']
+    assert diagnostic['available'] is True
+    assert diagnostic['sensitive'] is False
+    assert diagnostic['note'] is None
+
+
+def test_cancellation_is_never_swallowed_by_optional_diagnostics():
+    from world.jobs import GenerationCancelled
+
+    with patch('world.topology_sensitivity.coastline_sensitivity', side_effect=GenerationCancelled('cancelled')):
+        with pytest.raises(GenerationCancelled):
+            generate_preview(60613, tier='sketch', include_image=False)
+
+
+def test_actual_structure_errors_are_not_softened_to_diagnostic_failures():
+    with patch('world.preview.structure_for_config', side_effect=RuntimeError('bad structure')):
+        with pytest.raises(RuntimeError, match='bad structure'):
+            generate_preview(60613, tier='sketch', include_image=False)
 
 
 def test_invalid_mask_geometry_is_rejected():

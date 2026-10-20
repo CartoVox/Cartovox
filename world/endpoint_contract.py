@@ -221,6 +221,7 @@ SERVICE_OWNER_RULES = (
     ("/geologic-histor", "world.geologic_history"),
     ("/travel/", "world.travel"),
     ("/campaign-battle", "world.battle_sim"),
+    ("/campaigns/invite", "world.campaign_invite"),
     ("/campaigns", "world.campaign"),
     ("/hotspots", "world.world_hotspots"),
     ("/regional-projects", "world.regional_projects"),
@@ -419,6 +420,8 @@ JOB_CONTROL_SUFFIXES = (
 
 
 def _side_effect(method: str, pattern: str) -> str:
+    if method != "GET" and pattern.endswith(("/campaigns/invite", "/tabletop/invite")):
+        return "local-session-control"
     if method == "GET":
         if pattern == "/api/geologic-history/{history_id}/job":
             # A poll may retire an interrupted checkpoint and its staging area.
@@ -645,6 +648,21 @@ def extract_frontend_actions(web_dir: Path | None = None) -> list[dict[str, Any]
             *( (match, "window.open") for match in alias_opens),
             *( (match, "image.src") for match in SOURCE_RE.finditer(source)),
         ]
+        # Canonical-name edits share a revision-aware helper. Resolve only
+        # its literal suffix callers, while it retains the owned PATCH
+        # transport; an arbitrary helper is not a declared API call.
+        naming = re.search(
+            r'async function saveNames\(worldId, revision, suffix, change\)\s*\{'
+            r'(?P<body>.*?)(?=\nasync function|\Z)', source, re.DOTALL)
+        if (path.name == 'codex-content.js' and 'request' in fetch_aliases and naming
+                and re.search(r"\bmethod:\s*['\"]PATCH['\"]", naming['body'])
+                and 'request(`/api/worlds/${encodeURIComponent(worldId)}/${suffix}`' in naming['body']):
+            matches = [(match, transport) for match, transport in matches
+                       if not (naming.start() <= match.start() < naming.end()
+                               and match['url'] == '/api/worlds/${encodeURIComponent(worldId)}/${suffix}')]
+            callers = re.compile(r'\bsaveNames\(\s*[\w$.]+\s*,\s*[\w$.]+\s*,\s*'
+                                 r'''(?P<quote>['"])(?P<url>names(?:/batch)?)(?P=quote)''')
+            matches.extend((match, 'name-save') for match in callers.finditer(source))
         if path.name == 'editor.js' and _editor_request_uses_fetch(source):
             matches.extend((match, 'fetch')
                            for match in EDITOR_REQUEST_RE.finditer(source))
@@ -657,13 +675,16 @@ def extract_frontend_actions(web_dir: Path | None = None) -> list[dict[str, Any]
                 matches.extend((match, 'scene-json' if helper == 'json' else 'fetch')
                                for match in helper_re.finditer(source))
         for match, transport in matches:
-            pattern = _normalise_frontend_path(match.group("url"), bases)
+            naming_call = transport == 'name-save'
+            pattern = ('/api/worlds/{world_id}/' + match['url'] if naming_call else
+                       _normalise_frontend_path(match.group("url"), bases))
+            if naming_call:transport = 'fetch'
             if not pattern:
                 continue
-            method = "GET"
+            method = "PATCH" if naming_call else "GET"
             if transport == 'scene-json' and source[match.end():].lstrip().startswith(','):
                 method = 'POST'
-            if transport == "fetch":
+            if transport == "fetch" and not naming_call:
                 tail = source[match.end():match.end() + 500]
                 tail = tail.split(");", 1)[0]
                 method_match = re.search(

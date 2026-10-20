@@ -157,7 +157,8 @@ def test_campaign_lifecycle_registers_once_and_disposes_every_owned_listener():
     # 22 with the player handout's download button, 23 with the player vault's.
     # 23, plus the Templates panel's save button and list.
     # The export disclosure also closes on clicks outside it.
-    assert len(result["added"]) == 29
+    # Three invitation controls share the controller's owned lifecycle.
+    assert len(result["added"]) == 32
     assert result["removed"] == [
         ["remove", row[1], row[2]] for row in reversed(result["added"])
     ]
@@ -245,3 +246,54 @@ def test_saving_a_journey_refuses_a_world_or_route_change_during_the_title_promp
       })();
     """)
     assert result == []
+
+
+@pytest.mark.skipif(not NODE, reason='node required')
+@pytest.mark.parametrize('order', ['older_first', 'newer_first', 'older_failed'])
+def test_pending_invite_cannot_survive_dispose_or_clobber_new_invitation(order):
+    result = _run_campaign("""
+      return (async () => {
+        const nodes = new Map(), pending = [], closes = [];
+        const node = id => {
+          if (!nodes.has(id)) nodes.set(id, {
+            value: id === 'campaign-invite-connection' ? 'lan' : '',
+            handlers: {}, addEventListener(type, fn) {this.handlers[type] = fn;},
+            removeEventListener(type) {delete this.handlers[type];},
+          });
+          return nodes.get(id);
+        };
+        const state = {activeWorldId: 'world_a', campaignData: {
+          active_id: 'campaign_a', campaigns: [{id: 'campaign_a'}]}};
+        const controller = campaign.create({state, document: {getElementById: node},
+          fetch: (url, options) => {
+            const body = JSON.parse(options.body);
+            if (body.action === 'close') {
+              closes.push({url, ...body});
+              return Promise.resolve({ok: true, json: async () => ({})});
+            }
+            return new Promise(resolve => pending.push(resolve));
+          }});
+        const answer = url => ({ok: true, json: async () => ({open: true, url, players: []})});
+        controller.init();
+        const old = node('campaign-invite-start').handlers.click();
+        controller.dispose(); controller.init();
+        const fresh = node('campaign-invite-start').handlers.click();
+        const started = pending.length;
+        if (started !== 2) return {started};
+        if (ORDER === 'older_first') {pending[0](answer('old')); await old;}
+        pending[1](answer('new')); await fresh;
+        if (ORDER === 'newer_first') {pending[0](answer('old')); await old;}
+        if (ORDER === 'older_failed') {
+          pending[0]({ok: false, json: async () => ({error: 'obsolete failure'})}); await old;
+        }
+        const result = {started, link: node('campaign-invite-link').value,
+          status: node('campaign-invite-status').textContent, closes: closes.slice()};
+        controller.dispose();
+        return result;
+      })();
+    """.replace('ORDER', json.dumps(order)))
+    assert result['started'] == 2
+    assert result['link'] == 'new' and result['status'] == ''
+    assert [item['url'] for item in result['closes']] == (
+        [] if order == 'older_failed' else ['old'])
+    assert all(item['campaign'] == 'campaign_a' for item in result['closes'])

@@ -308,6 +308,30 @@ This note grows as the work lands.
   and says when none exists or older measurements are missing. It never
   keeps an era or generates a world automatically.
 
+## Follow-up review and player sharing
+
+- Campaign can now share a read-only live player handout over LAN or a
+  host-provided HTTPS origin. Saved reveals, player-visible places, routes,
+  tokens, board cards and battle summaries update automatically. The handout
+  is isolated in a sandboxed frame; remote Campaign editing is not enabled.
+- Player handouts now remove fogged terrain from their embedded image,
+  including during downsizing. Fixed a short date-line fog path that could
+  incorrectly reveal the opposite side of the world. Live rendering has a
+  bounded work budget and cached safe snapshots; unavailable maps never fall
+  back to an unrestricted GM view.
+- Invitation startup failures release their listeners/watch resources, and
+  replaced or edited source files invalidate the live player view cache.
+- A failed optional coastline stress diagnostic now leaves the detailed
+  preview and build usable, with an explicit unavailable result. Real
+  generation errors and cancellation still propagate.
+- Backup import preserves its Library button icon and translation marker
+  during retry and completion, so later language changes keep working.
+- Language builds check the complete serialized catalogue limit before
+  writing. Native-review exports reject stale translations and changed
+  context inventories, binding the actual scanned source files to the packet.
+- Calibration refuses to qualify a run whose source/runtime changed, even
+  when no replacement baseline was requested. Existing diagnostics are kept.
+
 ## Remaining-work improvements
 
 - Detailed build previews now show measured coastline stress when a one-cell
