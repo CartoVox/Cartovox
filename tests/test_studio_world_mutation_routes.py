@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from studio_routes.registry import route_inventory
 from world.ui_text import Text, error_body
+from world.naming import names_revision
 from studio_routes.world_mutations import (
     WORLD_MUTATION_ROUTES, dispatch_world_mutation_route,
 )
@@ -121,7 +122,8 @@ def test_batch_names_persist_canon_revision_and_search_invalidation(tmp_path):
         patch("world.manager.invalidate_search_index") as invalidate,
     ):
         response = _dispatch(
-            tmp_path, "names/batch", {"selections": [selection]})
+            tmp_path, "names/batch", {"selections": [selection],
+                "revision": names_revision(str(world))})
     choose.assert_called_once_with(str(world), [selection], locked=True)
     assert save.call_args.args[1]["renames"]["realms"]["r1"] == "New Realm"
     reapply.assert_called_once_with(str(world), incomplete=[])

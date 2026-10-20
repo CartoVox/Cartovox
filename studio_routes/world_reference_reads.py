@@ -479,12 +479,13 @@ def get_lore_overrides(_world_id: str, world_dir: str, _query: Query,
 
 def get_names(_world_id: str, world_dir: str, _query: Query,
               _params: Mapping[str, str]) -> JsonResponse:
-    from world.naming import load_name_choices
+    from world.naming import load_name_choices, names_revision
 
     return JsonResponse({
         "registry": read_json(
             os.path.join(world_dir, "name_registry.json"), {}),
         "choices": load_name_choices(world_dir),
+        "revision": names_revision(world_dir),
     })
 
 

@@ -444,6 +444,8 @@ def get_world(world_id: str) -> Optional[Dict[str, Any]]:
         world["lore_overrides"] = overrides if has_edits else None
     except Exception:
         world["lore_overrides"] = None
+    from .naming import names_revision
+    world["names_revision"] = names_revision(world_dir)
     return world
 
 

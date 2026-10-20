@@ -133,7 +133,7 @@ def test_author_question_map_handoff_uses_saved_focus_and_feature_identity():
 def test_lock_name_persists_stable_identity_then_refreshes_both_surfaces():
     result = _run("""
       const calls = [], state = {activeWorldId:'world one',
-        activeWorldData:{name:'World'}};
+        activeWorldData:{name:'World', names_revision:'read-1'}};
       const controller = content.create({document:{}, state,
         async fetch(url, options) {
           calls.push(['request', url, options.method, JSON.parse(options.body)]);
@@ -149,9 +149,9 @@ def test_lock_name_persists_stable_identity_then_refreshes_both_surfaces():
     """)
     assert result == {
         "calls": [
-            ["request", "/api/worlds/world one/names", "PATCH", {
+            ["request", "/api/worlds/world%20one/names", "PATCH", {
                 "entity_id": "realm_7", "selected": "The Copper Crown",
-                "locked": True,
+                "locked": True, "revision": "read-1",
             }],
             "refresh", "codex", ["dashboard", "World"],
         ],
@@ -206,10 +206,75 @@ def test_app_commands_use_injected_controllers():
 
 def test_codex_content_owns_name_routes_and_no_browser_listener():
     source = (WEB / "codex-content.js").read_text(encoding="utf-8")
-    assert "/names/batch" in source
-    assert "/names`" in source
+    assert "'names/batch'" in source
+    assert "'names'" in source
+    assert "async function saveNames(" in source
     assert "const request = context.fetch" in source
     assert ".addEventListener(" not in source
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_stale_name_keeps_the_draft_and_requires_an_explicit_retry():
+    result = _run("""
+      return (async () => {
+        const state = {activeWorldId:'a',activeWorldData:{names_revision:'read-1'}};
+        const sent=[], forms=[], notices=[];
+        const controller=content.create({document:{},state,
+          requestTextInput:async options=>{forms.push(options);return {value:'My Haven',second:'my meaning'};},
+          fetch:async (url,options)=>{sent.push(JSON.parse(options.body));return sent.length===1
+            ? {ok:false,status:409,json:async()=>({error:'Names changed'})}
+            : {ok:true,json:async()=>({revision:'saved-3'})};},
+          refreshWorldData:async()=>{state.activeWorldData.names_revision='read-2';},
+          announceInteraction:(...args)=>notices.push(args)});
+        const first=await controller.lockName('cities:C1');
+        const held=JSON.parse(JSON.stringify(state.nameEditDrafts));
+        const count=sent.length;
+        await controller.lockName('cities:C1');
+        return {first,held,count,sent,forms,remaining:state.nameEditDrafts,notices};
+      })();
+    """)
+    assert result['first'] is None and result['count'] == 1
+    assert list(result['held'].values()) == [{'selected':'My Haven','meaning':'my meaning'}]
+    assert [row['revision'] for row in result['sent']] == ['read-1','read-2']
+    assert result['forms'][1]['initial'] == 'My Haven'
+    assert result['forms'][1]['second']['initial'] == 'my meaning'
+    assert result['remaining'] == {}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_open_name_dialog_stays_bound_to_its_world_and_revision():
+    result = _run("""
+      return (async()=>{
+        const state={activeWorldId:'a',activeWorldData:{names_revision:'a1'}};
+        let requests=0;
+        const controller=content.create({document:{},state,
+          requestTextInput:async()=>{state.activeWorldId='b';state.activeWorldData={names_revision:'b1'};return 'Draft for A';},
+          fetch:async()=>{requests++;return {ok:true,json:async()=>({})};}});
+        await controller.lockName('cities:C1');
+        return {requests,drafts:state.nameEditDrafts};
+      })();
+    """)
+    assert result['requests'] == 0
+    assert result['drafts'] == {'["a","cities:C1"]':{'selected':'Draft for A','meaning':''}}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_meaning_edit_uses_revision_from_before_the_dialog_and_keeps_a_failed_draft():
+    result = _run("""
+      return (async()=>{
+        const record={id:'cities:C1',canonical:'Old Haven',status:'locked',gloss:'old meaning'};
+        const state={activeWorldId:'a',activeWorldData:{names_revision:'old',name_registry:{records:[record]}}};
+        const sent=[];
+        const controller=content.create({document:{},state,
+          requestTextInput:async()=>{state.activeWorldData.names_revision='new';return 'my draft meaning';},
+          fetch:async(url,options)=>{sent.push(JSON.parse(options.body));return {ok:false,status:409,json:async()=>({error:'Names changed'})};}});
+        await controller.editNameMeaning('cities:C1');
+        return {sent,drafts:state.nameMeaningDrafts};
+      })();
+    """)
+    assert result['sent'][0]['revision'] == 'old'
+    assert result['sent'][0]['selected'] == 'Old Haven'
+    assert result['drafts'] == {'["a","cities:C1"]':'my draft meaning'}
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

@@ -14,9 +14,10 @@ import math
 import re
 import unicodedata
 import copy
+import hashlib
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-from .manifest import atomic_write_json, read_json
+from .manifest import atomic_write_json, read_json, content_revision
 from .names import (Language, collision_signature,
                     resolve_hearth_display_names)
 
@@ -27,6 +28,26 @@ NAME_BUCKETS = (
     "continents", "oceans", "waters", "ranges", "rivers", "lakes",
     "deserts", "cities", "realms", "powers", "cultures",
 )
+
+
+def names_revision(world_dir: str) -> str:
+    """Bind a naming editor to its saved choices, canon and generation.
+
+    No new file or migration is needed for legacy worlds. Every writer,
+    including lore/vault edits and regeneration, invalidates an older read.
+    The HTTP read/check/write paths hold the existing project document lock.
+    """
+    parts = [content_revision(os.path.join(world_dir, name)) for name in
+             (CHOICES_FILE, REGISTRY_FILE, 'lore_overrides.json', 'world_names.generated.json')]
+    # Atlas redraws also record revisions: those must not stale a name form.
+    # An archive stat binds numbered identities to the current simulation
+    # without hashing hundreds of megabytes on every world read.
+    try:
+        saved = os.stat(os.path.join(world_dir, 'world_data.npz'))
+        parts.append((saved.st_ino, saved.st_size, saved.st_mtime_ns, saved.st_ctime_ns))
+    except FileNotFoundError:
+        parts.append(None)
+    return hashlib.sha256(json.dumps(parts).encode('utf-8')).hexdigest()
 
 
 # The collision checks below compare every new name against every name in

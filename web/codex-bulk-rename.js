@@ -101,11 +101,25 @@
       const listeners = [];
       /* Only what the author actually changed. A row they typed in and then
          typed back is not an edit, so the count never overstates the act. */
-      const edits = new Map();
+      let edits = new Map();
       /* A name's meaning, typed beside it (a tester: "how do you change the
          meaning of names in Rename everything?" -- it could not be). */
-      const meanings = new Map();
-      const suggestedMeanings = new Map();
+      let meanings = new Map();
+      let suggestedMeanings = new Map();
+      const drafts = state.nameBulkDrafts ||= new Map();
+      let currentDraft = null;
+
+      function selectDraft() {
+        const world = state.activeWorldId;
+        if (!drafts.has(world)) drafts.set(world, {world, edits: new Map(),
+          meanings: new Map(), suggestions: new Map(), revision: state.activeWorldData?.names_revision});
+        currentDraft = drafts.get(world);
+        edits = currentDraft.edits;
+        meanings = currentDraft.meanings;
+        suggestedMeanings = currentDraft.suggestions;
+        if (!edits.size && !meanings.size) currentDraft.revision = state.activeWorldData?.names_revision;
+        return currentDraft;
+      }
       let filterType = 'all';
       let query = '';
       let busy = false;
@@ -189,6 +203,7 @@
       }
 
       function render() {
+        selectDraft();
         const target = host();
         if (!target) return;
         const all = records();
@@ -253,6 +268,7 @@
       }
 
       function onInput(event) {
+        selectDraft();
         const meaningInput = event.target?.closest?.('[data-rename-meaning]');
         if (meaningInput) {
           const id = meaningInput.dataset.renameMeaning;
@@ -322,6 +338,7 @@
       }
 
       async function apply() {
+        const source = selectDraft();
         if (busy || !changedIds().size || !state.activeWorldId) return false;
         const byId = new Map(records().map(record => [record.id, record]));
         const selections = Array.from(changedIds(), entity_id => {
@@ -338,19 +355,32 @@
         let done = 0;
         try {
           for (const slice of batches(selections)) {
+            if (state.activeWorldId !== source.world) throw new Error('The active world changed. The remaining drafts are kept with their world.');
             const response = await request(
-              `/api/worlds/${encodeURIComponent(state.activeWorldId)}/names/batch`, {
+              `/api/worlds/${encodeURIComponent(source.world)}/names/batch`, {
                 method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ selections: slice }),
+                body: JSON.stringify({ selections: slice, revision: source.revision }),
               });
             const result = await response.json();
-            if (!response.ok) throw new Error(result.error || 'names were not saved');
+            if (!response.ok) {
+              if (response.status === 409 && state.activeWorldId === source.world) {
+                await context.refreshWorldData?.();
+                // Show the newer names alongside the retained inputs. Only a
+                // new Apply click may send them against this reviewed version.
+                source.revision = state.activeWorldData?.names_revision;
+              }
+              throw new Error(result.error || 'names were not saved');
+            }
+            source.revision = result.revision;
             done += (result.applied || slice).length;
             // Clear as they land, so a failure halfway leaves the boxes that
             // did not save still filled in and still countable.
-            for (const row of slice) { edits.delete(row.entity_id); meanings.delete(row.entity_id); }
+            for (const row of slice) {
+              source.edits.delete(row.entity_id); source.meanings.delete(row.entity_id);
+              source.suggestions.delete(row.entity_id);
+            }
           }
-          await context.refreshWorldData?.();
+          if (state.activeWorldId === source.world) await context.refreshWorldData?.();
           announce('completed', `${done} name${done === 1 ? '' : 's'} applied`,
                    'They survive regeneration.');
         } catch (error) {
@@ -365,6 +395,7 @@
       }
 
       function revert() {
+        selectDraft();
         if (!changedIds().size) return;
         edits.clear();
         meanings.clear();
@@ -373,12 +404,14 @@
       }
 
       function onClick(event) {
+        selectDraft();
         const suggest = event.target?.closest?.('[data-rename-suggest]');
         if (suggest && !busy) {
           const id = suggest.dataset.renameSuggest;
           const world = state.activeWorldId;
           context.suggestNames?.(id, candidate => {
             if (state.activeWorldId !== world || busy) return;
+            selectDraft();
             edits.set(id, candidate.name);
             meanings.set(id, candidate.meaning || '');
             suggestedMeanings.set(id, {name: candidate.name, meaning: candidate.meaning || ''});
@@ -408,6 +441,8 @@
         }
         edits.clear();
         meanings.clear();
+        drafts.clear();
+        currentDraft = null;
         initialized = false;
       }
 

@@ -13,6 +13,7 @@ from studio_routes.world_map_reads import get_plates
 from world import atlas
 from world.atlas_job_runners import AtlasVariantsSpec, run_atlas_variants
 from world.manifest import read_json
+from world.naming import names_revision
 
 
 class Handle:
@@ -69,7 +70,8 @@ def test_world_and_language_renames_redraw_saved_ink_without_simulation(tmp_path
     root = root.parent / world_id
     world = str(root)
     batch = patch_names_batch(world_id, world,
-        {'selections': [{'entity_id': 'cities:C1', 'selected': 'Newhaven'}]}, {})
+        {'selections': [{'entity_id': 'cities:C1', 'selected': 'Newhaven'}],
+         'revision': names_revision(world)}, {})
     assert batch.status == 200
     assert get_plates(world_id, world, {}, {}).body['atlas_freshness']['status'] == 'older'
     handle = Handle()

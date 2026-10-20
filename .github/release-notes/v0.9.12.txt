@@ -308,6 +308,24 @@ This note grows as the work lands.
   and says when none exists or older measurements are missing. It never
   keeps an era or generates a world automatically.
 
+## Name edits across windows
+
+- Name locks, meaning edits and batch renames now refuse stale saves when
+  another window, a lore edit or a rebuild has changed their naming source.
+  Older saved worlds work without migration. Ordinary atlas redraws do not
+  invalidate a name form.
+- Failed name and meaning saves keep their draft in the open app. Reopening
+  the editor restores it for review; it is never reapplied automatically.
+  Rename everything keeps pending rows beside the newer names after a
+  conflict, and a new Apply click is required to save them.
+- Large rename batches use each successful chunk's returned revision. Rows
+  already saved are not repeated after a failure, and pending bulk drafts
+  stay with their world when switching worlds or stopping a partial batch.
+  Name and meaning drafts also follow a renamed world's moved folder.
+- Added stale-write, legacy-read, regeneration, partial-batch and world-switch
+  regressions, plus real two-window rename/review/retry and reopen workflows.
+  The focused gate passed 317 backend/module checks and 12 desktop journeys.
+
 ## Generation and small-edit performance
 
 - Reduced repeated work while publishing a world or applying a small edit:

@@ -25,6 +25,9 @@ def test_renaming_a_world_moves_its_folder_and_keeps_unsaved_work(atlas_page):
     atlas_page.open_fixture_world()
     # Unsaved work this browser keeps by the world's id.
     page.evaluate("""fixture => {
+      state.nameEditDrafts[JSON.stringify([fixture,'cities:C1'])] = {selected:'Draft Haven',meaning:'a ford'};
+      state.nameMeaningDrafts[JSON.stringify([fixture,'cities:s1'])] = 'draft meaning';
+      state.nameBulkDrafts.set(fixture, {world:fixture, edits:new Map([['cities:C1','Bulk Haven']])});
       localStorage.setItem(`cartovox.manuscriptDraft.v1:${fixture}/b1/c1`,
         JSON.stringify({ text: 'An unsaved chapter', at: Date.now() }));
       localStorage.setItem(`fantasymap.pendingEdits.${fixture}`,
@@ -53,6 +56,14 @@ def test_renaming_a_world_moves_its_folder_and_keeps_unsaved_work(atlas_page):
     draft = json.loads(page.evaluate(
         "id => localStorage.getItem(`cartovox.manuscriptDraft.v1:${id}/b1/c1`)", new_id))
     assert draft["text"] == "An unsaved chapter"
+    names = page.evaluate("""id => ({
+      single:state.nameEditDrafts[JSON.stringify([id,'cities:C1'])],
+      meaning:state.nameMeaningDrafts[JSON.stringify([id,'cities:s1'])],
+      bulk:state.nameBulkDrafts.get(id)?.edits.get('cities:C1'),
+      world:state.nameBulkDrafts.get(id)?.world,
+    })""", new_id)
+    assert names == {'single':{'selected':'Draft Haven','meaning':'a ford'},
+                     'meaning':'draft meaning','bulk':'Bulk Haven','world':new_id}
     # The canon editor still holds the rename as a step it can undo.
     expect(page.locator("#le-undo")).to_be_enabled()
     expect(page.locator("#active-world-title")).to_contain_text("Ashen Reach")

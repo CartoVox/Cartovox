@@ -192,12 +192,27 @@ def patch_names_batch(_world_id: str, world_dir: str, body: Body,
             "error": "Batch selections must be a list of at most 120 names",
         }, 400)
     try:
+        refused = _stale_names(world_dir, body)
+        if refused is not None:
+            return refused
         result = lock_names(world_dir, selections)
     except UnreadableProjectFile as exc:
         return unreadable_project_file(exc)
     except (KeyError, TypeError, ValueError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
-    return _saved(result)
+    from world.naming import names_revision
+    return _saved({**result, "revision": names_revision(world_dir)})
+
+
+def _stale_names(world_dir: str, body: Body) -> JsonResponse | None:
+    from world.naming import names_revision
+    revision = body.get('revision')
+    if not isinstance(revision, str) or not revision:
+        return JsonResponse({'error': 'Reload the names before saving this edit.'}, 400)
+    if revision != names_revision(world_dir):
+        return JsonResponse({'error': 'Names changed in another window or since this world was rebuilt. Review the current names before applying your draft.',
+                             'conflict': {'revision': names_revision(world_dir)}}, 409)
+    return None
 
 
 def _follow_roster(world_dir: str, renamed) -> None:
@@ -315,6 +330,9 @@ def patch_name(_world_id: str, world_dir: str, body: Body,
     from world.naming import choose_name, load_name_choices, write_name_registry
 
     try:
+        refused = _stale_names(world_dir, body)
+        if refused is not None:
+            return refused
         overrides = get_lore_overrides(world_dir)
     except UnreadableProjectFile as exc:
         return unreadable_project_file(exc)
@@ -346,7 +364,9 @@ def patch_name(_world_id: str, world_dir: str, body: Body,
             os.path.join(world_dir, "world_config.json"), {}),
     )
     invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
+    from world.naming import names_revision
     return _saved({"choice": choice, "registry": registry, "lore": lore,
+                   "revision": names_revision(world_dir),
                    "incomplete": incomplete})
 
 

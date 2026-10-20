@@ -849,6 +849,7 @@ let reviewName = null;
 function generateNamingStudio(world, actionTargets = []) {
   const registry = world?.summary?.name_registry || world?.name_registry || {};
   const records = registry.records || [];
+  state.nameBatchSource = {world: state.activeWorldId, revision: world?.names_revision};
   if (!records.length) return '# Naming studio\n\nGenerate or re-simulate this world once to build its stable name registry.';
   const audit = registry.audit || {};
   const important = records.filter(r => r.scope === 'major' ||
@@ -1199,16 +1200,15 @@ function generateNamingDocument(world) {
 
 async function applySuggestedNameBatch() {
   if (!state.activeWorldId || !state.nameBatchSuggestions.length) return;
+  const source = state.nameBatchSource || {};
+  const worldId = state.activeWorldId;
   const selections = state.nameBatchSuggestions.map(({ entity_id, selected }) =>
     ({ entity_id, selected }));
   try {
     await trackWork(async () => {
-      const response = await request(`/api/worlds/${state.activeWorldId}/names/batch`, {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ selections }),
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'batch name save failed');
+      if (source.world !== worldId) throw new Error('Review the names in this world before applying them.');
+      await saveNames(worldId, source.revision, 'names/batch', { selections });
+      if (state.activeWorldId !== worldId) return;
       await refreshWorldData();
     }, {
       control: doc.querySelector?.('[data-action="apply-name-batch"]'),
@@ -1216,6 +1216,7 @@ async function applySuggestedNameBatch() {
       notice: { title: `Still applying ${selections.length} names`,
                 detail: 'Each name is recorded against its feature and the Compendium is redrawn.' },
     });
+    if (state.activeWorldId !== worldId) return;
     state.activeCodexView = 'names';
     renderActiveCodexView();
     renderWorldDashboard(state.activeWorldData);
@@ -1226,8 +1227,26 @@ async function applySuggestedNameBatch() {
   }
 };
 
+async function saveNames(worldId, revision, suffix, change) {
+  if (state.activeWorldId !== worldId) throw new Error('The active world changed. Your draft is kept.');
+  const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/${suffix}`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...change, revision }),
+  });
+  const result = await response.json();
+  if (!response.ok) {
+    if (response.status === 409 && state.activeWorldId === worldId) await refreshWorldData();
+    throw new Error(result.error || 'Names were not saved');
+  }
+  return result;
+}
+
 async function lockName(entityId, suggested, options = {}) {
   if (!state.activeWorldId) return;
+  const worldId = state.activeWorldId, revision = state.activeWorldData?.names_revision;
+  const drafts = state.nameEditDrafts ||= {};
+  const draftKey = JSON.stringify([worldId, entityId]);
+  const draft = drafts[draftKey];
   // A name of the author's own is asked for with what it means: a suggested
   // name brings its own meaning, and a typed one used to keep the replaced
   // name's (a tester: "how do you change the meaning of names?").
@@ -1235,9 +1254,9 @@ async function lockName(entityId, suggested, options = {}) {
     title: options.title || 'Lock a canonical name',
     description: options.description
       || 'Choose the name that every lore and text export should use.',
-    initial: options.initial || '',
+    initial: draft?.selected ?? options.initial ?? '',
     confirmLabel: options.confirmLabel || 'Lock name',
-    second: { label: 'What it means (optional)', initial: '',
+    second: { label: 'What it means (optional)', initial: draft?.meaning || '',
               placeholder: 'e.g. “the stone ford”, or leave it blank' },
     assist: context.suggestNames ? onSelect => context.suggestNames(entityId, onSelect) : null,
   });
@@ -1245,18 +1264,18 @@ async function lockName(entityId, suggested, options = {}) {
   if (!selected) return null;
   // A name found by its meaning (web/name-by-meaning.js) brings that meaning.
   const meaning = String(answer?.second || options.meaning || '').trim();
+  drafts[draftKey] = {selected, meaning};
   try {
     await trackWork(async () => {
-      const response = await request(`/api/worlds/${state.activeWorldId}/names`, {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ entity_id: entityId, selected, locked: true,
-                               ...(meaning ? { meaning } : {}) })
-      });
-      if (!response.ok) throw new Error((await response.json()).error || 'name save failed');
+      await saveNames(worldId, revision, 'names', { entity_id: entityId, selected, locked: true,
+                               ...(meaning ? { meaning } : {}) });
+      delete drafts[draftKey];
+      if (state.activeWorldId !== worldId) return;
       await refreshWorldData();
     }, { region: namingRegion(),
          notice: { title: `Still locking ${selected}`,
                    detail: 'The name is recorded against its feature and the Compendium is redrawn.' } });
+    if (state.activeWorldId !== worldId) return selected;
     if (!options.keepView) state.activeCodexView = 'names';
     renderActiveCodexView();
     renderWorldDashboard(state.activeWorldData);
@@ -1264,7 +1283,7 @@ async function lockName(entityId, suggested, options = {}) {
   } catch (error) {
     announceInteraction(
       'failed', 'Name was not locked', error.message,
-      'The current canonical name remains unchanged.');
+      'Your draft is kept. Reopen the name editor to review and apply it.');
     return null;
   }
 };
@@ -1273,6 +1292,9 @@ async function lockName(entityId, suggested, options = {}) {
    stays unlocked if it was); only its meaning becomes the author's. */
 async function editNameMeaning(entityId) {
   if (!state.activeWorldId) return null;
+  const worldId = state.activeWorldId, revision = state.activeWorldData?.names_revision;
+  const drafts = state.nameMeaningDrafts ||= {};
+  const draftKey = JSON.stringify([worldId, entityId]);
   const registry = state.activeWorldData?.summary?.name_registry
     || state.activeWorldData?.name_registry || {};
   const record = (registry.records || []).find(row => row.id === entityId);
@@ -1280,28 +1302,28 @@ async function editNameMeaning(entityId) {
   const meaning = await requestTextInput({
     title: `What does ${record.canonical} mean?`,
     description: 'Its meaning in Compendium pages, the gazetteer, handbooks and exports. Leave it empty to say it is not recorded.',
-    initial: record.gloss || '',
+    initial: drafts[draftKey] ?? record.gloss ?? '',
     confirmLabel: 'Save meaning',
   });
   if (meaning === null || meaning === undefined) return null;
+  drafts[draftKey] = String(meaning).trim();
   try {
     await trackWork(async () => {
-      const response = await request(`/api/worlds/${state.activeWorldId}/names`, {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ entity_id: entityId, selected: record.canonical,
-                               locked: record.status === 'locked', meaning: String(meaning).trim() }),
-      });
-      if (!response.ok) throw new Error((await response.json()).error || 'meaning save failed');
+      await saveNames(worldId, revision, 'names', { entity_id: entityId, selected: record.canonical,
+                               locked: record.status === 'locked', meaning: String(meaning).trim() });
+      delete drafts[draftKey];
+      if (state.activeWorldId !== worldId) return;
       await refreshWorldData();
     }, { region: namingRegion(),
          notice: { title: `Still saving what ${record.canonical} means`,
                    detail: 'The meaning is recorded with the name and the Compendium is redrawn.' } });
+    if (state.activeWorldId !== worldId) return String(meaning).trim();
     state.activeCodexView = 'names';
     renderActiveCodexView();
     return String(meaning).trim();
   } catch (error) {
     announceInteraction('failed', 'Meaning was not saved', error.message,
-      'The name and its previous meaning are unchanged.');
+      'Your draft is kept. Reopen the meaning editor to review and apply it.');
     return null;
   }
 }

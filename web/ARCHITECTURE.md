@@ -103,6 +103,33 @@ Each extraction lands separately from scientific or product behavior changes.
 Focused module tests, the preservation manifest, live browser journeys, and the
 full suite establish that a move did not remove a capability.
 
+## Canonical name saves
+
+`GET /api/worlds/{id}` includes `names_revision`; `GET .../names` includes
+the same token as `revision`, with the registry and choices. Both
+`PATCH .../names` and `PATCH .../names/batch` must echo the token held when
+the editor read its source, including for meaning-only edits. Success returns
+the next `revision`; missing tokens return 400 and stale tokens return 409
+without writing names, lore, revisions or derived outputs. Check and write
+run under the existing HTTP project document lock.
+
+`world/naming.py` binds the token to the choices, registry, lore overrides,
+generated-name baseline and numerical archive's file identity/change stamps.
+This avoids reading the entire numerical archive on each request. No saved
+token file or legacy-world migration is needed. Atlas-only manifest revisions
+do not change it; replacing/restoring the simulation invalidates the open
+editor's source. The token is a local optimistic concurrency check, not an
+archive integrity receipt.
+
+The Naming studio captures world and revision before opening its dialog.
+On conflict it refreshes the visible names and keeps the typed draft in app
+memory, keyed by world/entity. Bulk renaming keeps its source revision while
+rows are pending, chains successful chunk revisions, and retains unsaved rows
+on failure. It displays the refreshed names before a user can explicitly
+apply again; it never silently retries an overwrite. Bulk draft maps are
+separate for each world. These pending inputs last for the open app session;
+only successful saves enter durable world data and backups.
+
 ## Author search checks
 
 `world-brief.js` renders the server's `search_contract` and applies thesis cues

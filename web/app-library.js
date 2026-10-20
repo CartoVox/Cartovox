@@ -334,6 +334,23 @@
         if (state.previewReturnWorldId === from) state.previewReturnWorldId = to;
         // The lore the editors hold, and the revision their next save names.
         if (state.loreSaved?.world === from) state.loreSaved = { ...state.loreSaved, world: to };
+        if (state.nameBatchSource?.world === from) state.nameBatchSource.world = to;
+        for (const drafts of [state.nameEditDrafts, state.nameMeaningDrafts]) {
+          for (const [key, value] of Object.entries(drafts || {})) {
+            const [world, entity] = JSON.parse(key);
+            if (world !== from) continue;
+            const moved = JSON.stringify([to, entity]);
+            if (Object.hasOwn(drafts, moved)) continue;
+            drafts[moved] = value;
+            delete drafts[key];
+          }
+        }
+        if (state.nameBulkDrafts?.has(from) && !state.nameBulkDrafts.has(to)) {
+          const draft = state.nameBulkDrafts.get(from);
+          draft.world = to;
+          state.nameBulkDrafts.set(to, draft);
+          state.nameBulkDrafts.delete(from);
+        }
         if (state.activeWorldId === from) {
           state.activeWorldId = to;
           const data = state.activeWorldData;

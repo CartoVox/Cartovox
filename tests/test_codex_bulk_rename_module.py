@@ -222,3 +222,49 @@ def test_meaning_edits_are_sent_with_the_name_they_belong_to():
         {"entity_id": "continents:L1", "selected": "Arn", "meaning": "the eagle"},
     ]
     assert result["after"] == 0
+
+
+def test_partial_batches_chain_revisions_keep_conflicted_rows_and_scope_drafts_to_worlds():
+    source = textwrap.dedent(f"""
+      const sheet=require({json.dumps((WEB / 'codex-bulk-rename.js').as_posix())});
+      (async()=>{{
+        const records=Array.from({{length:121}},(_,i)=>({{id:`cities:C${{i}}`,type:'cities',canonical:`Town ${{i}}`}}));
+        const state={{activeWorldId:'a',activeWorldData:{{names_revision:'a1',name_registry:{{records}}}}}};
+        const handlers={{}}, sent=[];
+        const host={{innerHTML:'',querySelector:()=>null,addEventListener:(type,fn)=>handlers[type]=fn}};
+        let conflict=true;
+        const controller=sheet.create({{host:()=>host,state,
+          fetch:async(url,options)=>{{
+            const body=JSON.parse(options.body);sent.push(body);
+            if(sent.length===2 && conflict) return {{ok:false,status:409,json:async()=>({{error:'Names changed'}})}};
+            return {{ok:true,json:async()=>({{revision:'a2',applied:body.selections}})}};
+          }},
+          refreshWorldData:async()=>{{state.activeWorldData.names_revision='reviewed';}},
+        }}).init();
+        controller.render();
+        function type(id,value){{
+          const target={{value,dataset:{{renameEntity:id}},closest:selector=>selector==='[data-rename-entity]'?target:null}};
+          handlers.input({{target}});
+        }}
+        records.forEach((r,i)=>type(r.id,`Draft ${{i}}`));
+        await controller.apply();
+        const pending=controller.pendingCount(), kept=host.innerHTML.includes('value="Draft 120"');
+        state.activeWorldId='b';state.activeWorldData={{names_revision:'b1',name_registry:{{records}}}};
+        controller.render();const other=controller.pendingCount();
+        type('cities:C0','B draft');
+        state.activeWorldId='a';state.activeWorldData={{names_revision:'reviewed',name_registry:{{records}}}};
+        controller.render();conflict=false;await controller.apply();
+        const after=controller.pendingCount();
+        state.activeWorldId='b';state.activeWorldData={{names_revision:'b1',name_registry:{{records}}}};
+        controller.render();
+        process.stdout.write(JSON.stringify({{sent,pending,kept,other,after,bPending:controller.pendingCount(),bKept:host.innerHTML.includes('value="B draft"')}}));
+      }})();
+    """)
+    process = subprocess.run([NODE, '-e', source], capture_output=True, text=True, timeout=60)
+    assert process.returncode == 0, process.stderr
+    result = json.loads(process.stdout)
+    assert [row['revision'] for row in result['sent']] == ['a1','a2','reviewed']
+    assert [len(row['selections']) for row in result['sent']] == [120,1,1]
+    assert result['pending'] == 1 and result['kept']
+    assert result['other'] == 0 and result['after'] == 0
+    assert result['bPending'] == 1 and result['bKept']
