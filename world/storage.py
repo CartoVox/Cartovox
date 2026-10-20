@@ -62,6 +62,7 @@ CATEGORY_LABELS = {
 EVICTABLE_CATEGORIES = frozenset({"derived_cache"})
 
 AUTHORED_FILES = frozenset({
+    "sky_scenario.json",
     "roll_tables.json",
     "world_lore.json", "lore_overrides.json", "campaigns.json",
     "chronicle.json", "regional_projects.json", "world_edits.json",

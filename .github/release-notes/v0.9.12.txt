@@ -4,6 +4,42 @@ Delta V11 is the eleventh Delta release. Everything below is new or fixed
 since Delta V10, which was shared with invited testers on 18 October 2026.
 This note grows as the work lands.
 
+## Seasonal diagnostics and Sky & planet
+
+- Weather Year adds circulation/pressure-belt guides, windward/leeward exposure,
+  onshore/offshore wind, hot-season and strong-wind exposure, ice-albedo cooling,
+  algal-bloom environment and a clean waterways view. Guides follow configured
+  surface circulation boundaries and saved seasons. These are saved-field
+  diagnostics, not forecasts of heatwaves, harmful blooms or the polar vortex.
+- Added optional rain-linked cloud illustrations and wind-only sea-ice drift.
+  Existing wind/current animations remain available; no new climate solve runs.
+  Fixed-star worlds use saved illumination and omit terrestrial zonal guides.
+- The ordinary map catalogue adds gray-land Waterways with blue rivers/lakes,
+  plus Settlement distribution without names. Existing separate text and icon
+  controls remain available. Deposits search now finds placer/alluvial settings,
+  exposing the existing drainage-routed gem and precious-metal deposits.
+- World → Tools → Weather Year → Sky & planet opens a compact observer tool:
+  local day/night, polar day/night, authored magnetic auroral ovals, geometric
+  solar eclipse footprints and short centre tracks, moon phases, a fictional
+  night sky and authored impact zones. Play advances the local solar clock;
+  latitude, longitude and calendar day select the observer. Dark/light themes
+  and compact layouts follow the existing app; model assumptions are collapsed.
+- Sky setup supports four extra circular-model moons, six companion planets,
+  64 named impact footprints and twelve constellation names. A shared 480-star
+  catalogue, phases, apparent sizes/brightness and geometry export as JSON.
+  Roche/Hill/spacing warnings flag unsuitable moon arrangements. Extra bodies
+  do not change generation, physical tides or climate, and are not certified
+  dynamically stable. Impact footprints do not excavate terrain or predict risk.
+- Sky setup saves as authored project data and survives complete backup,
+  archive/restore, portable world export/import and preserved regeneration.
+  Corrupt/future setups are surfaced. Stale saves cannot overwrite another
+  window, date refreshes retain the draft revision, and typing during a save
+  preserves newer unsaved edits. Closing/world changes reject late UI updates.
+- Diagnostic/sky reads leave saved simulation and lore unchanged. Bounded
+  seasonal/frame caches and a small sky surface avoid a new collection of
+  saved maps; animations stop when closed or hidden. Analytical, preservation
+  and real-browser workflows are covered in the dated observatory evidence.
+
 ## World collection and storage
 
 - Collection cards now put the artwork first, filling each tile above a compact

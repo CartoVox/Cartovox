@@ -19,6 +19,8 @@
        field's reference speed, so a gale and a strong current both read as
        "fast" on their own scale. */
     const PARTICLES = Object.freeze({
+      cloud: Object.freeze({count:240,maxAge:100,speed:.22,width:1,colour:'rgba(240,245,255,.6)',fade:.2,seaOnly:false}),
+      ice_drift: Object.freeze({count:400,maxAge:100,speed:.2,width:2,colour:'rgba(190,235,255,.9)',fade:.12,seaOnly:true}),
       wind: Object.freeze({
         count: 1800, maxAge: 70, speed: 0.32, width: 1.1,
         colour: 'rgba(255, 255, 255, 0.82)', fade: 0.10, seaOnly: false,
@@ -140,7 +142,7 @@
         layer: 'rain',
         frames: new Map(),
         vectors: new Map(),
-        particles: { wind: [], current: [] },
+        particles: { wind: [], current: [], ice_drift: [], cloud: [] },
         events: null,
         sheet: null,
         playing: false,
@@ -153,6 +155,11 @@
         ? require('./animation-exports.js') : globalThis.AtlasAnimationExports;
       const animation = Animations.create({document: doc, window: win, fetch: request,
         id: 'weather-animation-export', source: () => ({kind: 'weather-year', world_id: state.activeWorldId || '', layer: year.layer, ice: iceEnabled()})});
+      const Sky = typeof module !== 'undefined' && module.exports
+        ? require('./sky-observatory.js') : globalThis.AtlasSkyObservatory;
+      const observatory = Sky?.create({document:doc, window:win, state, fetch:request,
+        getDay:()=>year.index?.dates?.[year.step]?.day_of_year || 0,
+        onClose:()=>{if(isOpen())startAnimation();}});
       let loadVersion = 0;
       let eventsVersion = 0;
 
@@ -185,11 +192,12 @@
       // ---- loading -------------------------------------------------------
 
       function clearYear() {
+        observatory?.invalidate();
         pause();
         stopAnimation();
         year.frames.clear();
         year.vectors.clear();
-        year.particles = { wind: [], current: [] };
+        year.particles = { wind: [], current: [], ice_drift: [], cloud: [] };
         year.index = null;
         year.events = null;
         clearFrame();
@@ -563,7 +571,7 @@
       function setControlsEnabled(enabled) {
         ['weather-year-layer', 'weather-year-step', 'btn-weather-year-play',
           'weather-year-speed', 'weather-year-wind', 'weather-year-currents',
-          'weather-year-ice', 'weather-year-seed', 'btn-weather-year-randomize',
+          'weather-year-ice', 'weather-year-cloud', 'weather-year-drift', 'weather-year-seed', 'btn-weather-year-randomize',
           'weather-year-frequency', 'weather-year-intensity',
           'weather-year-variability', 'weather-year-storms-toggle',
           'btn-weather-year-save'].forEach(id => {
@@ -579,7 +587,7 @@
         select.innerHTML = layers.filter(row => row.available !== false).map(row =>
           `<option value="${escapeHtml(row.id)}">${escapeHtml(row.label)}</option>`
         ).join('');
-        const ids = layers.map(row => row.id);
+        const ids = layers.filter(row => row.available !== false).map(row => row.id);
         year.layer = ids.includes(previous) ? previous : (ids[0] || 'rain');
         select.value = year.layer;
       }
@@ -619,6 +627,9 @@
         entry = { image, ready: false, layer, step };
         const version = loadVersion, worldId = year.worldId;
         year.frames.set(key, entry);
+        // Retain at most one 48-frame season cycle; visiting new diagnostic
+        // layers must not retain every decoded frame of every old layer.
+        while (year.frames.size > 48) year.frames.delete(year.frames.keys().next().value);
         image.onload = () => {
           if (!currentWorld(version, worldId) || year.frames.get(key) !== entry) return;
           entry.ready = true;
@@ -678,7 +689,7 @@
       // ---- vectors and particles ----------------------------------------
 
       function vectorKey(kind, step) {
-        return kind === 'current' ? 'current' : `wind:${year.steps}:${step}`;
+        return kind === 'current' ? 'current' : `${kind === 'cloud' ? 'wind' : kind}:${year.steps}:${step}`;
       }
 
       async function fetchVectors(kind, step) {
@@ -711,13 +722,14 @@
 
       function ensureVectors() {
         if (!year.index) return;
-        if (node('weather-year-wind')?.checked) {
+        if (node('weather-year-wind')?.checked || node('weather-year-cloud')?.checked) {
           fetchVectors('wind', year.step).catch(() => {});
           fetchVectors('wind', nextStep(year.step, year.steps)).catch(() => {});
         }
         if (node('weather-year-currents')?.checked) {
           fetchVectors('current', 0).catch(() => {});
         }
+        if (node('weather-year-drift')?.checked) fetchVectors('ice_drift', year.step).catch(() => {});
       }
 
       function seedParticle(kind, field) {
@@ -785,22 +797,29 @@
         list.forEach(particle => {
           if (!advanceParticle(particle, kind, field)) return;
           if (Math.abs(particle.x - particle.px) > field.cols / 2) return; // wrapped
+          if (kind === 'cloud') {
+            const density=field.cloud ? sampleField(field.cloud,field.rows,field.cols,particle.x,particle.y):0;
+            if(density>.1){ctx.fillStyle=`rgba(240,245,255,${Math.min(.4,density*.4)})`;ctx.beginPath();ctx.arc?.(particle.x*sx,particle.y*sy,4+8*density,0,2*Math.PI);ctx.fill();}
+            return;
+          }
           ctx.moveTo(particle.px * sx, particle.py * sy);
           ctx.lineTo(particle.x * sx, particle.y * sy);
         });
-        ctx.stroke();
+        if (kind !== 'cloud') ctx.stroke();
       }
 
       function activeOverlays() {
         const kinds = [];
         if (node('weather-year-wind')?.checked) kinds.push('wind');
+        if (node('weather-year-cloud')?.checked) kinds.push('cloud');
+        if (node('weather-year-drift')?.checked) kinds.push('ice_drift');
         if (node('weather-year-currents')?.checked) kinds.push('current');
         return kinds;
       }
 
       function tick() {
         year.animation = null;
-        if (!initialized || !isOpen()) return;
+        if (!initialized || !isOpen() || doc.hidden) return;
         const canvas = node('weather-year-particles');
         const ctx = canvas?.getContext?.('2d');
         const kinds = activeOverlays();
@@ -821,7 +840,7 @@
       }
 
       function startAnimation() {
-        if (year.animation !== null || !isOpen()) return;
+        if (year.animation !== null || !isOpen() || doc.hidden) return;
         const raf = win?.requestAnimationFrame;
         if (typeof raf !== 'function') return;
         year.animation = raf.call(win, tick);
@@ -967,6 +986,7 @@
       function changeOverlays() {
         year.particles.wind = [];
         year.particles.current = [];
+        year.particles.ice_drift = []; year.particles.cloud = [];
         ensureVectors();
         startAnimation();
       }
@@ -1013,6 +1033,7 @@
       }
 
       function close() {
+        observatory?.close();
         const panel = node('weather-year-panel');
         const toggle = node('btn-weather-year');
         pause();
@@ -1029,6 +1050,11 @@
         if (!panel || !toggle) return controller;
         initialized = true;
         animation.init();
+        observatory?.init();
+        listen(doc, 'visibilitychange', () => {
+          if (doc.hidden) { pause(); stopAnimation(); } else startAnimation();
+        });
+        listen(node('btn-sky-observatory'), 'click', () => {pause();stopAnimation();observatory?.open();});
         listen(toggle, 'click', () => {
           if (panel.classList.contains('hidden')) open(); else close();
         });
@@ -1053,6 +1079,8 @@
         listen(node('weather-year-wind'), 'change', changeOverlays);
         listen(node('weather-year-currents'), 'change', changeOverlays);
         listen(node('weather-year-ice'), 'change', changeIce);
+        listen(node('weather-year-cloud'), 'change', changeOverlays);
+        listen(node('weather-year-drift'), 'change', changeOverlays);
         listen(node('btn-weather-year-randomize'), 'click', randomize);
         listen(node('btn-weather-year-save'), 'click', () => saveSheet(false));
         listen(node('btn-weather-year-forget'), 'click', () => { forgetSheet(); });
@@ -1078,6 +1106,7 @@
         stopAnimation();
         initialized = false;
         animation.dispose();
+        observatory?.dispose();
         loadVersion += 1;
         year.index = null;
         year.events = null;

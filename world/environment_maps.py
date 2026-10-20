@@ -312,6 +312,17 @@ VIEWS += (
               mask_land=True,
           ),)),
 )
+VIEWS += (
+    _view('waterways', 'Waterways — clean map', 'water_air', ('is_river','lake'),
+          'Light gray land with rivers, lakes and ocean; no settlement names.', 'simulated_field',
+          'Saved cell waterways; small channels below simulation resolution are absent.',
+          categories=(('land','Land','#e5e7e8'),('river','Rivers','#1365b4'),('lake','Lakes','#3482c0'),('sea','Ocean','#6ca5ca'))),
+    _view('settlement_distribution', 'Settlement distribution — no labels', 'life_society', (),
+          'A clean distribution of saved settlements without place names.', 'deterministic_derivative',
+          'Log-scaled settlement counts per cell with a small visual smoothing stencil. This is settlement concentration, not people per square kilometre.',
+          (_variant('density','Settlement concentration','settlement_concentration','relative index',0,1,'inferno',mask_ocean=True),),
+          required_files=('world_summary.json',)),
+)
 BY_ID = {row["id"]: row for row in VIEWS}
 SCALED_VIEWS = {key: row["spec"] for key, row in BY_ID.items()}
 SCALED_VIEWS["annual_insolation"]["optional_fields"] = tuple(ORBIT_FIELDS) + (
@@ -378,6 +389,28 @@ def calculate(view_id, fields, world_dir=None, radius_km=6371., *, origin=None, 
     elevation = np.asarray(fields["elevation"], dtype=float)
     land = np.asarray(fields["land"], dtype=bool)
     depth = np.maximum(-elevation, 0.)
+    if view_id == 'waterways':
+        return {'waterways_class':np.where(~land,4,np.where(np.asarray(fields['lake'])>0,3,np.where(np.asarray(fields['is_river'])>0,2,1))).astype(np.int16)}
+    if view_id == 'settlement_distribution':
+        from .manifest import read_json
+        from .year_diagnostics import blur
+        summary=read_json(os.path.join(world_dir,'world_summary.json'),{})
+        density=np.zeros(land.shape,dtype=float)
+        seen=set()
+        for key in ('cradles','secondary_centres','towns'):
+            for row in summary.get(key,[]):
+                if not isinstance(row,dict):continue
+                try:lat,lon=float(row['lat']),float(row['lon'])
+                except (ValueError,TypeError,KeyError):continue
+                if not np.isfinite(lat+lon) or not -90<=lat<=90:continue
+                identity=(row.get('id'),lat,lon)
+                if identity in seen:continue
+                seen.add(identity)
+                r=min(land.shape[0]-1,max(0,int((90-lat)/180*land.shape[0])))
+                c=int(((lon+180)%360)/360*land.shape[1])
+                density[r,c]+=1
+        density=np.log1p(blur(density,2))
+        return {'settlement_concentration':np.where(land,density/max(float(density.max()),1e-9),np.nan)}
     from .atlas_scenarios import SCENARIO_VIEWS
     if view_id in SCENARIO_VIEWS:
         from .atlas_scenarios import calculate as scenario

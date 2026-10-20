@@ -7724,3 +7724,45 @@ Structural preview at the selected build grid; the finished simulation is checke
 No scored checks	Keine bewerteten Prüfungen	Aucune vérification évaluée	Sin comprobaciones puntuadas	Sem verificações pontuadas	Brak ocenianych kontroli
 {count} · missed	{count} · verfehlt	{count} · manqué	{count} · no cumplido	{count} · não cumprido	{count} · niespełnione
 {count} · {review} to judge	{count} · {review} zu beurteilen	{count} · {review} à évaluer	{count} · {review} por evaluar	{count} · {review} por avaliar	{count} · do oceny: {review}
+Sky & planet	Himmel & Planet	Ciel et planète	Cielo y planeta	Céu e planeta	Niebo i planeta
+Sky setup	Himmelseinstellungen	Configuration du ciel	Configuración del cielo	Configuração do céu	Ustawienia nieba
+Save sky setup	Himmelseinstellungen speichern	Enregistrer le ciel	Guardar configuración del cielo	Guardar configuração do céu	Zapisz ustawienia nieba
+Export sky catalogue	Himmelskatalog exportieren	Exporter le catalogue céleste	Exportar catálogo celeste	Exportar catálogo celeste	Eksportuj katalog nieba
+Night sky	Nachthimmel	Ciel nocturne	Cielo nocturno	Céu noturno	Nocne niebo
+Local night sky	Lokaler Nachthimmel	Ciel nocturne local	Cielo nocturno local	Céu noturno local	Lokalne nocne niebo
+Planetary sky map	Himmelskarte des Planeten	Carte du ciel planétaire	Mapa celeste planetario	Mapa celeste planetário	Mapa nieba planety
+Day & night	Tag & Nacht	Jour et nuit	Día y noche	Dia e noite	Dzień i noc
+Polar day / night	Polartag / Polarnacht	Jour / nuit polaire	Día / noche polar	Dia / noite polar	Dzień / noc polarna
+Auroral oval scenario	Polarlichtoval-Szenario	Scénario d’ovale auroral	Escenario de óvalo auroral	Cenário de oval auroral	Scenariusz owalu zorzowego
+Solar eclipse footprint	Sonnenfinsternis-Schatten	Empreinte d’éclipse solaire	Huella de eclipse solar	Área do eclipse solar	Obszar zaćmienia Słońca
+Solar eclipse	Sonnenfinsternis	Éclipse solaire	Eclipse solar	Eclipse solar	Zaćmienie Słońca
+Lunar eclipse	Mondfinsternis	Éclipse lunaire	Eclipse lunar	Eclipse lunar	Zaćmienie Księżyca
+Apparent magnitude	Scheinbare Helligkeit	Magnitude apparente	Magnitud aparente	Magnitude aparente	Jasność pozorna
+Sun altitude	Sonnenhöhe	Hauteur du Soleil	Altura del Sol	Altura do Sol	Wysokość Słońca
+Constellation names	Sternbildnamen	Noms des constellations	Nombres de constelaciones	Nomes das constelações	Nazwy gwiazdozbiorów
+One name per line	Ein Name pro Zeile	Un nom par ligne	Un nombre por línea	Um nome por linha	Jedna nazwa w wierszu
+Additional moons	Weitere Monde	Lunes supplémentaires	Lunas adicionales	Luas adicionais	Dodatkowe księżyce
+Companion planets	Begleitplaneten	Planètes voisines	Planetas vecinos	Planetas vizinhos	Sąsiednie planety
+Authored impact zones	Eigene Einschlagszonen	Zones d’impact définies	Zonas de impacto definidas	Zonas de impacto definidas	Autorskie obszary uderzeń
+Daytime sky — stars shown for orientation	Taghimmel — Sterne zur Orientierung	Ciel diurne — étoiles affichées pour s’orienter	Cielo diurno — estrellas como orientación	Céu diurno — estrelas para orientação	Niebo dzienne — gwiazdy pokazane dla orientacji
+Could not load sky	Himmel konnte nicht geladen werden	Impossible de charger le ciel	No se pudo cargar el cielo	Não foi possível carregar o céu	Nie udało się wczytać nieba
+Could not save sky	Himmel konnte nicht gespeichert werden	Impossible d’enregistrer le ciel	No se pudo guardar el cielo	Não foi possível guardar o céu	Nie udało się zapisać nieba
+diameter	Durchmesser	diamètre	diámetro	diâmetro	średnica
+illuminated	beleuchtet	éclairé	iluminado	iluminado	oświetlone
+local days	lokale Tage	jours locaux	días locales	dias locais	dni lokalne
+Local hour	Ortsstunde	Heure locale	Hora local	Hora local	Godzina lokalna
+Sky seed	Himmels-Seed	Graine du ciel	Semilla del cielo	Semente do céu	Ziarno nieba
+Star radius (Suns)	Sternradius (Sonnen)	Rayon stellaire (Soleils)	Radio estelar (soles)	Raio estelar (sóis)	Promień gwiazdy (Słońca)
+Dominant moon radius (km)	Hauptmondradius (km)	Rayon de la lune principale (km)	Radio de la luna principal (km)	Raio da lua principal (km)	Promień głównego księżyca (km)
+Dominant moon node (°)	Hauptmondknoten (°)	Nœud de la lune principale (°)	Nodo de la luna principal (°)	Nodo da lua principal (°)	Węzeł głównego księżyca (°)
+Dominant moon phase (°)	Hauptmondphase (°)	Phase de la lune principale (°)	Fase de la luna principal (°)	Fase da lua principal (°)	Faza głównego księżyca (°)
+Magnetic pole latitude	Breite des Magnetpols	Latitude du pôle magnétique	Latitud del polo magnético	Latitude do polo magnético	Szerokość bieguna magnetycznego
+Magnetic pole longitude	Länge des Magnetpols	Longitude du pôle magnétique	Longitud del polo magnético	Longitude do polo magnético	Długość bieguna magnetycznego
+Aurora activity scenario	Polarlicht-Aktivitätsszenario	Scénario d’activité aurorale	Escenario de actividad auroral	Cenário de atividade auroral	Scenariusz aktywności zorzy
+Mass (Moons)	Masse (Monde)	Masse (Lunes)	Masa (lunas)	Massa (luas)	Masa (księżyce)
+Orbit radius (km)	Bahnradius (km)	Rayon orbital (km)	Radio orbital (km)	Raio orbital (km)	Promień orbity (km)
+Orbit radius (AU)	Bahnradius (AE)	Rayon orbital (UA)	Radio orbital (UA)	Raio orbital (UA)	Promień orbity (AU)
+Radius (Earths)	Radius (Erden)	Rayon (Terres)	Radio (Tierras)	Raio (Terras)	Promień (Ziemie)
+Inclination (°)	Bahnneigung (°)	Inclinaison (°)	Inclinación (°)	Inclinação (°)	Nachylenie (°)
+Ascending node (°)	Aufsteigender Knoten (°)	Nœud ascendant (°)	Nodo ascendente (°)	Nodo ascendente (°)	Węzeł wstępujący (°)
+Initial phase (°)	Anfangsphase (°)	Phase initiale (°)	Fase inicial (°)	Fase inicial (°)	Faza początkowa (°)

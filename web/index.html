@@ -4043,6 +4043,8 @@
                           aria-label="Close weather year" data-i18n-attrs="aria-label">×</button>
                 </div>
                 <div class="weather-year-body world-drawer-body" data-no-hints>
+                  <button id="btn-sky-observatory" class="btn btn-ghost btn-sm" type="button" data-i18n="Sky &amp; planet">Sky &amp; planet</button>
+                  <dialog id="sky-observatory" class="sky-observatory" aria-label="Sky &amp; planet"></dialog>
                   <div class="weather-year-row">
                     <label class="weather-year-field"><span data-i18n="Layer">Layer</span>
                       <select id="weather-year-layer" aria-label="Weather layer" data-i18n-attrs="aria-label"></select></label>
@@ -4058,6 +4060,8 @@
                         type="checkbox"> Currents</label>
                     <label class="weather-year-toggle"><input id="weather-year-ice"
                         type="checkbox" checked> Ice edge</label>
+                    <label class="weather-year-toggle" title="Rain-linked illustration advected by surface winds"><input id="weather-year-cloud" type="checkbox">Clouds</label>
+                    <label class="weather-year-toggle" title="Wind-only free sea-ice drift estimate; not iceberg trajectories"><input id="weather-year-drift" type="checkbox">Ice drift</label>
                   </div>
                   <div id="weather-year-stage" class="weather-year-stage">
                     <canvas id="weather-year-canvas" width="720" height="360"
@@ -8399,6 +8403,7 @@
   <script src="embedded-pages.js" defer></script>
   <script src="planet-classification.js" defer></script>
   <script src="climate-lab.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="sky-observatory.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="weather-year.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="planet-advisor.js" defer></script>
   <script src="world-facts.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

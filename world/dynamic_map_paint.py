@@ -71,6 +71,9 @@ def _paint_categories(rgb: np.ndarray, shade: np.ndarray,
         if view_id == "seafloor":
             mask &= ~land
         color = np.array(ImageColor_getrgb(row["color"]), dtype=float)
+        if view_id == 'waterways':
+            rgb = np.where(mask[...,None],color,rgb)
+            continue
         lit = color * (0.76 + 0.31 * shade[..., None])
         rgb = np.where(mask[..., None], lit, rgb)
     return rgb

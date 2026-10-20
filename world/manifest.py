@@ -40,6 +40,7 @@ REVISION_DIR = "revisions"
 # Files that define a world rather than merely render it.  These are copied into
 # each revision so an edit can always be diagnosed and replayed.
 AUTHORITATIVE_FILES = (
+    "sky_scenario.json",
     "world_config.json",
     "world_summary.json",
     "world_lore.generated.json",

@@ -1,0 +1,147 @@
+"""Bounded read-only diagnostics of saved seasonal climate, not new forecasts.
+
+Research/assumptions: docs/scientific-evidence/planet-observatory-2026-10-20/README.md.
+No output feeds the climate solver or changes an author's saved simulation.
+"""
+from __future__ import annotations
+
+import numpy as np
+
+# label, unit, domain, bounds, ramp, required saved context, interpretation
+SPECS = {
+    'circulation': ('Circulation & pressure belts', 'hPa', 'all', (-30., 30.), 'pressure', (),
+        'Saved surface-pressure anomaly with tropical low, subtropical highs, polar fronts and polar highs located in each longitude column. Hadley/Ferrel/polar cells are a surface-belt schematic; the stratospheric polar vortex is not simulated.'),
+    'exposure': ('Windward / leeward exposure', 'index', 'land', (-1., 1.), 'pressure', ('elevation',),
+        'Positive: wind climbing terrain. Negative: descending terrain or a higher upwind barrier within eight cells. Terrain/wind diagnostic, not a measured rainfall deficit.'),
+    'coastal_wind': ('Onshore / offshore winds', 'm/s', 'all', (-20., 20.), 'pressure', (),
+        'Positive flows toward land; negative toward sea. Projection onto a smoothed coastal normal, only near the coast. Seasonal winds, not a daily sea-breeze forecast.'),
+    'heat': ('Hot-season exposure', 'C', 'land', (25., 50.), 'temperature', (),
+        'Seasonal-mean temperatures above 25 °C. Potential heat exposure, not heatwave days, extremes, humidity or a health-risk forecast.'),
+    'strong_wind': ('Strong seasonal winds', 'm/s', 'all', (17., 40.), 'wind', (),
+        'Seasonal surface winds at or above 17 m/s. Individual gusts and storms can exceed the mean; this is not a return-period extreme-wind map.'),
+    'ice_albedo': ('Ice-albedo cooling contribution', 'C', 'all', (0., 10.), 'temperature', ('ice_fraction',),
+        'Saved annual ice fraction times the configured bounded ice-albedo cooling coefficient. A model contribution, not total surface reflectivity or impact-crater albedo.'),
+    'bloom': ('Algal bloom environment', 'index', 'sea', (0., 1.), 'itcz', ('sst_anomaly',),
+        'Relative light, thermal and nutrient-environment proxy from season, cool-water anomalies (possible upwelling) and coastal runoff. No species, toxins, red tide or actual bloom occurrence is predicted.'),
+    'hydrography': ('Waterways — clean map', 'class', 'all', (0., 3.), 'rain', ('is_river', 'lake'),
+        'Light gray land with saved rivers, lakes and ocean in blue. No place names; narrow rivers are retained when reducing the grid.'),
+}
+
+
+def available(year, layer):
+    if layer == 'circulation' and year.orbit.get('illumination_mode') == 'fixed':
+        return False
+    return all(k in year.diagnostics for k in SPECS[layer][5])
+
+
+def gradient(values, radius_km):
+    """East/north gradient with a wrapped seam and no pole-to-pole stencil."""
+    h, w = values.shape
+    lat = np.deg2rad(90. - (np.arange(h) + .5) * 180. / h)
+    dx = radius_km * 1000 * 2 * np.pi / w * np.maximum(np.cos(lat), .02)
+    east = (np.roll(values, -1, 1) - np.roll(values, 1, 1)) / (2 * dx[:, None])
+    north = -np.gradient(values, radius_km * 1000 * np.pi / h, axis=0)
+    return east, north
+
+
+def blur(values, passes=3):
+    """Small bounded stencil; longitude wraps, latitude clamps. NumPy only."""
+    a=np.asarray(values,dtype=float)
+    for _ in range(passes):
+        a=(np.roll(a,1,1)+2*a+np.roll(a,-1,1))/4
+        a=(np.vstack((a[:1],a[:-1]))+2*a+np.vstack((a[1:],a[-1:])))/4
+    return a
+
+
+def sample(values, rows, cols):
+    r0=np.floor(rows).astype(int);c0=np.floor(cols).astype(int)
+    r1=np.minimum(r0+1,values.shape[0]-1);c1=(c0+1)%values.shape[1]
+    fr=rows-r0;fc=cols-c0
+    return (values[r0,c0]*(1-fc)+values[r0,c1]*fc)*(1-fr)+(values[r1,c0]*(1-fc)+values[r1,c1]*fc)*fr
+
+
+def field(year, layer, phase):
+    from .weather_year import blended_field
+    d = year.diagnostics
+    t = blended_field(year, 'temperature', phase)
+    u, v = (blended_field(year, k, phase) for k in ('wind_u', 'wind_v'))
+    speed = np.hypot(u, v)
+    if not available(year, layer):
+        raise LookupError('This saved world lacks the inputs for ' + SPECS[layer][0])
+    if layer == 'circulation':
+        return blended_field(year, 'pressure', phase)
+    if layer == 'heat':
+        return np.where(year.land & (t >= 25.), t, np.nan)
+    if layer == 'strong_wind':
+        return np.where(speed >= 17., speed, np.nan)
+    if layer == 'ice_albedo':
+        return np.clip(d['ice_fraction'], 0, 1) * d.get('ice_albedo_cooling_c', 5.)
+    if layer == 'hydrography':
+        return np.where(~year.land, 3., np.where(d['lake'] > 0, 2., np.where(d['is_river'] > 0, 1., 0.)))
+    if layer == 'coastal_wind':
+        land = blur(year.land.astype(float))
+        east, north = gradient(land, year.radius_km)
+        norm = np.hypot(east, north)
+        return np.where((land > .02) & (land < .98) & (norm > 1e-12),
+                        (u * east + v * north) / np.maximum(norm, 1e-12), np.nan)
+    if layer == 'exposure':
+        height = np.maximum(d['elevation'], 0.)
+        east, north = gradient(height, year.radius_km)
+        lift = np.clip((u * east + v * north) / .25, -1., 1.)
+        rows, cols = np.indices(year.shape, dtype=float)
+        upwind = height.copy()
+        ux=u*year.shape[1]/(2*year.shape[0]*np.maximum(np.cos(np.deg2rad(year.latitude_deg[:,None])),.02))
+        travel=np.maximum(np.hypot(ux,v),.1)
+        # Directional samples at this diagnostic grid; longitude wraps only.
+        for n in range(1, 9):
+            r = np.clip(rows + n * v / travel, 0, year.shape[0] - 1)
+            c = (cols - n * ux / travel) % year.shape[1]
+            upwind = np.maximum(upwind, sample(height, r, c))
+        shadow = np.clip((upwind - height - 300.) / 1700., 0., 1.)
+        return np.where(year.land, np.where(lift > .05, lift, np.minimum(lift, -shadow)), np.nan)
+    if layer == 'bloom':
+        from .orbit import solar_declination
+        dec = solar_declination(year.obliquity_deg, phase)
+        light = np.maximum(0., np.cos(np.deg2rad(year.latitude_deg[:, None]) - dec))
+        if year.orbit.get('illumination_mode') == 'fixed':
+            longitude = -180 + (np.arange(year.shape[1]) + .5) * 360 / year.shape[1]
+            a = np.deg2rad(year.latitude_deg[:, None])
+            b = np.deg2rad(year.orbit['substellar_lat_deg'])
+            light = np.maximum(0., np.sin(a)*np.sin(b) + np.cos(a)*np.cos(b)*np.cos(
+                np.deg2rad(longitude-year.orbit['substellar_lon_deg'])))
+        nutrient = np.clip(-d['sst_anomaly'] / 4., 0., 1.)
+        runoff = d.get('discharge_mean_m3s', np.zeros(year.shape))
+        coastal_supply = blur(np.log1p(np.maximum(runoff, 0.)), 5)
+        nutrient = np.clip(.1 + .7 * nutrient + .2 * np.clip(coastal_supply / 8., 0., 1.), 0., 1.)
+        warmth = np.exp(-((t - 18.) / 16.) ** 2)
+        return np.where(~year.land & (t > year.freezing_onset_c), light * nutrient * warmth, np.nan)
+    raise ValueError('Unknown diagnostic')
+
+
+def draw_belts(rgb, year, phase):
+    """Trace saved pressure extrema, with descriptive surface-only labels."""
+    from PIL import Image, ImageDraw
+    from .weather_year import blended_field
+    p = blended_field(year, 'pressure', phase)
+    lat = year.latitude_deg
+    image = Image.fromarray(rgb)
+    draw = ImageDraw.Draw(image)
+    he = year.diagnostics.get('hadley_edge_deg', 31.)
+    fe = year.diagnostics.get('ferrel_edge_deg', 63.)
+    # Search near the configured surface-cell boundaries, not fixed Earth bands.
+    extent = min(89., max(10., abs(year.itcz_shift_deg) + 5.))
+    guides = [('ITCZ / tropical low', -extent, extent, False),
+              ('Subtropical high N', max(1, he-10), min(89, he+10), True),
+              ('Subtropical high S', -min(89, he+10), -max(1, he-10), True),
+              ('Polar front N', max(1, fe-10), min(89, fe+10), False),
+              ('Polar front S', -min(89, fe+10), -max(1, fe-10), False),
+              ('Polar high N', min(89, (fe+90)/2), 90, True),
+              ('Polar high S', -90, -min(89, (fe+90)/2), True)]
+    for label, lo, hi, high in guides:
+        rows = np.flatnonzero((lat >= lo) & (lat <= hi))
+        if not rows.size:
+            continue
+        indices = rows[(np.argmax if high else np.argmin)(p[rows], axis=0)]
+        draw.line([(x, int(y)) for x, y in enumerate(indices)], fill='#ffd083' if high else '#8ce8ee', width=1)
+        draw.text((3, max(0, int(indices[0]) - 10)), label, fill='white', stroke_width=1, stroke_fill='#151820')
+    return np.asarray(image)

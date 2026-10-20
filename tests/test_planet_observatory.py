@@ -1,0 +1,208 @@
+"""Geometry references, bounded scenario storage and honest saved-field diagnostics."""
+import base64
+import dataclasses
+import hashlib
+import io
+import json
+import math
+import shutil
+
+import numpy as np
+from PIL import Image
+import pytest
+
+from world import sky_observatory as sky, weather_year as year
+from world.config import CONFIG
+from test_weather_year import build_world
+from test_world_reproduction import original  # noqa: F401
+
+
+@pytest.fixture
+def world(tmp_path):
+    build_world(str(tmp_path))
+    with np.load(tmp_path/'world_data.npz') as saved:
+        fields={k:saved[k] for k in saved.files}
+    shape=fields['land'].shape
+    fields.update(ice_fraction=np.where(fields['temp_annual']<0,.5,0),
+                  sst_anomaly=np.full(shape,-2.),is_river=np.zeros(shape),lake=np.zeros(shape),
+                  discharge_mean_m3s=np.zeros(shape))
+    fields['is_river'][25,20:50]=1
+    fields['lake'][25,40]=1
+    np.savez_compressed(tmp_path/'world_data.npz',**fields)
+    return tmp_path
+
+
+@pytest.mark.parametrize('e,p',[(0,0),(.3,80),(.8,200)])
+def test_kepler_inverse_matches_the_existing_calendar(e,p):
+    from world.calendar import day_for_solar_longitude
+    for longitude in range(0,360,13):
+        day=day_for_solar_longitude(longitude,402,e,p)
+        actual=math.degrees(sky.solar_longitude(day,402,e,p))
+        assert abs((actual-longitude+180)%360-180)<1e-6
+
+
+def test_illumination_geometry_and_polar_night_are_not_a_latitude_rule(world):
+    eq=sky.view(str(world),day=0,hour=12,lat=0,lon=0)
+    midnight=sky.view(str(world),day=0,hour=0,lat=0,lon=0)
+    assert eq['local_sun_altitude_deg']>89
+    assert midnight['local_sun_altitude_deg']<-89
+    summer=sky.view(str(world),day=402/4,lat=85)
+    winter=sky.view(str(world),day=402*3/4,lat=85)
+    assert summer['local_daylight_hours']==24 and winter['local_daylight_hours']==0
+    assert len(eq['catalogue'])==480
+    assert eq['catalogue']==midnight['catalogue']
+    assert eq['stars']!=midnight['stars']
+
+
+def test_fixed_light_uses_saved_provenance_and_remains_fixed(world):
+    with np.load(world/'world_data.npz') as archive:fields={k:archive[k] for k in archive.files}
+    fields.update(illumination_fixed=np.array(1),substellar_lat_deg=np.array(0.),substellar_lon_deg=np.array(30.))
+    np.savez_compressed(world/'world_data.npz',**fields)
+    for hour in (0,12,24):
+        x=sky.view(str(world),hour=hour,lat=0,lon=30)
+        assert x['local_sun_altitude_deg']==90 and x['local_daylight_hours']==24
+    assert 'circulation' not in {r['id'] for r in year.year_index(str(world))['layers']}
+
+
+def test_eclipse_rays_distinguish_total_annular_partial_and_night():
+    observer=np.array([1.,0,0]);sun=np.array([1000.,0,0])
+    assert sky.eclipse_class(observer,sun,10,np.array([10.,0,0]),1)==3
+    assert sky.eclipse_class(observer,sun,10,np.array([10.,0,0]),.01)==2
+    assert sky.eclipse_class(observer,sun,10,np.array([10.,.1,0]),.06)==1
+    assert sky.eclipse_class(-observer,sun,10,np.array([10.,0,0]),1)==0
+
+
+def test_moonless_world_and_bad_orbits_are_explicit(world):
+    cfg=json.loads((world/'world_config.json').read_text());cfg['moon_mass_lunar']=0
+    (world/'world_config.json').write_text(json.dumps(cfg))
+    assert sky.view(str(world))['moons']==[]
+    setup=sky.clean({'moons':[{'name':'Close moon','distance_km':7000}]})
+    sky.save(str(world),{'revision':sky.revision(str(world)),'setup':setup})
+    result=sky.view(str(world))
+    assert 'Roche' in ' '.join(result['screen']['warnings'])
+    assert result['screen']['stability_verified'] is False
+    assert result['moons'][0]['name']=='Close moon'
+
+
+@pytest.mark.parametrize('change',[{'activity':float('nan')},{'moons':[{}]*5},{'schema_version':99},{'star_seed':-1},{'constellation_names':['a']*13}])
+def test_invalid_setup_never_writes(world,change):
+    before=set(world.iterdir())
+    with pytest.raises(ValueError):sky.save(str(world),{'revision':sky.revision(str(world)),'setup':change})
+    assert set(world.iterdir())==before
+
+
+def test_stale_saves_cannot_overwrite_the_other_author(world):
+    rev=sky.revision(str(world))
+    sky.save(str(world),{'revision':rev,'setup':{'constellation_names':['The River Treaty']}})
+    before=(world/sky.FILE).read_bytes()
+    with pytest.raises(ValueError,match='changed'):sky.save(str(world),{'revision':rev,'setup':{}})
+    assert (world/sky.FILE).read_bytes()==before
+
+
+def test_all_available_diagnostics_render_and_keep_saved_data(world):
+    before={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in world.iterdir() if p.is_file()}
+    index=year.year_index(str(world))
+    for spec in index['layers']:
+        if spec['available']:
+            image=Image.open(io.BytesIO(year.frame_png(str(world),spec['id'],6,12)))
+            assert image.size==(60,30)
+    for layer in ('daylight','polar','aurora','eclipse','stars','impacts'):
+        result=sky.view(str(world),layer=layer)
+        assert Image.open(io.BytesIO(base64.b64decode(result['image'].split(',')[1]))).size==(360,180)
+    assert before=={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in world.iterdir() if p.is_file()}
+
+
+def test_waterways_show_lakes_before_rivers_and_no_names(world):
+    data=year.load_year(str(world))
+    values=year.scalar_field(data,'hydrography',0,12)
+    assert np.all(values[~data.land]==3)
+    assert np.any(values==2) and np.any(values==1)
+    rgb=year.paint_frame(data,'hydrography',0,12)
+    assert np.all(rgb[values==0]==[229,231,232])
+
+
+def test_ice_drift_has_physical_units_frozen_mask_and_no_current_conversion(world):
+    result=year.vectors(str(world),'ice_drift')
+    assert result['units']=='m/s' and 'Wind-only' in result['basis']
+    assert np.any(result['sea'])
+    np.testing.assert_allclose(np.hypot(result['u'],result['v']),.02*math.hypot(4,-1),atol=.002)
+    assert 'cloud' in year.vectors(str(world),'wind')
+
+
+def test_real_edited_world_sky_survives_archive_restore_reproduction_and_regeneration(original,tmp_path,monkeypatch):
+    from world import world_collection as cards,world_reproduction as reproduction,terrain_snapshot
+    from world.manifest import ensure_manifest, atomic_write_json, manifest_path, record_revision
+    from world.override import resimulate_with_overrides
+    source,cfg=original
+    root=tmp_path/'library';target=root/'worlds'/'sky-world';target.parent.mkdir(parents=True)
+    shutil.copytree(source,target)
+    monkeypatch.setenv('CARTOVOX_DATA_DIR',str(root))
+    ensure_manifest(str(target),world_id=target.name,seed=991,name='Sky treaty',project_status='completed')
+    manifest=ensure_manifest(str(target));manifest['id']=target.name
+    atomic_write_json(manifest_path(str(target)),manifest)
+    record_revision(str(target),kind='generation',label='Edited sky fixture')
+    setup=sky.clean({'constellation_names':['The Silver Treaty'],'moons':[{'name':'Treaty moon'}],'impacts':[{'name':'Old scar','lat':10,'lon':20,'radius_km':30}]})
+    sky.save(str(target),{'revision':sky.revision(str(target)),'setup':setup})
+    protected={name:(target/name).read_bytes() for name in (sky.FILE,'world_data.npz','lore_overrides.json')}
+    card=cards.ensure(target);cards.archive(card['id']);cards.restore(card['id'])
+    assert all((target/n).read_bytes()==b for n,b in protected.items())
+    bundle=reproduction.pack(str(target));imported=root/'worlds'/'copied';imported.mkdir()
+    restored=reproduction.restore(str(imported),bundle,terrain_filename='source.npz')
+    assert (imported/sky.FILE).read_bytes()==protected[sky.FILE]
+    terrain_snapshot.install(str(target),terrain_snapshot.capture(str(target),preserve_world=True))
+    resimulate_with_overrides(target.name,991,'balanced',{},output_dir=str(target),register=False,reuse_checkpoint=False,log_callback=lambda *_:None)
+    assert all((target/n).read_bytes()==b for n,b in protected.items())
+
+
+def test_fixed_star_bloom_and_surface_belts_cannot_suggest_a_rotating_sun(world):
+    from world.year_diagnostics import field
+    data=year.load_year(str(world))
+    data.orbit.update(illumination_mode='fixed',substellar_lat_deg=0.,substellar_lon_deg=0.)
+    with pytest.raises(LookupError):field(data,'circulation',0.)
+    bloom=field(data,'bloom',0.)
+    night=np.cos(np.deg2rad(-180+(np.arange(data.shape[1])+.5)*360/data.shape[1]))<0
+    assert np.nanmax(bloom[:,night])==0
+
+
+def test_eccentric_sky_radius_uses_the_same_anomaly_as_its_calendar():
+    cfg=dataclasses.replace(CONFIG,orbital_eccentricity=.5,periapsis_phase_deg=70)
+    from world.calendar import day_for_solar_longitude
+    from world.orbit import AU_KM
+    periapsis=day_for_solar_longitude(70,cfg.year_length_days,.5,70)
+    apoapsis=day_for_solar_longitude(250,cfg.year_length_days,.5,70)
+    assert sky.bodies(cfg,sky.clean({}),periapsis)[1]==pytest.approx(cfg.orbital_distance_au*AU_KM*.5)
+    assert sky.bodies(cfg,sky.clean({}),apoapsis)[1]==pytest.approx(cfg.orbital_distance_au*AU_KM*1.5)
+
+
+def test_central_eclipse_track_survives_a_narrow_raster_footprint(world):
+    cfg=json.loads((world/'world_config.json').read_text())
+    cfg.update(moon_inclination_deg=0,moon_orbital_period_days=28,moon_distance_km=384400)
+    (world/'world_config.json').write_text(json.dumps(cfg))
+    # Align the moon and star at the observer's noon (time=0.5 local days).
+    solar_angle=math.degrees(sky.solar_longitude(.5,402))
+    setup={'primary_phase_deg':(solar_angle-.5/28*360)%360}
+    sky.save(str(world),{'revision':sky.revision(str(world)),'setup':setup})
+    result=sky.view(str(world),hour=12,layer='eclipse')
+    central=[p for p in result['eclipse_tracks'] if p['offset_local_days']==0]
+    assert central and abs(central[0]['lon'])<1
+    assert result['moons'][0]['local_solar_eclipse'] in ('total','annular')
+
+
+def test_intersecting_bodies_do_not_produce_nan_or_crash_the_explorer(world):
+    cfg=json.loads((world/'world_config.json').read_text());cfg['moon_mass_lunar']=0
+    (world/'world_config.json').write_text(json.dumps(cfg))
+    sky.save(str(world),{'revision':sky.revision(str(world)), 'setup':{'moons':[{'name':'Inside the planet','distance_km':100}]}})
+    result=sky.view(str(world),layer='eclipse')
+    assert result['moons'][0]['geometry_available'] is False
+    assert result['eclipse_tracks']==[]
+    json.dumps(result,allow_nan=False)
+
+
+def test_subpixel_impact_centres_remain_visible_and_impossible_stars_warn(world):
+    setup={'star_radius_solar':1000,'impacts':[{'name':'Tiny scar','lat':10,'lon':20,'radius_km':1}]}
+    sky.save(str(world),{'revision':sky.revision(str(world)), 'setup':setup})
+    result=sky.view(str(world),layer='impacts')
+    image=np.asarray(Image.open(io.BytesIO(base64.b64decode(result['image'].split(',')[1]))))
+    np.testing.assert_array_equal(image[80,200],[255,228,172])
+    assert any('Star intersects' in text for text in result['screen']['warnings'])
+    json.dumps(result,allow_nan=False)

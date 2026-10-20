@@ -31,13 +31,13 @@ import functools
 import io
 import math
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
 WEATHER_YEAR_SCHEMA_VERSION = 1
-WEATHER_READING_VERSION = 3
+WEATHER_READING_VERSION = 4
 
 DEFAULT_STEPS = 12
 MAX_STEPS = 48
@@ -98,6 +98,10 @@ LAYERS: Dict[str, Dict[str, Any]] = {
 }
 
 OVERLAYS: Dict[str, Dict[str, Any]] = {
+    'ice_drift': {'label':'Sea-ice free drift', 'kind':'vectors',
+                  'note':'Wind-only free-drift estimate: 2% of wind speed, turned 30° with the rotation/hemisphere. Frozen sea only; no ice stress, iceberg mass, calving or trajectories.'},
+    'cloud': {'label':'Cloud illustration', 'kind':'vectors',
+              'note':'Rain-linked cloud puffs follow surface wind for illustration. Cloud formation, cloud height and individual cloud forecasts are not simulated.'},
     "wind": {"label": "Wind", "kind": "vectors",
              "note": "Particles ride the solved near-surface wind."},
     "current": {"label": "Ocean currents", "kind": "vectors",
@@ -125,6 +129,12 @@ RAMPS: Dict[str, Tuple[Tuple[float, str], ...]] = {
     "tide": ((0.0, "#1b2432"), (0.5, "#2a9d8f"), (1.0, "#e9f5db")),
     "itcz": ((0.0, "#1b2432"), (0.3, "#245d85"), (0.7, "#49a89a"), (1.0, "#ffe5a0")),
 }
+
+from .year_diagnostics import SPECS as DIAGNOSTICS
+for _key, (_label, _unit, _covers, _bounds, _ramp, _required, _note) in DIAGNOSTICS.items():
+    LAYERS[_key] = dict(label=_label, unit=_unit, covers=_covers,
+                        moves=_key not in {'ice_albedo', 'hydrography'}, note=_note)
+    RAMPS[_key] = RAMPS[_ramp]
 
 SEA_BASE_RGB = (24, 32, 44)
 LAND_LOW_RGB = (64, 68, 66)
@@ -204,6 +214,7 @@ class YearData:
     world_seed: int = 0
     rotation_sign: float = 1.
     radius_km: float = 6100.
+    diagnostics: dict = field(default_factory=dict)
 
     @property
     def shape(self) -> Tuple[int, int]:
@@ -258,6 +269,7 @@ def _layer_bounds(frames: Dict[str, Dict[str, np.ndarray]],
 
     bounds["storm"] = (0.0, 1.0)
     bounds["itcz"] = (0.0, 1.0)
+    bounds.update({key: row[3] for key, row in DIAGNOSTICS.items()})
 
     if coastal_tide is not None and np.any(coastal_tide > 0):
         tide_hi = float(np.percentile(coastal_tide[coastal_tide > 0], 99.0))
@@ -335,6 +347,13 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
         coastal_tide = None
         if "coastal_tidal_range_m" in available:
             coastal_tide = context(data["coastal_tidal_range_m"], maximum=True)
+        diagnostic_inputs = {'elevation': elevation,
+                             'hadley_edge_deg': float(cfg.hadley_edge_deg),
+                             'ferrel_edge_deg': float(cfg.ferrel_edge_deg),
+                             'ice_albedo_cooling_c': float(cfg.ice_albedo_cooling_c)}
+        for key in ('ice_fraction', 'sst_anomaly', 'discharge_mean_m3s', 'is_river', 'lake'):
+            if key in available:
+                diagnostic_inputs[key] = context(data[key], maximum=key in {'is_river', 'lake'})
 
     seasons_in_order = [name for name in season_names if name in frames]
 
@@ -360,6 +379,7 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
         "spring_to_neap": _spring_to_neap(world_dir),
     }
     bounds, reference = _layer_bounds(frames, coastal_tide)
+    bounds['ice_albedo'] = (0., max(1., diagnostic_inputs['ice_albedo_cooling_c']))
     from .sphere import Grid
     from .orbit import fixed_orbital_state
     native_grid = Grid(land_full.shape[1], land_full.shape[0], cfg.radius_km)
@@ -399,6 +419,7 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
         source_revision=_revision(source_stamp),
         world_seed=int(cfg.seed or 0), rotation_sign=rotation_sign(cfg),
         radius_km=float(cfg.radius_km),
+        diagnostics=diagnostic_inputs,
     )
 
 
@@ -579,6 +600,9 @@ def scalar_field(year: YearData, layer: str, step: int, steps: int
     if layer not in LAYERS:
         raise ValueError(f"Unknown weather layer {layer!r}")
     phase = step_phase(step, steps)
+    if layer in DIAGNOSTICS:
+        from .year_diagnostics import field
+        return field(year, layer, phase)
     if layer == "rain":
         return blended_field(year, "precip_raw", phase)
     if layer == "temperature":
@@ -674,8 +698,12 @@ def paint_frame(year: YearData, layer: str, step: int, steps: int,
         mask = np.ones(year.shape, dtype=bool)
     elif covers == "sea":
         mask = ~year.land
+    elif covers == "land":
+        mask = year.land.copy()
     else:
         mask = (~year.land) & (values > 0)
+    mask &= np.isfinite(values)
+    colour = np.nan_to_num(colour)
     alpha = np.where(mask, LAYER_ALPHA, 0.0)[..., None].astype(np.float32)
     rgb = rgb * (1.0 - alpha) + colour * alpha
 
@@ -689,6 +717,14 @@ def paint_frame(year: YearData, layer: str, step: int, steps: int,
     # where a coast-only layer has just painted those very cells.
     ink = year.coast & ~mask if covers == "shelf" else year.coast
     rgb[ink] = COAST_RGB
+    if layer == 'hydrography':
+        rgb[:] = (229, 231, 232)
+        rgb[values == 3] = (108, 165, 202)
+        rgb[values == 2] = (52, 130, 192)
+        rgb[values == 1] = (19, 101, 180)
+    if layer == 'circulation' and year.orbit.get('illumination_mode') != 'fixed':
+        from .year_diagnostics import draw_belts
+        rgb = draw_belts(np.clip(rgb, 0, 255).astype(np.uint8), year, step_phase(step, steps))
     return np.clip(rgb + 0.5, 0, 255).astype(np.uint8)
 
 
@@ -727,8 +763,8 @@ def vectors(world_dir: str, kind: str = "wind", step: Any = 0,
             steps: Any = DEFAULT_STEPS,
             columns: Any = DEFAULT_VECTOR_COLUMNS, *, revision: str | None = None) -> Dict[str, Any]:
     """A thinned vector field for drawing particles."""
-    if kind not in ("wind", "current"):
-        raise ValueError("kind must be wind or current")
+    if kind not in ("wind", "current", 'ice_drift'):
+        raise ValueError("kind must be wind, current or ice_drift")
     count = normalise_steps(steps)
     index = normalise_step(step, count)
     try:
@@ -739,10 +775,14 @@ def vectors(world_dir: str, kind: str = "wind", step: Any = 0,
         raise ValueError(f"columns must be between 36 and {MAX_VECTOR_COLUMNS}")
     year = load_year(world_dir, revision=revision)
     phase = step_phase(index, count)
-    if kind == "wind":
+    if kind in ("wind", 'ice_drift'):
         u = blended_field(year, "wind_u", phase)
         v = blended_field(year, "wind_v", phase)
         sea_only = False
+        if kind == 'ice_drift':
+            turn=np.deg2rad(-30.*np.sign(year.latitude_deg[:,None])*year.rotation_sign)
+            u,v=.02*(u*np.cos(turn)-v*np.sin(turn)),.02*(u*np.sin(turn)+v*np.cos(turn))
+            sea_only=True
     else:
         if year.current_u is None:
             raise LookupError("This world has no saved ocean currents")
@@ -751,7 +791,7 @@ def vectors(world_dir: str, kind: str = "wind", step: Any = 0,
     from .field_schema import CURRENT_UNITS, CURRENT_BASIS
     rows = width // 2
     # Winds are in m/s; currents are normalized relative vectors.
-    decimals = 1 if kind == "wind" else 2
+    decimals = 3 if kind == 'ice_drift' else 1 if kind == 'wind' else 2
     u_thin = _thin_to(u, rows, width)
     v_thin = _thin_to(v, rows, width)
     payload = {
@@ -762,15 +802,19 @@ def vectors(world_dir: str, kind: str = "wind", step: Any = 0,
         "steps": count,
         "rows": int(u_thin.shape[0]),
         "cols": int(u_thin.shape[1]),
-        "speed_reference": round(float(year.speed_reference.get(kind, 1.0)), 3),
-        "units": "m/s" if kind == "wind" else CURRENT_UNITS,
-        "basis": "Saved seasonal near-surface wind" if kind == "wind" else CURRENT_BASIS,
+        "speed_reference": round(float(year.speed_reference.get('wind',1.)*.02 if kind=='ice_drift' else year.speed_reference.get(kind, 1.0)), 3),
+        "units": CURRENT_UNITS if kind == 'current' else 'm/s',
+        "basis": OVERLAYS['ice_drift']['note'] if kind=='ice_drift' else "Saved seasonal near-surface wind" if kind == "wind" else CURRENT_BASIS,
         "u": np.round(u_thin, decimals).tolist(),
         "v": np.round(v_thin, decimals).tolist(),
     }
     if sea_only:
-        sea = _thin_to((~year.land).astype(np.float32), rows, width) > 0.5
+        domain=(ice_mask(year,blended_field(year,'temperature',phase)) & ~year.coast) if kind=='ice_drift' else ~year.land
+        sea = _thin_to(domain.astype(np.float32), rows, width) > (0.75 if kind=='ice_drift' else 0.5)
         payload["sea"] = sea.astype(int).tolist()
+    if kind=='wind':
+        rain=blended_field(year,'precip_raw',phase)
+        payload['cloud']=np.round(np.clip(_thin_to(rain,rows,width)/max(year.bounds['rain'][1],1e-6),0,1),2).tolist()
     assert_year_current(year)
     return payload
 
@@ -786,6 +830,7 @@ def _frame_divisor() -> int:
 
 def year_index(world_dir: str, steps: Any = DEFAULT_STEPS) -> Dict[str, Any]:
     """Everything the player needs to scrub and play the year."""
+    from .year_diagnostics import available as diagnostic_available
     count = normalise_steps(steps)
     try:
         year = load_year(world_dir)
@@ -798,6 +843,8 @@ def year_index(world_dir: str, steps: Any = DEFAULT_STEPS) -> Dict[str, Any]:
     calendar = year.calendar
     layers = []
     for key, spec in LAYERS.items():
+        if key == 'circulation' and year.orbit.get('illumination_mode') == 'fixed':
+            continue  # terrestrial zonal belts are inapplicable to fixed-star illumination
         if key == "itcz" and year.orbit.get("illumination_mode") == "fixed":
             spec = {**spec, "label": "Stationary heating footprint", "moves": False,
                     "note": "Projected stellar illumination proxy; stationary in longitude, not a simulated ITCZ or convergence diagnosis."}
@@ -812,7 +859,8 @@ def year_index(world_dir: str, steps: Any = DEFAULT_STEPS) -> Dict[str, Any]:
             "min": round(lo, 2),
             "max": round(hi, 2),
             "stops": ramp_stops(key),
-            "available": key != "tide" or year.coastal_tide_m is not None,
+            "available": ((key != "tide" or year.coastal_tide_m is not None)
+                and (key not in DIAGNOSTICS or diagnostic_available(year, key))),
         })
     overlays = []
     for key, spec in OVERLAYS.items():

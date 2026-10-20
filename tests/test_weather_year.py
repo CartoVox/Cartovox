@@ -265,7 +265,9 @@ class Frames(Fixture):
         interior = frozen & ~edge
         self.assertTrue(interior[0].any())
         self.assertTrue(interior[-1].any())
-        for layer in wy.LAYERS:
+        # The original climate layers retain their precise edge-only overlay.
+        # New derived guides/waterway sheets have separate rendering contracts.
+        for layer in ('rain','temperature','pressure','wind','storm','tide','itcz'):
             with self.subTest(layer=layer):
                 plain = wy.paint_frame(year, layer, 0, 48, ice=False)
                 shown = wy.paint_frame(year, layer, 0, 48, ice=True)

@@ -312,3 +312,24 @@ def test_fixed_insolation_uses_saved_stationary_point_and_survives_render_resamp
     with np.load(directory/'world_data.npz') as data:
         rendered=_resampled_fields(data,'annual_insolation',1,str(directory),'flux')
     np.testing.assert_allclose(rendered['annual_insolation_wm2'],actual)
+
+
+def test_clean_waterways_preserve_exact_gray_and_lake_priority(world):
+    directory, fields=world
+    fields['is_river']=np.zeros_like(fields['land']);fields['lake']=np.zeros_like(fields['land'])
+    fields['is_river'][10,30:40]=True;fields['lake'][10,35]=True
+    result=em.calculate('waterways',fields)['waterways_class']
+    assert result[10,35]==3 and result[10,34]==2
+    assert np.all(result[~fields['land']]==4)
+    np.savez_compressed(directory/'world_data.npz',**fields)
+    pixels=np.asarray(Image.open(io.BytesIO(render_dynamic_map(str(directory),'waterways'))))
+    np.testing.assert_equal(pixels[12,26,:3],[229,231,232])
+
+
+def test_population_view_uses_saved_places_and_no_opposite_pole_wrap(world):
+    directory, fields=world
+    (directory/'world_summary.json').write_text(json.dumps({'towns':[{'id':'north','lat':85,'lon':179}]}))
+    result=em.calculate('settlement_distribution',fields,str(directory))['settlement_concentration']
+    assert np.nanmax(result[:4])>0
+    assert np.nanmax(result[-4:])==0
+    assert np.nanmax(result)==1

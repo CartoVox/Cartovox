@@ -1535,7 +1535,9 @@ def _matches(record: Mapping[str, Any], text: str) -> bool:
     Tinworks, not the "continental" in a reason)."""
     import re
     haystack = " ".join(str(record.get(key) or "") for key in (
-        "label", "mineral", "mineral_name", "reason", "grade", "status"))
+        "label", "mineral", "mineral_name", "reason", "grade", "status", "setting"))
+    if record.get('setting') == 'alluvial':
+        haystack += ' placer'
     haystack += " " + str((record.get("nearest_settlement") or {}).get("name") or "")
     words = [word for word in re.split(r"[\W_]+", haystack.casefold()) if word]
     return all(any(word.startswith(part) for word in words)

@@ -7,6 +7,7 @@ import re
 
 from world.allocator import release_freed_blocks
 from studio_routes.map_views import get_map_views
+from studio_routes.observatory import get_observatory
 from studio_routes.map_measurements import get_map_measurements
 from studio_routes.place_finder import get_place_finder, get_place_shortlists
 from studio_routes.sync_safety import get_sync_safety
@@ -255,6 +256,7 @@ WORLD_READ_ROUTES = (
                  "climate-seasons", get_climate_seasons),
     _world_route("/api/worlds/{world_id}/weather-year",
                  "weather-year", get_weather_year),
+    _world_route("/api/worlds/{world_id}/observatory", "observatory", get_observatory),
     _world_route("/api/worlds/{world_id}/weather-year/frame",
                  "weather-year/frame", get_weather_year_frame),
     _world_route("/api/worlds/{world_id}/weather-year/vectors",

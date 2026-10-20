@@ -329,6 +329,13 @@ def test_the_map_features_exports_carry_the_deposits(tmp_path):
     assert any("deposit" in name.lower() for name in grouped), sorted(grouped)
 
 
+@pytest.mark.parametrize('setting', ['placer', 'alluvial'])
+def test_placer_search_includes_the_deposit_setting(setting):
+    row={'label':'Clear stone','mineral':'diamond','setting':setting}
+    assert deposits._matches(row,'placer')
+    assert not deposits._matches(row,'granite')
+
+
 def test_text_search_matches_the_start_of_words():
     row = {"label": "Skarzigil Tinworks", "mineral": "tin", "mineral_name": "Tin",
            "reason": "tin-bearing granite", "grade": "rich", "status": "worked",

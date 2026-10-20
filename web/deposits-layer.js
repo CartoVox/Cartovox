@@ -130,7 +130,7 @@
       // Each word must begin a word of the deposit: "tin" finds tin and
       // Tinworks, not the continental crust in a reason.
       const words = [row.label, row.mineral, row.mineral_name, row.reason, row.grade,
-        row.status, row.nearest_settlement?.name].join(' ').toLowerCase()
+        row.status, row.setting, row.setting === 'alluvial' ? 'placer' : '', row.nearest_settlement?.name].join(' ').toLowerCase()
         .split(/[^\p{L}\p{N}]+/u).filter(Boolean);
       return query.toLowerCase().split(/\s+/).filter(Boolean)
         .every(part => words.some(word => word.startsWith(part)));

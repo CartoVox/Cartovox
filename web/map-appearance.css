@@ -44,3 +44,16 @@
   color: var(--ink-3);
 }
 }
+
+.sky-observatory { width:min(1000px,94vw); max-height:90vh; overflow:auto; padding:var(--space-4,16px); box-sizing:border-box; color:var(--ink); background:var(--bg-raised); border:1px solid var(--line-strong); box-shadow:var(--shadow-3); border-radius:8px; }
+.sky-observatory::backdrop { background:#0009; }
+.sky-observatory .explorer-panel-head { display:flex; align-items:center; justify-content:space-between; gap:var(--space-3); }
+.sky-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; margin:12px 0; align-items:end; }
+.sky-fields label,.sky-observatory textarea { display:flex; flex-direction:column; min-width:0; font-size:var(--text-sm,13px); gap:4px; }
+.sky-fields input,.sky-fields select,.sky-observatory textarea { width:100%; min-width:0; box-sizing:border-box; }
+.sky-body-row { padding:10px 0; border-bottom:1px solid var(--line); }
+.sky-stage { background:#080f21; border-radius:4px; overflow:hidden; }
+.sky-stage img,.sky-stage canvas { width:100%; height:auto; display:block; }
+.sky-stage [hidden] { display:none; }
+#sky-report p { margin:6px 0; font-size:var(--text-sm,13px); }
+.sky-observatory fieldset { min-width:0; margin:12px 0; }
