@@ -1434,11 +1434,11 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   pointer-events: auto;
 }
 
-/* A menu the author just opened is the thing they are looking at, so it
-   rises above any drawer or sheet it would otherwise slide beneath. */
+/* Open menus rise above drawers and the task rail. On narrow windows with
+   larger text, the saved-tools row can otherwise cover a menu's heading. */
 :where(body.world-workspace-ready) #tab-studio #map-viewport > .map-dock-layout:has(
   .map-dock-menu[open], #export-dropdown-menu:not(.hidden)
-) { z-index: 18; }
+) { z-index: 20; }
 
 :where(body.world-workspace-ready) #tab-studio #map-measure-panel {
   right: var(--world-workspace-inset);

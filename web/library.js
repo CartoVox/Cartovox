@@ -656,18 +656,19 @@
         const id = escapeHtml(card.id);
         const command = card.state === 'archived' ? 'restore' : card.state === 'active' ? 'open' : '';
         return `<article class="collection-card" data-edition="${escapeHtml(card.edition)}" data-collection-id="${id}">
-          <button class="collection-picture" type="button" data-collection-action="view" aria-label="View card for ${escapeHtml(card.name)}"><img loading="lazy" src="/api/collection/${id}/image?v=${card.updated_at}" alt="${escapeHtml(card.edition)} edition: ${escapeHtml(card.name)}"></button>
+          <div class="collection-card-overview">
+          <button class="collection-picture" type="button" data-collection-action="view" aria-label="View card for ${escapeHtml(card.name)}"><img loading="lazy" src="/api/collection/${id}/image?v=${card.updated_at}" alt="${escapeHtml(card.edition)} edition: ${escapeHtml(card.name)}"><span>View card</span></button>
           <div class="collection-card-body"><h3>${escapeHtml(card.name)}</h3>
           <p>${escapeHtml(card.edition)} edition · ${escapeHtml(card.origin)} · ${escapeHtml(card.state)}</p>
           ${card.archive ? `<p>${card.state === 'active' ? 'Prepared backup '+formatBytes(card.archive.bytes)+' · World kept' : 'Archive '+formatBytes(card.archive.bytes)+' · '+(card.archive.saved_bytes >= 0 ? formatBytes(card.archive.saved_bytes)+' reclaimed' : 'Includes linked-scene recovery copies')}</p>` : ''}
-          <div class="collection-card-actions">
-          ${command ? `<button type="button" class="btn btn-primary btn-sm" data-collection-action="${command}">${command === 'restore' ? 'Restore world' : 'Open world'}</button>` : ''}
+          </div></div><div class="collection-card-actions">
+          ${command ? `<button type="button" class="btn ${command === 'restore' ? 'btn-primary' : 'btn-ghost'} btn-sm" data-collection-action="${command}">${command === 'restore' ? 'Restore world' : 'Open world'}</button>` : ''}
           ${card.state === 'active' ? '<button type="button" class="btn btn-ghost btn-sm" data-collection-action="archive">Archive to save space</button>' : ''}
           <button type="button" class="btn btn-ghost btn-sm" data-collection-action="favorite" aria-pressed="${card.is_favorite}">${card.is_favorite ? 'Unfavourite' : 'Favourite'}</button>
           <button type="button" class="btn btn-ghost btn-sm" data-collection-action="share">Share card</button>
           ${card.archive ? '<button type="button" class="btn btn-ghost btn-sm" data-collection-action="backup">Download backup</button>' : ''}
           ${card.state === 'active' && card.archive ? '<button type="button" class="btn btn-ghost btn-sm" data-collection-action="discard">Remove prepared backup</button>' : ''}
-          </div></div></article>`;
+          </div></article>`;
       }).join('') : '<p>No cards match this view. Finished worlds receive a permanent card when the Library opens.</p>';
       grid.querySelectorAll('button').forEach(button => { button.disabled = collectionBusy; });
     }

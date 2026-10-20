@@ -679,6 +679,27 @@ This note grows as the work lands.
 
 ## Saving, updating and the Library
 
+- Start something new now places its four illustrated routes in one equal-width
+  row on desktop, two columns on smaller windows and readable full-width rows
+  on phones. Descriptions wrap within each route instead of pushing Deep Time
+  onto a separate desktop row.
+- World collection now sits directly on the Library sheet with a matching
+  section heading, controls and card actions. Compact collectible previews
+  replace the oversized full-art tiles and surrounding panel. View card opens
+  the complete artwork in a fitted viewer; shared PNGs keep the original art.
+  Search, filters, favourites, prepared backups, archive and restore remain
+  available. Long names and extra backup actions wrap within their cards.
+- Collection and Trash use the shared disclosure chevron. The card viewer
+  follows the app's typography and close-button placement, with its image
+  sized to the current window.
+- Map Appearance groups text and symbol sizes side by side, keeps the zoom
+  checkbox on its own row and uses sentence case for keeping the map position.
+  Atlas rectangle coordinates use aligned South/North and West/East pairs
+  beneath a full-width title, with no empty status spacing.
+- Open map menus stay above the task rail, preventing Saved views and Find
+  places from covering the Appearance heading on phones with larger text.
+- Plate batch-editing styles now use the app's shared workspace style layer,
+  so they follow the same theme and control precedence as other tools.
 - Each world in the Library now shows how long its last build took on your
   computer, what kind of build it was (a new world, a whole rebuild, a local
   rebuild, a version update or a resolution upgrade) and at which tier. The

@@ -2,9 +2,16 @@
 
 @layer components {
 /* Compact map palette picker; inherits the desk theme and native controls. */
-.map-lettering-controls { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:8px 0; min-width:0; }
-.map-lettering-controls label { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
-.map-lettering-controls input[type="range"] { width:100%; min-width:0; }
+.map-lettering-controls {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-3) var(--space-2);
+  margin:0; padding:0; border:0; min-width:0;
+}
+.map-lettering-controls legend { margin-bottom:var(--space-2); padding:0; font-size:var(--text-sm); color:var(--ink-2); }
+.map-lettering-controls label { display:flex; gap:var(--space-2); align-items:center; min-width:0; font-size:var(--text-sm); line-height:1.4; }
+.map-lettering-controls input[type="checkbox"] { flex-shrink:0; }
+.map-lettering-controls .map-lettering-zoom { grid-column:1 / -1; }
+.map-lettering-controls .map-lettering-size { display:grid; gap:var(--space-1); }
+.map-lettering-controls input[type="range"] { width:100%; min-width:0; margin:0; box-sizing:border-box; }
 .lore-map-overlay.hide-text .lore-label, .lore-map-overlay.hide-text .lore-place-name { display:none; }
 .lore-map-overlay.hide-symbols .lore-marker-glyph, .lore-map-overlay.hide-symbols circle { display:none; }
 .lore-map-overlay.hide-symbols .lore-marker:not(.lore-label):not(:has(.lore-place-name)),

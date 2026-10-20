@@ -224,8 +224,8 @@
   color: var(--ink);
 }
 #app .home-hero.is-compact .home-start-actions {
-  display: flex;
-  flex-flow: row wrap;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-2);
   padding-top: 0;
 }
@@ -241,6 +241,7 @@
   border-radius: 6px;
   background: color-mix(in srgb, var(--library-route-colour) 5%, var(--sheet-2));
   min-height: 42px;
+  text-align: left;
 }
 #app .home-hero.is-compact .home-start-card:nth-child(2) { --library-route-colour: var(--info); }
 #app .home-hero.is-compact .home-start-card:nth-child(3) { --library-route-colour: var(--ok); }
@@ -252,6 +253,7 @@
 #app .home-hero.is-compact .home-start-card strong { font: 550 var(--text-base)/1.25 var(--sans); }
 #app .home-hero.is-compact .home-start-card:hover { border-color: var(--library-route-colour); background: color-mix(in srgb, var(--library-route-colour) 11%, var(--sheet-2)); }
 #app .home-hero.is-compact .home-start-card small { font-size: var(--text-xs); }
+#app .home-hero.is-compact #home-start-timing { max-width: none; font-size: var(--text-xs); }
 
 /* --- trash, folded ---------------------------------------------------------- */
 #app .trash-section { margin-top: 36px; padding-top: 0; border-top: 0; }
@@ -259,19 +261,15 @@
   display: flex;
   align-items: baseline;
   gap: var(--space-3);
-  padding: var(--space-2) 0 10px;
+  padding: var(--space-2) var(--space-5) 10px 0;
   border-bottom: 1px solid var(--rule-2);
   cursor: pointer;
   list-style: none;
 }
 #app .trash-summary::-webkit-details-marker { display: none; }
 #app .trash-summary::before {
-  content: '▸';
-  width: 1em;
-  font: 400 var(--text-xs)/1 var(--mono);
-  color: var(--ink-3);
+  left: auto; right: 8px;
 }
-#app .trash-section[open] > .trash-summary::before { content: '▾'; }
 #app .trash-summary h2 { margin: 0; font-family: var(--serif); font-size: var(--text-xl); font-weight: 500; color: var(--ink); }
 #app .trash-count { font-family: var(--mono); font-size: var(--text-xs); color: var(--ink-3); }
 #app .trash-summary:hover h2 { color: var(--brass); }
@@ -361,6 +359,12 @@
 #app #archive-grid > .empty-state { grid-column: 1 / -1; }
 }
 
+@media (max-width: 1099px) {
+@layer workspaces {
+  #app .home-hero.is-compact .home-start-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+}
+
 @media (max-width: 899px) {
 @layer workspaces {
   #app .library-continue { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); padding: var(--space-3); }
@@ -369,25 +373,72 @@
   #app .library-continue-media { grid-column: 1; grid-row: 1; min-height: 0; aspect-ratio: 2 / 1; }
   #app .library-shelf-tools label:not(.library-search) { flex: 1 1 130px; min-width: 0; }
   #app .library-shelf-status { margin-left: auto; }
-  #app .home-hero.is-compact .home-start-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #app .home-hero.is-compact .home-start-card { grid-template-columns: 20px minmax(0, 1fr); padding: var(--space-2); }
   #app .home-hero.is-compact .home-start-card::after { display: none; }
 }
 }
 
 @layer workspaces {
-  #app .world-collection { margin: 2rem 0; padding: 1rem; border: 1px solid var(--rule-2); border-radius: 12px; background: var(--sheet-2); }
-  #app .world-collection summary { cursor: pointer; font-size: 1.2rem; padding: .4rem 0; }
-  #app .collection-tools { display: flex; flex-wrap: wrap; gap: 1rem; align-items: end; margin: 1rem 0; }
-  #app .collection-tools label { display: grid; gap: .4rem; flex: 1 1 180px; min-width: 0; }
-  #app .collection-tools input, #app .collection-tools select { width: 100%; min-width: 0; }
-  #app .collection-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,260px),1fr)); gap: 1.2rem; }
-  #app .collection-card { min-width: 0; border: 1px solid var(--rule-2); border-radius: 14px; overflow: hidden; background: var(--sheet); }
-  #app .collection-picture { padding: 0; border: 0; width: 100%; display: block; background: #11212b; cursor: pointer; }
+  /* The collection is another shelf on the Library sheet. Full-size artwork
+     belongs in its viewer and shared PNG, rather than every browsing tile. */
+  #app .world-collection { margin: var(--space-5) 0; padding: 0; border: 0; background: transparent; }
+  #app .collection-summary {
+    display: flex; align-items: baseline; gap: var(--space-3);
+    padding: var(--space-2) var(--space-5) 10px 0; border-bottom: 1px solid var(--rule-2);
+    cursor: pointer; list-style: none;
+  }
+  #app .collection-summary::-webkit-details-marker { display: none; }
+  #app .collection-summary::before { left: auto; right: 8px; }
+  #app .collection-summary h2 { margin: 0; font: 500 var(--text-xl)/1.3 var(--serif); }
+  #app #collection-count { font: var(--text-xs)/1.3 var(--mono); color: var(--ink-3); }
+  #app .collection-summary:hover h2 { color: var(--brass); }
+  #app .collection-intro { margin: var(--space-3) 0; color: var(--ink-2); font-size: var(--text-sm); }
+  #app .collection-tools {
+    display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3);
+    align-items: end; margin: var(--space-3) 0 var(--space-4);
+  }
+  #app .collection-tools label { display: grid; gap: var(--space-1); min-width: 0; font-size: var(--text-sm); color: var(--ink-2); }
+  #app .collection-search { flex: 1 1 220px; }
+  #app .collection-filter { flex: 0 1 220px; }
+  #app .collection-tools :is(input, select) { width: 100%; min-width: 0; min-height: var(--control-h); }
+  #app .collection-tools > .btn { min-height: var(--control-h); }
+  #app #collection-status { margin: var(--space-3) 0; font-size: var(--text-sm); overflow-wrap: anywhere; }
+  #app #collection-status:empty { display: none; }
+  #app .collection-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 268px), 1fr)); gap: 18px; }
+  #app .collection-grid > p { grid-column: 1 / -1; margin: 0; color: var(--ink-2); font-size: var(--text-sm); }
+  #app .collection-card {
+    display: flex; flex-direction: column; gap: var(--space-3); min-width: 0;
+    padding: var(--space-3); border: 1px solid var(--rule); background: var(--sheet-3);
+  }
+  #app .collection-card-overview { display: grid; grid-template-columns: 88px minmax(0, 1fr); align-items: start; gap: var(--space-3); }
+  #app .collection-picture { padding: 0; border: 0; width: 100%; display: block; background: transparent; color: var(--ink-2); cursor: pointer; }
   #app .collection-picture img { display: block; width: 100%; height: auto; aspect-ratio: 800/1080; object-fit: contain; }
-  #app .collection-card-body { padding: .8rem; }
-  #app .collection-card h3, #app .collection-card p { overflow-wrap: anywhere; }
-  #app .collection-card-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
-  #collection-card-dialog { width: min(620px,92vw); max-height: 92vh; overflow: auto; padding: 1rem; color: var(--ink); background: var(--sheet); border: 1px solid var(--rule-2); border-radius: 12px; }
-  #collection-card-image { display: block; width: min(100%,420px); height: auto; margin: 0 auto; }
+  #app .collection-picture span { display: block; margin-top: var(--space-1); font-size: var(--text-xs); }
+  #app .collection-picture:hover span { color: var(--accent); }
+  #app .collection-card-body { display: grid; gap: var(--space-2); min-width: 0; }
+  #app .collection-card h3 { margin: 0; font: 500 var(--text-xl)/1.25 var(--serif); }
+  #app .collection-card p { margin: 0; color: var(--ink-2); font-size: var(--text-xs); line-height: 1.5; }
+  #app .collection-card :is(h3, p) { overflow-wrap: anywhere; }
+  #app .collection-card-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: auto; }
+  #app .collection-card-actions .btn { height: auto; min-height: var(--control-h-sm); max-width: 100%; white-space: normal; }
+  #app .collection-card-actions .btn-ghost { background: var(--sheet-4); color: var(--ink); }
+  #app .collection-card-actions .btn-ghost:hover { background: var(--bg-hover); }
+  #app .world-collection > .side-note { max-width: 85ch; font-size: var(--text-xs); line-height: 1.5; margin-top: var(--space-3); }
+  #collection-card-dialog {
+    box-sizing: border-box; width: min(480px, calc(100vw - var(--space-5)));
+    max-height: calc(100dvh - var(--space-5)); overflow: auto; padding: var(--space-4);
+    color: var(--ink); background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--space-3);
+  }
+  #collection-card-dialog::backdrop { background: color-mix(in srgb, var(--dock-bg) 45%, transparent); }
+  #collection-card-dialog > header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3); }
+  #collection-card-title { margin: 0; font: 500 var(--text-xl)/1.25 var(--serif); overflow-wrap: anywhere; }
+  #collection-card-image { display: block; max-width: 100%; width: auto; height: auto; max-height: min(54dvh, 460px); margin: 0 auto; }
+  #collection-card-description { margin: var(--space-3) 0; font-size: var(--text-xs); line-height: 1.5; }
+}
+
+@media (max-width: 620px) {
+@layer workspaces {
+  #app .home-hero.is-compact .home-start-actions { grid-template-columns: minmax(0, 1fr); }
+  #app .collection-filter { flex: 1 1 160px; }
+}
 }

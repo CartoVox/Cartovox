@@ -4562,11 +4562,11 @@
                     <fieldset class="map-lettering-controls"><legend>Overlay text and symbols</legend>
                       <label><input id="map-lettering-text" type="checkbox" checked>Text</label>
                       <label><input id="map-lettering-icons" type="checkbox" checked>Symbols</label>
-                      <label><input id="map-lettering-fixedSize" type="checkbox" checked>Keep size while zooming</label>
-                      <label>Text size<input id="map-lettering-textSize" type="range" min="0.6" max="1.8" step="0.1" value="1"></label>
-                      <label>Symbol size<input id="map-lettering-iconSize" type="range" min="0.6" max="1.8" step="0.1" value="1"></label>
+                      <label class="map-lettering-zoom"><input id="map-lettering-fixedSize" type="checkbox" checked>Keep size while zooming</label>
+                      <label class="map-lettering-size">Text size<input id="map-lettering-textSize" type="range" min="0.6" max="1.8" step="0.1" value="1"></label>
+                      <label class="map-lettering-size">Symbol size<input id="map-lettering-iconSize" type="range" min="0.6" max="1.8" step="0.1" value="1"></label>
                     </fieldset>
-                    <label class="map-detail-control"><input type="checkbox" id="map-keep-view" checked>Keep position between matching projections</label>
+                    <label class="map-detail-control map-keep-view-control"><input type="checkbox" id="map-keep-view" checked>Keep position between matching projections</label>
                     <label class="map-detail-control" for="map-style-select">
                       <span data-i18n="Map look">Map look</span>
                       <select id="map-style-select" aria-describedby="map-style-note" disabled>
@@ -6556,22 +6556,22 @@
           <div id="archive-grid" class="card-grid"></div>
 
           <details id="world-collection" class="world-collection">
-            <summary><strong>World collection</strong> <span id="collection-count"></span></summary>
-            <p>Permanent cards for your worlds. Archive a world to reclaim rebuildable caches while keeping its original maps and edited data in a verified local package.</p>
+            <summary class="collection-summary"><h2>World collection</h2> <span id="collection-count"></span></summary>
+            <p class="collection-intro">Keep your world cards here. Archive to save space while preserving original maps and edited data.</p>
             <div class="collection-tools">
-              <label>Search cards <input id="collection-search" type="search" aria-controls="collection-grid" placeholder="World name, seed or edition"></label>
-              <label>Show <select id="collection-filter" aria-controls="collection-grid"><option value="all">All cards</option><option value="favorites">Favourites</option><option value="archived">Archived worlds</option><option value="active">Available worlds</option><option value="rare">Rare, Legendary and Mythic</option></select></label>
-              <button id="collection-discover-open" type="button" class="btn btn-primary">Discover a world</button>
+              <label class="collection-search">Search cards <input id="collection-search" type="search" aria-controls="collection-grid" placeholder="World name, seed or edition"></label>
+              <label class="collection-filter">Show <select id="collection-filter" aria-controls="collection-grid"><option value="all">All cards</option><option value="favorites">Favourites</option><option value="archived">Archived worlds</option><option value="active">Available worlds</option><option value="rare">Rare, Legendary and Mythic</option></select></label>
+              <button id="collection-discover-open" type="button" class="btn btn-ghost btn-sm">Discover a world</button>
             </div>
             <p id="collection-status" role="status" aria-live="polite"></p>
             <div id="collection-grid" class="collection-grid"></div>
             <p class="side-note">Archived worlds remain on this device. Back up the collection or download its .cartovox package before changing computers. Linked scenes stay in Scene Studio, and their snapshots travel in the package. Existing scenes are never rolled back by restoring a world.</p>
           </details>
           <dialog id="collection-card-dialog" aria-labelledby="collection-card-title">
-            <h2 id="collection-card-title">World card</h2>
+            <header><h2 id="collection-card-title">World card</h2><button id="collection-card-close" type="button" class="icon-btn" data-panel-close aria-label="Close world card">×</button></header>
             <img id="collection-card-image" alt="">
             <p id="collection-card-description"></p>
-            <div class="btn-row"><button id="collection-card-share" type="button" class="btn btn-primary">Share card / save PNG</button><button id="collection-card-close" type="button" class="btn btn-ghost">Close</button></div>
+            <div class="btn-row"><button id="collection-card-share" type="button" class="btn btn-primary btn-sm">Share card / save PNG</button></div>
           </dialog>
 
           <!-- Trash folds away but always says how much it can give back. -->

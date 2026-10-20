@@ -43,6 +43,20 @@ def test_collection_tools_and_entry_routes_stay_direct(atlas_page, tmp_path, cou
     expect(cards).to_have_count(count)
     expect(page.locator('#tab-archive')).to_have_attribute('data-library-size', 'collection')
     assert page.locator('.home-start-actions button').count() == 4
+    starts = page.locator('.home-start-actions button').evaluate_all(
+        'rows => rows.map(el => ({y:el.getBoundingClientRect().y, width:el.getBoundingClientRect().width}))')
+    if atlas_page.viewport['width'] >= 1100:
+        assert max(item['y'] for item in starts) - min(item['y'] for item in starts) <= 1
+        assert max(item['width'] for item in starts) - min(item['width'] for item in starts) <= 1
+    if atlas_page.viewport['name'] == 'desktop' and count == 1 and appearance[0] == 'cartovox-dark':
+        for width, columns in [(1024, 2), (768, 2), (620, 1), (320, 1)]:
+            page.set_viewport_size({'width': width, 'height': 1000})
+            rows = page.locator('.home-start-card').evaluate_all(
+                'items => new Set(items.map(el => Math.round(el.getBoundingClientRect().y))).size')
+            assert rows == 4 // columns
+            assert page.locator('.home-start-actions').evaluate('el => el.scrollWidth <= el.clientWidth')
+        page.set_viewport_size({'width': atlas_page.viewport['width'], 'height': atlas_page.viewport['height']})
+    page.locator('.home-hero').screenshot(path=str(tmp_path / 'start-options.png'))
     assert page.locator('.home-hero').bounding_box()['y'] < cards.first.bounding_box()['y']
     # The author's visual feedback puts a large world image first. Browsing
     # remains on this page, without requiring its cards above the fold.
