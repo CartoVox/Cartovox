@@ -1,0 +1,151 @@
+"""New controls survive real UI handoffs and use production search/build code."""
+import json
+from pathlib import Path
+
+import pytest
+
+from e2e.test_neighbour_variations_flow import _build_sketch, _sharp_candidate
+
+pytestmark = pytest.mark.e2e
+
+
+def _describe(atlas_page):
+    atlas_page.open_workspace('create','explorer')
+    page = atlas_page.page
+    first = page.get_by_role('button',name='Generate a new world')
+    if first.is_visible():
+        first.click()
+        page.get_by_role('button',name='Writing and world building').click()
+    page.locator('#brief-tab-story').wait_for(state='visible')
+    return page
+
+
+@pytest.mark.parametrize('theme',['dark','light'])
+def test_weighted_requirements_and_authored_areas_survive_reopening(atlas_page,theme,tmp_path):
+    page = _describe(atlas_page)
+    atlas_page.set_theme(theme)
+    page.locator('#brief-tab-limits').click()
+    page.locator('#brief-limit-add-range').wait_for(state='visible')
+    page.locator('#brief-limit-metric').select_option('island_count')
+    page.locator('#brief-limit-min').fill('20'); page.locator('#brief-limit-max').fill('40')
+    page.locator('#brief-limit-range-weight').select_option('5')
+    page.locator('#brief-limit-add-range').click()
+    page.wait_for_function("state.activeBrief.prefer.some(r=>r.metric==='island_count' && r.weight===5)")
+    row = page.locator('.brief-limit-row').filter(has_text='Mapped islands')
+    row.locator('[data-limit-mode]').select_option('avoid')
+    page.wait_for_function("state.activeBrief.avoid.some(r=>r.metric==='island_count')")
+    row.locator('[data-limit-mode]').select_option('prefer')
+    page.screenshot(path=str(tmp_path/'weighted-requirements.png'),full_page=True)
+    page.locator('#brief-tab-story').click()
+    details = page.locator('#brief-placed-features .thesis-places')
+    if details.get_attribute('open') is None: details.locator('summary').click()
+    page.get_by_role('button',name='Add circular area',exact=True).click()
+    area = page.locator('.thesis-place-row').first
+    area.locator('[data-place-field="name"]').fill('Ember')
+    area.locator('[data-place-field="lat"]').fill('10')
+    area.locator('[data-place-field="lon"]').fill('179')
+    page.get_by_role('button',name='Add rectangular area',exact=True).click()
+    area = page.locator('.thesis-place-row').nth(1)
+    area.locator('[data-place-field="name"]').fill('Frost')
+    area.locator('[data-place-field="enabled"]').uncheck()
+    page.locator('#brief-thesis').fill('forests 500 km east of Ember')
+    page.get_by_role('button',name='Apply area',exact=True).click()
+    page.wait_for_function("state.activeBrief.region_briefs.length===3")
+    saved = page.evaluate('structuredClone(state.activeBrief)')
+    page.screenshot(path=str(tmp_path/'authored-areas.png'),full_page=True)
+    assert any(row['shape']=='rect' and not row['enabled'] for row in saved['region_briefs'])
+    atlas_page.reload(); page = _describe(atlas_page)
+    page.wait_for_function("state.activeBrief.region_briefs.length===3")
+    assert page.evaluate('state.activeBrief.region_briefs')==saved['region_briefs']
+    assert any(row.get('weight')==5 for row in page.evaluate('state.activeBrief.prefer'))
+    assert page.evaluate("document.scrollingElement.scrollWidth<=innerWidth+1")
+
+
+@pytest.mark.viewports('desktop',reason='Exact numeric Apply uses the same controls at every viewport.')
+def test_numeric_prose_applies_exact_values_only_after_review(atlas_page):
+    page = _describe(atlas_page)
+    page.locator('#brief-thesis').fill('day length 30 hours, soil depth 3 m')
+    day = page.locator('[data-thesis-apply="settings.day_length_hours"]')
+    day.wait_for(state='visible')
+    assert page.evaluate('Number(state.settingsValues.day_length_hours)') != 30
+    day.click()
+    page.wait_for_function('Number(state.settingsValues.day_length_hours)===30')
+    page.locator('[data-thesis-apply="settings.soil_profile_depth_m"]').click()
+    page.wait_for_function('Number(state.settingsValues.soil_profile_depth_m)===3')
+    atlas_page.reload();_describe(atlas_page)
+    page.wait_for_function('Number(state.settingsValues.day_length_hours)===30 && Number(state.settingsValues.soil_profile_depth_m)===3')
+
+
+@pytest.mark.viewports('desktop',reason='Dynamic translations and control preservation share one interface-language runtime.')
+def test_new_controls_translate_without_replacing_their_inputs(atlas_page):
+    page = _describe(atlas_page)
+    messages = json.loads((Path(__file__).parents[2]/'web/locales/de.json').read_text())['messages']
+    page.locator('[data-app-settings-launcher]:visible').click()
+    page.locator('#interface-language').select_option('de')
+    page.wait_for_function('document.documentElement.lang==="de"')
+    page.locator('[data-app-settings-close]').click()
+    page.locator('#brief-tab-limits').click()
+    page.locator('#brief-limit-add-feature').click()
+    page.wait_for_function("state.activeBrief.prefer.some(r=>r.rule==='many islands')")
+    mode = page.locator('[data-limit-mode]').first
+    for value,key in [('must_have','Must have'),('prefer','Prefer'),('avoid','Avoid')]:
+        assert mode.locator(f'option[value="{value}"]').inner_text()==messages[key]
+    page.locator('#create-step-candidates').click()
+    page.locator('#candidate-search-options summary').click()
+    page.locator('#candidate-result-count').select_option('6')
+    assert page.locator('#candidate-search-label').inner_text()==messages['Find {count} strong matches'].replace('{count}','6')
+    assert page.locator('#candidate-result-count').input_value()=='6'
+    assert page.locator('#candidate-variation-coasts').is_checked()
+    assert page.locator('[data-variation-axis]').count()==8
+
+
+@pytest.mark.viewports('desktop', reason='One real generated world verifies replay; layout/persistence runs at every viewport above.')
+def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page):
+    from world.search import controlled_variations, search_candidates, wire_result
+    page = _describe(atlas_page)
+    requests,answers = {},{}
+    def search(route):
+        body = route.request.post_data_json; requests['search']=body
+        answer = search_candidates(body['brief'],count=body['count'],budget=6,width=60,height=30,
+            expert_overrides=body.get('overrides'),planet_profile=body.get('planet_profile'),
+            tectonic_intent=body.get('tectonic_intent'),diversity_weight=body['diversity_weight'])
+        answer=wire_result(answer);answer.update(status='completed',completed=answer['budget'])
+        answers['search']=answer
+        route.fulfill(status=200,content_type='application/json',body=json.dumps(answer))
+    def vary(route):
+        body=route.request.post_data_json;requests['variations']=body
+        answer=controlled_variations(body['parent_seed'],body['brief'],count=body['count'],width=60,height=30,
+            expert_overrides=body.get('overrides'),planet_profile=body.get('planet_profile'),
+            tectonic_intent=body.get('tectonic_intent'),variation_options=body['variation_options'])
+        answer=wire_result(answer);answer.update(status='completed',completed=answer['budget'])
+        answers['variations']=answer
+        route.fulfill(status=200,content_type='application/json',body=json.dumps(answer))
+    page.route('**/api/search',search);page.route('**/api/variations',vary)
+    page.locator('#create-step-candidates').click()
+    page.locator('#candidate-search-options summary').click()
+    page.locator('#candidate-result-count').select_option('6')
+    page.locator('#candidate-search-diversity').select_option('0')
+    page.locator('#candidate-search-depth').select_option('256')
+    page.locator('#btn-roll-batch').click()
+    page.locator('#seed-grid .candidate-pick').nth(5).wait_for(state='visible',timeout=60_000)
+    assert requests['search']['budget']==256 and requests['search']['count']==6
+    assert requests['search']['diversity_weight']==0
+    page.locator('#seed-grid .candidate-pick').first.click()
+    page.locator('#candidate-variation-options summary').click()
+    for input in page.locator('[data-variation-axis]').all(): input.uncheck()
+    page.locator('[data-variation-axis="mountains"]').check()
+    page.locator('#candidate-variation-count').select_option('6')
+    page.locator('#candidate-variation-strength').select_option('2')
+    page.locator('#candidate-variation-ranking').select_option('fit')
+    page.locator('#btn-roll-similar').click()
+    page.wait_for_function("state.candidateView==='variations' && state.candidateVariations.length===6",timeout=60_000)
+    assert requests['variations']['variation_options']['axes']==['mountains']
+    assert requests['variations']['variation_options']['strength']==2
+    assert all(set(row['variation_overrides'])=={'max_orogeny_m','dissection_m'} for row in answers['variations']['results'])
+    page.locator('#seed-grid .candidate-pick').first.click()
+    chosen=page.evaluate('structuredClone(state.candidateVariations.find(r=>r.choice_id===state.candidateSelected))')
+    page.locator('#btn-create-to-choose').click();_sharp_candidate(page)
+    body,world = _build_sketch(atlas_page)
+    for field,value in chosen['variation_overrides'].items(): assert body['overrides'][field]==value
+    config=json.loads((world/'world_config.json').read_text(encoding='utf-8'))
+    for field,value in chosen['variation_overrides'].items(): assert config[field]==value

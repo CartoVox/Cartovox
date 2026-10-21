@@ -100,9 +100,15 @@ def _search_inputs(body: Body) -> dict[str, Any]:
 def post_search(body: Body, _params: Mapping[str, str],
                 _context: Context) -> JsonResponse:
     from world.search import search_candidates, wire_result
+    import math
+    diversity = body.get('diversity_weight',48.)
+    if (isinstance(diversity,bool) or not isinstance(diversity,(int,float))
+            or not math.isfinite(diversity) or not 0<=diversity<=96):
+        return JsonResponse({'error':'Search diversity must be between 0 and 96.'},400)
 
     progressive = progressive_search(body, lambda progress, cancelled: wire_result(search_candidates(
         body.get("brief"), count=body.get("count", 12), budget=body.get("budget", 30),
+        diversity_weight=body.get('diversity_weight',48.),
         search_seed=body.get("search_seed", 60613),
         width=min(480, max(60, int(body.get("width", 240)))),
         height=min(240, max(30, int(body.get("height", 120)))),
@@ -114,6 +120,7 @@ def post_search(body: Body, _params: Mapping[str, str],
 
     return JsonResponse(wire_result(search_candidates(
         body.get("brief"),
+        diversity_weight=body.get('diversity_weight',48.),
         count=body.get("count", 12),
         budget=body.get("budget", 30),
         search_seed=body.get("search_seed", 60613),
@@ -132,11 +139,18 @@ def post_variations(body: Body, _params: Mapping[str, str],
     if body.get("job_id"):
         return progressive_search(body, lambda *_args: None)
 
+    from world.variation_controls import normalise as normalise_variations
+    try:
+        variation_options = normalise_variations(body.get('variation_options'))
+    except ValueError as error:
+        return JsonResponse({'error': str(error)}, 400)
+
     parent_seed, error = number_field(body, "parent_seed", 60613)
     if error is not None:
         return error
     progressive = progressive_search(body, lambda progress, cancelled: wire_result(controlled_variations(
         parent_seed, body.get("brief"), count=body.get("count", 24),
+        variation_options=variation_options,
         width=min(480, max(60, int(body.get("width", 240)))),
         height=min(240, max(30, int(body.get("height", 120)))),
         **_search_inputs(body),
@@ -146,6 +160,7 @@ def post_variations(body: Body, _params: Mapping[str, str],
         return progressive
     return JsonResponse(wire_result(controlled_variations(
         parent_seed, body.get("brief"),
+        variation_options=variation_options,
         count=body.get("count", 24),
         width=body.get("width", 240),
         height=body.get("height", 120),

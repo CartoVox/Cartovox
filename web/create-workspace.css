@@ -1070,6 +1070,15 @@ body.create-workspace-ready {
 .brief-limit-row > span { flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; }
 .brief-limit-row > span > small { display: block; }
 .brief-limit-row .btn { margin-left: auto; }
+.brief-limit-adjust { display: flex; flex: 1 1 23rem; flex-wrap: wrap; gap: var(--space-2); align-items: end; min-width: 0; }
+.brief-limit-adjust .brief-field { flex: 1 1 9rem; min-width: 0; }
+.brief-limit-adjust select { width: 100%; min-width: 0; }
+.candidate-variation-options { width: 100%; min-width: 0; border-bottom: 1px solid var(--line); padding-bottom: var(--space-2); }
+.candidate-variation-options summary { cursor: pointer; padding-block: var(--space-2); }
+.candidate-variation-options fieldset { display: grid; gap: var(--space-2); margin: var(--space-2) 0; padding: var(--space-2); border: 1px solid var(--line); min-width: 0; }
+.candidate-variation-options label { display: flex; align-items: center; gap: var(--space-2); }
+.candidate-variation-options .brief-field { display: grid; margin-block: var(--space-2); }
+.candidate-variation-options select { width: 100%; min-width: 0; }
 #brief-limits-status.is-error { color: var(--danger); }
 
 /* Tongues: one full-width column keeps family and custom tongue names readable. */
@@ -5154,6 +5163,16 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   :where(body.create-workspace-ready) #tab-explorer .candidate-search-toolbar {
     padding-top: var(--space-2);
     border-top: 1px solid var(--rule);
+  }
+  :where(body.create-workspace-ready) #tab-explorer .candidate-search-toolbar > .candidate-variation-options {
+    flex: 0 1 auto;
+    width: auto;
+    padding: 0;
+    border: 0;
+  }
+  :where(body.create-workspace-ready) #tab-explorer .candidate-search-toolbar > .candidate-variation-options[open] {
+    flex-basis: 100%;
+    width: 100%;
   }
   :where(body.create-workspace-ready) #tab-explorer .candidate-search-toolbar #btn-roll-batch {
     display: inline-flex;

@@ -140,7 +140,7 @@ FAMILY_COUNT_OPTIONS = tuple((count, str(count))
 
 #: The keys a Must have, Prefer or Avoid rule may carry when it is an object
 #: rather than plain text: its words, or a measured metric and its bounds.
-RULE_KEYS = ("rule", "metric", "min", "max", "unit", "label")
+RULE_KEYS = ("rule", "metric", "min", "max", "unit", "label", "weight")
 
 BRIEF_SCHEMA: Tuple[BriefField, ...] = (
     BriefField("schema_version", "version", BRIEF_SCHEMA_VERSION,
@@ -983,6 +983,35 @@ THESIS_SETTING_CUES = (
 )
 
 # --- an axial tilt in degrees -----------------------------------------------
+THESIS_SETTING_CUES += (
+    (r"\b(barrier islands?|barrier beaches|sand spits?|spits and lagoons|lagoon coasts?|sand cays?)\b",
+     {"coastal_deposition":1.65}, "stronger sand barriers, spits and reef growth where conditions support them"),
+    (r"\b(wave-cut cliffs?|sea cliffs?|sea stacks?|wave erosion|sculpted by waves)\b",
+     {"coastal_erosion":1.2}, "stronger wave erosion of exposed soft coasts"),
+    (r"\b(no coastal erosion|no wave erosion|untouched coastlines?)\b",
+     {"coastal_erosion":0.0}, "no wave erosion of the generated coast"),
+    (r"\b(no coastal deposition|no coastal sand growth)\b",
+     {"coastal_deposition":0.0}, "no coastal sand and reef growth"),
+    (r"\b(continental spines?|parallel mountain ranges|cordilleras?|fold belts?)\b",
+     {"range_relief_share":0.65,"range_spacing_km":110.0}, "more strongly divided parallel mountain belts"),
+    (r"\b(broad river plains?|alluvial plains?|fertile floodplains?)\b",
+     {"floodplain_development":1.8}, "broader developed floodplains"),
+    (r"\b(deep soils?|thick soils?|deep topsoil)\b",
+     {"soil_profile_depth_m":4.0}, "deeper regional soil profiles"),
+    (r"\b(thin soils?|skeletal soils?|shallow topsoil)\b",
+     {"soil_profile_depth_m":0.8}, "shallower regional soil profiles"),
+    (r"\b(highland ores?|mountain mines?)\b",
+     {"resource_mountain_bias":1.4}, "metal prospects concentrated in suitable mountain geology"),
+    (r"\b(smooth sea ?floor|flat abyssal plains?|gentle ocean floor)\b",
+     {"oceanic_relief_m":220.0}, "smoother ocean-floor relief"),
+    (r"\b(rugged sea ?floor|rough ocean floor|rugged abyss)\b",
+     {"oceanic_relief_m":1100.0}, "rougher ocean-floor relief"),
+    (r"\b(slow plates?|sluggish plate motion)\b",
+     {"plate_speed_min":0.2,"plate_speed_max":1.3}, "slower plate motion"),
+    (r"\b(fast plates?|rapid plate motion)\b",
+     {"plate_speed_min":1.2,"plate_speed_max":5.5}, "faster plate motion"),
+)
+
 #
 # A tilt is a number, not a phrase, so it is read here rather than given a
 # row of its own above: "an axial tilt of 97 degrees", "tilted 97°", "a
@@ -1397,7 +1426,7 @@ def _zone_cue(grouping: Dict[str, Any], continent: Optional[Dict[str, Any]],
 
 def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
                 settings: Optional[Dict[str, Any]] = None,
-                planet_profile: Optional[str] = None) -> Dict[str, Any]:
+                planet_profile: Optional[str] = None, placement_anchors=None) -> Dict[str, Any]:
     """Say what a thesis implies, and where the controls disagree with it.
 
     A thesis used to be prose the generator never read. This reads it the
@@ -1428,7 +1457,11 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     from .thesis_places import affirmative_zones
     zones = affirmative_zones(lowered, zone_matches(lowered))
     from .thesis_places import read_places
-    places = read_places(text, legacy_spans=[(row["start"], row["end"]) for row in zones])
+    placement_cfg = _resolved_config(brief,planet_profile,settings)
+    anchors = [*(brief.get('region_briefs') or []),*(placement_anchors if isinstance(placement_anchors,list) else [])]
+    places = read_places(text, legacy_spans=[(row["start"], row["end"]) for row in zones],
+                         anchors=anchors,radius_km=float(placement_cfg.radius_km))
+    zones = [row for row in zones if not any(row['start']<end and start<row['end'] for start,end in places['spans'])]
     from .region_briefs import negated_waste_spans, qualified_waste_spans
     qualified_wastes = qualified_waste_spans(lowered)
     rejected_wastes = negated_waste_spans(lowered)
@@ -1587,14 +1620,20 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
         })
 
     # --- cues that only the Advanced sheet can carry ----------------------
-    cfg = _resolved_config(brief, planet_profile, settings)
+    cfg = placement_cfg
     setting_seen: set = set()
     # Earliest in the text wins a field here too: two phrases asking the
     # same setting for different values must not be resolved by which one
     # happens to sit higher in the table.
     setting_won: Dict[str, tuple] = {}
+    from .thesis_numbers import matches as numeric_matches
+    numeric_hits, numeric_notes, numeric_claims = numeric_matches(text)
+    setting_hits = [hit for hit in _matches(THESIS_SETTING_CUES, lowered)
+                    if not any(hit[0].start()<number.end() and number.start()<hit[0].end()
+                               and field in hit[1][1] for number,field in numeric_claims)]
+    setting_hits.extend(numeric_hits)
     for match, (_pattern, values, label) in sorted(
-            _matches(THESIS_SETTING_CUES, lowered),
+            setting_hits,
             key=lambda hit: hit[0].start()):
         evidence = match.group(0)
         if "resource_mountain_bias" in values and (_negated(lowered, match) or
@@ -1734,6 +1773,7 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
                    if re.search(pattern, lowered)]
     unsupported.extend(group_notes)
     unsupported.extend(tilt_notes)
+    unsupported.extend(numeric_notes)
     islands = island_note(text)
     if islands:
         unsupported.append(islands)
@@ -1930,6 +1970,12 @@ def _read_rules(field: BriefField, value: Any,
             continue
         if isinstance(item, Mapping):
             rule = {key: copy.deepcopy(item[key]) for key in RULE_KEYS if key in item}
+            if "weight" in rule:
+                weight = rule["weight"]
+                if (isinstance(weight, bool) or not isinstance(weight, (int, float))
+                        or not math.isfinite(weight) or not 1 <= weight <= 10):
+                    notes.append(_note(field.path, "Preference importance must be a number from 1 to 10; normal importance was used."))
+                    rule.pop("weight")
             words = rule.get("rule")
             if words is not None and not isinstance(words, str):
                 unread.append(_shown(words))
@@ -2910,6 +2956,7 @@ def _split_alternatives(body: str) -> List[str]:
 #: author would ever type. Those rows declare what to show instead.
 #: Keyed by a distinctive fragment of the pattern it belongs to.
 PHRASE_EXAMPLES = {
+    "metal[ -]rich": ("metal-rich mountains", "ore-rich mountains", "mountains rich in metals"),
     "polities|empires": ("six warring realms", "6 territories",
                          "three kingdoms", "4 rival nations"),
 }
@@ -2974,6 +3021,8 @@ def vocabulary() -> Dict[str, Any]:
     control; setting cues propose Advanced fields; unsupported phrases are
     recognised precisely so CartoVox can say it will not model them.
     """
+    from .thesis_numbers import vocabulary as numeric_vocabulary
+    number_rows = numeric_vocabulary()
     from .metrics import RULE_PHRASES, UNMEASURED_RULES
     from .brief_limits import catalog as limits_catalog
 
@@ -3032,11 +3081,14 @@ def vocabulary() -> Dict[str, Any]:
         "reads_as": ("counted on every candidate, and the geography lays "
                      "that many continents down"),
     })
+    from .metric_requests import vocabulary as metric_vocabulary
+    rule_rows.extend(metric_vocabulary())
 
     return {
         "brief": brief_rows,
         "planet": planet_rows,
         "settings": setting_rows,
+        "numbers": number_rows,
         "unsupported": unsupported_rows,
         "rules": rule_rows,
         "limits": limits_catalog(),
@@ -3044,6 +3096,7 @@ def vocabulary() -> Dict[str, Any]:
             "brief": len(brief_rows), "planet": len(planet_rows),
             "settings": len(setting_rows), "unsupported": len(unsupported_rows),
             "rules": len(rule_rows),
+            "numbers": len(number_rows),
         },
         "notes": [
             "One control takes one request. Where two phrases reach the same "

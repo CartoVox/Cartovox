@@ -833,8 +833,7 @@ def test_the_run_note_is_readable_at_the_size_it_matters_most():
     rule = STYLES[STYLES.index(".create-primary-note {"):]
     rule = rule[:rule.index("}")]
     assert "font-size: var(--text-sm)" in rule
-    side_note = STYLES[STYLES.index(".side-note {"):]
-    side_note = side_note[:side_note.index("}")]
+    side_note = re.search(r"(?m)^\.side-note\s*\{([^}]+)\}", STYLES).group(1)
     assert "font-size: var(--text-sm)" in side_note, (
         "the point is that it matches the app's small prose, not that it is "
         "some particular number")

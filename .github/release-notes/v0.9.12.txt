@@ -589,6 +589,72 @@ This note grows as the work lands.
 
 ## Create
 
+- Candidate search adds Extended, Exhaustive and Maximum depths (120, 256
+  and 512 seeds), a 6/12/24-world shortlist, and a shape-diversity preference
+  from fit-first through exploratory variety. Required matches remain
+  separate from near misses. Defaults retain the existing ranking and depth;
+  new depths show their seed budget without inventing a timing estimate.
+  Search controls and variation controls are beside their respective actions
+  and retain their choices on reload.
+
+- Story → Place your key features now creates circular or rectangular areas
+  directly, without requiring a recognised phrase. Name, describe, duplicate,
+  reposition, resize or disable an area without deleting it. Up to 32 areas
+  travel with the brief and recipes, using the same described-region engine
+  as Sculpt and candidate previews. Existing polygon outlines remain intact.
+  The overview wraps outlines at the date line; both circles and rectangles
+  support Pick on map as well as exact coordinate entry.
+- The description can propose features relative to uniquely named, located
+  author areas or realm homelands: “forests 500 km north of Ember”, “hills
+  between Ember and Frost”, or “mountains near Ember”. Distances follow the
+  configured sphere; midpoints cross the date line correctly. Unknown,
+  ambiguous, opposite or negated anchors ask for author placement. Apply
+  saves reviewed coordinates; moving an anchor later never silently moves
+  an accepted area. This does not infer upstream relationships or reshape
+  terrain to satisfy arbitrary geographic constraints.
+
+- The description understands 29 families of exact numeric instructions,
+  including day/year length, radius, gravity, atmospheric pressure, salinity,
+  moon mass/distance, orbit, land coverage, plate/hotspot counts, terrain,
+  coastal processes, resources, soil, towns and realm reach. Values are
+  offered for Apply through their existing Advanced controls, with units
+  and bounds checked. Invalid numbers and ranges are reported; overlapping
+  vague phrases cannot replace an explicit number. Which words does it know?
+  lists the exact syntax separately from descriptive phrases.
+- Added descriptive vocabulary for barrier islands, spits and lagoons,
+  wave-cut cliffs and sea stacks, parallel mountain belts, alluvial plains,
+  deep/thin soils, mountain ores, smooth/rugged seafloors and slow/fast plates.
+  Each suggestion uses an existing simulation control and keeps its model
+  limits visible. The published mineral-mountain examples no longer expose
+  regular-expression syntax.
+
+- Candidates → Variation controls chooses exactly which terrain dimensions
+  may vary: coast detail, continental outline, interior relief, mountain
+  height/valleys, shelves, basins, seafloor and land coverage. Choose 6–48
+  results, subtle through exploratory changes, and ranking by likeness or
+  brief fit. Seed and plate count stay fixed; unselected settings stay as
+  supplied. Zero settings remain off unless explicitly allowed to activate.
+  Each card retains its exact settings through comparison, selection,
+  preview and generation. Search preferences survive reopening the app.
+
+- Generation requirements now accept exact numeric requests such as “20 to
+  40 islands”, “land coverage 25–40%” and “highest peak 6 ± 1 km”. Supported
+  counts, percentages, elevations, areas and angular separations use the same
+  measurements as Limits. Ambiguous prose and unsupported units remain for
+  author review; requesting a measurement does not silently change a setting.
+- Limits can change an existing check between Must have, Prefer and Avoid,
+  including avoided numeric ranges. Preferences have adjustable importance
+  from normal to 10×; required checks still decide whether a world passes.
+  Importance survives brief autosave, recipes, candidate search and saved
+  checks. Existing briefs retain normal importance.
+
+- Create verification covers 1,298 distinct focused checks, including 18
+  browser journeys across both themes and three window sizes, plus a real
+  Sketch-world build that retains the selected variation's exact settings.
+  All original static controls remain; six interface catalogues include the
+  new control labels. See docs/testing/create-generation-expansion-2026-10-21.md
+  for test scope and model limits.
+
 - The starting cards explain what each route produces. A visible note points
   to the time, memory and disk estimate shown before the final build.
 - Create → Import → Try Earth elevations opens an offline 1° sample of NOAA

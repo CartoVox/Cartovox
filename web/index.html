@@ -1056,6 +1056,7 @@
                     <label class="brief-field"><span data-i18n="How important?">How important?</span><select id="brief-limit-feature-mode">
                       <option value="must_have" data-i18n="Must have">Must have</option><option value="prefer" selected data-i18n="Prefer">Prefer</option><option value="avoid" data-i18n="Avoid">Avoid</option></select></label>
                     <p class="side-note" id="brief-limit-feature-note" data-keep-note></p>
+                    <label class="brief-field"><span data-i18n="Preference importance">Preference importance</span><select id="brief-limit-feature-weight" aria-label="Feature preference importance"><option value="1" data-i18n="Normal">Normal</option></select></label>
                     <button type="button" id="brief-limit-add-feature" class="btn btn-ghost btn-sm" disabled data-i18n="Add feature check">Add feature check</button>
                   </section>
                   <section class="brief-limit-tool" aria-labelledby="brief-limit-range-title">
@@ -1067,7 +1068,8 @@
                       <label class="brief-field"><span data-i18n="Maximum">Maximum</span><input type="number" id="brief-limit-max" inputmode="decimal"></label>
                     </div>
                     <label class="brief-field"><span data-i18n="How important?">How important?</span><select id="brief-limit-range-mode">
-                      <option value="must_have" data-i18n="Must have this range">Must have this range</option><option value="prefer" selected data-i18n="Prefer this range">Prefer this range</option></select></label>
+                      <option value="must_have" data-i18n="Must have this range">Must have this range</option><option value="prefer" selected data-i18n="Prefer this range">Prefer this range</option><option value="avoid" data-i18n="Avoid this range">Avoid this range</option></select></label>
+                    <label class="brief-field"><span data-i18n="Preference importance">Preference importance</span><select id="brief-limit-range-weight" aria-label="Range preference importance"><option value="1" data-i18n="Normal">Normal</option></select></label>
                     <button type="button" id="brief-limit-add-range" class="btn btn-ghost btn-sm" disabled data-i18n="Add range check">Add range check</button>
                   </section>
                 </div>
@@ -1079,6 +1081,7 @@
                 <button type="button" id="brief-limit-refresh" class="text-btn" hidden data-i18n="Retry checks">Retry checks</button>
               </section>
               <h3 data-i18n="Write your own requests">Write your own requests</h3>
+              <p class="side-note" data-keep-note>Exact requests also work here: “20 to 40 islands”, “land coverage 25–40%”, “highest peak 6 ± 1 km”, or “polar land at most 10%”. Importance changes preference ranking; required checks always remain required.</p>
               <div class="brief-columns">
                 <label class="brief-field"><span data-i18n="Must have">Must have</span>
                   <input id="brief-must-have" type="text" placeholder="critical land bridge, northern frontier" data-i18n-attrs="placeholder">
@@ -1334,12 +1337,18 @@
               </details>
               <div class="candidate-search-toolbar" role="group" aria-label="Search controls" data-i18n-attrs="aria-label">
                 <label class="candidate-head-field" for="candidate-search-depth"><span data-i18n="Search depth">Search depth</span>
-                  <select id="candidate-search-depth"><option value="24" data-i18n="Quick · about 20 s">Quick · about 20 s</option><option value="36" selected data-i18n="Thorough · about 25 s">Thorough · about 25 s</option><option value="72" data-i18n="Deep · about 50 s">Deep · about 50 s</option></select>
+                  <select id="candidate-search-depth"><option value="24" data-i18n="Quick · about 20 s">Quick · about 20 s</option><option value="36" selected data-i18n="Thorough · about 25 s">Thorough · about 25 s</option><option value="72" data-i18n="Deep · about 50 s">Deep · about 50 s</option><option value="120" data-i18n="Extended · 120 seeds">Extended · 120 seeds</option><option value="256" data-i18n="Exhaustive · 256 seeds">Exhaustive · 256 seeds</option><option value="512" data-i18n="Maximum · 512 seeds">Maximum · 512 seeds</option></select>
                 </label>
                 <!-- Retain the brief's stored field for existing search and
                      autosave readers; Candidates is its only visible editor. -->
-                <select id="brief-budget" hidden aria-hidden="true" tabindex="-1"><option value="24" data-time="20 s" data-i18n="Quick">Quick</option><option value="36" data-time="25 s" selected data-i18n="Thorough">Thorough</option><option value="72" data-time="50 s" data-i18n="Deep">Deep</option></select>
+                <select id="brief-budget" hidden aria-hidden="true" tabindex="-1"><option value="24" data-time="20 s" data-i18n="Quick">Quick</option><option value="36" data-time="25 s" selected data-i18n="Thorough">Thorough</option><option value="72" data-time="50 s" data-i18n="Deep">Deep</option><option value="120">Extended</option><option value="256">Exhaustive</option><option value="512">Maximum</option></select>
                 <button type="button" id="btn-roll-batch" class="btn btn-primary"><svg class="icon" aria-hidden="true"><use href="#i-dice"/></svg><span id="candidate-search-label" data-i18n="Find 12 strong matches">Find 12 strong matches</span><small id="candidate-rail-cost" hidden data-i18n="about 25 s">about 25 s</small></button>
+              <details id="candidate-search-options" class="candidate-variation-options">
+                <summary data-i18n="Search controls">Search controls</summary>
+                <label class="brief-field"><span data-i18n="Shortlist size">Shortlist size</span><select id="candidate-result-count"><option value="6">6</option><option value="12" selected>12</option><option value="24">24</option></select></label>
+                <label class="brief-field"><span data-i18n="Shape diversity">Shape diversity</span><select id="candidate-search-diversity"><option value="0" data-i18n="Brief fit first">Brief fit first</option><option value="24" data-i18n="Gentle variety">Gentle variety</option><option value="48" selected data-i18n="Balanced variety">Balanced variety</option><option value="96" data-i18n="Explore different shapes">Explore different shapes</option></select></label>
+                <p class="side-note" data-keep-note>Required checks always lead. Diversity balances brief score against different land shapes among candidates of the same acceptance group. Extended searches can be stopped while retaining their partial shortlist.</p>
+              </details>
               </div>
               <details id="candidate-history-panel" class="candidate-history-panel" open>
                 <summary data-i18n="Recent searches">Recent searches <span id="candidate-history-count"></span></summary>
@@ -1380,6 +1389,24 @@
                   </figcaption>
                 </figure>
                 <div class="candidate-rail-group candidate-rail-actions">
+                  <details id="candidate-variation-options" class="candidate-variation-options">
+                    <summary data-i18n="Variation controls">Variation controls</summary>
+                    <fieldset><legend data-i18n="Allow changes to">Allow changes to</legend>
+                      <label data-i18n="Coast detail"><input type="checkbox" id="candidate-variation-coasts" data-variation-axis="coasts" checked> Coast detail</label>
+                      <label data-i18n="Continental outline"><input type="checkbox" id="candidate-variation-outline" data-variation-axis="outline" checked> Continental outline</label>
+                      <label data-i18n="Interior relief"><input type="checkbox" id="candidate-variation-relief" data-variation-axis="relief" checked> Interior relief</label>
+                      <label data-i18n="Mountain height and valleys"><input type="checkbox" id="candidate-variation-mountains" data-variation-axis="mountains"> Mountain height and valleys</label>
+                      <label data-i18n="Continental shelves"><input type="checkbox" id="candidate-variation-shelves" data-variation-axis="shelves"> Continental shelves</label>
+                      <label data-i18n="Interior basins"><input type="checkbox" id="candidate-variation-basins" data-variation-axis="basins"> Interior basins</label>
+                      <label data-i18n="Ocean ridges and trenches"><input type="checkbox" id="candidate-variation-seafloor" data-variation-axis="seafloor"> Ocean ridges and trenches</label>
+                      <label data-i18n="Land coverage"><input type="checkbox" id="candidate-variation-waterline" data-variation-axis="waterline"> Land coverage</label>
+                    </fieldset>
+                    <label class="brief-field"><span data-i18n="Variation strength">Variation strength</span><select id="candidate-variation-strength"><option value="0.25" data-i18n="Very subtle · ¼×">Very subtle · ¼×</option><option value="0.5" data-i18n="Subtle · ½×">Subtle · ½×</option><option value="1" selected data-i18n="Normal">Normal</option><option value="2" data-i18n="Broad · 2×">Broad · 2×</option><option value="3" data-i18n="Exploratory · 3×">Exploratory · 3×</option></select></label>
+                    <label class="brief-field"><span data-i18n="Number of variations">Number of variations</span><select id="candidate-variation-count"><option value="6">6</option><option value="12">12</option><option value="24" selected>24</option><option value="48">48</option></select></label>
+                    <label class="brief-field"><span data-i18n="Rank variations by">Rank variations by</span><select id="candidate-variation-ranking"><option value="likeness" data-i18n="Closest to this world">Closest to this world</option><option value="fit" data-i18n="Best brief fit">Best brief fit</option></select></label>
+                    <label data-i18n="Keep zero settings off"><input type="checkbox" id="candidate-variation-keep-disabled" checked> Keep zero settings off</label>
+                    <p class="side-note" data-keep-note>The seed, plate count and settings outside your selection stay fixed. Derived coastlines and measurements may change. Broader searches take longer. Required checks still lead the results.</p>
+                  </details>
                   <button type="button" id="btn-roll-similar" class="text-btn candidate-rail-action"
                           data-tip="Keep this world's seed and plate layout, try small changes to its coasts and relief, and show the 24 closest variations. Each choice keeps its own settings · about 30 s"><svg class="icon" aria-hidden="true"><use href="#i-shuffle"/></svg> <span id="candidate-variations-label" data-i18n="Find 24 variations">Find 24 variations</span></button>
                   <button type="button" id="btn-open-compare" class="text-btn candidate-rail-action"

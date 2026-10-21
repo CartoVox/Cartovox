@@ -91,10 +91,11 @@ def _quality(candidate: Dict[str, Any]) -> float:
                 or check.get("gap") is None):
             continue
         reach = max(2.0, 0.3 * float(check.get("aim") or 0))
-        weight = 30.0 if check.get("mode") == "must" else 12.0
+        importance = check.get('weight',1.) if check.get('mode')=='prefer' else 1.
+        weight = 30.0 if check.get("mode") == "must" else 12.0 * importance
         score -= weight * min(float(check["gap"]) / reach, 1.0)
         centre = abs(float(check["value"]) - float(check["aim"]))
-        score -= 2.0 * min(centre / reach, 1.0)
+        score -= 2.0 * importance * min(centre / reach, 1.0)
     # Passing and failing worlds are ranked apart (the failing ones only fill
     # a shortlist the passing ones cannot), so a pass/fail penalty here would
     # move every score in one group by the same amount and order nothing.
@@ -113,8 +114,9 @@ class _Shortlist:
     search and 23 s over 120. Each pair's distance is measured once.
     """
 
-    def __init__(self, count: int):
+    def __init__(self, count: int, diversity_weight: float = 48.):
         self.count = count
+        self.diversity_weight = diversity_weight
         self.order: List[Dict[str, Any]] = []     # best quality first, stable
         self.keys: List[float] = []               # -quality, for bisect
         self.quality: Dict[int, float] = {}
@@ -152,7 +154,7 @@ class _Shortlist:
         for step in range(1, len(self.picks)):
             nearest = min(self.distance(candidate, pick[0])
                           for pick in self.picks[:step])
-            rank = quality + min(nearest, 0.35) * 48.0
+            rank = quality + min(nearest, 0.35) * self.diversity_weight
             winner, winner_rank, _ = self.picks[step]
             # A tie goes to whichever comes first in quality order, and the
             # new world sorts after every world as good as it.
@@ -178,7 +180,7 @@ class _Shortlist:
         while remaining and len(self.picks) < self.count:
             best, best_rank = None, None
             for item in remaining:
-                rank = self.quality[id(item)] + min(nearest[id(item)], 0.35) * 48.0
+                rank = self.quality[id(item)] + min(nearest[id(item)], 0.35) * self.diversity_weight
                 if best is None or rank > best_rank:
                     best, best_rank = item, rank
             self.picks.append((best, best_rank, round(nearest[id(best)], 3)))
@@ -204,8 +206,8 @@ class _Shortlist:
         return rows
 
 
-def _diverse_shortlist(pool: List[Dict[str, Any]], count: int) -> List[Dict[str, Any]]:
-    return _Shortlist(count).extend(pool).rows() if pool and count > 0 else []
+def _diverse_shortlist(pool: List[Dict[str, Any]], count: int, diversity_weight: float = 48.) -> List[Dict[str, Any]]:
+    return _Shortlist(count, diversity_weight).extend(pool).rows() if pool and count > 0 else []
 
 
 #: What the browser reads of a candidate, and nothing else: its picture, the
@@ -273,6 +275,7 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
                       planet_profile: Optional[str] = None,
                       tectonic_intent: Optional[Dict[str, Any]] = None,
                       taste_profile: Optional[Dict[str, Any]] = None,
+                      diversity_weight: float = 48.,
                       on_progress: Callable[[Dict[str, Any]], None] | None = None,
                       cancelled: Callable[[], bool] | None = None,
                       ) -> Dict[str, Any]:
@@ -307,7 +310,10 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
     # controlled variations show the complete 24-member neighbourhood rather
     # than evaluating 24 structures and silently discarding twelve.
     count = max(1, min(int(count), 24))
-    budget = max(count, min(int(budget), 120))
+    budget = max(count, min(int(budget), 512))
+    if (isinstance(diversity_weight,bool) or not isinstance(diversity_weight,(int,float))
+            or not np.isfinite(diversity_weight) or not 0<=diversity_weight<=96):
+        raise ValueError('Search diversity must be between 0 and 96.')
     rng = np.random.default_rng(int(search_seed))
     seeds = [int(value) for value in rng.integers(1, 2_147_483_647, size=budget)]
     taste = normalize_taste_profile(taste_profile)
@@ -333,7 +339,7 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
     # solving each of its seeds a second time -- 4.5 s more for twelve
     # matches than for six at Quick depth, for pictures identical to these.
     pool: List[Dict[str, Any]] = []
-    shortlist = _Shortlist(count)
+    shortlist = _Shortlist(count, diversity_weight)
     rows: List[Dict[str, Any]] = []
     for seed in seeds:
         if cancelled and cancelled():
@@ -361,7 +367,7 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
             on_progress({**copy.deepcopy({
                 "brief": brief, "archetype": archetype,
                 "search_seed": int(search_seed), "compiled_overrides": compiled,
-                "inputs_hash": stamp, "search_contract": plan}),
+                "inputs_hash": stamp, "search_contract": plan, "diversity_weight":diversity_weight}),
                 "completed": len(pool), "budget": budget,
                 "pass_count": len(shortlist.order),
                 "results": copy.deepcopy(rows)})
@@ -370,7 +376,7 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
     selected = shortlist.rows()
     if len(selected) < count:
         alternatives = [item for item in pool if not item["contract"]["passed"]]
-        selected.extend(_diverse_shortlist(alternatives, count - len(selected)))
+        selected.extend(_diverse_shortlist(alternatives, count - len(selected), diversity_weight))
     for candidate in selected:
         candidate.setdefault("thumbnail", None)
 
@@ -381,6 +387,7 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
         "budget": budget,
         "pass_count": len(passing),
         "result_count": len(selected),
+        "diversity_weight": diversity_weight,
         "messages": messages,
         "search_contract": plan,
         "compiled_overrides": compiled,
@@ -401,6 +408,7 @@ def controlled_variations(parent_seed: int, raw_brief: Optional[Dict[str, Any]],
                           planet_profile: Optional[str] = None,
                           tectonic_intent: Optional[Dict[str, Any]] = None,
                           taste_profile: Optional[Dict[str, Any]] = None,
+                          variation_options: Optional[Dict[str, Any]] = None,
                           on_progress: Callable[[Dict[str, Any]], None] | None = None,
                           cancelled: Callable[[], bool] | None = None,
                           ) -> Dict[str, Any]:
@@ -413,10 +421,12 @@ def controlled_variations(parent_seed: int, raw_brief: Optional[Dict[str, Any]],
     """
     from .config import apply_dict_overrides, LIMITS
     from .presets import get_preset_config
+    from .variation_controls import normalise as normalise_variations, spans as variation_spans
+    options = normalise_variations(variation_options)
     parent_seed = int(parent_seed)
     if not 0 <= parent_seed <= 2_147_483_647:
         raise ValueError("parent_seed must be between 0 and 2147483647")
-    count = max(1, min(int(count), 24))
+    count = max(1, min(int(count), 48))
     budget = max(24, count * 2)
     inputs = {"brief": raw_brief, "overrides": copy.deepcopy(expert_overrides or {}),
               "planet_profile": planet_profile, "tectonic_intent": tectonic_intent}
@@ -434,6 +444,7 @@ def controlled_variations(parent_seed: int, raw_brief: Optional[Dict[str, Any]],
     plan["unapplied_cue_count"] = reading["conflict_count"]
     metadata = {"brief": brief, "archetype": archetype, "search_seed": parent_seed,
                 "parent_seed": parent_seed, "variation_kind": "neighbour",
+                "variation_options": options,
                 "compiled_overrides": compiled, "inputs_hash": inputs_hash(inputs),
                 "search_contract": plan, "messages": validate_brief(raw_brief),
                 "taste_summary": {**taste["summary"], "enabled": taste["enabled"],
@@ -449,26 +460,27 @@ def controlled_variations(parent_seed: int, raw_brief: Optional[Dict[str, Any]],
                              include_image=True, **preview_options)
     # Deliberate authoring bounds, not new physical parameters. A zero warp
     # stays zero, and no plate or continent-count settings are changed.
-    spans = {"coast_raggedness": .12, "craton_warp": .008,
-             "craton_gulf_warp": .016, "continental_relief_m": 60.}
+    spans = variation_spans(options)
     rng = np.random.default_rng(parent_seed ^ 0x5F3759DF)
     pool = []
     seen = {inputs_hash(inputs)}
     def nearest():
-        return sorted(pool, key=lambda row: (not row["contract"]["passed"],
-                      row["parent_distance"], -row["quality_score"], row["choice_id"]))[:count]
+        def rank(row):
+            order = (row["parent_distance"], -row["quality_score"]) if options['ranking'] == 'likeness' else (-row["quality_score"], row["parent_distance"])
+            return (not row["contract"]["passed"], *order, row["choice_id"])
+        return sorted(pool, key=rank)[:count]
     for index in range(budget):
         if cancelled and cancelled():
             raise InterruptedError("Candidate search cancelled")
         changes = {}
         for name, span in spans.items():
             value = float(getattr(cfg, name))
-            low, high = LIMITS.get(name, (0., float("inf")))
+            low, high = LIMITS.get(name, (-20000., 0.) if value < 0 else (0., 20000.))
             changes[name] = round(float(np.clip(value + rng.uniform(-span, span)
-                              if value else 0., low, high)), 6)
+                              if value or not options['keep_disabled'] else 0., low, high)), 6)
         changed_inputs = {**inputs, "overrides": {**inputs["overrides"], **changes}}
         stamp = inputs_hash(changed_inputs)
-        if stamp in seen:
+        if stamp in seen or all(changes[name] == float(getattr(cfg, name)) for name in changes):
             if on_progress:
                 on_progress(copy.deepcopy({**metadata, "completed": index + 1,
                             "budget": budget, "pass_count": sum(row["contract"]["passed"] for row in pool),
@@ -486,8 +498,9 @@ def controlled_variations(parent_seed: int, raw_brief: Optional[Dict[str, Any]],
                          variation_kind="neighbour", variation_overrides=changes,
                          search_seed=parent_seed, inputs_hash=stamp,
                          parent_distance=shape_distance(parent, candidate))
+        changed_cfg = apply_dict_overrides(get_preset_config(archetype), changed)
         candidate["contract"] = evaluate_brief_contract(brief, candidate["metrics"], planet_profile,
-                                                        effective_config=cfg)
+                                                        effective_config=changed_cfg)
         candidate["contract"]["unapplied_cue_count"] = reading["conflict_count"]
         candidate["story_affordances"] = story_affordances(candidate["metrics"], archetype, brief.get("avoid"), planet_profile=planet_profile)
         candidate["taste"] = assess_candidate_taste(candidate, taste)

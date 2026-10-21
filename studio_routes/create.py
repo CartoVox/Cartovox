@@ -98,7 +98,8 @@ def post_brief_reading(body: Mapping[str, Any]) -> JsonResponse:
     profile = body.get("planet_profile")
     profile = str(profile) if isinstance(profile, str) else None
     reading = read_thesis(thesis or "", brief, settings=settings,
-                          planet_profile=profile)
+                          planet_profile=profile, placement_anchors=(body.get('nation_brief') or {}).get('realms',[])
+                          if isinstance(body.get('nation_brief'),dict) else None)
     # What the brief itself asks the author to settle, said while they write
     # it: these used to appear only once a candidate search had run.
     reading["messages"] = validate_brief(brief)

@@ -7819,3 +7819,50 @@ Keep the saved terrain, rivers, settlements, names and lore. Future rebuilds red
 Download saved terrain, edits, rivers, settlements and lore to recreate this world through Import a map.	Gespeichertes Gelände, Änderungen, Flüsse, Siedlungen und Überlieferungen herunterladen, um diese Welt über Karte importieren wiederherzustellen.	Télécharger le terrain, les retouches, les rivières, les colonies et le lore enregistrés pour recréer ce monde via Importer une carte.	Descarga el terreno, las modificaciones, los ríos, los asentamientos y el trasfondo guardados para recrear este mundo con Importar un mapa.	Descarrega o terreno, as alterações, os rios, as povoações e a história guardados para recriar este mundo através de Importar um mapa.	Pobierz zapisany teren, zmiany, rzeki, osady i historię, aby odtworzyć ten świat przez Importuj mapę.
 Rebuild not started	Neuaufbau nicht gestartet	Reconstruction non démarrée	Reconstrucción no iniciada	Reconstrução não iniciada	Przebudowa nie została rozpoczęta
 The active world or revision changed, or a build started. Review its rebuild settings and try again.	Die aktive Welt oder Version hat sich geändert oder ein Aufbau wurde gestartet. Prüfe die Einstellungen für den Neuaufbau und versuche es erneut.	Le monde actif ou sa version a changé, ou une génération a démarré. Vérifiez ses réglages de reconstruction et réessayez.	El mundo o la revisión activa ha cambiado, o se ha iniciado una generación. Revisa sus ajustes de reconstrucción e inténtalo de nuevo.	O mundo ou a revisão ativa mudou, ou começou uma geração. Reveja as definições de reconstrução e tente novamente.	Aktywny świat lub jego wersja uległy zmianie albo rozpoczęło się generowanie. Sprawdź ustawienia przebudowy i spróbuj ponownie.
+Preference importance	Priorität des Wunsches	Importance de la préférence	Importancia de la preferencia	Importância da preferência	Ważność preferencji
+Requirement	Anforderung	Exigence	Requisito	Requisito	Wymaganie
+Variation controls	Variantensteuerung	Réglages des variantes	Controles de variaciones	Controles de variações	Ustawienia wariantów
+Allow changes to	Änderungen erlauben an	Autoriser les modifications de	Permitir cambios en	Permitir alterações em	Zezwalaj na zmiany
+Continental outline	Kontinentumriss	Contour continental	Contorno continental	Contorno continental	Zarys kontynentów
+Interior relief	Binnenrelief	Relief intérieur	Relieve interior	Relevo interior	Rzeźba wnętrza lądu
+Mountain height and valleys	Berghöhen und Täler	Hauteur des montagnes et vallées	Altura de montañas y valles	Altura das montanhas e vales	Wysokość gór i doliny
+Continental shelves	Kontinentalschelfe	Plateaux continentaux	Plataformas continentales	Plataformas continentais	Szelfy kontynentalne
+Interior basins	Binnenbecken	Bassins intérieurs	Cuencas interiores	Bacias interiores	Baseny śródlądowe
+Ocean ridges and trenches	Ozeanrücken und Tiefseegräben	Dorsales et fosses océaniques	Dorsales y fosas oceánicas	Dorsais e fossas oceânicas	Grzbiety i rowy oceaniczne
+Variation strength	Stärke der Abweichung	Amplitude des variantes	Intensidad de variación	Intensidade da variação	Siła zmian
+Number of variations	Anzahl der Varianten	Nombre de variantes	Número de variaciones	Número de variações	Liczba wariantów
+Rank variations by	Varianten sortieren nach	Classer les variantes par	Ordenar variaciones por	Ordenar variações por	Sortuj warianty według
+Very subtle · ¼×	Sehr gering · ¼×	Très légère · ¼×	Muy sutil · ¼×	Muito sutil · ¼×	Bardzo mała · ¼×
+Subtle · ½×	Gering · ½×	Légère · ½×	Sutil · ½×	Sutil · ½×	Mała · ½×
+Broad · 2×	Weitreichend · 2×	Large · 2×	Amplia · 2×	Ampla · 2×	Duża · 2×
+Exploratory · 3×	Experimentell · 3×	Exploratoire · 3×	Exploratoria · 3×	Exploratória · 3×	Eksperymentalna · 3×
+Closest to this world	Dieser Welt am ähnlichsten	Les plus proches de ce monde	Más cercanas a este mundo	Mais próximas deste mundo	Najbliższe temu światu
+Best brief fit	Beste Übereinstimmung mit dem Entwurf	Meilleure adéquation au brief	Mejor ajuste a la descripción	Melhor ajuste à descrição	Najlepsza zgodność z opisem
+Keep zero settings off	Nullwerte ausgeschaltet lassen	Laisser désactivés les réglages à zéro	Mantener desactivados los valores cero	Manter desativados os valores zero	Nie włączaj ustawień o wartości zero
+Find {count} variations	{count} Varianten finden	Trouver {count} variantes	Buscar {count} variaciones	Encontrar {count} variações	Znajdź {count} wariantów
+Find {count} strong matches	{count} passende Welten finden	Trouver {count} bons résultats	Buscar {count} buenos resultados	Encontrar {count} bons resultados	Znajdź {count} dobrze dopasowanych światów
+Shortlist size	Größe der Auswahlliste	Taille de la sélection	Tamaño de la selección	Tamanho da seleção	Rozmiar listy wyników
+Shape diversity	Formenvielfalt	Diversité des formes	Diversidad de formas	Diversidade de formas	Różnorodność kształtów
+Brief fit first	Entwurfsübereinstimmung zuerst	Adéquation au brief d’abord	Priorizar la descripción	Priorizar a descrição	Najpierw zgodność z opisem
+Gentle variety	Geringe Vielfalt	Diversité légère	Variedad suave	Variedade leve	Mała różnorodność
+Balanced variety	Ausgewogene Vielfalt	Diversité équilibrée	Variedad equilibrada	Variedade equilibrada	Zrównoważona różnorodność
+Explore different shapes	Verschiedene Formen erkunden	Explorer différentes formes	Explorar distintas formas	Explorar formas diferentes	Odkrywaj różne kształty
+Extended · 120 seeds	Erweitert · 120 Startwerte	Étendue · 120 graines	Ampliada · 120 semillas	Ampliada · 120 sementes	Rozszerzone · 120 ziaren
+Exhaustive · 256 seeds	Umfassend · 256 Startwerte	Exhaustive · 256 graines	Exhaustiva · 256 semillas	Exaustiva · 256 sementes	Wyczerpujące · 256 ziaren
+Maximum · 512 seeds	Maximum · 512 Startwerte	Maximum · 512 graines	Máxima · 512 semillas	Máxima · 512 sementes	Maksymalne · 512 ziaren
+Avoid this range	Diesen Bereich vermeiden	Éviter cette plage	Evitar este intervalo	Evitar este intervalo	Unikaj tego zakresu
+Area name	Gebietsname	Nom de la zone	Nombre del área	Nome da área	Nazwa obszaru
+Use this area in generation	Dieses Gebiet bei der Erzeugung verwenden	Utiliser cette zone pour la génération	Usar esta área en la generación	Usar esta área na geração	Użyj tego obszaru podczas generowania
+Height (°)	Höhe (°)	Hauteur (°)	Altura (°)	Altura (°)	Wysokość (°)
+Width (°)	Breite (°)	Largeur (°)	Anchura (°)	Largura (°)	Szerokość (°)
+Add circular area	Kreisgebiet hinzufügen	Ajouter une zone circulaire	Añadir área circular	Adicionar área circular	Dodaj obszar kołowy
+Add rectangular area	Rechteckgebiet hinzufügen	Ajouter une zone rectangulaire	Añadir área rectangular	Adicionar área retangular	Dodaj obszar prostokątny
+Duplicate area	Gebiet duplizieren	Dupliquer la zone	Duplicar área	Duplicar área	Duplikuj obszar
+Important · 2×	Wichtig · 2×	Importante · 2×	Importante · 2×	Importante · 2×	Ważna · 2×
+Strong · 3×	Stark · 3×	Forte · 3×	Fuerte · 3×	Forte · 3×	Silna · 3×
+Very strong · 5×	Sehr stark · 5×	Très forte · 5×	Muy fuerte · 5×	Muito forte · 5×	Bardzo silna · 5×
+Highest · 10×	Höchste · 10×	Maximale · 10×	Máxima · 10×	Máxima · 10×	Najwyższa · 10×
+Exact numeric instructions, offered for review	Exakte Zahlenangaben zur Prüfung	Instructions numériques exactes à vérifier	Instrucciones numéricas exactas para revisar	Instruções numéricas exatas para revisão	Dokładne instrukcje liczbowe do sprawdzenia
+Latitude (°)	Breitengrad (°)	Latitude (°)	Latitud (°)	Latitude (°)	Szerokość geograficzna (°)
+Longitude (°)	Längengrad (°)	Longitude (°)	Longitud (°)	Longitude (°)	Długość geograficzna (°)
+Area description	Gebietsbeschreibung	Description de la zone	Descripción del área	Descrição da área	Opis obszaru

@@ -15,7 +15,7 @@ ANCHORS = {
     "southwest": (-45, -90), "southeast": (-45, 90), "centre": (0, 0),
 }
 RADII = {"small": 500, "medium": 1000, "large": 1600, "vast": 2200}
-MAX_PLACES = 8
+MAX_PLACES = 32
 SEMANTICS = ("Directions refer to the whole map: north/south = latitude ±45°, "
              "east/west = longitude ±90°, centre = 0°, 0°. Diagonals combine "
              "these coordinates. Medium areas have a 1,000 km radius. Review "
@@ -92,7 +92,7 @@ def _segments(clause):
     return pieces
 
 
-def read_places(text: Any, *, legacy_spans=()) -> dict:
+def read_places(text: Any, *, legacy_spans=(), anchors=None, radius_km=6100.) -> dict:
     """Return proposals and visible leftovers; never mutate authored input.
 
     One clause at a time bounds uncertainty; clauses are cut at commas and
@@ -105,11 +105,15 @@ def read_places(text: Any, *, legacy_spans=()) -> dict:
     so editing earlier prose does not re-offer an area already applied.
     """
     source = str(text or "")[:12000]
-    proposals, leftovers, spans, seen = [], [], [], {}
+    from .thesis_relations import read_relations
+    proposals,leftovers,spans = read_relations(source,_FEATURE,anchors or [],RADII,radius_km)
+    seen = {}
     feature_word = re.compile(rf"\b(?:{_FEATURE})\b", re.I)
     for clause_match in re.finditer(r"[^,;.!?]+", source):
         for offset, piece in _segments(clause_match.group(0)):
             base = clause_match.start() + offset
+            if any(base<end and start<base+len(piece) for start,end in spans):
+                continue
             visible = "".join(" " if any(start <= base + index < end for start, end in legacy_spans)
                               else char for index, char in enumerate(piece))
             words = piece.strip()
@@ -130,7 +134,7 @@ def read_places(text: Any, *, legacy_spans=()) -> dict:
             match = matches[0]
             start, end = base + match.start(), base + match.end()
             if len(proposals) >= MAX_PLACES:
-                leftovers.append({"text": words, "reason": "Eight proposed areas is the limit; place additional areas manually."})
+                leftovers.append({"text": words, "reason": f"{MAX_PLACES} proposed areas is the limit; place additional areas manually."})
                 continue
             direction = _direction(match.group("where"))
             feature = match.group("feature").lower()
@@ -150,12 +154,14 @@ def read_places(text: Any, *, legacy_spans=()) -> dict:
             tail = visible[match.end():].strip()
             if tail:
                 leftovers.append({"text": tail, "reason": "This extra detail was not interpreted; retain it as your description."})
-    return {"proposals": proposals, "leftovers": leftovers, "note": SEMANTICS,
+    if len(proposals)>MAX_PLACES:
+        leftovers.extend({'text':row['evidence'],'reason':f'{MAX_PLACES} proposed areas is the limit.'} for row in proposals[MAX_PLACES:])
+    return {"proposals": proposals[:MAX_PLACES], "leftovers": leftovers, "note": SEMANTICS,
             "max_places": MAX_PLACES, "spans": spans}
 
 
 def normalise_places(raw):
-    """Eight finite, local areas; retain authored prose and IDs exactly."""
+    """Bounded finite, local areas; retain authored prose and IDs exactly."""
     import math
     from .region_briefs import normalise_region
     result, seen = [], set()

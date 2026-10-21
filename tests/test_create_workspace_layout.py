@@ -416,7 +416,8 @@ def test_describe_opens_candidates_where_search_depth_lives(page, width, height,
         box = _rect(page, f'#{control}')
         assert box['x'] >= 0 and box['x'] + box['width'] <= width
     assert page.locator('#candidate-search-depth option').all_text_contents() == [
-        'Quick · about 20 s', 'Thorough · about 25 s', 'Deep · about 50 s']
+        'Quick · about 20 s', 'Thorough · about 25 s', 'Deep · about 50 s',
+        'Extended · 120 seeds', 'Exhaustive · 256 seeds', 'Maximum · 512 seeds']
     assert not page.locator('#brief-budget').is_visible()
 
 

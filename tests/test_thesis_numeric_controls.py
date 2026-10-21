@@ -1,0 +1,50 @@
+"""Exact instructions propose visible settings without mutating author inputs."""
+import copy
+
+import pytest
+
+from world.brief import read_thesis, starter_brief, vocabulary
+from world.config import CONFIG, config_schema
+from world.thesis_numbers import SPECS, matches
+
+
+@pytest.mark.parametrize('field,names,unit,example', SPECS)
+def test_every_numeric_example_proposes_its_visible_setting(field, names, unit, example):
+    before = starter_brief(); original = copy.deepcopy(before)
+    result = read_thesis(example, before)
+    cues = [row for row in result['cues'] if row['kind']=='setting' and field in row['value']]
+    assert len(cues)==1, (example,result)
+    assert cues[0]['control']=='settings-body'
+    assert field in {item['name'] for group in config_schema(CONFIG) for item in group['fields']}
+    assert before == original
+
+
+def test_numeric_values_replace_overlapping_fuzzy_cues_and_report_other_requests():
+    result = read_thesis('a year of 600 days, wave erosion 0.8, coastal deposition 1.4')
+    values = {key:value for row in result['cues'] if row['kind']=='setting' for key,value in row['value'].items()}
+    assert values['year_length_days']==600
+    assert values['coastal_erosion']==.8
+    assert values['coastal_deposition']==1.4
+    assert read_thesis('day length 30 hours', settings={'day_length_hours':30})['cues'][0]['agrees']
+
+
+@pytest.mark.parametrize('words', ['day length 0 hours', 'plate count 2.5', 'wave erosion 40'])
+def test_invalid_numeric_instructions_are_reported_without_fuzzy_fallback(words):
+    result = read_thesis(words)
+    assert result['unsupported']
+    assert not [row for row in result['cues'] if row['kind']=='setting']
+
+
+@pytest.mark.parametrize('words', ['maybe day length 30 hours', 'no plate count 24',
+    'day length 30 hours or 40 hours', 'plate count 20 to 30'])
+def test_uncertain_or_ranged_instructions_do_not_become_exact_numbers(words):
+    hits,notes,claims = matches(words)
+    assert not hits
+
+
+def test_numeric_units_and_storage_are_exact_and_catalogued():
+    result = read_thesis('land coverage 40%, trench depth 9 km, soil depth 3 m')
+    values = {key:value for row in result['cues'] if row['kind']=='setting' for key,value in row['value'].items()}
+    assert values['target_land_fraction']==.4 and values['trench_depth_m']==-9000
+    assert values['soil_profile_depth_m']==3
+    assert len(vocabulary()['numbers'])==len(SPECS)

@@ -674,7 +674,7 @@
       function searchCost() {
         const depth = node('brief-budget')?.value || '36';
         return { 24: 'about 20 s', 36: 'about 25 s', 72: 'about 50 s' }[depth]
-          || 'about 25 s';
+          || `${depth} seeds · time not measured`;
       }
 
       function renderSearchCost() {
@@ -1065,7 +1065,8 @@
               || !Number.isFinite(seed)) return null;
           state.createSeedShortcut = false;
           syncPrimaryAction();
-          return rollBatch(24, seed);
+          const count = Number(node('candidate-variation-count')?.value || 24);
+          return rollBatch([6,12,24,48].includes(count) ? count : 24, seed);
         });
         listen(elements.headerSeedInput, 'input', () => {
           // The field follows the chosen candidate without an event, so an

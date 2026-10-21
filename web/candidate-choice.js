@@ -26,6 +26,8 @@
     const NOT_CHOSEN = 'Pick a candidate first';
     const STALE = 'The brief or its settings changed since this search';
     const TOO_FEW = 'Pick two to six with Compare';
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+      ?? key.replace(/\{(\w+)\}/g,(match,name)=>Object.hasOwn(values,name)?String(values[name]):match);
 
     function create(context = {}) {
       const doc = context.document || {};
@@ -262,6 +264,15 @@
         // Neighbour variations keep this world's seed and plate layout,
         // with small explicit coast and relief settings per card.
         const more = node('btn-roll-similar');
+        const variationCount = Number(node('candidate-variation-count')?.value || 24);
+        const variationLabel = node('candidate-variations-label');
+        if (variationLabel) {
+          const key = variationCount===24?'Find 24 variations':'Find {count} variations';
+          if (variationCount===24) variationLabel.dataset.i18n = key;
+          else delete variationLabel.dataset.i18n;
+          variationLabel.textContent = t(key,{count:variationCount});
+        }
+        if (more?.dataset) more.dataset.tip = 'Keep this world’s seed and plate count, and explore only the dimensions selected in Variation controls. Each result keeps its own settings.';
         setDisabled(more, state.isScanning || !world || stale(), stale() ? STALE : NOT_CHOSEN);
         const compare = node('btn-open-compare');
         const count = state.compareSeeds?.size || 0;
@@ -277,8 +288,12 @@
         const search = node('btn-roll-batch');
         setDisabled(search, state.isScanning || state.isGenerating, 'Wait for the current search or build to finish.');
         const searchLabel = node('candidate-search-label');
-        if (searchLabel) searchLabel.textContent = state.isScanning ? 'Searching…'
-          : state.searchResult || state.candidateWorlds?.length ? 'Search again' : 'Find 12 strong matches';
+        if (searchLabel) {
+          const count = Number(node('candidate-result-count')?.value || 12);
+          searchLabel.textContent = state.isScanning ? 'Searching…'
+            : state.searchResult || state.candidateWorlds?.length ? 'Search again'
+              : count===12?'Find 12 strong matches':t('Find {count} strong matches',{count});
+        }
         search?.classList?.add?.('btn-primary');
         search?.classList?.remove?.('btn-ghost');
         const status = node('candidate-input-status');
@@ -499,6 +514,7 @@
           if (depth && depth.value !== budget.value) depth.value = budget.value;
         });
         listen(elements.headerSeedInput, 'input', () => sync());
+        listen(win, 'atlas:interface-language-changed', () => sync());
         // Opening the last world on start writes its seed into the field;
         // the chosen candidate takes it back once the app is ready.
         listen(win, 'atlas:ready', () => {

@@ -281,6 +281,8 @@
           filter: state.candidateFilter,
           sort: state.candidateSort,
           tasteInfluence: state.candidateTasteInfluence,
+          variationSettings: state.candidateVariationOptions || null,
+          searchSettings: state.candidateSearchOptions || null,
         };
         try {
           storage.setItem(CANDIDATE_WORKSPACE_STORE, JSON.stringify(payload));
@@ -351,6 +353,10 @@
           state.candidateSort = supported(saved.sort, SORTS, 'score');
           state.candidateTasteInfluence = supported(
             saved.tasteInfluence, TASTE_INFLUENCES, 'balanced');
+          state.candidateVariationOptions = saved.variationSettings && typeof saved.variationSettings==='object'
+            ? saved.variationSettings : null;
+          state.candidateSearchOptions = saved.searchSettings && typeof saved.searchSettings==='object'
+            ? saved.searchSettings : null;
           // Old workspaces predate structural snapshots. Rebuild only that
           // derived example, without touching notes or rejection reasons.
           state.candidateWorlds.forEach(candidate => {
@@ -387,6 +393,24 @@
         if (filter) filter.value = state.candidateFilter;
         if (sort) sort.value = state.candidateSort;
         if (taste) taste.value = state.candidateTasteInfluence;
+        if (state.candidateSearchOptions) {
+          for (const [id,key] of [['candidate-result-count','count'],['candidate-search-depth','depth'],['brief-budget','depth'],['candidate-search-diversity','diversity']]) {
+            const control = doc.getElementById?.(id);
+            if (control && state.candidateSearchOptions[key]!=null) control.value=String(state.candidateSearchOptions[key]);
+          }
+        }
+        const variation = state.candidateVariationOptions;
+        if (variation) {
+          for (const input of doc.querySelectorAll?.('[data-variation-axis]') || []) {
+            input.checked = Array.isArray(variation.axes) && variation.axes.includes(input.dataset.variationAxis);
+          }
+          for (const [suffix,key] of [['strength','strength'],['ranking','ranking'],['count','count']]) {
+            const control = doc.getElementById?.(`candidate-variation-${suffix}`);
+            if (control && variation[key] != null) control.value = String(variation[key]);
+          }
+          const keep = doc.getElementById?.('candidate-variation-keep-disabled');
+          if (keep) keep.checked = variation.keep_disabled !== false;
+        }
         if (compareCount) compareCount.textContent = state.compareSeeds.size;
         const summary = doc.getElementById?.('candidate-search-summary');
         if (summary && state.searchResult) {

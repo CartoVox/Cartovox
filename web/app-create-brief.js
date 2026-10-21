@@ -168,6 +168,7 @@
           // Both are applied through the control that owns them, so the override
           // count, the recipe and Reset all see them like any other change.
           settingsOverrides: () => actions.collectSettingsOverrides(),
+          placementAnchors: () => services.nationBriefDomain?.payload?.() || null,
           prepareRestore: () => services.planetClassificationDomain.ready(),
           planetProfile: () => services.planetClassificationDomain.currentProfile(),
           applyPlanetProfile: profile => services.planetClassificationDomain.select(profile),

@@ -43,8 +43,9 @@ def test_unread_tail_size_and_limit():
     result = read_places('large mountains in the north with flying castles')
     assert result['proposals'][0]['region']['radius_km'] == 1600
     assert result['leftovers'][0]['text'] == 'with flying castles'
-    result = read_places(', '.join(['forests in the south'] * 10))
-    assert len(result['proposals']) == 8
+    from world.thesis_places import MAX_PLACES
+    result = read_places(', '.join(['forests in the south'] * (MAX_PLACES+2)))
+    assert len(result['proposals']) == MAX_PLACES
     assert len(result['leftovers']) == 2
 
 

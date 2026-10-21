@@ -206,6 +206,7 @@ def test_search_uses_the_exact_contract_and_focuses_the_measured_answer():
         "count": 12,
         "budget": 24,
         "search_seed": 60613,
+        "diversity_weight": 48,
         "width": 240,
         "height": 120,
         "overrides": {"rain": 2, "orbit": 3},
@@ -716,7 +717,7 @@ def test_the_24_variations_are_named_after_their_card_and_never_repeat_a_name():
     assert result['sent'] == [['/api/variations', 101]]
     assert result['view'] == 'variations'
     assert result['labels'] == [f'World B·{index}' for index in range(1, 25)]
-    assert result['status'] == 'Finding nearby coasts and relief on this world…'
+    assert result['status'] == 'Exploring 24 variations of this world…'
     assert result['record']['search_seed'] == 101
 
 

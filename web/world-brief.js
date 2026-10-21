@@ -63,8 +63,9 @@
     });
     /* The keys a rule may carry when it is more than words
        (world/brief.py RULE_KEYS). */
-    const RULE_KEYS = Object.freeze(['rule', 'metric', 'min', 'max', 'unit', 'label']);
+    const RULE_KEYS = Object.freeze(['rule', 'metric', 'min', 'max', 'unit', 'label', 'weight']);
     const READING_DELAY_MS = 450;
+    const MAX_PLACES = 32;
     /* Brief diagnostics Describe does not show (world/brief.py codes). */
     const QUIET_MESSAGE_CODES = Object.freeze(['unknown_fields', 'unread_choice']);
     /* How many cues of one kind stand open before the rest fold away. */
@@ -506,31 +507,43 @@
 
       function placeFields(region, applied) {
         const circle = region.shape === 'circle';
-        return `<div class="thesis-place-fields">
-          <label>Latitude (°)<input type="number" data-place-field="lat" value="${escapeHtml(String(region.lat))}" min="-90" max="90" step="1" ${circle ? '' : 'disabled'}></label>
-          <label>Longitude (°)<input type="number" data-place-field="lon" value="${escapeHtml(String(region.lon))}" min="-180" max="180" step="1" ${circle ? '' : 'disabled'}></label>
-          ${circle ? `<label>Radius (km)<input type="number" data-place-field="radius_km" value="${escapeHtml(String(region.radius_km))}" min="10" max="2500" step="10"></label>` : '<span data-i18n="Saved shaped area">Saved shaped area</span>'}
-        </div>${applied ? `<label class="side-note">Area description<textarea class="thesis-place-description" data-place-field="text" maxlength="4000">${escapeHtml(region.text || '')}</textarea></label>` : ''}`;
+        const rect = region.shape === 'rect';
+        return `<label class="brief-field" data-i18n="Area name">Area name<input data-place-field="name" value="${escapeHtml(region.name || '')}" maxlength="160"></label>
+        <label class="thesis-place-enabled" data-i18n="Use this area in generation"><input type="checkbox" data-place-field="enabled" ${region.enabled===false?'':'checked'}> Use this area in generation</label>
+        <div class="thesis-place-fields">
+          <label data-i18n="Latitude (°)">Latitude (°)<input type="number" data-place-field="lat" value="${escapeHtml(String(region.lat))}" min="-90" max="90" step="0.1" ${circle || rect ? '' : 'disabled'}></label>
+          <label data-i18n="Longitude (°)">Longitude (°)<input type="number" data-place-field="lon" value="${escapeHtml(String(region.lon))}" min="-180" max="180" step="0.1" ${circle || rect ? '' : 'disabled'}></label>
+          ${circle ? `<label data-i18n="Radius (km)">Radius (km)<input type="number" data-place-field="radius_km" value="${escapeHtml(String(region.radius_km))}" min="10" max="2500" step="10"></label>` : rect?`<label data-i18n="Height (°)">Height (°)<input type="number" data-place-field="lat_span_deg" value="${escapeHtml(String(region.lat_span_deg))}" min="0.1" max="90" step="0.1"></label><label data-i18n="Width (°)">Width (°)<input type="number" data-place-field="lon_span_deg" value="${escapeHtml(String(region.lon_span_deg))}" min="0.1" max="180" step="0.1"></label>`:'<span data-i18n="Saved shaped area">Saved shaped area</span>'}
+        </div><label class="side-note" data-i18n="Area description">Area description<textarea class="thesis-place-description" data-place-field="text" maxlength="4000">${escapeHtml(region.text || '')}</textarea></label>`;
       }
 
-      function renderPlaces() {
+      function renderPlaces({background = false} = {}) {
         const host = doc.getElementById?.('brief-placed-features');
         if (!host) return;
+        // Background readings must not replace a field or button while the
+        // author is using it. Explicit area actions render their own result.
+        if (background && doc.activeElement?.closest?.('#brief-placed-features')) return;
         const rows = placeRows();
         const leftovers = lastReading?.places?.leftovers || [];
-        host.hidden = !rows.length && !leftovers.length;
-        if (host.hidden) { host.innerHTML = '';return; }
+        const expanded = rows.length || leftovers.length || host.querySelector?.('.thesis-places')?.open;
+        host.hidden = false;
         const markers = rows.map(({region, applied}, index) => {
           const x = (Number(region.lon) + 180) / 360 * 720;
           const y = (90 - Number(region.lat)) / 180 * 360;
           const planetRadius = Number(state.settingsValues?.radius_km) || 6100;
           const radius = Math.max(4, Math.min(90, Number(region.radius_km || 500) / planetRadius * 720 / (Math.PI * 2)));
-          return `<g><circle cx="${x}" cy="${y}" r="${radius}" fill="${applied ? '#67915e40' : '#d9a44830'}" stroke="${applied ? '#476f42' : '#a37b2b'}" ${applied ? '' : 'stroke-dasharray="4 3"'}/><text x="${x + 5}" y="${y - 5}" font-size="18" fill="currentColor">${index + 1}</text></g>`;
+          // Repeat at the date line so a wrapped area appears on both edges.
+          const outline = [-720,0,720].map(offset => region.shape==='rect'
+            ? `<rect x="${x+offset-Number(region.lon_span_deg)}" y="${y-Number(region.lat_span_deg)}" width="${Number(region.lon_span_deg)*2}" height="${Number(region.lat_span_deg)*2}"/>`
+            : `<circle cx="${x+offset}" cy="${y}" r="${radius}"/>`).join('');
+          return `<g opacity="${region.enabled===false?'.35':'1'}" fill="${applied ? '#67915e40' : '#d9a44830'}" stroke="${applied ? '#476f42' : '#a37b2b'}" ${applied ? '' : 'stroke-dasharray="4 3"'}>${outline}<text x="${x + 5}" y="${y - 5}" font-size="18" stroke="none" fill="currentColor">${index + 1}</text></g>`;
         }).join('');
-        host.innerHTML = `<section class="thesis-places"><strong data-i18n="Place your key features">Place your key features</strong>
+        host.innerHTML = `<details class="thesis-places" ${expanded?'open':''}><summary><strong data-i18n="Place your key features">Place your key features</strong></summary>
           <p class="side-note" data-i18n="Directions are approximate positions on the whole world map, not a named continent. Review each area, move it, then Apply. Areas affect land; an area over ocean may do nothing. The system fills the surrounding terrain. Forests still need a suitable climate.">Directions are approximate positions on the whole world map, not a named continent.
             Review each area, move it, then Apply. Areas affect land; an area over ocean may do nothing.
             The system fills the surrounding terrain. Forests still need a suitable climate.</p>
+          <div class="thesis-place-actions"><button type="button" class="btn btn-ghost btn-sm" data-place-add="circle" ${rows.filter(row=>row.applied).length>=MAX_PLACES?'disabled':''} data-i18n="Add circular area">Add circular area</button><button type="button" class="btn btn-ghost btn-sm" data-place-add="rect" ${rows.filter(row=>row.applied).length>=MAX_PLACES?'disabled':''} data-i18n="Add rectangular area">Add rectangular area</button></div>
+          <p class="side-note">Name an area or locate a realm homeland, then describe “forests 500 km north of Ember” or “hills between Ember and Frost”. Review and Apply the proposed coordinates. Moving an anchor later leaves applied areas where you placed them.</p>
           ${rows.length ? `<svg class="thesis-place-map" data-place-map viewBox="0 0 720 360" role="img" aria-label="Proposed and applied feature positions on the world coordinate map" data-i18n-attrs="aria-label">
             <path d="M0 180H720 M360 0V360 M180 0V360 M540 0V360 M0 90H720 M0 270H720" fill="none" stroke="currentColor" opacity=".15"/>
             <text x="6" y="20" font-size="16" fill="currentColor">90°N</text><text x="6" y="350" font-size="16" fill="currentColor">90°S · 180°W</text><text x="628" y="350" font-size="16" fill="currentColor">180°E</text>${markers}</svg>
@@ -539,12 +552,11 @@
             <strong>${index + 1}. ${escapeHtml(region.name || region.text || 'Area')}</strong>
             <p class="side-note">${escapeHtml(applied ? 'Applied to generation. You can edit or remove this area.' : `From “${evidence}”. ${reading || ''}`)}</p>
             ${placeFields(region, applied)}
-            <div class="thesis-place-actions">${region.shape === 'circle' ? `<button type="button" class="text-btn" data-place-pick="${escapeHtml(region.id)}" data-i18n="Pick on map">Pick on map</button>` : '<span class="side-note" data-i18n="Edit this outline in the world’s area tools.">Edit this outline in the world’s area tools.</span>'}
-              ${applied ? `<button type="button" class="text-btn" data-place-remove="${escapeHtml(region.id)}"
-                aria-label="Remove ${escapeHtml(region.name || region.text || 'area')}" data-i18n="Remove">Remove</button>` : `<button type="button" class="btn btn-sm" data-place-apply="${escapeHtml(region.id)}" ${(state.activeBrief?.region_briefs || []).length >= 8 ? 'disabled' : ''}>Apply area</button>`}</div></div>`).join('')}
+            <div class="thesis-place-actions">${['circle','rect'].includes(region.shape) ? `<button type="button" class="text-btn" data-place-pick="${escapeHtml(region.id)}" data-i18n="Pick on map">Pick on map</button>` : '<span class="side-note" data-i18n="Edit this outline in the world’s area tools.">Edit this outline in the world’s area tools.</span>'}
+              ${applied ? `<button type="button" class="text-btn" data-place-duplicate="${escapeHtml(region.id)}" ${rows.filter(row=>row.applied).length>=MAX_PLACES?'disabled':''} data-i18n="Duplicate area">Duplicate area</button><button type="button" class="text-btn" data-place-remove="${escapeHtml(region.id)}"
+                aria-label="Remove ${escapeHtml(region.name || region.text || 'area')}" data-i18n="Remove">Remove</button>` : `<button type="button" class="btn btn-sm" data-place-apply="${escapeHtml(region.id)}" ${(state.activeBrief?.region_briefs || []).length >= MAX_PLACES ? 'disabled' : ''}>Apply area</button>`}</div></div>`).join('')}
           ${leftovers.length ? `<details><summary data-i18n="Details left for you to place">Details left for you to place</summary><ul>${leftovers.map(row => `<li>${escapeHtml(row.text)} — ${escapeHtml(row.reason)}</li>`).join('')}</ul></details>` : ''}
-          <p class="side-note" data-i18n="Up to eight areas. Saved recipes keep their exact positions and descriptions. Non-circular saved outlines retain their shape; this overview shows their centres.">Up to eight areas. Saved recipes keep their exact positions and descriptions.
-            Non-circular saved outlines retain their shape; this overview shows their centres.</p></section>`;
+          <p class="side-note">Up to ${MAX_PLACES} areas. Saved recipes keep names, positions, shapes, descriptions and enabled states. Polygons retain their saved outline; this overview shows their centres.</p></details>`;
       }
 
       function storePlace(region, applied) {
@@ -559,24 +571,42 @@
         const field = event.target?.dataset?.placeField;
         const id = event.target?.closest?.('[data-place-id]')?.dataset?.placeId;
         const row = placeRows().find(item => item.region.id === id);
-        if (!row || !['lat', 'lon', 'radius_km', 'text'].includes(field)) return;
+        if (!row || !['lat', 'lon', 'radius_km', 'text', 'name', 'enabled', 'lat_span_deg', 'lon_span_deg'].includes(field)) return;
         const region = copy(row.region);
-        if (field === 'text') region.text = String(event.target.value).slice(0,4000);
+        if (field === 'text' || field === 'name') region[field] = String(event.target.value).slice(0,field==='name'?160:4000);
+        else if (field === 'enabled') region.enabled = Boolean(event.target.checked);
         else {
           const value = Number(event.target.value);
-          const bounds = {lat:[-90,90],lon:[-180,180],radius_km:[10,2500]}[field];
+          const bounds = {lat:[-90,90],lon:[-180,180],radius_km:[10,2500],lat_span_deg:[.1,90],lon_span_deg:[.1,180]}[field];
           if (event.target.value.trim() === '' || !Number.isFinite(value)) { renderPlaces();return; }
           region[field] = Math.max(bounds[0], Math.min(bounds[1],value));
         }
-        storePlace(region, row.applied);renderPlaces();
+        storePlace(region, row.applied);
+        if (!['text','name','enabled'].includes(field)) event.target.value = String(region[field]);
+        scheduleReading();
       }
 
       function onPlaceClick(event) {
+        const add = event.target?.closest?.('[data-place-add]');
+        const duplicate = event.target?.closest?.('[data-place-duplicate]');
+        if (add || duplicate) {
+          const brief = state.activeBrief || (state.activeBrief={});
+          if ((brief.region_briefs || []).length>=MAX_PLACES) return;
+          const source = duplicate?placeRows().find(row=>row.region.id===duplicate.dataset.placeDuplicate)?.region:null;
+          if (duplicate && !source) return;
+          const id = `edit_create_${globalThis.crypto?.randomUUID?.() || Date.now().toString(36)+'_'+(brief.region_briefs || []).length}`;
+          const shape = add?.dataset.placeAdd || source.shape;
+          const region = source?{...copy(source),id,name:`${source.name || 'Area'} copy`}
+            :{schema_version:1,id,enabled:true,shape,name:'New area',text:'hills',lat:0,lon:0,
+              ...(shape==='circle'?{radius_km:500}:{lat_span_deg:10,lon_span_deg:20})};
+          brief.region_briefs = [...(brief.region_briefs || []),region];
+          collect();renderPlaces();updateOverrideCount();loadCreationChecklist();scheduleReading();return;
+        }
         const apply = event.target?.closest?.('[data-place-apply]');
         if (apply) {
           const row = placeRows().find(item => item.region.id === apply.dataset.placeApply);
           const brief = state.activeBrief || (state.activeBrief = {});
-          if (!row || row.applied || (brief.region_briefs || []).length >= 8) return;
+          if (!row || row.applied || (brief.region_briefs || []).length >= MAX_PLACES) return;
           brief.region_briefs = [...(brief.region_briefs || []), copy(row.region)];
           placePicking = null;collect();renderPlaces();updateOverrideCount();loadCreationChecklist();scheduleReading();return;
         }
@@ -594,9 +624,9 @@
         const rect = map.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
         const region = {...copy(row.region),
-          lat: Math.round(Math.max(-90,Math.min(90,90-(event.clientY-rect.top)/rect.height*180))),
-          lon: Math.round(Math.max(-180,Math.min(180,(event.clientX-rect.left)/rect.width*360-180)))};
-        storePlace(region,row.applied);placePicking = null;renderPlaces();
+          lat: Math.round(Math.max(-90,Math.min(90,90-(event.clientY-rect.top)/rect.height*180))*10)/10,
+          lon: Math.round(Math.max(-180,Math.min(180,(event.clientX-rect.left)/rect.width*360-180))*10)/10};
+        storePlace(region,row.applied);placePicking = null;renderPlaces();scheduleReading();
       }
 
       function addZone(zone) {
@@ -811,7 +841,7 @@
            that label stays in the box; everything else is the words. */
         const rules = (id, previous) => {
           const measured = new Map((previous || [])
-            .filter(rule => rule && typeof rule === 'object' && rule.metric)
+            .filter(rule => rule && typeof rule === 'object')
             .map(rule => [ruleText(rule), rule]));
           return list(id).map(text => {
             const held = measured.get(text);
@@ -1200,6 +1230,7 @@
         ['brief', 'Sets something on this page'],
         ['planet', 'Picks a planet type'],
         ['settings', 'Changes Advanced settings'],
+        ['numbers', 'Exact numeric instructions, offered for review'],
         ['rules', 'Counted when you use them in Must have, Prefer or Avoid'],
         ['unsupported', 'Understood, but not something CartoVox can make'],
       ];
@@ -1391,6 +1422,7 @@
                 topology: { ...state.activeBrief.topology,
                   archetype: state.activePreset || state.activeBrief.topology?.archetype } } : null,
               settings: context.settingsOverrides?.() || {},
+              nation_brief: context.placementAnchors?.() || null,
               planet_profile: context.planetProfile?.() || null,
             }),
           });
@@ -1400,7 +1432,7 @@
           lastReading = data;
           state.briefReading = data;
           renderReading(host, data);
-          renderPlaces();
+          renderPlaces({background:true});
           renderMessages(data.messages || []);
           limits.reading(data.search_contract);
           return data;

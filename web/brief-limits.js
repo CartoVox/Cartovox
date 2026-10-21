@@ -8,6 +8,12 @@
   const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({
     '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
   const words = rule => typeof rule === 'string' ? rule : rule?.rule || rule?.label || rule?.metric || '';
+  const WEIGHTS = [[1,'Normal'],[2,'Important · 2×'],[3,'Strong · 3×'],[5,'Very strong · 5×'],[10,'Highest · 10×']];
+  const weighted = (rule, weight) => Number(weight) > 1 ? {...rule, weight:Number(weight)} : rule;
+  function weightOptions(weight = 1) {
+    const rows = WEIGHTS.some(([value]) => value === Number(weight)) ? WEIGHTS : [...WEIGHTS,[Number(weight),`${weight}×`]];
+    return rows.map(([value,label])=>`<option value="${value}" data-i18n="${escape(label)}" ${value===Number(weight)?'selected':''}>${escape(label)}</option>`).join('');
+  }
 
   function rangeRule(metric, minimum, maximum) {
     const read = text => text === '' || text == null ? null : Number(text);
@@ -83,6 +89,13 @@
       const hint = node('brief-limit-feature-note');
       const metric = catalog.metrics.find(row => row.id === feature.metric);
       if (hint) hint.textContent = `${MODES[mode.value]} checks ${feature.targets[mode.value]}.${metric ? ' ' + metric.note : ''}${feature.note ? ' Avoid is unavailable: ' + feature.note : ''}`;
+      importanceHint();
+    }
+    function importanceHint() {
+      for (const kind of ['feature','range']) {
+        const input = node(`brief-limit-${kind}-weight`);
+        if (input) input.disabled = node(`brief-limit-${kind}-mode`)?.value !== 'prefer';
+      }
     }
     function render() {
       const host = node('brief-limit-list'); if (!host) return;
@@ -91,9 +104,14 @@
         const spec = checks.find(row => row.mode === {must_have:'must', prefer:'prefer', avoid:'avoid'}[mode]
           && (row.label === words(rule) || row.label === 'Avoid: ' + words(rule)));
         const note = spec ? `<small class="side-note" data-keep-note>${escape(spec.scored ? 'Target: ' + spec.target : 'Author review: ' + (spec.unmeasured || 'This request is not measured by candidate search.'))}</small>` : '';
+        const weight = typeof rule === 'object' ? rule.weight || 1 : 1;
         return `<li class="brief-limit-row"><span><strong>${escape(MODES[mode])}</strong> ${escape(words(rule))}${note}</span>
+          <div class="brief-limit-adjust">
+          <label class="brief-field"><span data-i18n="Requirement">Requirement</span><select data-limit-mode="${mode}" data-limit-index="${index}" aria-label="Requirement type for ${escape(words(rule))}">
+            ${Object.entries(MODES).map(([value,label])=>`<option value="${value}" data-i18n="${escape(label)}" ${value===mode?'selected':''}>${escape(label)}</option>`).join('')}</select></label>
+          <label class="brief-field"><span data-i18n="Preference importance">Preference importance</span><select data-limit-weight="${mode}" data-limit-index="${index}" ${mode==='prefer'?'':'disabled'} aria-label="Preference importance for ${escape(words(rule))}">${weightOptions(weight)}</select></label>
           <button type="button" class="btn btn-ghost btn-sm" data-limit-remove="${mode}" data-limit-index="${index}"
-            aria-label="Remove ${escape(MODES[mode])}: ${escape(words(rule))}" data-i18n="Remove">Remove</button></li>`;
+            aria-label="Remove ${escape(MODES[mode])}: ${escape(words(rule))}" data-i18n="Remove">Remove</button></div></li>`;
       }));
       host.innerHTML = rows.length ? rows.join('') : '<li class="side-note">No additional checks yet. The selected land shape and planet still supply their own checks.</li>';
     }
@@ -123,6 +141,10 @@
           if (presets) presets.innerHTML = data.presets.map(row => `<button type="button" class="btn btn-ghost btn-sm" data-limit-preset="${escape(row.id)}">${escape(row.label)}</button>`).join('');
           for (const id of ['brief-limit-add-feature', 'brief-limit-add-range']) if (node(id)) node(id).disabled = false;
           if (node('brief-limit-retry')) node('brief-limit-retry').hidden = true;
+          for (const kind of ['feature','range']) {
+            const input = node(`brief-limit-${kind}-weight`);
+            if (input) input.innerHTML = weightOptions();
+          }
           metricHint(); featureHint(); status('Supported features and measured ranges are ready.'); render(); return catalog;
         } catch (error) {
           if (node('brief-limit-retry')) node('brief-limit-retry').hidden = false;
@@ -138,16 +160,18 @@
       listen('brief-limit-add-feature', 'click', () => {
         const feature = catalog?.features.find(row => row.id === node('brief-limit-feature')?.value);
         const mode = node('brief-limit-feature-mode')?.value;
-        if (feature && feature.modes.includes(mode)) addRows([[mode, {rule: feature.rule}]]);
+        if (feature && feature.modes.includes(mode)) addRows([[mode, weighted({rule: feature.rule}, mode==='prefer'?node('brief-limit-feature-weight')?.value:1)]]);
       });
       listen('brief-limit-feature', 'change', featureHint);
       listen('brief-limit-feature-mode', 'change', featureHint);
+      listen('brief-limit-range-mode', 'change', importanceHint);
       listen('brief-limit-metric', 'change', metricHint);
       listen('brief-limit-add-range', 'click', () => {
         try {
           const metric = catalog?.metrics.find(row => row.id === node('brief-limit-metric')?.value);
           const rule = rangeRule(metric, node('brief-limit-min')?.value, node('brief-limit-max')?.value);
-          addRows([[node('brief-limit-range-mode')?.value, rule]]);
+          const mode = node('brief-limit-range-mode')?.value;
+          addRows([[mode, weighted(rule, mode==='prefer'?node('brief-limit-range-weight')?.value:1)]]);
         } catch (error) { status(error.message, true); }
       });
       listen('brief-limit-presets', 'click', event => {
@@ -160,6 +184,24 @@
         if (!MODES[mode] || !Number.isInteger(index)) return;
         const next = Object.fromEntries(Object.keys(MODES).map(key => [key, [...(read()[key] || [])]]));
         next[mode].splice(index, 1); write(next); render(); status('Check removed.');
+      });
+      listen('brief-limit-list', 'change', event => {
+        const input = event.target;
+        const mode = input.dataset?.limitMode || input.dataset?.limitWeight;
+        const index = Number(input.dataset?.limitIndex);
+        if (!MODES[mode] || !Number.isInteger(index)) return;
+        const next = Object.fromEntries(Object.keys(MODES).map(key => [key,[...(read()[key] || [])]]));
+        const held = next[mode][index];
+        if (!held) return;
+        if (input.dataset.limitMode && MODES[input.value]) {
+          next[mode].splice(index,1); next[input.value].push(held);
+        } else if (input.dataset.limitWeight) {
+          const weight = Number(input.value);
+          if (!Number.isFinite(weight) || weight<1 || weight>10) return;
+          next[mode][index] = {...(typeof held==='string'?{rule:held}:held),weight};
+        } else return;
+        const saved = write(next); render();
+        status(saved===false?'Check updated, but could not be saved. Export a recipe before closing.':'Check updated. Required checks still decide whether a candidate passes.',saved===false);
       });
       listen('brief-limit-retry', 'click', load);
       listen('brief-limit-refresh', 'click', () => refreshReading?.());

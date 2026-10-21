@@ -869,7 +869,7 @@ def _margin(checks: List[Dict[str, Any]]) -> float:
         margin = check.pop("_margin", None)
         if margin is None or not check["scored"]:
             continue
-        weight = MUST_MARGIN_WEIGHT if check["hard"] else 1.0
+        weight = MUST_MARGIN_WEIGHT if check["hard"] else check.get("weight", 1.0)
         total += weight * max(-1.0, min(1.0, margin / SAFE_MARGIN_DRIFTS))
         weight_sum += weight
     return round(total / weight_sum, 4) if weight_sum else 0.0
@@ -886,7 +886,8 @@ def _contract(checks: List[Dict[str, Any]]) -> Dict[str, Any]:
     passed = all(item["passed"] for item in scored if item["hard"])
     # Nothing measured is nothing missed: a land shape whose checks all need
     # a world ocean has none on a brief without one (LEFT_OUT_WITHOUT_OCEAN).
-    weighted = (sum(1.0 if item["passed"] else 0.0 for item in scored) / len(scored)
+    weighted = (sum((1.0 if item["passed"] else 0.0) * item.get("weight", 1.0) for item in scored)
+                / sum(item.get("weight", 1.0) for item in scored)
                 if scored else 1.0)
     return {
         "passed": passed,
@@ -1064,7 +1065,7 @@ def _rule_identity(rule: Any) -> str:
     return text
 
 
-def _author_check(rule: Any, mode: str, metrics: Any = None
+def _unweighted_author_check(rule: Any, mode: str, metrics: Any = None
                   ) -> Dict[str, Any]:
     """One author rule as a check; measured when ``metrics`` are given."""
     text = rule_text(rule)
@@ -1083,6 +1084,11 @@ def _author_check(rule: Any, mode: str, metrics: Any = None
             target=("not " if mode == "avoid" else "") + continent_rule(band),
             aim=band_target(band), method=CONTINENT_METHOD)
         return _measure(check, metrics)
+    if not (isinstance(rule, dict) and rule.get("metric")):
+        from .metric_requests import parse_request
+        numeric = parse_request(text)
+        if numeric is not None:
+            rule = numeric
     if isinstance(rule, dict) and rule.get("metric"):
         metric = str(rule["metric"])
         low, high = rule.get("min"), rule.get("max")
@@ -1140,6 +1146,19 @@ def _author_check(rule: Any, mode: str, metrics: Any = None
     return _measure(check, metrics, scale)
 
 
+def _with_rule_weight(check: Dict[str, Any], rule: Any, mode: str) -> Dict[str, Any]:
+    weight = rule.get("weight", 1) if isinstance(rule, dict) else 1
+    if (mode == "prefer" and not isinstance(weight, bool)
+            and isinstance(weight, (int, float)) and math.isfinite(weight)
+            and 1 < weight <= 10):
+        check["weight"] = weight
+    return check
+
+
+def _author_check(rule: Any, mode: str, metrics: Any = None) -> Dict[str, Any]:
+    return _with_rule_weight(_unweighted_author_check(rule, mode, metrics), rule, mode)
+
+
 def author_rule_spec(rule: Any, mode: str) -> Dict[str, Any]:
     """Describe a check before search, without pretending to measure a world."""
     return _author_check(rule, mode)
@@ -1157,7 +1176,7 @@ def _author_checks(brief: Dict[str, Any], metrics: Any = None
             if (key, index) not in by_rule:
                 checks.append(_author_check(rule, mode, metrics))
             elif by_rule[(key, index)] is not None:
-                checks.append(by_rule[(key, index)])
+                checks.append(_with_rule_weight(by_rule[(key, index)], rule, mode))
     return checks + placed
 
 

@@ -60,6 +60,9 @@
         if (initialized) return controller;
         initialized = true;
         doc.defaultView?.addEventListener?.('atlas:interface-language-changed', onLanguageChanged);
+        doc.getElementById?.('candidate-variation-options')?.addEventListener?.('change', onVariationSettings);
+        doc.getElementById?.('candidate-search-options')?.addEventListener?.('change', onSearchSettings);
+        doc.getElementById?.('candidate-search-depth')?.addEventListener?.('change', onSearchSettings);
         if (!currentWorlds().length && !state.searchResult) render();
         return controller;
       }
@@ -68,6 +71,9 @@
         if (!initialized) return;
         initialized = false;
         doc.defaultView?.removeEventListener?.('atlas:interface-language-changed', onLanguageChanged);
+        doc.getElementById?.('candidate-variation-options')?.removeEventListener?.('change', onVariationSettings);
+        doc.getElementById?.('candidate-search-options')?.removeEventListener?.('change', onSearchSettings);
+        doc.getElementById?.('candidate-search-depth')?.removeEventListener?.('change', onSearchSettings);
         searchVersion += 1;
         curationVersion += 1;
         if (activeSearch) {
@@ -296,8 +302,44 @@
         </div>`;
       }
 
+      function variationSettings() {
+        const axes = [...(doc.querySelectorAll?.('[data-variation-axis]') || [])];
+        if (!axes.length) return state.candidateVariationOptions || {axes:['coasts','outline','relief'],strength:1,ranking:'likeness',keep_disabled:true};
+        return {axes:axes.filter(input=>input.checked).map(input=>input.dataset.variationAxis),
+          strength:Number(doc.getElementById('candidate-variation-strength')?.value || 1),
+          ranking:doc.getElementById('candidate-variation-ranking')?.value || 'likeness',
+          keep_disabled:doc.getElementById('candidate-variation-keep-disabled')?.checked !== false,
+          count:Number(doc.getElementById('candidate-variation-count')?.value || 24)};
+      }
+      function onVariationSettings() {
+        state.candidateVariationOptions = variationSettings(); saveWorkspace(); onChange();
+      }
+      function onSearchSettings(event) {
+        // Sync the retained budget before rendering: the choice controller
+        // reads it when it refreshes the visible depth selector.
+        if (event?.target?.id==='candidate-search-depth') {
+          const budget = doc.getElementById?.('brief-budget');
+          if (budget) budget.value = event.target.value;
+        }
+        state.candidateSearchOptions = {
+          count:Number(doc.getElementById?.('candidate-result-count')?.value || 12),
+          depth:Number(doc.getElementById?.('candidate-search-depth')?.value || 36),
+          diversity:Number(doc.getElementById?.('candidate-search-diversity')?.value || 48)};
+        saveWorkspace(); onChange();
+      }
+
       async function search(count = 12, baseSeed = null) {
         if (!initialized || state.isScanning) return null;
+        const variation_options = baseSeed === null ? null : variationSettings();
+        if (baseSeed===null) {
+          const requested = Number(doc.getElementById?.('candidate-result-count')?.value);
+          if ([6,12,24].includes(requested)) count=requested;
+        }
+        if (variation_options && !variation_options.axes.length) {
+          announce('Choose at least one variation dimension.');
+          doc.getElementById?.('candidate-variation-options')?.setAttribute?.('open','');
+          return null;
+        }
         const contractSeed = generationSeedValue();
         if (baseSeed === null && contractSeed === null) {
           renderCreateContract();
@@ -328,7 +370,7 @@
         if (elements.scanStatusText) {
           elements.scanStatusText.textContent = baseSeed === null
             ? `Trying ${budget} seeds to find ${count} good, different matches…`
-            : `Finding nearby coasts and relief on this world…`;
+            : `Exploring ${count} variations of this world…`;
         }
         searchingView(count);
         const names = new Map();
@@ -374,7 +416,7 @@
             state.variationResult = { budget: data.budget,
               pass_count: data.pass_count, variation_kind: data.variation_kind, parent_seed: data.parent_seed ?? baseSeed,
               search_seed: data.search_seed ?? null,
-              status: data.status, completed: data.completed };
+              status: data.status, completed: data.completed, variation_options:data.variation_options };
             state.candidateVariations = rows;
             state.candidateVariationParent = Number(baseSeed);
             state.candidateView = 'variations';
@@ -408,12 +450,14 @@
           const payload = baseSeed === null
             ? {
               ...inputs, count, budget, search_seed: seeding.seed,
+              diversity_weight:Number(doc.getElementById?.('candidate-search-diversity')?.value || 48),
               width: 240, height: 120,
               taste_profile: buildTasteProfile(),
               progressive: true,
             }
             : {
               ...inputs, count, parent_seed: parentSeed, width: 240, height: 120,
+              variation_options,
               taste_profile: buildTasteProfile(),
               progressive: true,
             };
