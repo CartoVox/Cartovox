@@ -125,7 +125,10 @@ def test_lettering_aid_is_compact_and_preserves_map_choices(atlas_page, tmp_path
     expect(translated).to_have_attribute('aria-label', 'Text und Symbole')
     page.evaluate("atlasAppSettings.set({appearance:{language:'en'}})")
     expect(translated).to_have_attribute('aria-label', 'Text and symbols')
+    # Enter the icon afresh after the language change reflows this popover.
+    page.mouse.move(0, 0)
     translated.hover()
+    expect(page.locator('#ui-tip')).to_be_visible()
     expect(page.locator('#ui-tip > strong')).to_have_text('Text and symbols')
     expect(page.locator('#map-lettering-text')).not_to_be_checked()
     expect(page.locator('#map-lettering-icons')).not_to_be_checked()

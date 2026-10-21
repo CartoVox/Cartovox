@@ -244,3 +244,22 @@ def test_an_icon_only_aid_says_its_name_above_what_it_does(page):
     page.wait_for_function("document.getElementById('ui-tip').textContent.endsWith('hidden')")
     assert page.text_content("#ui-tip > strong") == "Rivers"
     assert page.get_attribute("#aid", "aria-label") == "Rivers"
+
+
+def test_pointer_reflow_cannot_cancel_the_next_controls_pending_tip(page):
+    page.hover('#aid')
+    page.wait_for_selector('#ui-tip.is-visible')
+    # Disabled/reflowed controls may not emit pointer-out. A queued move
+    # from that control must use the newest pointer and tooltip owner.
+    page.evaluate("""() => {
+      const old=document.getElementById('aid'), next=document.getElementById('authored');
+      old.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,clientX:0,clientY:0}));
+      const r=next.getBoundingClientRect();
+      next.dispatchEvent(new PointerEvent('pointerover',{bubbles:true,relatedTarget:old}));
+      next.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,
+        clientX:r.x+r.width/2,clientY:r.y+r.height/2}));
+    }""")
+    page.wait_for_function("""() => {
+      const tip=document.getElementById('ui-tip');
+      return tip?.classList.contains('is-visible') && tip.textContent==='Authored tip';
+    }""")

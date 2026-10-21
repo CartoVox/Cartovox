@@ -235,7 +235,7 @@ def test_original_actions_fill_the_dock_tools_menu_and_open_the_shared_slot(page
     assert popover.is_visible()
     for control in ("btn-weather-year", "btn-map-measure",
                     "btn-open-voxels", "btn-planet-advisor", "btn-saved-child-maps"):
-        assert page.locator(f"#map-tools-menu > .map-dock-popover > #{control}").count() == 1
+        assert page.locator(f"#map-tools-menu > .map-dock-popover #{control}").count() == 1
     assert page.locator('#world-task-rail #btn-saved-child-maps').count() == 0
     assert page.locator('#btn-region-lens + #btn-atlas-rectangle + #btn-saved-child-maps').count() == 1
     # Sculpt terrain is in one place: the dock, not also a Tools tile.
@@ -250,7 +250,7 @@ def test_original_actions_fill_the_dock_tools_menu_and_open_the_shared_slot(page
     assert [name for name, _ in columns] == [
         "Inspect", "Geography", "Peoples", "Simulation", "Artwork"]
     assert columns[0][1] < columns[1][1] == columns[2][1] == columns[3][1] == columns[4][1]
-    assert page.locator("#map-tools-menu > .map-dock-popover > #btn-nations").count() == 1
+    assert page.locator("#map-tools-menu > .map-dock-popover #btn-nations").count() == 1
     # Sized to its grid, not to the viewport.
     box = _rect(page, "#map-tools-menu > .map-dock-popover")
     assert box["height"] < 560

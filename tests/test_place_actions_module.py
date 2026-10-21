@@ -149,7 +149,8 @@ def test_every_tool_says_what_it_operates_on():
         ].map(shell.drawingScopeState),
         unknown: shell.scopeState('generated-map-library', ''),
         tools: shell.ACTIONS.tools.length,
-        grouped: shell.TOOL_GROUPS.reduce((sum, group) => sum + group.count, 0),
+        grouped: shell.TOOL_GROUPS.flatMap(group => group.ids),
+        toolIds: shell.ACTIONS.tools,
         groups: shell.TOOL_GROUPS.map(group => group.title),
       };
     """)
@@ -181,5 +182,6 @@ def test_every_tool_says_what_it_operates_on():
     # Includes saved child maps, the Nations panel and World facts, and
     # Political hierarchy, which joined Peoples when it left Map appearance
     # (0ded011b, the owner on 16 October 2026).
-    assert result["grouped"] == result["tools"] == 18
+    assert result["grouped"] == result["toolIds"]
+    assert len(set(result["grouped"])) == result["tools"] == 20
     assert result["groups"] == ["Inspect", "Geography", "Peoples", "Simulation", "Artwork"]

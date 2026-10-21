@@ -33,27 +33,14 @@
       Object.freeze({ id: 'maps', label: 'Map layers', icon: 'i-atlas',
         title: 'Choose which generated map is shown' }),
     ]);
-    // Listed in the Tools menu's order: TOOL_GROUPS below names them by
-    // position, so each control is written once.
-    const ACTIONS = Object.freeze({
-      tools: Object.freeze([
-        'btn-map-measure', 'btn-lore-overlay', 'btn-climate-explain', 'btn-world-facts',
-        'btn-region-lens', 'btn-atlas-rectangle', 'btn-saved-child-maps', 'btn-turn-world', 'btn-open-voxels',
-        'btn-report-map',
-        'btn-director-audit', 'btn-erosion-lab', 'btn-coast-lab',
-        'btn-nations', 'btn-political-hierarchy',
-        'btn-climate-lab', 'btn-weather-year', 'btn-planet-advisor',
-        'btn-open-render', 'btn-add-hotspot',
-      ]),
-    });
-    /* The Tools menu grouped by task, taken in turn from the list above
+    /* The Tools menu grouped by task
        (design audit, 2026-10-02): Inspect reads the map, Geography is the
        ground itself, Simulation asks the model questions, Artwork draws on
        it. Sculpt terrain, the one tool that changes the saved world, is not
        in here: it is its own button on the dock, in one place only (a
        tester: "sculpt option is present in 2 places ... keep at one place").
-       Each group is a column of the popover, so no group leaves a ragged
-       half-row. What a tool changes is said in the line under its header.
+       Inspect fills one column; the shorter groups share the second.
+       What a tool changes is said in the line under its header.
        Peoples is the nations on the ground: every one listed, renamed,
        recoloured, added and reshaped in one panel (nations.js), and the
        political hierarchy that divides them into states and counties. Both
@@ -62,12 +49,21 @@
        reads the whole map at once, its records and statistics in tables
        (world-facts.js), so it sits with the other readings in Inspect. */
     const TOOL_GROUPS = Object.freeze([
-      Object.freeze({ title: 'Inspect', count: 9 }),
-      Object.freeze({ title: 'Geography', count: 3 }),
-      Object.freeze({ title: 'Peoples', count: 2 }),
-      Object.freeze({ title: 'Simulation', count: 3 }),
-      Object.freeze({ title: 'Artwork', count: 2 }),
-    ]);
+      { title: 'Inspect', ids: [
+        'btn-map-measure', 'btn-lore-overlay', 'btn-climate-explain', 'btn-world-facts',
+        'btn-region-lens', 'btn-atlas-rectangle', 'btn-saved-child-maps', 'btn-turn-world',
+        'btn-open-voxels', 'btn-report-map',
+      ] },
+      { title: 'Geography', ids: ['btn-director-audit', 'btn-erosion-lab', 'btn-coast-lab'] },
+      { title: 'Peoples', ids: ['btn-nations', 'btn-political-hierarchy'] },
+      { title: 'Simulation', ids: ['btn-climate-lab', 'btn-weather-year', 'btn-planet-advisor'] },
+      { title: 'Artwork', ids: ['btn-open-render', 'btn-add-hotspot'] },
+    ].map(group => Object.freeze({ ...group, ids: Object.freeze(group.ids) })));
+    // Membership is explicit: inserting a command cannot shift later tools
+    // under another task's heading. The flat adoption list has the same owner.
+    const ACTIONS = Object.freeze({
+      tools: Object.freeze(TOOL_GROUPS.flatMap(group => group.ids)),
+    });
     /* Visible names the shell gives the two workbench buttons it adopts,
        keyed by the panel each opens. The markup keeps its ids and its own
        words for the legacy header; on the dock the two workbenches say what
@@ -229,9 +225,10 @@
         const button = element('button', 'world-task-button');
         button.type = 'button';
         button.dataset.worldTask = task.id;
-        button.setAttribute('aria-label', t(task.label));
+        button.setAttribute('aria-label', task.label);
+        button.dataset.i18nAttrs = 'aria-label title';
         button.setAttribute('aria-pressed', 'false');
-        if (task.title) button.title = t(task.title);
+        if (task.title) button.title = task.title;
         const label = element('span', '', t(task.label));
         label.dataset.i18n = task.label;
         button.append(icon(task.icon), label);
@@ -510,8 +507,12 @@
          its last word where it is short (world-workspace.css swaps them at
          1200px and narrower). The accessible name is always the whole one. */
       function dockLabel(full, short) {
-        return [element('span', 'world-dock-label-full', full),
-          element('span', 'world-dock-label-short', short)];
+        return [[full, 'world-dock-label-full'], [short, 'world-dock-label-short']]
+          .map(([key, className]) => {
+            const label = element('span', className, t(key));
+            label.dataset.i18n = key;
+            return label;
+          });
       }
 
       /* The dock's Tools popover becomes the one grid of everything that
@@ -532,7 +533,9 @@
         if (viewPanel && (aids.length || renderJump)) {
           const group = element('div', 'world-view-aids');
           group.id = 'world-view-aids';
-          group.append(element('strong', 'world-view-aids-title', 'Map aids'));
+          const heading = element('strong', 'world-view-aids-title', t('Map aids'));
+          heading.dataset.i18n = 'Map aids';
+          group.append(heading);
           const row = element('div', 'world-view-aids-row');
           // The planet card is shown or hidden like any other aid, so its
           // switch is the first cell of the same grid, not a row of its own.
@@ -544,6 +547,7 @@
             renderJump.className = 'hud-action world-view-aid';
             renderJump.id = 'btn-view-render-studio';
             renderJump.textContent = t(TOOL_LABELS['render-studio']);
+            renderJump.dataset.i18n = TOOL_LABELS['render-studio'];
             renderJump.title = 'Edit artwork, colours and oblique terrain views in Render Studio';
             renderJump.setAttribute('aria-label', 'Render Studio');
             row.insertBefore(renderJump, row.children[planet ? 3 : 2] || null);
@@ -572,9 +576,13 @@
           // Icon-only cells keep their name for assistive technology and
           // say it in the app's own tip on hover and keyboard focus.
           for (const aid of row.children) {
-            const name = aid.getAttribute('aria-label') || aid.textContent.trim();
+            const name = aid.dataset.tipName || aid.dataset.i18n
+              || aid.getAttribute('aria-label') || aid.textContent.trim();
             aid.classList.add('world-view-aid');
             aid.setAttribute('aria-label', name);
+            aid.dataset.i18nAttrs = [...new Set([
+              ...(aid.dataset.i18nAttrs || '').split(' ').filter(Boolean), 'aria-label',
+            ])].join(' ');
             aid.dataset.tipName ||= name;
           }
           group.appendChild(row);
@@ -589,8 +597,9 @@
         // appearance; the trigger now says so.
         const viewSummary = node('map-view-menu')?.querySelector('summary');
         if (viewSummary) {
-          viewSummary.replaceChildren(...dockLabel(t('Map appearance'), t('Appearance')));
-          viewSummary.setAttribute('aria-label', t('Map appearance'));
+          viewSummary.replaceChildren(...dockLabel('Map appearance', 'Appearance'));
+          viewSummary.setAttribute('aria-label', 'Map appearance');
+          viewSummary.dataset.i18nAttrs = 'aria-label';
           viewSummary.nextElementSibling?.setAttribute?.('aria-label', 'Map appearance options');
         }
         for (const [panelId, label] of Object.entries(TOOL_LABELS)) {
@@ -599,29 +608,24 @@
           if (text) text.textContent = label;
           else if (control) control.textContent = label;
         }
-        let taken = 0;
-        const order = TOOL_GROUPS.map(group => {
-          const ids = ACTIONS.tools.slice(taken, taken + group.count);
-          taken += group.count;
-          return { title: group.title, ids };
-        });
-        order.push({ title: '', ids: ACTIONS.tools.slice(taken) });
-        order.forEach((group, index) => {
+        const columns = [element('div', 'world-tool-column'), element('div', 'world-tool-column')];
+        toolList.append(...columns);
+        TOOL_GROUPS.forEach((group, index) => {
           const controls = group.ids.map(node).filter(Boolean);
           if (!controls.length) return;
-          // The controls stay direct children of the popover: tests and the
-          // dock reach them as `.map-dock-popover > #id`. The popover reads
-          // as two columns -- Inspect, then the three short groups stacked --
-          // so no group is split across a ragged row (world-workspace.css).
-          if (group.title) {
-            const heading = element('p', 'world-tool-group', t(group.title));
-            heading.dataset.i18n = group.title;
-            if (index === 1) heading.dataset.toolBreak = '';
-            toolList.appendChild(heading);
-          }
+          // Explicit columns scroll together vertically. CSS multi-column
+          // fragmentation could create an off-screen third column at large text.
+          const section = element('div', 'world-tool-section');
+          const heading = element('p', 'world-tool-group', t(group.title));
+          heading.id = `world-tool-group-${index}`;
+          heading.dataset.i18n = group.title;
+          section.setAttribute('role', 'group');
+          section.setAttribute('aria-labelledby', heading.id);
+          section.appendChild(heading);
+          columns[index === 0 ? 0 : 1].appendChild(section);
           for (const control of controls) {
             control.classList.add('world-task-action');
-            toolList.appendChild(control);
+            section.appendChild(control);
             restoreFocusToTools(control);
           }
         });
@@ -743,8 +747,9 @@
         sculptor.classList.remove('world-task-action');
         sculptor.classList.add('btn', 'btn-ghost', 'btn-sm', 'hud-action',
           'world-dock-edit');
-        sculptor.replaceChildren(...dockLabel(t(TOOL_LABELS['editor-toolbar']), t('Sculpt')));
-        sculptor.setAttribute('aria-label', t(TOOL_LABELS['editor-toolbar']));
+        sculptor.replaceChildren(...dockLabel(TOOL_LABELS['editor-toolbar'], 'Sculpt'));
+        sculptor.setAttribute('aria-label', TOOL_LABELS['editor-toolbar']);
+        sculptor.dataset.i18nAttrs = 'aria-label title';
         sculptor.dataset.worldEditMap = '';
         sculptor.title = 'Reshape the ground and place towns; changes the saved world.';
         tools.insertBefore(sculptor, node('map-tools-menu')?.parentElement === tools

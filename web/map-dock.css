@@ -145,11 +145,11 @@
 #app #tab-studio .map-dock-popover .map-style-note { font-size: var(--text-xs); line-height: 1.5; }
 #app #tab-studio .map-dock-popover #map-detail-status { max-width: none; white-space: normal; }
 #app #tab-studio .map-dock-tool-list { grid-template-columns: repeat(2, minmax(0, 1fr)); width: 350px; padding: var(--space-2); gap: var(--space-1); }
-#app #tab-studio .map-dock-tool-list > .hud-action {
+#app #tab-studio .map-dock-tool-list .hud-action {
   justify-content: flex-start; width: auto; height: auto; min-height: 40px;
   padding: var(--space-2) var(--space-2); font-size: var(--text-sm); line-height: 1.3; white-space: normal; text-align: left;
 }
-#app #tab-studio .map-dock-tool-list > .hud-action::before { flex-shrink: 0; }
+#app #tab-studio .map-dock-tool-list .hud-action::before { flex-shrink: 0; }
 #app #tab-studio #map-viewport.has-timeline > .map-dock-layout { bottom: var(--map-timeline-clearance, 174px); }
 #app #tab-studio #map-viewport > .map-timeline { bottom: 12px; }
 #app #tab-studio .map-dock #export-dropdown-menu {

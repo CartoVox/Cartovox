@@ -136,7 +136,10 @@
     }
 
     function listenForRender(target, type, handler, options) {
-      listen(target, type, handler, options, renderListeners);
+      const worldId = state.activeWorldId;
+      listen(target, type, event => {
+        if (state.activeWorldId === worldId) handler(event);
+      }, options, renderListeners);
     }
 
     /* A sheet the gallery asked to see. Read without spending it while the
@@ -501,13 +504,13 @@
     async function loadAtlasPlates() {
       if (rectangleWorld && rectangleWorld !== state.activeWorldId) cancelRectangle();
       const version = ++loadVersion;
-      removeListeners(renderListeners);
       const list = doc.getElementById('atlas-plate-list');
       const styles = doc.getElementById('atlas-style-list');
       const packs = doc.getElementById('atlas-pack-list');
       if (!list) return;
       const worldId = state.activeWorldId;
       if (!worldId) {
+        removeListeners(renderListeners);
         const generate = doc.getElementById('atlas-generate-submit');
         if (generate) generate.disabled = true;
         list.innerHTML = '<div class="empty-state"><p data-i18n="Open a world with an illustrated atlas.">Open a world with an illustrated atlas.</p></div>';
@@ -527,6 +530,15 @@
           return response.json();
         }, { region: [list, styles, packs], notice: false });
         if (version !== loadVersion || state.activeWorldId !== worldId) return;
+        // The displayed controls keep working while the read is pending.
+        // Capture late user choices immediately before replacing their nodes.
+        const deferredChoices = sheetView.worldId === worldId
+          ? ['deferred-atlas-label-output', 'deferred-atlas-follow-regions',
+             'deferred-atlas-region-frame', 'deferred-atlas-region-outline'].flatMap(id => {
+            const control = doc.getElementById(id);
+            return control ? [{ id, value: control.value, checked: control.checked }] : [];
+          }) : [];
+        removeListeners(renderListeners);
         const plates = data.plates || [];
         const generate = doc.getElementById('atlas-generate-submit');
         if (generate) generate.disabled = !data.atlas_generation_available;
@@ -586,6 +598,14 @@
           const first = opened || sheetView.sheets.find(sheetMatches)?.source
             || sheetView.sheets[0]?.source;
           if (first) showSheet(first);
+        }
+        for (const choice of deferredChoices) {
+          const control = doc.getElementById(choice.id);
+          if (!control || control.disabled) continue;
+          if (control.type === 'checkbox') control.checked = choice.checked;
+          else if (Array.from(control.options || []).some(option => option.value === choice.value)) {
+            control.value = choice.value;
+          }
         }
         listenForRender(list, 'click', event => {
           const open = event.target?.closest?.('[data-atlas-sheet-open]');
@@ -670,6 +690,7 @@
         if (state.pendingAtlasPlate?.worldId === worldId) state.pendingAtlasPlate = null;
       } catch (error) {
         if (version !== loadVersion || state.activeWorldId !== worldId) return;
+        removeListeners(renderListeners);
         logError('Failed to load plates:', error);
         list.innerHTML = '<div class="empty-state"><p data-i18n="Could not load plates.">Could not load plates.</p></div>';
       }

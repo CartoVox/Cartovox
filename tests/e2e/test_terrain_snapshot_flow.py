@@ -101,6 +101,7 @@ def test_saved_plates_export_import_and_rebuild(atlas_page, tmp_path):
     # New exploration state travels with the edited world too, including
     # lettering saved by its real control owner and an authored atlas area.
     page.locator('#map-view-menu > summary').click()
+    page.locator('#btn-map-lettering').click()
     page.locator('#map-lettering-text').uncheck()
     page.locator('#map-lettering-iconSize').fill('1.4')
     page.locator('#map-lettering-iconSize').dispatch_event('input')

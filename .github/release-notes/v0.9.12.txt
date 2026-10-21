@@ -6,6 +6,29 @@ This note grows as the work lands.
 
 ## Application and interface follow-up
 
+- Corrected World → Tools grouping: Report stays with Inspect, Coast Lab
+  with Geography, Political hierarchy with Peoples, and Advisor with
+  Simulation. Each command now belongs to an explicit group, preventing
+  added tools from shifting later entries under the wrong headings.
+- Tools now uses two bounded columns with vertical scrolling. Enlarged text
+  in short windows no longer pushes commands into hidden extra columns.
+  Original controls, icons, hover help and keyboard behavior are retained.
+- Atlas refreshes keep displayed actions connected until the replacement list
+  is ready, and preserve lettering, region framing and border choices made
+  while reading the same world. Controls from another world cannot start
+  actions on the newly opened world. This fixes an intermittent unresponsive
+  Resume action after cancelling an atlas render.
+- World dock labels and Map aids now keep their original translation keys
+  through a non-English startup and later language changes, including icon
+  names and accessible labels. Authored names and map data are unaffected.
+- Fixed hover help intermittently disappearing while moving between controls
+  or after a menu reflows. A queued pointer check now follows the newest
+  position and pending tooltip instead of cancelling the next icon's help.
+- Follow-up verification covers 580 distinct focused checks, including 188
+  browser cases across workspaces, both themes and compact/enlarged layouts.
+  Edited-world archive/restore, regeneration, Atlas resume, sky authoring and
+  Campaign sharing passed. Library orientation is unchanged.
+
 - Atlas rectangle now has a matching line icon and hover help explaining its
   two-corner selection and Atlas sheet generation. A crosshair and short map
   prompts guide each corner and survive image refreshes and hover readings.

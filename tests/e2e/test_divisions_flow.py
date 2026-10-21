@@ -53,7 +53,7 @@ def open_political_hierarchy(page):
     if page.locator("#map-view-menu").get_attribute("open") is not None:
         page.locator("#map-view-menu > summary").click()
     page.locator("#map-tools-menu > summary").click()
-    page.locator("#map-tools-menu > .map-dock-popover > #btn-political-hierarchy").click()
+    page.locator("#map-tools-menu > .map-dock-popover #btn-political-hierarchy").click()
 
 
 def test_counties_nest_in_their_duchies_and_open_as_child_maps(province_page, tmp_path):

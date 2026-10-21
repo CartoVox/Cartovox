@@ -559,29 +559,25 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .untried-tools {
   background: var(--dock-bg-hover);
 }
 
-/* The Tools menu reads as two columns: Inspect down the first, then
-   Geography, Simulation and Artwork stacked down the second. A grid of
-   tiles split each group across ragged half-rows. Multi-column flow keeps
-   every control a direct child of the popover. Two columns at every width:
-   one column on a phone grew the menu up under the World rail. */
+/* The Tools menu keeps two real columns even when its height is bounded.
+   Fragmented CSS columns can spill later groups off-screen at enlarged text.
+   Inspect fills the first column; the shorter groups stack in the second. */
 :where(body.world-workspace-ready) #tab-studio #map-tools-menu > .map-dock-tool-list {
-  display: block;
-  columns: 2;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   column-gap: var(--space-2);
 }
-:where(body.world-workspace-ready) #tab-studio .map-dock-tool-list > * {
-  break-inside: avoid;
-  margin-bottom: var(--space-1);
+:where(body.world-workspace-ready) #tab-studio .world-tool-column {
+  min-width: 0;
 }
-:where(body.world-workspace-ready) #tab-studio .map-dock-tool-list > .world-task-action {
+:where(body.world-workspace-ready) #tab-studio .world-tool-section > .world-task-action {
   display: flex;
-}
-:where(body.world-workspace-ready) #tab-studio .map-dock-tool-list > [data-tool-break] {
-  break-before: column;
+  margin-bottom: var(--space-1);
 }
 
 /* The Tools menu's group names sit at the head of their run of tiles. */
-:where(body.world-workspace-ready) #tab-studio .map-dock-tool-list > .world-tool-group {
+:where(body.world-workspace-ready) #tab-studio .map-dock-tool-list .world-tool-group {
   margin: var(--space-2) 0 var(--space-1);
   padding: 0 2px;
   color: var(--dock-ink-3);
@@ -627,7 +623,7 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .untried-tools {
   white-space: nowrap;
 }
 
-:where(body.world-workspace-ready) #tab-studio .map-dock-tool-list > .world-task-action {
+:where(body.world-workspace-ready) #tab-studio .map-dock-tool-list .world-task-action {
   justify-content: flex-start;
   gap: var(--space-2);
   width: 100%;
@@ -2105,8 +2101,7 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   transform: rotate(90deg);
 }
 
-:where(body.world-workspace-ready) #tab-studio .map-dock-tool-list > .world-tool-group:first-child,
-:where(body.world-workspace-ready) #tab-studio .map-dock-tool-list > .world-tool-group[data-tool-break] {
+:where(body.world-workspace-ready) #tab-studio .world-tool-column > .world-tool-section:first-child > .world-tool-group {
   margin-top: 0;
 }
 
@@ -2177,15 +2172,15 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 #app #tab-studio .map-tool-tab[aria-current="true"] > button {
   background-color: var(--dock-accent-dim);
 }
-#app #tab-studio .map-dock-tool-list > .world-task-action {
+#app #tab-studio .map-dock-tool-list .world-task-action {
   background-color: transparent;
   border-radius: var(--r-sm);
 }
-#app #tab-studio .map-dock-tool-list > .world-task-action:enabled:is(:hover, :focus-visible) {
+#app #tab-studio .map-dock-tool-list .world-task-action:enabled:is(:hover, :focus-visible) {
   background-color: var(--dock-bg-hover);
   color: var(--dock-ink);
 }
-#app #tab-studio .map-dock-tool-list > .world-task-action:is([aria-pressed="true"], [aria-expanded="true"]) {
+#app #tab-studio .map-dock-tool-list .world-task-action:is([aria-pressed="true"], [aria-expanded="true"]) {
   background-color: var(--dock-accent-dim);
   color: var(--dock-accent-hi);
   box-shadow: inset 2px 0 0 var(--dock-accent-hi);

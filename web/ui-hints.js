@@ -163,6 +163,7 @@
     let tip = null;
     let tipTimer = 0;
     let tipOwner = null;
+    let pendingTipOwner = null;
     let observer = null;
     let scanTimer = 0;
     let active = false;
@@ -267,12 +268,22 @@
 
     function showTip(element, immediate) {
       if (yieldsToReason(element)) return;
-      const text = tipTextFor(element);
-      if (!text && !tipNameFor(element)) return;
+      if (!tipTextFor(element) && !tipNameFor(element)) return;
       win.clearTimeout(tipTimer);
+      pendingTipOwner = element;
+      if (tipOwner !== element) {
+        tipOwner = null;
+        tip?.classList.remove('is-visible');
+      }
       const reveal = () => {
+        if (pendingTipOwner !== element) return;
+        if (!element.isConnected || !element.getClientRects().length || yieldsToReason(element)) {
+          hideTip(element);
+          return;
+        }
+        pendingTipOwner = null;
         ensureTip();
-        fillTip(element, text);
+        fillTip(element, tipTextFor(element));
         tipOwner = element;
         tip.classList.add('is-visible');
         place(element);
@@ -282,8 +293,9 @@
     }
 
     function hideTip(element) {
+      if (element && element !== tipOwner && element !== pendingTipOwner) return;
       win.clearTimeout(tipTimer);
-      if (element && tipOwner && element !== tipOwner) return;
+      pendingTipOwner = null;
       tipOwner = null;
       if (tip) tip.classList.remove('is-visible');
     }
@@ -340,13 +352,17 @@
        pointer-out, and a tab switch can hide the owner outright, so the
        pointer's position and the owner's visibility are checked directly. */
     let moveFrame = 0;
+    let pointerLocation = null;
     function onPointerMove(event) {
-      if (!tipOwner || moveFrame) return;
+      pointerLocation = { x: event.clientX, y: event.clientY };
+      if (!(tipOwner || pendingTipOwner) || moveFrame) return;
       moveFrame = win.requestAnimationFrame(() => {
         moveFrame = 0;
-        const owner = tipOwner;
+        const owner = tipOwner || pendingTipOwner;
         if (!owner) return;
-        const under = doc.elementFromPoint(event.clientX, event.clientY);
+        // Several moves can arrive in one frame while a popover reflows.
+        // The old owner's coordinates must not cancel the next pending tip.
+        const under = doc.elementFromPoint(pointerLocation.x, pointerLocation.y);
         if (!owner.isConnected || !owner.getClientRects().length
             || !(under && owner.contains(under))) hideTip();
       });
