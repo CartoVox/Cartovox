@@ -1,4 +1,5 @@
 """Browser journey: see, apply and audit the checks a shortlist actually uses."""
+from e2e.browser_helpers import whole_search
 import pytest
 
 pytestmark = pytest.mark.e2e
@@ -12,15 +13,6 @@ def open_brief(atlas_page):
     return page
 
 
-def whole_search(atlas_page, answer, endpoint='/api/search'):
-    """A finished search as a whole: a poll carries only what changed since
-    the browser's last one, and asking without a revision returns it all."""
-    page = atlas_page.page
-    token = page.locator('meta[name="atlas-session-token"]').get_attribute('content')
-    return page.request.post(
-        atlas_page.server.url.rstrip('/') + endpoint,
-        headers={'X-Atlas-Session': token},
-        data={'job_id': answer['job_id']}).json()
 
 
 def test_search_checks_use_the_world_panel_and_failed_readings_can_retry(atlas_page, tmp_path):

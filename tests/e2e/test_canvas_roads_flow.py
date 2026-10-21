@@ -23,9 +23,8 @@ TOWNS = [("Westhold", 330, 250), ("Eastgate", 480, 250)]
 BEND = (405, 232)
 
 
+@pytest.mark.viewports('desktop', reason='one real build is the point; the canvas layout is covered elsewhere')
 def test_a_road_drawn_on_the_canvas_is_a_road_of_the_world(atlas_page):
-    if atlas_page.viewport["name"] != "desktop":
-        pytest.skip("one real build is the point; the canvas layout is covered elsewhere")
     page = atlas_page.page
     atlas_page.open_workspace("create", "explorer")
     if page.locator("#create-start").is_visible():

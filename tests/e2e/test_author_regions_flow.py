@@ -45,9 +45,8 @@ def api(page, path):
     return page.evaluate("async (path) => (await fetch(path)).json()", path)
 
 
+@pytest.mark.viewports('desktop', reason='one real build is the point; the canvas layout is covered elsewhere')
 def test_drawn_regions_keep_their_borders_names_capitals_and_plates(atlas_page):
-    if atlas_page.viewport["name"] != "desktop":
-        pytest.skip("one real build is the point; the canvas layout is covered elsewhere")
     page = atlas_page.page
     atlas_page.open_workspace("create", "explorer")
     if page.locator("#create-start").is_visible():

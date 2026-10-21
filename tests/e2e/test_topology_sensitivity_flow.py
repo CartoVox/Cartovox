@@ -28,9 +28,8 @@ def test_native_detail_shows_measured_narrow_coastline_stress(atlas_page):
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
 
 
+@pytest.mark.viewports('desktop', reason='Run actual generation once; the read-only note is covered at all sizes.')
 def test_unavailable_stress_does_not_block_preview_build_or_reopen(atlas_page, monkeypatch):
-    if atlas_page.viewport['name'] != 'desktop':
-        pytest.skip('Run actual generation once; the read-only note is covered at all sizes.')
     from world import topology_sensitivity
 
     def exhausted(_mask):

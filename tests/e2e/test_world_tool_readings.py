@@ -78,9 +78,8 @@ def test_many_classes_wrap_without_horizontal_scrolling(atlas_page):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
+@pytest.mark.viewports('desktop', 'laptop', reason='compact World uses a bounded bottom sheet')
 def test_map_library_and_hover_reading_survive_class_legend_changes(atlas_page):
-    if atlas_page.viewport["width"] < 900:
-        pytest.skip("compact World uses a bounded bottom sheet")
     page = atlas_page.page
     atlas_page.open_fixture_world()
     library = page.locator("#generated-map-library")
@@ -194,9 +193,8 @@ def test_map_library_and_hover_reading_survive_class_legend_changes(atlas_page):
 
 
 @pytest.mark.parametrize("text_scale", [1, 1.25])
+@pytest.mark.viewports('desktop', 'laptop', reason='phone layout does not show a hover readout')
 def test_readout_frame_stays_fixed_as_pointer_readings_load_and_clear(atlas_page, text_scale):
-    if atlas_page.viewport["width"] < 900:
-        pytest.skip("phone layout does not show a hover readout")
     page = atlas_page.page
     atlas_page.open_fixture_world()
     page.evaluate("scale => atlasAppSettings.set({appearance:{textScale:scale}})", text_scale)

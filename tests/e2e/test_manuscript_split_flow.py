@@ -10,7 +10,7 @@ from urllib.parse import quote
 
 import pytest
 
-from test_write_flow import _remove_manuscript_fixture
+from e2e.browser_helpers import _remove_manuscript_fixture
 
 pytestmark = pytest.mark.e2e
 

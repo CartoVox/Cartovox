@@ -1,23 +1,17 @@
 """Real omnibus download immediately after typing, in explicit book order."""
+from functools import partial
+from e2e.browser_helpers import manuscript_command
 import pytest
-from test_write_flow import _submit_text, open_book_menu
+from e2e.browser_helpers import _submit_text, open_book_menu
 
 pytestmark = pytest.mark.e2e
 
 
 def test_manuscript_omnibus_ordered_download(atlas_page, tmp_path):
     page = atlas_page.page
-    base = atlas_page.server.url.rstrip('/') + '/api/worlds/world_professionalization'
     first = 'Omnibus A ' + atlas_page.viewport['name']
     second = 'Omnibus B ' + atlas_page.viewport['name']
-    def command(body):
-        return page.evaluate("""async ({url, body}) => {
-            const response = await fetch(url, {method: 'PATCH',
-                headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
-            const result = await response.json();
-            if (!response.ok) throw new Error(result.error);
-            return result;
-        }""", {'url': base + '/manuscript', 'body': body})
+    command = partial(manuscript_command, page)
     for title, prose in [(first, 'First book ending'), (second, 'Second book ending')]:
         command({'action': 'create_book', 'title': title})
         command({'action': 'create_chapter', 'book': title, 'title': 'Arrival', 'markdown': prose})

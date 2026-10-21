@@ -61,9 +61,8 @@ def _inspect(page, where):
     return page.locator("#cell-section-climate").inner_text(), note.get_attribute("data-cell-wetland")
 
 
+@pytest.mark.viewports('desktop', reason='one real rebuild is the point; the dialogs are covered elsewhere')
 def test_bog_marsh_and_swamp_are_mapped_inspected_and_written(atlas_page):
-    if atlas_page.viewport["name"] != "desktop":
-        pytest.skip("one real rebuild is the point; the dialogs are covered elsewhere")
     page = atlas_page.page
     world_dir = _build_world()
     BOG, MARSH, SWAMP = (heart_of(world_dir, key) for key in ("bog", "marsh", "swamp"))

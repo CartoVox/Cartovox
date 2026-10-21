@@ -14,11 +14,12 @@ it. These tests run the browser module under node against the builder.
 
 from __future__ import annotations
 
+from functools import partial
+from node_helpers import run_commonjs
+
 import json
 import math
 import shutil
-import subprocess
-import textwrap
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -44,16 +45,7 @@ CELL_KM = math.pi * RADIUS / SHAPE[0]
 TOWNS = {"C1": (90, 180), "s1": (60, 200), "t1": (95, 150)}
 
 
-def node(script: str):
-    source = textwrap.dedent(f"""
-        const api = require({json.dumps(MODULE)});
-        const result = (() => {{ {script} }})();
-        process.stdout.write(JSON.stringify(result));
-    """)
-    done = subprocess.run([NODE, "-e", source], capture_output=True, text=True, timeout=60)
-    if done.returncode:
-        raise AssertionError(done.stderr.strip() or "node failed")
-    return json.loads(done.stdout)
+node = partial(run_commonjs, MODULE, binding='api')
 
 
 def _world(**settings):

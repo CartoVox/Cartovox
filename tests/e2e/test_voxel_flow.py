@@ -250,9 +250,8 @@ def test_surface_switches_release_gpu_resources_and_preserve_detail(atlas_page):
     assert page.evaluate('terrainTestRenderer.info.memory.textures') <= 1
 
 
+@pytest.mark.viewports('desktop', reason='Capability fallback is independent of viewport')
 def test_terrain_without_worker_remains_usable(atlas_page):
-    if atlas_page.viewport['name'] != 'desktop':
-        pytest.skip('Capability fallback is independent of viewport')
     page = atlas_page.page
     atlas_page.open_fixture_world()
     # three.js r163+ draws only on WebGL2, which has every extension the
@@ -289,9 +288,8 @@ def test_high_end_presets_explain_native_resolution_and_keep_recovery(atlas_page
 
 
 @pytest.mark.parametrize('surface', ['planet', 'voxel'])
+@pytest.mark.viewports('desktop', reason='Maximum allocation is covered once on desktop')
 def test_maximum_detail_renders_and_can_be_replaced_with_low_detail(atlas_page, monkeypatch, surface):
-    if atlas_page.viewport['name'] != 'desktop':
-        pytest.skip('Maximum allocation is covered once on desktop')
     page = atlas_page.page
     atlas_page.open_fixture_world()
     page.evaluate('''() => {

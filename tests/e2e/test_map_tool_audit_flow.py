@@ -161,9 +161,8 @@ def test_climate_comparison_review_and_erosion_preview_preserve_saved_ground(atl
     assert hashlib.sha256(archive.read_bytes()).hexdigest() == before
 
 
+@pytest.mark.viewports('desktop', reason='Every look shares the same renderer; responsive controls are covered separately')
 def test_every_map_look_and_shallows_option_redraws_without_changing_simulation(atlas_page):
-    if atlas_page.viewport['name'] != 'desktop':
-        pytest.skip('Every look shares the same renderer; responsive controls are covered separately')
     page = atlas_page.page
     folder = atlas_page.server.world_dir
     before = {name: (folder / name).read_bytes() for name in ('world_data.npz', 'world_config.json')}
@@ -310,12 +309,11 @@ def _box_overlap(a, b):
             and min(a['y'] + a['height'], b['y'] + b['height']) - max(a['y'], b['y']) > 1)
 
 
+@pytest.mark.viewports('desktop', 'laptop', reason='below 900px the inspector is a bottom sheet and panels do not move')
 def test_hd_card_and_cell_inspector_never_cover_each_other_and_move_by_their_headers(atlas_page):
     # A tester: "when you have an HD region up the ui element blocks the
     # information box." The card docks at the top right, the inspector keeps
     # the left column, and either can be dragged or folded out of the way.
-    if atlas_page.viewport['name'] == 'compact':
-        pytest.skip('below 900px the inspector is a bottom sheet and panels do not move')
     page = atlas_page.page
     atlas_page.open_fixture_world()
     _appearance(page, '#btn-map-hd')

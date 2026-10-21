@@ -7,6 +7,7 @@ the world"), with "Rebuild the whole world instead" beside Apply. Applied, the
 rebuild solves only that area again: the log says so, no tectonics run, the
 peak stands in the saved world and the world records what was solved locally.
 """
+from e2e.browser_helpers import wait_for_saved as _wait_for
 import json
 import time
 from pathlib import Path
@@ -75,21 +76,10 @@ def _screen(page, lat, lon):
     return point["x"], point["y"]
 
 
-def _wait_for(predicate, what, timeout=600):
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        try:
-            if predicate():
-                return
-        except (OSError, ValueError, KeyError):
-            pass
-        time.sleep(0.5)
-    raise AssertionError(f"{what} did not happen in {timeout} s")
 
 
+@pytest.mark.viewports('desktop', reason='a real rebuild is the point; the review dialog is covered elsewhere')
 def test_a_small_peak_is_reviewed_and_rebuilt_locally(atlas_page):
-    if atlas_page.viewport["name"] != "desktop":
-        pytest.skip("a real rebuild is the point; the review dialog is covered elsewhere")
     page = atlas_page.page
     world_dir = _build_world()
     site = _site(world_dir)

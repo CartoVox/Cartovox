@@ -1,9 +1,9 @@
 """Behavior-preserving frontend Campaign domain extraction."""
 
+from functools import partial
+from node_helpers import run_commonjs
 import json
 import shutil
-import subprocess
-import textwrap
 from pathlib import Path
 
 import pytest
@@ -95,20 +95,7 @@ def test_disposed_campaign_controller_cannot_publish_pending_response(operation)
     assert result['unchanged'] and result['data']['active_id'] == 'original'
 
 
-def _run_campaign(script):
-    module = (WEB / "campaign.js").as_posix()
-    source = textwrap.dedent(f"""
-        const campaign = require({json.dumps(module)});
-        const result = (() => {{ {script} }})();
-        Promise.resolve(result).then(value =>
-          process.stdout.write(JSON.stringify(value)));
-    """)
-    result = subprocess.run(
-        [NODE, "-e", source], capture_output=True, text=True, timeout=60,
-    )
-    if result.returncode != 0:
-        raise AssertionError(result.stderr.strip() or "node failed")
-    return json.loads(result.stdout)
+_run_campaign = partial(run_commonjs, WEB / "campaign.js", binding='campaign')
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

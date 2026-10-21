@@ -697,7 +697,7 @@
           const response = await fetch('/api/import-workshop/inspect', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
+            body: (Helpers?.jsonRequestBody || JSON.stringify)({
               data_url: upload.data_url,
               filename: upload.name,
               crop_frame: cleanup.crop_frame,

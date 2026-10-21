@@ -9,6 +9,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function createGenerationRunnerModule(presentation) {
     'use strict';
+    const Helpers = typeof module !== 'undefined' && module.exports
+      ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
     // The finish says the tier the world was built at, which the job reports.
     const READY_WITHOUT_ATLAS = Object.freeze({
@@ -478,7 +480,7 @@
           const response = await request('/api/generate', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
+            body: (Helpers?.jsonRequestBody || JSON.stringify)({
               seed,
               ...(discovering ? { discover_card: true } : {}),
               preset,
@@ -491,7 +493,8 @@
               planet_profile: inputs.planet_profile ?? null,
               tectonic_intent: inputs.tectonic_intent ?? null,
               foundation_history_id: options.foundationHistoryId || null,
-              terrain_import: state.terrainImportUpload,
+              terrain_import: Helpers?.terrainGenerationUpload
+                ? Helpers.terrainGenerationUpload(state.terrainImportUpload) : state.terrainImportUpload,
               ...(imported?.world_name ? { name: imported.world_name } : {}),
               nation_brief: context.nationBriefPayload?.(),
               ...(candidate ? { candidate } : {}),

@@ -1,4 +1,6 @@
 """Undo survives a reload in the author-facing editors, and never outlives its document."""
+from functools import partial
+from e2e.browser_helpers import manuscript_command
 import json
 from pathlib import Path
 
@@ -35,9 +37,8 @@ def _object_count(page):
     return page.locator('#render-object-list option').count()
 
 
+@pytest.mark.viewports('desktop', reason='layouts are covered by the Render Studio journeys; this is about what is kept')
 def test_render_studio_undo_survives_reload_and_stale_history_is_set_aside(atlas_page):
-    if atlas_page.viewport["name"] != "desktop":
-        pytest.skip("layouts are covered by the Render Studio journeys; this is about what is kept")
     page = _open_render(atlas_page)
     open_object_panel(page)
     start = _object_count(page)
@@ -125,9 +126,8 @@ def _cell(page, x, y):
     return page.evaluate("([x, y]) => worldCanvasDomain.state.field[y * worldCanvasDomain.state.width + x]", [x, y])
 
 
+@pytest.mark.viewports('desktop', reason='the canvas layout is covered elsewhere; this is about what is kept')
 def test_world_canvas_undo_survives_reload_and_a_changed_draft_sets_it_aside(atlas_page):
-    if atlas_page.viewport["name"] != "desktop":
-        pytest.skip("the canvas layout is covered elsewhere; this is about what is kept")
     page = _open_draw(atlas_page)
     spots = [(200, 150), (500, 250), (800, 350)]
     before = [_cell(page, x, y) for x, y in spots]
@@ -192,9 +192,8 @@ def _settlement_names(page, ids):
     }""", ids)
 
 
+@pytest.mark.viewports('desktop', reason='layout is covered by the settlement journeys; this is about what is kept')
 def test_settlement_editor_undo_survives_reload_and_a_replaced_draft_sets_it_aside(atlas_page):
-    if atlas_page.viewport["name"] != "desktop":
-        pytest.skip("layout is covered by the settlement journeys; this is about what is kept")
     from test_settlement_generation_flow import open_generator, generate
     from test_settlement_editor_flow import edited
     from conftest import reveal
@@ -281,9 +280,8 @@ def _crust_digest(page):
     }""")
 
 
+@pytest.mark.viewports('desktop', reason='layout is covered by the Deep Time journeys; this is about what is kept')
 def test_deep_time_drawing_and_its_undo_survive_reload(atlas_page):
-    if atlas_page.viewport["name"] != "desktop":
-        pytest.skip("layout is covered by the Deep Time journeys; this is about what is kept")
     page = atlas_page.page
     canvas = _open_deep_time(page)
     page.locator('#history-generated').click()
@@ -323,23 +321,15 @@ def test_deep_time_drawing_and_its_undo_survive_reload(atlas_page):
     assert _crust_digest(page) == digests[1]
 
 
+@pytest.mark.viewports('desktop', reason='layout is covered by the Write journeys; this is about what is kept')
 def test_manuscript_chapter_undo_survives_reload_and_a_server_edit_sets_it_aside(atlas_page):
-    if atlas_page.viewport["name"] != "desktop":
-        pytest.skip("layout is covered by the Write journeys; this is about what is kept")
-    from test_write_flow import _remove_manuscript_fixture
+    from e2e.browser_helpers import _remove_manuscript_fixture
     page = atlas_page.page
     book = "Kept undo book"
     _remove_manuscript_fixture(atlas_page, book)
     base = atlas_page.server.url.rstrip('/') + '/api/worlds/world_professionalization'
 
-    def command(body):
-        return page.evaluate("""async ({url, body}) => {
-            const response = await fetch(url, {method: 'PATCH',
-                headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
-            const result = await response.json();
-            if (!response.ok) throw new Error(result.error);
-            return result;
-        }""", {'url': base + '/manuscript', 'body': body})
+    command = partial(manuscript_command, page)
 
     command({'action': 'create_book', 'title': book})
     command({'action': 'create_chapter', 'book': book, 'title': 'Kept',
@@ -419,9 +409,8 @@ def test_manuscript_chapter_undo_survives_reload_and_a_server_edit_sets_it_aside
     assert prose() == 'Rewritten in another window.'
 
 
+@pytest.mark.viewports('desktop', reason='layout is covered by the Sculpt journeys; this is about what is kept')
 def test_sculptor_undo_survives_reload_and_steps_over_a_changed_world_are_set_aside(atlas_page):
-    if atlas_page.viewport["name"] != "desktop":
-        pytest.skip("layout is covered by the Sculpt journeys; this is about what is kept")
     from test_sculpt_protection_flow import raise_sculptor
     page = atlas_page.page
     atlas_page.open_fixture_world()
@@ -468,10 +457,9 @@ def test_sculptor_undo_survives_reload_and_steps_over_a_changed_world_are_set_as
 
 @pytest.mark.skipif(not __import__('os').environ.get('CARTOVOX_UNDO_MEASURE'),
                     reason='measurement run: set CARTOVOX_UNDO_MEASURE=1')
+@pytest.mark.viewports('desktop', reason='one measurement')
 def test_measure_a_crowded_scene_history(atlas_page, tmp_path):
     """Storage and restore time for forty steps of a 5,000-object scene."""
-    if atlas_page.viewport['name'] != 'desktop':
-        pytest.skip('one measurement')
     import os
     from test_art_capacity_flow import open_scene
     from test_scene_capacity import capacity_appearance
@@ -538,10 +526,9 @@ def test_measure_a_crowded_scene_history(atlas_page, tmp_path):
 
 @pytest.mark.skipif(not __import__('os').environ.get('CARTOVOX_UNDO_MEASURE'),
                     reason='measurement run: set CARTOVOX_UNDO_MEASURE=1')
+@pytest.mark.viewports('desktop', reason='one measurement')
 def test_measure_a_big_chapter_history(atlas_page):
     """Storage and restore time for a 20,000-word chapter with a full undo history."""
-    if atlas_page.viewport['name'] != 'desktop':
-        pytest.skip('one measurement')
     page = atlas_page.page
     report = page.evaluate("""async () => {
       const kit = AtlasEditorKit, tools = AtlasManuscriptUndo;
@@ -578,9 +565,8 @@ def test_measure_a_big_chapter_history(atlas_page):
     assert report['same'] and report['groups'] == 100
 
 
+@pytest.mark.viewports('desktop', reason='the settings layout is covered elsewhere')
 def test_clear_undo_history_forgets_kept_and_open_histories(atlas_page):
-    if atlas_page.viewport["name"] != "desktop":
-        pytest.skip("the settings layout is covered elsewhere")
     page = _open_draw(atlas_page)
     _paint(page, 400, 200)
     _paint(page, 600, 300)

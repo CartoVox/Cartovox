@@ -94,6 +94,7 @@ def test_streamed_world_records_accept_legacy_file_timestamps(tmp_path):
     assert restored['world_data.npz'] == (tmp_path / 'world_data.npz').read_bytes()
 
 
+@pytest.mark.capacity
 @pytest.mark.skipif(os.environ.get('CARTOVOX_LARGE_REBUILD_TEST') != '1',
                     reason='opt in to the real 257 MiB archive round trip')
 def test_real_world_bundle_above_the_old_256_mib_limit_round_trips(tmp_path):

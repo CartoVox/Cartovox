@@ -140,9 +140,8 @@ def measure(page, kind):
             'max': round(max(times), 1), 'times': [round(value, 1) for value in times]}
 
 
+@pytest.mark.viewports('desktop', reason='one crowded sheet on the gated machine is the point; layouts are covered elsewhere')
 def test_five_thousand_objects_stay_under_fifty_milliseconds(atlas_page, tmp_path):
-    if atlas_page.viewport['name'] != 'desktop':
-        pytest.skip('one crowded sheet on the gated machine is the point; layouts are covered elsewhere')
     page = open_scene(atlas_page)
     size = load_recipe(page, tmp_path, capacity_appearance(5000))
     page.wait_for_function("document.querySelector('#render-object-count').textContent.startsWith('5000 / 5000')")
@@ -185,9 +184,8 @@ def test_five_thousand_objects_stay_under_fifty_milliseconds(atlas_page, tmp_pat
     assert rows['save']['ms'] < 20000
 
 
+@pytest.mark.viewports('desktop', reason='pointer geometry is the same at every layout')
 def test_box_selection_selects_what_it_meets_and_escape_cancels(atlas_page, tmp_path):
-    if atlas_page.viewport['name'] != 'desktop':
-        pytest.skip('pointer geometry is the same at every layout')
     page = open_scene(atlas_page)
     load_recipe(page, tmp_path, capacity_appearance(1200, 40))
     reveal(page, '#render-object-mode')

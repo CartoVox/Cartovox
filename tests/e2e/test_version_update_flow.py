@@ -13,6 +13,7 @@ were, and the previous version is a separate Library world that says whose it
 is. A second journey starts "Update all" in the Library and stops it: the
 world is left as it was and no copy remains.
 """
+
 from __future__ import annotations
 
 import dataclasses
@@ -140,9 +141,8 @@ def _open(atlas_page, name: str):
     return atlas_page.open_world_panel()
 
 
+@pytest.mark.viewports('desktop', reason="one real rebuild is the point; the row's layout is covered by the module tests")
 def test_a_world_an_older_build_made_is_updated_and_its_previous_version_kept(atlas_page):
-    if atlas_page.viewport["name"] != "desktop":
-        pytest.skip("one real rebuild is the point; the row's layout is covered by the module tests")
     page = atlas_page.page
     _clean()
     try:
@@ -286,9 +286,8 @@ def test_a_failed_update_can_use_its_kept_previous_version(atlas_page):
         _clean()
 
 
+@pytest.mark.viewports('desktop', reason='a real rebuild is the point')
 def test_update_all_runs_one_at_a_time_and_stopping_leaves_the_world_as_it_was(atlas_page):
-    if atlas_page.viewport["name"] != "desktop":
-        pytest.skip("a real rebuild is the point")
     page = atlas_page.page
     _clean()
     try:

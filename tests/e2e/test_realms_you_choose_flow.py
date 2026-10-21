@@ -80,9 +80,8 @@ def _settle(page):
         view.click()
 
 
+@pytest.mark.viewports('desktop', reason='two real rebuilds are the point; the controls are covered elsewhere')
 def test_generated_realms_are_cleared_and_a_drawn_realm_is_founded(atlas_page):
-    if atlas_page.viewport["name"] != "desktop":
-        pytest.skip("two real rebuilds are the point; the controls are covered elsewhere")
     page = atlas_page.page
     world_dir = _build_world()
     ground = _ground(world_dir)

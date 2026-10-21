@@ -5,10 +5,10 @@ what the tool says the last rebuild made of a line, from the build's own
 hydrology report row (world/river_inclusion.report).
 """
 
+from functools import partial
+from node_helpers import run_commonjs
 import json
 import shutil
-import subprocess
-import textwrap
 from pathlib import Path
 
 import pytest
@@ -22,17 +22,7 @@ pytestmark = pytest.mark.skipif(
     not NODE, reason="node is required to exercise browser modules")
 
 
-def run(script):
-    source = textwrap.dedent(f"""
-        const api = require({json.dumps(MODULE)});
-        const result = (() => {{ {script} }})();
-        process.stdout.write(JSON.stringify(result));
-    """)
-    done = subprocess.run([NODE, "-e", source], capture_output=True,
-                          text=True, timeout=60)
-    if done.returncode:
-        raise AssertionError(done.stderr.strip() or "node failed")
-    return json.loads(done.stdout)
+run = partial(run_commonjs, MODULE, binding='api')
 
 
 def say(row):

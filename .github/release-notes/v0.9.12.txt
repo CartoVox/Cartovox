@@ -6,6 +6,24 @@ This note grows as the work lands.
 
 ## Application and interface follow-up
 
+- Test-suite cleanup moves layout exclusions before browser/world setup,
+  consolidates repeated Node and authoring helpers, and gives every browser
+  journey a complete owned-library baseline. Unknown viewport names fail
+  collection; leftover active jobs fail cleanup rather than being erased.
+- Candidate interaction tests cover all three layouts with deterministic
+  results, while one real search/variation/Quick-build journey retains every
+  existing assertion in named phases. Command-palette checks now exercise
+  ranking, grouping, aliases, label cleanup and wrapping in the browser.
+- Added real partial-World-initialization retry coverage and an opt-in large
+  rebuild workflow: export, browser upload, generation, edited-lore/map/ground
+  comparisons and peak-memory receipts. Numerical matrices and V8-V10 edited
+  world interruption/recovery coverage remain in place.
+- Large rebuild import and generation requests use bounded JSON fragments
+  instead of an extra monolithic JSON string, fixing a browser crash exposed
+  by the new >256 MiB workflow. Client-only confirmation caches stay local
+  instead of repeating the source file in generation requests. Escaping,
+  confirmed interpretations, guides and authored inputs remain exact.
+
 - Desktop Sculpt has a persistent side palette with all 32 original icons and
   names beneath them. A wider, taller inspector separates Shape, Preview and
   Edits, with Help beside the tabs and comparison drafts in Edits. The map

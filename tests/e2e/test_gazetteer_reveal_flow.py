@@ -172,8 +172,7 @@ def test_revealing_respects_reduced_motion(atlas_page):
 # under the same kind of result list, in its own scrolling side panel.
 
 def _manuscript_world_panel(atlas_page):
-    from test_write_flow import (
-        _remove_manuscript_fixture, _submit_text, open_manage_books, open_panel)
+    from e2e.browser_helpers import _remove_manuscript_fixture, _submit_text, open_manage_books, open_manuscript_panel as open_panel
 
     page = atlas_page.page
     book = f"Reveal {atlas_page.viewport['name']}"
@@ -213,7 +212,7 @@ def _assert_side_revealed(page, name):
 
 
 def test_the_manuscript_world_panel_opens_a_dossier_in_sight(atlas_page):
-    from test_write_flow import _remove_manuscript_fixture
+    from e2e.browser_helpers import _remove_manuscript_fixture
 
     page, rows, book = _manuscript_world_panel(atlas_page)
     try:

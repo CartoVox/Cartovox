@@ -55,9 +55,8 @@ def test_detail_preview_changes_with_build_tier_and_low_memory(atlas_page,tmp_pa
     page.locator('#create-choose').screenshot(path=str(tmp_path/'tier-preview.png'))
 
 
+@pytest.mark.viewports('desktop', reason='Run the real generation once; controls run at every size.')
 def test_preview_seed_build_save_and_reopen_preserve_inputs(atlas_page,tmp_path):
-    if atlas_page.viewport['name'] != 'desktop':
-        pytest.skip('Run the real generation once; controls run at every size.')
     page = open_create(atlas_page)
     atlas_page.open_create_step('build')
     page.locator('.create-make-option:has(#create-make-sketch)').click()

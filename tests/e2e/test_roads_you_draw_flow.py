@@ -12,6 +12,7 @@ the map and in the pending list, applies it, and reads it back from the
 rebuilt world as author canon in every place roads are read. The terrain is
 the same member for member throughout.
 """
+from e2e.browser_helpers import wait_for_saved as _wait_for
 import dataclasses
 import hashlib
 import json
@@ -64,16 +65,6 @@ def _roads(world_dir):
             if row["properties"].get("type") == "Road"]
 
 
-def _wait_for(predicate, what, timeout=300):
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        try:
-            if predicate():
-                return
-        except (OSError, ValueError, KeyError):
-            pass
-        time.sleep(0.5)
-    raise AssertionError(f"{what} did not happen in {timeout} s")
 
 
 def _settle(page):
@@ -93,9 +84,8 @@ def _screen(page, lat, lon):
     return point["x"], point["y"]
 
 
+@pytest.mark.viewports('desktop', reason='two real rebuilds are the point; the controls are covered elsewhere')
 def test_roads_switched_on_and_a_drawn_road_is_built(atlas_page):
-    if atlas_page.viewport["name"] != "desktop":
-        pytest.skip("two real rebuilds are the point; the controls are covered elsewhere")
     page = atlas_page.page
     world_dir = _build_world()
     ground = _ground(world_dir)

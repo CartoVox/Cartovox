@@ -467,10 +467,9 @@ def test_no_button_option_or_label_is_cut_off(atlas_page):
         assert row["userText"] in USER_TEXT, row
 
 
+@pytest.mark.viewports('desktop', reason='the measurement does not depend on the window')
 def test_the_scan_sees_cut_text_and_spares_whole_text(atlas_page):
     """The measurement itself: what it must catch, and what it must not."""
-    if atlas_page.viewport["name"] != "desktop":
-        pytest.skip("the measurement does not depend on the window")
     page = atlas_page.page
     page.evaluate("""() => {
       const host = document.createElement('div');

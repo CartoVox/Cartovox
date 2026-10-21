@@ -16,7 +16,7 @@ pytestmark = pytest.mark.e2e
 
 
 def test_solved_travel_inputs_survive_scene_handoff_checks_reload_and_route_reopen(atlas_page):
-    from test_write_flow import open_panel
+    from e2e.browser_helpers import open_manuscript_panel as open_panel
     page = atlas_page.page
     book = f"Travel handoff {atlas_page.viewport['name']}"
     directory = atlas_page.server.world_dir / 'codex' / 'novels' / book
@@ -149,9 +149,8 @@ def test_place_review_cancel_create_reload_and_return(atlas_page):
         shutil.rmtree(directory, ignore_errors=True)
 
 
+@pytest.mark.viewports('laptop', reason='split save conflict is covered at laptop width')
 def test_failed_split_save_blocks_handoff_then_retry_keeps_both_drafts(atlas_page):
-    if atlas_page.viewport['name'] != 'laptop':
-        pytest.skip('split save conflict is covered at laptop width')
     page = atlas_page.page
     book = 'Split handoff'
     directory = atlas_page.server.world_dir / 'codex' / 'novels' / book
@@ -206,9 +205,8 @@ def test_failed_split_save_blocks_handoff_then_retry_keeps_both_drafts(atlas_pag
         shutil.rmtree(directory, ignore_errors=True)
 
 
+@pytest.mark.viewports('laptop', reason='child-map return is covered at laptop width')
 def test_child_map_handoff_returns_to_its_own_view_after_reload(atlas_page):
-    if atlas_page.viewport['name'] != 'laptop':
-        pytest.skip('child-map return is covered at laptop width')
     page = atlas_page.page
     world = atlas_page.server.world_dir
     regional_file = world / 'regional_projects.json'

@@ -61,6 +61,49 @@
     try { return (typeof state !== 'undefined' && state) ? state : {}; } catch (_error) { return {}; }
   }
 
+  let jsonBodySequence = 0;
+  function terrainGenerationUpload(upload) {
+    if (!upload || typeof upload !== 'object') return upload;
+    // This client-only comparison snapshot repeats the entire source data
+    // URL. The server reads the confirmed interpretation, not this UI cache.
+    const {confirmed_inputs, ...payload} = upload;
+    return payload;
+  }
+
+  function jsonRequestBody(value) {
+    // Large base64 imports otherwise exist as both a huge JS JSON string
+    // and fetch's encoded body. Keep normal requests as strings. For large
+    // strings, serialize the envelope once and encode bounded JSON fragments
+    // into a Blob; the server receives exactly the same JSON values.
+    let text, strings, prefix, collision;
+    do {
+      prefix = `\u0000cartovox-body-${++jsonBodySequence}-`;
+      strings = [];
+      collision = false;
+      text = JSON.stringify(value, (key, item) => {
+        if (key.includes(prefix) || typeof item === 'string' && item.includes(prefix)) collision = true;
+        if (typeof item !== 'string' || item.length < 1024 * 1024) return item;
+        const marker = `${prefix}${strings.length}\u0000`;
+        strings.push({marker: JSON.stringify(marker), value: item});
+        return marker;
+      });
+    } while (collision);
+    if (!strings.length) return text;
+    const parts = [];
+    let cursor = 0;
+    for (const item of strings) {
+      const start = text.indexOf(item.marker, cursor);
+      parts.push(text.slice(cursor, start), '"');
+      for (let offset = 0; offset < item.value.length; offset += 65536) {
+        parts.push(JSON.stringify(item.value.slice(offset, offset + 65536)).slice(1, -1));
+      }
+      parts.push('"');
+      cursor = start + item.marker.length;
+    }
+    parts.push(text.slice(cursor));
+    return new Blob(parts, {type: 'application/json'});
+  }
+
   function clamp(value, low, high) {
     return Math.max(low, Math.min(high, value));
   }
@@ -265,6 +308,8 @@
     setControlLabel,
     confirmThen,
     appState,
+    jsonRequestBody,
+    terrainGenerationUpload,
     clamp,
     cloneJson,
     safeFilename,

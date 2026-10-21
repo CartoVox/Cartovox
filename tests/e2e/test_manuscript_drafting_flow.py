@@ -3,7 +3,7 @@ from urllib.parse import quote
 
 import pytest
 
-from test_write_flow import _remove_manuscript_fixture, open_panel
+from e2e.browser_helpers import _remove_manuscript_fixture, open_manuscript_panel as open_panel
 
 pytestmark = pytest.mark.e2e
 BASE = "/api/worlds/world_professionalization"

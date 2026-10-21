@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
+from e2e.browser_helpers import open_manuscript_panel as open_panel
+from functools import partial
+from e2e.browser_helpers import manuscript_command
+
 from compendium_helpers import open_compendium_section, open_compendium_transfers
 
+from e2e.browser_helpers import (_remove_manuscript_fixture, _submit_text, open_book_menu, open_chapter_menu, open_manage_books, open_more_menu)
 import json
 import hashlib
 import posixpath
@@ -20,97 +25,18 @@ import pytest
 pytestmark = pytest.mark.e2e
 
 
-def open_more_menu(page):
-    """Reach a writing tool: the rarer marks live in the strip's Format menu."""
-    if page.locator("#write-more").count():
-        page.evaluate("document.getElementById('write-more').open = true")
-    return page
 
 
-def open_panel(page, tab):
-    """Open the manuscript panel on a tab.
-
-    The strip's one toggle opens it; the panel's own tabs switch it, and
-    they are inside the panel, so it has to be showing first.
-    """
-    side = page.locator('#manuscript-side')
-    if side.evaluate("el => el.classList.contains('hidden')"):
-        page.locator('#write-panel-toggle').click()
-        side.wait_for(state='visible')
-    page.locator(f'#manuscript-side-tabs [data-side-tab="{tab}"]').click()
-    return page
 
 
-def open_chapter_menu(page):
-    """Reach a chapter action: they live in the strip's Chapter menu."""
-    menu = page.locator("#write-chapter-menu")
-    if menu.count():
-        page.evaluate("document.getElementById('write-chapter-menu').open = true")
-    return page
 
 
-def open_book_menu(page):
-    """Reach a book-level control: they live in the strip's Book tools menu."""
-    menu = page.locator("#write-book-menu")
-    if menu.count():
-        page.evaluate("document.getElementById('write-book-menu').open = true")
-    return page
 
 
-def open_manage_books(page):
-    """Reach New book, Import book, Import Scrivener, Rename or Trash book.
-
-    With a book open they live in the column's Book group, behind Manage;
-    with no book they already stand open, and opening it again is harmless.
-    """
-    menu = page.locator("#write-rail-book-menu")
-    if menu.count():
-        page.evaluate("document.getElementById('write-rail-book-menu').open = true")
-    return page
 
 
-def _submit_text(page, label: str, value: str) -> None:
-    modal = page.locator("#text-input-modal")
-    modal.wait_for(state="visible")
-    field = modal.locator("#text-input-value")
-    field.fill(value)
-    modal.get_by_role("button", name=label, exact=True).click()
-    modal.wait_for(state="hidden")
 
 
-def _remove_manuscript_fixture(atlas_page, book: str, import_name: str = "") -> None:
-    """Keep the shared disposable world identical across viewport runs."""
-    novels = atlas_page.server.world_dir / "codex" / "novels"
-    shutil.rmtree(novels / book, ignore_errors=True)
-    trash = novels / ".trash"
-    if trash.is_dir():
-        for item in trash.iterdir():
-            meta_path = item / "trash.json"
-            try:
-                meta = json.loads(meta_path.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                continue
-            if meta.get("book") == book:
-                shutil.rmtree(item, ignore_errors=True)
-    if not import_name:
-        return
-    stem = Path(import_name).stem
-    for path in (
-        atlas_page.server.world_dir / "codex" / "Author imports" / f"{stem}.md",
-        atlas_page.server.world_dir / "writing_imports" / "originals" / import_name,
-    ):
-        try:
-            path.unlink()
-        except FileNotFoundError:
-            pass
-    manifest_path = atlas_page.server.world_dir / "writing_imports" / "manifest.json"
-    try:
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return
-    manifest["imports"] = [row for row in manifest.get("imports", [])
-                           if row.get("original_name") != import_name]
-    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
 
 def _open_lore_editor(page) -> None:
@@ -482,14 +408,7 @@ def test_manuscript_read_print_and_immediate_export_keep_the_entire_book(atlas_p
     base = atlas_page.server.url.rstrip('/') + '/api/worlds/world_professionalization'
     words = [f'passage{index:04d}' for index in range(1800)]
 
-    def command(body):
-        return page.evaluate("""async ({url, body}) => {
-            const response = await fetch(url, {method: 'PATCH',
-                headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
-            const result = await response.json();
-            if (!response.ok) throw new Error(result.error);
-            return result;
-        }""", {'url': base + '/manuscript', 'body': body})
+    command = partial(manuscript_command, page)
 
     command({'action': 'create_book', 'title': book})
     figures = page.request.get(base + '/manuscript/figures').json()['figures']
@@ -557,14 +476,7 @@ def test_manuscript_removal_confirmation_cancel_and_undo(atlas_page):
     page = atlas_page.page
     book = f"Removal book {atlas_page.viewport['name']}"
     base = atlas_page.server.url.rstrip('/') + '/api/worlds/world_professionalization'
-    def command(body):
-        return page.evaluate("""async ({url, body}) => {
-            const response = await fetch(url, {method: 'PATCH',
-                headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
-            const result = await response.json();
-            if (!response.ok) throw new Error(result.error);
-            return result;
-        }""", {'url': base + '/manuscript', 'body': body})
+    command = partial(manuscript_command, page)
     command({'action': 'create_book', 'title': book})
     figure = page.request.get(base + '/manuscript/figures').json()['figures'][0]['path']
     command({'action': 'create_chapter', 'book': book, 'title': 'One',
@@ -617,16 +529,8 @@ def test_insights_tables_show_prose_not_markup(atlas_page):
     from playwright.sync_api import expect
     page = atlas_page.page
     book = f"Insights book {atlas_page.viewport['name']}"
-    base = atlas_page.server.url.rstrip('/') + '/api/worlds/world_professionalization'
 
-    def command(body):
-        return page.evaluate("""async ({url, body}) => {
-            const response = await fetch(url, {method: 'PATCH',
-                headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
-            const result = await response.json();
-            if (!response.ok) throw new Error(result.error);
-            return result;
-        }""", {'url': base + '/manuscript', 'body': body})
+    command = partial(manuscript_command, page)
 
     command({'action': 'create_book', 'title': book})
     command({'action': 'create_chapter', 'book': book, 'title': 'The Reading',
@@ -697,16 +601,8 @@ def test_a_chapter_journey_calendar_and_weather_are_drawn_and_placed(atlas_page)
     from playwright.sync_api import expect
     page = atlas_page.page
     book = f"Figures book {atlas_page.viewport['name']}"
-    base = atlas_page.server.url.rstrip('/') + '/api/worlds/world_professionalization'
 
-    def command(body):
-        return page.evaluate("""async ({url, body}) => {
-            const response = await fetch(url, {method: 'PATCH',
-                headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
-            const result = await response.json();
-            if (!response.ok) throw new Error(result.error);
-            return result;
-        }""", {'url': base + '/manuscript', 'body': body})
+    command = partial(manuscript_command, page)
 
     command({'action': 'create_book', 'title': book})
     command({'action': 'create_chapter', 'book': book, 'title': 'Crossing',
@@ -789,17 +685,9 @@ def test_insights_credit_dialogue_to_the_characters_tags_name(atlas_page):
     from playwright.sync_api import expect
     page = atlas_page.page
     book = f"Speakers book {atlas_page.viewport['name']}"
-    base = atlas_page.server.url.rstrip('/') + '/api/worlds/world_professionalization'
     character = atlas_page.server.world_dir / 'codex' / 'characters' / 'Mara Venn.md'
 
-    def command(body):
-        return page.evaluate("""async ({url, body}) => {
-            const response = await fetch(url, {method: 'PATCH',
-                headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
-            const result = await response.json();
-            if (!response.ok) throw new Error(result.error);
-            return result;
-        }""", {'url': base + '/manuscript', 'body': body})
+    command = partial(manuscript_command, page)
 
     command({'action': 'create_character', 'name': 'Mara Venn', 'fields': {'aliases': 'the Captain'}})
     command({'action': 'create_book', 'title': book})
@@ -901,14 +789,9 @@ def test_chapter_rows_show_whole_titles_and_open_beside_from_their_own_gutter(at
     from playwright.sync_api import expect
     page = atlas_page.page
     book = f"Long titles {atlas_page.viewport['name']}"
-    base = "/api/worlds/world_professionalization"
     _remove_manuscript_fixture(atlas_page, book)
 
-    def command(body):
-        return page.evaluate("""async ({url, body}) => {
-          const r = await fetch(url, {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
-          const value = await r.json(); if (!r.ok) throw Error(value.error); return value;
-        }""", {"url": base + "/manuscript", "body": body})
+    command = partial(manuscript_command, page)
 
     title = "The Long Night Before the Bells of Harrowgate Rang"
     command({"action": "create_book", "title": book})
@@ -947,11 +830,7 @@ def test_two_chapters_write_side_by_side_and_a_passage_moves_across(atlas_page):
     base = "/api/worlds/world_professionalization"
     _remove_manuscript_fixture(atlas_page, book)
 
-    def command(body):
-        return page.evaluate("""async ({url, body}) => {
-          const r = await fetch(url, {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
-          const value = await r.json(); if (!r.ok) throw Error(value.error); return value;
-        }""", {"url": base + "/manuscript", "body": body})
+    command = partial(manuscript_command, page)
 
     def saved(file):
         return page.request.get(
@@ -1096,16 +975,8 @@ def test_a_misspelt_world_name_is_found_and_its_scene_opens(atlas_page):
     from playwright.sync_api import expect
     page = atlas_page.page
     book = f"Slips book {atlas_page.viewport['name']}"
-    base = atlas_page.server.url.rstrip('/') + '/api/worlds/world_professionalization'
 
-    def command(body):
-        return page.evaluate("""async ({url, body}) => {
-            const response = await fetch(url, {method: 'PATCH',
-                headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
-            const result = await response.json();
-            if (!response.ok) throw new Error(result.error);
-            return result;
-        }""", {'url': base + '/manuscript', 'body': body})
+    command = partial(manuscript_command, page)
 
     command({'action': 'create_book', 'title': book})
     command({'action': 'create_chapter', 'book': book, 'title': 'Opening',
@@ -1137,16 +1008,8 @@ def test_a_finding_can_be_accepted_and_low_confidence_waits_to_be_asked_for(atla
     from playwright.sync_api import expect
     page = atlas_page.page
     book = f"Canon book {atlas_page.viewport['name']}"
-    base = atlas_page.server.url.rstrip('/') + '/api/worlds/world_professionalization'
 
-    def command(body):
-        return page.evaluate("""async ({url, body}) => {
-            const response = await fetch(url, {method: 'PATCH',
-                headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
-            const result = await response.json();
-            if (!response.ok) throw new Error(result.error);
-            return result;
-        }""", {'url': base + '/manuscript', 'body': body})
+    command = partial(manuscript_command, page)
 
     command({'action': 'create_book', 'title': book})
     command({'action': 'create_chapter', 'book': book, 'title': 'Borders',
@@ -1185,14 +1048,7 @@ def test_checks_explain_unavailable_inputs_retry_and_notice_external_edits(atlas
     from playwright.sync_api import expect
     page = atlas_page.page
     book = f"Coverage book {atlas_page.viewport['name']}"
-    base = atlas_page.server.url.rstrip('/') + '/api/worlds/world_professionalization'
-    def command(body):
-        return page.evaluate("""async ({url, body}) => {
-            const response = await fetch(url, {method: 'PATCH',
-                headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
-            if (!response.ok) throw new Error(await response.text());
-            return response.json();
-        }""", {'url': base + '/manuscript', 'body': body})
+    command = partial(manuscript_command, page)
     command({'action': 'create_book', 'title': book})
     command({'action': 'create_chapter', 'book': book, 'title': 'Opening',
              'markdown': 'The gates of Westhavn were shut. [[No such page]]\n'})
@@ -1238,13 +1094,7 @@ def test_scene_journey_matches_checks_travel_and_keeps_its_mode(atlas_page):
     from playwright.sync_api import expect
     page = atlas_page.page
     book = f"Journeys book {atlas_page.viewport['name']}"
-    base = atlas_page.server.url.rstrip('/') + '/api/worlds/world_professionalization'
-    def command(body):
-        return page.evaluate("""async ({url, body}) => {
-            const response = await fetch(url, {method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-            if (!response.ok) throw new Error(await response.text());
-            return response.json();
-        }""", {'url':base+'/manuscript','body':body})
+    command = partial(manuscript_command, page)
     command({'action':'create_book','title':book})
     for title, place in [('Departure','cities:C1'), ('Arrival','cities:s1')]:
         command({'action':'create_chapter','book':book,'title':title,'markdown':'The gates were shut.\n'})

@@ -17,6 +17,7 @@ Replace the old course, shows the stretch that goes dry dashed, and after a
 rebuild says what became of it; edited without the choice, the old course
 comes back.
 """
+from e2e.browser_helpers import wait_for_saved as _wait_for
 import json
 import time
 from pathlib import Path
@@ -162,21 +163,10 @@ def _click(page, places):
         page.mouse.click(x, y)
 
 
-def _wait_for(predicate, what, timeout=600):
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        try:
-            if predicate():
-                return
-        except (OSError, ValueError, KeyError):
-            pass
-        time.sleep(0.5)
-    raise AssertionError(f"{what} did not happen in {timeout} s")
 
 
+@pytest.mark.viewports('desktop', reason='a real rebuild is the point; the controls are covered elsewhere')
 def test_a_river_line_is_checked_staged_built_edited_and_deleted(atlas_page):
-    if atlas_page.viewport["name"] != "desktop":
-        pytest.skip("a real rebuild is the point; the controls are covered elsewhere")
     page = atlas_page.page
     world_dir = _build_world()
     atlas_page.reload()
@@ -366,9 +356,8 @@ def _course_move(world_dir, page):
     raise AssertionError("no course to move on the open sheet")
 
 
+@pytest.mark.viewports('desktop', reason='a real rebuild is the point; the controls are covered elsewhere')
 def test_a_river_line_replaces_the_old_course_and_gives_it_back(atlas_page):
-    if atlas_page.viewport["name"] != "desktop":
-        pytest.skip("a real rebuild is the point; the controls are covered elsewhere")
     page = atlas_page.page
     world_dir = _build_world()
     atlas_page.reload()
@@ -502,9 +491,8 @@ def _branch(world_dir, page):
     raise AssertionError("no branch to take away on the open sheet")
 
 
+@pytest.mark.viewports('desktop', reason='a real rebuild is the point; the controls are covered elsewhere')
 def test_a_branch_is_added_and_another_taken_away(atlas_page):
-    if atlas_page.viewport["name"] != "desktop":
-        pytest.skip("a real rebuild is the point; the controls are covered elsewhere")
     page = atlas_page.page
     world_dir = _build_world()
     atlas_page.reload()

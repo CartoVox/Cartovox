@@ -13,7 +13,7 @@ from __future__ import annotations
 import pytest
 
 from e2e.clipped_text import format_rows, scan
-from e2e.test_candidate_choice_flow import BUILD_TIMEOUT, SEARCH_TIMEOUT, whole_search
+from e2e.candidate_helpers import BUILD_TIMEOUT, SEARCH_TIMEOUT, whole_search
 
 pytestmark = pytest.mark.e2e
 

@@ -52,9 +52,8 @@ def _open_view(atlas_page, group, view):
     return legend
 
 
+@pytest.mark.viewports('desktop', reason='the keys and layers are the point; the shell is covered elsewhere')
 def test_life_culture_and_uv_maps_open_with_their_keys(atlas_page):
-    if atlas_page.viewport["name"] != "desktop":
-        pytest.skip("the keys and layers are the point; the shell is covered elsewhere")
     page = atlas_page.page
     world_dir = atlas_page.server.world_dir
     saved = _give_the_fixture_peoples_and_ground(world_dir)
@@ -98,10 +97,9 @@ def test_life_culture_and_uv_maps_open_with_their_keys(atlas_page):
             (world_dir / name).write_bytes(content)
 
 
+@pytest.mark.viewports('desktop', reason='saved-data availability is independent of the shell width')
 def test_missing_culture_layers_stay_disabled_then_open_when_data_is_available(atlas_page, tmp_path):
     """Legacy worlds with numeric realms must not offer a broken image."""
-    if atlas_page.viewport["name"] != "desktop":
-        pytest.skip("saved-data availability is independent of the shell width")
     page = atlas_page.page
     world = atlas_page.server.world_dir
     saved = {name: (world / name).read_bytes() for name in

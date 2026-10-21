@@ -7,7 +7,7 @@ from urllib.parse import quote, urljoin
 import pytest
 
 from axe_probe import audit
-from test_write_flow import _remove_manuscript_fixture, open_book_menu, open_panel
+from e2e.browser_helpers import _remove_manuscript_fixture, open_book_menu, open_manuscript_panel as open_panel
 
 pytestmark = pytest.mark.e2e
 BASE = '/api/worlds/world_professionalization'

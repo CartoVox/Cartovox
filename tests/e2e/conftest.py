@@ -47,6 +47,13 @@ VIEWPORTS = (
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     """Make the browser suite opt-in, and divisible across CI jobs."""
+    from e2e.selection import select_viewports
+
+    select_viewports(items)
+    for item in items:
+        if (item.get_closest_marker('capacity')
+                and os.environ.get('CARTOVOX_LARGE_REBUILD_TEST') != '1'):
+            item.add_marker(pytest.mark.skip(reason='set CARTOVOX_LARGE_REBUILD_TEST=1 for large-data workflows'))
     if not E2E_ENABLED:
         reason = "set ATLAS_E2E=1 to run the real-browser suite"
         skip = pytest.mark.skip(reason=reason)
@@ -452,6 +459,8 @@ def atlas_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[AtlasServ
         pytest.skip("set ATLAS_E2E=1 to run the real-browser suite")
 
     data_root = tmp_path_factory.mktemp("atlas-e2e-data")
+    from e2e.library_state import OWNER
+    (data_root / OWNER).write_text(str(data_root.resolve()))
     matplotlib_root = tmp_path_factory.mktemp("atlas-e2e-matplotlib")
     prior_data = os.environ.get("CARTOVOX_DATA_DIR")
     prior_matplotlib = os.environ.get("MPLCONFIGDIR")
@@ -572,26 +581,41 @@ def _write_failure_artifacts(session: AtlasBrowserPage,
 
 
 @pytest.fixture
+def isolated_library(atlas_server):
+    """One owned filesystem baseline per journey, including non-world data.
+
+    Custom journey fixtures run after this autouse boundary. Do not erase a
+    previous journey's unfinished generation: report that ownership leak.
+    """
+    from e2e.library_state import reset_library
+    from world.jobs import REGISTRY
+    with atlas_server.request_lifecycle.quiesce():
+        with REGISTRY.lock:
+            active = [key for key, job in REGISTRY.jobs.items()
+                      if job.get('status') in ('running', 'queued')]
+            if active:
+                raise AssertionError(f'Previous journey left active jobs: {active}')
+            REGISTRY.jobs.clear()
+            REGISTRY.aliases.clear()
+            REGISTRY._checkpoints.clear()
+        reset_library(atlas_server.data_root)
+        _fixture_world(atlas_server.data_root)
+
+
+@pytest.fixture(autouse=True)
+def _journey_library(isolated_library):
+    """Order library reset before every function-scoped journey fixture."""
+
+
+@pytest.fixture
 def atlas_page(
     browser_engine: Any,
     atlas_server: AtlasServer,
     viewport: dict[str, Any],
     request: pytest.FixtureRequest,
+    isolated_library,
 ) -> Iterator[AtlasBrowserPage]:
     """Give each test clean storage, strict failure collectors, and tracing."""
-    # Browser storage is already per-context. Reset the exact deterministic
-    # saved world as well, so a failed authoring journey cannot leak a draft,
-    # era, campaign, or revision into the next viewport.
-    # A closed browser can leave an accepted image read finishing in its
-    # server thread. Reset the saved world after those publications finish.
-    with atlas_server.request_lifecycle.quiesce():
-        _fixture_world(atlas_server.data_root)
-        # Drawings live beside the worlds, not in the browser: one journey's
-        # drafts would otherwise reopen as the next journey's canvas.
-        shutil.rmtree(atlas_server.data_root / "drawing-drafts", ignore_errors=True)
-        # Collection metadata also lives outside the fixture world. A fresh
-        # fixture at the same path must not inherit another journey's card.
-        shutil.rmtree(atlas_server.data_root / "world-collection", ignore_errors=True)
     context = browser_engine.new_context(
         viewport={"width": viewport["width"], "height": viewport["height"]},
         device_scale_factor=getattr(request.node, "callspec", None).params.get("pixel_ratio", 1)
@@ -617,7 +641,12 @@ def atlas_page(
     """ % json.dumps(atlas_server.version))
     # Network/DOM snapshots are enough to reproduce a UI failure. Embedding
     # every source file made teardown slower than the journeys themselves.
-    context.tracing.start(screenshots=True, snapshots=True, sources=False)
+    # A capacity test sends hundreds of MiB. Recording another copy of every
+    # upload through DevTools distorts its memory measurement and can exhaust
+    # the browser. Keep collectors, screenshots and RSS receipts active.
+    tracing = request.node.get_closest_marker('capacity') is None
+    if tracing:
+        context.tracing.start(screenshots=True, snapshots=True, sources=False)
     page = context.new_page()
     failures = BrowserFailures()
     server_log_start = len(atlas_server.logs)
@@ -703,12 +732,13 @@ def atlas_page(
         artifact_dir = _artifact_directory(request, viewport)
         if should_capture:
             _write_failure_artifacts(session, artifact_dir, server_log_start)
-            try:
-                context.tracing.stop(path=str(artifact_dir / "trace.zip"))
-            except Exception as error:  # pragma: no cover - diagnostic fallback
-                (artifact_dir / "trace-error.txt").write_text(
-                    str(error), encoding="utf-8")
-        else:
+            if tracing:
+                try:
+                    context.tracing.stop(path=str(artifact_dir / "trace.zip"))
+                except Exception as error:  # pragma: no cover - diagnostic fallback
+                    (artifact_dir / "trace-error.txt").write_text(
+                        str(error), encoding="utf-8")
+        elif tracing:
             context.tracing.stop()
         context.close()
         if collector_messages:

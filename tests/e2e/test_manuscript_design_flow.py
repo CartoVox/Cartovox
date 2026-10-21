@@ -1,4 +1,6 @@
 """Caption editing, book cover selection and page furniture through the UI."""
+from e2e.browser_helpers import open_manuscript_panel as open_panel
+from e2e.browser_helpers import (_remove_manuscript_fixture, _submit_text, open_book_menu, open_chapter_menu, open_manage_books, open_more_menu)
 import json
 import re
 from pathlib import Path
@@ -8,41 +10,12 @@ import pytest
 pytestmark = pytest.mark.e2e
 
 
-def open_more_menu(page):
-    """Reach a writing tool: the rarer marks live in the strip's Format menu."""
-    if page.locator("#write-more").count():
-        page.evaluate("document.getElementById('write-more').open = true")
-    return page
 
 
-def open_panel(page, tab):
-    """Open the manuscript panel on a tab.
-
-    The strip's one toggle opens it; the panel's own tabs switch it, and
-    they are inside the panel, so it has to be showing first.
-    """
-    side = page.locator('#manuscript-side')
-    if side.evaluate("el => el.classList.contains('hidden')"):
-        page.locator('#write-panel-toggle').click()
-        side.wait_for(state='visible')
-    page.locator(f'#manuscript-side-tabs [data-side-tab="{tab}"]').click()
-    return page
 
 
-def open_chapter_menu(page):
-    """Reach a chapter action: they live in the strip's Chapter menu."""
-    menu = page.locator("#write-chapter-menu")
-    if menu.count():
-        page.evaluate("document.getElementById('write-chapter-menu').open = true")
-    return page
 
 
-def open_book_menu(page):
-    """Reach a book-level control: they live in the strip's Book menu."""
-    menu = page.locator("#write-book-menu")
-    if menu.count():
-        page.evaluate("document.getElementById('write-book-menu').open = true")
-    return page
 
 
 def test_manuscript_design_survives_reload_and_print(atlas_page, tmp_path):

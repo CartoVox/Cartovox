@@ -70,9 +70,8 @@ def _legacy_world(tmp_path, world_id, config, built):
     return json.loads(done.stdout.strip().splitlines()[-1])
 
 
+@pytest.mark.viewports('desktop', reason='One actual full rebuild; responsive update UI is covered by existing journeys.')
 def test_existing_built_region_reopens_unchanged_and_explicit_update_accounts_rain(atlas_page, tmp_path):
-    if atlas_page.viewport['name'] != 'desktop':
-        pytest.skip('One actual full rebuild; responsive update UI is covered by existing journeys.')
     from world.config import CONFIG
     from world.manifest import ensure_manifest, record_revision, update_manifest
     from world.manager import rebuild_index

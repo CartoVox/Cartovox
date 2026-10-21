@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from playwright.sync_api import expect
 
-from test_write_flow import open_panel
+from e2e.browser_helpers import open_manuscript_panel as open_panel
 
 pytestmark = pytest.mark.e2e
 

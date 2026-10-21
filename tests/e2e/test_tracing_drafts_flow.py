@@ -112,6 +112,7 @@ def _wait_footer(page, text):
         " && !document.querySelector('#import-viewer-apply').disabled", arg=text, timeout=60000)
 
 
+@pytest.mark.viewports('desktop', 'laptop', reason='the coastline panel covers the island on a phone; the draft is the same')
 def test_painted_corrections_survive_save_close_reload_and_become_the_coastline(atlas_page):
     """The tester's trace: Detect, Paint water, Save now, close, reopen.
 
@@ -121,8 +122,6 @@ def test_painted_corrections_survive_save_close_reload_and_become_the_coastline(
     nothing in it. Painting also folded away the one button that used the
     corrections, and the window's own finish button wanted an outline.
     """
-    if atlas_page.viewport['name'] == 'compact':
-        pytest.skip('the coastline panel covers the island on a phone; the draft is the same')
     page = open_create(atlas_page)
     page.locator('#terrain-heightfield-file').set_input_files({
         'name': 'Naked_Map.png', 'mimeType': 'image/png', 'buffer': _island_png()})

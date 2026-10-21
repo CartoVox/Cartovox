@@ -69,9 +69,8 @@ def _ground(page, where):
     return climate.inner_text()
 
 
+@pytest.mark.viewports('desktop', reason='one real rebuild is the point; the dialogs are covered elsewhere')
 def test_a_white_and_a_black_sand_desert_are_read_built_drawn_and_inspected(atlas_page):
-    if atlas_page.viewport["name"] != "desktop":
-        pytest.skip("one real rebuild is the point; the dialogs are covered elsewhere")
     page = atlas_page.page
     world_dir = _build_world()
     WHITE, BLACK = two_deserts(world_dir)

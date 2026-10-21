@@ -119,9 +119,8 @@ def test_prepared_backup_after_reload_can_be_downloaded_and_removed(atlas_page):
     assert not package.exists() and atlas_page.server.world_dir.is_dir()
 
 
+@pytest.mark.viewports('desktop', reason='The real simulation is exercised once; collection controls run at all three sizes.')
 def test_real_discovery_generation_mints_one_card_and_reopening_keeps_it(atlas_page,monkeypatch):
-    if atlas_page.viewport['name']!='desktop':
-        pytest.skip('The real simulation is exercised once; collection controls run at all three sizes.')
     from world import world_collection
     from conftest import opened_world_id
     # Fix the test's entropy stream, not the generator's implementation:

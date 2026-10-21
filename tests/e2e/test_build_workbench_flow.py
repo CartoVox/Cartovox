@@ -49,9 +49,8 @@ def _click_centre(page):
     return box
 
 
+@pytest.mark.viewports('desktop', reason='one real build and one real rebuild are the point')
 def test_a_raise_staged_while_the_world_builds_is_applied_after_it_is_saved(atlas_page):
-    if atlas_page.viewport["name"] != "desktop":
-        pytest.skip("one real build and one real rebuild are the point")
     from world.paths import worlds_root
 
     page = atlas_page.page
@@ -141,9 +140,8 @@ def test_a_raise_staged_while_the_world_builds_is_applied_after_it_is_saved(atla
     assert after > before + 500, (before, after)
 
 
+@pytest.mark.viewports('desktop', reason='the queue is the point, not the layout')
 def test_a_cancelled_build_keeps_what_was_staged_for_the_next_one(atlas_page):
-    if atlas_page.viewport["name"] != "desktop":
-        pytest.skip("the queue is the point, not the layout")
     page = atlas_page.page
     _start_sketch(page, 991)
     page.locator("#btn-build-workbench").click()

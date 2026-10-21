@@ -4,9 +4,8 @@ import pytest
 pytestmark = pytest.mark.e2e
 
 
+@pytest.mark.viewports('desktop', 'laptop', reason='Desktop Atlas composition')
 def test_atlas_single_category_mixed_categories_and_inline_heading(atlas_page):
-    if atlas_page.viewport['name'] == 'compact':
-        pytest.skip('Desktop Atlas composition')
     page = atlas_page.page
     world_id = atlas_page.server.world_dir.name
     image = f'/api/worlds/{world_id}/file/plates/00-world.png'

@@ -55,9 +55,8 @@ def test_a_town_card_journeys_to_travel_and_the_other_end_is_picked_on_the_map(a
     expect(page.locator("#travel-solve")).to_be_enabled()
 
 
+@pytest.mark.viewports('desktop', reason="one viewport proves the inspector's row")
 def test_the_cell_inspector_offers_the_row_without_inspect(atlas_page):
-    if atlas_page.viewport["name"] != "desktop":
-        pytest.skip("one viewport proves the inspector's row")
     page = atlas_page.page
     atlas_page.open_fixture_world()
     card = _open_town_card(atlas_page, "Westhaven")
@@ -72,9 +71,8 @@ def test_the_cell_inspector_offers_the_row_without_inspect(atlas_page):
     expect(inspector.locator(".world-tool-state")).to_have_text("")
 
 
+@pytest.mark.viewports('desktop', reason='comparison needs the room of a desktop window')
 def test_tools_are_grouped_by_task_and_a_pin_keeps_one_beside_the_next(atlas_page):
-    if atlas_page.viewport["name"] != "desktop":
-        pytest.skip("comparison needs the room of a desktop window")
     page = atlas_page.page
     atlas_page.open_fixture_world()
     page.locator("#map-tools-menu > summary").click()
@@ -111,9 +109,8 @@ def test_tools_are_grouped_by_task_and_a_pin_keeps_one_beside_the_next(atlas_pag
     expect(sculptor).not_to_have_attribute("open", "")
 
 
+@pytest.mark.viewports('laptop', reason='the fold is a laptop-width default')
 def test_the_planet_starts_folded_at_laptop_width_and_remembers_the_author(atlas_page):
-    if atlas_page.viewport["name"] != "laptop":
-        pytest.skip("the fold is a laptop-width default")
     page = atlas_page.page
     atlas_page.open_fixture_world()
     planet = page.locator("#world-planet")

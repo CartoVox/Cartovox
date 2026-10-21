@@ -56,9 +56,8 @@ def _settled(page):
         "document.querySelector('#import-workshop')?.getAttribute('aria-busy') !== 'true'")
 
 
+@pytest.mark.viewports('desktop', reason='one real build is the point; the workshop layout is covered elsewhere')
 def test_a_drawing_followed_as_a_guide_builds_from_its_shape(atlas_page, tmp_path):
-    if atlas_page.viewport["name"] != "desktop":
-        pytest.skip("one real build is the point; the workshop layout is covered elsewhere")
     shots = _shots(tmp_path)
     page = atlas_page.page
     atlas_page.open_workspace("create", "explorer")

@@ -1,9 +1,9 @@
 """Behavior contracts for the journey-weather half of the Travel domain."""
 
+from functools import partial
+from node_helpers import run_commonjs
 import json
 import shutil
-import subprocess
-import textwrap
 from pathlib import Path
 
 import pytest
@@ -14,20 +14,7 @@ WEB = ROOT / "web"
 NODE = shutil.which("node")
 
 
-def _run(script):
-    module = (WEB / "travel.js").as_posix()
-    source = textwrap.dedent(f"""
-        const travel = require({json.dumps(module)});
-        const result = (() => {{ {script} }})();
-        Promise.resolve(result).then(value =>
-          process.stdout.write(JSON.stringify(value)));
-    """)
-    result = subprocess.run(
-        [NODE, "-e", source], capture_output=True, text=True, timeout=60,
-    )
-    if result.returncode != 0:
-        raise AssertionError(result.stderr.strip() or "node failed")
-    return json.loads(result.stdout)
+_run = partial(run_commonjs, WEB / "travel.js", binding='travel')
 
 
 FAKE_DOM = """

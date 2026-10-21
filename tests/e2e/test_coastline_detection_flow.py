@@ -257,9 +257,8 @@ def test_import_detection_corrections_survive_redetection_and_apply(atlas_page, 
     assert page.evaluate("state.terrainImportUpload.traced.source") == "pale-ocean.png"
 
 
+@pytest.mark.viewports('desktop', reason='edge geometry is independent of viewport size')
 def test_magnetic_anchors_follow_the_reference_coast_in_both_editors(atlas_page):
-    if atlas_page.viewport["name"] != "desktop":
-        pytest.skip("edge geometry is independent of viewport size")
     page = atlas_page.page
     image = Image.new("RGB", (1024, 512), (50, 110, 180))
     ImageDraw.Draw(image).rectangle((200, 100, 600, 400), fill=(200, 180, 100))

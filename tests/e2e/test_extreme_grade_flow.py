@@ -20,7 +20,7 @@ def test_selected_grade_recovery_card_preview_and_saved_config_agree(
         atlas_page, profile, control, grade, expected, explanation):
     from playwright.sync_api import expect
     from e2e.test_v082_flow import open_create
-    from e2e.test_candidate_choice_flow import whole_search
+    from e2e.candidate_helpers import whole_search
     from world.composition import compose
     from world.generation_inputs import inputs_hash, structural_inputs
 

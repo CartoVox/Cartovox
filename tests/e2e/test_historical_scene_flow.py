@@ -66,7 +66,7 @@ def test_native_routes_without_optional_vectors_reach_historical_travel(atlas_pa
 
 
 def test_chronicle_map_change_dates_travel_handoff_reload_and_show_route(atlas_page):
-    from test_write_flow import open_panel
+    from e2e.browser_helpers import open_manuscript_panel as open_panel
     page = atlas_page.page
     world = atlas_page.server.world_dir
     base = atlas_page.server.url.rstrip('/') + '/api/worlds/world_professionalization'

@@ -91,9 +91,8 @@ def _km(a, b, radius=6371.0):
     return math.acos(max(-1.0, min(1.0, cos))) * radius
 
 
+@pytest.mark.viewports('desktop', reason="one real rebuild is the point; the panel's text is checked at every size elsewhere")
 def test_nations_are_listed_renamed_recoloured_added_painted_and_applied(atlas_page):
-    if atlas_page.viewport["name"] != "desktop":
-        pytest.skip("one real rebuild is the point; the panel's text is checked at every size elsewhere")
     page = atlas_page.page
     world_dir = _build_world()
     ground = _ground(world_dir)

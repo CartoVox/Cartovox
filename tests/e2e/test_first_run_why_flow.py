@@ -27,10 +27,9 @@ def _card(page):
         document.querySelector('#tour-modal .tour-content').getBoundingClientRect())""")
 
 
+@pytest.mark.viewports('desktop', 'laptop', reason='the narrow welcome is a scrolling sheet, not the card')
 def test_a_click_on_the_map_answers_why_without_moving_the_card(atlas_page):
     page = _welcome(atlas_page)
-    if atlas_page.viewport["width"] < 900:
-        pytest.skip("the narrow welcome is a scrolling sheet, not the card")
     before = _card(page)
 
     page.locator('[data-tour-why-pick="dry"]').click()

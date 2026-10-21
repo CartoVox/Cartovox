@@ -45,9 +45,8 @@ def _centre(row, col, shape):
     return 90.0 - (row + 0.5) * 180.0 / shape[0], -180.0 + (col + 0.5) * 360.0 / shape[1]
 
 
+@pytest.mark.viewports('desktop', reason='one real build is the point; the panels are covered elsewhere')
 def test_irrigation_is_named_in_the_inspector_and_the_town_dossier(atlas_page):
-    if atlas_page.viewport["name"] != "desktop":
-        pytest.skip("one real build is the point; the panels are covered elsewhere")
     from world.cell_inspector import inspect_world_cell
     from world.decision_maps import irrigation_classes
     page = atlas_page.page
