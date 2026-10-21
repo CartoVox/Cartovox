@@ -6,6 +6,12 @@ This note grows as the work lands.
 
 ## Application and interface follow-up
 
+- Export now says “Apply a plate map” without a trailing ellipsis that looked
+  like cut-off text. Hover or keyboard focus explains what it does and what
+  terrain it keeps, in the chosen interface language. Export labels are
+  checked for complete text across desktop, laptop and phone layouts, both
+  themes, normal/enlarged text and English/German; the plate dialog remains
+  reachable from the original action.
 - Corrected World → Tools grouping: Report stays with Inspect, Coast Lab
   with Geography, Political hierarchy with Peoples, and Advisor with
   Simulation. Each command now belongs to an explicit group, preventing
