@@ -1,6 +1,5 @@
 """Saved-climate diagnostics and authored sky scenarios through the real UI."""
 import json
-from pathlib import Path
 import pytest
 from playwright.sync_api import expect
 
@@ -28,7 +27,7 @@ def test_diagnostics_sky_authoring_animation_and_reload(atlas_page, tmp_path):
         assert host.evaluate('e=>e.scrollWidth <= e.clientWidth+1')
         assert host.bounding_box()['width'] <= atlas_page.viewport['width']
         if atlas_page.viewport['name']=='desktop':
-            output=Path(__file__).resolve().parents[2]/'docs/scientific-evidence/planet-observatory-2026-10-20'
+            output=tmp_path/'captures'
             output.mkdir(parents=True,exist_ok=True)
             host.screenshot(path=str(output/f'sky-{theme}.png'))
     page.locator('#sky-layer').select_option('stars')
@@ -38,7 +37,7 @@ def test_diagnostics_sky_authoring_animation_and_reload(atlas_page, tmp_path):
     page.wait_for_function("Number(document.querySelector('#sky-hour').value)>0")
     page.locator('#sky-play').click()
     expect(page.locator('#sky-play')).to_have_attribute('aria-pressed','false')
-    host.locator('details > summary').first.click()
+    host.locator('#sky-setup-section > summary').click()
     page.locator('[data-sky-add=moons]').click()
     page.locator('[data-sky-kind=moons] [data-sky-body=name]').fill('The Silver Moon')
     page.locator('[data-sky-kind=moons] [data-sky-body=distance_km]').fill('100')
@@ -56,7 +55,7 @@ def test_diagnostics_sky_authoring_animation_and_reload(atlas_page, tmp_path):
     assert exported['setup']['moons'][0]['name']=='The Silver Moon'
     assert exported['setup']['constellation_names']==['The River Treaty']
     page.locator('#sky-play').click()
-    host.get_by_role('button',name='Close',exact=True).click()
+    host.get_by_role('button',name='Close sky & planet',exact=True).click()
     expect(host).not_to_be_visible()
     old_hour=page.locator('#sky-hour').input_value()
     page.locator('#weather-year-layer').select_option('hydrography')
@@ -68,10 +67,10 @@ def test_diagnostics_sky_authoring_animation_and_reload(atlas_page, tmp_path):
     atlas_page.reload();atlas_page.open_fixture_world()
     atlas_page.open_world_tool('#btn-weather-year');page.locator('#btn-sky-observatory').click()
     expect(page.locator('#sky-status')).to_have_text('')
-    host.locator('details > summary').first.click()
+    host.locator('#sky-setup-section > summary').click()
     expect(page.locator('[data-sky-kind=moons] [data-sky-body=name]')).to_have_value('The Silver Moon')
     expect(page.locator('#sky-constellation-names')).to_have_value('The River Treaty')
-    host.get_by_role('button',name='Close',exact=True).click()
+    host.get_by_role('button',name='Close sky & planet',exact=True).click()
     page.locator('#btn-close-weather-year').click()
     assert (atlas_page.server.world_dir/'world_data.npz').read_bytes()==before
     from test_environment_atlas_flow import _open as open_map
@@ -82,7 +81,7 @@ def test_diagnostics_sky_authoring_animation_and_reload(atlas_page, tmp_path):
 def test_a_refresh_does_not_make_an_old_sky_draft_safe_to_overwrite(atlas_page):
     page, _ = _open(atlas_page)
     host=page.locator('#sky-observatory')
-    host.locator('details > summary').first.click()
+    host.locator('#sky-setup-section > summary').click()
     page.locator('#sky-constellation-names').fill('My unsaved draft')
     from world import sky_observatory as sky
     directory=str(atlas_page.server.world_dir)
@@ -103,7 +102,7 @@ def test_a_refresh_does_not_make_an_old_sky_draft_safe_to_overwrite(atlas_page):
 
 def test_typing_during_a_save_keeps_the_newer_form_edit(atlas_page):
     page, _ = _open(atlas_page)
-    page.locator('#sky-observatory details > summary').first.click()
+    page.locator('#sky-setup-section > summary').click()
     page.locator('#sky-constellation-names').fill('Sent snapshot')
     def response_with_newer_input(route):
         if route.request.method!='PATCH':

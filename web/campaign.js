@@ -1404,14 +1404,32 @@ function setupCampaignStudio() {
     target.scrollIntoView({block: 'start', behavior: 'instant'});
     (target.matches('input') ? target : target.querySelector('summary, input, button'))?.focus({preventScroll: true});
   });
-  const exports = document.querySelector?.('.campaign-export-menu');
-  listen(exports, 'keydown', event => {
-    if (event.key !== 'Escape' || !exports.open) return;
-    event.preventDefault(); event.stopPropagation(); exports.open = false;
-    exports.querySelector('summary').focus();
-  });
+  const exportMenus = [...(document.querySelectorAll?.('.campaign-export-menu') || [])];
+  function fitExportMenu(menu) {
+    const options = menu.querySelector('.campaign-export-options');
+    if (!menu.open || !options) return;
+    options.style.transform = '';
+    const rect = options.getBoundingClientRect();
+    const width = document.documentElement.clientWidth;
+    const left = Math.max(8, Math.min(rect.left, width - rect.width - 8));
+    options.style.transform = `translateX(${left - rect.left}px)`;
+  }
+  for (const menu of exportMenus) {
+    listen(menu, 'keydown', event => {
+      if (event.key !== 'Escape' || !menu.open) return;
+      event.preventDefault(); event.stopPropagation(); menu.open = false;
+      menu.querySelector('summary').focus();
+    });
+    listen(menu, 'toggle', () => {
+      if (menu.open) {
+        for (const other of exportMenus) if (other !== menu) other.open = false;
+        fitExportMenu(menu);
+      }
+    });
+  }
+  listen(document.defaultView, 'resize', () => exportMenus.forEach(fitExportMenu));
   listen(document, 'click', event => {
-    if (exports?.open && !exports.contains(event.target)) exports.open = false;
+    for (const menu of exportMenus) if (menu.open && !menu.contains(event.target)) menu.open = false;
   });
   listen(el.select, 'change', async () => {
     try {

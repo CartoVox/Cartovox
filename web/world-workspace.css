@@ -2176,6 +2176,13 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 .render-task-view #btn-render-map-detail { color: var(--dock-accent-hi); }
 .render-task-view .render-resolution-details { margin-block: var(--space-3); }
 .render-task-view .render-honesty { margin-block: var(--space-2); }
+.render-task-scroll { display:flex; flex-direction:column; flex:1; min-height:0; overflow:hidden; }
+@media (max-width:899px) {
+  #app #tab-studio .render-task-workspace .render-task-scroll { display:block; overflow-y:auto; overscroll-behavior:contain; }
+  #app #tab-studio .render-task-scroll .render-composition-controls { display:block; }
+  #app #tab-studio .render-task-scroll .render-task-view { overflow:visible; }
+  .render-task-scroll .render-task-tabs { position:sticky; top:0; z-index:1; background:var(--dock-bg); }
+}
 .render-task-actions { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); padding: var(--space-3); border-top: 1px solid var(--line); background: var(--dock-surface); }
 .render-task-actions .btn { height: auto; min-height: var(--control-h); padding-inline: var(--space-2); white-space: normal; }
 .render-task-tabs button:focus-visible, .render-task-view:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -2289,8 +2296,14 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   #app #tab-studio .map-split-label-left { display: none; }
   #app #tab-studio .map-split-label-right { width: 100%; }
   #app #tab-studio .map-minimap { width: 160px; right: 12px; bottom: 160px; }
+  /* Composition options need a whole control row as well as the footer.
+     While this editor is open, borrow the map-reading strip above the dock;
+     its coordinates are irrelevant to the palette/export form. */
   #app #tab-studio #render-studio.render-task-workspace[open] {
-    height: min(58dvh, 560px, calc(100% - var(--world-drawer-top) - var(--world-readout-clearance, var(--world-bar-clearance, 112px))));
+    bottom: var(--world-bar-clearance, 112px);
+    height: min(58dvh, 560px, calc(100% - var(--world-drawer-top) - var(--world-bar-clearance, 112px)));
+    max-height: min(58dvh, 560px, calc(100% - var(--world-drawer-top) - var(--world-bar-clearance, 112px)));
   }
+  #app #tab-studio .studio-layout:has(#render-studio[open]) .world-readout-line { visibility:hidden; }
 }
 }

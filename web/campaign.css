@@ -54,13 +54,16 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
 
 @media (max-width: 620px) {
 @layer workspaces {
+  #app .campaign-head { gap:var(--space-2); }
+  #app .campaign-head > div:first-child p { margin:var(--space-1) 0 0; }
   #app .campaign-head #campaign-player-controls:not(.hidden) {
-    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2);
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1) var(--space-2);
   }
-  #app #campaign-player-controls > :is(select, #campaign-exit-present) { grid-column: 1 / -1; min-width: 0; }
+  #app #campaign-player-controls > :is(select, #campaign-present, #campaign-exit-present) { grid-column: 1 / -1; min-width: 0; }
   #app #campaign-player-controls > :is(button, details) { min-width: 0; margin: 0; }
   #app #campaign-player-controls .btn { height: auto; min-height: var(--control-h); white-space: normal; }
   #app .campaign-export-menu > summary { width: 100%; }
+  #campaign-invitation .campaign-export-options { left:0; right:auto; }
 }
 }
 /* GM table authoring stays in the campaign sidebar, outside the map image. */

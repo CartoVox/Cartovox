@@ -101,7 +101,8 @@ EXEMPT = {
 }
 
 #: Panels whose insides are drawn by a script; their markup is read there.
-SCRIPTED = {"import-mosaic": "import-mosaic.js", "place-canon-drawer": "place-canon.js"}
+SCRIPTED = {"import-mosaic": "import-mosaic.js", "place-canon-drawer": "place-canon.js",
+            "sky-observatory": "sky-observatory.js"}
 
 
 class Node:

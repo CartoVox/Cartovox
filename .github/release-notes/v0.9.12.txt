@@ -4,6 +4,32 @@ Delta V11 is the eleventh Delta release. Everything below is new or fixed
 since Delta V10, which was shared with invited testers on 18 October 2026.
 This note grows as the work lands.
 
+## Application and interface follow-up
+
+- Sky & planet keeps its map and controls steady during refresh and playback.
+  Starting from a fractional season date no longer jumps the local clock from
+  midnight to noon. Failed first reads can recover with Update; stale pictures
+  and export/play actions are withheld when the current view cannot load.
+- Sky actions share a compact toolbar. Secondary body readings sit under
+  Details, whose open state survives refresh. Chart labels draw at readable
+  display size, fit long names and avoid overlapping labels; the phone horizon
+  chart uses the available width. Full names remain in the report.
+- Sky and Apply a plate map now follow the shared close-control conventions.
+  The plate dialog uses the theme colors and spacing with its close at the
+  top right. New labels, weather toggles and tooltips follow the interface
+  language; changing language preserves unsaved sky text and focus.
+- Render Studio keeps Preview and Create render bundle visible outside its
+  scrolling options. Compact editing uses the map-reading strip for usable
+  controls, returning the strip on close. Existing document/history controls,
+  composition settings and keyboard task navigation remain available.
+- Campaign distinguishes Invite players from Player exports. Both menus close
+  on Escape/outside click, return focus and fit the window as it resizes.
+  Compact actions fill their rows, with Present player view across the bottom.
+- Exercised the main workspaces in both themes at desktop/laptop/phone sizes,
+  including larger text, authored sky save/reload/export, edited terrain
+  export/import/regeneration, writing, travel and local live Campaign sharing.
+  Dated screenshots and source-bound results are in the V11 UI evidence packet.
+
 ## Seasonal diagnostics and Sky & planet
 
 - Weather Year adds circulation/pressure-belt guides, windward/leeward exposure,

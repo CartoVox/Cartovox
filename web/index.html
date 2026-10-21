@@ -4044,7 +4044,7 @@
                 </div>
                 <div class="weather-year-body world-drawer-body" data-no-hints>
                   <button id="btn-sky-observatory" class="btn btn-ghost btn-sm" type="button" data-i18n="Sky &amp; planet">Sky &amp; planet</button>
-                  <dialog id="sky-observatory" class="sky-observatory" aria-label="Sky &amp; planet"></dialog>
+                  <dialog id="sky-observatory" class="sky-observatory" aria-label="Sky &amp; planet" data-i18n-attrs="aria-label"></dialog>
                   <div class="weather-year-row">
                     <label class="weather-year-field"><span data-i18n="Layer">Layer</span>
                       <select id="weather-year-layer" aria-label="Weather layer" data-i18n-attrs="aria-label"></select></label>
@@ -4055,13 +4055,13 @@
                         <option value="48" data-i18n="48 a year">48 a year</option>
                       </select></label>
                     <label class="weather-year-toggle"><input id="weather-year-wind"
-                        type="checkbox" checked> Wind</label>
+                        type="checkbox" checked> <span data-i18n="Wind">Wind</span></label>
                     <label class="weather-year-toggle"><input id="weather-year-currents"
-                        type="checkbox"> Currents</label>
+                        type="checkbox"> <span data-i18n="Currents">Currents</span></label>
                     <label class="weather-year-toggle"><input id="weather-year-ice"
-                        type="checkbox" checked> Ice edge</label>
-                    <label class="weather-year-toggle" title="Rain-linked illustration advected by surface winds"><input id="weather-year-cloud" type="checkbox">Clouds</label>
-                    <label class="weather-year-toggle" title="Wind-only free sea-ice drift estimate; not iceberg trajectories"><input id="weather-year-drift" type="checkbox">Ice drift</label>
+                        type="checkbox" checked> <span data-i18n="Ice edge">Ice edge</span></label>
+                    <label class="weather-year-toggle" title="Rain-linked illustration advected by surface winds" data-i18n-attrs="title"><input id="weather-year-cloud" type="checkbox"> <span data-i18n="Clouds">Clouds</span></label>
+                    <label class="weather-year-toggle" title="Wind-only free sea-ice drift estimate; not iceberg trajectories" data-i18n-attrs="title"><input id="weather-year-drift" type="checkbox"> <span data-i18n="Ice drift">Ice drift</span></label>
                   </div>
                   <div id="weather-year-stage" class="weather-year-stage">
                     <canvas id="weather-year-canvas" width="720" height="360"
@@ -5216,7 +5216,6 @@
                 <button type="button" id="campaign-battle-open" class="btn btn-secondary" aria-expanded="false"
                         aria-controls="campaign-battle" title="Resolve a clash between saved forces"
                         data-i18n-attrs="title"><span data-i18n="Battle simulator">Battle simulator</span></button>
-                <button type="button" id="campaign-present" class="btn btn-primary" disabled data-i18n="Present player view">Present player view</button>
                 <details id="campaign-invitation" class="campaign-export-menu">
                   <summary class="btn btn-ghost" data-i18n="Invite players">Invite players</summary>
                   <div class="campaign-export-options campaign-invite-options">
@@ -5234,7 +5233,7 @@
                     <p id="campaign-invite-status" class="side-note" role="status"></p>
                   </div>
                 </details>
-                <details class="campaign-export-menu">
+                <details id="campaign-player-exports" class="campaign-export-menu">
                   <summary class="btn btn-ghost" data-i18n="Player exports">Player exports</summary>
                   <div class="campaign-export-options">
                     <button type="button" id="campaign-handout" class="btn btn-ghost" disabled
@@ -5251,6 +5250,7 @@
                     </label>
                   </div>
                 </details>
+                <button type="button" id="campaign-present" class="btn btn-primary" disabled data-i18n="Present player view">Present player view</button>
                 <button type="button" id="campaign-exit-present" class="btn btn-ghost hidden" data-i18n="Exit player view">Exit player view</button>
               </div>
             </header>
@@ -6845,18 +6845,18 @@
     <!-- A layered vector map: one file an artist opens in Illustrator,
          Affinity or Inkscape and restyles. Drawn on request in the map's own
          projection; world/vector_map.py owns the layers. -->
-    <dialog id="terrain-foundation-dialog" aria-labelledby="terrain-foundation-title" style="max-width:min(640px,94vw);max-height:90vh;overflow:auto;border:1px solid var(--border);border-radius:12px;padding:24px;background:var(--bg-panel);color:var(--text-primary)">
-      <h2 id="terrain-foundation-title">Apply a plate map</h2>
+    <dialog id="terrain-foundation-dialog" class="terrain-foundation-dialog" aria-labelledby="terrain-foundation-title">
+      <div class="terrain-foundation-head"><h2 id="terrain-foundation-title" data-i18n="Apply a plate map">Apply a plate map</h2>
+        <button type="button" id="terrain-foundation-close" class="icon-btn" data-panel-close aria-label="Close plate map" data-i18n-attrs="aria-label">×</button></div>
       <p>Choose a map covering the whole world in the same 2:1 frame. Saved heights, coastline and sculpting become the ground for future rebuilds. Plate regions follow your map; motion and boundary types are simulated. A restore point is kept first.</p>
       <p>Apply any pending Sculpt edits before using this control.</p>
-      <label>Plate map <input id="terrain-foundation-file" type="file" accept=".png,.jpg,.jpeg"></label>
-      <label>Read as <select id="terrain-foundation-format"><option value="boundary-lines">Boundary lines</option><option value="plate-colors">Plate colours</option><option value="painted-lines">Painted lines</option></select></label>
+      <label><span data-i18n="Plate map">Plate map</span> <input id="terrain-foundation-file" type="file" accept=".png,.jpg,.jpeg"></label>
+      <label><span data-i18n="Read as">Read as</span> <select id="terrain-foundation-format"><option value="boundary-lines" data-i18n="Boundary lines">Boundary lines</option><option value="plate-colors" data-i18n="Plate colours">Plate colours</option><option value="painted-lines" data-i18n="Painted lines">Painted lines</option></select></label>
       <p id="terrain-foundation-status" role="status">Choose a PNG or JPEG and review its plate regions.</p>
       <img id="terrain-foundation-preview" alt="Reviewed plate regions on the saved coastline" hidden style="width:100%;height:auto">
       <div class="modal-actions">
-        <button type="button" id="terrain-foundation-close" class="btn btn-ghost">Cancel</button>
-        <button type="button" id="terrain-foundation-review" class="btn btn-secondary">Review plates</button>
-        <button type="button" id="terrain-foundation-apply" class="btn btn-primary" disabled>Apply and rebuild</button>
+        <button type="button" id="terrain-foundation-review" class="btn btn-secondary" data-i18n="Review plates">Review plates</button>
+        <button type="button" id="terrain-foundation-apply" class="btn btn-primary" data-i18n="Apply and rebuild" disabled>Apply and rebuild</button>
       </div>
     </dialog>
     <div id="vector-map-modal" class="modal hidden" role="dialog" aria-modal="true"

@@ -18,16 +18,17 @@ def test_campaign_actions_reveals_battle_and_board_fit(atlas_page, tmp_path, the
     app.open_tab('campaign')
     expect(page.locator('#campaign-player-summary')).to_be_visible()
     header = page.locator('.campaign-head')
-    assert header.bounding_box()['height'] < 230
+    header.screenshot(path=str(tmp_path / f'campaign-header-{theme}.png'))
+    assert header.bounding_box()['height'] < 230, header.evaluate('e=>[...e.children].map(n=>({id:n.id,height:n.getBoundingClientRect().height,gap:getComputedStyle(n).gap,children:[...n.children].map(c=>({id:c.id,height:c.getBoundingClientRect().height,margin:getComputedStyle(c).margin}))}))')
     head = header.bounding_box()
     for control in header.locator('button, select, summary').all():
         if control.is_visible():
             box = control.bounding_box()
             assert head['x'] <= box['x'] and box['x'] + box['width'] <= head['x'] + head['width'] + 1
     app.open_campaign_exports()
-    exports = page.locator('.campaign-export-options').bounding_box()
+    exports = page.locator('#campaign-player-exports .campaign-export-options').bounding_box()
     assert 0 <= exports['x'] and exports['x'] + exports['width'] <= app.viewport['width']
-    page.locator('.campaign-export-menu > summary').click()
+    page.locator('#campaign-player-exports > summary').click()
     if app.viewport['width'] < 621:
         board = page.locator('#campaign-board-open').bounding_box()
         battle = page.locator('#campaign-battle-open').bounding_box()

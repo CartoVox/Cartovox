@@ -984,6 +984,15 @@
               details.after(history);
             }
           }
+          // Keep render actions outside the scrolling options. On short
+          // windows the document/history/task chrome can exceed the room
+          // left for a tab; its minimum height must not clip the footer.
+          const scroll = doc.createElement('div');
+          scroll.className = 'render-task-scroll';
+          const actions = fieldset.querySelector('.render-task-actions');
+          for (const child of [...body.children]) scroll.append(child);
+          body.append(scroll);
+          if (actions) body.append(actions);
           selectTask('look');
         }
         for (const tab of nav.querySelectorAll('button')) {

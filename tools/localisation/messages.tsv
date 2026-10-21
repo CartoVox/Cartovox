@@ -7766,3 +7766,27 @@ Radius (Earths)	Radius (Erden)	Rayon (Terres)	Radio (Tierras)	Raio (Terras)	Prom
 Inclination (°)	Bahnneigung (°)	Inclinaison (°)	Inclinación (°)	Inclinação (°)	Nachylenie (°)
 Ascending node (°)	Aufsteigender Knoten (°)	Nœud ascendant (°)	Nodo ascendente (°)	Nodo ascendente (°)	Węzeł wstępujący (°)
 Initial phase (°)	Anfangsphase (°)	Phase initiale (°)	Fase inicial (°)	Fase inicial (°)	Faza początkowa (°)
+Altitude	Höhe	Hauteur	Altura	Altitude	Wysokość
+Angular diameter	Winkeldurchmesser	Diamètre apparent	Diámetro angular	Diâmetro angular	Średnica kątowa
+Orbital period	Umlaufzeit	Période orbitale	Período orbital	Período orbital	Okres orbitalny
+Model assumptions	Modellannahmen	Hypothèses du modèle	Supuestos del modelo	Pressupostos do modelo	Założenia modelu
+Local solar time: midnight is 0; noon is half the day length.	Lokale Sonnenzeit: Mitternacht ist 0; Mittag ist die Hälfte der Tageslänge.	Heure solaire locale : minuit vaut 0 ; midi correspond à la moitié de la durée du jour.	Hora solar local: medianoche es 0; mediodía es la mitad de la duración del día.	Hora solar local: meia-noite é 0; meio-dia é metade da duração do dia.	Lokalny czas słoneczny: północ to 0; południe przypada w połowie długości doby.
+White ring: observer.	Weißer Ring: Beobachter.	Anneau blanc : observateur.	Anillo blanco: observador.	Anel branco: observador.	Biały pierścień: obserwator.
+Dark: polar night · gold: polar day.	Dunkel: Polarnacht · Gold: Polartag.	Sombre : nuit polaire · doré : jour polaire.	Oscuro: noche polar · dorado: día polar.	Escuro: noite polar · dourado: dia polar.	Ciemny: noc polarna · złoty: dzień polarny.
+Magnetic oval on the night side.	Magnetisches Oval auf der Nachtseite.	Ovale magnétique du côté nocturne.	Óvalo magnético en el lado nocturno.	Oval magnético no lado noturno.	Owal magnetyczny po nocnej stronie.
+Purple: partial · amber: annular · pale: total.	Violett: partiell · Bernstein: ringförmig · Hell: total.	Violet : partielle · ambre : annulaire · clair : totale.	Morado: parcial · ámbar: anular · claro: total.	Roxo: parcial · âmbar: anular · claro: total.	Fioletowy: częściowe · bursztynowy: obrączkowe · jasny: całkowite.
+Observer’s horizon	Horizont des Beobachters	Horizon de l’observateur	Horizonte del observador	Horizonte do observador	Horyzont obserwatora
+Crosses: impact centres · ring: observer.	Kreuze: Einschlagszentren · Ring: Beobachter.	Croix : centres d’impact · anneau : observateur.	Cruces: centros de impacto · anillo: observador.	Cruzes: centros de impacto · anel: observador.	Krzyżyki: środki uderzeń · pierścień: obserwator.
+Wind	Wind	Vent	Viento	Vento	Wiatr
+Currents	Strömungen	Courants	Corrientes	Correntes	Prądy
+Ice edge	Eisrand	Lisière de glace	Borde del hielo	Borda do gelo	Krawędź lodu
+Clouds	Wolken	Nuages	Nubes	Nuvens	Chmury
+Ice drift	Eisdrift	Dérive de la glace	Deriva del hielo	Deriva do gelo	Dryf lodu
+Rain-linked illustration advected by surface winds	Mit Regen verknüpfte Illustration, die sich mit den Bodenwinden bewegt	Illustration liée à la pluie, entraînée par les vents de surface	Ilustración vinculada a la lluvia y desplazada por los vientos superficiales	Ilustração associada à chuva, deslocada pelos ventos de superfície	Ilustracja związana z deszczem, przemieszczana przez wiatry przy powierzchni
+Wind-only free sea-ice drift estimate; not iceberg trajectories	Abschätzung der freien Meereisdrift nur durch Wind; keine Eisbergtrajektorien	Estimation de la dérive libre de la banquise due au vent seul ; pas de trajectoires d’icebergs	Estimación de deriva libre del hielo marino solo por viento; no son trayectorias de icebergs	Estimativa da deriva livre do gelo marinho apenas pelo vento; não são trajetórias de icebergs	Szacowany swobodny dryf lodu morskiego wyłącznie od wiatru; nie trajektorie gór lodowych
+Close sky & planet	Himmel & Planet schließen	Fermer Ciel et planète	Cerrar cielo y planeta	Fechar céu e planeta	Zamknij niebo i planetę
+Close plate map	Plattenkarte schließen	Fermer la carte des plaques	Cerrar mapa de placas	Fechar mapa de placas	Zamknij mapę płyt
+Apply a plate map	Plattenkarte anwenden	Appliquer une carte des plaques	Aplicar un mapa de placas	Aplicar um mapa de placas	Zastosuj mapę płyt
+Plate map	Plattenkarte	Carte des plaques	Mapa de placas	Mapa de placas	Mapa płyt
+Read as	Lesen als	Lire comme	Leer como	Ler como	Odczytaj jako
+Review plates	Platten prüfen	Examiner les plaques	Revisar placas	Rever placas	Sprawdź płyty

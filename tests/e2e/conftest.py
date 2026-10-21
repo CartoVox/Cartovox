@@ -252,7 +252,7 @@ class AtlasBrowserPage:
         self.page.locator("#chronicle-event-block").wait_for(state="visible")
 
     def open_campaign_exports(self) -> None:
-        menu = self.page.locator('.campaign-export-menu')
+        menu = self.page.locator('#campaign-player-exports')
         if menu.get_attribute('open') is None:
             menu.locator(':scope > summary').click()
 
