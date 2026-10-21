@@ -6,6 +6,7 @@ from pathlib import Path
 
 from studio_routes import create
 from studio_routes.parsers import JsonResponse
+from world.region_effects import catalog as effect_catalog
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,6 +53,7 @@ def test_catalog_adapters_preserve_their_existing_response_envelopes(monkeypatch
     })
     assert create.get_briefs() == JsonResponse({
         "briefs": [{"id": "inner_sea"}],
+        "area_effects": effect_catalog(),
     })
 
 

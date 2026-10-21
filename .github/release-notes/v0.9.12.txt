@@ -589,6 +589,31 @@ This note grows as the work lands.
 
 ## Create
 
+- Authored areas gain Choose area effects: eight independent selectors for
+  ground shape, climate, tree cover, wetlands, river flow, surface material,
+  fantasy map coloring and river deltas. Follow description retains the
+  original behavior; explicit choices override only their own effects. No
+  request removes that area's instruction while natural generation and other
+  areas still apply. Use description for all effects clears these choices
+  without removing prose, shape, enabled state, ordering or ground tuning.
+  The same region models carry the choices through recipes, candidate
+  terrain/climate previews, saved builds, Sculpt drafts and rebuilds.
+- Brief placement adds seven material families and 153 aliases/forms for
+  gypsum, quartz, golden, red and volcanic sand, salt flats and stony deserts.
+  Use ordinary directions, named references, bearings, route percentages or
+  explicit coordinates. Material requests stay local; existing continent
+  climate-zone grammar remains available. The searchable vocabulary now has
+  34 geographic feature families.
+- Deferred area readings refresh when focus moves to another control, so
+  changing a reference name can reveal newly resolved proposals without
+  interrupting the field being edited or losing an area/map button click.
+  The new selectors use the existing disclosure style and expand to one
+  column on compact screens. All 48 new messages are translated in the
+  six offline catalogs.
+- Independent-effects verification passes 1,834 distinct focused checks and
+  53 browser journeys, including all 73 retained Create layout checks and the
+  real search/variation/preview/Sketch-build handoff. Existing defaults and
+  controls remain available.
 - Circular and rectangular areas gain a folded Position from reference places
   panel. Choose a named area or located realm homeland, then place the area
   at that reference, at a distance and bearing, or at a percentage along the

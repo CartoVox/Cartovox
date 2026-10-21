@@ -116,6 +116,10 @@ def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page)
     area.locator('[data-place-field="terrain_hardness"]').fill('25')
     area.locator('[data-place-field="name"]').click()
     page.wait_for_function('state.activeBrief.region_briefs[0].terrain_hardness===.25')
+    area.locator('.thesis-place-effects > summary').click()
+    for field,value in [('terrain','hills'),('climate','wet'),('vegetation','forest'),
+            ('wetland','none'),('hydrology','none'),('surface','quartz'),('fantasy','none'),('delta','none')]:
+        area.locator(f'[data-area-effect-field="{field}"]').select_option(value)
     area.locator('[data-place-field="name"]').fill('Ember')
     area.locator('[data-place-field="lat"]').fill('0')
     area.locator('[data-place-field="lon"]').fill('179')
@@ -189,6 +193,7 @@ def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page)
     stored=get_world_overrides(str(world))['region_briefs'][0]
     for field in ['terrain_strength','terrain_amount_m','terrain_hardness']:
         assert stored[field]==authored[0][field]
+    assert stored['effects']==authored[0]['effects']
     stored_position=get_world_overrides(str(world))['region_briefs'][1]
     assert (stored_position['lat'],stored_position['lon'])==(expected['lat'],expected['lon'])
     atlas_page.open_workspace('create','explorer')

@@ -7925,3 +7925,51 @@ Reference place	Bezugsort	Lieu de référence	Lugar de referencia	Local de refer
 References or setup changed. Calculate again.	Bezüge oder Einstellungen wurden geändert. Berechne erneut.	Les références ou les réglages ont changé. Recalculez.	Las referencias o los ajustes han cambiado. Vuelve a calcular.	As referências ou as definições mudaram. Calcule novamente.	Miejsca odniesienia lub ustawienia uległy zmianie. Oblicz ponownie.
 Second reference place	Zweiter Bezugsort	Second lieu de référence	Segundo lugar de referencia	Segundo local de referência	Drugie miejsce odniesienia
 Way along route (%)	Streckenanteil (%)	Progression sur le trajet (%)	Avance en la ruta (%)	Progresso na rota (%)	Postęp wzdłuż trasy (%)
+Area climate	Gebietsklima	Climat de la zone	Clima del área	Clima da área	Klimat obszaru
+Ashlands	Aschlande	Terres de cendres	Tierras de ceniza	Terras de cinzas	Popieliska
+Black volcanic sand	Schwarzer Vulkansand	Sable volcanique noir	Arena volcánica negra	Areia vulcânica negra	Czarny piasek wulkaniczny
+Blighted waste	Verfluchtes Ödland	Terres corrompues	Yermo corrupto	Ermo corrompido	Skażone pustkowie
+Bog	Moor	Tourbière	Turbera	Turfeira	Torfowisko
+Built-over ground	Bebauter Boden	Sol bâti	Suelo urbanizado	Solo urbanizado	Zabudowany teren
+Choose area effects	Gebietseffekte wählen	Choisir les effets de la zone	Elegir efectos del área	Escolher efeitos da área	Wybierz efekty obszaru
+Cold country	Kaltes Land	Région froide	Región fría	Região fria	Zimna kraina
+Deep lake basin	Tiefes Seebecken	Bassin lacustre profond	Cuenca lacustre profunda	Bacia lacustre profunda	Głęboka kotlina jeziorna
+Drowned ruins	Versunkene Ruinen	Ruines englouties	Ruinas sumergidas	Ruínas submersas	Zatopione ruiny
+Dry steppe	Trockene Steppe	Steppe sèche	Estepa seca	Estepe seca	Suchy step
+Each effect follows the description until you choose it here. No request removes only this area's instruction; natural generation and other areas still apply. Your description stays as written.	Jeder Effekt folgt der Beschreibung, bis du ihn hier festlegst. Keine Vorgabe entfernt nur die Anweisung dieses Gebiets; die natürliche Generierung und andere Gebiete wirken weiter. Deine Beschreibung bleibt erhalten.	Chaque effet suit la description tant que vous ne le choisissez pas ici. Aucune demande retire uniquement l’instruction de cette zone ; la génération naturelle et les autres zones continuent d’agir. Votre description est conservée.	Cada efecto sigue la descripción hasta que lo eliges aquí. Sin petición elimina solo la instrucción de esta área; la generación natural y las otras áreas siguen aplicándose. Tu descripción se conserva.	Cada efeito segue a descrição até o escolher aqui. Sem pedido remove apenas a instrução desta área; a geração natural e as outras áreas continuam a aplicar-se. A descrição mantém-se.	Każdy efekt wynika z opisu, dopóki nie wybierzesz go tutaj. Brak żądania usuwa tylko instrukcję tego obszaru; naturalne generowanie i inne obszary nadal działają. Twój opis pozostaje bez zmian.
+Encourage trees	Baumwuchs fördern	Favoriser les arbres	Favorecer los árboles	Favorecer as árvores	Wspieraj wzrost drzew
+Fantasy map coloring	Fantastische Kartenfärbung	Coloration fantastique de la carte	Coloración fantástica del mapa	Coloração fantástica do mapa	Fantastyczne kolory mapy
+Favor open country	Offenes Land bevorzugen	Favoriser les espaces ouverts	Favorecer el terreno abierto	Favorecer o terreno aberto	Preferuj otwarty teren
+Firelands	Feuerlande	Terres de feu	Tierras de fuego	Terras de fogo	Ogniste ziemie
+Floating isles	Schwebende Inseln	Îles flottantes	Islas flotantes	Ilhas flutuantes	Latające wyspy
+Follow description	Beschreibung folgen	Suivre la description	Seguir la descripción	Seguir a descrição	Według opisu
+Frostbound reach	Frostgebiete	Étendue gelée	Extensión helada	Extensão gelada	Mroźne rubieże
+Fungal forest	Pilzwald	Forêt fongique	Bosque de hongos	Floresta de fungos	Las grzybowy
+Glass waste	Glasödland	Désert de verre	Yermo de vidrio	Ermo de vidro	Szklane pustkowie
+Golden sand	Goldener Sand	Sable doré	Arena dorada	Areia dourada	Złoty piasek
+Ground controls below tune the selected ground shape. Trees and wetlands still need suitable climate; surface material appears on open, dry ground. Fantasy coloring respects land and sea. Delta requests need a suitable river mouth.	Die Bodenregler unten passen die gewählte Bodenform an. Bäume und Feuchtgebiete brauchen weiterhin geeignetes Klima; Oberflächenmaterial erscheint auf offenem, trockenem Boden. Fantastische Färbung beachtet Land und Meer. Deltas brauchen eine geeignete Flussmündung.	Les réglages du terrain ci-dessous ajustent le relief choisi. Arbres et zones humides exigent un climat adapté ; le matériau de surface apparaît sur les sols ouverts et secs. La coloration fantastique respecte terre et mer. Les deltas exigent une embouchure adaptée.	Los controles inferiores ajustan el relieve elegido. Los árboles y humedales necesitan un clima adecuado; el material superficial aparece en terreno abierto y seco. La coloración fantástica respeta tierra y mar. Los deltas necesitan una desembocadura adecuada.	Os controlos abaixo ajustam o relevo escolhido. Árvores e zonas húmidas precisam de clima adequado; o material superficial aparece em terreno aberto e seco. A coloração fantástica respeita terra e mar. Os deltas precisam de uma foz adequada.	Poniższe ustawienia terenu dostosowują wybrany kształt podłoża. Drzewa i mokradła nadal wymagają odpowiedniego klimatu; materiał powierzchni pojawia się na otwartym, suchym terenie. Fantastyczne kolory uwzględniają ląd i morze. Delty wymagają odpowiedniego ujścia rzeki.
+Ground shape	Bodenform	Forme du terrain	Forma del terreno	Forma do terreno	Kształt terenu
+Keep current ground	Aktuellen Boden erhalten	Conserver le terrain actuel	Conservar el terreno actual	Manter o terreno atual	Zachowaj obecny teren
+Lake basin	Seebecken	Bassin lacustre	Cuenca lacustre	Bacia lacustre	Kotlina jeziorna
+Let climate choose wetland	Feuchtgebiet nach Klima wählen	Laisser le climat choisir la zone humide	Elegir humedal según el clima	Escolher zona húmida pelo clima	Dobierz mokradło do klimatu
+Lowland	Tiefland	Plaine basse	Tierras bajas	Terras baixas	Nizina
+No request from this area	Keine Vorgabe dieses Gebiets	Aucune demande de cette zone	Sin petición de esta área	Sem pedido desta área	Brak żądania tego obszaru
+Pale quartz sand	Heller Quarzsand	Sable de quartz pâle	Arena de cuarzo pálida	Areia de quartzo clara	Jasny piasek kwarcowy
+Red iron-stained sand	Roter eisenhaltiger Sand	Sable rouge ferrugineux	Arena roja ferruginosa	Areia vermelha ferruginosa	Czerwony piasek żelazisty
+Request a river delta	Flussdelta anfordern	Demander un delta fluvial	Solicitar un delta fluvial	Pedir um delta fluvial	Zażądaj delty rzeki
+River delta request	Flussdelta-Vorgabe	Demande de delta fluvial	Petición de delta fluvial	Pedido de delta fluvial	Żądanie delty rzeki
+River flow request	Flusslauf-Vorgabe	Demande d’écoulement fluvial	Petición de flujo fluvial	Pedido de fluxo fluvial	Żądanie przepływu rzek
+Roughen ground	Boden aufrauen	Accidenter le terrain	Accidentar el terreno	Acidentar o terreno	Zwiększ nierówność terenu
+Salt flat	Salzebene	Plaine de sel	Salar	Salina	Solnisko
+Sea channel	Meereskanal	Chenal maritime	Canal marino	Canal marítimo	Kanał morski
+Silverwood	Silberwald	Bois d’argent	Bosque de plata	Bosque de prata	Srebrny las
+Stony desert	Steinwüste	Désert pierreux	Desierto pedregoso	Deserto pedregoso	Pustynia kamienista
+Surface material	Oberflächenmaterial	Matériau de surface	Material superficial	Material superficial	Materiał powierzchni
+Swamp	Sumpf	Marécage	Pantano	Pântano	Bagno
+The Maelstrom	Der Mahlstrom	Le Maelström	El Maelstrom	O Maelstrom	Wielki wir
+Tree cover request	Baumbedeckungs-Vorgabe	Demande de couvert arboré	Petición de cobertura arbórea	Pedido de cobertura arbórea	Żądanie pokrycia drzewami
+Use description for all effects	Beschreibung für alle Effekte nutzen	Utiliser la description pour tous les effets	Usar descripción para todos los efectos	Usar descrição para todos os efeitos	Użyj opisu dla wszystkich efektów
+Warm country	Warmes Land	Région chaude	Región cálida	Região quente	Ciepła kraina
+Wet, green country	Feuchtes, grünes Land	Région humide et verdoyante	Región húmeda y verde	Região húmida e verde	Wilgotna, zielona kraina
+Wetland request	Feuchtgebiets-Vorgabe	Demande de zone humide	Petición de humedal	Pedido de zona húmida	Żądanie mokradła
+White gypsum sand	Weißer Gipssand	Sable de gypse blanc	Arena blanca de yeso	Areia branca de gesso	Biały piasek gipsowy

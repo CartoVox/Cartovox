@@ -83,11 +83,11 @@ def _changes(stored: Mapping[str, Any], effective: Mapping[str, Any]
 
 
 def _region_readings(regions: Iterable[Mapping[str, Any]]):
-    from .region_briefs import normalise_region, read_description
+    from .region_briefs import normalise_region, read_region
     for index, raw in enumerate(regions or ()):
         region = normalise_region(raw, index)
         if region is not None and region["enabled"]:
-            yield region, read_description(region["text"])
+            yield region, read_region(region)
 
 
 def _plume(grid, seeds: np.ndarray, winds: List[Tuple[np.ndarray, np.ndarray]],

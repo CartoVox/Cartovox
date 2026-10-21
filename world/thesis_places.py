@@ -52,6 +52,13 @@ PLACEMENT_WORDS = (
     ('drowned ruins','sunken country','submerged'),
     ('maelstrom','whirlpool','vortex'),
 )
+from .region_briefs import SAND_WORDS
+MATERIAL_WORDS = tuple(tuple(dict.fromkeys((kind.lower(),*desert,
+    *(word+' desert' for word in ground if 'desert' not in word.split()),*ground)))
+                       for _key,kind,ground,desert in SAND_WORDS)
+PLACEMENT_WORDS += MATERIAL_WORDS
+_MATERIAL_FEATURE = re.compile(r'\b(?:'+'|'.join(re.escape(word) for word in sorted(
+    {word for group in MATERIAL_WORDS for word in group},key=lambda word:(-len(word),word)))+r')\b',re.I)
 _FEATURE = '|'.join(re.escape(word) for word in sorted(
     {word for group in PLACEMENT_WORDS for word in group},key=lambda word:(-len(word),word)))
 _FEATURE += r"|mountain ranges?|mountains?|highlands?|hills?|forests?|woodlands?|deserts?|rainforests?|jungles?|steppes?|tundra|volcanoes?|swamps?|marshes|wetlands?|plains?"
@@ -152,6 +159,12 @@ def read_places(text: Any, *, legacy_spans=(), anchors=None, radius_km=6100.) ->
     so editing earlier prose does not re-offer an area already applied.
     """
     source = str(text or "")[:12000]
+    # A named material in a world-map area needs its complete feature phrase.
+    # Keep the established continent-relative climate-zone grammar intact.
+    materials=[match.span() for match in _MATERIAL_FEATURE.finditer(source)]
+    legacy_spans=[(start,end) for start,end in legacy_spans
+                  if re.search(r'\b(?:continent|landmass|island)\b',source[start:end],re.I)
+                  or not any(left<=start<right for left,right in materials)]
     from .thesis_relations import read_relations
     proposals,leftovers,spans = read_relations(source,_FEATURE,anchors or [],RADII,radius_km)
     from .thesis_coordinates import read_coordinates

@@ -13,6 +13,8 @@
       ? require('./brief-limits.js') : globalThis.AtlasBriefLimits;
     const BriefPositioning = typeof module !== 'undefined' && module.exports
       ? require('./brief-positioning.js') : globalThis.AtlasBriefPositioning;
+    const BriefAreaEffects = typeof module !== 'undefined' && module.exports
+      ? require('./brief-area-effects.js') : globalThis.AtlasBriefAreaEffects;
 
     const WORLD_BRIEF_STORE = 'fantasymap.worldBrief';
     /* Which of the sheet's controls the author has set since it started,
@@ -223,6 +225,9 @@
       let applyingCues = false;
       let cueApplyStatus = '';
       const placeDrafts = new Map();
+      const areaEffects = BriefAreaEffects.create({escapeHtml,catalog:()=>state.briefAreaEffects || [],
+        host:()=>doc.getElementById?.('brief-placed-features'),rows:placeRows,
+        save:(row,region)=>{storePlace(region,row.applied);scheduleReading();},render:()=>renderPlaces()});
       const positioning = BriefPositioning.create({escapeHtml,fetch:request,trackWork,
         host:()=>doc.getElementById?.('brief-placed-features'),rows:placeRows,
         areas:()=>state.activeBrief?.region_briefs || [],
@@ -232,6 +237,7 @@
         render:()=>renderPlaces(),
       });
       let placePicking = null;
+      let placesRenderPending = false;
       let placesThesis = null;
       /* The reading is rebuilt from scratch every time it is read — including
          the read that follows an Apply. A fold the author opened has to
@@ -553,7 +559,7 @@
             .map(row => ({...row, region: placeDrafts.get(row.id) || row.region, applied: false}))];
       }
 
-      function placeFields(region, applied, tuningOpen = false) {
+      function placeFields(region, applied, tuningOpen = false, effectsOpen = false) {
         const circle = region.shape === 'circle';
         const rect = region.shape === 'rect';
         const setting = (field, scale = 1) => region[field] == null ? '' : String(Math.round(region[field] * scale * 1e6) / 1e6);
@@ -564,6 +570,7 @@
           <label data-i18n="Longitude (°)">Longitude (°)<input type="number" data-place-field="lon" value="${escapeHtml(String(region.lon))}" min="-180" max="180" step="0.1" ${circle || rect ? '' : 'disabled'}></label>
           ${circle ? `<label data-i18n="Radius (km)">Radius (km)<input type="number" data-place-field="radius_km" value="${escapeHtml(String(region.radius_km))}" min="10" max="2500" step="10"></label>` : rect?`<label data-i18n="Height (°)">Height (°)<input type="number" data-place-field="lat_span_deg" value="${escapeHtml(String(region.lat_span_deg))}" min="0.1" max="90" step="0.1"></label><label data-i18n="Width (°)">Width (°)<input type="number" data-place-field="lon_span_deg" value="${escapeHtml(String(region.lon_span_deg))}" min="0.1" max="180" step="0.1"></label>`:'<span data-i18n="Saved shaped area">Saved shaped area</span>'}
         </div><label class="side-note" data-i18n="Area description">Area description<textarea class="thesis-place-description" data-place-field="text" maxlength="4000">${escapeHtml(region.text || '')}</textarea></label>
+        ${areaEffects.markup(region,effectsOpen)}
         <details class="thesis-place-tuning" ${tuningOpen?'open':''}><summary data-i18n="Shape the ground">Shape the ground</summary>
           <p class="side-note" data-i18n="Leave a field empty to follow the description. These controls change the ground; climate, vegetation and landmarks keep their own requests.">Leave a field empty to follow the description. These controls change the ground; climate, vegetation and landmarks keep their own requests.</p>
           <div class="thesis-place-fields">
@@ -583,10 +590,15 @@
         if (!host) return;
         // Background readings must not replace a field or button while the
         // author is using it. Explicit area actions render their own result.
-        if (background && doc.activeElement?.closest?.('#brief-placed-features')) return;
+        if (background && doc.activeElement?.closest?.('#brief-placed-features')) {
+          placesRenderPending=true;return;
+        }
+        placesRenderPending=false;
         const tuningOpen = new Set(Array.from(host.querySelectorAll?.('.thesis-place-tuning[open]') || [])
           .map(node=>node.closest('[data-place-id]')?.dataset.placeId));
         const positionOpen = new Set(Array.from(host.querySelectorAll?.('.thesis-place-position[open]') || [])
+          .map(node=>node.closest('[data-place-id]')?.dataset.placeId));
+        const effectsOpen = new Set(Array.from(host.querySelectorAll?.('.thesis-place-effects[open]') || [])
           .map(node=>node.closest('[data-place-id]')?.dataset.placeId));
         const rows = placeRows();
         const leftovers = lastReading?.places?.leftovers || [];
@@ -616,7 +628,7 @@
           ${rows.map(({region, applied, evidence, reading}, index) => `<div class="thesis-place-row" data-place-id="${escapeHtml(region.id)}">
             <strong>${index + 1}. ${escapeHtml(region.name || region.text || 'Area')}</strong>
             <p class="side-note">${escapeHtml(applied ? 'Applied to generation. You can edit or remove this area.' : `From “${evidence}”. ${reading || ''}`)}</p>
-            ${placeFields(region, applied, tuningOpen.has(region.id))}
+            ${placeFields(region, applied, tuningOpen.has(region.id), effectsOpen.has(region.id))}
             ${positioning.markup(region,positionOpen.has(region.id))}
             <div class="thesis-place-actions">${['circle','rect'].includes(region.shape) ? `<button type="button" class="text-btn" data-place-pick="${escapeHtml(region.id)}" data-i18n="Pick on map">Pick on map</button>` : '<span class="side-note" data-i18n="Edit this outline in the world’s area tools.">Edit this outline in the world’s area tools.</span>'}
               ${applied ? `<button type="button" class="text-btn" data-place-earlier="${escapeHtml(region.id)}" ${index===0?'disabled':''} data-i18n="Move area earlier">Move area earlier</button><button type="button" class="text-btn" data-place-later="${escapeHtml(region.id)}" ${index===(state.activeBrief?.region_briefs || []).length-1?'disabled':''} data-i18n="Move area later">Move area later</button><button type="button" class="text-btn" data-place-duplicate="${escapeHtml(region.id)}" ${rows.filter(row=>row.applied).length>=MAX_PLACES?'disabled':''} data-i18n="Duplicate area">Duplicate area</button><button type="button" class="text-btn" data-place-remove="${escapeHtml(region.id)}"
@@ -625,6 +637,7 @@
           <p class="side-note" data-i18n="Ground changes run in area order. Later areas take priority where woodland or wetland requests overlap. Kept ground protects terrain from later changes.">Ground changes run in area order. Later areas take priority where woodland or wetland requests overlap. Kept ground protects terrain from later changes.</p>
           <p class="side-note">Up to ${MAX_PLACES} areas. Saved recipes keep names, positions, shapes, descriptions, ground controls, order and enabled states. Polygons retain their saved outline; this overview shows their centres.</p></details>`;
         positioning.sync(host);
+        areaEffects.sync(host);
       }
 
       function storePlace(region, applied) {
@@ -637,6 +650,7 @@
       }
 
       function onPlaceChange(event) {
+        if (areaEffects.change(event)) return;
         if (positioning.change(event)) return;
         const field = event.target?.dataset?.placeField;
         const id = event.target?.closest?.('[data-place-id]')?.dataset?.placeId;
@@ -661,6 +675,7 @@
       }
 
       function onPlaceClick(event) {
+        if (areaEffects.click(event)) return;
         if (positioning.click(event)) return;
         const reset = event.target?.closest?.('[data-place-reset]');
         if (reset) {
@@ -1016,6 +1031,7 @@
           }
           if (!initialized || version !== loadVersion) return null;
           state.briefStarters = data.briefs || [];
+          state.briefAreaEffects = data.area_effects || [];
           await context.prepareRestore?.();
           if (!initialized || version !== loadVersion) return null;
           let saved = null;
@@ -1865,6 +1881,11 @@
         listen(doc.getElementById?.('brief-climate-zones'), 'click', onZonesClick);
         listen(doc.getElementById?.('brief-placed-features'), 'click', onPlaceClick);
         listen(doc.getElementById?.('brief-placed-features'), 'change', onPlaceChange);
+        listen(doc.getElementById?.('brief-placed-features'), 'focusout', event => {
+          // Refresh a deferred reading once focus goes to another control.
+          // An unknown destination may be the map; keep its pending click intact.
+          if (placesRenderPending && event.relatedTarget && !event.relatedTarget.closest?.('#brief-placed-features')) renderPlaces();
+        });
         listen(doc.getElementById?.('brief-vocabulary'), 'input', filterVocabulary);
         listen(doc.getElementById?.('brief-vocabulary'), 'change', filterVocabulary);
         listen(doc.defaultView, 'atlas:interface-language-changed', () => filterVocabulary({target:{id:'brief-vocabulary-search'}}));
@@ -1896,6 +1917,7 @@
         selectedCues.clear();
         limits.dispose();
         positioning.dispose();
+        placesRenderPending=false;
         loadVersion += 1;
         while (listeners.length) {
           const listener = listeners.pop();

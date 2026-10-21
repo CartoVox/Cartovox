@@ -6,6 +6,7 @@ import pytest
 
 from e2e.test_create_expansion_flow import _describe
 from world.brief_placement import resolve
+from world.thesis_places import PLACEMENT_WORDS
 
 pytestmark=pytest.mark.e2e
 
@@ -102,7 +103,7 @@ def test_coordinate_and_bearing_vocabulary_remain_reviewed_local_features(atlas_
     page.locator('#btn-brief-vocabulary').click()
     page.locator('#brief-vocabulary-kind').select_option('places')
     page.locator('#brief-vocabulary-search').fill('bearing 75')
-    assert page.locator('[data-vocabulary-row]:visible').count()==27
+    assert page.locator('[data-vocabulary-row]:visible').count()==len(PLACEMENT_WORDS)
     assert '25% of the way from Ember to Frost' in page.locator('[data-vocabulary-row]:visible').first.inner_text()
     page.locator('[data-vocabulary-row]:visible').first.scroll_into_view_if_needed()
     page.screenshot(path=str(tmp_path/'coordinate-vocabulary.png'),full_page=True)

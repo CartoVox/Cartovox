@@ -52,7 +52,8 @@ def get_presets() -> JsonResponse:
 def get_briefs() -> JsonResponse:
     """Return every starter brief without changing its response envelope."""
 
-    return JsonResponse({"briefs": list_starter_briefs()})
+    from world.region_effects import catalog as effect_catalog
+    return JsonResponse({"briefs": list_starter_briefs(), "area_effects": effect_catalog()})
 
 
 def get_tongue_flavours() -> JsonResponse:

@@ -720,12 +720,17 @@ def normalise_region(region: Mapping[str, Any], index: int = 0) -> Optional[Dict
             continue
         if math.isfinite(value):
             out[field] = max(low, min(high, value))
+    from .region_effects import normalise as normalise_effects
+    effects=normalise_effects(region.get('effects'))
+    if effects: out['effects']=effects
     return out
 
 
 def read_region(region: Mapping[str, Any]) -> Dict[str, Any]:
     """Read prose with the area's explicit controls taking precedence."""
     reading = read_description(region["text"])
+    from .region_effects import apply as apply_effects
+    apply_effects(reading,region.get('effects'))
     if reading["terrain"] == "strait" and region.get("shape") == "circle" and "terrain_bearing_deg" in region:
         reading["bearing_deg"] = region["terrain_bearing_deg"]
         direction_words = {word for words, _degrees, _says in DIRECTIONS for word in words}

@@ -9041,6 +9041,10 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
 .thesis-place-tuning { margin-block: var(--space-2); }
 .thesis-place-tuning .thesis-place-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .thesis-place-tuning summary { cursor: pointer; font-size: var(--text-sm); }
+.thesis-place-effects { margin-block: var(--space-2); }
+.thesis-place-effects .thesis-place-fields { grid-template-columns: repeat(2, minmax(0,1fr)); }
+.thesis-place-effects select { width: 100%; min-width: 0; }
+.thesis-place-effects summary { cursor: pointer; font-size: var(--text-sm); }
 .thesis-place-position { margin-block: var(--space-2); }
 .thesis-place-position .thesis-place-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .thesis-place-position :is(input,select) { width: 100%; min-width: 0; }
@@ -9048,6 +9052,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
 .thesis-position-status { font-size: var(--text-sm); color: var(--ink-2); }
 .thesis-position-status:empty { display: none; }
 @media (max-width: 620px) {
+  .thesis-place-effects .thesis-place-fields { grid-template-columns: minmax(0,1fr); }
   .thesis-place-position .thesis-position-method { grid-column: 1 / -1; }
 }
 .celestial-designer > summary {

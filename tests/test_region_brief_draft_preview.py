@@ -29,7 +29,8 @@ def test_restored_concave_polygon_hydrates_the_same_terrain_as_rebuild(tuned):
     }
     if tuned:
         draft.update(terrain_strength=.45,terrain_amount_m=600,terrain_hardness=.2,
-                     terrain_bearing_deg=90,protection_blend_km=70)
+                     terrain_bearing_deg=90,protection_blend_km=70,
+                     effects={'climate':'wet','surface':'quartz'})
     # Run the real editor methods; only the browser request transport is
     # bridged to the actual Python reading endpoint instead of a web server.
     endpoint = (
