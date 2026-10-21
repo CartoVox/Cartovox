@@ -11,6 +11,7 @@ app closes the listener. world/tabletop_invite.py holds the table logic;
 docs/online-tabletop.md the design and the security review.
 """
 import base64
+from collections.abc import Callable, Mapping
 from http.cookies import CookieError, SimpleCookie
 from functools import wraps
 import hashlib
@@ -23,6 +24,7 @@ import socket
 import socketserver
 import threading
 import time
+from typing import Any, ParamSpec, TypeVar
 import urllib.parse
 
 from world import tabletop, tabletop_invite as invite
@@ -50,11 +52,13 @@ _lock = threading.Lock()
 _lifecycle = threading.RLock()
 _current = None  # (Invitation, server) while players are invited
 _assets = None
+_P = ParamSpec('_P')
+_R = TypeVar('_R')
 
 
-def _serialized(function):
+def _serialized(function: Callable[_P, _R]) -> Callable[_P, _R]:
     @wraps(function)
-    def guarded(*args, **kwargs):
+    def guarded(*args: _P.args, **kwargs: _P.kwargs) -> _R:
         with _lifecycle:
             return function(*args, **kwargs)
     return guarded
@@ -106,7 +110,7 @@ def current(scene: str | None = None) -> 'invite.Invitation | None':
 
 
 @_serialized
-def close(*, expected=None) -> None:
+def close(*, expected: 'invite.Invitation | None' = None) -> None:
     global _current
     with _lock:
         if expected is not None and (_current is None or _current[0] is not expected):
@@ -142,7 +146,7 @@ def _watch(invitation):
                 invitation.close()
 
 
-def public_origin(value):
+def public_origin(value: object) -> str:
     """One HTTPS root origin, supplied explicitly by the game master.
 
     No DNS lookup or proxy headers are trusted here. The external proxy must
@@ -265,13 +269,14 @@ def command(scene: str, body: dict) -> dict:
     return status(scene)
 
 
-def campaign_status(world_id, campaign_id):
+def campaign_status(world_id: str, campaign_id: str) -> dict[str, Any]:
     from world.campaign_invite import scope
     return status(scope(world_id, campaign_id))
 
 
 @_serialized
-def campaign_command(world_id, world_dir, body):
+def campaign_command(world_id: str, world_dir: str,
+                     body: Mapping[str, Any]) -> dict[str, Any]:
     from world.campaign_invite import Invitation, scope
     campaign_id = body.get('campaign')
     if not isinstance(campaign_id, str) or not campaign_id or len(campaign_id) > 100:

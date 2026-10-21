@@ -1,17 +1,27 @@
 """Library collection routes; mutation guards are supplied by the job registry."""
+from collections.abc import Callable, Collection, Mapping
 import json
 import re
+from typing import Any, TypedDict
 import zipfile
 from world import world_collection as collection
 from world.document_lock import DocumentBusy
-from .parsers import BinaryResponse, FileResponse, JsonResponse
+from .parsers import BinaryResponse, FileResponse, JsonObject, JsonResponse, RouteResponse
+
+
+class _CollectionContext(TypedDict, total=False):
+    active_worlds: Collection[str]
+    with_idle: Callable[[str, Callable[[], JsonObject]], JsonObject]
 
 COLLECTION_ROUTES = [('GET','/api/collection')]
 COLLECTION_ROUTES += [('GET','/api/collection/{card_id}/'+name) for name in ('image','thumbnail','record','backup')]
 COLLECTION_ROUTES += [('POST','/api/collection/{card_id}/'+name) for name in ('archive','restore','favorite','discard')]
 
 
-def dispatch_collection_route(method,path,*,body=None,context=None):
+def dispatch_collection_route(method: str, path: str, *,
+                              body: Mapping[str, Any] | None = None,
+                              context: _CollectionContext | None = None
+                              ) -> RouteResponse | None:
     if path=='/api/collection' and method=='GET':
         try: return JsonResponse(collection.listing(active_worlds=(context or {}).get('active_worlds',())))
         except (OSError,ValueError,DocumentBusy) as exc: return JsonResponse({'error':str(exc)},409)
@@ -25,7 +35,7 @@ def dispatch_collection_route(method,path,*,body=None,context=None):
             if action=='record':return BinaryResponse((json.dumps(collection.read(identifier),indent=2,ensure_ascii=False)+'\n').encode(),'application/json')
             if action=='backup':return FileResponse(str(collection.archive_file(collection.read(identifier))),download_name=identifier+'.cartovox',content_type='application/zip')
         if method=='POST' and action in ('archive','restore','favorite','discard'):
-            def run():
+            def run() -> JsonObject:
                 if action=='favorite':return collection.favorite(identifier,body.get('is_favorite'))
                 if action=='archive':return collection.archive(identifier,prepare_only=body.get('preview') is True)
                 if action=='discard':return collection.discard_preview(identifier)

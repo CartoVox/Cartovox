@@ -6,6 +6,11 @@ This note grows as the work lands.
 
 ## Application and interface follow-up
 
+- Filled ten annotation gaps in collection and sky routes, live player-sharing
+  helpers and calibration source checks. Request/response types and serialized
+  callback signatures are explicit; runtime logic is unchanged. The quality
+  scan now reports no blocking findings.
+
 - Test-suite cleanup moves layout exclusions before browser/world setup,
   consolidates repeated Node and authoring helpers, and gives every browser
   journey a complete owned-library baseline. Unknown viewport names fail

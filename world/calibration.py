@@ -70,7 +70,8 @@ def calibration_source_snapshot() -> dict:
     return source
 
 
-def same_calibration_source(before, after) -> bool:
+def same_calibration_source(before: Mapping[str, Any],
+                            after: Mapping[str, Any]) -> bool:
     return all(before.get(key) == after.get(key)
                for key in ('commit','tree','source_code_sha256','runtime'))
 

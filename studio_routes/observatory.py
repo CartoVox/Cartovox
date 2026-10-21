@@ -1,8 +1,12 @@
 """Saved-world sky reads and explicit authored-scenario saves."""
-from studio_routes.parsers import JsonResponse, query_value
+from collections.abc import Mapping
+from typing import Any
+
+from studio_routes.parsers import JsonResponse, QueryParams, query_value
 
 
-def get_observatory(_world_id, world_dir, query, _params):
+def get_observatory(_world_id: str, world_dir: str, query: QueryParams,
+                    _params: Mapping[str, str]) -> JsonResponse:
     from world.sky_observatory import view
     try:
         return JsonResponse(view(world_dir, **{key:query_value(query,key,default) for key,default in
@@ -13,7 +17,8 @@ def get_observatory(_world_id, world_dir, query, _params):
         return JsonResponse({'error':str(exc)},400)
 
 
-def patch_observatory(_world_id, world_dir, body, _params):
+def patch_observatory(_world_id: str, world_dir: str, body: Mapping[str, Any],
+                      _params: Mapping[str, str]) -> JsonResponse:
     from world.sky_observatory import save, revision
     try:
         if body.get('revision') != revision(world_dir):
