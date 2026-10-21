@@ -409,6 +409,11 @@ def get_world(world_id: str) -> Optional[Dict[str, Any]]:
         }
     world["has_numerical_archive"] = os.path.isfile(
         os.path.join(world_dir, "world_data.npz"))
+    from .world_reproduction import enabled as preserves_world
+    world["rebuild_preservation"] = {"mode": (
+        "world" if preserves_world(world_dir) else
+        "terrain" if saved_config.get("terrain_ground") == "as_supplied"
+                     and saved_config.get("terrain_heightmap_path") else "recipe")}
     world["files"] = [filename for filename in sorted(os.listdir(world_dir))
                       if filename.endswith((".png", ".jpg", ".md", ".json", ".npz"))]
     dossier = os.path.join(world_dir, "WORLDBOOK.md")

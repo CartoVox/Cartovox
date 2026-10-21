@@ -1,5 +1,37 @@
 @layer reset, tokens, base, components, workspaces, theme, overrides;
 
+@layer workspaces {
+  #app #tab-studio #world-rebuild-settings {
+    margin: 0 var(--space-4) var(--space-2);
+    border-top: 1px solid var(--line);
+    font-size: var(--text-sm);
+  }
+  #app #tab-studio #world-rebuild-settings > summary {
+    padding: var(--space-2) 0;
+    cursor: pointer;
+    color: var(--ink-2);
+    overflow-wrap: anywhere;
+  }
+  #app #tab-studio #world-rebuild-mode {
+    display: block;
+    margin-top: var(--space-1);
+    color: var(--ink-3);
+    font-size: var(--text-xs);
+    font-weight: 400;
+  }
+  #app #tab-studio .world-rebuild-actions {
+    display: grid;
+    gap: var(--space-1);
+    padding-bottom: var(--space-2);
+  }
+  #app #tab-studio .world-rebuild-actions button {
+    justify-content: flex-start;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 @media (max-width: 899px) {
 @layer workspaces {
   /* Compact inspectors keep the heading above one scrollable reading body.

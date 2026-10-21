@@ -1915,7 +1915,7 @@ def post_terrain_foundation(world_id: str, world_dir: str, body: Body,
         return JsonResponse({'error': 'Choose inspect, apply or keep.'}, 400)
     from world.world_reproduction import enabled as preserved_world
     if body.get('action') != 'keep' and preserved_world(world_dir):
-        return JsonResponse({'error': 'This world is keeping its rivers, settlements and lore. Use Keep current terrain for rebuilds before changing its plates.'}, 409)
+        return JsonResponse({'error': 'This world is keeping its rivers, settlements and lore. Choose World overview → Rebuild settings → Keep terrain only before changing its plates.'}, 409)
     guide = None
     try:
         if body.get('action') != 'keep':

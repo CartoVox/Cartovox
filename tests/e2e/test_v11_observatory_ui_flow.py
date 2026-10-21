@@ -115,18 +115,18 @@ def test_sky_recovers_an_initial_read_failure_without_reopening(atlas_page):
 
 
 def test_plate_map_dialog_uses_the_shared_theme_close_and_spacing(atlas_page,tmp_path):
-    from test_terrain_snapshot_flow import exports
+    from test_terrain_snapshot_flow import plate_map
     page=atlas_page.page;atlas_page.open_fixture_world()
     archive=atlas_page.server.world_dir/'world_data.npz';before=archive.read_bytes()
     for theme in ('light','dark'):
         atlas_page.set_theme(theme)
-        exports(page);page.locator('#btn-apply-plate-map').click()
+        plate_map(atlas_page)
         dialog=page.locator('#terrain-foundation-dialog')
         expect(dialog).to_be_visible()
         assert dialog.evaluate('e=>e.scrollWidth<=e.clientWidth+1')
         dialog.screenshot(path=str(tmp_path/f'plate-{theme}.png'))
         page.get_by_role('button',name='Close plate map',exact=True).click()
         expect(dialog).not_to_be_visible()
-    exports(page);page.locator('#btn-apply-plate-map').click();page.keyboard.press('Escape')
+    plate_map(atlas_page);page.keyboard.press('Escape')
     expect(page.locator('#terrain-foundation-dialog')).not_to_be_visible()
     assert archive.read_bytes()==before

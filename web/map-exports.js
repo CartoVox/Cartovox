@@ -236,9 +236,16 @@
         const id = state.activeWorldId;
         const revision = String(state.activeWorldData?.active_revision || 'legacy');
         if (!id || state.isGenerating) return;
-        if (!await context.requestConfirmation?.({title: preserveWorld ? 'Keep rivers, settlements and lore for rebuilds?' : 'Keep current terrain for rebuilds?',
-          description: preserveWorld ? 'Saved rivers, settlements, their names and IDs, generated and authored lore, and the complete numerical world are preserved. Rebuilds redraw maps and books from these records. Apply pending Sculpt edits first. To simulate changes later, use Keep current terrain for rebuilds. A restore point is kept first.' : 'This switches to terrain-only preservation: rivers, settlements and generated lore may be re-simulated. The saved heights and coastline, including applied Sculpt edits, become the foundation for future rebuilds and version updates. Existing terrain edits are baked once. Climate, rivers and settlements are simulated again. A restore point is kept; restore it to remove baked terrain edits. Apply pending Sculpt edits first.',
+        if (!await context.requestConfirmation?.({title: t(preserveWorld ? 'Keep world features?' : 'Keep terrain only?'),
+          description: preserveWorld ? 'Saved rivers, settlements, their names and IDs, generated and authored lore, and the complete numerical world are preserved. Rebuilds redraw maps and books from these records. Apply pending Sculpt edits first. To simulate changes later, choose World overview → Rebuild settings → Keep terrain only. A restore point is kept first.' : 'This switches to terrain-only preservation: rivers, settlements and generated lore may be re-simulated. The saved heights and coastline, including applied Sculpt edits, become the foundation for future rebuilds and version updates. Existing terrain edits are baked once. Climate, rivers and settlements are simulated again. A restore point is kept; restore it to remove baked terrain edits. Apply pending Sculpt edits first.',
           confirmLabel: 'Keep and rebuild'})) return;
+        if (!initialized) return;
+        if (state.activeWorldId !== id || state.isGenerating
+            || String(state.activeWorldData?.active_revision || 'legacy') !== revision) {
+          context.announce?.('cancelled', t('Rebuild not started'),
+            t('The active world or revision changed, or a build started. Review its rebuild settings and try again.'));
+          return;
+        }
         try {
           await foundationRequest(id, {action: 'keep', active_revision: revision, preserve_world: preserveWorld});
           context.holdWorldDrawing?.(id);

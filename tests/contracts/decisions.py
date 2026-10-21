@@ -223,6 +223,7 @@ WORLD = {
         # World overview opens from the task rail; located-point cleanup is
         # offered beside the map readout only while a highlight is present.
         "#world-context-panel": "NESTED:world-task-rail",
+        "#world-rebuild-settings": "NESTED",
         "#map-focus-status": "NESTED:map-viewport",
         # --- the two workbenches -----------------------------------------------
         "#editor-toolbar": "MODE:sculpt",
@@ -717,6 +718,15 @@ RETIRED: dict[str, str] = {
 #: why). tests/test_world_surface_reachability.py checks every entry has a
 #: reason and that the new label is really what the app says.
 RELABELLED: dict[str, tuple[str, str, str]] = {
+    "btn-keep-current-terrain": (
+        "Keep current terrain for rebuilds", "Keep terrain only",
+        "V11: preservation actions now live in Rebuild settings; shorten the label and keep its consequences in hover help and confirmation."),
+    "btn-keep-current-world": (
+        "Keep rivers, settlements and lore for rebuilds", "Keep world features",
+        "V11: pair the two preservation commands in Rebuild settings; list retained records in hover help and confirmation."),
+    "btn-dl-rebuild-map": (
+        "Rebuild map (saved terrain and edits)", "Rebuild map",
+        "V11: move the download beside backup files; describe preserved data on hover."),
     "btn-roll-batch": (
         "Find 6 strong matches", "Find 12 strong matches",
         "Delta V5 Create flow, track 2 (2026-10-02): twelve fills every row "

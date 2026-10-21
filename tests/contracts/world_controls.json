@@ -27,7 +27,7 @@
     "artwork-library-trash": "MODE:render",
     "btn-add-hotspot": "MODE:tools",
     "btn-anchor-move": "MODE:render",
-    "btn-apply-plate-map": "MODE:export",
+    "btn-apply-plate-map": "MODE:sculpt",
     "btn-apply-resimulate": "MODE:sculpt",
     "btn-arrange-bottom": "MODE:render",
     "btn-arrange-centers-x": "MODE:render",
@@ -150,8 +150,8 @@
     "btn-group-prev": "NESTED:render-group-controls",
     "btn-group-reveal": "NESTED:render-group-controls",
     "btn-group-root": "NESTED:render-group-controls",
-    "btn-keep-current-terrain": "MODE:export",
-    "btn-keep-current-world": "MODE:export",
+    "btn-keep-current-terrain": "NESTED:world-rebuild-settings",
+    "btn-keep-current-world": "NESTED:world-rebuild-settings",
     "btn-layer-add": "MODE:render",
     "btn-layer-down": "MODE:render",
     "btn-layer-mask-clear": "MODE:render",
@@ -703,6 +703,7 @@
     "weather-year-steps": "NESTED:btn-weather-year",
     "weather-year-storms-toggle": "NESTED:btn-weather-year",
     "weather-year-variability": "NESTED:btn-weather-year",
-    "weather-year-wind": "NESTED:btn-weather-year"
+    "weather-year-wind": "NESTED:btn-weather-year",
+    "world-rebuild-settings": "NESTED:world-task-rail"
   }
 }

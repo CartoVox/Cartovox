@@ -131,6 +131,28 @@ def test_raw_revision_is_presented_only_once_in_world_panel_content():
     assert "Current version" in result["html"]
 
 
+@pytest.mark.skipif(not NODE, reason="node is required")
+def test_rebuild_source_refreshes_without_recreating_the_controls():
+    result = _run("""
+      const settings=element('world-rebuild-settings'),mode=element('world-rebuild-mode');
+      controls[settings.id]=settings;controls[mode.id]=mode;
+      const state={activeWorldId:'one'};
+      const controller=worldDashboard.create({document,state,escapeHtml});
+      const seen=[];
+      for(const source of ['recipe','terrain','world']){
+        controller.render({has_numerical_archive:true,rebuild_preservation:{mode:source}});
+        seen.push({hidden:settings.hidden,key:mode.dataset.i18n,text:mode.textContent});
+      }
+      state.activeWorldId=null;controller.render({});
+      process.stdout.write(JSON.stringify({seen,hidden:settings.hidden,same:controls[settings.id]===settings}));
+    """)
+    assert result == {'seen': [
+        {'hidden': False, 'key': 'Original recipe', 'text': 'Original recipe'},
+        {'hidden': False, 'key': 'Saved terrain', 'text': 'Saved terrain'},
+        {'hidden': False, 'key': 'Saved world', 'text': 'Saved world'},
+    ], 'hidden': True, 'same': True}
+
+
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_disclosure_listener_is_single_owned_lazy_and_disposable():
     result = _run("""

@@ -51,20 +51,17 @@ def test_export_labels_remain_complete(atlas_page, tmp_path, language, text_scal
             if done:
                 break
         assert scroll.evaluate('e => e.scrollWidth <= e.clientWidth + 1')
-        plate = menu.locator('#btn-apply-plate-map')
-        expected = page.evaluate("""() => ({
-          label: __atlasInterfaceLanguage.t('Apply a plate map'),
-          tip: __atlasInterfaceLanguage.t('Choose and review a plate map for this world. Saved heights, coastline and applied Sculpt edits are kept.')
-        })""")
-        expect(plate).to_have_text(expected['label'])
-        plate.hover()
-        expect(page.get_by_role('tooltip')).to_have_text(expected['tip'])
-        expect(page.get_by_role('tooltip')).to_be_visible()
-        # The explanation is also available without a pointer.
-        page.mouse.move(0, 0)
-        plate.focus()
-        expect(page.get_by_role('tooltip')).to_have_text(expected['tip'])
-        expect(page.get_by_role('tooltip')).to_be_visible()
+        expect(menu.locator('#btn-apply-plate-map, #btn-keep-current-terrain, #btn-keep-current-world')).to_have_count(0)
+        rebuild = menu.locator('[aria-labelledby="export-group-records"] #btn-dl-rebuild-map')
+        rebuild.scroll_into_view_if_needed()
+        # The readout/key must not paint over any part of the moved label.
+        assert rebuild.evaluate("""e => {
+          const range = document.createRange();
+          range.selectNodeContents(e.querySelector('.export-item-title'));
+          return [...range.getClientRects()].every(r =>
+            [r.left+2, (r.left+r.right)/2, r.right-2].every(x =>
+              e.contains(document.elementFromPoint(x, (r.top+r.bottom)/2))));
+        }""")
         page.keyboard.press('Escape')
         expect(menu).not_to_be_visible()
     assert not failures, format_rows(failures)

@@ -88,6 +88,29 @@ def test_init_is_idempotent_and_dispose_removes_all_listeners():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required")
+@pytest.mark.parametrize('change', ['none', 'world', 'revision', 'generating'])
+@pytest.mark.parametrize('preserve', [False, True])
+def test_preservation_confirmation_stays_bound_to_its_world_and_revision(change, preserve):
+    result = _run("""
+      const id=PRESERVE?'btn-keep-current-world':'btn-keep-current-terrain';
+      nodes.set(id,control(id));state.activeWorldData={active_revision:'r1'};
+      const writes=[];
+      const controller=exportsModule.create({...base,requestConfirmation:async()=>{
+        if(CHANGE==='world')state.activeWorldId='other';
+        if(CHANGE==='revision')state.activeWorldData.active_revision='r2';
+        if(CHANGE==='generating')state.isGenerating=true;
+        return true;
+      },fetch:async(url,options)=>{writes.push({url,body:JSON.parse(options.body)});
+        return {ok:true,json:async()=>({})};}});
+      controller.init();await [...nodes.get(id).listeners.get('click')][0]({preventDefault(){}});
+      controller.dispose();process.stdout.write(JSON.stringify(writes));
+    """.replace('PRESERVE', json.dumps(preserve)).replace('CHANGE', json.dumps(change)))
+    assert result == ([{'url': '/api/worlds/world-a/terrain-foundation', 'body': {
+        'action': 'keep', 'active_revision': 'r1', 'preserve_world': preserve,
+    }}] if change == 'none' else [])
+
+
+@pytest.mark.skipif(not NODE, reason="node is required")
 def test_application_owned_project_import_does_not_install_duplicate_library_listeners():
     result = _run("""
       const controller=exportsModule.create({...base,projectImportOwnedExternally:true});

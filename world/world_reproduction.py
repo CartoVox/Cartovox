@@ -207,7 +207,7 @@ def check_edits(world_dir, cfg, edits):
     current = config_values(cfg)
     changed = any(current.get(k) != v for k,v in marker.get('config', {}).items())
     if changed or digest(edits) != marker.get('author_edits'):
-        raise ValueError('This world is preserving its rivers, settlements and lore. Choose Export → Keep current terrain for rebuilds to re-simulate features before changing simulation settings or Sculpt edits.')
+        raise ValueError('This world is preserving its rivers, settlements and lore. Choose World overview → Rebuild settings → Keep terrain only to re-simulate features before changing simulation settings or Sculpt edits.')
 
 
 def _preserved_records(world_dir):

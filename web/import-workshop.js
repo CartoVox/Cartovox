@@ -1771,7 +1771,7 @@
             <legend>Recreate this saved world</legend>
             <label class="import-extent-choice"><input type="checkbox" data-import-preserve-world ${cleanup.preserve_world ? 'checked' : ''}>
               <span class="import-extent-copy"><strong>Keep rivers, settlements, names and lore</strong>
-              <em>Uses the saved world's settings and records to rebuild maps and books. Uncheck to simulate new features on the same terrain. To change simulation settings or Sculpt after recreating it, choose Export → Keep current terrain for rebuilds.</em></span></label>
+              <em>Uses the saved world's settings and records to rebuild maps and books. Uncheck to simulate new features on the same terrain. To change simulation settings or Sculpt after recreating it, choose World overview → Rebuild settings → Keep terrain only.</em></span></label>
           </fieldset>` : ''}
           ${renderOutcomes(data.outcomes)}
           ${renderMapNames(data.label_reading)}

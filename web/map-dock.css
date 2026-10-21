@@ -7,7 +7,7 @@
   display: grid; grid-template-columns: minmax(150px, 230px) minmax(0, 1fr);
   align-items: end; align-content: end; gap: var(--space-3); bottom: 12px; left: 12px; right: 12px;
 }
-#app #tab-studio .map-dock-readout { display: flex; flex-direction: column; gap: 6px; min-width: 0; pointer-events: none; }
+#app #tab-studio .map-dock-readout { display: flex; flex-direction: column; gap: 6px; min-width: 0; pointer-events: none; isolation: isolate; z-index: 0; }
 #app #tab-studio .map-dock-readout > #map-layer-legend,
 #app #tab-studio .map-dock-readout > #map-hover-reading,
 #app #tab-studio .map-dock-readout > #map-mouse-coords {
@@ -56,6 +56,7 @@
 }
 #app #tab-studio .map-dock-readout > .hidden { display: none; }
 #app #tab-studio .map-dock {
+  z-index: 1;
   justify-self: end; min-width: 0; max-width: 100%; pointer-events: auto;
   background: var(--dock-surface); border: 1px solid var(--dock-line-strong);
   position: relative; border-radius: 0; box-shadow: 0 8px 24px rgba(0,0,0,.24); backdrop-filter: blur(16px);
@@ -208,6 +209,7 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
    open the HUD rises past them so the popover can be read and clicked, and
    it drops back the moment the menu closes. */
 #app #tab-studio .map-hud:has(.map-dock-menu[open]) { z-index: 13; }
+#app #tab-studio .map-hud:has(#export-dropdown-menu:not(.hidden)) { z-index: 18; }
 
 /* Tool content scrolls beneath a sticky title. The instrument surface is
    deliberately translucent over the map, but the title itself must be an
@@ -402,10 +404,10 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
   }
   #app #tab-studio #export-dropdown-menu .export-menu-column { display: contents; }
   #app #tab-studio #export-dropdown-menu .export-group[aria-labelledby="export-group-3d"] {
-    grid-column: 3; grid-row: 1 / span 3;
+    grid-column: 3; grid-row: 1;
   }
   #app #tab-studio #export-dropdown-menu .export-group[aria-labelledby="export-group-records"] {
-    grid-column: 1 / span 2;
+    grid-column: 3; grid-row: 2;
   }
 }
 

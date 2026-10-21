@@ -19,6 +19,30 @@ def exports(page):
         page.locator('#btn-export-dropdown').click()
 
 
+def rebuild_settings(atlas_page):
+    # The World drawer may still be visible behind an active workbench.
+    # Select its task, just as an author does, to close that competing tool.
+    task = atlas_page.page.locator('.world-task-button[data-world-task="world"]')
+    if task.get_attribute('aria-pressed') != 'true':
+        task.click()
+    atlas_page.open_world_panel()
+    panel = atlas_page.page.locator('#world-rebuild-settings')
+    expect(panel).to_be_visible()
+    if not panel.evaluate('e => e.open'):
+        panel.locator(':scope > summary').click()
+    return panel
+
+
+def plate_map(atlas_page):
+    page = atlas_page.page
+    if not page.locator('#editor-toolbar').evaluate('e => e.open'):
+        page.locator('#btn-open-sculptor').click()
+    group = page.locator('.terrain-workflow-guide')
+    if not group.evaluate('e => e.open'):
+        group.locator(':scope > summary').click()
+    page.locator('#btn-apply-plate-map').click()
+
+
 def completed(page):
     page.wait_for_function('state.isGenerating', timeout=30_000)
     page.wait_for_function('!state.isGenerating', timeout=300_000)
@@ -44,8 +68,7 @@ def test_saved_plates_export_import_and_rebuild(atlas_page, tmp_path):
     page.locator(f'#archive-grid [data-world-id="{world_id}"].card-media-open').click()
     page.locator('#tab-studio.active').wait_for()
     atlas_page.wait_for_map_ready()
-    exports(page)
-    page.locator('#btn-apply-plate-map').click()
+    plate_map(atlas_page)
     dialog = page.locator('#terrain-foundation-dialog')
     expect(dialog).to_be_visible()
     image = Image.new('RGB', (180,90), 'red'); image.paste('blue',(90,0,180,90))
@@ -66,11 +89,13 @@ def test_saved_plates_export_import_and_rebuild(atlas_page, tmp_path):
         np.testing.assert_array_equal(saved['land'], coast)
         plates = saved['plate_id'].copy()
     # The command to keep the ground by itself uses the same safe foundation.
-    exports(page)
+    rebuild_settings(atlas_page)
     page.locator('#btn-keep-current-terrain').click()
     page.locator('#text-input-modal:not(.hidden)').wait_for()
     page.locator('#text-input-submit').click()
     completed(page)
+    rebuild_settings(atlas_page)
+    expect(page.locator('#world-rebuild-mode')).to_have_text('Saved terrain')
     # Out-of-band author input is made with the viewer closed, as when a tester
     # edits a companion lore file with CartoVox shut. No stale tile may read it.
     atlas_page.failures.ignore_navigation_aborts = True
@@ -92,11 +117,13 @@ def test_saved_plates_export_import_and_rebuild(atlas_page, tmp_path):
     page.locator(f'#archive-grid [data-world-id="{world_id}"].card-media-open').click()
     page.locator('#tab-studio.active').wait_for()
     atlas_page.wait_for_map_ready()
-    exports(page)
+    rebuild_settings(atlas_page)
     page.locator('#btn-keep-current-world').click()
     page.locator('#text-input-modal:not(.hidden)').wait_for()
     page.locator('#text-input-submit').click()
     completed(page)
+    rebuild_settings(atlas_page)
+    expect(page.locator('#world-rebuild-mode')).to_have_text('Saved world')
     assert signature(directory) == expected
     # New exploration state travels with the edited world too, including
     # lettering saved by its real control owner and an authored atlas area.
@@ -225,3 +252,5 @@ def test_saved_plates_export_import_and_rebuild(atlas_page, tmp_path):
         assert signature(kept_world) == expected
         assert all((kept_world/name).read_bytes() == data for name, data in kept.items())
     assert page.request.get(atlas_page.server.url.rstrip('/')+'/api/collection').json()['damaged'] == []
+    rebuild_settings(atlas_page)
+    expect(page.locator('#world-rebuild-mode')).to_have_text('Saved world')

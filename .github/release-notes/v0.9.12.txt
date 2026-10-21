@@ -6,12 +6,33 @@ This note grows as the work lands.
 
 ## Application and interface follow-up
 
-- Export now says “Apply a plate map” without a trailing ellipsis that looked
+- Rebuild preservation now lives in World overview → Rebuild settings, with
+  short Keep terrain only / Keep world features actions and the current
+  source visible while collapsed: Original recipe, Saved terrain or Saved
+  world. Hover help explains each choice; confirmation still precedes a
+  rebuild. A confirmation cannot start work on a different world or revision,
+  or overlap a build that started meanwhile.
+- Apply a plate map joins the existing Terrain adjustments group in Sculpt.
+  Export retains the Rebuild map download beside Complete project backup
+  under Provenance and backup. Original controls have one home each; import
+  help and preservation messages now point to the new locations. Library
+  orientation is unchanged.
+- Compact Sculpt borrows the map-reading strip while its controls are open.
+  Enlarged translated headers no longer squeeze the settings pane to zero
+  height. The drawing band and persistent actions stay available; minimizing
+  or closing Sculpt restores the reading strip.
+- Terrain adjustment actions wrap into usable rows in a narrow pane. Export
+  arranges its six groups in two desktop rows, keeping the backup/rebuild
+  downloads visible on a laptop and above the map key when the menu is open.
+- Relocation verification covers 199 distinct focused checks, including 31
+  browser cases for layout, keyboard help, cancellation and the complete
+  edited-world export/import, archive/restore and regeneration workflow.
+- The action says “Apply a plate map” without a trailing ellipsis that looked
   like cut-off text. Hover or keyboard focus explains what it does and what
   terrain it keeps, in the chosen interface language. Export labels are
   checked for complete text across desktop, laptop and phone layouts, both
   themes, normal/enlarged text and English/German; the plate dialog remains
-  reachable from the original action.
+  reachable from its relocated action in Sculpt.
 - Corrected World → Tools grouping: Report stays with Inspect, Coast Lab
   with Geography, Political hierarchy with Peoples, and Advisor with
   Simulation. Each command now belongs to an explicit group, preventing
@@ -667,11 +688,11 @@ This note grows as the work lands.
   Rebuild map or world recipe to recreate the world's rivers and peoples.
   The original simulation grid and seed are retained. Full-world recipes now
   support larger embedded records, up to the same 256 MB source-file ceiling.
-- Export → Keep rivers, settlements and lore for rebuilds captures an existing
+- World overview → Rebuild settings → Keep world features captures an existing
   world, including applied Sculpt changes and current lore edits. Future
   rebuilds redraw that saved world. A restore point is kept first. New
   simulation settings, Sculpt operations and plate changes require switching
-  back with Export → Keep current terrain for rebuilds, so preserved features
+  back with Keep terrain only in the same section, so preserved features
   cannot be silently re-rolled. Names and lore can still be edited normally.
   Preserved worlds retain the original simulation provenance; a separate
   redraw stamp records which build refreshed their maps and books.
@@ -683,14 +704,14 @@ This note grows as the work lands.
   heights. A PNG is quantised to its grey steps; use Rebuild map for lossless
   ground, the exact coastline and authored features. Ordinary PNGs without
   CartoVox scale metadata retain the usual interpretation workflow.
-- Export → Apply a plate map to this world lets an existing world take a
-  hand-drawn tectonic map, including worlds first built from a heightmap.
+- Sculpt terrain → Terrain adjustments → Apply a plate map lets an existing
+  world take a hand-drawn tectonic map, including worlds first built from a heightmap.
   Review boundary lines, plate colours or painted lines on the saved coast,
   then apply and rebuild. Current heights and coastline stay in place;
   plate motion and boundary types remain simulated. A stale review is
   refused, simultaneous jobs cannot rewrite the same world, and a restore
   point is kept before changing the foundation.
-- Export → Keep current terrain for rebuilds makes the saved ground,
+- World overview → Rebuild settings → Keep terrain only makes the saved ground,
   including applied Sculpt work, the foundation for future rebuilds and
   version updates. Existing height edits are baked once, while their records,
   described features and story pins remain available. New Sculpt edits still

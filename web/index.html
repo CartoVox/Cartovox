@@ -2065,6 +2065,17 @@
               <h2 data-i18n="No world committed">No world committed</h2>
               <p data-i18n="Inspect a candidate or open a world from the Library.">Inspect a candidate or open a world from the Library.</p>
             </div>
+            <details id="world-rebuild-settings" class="world-rebuild-settings" hidden>
+              <summary><span data-i18n="Rebuild settings">Rebuild settings</span><small id="world-rebuild-mode" data-i18n="Original recipe">Original recipe</small></summary>
+              <div class="world-rebuild-actions" role="group" aria-label="Rebuild settings" data-i18n-attrs="aria-label">
+                <button type="button" id="btn-keep-current-terrain" class="btn btn-ghost btn-sm"
+                        data-tip="Keep saved heights, coastline and applied Sculpt edits. Climate, rivers, settlements and generated lore are simulated again."
+                        data-i18n="Keep terrain only">Keep terrain only</button>
+                <button type="button" id="btn-keep-current-world" class="btn btn-ghost btn-sm"
+                        data-tip="Keep the saved terrain, rivers, settlements, names and lore. Future rebuilds redraw these records."
+                        data-i18n="Keep world features">Keep world features</button>
+              </div>
+            </details>
           </aside>
 
           <div class="map-panel">
@@ -2316,6 +2327,9 @@
                   <div class="btn-row">
                     <button type="button" class="text-btn" data-terrain-workshop="erosion" data-i18n="Tune erosion">Tune erosion</button>
                     <button type="button" class="text-btn" data-terrain-workshop="coasts" data-i18n="Tune coasts">Tune coasts</button>
+                    <button type="button" id="btn-apply-plate-map" class="text-btn"
+                            data-tip="Choose and review a plate map for this world. Saved heights, coastline and applied Sculpt edits are kept."
+                            data-i18n="Apply a plate map">Apply a plate map</button>
                   </div>
                 </details>
                 <div class="sculpt-tool-picker">
@@ -4487,15 +4501,6 @@
                                      data-tip="16-bit, of the rock under any ice sheet rather than the top of the ice" data-i18n="Under the ice" data-i18n-attrs="aria-label">Under the ice</a>
                                 </span>
                               </div>
-                              <a href="#" id="btn-dl-rebuild-map" class="export-item" role="menuitem">
-                                <span class="export-item-text"><span class="export-item-title">Rebuild map (saved terrain and edits)</span></span><span class="export-badge">NPZ</span>
-                              </a>
-                              <a href="#" id="btn-keep-current-world" class="export-item" role="menuitem"><span class="export-item-text"><span class="export-item-title">Keep rivers, settlements and lore for rebuilds</span></span></a>
-                              <a href="#" id="btn-keep-current-terrain" class="export-item" role="menuitem"><span class="export-item-text"><span class="export-item-title">Keep current terrain for rebuilds</span></span></a>
-                              <a href="#" id="btn-apply-plate-map" class="export-item" role="menuitem"
-                                 data-tip="Choose and review a plate map for this world. Saved heights, coastline and applied Sculpt edits are kept.">
-                                <span class="export-item-text"><span class="export-item-title" data-i18n="Apply a plate map">Apply a plate map</span></span>
-                              </a>
                               <a href="#" id="btn-dl-print-stl" class="export-item" role="menuitem">
                                 <span class="export-item-text">
                                   <span class="export-item-title" data-i18n="Printable terrain or globe">Printable terrain or globe</span>
@@ -4557,6 +4562,10 @@
                                   <span class="export-item-title" data-i18n="Complete project backup">Complete project backup</span>
                                 </span>
                                 <span class="export-badge">.cartovox</span>
+                              </a>
+                              <a href="#" id="btn-dl-rebuild-map" class="export-item" role="menuitem"
+                                 data-tip="Download saved terrain, edits, rivers, settlements and lore to recreate this world through Import a map.">
+                                <span class="export-item-text"><span class="export-item-title" data-i18n="Rebuild map">Rebuild map</span></span><span class="export-badge">NPZ</span>
                               </a>
                             </section>
                           </div>

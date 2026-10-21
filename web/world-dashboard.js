@@ -262,6 +262,14 @@
       function render(world = {}) {
         const panel = node('world-dashboard');
         if (!panel) return;
+        const rebuild = node('world-rebuild-settings');
+        if (rebuild) {
+          rebuild.hidden = !state.activeWorldId || !world.has_numerical_archive;
+          const mode = node('world-rebuild-mode');
+          const key = ({world: 'Saved world', terrain: 'Saved terrain'})[
+            world.rebuild_preservation?.mode] || 'Original recipe';
+          if (mode) { mode.dataset.i18n = key; mode.textContent = t(key); }
+        }
         const manifest = world.manifest || {};
         const summary = world.summary || {};
         const preview = world.preview || {};
