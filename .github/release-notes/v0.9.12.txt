@@ -6,6 +6,12 @@ This note grows as the work lands.
 
 ## Application and interface follow-up
 
+- Map keys now fold completely into a small arrow, including Visible classes,
+  context overlays, scales and calculation controls. The fold stays consistent
+  between maps and after reopening the app, without changing filter selections.
+  Hide toolbar also hides the key and bottom readout, removing the wide dark
+  strip it previously left behind; restoring it retains the key's fold state.
+  Focus map also hides folded and scalar keys consistently.
 - Map appearance moves Text and symbols into an icon under Map aids. Its
   visibility, zoom-sizing and size controls open on demand and retain their
   saved world-specific choices. The ten aids fill two rows across the menu,

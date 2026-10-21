@@ -615,15 +615,17 @@ def test_popovers_open_towards_the_room_wherever_the_bar_sits(page):
 def test_the_bar_hides_and_returns_from_the_corner(page):
     switch = page.locator('#map-dock-corner > #btn-map-toolbar')
     assert switch.get_attribute('aria-pressed') == 'true'
-    assert switch.get_attribute('aria-controls') == 'map-dock'
+    assert switch.get_attribute('aria-controls') == 'map-dock map-dock-readout'
     switch.click()
     assert not page.locator('.map-dock').is_visible()
+    assert not page.locator('#map-dock-readout').is_visible()
     assert switch.get_attribute('aria-pressed') == 'false'
     # A hidden bar has nothing for the right-edge tools to clear.
     assert page.evaluate("""() => document.querySelector('.studio-layout').style
         .getPropertyValue('--world-bar-clearance')""") == '0px'
     switch.click()
     assert page.locator('.map-dock').is_visible()
+    assert page.locator('#map-dock-readout').is_visible()
 
 
 def test_any_other_bar_or_corner_action_closes_an_open_popover(page):

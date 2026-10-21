@@ -121,7 +121,7 @@
     }
     function writePref() {
       try {
-        if (pref.hidden || Number.isFinite(pref.x)) win.localStorage.setItem(STORE, JSON.stringify(pref));
+        if (pref.hidden || pref.legendCollapsed || Number.isFinite(pref.x)) win.localStorage.setItem(STORE, JSON.stringify(pref));
         else win.localStorage.removeItem(STORE);
       } catch (_error) { /* private mode: the bar still moves, it is just not remembered */ }
     }
@@ -231,12 +231,48 @@
     function setBarShown(shown, save = true) {
       if (shown) delete pref.hidden; else pref.hidden = true;
       dock.hidden = !shown;
+      readout.hidden = !shown;
       hud.classList.toggle('is-bar-hidden', !shown);
       barSwitch?.setAttribute('aria-pressed', String(shown));
       if (barSwitch) barSwitch.title = shown ? t('Hide the toolbar') : t('Show the toolbar');
       if (!shown) closeMenus();
       if (save) writePref();
       resize();
+    }
+
+    /* The whole key folds independently of its existing class-list toggle.
+       Keep the original controls alive, including their selections and focus;
+       legend renderers may replace their content when the map changes. */
+    function syncLegend() {
+      const legend = el('map-layer-legend');
+      if (!legend || !legend.childElementCount) return;
+      let toggle = legend.querySelector(':scope > .map-legend-toggle');
+      if (!toggle) {
+        toggle = make('button', 'map-legend-toggle');
+        toggle.id = 'btn-map-legend';
+        toggle.type = 'button';
+        toggle.setAttribute('aria-controls', legend.id);
+        toggle.dataset.i18nAttrs = 'aria-label';
+        toggle.addEventListener('click', () => {
+          if (pref.legendCollapsed) delete pref.legendCollapsed;
+          else pref.legendCollapsed = true;
+          writePref();
+          syncLegend();
+          resize();
+        });
+        legend.prepend(toggle);
+      }
+      const collapsed = pref.legendCollapsed === true;
+      if (legend.classList.contains('is-legend-collapsed') !== collapsed) {
+        legend.classList.toggle('is-legend-collapsed', collapsed);
+      }
+      const label = collapsed ? 'Show map key' : 'Hide map key';
+      toggle.setAttribute('aria-expanded', String(!collapsed));
+      if (toggle.dataset.label !== label) {
+        toggle.dataset.label = label;
+        toggle.setAttribute('aria-label', label);
+        toggle.title = label;
+      }
     }
 
     /* ------------------------------------------------------------ drag */
@@ -479,6 +515,7 @@
       if (JSON.stringify(saved) === JSON.stringify(pref)) return;
       pref = saved;
       setBarShown(!pref.hidden, false);
+      syncLegend();
     }
     function init() {
       if (active) return;
@@ -507,7 +544,7 @@
       barSwitch.id = 'btn-map-toolbar';
       barSwitch.type = 'button';
       barSwitch.setAttribute('aria-label', t('Toolbar'));
-      barSwitch.setAttribute('aria-controls', 'map-dock');
+      barSwitch.setAttribute('aria-controls', 'map-dock map-dock-readout');
       corner.appendChild(barSwitch);
       // Bottom right, on its own: the readout keeps the bottom left (a
       // tester asked for zoom and Focus at the right).
@@ -574,6 +611,11 @@
         for (const details of [viewMenu, toolMenu]) watch.observe(details, { attributes: true, attributeFilter: ['open'] });
         const panel = exportMenu();
         if (panel) watch.observe(panel, { attributes: true, attributeFilter: ['class'] });
+        const legend = el('map-layer-legend');
+        if (legend) {
+          new win.MutationObserver(() => { syncLegend(); resize(); }).observe(legend,
+            { childList: true, attributes: true, attributeFilter: ['class'] });
+        }
         const explanation = el('map-resolution-explanation');
         if (explanation) {
           new win.MutationObserver(syncResolutionTip).observe(explanation,
@@ -591,6 +633,7 @@
         // The time strip is created only when first opened.
         new win.MutationObserver(resize).observe(host, { childList: true });
       }
+      syncLegend();
       resize();
     }
     return { init, resize, goHome, setBarShown };

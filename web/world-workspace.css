@@ -1204,6 +1204,73 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   display: none;
 }
 
+/* Fold the whole key, including context and calculation controls, into one
+   arrow. The existing class-list fold remains a separate choice. */
+#app #tab-studio #map-viewport #map-dock-readout > #map-layer-legend {
+  position: relative;
+  min-height: 34px;
+  padding-right: 42px;
+}
+#app #tab-studio #map-viewport .map-legend-toggle {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--dock-ink-2);
+  cursor: pointer;
+}
+#app #tab-studio #map-viewport .map-legend-toggle::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  margin-top: -4px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+}
+#app #tab-studio #map-viewport .map-legend-toggle:is(:hover, :focus-visible) {
+  color: var(--dock-accent-hi);
+  background: var(--dock-bg-hover);
+}
+#app #tab-studio #map-viewport #map-dock-readout > #map-layer-legend.is-legend-collapsed {
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  min-height: 32px;
+  max-height: 32px;
+  flex: none;
+  padding: 0;
+  overflow: hidden;
+}
+#app #tab-studio #map-viewport #map-layer-legend.is-legend-collapsed > :not(.map-legend-toggle) {
+  display: none;
+}
+#app #tab-studio #map-viewport #map-layer-legend.is-legend-collapsed > .map-legend-toggle {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#app #tab-studio #map-viewport .map-legend-toggle[aria-expanded="false"]::before {
+  margin-top: 4px;
+  transform: rotate(-135deg);
+}
+#app #tab-studio #map-viewport #map-dock-readout > #map-layer-legend:is(.hidden, [hidden]) {
+  display: none;
+}
+/* Hide the readout itself, so its full-width dark frame cannot remain after
+   the toolbar and key disappear. The corner's restore switch stays available. */
+#app #tab-studio #map-viewport :is(#map-dock, #map-dock-readout)[hidden] {
+  display: none;
+}
+
 /* A colour scale is one thin line, the same size as the coordinate line
    beneath it: the caption, the low figure, the ramp, the high figure. The
    sentence explaining the scale is dropped; the view's name says it. */
@@ -1495,7 +1562,7 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .world-task-rail {
 body.world-map-focused.world-workspace-ready #app #tab-studio #map-tools-menu,
 body.world-map-focused.world-workspace-ready #app #tab-studio .map-hud-tools > #btn-open-sculptor,
 body.world-map-focused.world-workspace-ready #app #tab-studio #world-planet,
-body.world-map-focused.world-workspace-ready #app #tab-studio .map-dock-readout > #map-layer-legend {
+body.world-map-focused.world-workspace-ready #app #tab-studio #map-viewport #map-dock-readout > #map-layer-legend {
   display: none;
 }
 }
