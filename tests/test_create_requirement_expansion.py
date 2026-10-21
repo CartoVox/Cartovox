@@ -17,6 +17,7 @@ from world.metric_requests import parse_request
     ('polar land at most 10%', 'polar_land_share', None, 10),
     ('highest peak 6 ± 1 km', 'highest_peak_m', 5000, 7000),
     ('highest peak 6000 m', 'highest_peak_m', 6000, 6000),
+    ('highest peak 5 km to 6000 m', 'highest_peak_m', 5000, 6000),
     ('trench elevation -9000 to -6000 m', 'deepest_trench_m', -9000, -6000),
     ('continent separation 40 to 80 degrees', 'primary_separation_deg', 40, 80),
     ('land area 90 to 120 million km²', 'land_area_mkm2', 90, 120),
@@ -36,7 +37,7 @@ def test_numeric_words_use_the_same_measurement_as_the_limits_editor(words, metr
 @pytest.mark.parametrize('words', [
     'My hero sailed past 30 islands and fought a war', 'land 0.3',
     'land 150%', '2.5 islands', 'highest peak 40 km', 'islands 40 to 20',
-    'highest peak 5 km to 6000 m', 'land 20 ± 40%', '20 islands or a continent',
+    'highest peak 5 km to 6000 hours', 'land 20 ± 40%', '20 islands or a continent',
 ])
 def test_ambiguous_narrative_and_impossible_units_are_not_numeric_requests(words):
     assert parse_request(words) is None

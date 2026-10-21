@@ -589,6 +589,36 @@ This note grows as the work lands.
 
 ## Create
 
+- The brief reading adds checkbox selection and Apply selected, plus Select
+  all suggestions, Select this group and Clear selection. Select a useful
+  subset from a long description without applying every idea or clicking
+  them one at a time. Folded suggestions participate. Existing individual
+  Apply, Add check and Apply all controls remain available.
+- Selections follow each suggestion's field and value through background
+  readings, preserving keyboard focus. Changed values need a fresh selection;
+  applied values drop out. Apply refreshes an in-flight reading before acting,
+  and late replies cannot restore stale choices. Batches apply land/planet
+  choices before Advanced values, retain existing confirmations, prevent
+  overlapping Apply batches and report successful suggestions accurately.
+  Declined or failed choices remain available for retry.
+- Exact instructions accept more familiar units: miles, feet, centimetres,
+  inches, minutes/seconds, weeks, Pa/kPa/MPa/atm/psi, standard gravity,
+  Fahrenheit/Kelvin, radians, hectares/square miles, kyr/years, kW/m²,
+  rainfall in inches per year and wind in mph, km/h or knots where compatible.
+  Suggestions show converted values and retain the same native Advanced
+  and recipe units. The searchable vocabulary lists accepted units per field.
+- Measured Limits share the same conversion vocabulary and accept compatible
+  mixed-unit bounds and tolerances: “highest peak 16000 ft to 6 km” or
+  “highest peak 6 km ± 1000 feet”. Whole counts, finite limits and complete
+  requests remain enforced. Absolute temperatures include their scale offset;
+  warming/cooling and lapse rates use differences. Calendar wording never
+  guesses Earth-length months/years or a fixed day-to-hour conversion.
+- Selective-review verification passes 1,550 distinct focused cases and
+  33 browser journeys, including all 73 existing Create layout cases and
+  the real search/variation/preview/Sketch-build handoff. Eight interface
+  messages are added across all six catalogs. Existing controls and saved
+  units remain intact; no installer or deployment accompanies this phase.
+
 - Story → Place your key features → Shape the ground adds five optional
   controls per area: terrain effect (0–100%), relief/basin-cut amount
   (1–5,000 m), brush edge hardness, circular-channel bearing and kept-ground

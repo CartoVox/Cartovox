@@ -70,6 +70,12 @@
     const QUIET_MESSAGE_CODES = Object.freeze(['unknown_fields', 'unread_choice']);
     /* How many cues of one kind stand open before the rest fold away. */
     const VISIBLE_CUES = 4;
+    function cueKey(cue) {
+      const ordered = value => Array.isArray(value) ? value.map(ordered)
+        : value && typeof value === 'object' ? Object.fromEntries(
+          Object.keys(value).sort().map(key=>[key,ordered(value[key])])) : value;
+      return JSON.stringify(ordered([cue.kind || 'brief',cue.field,cue.value,cue.replace_rules || []]));
+    }
     /* The Land coverage bands as shares of the surface, and the edges that
        read a saved range back into one. world/brief.py (LAND_BANDS,
        _land_band) is the definition; tests/test_brief_schema.py pins this
@@ -209,7 +215,11 @@
       let loadVersion = 0;
       let readingTimer = null;
       let readingVersion = 0;
+      let readingInFlight = false;
       let lastReading = null;
+      const selectedCues = new Set();
+      let applyingCues = false;
+      let cueApplyStatus = '';
       const placeDrafts = new Map();
       let placePicking = null;
       let placesThesis = null;
@@ -1072,6 +1082,7 @@
           : `${quote} reads as ${escapeHtml(cue.label)}`;
         return `
           <li class="thesis-cue ${cue.agrees ? 'agrees' : 'differs'}">
+            ${cue.agrees ? '' : `<input type="checkbox" class="thesis-cue-select" data-thesis-select="${index}" data-thesis-select-key="${escapeHtml(cueKey(cue))}" ${selectedCues.has(cueKey(cue))?'checked':''} ${applyingCues?'disabled':''} aria-label="${escapeHtml('Select suggestion: '+cue.label)}">`}
             <span>${said}</span>
             ${cue.agrees
               ? '<em>set</em>'
@@ -1156,6 +1167,7 @@
 
       function renderReading(host, data) {
         if (!host) return;
+        const focusedKey=doc.activeElement?.dataset?.thesisSelectKey;
         const plan = data.search_contract || {};
         const checks = [...(plan.topology_checks || []), ...(plan.checks || [])];
         const measured = checks.filter(check => check.scored);
@@ -1165,6 +1177,8 @@
         // checks stand open as a checklist: what is measured is marked, what
         // is left to the author is not. Folding is still the author's call.
         const pending = (data.cues || []).filter(cue => !cue.agrees);
+        const keys = new Set(pending.map(cueKey));
+        for (const key of selectedCues) if (!keys.has(key)) selectedCues.delete(key);
         /* Land coverage with no world ocean leaves out the land shape's
            checks that need one; the list says which, and why. */
         const left = plan.left_out;
@@ -1224,7 +1238,7 @@
           // all either way.
           const rest = rows.slice(VISIBLE_CUES);
           return `<li class="thesis-cue-group"><strong data-i18n="${escapeHtml(group.title)}">${
-            escapeHtml(group.title)}</strong><ul class="thesis-cues">${
+            escapeHtml(group.title)}</strong>${rows.some(cue=>!cue.agrees)?`<button type="button" class="text-btn thesis-select-group" data-thesis-select-group="${group.kind}" data-i18n="Select this group">Select this group</button>`:''}<ul class="thesis-cues">${
             rows.slice(0, VISIBLE_CUES).map(renderCue).join('')}</ul>${
             rest.length ? `<details class="thesis-cue-more"${
               foldAttr(`more-${group.kind}`, false)}><summary>${
@@ -1240,6 +1254,13 @@
               conflicts ? ` · ${conflicts} not applied yet` : ''}</span>
             ${conflicts > 1 ? '<button type="button" class="text-btn" data-thesis-apply-all data-i18n="Apply all">Apply all</button>' : ''}
           </div>
+          ${pending.length ? `<div class="thesis-selection-tools" role="group" aria-label="Choose suggestions to apply" data-i18n-attrs="aria-label">
+            <button type="button" class="text-btn" data-thesis-select-all data-i18n="Select all suggestions">Select all suggestions</button>
+            <button type="button" class="text-btn" data-thesis-clear-selection data-i18n="Clear selection">Clear selection</button>
+            <span data-thesis-selected-count></span>
+            <button type="button" class="btn btn-ghost btn-sm" data-thesis-apply-selected data-i18n="Apply selected">Apply selected</button>
+          </div>`:''}
+          <p class="thesis-apply-status" data-thesis-apply-status role="status"></p>
           <p class="thesis-pending-note">${pending.length
             ? `<strong>${pending.length} suggestion${pending.length === 1 ? '' : 's'} not applied.</strong> Use Apply or Add check below to include them. You can also search with the current checks.`
             : 'No control suggestions are waiting to be applied. Review any proposed areas under Place your key features; other story details remain yours to judge.'}</p>
@@ -1259,6 +1280,46 @@
                 <ul class="thesis-advice">${data.advice.map(line =>
                   `<li>${escapeHtml(line)}</li>`).join('')}</ul>
               </details>` : ''}`);
+        syncCueSelection();
+        if (focusedKey) Array.from(host.querySelectorAll?.('[data-thesis-select]') || [])
+          .find(node=>node.dataset.thesisSelectKey===focusedKey)?.focus?.({preventScroll:true});
+      }
+
+      function syncCueSelection() {
+        const host=doc.getElementById?.('brief-thesis-reading');
+        const pending=unappliedCues();
+        const count=pending.filter(cue=>selectedCues.has(cueKey(cue))).length;
+        const translate=(key,values)=>globalThis.AtlasInterfaceLanguage?.t(key,values)
+          ?? key.replace(/\{(\w+)\}/g,(_match,name)=>String(values[name]));
+        for (const node of host?.querySelectorAll?.('[data-thesis-select]') || []) {
+          const cue=lastReading?.cues?.[Number(node.dataset.thesisSelect)];
+          node.checked=Boolean(cue && selectedCues.has(cueKey(cue)));node.disabled=applyingCues;
+          if (cue) node.setAttribute?.('aria-label',translate('Select suggestion: {suggestion}',{suggestion:cue.label}));
+        }
+        for (const node of host?.querySelectorAll?.('[data-thesis-selected-count]') || []) node.textContent=translate('{count} selected',{count});
+        for (const node of host?.querySelectorAll?.('[data-thesis-apply-selected]') || []) node.disabled=applyingCues || !count;
+        for (const node of host?.querySelectorAll?.('[data-thesis-apply], [data-thesis-apply-all], [data-thesis-select-group], [data-thesis-select-all]') || []) node.disabled=applyingCues;
+        for (const node of host?.querySelectorAll?.('[data-thesis-clear-selection]') || []) node.disabled=applyingCues || !count;
+        for (const node of host?.querySelectorAll?.('[data-thesis-apply-status]') || []) node.textContent=cueApplyStatus?.error
+          ? translate('Some suggestions could not be applied. Review the current controls and try again.',{})
+          : cueApplyStatus ? translate('{applied} of {count} suggestions applied',cueApplyStatus) : '';
+      }
+
+      function selectCues(kind = null, selected = true) {
+        if (applyingCues) return;
+        for (const cue of unappliedCues()) {
+          if (kind && (cue.kind || 'brief')!==kind) continue;
+          if (selected) selectedCues.add(cueKey(cue));else selectedCues.delete(cueKey(cue));
+        }
+        cueApplyStatus='';syncCueSelection();
+      }
+
+      function onCueSelection(event) {
+        const node=event.target?.closest?.('[data-thesis-select]');
+        const cue=lastReading?.cues?.[Number(node?.dataset.thesisSelect)];
+        if (!node || !cue || cue.agrees || applyingCues) return;
+        if (node.checked) selectedCues.add(cueKey(cue));else selectedCues.delete(cueKey(cue));
+        cueApplyStatus='';syncCueSelection();
       }
 
       /* What the brief itself asks the author to settle — a choice that
@@ -1498,6 +1559,7 @@
           placeDrafts.clear();placePicking = null;placesThesis = thesis;
         }
         const version = ++readingVersion;
+        readingInFlight = true;
         try {
           const response = await request('/api/brief/reading', {
             method: 'POST',
@@ -1534,6 +1596,8 @@
             paint(host, '<p class="brief-message error" role="status">Could not refresh the search checks. <button type="button" class="text-btn" data-reading-retry data-i18n="Retry search checks">Retry search checks</button> before relying on this reading.</p>');
           }
           return null;
+        } finally {
+          if (version === readingVersion) readingInFlight = false;
         }
       }
 
@@ -1546,10 +1610,15 @@
         // A cue is addressed by the control it names. The reading holds the
         // rest of it — which kind of control that is, and for an Advanced
         // cue the several fields it sets.
-        return applyCueRow((lastReading?.cues || []).find(row => row.field === field
+        let cue=(lastReading?.cues || []).find(row => row.field === field
           && (value === undefined || typeof row.value !== 'string'
             || row.value === value))
-          || (value === undefined ? null : { field, value, kind: 'brief' }));
+          || (value === undefined ? null : { field, value, kind: 'brief' });
+        if (cue && readingPending()) {
+          const key=cueKey(cue);
+          cue=(await pendingSuggestions()).find(row=>cueKey(row)===key);
+        }
+        return cue ? (await applyCueBatch([cue]))===1 : false;
       }
 
       async function applyCueRow(cue) {
@@ -1573,10 +1642,11 @@
           control.dispatchEvent?.(new Event('change', {bubbles:true}));
         } else if (cue.kind === 'planet') {
           if (!context.applyPlanetProfile) return false;
-          await context.applyPlanetProfile(cue.value);
+          if (await context.applyPlanetProfile(cue.value)===false) return false;
         } else if (cue.kind === 'setting') {
           if (!context.applySettings) return false;
-          await context.applySettings(cue.value || {});
+          const applied=await context.applySettings(cue.value || {});
+          if (applied===false || Array.isArray(applied) && !applied.length && Object.keys(cue.value || {}).length) return false;
         } else if (String(field).startsWith('climate_zones.')) {
           if (!addZone(cue.value)) return false;
         } else {
@@ -1609,7 +1679,7 @@
          delay is read at once, so a search started straight after typing
          asks about what was just written. */
       function readingPending() {
-        return Boolean(readingTimer) || (initialized && !lastReading
+        return Boolean(readingTimer) || readingInFlight || (initialized && !lastReading
           && Boolean(doc.getElementById?.('brief-thesis')?.value));
       }
 
@@ -1621,20 +1691,42 @@
         if (readingPending()) {
           if (readingTimer) cancel(readingTimer);
           readingTimer = null;
-          await readThesis();
+          if (!await readThesis()) return [];
         }
         return unappliedCues();
       }
 
-      async function applyAllCues() {
-        const pending = (lastReading?.cues || [])
-          .filter(cue => !cue.agrees)
+      async function applyCueBatch(cues) {
+        if (applyingCues || !cues.length) return 0;
+        applyingCues=true;cueApplyStatus='';syncCueSelection();
+        const pending = cues
           .map((cue, index) => ({ cue, index }))
           .sort((a, b) => cueRank(a.cue) - cueRank(b.cue) || a.index - b.index);
         // Each cue is carried by value: the reading is re-read after every
         // apply, so looking them up again mid-loop would race it.
-        for (const row of pending) await applyCueRow(row.cue);
-        return pending.length;
+        let applied=0;
+        try {
+          for (const row of pending) {
+            if (!initialized) break;
+            if (await applyCueRow(row.cue)) {applied++;selectedCues.delete(cueKey(row.cue));}
+          }
+          cueApplyStatus={applied,count:pending.length};
+          return applied;
+        } catch (error) {
+          cueApplyStatus={error:true};
+          throw error;
+        } finally {
+          applyingCues=false;syncCueSelection();
+        }
+      }
+
+      async function applyAllCues() {
+        return applyCueBatch(await pendingSuggestions());
+      }
+
+      async function applySelectedCues() {
+        const pending=await pendingSuggestions();
+        return applyCueBatch(pending.filter(cue=>selectedCues.has(cueKey(cue))));
       }
 
       /* The examples for what is picked: the planet type's own when it is
@@ -1689,6 +1781,12 @@
 
       function onReadingClick(event) {
         const target = event.target;
+        if (target?.closest?.('[data-thesis-select-all]')) {selectCues();return;}
+        if (target?.closest?.('[data-thesis-clear-selection]')) {selectCues(null,false);return;}
+        const group=target?.closest?.('[data-thesis-select-group]');
+        if (group) {selectCues(group.dataset.thesisSelectGroup);return;}
+        const selected=target?.closest?.('[data-thesis-apply-selected]');
+        if (selected) {trackWork(()=>applySelectedCues(),{control:selected,notice:false});return;}
         const retry = target?.closest?.('[data-reading-retry]');
         if (retry) {
           trackWork(() => readThesis(), { control: retry, notice: false });
@@ -1742,6 +1840,7 @@
         LIVE_TEXT_FIELDS.forEach(id =>
           listen(doc.getElementById?.(id), 'input', scheduleReading));
         listen(doc.getElementById?.('brief-thesis-reading'), 'click', onReadingClick);
+        listen(doc.getElementById?.('brief-thesis-reading'), 'change', onCueSelection);
         listen(doc.getElementById?.('settings-body'), 'input', scheduleReading);
         listen(doc.getElementById?.('header-city-maps'), 'change', scheduleReading);
         listen(doc.getElementById?.('brief-climate-zones'), 'click', onZonesClick);
@@ -1750,6 +1849,7 @@
         listen(doc.getElementById?.('brief-vocabulary'), 'input', filterVocabulary);
         listen(doc.getElementById?.('brief-vocabulary'), 'change', filterVocabulary);
         listen(doc.defaultView, 'atlas:interface-language-changed', () => filterVocabulary({target:{id:'brief-vocabulary-search'}}));
+        listen(doc.defaultView, 'atlas:interface-language-changed', syncCueSelection);
         // Capture: a fold's own toggle event does not bubble to the panel.
         listen(doc.getElementById?.('brief-thesis-reading'), 'toggle',
           onReadingToggle, true);
@@ -1769,9 +1869,11 @@
         if (readingTimer) cancel(readingTimer);
         readingTimer = null;
         readingVersion += 1;
+        readingInFlight = false;
         // The next controller paints into a panel it has never painted into.
         lastMarkup = null;
         initialized = false;
+        selectedCues.clear();
         limits.dispose();
         loadVersion += 1;
         while (listeners.length) {
@@ -1787,6 +1889,8 @@
         refreshReading: scheduleReading,
         applyCue,
         applyAllCues,
+        applySelectedCues,
+        selectCues,
         readingPending,
         unappliedCues,
         pendingSuggestions,
@@ -1813,5 +1917,5 @@
       return controller;
     }
 
-    return { create, LAND_BANDS, landBand, collectRules };
+    return { create, LAND_BANDS, landBand, collectRules, cueKey };
   }));

@@ -103,9 +103,9 @@ def test_new_controls_translate_without_replacing_their_inputs(atlas_page):
 def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page):
     from world.search import controlled_variations, search_candidates, wire_result
     page = _describe(atlas_page)
-    page.locator('#brief-thesis').fill('tides off, disable city maps, global annual rainfall 1300 mm/year')
+    page.locator('#brief-thesis').fill('tides off, disable city maps, global annual rainfall 40 inches/year')
     page.locator('[data-thesis-apply-all]').click()
-    page.wait_for_function('state.settingsValues.tides_enabled===false && !document.getElementById("header-city-maps").checked && Number(state.settingsValues.global_mean_precip_mm)===1300')
+    page.wait_for_function('state.settingsValues.tides_enabled===false && !document.getElementById("header-city-maps").checked && Number(state.settingsValues.global_mean_precip_mm)===1016')
     areas=page.locator('#brief-placed-features .thesis-places')
     if areas.get_attribute('open') is None: areas.locator('> summary').click()
     page.get_by_role('button',name='Add circular area',exact=True).click()
@@ -168,7 +168,7 @@ def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page)
     config=json.loads((world/'world_config.json').read_text(encoding='utf-8'))
     for field,value in chosen['variation_overrides'].items(): assert config[field]==value
     assert config['tides_enabled'] is False and config['generate_city_maps'] is False
-    assert config['global_mean_precip_mm']==1300
+    assert config['global_mean_precip_mm']==1016
     assert json.loads((world/'world_brief.json').read_text())['region_briefs']==authored
     from world.override import get_world_overrides
     stored=get_world_overrides(str(world))['region_briefs'][0]

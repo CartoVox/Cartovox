@@ -4,6 +4,8 @@ from __future__ import annotations
 import math
 import re
 
+from .brief_units import convert, labels, pattern as unit_pattern
+
 # field, names, expected unit, readable example. Counts require no unit.
 SPECS = (
     ('radius_km', ('planet radius','world radius','radius'), 'km', 'planet radius 7000 km'),
@@ -108,20 +110,6 @@ SPECS = (
     ('lake_min_area_km2', ('substantial lake area threshold','large lake area threshold'), 'km²', 'substantial lake area threshold 8000 km²'),
 )
 _NUMBER = r'([+-]?(?:\d+(?:\.\d*)?|\.\d+))'
-_UNITS = {
-    'km': r'km|kilomet(?:er|re)s?', 'm': r'km|m|met(?:er|re)s?',
-    'm/s²': r'm/s(?:²|2)|met(?:er|re)s? per second squared',
-    'hours': r'hours?|hrs?|h', 'days': r'days?', 'bar': r'bars?',
-    'ppt': r'ppt|parts per thousand', 'lunar masses': r'lunar masses|lunar mass|moons?',
-    'AU': r'au', '°C': r'°\s*c|degrees? c(?:elsius)?', '%': r'%|percent', '': '',
-    '°':r'°|degrees?', 'solar masses':r'solar masses|solar mass',
-    'solar luminosities':r'solar luminosities|solar luminosity',
-    'mm/year':r'mm\s*/\s*(?:year|yr)|mm per year|millimet(?:er|re)s? per year',
-    'km²':r'km[²2]|square kilomet(?:er|re)s?', 'Myr':r'myr|million years?',
-    'W/m²':r'w\s*/\s*m[²2]|watts? per square met(?:er|re)',
-    '°C/km':r'°\s*c\s*/\s*km|degrees? c(?:elsius)? per kilomet(?:er|re)',
-    'm/s':r'm\s*/\s*s|met(?:er|re)s? per second',
-}
 _EXPLICIT_BOUNDS = {
     'equator_sst_c': (-100,100), 'polar_sst_c': (-100,100),
     'delta_min_drainage_km2': (1,100000000), 'lake_min_area_km2': (1,100000000),
@@ -141,7 +129,7 @@ def matches(text):
     hits, notes, claims = [], [], []
     for field, names, unit, example in SPECS:
         name = '(?:' + '|'.join(re.escape(name) for name in names) + ')'
-        suffix = r'\s*(?:' + _UNITS[unit] + r')(?!\w)' if unit else r'(?![\w.])'
+        suffix = r'\s*(?P<unit>' + unit_pattern(unit) + r')(?![\w/^])(?!\s*(?:/|per\b|\^))' if unit else r'(?![\w.])'
         pattern = re.compile(r'\b' + name + r'(?:\s+(?:of|is|at|equals|to))*\s*[:=]?\s*' + _NUMBER + suffix, re.I)
         for match in pattern.finditer(text):
             # A minimum, maximum, hypothetical or negated number is not an exact setting.
@@ -152,10 +140,8 @@ def matches(text):
             if re.match(r'\s*(?:to|through|or|[-–—]|±|\+/-|and)\s*[+-]?\d', text[match.end():], re.I):
                 notes.append(f'“{match[0]}” begins a range or choice. Use one exact setting here, or a measured range in Limits.')
                 continue
-            value = float(match[1])
-            if unit == 'm' and re.search(r'\bkm\b', match[0], re.I):
-                value *= 1000
-            if unit == '%': value /= 100
+            value = convert(float(match[1]), match['unit'] if unit else '', unit,
+                            difference=field in {'atmospheric_greenhouse_c','max_seasonal_swing_c','glacial_max_cooling_c'})
             if field == 'trench_depth_m': value = -abs(value)
             integer = isinstance(getattr(CONFIG,field), int)
             low, high = bounds(field)
@@ -172,5 +158,6 @@ def matches(text):
 def vocabulary():
     return [{'phrases':[example], 'sets':field, 'control':'settings-body', 'value':None,
              'reads_as':f'An exact {names[0]} instruction, applied only after review. '
-                        + f'Allowed instruction values: {bounds(field)[0]:g}–{bounds(field)[1]:g} in saved setting units.'}
+                        + f'Allowed instruction values: {bounds(field)[0]:g}–{bounds(field)[1]:g} in saved setting units.'
+                        + (f' Accepted units: {", ".join(labels(unit))}.' if unit else '')}
             for field,names,unit,example in SPECS]

@@ -5868,6 +5868,16 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 }
 .thesis-cue-more > summary { margin-top: var(--space-1); padding: 2px var(--space-2); cursor: pointer; color: var(--ink-3); }
 .thesis-cue-more > summary:hover { color: var(--ink); }
+.thesis-cue:has(> .thesis-cue-select) { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: var(--space-1) var(--space-2); }
+.thesis-cue-select { grid-column: 1; grid-row: 1; margin: 3px 0 0; accent-color: var(--accent); }
+.thesis-cue:has(> .thesis-cue-select) > span { grid-column: 2; grid-row: 1; }
+.thesis-cue:has(> .thesis-cue-select) > .text-btn { grid-column: 2; justify-self: start; }
+.thesis-cue:has(> .thesis-cue-select) > .thesis-cue-fields { grid-column: 2; min-width: 0; }
+.thesis-selection-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-block: var(--space-2); }
+.thesis-selection-tools button:disabled { opacity: .5; cursor: default; }
+.thesis-selection-tools > span, .thesis-apply-status { color: var(--ink-3); font-size: var(--text-xs); }
+.thesis-apply-status:empty { display: none; }
+.thesis-select-group { padding: 0; font-size: var(--text-xs); }
 .thesis-unsupported { margin: var(--space-2) 0 0; padding: 0; list-style: none; }
 .thesis-unsupported li {
   padding: var(--space-1) var(--space-2); margin-top: var(--space-1); border-radius: var(--r-sm);
