@@ -71,10 +71,54 @@ def test_local_features_and_vocabulary_search_work_together(atlas_page,tmp_path)
     assert page.locator('[data-vocabulary-row]:visible').count()==0
     assert page.locator('#brief-vocabulary-matches').inner_text()=='0 matching phrase families'
     query.fill('');page.locator('#brief-vocabulary-kind').select_option('all')
-    assert page.locator('[data-vocabulary-section]:visible').count()==7
+    assert page.locator('[data-vocabulary-section]:visible').count()==8
     assert not page.locator('[data-vocabulary-section][open]').count()
     page.screenshot(path=str(tmp_path/'vocabulary-search.png'),full_page=True)
     assert page.evaluate('document.scrollingElement.scrollWidth<=innerWidth+1')
     atlas_page.reload();_describe(atlas_page)
     page.wait_for_function('state.activeBrief.region_briefs.length===3')
     assert page.evaluate('state.activeBrief.region_briefs')==saved
+
+
+@pytest.mark.parametrize('theme',['dark','light'])
+def test_area_tuning_reordering_and_reset_keep_the_authored_work(atlas_page,theme,tmp_path):
+    page=_describe(atlas_page);atlas_page.set_theme(theme)
+    panel=page.locator('#brief-placed-features .thesis-places')
+    if panel.get_attribute('open') is None: panel.locator('> summary').click()
+    page.get_by_role('button',name='Add circular area',exact=True).click()
+    first=page.locator('.thesis-place-row').first
+    first.locator('[data-place-field="name"]').fill('Ember')
+    first.locator('[data-place-field="text"]').fill('strait north to south')
+    first.locator('.thesis-place-tuning > summary').click()
+    for field,value in [('terrain_strength','55'),('terrain_amount_m','700'),
+            ('terrain_hardness','20'),('terrain_bearing_deg','90'),('protection_blend_km','150')]:
+        first.locator(f'[data-place-field="{field}"]').fill(value)
+    first.locator('[data-place-field="name"]').click()
+    page.wait_for_function('state.activeBrief.region_briefs[0].terrain_strength===.55 && state.activeBrief.region_briefs[0].terrain_hardness===.2')
+    # A reading returned in the background must not close the tuning sheet.
+    assert first.locator('.thesis-place-tuning').get_attribute('open') is not None
+    assert first.locator('[data-place-field="terrain_bearing_deg"]').input_value()=='90'
+    page.get_by_role('button',name='Duplicate area',exact=True).click()
+    second=page.locator('.thesis-place-row').nth(1)
+    second.locator('[data-place-field="name"]').fill('Frost')
+    second.get_by_role('button',name='Move area earlier',exact=True).click()
+    page.wait_for_function("state.activeBrief.region_briefs[0].name==='Frost'")
+    assert page.locator('.thesis-place-row').first.get_by_role('button',name='Move area earlier',exact=True).is_disabled()
+    assert page.locator('.thesis-place-row').nth(1).get_by_role('button',name='Move area later',exact=True).is_disabled()
+    saved=page.evaluate('structuredClone(state.activeBrief.region_briefs)')
+    assert saved[0]['terrain_bearing_deg']==saved[1]['terrain_bearing_deg']==90
+    atlas_page.reload();_describe(atlas_page)
+    page.wait_for_function("state.activeBrief.region_briefs[0].name==='Frost'")
+    assert page.evaluate('state.activeBrief.region_briefs')==saved
+    first=page.locator('.thesis-place-row').first
+    first.locator('.thesis-place-tuning > summary').click()
+    assert first.locator('[data-place-field="terrain_strength"]').input_value()=='55'
+    first.locator('[data-place-field="terrain_bearing_deg"]').fill('')
+    first.locator('[data-place-field="terrain_amount_m"]').click()
+    page.wait_for_function("!('terrain_bearing_deg' in state.activeBrief.region_briefs[0])")
+    page.screenshot(path=str(tmp_path/'area-ground-controls.png'),full_page=True)
+    first.get_by_role('button',name='Follow description again',exact=True).click()
+    assert page.evaluate("Object.keys(state.activeBrief.region_briefs[0]).filter(key=>key.startsWith('terrain_') || key==='protection_blend_km')")==[]
+    assert page.evaluate('state.activeBrief.region_briefs[1]')==saved[1]
+    assert page.evaluate("state.activeBrief.region_briefs[0].text")==saved[0]['text']
+    assert page.evaluate('document.scrollingElement.scrollWidth<=innerWidth+1')

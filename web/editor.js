@@ -7454,13 +7454,7 @@ class MapEditor {
     for (const described of this.pendingEdits.region_briefs || []) {
       if (!described?.id || this.regionTerrain.has(described.id)) continue;
       this.regionTerrain.set(described.id, []);
-      const reading = await this.readRegionDescription(described.text || '', {
-        id: described.id,
-        shape: described.shape, lat: described.lat, lon: described.lon,
-        points: described.points,
-        radius_km: described.radius_km, lat_span_deg: described.lat_span_deg,
-        lon_span_deg: described.lon_span_deg,
-      });
+      const reading = await this.readRegionDescription(described.text || '', described);
       if (!this.isCurrent(lifecycle)) return;
       if (reading?.terrain_operations?.length) {
         this.regionTerrain.set(described.id, reading.terrain_operations);

@@ -1426,7 +1426,8 @@ def _zone_cue(grouping: Dict[str, Any], continent: Optional[Dict[str, Any]],
 
 def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
                 settings: Optional[Dict[str, Any]] = None,
-                planet_profile: Optional[str] = None, placement_anchors=None) -> Dict[str, Any]:
+                planet_profile: Optional[str] = None, placement_anchors=None,
+                output_options=None) -> Dict[str, Any]:
     """Say what a thesis implies, and where the controls disagree with it.
 
     A thesis used to be prose the generator never read. This reads it the
@@ -1447,6 +1448,9 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     sentences = [part for part in re.split(r"[.!?]+", text) if part.strip()]
     lowered = text.lower()
 
+    from .thesis_switches import matches as switch_matches
+    switch_hits, switch_spans = switch_matches(text)
+
     # --- cues that land in the brief's own controls ------------------------
     # Every phrase that matched, per control, so the ones that lose the
     # control can still be reported. A reader who writes "permafrost and
@@ -1459,7 +1463,7 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     from .thesis_places import read_places
     placement_cfg = _resolved_config(brief,planet_profile,settings)
     anchors = [*(brief.get('region_briefs') or []),*(placement_anchors if isinstance(placement_anchors,list) else [])]
-    places = read_places(text, legacy_spans=[(row["start"], row["end"]) for row in zones],
+    places = read_places(text, legacy_spans=[*switch_spans, *((row["start"], row["end"]) for row in zones)],
                          anchors=anchors,radius_km=float(placement_cfg.radius_km))
     zones = [row for row in zones if not any(row['start']<end and start<row['end'] for start,end in places['spans'])]
     from .region_briefs import negated_waste_spans, qualified_waste_spans
@@ -1471,6 +1475,8 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     grouping = zone_reading(text)
     grouped = grouping["spans"] if grouping else []
     for match, (_pattern, field, value, label) in _matches(THESIS_CUES, lowered):
+        if any(match.start() < end and start < match.end() for start,end in switch_spans):
+            continue
         if field == "climate.temperature" and value == "cold" and any(
                 match.start() < end and start < match.end()
                 for start, end in rejected_wastes):
@@ -1596,6 +1602,8 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     planet_claims: List[tuple] = []
     for match, (_pattern, profile_id, label) in _matches(THESIS_PLANET_CUES,
                                                          lowered):
+        if any(match.start() < end and start < match.end() for start,end in switch_spans):
+            continue
         if any(match.start()<end and start<match.end() for start,end in places['spans']):
             continue
         if any(match.start() < hit["end"] and hit["at"] < match.end()
@@ -1631,10 +1639,12 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     from .thesis_numbers import matches as numeric_matches
     numeric_hits, numeric_notes, numeric_claims = numeric_matches(text)
     setting_hits = [hit for hit in _matches(THESIS_SETTING_CUES, lowered)
+                    if not any(hit[0].start()<end and start<hit[0].end() for start,end in switch_spans)
                     if not any(hit[0].start()<end and start<hit[0].end() for start,end in places['spans'])
                     if not any(hit[0].start()<number.end() and number.start()<hit[0].end()
                                and field in hit[1][1] for number,field in numeric_claims)]
     setting_hits.extend(numeric_hits)
+    setting_hits.extend(switch_hits)
     for match, (_pattern, values, label) in sorted(
             setting_hits,
             key=lambda hit: hit[0].start()):
@@ -1679,10 +1689,14 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
             setting_won[name] = (evidence, values)
         current = {name: _plain_value(getattr(cfg, name, None))
                    for name in values}
+        output = "generate_city_maps" in values
+        if output:
+            supplied = output_options.get("city_maps") if isinstance(output_options, Mapping) else None
+            current["generate_city_maps"] = supplied if isinstance(supplied,bool) else True
         cues.append({
-            "kind": "setting", "at": match.start(),
-            "field": "settings." + "+".join(sorted(values)),
-            "control": "settings-body",
+            "kind": "output" if output else "setting", "at": match.start(),
+            "field": "outputs.city_maps" if output else "settings." + "+".join(sorted(values)),
+            "control": "header-city-maps" if output else "settings-body",
             "value": {name: _plain_value(value) for name, value in values.items()},
             "label": label,
             "evidence": evidence,
@@ -3026,6 +3040,8 @@ def vocabulary() -> Dict[str, Any]:
     """
     from .thesis_numbers import vocabulary as numeric_vocabulary
     number_rows = numeric_vocabulary()
+    from .thesis_switches import vocabulary as switch_vocabulary
+    switch_rows = switch_vocabulary()
     from .thesis_places import vocabulary as place_vocabulary
     place_rows = place_vocabulary()
     from .metrics import RULE_PHRASES, UNMEASURED_RULES
@@ -3094,6 +3110,7 @@ def vocabulary() -> Dict[str, Any]:
         "planet": planet_rows,
         "settings": setting_rows,
         "numbers": number_rows,
+        "switches": switch_rows,
         "places": place_rows,
         "unsupported": unsupported_rows,
         "rules": rule_rows,
@@ -3103,6 +3120,7 @@ def vocabulary() -> Dict[str, Any]:
             "settings": len(setting_rows), "unsupported": len(unsupported_rows),
             "rules": len(rule_rows),
             "numbers": len(number_rows),
+            "switches": len(switch_rows),
             "places": len(place_rows),
         },
         "notes": [

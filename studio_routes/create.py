@@ -98,6 +98,7 @@ def post_brief_reading(body: Mapping[str, Any]) -> JsonResponse:
     profile = body.get("planet_profile")
     profile = str(profile) if isinstance(profile, str) else None
     reading = read_thesis(thesis or "", brief, settings=settings,
+                          output_options=body.get('output_options'),
                           planet_profile=profile, placement_anchors=(body.get('nation_brief') or {}).get('realms',[])
                           if isinstance(body.get('nation_brief'),dict) else None)
     # What the brief itself asks the author to settle, said while they write
@@ -184,7 +185,7 @@ def post_described_region_reading(body: Mapping[str, Any]) -> JsonResponse:
     restated in the browser: two copies of a word list drift, and the half
     that drifts is always the half nobody tested.
     """
-    from world.region_briefs import VOCABULARY, explain, normalise_region, read_description
+    from world.region_briefs import VOCABULARY, explain, normalise_region, read_description, read_region
 
     text = body.get("text")
     if text is not None and not isinstance(text, str):
@@ -196,6 +197,8 @@ def post_described_region_reading(body: Mapping[str, Any]) -> JsonResponse:
     shape = body.get("region")
     drawn = (normalise_region(dict(shape, text=text or ""))
              if isinstance(shape, Mapping) else None)
+    if drawn is not None:
+        reading = read_region(drawn)
     reading["reading"] = explain(reading, drawn)
     reading["vocabulary"] = sorted(
         {term["kind"] for term in VOCABULARY if term["kind"]})

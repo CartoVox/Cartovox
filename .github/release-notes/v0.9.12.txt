@@ -589,6 +589,46 @@ This note grows as the work lands.
 
 ## Create
 
+- Story → Place your key features → Shape the ground adds five optional
+  controls per area: terrain effect (0–100%), relief/basin-cut amount
+  (1–5,000 m), brush edge hardness, circular-channel bearing and kept-ground
+  soft-edge width (0–500 km). Empty fields follow the original description;
+  Follow description again resets only these controls. A zero ground effect
+  keeps the area's climate, vegetation and landmarks. Protection remains
+  independent. Each control says which descriptions it affects, and defaults
+  preserve the existing terrain recipes and saved polygon outlines.
+- Move area earlier/later sets the order of overlapping areas. Terrain
+  changes run in sequence; later woodland/wetland requests take priority,
+  while kept ground protects against subsequent edits. Duplicate, reload,
+  recipes, candidate previews, generation and restored Sculpt drafts retain
+  the same controls and order. Open tuning sections stay open during area
+  actions; percentage fields reopen without floating-point display noise.
+- Added 26 exact numeric instruction families, bringing the total to 100.
+  New wording covers stellar irradiance, orbital phase, substellar position,
+  ice coverage targets, craton layout, ocean gaps, sea temperatures, altitude
+  cooling, seasonal swing, rain-belt migration, monsoon pressure, wind limits,
+  rainfall budgets, glacier melt, river/slope erosion and delta/lake thresholds.
+  New units include W/m², °C/km and m/s. Negative sea temperatures and large
+  drainage areas have explicit reading bounds; existing controls retain
+  their model dependencies and meaning.
+- Added 17 explicit switch/mode vocabulary families. Examples include
+  “tides off”, “disable glaciation”, “mineral resources on”, “volcanic themes
+  off”, “generated roads off”, “generated sea lanes on”, “generated realms
+  on”, “rotation direction retrograde” and “illumination mode fixed”. These
+  phrases propose only the named choice; turning off frost or volcanic
+  themes no longer also proposes a cold climate or young geology. Uncertain
+  and competing choices remain reviewable. All changes still require Apply.
+- “Disable city maps” offers the existing Build output checkbox, preserving
+  that preference and recipe choice without disabling settlements or lore.
+  The reading groups it under Build outputs, and the vocabulary includes a
+  searchable Switches and modes category. New area controls and labels use
+  the current disclosure/field/button styles and all six interface catalogs.
+- Next-phase verification passes 1,474 distinct focused checks (including
+  all 73 existing Create layout cases) and 24 browser journeys. A real search,
+  variation, detailed preview and Sketch build retain the exact authored
+  settings and area controls. Six repeated desktop-only cases intentionally
+  skip other viewport sizes. No installer or deployment is included.
+
 - Variation controls → Tune individual dimensions gives each selected terrain
   dimension its own strength multiplier and an increase-only, decrease-only
   or either-direction choice. Raise mountains while making coast changes
@@ -650,7 +690,7 @@ This note grows as the work lands.
   an accepted area. This does not infer upstream relationships or reshape
   terrain to satisfy arbitrary geographic constraints.
 
-- The description understands 74 families of exact numeric instructions,
+- The description understands 100 families of exact numeric instructions,
   including day/year length, radius, gravity, atmospheric pressure, salinity,
   moon mass/distance, orbit, land coverage, plate/hotspot counts, terrain,
   coastal processes, resources, soil, towns and realm reach. Values are

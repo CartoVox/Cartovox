@@ -1,0 +1,62 @@
+"""Explicit switches own their words and require the same reviewed Apply."""
+import copy
+
+import pytest
+
+from world.brief import read_thesis, starter_brief, vocabulary
+from world.config import CONFIG, config_schema
+from world.thesis_switches import MODES, SWITCHES, matches
+
+
+@pytest.mark.parametrize('field,names', SWITCHES)
+def test_switch_forms_propose_only_the_named_visible_control(field,names):
+    visible={item['name'] for group in config_schema(CONFIG) for item in group['fields']}
+    assert field in visible or field=='generate_city_maps'
+    for name in names:
+        for phrase,value in [(f'{name} on',True),(f'{name} off',False),
+                (f'enable {name}',True),(f'disable {name}',False),
+                (f'turn on {name}',True),(f'turn off {name}',False),
+                (f'{name} is enabled',True),(f'{name}: disabled',False)]:
+            brief=starter_brief();before=copy.deepcopy(brief)
+            result=read_thesis(phrase,brief)
+            assert brief==before
+            assert [cue['value'] for cue in result['cues']]==[{field:value}],(phrase,result)
+            assert not result['places']['proposals']
+            assert not result['places']['leftovers']
+            assert read_thesis(phrase,settings={field:value},output_options={'city_maps':value})['cues'][0]['agrees']
+
+
+@pytest.mark.parametrize('field,names,values',MODES)
+def test_explicit_modes_do_not_replace_the_planet_or_other_settings(field,names,values):
+    for name in names:
+        for value in values:
+            result=read_thesis(f'{name} {value}')
+            assert [cue['value'] for cue in result['cues']]==[{field:value}]
+
+
+@pytest.mark.parametrize('words',['maybe glaciation off','do not disable tides',
+    'not fantasy regions on','perhaps rotation direction retrograde',
+    'tides off or on','frost themes on and off'])
+def test_uncertain_switches_do_not_fall_back_to_fuzzy_proposals(words):
+    hits,claims=matches(words)
+    assert not hits and claims
+    assert read_thesis(words)['cues']==[]
+
+
+def test_explicit_switch_scope_keeps_separate_descriptive_requests():
+    result=read_thesis('volcanic themes off, warm climate, glaciation off, mountains in the north')
+    values={key:value for cue in result['cues'] if cue['kind']=='setting' for key,value in cue['value'].items()}
+    assert values=={'theme_volcanic':False,'glaciation_enabled':False}
+    assert any(cue['field']=='climate.temperature' and cue['value']=='warm' for cue in result['cues'])
+    assert len(result['places']['proposals'])==1
+
+
+def test_conflicting_explicit_switches_are_reported_and_catalog_examples_work():
+    result=read_thesis('tides off, tides on')
+    assert result['cues'][0]['value']=={'tides_enabled':False}
+    assert any(not row['same'] for row in result['echoes'])
+    rows=vocabulary()['switches']
+    assert len(rows)==len(SWITCHES)+len(MODES)
+    for row in rows:
+        for phrase in row['phrases']:
+            assert any(row['sets'] in cue['value'] for cue in read_thesis(phrase)['cues']),phrase

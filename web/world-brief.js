@@ -99,6 +99,7 @@
       { kind: 'brief', title: 'Your brief' },
       { kind: 'planet', title: 'Planet type' },
       { kind: 'setting', title: 'Advanced settings' },
+      { kind: 'output', title: 'Build outputs' },
     ]);
     /* What each collapsed constraint panel says about itself. A disclosure
        that only says "Land & sea" makes the author open all three to find
@@ -532,16 +533,29 @@
             .map(row => ({...row, region: placeDrafts.get(row.id) || row.region, applied: false}))];
       }
 
-      function placeFields(region, applied) {
+      function placeFields(region, applied, tuningOpen = false) {
         const circle = region.shape === 'circle';
         const rect = region.shape === 'rect';
+        const setting = (field, scale = 1) => region[field] == null ? '' : String(Math.round(region[field] * scale * 1e6) / 1e6);
         return `<label class="brief-field" data-i18n="Area name">Area name<input data-place-field="name" value="${escapeHtml(region.name || '')}" maxlength="160"></label>
         <label class="thesis-place-enabled" data-i18n="Use this area in generation"><input type="checkbox" data-place-field="enabled" ${region.enabled===false?'':'checked'}> Use this area in generation</label>
         <div class="thesis-place-fields">
           <label data-i18n="Latitude (°)">Latitude (°)<input type="number" data-place-field="lat" value="${escapeHtml(String(region.lat))}" min="-90" max="90" step="0.1" ${circle || rect ? '' : 'disabled'}></label>
           <label data-i18n="Longitude (°)">Longitude (°)<input type="number" data-place-field="lon" value="${escapeHtml(String(region.lon))}" min="-180" max="180" step="0.1" ${circle || rect ? '' : 'disabled'}></label>
           ${circle ? `<label data-i18n="Radius (km)">Radius (km)<input type="number" data-place-field="radius_km" value="${escapeHtml(String(region.radius_km))}" min="10" max="2500" step="10"></label>` : rect?`<label data-i18n="Height (°)">Height (°)<input type="number" data-place-field="lat_span_deg" value="${escapeHtml(String(region.lat_span_deg))}" min="0.1" max="90" step="0.1"></label><label data-i18n="Width (°)">Width (°)<input type="number" data-place-field="lon_span_deg" value="${escapeHtml(String(region.lon_span_deg))}" min="0.1" max="180" step="0.1"></label>`:'<span data-i18n="Saved shaped area">Saved shaped area</span>'}
-        </div><label class="side-note" data-i18n="Area description">Area description<textarea class="thesis-place-description" data-place-field="text" maxlength="4000">${escapeHtml(region.text || '')}</textarea></label>`;
+        </div><label class="side-note" data-i18n="Area description">Area description<textarea class="thesis-place-description" data-place-field="text" maxlength="4000">${escapeHtml(region.text || '')}</textarea></label>
+        <details class="thesis-place-tuning" ${tuningOpen?'open':''}><summary data-i18n="Shape the ground">Shape the ground</summary>
+          <p class="side-note" data-i18n="Leave a field empty to follow the description. These controls change the ground; climate, vegetation and landmarks keep their own requests.">Leave a field empty to follow the description. These controls change the ground; climate, vegetation and landmarks keep their own requests.</p>
+          <div class="thesis-place-fields">
+            <label><span data-i18n="Terrain effect (%)">Terrain effect (%)</span><input type="number" data-place-field="terrain_strength" value="${escapeHtml(setting('terrain_strength',100))}" min="0" max="100" step="1" placeholder="100"></label>
+            <label><span data-i18n="Relief / basin cut (m)">Relief / basin cut (m)</span><input type="number" data-place-field="terrain_amount_m" value="${escapeHtml(setting('terrain_amount_m'))}" min="1" max="5000" step="10"></label>
+            <label><span data-i18n="Brush edge hardness (%)">Brush edge hardness (%)</span><input type="number" data-place-field="terrain_hardness" value="${escapeHtml(setting('terrain_hardness',100))}" min="0" max="100" step="1"></label>
+            <label><span data-i18n="Channel bearing (°)">Channel bearing (°)</span><input type="number" data-place-field="terrain_bearing_deg" value="${escapeHtml(setting('terrain_bearing_deg'))}" min="0" max="360" step="1" ${circle?'':'disabled'}></label>
+            <label><span data-i18n="Kept ground soft edge (km)">Kept ground soft edge (km)</span><input type="number" data-place-field="protection_blend_km" value="${escapeHtml(setting('protection_blend_km'))}" min="0" max="500" step="1"></label>
+          </div>
+          <p class="side-note" data-i18n="Relief applies to mountains, hills, caves and lake basins. Edge hardness shapes hills, lakes, channels and lowlands: 0 is soft, 100 is firm. Bearing directs circular channels clockwise from north; rectangles follow their long side. A soft edge applies only to kept ground; 0 keeps a hard edge.">Relief applies to mountains, hills, caves and lake basins. Edge hardness shapes hills, lakes, channels and lowlands: 0 is soft, 100 is firm. Bearing directs circular channels clockwise from north; rectangles follow their long side. A soft edge applies only to kept ground; 0 keeps a hard edge.</p>
+          <button type="button" class="text-btn" data-place-reset="${escapeHtml(region.id)}" data-i18n="Follow description again">Follow description again</button>
+        </details>`;
       }
 
       function renderPlaces({background = false} = {}) {
@@ -550,6 +564,8 @@
         // Background readings must not replace a field or button while the
         // author is using it. Explicit area actions render their own result.
         if (background && doc.activeElement?.closest?.('#brief-placed-features')) return;
+        const tuningOpen = new Set(Array.from(host.querySelectorAll?.('.thesis-place-tuning[open]') || [])
+          .map(node=>node.closest('[data-place-id]')?.dataset.placeId));
         const rows = placeRows();
         const leftovers = lastReading?.places?.leftovers || [];
         const expanded = rows.length || leftovers.length || host.querySelector?.('.thesis-places')?.open;
@@ -578,12 +594,13 @@
           ${rows.map(({region, applied, evidence, reading}, index) => `<div class="thesis-place-row" data-place-id="${escapeHtml(region.id)}">
             <strong>${index + 1}. ${escapeHtml(region.name || region.text || 'Area')}</strong>
             <p class="side-note">${escapeHtml(applied ? 'Applied to generation. You can edit or remove this area.' : `From “${evidence}”. ${reading || ''}`)}</p>
-            ${placeFields(region, applied)}
+            ${placeFields(region, applied, tuningOpen.has(region.id))}
             <div class="thesis-place-actions">${['circle','rect'].includes(region.shape) ? `<button type="button" class="text-btn" data-place-pick="${escapeHtml(region.id)}" data-i18n="Pick on map">Pick on map</button>` : '<span class="side-note" data-i18n="Edit this outline in the world’s area tools.">Edit this outline in the world’s area tools.</span>'}
-              ${applied ? `<button type="button" class="text-btn" data-place-duplicate="${escapeHtml(region.id)}" ${rows.filter(row=>row.applied).length>=MAX_PLACES?'disabled':''} data-i18n="Duplicate area">Duplicate area</button><button type="button" class="text-btn" data-place-remove="${escapeHtml(region.id)}"
+              ${applied ? `<button type="button" class="text-btn" data-place-earlier="${escapeHtml(region.id)}" ${index===0?'disabled':''} data-i18n="Move area earlier">Move area earlier</button><button type="button" class="text-btn" data-place-later="${escapeHtml(region.id)}" ${index===(state.activeBrief?.region_briefs || []).length-1?'disabled':''} data-i18n="Move area later">Move area later</button><button type="button" class="text-btn" data-place-duplicate="${escapeHtml(region.id)}" ${rows.filter(row=>row.applied).length>=MAX_PLACES?'disabled':''} data-i18n="Duplicate area">Duplicate area</button><button type="button" class="text-btn" data-place-remove="${escapeHtml(region.id)}"
                 aria-label="Remove ${escapeHtml(region.name || region.text || 'area')}" data-i18n="Remove">Remove</button>` : `<button type="button" class="btn btn-sm" data-place-apply="${escapeHtml(region.id)}" ${(state.activeBrief?.region_briefs || []).length >= MAX_PLACES ? 'disabled' : ''}>Apply area</button>`}</div></div>`).join('')}
           ${leftovers.length ? `<details><summary data-i18n="Details left for you to place">Details left for you to place</summary><ul>${leftovers.map(row => `<li>${escapeHtml(row.text)} — ${escapeHtml(row.reason)}</li>`).join('')}</ul></details>` : ''}
-          <p class="side-note">Up to ${MAX_PLACES} areas. Saved recipes keep names, positions, shapes, descriptions and enabled states. Polygons retain their saved outline; this overview shows their centres.</p></details>`;
+          <p class="side-note" data-i18n="Ground changes run in area order. Later areas take priority where woodland or wetland requests overlap. Kept ground protects terrain from later changes.">Ground changes run in area order. Later areas take priority where woodland or wetland requests overlap. Kept ground protects terrain from later changes.</p>
+          <p class="side-note">Up to ${MAX_PLACES} areas. Saved recipes keep names, positions, shapes, descriptions, ground controls, order and enabled states. Polygons retain their saved outline; this overview shows their centres.</p></details>`;
       }
 
       function storePlace(region, applied) {
@@ -598,22 +615,46 @@
         const field = event.target?.dataset?.placeField;
         const id = event.target?.closest?.('[data-place-id]')?.dataset?.placeId;
         const row = placeRows().find(item => item.region.id === id);
-        if (!row || !['lat', 'lon', 'radius_km', 'text', 'name', 'enabled', 'lat_span_deg', 'lon_span_deg'].includes(field)) return;
+        const groundBounds = {terrain_strength:[0,100],terrain_amount_m:[1,5000],terrain_hardness:[0,100],terrain_bearing_deg:[0,360],protection_blend_km:[0,500]};
+        if (!row || !['lat', 'lon', 'radius_km', 'text', 'name', 'enabled', 'lat_span_deg', 'lon_span_deg',...Object.keys(groundBounds)].includes(field)) return;
         const region = copy(row.region);
+        if (groundBounds[field] && event.target.value.trim() === '') {
+          delete region[field];storePlace(region,row.applied);scheduleReading();return;
+        }
         if (field === 'text' || field === 'name') region[field] = String(event.target.value).slice(0,field==='name'?160:4000);
         else if (field === 'enabled') region.enabled = Boolean(event.target.checked);
         else {
           const value = Number(event.target.value);
-          const bounds = {lat:[-90,90],lon:[-180,180],radius_km:[10,2500],lat_span_deg:[.1,90],lon_span_deg:[.1,180]}[field];
+          const bounds = {lat:[-90,90],lon:[-180,180],radius_km:[10,2500],lat_span_deg:[.1,90],lon_span_deg:[.1,180],...groundBounds}[field];
           if (event.target.value.trim() === '' || !Number.isFinite(value)) { renderPlaces();return; }
-          region[field] = Math.max(bounds[0], Math.min(bounds[1],value));
+          region[field] = Math.max(bounds[0], Math.min(bounds[1],value)) / (['terrain_strength','terrain_hardness'].includes(field)?100:1);
         }
         storePlace(region, row.applied);
-        if (!['text','name','enabled'].includes(field)) event.target.value = String(region[field]);
+        if (!['text','name','enabled'].includes(field)) event.target.value = String(Math.round(region[field] * (['terrain_strength','terrain_hardness'].includes(field)?100:1) * 1e6) / 1e6);
         scheduleReading();
       }
 
       function onPlaceClick(event) {
+        const reset = event.target?.closest?.('[data-place-reset]');
+        if (reset) {
+          const row=placeRows().find(item=>item.region.id===reset.dataset.placeReset);
+          if (!row) return;
+          const region=copy(row.region);
+          ['terrain_strength','terrain_amount_m','terrain_hardness','terrain_bearing_deg','protection_blend_km'].forEach(field=>delete region[field]);
+          storePlace(region,row.applied);renderPlaces();scheduleReading();return;
+        }
+        const earlier=event.target?.closest?.('[data-place-earlier]');
+        const later=event.target?.closest?.('[data-place-later]');
+        if (earlier || later) {
+          const regions=state.activeBrief?.region_briefs || [];
+          const index=regions.findIndex(row=>row.id===(earlier?.dataset.placeEarlier || later?.dataset.placeLater));
+          const next=index+(earlier?-1:1);
+          if (index<0 || next<0 || next>=regions.length) return;
+          [regions[index],regions[next]]=[regions[next],regions[index]];
+          collect();renderPlaces();updateOverrideCount();loadCreationChecklist();scheduleReading();
+          Array.from(doc.querySelectorAll?.('[data-place-id]') || []).find(node=>node.dataset.placeId===regions[next].id)
+            ?.querySelector('[data-place-earlier]:not(:disabled), [data-place-later]:not(:disabled)')?.focus();return;
+        }
         const add = event.target?.closest?.('[data-place-add]');
         const duplicate = event.target?.closest?.('[data-place-duplicate]');
         if (add || duplicate) {
@@ -1019,6 +1060,7 @@
         const quote = index >= 0 && !field.startsWith('must_have.')
           && !field.startsWith('climate_zones.')
           && !field.startsWith('settings.continent_')
+          && cue.kind !== 'output'
           ? `<button type="button" class="thesis-keyword-quote" data-keyword-cue="${index}"
                title="Preview this phrase alone" data-i18n-attrs="title">“${escapeHtml(cue.evidence)}”</button>`
           : `“${escapeHtml(cue.evidence)}”`;
@@ -1181,7 +1223,7 @@
           // open once the author has opened them, and are applied by Apply
           // all either way.
           const rest = rows.slice(VISIBLE_CUES);
-          return `<li class="thesis-cue-group"><strong>${
+          return `<li class="thesis-cue-group"><strong data-i18n="${escapeHtml(group.title)}">${
             escapeHtml(group.title)}</strong><ul class="thesis-cues">${
             rows.slice(0, VISIBLE_CUES).map(renderCue).join('')}</ul>${
             rest.length ? `<details class="thesis-cue-more"${
@@ -1245,6 +1287,7 @@
         ['planet', 'Picks a planet type'],
         ['settings', 'Changes Advanced settings'],
         ['numbers', 'Exact numeric instructions, offered for review'],
+        ['switches', 'Switches and modes, offered for review'],
         ['places', 'Geographic features, offered as areas'],
         ['rules', 'Counted when you use them in Must have, Prefer or Avoid'],
         ['unsupported', 'Understood, but not something CartoVox can make'],
@@ -1468,6 +1511,7 @@
                 topology: { ...state.activeBrief.topology,
                   archetype: state.activePreset || state.activeBrief.topology?.archetype } } : null,
               settings: context.settingsOverrides?.() || {},
+              output_options: {city_maps: doc.getElementById?.('header-city-maps')?.checked !== false},
               nation_brief: context.placementAnchors?.() || null,
               planet_profile: context.planetProfile?.() || null,
             }),
@@ -1522,6 +1566,11 @@
           // A silhouette rebuilds the settings baseline, so it is awaited:
           // it may ask the author first, and it may be declined.
           if (await applyArchetype(cue.value) === false) return false;
+        } else if (cue.kind === 'output' && cue.field === 'outputs.city_maps') {
+          const control = doc.getElementById?.('header-city-maps');
+          if (!control) return false;
+          control.checked = cue.value.generate_city_maps;
+          control.dispatchEvent?.(new Event('change', {bubbles:true}));
         } else if (cue.kind === 'planet') {
           if (!context.applyPlanetProfile) return false;
           await context.applyPlanetProfile(cue.value);
@@ -1694,6 +1743,7 @@
           listen(doc.getElementById?.(id), 'input', scheduleReading));
         listen(doc.getElementById?.('brief-thesis-reading'), 'click', onReadingClick);
         listen(doc.getElementById?.('settings-body'), 'input', scheduleReading);
+        listen(doc.getElementById?.('header-city-maps'), 'change', scheduleReading);
         listen(doc.getElementById?.('brief-climate-zones'), 'click', onZonesClick);
         listen(doc.getElementById?.('brief-placed-features'), 'click', onPlaceClick);
         listen(doc.getElementById?.('brief-placed-features'), 'change', onPlaceChange);

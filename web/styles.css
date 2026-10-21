@@ -9028,6 +9028,9 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
 .thesis-place-map { display: block; width: 100%; height: auto; aspect-ratio: 2 / 1; margin-block: var(--space-2);
   border: 1px solid var(--border); background: var(--surface-recessed); cursor: crosshair; }
 .thesis-place-description { width: 100%; min-height: 3rem; }
+.thesis-place-tuning { margin-block: var(--space-2); }
+.thesis-place-tuning .thesis-place-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.thesis-place-tuning summary { cursor: pointer; font-size: var(--text-sm); }
 .celestial-designer > summary {
   display: flex;
   align-items: baseline;

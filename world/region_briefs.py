@@ -53,6 +53,14 @@ SCHEMA_VERSION = 1
 #: Nothing else is accepted, because a shape the renderer cannot draw is a
 #: region nobody can find again.
 SHAPES = ("circle", "rect", "polygon")
+# Optional author controls. Absence keeps the original description's recipe.
+TERRAIN_CONTROLS = {
+    "terrain_strength": (0.0, 1.0),
+    "terrain_amount_m": (1.0, 5000.0),
+    "terrain_hardness": (0.0, 1.0),
+    "terrain_bearing_deg": (0.0, 360.0),
+    "protection_blend_km": (0.0, 500.0),
+}
 #: Corners a drawn polygon may have.
 MAX_POLYGON_POINTS = 64
 
@@ -620,6 +628,18 @@ def explain(reading: Mapping[str, Any],
     if reading.get("surface") and reading.get("climate") != "desert":
         said += (" The sand shows on open, dry ground inside the shape; forest "
                  "and grassland there stay as they are.")
+    if region is not None:
+        terrain = reading.get("terrain")
+        if terrain and terrain != "protect" and "terrain_strength" in region:
+            said += f" Ground changes use {region['terrain_strength'] * 100:g}% of the described effect; climate and landmarks keep their own requests."
+        if terrain in {"raise", "lower", "rough", "hills", "lake", "deep_lake"} and "terrain_amount_m" in region:
+            said += f" Relief or basin cutting uses {region['terrain_amount_m']:g} m before strength and edge falloff."
+        if terrain in _SHAPED - {"protect"} and "terrain_hardness" in region:
+            said += f" The ground brush uses {region['terrain_hardness'] * 100:g}% edge hardness."
+        if terrain == "strait" and region.get("shape") == "circle" and "terrain_bearing_deg" in region:
+            said += f" The channel runs on bearing {region['terrain_bearing_deg']:g}° clockwise from north."
+        if terrain == "protect" and "protection_blend_km" in region:
+            said += f" Kept ground has a {region['protection_blend_km']:g} km soft edge."
     if unread:
         shown = ", ".join(unread[:8])
         more = "" if len(unread) <= 8 else f", and {len(unread) - 8} more"
@@ -690,7 +710,34 @@ def normalise_region(region: Mapping[str, Any], index: int = 0) -> Optional[Dict
             return None
     if region.get("baked_terrain"):
         out["baked_terrain"] = str(region["baked_terrain"])
+    for field, (low, high) in TERRAIN_CONTROLS.items():
+        raw = region.get(field)
+        if raw is None or raw == "" or isinstance(raw, bool):
+            continue
+        try:
+            value = float(raw)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if math.isfinite(value):
+            out[field] = max(low, min(high, value))
     return out
+
+
+def read_region(region: Mapping[str, Any]) -> Dict[str, Any]:
+    """Read prose with the area's explicit controls taking precedence."""
+    reading = read_description(region["text"])
+    if reading["terrain"] == "strait" and region.get("shape") == "circle" and "terrain_bearing_deg" in region:
+        reading["bearing_deg"] = region["terrain_bearing_deg"]
+        direction_words = {word for words, _degrees, _says in DIRECTIONS for word in words}
+        for row in reading["understood"]:
+            if row["word"] in direction_words:
+                row["says"] = "direction supplied by the area's channel bearing control"
+    if reading["terrain"] == "protect" and "protection_blend_km" in region:
+        reading["blend_km"] = region["protection_blend_km"]
+        for row in reading["understood"]:
+            if _SOFT_EDGE.fullmatch(row["word"]):
+                row["says"] = "edge width supplied by the area's kept-ground control"
+    return reading
 
 
 def region_mask(grid, region: Mapping[str, Any]) -> np.ndarray:
@@ -752,9 +799,21 @@ def terrain_operations(regions: Iterable[Mapping[str, Any]]) -> List[Dict[str, A
         from .terrain_snapshot import baked
         if baked(region):
             continue
-        reading = read_description(region["text"])
+        reading = read_region(region)
+        factor = region.get("terrain_strength", 1.0)
+        if factor == 0 and reading["terrain"] != "protect":
+            continue
         if reading["terrain"] in _SHAPED:
-            out.extend(_shaped_operations(region, reading))
+            operations = _shaped_operations(region, reading)
+            for operation in operations:
+                if operation["mode"] == "protect":
+                    continue
+                operation["strength"] *= factor
+                if "terrain_amount_m" in region and "delta_m" in operation:
+                    operation["delta_m"] = math.copysign(region["terrain_amount_m"], operation["delta_m"])
+                if "terrain_hardness" in region:
+                    operation["hardness"] = region["terrain_hardness"]
+            out.extend(operations)
             continue
         recipe = _TERRAIN_OPERATIONS.get(reading["terrain"])
         if not recipe:
@@ -778,6 +837,11 @@ def terrain_operations(regions: Iterable[Mapping[str, Any]]) -> List[Dict[str, A
             "from_region_brief": region["id"],
         }
         operation.update(recipe)
+        # Legacy radial delta tools apply their amount directly (not their
+        # strength); scaling the amount also avoids their minimum strength.
+        if "terrain_amount_m" in region or factor != 1:
+            amount = region.get("terrain_amount_m", operation.get("delta_m", 1500.0))
+            operation["delta_m"] = math.copysign(abs(amount) * factor, operation.get("delta_m", 1500.0))
         out.append(operation)
     return out
 
@@ -872,7 +936,7 @@ def _shaped_operations(region: Mapping[str, Any],
     terrain = reading["terrain"]
     base = {"enabled": True, "domain": "terrain", "action": "reshape",
             "from_region_brief": region["id"]}
-    if terrain == "protect" and reading.get("blend_km"):
+    if terrain == "protect" and reading.get("blend_km") is not None:
         base = dict(base, blend_km=float(reading["blend_km"]))
     if terrain == "protect" and region.get("shape") == "polygon":
         # A drawn area is kept exactly as drawn: one protection, its corners.
@@ -954,7 +1018,7 @@ def _enabled(regions: Iterable[Mapping[str, Any]]):
     for index, raw in enumerate(regions or ()):
         region = normalise_region(raw, index)
         if region is not None and region["enabled"]:
-            yield region, read_description(region["text"])
+            yield region, read_region(region)
 
 
 def climate_masks(grid, regions: Iterable[Mapping[str, Any]]):
@@ -1077,7 +1141,7 @@ def describe_regions(grid, regions: Iterable[Mapping[str, Any]]) -> List[Dict[st
             continue
         if not region["text"] and not region["name"]:
             continue
-        reading = read_description(region["text"])
+        reading = read_region(region)
         mask = region_mask(grid, region)
         if not mask.any():
             continue
@@ -1124,7 +1188,7 @@ def paint_fantasy(grid, fantasy_id: np.ndarray,
         region = normalise_region(raw, index)
         if region is None or not region["enabled"]:
             continue
-        reading = read_description(region["text"])
+        reading = read_region(region)
         key = reading["fantasy"]
         if not key or key not in FANTASY_INDEX:
             continue
@@ -1146,7 +1210,7 @@ def report(regions: Iterable[Mapping[str, Any]]) -> Dict[str, Any]:
         region = normalise_region(raw, index)
         if region is None:
             continue
-        reading = read_description(region["text"])
+        reading = read_region(region)
         rows.append({
             "id": region["id"], "enabled": region["enabled"],
             "shape": region["shape"], "text": region["text"],

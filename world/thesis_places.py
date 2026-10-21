@@ -254,7 +254,7 @@ def preview_places(cfg, grid, elevation, land, regions):
     conditional on climate, as the generation woodland multiplier is.
     """
     import numpy as np
-    from .region_briefs import terrain_operations, climate_masks, region_mask, read_description, explain
+    from .region_briefs import terrain_operations, climate_masks, region_mask, read_region, explain
     from .override import apply_elevation_nudges
     from .card_climate import solve, aridity, TINTS
     from .climate_zones import apply_zones, climate_holds
@@ -263,7 +263,7 @@ def preview_places(cfg, grid, elevation, land, regions):
     ground = apply_elevation_nudges(grid, elevation.copy(), operations) if operations else elevation
     ground_land = ground > 0
     masks, climates = climate_masks(grid, regions)
-    climate = solve(cfg, grid, ground, ground_land) if masks or any(read_description(r['text'])['vegetation'] for r in regions) else None
+    climate = solve(cfg, grid, ground, ground_land) if masks or any(read_region(r)['vegetation'] for r in regions) else None
     if climate is not None:
         apply_zones(climate, grid, ground_land, [], cfg=cfg, masks=masks, mask_climates=climates, seed=cfg.seed)
     colour, alpha = np.zeros(land.shape + (3,)), np.zeros(land.shape)
@@ -272,7 +272,7 @@ def preview_places(cfg, grid, elevation, land, regions):
         if not region["enabled"]:
             continue
         mask = region_mask(grid, region) & ground_land
-        reading = read_description(region['text'])
+        reading = read_region(region)
         kept = mask
         tint = None
         if reading['climate'] and climate is not None:

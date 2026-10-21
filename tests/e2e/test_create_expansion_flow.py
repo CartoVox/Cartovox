@@ -103,6 +103,20 @@ def test_new_controls_translate_without_replacing_their_inputs(atlas_page):
 def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page):
     from world.search import controlled_variations, search_candidates, wire_result
     page = _describe(atlas_page)
+    page.locator('#brief-thesis').fill('tides off, disable city maps, global annual rainfall 1300 mm/year')
+    page.locator('[data-thesis-apply-all]').click()
+    page.wait_for_function('state.settingsValues.tides_enabled===false && !document.getElementById("header-city-maps").checked && Number(state.settingsValues.global_mean_precip_mm)===1300')
+    areas=page.locator('#brief-placed-features .thesis-places')
+    if areas.get_attribute('open') is None: areas.locator('> summary').click()
+    page.get_by_role('button',name='Add circular area',exact=True).click()
+    area=page.locator('.thesis-place-row').first
+    area.locator('.thesis-place-tuning > summary').click()
+    area.locator('[data-place-field="terrain_strength"]').fill('60')
+    area.locator('[data-place-field="terrain_amount_m"]').fill('700')
+    area.locator('[data-place-field="terrain_hardness"]').fill('25')
+    area.locator('[data-place-field="name"]').click()
+    page.wait_for_function('state.activeBrief.region_briefs[0].terrain_hardness===.25')
+    authored=page.evaluate('structuredClone(state.activeBrief.region_briefs)')
     requests,answers = {},{}
     def search(route):
         body = route.request.post_data_json; requests['search']=body
@@ -153,6 +167,13 @@ def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page)
     for field,value in chosen['variation_overrides'].items(): assert body['overrides'][field]==value
     config=json.loads((world/'world_config.json').read_text(encoding='utf-8'))
     for field,value in chosen['variation_overrides'].items(): assert config[field]==value
+    assert config['tides_enabled'] is False and config['generate_city_maps'] is False
+    assert config['global_mean_precip_mm']==1300
+    assert json.loads((world/'world_brief.json').read_text())['region_briefs']==authored
+    from world.override import get_world_overrides
+    stored=get_world_overrides(str(world))['region_briefs'][0]
+    for field in ['terrain_strength','terrain_amount_m','terrain_hardness']:
+        assert stored[field]==authored[0][field]
     atlas_page.open_workspace('create','explorer')
     page.locator('#create-step-describe').click()
     page.wait_for_function("state.candidateVariationOptions?.dimensions?.mountains?.direction==='increase'")

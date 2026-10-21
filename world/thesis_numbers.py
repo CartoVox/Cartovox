@@ -80,6 +80,32 @@ SPECS = (
     ('landscape_erosional_age_myr', ('drainage age','landscape erosion age'), 'Myr', 'drainage age 40 Myr'),
     ('resource_mountain_bias', ('mountain resource bias','highland mineral bias'), '', 'mountain resource bias 1.2'),
     ('resource_min_prospectivity', ('minimum resource prospectivity','resource prospectivity threshold'), '%', 'minimum resource prospectivity 30%'),
+    ('solar_constant', ('stellar irradiance','solar constant'), 'W/m²', 'stellar irradiance 1400 W/m²'),
+    ('periapsis_phase_deg', ('periapsis phase','closest approach phase'), '°', 'periapsis phase 90 degrees'),
+    ('substellar_lat_deg', ('substellar latitude','star facing latitude'), '°', 'substellar latitude 20 degrees'),
+    ('substellar_lon_deg', ('substellar longitude','star facing longitude'), '°', 'substellar longitude -60 degrees'),
+    ('target_ice_fraction', ('target ice coverage','target ice cover'), '%', 'target ice coverage 20%'),
+    ('n_cratons', ('craton count','continental nuclei'), '', 'craton count 18'),
+    ('n_assemblies', ('continent assembly count','craton assembly count'), '', 'continent assembly count 6'),
+    ('lone_craton_chance', ('lone craton chance','isolated craton chance'), '%', 'lone craton chance 40%'),
+    ('craton_radius_km', ('craton radius','continental nucleus radius'), 'km', 'craton radius 1800 km'),
+    ('continental_crust_fraction', ('continental crust coverage','continental crust share'), '%', 'continental crust coverage 45%'),
+    ('continent_zone_gap_km', ('continent zone gap','ocean gap between zones'), 'km', 'continent zone gap 1400 km'),
+    ('equator_sst_c', ('equatorial sea temperature','equator sea temperature'), '°C', 'equatorial sea temperature 28 °C'),
+    ('polar_sst_c', ('polar sea temperature','polar ocean temperature'), '°C', 'polar sea temperature -12 °C'),
+    ('lapse_rate_c_per_km', ('temperature lapse rate','altitude cooling rate'), '°C/km', 'temperature lapse rate 6 °C/km'),
+    ('max_seasonal_swing_c', ('maximum seasonal swing','seasonal temperature cap'), '°C', 'maximum seasonal swing 40 °C'),
+    ('hadley_edge_deg', ('Hadley cell edge','Hadley edge latitude'), '°', 'Hadley cell edge 30 degrees'),
+    ('itcz_shift_deg', ('rain belt migration','ITCZ migration'), '°', 'rain belt migration 12 degrees'),
+    ('thermal_pressure_gain', ('monsoon pressure strength','thermal pressure gain'), '', 'monsoon pressure strength 0.6'),
+    ('max_wind_ms', ('maximum wind speed','wind speed cap'), 'm/s', 'maximum wind speed 40 m/s'),
+    ('orographic_gain', ('orographic rain strength','mountain rainfall gain'), '', 'orographic rain strength 3.5'),
+    ('global_mean_precip_mm', ('global annual rainfall','planetary rainfall budget'), 'mm/year', 'global annual rainfall 1300 mm/year'),
+    ('glacier_melt_mm_yr', ('glacier meltwater','inherited ice meltwater'), 'mm/year', 'glacier meltwater 400 mm/year'),
+    ('fluvial_erosion_scale', ('river erosion strength','fluvial erosion strength'), '', 'river erosion strength 1.4'),
+    ('hillslope_diffusion_scale', ('hillslope creep strength','slope diffusion strength'), '', 'hillslope creep strength 0.8'),
+    ('delta_min_drainage_km2', ('delta drainage threshold','minimum delta drainage'), 'km²', 'delta drainage threshold 90000 km²'),
+    ('lake_min_area_km2', ('substantial lake area threshold','large lake area threshold'), 'km²', 'substantial lake area threshold 8000 km²'),
 )
 _NUMBER = r'([+-]?(?:\d+(?:\.\d*)?|\.\d+))'
 _UNITS = {
@@ -92,12 +118,26 @@ _UNITS = {
     'solar luminosities':r'solar luminosities|solar luminosity',
     'mm/year':r'mm\s*/\s*(?:year|yr)|mm per year|millimet(?:er|re)s? per year',
     'km²':r'km[²2]|square kilomet(?:er|re)s?', 'Myr':r'myr|million years?',
+    'W/m²':r'w\s*/\s*m[²2]|watts? per square met(?:er|re)',
+    '°C/km':r'°\s*c\s*/\s*km|degrees? c(?:elsius)? per kilomet(?:er|re)',
+    'm/s':r'm\s*/\s*s|met(?:er|re)s? per second',
 }
+_EXPLICIT_BOUNDS = {
+    'equator_sst_c': (-100,100), 'polar_sst_c': (-100,100),
+    'delta_min_drainage_km2': (1,100000000), 'lake_min_area_km2': (1,100000000),
+}
+
+
+def bounds(field):
+    from .config import LIMITS
+    low,high = LIMITS.get(field, _EXPLICIT_BOUNDS.get(field,
+        (-30000,0) if field=='trench_depth_m' else (0,30000)))
+    return (0.0 if field=='target_ice_fraction' else low),high
 
 
 def matches(text):
     """Return the same (match, table-row) shape as brief._matches, plus limits."""
-    from .config import CONFIG, LIMITS
+    from .config import CONFIG
     hits, notes, claims = [], [], []
     for field, names, unit, example in SPECS:
         name = '(?:' + '|'.join(re.escape(name) for name in names) + ')'
@@ -118,7 +158,7 @@ def matches(text):
             if unit == '%': value /= 100
             if field == 'trench_depth_m': value = -abs(value)
             integer = isinstance(getattr(CONFIG,field), int)
-            low, high = LIMITS.get(field, (-30000,0) if field=='trench_depth_m' else (0,30000))
+            low, high = bounds(field)
             if not math.isfinite(value) or not low<=value<=high or integer and not value.is_integer():
                 notes.append(f'“{match[0]}” is outside {field.replace("_"," ")} limits ({low:g}–{high:g}); no numeric change was proposed.')
                 continue
@@ -130,8 +170,7 @@ def matches(text):
 
 
 def vocabulary():
-    from .config import LIMITS
     return [{'phrases':[example], 'sets':field, 'control':'settings-body', 'value':None,
              'reads_as':f'An exact {names[0]} instruction, applied only after review. '
-                        + (f'Allowed values: {LIMITS[field][0]:g}–{LIMITS[field][1]:g} in saved setting units.' if field in LIMITS else 'Uses the existing Advanced setting.')}
+                        + f'Allowed instruction values: {bounds(field)[0]:g}–{bounds(field)[1]:g} in saved setting units.'}
             for field,names,unit,example in SPECS]

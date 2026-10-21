@@ -18,7 +18,8 @@ NODE = shutil.which('node')
 
 
 @pytest.mark.skipif(not NODE, reason='node is required to exercise the editor')
-def test_restored_concave_polygon_hydrates_the_same_terrain_as_rebuild():
+@pytest.mark.parametrize('tuned',[False,True])
+def test_restored_concave_polygon_hydrates_the_same_terrain_as_rebuild(tuned):
     draft = {
         'id': 'saved-basin', 'shape': 'polygon', 'lat': 0., 'lon': 180.,
         'text': 'a deep lake',
@@ -26,6 +27,9 @@ def test_restored_concave_polygon_hydrates_the_same_terrain_as_rebuild():
                    {'lat': 0., 'lon': -170.}, {'lat': 0., 'lon': 180.},
                    {'lat': -8., 'lon': 180.}, {'lat': -8., 'lon': 170.}],
     }
+    if tuned:
+        draft.update(terrain_strength=.45,terrain_amount_m=600,terrain_hardness=.2,
+                     terrain_bearing_deg=90,protection_blend_km=70)
     # Run the real editor methods; only the browser request transport is
     # bridged to the actual Python reading endpoint instead of a web server.
     endpoint = (
@@ -74,6 +78,8 @@ def test_restored_concave_polygon_hydrates_the_same_terrain_as_rebuild():
     assert hydrated['requests'][0]['url'] == '/api/region-brief/reading'
     requested = hydrated['requests'][0]['body']['region']
     assert requested['id'] == draft['id'] and requested['points'] == draft['points']
+    for key in draft:
+        assert requested[key]==draft[key]
     assert hydrated['operations'] == terrain_operations([draft])
     assert hydrated['previews'] == hydrated['summaries'] == 1
     grid = Grid(360, 180, 6371.)

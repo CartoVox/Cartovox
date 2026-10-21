@@ -64,3 +64,14 @@ def test_extended_units_and_fractions_keep_saved_native_units():
 def test_new_numeric_parameters_report_invalid_bounds(words):
     hits,notes,claims=matches(words)
     assert not hits and notes
+
+
+def test_climate_units_ice_target_and_large_areas_are_bounded_in_native_units():
+    result=read_thesis('stellar irradiance 1500 watts per square metre, maximum wind speed 40 metres per second, '
+        'temperature lapse rate 6 degrees Celsius per kilometre, polar sea temperature -12 °C, '
+        'target ice coverage 20%, delta drainage threshold 90000 km²')
+    values={key:value for cue in result['cues'] if cue['kind']=='setting' for key,value in cue['value'].items()}
+    assert values==dict(solar_constant=1500,max_wind_ms=40,lapse_rate_c_per_km=6,
+        polar_sst_c=-12,target_ice_fraction=.2,delta_min_drainage_km2=90000)
+    assert not matches('target ice coverage -1%')[0]
+    assert not matches('polar sea temperature -200 °C')[0]
