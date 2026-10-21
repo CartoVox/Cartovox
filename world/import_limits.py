@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import math
+import io
 import shutil
+import zipfile
 from pathlib import Path
 from typing import Any, Dict
 
 
 MIN_SOURCE_BYTES = 24 * 1024 * 1024
 MAX_SOURCE_BYTES = 256 * 1024 * 1024
+# A full saved-world bundle plus its lossless terrain grids and NPZ headers.
+MAX_REBUILD_SOURCE_BYTES = 1152 * 1024 * 1024
 FREE_DISK_SHARE = 0.005
 JSON_OVERHEAD_BYTES = 2 * 1024 * 1024
 #: Guide layers a map may carry (world/import_guides.py GUIDE_KINDS).
@@ -30,16 +34,20 @@ def import_limit(root: str | Path) -> Dict[str, Any]:
     usage = shutil.disk_usage(target)
     proportional = int(usage.free * FREE_DISK_SHARE)
     source_bytes = max(MIN_SOURCE_BYTES, min(MAX_SOURCE_BYTES, proportional))
+    rebuild_bytes = max(source_bytes, min(MAX_REBUILD_SOURCE_BYTES, proportional))
     # One main map plus up to four guide layers (world/import_guides.py),
     # and the sections a combined map was made from, each base64 in the
     # same JSON body.
-    request_bytes = (int(math.ceil(source_bytes * 4.0 / 3.0))
-                     * (1 + GUIDE_LAYERS + MOSAIC_SECTIONS)
+    request_bytes = (int(math.ceil(rebuild_bytes * 4.0 / 3.0))
+                     + int(math.ceil(source_bytes * 4.0 / 3.0))
+                     * (GUIDE_LAYERS + MOSAIC_SECTIONS)
                      + JSON_OVERHEAD_BYTES)
     return {
         "schema_version": 1,
         "source_bytes": source_bytes,
         "source_mb": round(source_bytes / (1024 * 1024)),
+        "rebuild_source_bytes": rebuild_bytes,
+        "rebuild_source_mb": round(rebuild_bytes / (1024 * 1024)),
         "json_request_bytes": request_bytes,
         "free_disk_bytes": int(usage.free),
         "free_disk_share": FREE_DISK_SHARE,
@@ -50,3 +58,29 @@ def import_limit(root: str | Path) -> Dict[str, Any]:
             "cannot consume unbounded memory"
         ),
     }
+
+
+def source_limit(report, filename, data):
+    """The larger allowance belongs only to a marked CartoVox rebuild map.
+
+    Read only bounded metadata here; the normal import path validates the
+    numerical grid and the complete saved-world inventory before generation.
+    Images, ordinary arrays and guide layers retain their existing limits.
+    """
+    limit = int(report['source_bytes'])
+    if len(data) <= limit or Path(str(filename)).suffix.lower() != '.npz':
+        return limit
+    ceiling = int(report['rebuild_source_bytes'])
+    if len(data) > ceiling:
+        return ceiling
+    from .terrain_snapshot import MAX_METADATA, read_metadata
+    import numpy as np
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            metadata = archive.getinfo('cartovox_rebuild.npy')
+            if metadata.file_size > MAX_METADATA + 65536:
+                return limit
+        with np.load(io.BytesIO(data), allow_pickle=False) as archive:
+            return ceiling if read_metadata(archive) is not None else limit
+    except (ValueError, KeyError, OSError, EOFError, zipfile.BadZipFile):
+        return limit

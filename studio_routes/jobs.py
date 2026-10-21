@@ -502,7 +502,7 @@ def _atlas_options(body: Body) -> tuple[dict[str, Any] | None, JsonResponse | No
 def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
     """Validate and prepare an imported map; raises ValueError on refusal."""
 
-    from world.import_limits import import_limit
+    from world.import_limits import import_limit, source_limit as import_source_limit
     from world.import_workshop import (SUPPORTED_SOURCE_EXTENSIONS,
                                        prepare_generation)
 
@@ -523,11 +523,11 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
             "NPZ, CSV, TSV, TXT, ESRI ASCII Grid, GeoJSON, Merak .warmap, STL, or OBJ")
     source_bytes = base64.b64decode(encoded, validate=True)
     source_limit_report = import_limit(worlds_root)
-    source_limit = int(source_limit_report["source_bytes"])
+    source_limit = import_source_limit(source_limit_report, supplied_name, source_bytes)
     if len(source_bytes) > source_limit:
         raise ValueError(
             "map upload is larger than the current "
-            f"{source_limit_report['source_mb']} MB limit")
+            f"{source_limit // 1024**2} MB limit")
     if extension not in TEXT_OR_ARRAY_EXTENSIONS:
         with Image.open(io.BytesIO(source_bytes)) as image:
             image.verify()
@@ -548,7 +548,7 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
     # "trim every drop of my ocean" does not silently become "keep it all".
     margin = interpretation.get("ocean_margin")
     from world.import_guides import decode_guides
-    guides, follow_biomes = decode_guides(terrain_upload.get("guides"), source_limit)
+    guides, follow_biomes = decode_guides(terrain_upload.get("guides"), int(source_limit_report['source_bytes']))
     preparation = prepare_generation(
         source_bytes,
         supplied_name,

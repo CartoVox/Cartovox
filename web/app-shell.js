@@ -195,6 +195,10 @@
         const address = String(url || '');
         if (!address.startsWith('/api/')) return window.open(address, target);
         let filename = decodeURIComponent(address.split('?')[0].split('/').pop() || 'download');
+        if (filename === 'heightmap'
+            && new URLSearchParams(address.split('?')[1] || '').get('format') === 'rebuild') {
+          filename = 'rebuild map';
+        }
         // Held until the file is saved: the shared notice would leave after 7 s,
         // long before a large export is ready.
         const working = InteractionState?.notify?.(document, {

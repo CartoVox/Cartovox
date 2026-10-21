@@ -78,6 +78,7 @@
       let pendingTrace = null;
       let maxSourceBytes = MAX_SOURCE_BYTES;
       let maxSourceMegabytes = 24;
+      let maxRebuildBytes = MAX_SOURCE_BYTES;
 
       function node(id) {
         return doc.getElementById?.(id) || null;
@@ -139,6 +140,8 @@
             MAX_SOURCE_BYTES, Number(data.source_bytes));
           maxSourceMegabytes = Math.round(
             Number(data.source_mb) || maxSourceBytes / 1024 / 1024);
+          maxRebuildBytes = Math.max(maxSourceBytes,
+            Number(data.rebuild_source_bytes) || maxSourceBytes);
           const input = node('terrain-heightfield-file');
           if (input) input.dataset.maxSourceMb = String(maxSourceMegabytes);
           return true;
@@ -2556,10 +2559,13 @@
         const input = node('terrain-heightfield-file');
         const status = node('terrain-heightfield-status');
         const clearButton = node('btn-clear-heightfield');
-        if (file.size > maxSourceBytes) {
+        // NPZ candidates get the rebuild allowance; the server reads bounded
+        // CartoVox metadata before granting it to the actual file.
+        const fileLimit = /\.npz$/i.test(file.name) ? maxRebuildBytes : maxSourceBytes;
+        if (file.size > fileLimit) {
           if (status) {
             status.textContent = `That file is larger than the current ${
-              maxSourceMegabytes} MB limit.`;
+              Math.round(fileLimit / 1024 / 1024)} MB limit.`;
           }
           if (input) input.value = '';
           return false;

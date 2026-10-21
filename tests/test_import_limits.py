@@ -28,6 +28,9 @@ def test_import_limit_tracks_free_disk_between_memory_safe_bounds(
         lambda _path: SimpleNamespace(total=10**15, used=0, free=10**15))
     assert import_limits.import_limit(tmp_path)["source_bytes"] == \
         import_limits.MAX_SOURCE_BYTES
+    maximum = import_limits.import_limit(tmp_path)
+    assert maximum['rebuild_source_bytes'] == import_limits.MAX_REBUILD_SOURCE_BYTES
+    assert maximum['json_request_bytes'] > maximum['rebuild_source_bytes'] * 4 / 3
 
 
 def test_import_limit_is_available_through_the_exact_route(

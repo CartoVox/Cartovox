@@ -698,6 +698,19 @@ def test_file_limits_clear_and_listener_disposal_are_one_lifecycle():
     assert result["listeners"] == 0
 
 
+@pytest.mark.skipif(not NODE, reason="node is required")
+def test_larger_rebuild_picker_allowance_keeps_the_image_limit():
+    result = _run("""
+      const controller=workshopModule.create({...base,fetch:async()=>({ok:true,json:async()=>({
+        source_bytes:24*1024**2, source_mb:24, rebuild_source_bytes:1152*1024**2})})});
+      controller.init();await controller.loadImportLimits();
+      const image=controller.readImportFile({name:'large.png',size:300*1024**2});
+      const rebuild=controller.readImportFile({name:'world.NPZ',size:300*1024**2});
+      controller.dispose();process.stdout.write(JSON.stringify({image,rebuild}));
+    """)
+    assert result == {'image': False, 'rebuild': True}
+
+
 def test_app_commands_use_injected_controllers():
     from app_composition_probe import assert_app_commands
     assert_app_commands('create-drawing', 'importWorkshopDomain', [

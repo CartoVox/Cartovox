@@ -22,8 +22,8 @@ from .windows_safe import atomic_write_bytes
 
 MEMBER = 'cartovox_world'
 MARKER = 'world_reproduction.json'
-MAX_BUNDLE = 256 * 1024 * 1024
-MAX_EXPANDED = 1024 * 1024 * 1024
+MAX_BUNDLE = 1024 * 1024 * 1024
+MAX_EXPANDED = 4 * 1024 * 1024 * 1024
 MAX_FILES = 5000
 REQUIRED = {'world_data.npz', 'world_config.json', 'world_summary.json', 'world_lore.json',
             'hydrology_graph.json'}
@@ -39,6 +39,15 @@ DATA_FILES -= {'source_terrain_snapshot.npz', 'source_terrain_snapshot.npz.tecto
 DATA_FILES.update({'WORLDBOOK.md', 'vectors_bundle.zip', 'collection-card.json', 'map_views.json'})
 MAP_NAME = re.compile(r'\d{2}_[a-zA-Z0-9_.-]+\.png\Z')
 ASSET_NAME = re.compile(r'[\w.-]+\.(?:png|webp|svg|json)\Z')
+
+
+class _BundleBuffer(io.BytesIO):
+    def write(self, data):
+        # Stop while compressing, before a large incompressible world can
+        # allocate its entire expanded inventory only to fail at the end.
+        if self.tell() + len(data) > MAX_BUNDLE:
+            raise ValueError(f'The saved world exceeds {MAX_BUNDLE // 1024**2} MB; use a project backup.')
+        return super().write(data)
 
 
 def allowed(name):
@@ -82,24 +91,26 @@ def pack(world_dir):
                 'secondary': summary.get('secondary_centres') or [], 'towns': summary.get('towns') or []},
             'settlement': transport.get('settlement') or {},
             'fantasy': {'regions': summary.get('places_of_power') or [], 'leylines': []}}).encode()
-    output = io.BytesIO()
-    with zipfile.ZipFile(output, 'w', zipfile.ZIP_DEFLATED) as archive:
+    output = _BundleBuffer()
+    with zipfile.ZipFile(output, 'w', zipfile.ZIP_DEFLATED, strict_timestamps=False) as archive:
         for name in sorted(names):
             if (root/name).is_symlink():
                 raise ValueError('A rebuild map cannot carry linked files')
-            archive.writestr(name, (root/name).read_bytes())
+            # Stream large numerical/map files into the ZIP instead of
+            # allocating another complete copy alongside the bundle.
+            archive.write(root/name, name)
         if fallback is not None:
             archive.writestr('atlas_source.json', fallback)
     payload = output.getvalue()
     if len(payload) > MAX_BUNDLE:
-        raise ValueError('The saved world exceeds 256 MB; use a project backup.')
+        raise ValueError(f'The saved world exceeds {MAX_BUNDLE // 1024**2} MB; use a project backup.')
     return payload
 
 
 def unpack(payload, *, elevation=None, land=None):
     """Validate the entire bundle before writing any files."""
     if len(payload) > MAX_BUNDLE:
-        raise ValueError('Saved-world rebuild data exceeds 256 MB')
+        raise ValueError(f'Saved-world rebuild data exceeds {MAX_BUNDLE // 1024**2} MB')
     try:
         with zipfile.ZipFile(io.BytesIO(payload)) as archive:
             entries = archive.infolist()

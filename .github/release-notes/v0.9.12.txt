@@ -623,6 +623,18 @@ This note grows as the work lands.
 
 ## Imported and drawn worlds
 
+- Raised preserved-world rebuild bundles from 256 MB to 1 GB, with a 4 GB
+  expanded-data bound. Files stream into a bounded output buffer, so an
+  oversized export stops while packing; legacy file timestamps are accepted.
+  Rebuild-map import now allows the
+  larger bundle plus its terrain grids (up to 1152 MB, subject to free disk)
+  after checking bounded CartoVox metadata. Image, ordinary array and guide
+  limits retain their previous bounds. The picker, inspection and generation
+  paths use the same allowance. Large saved-world data is no longer decoded
+  a second time just to search for its terrain grid.
+- Failed rebuild-map downloads identify the rebuild map instead of calling
+  it a heightmap. Terrain-only preservation is checked separately: it keeps
+  edited ground without packing the full river/lore/map bundle.
 - Sculpt → Terrain adjustments links the existing brushes, erosion bench
   and Coast Lab. Both labs return to pending Sculpt edits. Navigation keeps
   the pending strokes and existing preview/apply workflow; lab previews use

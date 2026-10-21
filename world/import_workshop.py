@@ -321,6 +321,7 @@ def read_source(data: bytes, filename: str = "", *,
                 if rebuild is not None and "plate_id" in loaded.files:
                     snapshot_plates = np.asarray(loaded["plate_id"]).copy()
                 keys = [key for key in loaded.files
+                        if key not in {'cartovox_world', 'cartovox_rebuild'}
                         if np.asarray(loaded[key]).ndim == 2]
                 preferred = [key for key in (
                     "elevation", "height", "heightfield", "dem", "terrain")

@@ -213,6 +213,23 @@ def test_failed_backup_download_never_saves_api_error_bytes(ok):
     assert result['calls'][-1]['detail']=='Backup is busy; retry.'
 
 
+def test_failed_rebuild_download_names_the_rebuild_map():
+    module=Path(__file__).resolve().parents[1]/'web/app-shell.js'
+    script="""
+    const api=require(MODULE);const calls=[];
+    global.document={};global.window={};
+    global.fetch=async()=>({ok:false,status:400,json:async()=>({error:'Rebuild map is too large.'})});
+    const app=api.create({InteractionState:{notify(d,n){calls.push(n);return{remove(){}};}},
+      actions:{},elements:{},services:{},state:{}});
+    app.openAppFile('/api/worlds/x/export/heightmap?format=rebuild','_self').then(result=>{
+      process.stdout.write(JSON.stringify({result,calls}));});
+    """.replace('MODULE',json.dumps(str(module)))
+    result=json.loads(subprocess.check_output(['node','-e',script],text=True))
+    assert result['result'] is False
+    assert result['calls'][-1]['title']=='Could not export rebuild map'
+    assert result['calls'][-1]['detail']=='Rebuild map is too large.'
+
+
 def test_embedded_snapshot_does_not_recursively_nest_previous_vtt_transfers(saved):
     exports=saved/'exports'; exports.mkdir(exist_ok=True)
     previous=exports/'.vtt-map-previous.zip'; previous.write_bytes(b'previous transfer')

@@ -487,12 +487,13 @@ def post_import_workshop_inspect(body: Body, _params: Mapping[str, str],
         return JsonResponse(error_body(Text("That upload could not be decoded")), 400)
     try:
         from world.import_workshop import inspect as inspect_source, json_safe
-        from world.import_limits import import_limit
+        from world.import_limits import import_limit, source_limit as import_source_limit
         from world.import_guides import decode_guides
         worlds_root = str(_context(context, "worlds_root")())
-        source_limit = int(import_limit(worlds_root)["source_bytes"])
+        limit_report = import_limit(worlds_root)
+        source_limit = import_source_limit(limit_report, body.get('filename') or '', raw)
         # Extra maps of the same area; each steers one part of the world.
-        guides, follow_biomes = decode_guides(body.get("guides"), source_limit)
+        guides, follow_biomes = decode_guides(body.get("guides"), int(limit_report['source_bytes']))
         result = inspect_source(
             raw, body.get("filename") or "",
             body.get("operations") or [],
