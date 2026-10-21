@@ -30,6 +30,8 @@ This note grows as the work lands.
   stays in place when opening, minimizing or closing the workbench. Sharp
   tiles refresh when the map resizes, preventing a duplicate stale drawing.
   Pinning keeps both panels within the desktop window.
+- Opening Sculpt highlights its own dock button without also highlighting
+  Tools. Tools keeps its indicator for its own inspectors and labs.
 - All original brush, pen, polygon, protection, authored-place, river-line,
   landmark, applied-edit, Quick Look, comparison and rebuild-review controls
   remain available. Tool switching returns to Shape without resetting brush

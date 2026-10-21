@@ -297,9 +297,12 @@
           button.classList.toggle('is-active', selected);
           button.setAttribute('aria-pressed', String(selected));
         }
-        // The dock's Tools trigger is the third mode. It is marked the same
-        // way while any inspector, lab or workbench it opened is on screen.
-        toolMenu?.classList.toggle('is-active', activeTask === 'tools');
+        // Sculpt has its own dock button. Only mark Tools for its own
+        // inspectors, labs and workbenches, including beside pinned Sculpt.
+        const toolsActive = activeTask === 'tools'
+          && Object.entries(PANEL_TASK).some(([id, task]) =>
+            task === 'tools' && id !== 'editor-toolbar' && panelIsOpen(id));
+        toolMenu?.classList.toggle('is-active', toolsActive);
       }
 
       function toolsMenuOpen() {

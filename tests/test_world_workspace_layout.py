@@ -266,6 +266,35 @@ def test_original_actions_fill_the_dock_tools_menu_and_open_the_shared_slot(page
     assert not menu.evaluate("el => el.classList.contains('is-active')")
 
 
+def test_sculpt_does_not_highlight_the_separate_tools_menu(page):
+    menu = page.locator('#map-tools-menu')
+    sculpt = page.locator('#btn-open-sculptor')
+    for _ in range(2):
+        sculpt.click()
+        assert page.locator('#editor-toolbar').evaluate('el => el.open')
+        assert not menu.evaluate("el => el.classList.contains('is-active')")
+        page.locator('#btn-close-sculptor').click()
+        assert not menu.evaluate("el => el.classList.contains('is-active')")
+    # Actual Tools panels retain their active indicator.
+    page.locator('#map-tools-menu > summary').click()
+    page.locator('#btn-weather-year').click()
+    assert page.locator('#weather-year-panel').is_visible()
+    assert menu.evaluate("el => el.classList.contains('is-active')")
+    page.locator('#btn-close-weather-year').click()
+    sculpt.click()
+    # Stand up the companion state; this fixture's fake Weather launcher
+    # clears all panels and does not implement the real pin controller.
+    page.evaluate("""() => {
+      window.pinnedWorldPanel = () => 'editor-toolbar';
+      document.getElementById('weather-year-panel').classList.remove('hidden');
+    }""")
+    assert page.locator('#editor-toolbar').evaluate('el => el.open')
+    assert menu.evaluate("el => el.classList.contains('is-active')")
+    page.locator('#btn-close-weather-year').click()
+    assert page.locator('#editor-toolbar').evaluate('el => el.open')
+    assert not menu.evaluate("el => el.classList.contains('is-active')")
+
+
 def test_every_dock_popover_opens_clear_of_the_dock(page):
     dock = _rect(page, ".map-dock")
     for menu in ("map-view-menu", "map-tools-menu"):
