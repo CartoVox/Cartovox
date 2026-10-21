@@ -214,6 +214,8 @@ WORLD = {
         # export menu into the View menu at boot, and every HUD tool button
         # except Measure and fullscreen into the Tools menu.
         ".map-hud-view": "MODE:view",
+        # Map aids reveals these existing lettering controls on request.
+        "#map-lettering-controls": "NESTED:btn-map-lettering",
         ".dropdown-container": PERSISTENT,
         "#export-dropdown-menu": "MODE:export",
         "#map-hud-tools": "MODE:tools",
@@ -266,6 +268,8 @@ WORLD = {
         "#render-kit-panel": "NESTED",
     },
     "controls": {
+        # Composed into Map appearance's aids grid by world-workspace.js.
+        "btn-map-lettering": "MODE:view",
         # The two menus map-dock.js composes at boot; they have no markup.
         "map-view-menu": PERSISTENT,
         "map-tools-menu": PERSISTENT,

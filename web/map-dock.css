@@ -115,7 +115,10 @@
   border-radius: 0; background: var(--dock-surface); color: var(--dock-ink);
   box-shadow: 0 12px 32px rgba(0,0,0,.3); backdrop-filter: blur(16px);
 }
-#app #tab-studio #map-view-menu > .map-dock-popover { left: 0; right: auto; }
+#app #tab-studio #map-view-menu > .map-dock-popover {
+  left: 0; right: auto;
+  width: min(max(300px, calc(var(--text-sm) * 22)), calc(100vw - 32px));
+}
 #app #tab-studio .map-dock-popover .map-detail-control {
   display: flex; order: 0; justify-content: space-between; gap: var(--space-3); height: auto; min-height: 36px;
   padding: 0; border: 0; background: transparent; white-space: normal;
@@ -134,7 +137,7 @@
 #app #tab-studio .map-dock-popover .map-appearance-control { gap: var(--space-2); max-width: none; }
 #app #tab-studio .map-dock-popover .map-keep-view-control {
   justify-content: flex-start; gap: var(--space-2); padding-block: var(--space-2);
-  border-top: 1px solid var(--dock-line-strong); margin-top: var(--space-2);
+  margin: 0;
   text-transform: none; letter-spacing: normal; font: var(--text-sm)/1.4 var(--sans);
 }
 #app #tab-studio .map-keep-view-control input { flex-shrink: 0; }

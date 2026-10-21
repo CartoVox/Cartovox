@@ -1,7 +1,10 @@
 """Map aids stay where they belong: the grid on the map, the dock off the
 Time strip. Both from a Delta V1 tester round (2026-09-26)."""
 
+import re
+
 import pytest
+from playwright.sync_api import expect
 
 
 pytestmark = pytest.mark.e2e
@@ -33,6 +36,106 @@ def _boxes(page, selectors):
 def _overlap(a, b):
     return not (a["right"] <= b["left"] or b["right"] <= a["left"]
                 or a["bottom"] <= b["top"] or b["bottom"] <= a["top"])
+
+
+@pytest.mark.parametrize('theme', ['dark', 'light'])
+def test_lettering_aid_is_compact_and_preserves_map_choices(atlas_page, tmp_path, theme):
+    app = atlas_page
+    page = app.page
+    app.set_theme(theme)
+    if theme == 'light':
+        page.evaluate('atlasAppSettings.set({appearance:{textScale:1.25}})')
+    app.open_fixture_world()
+    page.locator('#map-view-menu > summary').click()
+    panel = page.locator('#map-view-menu > .map-dock-popover')
+    options = page.locator('#world-view-aids #map-lettering-controls')
+    toggle = page.get_by_role('button', name='Text and symbols', exact=True)
+    expect(options).not_to_be_visible()
+    expect(toggle).to_have_attribute('aria-expanded', 'false')
+    toggle.scroll_into_view_if_needed()
+    geometry = page.locator('.world-view-aids-row').evaluate('''row => {
+      const box = row.getBoundingClientRect();
+      const cells = [...row.children].map(el => el.getBoundingClientRect());
+      return {count:cells.length, columns:new Set(cells.map(r=>Math.round(r.x))).size,
+        rows:new Set(cells.map(r=>Math.round(r.y))).size,
+        right:Math.max(...cells.map(r=>r.right)), edge:box.right,
+        touch:cells.every(r=>r.width >= 44 && r.height >= 44)};
+    }''')
+    assert geometry['count'] == 10 and geometry['columns'] == 5 and geometry['rows'] == 2, geometry
+    assert geometry['touch'] and abs(geometry['right'] - geometry['edge']) < 1, geometry
+    panel.screenshot(path=str(tmp_path / f'map-aids-{theme}.png'))
+    toggle.focus()
+    page.keyboard.press('Enter')
+    expect(options).to_be_visible()
+    expect(toggle).to_have_attribute('aria-expanded', 'true')
+    page.locator('#map-lettering-text').uncheck()
+    page.locator('#map-lettering-icons').uncheck()
+    page.locator('#map-lettering-fixedSize').uncheck()
+    page.locator('#map-lettering-textSize').focus()
+    page.keyboard.press('End')
+    page.locator('#map-lettering-iconSize').focus()
+    page.keyboard.press('Home')
+    page.keyboard.press('ArrowRight')
+    chosen = {'text':False, 'icons':False, 'fixedSize':False, 'textSize':1.8, 'iconSize':0.7}
+    assert page.evaluate('state.mapLettering') == chosen
+    overlay = page.locator('#lore-map-overlay')
+    expect(overlay).to_have_class(re.compile(r'\bhide-text\b'))
+    expect(overlay).to_have_class(re.compile(r'\bhide-symbols\b'))
+    assert not overlay.evaluate("el=>el.classList.contains('is-fixed-lettering')")
+    assert overlay.evaluate("el=>el.style.getPropertyValue('--lore-text-size')") == '1.8'
+    assert overlay.evaluate("el=>el.style.getPropertyValue('--lore-icon-size')") == '0.7'
+    clipping = panel.evaluate('''el => {
+      const outer=el.getBoundingClientRect();
+      return [...el.querySelectorAll('fieldset,label,input,.world-view-aids-row,.world-view-aids-row > button')]
+        .filter(node=>node.getClientRects().length).map(node=>{
+          const r=node.getBoundingClientRect();
+          return {id:node.id || node.className, left:r.left-outer.left, right:r.right-outer.right};
+        }).filter(r=>r.left < -1 || r.right > -1);
+    }''')
+    assert not clipping, clipping
+    assert panel.evaluate('el=>el.scrollWidth <= el.clientWidth + 1')
+    options.screenshot(path=str(tmp_path / f'text-symbols-{theme}.png'))
+    # The toggle closes its options; Escape closes Appearance and returns focus.
+    toggle.click()
+    expect(options).not_to_be_visible()
+    toggle.click()
+    expect(options).to_be_visible()
+    page.keyboard.press('Escape')
+    expect(panel).not_to_be_visible()
+    expect(page.locator('#map-view-menu > summary')).to_be_focused()
+    page.locator('#map-view-menu > summary').click()
+    expect(options).not_to_be_visible()
+    toggle.click()
+    assert page.evaluate('state.mapLettering') == chosen
+    # A language switch retains values and gives the icon a translated name/tip.
+    page.evaluate("atlasAppSettings.set({appearance:{language:'de'}})")
+    expect(toggle).to_have_count(0)
+    translated = page.locator('#btn-map-lettering')
+    expect(translated).to_have_attribute('aria-label', 'Text und Symbole')
+    translated.hover()
+    expect(page.locator('#ui-tip > strong')).to_have_text('Text und Symbole')
+    assert page.evaluate('state.mapLettering') == chosen
+    # Also boot in that language, then switch back: tip names keep their key.
+    app.reload()
+    app.open_fixture_world()
+    assert page.evaluate('state.mapLettering') == chosen
+    page.locator('#map-view-menu > summary').click()
+    expect(options).not_to_be_visible()
+    page.locator('#btn-map-lettering').click()
+    expect(translated).to_have_attribute('aria-label', 'Text und Symbole')
+    page.evaluate("atlasAppSettings.set({appearance:{language:'en'}})")
+    expect(translated).to_have_attribute('aria-label', 'Text and symbols')
+    translated.hover()
+    expect(page.locator('#ui-tip > strong')).to_have_text('Text and symbols')
+    expect(page.locator('#map-lettering-text')).not_to_be_checked()
+    expect(page.locator('#map-lettering-icons')).not_to_be_checked()
+    expect(page.locator('#map-lettering-fixedSize')).not_to_be_checked()
+    expect(page.locator('#map-lettering-textSize')).to_have_value('1.8')
+    expect(page.locator('#map-lettering-iconSize')).to_have_value('0.7')
+    page.locator('#map-lettering-text').check()
+    page.locator('#map-lettering-icons').check()
+    page.locator('#map-lettering-fixedSize').check()
+    assert overlay.evaluate("el=>el.classList.contains('is-fixed-lettering') && !el.classList.contains('hide-text') && !el.classList.contains('hide-symbols')")
 
 
 def test_the_time_strip_is_not_covered_by_the_dock_or_the_readings(atlas_page):

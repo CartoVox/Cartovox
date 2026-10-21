@@ -582,6 +582,7 @@
     "id:btn-map-document-reopen": "button",
     "id:btn-map-document-restore": "button",
     "id:btn-map-document-save": "button",
+    "id:btn-map-lettering": "button",
     "id:btn-map-measure": "button",
     "id:btn-map-views": "button",
     "id:btn-mask-clear": "button",

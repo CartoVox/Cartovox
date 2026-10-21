@@ -524,7 +524,7 @@
         const viewPanel = node('map-view-menu')?.querySelector('.map-dock-popover');
         const tools = new Set(ACTIONS.tools);
         const aids = [...toolList.querySelectorAll(':scope > button')]
-          .filter(button => !tools.has(button.id));
+          .filter(button => !tools.has(button.id) && button.id !== 'btn-map-lettering');
         // Render Studio's way in was a sentence inside the Export menu. The
         // same control becomes a map aid beside Split view; the sentence goes.
         const renderJump = node('export-dropdown-menu')
@@ -549,16 +549,36 @@
             row.insertBefore(renderJump, row.children[planet ? 3 : 2] || null);
             sentence?.remove();
           }
-          // Three rows of three icons (the owner, 16 October 2026): no
-          // words on the cells; each keeps its name for assistive
-          // technology and says it in the app's own tip on hover and focus.
+          const lettering = node('map-lettering-controls');
+          const toggle = node('btn-map-lettering');
+          if (lettering && toggle) {
+            const showLettering = open => {
+              lettering.hidden = !open;
+              toggle.setAttribute('aria-expanded', String(open));
+              win.AtlasMapDock?.instance?.resize();
+            };
+            showLettering(false);
+            listen(toggle, 'click', () => {
+              showLettering(lettering.hidden);
+              if (!lettering.hidden) lettering.scrollIntoView({ block: 'nearest' });
+            });
+            // A fresh visit to Appearance starts compact; the choices themselves
+            // keep using the original world-specific persistence controller.
+            listen(node('map-view-menu'), 'toggle', event => {
+              if (!event.currentTarget.open) showLettering(false);
+            });
+            row.appendChild(toggle);
+          }
+          // Icon-only cells keep their name for assistive technology and
+          // say it in the app's own tip on hover and keyboard focus.
           for (const aid of row.children) {
             const name = aid.getAttribute('aria-label') || aid.textContent.trim();
             aid.classList.add('world-view-aid');
             aid.setAttribute('aria-label', name);
-            aid.dataset.tipName = name;
+            aid.dataset.tipName ||= name;
           }
           group.appendChild(row);
+          if (lettering) group.appendChild(lettering);
           viewPanel.appendChild(group);
           // Borders and places fold up at the bottom of the menu.
           const political = node('map-political-layers');

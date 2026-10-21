@@ -4563,12 +4563,12 @@
                     </div>
                   </div>
                   <div class="map-appearance-control">
-                    <fieldset class="map-lettering-controls"><legend>Overlay text and symbols</legend>
-                      <label><input id="map-lettering-text" type="checkbox" checked>Text</label>
-                      <label><input id="map-lettering-icons" type="checkbox" checked>Symbols</label>
-                      <label class="map-lettering-zoom"><input id="map-lettering-fixedSize" type="checkbox" checked>Keep size while zooming</label>
-                      <label class="map-lettering-size">Text size<input id="map-lettering-textSize" type="range" min="0.6" max="1.8" step="0.1" value="1"></label>
-                      <label class="map-lettering-size">Symbol size<input id="map-lettering-iconSize" type="range" min="0.6" max="1.8" step="0.1" value="1"></label>
+                    <fieldset id="map-lettering-controls" class="map-lettering-controls"><legend data-i18n="Text and symbols">Text and symbols</legend>
+                      <label><input id="map-lettering-text" type="checkbox" checked><span data-i18n="Text">Text</span></label>
+                      <label><input id="map-lettering-icons" type="checkbox" checked><span data-i18n="Symbols">Symbols</span></label>
+                      <label class="map-lettering-zoom"><input id="map-lettering-fixedSize" type="checkbox" checked><span data-i18n="Keep size while zooming">Keep size while zooming</span></label>
+                      <label class="map-lettering-size"><span data-i18n="Text size">Text size</span><input id="map-lettering-textSize" type="range" min="0.6" max="1.8" step="0.1" value="1"></label>
+                      <label class="map-lettering-size"><span data-i18n="Symbol size">Symbol size</span><input id="map-lettering-iconSize" type="range" min="0.6" max="1.8" step="0.1" value="1"></label>
                     </fieldset>
                     <label class="map-detail-control map-keep-view-control"><input type="checkbox" id="map-keep-view" checked>Keep position between matching projections</label>
                     <label class="map-detail-control" for="map-style-select">
@@ -4621,6 +4621,9 @@
                   <div id="map-political-layers" class="map-political-layers"></div>
                 </div>
                 <div class="map-hud-tools" id="map-hud-tools">
+                  <button id="btn-map-lettering" class="hud-action" type="button"
+                          aria-expanded="false" aria-controls="map-lettering-controls"
+                          aria-label="Text and symbols" data-tip-name="Text and symbols" data-i18n="Text and symbols" data-i18n-attrs="aria-label">Text and symbols</button>
                   <button id="btn-map-measure" class="hud-action" type="button"
                           aria-pressed="false" title="Measure great-circle distances" data-i18n="Measure" data-i18n-attrs="title">Measure</button>
                   <button id="btn-lore-overlay" class="hud-action" type="button"

@@ -6,6 +6,10 @@ This note grows as the work lands.
 
 ## Application and interface follow-up
 
+- Map appearance moves Text and symbols into an icon under Map aids. Its
+  visibility, zoom-sizing and size controls open on demand and retain their
+  saved world-specific choices. The ten aids fill two rows across the menu,
+  with hover/focus names and room for larger text in the expanded controls.
 - Sky & planet keeps its map and controls steady during refresh and playback.
   Starting from a fractional season date no longer jumps the local clock from
   midnight to noon. Failed first reads can recover with Update; stale pictures
