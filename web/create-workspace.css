@@ -1073,12 +1073,23 @@ body.create-workspace-ready {
 .brief-limit-adjust { display: flex; flex: 1 1 23rem; flex-wrap: wrap; gap: var(--space-2); align-items: end; min-width: 0; }
 .brief-limit-adjust .brief-field { flex: 1 1 9rem; min-width: 0; }
 .brief-limit-adjust select { width: 100%; min-width: 0; }
+.brief-limit-editor { flex: 1 1 100%; min-width: 0; }
+.brief-limit-editor summary { cursor: pointer; color: var(--ink-2); font-size: var(--text-sm); }
+.brief-limit-editor > .brief-field { margin-block: var(--space-2); }
+.brief-limit-editor input { width: 100%; min-width: 0; }
+.brief-limit-edit-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-top: var(--space-2); }
+.brief-limit-edit-actions .btn { margin-left: 0; }
+.thesis-vocabulary-filter { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap: var(--space-3); min-width: 0; }
+.thesis-vocabulary-filter :is(input,select) { width: 100%; min-width: 0; }
 .candidate-variation-options { width: 100%; min-width: 0; border-bottom: 1px solid var(--line); padding-bottom: var(--space-2); }
 .candidate-variation-options summary { cursor: pointer; padding-block: var(--space-2); }
 .candidate-variation-options fieldset { display: grid; gap: var(--space-2); margin: var(--space-2) 0; padding: var(--space-2); border: 1px solid var(--line); min-width: 0; }
 .candidate-variation-options label { display: flex; align-items: center; gap: var(--space-2); }
 .candidate-variation-options .brief-field { display: grid; margin-block: var(--space-2); }
 .candidate-variation-options select { width: 100%; min-width: 0; }
+.candidate-dimension-row { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--space-2); padding-block: var(--space-2); border-bottom: 1px solid var(--line); min-width: 0; }
+.candidate-dimension-row > strong { grid-column: 1 / -1; font-size: var(--text-sm); }
+.candidate-dimension-row .brief-field { margin: 0; font-size: var(--text-xs); }
 #brief-limits-status.is-error { color: var(--danger); }
 
 /* Tongues: one full-width column keeps family and custom tongue names readable. */
@@ -1941,6 +1952,19 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
 
 :where(body.create-workspace-ready) #tab-explorer .candidate-rail > :not(.candidate-detail) {
   flex: none;
+}
+
+@media (min-width: 900px) {
+  /* Expanded search controls share the bounded side rail with the chosen
+     world. Scroll their own group rather than spilling under the footer. */
+  :where(body.create-workspace-ready) #tab-explorer .candidate-rail > .candidate-rail-actions {
+    flex: 0 1 auto;
+    min-height: 0;
+    max-height: 65%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+  }
 }
 
 :where(body.create-workspace-ready) #tab-explorer .candidate-spread {

@@ -589,6 +589,43 @@ This note grows as the work lands.
 
 ## Create
 
+- Variation controls → Tune individual dimensions gives each selected terrain
+  dimension its own strength multiplier and an increase-only, decrease-only
+  or either-direction choice. Raise mountains while making coast changes
+  subtler, widen/deepen shelves or move the land coverage in one direction.
+  Signed depths follow physical depth, so Increase deepens trenches rather
+  than raising their sea floor. Defaults preserve the original exploration.
+  These choices persist through reopening and every result retains its own
+  exact generation settings. Expanded controls scroll within the desktop
+  side rail, keeping the fixed footer and chosen-world view reachable.
+- Limits → Edit check changes an existing numeric range or request wording
+  without removing its importance or requirement type. Generated range names
+  follow edited bounds; custom labels remain yours. Invalid bounds stay in
+  the editor until corrected, Cancel keeps the saved check, and background
+  brief readings preserve an open draft. Comma-containing labels and different
+  measurements sharing a label retain their own values in the original text
+  fields and through autosave/reload.
+- Added 45 more exact numeric instruction families, bringing the total to 74.
+  They cover stellar and lunar values, tides, coast and rift geometry, basin
+  flooding, river drainage/incision, groundwater, sediment, lake seepage,
+  forest/wetland cover, glacial history and resource prospectivity. Units
+  include square kilometres, millimetres per year and millions of years;
+  percentages are stored in the same native fractions as Advanced settings.
+- Added 27 local geographic vocabulary families, including caves, salt marshes,
+  mangroves, bogs, fens, lakes, straits, ruins, holy sites, strongholds and
+  impossible regions. Whole-map directions and named relative placements
+  use the existing described-region engine. Local requests no longer also
+  propose unrelated changes to the whole world's climate, geology or themes.
+- Which words does it know? can filter by wording and category, including exact
+  numeric instructions and geographic areas. Filtering preserves the original
+  preview actions and restores the author's expanded/collapsed groups when
+  cleared. New controls use the existing disclosure, field and button styles.
+- Follow-up verification passes 1,336 focused checks, including all 73 Create
+  layout cases, and 18 browser journeys. The generated Sketch world retains
+  its exact tuned inputs; editing, cancellation, persistence, vocabulary
+  filtering and local-area placement are exercised together. Counts include
+  each layout case once. No installer or deployment is included.
+
 - Candidate search adds Extended, Exhaustive and Maximum depths (120, 256
   and 512 seeds), a 6/12/24-world shortlist, and a shape-diversity preference
   from fit-first through exploratory variety. Required matches remain
@@ -613,7 +650,7 @@ This note grows as the work lands.
   an accepted area. This does not infer upstream relationships or reshape
   terrain to satisfy arbitrary geographic constraints.
 
-- The description understands 29 families of exact numeric instructions,
+- The description understands 74 families of exact numeric instructions,
   including day/year length, radius, gravity, atmospheric pressure, salinity,
   moon mass/distance, orbit, land coverage, plate/hotspot counts, terrain,
   coastal processes, resources, soil, towns and realm reach. Values are
@@ -648,7 +685,7 @@ This note grows as the work lands.
   Importance survives brief autosave, recipes, candidate search and saved
   checks. Existing briefs retain normal importance.
 
-- Create verification covers 1,298 distinct focused checks, including 18
+- Initial Create verification covers 1,228 distinct focused checks, including 18
   browser journeys across both themes and three window sizes, plus a real
   Sketch-world build that retains the selected variation's exact settings.
   All original static controls remain; six interface catalogues include the

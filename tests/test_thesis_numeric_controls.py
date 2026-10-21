@@ -48,3 +48,19 @@ def test_numeric_units_and_storage_are_exact_and_catalogued():
     assert values['target_land_fraction']==.4 and values['trench_depth_m']==-9000
     assert values['soil_profile_depth_m']==3
     assert len(vocabulary()['numbers'])==len(SPECS)
+
+
+def test_extended_units_and_fractions_keep_saved_native_units():
+    result=read_thesis('river drainage threshold 12000 square kilometres, lake seepage 120 mm per year, '
+        'drainage age 40 million years, groundwater return share 75%, rift floor elevation -3 km')
+    values={key:value for row in result['cues'] if row['kind']=='setting' for key,value in row['value'].items()}
+    assert values['river_threshold_km2']==12000 and values['lake_seepage_mm_yr']==120
+    assert values['landscape_erosional_age_myr']==40 and values['groundwater_baseflow_fraction']==.75
+    assert values['rift_floor_m']==-3000
+
+
+@pytest.mark.parametrize('words',['groundwater return share 120%','rift floor elevation 3 km',
+    'river drainage threshold 0 km²','moon inclination 190 degrees','forest density 10'])
+def test_new_numeric_parameters_report_invalid_bounds(words):
+    hits,notes,claims=matches(words)
+    assert not hits and notes

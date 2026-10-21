@@ -148,6 +148,33 @@
       return String(rule?.rule || rule?.label || rule?.metric || '');
     }
 
+    function collectRules(text, previous=[]) {
+      const source=String(text || ''),known=new Map();
+      for (const rule of previous) {
+        const label=ruleText(rule).trim();
+        if (!label) continue;
+        if (!known.has(label)) known.set(label,[]);
+        known.get(label).push(rule);
+      }
+      const labels=[...known.keys()].sort((a,b)=>b.length-a.length);
+      const rows=[];let at=0;
+      while (at<source.length) {
+        while (at<source.length && /[\s,]/.test(source[at])) at++;
+        if (at>=source.length) break;
+        // A retained label may itself contain commas. Consume it as one
+        // request before treating commas between new requests as separators.
+        const label=labels.find(label=>source.startsWith(label,at)
+          && /^\s*(?:,|$)/.test(source.slice(at+label.length)));
+        const end=label?at+label.length:(source.indexOf(',',at)<0?source.length:source.indexOf(',',at));
+        const words=source.slice(at,end).trim(),held=known.get(words)?.shift();
+        if (words) rows.push(held && typeof held==='object'
+          ? Object.fromEntries(RULE_KEYS.filter(key=>key in held).map(key=>[key,copy(held[key])]))
+          : {rule:words});
+        at=end;
+      }
+      return rows;
+    }
+
     /* "a, b and c". */
     function listing(items) {
       return items.length > 1
@@ -830,8 +857,6 @@
       function collect(changedControl) {
         syncFamilyRange();
         const val = id => doc.getElementById?.(id)?.value || '';
-        const list = id => val(id).split(',')
-          .map(item => item.trim()).filter(Boolean);
         const selected = id => Array.from(
           doc.getElementById?.(id)?.selectedOptions || [],
           option => option.value).filter(Boolean);
@@ -839,18 +864,7 @@
         /* A box holds words. A measured rule from a recipe or the API (a
            metric and its bounds) is shown by its label and kept whole while
            that label stays in the box; everything else is the words. */
-        const rules = (id, previous) => {
-          const measured = new Map((previous || [])
-            .filter(rule => rule && typeof rule === 'object')
-            .map(rule => [ruleText(rule), rule]));
-          return list(id).map(text => {
-            const held = measured.get(text);
-            return held
-              ? Object.fromEntries(RULE_KEYS.filter(key => key in held)
-                .map(key => [key, copy(held[key])]))
-              : { rule: text };
-          });
-        };
+        const rules = (id, previous) => collectRules(val(id),previous || []);
         /* Exactly the fields world/brief.py's schema declares: the controls
            on this page, and the two that other parts of Create keep in the
            brief (the tongues and the placed climates). Anything else an
@@ -1231,6 +1245,7 @@
         ['planet', 'Picks a planet type'],
         ['settings', 'Changes Advanced settings'],
         ['numbers', 'Exact numeric instructions, offered for review'],
+        ['places', 'Geographic features, offered as areas'],
         ['rules', 'Counted when you use them in Must have, Prefer or Avoid'],
         ['unsupported', 'Understood, but not something CartoVox can make'],
       ];
@@ -1242,16 +1257,16 @@
         const section = ([key, title]) => {
           const rows = data[key] || [];
           if (!rows.length) return '';
-          return `<details class="thesis-vocabulary-group">
-            <summary><strong>${escapeHtml(title)}</strong> · ${rows.length}</summary>
-            <ul>${rows.map((row, index) => PREVIEWABLE_KINDS.has(key) ? `<li>
+          return `<details class="thesis-vocabulary-group" data-vocabulary-section="${escapeHtml(key)}">
+            <summary><strong data-i18n="${escapeHtml(title)}">${escapeHtml(title)}</strong> · ${rows.length}</summary>
+            <ul>${rows.map((row, index) => PREVIEWABLE_KINDS.has(key) ? `<li data-vocabulary-row>
               <button type="button" class="thesis-keyword"
                       data-keyword-kind="${escapeHtml(key)}" data-keyword-index="${index}">
                 <span class="thesis-vocabulary-phrases">${row.phrases
                   .map(phrase => `<code>${escapeHtml(phrase)}</code>`).join(' ')}</span>
                 <small>${escapeHtml(row.reads_as || '')}</small>
               </button>
-            </li>` : `<li>
+            </li>` : `<li data-vocabulary-row>
               <span class="thesis-vocabulary-phrases">${row.phrases
                 .map(phrase => `<code>${escapeHtml(phrase)}</code>`).join(' ')}</span>
               <small>${escapeHtml(row.reads_as || '')}</small>
@@ -1259,11 +1274,42 @@
           </details>`;
         };
         host.innerHTML = `
-          <p class="thesis-vocabulary-intro">${total} phrase families · any
-            one word is enough · click one to preview it.</p>
+          <div class="thesis-vocabulary-filter">
+            <label class="brief-field"><span data-i18n="Search vocabulary">Search vocabulary</span><input id="brief-vocabulary-search" type="search" maxlength="200" autocomplete="off"></label>
+            <label class="brief-field"><span data-i18n="Vocabulary category">Vocabulary category</span><select id="brief-vocabulary-kind"><option value="all" data-i18n="All">All</option>${VOCABULARY_SECTIONS.map(([key,title])=>`<option value="${key}" data-i18n="${escapeHtml(title)}">${escapeHtml(title)}</option>`).join('')}</select></label>
+          </div>
+          <p class="side-note" id="brief-vocabulary-matches" role="status"></p>
+          <p class="thesis-vocabulary-intro">${total} phrase families. Click a descriptive phrase to preview its effect.
+            Review numeric and geographic instructions before applying them.</p>
           ${VOCABULARY_SECTIONS.map(section).join('')}
           <ul class="thesis-vocabulary-notes">${(data.notes || []).map(note =>
             `<li>${escapeHtml(note)}</li>`).join('')}</ul>`;
+      }
+
+      function filterVocabulary(event) {
+        if (!['brief-vocabulary-search','brief-vocabulary-kind'].includes(event.target?.id)) return;
+        const host=doc.getElementById?.('brief-vocabulary');
+        const query=String(doc.getElementById?.('brief-vocabulary-search')?.value || '').trim().toLocaleLowerCase();
+        const kind=doc.getElementById?.('brief-vocabulary-kind')?.value || 'all';
+        const filtering=Boolean(query || kind!=='all');
+        let count=0;
+        for (const section of host?.querySelectorAll?.('[data-vocabulary-section]') || []) {
+          let matches=0;
+          for (const row of section.querySelectorAll('[data-vocabulary-row]')) {
+            row.hidden=(kind!=='all' && section.dataset.vocabularySection!==kind)
+              || (query && !row.textContent.toLocaleLowerCase().includes(query));
+            if (!row.hidden) matches++;
+          }
+          section.hidden=!matches;count+=matches;
+          if (filtering) {
+            if (section.dataset.beforeFilter==null) section.dataset.beforeFilter=String(section.open);
+            section.open=true;
+          } else if (section.dataset.beforeFilter!=null) {
+            section.open=section.dataset.beforeFilter==='true';delete section.dataset.beforeFilter;
+          }
+        }
+        const status=doc.getElementById?.('brief-vocabulary-matches');
+        if (status) status.textContent=filtering?(globalThis.AtlasInterfaceLanguage?.t('{count} matching phrase families',{count}) ?? `${count} matching phrase families`):'';
       }
 
       /* One phrase on its own. The same seed and default brief are built
@@ -1651,6 +1697,9 @@
         listen(doc.getElementById?.('brief-climate-zones'), 'click', onZonesClick);
         listen(doc.getElementById?.('brief-placed-features'), 'click', onPlaceClick);
         listen(doc.getElementById?.('brief-placed-features'), 'change', onPlaceChange);
+        listen(doc.getElementById?.('brief-vocabulary'), 'input', filterVocabulary);
+        listen(doc.getElementById?.('brief-vocabulary'), 'change', filterVocabulary);
+        listen(doc.defaultView, 'atlas:interface-language-changed', () => filterVocabulary({target:{id:'brief-vocabulary-search'}}));
         // Capture: a fold's own toggle event does not bubble to the panel.
         listen(doc.getElementById?.('brief-thesis-reading'), 'toggle',
           onReadingToggle, true);
@@ -1714,5 +1763,5 @@
       return controller;
     }
 
-    return { create, LAND_BANDS, landBand };
+    return { create, LAND_BANDS, landBand, collectRules };
   }));

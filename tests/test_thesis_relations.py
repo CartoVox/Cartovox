@@ -6,6 +6,7 @@ import pytest
 from studio_routes.create import post_brief_reading
 from world.brief import normalize_brief
 from world.thesis_places import MAX_PLACES, read_places
+from world.thesis_places import PLACEMENT_WORDS
 from world.thesis_relations import destination
 
 ANCHORS = [dict(id='ember',name='Ember',lat=0,lon=179),dict(id='frost',name='Frost',lat=0,lon=-179)]
@@ -59,3 +60,24 @@ def test_applied_area_shape_name_and_disabled_state_survive_brief_normalisation(
     assert len(brief['region_briefs'])==MAX_PLACES
     for expected,actual in zip(regions,brief['region_briefs']):
         assert all(actual[key]==value for key,value in expected.items())
+
+
+@pytest.mark.parametrize('words',PLACEMENT_WORDS)
+def test_all_advertised_local_feature_aliases_use_the_existing_region_engine(words):
+    from world.brief import read_thesis
+    from world.region_briefs import read_description
+    for word in words:
+        result=read_thesis(f'{word} 500 km east of Ember',placement_anchors=ANCHORS)
+        assert len(result['places']['proposals'])==1,word
+        assert read_description(result['places']['proposals'][0]['region']['text'])['understood'],word
+        assert result['cues']==[],(word,result['cues'])
+
+
+def test_local_requests_do_not_swallow_a_separate_global_setting():
+    from world.brief import read_thesis, vocabulary
+    result=read_thesis('salt marsh in the northeast; cave system in the south; tidal amplification 1.5')
+    assert len(result['places']['proposals'])==2
+    assert [(row['field'],row['value']) for row in result['cues']]==[
+        ('settings.tidal_amplification',{'tidal_amplification':1.5})]
+    assert len(vocabulary()['places'])==len(PLACEMENT_WORDS)
+    assert any('tidal marsh' in row['phrases'] for row in vocabulary()['places'])

@@ -1482,7 +1482,7 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
                 for start, end in qualified_wastes):
             continue
         # A desert with a place is one desert, not an arid planet.
-        if field.startswith(("climate.", "geology.")) and any(
+        if any(
                 match.start() < end and start < match.end()
                 for start, end in places["spans"]):
             continue
@@ -1596,6 +1596,8 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     planet_claims: List[tuple] = []
     for match, (_pattern, profile_id, label) in _matches(THESIS_PLANET_CUES,
                                                          lowered):
+        if any(match.start()<end and start<match.end() for start,end in places['spans']):
+            continue
         if any(match.start() < hit["end"] and hit["at"] < match.end()
                for hit in tilts):
             continue
@@ -1629,6 +1631,7 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     from .thesis_numbers import matches as numeric_matches
     numeric_hits, numeric_notes, numeric_claims = numeric_matches(text)
     setting_hits = [hit for hit in _matches(THESIS_SETTING_CUES, lowered)
+                    if not any(hit[0].start()<end and start<hit[0].end() for start,end in places['spans'])
                     if not any(hit[0].start()<number.end() and number.start()<hit[0].end()
                                and field in hit[1][1] for number,field in numeric_claims)]
     setting_hits.extend(numeric_hits)
@@ -3023,6 +3026,8 @@ def vocabulary() -> Dict[str, Any]:
     """
     from .thesis_numbers import vocabulary as numeric_vocabulary
     number_rows = numeric_vocabulary()
+    from .thesis_places import vocabulary as place_vocabulary
+    place_rows = place_vocabulary()
     from .metrics import RULE_PHRASES, UNMEASURED_RULES
     from .brief_limits import catalog as limits_catalog
 
@@ -3089,6 +3094,7 @@ def vocabulary() -> Dict[str, Any]:
         "planet": planet_rows,
         "settings": setting_rows,
         "numbers": number_rows,
+        "places": place_rows,
         "unsupported": unsupported_rows,
         "rules": rule_rows,
         "limits": limits_catalog(),
@@ -3097,6 +3103,7 @@ def vocabulary() -> Dict[str, Any]:
             "settings": len(setting_rows), "unsupported": len(unsupported_rows),
             "rules": len(rule_rows),
             "numbers": len(number_rows),
+            "places": len(place_rows),
         },
         "notes": [
             "One control takes one request. Where two phrases reach the same "

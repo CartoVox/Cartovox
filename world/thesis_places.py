@@ -21,7 +21,40 @@ SEMANTICS = ("Directions refer to the whole map: north/south = latitude ±45°, 
              "these coordinates. Medium areas have a 1,000 km radius. Review "
              "and move each area before applying; these are approximate areas, "
              "not promises about an eventual continent.")
-_FEATURE = r"mountain ranges?|mountains?|highlands?|hills?|forests?|woodlands?|deserts?|rainforests?|jungles?|steppes?|tundra|volcanoes?|swamps?|marshes|wetlands?|plains?"
+# Literal aliases are also understood by the described-region engine. Keep
+# longer names first so "salt marsh" is one feature, rather than "marsh".
+PLACEMENT_WORDS = (
+    ('cave system','cave network','caves','caverns','underdark'),
+    ('salt marsh','salt marshes','tidal marsh','tidal marshes','saltings'),
+    ('mangrove coast','mangrove swamp','mangroves','mangrove'),
+    ('peat bog','peat bogs','blanket bog','peatland','peatlands','bog','bogs'),
+    ('fenland','fenlands','fen','fens'),
+    ('moorland','moorlands','moor','moors'),
+    ('reed bed','reed beds','reedbed','reedbeds'),
+    ('flooded forest','swamp forest','cypress swamp','bayou','bayous'),
+    ('grassland','grasslands','meadow','meadows','prairie'),
+    ('deep lake','deep lakes','lake basin','lake','lakes'),
+    ('great inland sea','inland sea','inland seas'),
+    ('canyon','gorge','ravine','chasm','rift'),
+    ('sea channel','sea passage','strait','straits','narrows','seaway'),
+    ('lowland','lowlands','low country','flatland','floodplain','flood plain'),
+    ('caldera','volcanic country'),
+    ('icebound','frostbound','snowfields','permafrost'),
+    ('ruins','ruin','fallen city','lost city'),
+    ('holy site','shrine','temple','monastery','sanctum'),
+    ('necropolis','tomb','tombs','barrow','barrows','crypt'),
+    ('stronghold','fortress','citadel','tower'),
+    ('ash waste','ash wastes','ashland','ashlands'),
+    ('glass waste','glass wastes','glasswaste'),
+    ('feywood','silverwood','enchanted woodland'),
+    ('fungal forest','fungal','mushroom'),
+    ('floating islands','floating island','floating isles','sky island','skyland'),
+    ('drowned ruins','sunken country','submerged'),
+    ('maelstrom','whirlpool','vortex'),
+)
+_FEATURE = '|'.join(re.escape(word) for word in sorted(
+    {word for group in PLACEMENT_WORDS for word in group},key=lambda word:(-len(word),word)))
+_FEATURE += r"|mountain ranges?|mountains?|highlands?|hills?|forests?|woodlands?|deserts?|rainforests?|jungles?|steppes?|tundra|volcanoes?|swamps?|marshes|wetlands?|plains?"
 _DIAGONAL = r"north[ -]?west|north[ -]?east|south[ -]?west|south[ -]?east"
 _DIRECTION = rf"(?:{_DIAGONAL})(?:ern)?|north(?:ern)?|south(?:ern)?|east(?:ern)?|west(?:ern)?|cent(?:re|er)|middle|central"
 _PATTERN = re.compile(
@@ -72,6 +105,15 @@ def _singular(feature):
     if feature.endswith("es") and feature[:-2].endswith(("sh", "ch", "o", "x")):
         return feature[:-2]
     return feature[:-1] if feature.endswith("s") else feature
+
+
+def vocabulary():
+    from .region_briefs import read_description, explain
+    return [{'phrases':[f'{group[0]} in the north',f'{group[0]} near Ember',*group[1:]],
+             'sets':'region_briefs','control':'brief-placed-features','value':None,
+             'reads_as':explain(read_description(group[0]))
+                +' Add a map direction or named anchor to an alias, then review the proposed area. Named anchors need a unique saved location.'}
+            for group in PLACEMENT_WORDS]
 
 
 def _segments(clause):

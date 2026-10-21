@@ -1897,3 +1897,28 @@ def test_route_chooser_removes_unavailable_actions_from_keyboard_focus(page):
     assert foot.get_attribute('aria-hidden') == 'false'
     action.focus()
     assert action.evaluate('el=>document.activeElement === el')
+
+
+@pytest.mark.parametrize('width,height',[(1440,1000),(1024,768),(390,844)])
+def test_dimension_tuning_stays_reachable_without_overflow(browser,width,height,tmp_path):
+    page=_open(browser,width=width,height=height)
+    try:
+        _cards(page,selected=1000)
+        page.locator('#candidate-variation-options > summary').click()
+        page.locator('#candidate-variation-mountains').check()
+        page.locator('#candidate-dimension-options > summary').click()
+        strength=page.locator('#candidate-dimension-mountains-strength')
+        direction=page.locator('#candidate-dimension-mountains-direction')
+        strength.select_option('2');direction.select_option('decrease')
+        assert page.evaluate('candidateState.candidateVariationOptions.dimensions.mountains')=={
+            'strength':2,'direction':'decrease'}
+        assert page.locator('#candidate-dimension-waterline-strength').is_disabled()
+        for control in [strength,direction]:
+            control.scroll_into_view_if_needed()
+            box=control.bounding_box()
+            assert box['x']>=0 and box['x']+box['width']<=width+1
+        assert page.evaluate('document.scrollingElement.scrollWidth<=innerWidth+1')
+        page.screenshot(path=str(tmp_path/'dimension-tuning.png'),full_page=True)
+        assert page.script_errors==[]
+    finally:
+        page.close()

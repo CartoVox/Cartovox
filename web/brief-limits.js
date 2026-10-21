@@ -44,6 +44,25 @@
       unit: metric.percent ? '%' : metric.unit ? ` ${metric.unit}` : ''};
   }
 
+  function reviseRule(previous, label, metric, minimum, maximum) {
+    const held = typeof previous==='string'?{rule:previous}:previous;
+    if (held?.metric) {
+      if (!metric) throw Error('This measurement is unavailable. Add a supported range check instead.');
+      const result = rangeRule(metric,minimum,maximum);
+      if (!result.metric) Object.assign(result,{metric:metric.id,
+        ...(minimum!==''?{min:Number(minimum)}:{}),...(maximum!==''?{max:Number(maximum)}:{}),unit:metric.unit || ''});
+      let generated='';
+      try { generated=rangeRule(metric,held.min==null?'':held.min*(metric.percent?100:1),held.max==null?'':held.max*(metric.percent?100:1)).rule; }
+      catch (_) { /* Invalid imported bounds can still be repaired. */ }
+      const automatic=label.trim()===words(held) && words(held)===generated;
+      if (label.trim() && !automatic) result.rule=result.label=label.trim().slice(0,2000);
+      if (held.weight!=null) result.weight=held.weight;
+      return result;
+    }
+    if (!label.trim()) throw Error('Write a request before saving the check.');
+    return {...held,rule:label.trim().slice(0,2000),...(held?.label?{label:label.trim().slice(0,2000)}:{})};
+  }
+
   function create({document: doc, read, write, loadCatalog, refreshReading}) {
     const node = id => doc.getElementById?.(id);
     let catalog = null, loading = null, initialized = false;
@@ -97,8 +116,21 @@
         if (input) input.disabled = node(`brief-limit-${kind}-mode`)?.value !== 'prefer';
       }
     }
-    function render() {
+    function editFields(rule,mode,index) {
+      const metric = catalog?.metrics.find(row=>row.id===rule?.metric);
+      const scale = metric?.percent?100:1;
+      const bound = key => rule?.[key]==null?'':String(rule[key]*scale);
+      return `<details class="brief-limit-editor" data-limit-editor><summary data-i18n="Edit check">Edit check</summary>
+        <label class="brief-field"><span data-i18n="Check wording">Check wording</span><input type="text" data-limit-edit-field="label" value="${escape(words(rule))}" maxlength="2000"></label>
+        ${metric?`<p class="side-note">${escape(metric.label)}${metric.unit?' ('+escape(metric.unit)+')':''} · ${escape(metric.note)}</p><div class="brief-limit-bounds">
+          ${[['min','Minimum'],['max','Maximum']].map(([key,label])=>`<label class="brief-field"><span data-i18n="${label}">${label}</span><input type="number" data-limit-edit-field="${key}" value="${bound(key)}" min="${metric.min}" max="${metric.max}" step="${metric.integer?1:'any'}"></label>`).join('')}</div>`:''}
+        <p class="brief-message error" data-limit-edit-error role="alert" hidden></p>
+        <div class="brief-limit-edit-actions"><button type="button" class="btn btn-ghost btn-sm" data-limit-save="${mode}" data-limit-index="${index}" data-i18n="Save check">Save check</button>
+        <button type="button" class="text-btn" data-limit-cancel data-i18n="Cancel">Cancel</button></div></details>`;
+    }
+    function render({background=false}={}) {
       const host = node('brief-limit-list'); if (!host) return;
+      if (background && host.querySelector?.('[data-limit-editor][open]')) return;
       const brief = read();
       const rows = Object.keys(MODES).flatMap(mode => (brief[mode] || []).map((rule, index) => {
         const spec = checks.find(row => row.mode === {must_have:'must', prefer:'prefer', avoid:'avoid'}[mode]
@@ -111,7 +143,7 @@
             ${Object.entries(MODES).map(([value,label])=>`<option value="${value}" data-i18n="${escape(label)}" ${value===mode?'selected':''}>${escape(label)}</option>`).join('')}</select></label>
           <label class="brief-field"><span data-i18n="Preference importance">Preference importance</span><select data-limit-weight="${mode}" data-limit-index="${index}" ${mode==='prefer'?'':'disabled'} aria-label="Preference importance for ${escape(words(rule))}">${weightOptions(weight)}</select></label>
           <button type="button" class="btn btn-ghost btn-sm" data-limit-remove="${mode}" data-limit-index="${index}"
-            aria-label="Remove ${escape(MODES[mode])}: ${escape(words(rule))}" data-i18n="Remove">Remove</button></div></li>`;
+            aria-label="Remove ${escape(MODES[mode])}: ${escape(words(rule))}" data-i18n="Remove">Remove</button></div>${editFields(rule,mode,index)}</li>`;
       }));
       host.innerHTML = rows.length ? rows.join('') : '<li class="side-note">No additional checks yet. The selected land shape and planet still supply their own checks.</li>';
     }
@@ -121,7 +153,7 @@
       const messages = error ? [error] : plan?.conflicts || [];
       if (host) { host.hidden = !messages.length; host.innerHTML = messages.map(text => `<li>${escape(text)}</li>`).join(''); }
       const retry = node('brief-limit-refresh'); if (retry) retry.hidden = !error;
-      render();
+      render({background:true});
     }
     async function load() {
       if (catalog) return catalog;
@@ -179,6 +211,27 @@
         if (preset) addRows(Object.keys(MODES).flatMap(mode => (preset[mode] || []).map(rule => [mode, {rule}])));
       });
       listen('brief-limit-list', 'click', event => {
+        const cancel = event.target.closest?.('[data-limit-cancel]');
+        if (cancel) { render(); return; }
+        const save = event.target.closest?.('[data-limit-save]');
+        if (save) {
+          const mode=save.dataset.limitSave,index=Number(save.dataset.limitIndex);
+          if (!MODES[mode] || !Number.isInteger(index)) return;
+          const next=Object.fromEntries(Object.keys(MODES).map(key=>[key,[...(read()[key] || [])]]));
+          const held=next[mode][index],editor=save.closest('[data-limit-editor]');
+          if (!held || !editor) return;
+          const value=key=>editor.querySelector(`[data-limit-edit-field="${key}"]`)?.value || '';
+          try {
+            const metric=catalog?.metrics.find(row=>row.id===held?.metric);
+            next[mode][index]=reviseRule(held,value('label'),metric,value('min'),value('max'));
+            const saved=write(next);render();
+            status(saved===false?'Check updated, but could not be saved. Export a recipe before closing.':'Check updated.',saved===false);
+          } catch(error) {
+            const message=editor.querySelector('[data-limit-edit-error]');
+            if (message) {message.textContent=error.message;message.hidden=false;}
+          }
+          return;
+        }
         const button = event.target.closest?.('[data-limit-remove]'); if (!button) return;
         const mode = button.dataset.limitRemove, index = Number(button.dataset.limitIndex);
         if (!MODES[mode] || !Number.isInteger(index)) return;
@@ -219,5 +272,5 @@
     function dispose() { while (listeners.length) listeners.pop()(); initialized = false; }
     return {init, dispose, render, load, addRows, reading};
   }
-  return {create, rangeRule};
+  return {create, rangeRule, reviseRule};
 });

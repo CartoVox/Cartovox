@@ -421,7 +421,7 @@ def controlled_variations(parent_seed: int, raw_brief: Optional[Dict[str, Any]],
     """
     from .config import apply_dict_overrides, LIMITS
     from .presets import get_preset_config
-    from .variation_controls import normalise as normalise_variations, spans as variation_spans
+    from .variation_controls import normalise as normalise_variations, intervals as variation_intervals
     options = normalise_variations(variation_options)
     parent_seed = int(parent_seed)
     if not 0 <= parent_seed <= 2_147_483_647:
@@ -460,7 +460,7 @@ def controlled_variations(parent_seed: int, raw_brief: Optional[Dict[str, Any]],
                              include_image=True, **preview_options)
     # Deliberate authoring bounds, not new physical parameters. A zero warp
     # stays zero, and no plate or continent-count settings are changed.
-    spans = variation_spans(options)
+    intervals = variation_intervals(options)
     rng = np.random.default_rng(parent_seed ^ 0x5F3759DF)
     pool = []
     seen = {inputs_hash(inputs)}
@@ -473,11 +473,24 @@ def controlled_variations(parent_seed: int, raw_brief: Optional[Dict[str, Any]],
         if cancelled and cancelled():
             raise InterruptedError("Candidate search cancelled")
         changes = {}
-        for name, span in spans.items():
+        for name, (delta_low, delta_high) in intervals.items():
             value = float(getattr(cfg, name))
-            low, high = LIMITS.get(name, (-20000., 0.) if value < 0 else (0., 20000.))
-            changes[name] = round(float(np.clip(value + rng.uniform(-span, span)
-                              if value or not options['keep_disabled'] else 0., low, high)), 6)
+            if not value and options['keep_disabled']:
+                changes[name]=0.;continue
+            low, high = LIMITS.get(name, (-20000., 0.) if name in ('shelf_depth_outer_m','trench_depth_m') or value < 0 else (0., 20000.))
+            if name=='shelf_outer_km':
+                # Keep the shelf bench's distance knots ordered, as used in
+                # tectonics' signed-distance elevation profile.
+                low=max(low,float(cfg.shelf_inner_km)/.52+.01)
+                high=min(high,1400./2.26-.01)
+            elif name=='shelf_depth_outer_m':
+                high=min(high,float(cfg.shelf_depth_inner_m))
+                low=max(low,float(cfg.slope_depth_m))
+            # Intersect physical bounds with the requested direction. An
+            # impossible offset keeps the input rather than reversing it.
+            low,high=max(low,value+delta_low),min(high,value+delta_high)
+            offset=value+rng.uniform(delta_low,delta_high)
+            changes[name]=round(float(np.clip(offset,low,high)) if low<=high else value,6)
         changed_inputs = {**inputs, "overrides": {**inputs["overrides"], **changes}}
         stamp = inputs_hash(changed_inputs)
         if stamp in seen or all(changes[name] == float(getattr(cfg, name)) for name in changes):
@@ -513,7 +526,7 @@ def controlled_variations(parent_seed: int, raw_brief: Optional[Dict[str, Any]],
     selected = nearest()
     if not selected:
         metadata["messages"].append({"level": "warning", "message":
-            "These coast and relief settings leave no nearby variation. Your original shortlist is kept."})
+            "These variation settings leave no nearby variation. Your original shortlist is kept."})
     return {**metadata, "budget": budget,
             "pass_count": sum(row["contract"]["passed"] for row in pool),
             "result_count": len(selected), "results": selected}

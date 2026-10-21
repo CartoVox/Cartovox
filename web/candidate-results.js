@@ -305,7 +305,19 @@
       function variationSettings() {
         const axes = [...(doc.querySelectorAll?.('[data-variation-axis]') || [])];
         if (!axes.length) return state.candidateVariationOptions || {axes:['coasts','outline','relief'],strength:1,ranking:'likeness',keep_disabled:true};
+        const dimensions = {};
+        for (const input of axes) {
+          const key = input.dataset.variationAxis;
+          const strength = Number(doc.getElementById(`candidate-dimension-${key}-strength`)?.value || 1);
+          const direction = doc.getElementById(`candidate-dimension-${key}-direction`)?.value || 'both';
+          for (const field of ['strength','direction']) {
+            const control=doc.getElementById(`candidate-dimension-${key}-${field}`);
+            if (control) control.disabled=!input.checked;
+          }
+          if (strength!==1 || direction!=='both') dimensions[key]={strength,direction};
+        }
         return {axes:axes.filter(input=>input.checked).map(input=>input.dataset.variationAxis),
+          ...(Object.keys(dimensions).length?{dimensions}:{}),
           strength:Number(doc.getElementById('candidate-variation-strength')?.value || 1),
           ranking:doc.getElementById('candidate-variation-ranking')?.value || 'likeness',
           keep_disabled:doc.getElementById('candidate-variation-keep-disabled')?.checked !== false,

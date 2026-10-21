@@ -36,10 +36,44 @@ def normalise(raw=None):
     keep_disabled = raw.get('keep_disabled', True)
     if not isinstance(keep_disabled, bool):
         raise ValueError('Keep zero settings off must be true or false.')
+    dimension_settings = raw.get('dimensions', {})
+    if not isinstance(dimension_settings, Mapping) or any(key not in AXES for key in dimension_settings):
+        raise ValueError('Dimension settings must name supported variation dimensions.')
+    dimensions = {}
+    for key, settings in dimension_settings.items():
+        if not isinstance(settings, Mapping):
+            raise ValueError('Each dimension needs strength and direction settings.')
+        scale = settings.get('strength', 1.)
+        direction = settings.get('direction', 'both')
+        if (isinstance(scale, bool) or not isinstance(scale, (int,float))
+                or not math.isfinite(scale) or not .25 <= scale <= 3):
+            raise ValueError('Dimension strength must be between 0.25 and 3.')
+        if direction not in ('both', 'increase', 'decrease'):
+            raise ValueError('Dimension direction must be both, increase or decrease.')
+        if scale != 1 or direction != 'both':
+            dimensions[key] = {'strength':float(scale), 'direction':direction}
     return {'axes': list(dict.fromkeys(axes)), 'strength': float(strength),
-            'ranking': ranking, 'keep_disabled': keep_disabled}
+            'ranking': ranking, 'keep_disabled': keep_disabled,
+            **({'dimensions':dimensions} if dimensions else {})}
 
 
 def spans(options):
-    return {name: span * options['strength'] for key in options['axes']
+    return {name: span * options['strength'] * options.get('dimensions',{}).get(key,{}).get('strength',1)
+            for key in options['axes']
             for name, span in AXES[key][1].items()}
+
+
+def intervals(options):
+    """Numeric offsets; deeper negative terrain follows the magnitude choice."""
+    sizes = spans(options)
+    out = {}
+    for key in options['axes']:
+        direction = options.get('dimensions',{}).get(key,{}).get('direction','both')
+        for name in AXES[key][1]:
+            span = sizes[name]
+            # Shelf depth and trench depth are stored below zero. Increasing
+            # their physical depth subtracts from the signed elevation.
+            deeper = name in ('shelf_depth_outer_m','trench_depth_m')
+            negative = direction == ('increase' if deeper else 'decrease')
+            out[name] = (-span,span) if direction=='both' else (-span,0.) if negative else (0.,span)
+    return out

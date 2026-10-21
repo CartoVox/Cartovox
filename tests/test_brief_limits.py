@@ -115,6 +115,28 @@ def test_builder_converts_percentages_rejects_reversed_ranges_and_emits_count_gr
     assert result['fractional']['min'] == 30.5 and result['fractionalCountRejected']
 
 
+def test_editing_checks_preserves_weights_units_custom_labels_and_the_original_on_error():
+    node=shutil.which('node')
+    if not node: pytest.skip('Node is required for Limits controls')
+    module=str(Path(__file__).resolve().parents[1]/'web/brief-limits.js')
+    script=f"""
+      const api=require({json.dumps(module)}),catalog={json.dumps(catalog())};
+      const metric=catalog.metrics.find(row=>row.id==='land_fraction');
+      const old={{...api.rangeRule(metric,'20','40'),weight:5}},before=JSON.stringify(old);
+      const revised=api.reviseRule(old,old.rule,metric,'25','35');
+      const named=api.reviseRule(old,'My inner sea',metric,'25','35');
+      const plain=api.reviseRule({{rule:'many islands',weight:3}},'high mountains');
+      let rejected=false;try{{api.reviseRule(old,old.rule,metric,'40','20');}}catch(_){{rejected=true;}}
+      process.stdout.write(JSON.stringify({{old,revised,named,plain,rejected,untouched:before===JSON.stringify(old)}}));
+    """
+    result=json.loads(subprocess.check_output([node,'-e',script],text=True))
+    assert (result['revised']['min'],result['revised']['max'],result['revised']['weight'])==(.25,.35,5)
+    assert '25–35' in result['revised']['rule'] and '20–40' not in result['revised']['rule']
+    assert result['named']['rule']==result['named']['label']=='My inner sea'
+    assert result['plain']=={'rule':'high mountains','weight':3}
+    assert result['rejected'] and result['untouched']
+
+
 def test_every_range_builder_uses_the_engine_measurement_and_native_units():
     node = shutil.which('node')
     if not node:

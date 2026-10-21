@@ -403,6 +403,12 @@
         if (variation) {
           for (const input of doc.querySelectorAll?.('[data-variation-axis]') || []) {
             input.checked = Array.isArray(variation.axes) && variation.axes.includes(input.dataset.variationAxis);
+            const key = input.dataset.variationAxis;
+            const dimension = variation.dimensions?.[key] || {};
+            for (const [field,fallback] of [['strength',1],['direction','both']]) {
+              const control = doc.getElementById?.(`candidate-dimension-${key}-${field}`);
+              if (control) {control.value=String(dimension[field] ?? fallback);control.disabled=!input.checked;}
+            }
           }
           for (const [suffix,key] of [['strength','strength'],['ranking','ranking'],['count','count']]) {
             const control = doc.getElementById?.(`candidate-variation-${suffix}`);

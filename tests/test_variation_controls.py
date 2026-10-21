@@ -55,3 +55,50 @@ def test_off_switches_can_be_deliberately_reactivated():
         result = controlled_variations(7, {}, count=6, expert_overrides={'coast_raggedness':0},
             variation_options={'axes':['coasts'],'keep_disabled':False})
     assert result['results'] and all(row['variation_overrides']['coast_raggedness']>0 for row in result['results'])
+
+
+@pytest.mark.parametrize('dimensions',[[],{'unknown':{}},{'coasts':[]},{'coasts':{'strength':0}},
+    {'relief':{'strength':True}},{'waterline':{'strength':float('inf')}},{'mountains':{'direction':'up'}}])
+def test_invalid_dimension_settings_are_rejected_before_a_preview(dimensions):
+    with patch('world.search._cached_preview') as preview:
+        with pytest.raises(ValueError): controlled_variations(7,{},variation_options={'dimensions':dimensions})
+        preview.assert_not_called()
+
+
+@pytest.mark.parametrize('axis',list(AXES))
+@pytest.mark.parametrize('direction',['increase','decrease'])
+def test_each_direction_and_strength_controls_actual_replayable_offsets(axis,direction):
+    from world.config import apply_dict_overrides
+    from world.presets import get_preset_config
+    from world.variation_controls import intervals
+    options={'axes':[axis],'strength':2,'dimensions':{axis:{'strength':.25,'direction':direction}}}
+    with patch('world.search._cached_preview',side_effect=fake_preview):
+        result=controlled_variations(7,{},count=6,variation_options=options)
+    assert len(result['results'])==6
+    cfg=apply_dict_overrides(get_preset_config(result['archetype']),result['compiled_overrides'])
+    for row in result['results']:
+        for field,(low,high) in intervals(normalise(options)).items():
+            difference=row['variation_overrides'][field]-getattr(cfg,field)
+            assert low-1e-6<=difference<=high+1e-6,(axis,direction,field,difference)
+        assert row['inputs_hash']==inputs_hash({'brief':{},'overrides':row['variation_overrides']})
+    assert result['variation_options']['dimensions'][axis]=={'strength':.25,'direction':direction}
+
+
+def test_broad_shelf_exploration_keeps_the_actual_terrain_profile_ordered():
+    from world.config import CONFIG
+    with patch('world.search._cached_preview',side_effect=fake_preview):
+        result=controlled_variations(7,{},count=48,variation_options={'axes':['shelves'],
+            'strength':3,'dimensions':{'shelves':{'strength':3}}})
+    for row in result['results']:
+        width=row['variation_overrides']['shelf_outer_km']
+        knots=[-1400,-width*2.26,-width,-width*.52,-CONFIG.shelf_inner_km,110,420,1400]
+        assert all(first<second for first,second in zip(knots,knots[1:]))
+        assert CONFIG.slope_depth_m<=row['variation_overrides']['shelf_depth_outer_m']<=CONFIG.shelf_depth_inner_m
+
+
+def test_a_zero_trench_can_deepen_when_activation_is_explicitly_allowed():
+    with patch('world.search._cached_preview',side_effect=fake_preview):
+        result=controlled_variations(7,{},count=6,expert_overrides={'trench_depth_m':0},
+            variation_options={'axes':['seafloor'],'keep_disabled':False,
+                'dimensions':{'seafloor':{'direction':'increase'}}})
+    assert all(row['variation_overrides']['trench_depth_m']<0 for row in result['results'])

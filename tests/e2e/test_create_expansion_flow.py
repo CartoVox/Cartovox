@@ -131,16 +131,20 @@ def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page)
     assert requests['search']['budget']==256 and requests['search']['count']==6
     assert requests['search']['diversity_weight']==0
     page.locator('#seed-grid .candidate-pick').first.click()
-    page.locator('#candidate-variation-options summary').click()
+    page.locator('#candidate-variation-options > summary').click()
     for input in page.locator('[data-variation-axis]').all(): input.uncheck()
     page.locator('[data-variation-axis="mountains"]').check()
     page.locator('#candidate-variation-count').select_option('6')
     page.locator('#candidate-variation-strength').select_option('2')
+    page.locator('#candidate-dimension-options summary').click()
+    page.locator('#candidate-dimension-mountains-strength').select_option('0.5')
+    page.locator('#candidate-dimension-mountains-direction').select_option('increase')
     page.locator('#candidate-variation-ranking').select_option('fit')
     page.locator('#btn-roll-similar').click()
     page.wait_for_function("state.candidateView==='variations' && state.candidateVariations.length===6",timeout=60_000)
     assert requests['variations']['variation_options']['axes']==['mountains']
     assert requests['variations']['variation_options']['strength']==2
+    assert requests['variations']['variation_options']['dimensions']['mountains']=={'strength':.5,'direction':'increase'}
     assert all(set(row['variation_overrides'])=={'max_orogeny_m','dissection_m'} for row in answers['variations']['results'])
     page.locator('#seed-grid .candidate-pick').first.click()
     chosen=page.evaluate('structuredClone(state.candidateVariations.find(r=>r.choice_id===state.candidateSelected))')
@@ -149,3 +153,10 @@ def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page)
     for field,value in chosen['variation_overrides'].items(): assert body['overrides'][field]==value
     config=json.loads((world/'world_config.json').read_text(encoding='utf-8'))
     for field,value in chosen['variation_overrides'].items(): assert config[field]==value
+    atlas_page.open_workspace('create','explorer')
+    page.locator('#create-step-describe').click()
+    page.wait_for_function("state.candidateVariationOptions?.dimensions?.mountains?.direction==='increase'")
+    atlas_page.reload();_describe(atlas_page)
+    assert page.evaluate('state.candidateVariationOptions.dimensions.mountains')=={'strength':.5,'direction':'increase'}
+    assert page.locator('#candidate-dimension-mountains-direction').input_value()=='increase'
+    assert page.locator('#candidate-dimension-mountains-strength').input_value()=='0.5'

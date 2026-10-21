@@ -775,3 +775,18 @@ def test_custom_recipe_land_range_stays_exact_until_its_control_is_deliberately_
         assert compose(result[phase]["activeBrief"], "earthlike", {})["config"].target_land_fraction == pytest.approx(.305)
     assert result["bandChoice"]["activeBrief"]["topology"]["land_fraction"] == [.26, .36]
     assert result["bandChoice"]["activeBrief"]["thesis"] == result["proseEdit"]["activeBrief"]["thesis"]
+
+
+@pytest.mark.skipif(not NODE,reason='Node is required for rule collection')
+def test_comma_labels_and_repeated_labels_preserve_their_separate_measurements():
+    result=_run("""
+      const old=[{rule:'Sea, coast and islands',metric:'land_fraction',min:.25,max:.35,weight:3},
+        {rule:'Same name',metric:'island_count',min:20,weight:5},
+        {rule:'Same name',metric:'highest_peak_m',min:6000,weight:2}];
+      const before=JSON.stringify(old);
+      const collected=worldBrief.collectRules('Sea, coast and islands, Same name, Same name, high mountains',old);
+      process.stdout.write(JSON.stringify({collected,unchanged:before===JSON.stringify(old),old}));
+    """)
+    assert result['collected'][:3]==result['old']
+    assert result['collected'][3]=={'rule':'high mountains'}
+    assert result['unchanged']

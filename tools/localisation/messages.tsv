@@ -7866,3 +7866,17 @@ Exact numeric instructions, offered for review	Exakte Zahlenangaben zur Prüfung
 Latitude (°)	Breitengrad (°)	Latitude (°)	Latitud (°)	Latitude (°)	Szerokość geograficzna (°)
 Longitude (°)	Längengrad (°)	Longitude (°)	Longitud (°)	Longitude (°)	Długość geograficzna (°)
 Area description	Gebietsbeschreibung	Description de la zone	Descripción del área	Descrição da área	Opis obszaru
+Dimension strength	Stärke dieses Bereichs	Amplitude de cette dimension	Intensidad de esta dimensión	Intensidade desta dimensão	Siła tej zmiany
+Use global strength	Gesamtstärke verwenden	Utiliser l’amplitude globale	Usar intensidad global	Usar intensidade global	Użyj siły ogólnej
+Change direction	Änderungsrichtung	Sens de variation	Dirección del cambio	Direção da alteração	Kierunek zmiany
+Either direction	In beide Richtungen	Dans les deux sens	Cualquier dirección	Qualquer direção	W obu kierunkach
+Increase only	Nur erhöhen	Augmenter uniquement	Solo aumentar	Apenas aumentar	Tylko zwiększaj
+Decrease only	Nur verringern	Diminuer uniquement	Solo disminuir	Apenas diminuir	Tylko zmniejszaj
+Edit check	Prüfung bearbeiten	Modifier le critère	Editar requisito	Editar requisito	Edytuj warunek
+Check wording	Formulierung der Prüfung	Libellé du critère	Texto del requisito	Texto do requisito	Treść warunku
+Save check	Prüfung speichern	Enregistrer le critère	Guardar requisito	Guardar requisito	Zapisz warunek
+Search vocabulary	Wortschatz durchsuchen	Rechercher dans le vocabulaire	Buscar en el vocabulario	Pesquisar vocabulário	Przeszukaj słownictwo
+Vocabulary category	Wortschatzkategorie	Catégorie de vocabulaire	Categoría de vocabulario	Categoria de vocabulário	Kategoria słownictwa
+Geographic features, offered as areas	Geografische Merkmale als Gebietsvorschläge	Éléments géographiques proposés comme zones	Elementos geográficos propuestos como áreas	Elementos geográficos propostos como áreas	Obiekty geograficzne proponowane jako obszary
+{count} matching phrase families	{count} passende Wortgruppen	{count} familles d’expressions correspondantes	{count} familias de expresiones coincidentes	{count} famílias de expressões correspondentes	{count} pasujących grup wyrażeń
+Tune individual dimensions	Einzelne Bereiche abstimmen	Ajuster chaque dimension	Ajustar cada dimensión	Ajustar cada dimensão	Dostosuj poszczególne zmiany
