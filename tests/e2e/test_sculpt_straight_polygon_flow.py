@@ -63,6 +63,7 @@ def test_straight_lines_and_filled_polygons(atlas_page, tmp_path):
 
     # A straight line: however the hand wanders, the points lie on the line.
     _choose(page, 'raise', 'line')
+    frame = _frame(page)
     start, end = _at(frame, .30, .40), _at(frame, .55, .30)
     page.mouse.move(*start)
     page.mouse.down()
@@ -185,6 +186,7 @@ def test_a_polygon_with_chosen_sides_is_dragged_out_from_its_centre(atlas_page, 
 
     # Equilateral: a regular pentagon, a corner following the pointer.
     _set_polygon(page, 5, True)
+    frame = _frame(page)
     centre, reach = _at(frame, .45, .45), _at(frame, .52, .40)
     before = page.evaluate('window.mapEditor.pendingEdits.elevation_nudges.length')
     page.mouse.move(*centre)

@@ -83,6 +83,7 @@ def test_described_cave_has_one_truthful_preview_plan_and_review(atlas_page):
         "window.mapEditor.live?.ready && window.mapEditor.live.summary()?.affected_cells > 0")
     preview = page.locator('#sculpt-preview-summary').inner_text()
     assert 'changed' in preview
+    page.locator('#sculpt-open-edits').click()
     plan = page.locator('#editor-edit-plan')
     plan.get_by_text('1 × Described region', exact=False).wait_for()
     plan_text = plan.inner_text()
@@ -92,7 +93,8 @@ def test_described_cave_has_one_truthful_preview_plan_and_review(atlas_page):
     page.locator('#btn-apply-resimulate').click()
     review_text = wait_review(page)
     assert 'Measured sculpt change:' in review_text
-    assert 'Re-simulating runs the same cascade' in review_text
+    assert 'Re-simulating runs the whole cascade' in review_text
+    assert 'Apply runs the full world rebuild.' in review_text
     assert 'nothing is re-simulated' not in review_text
     page.locator('#text-input-modal .modal-foot').get_by_role(
         'button', name='Cancel', exact=True).click()
@@ -188,6 +190,7 @@ def test_applied_removal_reviews_released_area_without_fake_delta(atlas_page):
     p=dict(id='edit_preserved_test',mode='protect',protection_scope='terrain',lat=0,lon=0,radius_km=800)
     (atlas_page.server.world_dir/'overrides.json').write_text(json.dumps({'elevation_nudges':[p]}))
     page=open_sculpt(atlas_page)
+    page.locator('#sculpt-open-edits').click()
     page.locator('#applied-edits-panel > summary').click()
     page.locator('[data-applied-action="remove"]').click()
     page.locator('#btn-apply-resimulate').click()
@@ -368,6 +371,7 @@ def test_a_world_another_generator_made_is_said_before_the_rebuild(atlas_page):
     assert statement.startswith('Drawn on the saved map')
     assert 'Made with an earlier Delta build' in statement
     page.get_by_label('Sculpt tool', exact=True).select_option('mountain'); place(page)
+    page.locator('#sculpt-open-edits').click()
     notice = page.locator('#editor-edit-plan .edit-plan-generator')
     notice.wait_for()
     assert 'Made with an earlier Delta build.' in notice.inner_text()

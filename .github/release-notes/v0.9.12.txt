@@ -6,6 +6,17 @@ This note grows as the work lands.
 
 ## Application and interface follow-up
 
+- Desktop Sculpt has a persistent side palette with all 32 original icons and
+  names beneath them. A wider, taller inspector separates Shape, Preview and
+  Edits, with Help beside the tabs and comparison drafts in Edits. The map
+  fits beside the open workbench; minimize/close returns its space. Pinning
+  keeps both panels within the desktop window.
+- All original brush, pen, polygon, protection, authored-place, river-line,
+  landmark, applied-edit, Quick Look, comparison and rebuild-review controls
+  remain available. Tool switching returns to Shape without resetting brush
+  settings; Undo, Redo and Review stay in the footer. Range/valley previews
+  now give their line-drawing instructions instead of single-peak gestures.
+
 - Rebuild preservation now lives in World overview → Rebuild settings, with
   short Keep terrain only / Keep world features actions and the current
   source visible while collapsed: Original recipe, Saved terrain or Saved

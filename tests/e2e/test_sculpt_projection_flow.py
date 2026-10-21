@@ -17,6 +17,9 @@ def test_select_paint_and_undo_on_two_hemispheres(atlas_page):
         && document.querySelector('#active-map-img').getAttribute('src')?.includes('projection=gott')
         && document.querySelector('#active-map-img').complete""")
     raise_sculptor(page)
+    page.get_by_label('Sculpt tool', exact=True).select_option('select')
+    page.locator('#btn-minimize-sculptor').click()
+    assert page.locator('#editor-toolbar.is-minimized').count() == 1
     frame = page.evaluate("""() => {
       const img = document.getElementById('active-map-img');
       const view = window.AtlasEditorBridge.currentGeoFrame();
@@ -27,9 +30,6 @@ def test_select_paint_and_undo_on_two_hemispheres(atlas_page):
     south = (frame['left'] + frame['width'] * .73,
              frame['top'] + frame['height'] * .52)
 
-    page.get_by_label('Sculpt tool', exact=True).select_option('select')
-    page.locator('#btn-minimize-sculptor').click()
-    assert page.locator('#editor-toolbar.is-minimized').count() == 1
     before = page.evaluate('({...window.AtlasEditorBridge.state.mapPan})')
     hit = page.evaluate("""([x,y]) => {
       const element = document.elementFromPoint(x,y);

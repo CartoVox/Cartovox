@@ -116,6 +116,7 @@ def test_saved_protection_preview_and_disable(atlas_page, scope):
     page.get_by_label('Sculpt tool', exact=True).select_option('mountain')
     place(page)
     assert page.locator('.sculpt-operation.is-protect.is-applied').count() == 1
+    page.locator('#sculpt-open-edits').click()
     page.locator('#applied-edits-panel > summary').click()
     page.locator('[data-applied-action="toggle"][data-applied-id="edit_qa_protection"]').click()
     page.wait_for_function("window.mapEditor.previewStatus === 'protection-draft'")
@@ -132,6 +133,7 @@ def test_saved_protection_preview_and_disable(atlas_page, scope):
     page.locator('#btn-undo-edit').click()  # remove the pending peak
     page.locator('[data-applied-action="toggle"][data-applied-id="edit_qa_protection"]').click()
     page.wait_for_function("window.mapEditor.previewStatus === 'protection-draft'")
+    page.locator('#sculpt-open-preview').click()
     assert page.locator('#sculpt-preview-panel').is_visible()
 
 

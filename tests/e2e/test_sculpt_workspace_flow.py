@@ -30,6 +30,10 @@ def controls_in_view(page):
     actions = page.locator('.sculpt-document-actions').bounding_box()
     assert content['height'] >= 60
     assert content['y'] + content['height'] <= actions['y']
+    if page.viewport_size['width'] >= 900:
+        drawing = page.locator('#active-map-img').bounding_box()
+        panel = page.locator('#editor-toolbar').bounding_box()
+        assert drawing['x'] >= panel['x'] + panel['width'], (drawing, panel)
     if page.viewport_size['width'] < 900:
         # All latitudes fit the reserved drawing band, including with enlarged
         # text; checking only its centre misses a plate hidden under the desk.
@@ -57,6 +61,21 @@ def test_tool_discovery_and_persistent_actions(atlas_page, tmp_path, density):
     assert page.evaluate('window.mapEditor.activeTool') == 'raise'
     assert page.locator('.sculpt-selected-icon svg').is_visible()
     assert page.locator('#sculpt-tool-catalogue').is_hidden()
+    assert palette.locator('[data-tool] > span').count() == 32
+    assert palette.locator('[data-tool] > span').evaluate_all('''labels => labels.every(label => {
+      const text = label.getBoundingClientRect();
+      const icon = label.previousElementSibling.getBoundingClientRect();
+      return getComputedStyle(label).display !== 'none' && text.width > 0 && text.top >= icon.bottom;
+    })'''), 'Every tool keeps its name underneath its icon'
+    assert palette.locator('[data-tool] > span').evaluate_all(r'''labels => labels.filter(label => {
+      const text = label.firstChild;
+      if (!text || text.nodeType !== Node.TEXT_NODE) return false;
+      return [...text.textContent.matchAll(/\S+/g)].some(word => {
+        const range = document.createRange();
+        range.setStart(text, word.index); range.setEnd(text, word.index + word[0].length);
+        return range.getClientRects().length > 1;
+      });
+    }).map(label => label.textContent)''') == [], 'Tool names wrap at spaces, not within words'
     picker = page.get_by_label('Sculpt tool', exact=True)
     for tool, title in [('raise','Raise'), ('land','Add island'), ('ridge','Draw a range'),
                         ('protect','Protect'), ('region','Describe a region'), ('road','Draw a road')]:
@@ -67,7 +86,11 @@ def test_tool_discovery_and_persistent_actions(atlas_page, tmp_path, density):
         assert page.locator('.sculpt-scroll-content').evaluate('el => el.scrollWidth <= el.clientWidth + 1'), tool
     # Every original tool's form must fit beside the illustrated palette.
     for tool in picker.locator('option').evaluate_all('options => options.map(option => option.value)'):
-        picker.select_option(tool)
+        palette.locator(f'[data-tool="{tool}"]').click()
+        assert page.evaluate('window.mapEditor.activeTool') == tool
+        assert page.locator('#sculpt-task-settings').is_visible()
+        assert page.locator('#sculpt-task-preview').is_hidden()
+        assert page.locator('#sculpt-task-edits').is_hidden()
         assert page.locator('.sculpt-scroll-content').evaluate('el => el.scrollWidth <= el.clientWidth + 1'), tool
     picker.select_option('raise')
     assert page.locator('#editor-radius-slider').is_visible()
@@ -95,8 +118,13 @@ def test_tool_discovery_and_persistent_actions(atlas_page, tmp_path, density):
     assert page.locator('#editor-toolbar').evaluate('el => el.open')
     assert picker.evaluate('el => el === document.activeElement')
 
-    for task in ['Preview','Edits','Compare','Help','Settings']:
-        page.get_by_role('navigation', name='Sculpt tasks').get_by_role('button', name=task, exact=True).click()
+    for task in ['Preview','Edits','Compare','Help','Shape']:
+        if task in ['Compare', 'Help']:
+            if task == 'Compare':
+                page.locator('#sculpt-open-edits').click()
+            page.locator('#sculpt-open-' + task.lower()).click()
+        else:
+            page.get_by_role('tablist', name='Sculpt tasks').get_by_role('tab', name=task, exact=True).click()
         controls_in_view(page)
     assert page.locator('#sculpt-quick-look').evaluate('el => el.open')
     assert page.locator('#rebuild-drafts-panel').evaluate('el => el.open')
@@ -107,6 +135,11 @@ def test_tool_discovery_and_persistent_actions(atlas_page, tmp_path, density):
     controls_in_view(page)
     page.locator('#btn-close-sculptor').click()
     assert page.evaluate('window.mapEditor.activeTool') == 'view'
+    raise_sculptor(page)
+    assert palette.locator('[data-tool="view"]').evaluate('''button => {
+      const b = button.getBoundingClientRect(), p = button.closest('.sculpt-palette').getBoundingClientRect();
+      return b.top >= p.top && b.bottom <= p.bottom;
+    }''')
 
 
 def test_pending_edit_can_be_previewed_and_undone_without_losing_controls(atlas_page, tmp_path):
@@ -140,4 +173,92 @@ def test_pending_edit_can_be_previewed_and_undone_without_losing_controls(atlas_
     page.locator('#btn-redo-edit').click()
     page.wait_for_function("window.mapEditor.previewStatus === 'ready' && !window.mapEditor._previewAbort")
     assert page.locator('#sculpt-pending-list li').count() == 1
+    controls_in_view(page)
+
+
+def test_task_tabs_preserve_settings_and_all_original_controls(atlas_page):
+    from html.parser import HTMLParser
+    from pathlib import Path
+
+    class SculptIDs(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.collect = False
+            self.ids = []
+
+        def handle_starttag(self, tag, attrs):
+            attrs = dict(attrs)
+            if attrs.get('id') == 'editor-toolbar':
+                self.collect = True
+            if attrs.get('id') == 'render-studio':
+                self.collect = False
+            if self.collect and attrs.get('id'):
+                self.ids.append(attrs['id'])
+
+    source = SculptIDs()
+    source.feed((Path(__file__).resolve().parents[2] / 'web/index.html').read_text())
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    raise_sculptor(page)
+    assert page.evaluate("""ids => ids.filter(id =>
+      document.querySelectorAll(`[id="${id}"]`).length !== 1)
+    """, source.ids) == [], 'Mounting must retain every original control exactly once'
+    page.locator('.sculpt-palette [data-tool="raise"]').click()
+    page.locator('#editor-radius-slider').fill('731')
+    page.locator('#editor-intensity-slider').fill('650')
+    page.locator('#editor-hardness-slider').fill('0.6')
+    page.locator('#editor-keep-coast').check()
+    before = page.evaluate("""() => [mapEditor.brushRadiusKm, mapEditor.brushIntensityM,
+      mapEditor.brushHardness, mapEditor.brushKeepCoast]""")
+    page.locator('#sculpt-open-preview').click()
+    assert page.locator('#sculpt-task-settings').is_hidden()
+    assert page.locator('#sculpt-quick-look > summary').is_visible()
+    page.locator('#btn-sculpt-quick-look').scroll_into_view_if_needed()
+    assert page.locator('#btn-sculpt-quick-look').is_visible()
+    page.locator('#sculpt-open-edits').click()
+    assert page.locator('#sculpt-task-preview').is_hidden()
+    page.locator('#sculpt-open-compare').click()
+    assert page.locator('#rebuild-drafts-panel').evaluate('el => el.open')
+    page.locator('#sculpt-open-help').click()
+    assert page.locator('#sculpt-shortcuts').evaluate('el => el.open')
+    assert page.locator('#sculpt-task-settings').is_visible()
+    page.locator('#sculpt-open-settings').click()
+    assert page.evaluate("""() => [mapEditor.brushRadiusKm, mapEditor.brushIntensityM,
+      mapEditor.brushHardness, mapEditor.brushKeepCoast]""") == before
+    # Keyboard tab navigation never removes the palette or persistent actions.
+    tab = page.locator('#sculpt-open-settings')
+    tab.focus()
+    page.keyboard.press('ArrowRight')
+    assert page.locator('#sculpt-open-preview').get_attribute('aria-selected') == 'true'
+    assert page.locator('#sculpt-task-preview').is_visible()
+    page.keyboard.press('End')
+    assert page.locator('#sculpt-task-edits').is_visible()
+    page.keyboard.press('Home')
+    assert page.locator('#sculpt-task-settings').is_visible()
+    controls_in_view(page)
+    # Selecting the already active icon from Preview still returns to Shape.
+    page.locator('#sculpt-open-preview').click()
+    page.locator('.sculpt-palette [data-tool="raise"]').click()
+    assert page.locator('#sculpt-task-settings').is_visible()
+    assert page.locator('#editor-radius-slider').input_value() == '731'
+
+
+def test_quick_look_runs_and_comparison_switches_keep_the_pending_edit(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    raise_sculptor(page)
+    before = (atlas_page.server.world_dir / 'world_data.npz').read_bytes()
+    page.locator('.sculpt-palette [data-tool="mountain"]').click()
+    page.locator('#editor-radius-slider').fill('800')
+    place(page)
+    page.locator('#sculpt-open-preview').click()
+    with page.expect_response('**/sculpt-quick-look', timeout=90000) as response:
+        page.locator('#btn-sculpt-quick-look').click()
+    assert response.value.ok
+    page.wait_for_function("document.querySelector('#sculpt-quick-look-result img')?.complete")
+    for side in ('before', 'after'):
+        page.locator(f'[data-quick-look-side="{side}"]').click()
+        assert page.locator(f'[data-quick-look-side="{side}"]').get_attribute('aria-pressed') == 'true'
+    assert page.evaluate('window.mapEditor.pendingEdits.elevation_nudges.length') == 1
+    assert (atlas_page.server.world_dir / 'world_data.npz').read_bytes() == before
     controls_in_view(page)

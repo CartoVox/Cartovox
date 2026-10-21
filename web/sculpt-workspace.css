@@ -1,7 +1,7 @@
 @layer reset, tokens, base, components, workspaces, theme, overrides;
 
 @layer workspaces {
-/* Keep the map's existing workbench bounds and compact-screen drawing band. */
+/* One persistent, labelled palette beside separate task panes. */
 #app #tab-studio #editor-toolbar.sculpt-workspace-ready {
   /* The inner panes scroll; focusing a preview control must not
      scroll the outer workbench and move its persistent actions away. */
@@ -13,30 +13,49 @@
 #app #tab-studio #editor-toolbar.sculpt-workspace-ready > .sculptor-body {
   position: absolute; inset: var(--sculpt-head-h, 64px) 0 0;
   display: grid; grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+  grid-template-rows: minmax(0, 1fr) auto auto;
   align-items: stretch; gap: var(--space-1); min-height: 0; padding: 0;
 }
 #editor-toolbar.sculpt-workspace-ready > .sculptor-body > * { min-width: 0; }
 #editor-toolbar .sculpt-tool-picker {
-  display: flex; align-items: center; gap: var(--space-2);
-  padding: var(--space-2) var(--space-3) 0;
+  position: sticky; top: 0; z-index: 2;
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2);
+  padding: var(--space-3) var(--space-2);
+  background: var(--dock-bg-sunken); border-bottom: 1px solid var(--dock-line);
 }
+#editor-toolbar .sculpt-tool-picker > label { align-self: center; }
+#editor-toolbar #sculpt-browse-tools { grid-column: 1 / -1; }
 #editor-toolbar #sculpt-tool-select {
   flex: 1; min-width: 0; width: auto; min-height: var(--control-h-sm);
   background: var(--dock-bg); color: var(--dock-ink); border: 1px solid var(--dock-line-strong);
   font: 500 var(--text-base)/1.3 var(--sans); color-scheme: dark;
 }
+#editor-toolbar .sculpt-inspector-head {
+  display: flex; align-items: stretch; min-width: 0; border-bottom: 1px solid var(--dock-line);
+}
+#editor-toolbar .sculpt-help-action { align-self: center; margin-right: var(--space-2); }
 #editor-toolbar .sculpt-task-nav {
-  display: flex; flex-wrap: wrap; gap: var(--space-1);
-  padding: 0 var(--space-3) var(--space-1);
+  display: flex; flex: 1; gap: var(--space-2); min-width: 0;
+  padding: var(--space-2) var(--space-3) 0;
 }
 #editor-toolbar .sculpt-task-nav > button {
   flex: 1; padding-inline: var(--space-1); background: transparent;
-  border: 0; border-bottom: 1px solid var(--dock-line-strong); border-radius: 0;
+  border: 0; border-bottom: 2px solid transparent; border-radius: 0;
+  min-width: 0; min-height: var(--control-h);
 }
 #editor-toolbar .sculpt-task-nav > button:hover { color: var(--dock-accent-hi); border-color: var(--dock-accent-hi); }
+#editor-toolbar .sculpt-task-nav > [aria-selected="true"] {
+  color: var(--dock-accent-hi); border-bottom-color: var(--dock-accent-hi);
+}
+#editor-toolbar .sculpt-task-nav .badge { margin-left: var(--space-1); }
+#editor-toolbar .sculpt-inspector {
+  display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0;
+}
+#editor-toolbar .sculpt-task-pane { display: grid; gap: var(--space-4); min-width: 0; }
+#editor-toolbar .sculpt-task-pane[hidden],
+#editor-toolbar #sculpt-tool-catalogue[hidden] { display: none !important; }
 #editor-toolbar .sculpt-workarea {
-  display: grid; grid-template-columns: 136px minmax(0, 1fr);
+  display: grid; grid-template-columns: 240px minmax(0, 1fr);
   min-height: 0; overflow: hidden;
   border-block: 1px solid var(--dock-line);
 }
@@ -48,18 +67,22 @@
 }
 #editor-toolbar .sculpt-scroll-content {
   min-height: 0; overflow: auto; overscroll-behavior: contain;
-  scrollbar-gutter: stable; padding: var(--space-2) var(--space-3);
+  scrollbar-gutter: stable; padding: var(--space-4);
   display: flex; flex-direction: column; gap: var(--space-2);
 }
 #editor-toolbar .sculpt-scroll-content > * { flex: none; min-width: 0; }
 #editor-toolbar .sculpt-tool-settings { padding: 0; border: 0; background: transparent; }
 #editor-toolbar .sculpt-active-tool .eyebrow { display: none; }
-#editor-toolbar .sculpt-active-tool { position: relative; padding-left: 36px; min-height: 28px; }
+#editor-toolbar .sculpt-active-tool { position: relative; padding-left: 36px; min-height: 36px; }
 #editor-toolbar .sculpt-selected-icon { position: absolute; left: 0; top: 0; color: var(--dock-accent-hi); }
 #editor-toolbar .sculpt-selected-icon .icon { width: 26px; height: 26px; stroke-width: 1.4; }
-#editor-toolbar .sculpt-active-tool strong { font-size: var(--text-base); font-weight: 650; }
+#editor-toolbar .sculpt-active-tool strong { font-size: var(--text-lg); font-weight: 650; }
 #editor-toolbar .sculpt-active-tool :is(small, p),
 #editor-toolbar .sculpt-gesture-hint { font-size: var(--text-xs); line-height: 1.45; }
+#editor-toolbar .sculpt-gesture-hint:not(.is-live) {
+  padding: 0; border: 0; background: transparent;
+  color: var(--dock-ink-2); font-family: var(--sans);
+}
 /* The palette shares the desk with the settings. Brush readouts sit above
    their tracks, and named choices get the full width of this smaller pane. */
 #editor-toolbar .sculpt-control-grid .slider { grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-2); }
@@ -98,6 +121,7 @@
   margin: 0; padding: 0 var(--space-3) var(--space-1);
   max-height: 3.5em; overflow: auto; font-size: var(--text-sm);
 }
+#editor-toolbar #sculpt-edit-review h3 .badge { margin-left: var(--space-2); }
 #editor-toolbar #sculpt-edit-review h3 { margin: 0 0 var(--space-2); font-size: var(--text-base); }
 #editor-toolbar #sculpt-tool-catalogue {
   position: absolute; inset: 0; z-index: 5;
@@ -137,20 +161,20 @@
   content: ''; height: 1px; flex: 1; background: var(--dock-line-strong);
 }
 #editor-toolbar .sculpt-tool-group .tool-group {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1);
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-1);
 }
 #editor-toolbar .sculpt-tool-group .editor-tool-btn {
   display: flex; flex-direction: column; justify-content: center;
-  gap: var(--space-1); min-width: 0; min-height: 50px; padding: var(--space-1) 2px;
+  gap: var(--space-1); min-width: 0; min-height: 64px; padding: var(--space-2) 3px;
   border: 1px solid transparent; border-radius: 8px;
   background: color-mix(in srgb, var(--sculpt-pigment) 6%, var(--dock-bg-sunken));
   color: var(--dock-ink-2); font-size: var(--text-2xs); line-height: 1.2;
-  white-space: normal; overflow-wrap: anywhere;
+  white-space: normal; overflow-wrap: anywhere; word-break: normal;
 }
 #editor-toolbar .sculpt-tool-group .editor-tool-btn .icon {
   width: 22px; height: 22px; color: var(--sculpt-pigment); stroke-width: 1.4;
 }
-#editor-toolbar .sculpt-tool-group[data-tool-group="navigate"] .editor-tool-btn { min-height: 42px; }
+#editor-toolbar .sculpt-tool-group[data-tool-group="navigate"] .editor-tool-btn { min-height: 64px; }
 #editor-toolbar .sculpt-tool-group[data-tool-group="navigate"] .icon { width: 20px; height: 20px; }
 #editor-toolbar .sculpt-tool-group .editor-tool-btn:hover {
   background: color-mix(in srgb, var(--sculpt-pigment) 15%, var(--dock-bg-sunken));
@@ -167,9 +191,29 @@
   outline: 2px solid var(--dock-accent-hi); outline-offset: 1px;
 }
 @media (min-width: 900px) {
+  #tab-studio .studio-layout { --sculpt-workbench-width: clamp(620px, 47vw, 720px); }
+  /* The editing desk gets its own space; the map and its HUD remain usable. */
+  #app #tab-studio .studio-layout:has(#editor-toolbar.sculpt-workspace-ready[open]:not(.is-minimized)) #map-container {
+    left: calc(var(--sculpt-workbench-width) + var(--world-workspace-inset) * 2);
+  }
+  /* Pinning deliberately shares the desk with another panel. Use the
+     existing companion widths so neither panel is pushed off the window. */
+  #tab-studio .studio-layout[data-world-pinned] {
+    --sculpt-workbench-width: var(--world-workbench-width);
+  }
+  #editor-toolbar.is-world-pinned .sculpt-workarea,
+  .studio-layout[data-world-pinned] #editor-toolbar .sculpt-workarea {
+    grid-template-columns: 156px minmax(0, 1fr);
+  }
+  .studio-layout[data-world-pinned] #editor-toolbar .sculpt-palette .tool-group {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #app #tab-studio .studio-layout[data-world-pinned]:has(#editor-toolbar.sculpt-workspace-ready[open]:not(.is-minimized)) #map-container {
+    left: calc(var(--world-workbench-width) * 2 + var(--world-workspace-inset) * 3);
+  }
   #app #tab-studio #editor-toolbar.sculpt-workspace-ready[open]:not(.is-minimized) {
-    width: 470px; max-width: calc(100% - 24px);
-    height: min(570px, calc(100% - var(--world-drawer-top, 64px) - var(--world-readout-clearance, 112px)));
+    width: var(--sculpt-workbench-width); max-width: calc(100% - 24px);
+    height: auto;
     max-height: none;
   }
 }

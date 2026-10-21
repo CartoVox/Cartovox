@@ -33,6 +33,7 @@ def install_ready(atlas_page,identifier=None,overrides=None):
 
 
 def open_panel(page):
+    page.locator('#sculpt-open-edits').click()
     page.locator('#rebuild-drafts-panel > summary').click()
     page.locator('#rebuild-draft-status').get_by_text('Drafts refreshed.',exact=False).wait_for()
 
@@ -100,6 +101,7 @@ def test_saved_review_survives_reload_and_failed_refresh_can_retry(atlas_page):
     open_panel(page)
     atlas_page.reload();atlas_page.open_fixture_world()
     raise_sculptor(page)
+    page.locator('#sculpt-open-edits').click()
     if not page.locator('#rebuild-drafts-panel').evaluate('el=>el.open'):
         page.locator('#rebuild-drafts-panel > summary').click()
     page.locator('.rebuild-draft-card > summary').wait_for()

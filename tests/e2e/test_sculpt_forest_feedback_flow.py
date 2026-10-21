@@ -134,6 +134,7 @@ def test_painting_forest_hatches_the_land_and_says_where_it_will_show(atlas_page
     # the hatching is.
     if page.locator('#editor-toolbar.is-minimized').count():
         page.locator('#btn-minimize-sculptor').click()
+    page.locator('#sculpt-open-edits').click()
     entry = page.locator('#sculpt-pending-list li.is-woodland.is-forest')
     entry.wait_for(state='visible')
     assert 'km² of land' in entry.inner_text()

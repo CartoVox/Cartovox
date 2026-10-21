@@ -3367,6 +3367,7 @@ class MapEditor {
       this.clearFeatureSelection();
       return null;
     }
+    this.workspace?.showSettings?.();
     const worldId = this.currentWorldId;
     const sequence = ++this._featureSelectionSequence;
     this.selectedFeatureOverlay = null;
@@ -5817,9 +5818,11 @@ class MapEditor {
         ? editorText('Preserved terrain boundary · saved elevation stays fixed through the rebuild.')
         : this.activeTool === 'protect'
           ? editorText('Protected terrain boundary · later brushes skip cells inside the solid line.')
-          : this.isTerrainTool()
-            ? editorText('Click to place, or hold and drag to size it. The ground appears as you place it.')
-            : editorText('No pending terrain edits.');
+          : window.AtlasSculptPreview?.toolProfile(this.activeTool)?.path
+            ? window.AtlasSculptPreview.gestureHint(this.activeTool)
+            : this.isTerrainTool()
+              ? editorText('Click to place, or hold and drag to size it. The ground appears as you place it.')
+              : editorText('No pending terrain edits.');
     this.updateWorkflow();
   }
 
@@ -7476,6 +7479,7 @@ class MapEditor {
     const pendingCount = terrainCount + removalCount + pinCount + regionCount;
     const appliedChanges = this.appliedChangeCount();
     const count = pendingCount + appliedChanges;
+    this.workspace?.syncCount?.(count);
     if (badge) {
       // The count as data too: the tool's header reads it, not the words
       // (web/world-workspace.js sculptScopeState).
