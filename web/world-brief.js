@@ -11,6 +11,8 @@
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
     const BriefLimits = typeof module !== 'undefined' && module.exports
       ? require('./brief-limits.js') : globalThis.AtlasBriefLimits;
+    const BriefPositioning = typeof module !== 'undefined' && module.exports
+      ? require('./brief-positioning.js') : globalThis.AtlasBriefPositioning;
 
     const WORLD_BRIEF_STORE = 'fantasymap.worldBrief';
     /* Which of the sheet's controls the author has set since it started,
@@ -221,6 +223,14 @@
       let applyingCues = false;
       let cueApplyStatus = '';
       const placeDrafts = new Map();
+      const positioning = BriefPositioning.create({escapeHtml,fetch:request,trackWork,
+        host:()=>doc.getElementById?.('brief-placed-features'),rows:placeRows,
+        areas:()=>state.activeBrief?.region_briefs || [],
+        homelands:()=>context.placementAnchors?.()?.realms || [],
+        inputs:()=>({brief:state.activeBrief,overrides:context.settingsOverrides?.() || {},planet_profile:context.planetProfile?.() || null}),
+        apply:(row,point)=>{if (!row) return;storePlace({...copy(row.region),...point},row.applied);placePicking=null;scheduleReading();},
+        render:()=>renderPlaces(),
+      });
       let placePicking = null;
       let placesThesis = null;
       /* The reading is rebuilt from scratch every time it is read — including
@@ -576,6 +586,8 @@
         if (background && doc.activeElement?.closest?.('#brief-placed-features')) return;
         const tuningOpen = new Set(Array.from(host.querySelectorAll?.('.thesis-place-tuning[open]') || [])
           .map(node=>node.closest('[data-place-id]')?.dataset.placeId));
+        const positionOpen = new Set(Array.from(host.querySelectorAll?.('.thesis-place-position[open]') || [])
+          .map(node=>node.closest('[data-place-id]')?.dataset.placeId));
         const rows = placeRows();
         const leftovers = lastReading?.places?.leftovers || [];
         const expanded = rows.length || leftovers.length || host.querySelector?.('.thesis-places')?.open;
@@ -605,12 +617,14 @@
             <strong>${index + 1}. ${escapeHtml(region.name || region.text || 'Area')}</strong>
             <p class="side-note">${escapeHtml(applied ? 'Applied to generation. You can edit or remove this area.' : `From “${evidence}”. ${reading || ''}`)}</p>
             ${placeFields(region, applied, tuningOpen.has(region.id))}
+            ${positioning.markup(region,positionOpen.has(region.id))}
             <div class="thesis-place-actions">${['circle','rect'].includes(region.shape) ? `<button type="button" class="text-btn" data-place-pick="${escapeHtml(region.id)}" data-i18n="Pick on map">Pick on map</button>` : '<span class="side-note" data-i18n="Edit this outline in the world’s area tools.">Edit this outline in the world’s area tools.</span>'}
               ${applied ? `<button type="button" class="text-btn" data-place-earlier="${escapeHtml(region.id)}" ${index===0?'disabled':''} data-i18n="Move area earlier">Move area earlier</button><button type="button" class="text-btn" data-place-later="${escapeHtml(region.id)}" ${index===(state.activeBrief?.region_briefs || []).length-1?'disabled':''} data-i18n="Move area later">Move area later</button><button type="button" class="text-btn" data-place-duplicate="${escapeHtml(region.id)}" ${rows.filter(row=>row.applied).length>=MAX_PLACES?'disabled':''} data-i18n="Duplicate area">Duplicate area</button><button type="button" class="text-btn" data-place-remove="${escapeHtml(region.id)}"
                 aria-label="Remove ${escapeHtml(region.name || region.text || 'area')}" data-i18n="Remove">Remove</button>` : `<button type="button" class="btn btn-sm" data-place-apply="${escapeHtml(region.id)}" ${(state.activeBrief?.region_briefs || []).length >= MAX_PLACES ? 'disabled' : ''}>Apply area</button>`}</div></div>`).join('')}
           ${leftovers.length ? `<details><summary data-i18n="Details left for you to place">Details left for you to place</summary><ul>${leftovers.map(row => `<li>${escapeHtml(row.text)} — ${escapeHtml(row.reason)}</li>`).join('')}</ul></details>` : ''}
           <p class="side-note" data-i18n="Ground changes run in area order. Later areas take priority where woodland or wetland requests overlap. Kept ground protects terrain from later changes.">Ground changes run in area order. Later areas take priority where woodland or wetland requests overlap. Kept ground protects terrain from later changes.</p>
           <p class="side-note">Up to ${MAX_PLACES} areas. Saved recipes keep names, positions, shapes, descriptions, ground controls, order and enabled states. Polygons retain their saved outline; this overview shows their centres.</p></details>`;
+        positioning.sync(host);
       }
 
       function storePlace(region, applied) {
@@ -619,9 +633,11 @@
             .map(row => row.id === region.id ? region : row);
           collect();updateOverrideCount();loadCreationChecklist();
         } else placeDrafts.set(region.id, region);
+        positioning.sync(doc.getElementById?.('brief-placed-features'));
       }
 
       function onPlaceChange(event) {
+        if (positioning.change(event)) return;
         const field = event.target?.dataset?.placeField;
         const id = event.target?.closest?.('[data-place-id]')?.dataset?.placeId;
         const row = placeRows().find(item => item.region.id === id);
@@ -645,6 +661,7 @@
       }
 
       function onPlaceClick(event) {
+        if (positioning.click(event)) return;
         const reset = event.target?.closest?.('[data-place-reset]');
         if (reset) {
           const row=placeRows().find(item=>item.region.id===reset.dataset.placeReset);
@@ -1071,6 +1088,7 @@
           && !field.startsWith('climate_zones.')
           && !field.startsWith('settings.continent_')
           && cue.kind !== 'output'
+          && cue.keyword_preview !== false
           ? `<button type="button" class="thesis-keyword-quote" data-keyword-cue="${index}"
                title="Preview this phrase alone" data-i18n-attrs="title">“${escapeHtml(cue.evidence)}”</button>`
           : `“${escapeHtml(cue.evidence)}”`;
@@ -1824,6 +1842,7 @@
         if (initialized) return controller;
         if (!doc.getElementById?.('brief-thesis')) return controller;
         initialized = true;
+        positioning.init();
         limits.init();
         // A change is the author's own choice, which a new geography keeps.
         CHANGE_FIELDS.forEach(id =>
@@ -1850,6 +1869,7 @@
         listen(doc.getElementById?.('brief-vocabulary'), 'change', filterVocabulary);
         listen(doc.defaultView, 'atlas:interface-language-changed', () => filterVocabulary({target:{id:'brief-vocabulary-search'}}));
         listen(doc.defaultView, 'atlas:interface-language-changed', syncCueSelection);
+        listen(doc.defaultView, 'atlas:interface-language-changed', () => positioning.sync(doc.getElementById?.('brief-placed-features')));
         // Capture: a fold's own toggle event does not bubble to the panel.
         listen(doc.getElementById?.('brief-thesis-reading'), 'toggle',
           onReadingToggle, true);
@@ -1875,6 +1895,7 @@
         initialized = false;
         selectedCues.clear();
         limits.dispose();
+        positioning.dispose();
         loadVersion += 1;
         while (listeners.length) {
           const listener = listeners.pop();

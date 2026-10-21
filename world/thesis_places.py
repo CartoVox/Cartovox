@@ -109,7 +109,12 @@ def _singular(feature):
 
 def vocabulary():
     from .region_briefs import read_description, explain
-    return [{'phrases':[f'{group[0]} in the north',f'{group[0]} near Ember',*group[1:]],
+    return [{'phrases':[f'{group[0]} in the north',f'{group[0]} near Ember',
+             f'{group[0]} at 25 N, 60 W with radius 500 miles',
+             f'{group[0]} at latitude -25 longitude 60',
+             f'{group[0]} 300 miles east of Ember',
+             f'{group[0]} 500 km on bearing 75 degrees from Ember',
+             f'{group[0]} 25% of the way from Ember to Frost',*group[1:]],
              'sets':'region_briefs','control':'brief-placed-features','value':None,
              'reads_as':explain(read_description(group[0]))
                 +' Add a map direction or named anchor to an alias, then review the proposed area. Named anchors need a unique saved location.'}
@@ -149,6 +154,10 @@ def read_places(text: Any, *, legacy_spans=(), anchors=None, radius_km=6100.) ->
     source = str(text or "")[:12000]
     from .thesis_relations import read_relations
     proposals,leftovers,spans = read_relations(source,_FEATURE,anchors or [],RADII,radius_km)
+    from .thesis_coordinates import read_coordinates
+    coordinates,coordinate_notes,coordinate_spans=read_coordinates(source,_FEATURE,RADII)
+    proposals.extend(coordinates);leftovers.extend(coordinate_notes);spans.extend(coordinate_spans)
+    proposals.sort(key=lambda row:row['at'])
     seen = {}
     feature_word = re.compile(rf"\b(?:{_FEATURE})\b", re.I)
     for clause_match in re.finditer(r"[^,;.!?]+", source):

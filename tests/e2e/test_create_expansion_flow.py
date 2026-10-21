@@ -116,6 +116,21 @@ def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page)
     area.locator('[data-place-field="terrain_hardness"]').fill('25')
     area.locator('[data-place-field="name"]').click()
     page.wait_for_function('state.activeBrief.region_briefs[0].terrain_hardness===.25')
+    area.locator('[data-place-field="name"]').fill('Ember')
+    area.locator('[data-place-field="lat"]').fill('0')
+    area.locator('[data-place-field="lon"]').fill('179')
+    page.get_by_role('button',name='Add rectangular area',exact=True).click()
+    positioned=page.locator('.thesis-place-row').nth(1)
+    positioned.locator('[data-place-field="name"]').fill('Frost')
+    positioned.locator('.thesis-place-position > summary').click()
+    positioned.locator('[data-position-field="distance"]').fill('300')
+    positioned.locator('[data-position-field="unit"]').select_option('miles')
+    positioned.get_by_role('button',name='Calculate position',exact=True).click()
+    positioned.locator('[data-position-status]').filter(has_text='Calculated position:').wait_for()
+    positioned.get_by_role('button',name='Apply position',exact=True).click()
+    from world.brief_placement import resolve
+    expected=resolve(dict(origin=dict(lat=0,lon=179),distance=300,unit='miles',bearing=90),6100)
+    page.wait_for_function('lon=>state.activeBrief.region_briefs[1].lon===lon',arg=expected['lon'])
     authored=page.evaluate('structuredClone(state.activeBrief.region_briefs)')
     requests,answers = {},{}
     def search(route):
@@ -174,6 +189,8 @@ def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page)
     stored=get_world_overrides(str(world))['region_briefs'][0]
     for field in ['terrain_strength','terrain_amount_m','terrain_hardness']:
         assert stored[field]==authored[0][field]
+    stored_position=get_world_overrides(str(world))['region_briefs'][1]
+    assert (stored_position['lat'],stored_position['lon'])==(expected['lat'],expected['lon'])
     atlas_page.open_workspace('create','explorer')
     page.locator('#create-step-describe').click()
     page.wait_for_function("state.candidateVariationOptions?.dimensions?.mountains?.direction==='increase'")

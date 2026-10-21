@@ -9041,6 +9041,15 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
 .thesis-place-tuning { margin-block: var(--space-2); }
 .thesis-place-tuning .thesis-place-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .thesis-place-tuning summary { cursor: pointer; font-size: var(--text-sm); }
+.thesis-place-position { margin-block: var(--space-2); }
+.thesis-place-position .thesis-place-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.thesis-place-position :is(input,select) { width: 100%; min-width: 0; }
+.thesis-place-position summary { cursor: pointer; font-size: var(--text-sm); }
+.thesis-position-status { font-size: var(--text-sm); color: var(--ink-2); }
+.thesis-position-status:empty { display: none; }
+@media (max-width: 620px) {
+  .thesis-place-position .thesis-position-method { grid-column: 1 / -1; }
+}
 .celestial-designer > summary {
   display: flex;
   align-items: baseline;

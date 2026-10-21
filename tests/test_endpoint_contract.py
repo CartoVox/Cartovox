@@ -190,6 +190,7 @@ def test_side_effect_classes_distinguish_reads_previews_jobs_and_writes():
         "local-index-rebuild"
     assert rows["POST /api/creation-checklist"]["side_effect"] == \
         "read-only-computation"
+    assert rows["POST /api/brief/placement"]["side_effect"] == "read-only-computation"
     assert rows[
         "POST /api/worlds/{world_id}/sculpt-preview"
     ]["side_effect"] == "read-only-computation"

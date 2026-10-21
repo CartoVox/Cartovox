@@ -1637,7 +1637,10 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     # happens to sit higher in the table.
     setting_won: Dict[str, tuple] = {}
     from .thesis_numbers import matches as numeric_matches
-    numeric_hits, numeric_notes, numeric_claims = numeric_matches(text)
+    numeric_source=''.join(' ' if any(start<=index<end for start,end in places['spans']) else char
+                           for index,char in enumerate(text))
+    numeric_hits, numeric_notes, numeric_claims = numeric_matches(numeric_source)
+    explicit_patterns={row[0] for _match,row in [*numeric_hits,*switch_hits]}
     setting_hits = [hit for hit in _matches(THESIS_SETTING_CUES, lowered)
                     if not any(hit[0].start()<end and start<hit[0].end() for start,end in switch_spans)
                     if not any(hit[0].start()<end and start<hit[0].end() for start,end in places['spans'])
@@ -1703,6 +1706,7 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
             "current": current,
             "agrees": all(_same_setting(current[name], value)
                           for name, value in values.items()),
+            **({'keyword_preview':False} if _pattern in explicit_patterns else {}),
         })
 
     tilt_notes: List[str] = []
@@ -1723,6 +1727,7 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
             "evidence": won["evidence"],
             "current": {"axial_tilt_deg": current},
             "agrees": _same_setting(current, wanted),
+            "keyword_preview": False,
         })
         for hit in tilts[1:]:
             if hit["evidence"] == won["evidence"]:

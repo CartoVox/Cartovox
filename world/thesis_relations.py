@@ -5,6 +5,9 @@ import hashlib
 import math
 import re
 
+from .brief_placement import destination, midpoint, interpolate
+from .brief_units import convert, pattern as unit_pattern
+
 BEARINGS = {'north':0,'northeast':45,'east':90,'southeast':135,
             'south':180,'southwest':225,'west':270,'northwest':315}
 
@@ -25,24 +28,9 @@ def _point(row):
     return None
 
 
-def destination(point, bearing, distance, radius):
-    lat,lon = map(math.radians,point); heading = math.radians(bearing)
-    angle = distance / radius
-    newlat = math.asin(max(-1,min(1,math.sin(lat)*math.cos(angle)+math.cos(lat)*math.sin(angle)*math.cos(heading))))
-    newlon = lon+math.atan2(math.sin(heading)*math.sin(angle)*math.cos(lat),math.cos(angle)-math.sin(lat)*math.sin(newlat))
-    return math.degrees(newlat), (math.degrees(newlon)+180)%360-180
-
-
-def midpoint(first, second):
-    vectors = [(math.cos(math.radians(lat))*math.cos(math.radians(lon)),
-                math.cos(math.radians(lat))*math.sin(math.radians(lon)),math.sin(math.radians(lat))) for lat,lon in (first,second)]
-    x,y,z = [sum(values) for values in zip(*vectors)]
-    if math.sqrt(x*x+y*y+z*z)<1e-9: return None
-    return math.degrees(math.atan2(z,math.hypot(x,y))), math.degrees(math.atan2(y,x))
-
-
 def read_relations(text, feature_pattern, anchors, radii, radius_km):
     from .region_briefs import normalise_region, read_description, explain
+    from .thesis_places import negates_feature
     known = {}
     for row in anchors[:128] if isinstance(anchors,list) else []:
         point = _point(row)
@@ -52,31 +40,45 @@ def read_relations(text, feature_pattern, anchors, radii, radius_km):
     name = r'(?:"[^"\n]+"|“[^”\n]+”|[^,;.!?\n]+?)'
     pattern = re.compile(rf'\b(?:(?P<size>small|medium|large|vast)\s+)?(?P<feature>{feature_pattern})\b\s+'
         rf'(?:(?:in|to)\s+(?:the\s+)?)?(?:'
-        rf'(?:(?P<distance>\d+(?:\.\d+)?)\s*km\s+)?(?P<direction>north[ -]?east|north[ -]?west|south[ -]?east|south[ -]?west|north|south|east|west)\s+of\s+(?P<anchor>{name})'
+        rf'(?:(?P<distance>\d+(?:\.\d+)?)\s*(?P<unit>{unit_pattern("km")})\s+)?(?P<direction>north[ -]?east|north[ -]?west|south[ -]?east|south[ -]?west|north|south|east|west)\s+of\s+(?P<anchor>{name})'
+        rf'|(?P<bearing_distance>\d+(?:\.\d+)?)\s*(?P<bearing_unit>{unit_pattern("km")})\s+(?:on\s+)?bearing\s+(?P<bearing>\d+(?:\.\d+)?)\s*(?:°|degrees?)\s+from\s+(?P<bearing_anchor>{name})'
+        rf'|(?P<percent>\d+(?:\.\d+)?)\s*(?:%|percent)\s+(?:of\s+the\s+way\s+)?from\s+(?P<route_first>{name})\s+to\s+(?P<route_second>{name})'
         rf'|near\s+(?P<near>{name})|between\s+(?P<first>{name})\s+and\s+(?P<second>{name}))(?=\s*(?:[,;.!?\n]|$))', re.I)
     proposals,leftovers,spans = [],[],[]
     for match in pattern.finditer(text):
         spans.append((match.start(),match.end()))
         evidence = match[0]
         before = text[max(0,match.start()-30):match.start()]
-        if re.search(r'\b(?:no|not|without|avoid|maybe|perhaps)\s*$',before,re.I):
+        if negates_feature(text,match.start()) or re.search(r'\b(?:maybe|perhaps|possibly|might|could)\s*$',before,re.I):
             leftovers.append({'text':evidence,'reason':'Negative or uncertain placement needs your choice.'});continue
-        names = [match['anchor'] or match['near']] if not match['first'] else [match['first'],match['second']]
+        pair=match['first'] or match['route_first']
+        names = [match['anchor'] or match['near'] or match['bearing_anchor']] if not pair else [pair,match['second'] or match['route_second']]
         points = [known.get(_name(name),[]) for name in names]
         if any(len(rows)!=1 for rows in points):
             leftovers.append({'text':evidence,'reason':'Name each anchor uniquely and give it a location in your geographic areas or realm roster.'});continue
         point = points[0][0]
-        distance = float(match['distance'] or 1000)
-        if not 1<=distance<=min(12000,math.pi*radius_km):
+        distance = convert(float(match['distance'] or match['bearing_distance'] or 1000),
+                           match['unit'] or match['bearing_unit'] or 'km','km')
+        if not match['route_first'] and not 1<=distance<=min(12000,math.pi*radius_km):
             leftovers.append({'text':evidence,'reason':'Use a distance from 1 to 12,000 km, within half the planet circumference.'});continue
-        if match['first']:
-            point = midpoint(point,points[1][0])
+        if pair:
+            fraction=float(match['percent'])/100 if match['percent'] else .5
+            if not 0<=fraction<=1:
+                leftovers.append({'text':evidence,'reason':'A position along the route needs 0 to 100 percent.'});continue
+            point = interpolate(point,points[1][0],fraction) if match['route_first'] else midpoint(point,points[1][0])
             if point is None:
                 leftovers.append({'text':evidence,'reason':'Opposite points have no unique midpoint; place this area manually.'});continue
         elif match['direction']:
             point = destination(point,BEARINGS[re.sub(r'[ -]','',match['direction'].lower())],distance,radius_km)
+        elif match['bearing']:
+            bearing=float(match['bearing'])
+            if not 0<=bearing<=360:
+                leftovers.append({'text':evidence,'reason':'Use a bearing from 0 to 360 degrees clockwise from north.'});continue
+            point=destination(point,bearing,distance,radius_km)
         feature = match['feature'].lower()
-        key = f'{feature}|{match["direction"] or "near" if not match["first"] else "between"}|{names}|{distance}'
+        key = f'{feature}|{match["direction"] or "near" if not pair else "between"}|{names}|{distance}'
+        if match['bearing']: key+=f'|bearing:{match["bearing"]}'
+        if match['percent']: key+=f'|fraction:{match["percent"]}'
         identity = hashlib.sha256(key.encode()).hexdigest()[:12]
         region = normalise_region({'id':f'edit_thesis_relative_{identity}', 'shape':'circle',
             'name':f'{feature.capitalize()} · {" / ".join(name.strip(chr(34)) for name in names)}',

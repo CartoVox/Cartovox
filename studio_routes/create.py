@@ -124,6 +124,19 @@ def get_brief_vocabulary() -> JsonResponse:
     return JsonResponse(vocabulary())
 
 
+def post_brief_placement(body: Mapping[str, Any]) -> JsonResponse:
+    """Calculate a reviewable point using the generation composition's radius."""
+    from world.brief_placement import resolve
+    from world.generation_inputs import compiled_overrides, structural_inputs
+    from world.presets import get_preset_config
+    try:
+        preset,overrides=compiled_overrides(structural_inputs(body))
+        cfg=apply_dict_overrides(get_preset_config(preset),overrides)
+        return JsonResponse(resolve(body.get('placement'),cfg.radius_km))
+    except (TypeError,ValueError,OverflowError) as exc:
+        return JsonResponse({'error':str(exc)},400)
+
+
 def post_brief_keyword_preview(body: Mapping[str, Any]) -> JsonResponse:
     """One thesis phrase on its own: the default world with and without it."""
     from world.keyword_preview import preview_request

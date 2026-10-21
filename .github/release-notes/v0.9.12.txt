@@ -589,6 +589,29 @@ This note grows as the work lands.
 
 ## Create
 
+- Circular and rectangular areas gain a folded Position from reference places
+  panel. Choose a named area or located realm homeland, then place the area
+  at that reference, at a distance and bearing, or at a percentage along the
+  shorter spherical route between two references. Distance accepts km/miles;
+  bearings run clockwise from north. Calculate previews coordinates and Apply
+  position changes only latitude/longitude, preserving every other area control.
+  Reference/setup changes invalidate calculations; accepted positions stay fixed.
+  The explicit reference picker also handles duplicate names.
+- Every area vocabulary family adds hemisphere and signed latitude/longitude,
+  optional local radius, familiar distance units, arbitrary bearing and route
+  percentage wording. Examples include “forests at 25 N, 60 W with radius
+  500 miles”, “hills 500 km on bearing 75 degrees from Ember”, and “hills 25%
+  of the way from Ember to Frost”. Bounds, ambiguous references and opposite
+  routes remain visible for review. Local radius requests stay local while
+  separate global radius instructions continue to work.
+- Exact numeric, switch and tilt suggestions retain their Apply controls and
+  show their evidence as text, removing phrase-preview links that could not
+  build those instructions on their own. Descriptive phrase previews remain.
+  All 23 new interface messages are translated across the six offline catalogs.
+- Reference-positioning verification passes 1,649 distinct focused checks and
+  43 browser journeys, covering retained layouts, both themes, three screen
+  sizes, language switching and the real search/variation/preview/Sketch-build
+  handoff. Existing features and controls remain available.
 - The brief reading adds checkbox selection and Apply selected, plus Select
   all suggestions, Select this group and Clear selection. Select a useful
   subset from a long description without applying every idea or clicking
