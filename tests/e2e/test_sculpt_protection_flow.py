@@ -38,26 +38,35 @@ def open_sculpt(atlas_page):
     return page
 
 
-def place(page):
+def place(page, *, restore_controls=True):
     target = page.locator('#active-map-img')
     target.scroll_into_view_if_needed()
     rect = target.bounding_box()
     x = rect['x'] + rect['width'] * .5
     y = rect['y'] + rect['height'] * .5
-    # An open workbench that covers the plate swallows this click, and the
-    # only symptom is a preview that never becomes ready. Say what actually
-    # took the click instead, so the layout fault names itself.
+    # The floating Sculpt desk can cover the world centre. Use its existing
+    # Hide controls action to paint there without changing the map camera.
     covering = page.evaluate(
         """([x, y]) => {
              const hit = document.elementFromPoint(x, y);
              if (!hit || hit.closest('#map-container')) return null;
              return hit.id || hit.className || hit.tagName;
            }""", [x, y])
+    reveal_controls = covering is not None and not page.locator(
+        '#editor-toolbar').evaluate("el => el.classList.contains('is-minimized')")
+    if reveal_controls:
+        page.locator('#btn-minimize-sculptor').click()
+        covering = page.evaluate("""([x,y]) => {
+          const hit = document.elementFromPoint(x,y);
+          return hit?.closest('#map-container') ? null : hit?.id || hit?.className;
+        }""", [x, y])
     assert covering is None, (
         f'the map centre is covered by {covering!r}: '
         'the Sculptor is placed by clicking the plate')
     page.mouse.click(x, y)
     page.wait_for_function("window.mapEditor.previewStatus === 'ready'")
+    if reveal_controls and restore_controls:
+        page.locator('#btn-minimize-sculptor').click()
 
 
 def test_protect_place_overlap_undo_redo_and_reload(atlas_page):

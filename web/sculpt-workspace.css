@@ -192,10 +192,8 @@
 }
 @media (min-width: 900px) {
   #tab-studio .studio-layout { --sculpt-workbench-width: clamp(620px, 47vw, 720px); }
-  /* The editing desk gets its own space; the map and its HUD remain usable. */
-  #app #tab-studio .studio-layout:has(#editor-toolbar.sculpt-workspace-ready[open]:not(.is-minimized)) #map-container {
-    left: calc(var(--sculpt-workbench-width) + var(--world-workspace-inset) * 2);
-  }
+  /* Float the desk above the world. Opening, hiding or closing its controls
+     must preserve the map's camera, plate size and registered drawing layers. */
   /* Pinning deliberately shares the desk with another panel. Use the
      existing companion widths so neither panel is pushed off the window. */
   #tab-studio .studio-layout[data-world-pinned] {
@@ -207,9 +205,6 @@
   }
   .studio-layout[data-world-pinned] #editor-toolbar .sculpt-palette .tool-group {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  #app #tab-studio .studio-layout[data-world-pinned]:has(#editor-toolbar.sculpt-workspace-ready[open]:not(.is-minimized)) #map-container {
-    left: calc(var(--world-workbench-width) * 2 + var(--world-workspace-inset) * 3);
   }
   #app #tab-studio #editor-toolbar.sculpt-workspace-ready[open]:not(.is-minimized) {
     width: var(--sculpt-workbench-width); max-width: calc(100% - 24px);

@@ -107,6 +107,9 @@ body.world-workspace-ready {
   border: 0;
   border-radius: 0;
   overflow: hidden;
+  /* The camera owns map movement. Hidden overflow still lets focus or
+     scrollIntoView scroll the transformed plate and its dock independently. */
+  overflow: clip;
 }
 
 :where(body.world-workspace-ready) #tab-studio #map-container {

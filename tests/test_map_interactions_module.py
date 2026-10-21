@@ -124,6 +124,21 @@ def test_init_is_idempotent_and_dispose_removes_every_listener_and_observer():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required")
+def test_image_resize_refreshes_sharp_tiles_without_waiting_for_a_zoom():
+    result = _run("""
+      let resized, synced=0, scheduled=0;
+      class ResizeObserver {constructor(handler){resized=handler;}
+        observe(){} disconnect(){}}
+      const controller=mapInteractions.create({document,window:windowTarget,state,
+        elements,ResizeObserver,syncMapOverlays:()=>synced++,
+        scheduleAutoMapDetail:()=>scheduled++});
+      controller.init(); resized();
+      process.stdout.write(JSON.stringify({synced,scheduled,zoom:state.mapZoom,pan:state.mapPan}));
+    """)
+    assert result == {'synced': 1, 'scheduled': 1, 'zoom': 1, 'pan': {'x': 0, 'y': 0}}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required")
 def test_saved_camera_keeps_sheet_position_at_a_different_window_size():
     result = _run("""
       let plate={left:0,top:0,width:800,height:400};

@@ -5,6 +5,103 @@ from test_sculpt_protection_flow import raise_sculptor, place
 pytestmark = pytest.mark.e2e
 
 
+def map_camera_and_box(page):
+    return page.evaluate("""() => ({
+      box:document.getElementById('active-map-img').getBoundingClientRect().toJSON(),
+      transform:document.getElementById('map-container').style.transform,
+      zoom:state.mapZoom, pan:{...state.mapPan},
+      scroll:{x:document.getElementById('map-viewport').scrollLeft,
+        y:document.getElementById('map-viewport').scrollTop},
+      projection:AtlasMapProjection.activeId(), centre:AtlasMapProjection.centreLongitude()
+    })""")
+
+
+def assert_map_layers_registered(page):
+    # Test the actual drawing layers, including the transparent edges of
+    # shaped projections. A canvas count alone missed the duplicate world.
+    page.wait_for_function("""() => {
+      const image = document.getElementById('active-map-img');
+      const plate = AtlasMapGeometry.geoRectForImage(image, AtlasEditorBridge.currentGeoFrame());
+      const layer = document.querySelector('.map-sharp-layer');
+      if (!plate || !layer) return false;
+      const box = layer.getBoundingClientRect();
+      return ['left','top','width','height'].every(key => Math.abs(box[key]-plate[key]) < 2);
+    }""", timeout=10000)
+    assert page.locator('.map-sharp-layer').count() == 1
+    assert page.evaluate("""() => {
+      const plate = AtlasMapGeometry.geoRectForImage(document.getElementById('active-map-img'),
+        AtlasEditorBridge.currentGeoFrame());
+      return ['sculpt-live-canvas','sculpt-result-overlay','sculpt-delta-overlay'].every(id => {
+        const el = document.getElementById(id);
+        if (el.classList.contains('hidden')) return true;
+        const box = el.getBoundingClientRect();
+        return ['left','top','width','height'].every(key => Math.abs(box[key]-plate[key]) < 2);
+      });
+    }""")
+
+
+@pytest.mark.parametrize('projection', ['equirectangular', 'equal-earth'])
+def test_sculpt_toggles_keep_camera_and_tiles_registered_without_scrolling(atlas_page, projection):
+    page = atlas_page.page
+    if page.viewport_size['width'] < 900:
+        pytest.skip('Desktop floating workbench regression')
+    atlas_page.open_fixture_world()
+    page.locator('#map-view-menu > summary').click()
+    page.locator('#map-projection-select').select_option(projection)
+    atlas_page.wait_for_map_ready()
+    page.locator('#map-view-menu > summary').click()
+    page.locator('#btn-zoom-in').click()
+    page.locator('#btn-zoom-in').click()
+    viewport = page.locator('#map-viewport').bounding_box()
+    x, y = viewport['x'] + viewport['width'] * .7, viewport['y'] + viewport['height'] * .5
+    page.mouse.move(x, y)
+    page.mouse.down(button='right')
+    page.mouse.move(x - 70, y + 25, steps=3)
+    page.mouse.up(button='right')
+    atlas_page.wait_for_map_ready()
+    before = map_camera_and_box(page)
+    assert before['scroll'] == {'x': 0, 'y': 0}
+    assert_map_layers_registered(page)
+    for _ in range(3):
+        raise_sculptor(page)
+        assert map_camera_and_box(page) == before
+        assert_map_layers_registered(page)
+        page.locator('#btn-minimize-sculptor').click()
+        assert map_camera_and_box(page) == before
+        assert_map_layers_registered(page)
+        page.locator('#btn-minimize-sculptor').click()
+        assert map_camera_and_box(page) == before
+        page.locator('#btn-close-sculptor').click()
+        assert map_camera_and_box(page) == before
+        assert_map_layers_registered(page)
+
+    # Reopen with a real pending brush and its live preview, then toggle again.
+    raise_sculptor(page)
+    page.get_by_label('Sculpt tool', exact=True).select_option('raise')
+    page.wait_for_function('window.mapEditor.live?.ready === true')
+    place(page)
+    assert page.locator('#sculpt-live-canvas').is_visible()
+    assert_map_layers_registered(page)
+    page.locator('#btn-close-sculptor').click()
+    assert page.locator('#sculpt-live-canvas').is_hidden()
+    raise_sculptor(page)
+    assert page.locator('#sculpt-live-canvas').is_visible()
+    assert map_camera_and_box(page) == before
+    assert_map_layers_registered(page)
+
+    # A real resize must refresh the sharp drawing as well as editor overlays.
+    original_size = page.viewport_size
+    page.set_viewport_size({'width': original_size['width'] - 180, 'height': original_size['height']})
+    assert_map_layers_registered(page)
+    atlas_page.wait_for_map_ready()
+    page.set_viewport_size(original_size)
+    assert_map_layers_registered(page)
+    atlas_page.wait_for_map_ready()
+    assert page.evaluate('window.mapEditor.pendingEdits.elevation_nudges.length') == 1
+    page.locator('#btn-close-sculptor').click()
+    assert_map_layers_registered(page)
+
+
 def controls_in_view(page):
     seen = page.evaluate("""() => {
       const panel = document.querySelector('#editor-toolbar').getBoundingClientRect();
@@ -31,9 +128,8 @@ def controls_in_view(page):
     assert content['height'] >= 60
     assert content['y'] + content['height'] <= actions['y']
     if page.viewport_size['width'] >= 900:
-        drawing = page.locator('#active-map-img').bounding_box()
-        panel = page.locator('#editor-toolbar').bounding_box()
-        assert drawing['x'] >= panel['x'] + panel['width'], (drawing, panel)
+        # Sculpt floats above the world; its width must not resize or shift it.
+        assert page.locator('#map-container').evaluate('el => getComputedStyle(el).left') == '0px'
     if page.viewport_size['width'] < 900:
         # All latitudes fit the reserved drawing band, including with enlarged
         # text; checking only its centre misses a plate hidden under the desk.
@@ -148,7 +244,7 @@ def test_pending_edit_can_be_previewed_and_undone_without_losing_controls(atlas_
     raise_sculptor(page)
     page.get_by_label('Sculpt tool', exact=True).select_option('mountain')
     page.locator('#editor-radius-slider').fill('800')
-    place(page)
+    place(page, restore_controls=False)
     assert page.evaluate('document.activeElement.id') == 'map-container'
     page.keyboard.press('ControlOrMeta+z')
     page.wait_for_function("window.mapEditor.previewStatus === 'idle' && !window.mapEditor._previewAbort")
@@ -156,6 +252,8 @@ def test_pending_edit_can_be_previewed_and_undone_without_losing_controls(atlas_
     page.keyboard.press('ControlOrMeta+Shift+z')
     page.wait_for_function("window.mapEditor.previewStatus === 'ready' && !window.mapEditor._previewAbort")
     assert page.locator('#sculpt-pending-list li').count() == 1
+    if page.locator('#editor-toolbar').evaluate("el => el.classList.contains('is-minimized')"):
+        page.locator('#btn-minimize-sculptor').click()
     page.locator('#sculpt-open-preview').click()
     controls_in_view(page)
     page.locator('#sculpt-view-change').click()

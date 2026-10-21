@@ -118,7 +118,12 @@
         });
         const ResizeObserverClass = context.ResizeObserver;
         if (ResizeObserverClass && image) {
-          resizeObserver = new ResizeObserverClass(handleOverlaySync);
+          resizeObserver = new ResizeObserverClass(() => {
+            handleOverlaySync();
+            // A layout change can resize the plate without a window resize
+            // or zoom gesture. Sharp tiles share that plate with the overlays.
+            handleDetailResize();
+          });
           resizeObserver.observe(image);
         }
         syncMobileMapAspect();
