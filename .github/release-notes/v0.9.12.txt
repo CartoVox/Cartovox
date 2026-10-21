@@ -6,6 +6,11 @@ This note grows as the work lands.
 
 ## Application and interface follow-up
 
+- Atlas rectangle now has a matching line icon and hover help explaining its
+  two-corner selection and Atlas sheet generation. A crosshair and short map
+  prompts guide each corner and survive image refreshes and hover readings.
+  Escape or another selection tool clears the guide; zero-area selections ask
+  for another corner before opening Atlas.
 - Map keys now fold completely into a small arrow, including Visible classes,
   context overlays, scales and calculation controls. The fold stays consistent
   between maps and after reopening the app, without changing filter selections.

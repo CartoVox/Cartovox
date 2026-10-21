@@ -46,6 +46,7 @@
           claimWorldPanel: actions.claimWorldPanel,
           selectMapView: actions.selectMapView,
           setMapMeasureEnabled: actions.setMapMeasureEnabled,
+          cancelAtlasRectangle: () => services.atlasPlateBrowserDomain?.cancelRectangle?.(),
           defaultMapMouseHint: actions.defaultMapMouseHint,
           switchTab: actions.switchTab,
           renderActiveCodexView: actions.renderActiveCodexView,
@@ -134,6 +135,7 @@
 
       function composeAtlasPlateBrowserDomain() {
         return window.AtlasPlateBrowser.create({
+          defaultMapMouseHint: actions.defaultMapMouseHint,
           prepareRectangle:()=>{
             actions.setRegionLensArmed(false);actions.setClimateExplainArmed(false);actions.setMapMeasureEnabled(false);
             actions.hideWorldPanel('region-explorer', {persist:false});

@@ -584,6 +584,7 @@
 
     function cancelAtlasSelection() {
       if(!state.atlasRectangleArmed)return;
+      if (context.cancelAtlasRectangle) { context.cancelAtlasRectangle(); return; }
       state.atlasRectangleArmed=false;
       const button=doc.getElementById('btn-atlas-rectangle');
       button?.setAttribute('aria-pressed','false');if(button)button.textContent='Atlas rectangle';

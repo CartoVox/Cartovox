@@ -584,9 +584,17 @@
         return bounds?.width > 0 ? bounds.width : 0;
       }
 
+      function showAtlasRectangleHint() {
+        if (!state.atlasRectangleArmed || !state.atlasRectangleHint) return false;
+        if (elements.mapMouseCoords) elements.mapMouseCoords.textContent =
+          globalThis.AtlasInterfaceLanguage?.t(state.atlasRectangleHint) || state.atlasRectangleHint;
+        return true;
+      }
+
       function announceTurn() {
         const readout = elements.mapMouseCoords;
         if (!readout) return;
+        if (showAtlasRectangleHint()) return;
         const centre = Math.round(wrap?.centre?.() || 0);
         const at = centre
           ? `${Math.abs(centre)}°${centre > 0 ? 'E' : 'W'} at the centre`
@@ -717,6 +725,7 @@
           return;
         }
         if (!elements.mapMouseCoords) return;
+        if (showAtlasRectangleHint()) return;
         if (state.climateExplainArmed) {
           elements.mapMouseCoords.textContent =
             'Choose a map cell to explain its climate';

@@ -117,7 +117,7 @@
 
     function busy() {
       const st = appState();
-      return Boolean(st.mapMeasureEnabled || st.climateExplainArmed || st.regionLensArmed);
+      return Boolean(st.mapMeasureEnabled || st.climateExplainArmed || st.regionLensArmed || st.atlasRectangleArmed);
     }
 
     function pointFrom(event) {

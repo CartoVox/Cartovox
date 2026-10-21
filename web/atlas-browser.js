@@ -16,6 +16,7 @@
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
   function create(context = {}) {
+    const t = key => globalThis.AtlasInterfaceLanguage?.t(key) ?? key;
     const doc = context.document || {};
     const win = context.window || {};
     const state = context.state || {};
@@ -57,34 +58,58 @@
         fields.disabled = fields.hidden;
       }
     }
-    function cancelRectangle(){
-      state.atlasRectangleArmed=false;rectangleFirst=null;
+    function rectangleHint(message = '') {
+      state.atlasRectangleHint = message;
+      doc.getElementById('map-viewport')?.classList?.toggle('is-selecting-atlas', Boolean(state.atlasRectangleArmed));
+      const readout = elements.mapMouseCoords || doc.getElementById('map-mouse-coords');
+      if (readout) {
+        readout.dataset.i18n = message || 'Hover for coordinates';
+        readout.textContent = message ? t(message) : context.defaultMapMouseHint?.() || t('Hover for coordinates');
+      }
+    }
+    function rectangleButton(label = 'Atlas rectangle') {
       const button=doc.getElementById('btn-atlas-rectangle');
-      button?.setAttribute('aria-pressed','false');if(button)button.textContent='Atlas rectangle';
+      button?.setAttribute('aria-pressed',String(Boolean(state.atlasRectangleArmed)));
+      if (button) {
+        button.dataset.i18n = label;
+        button.textContent = t(label);
+      }
+    }
+    function cancelRectangle(){
+      const active = state.atlasRectangleArmed;
+      state.atlasRectangleArmed=false;rectangleFirst=null;rectangleWorld=null;
+      if (active) { rectangleButton(); rectangleHint(); }
     }
 
     function armRectangle() {
       if (!state.activeWorldId) return;
-      rectangleWorld=state.activeWorldId;rectangleFirst=null;
+      if (state.atlasRectangleArmed) { cancelRectangle(); return; }
       context.prepareRectangle?.();
-      state.atlasRectangleArmed=!state.atlasRectangleArmed;
+      rectangleWorld=state.activeWorldId;rectangleFirst=null;
+      state.atlasRectangleArmed=true;
       state.regionLensArmed=false;state.mapMeasureEnabled=false;state.climateExplainArmed=false;
-      const button=doc.getElementById('btn-atlas-rectangle');
-      button?.setAttribute('aria-pressed',String(state.atlasRectangleArmed));
-      if(button)button.textContent=state.atlasRectangleArmed?'Choose first atlas corner':'Atlas rectangle';
-      if(state.atlasRectangleArmed){switchTab('studio');selectMapView('relief');}
+      rectangleButton('Choose first atlas corner');
+      switchTab('studio');selectMapView('relief');
+      rectangleHint('Atlas: choose first corner · Esc cancels');
     }
 
     function rectanglePoint(point) {
       if (!state.atlasRectangleArmed || rectangleWorld!==state.activeWorldId) {cancelRectangle();return;}
-      const button=doc.getElementById('btn-atlas-rectangle');
-      if(!rectangleFirst){rectangleFirst=point;if(button)button.textContent='Choose opposite atlas corner';return;}
+      if(!rectangleFirst){
+        rectangleFirst=point;
+        rectangleButton('Choose opposite atlas corner');
+        rectangleHint('Atlas: choose opposite corner · Esc cancels');
+        return;
+      }
       const south=Math.min(rectangleFirst.lat,point.lat),north=Math.max(rectangleFirst.lat,point.lat);
       let west=Math.min(rectangleFirst.lon,point.lon),east=Math.max(rectangleFirst.lon,point.lon);
       if(east-west>180)[west,east]=[east,west];
+      if (north.toFixed(4) === south.toFixed(4) || east.toFixed(4) === west.toFixed(4)) {
+        rectangleHint('The region needs width and height.');
+        return;
+      }
       for(const [key,value] of Object.entries({south,north,west,east}))doc.getElementById('atlas-region-'+key).value=value.toFixed(4);
-      state.atlasRectangleArmed=false;rectangleFirst=null;
-      button?.setAttribute('aria-pressed','false');if(button)button.textContent='Atlas rectangle';
+      cancelRectangle();
       doc.getElementById('atlas-generate-subject').value='rectangle';
       doc.getElementById('atlas-rectangle-fields').hidden=false;
       doc.getElementById('atlas-generate-regions').checked=true;
@@ -1142,7 +1167,7 @@
     }
 
     function dispose() {
-      state.atlasRectangleArmed=false;rectangleFirst=null;rectangleWorld=null;
+      cancelRectangle();
       pendingLabelRefresh = null;
       stageObserver?.disconnect?.();
       stageObserver = null;

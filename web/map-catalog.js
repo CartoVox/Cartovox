@@ -1190,7 +1190,7 @@
             view.contract?.visual_encoding?.accessibility?.alt_text
             || `${view.title} map for the active world`;
         }
-        if (elements.mapMouseCoords) {
+        if (elements.mapMouseCoords && !state.atlasRectangleArmed) {
           const points = visibleInteractionPoints(view);
           elements.mapMouseCoords.textContent = view.inspectable === false
             ? 'No cell readings on this sheet'
