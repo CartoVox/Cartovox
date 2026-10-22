@@ -4,10 +4,9 @@ from unittest.mock import patch
 
 import pytest
 
-from tests.test_neighbour_variations import fake_preview
+from tests.test_neighbour_variations import fake_preview, vary
 from world.config import apply_dict_overrides
 from world.presets import get_preset_config
-from world.search import controlled_variations
 from world.variation_controls import AXES,normalise,spans
 
 
@@ -18,7 +17,7 @@ def test_invalid_relative_amounts_fail_before_preview_or_job(raw):
     from studio_routes.actions import post_variations
     with patch('world.search._cached_preview') as preview,patch('studio_routes.actions.progressive_search') as job:
         assert post_variations({'progressive':True,'variation_options':raw},{},{}).status==400
-        with pytest.raises(ValueError):controlled_variations(7,{},variation_options=raw)
+        with pytest.raises(ValueError):vary(7,{},variation_options=raw)
         preview.assert_not_called();job.assert_not_called()
 
 
@@ -31,8 +30,8 @@ def test_relative_offsets_follow_current_values_direction_bounds_and_strength(ax
     options={'axes':[axis],'amount_mode':'relative','relative_percent':percent,'strength':2,
         'dimensions':{axis:{'strength':.5,'direction':direction}},'sequence_seed':0}
     with patch('world.search._cached_preview',side_effect=fake_preview):
-        answer=controlled_variations(7,{},count=6,expert_overrides=original,variation_options=options)
-        replay=controlled_variations(7,{},count=6,expert_overrides=original,variation_options=options)
+        answer=vary(7,{},count=6,expert_overrides=original,variation_options=options)
+        replay=vary(7,{},count=6,expert_overrides=original,variation_options=options)
     assert answer==replay and original==saved
     cfg=apply_dict_overrides(get_preset_config(answer['archetype']),answer['compiled_overrides'])
     assert len(answer['results'])==6
@@ -54,8 +53,8 @@ def test_relative_offsets_use_magnitude_and_only_reactivate_zero_settings_on_req
     def preview(*args,**kwargs):
         sampled.append(args[4].get('coast_raggedness',0));return fake_preview(*args,**kwargs)
     with patch('world.search._cached_preview',side_effect=preview):
-        keep=controlled_variations(7,{},count=6,expert_overrides={'coast_raggedness':0},variation_options=options)
-        activate=controlled_variations(7,{},count=6,expert_overrides={'coast_raggedness':0},
+        keep=vary(7,{},count=6,expert_overrides={'coast_raggedness':0},variation_options=options)
+        activate=vary(7,{},count=6,expert_overrides={'coast_raggedness':0},
             variation_options={**options,'keep_disabled':False})
     assert all(row['variation_overrides']['coast_raggedness']==0 for row in keep['results'])
     # Ranking may prefer zero-coast trials; activation must nevertheless be sampled.
@@ -65,8 +64,8 @@ def test_relative_offsets_use_magnitude_and_only_reactivate_zero_settings_on_req
 
 def test_standard_amounts_keep_the_exact_original_stream_and_ignore_inactive_percent():
     with patch('world.search._cached_preview',side_effect=fake_preview):
-        before=controlled_variations(7,{},count=6)
-        after=controlled_variations(7,{},count=6,variation_options={'amount_mode':'standard','relative_percent':'invalid'})
+        before=vary(7,{},count=6)
+        after=vary(7,{},count=6,variation_options={'amount_mode':'standard','relative_percent':'invalid'})
     assert before==after
     assert normalise({'amount_mode':'relative'})['relative_percent']==25
     with pytest.raises(ValueError):spans(normalise({'amount_mode':'relative'}))

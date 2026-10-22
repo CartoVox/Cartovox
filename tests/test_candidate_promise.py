@@ -88,7 +88,8 @@ def test_the_generate_route_writes_the_promise_beside_the_world(tmp_path):
             assert response.status == 200
     record = json.loads((worlds[0] / PROMISE_FILE).read_text())
     assert record["seed"] == 222 and record["search_seed"] == 60613
-    assert record['seed_plan']=={'mode':'list','seeds':[222,42]}
+    # The card's own seed is the record; the search's seed list is not copied in.
+    assert 'seed_plan' not in record
     assert record["inputs_hash"] == record["build_inputs_hash"] == stamp
     assert record["inputs_match"] is True
     assert record["contract"]["checks"][0]["id"] == "count-b2d3c7165e"

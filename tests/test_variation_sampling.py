@@ -4,8 +4,8 @@ from unittest.mock import patch
 
 import pytest
 
-from tests.test_neighbour_variations import fake_preview
-from world.search import controlled_variations, wire_result
+from tests.test_neighbour_variations import fake_preview, vary
+from world.search import wire_result
 from world.variation_controls import normalise, prepare, sampling_record
 
 
@@ -20,7 +20,7 @@ def test_invalid_sampling_cannot_start_a_preview_or_progressive_job(raw):
         answer=post_variations({'progressive':True,'variation_options':raw},{},{})
         assert answer.status==400
         preview.assert_not_called();job.assert_not_called()
-        with pytest.raises(ValueError): controlled_variations(7,{},variation_options=raw)
+        with pytest.raises(ValueError): vary(7,{},variation_options=raw)
 
 
 def test_trial_depth_must_cover_the_requested_result_count():
@@ -43,8 +43,8 @@ def test_custom_sequence_replays_progress_and_preserves_seed_and_unselected_inpu
     def preview(seed,*args,**kwargs):
         calls.append((seed,copy.deepcopy(args[3])));return fake_preview(seed,*args,**kwargs)
     with patch('world.search._cached_preview',side_effect=preview):
-        result=controlled_variations(7,{},count=6,expert_overrides=original,variation_options=options,on_progress=progress.append)
-        replay=controlled_variations(7,{},count=6,expert_overrides=original,variation_options=options)
+        result=vary(7,{},count=6,expert_overrides=original,variation_options=options,on_progress=progress.append)
+        replay=vary(7,{},count=6,expert_overrides=original,variation_options=options)
     assert result==replay and original==saved
     assert result['budget']==48 and len(result['results'])==6
     assert [row['completed'] for row in progress]==list(range(1,49))
@@ -58,9 +58,9 @@ def test_custom_sequence_replays_progress_and_preserves_seed_and_unselected_inpu
 
 def test_default_offsets_are_identical_and_only_an_explicit_sequence_changes_them():
     with patch('world.search._cached_preview',side_effect=fake_preview):
-        default=controlled_variations(7,{},count=6)
-        explicit=controlled_variations(7,{},count=6,variation_options={'sequence_seed':7 ^ 0x5F3759DF})
-        another=controlled_variations(7,{},count=6,variation_options={'sequence_seed':0})
+        default=vary(7,{},count=6)
+        explicit=vary(7,{},count=6,variation_options={'sequence_seed':7 ^ 0x5F3759DF})
+        another=vary(7,{},count=6,variation_options={'sequence_seed':0})
     assert [{k:v for k,v in row.items() if k!='variation_sampling'} for row in explicit['results']]==default['results']
     assert [row['inputs_hash'] for row in default['results']]!=[row['inputs_hash'] for row in another['results']]
     assert all('variation_sampling' not in row for row in default['results'])
@@ -85,7 +85,7 @@ def test_custom_sampling_survives_progressive_route_polls():
     jobs=SearchJobs(MemoryGate())
     options={'trial_budget':48,'sequence_seed':0,'axes':['mountains']}
     with patch('world.search_jobs.SEARCH_JOBS',jobs),patch('world.search._cached_preview',side_effect=fake_preview):
-        expected=controlled_variations(7,{},count=6,variation_options=options)
+        expected=vary(7,{},count=6,variation_options=options)
         started=post_variations({'progressive':True,'parent_seed':7,'brief':{},'count':6,
                                  'variation_options':options},{},{})
         assert started.status==202

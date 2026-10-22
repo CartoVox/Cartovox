@@ -109,17 +109,13 @@ def promise_record(candidate: Any, *, seed: int,
         resolution = [int(resolution[0]), int(resolution[1])]
     else:
         resolution = None
-    plan=None
-    if candidate.get('seed_plan') is not None:
-        from .search_seed_plan import normalise
-        try: plan=normalise(candidate['seed_plan'])
-        except (TypeError,ValueError,OverflowError): pass
+    # The card's own seed is the record; the search's seed list stays with
+    # the search result rather than being copied into every world.
     from .variation_controls import sampling_record
-    sampling=sampling_record(candidate.get('variation_sampling'))
+    sampling = sampling_record(candidate.get("variation_sampling"))
     return {
         "schema_version": PROMISE_SCHEMA_VERSION,
-        **({'seed_plan':plan} if plan else {}),
-        **({'variation_sampling':sampling} if sampling else {}),
+        **({"variation_sampling": sampling} if sampling else {}),
         "seed": int(seed),
         "search_seed": _whole(candidate.get("search_seed")),
         "parent_seed": _whole(candidate.get("parent_seed")),

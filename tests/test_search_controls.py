@@ -5,11 +5,12 @@ import pytest
 
 from world.search import _Shortlist, _quality, search_candidates
 from tests.test_neighbour_variations import fake_preview
+from tests.test_search_seed_plan import search
 
 
 def test_extended_search_is_bounded_and_streaming_preserves_the_final_order():
     with patch('world.search._cached_preview', side_effect=fake_preview):
-        result = search_candidates({},count=6,budget=9999,diversity_weight=0)
+        result = search({},count=6,budget=9999,diversity_weight=0)
     assert result['budget']==512 and result['result_count']==6
     assert result['diversity_weight']==0
 

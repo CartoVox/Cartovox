@@ -106,16 +106,19 @@ def post_search(body: Body, _params: Mapping[str, str],
     if (isinstance(diversity,bool) or not isinstance(diversity,(int,float))
             or not math.isfinite(diversity) or not 0<=diversity<=96):
         return JsonResponse({'error':'Search diversity must be between 0 and 96.'},400)
+    # Read once, here, so a bad request never starts a job; the search
+    # trusts what it is given.
     try:
-        seed_plan,_count,_budget=prepare(body.get('seed_plan'),body.get('count',12),body.get('budget',30))
+        seed_plan, count, budget = prepare(body.get('seed_plan'), body.get('count', 12),
+                                           body.get('budget', 30))
     except (TypeError,ValueError,OverflowError) as error:
         return JsonResponse({'error':str(error)},400)
 
     progressive = progressive_search(body, lambda progress, cancelled: wire_result(search_candidates(
-        body.get("brief"), count=body.get("count", 12), budget=body.get("budget", 30),
+        body.get("brief"), count=count, budget=budget,
         diversity_weight=body.get('diversity_weight',48.),
         search_seed=body.get("search_seed", 60613),
-        **({'seed_plan':seed_plan} if seed_plan else {}),
+        seed_plan=seed_plan,
         width=min(480, max(60, int(body.get("width", 240)))),
         height=min(240, max(30, int(body.get("height", 120)))),
         **_search_inputs(body),
@@ -127,10 +130,10 @@ def post_search(body: Body, _params: Mapping[str, str],
     return JsonResponse(wire_result(search_candidates(
         body.get("brief"),
         diversity_weight=body.get('diversity_weight',48.),
-        count=body.get("count", 12),
-        budget=body.get("budget", 30),
+        count=count,
+        budget=budget,
         search_seed=body.get("search_seed", 60613),
-        **({'seed_plan':seed_plan} if seed_plan else {}),
+        seed_plan=seed_plan,
         width=body.get("width", 240),
         height=body.get("height", 120),
         **_search_inputs(body),
@@ -148,7 +151,7 @@ def post_variations(body: Body, _params: Mapping[str, str],
 
     from world.variation_controls import prepare
     try:
-        variation_options,_count,_budget = prepare(body.get('variation_options'),body.get('count',24))
+        variation_options, count, budget = prepare(body.get('variation_options'), body.get('count', 24))
     except (TypeError,ValueError,OverflowError) as error:
         return JsonResponse({'error': str(error)}, 400)
 
@@ -156,7 +159,7 @@ def post_variations(body: Body, _params: Mapping[str, str],
     if error is not None:
         return error
     progressive = progressive_search(body, lambda progress, cancelled: wire_result(controlled_variations(
-        parent_seed, body.get("brief"), count=body.get("count", 24),
+        parent_seed, body.get("brief"), count=count, budget=budget,
         variation_options=variation_options,
         width=min(480, max(60, int(body.get("width", 240)))),
         height=min(240, max(30, int(body.get("height", 120)))),
@@ -168,7 +171,8 @@ def post_variations(body: Body, _params: Mapping[str, str],
     return JsonResponse(wire_result(controlled_variations(
         parent_seed, body.get("brief"),
         variation_options=variation_options,
-        count=body.get("count", 24),
+        count=count,
+        budget=budget,
         width=body.get("width", 240),
         height=body.get("height", 120),
         **_search_inputs(body),

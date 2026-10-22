@@ -10,6 +10,14 @@ from world.search import controlled_variations, wire_result
 from world.search_jobs import SearchJobs
 
 
+def vary(parent_seed, brief, *, count=24, variation_options=None, **options):
+    """Variations as the route runs them: the options read once, then trusted."""
+    from world.variation_controls import prepare
+    variation_options, count, budget = prepare(variation_options, count)
+    return controlled_variations(parent_seed, brief, count=count, budget=budget,
+                                 variation_options=variation_options, **options)
+
+
 def fake_preview(seed, preset, width, height, overrides, include_image, **kwargs):
     from tests.test_story_contract import metrics
     fields = metrics()
@@ -27,8 +35,8 @@ def test_neighbours_keep_seed_fixed_and_take_the_closest_passing_settings():
         calls.append((args, kwargs))
         return fake_preview(*args, **kwargs)
     with patch('world.search._cached_preview', side_effect=preview):
-        plain = controlled_variations(60613, {}, count=24, expert_overrides=original)
-        streamed = controlled_variations(60613, {}, count=24, expert_overrides=original,
+        plain = vary(60613, {}, count=24, expert_overrides=original)
+        streamed = vary(60613, {}, count=24, expert_overrides=original,
                                         on_progress=progress.append)
     assert plain == streamed and original == untouched
     assert len(plain['results']) == 24 and plain['budget'] == 48
@@ -58,21 +66,21 @@ def test_progress_listener_cannot_mutate_the_final_neighbour_set():
             row['variation_overrides'].clear()
             row['contract']['checks'].clear()
     with patch('world.search._cached_preview', side_effect=fake_preview):
-        plain = controlled_variations(7, {}, count=3)
-        streamed = controlled_variations(7, {}, count=3, on_progress=report)
+        plain = vary(7, {}, count=3)
+        streamed = vary(7, {}, count=3, on_progress=report)
     assert plain == streamed
 
 
 def test_cancelled_variations_do_not_compute_a_parent():
     with patch('world.search._cached_preview') as preview:
         with pytest.raises(InterruptedError):
-            controlled_variations(7, {}, cancelled=lambda: True)
+            vary(7, {}, cancelled=lambda: True)
     preview.assert_not_called()
 
 
 def test_zero_coast_intents_stay_zero_in_all_variations():
     with patch('world.search._cached_preview', side_effect=fake_preview):
-        result = controlled_variations(7, {}, count=2, expert_overrides={
+        result = vary(7, {}, count=2, expert_overrides={
             'coast_raggedness': 0., 'craton_warp': 0., 'craton_gulf_warp': 0.})
     assert all(row['variation_overrides'][key] == 0.
                for row in result['results']
@@ -81,7 +89,7 @@ def test_zero_coast_intents_stay_zero_in_all_variations():
 
 def test_unchangeable_controls_do_not_create_duplicate_choice_cards():
     with patch('world.search._cached_preview', side_effect=fake_preview) as preview:
-        result = controlled_variations(7, {}, expert_overrides={
+        result = vary(7, {}, expert_overrides={
             'coast_raggedness': 0., 'craton_warp': 0., 'craton_gulf_warp': 0.,
             'continental_relief_m': 0.})
     assert result['result_count'] == 0 and not result['results']

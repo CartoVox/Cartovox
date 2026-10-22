@@ -224,7 +224,7 @@ WIRE_KEYS = ("seed", "preset", "thumbnail", "quality_score",
              # promise (web/app-create-generation.js chosenCandidate,
              # world/candidate_promise.py): the search that found it and
              # the hash of the inputs it was drawn from.
-             "search_seed", "inputs_hash", "seed_plan", "variation_sampling")
+             "search_seed", "inputs_hash", "variation_sampling")
 WIRE_STATS = ("continent_count", "island_count", "land_fraction_pct")
 #: ``planet_profile`` rides along so the build of the chosen card can
 #: re-check the planet's own checks on the saved world
@@ -293,6 +293,11 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
 
     ``on_progress`` hears after every seed, with the shortlist of the worlds
     that pass so far as the browser receives it (:func:`wire_candidate`).
+
+    ``seed_plan``, ``count`` and ``budget`` arrive prepared
+    (:func:`world.search_seed_plan.prepare`): the route reads them once,
+    before a job starts, and the search trusts what it was given. The plan
+    rides on the result; each card carries only its own seed.
     """
     inputs = {"brief": raw_brief, "overrides": expert_overrides or {},
               "planet_profile": planet_profile, "tectonic_intent": tectonic_intent}
@@ -307,21 +312,18 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
     zones = zone_plan(brief)
     if brief.get("region_briefs"):
         zones["region_briefs"] = brief["region_briefs"]
-    # The standard search asks for twelve (full rows at 2, 3, 4 or 6 across);
-    # controlled variations show the complete 24-member neighbourhood rather
-    # than evaluating 24 structures and silently discarding twelve.
-    from .search_seed_plan import prepare, explicit_seeds
-    seed_plan,count,budget=prepare(seed_plan,count,budget)
-    source_metadata={'seed_plan':seed_plan} if seed_plan else {}
-    if (isinstance(diversity_weight,bool) or not isinstance(diversity_weight,(int,float))
-            or not np.isfinite(diversity_weight) or not 0<=diversity_weight<=96):
-        raise ValueError('Search diversity must be between 0 and 96.')
-    seeds=explicit_seeds(seed_plan,budget)
+    from .search_seed_plan import explicit_seeds
+    source_metadata = {"seed_plan": seed_plan} if seed_plan else {}
+    if (isinstance(diversity_weight, bool) or not isinstance(diversity_weight, (int, float))
+            or not np.isfinite(diversity_weight) or not 0 <= diversity_weight <= 96):
+        raise ValueError("Search diversity must be between 0 and 96.")
+    seeds = explicit_seeds(seed_plan, budget)
     if seeds is None:
-        search_seed=seed_plan['seed'] if seed_plan else int(search_seed)
+        search_seed = seed_plan["seed"] if seed_plan else int(search_seed)
         rng = np.random.default_rng(search_seed)
         seeds = [int(value) for value in rng.integers(1, 2_147_483_647, size=budget)]
-    else: search_seed=None
+    else:
+        search_seed = None
     taste = normalize_taste_profile(taste_profile)
     plan = describe_brief_contract(brief, planet_profile, effective_config=effective_cfg)
     # The reading the author sees on Describe: the same brief, Advanced
@@ -356,7 +358,6 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
         # Which search found it and which inputs drew it: the build of this
         # card records both, and says whether it was given the same inputs.
         candidate["search_seed"] = search_seed
-        candidate.update(copy.deepcopy(source_metadata))
         candidate["inputs_hash"] = stamp
         candidate["contract"] = evaluate_brief_contract(brief, candidate["metrics"],
                                                         planet_profile, effective_config=effective_cfg)
@@ -410,7 +411,7 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
 
 
 def controlled_variations(parent_seed: int, raw_brief: Optional[Dict[str, Any]],
-                          *, count: int = 24, width: int = 240, height: int = 120,
+                          *, count: int = 24, budget: int = 48, width: int = 240, height: int = 120,
                           expert_overrides: Optional[Dict[str, Any]] = None,
                           planet_profile: Optional[str] = None,
                           tectonic_intent: Optional[Dict[str, Any]] = None,
@@ -425,11 +426,16 @@ def controlled_variations(parent_seed: int, raw_brief: Optional[Dict[str, Any]],
     fixed. Selected terrain dimensions vary within bounded offsets. Every card
     carries its own explicit overrides and identity so its preview and build
     reproduce it, and same-seed cards are never collapsed by progress polls.
+
+    ``variation_options``, ``count`` and ``budget`` arrive prepared
+    (:func:`world.variation_controls.prepare`), as the route reads them once
+    before a job starts; None is the default options, and the defaults here
+    are what preparing them gives.
     """
     from .config import apply_dict_overrides, LIMITS
     from .presets import get_preset_config
-    from .variation_controls import EXPLORATION_BOUNDS, prepare, intervals as variation_intervals
-    options,count,budget = prepare(variation_options,count)
+    from .variation_controls import EXPLORATION_BOUNDS, normalise, intervals as variation_intervals
+    options = variation_options if variation_options is not None else normalise()
     parent_seed = int(parent_seed)
     if not 0 <= parent_seed <= 2_147_483_647:
         raise ValueError("parent_seed must be between 0 and 2147483647")

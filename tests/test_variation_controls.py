@@ -4,9 +4,8 @@ from unittest.mock import patch
 import pytest
 
 from world.generation_inputs import inputs_hash
-from world.search import controlled_variations
 from world.variation_controls import AXES, DEFAULT_AXES, normalise, spans
-from tests.test_neighbour_variations import fake_preview
+from tests.test_neighbour_variations import fake_preview, vary
 
 
 @pytest.mark.parametrize('bad', [[], {'axes':[]}, {'axes':['nope']}, {'axes':'coasts'},
@@ -14,7 +13,7 @@ from tests.test_neighbour_variations import fake_preview
 def test_bad_controls_are_rejected_before_search(bad):
     with patch('world.search._cached_preview') as preview:
         with pytest.raises(ValueError):
-            controlled_variations(7, {}, variation_options=bad)
+            vary(7, {}, variation_options=bad)
         preview.assert_not_called()
 
 
@@ -32,7 +31,7 @@ def test_only_selected_dimensions_change_and_each_choice_replays(axis):
         return fake_preview(*args, **kwargs)
     options = {'axes':[axis], 'strength':2, 'ranking':'fit'}
     with patch('world.search._cached_preview', side_effect=preview):
-        result = controlled_variations(7, {}, count=6, variation_options=options)
+        result = vary(7, {}, count=6, variation_options=options)
     assert len(result['results']) == 6
     allowed = set(AXES[axis][1])
     for row in result['results']:
@@ -44,7 +43,7 @@ def test_only_selected_dimensions_change_and_each_choice_replays(axis):
 
 def test_large_shortlist_is_bounded_and_strength_is_measured_from_parent():
     with patch('world.search._cached_preview', side_effect=fake_preview):
-        result = controlled_variations(7, {}, count=999,
+        result = vary(7, {}, count=999,
             variation_options={'axes':['relief'],'strength':.25})
     assert result['result_count'] == 48 and result['budget'] == 96
     assert all(abs(row['variation_overrides']['continental_relief_m']-900)<=15 for row in result['results'])
@@ -52,7 +51,7 @@ def test_large_shortlist_is_bounded_and_strength_is_measured_from_parent():
 
 def test_off_switches_can_be_deliberately_reactivated():
     with patch('world.search._cached_preview', side_effect=fake_preview):
-        result = controlled_variations(7, {}, count=6, expert_overrides={'coast_raggedness':0},
+        result = vary(7, {}, count=6, expert_overrides={'coast_raggedness':0},
             variation_options={'axes':['coasts'],'keep_disabled':False})
     assert result['results'] and all(row['variation_overrides']['coast_raggedness']>0 for row in result['results'])
 
@@ -61,7 +60,7 @@ def test_off_switches_can_be_deliberately_reactivated():
     {'relief':{'strength':True}},{'waterline':{'strength':float('inf')}},{'mountains':{'direction':'up'}}])
 def test_invalid_dimension_settings_are_rejected_before_a_preview(dimensions):
     with patch('world.search._cached_preview') as preview:
-        with pytest.raises(ValueError): controlled_variations(7,{},variation_options={'dimensions':dimensions})
+        with pytest.raises(ValueError): vary(7,{},variation_options={'dimensions':dimensions})
         preview.assert_not_called()
 
 
@@ -73,7 +72,7 @@ def test_each_direction_and_strength_controls_actual_replayable_offsets(axis,dir
     from world.variation_controls import intervals
     options={'axes':[axis],'strength':2,'dimensions':{axis:{'strength':.25,'direction':direction}}}
     with patch('world.search._cached_preview',side_effect=fake_preview):
-        result=controlled_variations(7,{},count=6,variation_options=options)
+        result=vary(7,{},count=6,variation_options=options)
     assert len(result['results'])==6
     cfg=apply_dict_overrides(get_preset_config(result['archetype']),result['compiled_overrides'])
     for row in result['results']:
@@ -87,7 +86,7 @@ def test_each_direction_and_strength_controls_actual_replayable_offsets(axis,dir
 def test_broad_shelf_exploration_keeps_the_actual_terrain_profile_ordered():
     from world.config import CONFIG
     with patch('world.search._cached_preview',side_effect=fake_preview):
-        result=controlled_variations(7,{},count=48,variation_options={'axes':['shelves'],
+        result=vary(7,{},count=48,variation_options={'axes':['shelves'],
             'strength':3,'dimensions':{'shelves':{'strength':3}}})
     for row in result['results']:
         width=row['variation_overrides']['shelf_outer_km']
@@ -98,7 +97,7 @@ def test_broad_shelf_exploration_keeps_the_actual_terrain_profile_ordered():
 
 def test_a_zero_trench_can_deepen_when_activation_is_explicitly_allowed():
     with patch('world.search._cached_preview',side_effect=fake_preview):
-        result=controlled_variations(7,{},count=6,expert_overrides={'trench_depth_m':0},
+        result=vary(7,{},count=6,expert_overrides={'trench_depth_m':0},
             variation_options={'axes':['seafloor'],'keep_disabled':False,
                 'dimensions':{'seafloor':{'direction':'increase'}}})
     assert all(row['variation_overrides']['trench_depth_m']<0 for row in result['results'])
@@ -126,17 +125,17 @@ def test_extra_terrain_dimensions_change_real_terrain_without_changing_defaults(
 @pytest.mark.parametrize('field,axis',[('craton_radius_km','cratons'),('hotspot_island_km','volcanic_islands')])
 def test_radius_exploration_never_reaches_the_singular_zero(field,axis):
     with patch('world.search._cached_preview',side_effect=fake_preview):
-        answer=controlled_variations(7,{},count=6,expert_overrides={field:2},variation_options={
+        answer=vary(7,{},count=6,expert_overrides={field:2},variation_options={
             'axes':[axis],'strength':3,'dimensions':{axis:{'direction':'decrease'}}})
     assert answer['results']
     assert all(1<=row['variation_overrides'][field]<=2 for row in answer['results'])
 
 
 def test_a_zero_rift_floor_stays_off_or_can_be_explicitly_deepened():
-    def vary(keep):
+    def explore(keep):
         with patch('world.search._cached_preview',side_effect=fake_preview):
-            return controlled_variations(7,{},count=6,expert_overrides={'rift_floor_m':0},
+            return vary(7,{},count=6,expert_overrides={'rift_floor_m':0},
                 variation_options={'axes':['rift_relief'],'keep_disabled':keep,
                     'dimensions':{'rift_relief':{'direction':'increase'}}})
-    assert all(row['variation_overrides']['rift_floor_m']==0 for row in vary(True)['results'])
-    assert all(row['variation_overrides']['rift_floor_m']<0 for row in vary(False)['results'])
+    assert all(row['variation_overrides']['rift_floor_m']==0 for row in explore(True)['results'])
+    assert all(row['variation_overrides']['rift_floor_m']<0 for row in explore(False)['results'])
