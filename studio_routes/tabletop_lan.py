@@ -11,6 +11,7 @@ app closes the listener. world/tabletop_invite.py holds the table logic;
 docs/online-tabletop.md the design and the security review.
 """
 import base64
+from collections import Counter
 from collections.abc import Callable, Mapping
 from http.cookies import CookieError, SimpleCookie
 from functools import wraps
@@ -46,6 +47,12 @@ PAGE_POLICY = ("default-src 'none'; script-src 'self'; style-src 'self'; font-sr
                "frame-ancestors 'none'")
 MAX_BODY = 4096
 MAX_CONNECTIONS = 48
+#: Open connections one local-network address may hold: a player's stream
+#: and a page load's parallel requests, with room for a second tab.
+PER_ADDRESS = 12
+#: Seconds a connection may wait for its request line and headers, and then
+#: for its body and the answer to be read.
+HEADER_TIMEOUT, REQUEST_TIMEOUT = 5, 30
 STREAM_BEAT = 15
 
 _lock = threading.Lock()
@@ -301,11 +308,13 @@ def campaign_command(world_id: str, world_dir: str,
 class TableServer(socketserver.ThreadingMixIn, HTTPServer):
     daemon_threads = True
     allow_reuse_address = False
+    secure = False  # True behind the game master's HTTPS proxy.
 
     def __init__(self, address, handler, family, *, reuse_address=False):
         self.address_family = family
         self.allow_reuse_address = reuse_address
-        self._slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
+        self._held = Counter()  # Open connections per client address.
+        self._held_lock = threading.Lock()
         super().__init__(address, handler)
 
     def server_bind(self) -> None:
@@ -315,18 +324,35 @@ class TableServer(socketserver.ThreadingMixIn, HTTPServer):
         self.server_name, self.server_port = self.server_address[:2]
 
     def process_request(self, request: socket.socket, client_address: tuple) -> None:
-        # A bounded number of players' connections; the rest are dropped
-        # rather than queued behind streams that never end.
-        if not self._slots.acquire(blocking=False):
-            self.shutdown_request(request)
-            return
-        super().process_request(request, client_address)
+        # A bounded number of players' connections, and on the local network
+        # only a share of them from any one address, so one device holding
+        # sockets open cannot crowd out the others. The rest are dropped
+        # rather than queued behind streams that never end. Behind the proxy
+        # every connection comes from 127.0.0.1, so only the total applies.
+        address = client_address[0]
+        with self._held_lock:
+            if sum(self._held.values()) >= MAX_CONNECTIONS or (
+                    not self.secure and self._held[address] >= PER_ADDRESS):
+                self.shutdown_request(request)
+                return
+            self._held[address] += 1
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self._release(address)
+            raise
 
     def process_request_thread(self, request: socket.socket, client_address: tuple) -> None:
         try:
             super().process_request_thread(request, client_address)
         finally:
-            self._slots.release()
+            self._release(client_address[0])
+
+    def _release(self, address: str) -> None:
+        with self._held_lock:
+            self._held[address] -= 1
+            if self._held[address] <= 0:
+                del self._held[address]
 
 
 def _web():
@@ -339,10 +365,18 @@ def _web():
 class TableHandler(BaseHTTPRequestHandler):
     server_version = 'CartoVox-table'
     sys_version = ''
-    timeout = 30
+    timeout = HEADER_TIMEOUT
 
     def log_message(self, format: str, *args: object) -> None:
         pass
+
+    def parse_request(self) -> bool:
+        # An idle socket gets the short wait; a request that has arrived
+        # gets the longer one for its body and its answer.
+        if not super().parse_request():
+            return False
+        self.connection.settimeout(REQUEST_TIMEOUT)
+        return True
 
     # -- plumbing ---------------------------------------------------------
     def _send(self, status, body=b'', content_type='application/json; charset=utf-8', headers=None):
@@ -398,12 +432,23 @@ class TableHandler(BaseHTTPRequestHandler):
             return None
         return morsel.value if morsel is not None else None
 
+    def _requester(self, invitation):
+        """Whose allowance a request that holds the link draws on."""
+        if not self.server.secure:
+            return ('ip', self._client())
+        # Behind the proxy every request comes from 127.0.0.1: a joined
+        # player is told apart by their cookie, and everyone not yet joined
+        # shares one allowance.
+        player = self._player_cookie()
+        return ('player', player) if player in invitation.players else ('guest',)
+
     def _route(self):
-        """(invitation, rest) for a live invitation's own path, else None."""
+        """(invitation, rest) for a live invitation's own path, else None.
+
+        The token is checked first, so a wrong guess is charged only to the
+        miss limit and never uses up an invited player's allowance.
+        """
         invitation = self.server.invitation
-        if not invitation.limiter.allow(('ip', self._client()), 600, 60):
-            self._refuse('Too many requests; wait a moment', 429)
-            return None
         match = ROUTE.fullmatch(urllib.parse.urlsplit(self.path).path)
         if not match or not invitation.token_matches(match[1]):
             # Count misses so guessing costs time as well as luck.
@@ -411,6 +456,9 @@ class TableHandler(BaseHTTPRequestHandler):
                 self._refuse('Too many requests; wait a moment', 429)
             else:
                 self._send(404, b'Not found', 'text/plain; charset=utf-8')
+            return None
+        if not invitation.limiter.allow(self._requester(invitation), 600, 60):
+            self._refuse('Too many requests; wait a moment', 429)
             return None
         if invitation.closed or invitation.expired():
             self._refuse('The game master closed this table', 410)
@@ -485,7 +533,11 @@ class TableHandler(BaseHTTPRequestHandler):
             return self._refuse('Request body is not valid JSON', 400)
         try:
             if rest == 'join':
-                if not invitation.limiter.allow(('join', self._client()), 10, 60):
+                # Behind the proxy all joins share one address, so the limit
+                # is the invitation's and leaves room for a full table.
+                key, limit = ((('join',), 2 * invite.MAX_PLAYERS) if self.server.secure
+                              else (('join', self._client()), 10))
+                if not invitation.limiter.allow(key, limit, 60):
                     return self._refuse('Too many requests; wait a moment', 429)
                 player = invitation.join(body, self._player_cookie())
                 cookie = f'{COOKIE}={player}; Path=/t/{invitation.token}/; HttpOnly; SameSite=Strict'

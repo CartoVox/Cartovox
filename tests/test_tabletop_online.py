@@ -365,3 +365,114 @@ def test_failed_proxy_bind_leaves_no_current_listener(library, monkeypatch):
         assert lan.status(identifier) == {'open': False}
         assert occupied.fileno() >= 0
     assert (scenes.resolve(identifier) / 'tabletop.json').read_bytes() == before
+
+
+PROXY = {'action': 'open', 'transport': 'proxy', 'origin': 'https://play.example.com'}
+PROXY_HEADERS = {'Host': 'play.example.com', 'Origin': 'https://play.example.com'}
+
+
+def test_wrong_tokens_behind_the_proxy_never_use_up_a_players_allowance(library):
+    # Every proxied request arrives from 127.0.0.1. Guessing at the link was
+    # charged to that one address before the token was checked, so 620
+    # guesses a minute shut every invited player out.
+    identifier = table_with_secrets()
+    opened = lan.command(identifier, PROXY)
+    backend = opened['backend'] + urllib.parse.urlsplit(opened['url']).path
+    code, sent, _ = request(backend + 'join', 'POST', {'name': 'Ada', 'color': '#3366cc'}, headers=PROXY_HEADERS)
+    assert code == 200
+    cookie = sent['Set-Cookie'].split(';')[0]
+    token = backend.rstrip('/').rsplit('/', 1)[1]
+    wrong = backend.replace(token, 'A' * 32)
+    statuses = [request(wrong + 'state', headers=PROXY_HEADERS)[0] for _ in range(620)]
+    assert statuses.count(404) == 30 and statuses.count(429) == 590
+    assert [request(backend + 'state', headers=PROXY_HEADERS, cookie=cookie)[0] for _ in range(5)] == [200] * 5
+    # Holders of the link who have not joined share one allowance; using it
+    # up still leaves a joined player's own.
+    limiter = lan.current(identifier).limiter
+    while limiter.allow(('guest',), 600, 60):
+        pass
+    assert request(backend, headers=PROXY_HEADERS)[0] == 429
+    assert request(backend + 'state', headers=PROXY_HEADERS, cookie=cookie)[0] == 200
+
+
+def test_a_full_table_can_join_behind_the_proxy(library):
+    identifier = table_with_secrets()
+    opened = lan.command(identifier, PROXY)
+    backend = opened['backend'] + urllib.parse.urlsplit(opened['url']).path
+    joins = [request(backend + 'join', 'POST', {'name': f'Player {n}', 'color': '#3366cc'},
+                     headers=PROXY_HEADERS) for n in range(invite.MAX_PLAYERS + 1)]
+    assert [code for code, _, _ in joins] == [200] * invite.MAX_PLAYERS + [403]
+    assert json.loads(joins[-1][2])['error'] == 'This table is full'
+
+
+def test_on_the_local_network_joins_stay_limited_per_address(library):
+    identifier = table_with_secrets()
+    url = lan.command(identifier, {'action': 'open'})['url']
+    codes = [request(url + 'join', 'POST', {'name': 'Ada', 'color': '#3366cc'})[0] for _ in range(11)]
+    assert codes == [200] * 10 + [429]
+
+
+def _other_address():
+    """A second address of this computer that can reach 127.0.0.1, or None."""
+    import socket
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.connect(('192.0.2.1', 9))
+            address = probe.getsockname()[0]
+    except OSError:
+        return None
+    return None if address.startswith('127.') or address == '0.0.0.0' else address
+
+
+def test_idle_sockets_from_one_address_leave_room_for_everyone_else(library, monkeypatch):
+    # 48 sockets that never send a request used to hold every connection
+    # for 30 seconds. One address may now hold only PER_ADDRESS, and a
+    # socket that sends nothing is let go after the short header wait.
+    import socket
+    monkeypatch.setattr(lan.TableHandler, 'timeout', 1.5)
+    identifier = table_with_secrets()
+    url = lan.command(identifier, {'action': 'open'})['url']
+    cookie = joined(url)
+    server = lan._current[1]
+    parts = urllib.parse.urlsplit(url)
+    idle = []
+    try:
+        for _ in range(lan.MAX_CONNECTIONS):
+            sock = socket.socket()
+            sock.settimeout(2)
+            try:
+                sock.connect((parts.hostname, parts.port))
+            except OSError:
+                pass
+            idle.append(sock)
+        deadline = time.monotonic() + 1
+        while server._held.get('127.0.0.1') != lan.PER_ADDRESS and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert server._held.get('127.0.0.1') == lan.PER_ADDRESS
+        other = _other_address()
+        if other is not None:
+            # A second address of this computer stands in for another device.
+            connection = http.client.HTTPConnection(parts.hostname, parts.port, timeout=5, source_address=(other, 0))
+            connection.request('GET', parts.path + 'state', headers={'Host': parts.netloc, 'Cookie': cookie})
+            assert connection.getresponse().status == 200
+            connection.close()
+        deadline = time.monotonic() + 5
+        while server._held.get('127.0.0.1') and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert not server._held.get('127.0.0.1')
+        assert request(url + 'state', cookie=cookie)[0] == 200
+    finally:
+        for sock in idle:
+            sock.close()
+
+
+def test_behind_the_proxy_only_the_total_connection_cap_applies(library):
+    identifier = table_with_secrets()
+    lan.command(identifier, PROXY)
+    server = lan._current[1]
+    assert server.secure
+    with server._held_lock:
+        server._held['127.0.0.1'] += lan.PER_ADDRESS  # As if twelve players streamed.
+    opened = lan.status(identifier)
+    backend = opened['backend'] + urllib.parse.urlsplit(opened['url']).path
+    assert request(backend, headers=PROXY_HEADERS)[0] == 200
