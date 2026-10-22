@@ -238,6 +238,26 @@ This note grows as the work lands.
   the lines on its saved coast, then apply and rebuild. Its heights and
   coastline stay; plate motion and boundary types are simulated. A restore
   point is kept first.
+- A new guide layer, Rivers and lakes: add a picture of your rivers beside
+  your coastline map (a transparent PNG, or lines on white, showing the same
+  area). CartoVox finds the river colour by itself (or you pick it), reads
+  lakes as areas filled in a second colour or drawn wide, and reads
+  drainage-basin outlines in a third colour if you have them. The import
+  page shows what it read over your coastline, joins rivers that stop just
+  short of another river, a lake or the coast, and rings in red any river
+  that reaches neither.
+- Your guide's rivers become the world's rivers, kept where you drew them,
+  and each drawn lake becomes a lake at the size you drew it, overflowing
+  down the river that leaves it. Choose Only my rivers (no generated river
+  is drawn where water reaches yours) or Mine plus generated tributaries;
+  either way CartoVox adds its own rivers where yours do not reach.
+- Rivers on imported and drawn maps now flow the way you drew them. They
+  used to run backwards toward a hollow halfway along, or stop where the
+  generated ground rose across them. Now the ground is shaped so each river
+  runs down to the coast it reaches, in a valley of its own.
+- Tributaries drawn on an imported coastline map are read as rivers again.
+  Before, most rivers that ran diagonally were broken into pieces and
+  dropped.
 
 ## Editing a built world
 
