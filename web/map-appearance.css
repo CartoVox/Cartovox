@@ -18,6 +18,7 @@
 .lore-map-overlay.hide-symbols.hide-text .lore-marker { display:none; }
 .lore-map-overlay .lore-label-text { scale:var(--lore-text-size,1); transform-box:fill-box; transform-origin:center; }
 .lore-map-overlay .lore-marker-glyph, .lore-map-overlay .lore-marker-ring { scale:var(--lore-icon-size,1); transform-origin:0 0; }
+.lore-map-overlay .lore-marker-body { transform-origin:0 0; }
 .lore-map-overlay.is-fixed-lettering .lore-marker circle,
 .lore-map-overlay.is-fixed-lettering .lore-marker-glyph path { vector-effect:none; }
 .map-appearance-control { display: grid; gap: var(--space-1); max-width: 24rem; }

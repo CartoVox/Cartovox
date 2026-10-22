@@ -70,6 +70,8 @@
     // its markers belong to the Sculptor (sculpt-landmarks.js).
     const sculpting = () => Boolean(context.sculptLandmarks?.());
     const ownedListeners = [];
+    const win = context.window || globalThis;
+    let declutterTimer = null;
     let initialized = false, regionRequest = 0;
     let regionReturn = null;
     let loadVersion = 0;
@@ -200,22 +202,56 @@
 
     /* Province names give way to one another: where two would overlap, the
        larger province keeps its name and the other waits for a closer look.
-       A hidden overlay measures nothing, so this runs again once shown. */
+       A hidden overlay measures nothing, so this runs again once shown.
+       Kept names are filed in 96 px screen cells, so each name is tested
+       against its neighbours rather than every name already kept, and a
+       name's class is written only when its answer changes. */
+    const DECLUTTER_CELL = 96;
     function declutterProvinceNames() {
+      win.clearTimeout?.(declutterTimer);
+      declutterTimer = null;
       const labels = [...(elements.loreMapOverlay?.querySelectorAll(
         '.lore-label.is-province, .lore-label.is-division, .lore-label.is-realm, '
         + '.lore-label.is-religion, .lore-label.is-culture, .lore-place-name') || [])];
-      labels.forEach(label => label.classList.remove('is-crowded'));
-      const kept = [];
-      const crowded = [];
+      const cells = new Map();
+      const crowded = new Set();
+      const span = (low, high) => [Math.floor(low / DECLUTTER_CELL), Math.floor(high / DECLUTTER_CELL)];
       labels.sort((a, b) => Number(b.dataset.rank || 0) - Number(a.dataset.rank || 0)).forEach(label => {
         const box = label.getBoundingClientRect();
         if (!box.width) return;
-        if (kept.some(other => box.left < other.right && box.right > other.left
-            && box.top < other.bottom && box.bottom > other.top)) crowded.push(label);
-        else kept.push(box);
+        const [x0, x1] = span(box.left, box.right);
+        const [y0, y1] = span(box.top, box.bottom);
+        const near = [];
+        for (let x = x0; x <= x1; x += 1) for (let y = y0; y <= y1; y += 1) near.push(`${x},${y}`);
+        if (near.some(key => cells.get(key)?.some(other => box.left < other.right && box.right > other.left
+            && box.top < other.bottom && box.bottom > other.top))) { crowded.add(label); return; }
+        near.forEach(key => { if (cells.has(key)) cells.get(key).push(box); else cells.set(key, [box]); });
       });
-      crowded.forEach(label => label.classList.add('is-crowded'));
+      labels.forEach(label => {
+        if (label.classList.contains('is-crowded') !== crowded.has(label)) label.classList.toggle('is-crowded');
+      });
+    }
+
+    /* Fixed-size lettering: the stage is scaled by the zoom, so each mark's
+       body (inside the mark's own translate) is scaled by the inverse, about
+       its anchor (map-appearance.css). A zoom step writes that one property
+       per mark and nothing else; which names give way is settled once the
+       hand stops. Not a custom property on the overlay: every element under
+       it inherits one, so a single write restyled the whole overlay. Every
+       mark, hidden names too: a crowded name left at the old scale made each
+       frame's raster about half as long again. Both were measured in
+       docs/scientific-evidence/map-pan-zoom-2026-10-18. */
+    function scaleLettering() {
+      const scale = state.mapLettering?.fixedSize !== false
+        ? String(1 / Math.max(.01, state.mapZoom || 1)) : '';
+      elements.loreMapOverlay?.querySelectorAll('.lore-marker-body').forEach(body => {
+        if (body.style.scale !== scale) body.style.scale = scale;
+      });
+    }
+
+    function declutterLater() {
+      win.clearTimeout?.(declutterTimer);
+      declutterTimer = win.setTimeout?.(declutterProvinceNames, 140) ?? null;
     }
 
     function renderLoreOverlay() {
@@ -291,8 +327,10 @@
                      aria-label="${escapeHtml(feature.name)}" data-lore-feature="${escapeHtml(feature.id)}"
                      data-lat="${Number(feature.lat)}" data-lon="${Number(feature.lon)}"
                     style="--marker-colour:${escapeHtml(colour.get(feature.category) || '#f3d58a')}">
-                    <circle class="lore-label-anchor" r="2.4"></circle>
-                    <text class="lore-label-text" text-anchor="middle" dy="${centred ? '0.35em' : '-7'}">${escapeHtml(feature.name)}</text>
+                    <g class="lore-marker-body">
+                      <circle class="lore-label-anchor" r="2.4"></circle>
+                      <text class="lore-label-text" text-anchor="middle" dy="${centred ? '0.35em' : '-7'}">${escapeHtml(feature.name)}</text>
+                    </g>
                     <title>${escapeHtml(feature.name)}</title>
                   </g>`;
         }
@@ -302,10 +340,12 @@
                    aria-label="${escapeHtml(feature.name)}" data-lore-feature="${escapeHtml(feature.id)}"
                    data-lat="${Number(feature.lat)}" data-lon="${Number(feature.lon)}"
                   style="--marker-colour:${escapeHtml(colour.get(feature.category) || '#e4b85f')}">
-                  <circle class="lore-marker-ring" r="${radius}"></circle>
-                  <g class="lore-marker-glyph">${markerGlyph(feature.icon)}</g>
-                  ${isPoliticalMap() && ['capitals', 'settlements', 'ports'].includes(feature.category)
-                    ? `<text class="lore-label-text lore-place-name" data-rank="${feature.category === 'capitals' ? 1e10 : 0}" x="10" dy="4">${escapeHtml(feature.name)}</text>` : ''}
+                  <g class="lore-marker-body">
+                    <circle class="lore-marker-ring" r="${radius}"></circle>
+                    <g class="lore-marker-glyph">${markerGlyph(feature.icon)}</g>
+                    ${isPoliticalMap() && ['capitals', 'settlements', 'ports'].includes(feature.category)
+                      ? `<text class="lore-label-text lore-place-name" data-rank="${feature.category === 'capitals' ? 1e10 : 0}" x="10" dy="4">${escapeHtml(feature.name)}</text>` : ''}
+                  </g>
                   <title>${escapeHtml(feature.name)}</title>
                 </g>`;
       }).join('');
@@ -319,7 +359,7 @@
       const draft = state.hotspotAreaDraft && !state.hotspotAreaDraft.map ? state.hotspotAreaDraft.points : [];
       const draftMarkup = draft.length ? `<g class="lore-hotspot-draft">
           <${draft.length > 2 ? 'polygon' : 'polyline'} data-area-points="${escapeHtml(JSON.stringify(draft))}"></${draft.length > 2 ? 'polygon' : 'polyline'}>
-          ${draft.map(([lon, lat]) => `<circle class="lore-draft-point" r="4" data-lat="${Number(lat)}" data-lon="${Number(lon)}"></circle>`).join('')}
+          ${draft.map(([lon, lat]) => `<g class="lore-draft-point" data-lat="${Number(lat)}" data-lon="${Number(lon)}"><circle class="lore-marker-body" r="4"></circle></g>`).join('')}
         </g>` : '';
       svg.innerHTML = tintMarkup + areaFills + routeMarkup + areaMarkup + markerMarkup + draftMarkup;
       syncLoreOverlay();
@@ -334,6 +374,15 @@
       state.mapLettering = {...(state.mapLettering || {}), ...value};
       renderLoreOverlay();
       saveLoreOverlayChoices();
+    }
+
+    function previewMapLettering(value) {
+      state.mapLettering = {...(state.mapLettering || {}), ...value};
+      const svg = elements.loreMapOverlay;
+      if (!svg) return;
+      svg.style.setProperty('--lore-text-size', state.mapLettering.textSize ?? 1);
+      svg.style.setProperty('--lore-icon-size', state.mapLettering.iconSize ?? 1);
+      declutterLater();
     }
 
     /* The realm whose relations tint the map, and the realms' outlines. */
@@ -468,9 +517,9 @@
         if (!fraction) return;
         marker.setAttribute(
           'transform', `translate(${(fraction.x * plate.width).toFixed(3)} `
-            + `${(fraction.y * plate.height).toFixed(3)})`
-            + (state.mapLettering?.fixedSize!==false ? ` scale(${1/Math.max(.01,state.mapZoom || 1)})` : ''));
+            + `${(fraction.y * plate.height).toFixed(3)})`);
       });
+      scaleLettering();
       declutterProvinceNames();
       context.decorateOverlay?.(svg);
     }
@@ -482,15 +531,9 @@
     }
 
     function syncLetteringZoom() {
-      const svg = elements.loreMapOverlay;
-      if (!svg) return;
-      const scale = state.mapLettering?.fixedSize !== false
-        ? ` scale(${1 / Math.max(.01, state.mapZoom || 1)})` : '';
-      svg.querySelectorAll('.lore-marker, .lore-draft-point').forEach(marker => {
-        const placed = marker.getAttribute('transform');
-        if (placed) marker.setAttribute('transform', placed.replace(/\s*scale\([^)]*\)/g, '') + scale);
-      });
-      declutterProvinceNames();
+      if (!elements.loreMapOverlay) return;
+      scaleLettering();
+      declutterLater();
     }
 
     function closeLoreFeature() {
@@ -832,11 +875,16 @@
         setLoreOverlayEnabled(!overlayEnabled()));
       listen(doc.getElementById('btn-close-lore-overlay'), 'click', () =>
         setLoreOverlayEnabled(false));
+      // A size slider resizes the names as it moves and is saved once let
+      // go; a switch is saved as it changes.
       for (const key of ['text','icons','fixedSize','textSize','iconSize']) {
-        listen(doc.getElementById('map-lettering-'+key),'input',event=>{
+        const input = doc.getElementById('map-lettering-'+key);
+        const value = event => {
           state.mapLettering ||= {text:true,icons:true,fixedSize:true,textSize:1,iconSize:1};
-          setMapLettering({[key]:event.target.type==='checkbox'?event.target.checked:Number(event.target.value)});
-        });
+          return event.target.type==='checkbox'?event.target.checked:Number(event.target.value);
+        };
+        if (key === 'textSize' || key === 'iconSize') listen(input,'input',event=>previewMapLettering({[key]:value(event)}));
+        listen(input,'change',event=>setMapLettering({[key]:value(event)}));
       }
       listen(regionButton, 'click', () =>
         state.regionLensArmed ? cancelRegionSelection() : setRegionLensArmed(true));
@@ -943,6 +991,8 @@
     }
 
     function dispose() {
+      win.clearTimeout?.(declutterTimer);
+      declutterTimer = null;
       regionReturn = null;
       regionRequest++; state.pendingRegion = null;
       loadVersion += 1;

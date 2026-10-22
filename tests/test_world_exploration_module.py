@@ -66,8 +66,10 @@ def test_world_exploration_lifecycle_owns_all_seventeen_listeners_once():
         *[["add", id_, event] for id_, event in (
             ("btn-lore-overlay", "click"),
             ("btn-close-lore-overlay", "click"),
-            ('map-lettering-text','input'),('map-lettering-icons','input'),('map-lettering-fixedSize','input'),
-            ('map-lettering-textSize','input'),('map-lettering-iconSize','input'),
+            # Sizes preview while they move and save on release.
+            ('map-lettering-text','change'),('map-lettering-icons','change'),('map-lettering-fixedSize','change'),
+            ('map-lettering-textSize','input'),('map-lettering-textSize','change'),
+            ('map-lettering-iconSize','input'),('map-lettering-iconSize','change'),
             ("btn-region-lens", "click"),
             ('btn-move-region-lens','click'),
             ("btn-climate-explain", "click"),
