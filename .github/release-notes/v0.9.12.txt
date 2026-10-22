@@ -293,10 +293,11 @@ This note grows as the work lands.
   as a restore point named for the change. When the rebuild finishes the
   Lab reads the rebuilt world's seasons, so the next comparison starts from
   the new settings.
-- The Climate Lab's list of changes now starts with "Global temperature (±
-  °C)": enter 5 for a planet about 5 °C warmer or -5 for a colder one,
-  measured from the world as built. It replaces the separate "Greenhouse
-  warming" entry, which was the same setting.
+- The Climate Lab's list of changes starts with "Global temperature change
+  (± °C)": enter 5 for a planet about 5 °C warmer or -5 for a colder one,
+  measured from the world as built. Every other setting shows this world's
+  own value beside its field and starts from it, so you type the new value
+  you want; comparing a value the world already has says so.
 - An edit whose rivers run into a drowned valley or estuary now rebuilds the
   whole world rather than just the area around it, so the drowned coast is
   worked out again with the edit.
@@ -391,6 +392,10 @@ This note grows as the work lands.
   back when you fold the column or close Sculpt. Panels you have dragged
   elsewhere on the map keep clear of the column and go back where you left
   them when it closes.
+- While sculpting, a hollow you dig below sea level where the ocean cannot
+  reach now shows as land in the below-sea-level colour a moment after the
+  brush rests, and a cut you open from the sea shows as sea, the way the
+  rebuild will draw them.
 
 ## Render Studio
 
