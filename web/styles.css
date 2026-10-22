@@ -8401,6 +8401,14 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
 /* The row carrying the remove button keeps its two fields on the same line. */
 .nation-realm-row:has(.icon-btn) input,
 .nation-realm-row:has(.icon-btn) select { flex-basis: calc(50% - 21px); }
+/* How a realm claims ground: the Nations panel's three sliders. */
+.nation-powers { display: grid; gap: var(--space-2); margin-top: var(--space-2); }
+.nation-powers > strong { color: var(--ink-2); font-size: var(--text-xs); }
+.nation-power { display: grid; gap: 2px; }
+.nation-power label { display: flex; justify-content: space-between; gap: var(--space-2); color: var(--ink-2); font-size: var(--text-xs); }
+.nation-power output { color: var(--ink); font-weight: 600; }
+.nation-power input[type="range"] { width: 100%; }
+.nation-power small { color: var(--ink-3); font-size: var(--text-xs); line-height: 1.4; }
 /* An author's answer, written beside the question that asked for it. */
 .author-answer { margin: var(--space-2) 0 2px; padding: 10px var(--space-3); border: 1px solid var(--accent); border-radius: 0; background: var(--bg-panel); }
 .author-answer-field { display: flex; flex-direction: column; gap: var(--space-1); }

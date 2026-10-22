@@ -11,7 +11,39 @@
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
     const STORE = 'cartovox.nationBrief';
-    const NUMERIC_FIELDS = new Set(['lat', 'lon', 'radius_km']);
+    /* How a realm claims ground (world/nation_brief.REALM_POWERS), as
+       [default, low, high]: the Nations panel's sliders, set here before
+       there is a world to preview them on. */
+    const POWER_RANGES = Object.freeze({
+      strength: [1, 0.25, 4], naval_reach: [1, 0, 4], natural_borders: [1, 0.25, 4],
+    });
+    const POWER_KEYS = Object.freeze(Object.keys(POWER_RANGES));
+    const POWER_STEP = 0.25;
+    const POWER_TEXT = Object.freeze({
+      strength: ['Strength', 'How much ground it claims against its neighbours: at 2 its writ runs twice as far.'],
+      naval_reach: ['Naval reach', 'How far across the sea it claims islands and coasts. At 0 it claims nothing overseas.'],
+      natural_borders: ['Natural borders', 'How firmly high mountains, great rivers and deserts stop it. Above 1 it stops at them.'],
+    });
+    const NUMERIC_FIELDS = new Set(['lat', 'lon', 'radius_km', ...POWER_KEYS]);
+    const translate = key => (typeof globalThis !== 'undefined'
+      && globalThis.AtlasInterfaceLanguage?.t?.(key)) || key;
+
+    /* A realm's claim parameter as it is sent: clamped to its range, or
+       undefined at the default, which the roster does not keep. */
+    function powerValue(key, value) {
+      const [fallback, low, high] = POWER_RANGES[key];
+      const number = Number(value);
+      if (value === undefined || value === null || value === '' || !Number.isFinite(number)) return undefined;
+      const clamped = Math.round(Math.min(high, Math.max(low, number)) * 100) / 100;
+      return clamped === fallback ? undefined : clamped;
+    }
+    /* "×1.5" as the Nations panel reads it, or "none" for a realm that
+       claims nothing across the sea. */
+    function powerText(key, value) {
+      const number = Number(value ?? POWER_RANGES[key][0]);
+      if (key === 'naval_reach' && number <= 0) return translate('none');
+      return `×${Number.isFinite(number) ? Number(number.toFixed(2)) : 1}`;
+    }
     const DEFAULT_IDENTITIES = Object.freeze([
       { id: 'maritime', label: 'Maritime' },
       { id: 'agrarian', label: 'Agrarian' },
@@ -240,6 +272,10 @@
                 ? (realm.language_family_mode || 'prefer') : '',
             };
             if (realm.id) result.id = realm.id;
+            POWER_KEYS.forEach((key) => {
+              const value = powerValue(key, realm[key]);
+              if (value !== undefined) result[key] = value;
+            });
             const government = governmentInput(realm.government);
             if (government) result.government = government;
             if (Number.isFinite(realm.lat) && Number.isFinite(realm.lon)) {
@@ -319,9 +355,32 @@
                   ${realm.language_family_mode === 'lock' ? 'selected' : ''} data-i18n="Lock family">Lock family</option>
               </select>
             </div>
+            ${powersEditor(realm, index)}
             ${governmentEditor(realm)}
           </div>`).join('') || '<p class="side-note" data-i18n="No realms yet.">No realms yet.</p>';
         roster.realms.forEach(realm => previewGovernment(realm));
+      }
+
+      /* Strength, naval reach and natural borders: the Nations panel's
+         three sliders, with the same ranges and help. There is no world to
+         preview them on yet, so each says what it does instead. */
+      function powersEditor(realm, index) {
+        const sliders = POWER_KEYS.map((key) => {
+          const [fallback, low, high] = POWER_RANGES[key];
+          const [label, note] = POWER_TEXT[key];
+          const value = powerValue(key, realm[key]) ?? fallback;
+          const id = `nation-power-${index}-${key}`;
+          return `<div class="nation-power">
+                <label for="${id}"><span data-i18n="${escapeHtml(label)}">${escapeHtml(label)}</span>
+                  <output for="${id}" data-power-output>${escapeHtml(powerText(key, value))}</output></label>
+                <input id="${id}" type="range" min="${low}" max="${high}" step="${POWER_STEP}" value="${value}" data-realm-field="${key}">
+                <small data-i18n="${escapeHtml(note)}">${escapeHtml(note)}</small>
+              </div>`;
+        }).join('');
+        return `<div class="nation-powers" role="group" aria-label="How it claims ground" data-i18n-attrs="aria-label">
+              <strong data-i18n="How it claims ground">How it claims ground</strong>
+              ${sliders}
+            </div>`;
       }
 
       /* The installed families, then the author's own tongues from the
@@ -394,7 +453,10 @@
         if (field === 'language_family' && !value) {
           roster.realms[index].language_family_mode = 'prefer';
         }
-        if (NUMERIC_FIELDS.has(field)) {
+        if (POWER_KEYS.includes(field)) {
+          const output = target.closest?.('.nation-power')?.querySelector?.('[data-power-output]');
+          if (output) output.textContent = powerText(field, roster.realms[index][field]);
+        } else if (NUMERIC_FIELDS.has(field)) {
           const realm = roster.realms[index];
           const row = target.closest?.('[data-realm-index]');
           const chosen = Number.isFinite(realm.lat) && Number.isFinite(realm.lon);
@@ -461,6 +523,10 @@
               language_family_mode: String(realm.language_family_mode || 'prefer'),
             };
             if (realm.id) row.id = String(realm.id);
+            POWER_KEYS.forEach((key) => {
+              const value = powerValue(key, realm[key]);
+              if (value !== undefined) row[key] = value;
+            });
             const government = governmentInput(realm.government);
             if (government) row.government = government;
             if (typeof realm.government_error === 'string' && realm.government_error) {
@@ -747,5 +813,5 @@
       return controller;
     }
 
-    return { create, homelandPoint, homelandRing };
+    return { create, homelandPoint, homelandRing, powerValue, powerText, POWER_KEYS, POWER_RANGES };
   }));

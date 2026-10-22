@@ -328,3 +328,62 @@ def test_malformed_saved_government_remains_visible_until_new_choices_or_clear(t
     assert 'data-government-error' not in result['clearedHTML']
     assert result['payload']['realms'][0]['name'] == 'Keep this realm'
     assert 'government_error' not in result['payload']['realms'][0]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_realms_claim_sliders_round_trip_through_the_roster_payload():
+    """Strength, naval reach and natural borders: the Nations panel's three
+    sliders, sent only off their defaults and clamped as the server clamps
+    them (world/nation_brief.REALM_POWERS), and read back from a saved roster."""
+    result = _run("""
+      const stored={};
+      const storage={getItem:key=>stored[key]||null,setItem(key,value){stored[key]=value;}};
+      const fetch=()=>Promise.resolve({ok:true,async json(){return {};}});
+      const controller=nationBrief.create({document,state:{activeWorldId:null},storage,fetch});
+      controller.init(); controller.addRealm();
+      const host=controls['nation-brief-realms'];
+      const markup=host.innerHTML;
+      function field(name,value){return {dataset:{realmField:name},value,
+        closest(){return {dataset:{realmIndex:'0'}};}};}
+      for(const [name,value] of [['name','Aster'],['strength','2.5'],['naval_reach','0'],
+          ['natural_borders','1']]) {
+        const target=field(name,value); host.emit('input',{target}); host.emit('change',{target});
+      }
+      const sent=controller.payload();
+      controller.replace({realms:[{name:'Bryn',strength:9,naval_reach:1,natural_borders:0.5}]});
+      const back=controller.payload();
+      const again=nationBrief.create({document,state:{activeWorldId:null},storage,fetch});
+      controller.dispose(); again.init();
+      const reloaded=again.payload();
+      process.stdout.write(JSON.stringify({sent,back,reloaded,markup,
+        none:nationBrief.powerText('naval_reach',0),text:nationBrief.powerText('strength',1.5)}));
+    """)
+    assert result["sent"]["realms"][0]["strength"] == 2.5
+    assert result["sent"]["realms"][0]["naval_reach"] == 0
+    assert "natural_borders" not in result["sent"]["realms"][0]
+    assert result["back"]["realms"][0]["strength"] == 4
+    assert result["back"]["realms"][0]["natural_borders"] == 0.5
+    assert "naval_reach" not in result["back"]["realms"][0]
+    assert result["reloaded"] == result["back"]
+    markup = result["markup"]
+    for key, low, high in (("strength", "0.25", "4"), ("naval_reach", "0", "4"),
+                           ("natural_borders", "0.25", "4")):
+        assert f'min="{low}" max="{high}" step="0.25" value="1" data-realm-field="{key}"' in markup
+    for text in ("Strength", "Naval reach", "Natural borders", "How it claims ground",
+                 "At 0 it claims nothing overseas.", "Above 1 it stops at them."):
+        assert text in markup
+    assert (result["none"], result["text"]) == ("none", "×1.5")
+
+
+def test_the_create_sliders_match_the_nations_panel_and_the_server():
+    """One set of ranges, labels and help for the same three parameters."""
+    import re
+    from world.nation_brief import REALM_POWERS
+    brief = (WEB / "nation-brief.js").read_text(encoding="utf-8")
+    panel = (WEB / "nations.js").read_text(encoding="utf-8")
+    for key, (default, low, high) in REALM_POWERS.items():
+        spec = f"{key}: [{default:g}, {low:g}, {high:g}]"
+        assert spec in brief and spec in panel, spec
+    for note in re.findall(r"t\('(How [^']+)'\)", panel):
+        assert note in brief, note
+    assert "const POWER_STEP = 0.25;" in brief and "const POWER_STEP = 0.25;" in panel

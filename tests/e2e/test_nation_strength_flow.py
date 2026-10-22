@@ -9,7 +9,10 @@ This builds seed 991 at Sketch and, on the saved world, opens Nations, clicks
 where a new nation's capital stands, and reads the preview the panel grows
 on the map at once; moving the strength slider grows it again, larger; and
 the nation is added to the roster with the strength it was given. Nothing
-is rebuilt.
+is rebuilt. The owner then asked for the sliders on the generated nations
+and in Create's roster too: a generated nation's are previewed the same way
+and kept on its realm, not the roster, with an Undo; Create's roster sets
+them before there is a world.
 """
 import dataclasses
 import json
@@ -128,3 +131,113 @@ def test_a_new_nations_claim_is_previewed_and_grows_with_its_strength(atlas_page
     added = [row for row in roster["realms"] if row["name"] == "Stormhold"]
     assert added and added[0]["strength"] == 3.0 and added[0]["naval_reach"] == 1.0
     assert json.loads((world_dir / "world.json").read_text()).get("active_revision") == revision
+
+
+def _open_nations(atlas_page):
+    page = atlas_page.page
+    atlas_page.reload()
+    page.get_by_role("button", name="Open Nation Strength Journey", exact=True).click()
+    page.locator("#tab-studio.active").wait_for(state="visible")
+    page.wait_for_function("""() => {
+      const image = document.getElementById('active-map-img');
+      return image?.complete && image.naturalWidth && window.mapEditor && window.AtlasNations;
+    }""", timeout=60_000)
+    atlas_page.open_world_tool("#btn-nations")
+    page.locator("#nations-panel").wait_for(state="visible")
+    page.locator(".nations-row").first.wait_for(state="visible")
+    return page
+
+
+@pytest.mark.viewports('desktop', reason="the sliders and the map preview are the point; the panel's text is checked at every size elsewhere")
+def test_a_generated_nations_claim_is_previewed_kept_on_the_realm_and_undone(atlas_page):
+    """The owner asked for the sliders on generated nations too. Selecting a
+    generated nation shows them; moving strength previews more ground; Keep
+    saves it on the realm (lore_overrides realm_powers), not on the roster;
+    the nation waits for the rebuild of the peoples; Undo puts it back."""
+    world_dir = _build_world()
+    base = atlas_page.server.url.rstrip("/")
+    listing = json.loads(urlopen(f"{base}/api/worlds/{WORLD_ID}/nations").read())
+    generated = next(row for row in listing["nations"]
+                     if row["founding"] and row["origin"] == "generated")
+    value, key = generated["value"], generated["key"]
+    roster_before = (world_dir / "nation_brief.json").read_bytes() if (
+        world_dir / "nation_brief.json").exists() else None
+    page = _open_nations(atlas_page)
+
+    with page.expect_response(_is_preview, timeout=30_000) as first:
+        page.locator(f'.nations-row-main[data-nation="{value}"]').click()
+        page.evaluate("""() => {
+          const input = document.getElementById('nations-power-row-strength');
+          input.value = '1';
+          input.dispatchEvent(new Event('input', {bubbles: true}));
+        }""")
+    plain = _preview(first.value)
+    for name in ("strength", "naval_reach", "natural_borders"):
+        assert page.locator(f"#nations-power-row-{name}").is_visible()
+    with page.expect_response(_is_preview, timeout=30_000) as second:
+        page.evaluate("""() => {
+          const input = document.getElementById('nations-power-row-strength');
+          input.value = '3';
+          input.dispatchEvent(new Event('input', {bubbles: true}));
+        }""")
+    strong = _preview(second.value)
+    assert strong["shares"].get(str(value), 0) > plain["shares"].get(str(value), 0)
+    body = second.value.request.post_data_json
+    assert body["powers"] == {key: {"strength": 3, "naval_reach": 1, "natural_borders": 1}}
+    page.locator("#nations-preview-note").filter(has_text="Preview:").wait_for(timeout=15_000)
+
+    # Kept on the realm, for the rebuild of the peoples; the roster untouched.
+    with page.expect_response(lambda r: "/nation-powers" in r.url, timeout=30_000) as saved:
+        page.locator('[data-nations-action="save-powers"]').click()
+    assert saved.value.ok
+    lore = json.loads((world_dir / "lore_overrides.json").read_text())
+    assert lore["realm_powers"] == {key: {"strength": 3.0, "naval_reach": 1.0, "natural_borders": 1.0}}
+    roster_after = (world_dir / "nation_brief.json").read_bytes() if (
+        world_dir / "nation_brief.json").exists() else None
+    assert roster_after == roster_before
+    waiting = page.locator(".nations-staged li").filter(has_text=f"Grow {generated['name']} with its new claim")
+    waiting.wait_for(timeout=15_000)
+
+    # Undo returns it to the values it was built with, and nothing waits.
+    with page.expect_response(lambda r: "/nation-powers" in r.url, timeout=30_000):
+        waiting.locator('[data-nations-action="undo-powers"]').click()
+    waiting.wait_for(state="detached", timeout=15_000)
+    assert json.loads((world_dir / "lore_overrides.json").read_text())["realm_powers"] == {}
+
+
+def test_the_create_roster_sets_a_realms_claim_with_the_panels_sliders(atlas_page):
+    """Create's realm roster carries the same three sliders, with a line on
+    what each does in place of a preview; the values go out with the roster
+    and come back after a reload."""
+    from tests.e2e.test_v082_flow import open_create
+    page = open_create(atlas_page)
+    page.locator('#brief-tab-peoples').click()
+    page.locator('#nation-brief-panel').evaluate('el => el.open = true')
+    page.locator('#btn-add-realm').click()
+    row = page.locator('.nation-realm').last
+    row.locator('[data-realm-field=name]').fill('Stormhold')
+    for name, label in (("strength", "Strength"), ("naval_reach", "Naval reach"),
+                        ("natural_borders", "Natural borders")):
+        slider = row.locator(f'input[data-realm-field="{name}"]')
+        assert slider.is_visible() and slider.get_attribute("step") == "0.25"
+        assert label in row.locator(f'label[for$="-{name}"]').inner_text()
+    assert "At 0 it claims nothing overseas." in row.inner_text()
+    for name, value in (("strength", "2.5"), ("naval_reach", "0")):
+        row.locator(f'input[data-realm-field="{name}"]').evaluate("""(input, value) => {
+          input.value = value;
+          input.dispatchEvent(new Event('input', {bubbles: true}));
+          input.dispatchEvent(new Event('change', {bubbles: true}));
+        }""", value)
+    assert row.locator('label[for$="-strength"] output').inner_text() == "×2.5"
+    assert row.locator('label[for$="-naval_reach"] output').inner_text() == "none"
+    realm = page.evaluate('nationBriefDomain.payload().realms.at(-1)')
+    assert (realm["strength"], realm["naval_reach"]) == (2.5, 0)
+    assert "natural_borders" not in realm
+    atlas_page.reload()
+    page = open_create(atlas_page)
+    page.locator('#brief-tab-peoples').click()
+    page.locator('#nation-brief-panel').evaluate('el => el.open = true')
+    realm = page.evaluate('nationBriefDomain.payload().realms.at(-1)')
+    assert (realm["name"], realm["strength"], realm["naval_reach"]) == ("Stormhold", 2.5, 0)
+    row = page.locator('.nation-realm').last
+    assert row.locator('input[data-realm-field="strength"]').input_value() == "2.5"
