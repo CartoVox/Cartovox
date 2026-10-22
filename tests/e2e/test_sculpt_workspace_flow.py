@@ -40,11 +40,11 @@ def assert_map_layers_registered(page):
     }""")
 
 
+@pytest.mark.viewports('desktop', 'laptop',
+    reason='Floating workbench regression; the workbench floats only from 900 px wide')
 @pytest.mark.parametrize('projection', ['equirectangular', 'equal-earth'])
 def test_sculpt_toggles_keep_camera_and_tiles_registered_without_scrolling(atlas_page, projection):
     page = atlas_page.page
-    if page.viewport_size['width'] < 900:
-        pytest.skip('Desktop floating workbench regression')
     atlas_page.open_fixture_world()
     page.locator('#map-view-menu > summary').click()
     page.locator('#map-projection-select').select_option(projection)
