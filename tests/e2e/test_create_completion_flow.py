@@ -63,7 +63,7 @@ def test_setup_checks_distinguish_pending_current_and_repaired_settings(atlas_pa
     tides.scroll_into_view_if_needed();page.mouse.move(2,2)
     page.screenshot(path=str(tmp_path/'setup-check-review.png'),full_page=True)
     assert page.evaluate('document.scrollingElement.scrollWidth<=innerWidth+1')
-    page.locator('[data-thesis-apply-all]').click()
+    page.locator('[data-thesis-apply="settings.tides_enabled"]').click()
     page.wait_for_function('state.briefReading?.setup_checks.length===0')
     atlas_page.reload();_describe(atlas_page)
     page.wait_for_function('state.briefReading?.setup_checks.length===0')
