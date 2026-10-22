@@ -157,7 +157,9 @@ SCHEMA_VERSION = 1
 #:    site's own, keyed by its cell, so ground an edit did not touch keeps
 #:    its deposits and their names.
 #: 8: authored region deposits and the metal-rich mountains brief setting.
-RULES_VERSION = 8
+#: 9: metal-rich mountains follow convergent boundaries and fold belts, not
+#:    height.
+RULES_VERSION = 9
 CACHE_DIR = ".deposits-cache"
 CACHE_FILE = "deposits.json"
 
@@ -452,7 +454,6 @@ FINGERPRINT_FILES = (
     "transport_source.json", "atlas_source.json", "world_features.geojson", "world_brief.json", "lexicon.json",
     # Placers follow the delta's distributary arms (build reads them).
     "hydrology_graph.json",
-    "overrides.json",
 )
 
 
@@ -1035,6 +1036,10 @@ def place(fields: Mapping[str, Any], *, seed: int, radius_km: float = 6100.0,
     land_mkm2 = float(cell_area[ground.land].sum()) / 1e6
     xyz = ground.grid.xyz.reshape(-1, 3)
     wanted = [m for m in MINERAL_IDS if minerals is None or m in set(minerals)]
+    if mountain_bias > 0:
+        from .resources import orogen_enrichment
+        enrichment = orogen_enrichment(mountain_bias, np.minimum(ground.d_collide, ground.d_arc),
+                                       ground.orogen)
     records: List[Dict[str, Any]] = []
     for mineral in wanted:
         spec = MINERALS_BY_ID[mineral]
@@ -1042,9 +1047,8 @@ def place(fields: Mapping[str, Any], *, seed: int, radius_km: float = 6100.0,
         names = list(parts)
         stack = np.stack([parts[name] for name in names])
         if spec['group'] == 'metals' and mountain_bias > 0:
-            # Enrich existing hosts, never create suitable geology from bare height.
-            stack *= 1.0 + min(float(mountain_bias), 2.0) * smoothstep(600.0, 2400.0, ground.elevation)
-            stack = np.clip(stack, 0.0, 1.0)
+            # Enrich existing hosts, never create suitable geology: zero stays zero.
+            stack = np.clip(stack * enrichment, 0.0, 1.0)
         score = stack.max(axis=0)
         best = float(score.max()) if score.size else 0.0
         if best < SCORE_FLOOR:
@@ -1288,11 +1292,21 @@ def _read_json(path: str) -> Any:
 
 
 def fingerprint(world_dir: str) -> str:
-    """A key that changes whenever a file the deposits read changes."""
+    """A key that changes whenever a file the deposits read changes.
+
+    Of the author's saved edits only the described regions place deposits,
+    so a renamed story pin or a new nudge (until it is rebuilt into the
+    saved fields) leaves the deposits cached.
+    """
+    import json
     from .freshness import stat_stamp
+    from .override import get_world_overrides
     parts: List[str] = [f"schema={SCHEMA_VERSION}", f"rules={RULES_VERSION}"]
     for name in FINGERPRINT_FILES:
         parts.append(f"{name}:{stat_stamp(os.path.join(world_dir, name))}")
+    regions = get_world_overrides(world_dir).get("region_briefs") or []
+    parts.append("region_briefs:" + hashlib.sha256(
+        json.dumps(regions, sort_keys=True).encode("utf-8")).hexdigest())
     return hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()[:24]
 
 

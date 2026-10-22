@@ -1749,7 +1749,7 @@ HINTS: Dict[str, str] = {
     "glacial_fjord_depth_m": "How deep below the sea outlet glaciers cut fjords; 0 cuts none.",
     # --- resources ---
     "resource_abundance": "Scales every deposit family.",
-    "resource_mountain_bias": "Favours metal-rich mountains where the saved geology already supports metals; 0 keeps the usual distribution.",
+    "resource_mountain_bias": "Favours metals in fold belts and beside converging plates; 0 keeps the usual spread.",
     "banded_iron_peak_age_myr": "When the ocean first held oxygen; younger crust has no banded iron.",
     "banded_iron_window_myr": "Width of that oxygenation window.",
     "resource_min_prospectivity": "Threshold for mapping a resource province.",

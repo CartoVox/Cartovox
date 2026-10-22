@@ -48,6 +48,31 @@ RESOURCE_NAMES = [row[1] for row in RESOURCES]
 RESOURCE_COLORS = np.asarray([row[2] for row in RESOURCES], dtype=np.uint8)
 RESOURCE_KEYS = [row[0] for row in RESOURCES[1:]]
 
+#: The deposit families "metal-rich mountains" (``resource_mountain_bias``)
+#: enriches. Banded iron is not one of them: it is a marine sediment of the
+#: early oxygenating ocean, not a mountain-belt ore.
+MOUNTAIN_METALS = ("iron", "copper", "precious", "strategic")
+#: How far from a convergent plate boundary the enrichment reaches. The ore
+#: belts of mountains (porphyry copper, orogenic gold, tin granites) follow
+#: subduction and collision belts and their fold-and-thrust country, within a
+#: few hundred kilometres of the plate edge (the Andes, the Alps-Zagros).
+OROGEN_REACH_KM = 450.0
+
+
+def orogen_enrichment(bias, convergent_km, orogen):
+    """The metal-rich mountains multiplier: ``1 + bias`` in mapped fold belts
+    and beside convergent boundaries, fading to 1 by :data:`OROGEN_REACH_KM`.
+
+    Keyed to the saved plates, not to height: a plateau or an old craton
+    raised high far from any convergence is not mountain-belt ore country.
+    ``convergent_km`` is the distance to the nearest collision, subduction or
+    arc boundary; ``orogen`` marks young-orogen bedrock. Resource potentials
+    and deposit placement both use it, so the two layers agree.
+    """
+    belt = np.maximum(smoothstep(OROGEN_REACH_KM, 0.15 * OROGEN_REACH_KM, convergent_km),
+                      np.asarray(orogen, dtype=float))
+    return 1.0 + float(np.clip(bias, 0.0, 2.0)) * belt
+
 
 class GeologicalResources:
     """Derive overlapping deposit-family potentials and primary provinces."""
@@ -266,11 +291,12 @@ class GeologicalResources:
             "strategic": strategic,
             "geothermal": geothermal,
         }
-        bias = float(getattr(self.cfg, 'resource_mountain_bias', 0.0))
+        bias = float(self.cfg.resource_mountain_bias)
         if bias > 0:
-            mountain = smoothstep(600.0, 2400.0, self.elevation)
-            for key in ('iron', 'banded_iron', 'copper', 'precious', 'strategic'):
-                values[key] *= 1.0 + bias * mountain
+            enrichment = orogen_enrichment(
+                bias, self._distance(np.isin(btype, (ARC, SUBDUCT, COLLIDE))), orogen)
+            for key in MOUNTAIN_METALS:
+                values[key] = values[key] * enrichment
         self.potentials = {
             key: np.where(L, np.clip(value * abundance, 0.0, 1.0), 0.0)
             for key, value in values.items()

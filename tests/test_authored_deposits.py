@@ -28,6 +28,9 @@ def _region(text='amethyst, tin and silver deposits', **changes):
     ('no silver deposits', [], []),
     ('a silver forest with golden dunes', [], []),
     ('rich tin deposits but no gold', ['tin'], []),
+    ('a rich kingdom of salt traders', [], []),
+    ('hills rich in gold and silver', ['silver', 'gold'], []),
+    ('the old deposits of salt', ['salt'], []),
 ])
 def test_region_reader_understands_minerals_without_guessing_colours_or_negatives(text, wanted, groups):
     reading = read_description(text)
@@ -117,3 +120,38 @@ def test_mountain_bias_enriches_metals_in_existing_hosts_and_leaves_fuels_alone(
     for row in boosted:
         if deposits.MINERALS_BY_ID[row['mineral']]['group'] == 'metals':
             assert hosts[row['mineral']][row['row'], row['col']] > 0
+
+
+def test_metal_rich_mountains_follow_converging_plates_not_height():
+    from world.resources import orogen_enrichment
+    from world.surface import BEDROCK_INDEX
+    fields = _fields()
+    # The ancient shield raised into a high plateau, far from the trench.
+    craton = fields['land'] & (fields['bedrock_id'] == BEDROCK_INDEX['ancient_shield'])
+    fields['elevation'] = np.where(craton, 2400., fields['elevation']).astype(np.float32)
+    ground = deposits.Ground(fields)
+    convergent = np.minimum(ground.d_collide, ground.d_arc)
+    factor = orogen_enrichment(1.0, convergent, ground.orogen)
+    assert craton.any() and np.all(factor[craton] == 1.0)
+    beside = fields['land'] & (ground.d_arc < 250.0)
+    assert beside.any() and np.all(factor[beside] > 1.5)
+    metals = {m['id'] for m in deposits.MINERALS if m['group'] == 'metals'}
+    on_plateau = [[row for row in deposits.place(fields, seed=991, mountain_bias=bias)
+                   if row['mineral'] in metals and craton[row['row'], row['col']]]
+                  for bias in (0.0, 1.0)]
+    assert len(on_plateau[1]) <= len(on_plateau[0])
+    # Banded iron is a marine sediment of the early ocean, not mountain ore.
+    args = list(synthetic_resource_world())
+    ordinary = GeologicalResources(*args[:8], glaciation=args[8]).run()
+    args[1] = dataclasses.replace(args[1], resource_mountain_bias=2.0)
+    rich = GeologicalResources(*args[:8], glaciation=args[8]).run()
+    np.testing.assert_array_equal(rich.potentials['banded_iron'], ordinary.potentials['banded_iron'])
+
+
+def test_the_deposit_cache_keeps_through_edits_that_place_no_deposit(tmp_path):
+    world = _world(tmp_path)
+    before = deposits.fingerprint(str(world))
+    save_world_overrides(str(world), {'custom_pois': [{'name': 'Old Mill', 'lat': 1.0, 'lon': 2.0}]})
+    assert deposits.fingerprint(str(world)) == before
+    save_world_overrides(str(world), {'region_briefs': [_region()]})
+    assert deposits.fingerprint(str(world)) != before
