@@ -145,6 +145,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "tectonic_provenance": "tectonics",
     "geologic_history": "tectonics",
     "geologic_history_jobs": "tectonics",
+    # Deep Time's saved continuation reads the grid it resumes on.
+    "geologic_checkpoint": "tectonics",
     "frame": "tectonics",
     "terrain_import": "terrain_import",
     "relief_guide": "terrain_import",
@@ -230,6 +232,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "atlas_stages": "atlas",
     "deferred_atlas": "atlas",
     "author_plates": "atlas",
+    # Plates framed on every saved realm or an author's rectangle after a build.
+    "atlas_subjects": "atlas",
     # A campaign's player copy draws the same plates again.
     "player_atlas": "atlas",
     # The bound atlas and its legend read the plates' own drawing settings
@@ -247,6 +251,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "preview": "preview",
     "card_climate": "preview",
     "thesis_places": "preview",
+    # Candidate search scores throwaway previews against the brief.
+    "search": "preview",
     # The brief reading's setup checks: advice on coupled settings, never a
     # change to them.
     "create_setup_checks": "preview",
@@ -262,6 +268,9 @@ MODULE_SYSTEM: Dict[str, str] = {
     "weather_events": "climate_lab",
     "weather_route": "climate_lab",
     "weather_sheet": "climate_lab",
+    # Sky & planet, opened from the Weather drawer: the saved star, orbit
+    # and moon drawn as a sky; it saves nothing.
+    "sky_observatory": "climate_lab",
     "erosion_lab": "erosion_lab",
     "coast_lab": "coast_lab",
     "render_studio": "render_studio",
@@ -278,6 +287,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "sheet_density": "zoom",
     "regions": "zoom",
     "nation_brief": "nation_brief",
+    # The Nations panel's preview of the ground a nation would claim.
+    "nation_preview": "nation_brief",
     "projection": "projection",
     "sphere": "projection",
     "generation_preflight": "generation_preflight",
@@ -286,6 +297,9 @@ MODULE_SYSTEM: Dict[str, str] = {
     "build_estimate": "generation_preflight",
     # Validates the saved recipe before recovering an interrupted build.
     "rebuild_recovery": "generation_preflight",
+    # Restores a saved world's records into its output folder before a
+    # rebuild; the folder is the only setting it reads.
+    "world_reproduction": "generation_preflight",
     # Execution profiles bound resource use; these reads plan the run rather
     # than changing the solver's physical equations.
     "generation_performance": "generation_preflight",
@@ -315,7 +329,9 @@ MODULE_FIELD_SYSTEM: Dict[Tuple[str, str], str] = {
 #: below, and a test fails if one of these grows an undeclared read.
 #: ``composition`` composes the config the stages read (land shape, planet,
 #: brief steps, Advanced): it reads a setting to step it, it does not use it.
-DRIVERS = ("generate", "override", "studio", "generation_policy", "composition")
+DRIVERS = ("generate", "override", "studio", "generation_policy", "composition",
+           # Starts a new-world job: hands the seed and intent to generate.
+           "job_runners")
 
 #: Where a driver-read field is handed on to. Declared because a parameter
 #: passed by position cannot be measured from the source the way an attribute
