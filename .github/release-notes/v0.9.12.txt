@@ -314,6 +314,10 @@ This note grows as the work lands.
 - Keeping the current terrain is saved as one change: stopping CartoVox part
   way can no longer leave a world with terrain settings and edits that
   disagree.
+- Adding a nation in the Nations panel (or tracing one with the Realm tool)
+  now gives the world one more nation. Before, the rebuild gave the new
+  nation the place of the weakest existing one, which disappeared with its
+  smaller realms and any name you had given it.
 
 ## Render Studio
 
@@ -459,6 +463,10 @@ This note grows as the work lands.
 - Every map in the map browser shades its relief, and draws its river
   courses when enlarged, for your planet's own size rather than Earth's;
   saved pictures are drawn again once.
+- The Realm territories and States maps show a rebuilt world's nations and
+  provinces straight away. After adding or editing nations and rebuilding, a
+  new nation or redrawn province was left off these maps until the app
+  restarted.
 
 ## Writing, lore and history
 
