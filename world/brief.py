@@ -3142,6 +3142,11 @@ def vocabulary() -> Dict[str, Any]:
             "means the family accepts any ending of that word.",
             "Your description only ever proposes. Nothing here changes a control "
             "until you apply it.",
+            "Numbers are read after their full name — “planet radius 7000 km”, "
+            "not “radius 7000 km” — so the numbers in a story stay the story's. "
+            "Write 1,000 or 1 000 for a thousand. A number the description cannot "
+            "use is reported with the reason: out of range, not a whole number, "
+            "missing its unit, or a setting only Advanced holds.",
             "An axial tilt is read in degrees — “"
             + "”, “".join(TILT_PHRASES[:4]) + "” — and “like Uranus” or "
             "“lying on its side” ask for Uranus's 98°. Past 90° the planet "

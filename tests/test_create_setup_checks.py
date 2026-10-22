@@ -46,18 +46,20 @@ def test_default_settings_do_not_raise_inactive_dependency_messages():
 
 def test_advanced_proposals_are_checked_before_apply_without_claiming_planet_proposals_are_applied():
     brief=starter_brief();before=copy.deepcopy(brief)
-    result=read_thesis('minimum plate motion rate 5 degrees/Myr, maximum plate motion rate 1 degrees/Myr',brief)
-    row=next(row for row in result['setup_checks'] if row['code']=='plate_motion_order')
+    result=read_thesis('tides off, moon mass 2 lunar masses',brief)
+    row=next(row for row in result['setup_checks'] if row['code']=='tides_disabled')
     assert row['scope']=='proposed' and brief==before
-    assert not read_thesis('minimum plate motion rate 0.5 degrees/Myr',brief)['setup_checks']
+    assert not read_thesis('moon mass 2 lunar masses',brief)['setup_checks']
     assert read_thesis('',brief,settings={'plate_speed_min':5,'plate_speed_max':1})['setup_checks'][0]['scope']=='current'
 
 
 def test_derived_brief_values_are_used_and_inactive_drafts_are_quiet_without_authored_fields():
     assert not review(replace(CONFIG,terrain_sea_level_auto=True))
-    rows=read_thesis('foundation water threshold 45%, foundation guidance strength 70%')['setup_checks']
-    assert {row['code'] for row in rows}=={'automatic_waterline','foundation_guide_mode'}
-    assert all(row['scope']=='proposed' for row in rows)
+    rows=read_thesis('',settings={'terrain_guide_strength':.7})['setup_checks']
+    assert [(row['code'],row['scope'],row['resolved_by_suggestions']) for row in rows]==[
+        ('foundation_guide_mode','current',False)]
+    rows=read_thesis('foundation land heights guide',settings={'terrain_guide_strength':.7})['setup_checks']
+    assert [(row['code'],row['resolved_by_suggestions']) for row in rows]==[('foundation_guide_mode',True)]
 
 
 @pytest.mark.skipif(not NODE,reason='Node exercises the rendered local module')

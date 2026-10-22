@@ -159,5 +159,13 @@ def convert(value, source, target, *, difference=False):
     raise ValueError('Unsupported instruction unit')
 
 
+def said(value, source, target, *, difference=False):
+    """A ``target``-unit value said back in the author's ``source`` unit, with its label."""
+    for expression, scale, offset, label in UNITS.get(target, ()):
+        if re.fullmatch(expression, source or '', re.I):
+            return (value - (0 if difference else offset)) / scale, label
+    raise ValueError('Unsupported instruction unit')
+
+
 def labels(unit):
     return [row[3] for row in UNITS.get(unit, ())]

@@ -1,383 +1,284 @@
-"""Explicit numeric setup instructions, offered for review before application."""
+"""Exact numbers in the description, offered for review before application.
+
+The description reads the numbers an author writes about the world itself:
+its size, day and year, star and moon, land, climate and peoples. Each is
+read through a qualified name ("planet radius", never a bare "radius"), so a
+story sentence ("an island of radius 1200 km", "the year of 300 days of
+rain") never sets a planet setting.
+
+Every number written after a name the reader knows is acted on or reported:
+out of range (in the author's own unit), not a whole number, unclear
+("1.000"), missing its unit, uncertain, a range, a measured check that
+belongs in Must have, or a setting only Advanced holds. Nothing is passed
+over in silence.
+"""
 from __future__ import annotations
 
 import math
 import re
+from functools import lru_cache
 
-from .brief_units import convert, labels, pattern as unit_pattern
+from .brief_units import UNITS, NUMBER, ambiguous, convert, labels, pattern as unit_pattern, said, value
 
-# field, names, expected unit, readable example. Counts require no unit.
+# field, qualified names, expected unit, readable example. Counts take no
+# unit. These are the numbers an author writes; every other setting stays in
+# Advanced, where its own control says what it does.
 SPECS = (
-    ('radius_km', ('planet radius','world radius','radius'), 'km', 'planet radius 7000 km'),
-    ('gravity', ('surface gravity','gravity'), 'm/s²', 'gravity 12 m/s²'),
-    ('day_length_hours', ('day length','rotation period','day lasts'), 'hours', 'day length 30 hours'),
-    ('year_length_days', ('year length','year lasts','year of'), 'days', 'year length 600 days'),
-    ('surface_pressure_bar', ('surface pressure','atmospheric pressure','air pressure'), 'bar', 'air pressure 1.5 bar'),
-    ('ocean_salinity_ppt', ('ocean salinity','sea salinity','salinity'), 'ppt', 'ocean salinity 40 ppt'),
-    ('moon_mass_lunar', ('moon mass','lunar mass'), 'lunar masses', 'moon mass 2 lunar masses'),
-    ('moon_distance_km', ('moon distance','lunar distance'), 'km', 'moon distance 400000 km'),
-    ('orbital_distance_au', ('orbital distance','orbit distance'), 'AU', 'orbital distance 1.2 AU'),
-    ('orbital_eccentricity', ('orbital eccentricity','eccentricity'), '', 'eccentricity 0.2'),
-    ('atmospheric_greenhouse_c', ('greenhouse warming','greenhouse offset'), '°C', 'greenhouse warming 5 °C'),
-    ('target_land_fraction', ('land coverage','land cover'), '%', 'land coverage 40%'),
-    ('n_plates', ('tectonic plates','plate count','plates'), '', 'plate count 24'),
-    ('n_hotspots', ('hotspot count','volcanic hotspots','hotspots'), '', 'hotspot count 12'),
-    ('max_orogeny_m', ('mountain belt height','maximum mountain uplift'), 'm', 'mountain belt height 7000 m'),
-    ('continental_base_m', ('continental platform height','continental base height'), 'm', 'continental platform height 600 m'),
-    ('continental_relief_m', ('interior relief','continental roughness'), 'm', 'interior relief 1200 m'),
-    ('oceanic_relief_m', ('seafloor roughness','ocean floor roughness'), 'm', 'seafloor roughness 400 m'),
-    ('trench_depth_m', ('trench depth','deepest trench depth'), 'm', 'trench depth 9000 m'),
-    ('ridge_height_m', ('ocean ridge height','seafloor ridge height'), 'm', 'ocean ridge height 2000 m'),
-    ('coastal_erosion', ('coastal erosion','wave erosion'), '', 'coastal erosion 1.2'),
-    ('coastal_deposition', ('coastal deposition','coastal sand growth'), '', 'coastal deposition 1.5'),
-    ('resource_abundance', ('resource abundance','mineral abundance'), '', 'resource abundance 1.8'),
-    ('soil_profile_depth_m', ('soil depth','soil profile depth'), 'm', 'soil depth 3 m'),
-    ('treeline_base_m', ('equatorial treeline','treeline height'), 'm', 'equatorial treeline 4500 m'),
-    ('n_towns', ('town count','generated towns'), '', 'town count 300'),
-    ('n_cradles', ('founding hearths','civilization cradles','civilisation cradles'), '', 'founding hearths 8'),
-    ('town_min_separation_km', ('minimum town spacing','town spacing'), 'km', 'town spacing 150 km'),
-    ('realm_reach_km', ('realm reach','realm travel reach'), 'km', 'realm reach 2500 km'),
-    ('star_mass_solar', ('stellar mass','star mass'), 'solar masses', 'star mass 0.8 solar masses'),
-    ('star_luminosity_solar', ('stellar luminosity','star luminosity'), 'solar luminosities', 'star luminosity 1.2 solar luminosities'),
-    ('moon_orbital_period_days', ('moon orbital period','lunar orbital period'), 'days', 'moon orbital period 35 days'),
-    ('moon_inclination_deg', ('moon inclination','lunar inclination'), '°', 'moon inclination 12 degrees'),
-    ('tidal_amplification', ('tidal amplification','tidal strength'), '', 'tidal amplification 1.5'),
-    ('max_tidal_range_m', ('maximum tidal range','tidal range cap'), 'm', 'maximum tidal range 25 m'),
-    ('glacial_sea_level_drop_m', ('glacial sea level drop','ice age sea level drop'), 'm', 'glacial sea level drop 120 m'),
-    ('n_microcontinents', ('microcontinent count','microcontinents'), '', 'microcontinent count 16'),
-    ('n_igneous_provinces', ('flood basalt province count','igneous province count'), '', 'igneous province count 5'),
-    ('igneous_province_height_m', ('flood basalt height','igneous province height'), 'm', 'flood basalt height 1500 m'),
-    ('igneous_province_km', ('flood basalt radius','igneous province radius'), 'km', 'flood basalt radius 900 km'),
-    ('hotspot_chain_length', ('hotspot chain length','hotspot chain islands'), '', 'hotspot chain length 20'),
-    ('coast_raggedness', ('coast roughness','coast raggedness'), '', 'coast roughness 1.4'),
-    ('craton_max_latitude_deg', ('maximum craton latitude','craton latitude limit'), '°', 'maximum craton latitude 65 degrees'),
-    ('range_spacing_km', ('mountain range spacing','range spacing'), 'km', 'mountain range spacing 90 km'),
-    ('range_relief_share', ('mountain valley share','range relief share'), '%', 'mountain valley share 60%'),
-    ('dissection_m', ('valley dissection','valley incision depth'), 'm', 'valley dissection 2400 m'),
-    ('n_interior_basins', ('interior basin count','interior basins'), '', 'interior basin count 8'),
-    ('interior_basin_flood_chance', ('basin flooding chance','basin flood chance'), '%', 'basin flooding chance 30%'),
-    ('rift_shoulder_m', ('rift shoulder height','rift flank height'), 'm', 'rift shoulder height 1400 m'),
-    ('rift_floor_m', ('rift floor elevation','rift valley floor elevation'), 'm', 'rift floor elevation -3000 m'),
-    ('coastal_transition_km', ('coastal transition width','coastal plain transition'), 'km', 'coastal transition width 180 km'),
-    ('floodplain_development', ('floodplain development','floodplain width scale'), '', 'floodplain development 1.6'),
-    ('channel_meander_scale', ('river meander strength','channel meander strength'), '', 'river meander strength 1.8'),
-    ('channel_braiding_threshold', ('river braiding threshold','channel braiding threshold'), '', 'river braiding threshold 0.5'),
-    ('sediment_supply_scale', ('sediment supply','river sediment supply'), '', 'sediment supply 1.5'),
-    ('bank_cohesion_scale', ('river bank cohesion','bank cohesion'), '', 'bank cohesion 1.4'),
-    ('runoff_infiltration_scale', ('runoff infiltration','ground infiltration'), '', 'runoff infiltration 1.2'),
-    ('groundwater_baseflow_fraction', ('groundwater return share','baseflow return share'), '%', 'groundwater return share 75%'),
-    ('vegetation_interception_max', ('canopy interception','vegetation interception'), '%', 'canopy interception 20%'),
-    ('lake_evaporation_scale', ('lake evaporation','lake evaporation scale'), '', 'lake evaporation 1.2'),
-    ('lake_seepage_mm_yr', ('lake seepage','lake bed leakage'), 'mm/year', 'lake seepage 120 mm/year'),
-    ('lake_min_depth_m', ('minimum lake depth','lake depth threshold'), 'm', 'minimum lake depth 40 m'),
-    ('river_threshold_km2', ('river drainage threshold','minimum river drainage area'), 'km²', 'river drainage threshold 12000 km²'),
-    ('hydro_breach_max_depth_m', ('maximum drainage breach depth','drainage breach depth'), 'm', 'maximum drainage breach depth 100 m'),
-    ('forest_cover', ('forest density','forest cover multiplier'), '', 'forest density 1.5'),
-    ('wetland_cover', ('wetland density','wetland cover multiplier'), '', 'wetland density 1.5'),
-    ('glacial_history_strength', ('glacial history strength','ice age imprint'), '', 'glacial history strength 1.5'),
-    ('glacial_sheet_reach_km', ('ice sheet reach','glacial sheet reach'), 'km', 'ice sheet reach 2600 km'),
-    ('glacial_max_erosion_m', ('glacial erosion ceiling','maximum glacial erosion'), 'm', 'glacial erosion ceiling 250 m'),
-    ('glacial_max_cooling_c', ('ice age cooling','glacial cooling'), '°C', 'ice age cooling 9 °C'),
-    ('glacial_fjord_depth_m', ('fjord carving depth','glacial fjord depth'), 'm', 'fjord carving depth 800 m'),
-    ('landscape_erosional_age_myr', ('drainage age','landscape erosion age'), 'Myr', 'drainage age 40 Myr'),
-    ('resource_mountain_bias', ('mountain resource bias','highland mineral bias'), '', 'mountain resource bias 1.2'),
-    ('resource_min_prospectivity', ('minimum resource prospectivity','resource prospectivity threshold'), '%', 'minimum resource prospectivity 30%'),
-    ('solar_constant', ('stellar irradiance','solar constant'), 'W/m²', 'stellar irradiance 1400 W/m²'),
-    ('periapsis_phase_deg', ('periapsis phase','closest approach phase'), '°', 'periapsis phase 90 degrees'),
-    ('substellar_lat_deg', ('substellar latitude','star facing latitude'), '°', 'substellar latitude 20 degrees'),
-    ('substellar_lon_deg', ('substellar longitude','star facing longitude'), '°', 'substellar longitude -60 degrees'),
-    ('target_ice_fraction', ('target ice coverage','target ice cover'), '%', 'target ice coverage 20%'),
-    ('n_cratons', ('craton count','continental nuclei'), '', 'craton count 18'),
-    ('n_assemblies', ('continent assembly count','craton assembly count'), '', 'continent assembly count 6'),
-    ('lone_craton_chance', ('lone craton chance','isolated craton chance'), '%', 'lone craton chance 40%'),
-    ('craton_radius_km', ('craton radius','continental nucleus radius'), 'km', 'craton radius 1800 km'),
-    ('continental_crust_fraction', ('continental crust coverage','continental crust share'), '%', 'continental crust coverage 45%'),
-    ('continent_zone_gap_km', ('continent zone gap','ocean gap between zones'), 'km', 'continent zone gap 1400 km'),
-    ('equator_sst_c', ('equatorial sea temperature','equator sea temperature'), '°C', 'equatorial sea temperature 28 °C'),
-    ('polar_sst_c', ('polar sea temperature','polar ocean temperature'), '°C', 'polar sea temperature -12 °C'),
-    ('lapse_rate_c_per_km', ('temperature lapse rate','altitude cooling rate'), '°C/km', 'temperature lapse rate 6 °C/km'),
-    ('max_seasonal_swing_c', ('maximum seasonal swing','seasonal temperature cap'), '°C', 'maximum seasonal swing 40 °C'),
-    ('hadley_edge_deg', ('Hadley cell edge','Hadley edge latitude'), '°', 'Hadley cell edge 30 degrees'),
-    ('itcz_shift_deg', ('rain belt migration','ITCZ migration'), '°', 'rain belt migration 12 degrees'),
-    ('thermal_pressure_gain', ('monsoon pressure strength','thermal pressure gain'), '', 'monsoon pressure strength 0.6'),
-    ('max_wind_ms', ('maximum wind speed','wind speed cap'), 'm/s', 'maximum wind speed 40 m/s'),
-    ('orographic_gain', ('orographic rain strength','mountain rainfall gain'), '', 'orographic rain strength 3.5'),
-    ('global_mean_precip_mm', ('global annual rainfall','planetary rainfall budget'), 'mm/year', 'global annual rainfall 1300 mm/year'),
-    ('glacier_melt_mm_yr', ('glacier meltwater','inherited ice meltwater'), 'mm/year', 'glacier meltwater 400 mm/year'),
-    ('fluvial_erosion_scale', ('river erosion strength','fluvial erosion strength'), '', 'river erosion strength 1.4'),
-    ('hillslope_diffusion_scale', ('hillslope creep strength','slope diffusion strength'), '', 'hillslope creep strength 0.8'),
-    ('delta_min_drainage_km2', ('delta drainage threshold','minimum delta drainage'), 'km²', 'delta drainage threshold 90000 km²'),
-    ('lake_min_area_km2', ('substantial lake area threshold','large lake area threshold'), 'km²', 'substantial lake area threshold 8000 km²'),
-    ('primary_ridge_count', ('primary ridge count','spreading system count'), '', 'primary ridge count 5'),
-    ('plate_motion_coherence', ('plate motion coherence','coherent plate motion'), '%', 'plate motion coherence 80%'),
-    ('plate_motion_twist', ('plate motion twist','plate rotation share'), '%', 'plate motion twist 20%'),
-    ('ridge_anchor_separation_deg', ('ridge anchor separation','spreading system separation'), '°', 'ridge anchor separation 45 degrees'),
-    ('rift_flood_share', ('rift flooding share','flooded rift share'), '%', 'rift flooding share 40%'),
-    ('rift_segment_share', ('rift graben share','rift trough share'), '%', 'rift graben share 60%'),
-    ('rift_sill_uplift_m', ('rift sill uplift','rift sill height'), 'm', 'rift sill uplift 500 m'),
-    ('land_break_m', ('lowland coast detail height','low coast detail amplitude'), 'm', 'lowland coast detail height 300 m'),
-    ('land_break_reach_km', ('lowland coast detail reach','low coast inland reach'), 'km', 'lowland coast detail reach 200 km'),
-    ('land_break_relief_m', ('lowland coast detail ceiling','low coast elevation ceiling'), 'm', 'lowland coast detail ceiling 450 m'),
-    ('active_margin_transition_km', ('active margin width','active coast transition'), 'km', 'active margin width 100 km'),
-    ('ferrel_edge_deg', ('Ferrel cell edge','subpolar low latitude'), '°', 'Ferrel cell edge 65 degrees'),
-    ('desert_min_area_km2', ('minimum desert area','desert area threshold'), 'km²', 'minimum desert area 50000 km²'),
-    ('hydro_micro_depression_area_km2', ('small basin fill area','micro depression area threshold'), 'km²', 'small basin fill area 2000 km²'),
-    ('hydro_micro_depression_depth_m', ('small basin fill depth','micro depression depth threshold'), 'm', 'small basin fill depth 30 m'),
-    ('river_perennial_min_fraction', ('perennial river low flow share','perennial low flow fraction'), '%', 'perennial river low flow share 15%'),
-    ('lake_closed_salinity_aridity', ('closed lake salinity aridity','salt lake aridity threshold'), '', 'closed lake salinity aridity 0.5'),
-    ('glacial_max_deposition_m', ('glacial deposition ceiling','maximum glacial deposition'), 'm', 'glacial deposition ceiling 90 m'),
-    ('glacial_lake_density', ('glacial lake density','ice age lake density'), '', 'glacial lake density 1.5'),
-    ('n_secondary', ('secondary settlement centres','secondary settlement centers'), '', 'secondary settlement centres 20'),
-    ('n_minor_realms', ('minor realm count','minor polity count'), '', 'minor realm count 12'),
-    ('wilderness_share', ('unclaimed land share','wilderness land share'), '%', 'unclaimed land share 35%'),
-    ('port_share', ('sheltered port share','port selection share'), '%', 'sheltered port share 60%'),
-    ('settled_landmass_min_km2', ('minimum settled landmass area','settled landmass area threshold'), 'km²', 'minimum settled landmass area 1200000 km²'),
-    ('atlas_lake_shore_detail', ('lake shore detail','lake shoreline irregularity'), '%', 'lake shore detail 30%'),
-    ('erosion_passes', ('erosion passes','erosion rounds'), '', 'erosion passes 3'),
-    ('biome_smoothing_passes', ('biome smoothing passes','biome smoothing rounds'), '', 'biome smoothing passes 2'),
-    ('river_convergence_min', ('river convergence threshold','minimum river convergence'), '', 'river convergence threshold 3'),
-    ('hydro_depression_epsilon_m', ('drainage flat relief','flat drainage increment'), 'm', 'drainage flat relief 0.5 m'),
-    ('hydro_breach_max_length_cells', ('drainage breach cell limit','maximum drainage breach cells'), '', 'drainage breach cell limit 20'),
-    ('river_min_mean_discharge_m3s', ('minimum mean river flow','mean river discharge threshold'), 'm³/s', 'minimum mean river flow 5 m³/s'),
-    ('river_min_peak_discharge_m3s', ('minimum peak river flow','peak river discharge threshold'), 'm³/s', 'minimum peak river flow 20 m³/s'),
-    ('river_perennial_min_discharge_m3s', ('perennial river minimum flow','perennial discharge threshold'), 'm³/s', 'perennial river minimum flow 2 m³/s'),
-    ('snowmelt_base_temperature_c', ('snowmelt base temperature','snowmelt temperature threshold'), '°C', 'snowmelt base temperature 1 °C'),
-    ('banded_iron_peak_age_myr', ('banded iron peak age','iron formation peak age'), 'Myr', 'banded iron peak age 2500 Myr'),
-    ('banded_iron_window_myr', ('banded iron age window','iron formation age window'), 'Myr', 'banded iron age window 800 Myr'),
-    ('rift_segment_scale', ('rift segmentation scale','rift segment frequency'), '', 'rift segmentation scale 60'),
-    ('interior_basin_lobes', ('interior basin lobes','basin lobe count'), '', 'interior basin lobes 4'),
-    ('w_resources', ('resource settlement weight','settlement mineral weight'), '', 'resource settlement weight 0.1'),
-    ('road_coarsen', ('political grid coarsening','realm planning grid scale'), '', 'political grid coarsening 4'),
-    ('coastal_rise_m_per_km', ('coastal land rise','passive coast land slope'), 'm/km', 'coastal land rise 10 m/km'),
-    ('active_margin_rise_m_per_km', ('active coast land rise','active margin land slope'), 'm/km', 'active coast land rise 30 m/km'),
-    ('nearshore_depth_m_per_km', ('passive nearshore depth gradient','passive nearshore slope'), 'm/km', 'passive nearshore depth gradient 15 m/km'),
-    ('active_nearshore_depth_m_per_km', ('active nearshore depth gradient','active nearshore slope'), 'm/km', 'active nearshore depth gradient 50 m/km'),
-    ('rift_sill_floor', ('rift sill depth share','rift sill trough share'), '%', 'rift sill depth share 25%'),
-    ('rift_flood_gain', ('rift flooding depth multiplier','failed rift depth gain'), '', 'rift flooding depth multiplier 2'),
-    ('name_max_syllables', ('maximum name syllables','name syllable limit'), '', 'maximum name syllables 6'),
-    ('name_family_min', ('minimum language families','minimum naming families'), '', 'minimum language families 2'),
-    ('name_family_max', ('maximum language families','maximum naming families'), '', 'maximum language families 8'),
-    ('plate_junction_repair_passes', ('plate junction repair passes','plate junction repair rounds'), '', 'plate junction repair passes 4'),
-    ('hotspot_island_km', ('volcanic island radius','hotspot island radius'), 'km', 'volcanic island radius 80 km'),
-    ('hotspot_swell_m', ('hotspot swell height','volcanic chain swell'), 'm', 'hotspot swell height 600 m'),
-    ('interior_basin_km', ('interior basin radius','inland basin radius'), 'km', 'interior basin radius 1200 km'),
-    ('interior_basin_depth_m', ('interior basin depth','inland basin depth'), 'm', 'interior basin depth 900 m'),
-    ('temp_profile_exponent', ('latitude temperature exponent','temperature profile exponent'), '', 'latitude temperature exponent 0.5'),
-    ('ice_albedo_cooling_c', ('ice albedo cooling','ice reflection cooling'), '°C', 'ice albedo cooling 6 °C'),
-    ('ice_sheet_hold_c', ('ice sheet summer tolerance','inherited ice warmth tolerance'), '°C', 'ice sheet summer tolerance 2 °C'),
-    ('ocean_thermal_damping', ('ocean seasonal swing share','ocean temperature swing share'), '%', 'ocean seasonal swing share 25%'),
-    ('land_thermal_damping', ('land seasonal swing share','land temperature swing share'), '%', 'land seasonal swing share 35%'),
-    ('continentality_gain', ('inland seasonal amplification','continental seasonality gain'), '', 'inland seasonal amplification 1.2'),
-    ('heat_transport_passes', ('heat transport passes','meridional heat transport rounds'), '', 'heat transport passes 20'),
-    ('itcz_land_boost', ('land rain belt boost','continental rain belt boost'), '', 'land rain belt boost 1.2'),
-    ('pressure_smoothing_km', ('pressure smoothing distance','pressure smoothing scale'), 'km', 'pressure smoothing distance 600 km'),
-    ('divergence_smoothing_km', ('wind divergence smoothing distance','divergence smoothing scale'), 'km', 'wind divergence smoothing distance 500 km'),
-    ('convergence_gain', ('convergence rainfall strength','convergence rain gain'), '', 'convergence rainfall strength 4'),
-    ('convective_gain', ('convective rainfall strength','convective rain gain'), '', 'convective rainfall strength 2'),
-    ('subsidence_suppression', ('sinking air rain suppression','subsidence rain suppression'), '%', 'sinking air rain suppression 80%'),
-    ('land_recycle', ('land rainfall recycling','rainfall recycling share'), '%', 'land rainfall recycling 65%'),
-    ('eddy_mixing', ('storm moisture mixing','eddy moisture mixing'), '', 'storm moisture mixing 0.6'),
-    ('eddy_length_km', ('storm moisture transport distance','eddy transport distance'), 'km', 'storm moisture transport distance 500 km'),
-    ('storm_wander_ms', ('storm track wandering speed','storm meander speed'), 'm/s', 'storm track wandering speed 4 m/s'),
-    ('current_sst_gain', ('ocean current temperature influence','current sea temperature limit'), '°C', 'ocean current temperature influence 8 °C'),
-    ('evaporation_rate', ('surface evaporation coefficient','surface evaporation rate'), '', 'surface evaporation coefficient 0.06'),
-    ('sst_advect_iterations', ('sea temperature advection passes','ocean temperature advection rounds'), '', 'sea temperature advection passes 100'),
-    ('groundwater_recession_per_year', ('groundwater drainage rate','aquifer drainage rate'), '1/year', 'groundwater drainage rate 1.5 per year'),
-    ('major_river_threshold_km2', ('major river drainage threshold','large river drainage threshold'), 'km²', 'major river drainage threshold 250000 km²'),
-    ('delta_max_slope', ('maximum delta slope','delta slope ceiling'), '%', 'maximum delta slope 0.13%'),
-    ('delta_max_depth_m', ('maximum delta water depth','delta water depth limit'), 'm', 'maximum delta water depth 300 m'),
-    ('delta_reach_km', ('delta fan reach','delta fan length'), 'km', 'delta fan reach 200 km'),
-    ('erosion_strength', ('overall erosion strength','combined erosion strength'), '', 'overall erosion strength 1.2'),
-    ('w_agriculture', ('agriculture settlement weight','farming settlement weight'), '', 'agriculture settlement weight 0.5'),
-    ('w_water', ('freshwater settlement weight','water settlement weight'), '', 'freshwater settlement weight 0.2'),
-    ('w_coast', ('coastal settlement weight','coast settlement weight'), '', 'coastal settlement weight 0.2'),
-    ('w_terrain', ('terrain settlement weight','terrain suitability weight'), '', 'terrain settlement weight 0.2'),
-    ('w_highland', ('highland settlement weight','upland settlement weight'), '', 'highland settlement weight 0.15'),
-    ('w_season', ('seasonality settlement weight','seasonal settlement weight'), '', 'seasonality settlement weight 0.1'),
-    ('road_max_link_km', ('maximum road link distance','road link distance limit'), 'km', 'maximum road link distance 3000 km'),
-    ('road_wall_elev_m', ('road mountain detour height','road detour elevation'), 'm', 'road mountain detour height 4500 m'),
-    ('pass_min_elev_m', ('minimum pass elevation','pass elevation threshold'), 'm', 'minimum pass elevation 1000 m'),
-    ('pass_min_climb_m', ('minimum pass climb','pass climb threshold'), 'm', 'minimum pass climb 600 m'),
-    ('pass_min_separation_km', ('minimum pass spacing','pass spacing'), 'km', 'minimum pass spacing 800 km'),
-    ('port_max_coast_km', ('maximum port coast distance','port coast distance limit'), 'km', 'maximum port coast distance 180 km'),
-    ('sea_lane_max_km', ('maximum sea lane distance','sea lane distance limit'), 'km', 'maximum sea lane distance 4000 km'),
-    ('irrigation_gain', ('desert irrigation strength','river irrigation strength'), '', 'desert irrigation strength 1.2'),
-    ('cradle_min_separation_km', ('founding hearth spacing','civilisation cradle spacing'), 'km', 'founding hearth spacing 1600 km'),
-    ('interior_basin_depth_spread', ('basin depth variability','interior basin depth spread'), '', 'basin depth variability 0.8'),
-    ('interior_basin_aspect_min', ('minimum basin elongation','minimum basin aspect ratio'), '', 'minimum basin elongation 1.5'),
-    ('interior_basin_aspect_max', ('maximum basin elongation','maximum basin aspect ratio'), '', 'maximum basin elongation 3'),
-    ('treeline_fall_m_per_deg', ('treeline latitude falloff','treeline fall per latitude'), 'm/degree', 'treeline latitude falloff 60 m/degree'),
-    ('tropical_wet_floor_mm', ('tropical wetness floor','tropical wet rainfall floor'), 'mm/year', 'tropical wetness floor 800 mm/year'),
-    ('temperate_rain_mm', ('temperate rainforest threshold','temperate rainforest rainfall'), 'mm/year', 'temperate rainforest threshold 1800 mm/year'),
-    ('savanna_max_precip_mm', ('savanna rainfall ceiling','maximum savanna rainfall'), 'mm/year', 'savanna rainfall ceiling 1900 mm/year'),
-    ('koppen_offset_summer_mm', ('summer dominated aridity offset','summer rain aridity offset'), 'mm/year', 'summer dominated aridity offset 300 mm/year'),
-    ('koppen_offset_even_mm', ('even rainfall aridity offset','balanced rainfall aridity offset'), 'mm/year', 'even rainfall aridity offset 150 mm/year'),
-    ('koppen_offset_winter_mm', ('winter dominated aridity offset','winter rain aridity offset'), 'mm/year', 'winter dominated aridity offset 20 mm/year'),
-    ('reef_max_depth_m', ('maximum reef water depth','reef water depth limit'), 'm', 'maximum reef water depth 80 m'),
-    ('reef_min_temp_c', ('minimum reef temperature','reef temperature floor'), '°C', 'minimum reef temperature 22 °C'),
-    ('shelf_sea_depth_m', ('shelf sea depth threshold','shelf sea depth limit'), 'm', 'shelf sea depth threshold 250 m'),
-    ('craton_lobe_reach', ('continental lobe reach','craton lobe reach'), '', 'continental lobe reach 1.4'),
-    ('craton_lobe_taper', ('continental lobe taper','craton lobe taper'), '', 'continental lobe taper 0.7'),
-    ('craton_gulf_scale', ('continental gulf frequency','craton gulf frequency'), '', 'continental gulf frequency 6'),
-    ('craton_shape_spread', ('continental shape variability','craton shape variability'), '', 'continental shape variability 0.5'),
-    ('dissection_scale', ('valley detail frequency','dissection frequency'), '', 'valley detail frequency 120'),
-    ('land_break_scale', ('lowland coast detail frequency','low coast detail frequency'), '', 'lowland coast detail frequency 150'),
-    ('land_break_polar_cap', ('polar coast detail multiplier','polar lowland coast detail'), '', 'polar coast detail multiplier 4'),
-    ('interior_basin_wobble', ('basin outline irregularity','inland basin irregularity'), '', 'basin outline irregularity 1.1'),
-    ('summit_soft_ceiling_m', ('summit soft ceiling','mountain summit ceiling'), 'm', 'summit soft ceiling 6500 m'),
-    ('relief_scale', ('overall relief multiplier','terrain relief multiplier'), '', 'overall relief multiplier 1.2'),
-    ('volcanism', ('volcanic relief strength','volcanism multiplier'), '', 'volcanic relief strength 1.3'),
-    ('ridge_reach_km', ('ocean ridge influence width','spreading ridge influence reach'), 'km', 'ocean ridge influence width 800 km'),
-    ('trench_reach_km', ('ocean trench influence width','subduction trench influence reach'), 'km', 'ocean trench influence width 220 km'),
-    ('coastal_plain_m', ('coastal plain height','coastal plain base elevation'), 'm', 'coastal plain height 100 m'),
-    ('terrain_sea_level_fraction', ('foundation water threshold','heightmap water threshold'), '%', 'foundation water threshold 45%'),
-    ('terrain_land_max_m', ('foundation maximum land height','heightmap summit height'), 'm', 'foundation maximum land height 7000 m'),
-    ('terrain_ocean_depth_m', ('foundation maximum ocean depth','heightmap ocean depth'), 'm', 'foundation maximum ocean depth 9000 m'),
-    ('terrain_height_gamma', ('foundation height gamma','heightmap height gamma'), '', 'foundation height gamma 1.2'),
-    ('terrain_guide_strength', ('foundation guidance strength','terrain guide strength'), '%', 'foundation guidance strength 70%'),
-    ('terrain_range_height_m', ('foundation mountain range height','painted mountain range height'), 'm', 'foundation mountain range height 2500 m'),
-    ('terrain_class_steer', ('painted climate steering','foundation climate steering'), '', 'painted climate steering 1.2'),
-    ('plate_boundary_warp', ('plate boundary distortion','plate boundary warp'), '', 'plate boundary distortion 0.4'),
-    ('craton_warp', ('continental coastline distortion','craton coastline warp'), '', 'continental coastline distortion 0.15'),
-    ('craton_gulf_warp', ('continental gulf distortion','craton gulf warp'), '', 'continental gulf distortion 0.3'),
-    ('collision_reach_km', ('continental collision reach','collision influence width'), 'km', 'continental collision reach 700 km'),
-    ('arc_continent_reach_km', ('continental arc reach','continental arc influence width'), 'km', 'continental arc reach 750 km'),
-    ('arc_probe_km', ('volcanic arc probe distance','arc continent probe distance'), 'km', 'volcanic arc probe distance 450 km'),
-    ('noise_octaves', ('terrain noise octaves','fractal noise octaves'), '', 'terrain noise octaves 6'),
-    ('noise_base_frequency', ('terrain base noise frequency','fractal base frequency'), '', 'terrain base noise frequency 2.5'),
-    ('noise_lacunarity', ('terrain noise lacunarity','fractal noise lacunarity'), '', 'terrain noise lacunarity 2.2'),
-    ('noise_gain', ('terrain noise persistence','fractal noise gain'), '', 'terrain noise persistence 0.6'),
-    ('seam_window_km', ('map seam search width','ocean seam window'), 'km', 'map seam search width 1800 km'),
-    ('atlas_supersample', ('atlas supersampling','atlas samples per axis'), '', 'atlas supersampling 2'),
-    ('plate_max_dimension', ('maximum atlas dimension','atlas maximum image dimension'), 'px', 'maximum atlas dimension 10000 pixels'),
-    ('atlas_village_label_density', ('village label density','minor settlement label density'), '%', 'village label density 60%'),
-    ('atlas_coast_weight_px', ('atlas coast stroke width','atlas coastline stroke width'), 'px', 'atlas coast stroke width 1.5 px'),
-    ('atlas_ground_softness', ('atlas ground softness','atlas relief softness'), '', 'atlas ground softness 0.6'),
-    ('data_map_detail_scale', ('data map detail multiplier','data map detail scale'), '', 'data map detail multiplier 2'),
-    ('plate_speed_min', ('minimum plate motion rate','minimum plate angular speed'), '°/Myr', 'minimum plate motion rate 0.8 degrees/Myr'),
-    ('plate_speed_max', ('maximum plate motion rate','maximum plate angular speed'), '°/Myr', 'maximum plate motion rate 3.6 degrees/Myr'),
-    ('oceanic_base_m', ('oceanic platform elevation','oceanic base elevation'), 'm', 'oceanic platform elevation -4200 m'),
-    ('abyssal_floor_m', ('abyssal floor elevation','deep ocean floor elevation'), 'm', 'abyssal floor elevation -6000 m'),
-    ('slope_depth_m', ('continental slope elevation','shelf slope elevation'), 'm', 'continental slope elevation -1600 m'),
-    ('shelf_depth_outer_m', ('outer shelf floor elevation','outer shelf elevation'), 'm', 'outer shelf floor elevation -150 m'),
-    ('shelf_depth_inner_m', ('inner shelf floor elevation','inner shelf elevation'), 'm', 'inner shelf floor elevation -60 m'),
-    ('shelf_outer_km', ('outer continental shelf width','outer shelf width'), 'km', 'outer continental shelf width 250 km'),
-    ('shelf_inner_km', ('inner continental shelf width','inner shelf width'), 'km', 'inner continental shelf width 40 km'),
-    ('hillshade_exaggeration', ('hillshade relief exaggeration','hillshade vertical exaggeration'), '', 'hillshade relief exaggeration 4'),
-    ('hillshade_azimuth_deg', ('hillshade light azimuth','hillshade illumination azimuth'), '°', 'hillshade light azimuth 300 degrees'),
-    ('graticule_step_deg', ('graticule spacing','map graticule interval'), '°', 'graticule spacing 15 degrees'),
-    ('plate_width_world', ('world atlas width','world plate image width'), 'px', 'world atlas width 5000 pixels'),
-    ('plate_width_continent', ('continental atlas width','continent plate image width'), 'px', 'continental atlas width 4500 pixels'),
-    ('plate_width_region', ('regional atlas width','regional plate image width'), 'px', 'regional atlas width 4000 pixels'),
-    ('atlas_memory_headroom', ('atlas memory allowance','atlas available memory share'), '%', 'atlas memory allowance 60%'),
-    ('atlas_coast_hachures', ('offshore coast stroke count','coastal hachure count'), '', 'offshore coast stroke count 3'),
-    ('data_map_coast_detail', ('data map coast detail','data map shoreline detail'), '%', 'data map coast detail 20%'),
-    ('atlas_coast_detail', ('atlas coast detail','atlas shoreline detail'), '%', 'atlas coast detail 40%'),
-    ('plate_region_km', ('regional atlas span','regional plate framing height'), 'km', 'regional atlas span 1800 km'),
-    ('story_seed', ('story generation seed','world lore seed'), '', 'story generation seed 42'),
-    ('n_themes', ('magic theme count','fantasy theme count'), '', 'magic theme count 4'),
-    ('power_radius_km', ('place of power radius','power region radius'), 'km', 'place of power radius 500 km'),
-    ('leyline_max_km', ('maximum leyline length','leyline distance limit'), 'km', 'maximum leyline length 8000 km'),
-    ('drawn_realm_hold', ('authored border hold','drawn realm border strength'), '%', 'authored border hold 80%'),
-    ('plate_max_continents', ('maximum continental atlas plates','continental atlas plate limit'), '', 'maximum continental atlas plates 5'),
-    ('plate_max_regions', ('maximum regional atlas plates','regional atlas plate limit'), '', 'maximum regional atlas plates 8'),
-    ('brush_variants', ('painted stamp variants','atlas brush variant count'), '', 'painted stamp variants 8'),
-    ('climate_samples_per_year', ('climate samples per year','annual climate samples'), '', 'climate samples per year 8'),
-    ('rainout_base', ('background rainout rate','base rainout rate'), '', 'background rainout rate 0.006'),
-    ('snowmelt_factor_mm_c_day', ('degree day snowmelt rate','snowmelt degree day factor'), 'mm/°C/day', 'degree day snowmelt rate 3.2 mm/°C/day'),
+    ("radius_km", ("planet radius", "world radius"), "km", "planet radius 7000 km"),
+    ("gravity", ("surface gravity",), "m/s²", "surface gravity 12 m/s²"),
+    ("day_length_hours", ("day length", "length of day", "length of the day", "rotation period"),
+     "hours", "day length 30 hours"),
+    ("year_length_days", ("year length", "length of year", "length of the year"), "days",
+     "year length 600 days"),
+    ("surface_pressure_bar", ("air pressure", "surface pressure", "atmospheric pressure"), "bar",
+     "air pressure 1.5 bar"),
+    ("orbital_distance_au", ("orbital distance", "orbit distance"), "AU", "orbital distance 1.2 AU"),
+    ("orbital_eccentricity", ("orbital eccentricity",), "", "orbital eccentricity 0.2"),
+    ("star_luminosity_solar", ("star luminosity", "stellar luminosity"), "solar luminosities",
+     "star luminosity 0.5 solar luminosities"),
+    ("moon_mass_lunar", ("moon mass", "lunar mass"), "lunar masses", "moon mass 2 lunar masses"),
+    ("moon_distance_km", ("moon distance", "lunar distance"), "km", "moon distance 400000 km"),
+    ("atmospheric_greenhouse_c", ("greenhouse warming",), "°C", "greenhouse warming 5 °C"),
+    ("equator_sst_c", ("equatorial sea temperature", "equator sea temperature"), "°C",
+     "equatorial sea temperature 28 °C"),
+    ("polar_sst_c", ("polar sea temperature", "polar ocean temperature"), "°C",
+     "polar sea temperature -12 °C"),
+    ("global_mean_precip_mm", ("global annual rainfall", "global rainfall"), "mm/year",
+     "global annual rainfall 1300 mm/year"),
+    ("target_ice_fraction", ("ice coverage", "ice cover"), "%", "ice coverage 20%"),
+    ("target_land_fraction", ("land coverage", "land cover"), "%", "land coverage 40%"),
+    ("ocean_salinity_ppt", ("ocean salinity", "sea salinity"), "ppt", "ocean salinity 40 ppt"),
+    ("n_plates", ("plate count", "number of plates", "tectonic plate count",
+                  "number of tectonic plates", "tectonic plates"), "", "plate count 24"),
+    ("n_hotspots", ("hotspot count", "number of hotspots", "volcanic hotspots"), "",
+     "hotspot count 12"),
+    ("max_orogeny_m", ("mountain height", "mountain belt height"), "m", "mountain height 7000 m"),
+    ("n_towns", ("town count", "number of towns"), "", "town count 300"),
+    ("town_min_separation_km", ("town spacing", "minimum town spacing"), "km", "town spacing 150 km"),
+    ("n_cradles", ("civilisation cradles", "civilization cradles", "founding hearths"), "",
+     "civilisation cradles 8"),
+    ("n_minor_realms", ("minor realm count", "number of minor realms"), "", "minor realm count 12"),
+    ("wilderness_share", ("unclaimed land share", "wilderness share"), "%", "unclaimed land share 35%"),
 )
-_NUMBER = r'([+-]?(?:\d+(?:\.\d*)?|\.\d+))'
-_EXPLICIT_BOUNDS = {
-    'equator_sst_c': (-100,100), 'polar_sst_c': (-100,100),
-    'delta_min_drainage_km2': (1,100000000), 'lake_min_area_km2': (1,100000000),
-    'hotspot_island_km': (1,20000), 'interior_basin_km': (1,30000), 'temp_profile_exponent': (.01,10),
-    'ice_albedo_cooling_c': (0,100), 'ocean_thermal_damping': (0,1),
-    'land_thermal_damping': (0,1), 'continentality_gain': (0,10),
-    'itcz_land_boost': (0,10), 'pressure_smoothing_km': (1,30000),
-    'divergence_smoothing_km': (1,30000), 'convergence_gain': (0,100),
-    'convective_gain': (0,100), 'subsidence_suppression': (0,1),
-    'land_recycle': (0,1), 'eddy_mixing': (0,10), 'eddy_length_km': (1,30000),
-    'storm_wander_ms': (0,1000), 'current_sst_gain': (0,100), 'evaporation_rate': (0,1),
-    'delta_max_slope': (0,1), 'delta_max_depth_m': (-30000,0),
-    'major_river_threshold_km2': (1,100000000), 'delta_reach_km': (1,30000),
-    'w_agriculture': (0,10), 'w_water': (0,10), 'w_coast': (0,10),
-    'w_terrain': (0,10), 'w_highland': (0,10), 'w_season': (0,10),
-    'interior_basin_depth_spread': (0,3),
-    'treeline_fall_m_per_deg': (0,500), 'reef_min_temp_c': (-100,100),
-    'craton_lobe_reach': (.1,4), 'craton_lobe_taper': (.01,1),
-    'craton_gulf_scale': (.1,200), 'craton_shape_spread': (0,2),
-    'interior_basin_wobble': (0,3), 'relief_scale': (0,5), 'volcanism': (0,5),
-    'ridge_reach_km': (1,30000), 'trench_reach_km': (1,30000),
-    'plate_boundary_warp': (0,2), 'craton_warp': (0,2), 'craton_gulf_warp': (0,2),
-    'collision_reach_km': (1,30000), 'arc_continent_reach_km': (1,30000), 'arc_probe_km': (1,30000),
-    'noise_octaves': (1,16), 'noise_base_frequency': (.01,100), 'noise_lacunarity': (1,8),
-    'noise_gain': (0,1), 'seam_window_km': (1,30000),
-    'atlas_coast_weight_px': (.1,20), 'atlas_ground_softness': (0,1),
-    'plate_speed_min': (0,100), 'plate_speed_max': (0,100),
-    'oceanic_base_m': (-30000,0), 'abyssal_floor_m': (-30000,0), 'slope_depth_m': (-30000,0),
-    'shelf_depth_outer_m': (-30000,0), 'shelf_depth_inner_m': (-30000,0),
-    'shelf_outer_km': (0,30000), 'shelf_inner_km': (0,30000),
-    'hillshade_exaggeration': (0,30), 'hillshade_azimuth_deg': (0,360), 'graticule_step_deg': (1,90),
-    'atlas_coast_hachures': (0,12), 'atlas_coast_detail': (0,1), 'plate_region_km': (1,30000),
-    'n_themes': (1,6), 'power_radius_km': (1,30000), 'leyline_max_km': (0,40000),
-    'rainout_base': (0,1),
+#: Names too plain to say whose number it is. They are reported with the
+#: qualified name to write, and never read: "an island of radius 1200 km" is
+#: an island's radius, not the planet's.
+BARE = {
+    "radius_km": ("radius",),
+    "gravity": ("gravity",),
+    "day_length_hours": ("day lasts", "day of"),
+    "year_length_days": ("year lasts", "year of"),
+    "orbital_eccentricity": ("eccentricity",),
+    "ocean_salinity_ppt": ("salinity",),
+    "n_plates": ("plates",),
+    "n_hotspots": ("hotspots",),
 }
+#: Settings whose bounds the configuration does not declare.
+_EXPLICIT_BOUNDS = {"equator_sst_c": (-100, 100), "polar_sst_c": (-100, 100)}
+#: Warming is a difference: 9 °F of warming is 5 °C, with no origin offset.
+_DIFFERENCES = {"atmospheric_greenhouse_c"}
+_CONNECT = r"(?:\s+(?:of|is|at|equals|to))*\s*[:=]?\s*"
+#: Anything an author might mean as a number, so a malformed one is still
+#: reported: "3e2", "1,5", "1.000.000".
+_WRITTEN = r"(?P<raw>[+-]?\.?\d[\d.,]*+(?:[ \u00a0\u202f]\d{3}(?!\d))*(?:e[+-]?\d+)?)"
+#: Any unit after a number, so a report quotes the whole request.
+_ANY_UNIT = r"(?:\s*(?P<unit>" + "|".join(unit_pattern(unit) for unit in UNITS) + r")(?![\w/^]))?"
+_UNCERTAIN = re.compile(r"\b(?:no|not|without|avoid|maybe|perhaps|at least|at most)\s*$", re.I)
+_RANGE = re.compile(r"\s*(?:to|through|or|[-–—]|±|\+/-|and)\s*[+-]?\d", re.I)
 
 
 def bounds(field):
     from .config import LIMITS
-    low,high = LIMITS.get(field, _EXPLICIT_BOUNDS.get(field,
-        (-30000,0) if field=='trench_depth_m' else (0,30000)))
-    return (0.0 if field=='target_ice_fraction' else low),high
+    low, high = LIMITS.get(field, _EXPLICIT_BOUNDS.get(field, (0, 30000)))
+    # -1 is "let the ice emerge", a choice Advanced offers and prose does not.
+    return (0.0 if field == "target_ice_fraction" else low), high
+
+
+def _label(names):
+    return names[0][:1].upper() + names[0][1:]
+
+
+def _shown(number):
+    return f"{number:,.0f}" if abs(number) >= 1000 else f"{number:.4g}"
+
+
+def _limits(field, unit, written):
+    """A setting's bounds, said in the unit the author wrote."""
+    low, high = bounds(field)
+    if unit == "%":
+        return f"{_shown(low * 100)}% to {_shown(high * 100)}%"
+    if not unit:
+        return f"{_shown(low)} to {_shown(high)}"
+    difference = field in _DIFFERENCES
+    (low, name), (high, _name) = (said(bound, written, unit, difference=difference) for bound in (low, high))
+    return f"{_shown(low)} to {_shown(high)} {name}"
+
+
+def _evidence(match):
+    """The words read, from the name to the number or its unit."""
+    end = match.end("unit") if match["unit"] else match.end("raw")
+    return match.string[match.start():end].rstrip(".,")
+
+
+def _unit_hint(unit, example):
+    wanted = "a percentage" if unit == "%" else "one of these units: " + ", ".join(labels(unit))
+    return f"{wanted}, as in “{example}”"
+
+
+@lru_cache(maxsize=1)
+def _patterns():
+    rows = []
+    for field, names, unit, example in SPECS:
+        suffix = r"\s*(?P<unit>" + unit_pattern(unit) + r")(?![\w/^])(?!\s*(?:/|per\b|\^))"
+        for qualified, words in ((True, names), (False, BARE.get(field, ()))):
+            if not words:
+                continue
+            name = "(?:" + "|".join(re.escape(word) for word in words) + ")"
+            # A bare name is reported only with its unit: "a day of 3 kings"
+            # is a story, "a day of 30 hours" is a length of day.
+            tail = suffix if unit and not qualified else f"(?:{suffix})?"
+            rows.append((re.compile(r"\b" + name + _CONNECT + _WRITTEN + tail + r"(?!\w)", re.I),
+                         field, names, unit, example, qualified))
+    return rows
+
+
+@lru_cache(maxsize=1)
+def _measured_names():
+    """Limits measurements, which the search checks and nothing sets."""
+    from .brief_limits import metric_ranges
+    from .metric_requests import ALIASES
+    plain = {metric["id"]: metric["label"] for metric in metric_ranges()}
+    names = {alias: plain[metric] for metric, aliases in ALIASES.items() if metric in plain
+             for alias in aliases if " " in alias}
+    alternatives = "|".join(re.escape(name) for name in sorted(names, key=len, reverse=True))
+    return re.compile(rf"\b(?P<name>{alternatives})" + _CONNECT + _WRITTEN + _ANY_UNIT, re.I), names
+
+
+@lru_cache(maxsize=1)
+def _advanced_names():
+    """Advanced settings by the names their controls show, past the ones above."""
+    from .config import CONFIG, config_schema
+    from .setting_help import option_label, unit_for
+    kept = {field for field, *_rest in SPECS} | {"axial_tilt_deg"}
+    names = {}
+    for group in config_schema(CONFIG):
+        for item in group["fields"]:
+            field = item["name"]
+            current = getattr(CONFIG, field, None)
+            if field in kept or isinstance(current, bool) or not isinstance(current, (int, float)):
+                continue
+            label = option_label(field, unit_for(field, current))
+            # One-word labels ("Width", "Volcanism") are ordinary prose.
+            if " " in label:
+                names.setdefault(label.casefold(), (label, group["name"][:1] + group["name"][1:].lower()))
+    alternatives = "|".join(r"\s+".join(map(re.escape, name.split()))
+                            for name in sorted(names, key=len, reverse=True))
+    return re.compile(rf"\b(?P<name>{alternatives})" + _CONNECT + _WRITTEN + _ANY_UNIT, re.I), names
+
+
+def _read(match, field, names, unit, example):
+    """The value a qualified instruction asks for, or why it cannot be read."""
+    from .config import CONFIG
+    raw = match["raw"].rstrip(".,")
+    evidence = _evidence(match)
+    label = _label(names)
+    if not re.fullmatch(NUMBER, raw):
+        return None, (f"“{evidence}” was not read: write the number in digits, with a dot for "
+                      "decimals and commas or spaces between thousands (for example 1,000 or 2.5).")
+    if ambiguous(raw):
+        whole = value(raw.replace(".", ""))
+        return None, (f"“{evidence}” was not read: {raw} could mean {value(raw):g} or {_shown(whole)}. "
+                      f"Write {value(raw):g} or {_shown(whole)}.")
+    if unit and not match["unit"]:
+        return None, f"“{evidence}” was not read: {label} needs {_unit_hint(unit, example)}."
+    written = match["unit"] or ""
+    number = convert(value(raw), written, unit, difference=field in _DIFFERENCES)
+    # 35% is 0.35, not 0.35000000000000003: the review shows what was written.
+    number = float(f"{number:.12g}")
+    low, high = bounds(field)
+    if not math.isfinite(number) or not low <= number <= high:
+        return None, (f"“{evidence}” was not read: {label} runs from "
+                      f"{_limits(field, unit, written)}.")
+    if isinstance(getattr(CONFIG, field), int):
+        if not float(number).is_integer():
+            return None, f"“{evidence}” was not read: {label} takes a whole number."
+        number = int(number)
+    return number, ""
 
 
 def matches(text):
-    """Return the same (match, table-row) shape as brief._matches, plus limits."""
-    from .config import CONFIG
-    hits, notes, claims, requests, owned = [], [], [], [], []
-    for field, names, unit, example in SPECS:
-        name = '(?:' + '|'.join(re.escape(name) for name in names) + ')'
-        suffix = r'\s*(?P<unit>' + unit_pattern(unit) + r')(?![\w/^])(?!\s*(?:/|per\b|\^))' if unit else r'(?![\w.])'
-        pattern = re.compile(r'\b' + name + r'(?:\s+(?:of|is|at|equals|to))*\s*[:=]?\s*' + _NUMBER + suffix, re.I)
-        requests.extend((match,field,names,unit,pattern) for match in pattern.finditer(text))
-    # A named feature radius owns its entire phrase, even when invalid or
-    # uncertain. The generic planet "radius" alias must not turn its suffix
-    # into a second planetary instruction or an unrelated bounds warning.
-    for match,field,names,unit,pattern in sorted(requests,key=lambda row:(row[0].start(),-row[0].end())):
-        if any(start<=match.start() and match.end()<=end for start,end in owned):
+    """Explicit numbers as (match, table-row) hits, reports, and claimed spans.
+
+    A claimed span is the reader's even when nothing is proposed from it, so
+    no vaguer cue reads the same words: "maybe gravity 2 g" asks for no
+    heavy-gravity planet either.
+    """
+    hits, notes, claims, owned = [], [], [], []
+    found = [(match, *row) for pattern, *row in _patterns() for match in pattern.finditer(text)]
+
+    def free(match):
+        return not any(start < match.end() and match.start() < end for start, end in owned)
+    # The longest name at a place owns it: "tectonic plates 24" is one
+    # request, not a second one for "plates".
+    found.sort(key=lambda row: (row[0].start(), -row[0].end()))
+    for match, field, names, unit, example, qualified in found:
+        if not free(match):
             continue
         owned.append(match.span())
-        # A minimum, maximum, hypothetical or negated number is not an exact setting.
-        prefix = text[max(0,match.start()-35):match.start()]
         claims.append((match, field))
-        if re.search(r'\b(?:no|not|without|avoid|maybe|perhaps|at least|at most)\s*$', prefix, re.I):
+        evidence = _evidence(match)
+        if not qualified:
+            written = evidence[match.start("raw") - match.start():]
+            notes.append((match.start(), f"“{evidence}” was not read: it does not say whose it is. "
+                                         f"Write “{names[0]} {written}” to set the planet's."))
             continue
-        if re.match(r'\s*(?:to|through|or|[-–—]|±|\+/-|and)\s*[+-]?\d', text[match.end():], re.I):
-            notes.append(f'“{match[0]}” begins a range or choice. Use one exact setting here, or a measured range in Limits.')
+        before = text[max(0, match.start() - 35):match.start()]
+        if _UNCERTAIN.search(before):
+            notes.append((match.start(), f"“{evidence}” was not read: the words before it make it "
+                                         "uncertain or negate it."))
             continue
-        value = convert(float(match[1]), match['unit'] if unit else '', unit,
-                        difference=field in {'atmospheric_greenhouse_c','max_seasonal_swing_c','glacial_max_cooling_c',
-                            'ice_albedo_cooling_c','ice_sheet_hold_c','current_sst_gain'})
-        if field in ('trench_depth_m','delta_max_depth_m'): value = -abs(value)
-        integer = isinstance(getattr(CONFIG,field), int)
-        low, high = bounds(field)
-        if not math.isfinite(value) or not low<=value<=high or integer and not value.is_integer():
-            notes.append(f'“{match[0]}” is outside {field.replace("_"," ")} limits ({low:g}–{high:g}); no numeric change was proposed.')
+        if _RANGE.match(text[match.end():]):
+            notes.append((match.start(), f"“{evidence}” begins a range or choice. Use one exact "
+                                         "setting here, or a measured range in Limits."))
             continue
-        if field=='climate_samples_per_year' and value not in (4,8,12):
-            notes.append(f'“{match[0]}” needs 4, 8 or 12 climate samples per year; no numeric change was proposed.')
+        number, why = _read(match, field, names, unit, example)
+        if why:
+            notes.append((match.start(), why))
             continue
-        value = int(value) if integer else value
-        label = f'{names[0].capitalize()}: {value:g}' + ('%' if unit=='%' else f' {unit}' if unit else '')
-        if unit == '%': label = f'{names[0].capitalize()}: {value*100:g}%'
-        hits.append((match, (pattern.pattern, {field:value}, label)))
-    return sorted(hits,key=lambda row:row[0].start()), notes, claims
+        shown = f"{number * 100:g}%" if unit == "%" else f"{number:g}" + (f" {unit}" if unit else "")
+        hits.append((match, (match.re.pattern, {field: number}, f"{_label(names)}: {shown}")))
+    measured, plain = _measured_names()
+    for match in measured.finditer(text):
+        if free(match):
+            owned.append(match.span())
+            claims.append((match, ""))
+            notes.append((match.start(), f"“{_evidence(match)}” was not read: "
+                                         f"{plain[match['name'].casefold()]} is measured on each candidate, "
+                                         "not set. Add it to Must have or Prefer and the search checks it."))
+    advanced, settings = _advanced_names()
+    for match in advanced.finditer(text):
+        if free(match):
+            owned.append(match.span())
+            claims.append((match, ""))
+            label, group = settings[" ".join(match["name"].casefold().split())]
+            notes.append((match.start(), f"“{_evidence(match)}” was not read: the description sets "
+                                         f"the numbers an author writes. Advanced has this one: {label}, "
+                                         f"under {group}."))
+    return (sorted(hits, key=lambda row: row[0].start()),
+            [note for _at, note in sorted(notes, key=lambda row: row[0])], claims)
 
 
 def vocabulary():
-    return [{'phrases':[example], 'sets':field, 'control':'settings-body', 'value':None,
-             'reads_as':f'An exact {names[0]} instruction, applied only after review. '
-                        + f'Allowed instruction values: {bounds(field)[0]:g}–{bounds(field)[1]:g} in saved setting units.'
-                        + (' Choose 4, 8 or 12 samples.' if field=='climate_samples_per_year' else '')
-                        + (f' Accepted units: {", ".join(labels(unit))}.' if unit else '')}
-            for field,names,unit,example in SPECS]
+    rows = [{"phrases": [example, *names[1:]], "sets": field, "control": "settings-body", "value": None,
+             "reads_as": f"Sets {names[0]} after review, from {_limits(field, unit, unit)}."
+                         + (f" Accepted units: {', '.join(labels(unit))}." if unit else "")}
+            for field, names, unit, example in SPECS]
+    rows.append({"phrases": ["radius 1200 km", "year of 300 days", "gravity 2 g"],
+                 "sets": "", "control": "", "value": None,
+                 "reads_as": "Reported, not read: a bare name does not say whose number it is. "
+                             "Write planet radius, year length or surface gravity to set the planet's."})
+    rows.append({"phrases": ["erosion passes 3", "Hadley edge 30 degrees"],
+                 "sets": "", "control": "", "value": None,
+                 "reads_as": "Reported, not read: every other Advanced setting written with a number "
+                             "is named back with where it lives. Open all Advanced controls to set it."})
+    return rows

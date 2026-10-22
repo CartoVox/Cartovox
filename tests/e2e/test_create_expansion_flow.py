@@ -64,16 +64,16 @@ def test_weighted_requirements_and_authored_areas_survive_reopening(atlas_page,t
 @pytest.mark.viewports('desktop',reason='Exact numeric Apply uses the same controls at every viewport.')
 def test_numeric_prose_applies_exact_values_only_after_review(atlas_page):
     page = _describe(atlas_page)
-    page.locator('#brief-thesis').fill('day length 30 hours, soil depth 3 m')
+    page.locator('#brief-thesis').fill('day length 30 hours, plate count 24')
     day = page.locator('[data-thesis-apply="settings.day_length_hours"]')
     day.wait_for(state='visible')
     assert page.evaluate('Number(state.settingsValues.day_length_hours)') != 30
     day.click()
     page.wait_for_function('Number(state.settingsValues.day_length_hours)===30')
-    page.locator('[data-thesis-apply="settings.soil_profile_depth_m"]').click()
-    page.wait_for_function('Number(state.settingsValues.soil_profile_depth_m)===3')
+    page.locator('[data-thesis-apply="settings.n_plates"]').click()
+    page.wait_for_function('Number(state.settingsValues.n_plates)===24')
     atlas_page.reload();_describe(atlas_page)
-    page.wait_for_function('Number(state.settingsValues.day_length_hours)===30 && Number(state.settingsValues.soil_profile_depth_m)===3')
+    page.wait_for_function('Number(state.settingsValues.day_length_hours)===30 && Number(state.settingsValues.n_plates)===24')
 
 
 @pytest.mark.viewports('desktop',reason='Dynamic translations and control preservation share one interface-language runtime.')
@@ -103,10 +103,10 @@ def test_new_controls_translate_without_replacing_their_inputs(atlas_page):
 def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page,tmp_path):
     from world.search import controlled_variations, search_candidates, wire_result
     page = _describe(atlas_page)
-    page.locator('#brief-thesis').fill('tides off, disable city maps, global annual rainfall 40 inches/year, land rainfall recycling 65%, ice albedo cooling 10.8 °F, freshwater settlement weight 0.3, maximum road link distance 2000 miles, groundwater drainage rate 1.2 per year, treeline latitude falloff 200 feet per degree, minimum reef temperature 77 °F, foundation guidance strength 70%, terrain noise octaves 6, atlas coast stroke width 1.5 px, automatic foundation waterline off, foundation land heights guide, minimum plate motion rate 0.8 degrees/Myr, abyssal floor elevation -6 km, atlas palette parchment, atlas titles off, story generation seed 42, name apostrophe policy forbid, magic system cost moderate, atlas depth contours off, climate samples per year 8, degree day snowmelt rate 0.4 cm/°C/day, background rainout rate 0.008')
-    page.locator('#brief-suggestion-search').fill('climate samples')
+    page.locator('#brief-thesis').fill('tides off, disable city maps, global annual rainfall 40 inches/year, polar sea temperature 23 °F, air pressure 1.2 bar, town spacing 100 miles, minor realm count 12, unclaimed land share 35%, automatic foundation waterline off, foundation land heights guide, atlas palette parchment, atlas titles off, name apostrophe policy forbid, magic system cost moderate, atlas depth contours off')
+    page.locator('#brief-suggestion-search').fill('town spacing')
     page.locator('[data-thesis-apply-matching]').click()
-    page.wait_for_function('Number(state.settingsValues.climate_samples_per_year)===8')
+    page.wait_for_function('Math.abs(Number(state.settingsValues.town_min_separation_km)-160.9344)<1e-9')
     page.locator('[data-review-filter-reset]').click()
     page.locator('[data-thesis-apply-all]').click()
     page.wait_for_function('state.settingsValues.tides_enabled===false && !document.getElementById("header-city-maps").checked && Number(state.settingsValues.global_mean_precip_mm)===1016')
@@ -293,20 +293,14 @@ def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page,
     for field,value in chosen['variation_overrides'].items(): assert config[field]==value
     assert config['tides_enabled'] is False and config['generate_city_maps'] is False
     assert config['global_mean_precip_mm']==1016
-    assert config['w_water']==.3 and config['road_max_link_km']==pytest.approx(3218.688)
-    assert config['groundwater_recession_per_year']==1.2
-    assert config['treeline_fall_m_per_deg']==pytest.approx(60.96) and config['reef_min_temp_c']==pytest.approx(25)
-    assert config['terrain_guide_strength']==pytest.approx(.7) and config['noise_octaves']==6
-    assert config['atlas_coast_weight_px']==1.5
+    assert config['polar_sst_c']==pytest.approx(-5) and config['surface_pressure_bar']==1.2
+    assert config['town_min_separation_km']==pytest.approx(160.9344)
+    assert config['n_minor_realms']==12 and config['wilderness_share']==.35
     assert config['terrain_sea_level_auto'] is False and config['terrain_land_heights']=='guide'
-    assert config['plate_speed_min']==pytest.approx(.8) and config['abyssal_floor_m']==-6000
     assert config['palette']=='parchment' and config['draw_titles'] is False
-    assert config['climate_samples_per_year']==8 and config['snowmelt_factor_mm_c_day']==pytest.approx(4)
-    assert config['rainout_base']==pytest.approx(.008)
     assert config['day_length_hours']==30 and config['moon_distance_km']==450000
-    assert config['story_seed']==42 and config['name_apostrophe_policy']=='forbid'
+    assert config['name_apostrophe_policy']=='forbid'
     assert config['magic_cost']=='moderate' and config['atlas_depth_contours'] is False
-    assert config['land_recycle']==.65 and config['ice_albedo_cooling_c']==pytest.approx(6)
     assert chosen['variation_overrides']['rift_floor_m'] <= answers['variations']['compiled_overrides'].get('rift_floor_m',-1500)
     assert json.loads((world/'world_brief.json').read_text())['region_briefs']==authored
     from world.override import get_world_overrides

@@ -75,9 +75,9 @@ def test_all_advertised_local_feature_aliases_use_the_existing_region_engine(wor
 
 def test_local_requests_do_not_swallow_a_separate_global_setting():
     from world.brief import read_thesis, vocabulary
-    result=read_thesis('salt marsh in the northeast; cave system in the south; tidal amplification 1.5')
+    result=read_thesis('salt marsh in the northeast; cave system in the south; moon mass 1.5 lunar masses')
     assert len(result['places']['proposals'])==2
     assert [(row['field'],row['value']) for row in result['cues']]==[
-        ('settings.tidal_amplification',{'tidal_amplification':1.5})]
+        ('settings.moon_mass_lunar',{'moon_mass_lunar':1.5})]
     assert len(vocabulary()['places'])==len(PLACEMENT_WORDS)
     assert any('tidal marsh' in row['phrases'] for row in vocabulary()['places'])

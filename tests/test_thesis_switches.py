@@ -107,10 +107,8 @@ def test_foundation_modes_do_not_guess_from_uncertain_or_competing_choices(words
     assert not matches(words)[0] and read_thesis(words)['cues']==[]
 
 
-def test_manual_foundation_threshold_and_guidance_are_separate_reviewed_controls():
-    result=read_thesis('automatic foundation waterline off, foundation water threshold 45%, '
-        'foundation land heights guide, foundation guidance strength 70%')
+def test_foundation_switches_are_separate_reviewed_controls_beside_a_number():
+    result=read_thesis('automatic foundation waterline off, land coverage 45%, '
+        'foundation land heights guide')
     settings={key:value for cue in result['cues'] for key,value in cue['value'].items()}
-    assert settings.pop('terrain_land_heights')=='guide'
-    assert settings.pop('terrain_sea_level_auto') is False
-    assert settings==pytest.approx(dict(terrain_sea_level_fraction=.45,terrain_guide_strength=.7))
+    assert settings==dict(terrain_sea_level_auto=False,target_land_fraction=.45,terrain_land_heights='guide')
