@@ -127,7 +127,7 @@ def test_old_revision_alone_cannot_certify_mixed_numerical_fields(tmp_path, monk
     "world_data.npz", "world_summary.json", "world_lore.json", "WORLDBOOK.md",
     "climate_coupling.json",
     "01_relief.png", "projection_sources/01_relief.png", "plates/world.png",
-    "codex/_generated/Overview.md", "handbooks/Realm.md", "arms/realm_1.svg",
+    "handbooks/Realm.md", "arms/realm_1.svg",
     "city_plans/C1.png", "vectors/world_map.svg", "realm_handbooks.zip", "vectors_bundle.zip",
 ])
 def test_every_delivered_surface_participates_in_completion_evidence(tmp_path, relative):
@@ -140,6 +140,18 @@ def test_every_delivered_surface_participates_in_completion_evidence(tmp_path, r
     assert not result["verified"]
     assert relative in result["changed"]
     assert (world / relative).read_bytes() == b"partially replaced"
+
+
+def test_derived_cache_is_outside_the_completion_seal(tmp_path):
+    world = saved_world(tmp_path)
+    record = seal(world)
+    assert "codex/_generated/Overview.md" not in record["files"]
+    # A compact backup omits generated pages; their absence or a redraw
+    # never makes the restored simulation look interrupted.
+    (world / "codex/_generated/Overview.md").unlink()
+    assert publication.verify(world)["verified"]
+    (world / "codex/_generated/Overview.md").write_bytes(b"redrawn page")
+    assert publication.verify(world)["verified"]
 
 
 @pytest.mark.parametrize("boundary", range(5))

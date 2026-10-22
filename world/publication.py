@@ -22,7 +22,9 @@ from .windows_safe import replace_file
 SCHEMA_VERSION = 1
 FILENAME = "publication_state.json"
 # Public, generated state only. Revisions, manuscripts, author overrides, job
-# logs and caches are intentionally outside this completion record.
+# logs and derived caches (world/storage.py's classify_path, which includes the
+# generated Compendium pages) are outside this completion record, so a compact
+# backup that leaves the cache out restores to a world that still verifies.
 RECORD_FILES = frozenset({
     "world_data.npz", "world_config.json", "world_summary.json", "world_lore.json",
     "world_lore.generated.json", "world_names.generated.json", "name_sites.json",
@@ -35,8 +37,7 @@ RECORD_FILES = frozenset({
     "terrain_import.json", "nation_brief_report.json", "realm_handbooks.zip", "vectors_bundle.zip",
     "terrain_datum_migration.json",
 })
-GENERATED_FOLDERS = ("projection_sources", "plates", "arms", "handbooks", "codex/_generated",
-                     "city_plans", "vectors")
+GENERATED_FOLDERS = ("projection_sources", "plates", "arms", "handbooks", "city_plans", "vectors")
 _MAP = re.compile(r"\d{2}_.+\.(?:png|svg)\Z", re.IGNORECASE)
 
 
@@ -80,7 +81,8 @@ def _inventory(root: Path) -> list[str]:
             dirs[:] = [name for name in dirs if name != "retired" and not name.startswith(".")]
             names.update((Path(parent) / name).relative_to(root).as_posix()
                          for name in files if not name.startswith("."))
-    return sorted(names)
+    from .storage import classify_path
+    return sorted(name for name in names if classify_path(name) != "derived_cache")
 
 
 def _fingerprint(path: Path) -> str:
