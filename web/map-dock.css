@@ -501,8 +501,10 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
 /* Popovers are placed by map-dock.js towards the room; until then they are
    invisible, so a menu never flashes where it will not stay. */
 #tab-studio #map-viewport > .map-dock-layout.is-floating :is(.map-dock-popover, #export-dropdown-menu):not([data-open]) { visibility: hidden; }
+/* Up from the bar, a popover stands clear of the grip on its top edge as
+   well as the bar (map-dock.js sizes it to the room above the grip). */
 #tab-studio #map-viewport > .map-dock-layout.is-floating :is(.map-dock-popover, #export-dropdown-menu)[data-open="up"] {
-  position: absolute; top: auto; bottom: calc(100% + 16px); right: auto;
+  position: absolute; top: auto; bottom: calc(100% + 24px + var(--space-2)); right: auto;
 }
 #tab-studio #map-viewport > .map-dock-layout.is-floating :is(.map-dock-popover, #export-dropdown-menu)[data-open="down"] {
   position: absolute; top: calc(100% + 8px); bottom: auto; right: auto;

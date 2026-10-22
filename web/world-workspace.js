@@ -595,6 +595,27 @@
           const political = node('map-political-layers');
           if (political) viewPanel.appendChild(political);
         }
+        // At laptop heights the popover scrolls; its name and its close
+        // stay at the top while it does.
+        if (viewPanel && !viewPanel.querySelector(':scope > .world-view-head')) {
+          const head = element('div', 'world-view-head');
+          const title = element('strong', 'world-view-head-title', t('Map appearance'));
+          title.dataset.i18n = 'Map appearance';
+          const close = element('button', 'icon-btn world-view-close');
+          close.type = 'button';
+          close.dataset.panelClose = '';
+          close.setAttribute('aria-label', t('Close Map appearance'));
+          close.dataset.i18nAttrs = 'aria-label';
+          close.append(icon('i-close'));
+          listen(close, 'click', () => {
+            const menu = node('map-view-menu');
+            if (!menu) return;
+            menu.open = false;
+            menu.querySelector('summary')?.focus({ preventScroll: true });
+          });
+          head.append(title, close);
+          viewPanel.prepend(head);
+        }
         // The View trigger was one word for three things -- appearance,
         // map aids and the planet. Its popover was already titled Map
         // appearance; the trigger now says so.

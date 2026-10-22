@@ -453,6 +453,50 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .untried-tools {
 :where(body.world-workspace-ready) #tab-studio #map-view-menu > .map-dock-popover .map-style-note:empty {
   display: none;
 }
+/* The popover takes the room above the bar (map-dock.js caps it there) and
+   scrolls inside it; its name and close stay at the top while it does. */
+:where(body.world-workspace-ready) #tab-studio #map-view-menu > .map-dock-popover {
+  max-height: min(86dvh, 760px);
+  padding-top: 0;
+}
+:where(body.world-workspace-ready) #tab-studio #map-view-menu .world-view-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 0 calc(var(--space-4) * -1);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--dock-line);
+  background: var(--dock-bg);
+}
+:where(body.world-workspace-ready) #tab-studio #map-view-menu .world-view-head-title {
+  color: var(--dock-ink-2);
+  font: 500 var(--text-2xs)/1.2 var(--mono);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+:where(body.world-workspace-ready) #tab-studio #map-view-menu .world-view-close {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--dock-ink-3);
+}
+:where(body.world-workspace-ready) #tab-studio #map-view-menu .world-view-close .icon {
+  width: 14px;
+  height: 14px;
+}
+:where(body.world-workspace-ready) #tab-studio #map-view-menu .world-view-close:is(:hover, :focus-visible) {
+  background: var(--dock-bg-hover);
+  color: var(--dock-ink);
+}
 :where(body.world-workspace-ready) #tab-studio #map-view-menu > .map-dock-popover .map-detail-control {
   padding: 0;
 }
@@ -2440,5 +2484,27 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
     :has(#render-studio[open])) .world-readout-line > :is(#map-distance-scale, #map-hover-reading) { display: none; }
   #app #tab-studio .studio-layout:is(:has(#editor-toolbar.sculpt-workspace-ready[open]:not(.is-minimized)),
     :has(#render-studio[open])) .world-readout-line > #map-mouse-coords { grid-area: 1 / 1; }
+}
+}
+
+/* With room at desktop sizes the Map aids say their names under their
+   icons; at laptop heights they stay icons with their names in the tips. */
+@media (min-width: 1281px) and (min-height: 860px) {
+@layer workspaces {
+  :where(body.world-workspace-ready) #tab-studio #map-view-menu > .map-dock-popover {
+    width: min(380px, calc(100vw - 32px));
+  }
+  :where(body.world-workspace-ready) #tab-studio #map-view-menu .world-view-aids-row > .hud-action {
+    flex-direction: column;
+    gap: var(--space-1);
+    aspect-ratio: auto;
+    min-height: 64px;
+    padding: var(--space-2) 2px;
+    color: var(--dock-ink-2);
+    font: 500 var(--text-2xs)/1.2 var(--sans);
+    white-space: normal;
+    overflow-wrap: normal;
+    text-align: center;
+  }
 }
 }
