@@ -105,7 +105,7 @@ def test_fixed_light_and_reviewed_places_roundtrip(atlas_page, tmp_path):
     change_number(row.locator('[data-place-field="lat"]'), 45)
     change_number(row.locator('[data-place-field="lon"]'), -90)
     assert page.evaluate('(collectWorldRecipe().brief.region_briefs || []).length') == 0
-    host.locator('section > strong').scroll_into_view_if_needed()
+    host.locator('.thesis-places > summary').scroll_into_view_if_needed()
     page.screenshot(path=str(ARTIFACTS / f'placed-features-review-{name}.png'))
     row.locator('[data-place-apply]').click()
     expect(host.locator('[data-place-remove]')).to_have_count(1)
@@ -137,14 +137,16 @@ def test_fixed_light_and_reviewed_places_roundtrip(atlas_page, tmp_path):
     expect(page.locator('#permanent-light-lon')).to_have_value('90')
     assert page.evaluate('collectWorldRecipe().brief.region_briefs') == recipe['brief']['region_briefs']
 
-    # The eight-area cap also holds when existing areas came from a recipe.
+    # The area cap (32, world/thesis_places.MAX_PLACES) also holds when
+    # existing areas came from a recipe.
     capped = json.loads(json.dumps(recipe))
     template = capped['brief']['region_briefs'][0]
+    extra = 32 - len(capped['brief']['region_briefs'])
     capped['brief']['region_briefs'].extend({**template, 'id': f'extra-{index}', 'name': f'Extra area {index}'}
-                                           for index in range(5))
+                                           for index in range(extra))
     load_recipe(page, capped, tmp_path)
     page.locator('#brief-tab-story').click()
-    expect(page.locator('#brief-placed-features [data-place-remove]')).to_have_count(8)
+    expect(page.locator('#brief-placed-features [data-place-remove]')).to_have_count(32)
     with page.expect_response('**/api/brief/reading', timeout=30000):
         page.locator('#brief-thesis').fill('mountains in northeast')
     pending = page.locator('#brief-placed-features [data-place-apply]')
@@ -153,4 +155,4 @@ def test_fixed_light_and_reviewed_places_roundtrip(atlas_page, tmp_path):
     page.locator('#brief-placed-features [data-place-remove]').first.click()
     expect(pending).to_be_enabled()
     pending.click()
-    assert len(page.evaluate('collectWorldRecipe().brief.region_briefs')) == 8
+    assert len(page.evaluate('collectWorldRecipe().brief.region_briefs')) == 32
