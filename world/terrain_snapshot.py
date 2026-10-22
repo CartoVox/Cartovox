@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 
 from .manifest import atomic_write_json, load_manifest, read_json
-from .windows_safe import atomic_write_bytes
+from .windows_safe import atomic_write_bytes, remove_tree, replace_file
 
 KIND = 'cartovox-rebuild-map'
 FILENAME = 'source_terrain_snapshot.npz'
@@ -156,45 +156,90 @@ FOUNDATION_FILES = ('world_config.json', 'overrides.json', FILENAME,
                     'atlas_source.json')
 
 
-def install(world_dir, data):
+STAGE = '.terrain-install'
+PLAN = 'plan.json'
+
+
+def install(world_dir, data, *, hold=False):
+    """Make ``data`` the world's terrain foundation as one change.
+
+    Every foundation file is written into a staging folder first, and its
+    plan is the single commit point: a process exit before it leaves the
+    world as it was, one after it is finished by :func:`recover`. ``hold``
+    keeps this world's own rivers, settlements, names and lore, which later
+    rebuilds redraw rather than simulate; they are already in the folder.
+    """
+    from .edit_schema import normalise_overrides
     from .tectonic_guide import write_sidecar
+    from . import world_reproduction
+    recover(world_dir)
     with np.load(io.BytesIO(data), allow_pickle=False) as archive:
         meta = read_metadata(archive)
         if meta is None:
             raise ValueError('A saved terrain snapshot is required')
         guide = plate_guide(archive['plate_id'], archive['authored_land']) if 'plate_id' in archive.files else None
-        preserve = 'cartovox_world' in archive.files
-        if preserve:
-            from .world_reproduction import unpack
-            records = unpack(archive['cartovox_world'].tobytes(),
-                             elevation=archive['elevation'], land=archive['authored_land'])
     cfg = read_json(os.path.join(world_dir, 'world_config.json'), {})
     if not cfg:
         raise ValueError('This world has no saved configuration')
-    atomic_write_bytes(os.path.join(world_dir, FILENAME), data)
-    sidecar = os.path.join(world_dir, FILENAME + '.tectonics.npz')
-    if guide:
-        write_sidecar(sidecar, guide)
-    elif os.path.exists(sidecar):
-        os.unlink(sidecar)
     cfg.update(terrain_heightmap_path=FILENAME, terrain_ground='as_supplied',
                terrain_image_mode='auto', terrain_sea_level_auto=False,
                terrain_source_sea_level_m=0.0, sea_level_m=0.0, terrain_sea_level_fraction=0.5,
                terrain_complete_world=False, geologic_foundation_path='')
     if guide:
         cfg['tectonic_intent_path'] = ''
-    atomic_write_json(os.path.join(world_dir, 'world_config.json'), cfg)
-    atomic_write_json(os.path.join(world_dir, 'overrides.json'), meta['author_edits'])
-    atomic_write_json(os.path.join(world_dir, 'terrain_import_recipe.json'), {
-        'source_filename': FILENAME, 'using_kind': 'elevation-metres',
-        'sea_level': 0.0, 'operations': [], 'world_completion': {'enabled': False},
-        'outcome': {'id': 'as_supplied', 'ground': 'as_supplied'},
-        'rebuild_snapshot': True,
-        **({'drawn_canvas': meta['drawn_canvas']} if meta.get('drawn_canvas') else {})})
-    from .world_reproduction import enable, disable
-    if preserve and not os.path.isfile(os.path.join(world_dir, 'atlas_source.json')):
-        atomic_write_bytes(os.path.join(world_dir, 'atlas_source.json'), records['atlas_source.json'])
-    (enable if preserve else disable)(world_dir)
+    stage = Path(world_dir, STAGE)
+    stage.mkdir()
+    try:
+        atomic_write_bytes(str(stage / FILENAME), data)
+        if guide:
+            write_sidecar(str(stage / (FILENAME + '.tectonics.npz')), guide)
+        atomic_write_json(str(stage / 'world_config.json'), cfg)
+        atomic_write_json(str(stage / 'overrides.json'), meta['author_edits'])
+        atomic_write_json(str(stage / 'terrain_import_recipe.json'), {
+            'source_filename': FILENAME, 'using_kind': 'elevation-metres',
+            'sea_level': 0.0, 'operations': [], 'world_completion': {'enabled': False},
+            'outcome': {'id': 'as_supplied', 'ground': 'as_supplied'},
+            'rebuild_snapshot': True,
+            **({'drawn_canvas': meta['drawn_canvas']} if meta.get('drawn_canvas') else {})})
+        if hold and not os.path.isfile(os.path.join(world_dir, 'atlas_source.json')):
+            atomic_write_bytes(str(stage / 'atlas_source.json'),
+                               world_reproduction.atlas_source_fallback(world_dir))
+        # The marker binds the hold to exactly the settings and edits staged
+        # here, read back as a rebuild will read them.
+        edits = normalise_overrides(json.loads(json.dumps(meta['author_edits'])))
+        atomic_write_json(str(stage / world_reproduction.MARKER),
+                          world_reproduction.held(cfg, edits) if hold else world_reproduction.RELEASED)
+        written = sorted(entry.name for entry in stage.iterdir() if not entry.name.startswith('.'))
+        atomic_write_json(str(stage / PLAN), {
+            'schema_version': 1, 'write': written,
+            'remove': [] if guide else [FILENAME + '.tectonics.npz']})
+    except BaseException:
+        if not (stage / PLAN).is_file():
+            remove_tree(stage)
+        raise
+    recover(world_dir)
+
+
+def recover(world_dir):
+    """Finish a committed foundation install; drop one that never committed."""
+    stage = Path(world_dir, STAGE)
+    if stage.is_symlink():
+        raise ValueError('The terrain staging folder must not be a symbolic link')
+    if not stage.is_dir():
+        return
+    plan = read_json(str(stage / PLAN), None)
+    if isinstance(plan, dict):
+        names = [*plan.get('write', []), *plan.get('remove', [])]
+        if plan.get('schema_version') != 1 or any(name not in FOUNDATION_FILES for name in names):
+            raise ValueError('The staged terrain foundation is damaged; its files were kept')
+        # Each move is whole; a staged file already moved is skipped, so an
+        # exit part way through is finished by running this again.
+        for name in plan['write']:
+            if (stage / name).is_file():
+                replace_file(stage / name, Path(world_dir, name))
+        for name in plan['remove']:
+            Path(world_dir, name).unlink(missing_ok=True)
+    remove_tree(stage)
 
 
 def remember_files(world_dir):
@@ -203,6 +248,10 @@ def remember_files(world_dir):
 
 
 def restore_files(world_dir, previous):
+    # Putting the previous foundation back supersedes any unfinished install.
+    stage = Path(world_dir, STAGE)
+    if stage.is_dir() and not stage.is_symlink():
+        remove_tree(stage)
     for name, data in previous.items():
         path = Path(world_dir, name)
         if data is not None:

@@ -150,7 +150,7 @@ def test_sculpted_world_archive_portable_restore_and_repeated_regeneration(origi
         path = directory/name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text('Keep this authored file: '+name)
-    terrain_snapshot.install(str(directory), terrain_snapshot.capture(str(directory), preserve_world=True))
+    terrain_snapshot.install(str(directory),terrain_snapshot.capture(str(directory)),hold=True)
     # Exercise an absolute local foundation as well as a portable new folder ID.
     config = read_json(str(directory/'world_config.json'))
     config['terrain_heightmap_path'] = str(directory/terrain_snapshot.FILENAME)

@@ -149,7 +149,7 @@ def test_real_edited_world_sky_survives_archive_restore_reproduction_and_regener
     bundle=reproduction.pack(str(target));imported=root/'worlds'/'copied';imported.mkdir()
     restored=reproduction.restore(str(imported),bundle,terrain_filename='source.npz')
     assert (imported/sky.FILE).read_bytes()==protected[sky.FILE]
-    terrain_snapshot.install(str(target),terrain_snapshot.capture(str(target),preserve_world=True))
+    terrain_snapshot.install(str(target),terrain_snapshot.capture(str(target)),hold=True)
     resimulate_with_overrides(target.name,991,'balanced',{},output_dir=str(target),register=False,reuse_checkpoint=False,log_callback=lambda *_:None)
     assert all((target/n).read_bytes()==b for n,b in protected.items())
 

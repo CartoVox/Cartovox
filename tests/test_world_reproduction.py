@@ -78,7 +78,10 @@ def test_in_place_preservation_and_explicit_terrain_only_release(original,tmp_pa
     config=read_json(str(target/'world_config.json'),{}); config['out_dir']=str(target)
     (target/'world_config.json').write_text(json.dumps(config))
     expected=signature(target)
-    terrain_snapshot.install(str(target),terrain_snapshot.capture(str(target),preserve_world=True))
+    terrain_snapshot.install(str(target),terrain_snapshot.capture(str(target)),hold=True)
+    # Holding in place keeps no second copy of the world inside its foundation.
+    with np.load(target/terrain_snapshot.FILENAME,allow_pickle=False) as foundation:
+        assert reproduction.MEMBER not in foundation.files
     resimulate_with_overrides('saved',991,'balanced',{},output_dir=str(target),register=False,
         reuse_checkpoint=False,log_callback=lambda *_:None)
     assert signature(target)==expected
@@ -107,7 +110,7 @@ def test_held_world_refuses_sculpt_and_settings_before_any_job(original,tmp_path
     source,_=original
     target=tmp_path/'held'; shutil.copytree(source,target)
     (target/'world.json').write_text(json.dumps({'id':'held','seed':991,'active_revision':'r1'}))
-    terrain_snapshot.install(str(target),terrain_snapshot.capture(str(target),preserve_world=True))
+    terrain_snapshot.install(str(target),terrain_snapshot.capture(str(target)),hold=True)
     launcher=Launcher();context={'launch':launcher}
     nudge={'elevation_nudges':[{'lat':0,'lon':20,'radius_km':100,'delta_m':50}]}
     sculpt=jobs.post_resimulate('held',str(target),{'overrides':nudge},context)
@@ -136,7 +139,7 @@ def test_world_without_optional_atlas_source_can_be_preserved(original,tmp_path)
     target=tmp_path/'no-atlas'; shutil.copytree(source,target)
     (target/'atlas_source.json').unlink()
     expected=signature(target)
-    terrain_snapshot.install(str(target),terrain_snapshot.capture(str(target),preserve_world=True))
+    terrain_snapshot.install(str(target),terrain_snapshot.capture(str(target)),hold=True)
     resimulate_with_overrides('saved',991,'balanced',{},output_dir=str(target),register=False,
         reuse_checkpoint=False,log_callback=lambda *_:None)
     actual=signature(target)
@@ -150,7 +153,7 @@ def test_cancel_before_redraw_keeps_completed_world(original,tmp_path):
     from world.jobs import GenerationCancelled
     source,_=original
     target=tmp_path/'cancel'; shutil.copytree(source,target)
-    terrain_snapshot.install(str(target),terrain_snapshot.capture(str(target),preserve_world=True))
+    terrain_snapshot.install(str(target),terrain_snapshot.capture(str(target)),hold=True)
     expected=signature(target)
     def cancel():
         raise GenerationCancelled('Tester cancelled')

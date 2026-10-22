@@ -66,6 +66,20 @@ def digest(value):
                                      allow_nan=False).encode()).hexdigest()
 
 
+def atlas_source_fallback(world_dir):
+    """A minimal atlas source, from the summary, for a world saved without one."""
+    root = Path(world_dir)
+    summary = read_json(str(root/'world_summary.json'), {})
+    transport = read_json(str(root/'transport_source.json'), {})
+    return json.dumps({'schema_version': 1,
+        'hydrology': {'river_reaches': [], 'lake_nodes': (summary.get('standing_water') or {}).get('nodes') or [],
+                      'deltas': summary.get('deltas') or []},
+        'civilization': {'cradles': summary.get('cradles') or [],
+            'secondary': summary.get('secondary_centres') or [], 'towns': summary.get('towns') or []},
+        'settlement': transport.get('settlement') or {},
+        'fantasy': {'regions': summary.get('places_of_power') or [], 'leylines': []}}).encode()
+
+
 def pack(world_dir):
     root = Path(world_dir)
     if not all((root / name).is_file() for name in REQUIRED):
@@ -80,17 +94,7 @@ def pack(world_dir):
                          if p.is_file() and allowed(p.relative_to(root).as_posix()))
     if len(names) > MAX_FILES or sum((root/name).stat().st_size for name in names) > MAX_EXPANDED:
         raise ValueError('The saved world exceeds the rebuild-map limit; use a project backup.')
-    fallback = None
-    if not (root/'atlas_source.json').is_file():
-        summary = read_json(str(root/'world_summary.json'), {})
-        transport = read_json(str(root/'transport_source.json'), {})
-        fallback = json.dumps({'schema_version': 1,
-            'hydrology': {'river_reaches': [], 'lake_nodes': (summary.get('standing_water') or {}).get('nodes') or [],
-                          'deltas': summary.get('deltas') or []},
-            'civilization': {'cradles': summary.get('cradles') or [],
-                'secondary': summary.get('secondary_centres') or [], 'towns': summary.get('towns') or []},
-            'settlement': transport.get('settlement') or {},
-            'fantasy': {'regions': summary.get('places_of_power') or [], 'leylines': []}}).encode()
+    fallback = None if (root/'atlas_source.json').is_file() else atlas_source_fallback(root)
     output = _BundleBuffer()
     with zipfile.ZipFile(output, 'w', zipfile.ZIP_DEFLATED, strict_timestamps=False) as archive:
         for name in sorted(names):
@@ -153,14 +157,22 @@ def config_values(cfg):
                                   if key != 'out_dir'}))
 
 
-def enable(world_dir):
+RELEASED = {'schema_version': 1, 'enabled': False}
+
+
+def held(config, edits):
+    """The marker that holds a world's features for these saved settings and edits."""
     from .config import load_saved_config
+    cfg, _ = load_saved_config(config)
+    return {'schema_version': 1, 'enabled': True, 'config': config_values(cfg),
+            'author_edits': digest(edits),
+            'note': 'Rivers, settlements, names and lore are held; rebuilds redraw the saved world.'}
+
+
+def enable(world_dir):
     from .override import get_world_overrides
-    cfg, _ = load_saved_config(read_json(os.path.join(world_dir, 'world_config.json'), {}))
-    atomic_write_json(os.path.join(world_dir, MARKER), {
-        'schema_version': 1, 'enabled': True, 'config': config_values(cfg),
-        'author_edits': digest(get_world_overrides(world_dir)),
-        'note': 'Rivers, settlements, names and lore are held; rebuilds redraw the saved world.'})
+    atomic_write_json(os.path.join(world_dir, MARKER), held(
+        read_json(os.path.join(world_dir, 'world_config.json'), {}), get_world_overrides(world_dir)))
 
 
 def enabled(world_dir):
@@ -168,7 +180,7 @@ def enabled(world_dir):
 
 
 def disable(world_dir):
-    atomic_write_json(os.path.join(world_dir, MARKER), {'schema_version': 1, 'enabled': False})
+    atomic_write_json(os.path.join(world_dir, MARKER), RELEASED)
 
 
 def restore(world_dir, payload, *, terrain_filename):

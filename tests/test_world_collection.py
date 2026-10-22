@@ -339,7 +339,7 @@ def test_real_generated_named_world_and_rebuild_receipt_round_trip(tmp_path,monk
     expected=signature(directory)
     from world import terrain_snapshot
     from world.override import resimulate_with_overrides
-    terrain_snapshot.install(str(directory),terrain_snapshot.capture(str(directory),preserve_world=True))
+    terrain_snapshot.install(str(directory),terrain_snapshot.capture(str(directory)),hold=True)
     resimulate_with_overrides(directory.name,manifest['seed'],'balanced',{},output_dir=str(directory),register=False,
                              reuse_checkpoint=False,log_callback=lambda *_:None)
     assert signature(directory)==expected

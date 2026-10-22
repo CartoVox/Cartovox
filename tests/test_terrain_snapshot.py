@@ -83,6 +83,54 @@ def test_install_restore_and_current_recipe(tmp_path):
     assert snapshot.remember_files(str(tmp_path)) == before
 
 
+class _Exit(BaseException):
+    """A process exit, as far as the code under test can tell."""
+
+
+def test_an_install_is_one_change_whatever_moment_it_stops(tmp_path):
+    saved(tmp_path)
+    (tmp_path / (snapshot.FILENAME + '.tectonics.npz')).write_bytes(b'an older plate sidecar')
+    before = snapshot.remember_files(str(tmp_path))
+    data = snapshot.capture(str(tmp_path))
+    clean = tmp_path / 'clean'
+    clean.mkdir()
+    for name, value in before.items():
+        if value is not None:
+            (clean / name).write_bytes(value)
+    snapshot.install(str(clean), data)
+    installed = snapshot.remember_files(str(clean))
+    # Stopped while staging: nothing in the world changed, nothing is left.
+    real_write = snapshot.atomic_write_json
+    def stop_at_plan(path, value):
+        if path.endswith(snapshot.PLAN):
+            raise _Exit()
+        real_write(path, value)
+    with patch.object(snapshot, 'atomic_write_json', stop_at_plan), pytest.raises(_Exit):
+        snapshot.install(str(tmp_path), data)
+    assert snapshot.remember_files(str(tmp_path)) == before
+    assert not (tmp_path / snapshot.STAGE).exists()
+    # Stopped after the plan, part way through the moves: finished later.
+    real_replace, moves = snapshot.replace_file, []
+    def stop_after_one(source, target):
+        if moves:
+            raise _Exit()
+        moves.append(target)
+        real_replace(source, target)
+    with patch.object(snapshot, 'replace_file', stop_after_one), pytest.raises(_Exit):
+        snapshot.install(str(tmp_path), data)
+    assert snapshot.remember_files(str(tmp_path)) not in (before, installed)
+    snapshot.recover(str(tmp_path))
+    assert snapshot.remember_files(str(tmp_path)) == installed
+    assert not (tmp_path / snapshot.STAGE).exists()
+    # Putting the previous foundation back supersedes an unfinished install.
+    with patch.object(snapshot, 'replace_file', stop_after_one), pytest.raises(_Exit):
+        moves.clear()
+        snapshot.install(str(tmp_path), data)
+    snapshot.restore_files(str(tmp_path), before)
+    snapshot.recover(str(tmp_path))
+    assert snapshot.remember_files(str(tmp_path)) == before
+
+
 @pytest.mark.parametrize('bits', [8, 16])
 def test_cartovox_png_scale_is_automatically_read_in_metres(tmp_path, bits):
     elevation, _, _ = saved(tmp_path)

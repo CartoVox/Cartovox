@@ -187,6 +187,13 @@ def _reconcile_interrupted_generations(world_id=None):
             if status not in ("generating", "editing"):
                 continue
             from world.publication import recover as recover_publication
+            from world.terrain_snapshot import recover as recover_foundation
+            try:
+                # A kept-terrain foundation committed before the exit is
+                # finished, so its files agree before anything reads them.
+                recover_foundation(candidate_dir)
+            except (OSError, ValueError):
+                pass
             publication = recover_publication(candidate_dir)
             if publication["verified"]:
                 # A build may finish before its normal job records a revision.

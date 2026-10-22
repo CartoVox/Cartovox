@@ -340,12 +340,13 @@ def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
             expected = spec.terrain_foundation['active_revision']
             if str((load_manifest(world_dir) or {}).get('active_revision') or 'legacy') != expected:
                 raise ValueError('The world changed while this request waited. Reload and try again.')
-            data = terrain_snapshot.capture(world_dir, spec.terrain_foundation.get('guide'),
-                preserve_world=spec.terrain_foundation.get('preserve_world') is True)
+            data = terrain_snapshot.capture(world_dir, spec.terrain_foundation.get('guide'))
             record_revision(world_dir, kind='pre_terrain_foundation', label='Before keeping current terrain',
                             resolved_config=_saved_config(world_dir))
             previous_foundation = terrain_snapshot.remember_files(world_dir)
-            terrain_snapshot.install(world_dir, data)
+            # Holding in place needs no copy of the world's own records.
+            terrain_snapshot.install(world_dir, data,
+                hold=spec.terrain_foundation.get('preserve_world') is True)
         stats = resimulate_with_overrides(
             spec.world_id, spec.seed, spec.preset, overrides,
             log_callback=handle.log, progress_callback=handle.progress,
