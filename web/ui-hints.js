@@ -381,7 +381,20 @@
       if (event.key === 'Escape') { hideTip(); return; }
       if (event.key === 'Tab' || event.key.startsWith('Arrow')) lastNavKeyAt = Date.now();
     }
-    function onScroll() { hideTip(); }
+    /* A scroll carries the owner away from its tip, so the tip leaves --
+       except for the focused control's. Keyboard focus in a scrolled pane
+       scrolls the control into view just after its tip appears, and that
+       scroll took the tip away as it arrived; it follows its control while
+       the control is on screen. */
+    function onScroll() {
+      const owner = tipOwner || pendingTipOwner;
+      const box = owner && owner === doc.activeElement && owner.isConnected ? owner.getBoundingClientRect() : null;
+      if (box && box.height && box.bottom > 0 && box.top < win.innerHeight) {
+        if (tipOwner) place(owner);
+        return;
+      }
+      hideTip();
+    }
 
     /* Native titles become data-tip so every tooltip in the product looks
        the same. The accessible name is unaffected: a title was never a
