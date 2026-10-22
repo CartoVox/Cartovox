@@ -25,6 +25,15 @@ PALETTES = {
 }
 
 
+def measure(value):
+    """A trait as the app writes numbers (web/formatting.js number()): whole
+    values without a trailing .0, thousands grouped with a no-break space,
+    which the bundled Archivo draws."""
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    return f"{value:,}".replace(',', '\u00a0')
+
+
 def render_card(card, thumbnail):
     """Return a portable 800 × 1080 PNG without altering any saved state."""
     accent_hex, ground_hex, paper_hex, rank = PALETTES[card['edition']]
@@ -210,7 +219,7 @@ def render_card(card, thumbnail):
     for i, trait in enumerate(traits):
         x, y = 70 + (i % 2) * 350, 768 + (i // 2) * 112
         text(x, y, str(trait['label']).upper(), 23, mix(accent, paper, .35), width=300)
-        text(x, y+27, str(trait['value']) + trait['unit'], 49, width=300)
+        text(x, y+27, measure(trait['value']) + trait['unit'], 49, width=300)
     draw.line((400, 774, 400, 964), fill=mix(dark, accent, .25))
     draw.line((70, 866, 730, 866), fill=mix(dark, accent, .25))
     draw.line((225, 992, 575, 992), fill=mix(dark, accent, .45))

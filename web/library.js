@@ -641,8 +641,23 @@
       const node = collectionNode('collection-status');
       if (node) node.textContent = message;
     }
-    // Keep labels available to keyboard and assistive-technology users while
-    // giving the artwork, rather than duplicate metadata, the browsing space.
+    // Edition, origin and state are stored as words of the card file; these
+    // are what a reader sees for them.
+    function editionName(edition) {
+      return {
+        standard: t('Standard edition'), common: t('Common edition'), uncommon: t('Uncommon edition'),
+        rare: t('Rare edition'), legendary: t('Legendary edition'), mythic: t('Mythic edition'),
+      }[edition] || edition;
+    }
+    function originName(origin) {
+      return { saved: t('Built here'), imported: t('Imported'), discovered: t('Discovered') }[origin] || origin;
+    }
+    function stateName(cardState) {
+      return { active: t('Available'), archived: t('Archived'), unavailable: t('Unavailable') }[cardState] || cardState;
+    }
+    // An icon-only action: the artwork keeps the browsing space, and the
+    // shared tooltip (ui-hints.js) names the action on hover and focus.
+    // `label` is already in the reader's language.
     function collectionIcon(action, label, attributes = '') {
       const icons = {
         open: '<use href="#i-open"/>',
@@ -652,86 +667,181 @@
         share: '<path d="M5 13v7h14v-7M12 16V3m-4 4 4-4 4 4"/>',
         info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v1"/>',
       };
-      return `<button type="button" class="icon-btn collection-action" data-collection-action="${action}" aria-label="${escapeHtml(label)}" ${attributes}><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${icons[action]}</svg><span class="collection-action-label" aria-hidden="true">${escapeHtml(label)}</span></button>`;
+      return `<button type="button" class="icon-btn collection-action" data-collection-action="${action}"
+        aria-label="${escapeHtml(label)}" data-tip-name="${escapeHtml(label)}" ${attributes}><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${icons[action]}</svg></button>`;
     }
+    function collectionArchiveLine(card) {
+      const size = formatBytes(card.archive.bytes);
+      if (card.state === 'active') return t('Prepared backup {size} · World kept', { size });
+      return card.archive.saved_bytes >= 0
+        ? t('Verified backup {size}', { size })
+        : t('Verified backup {size} · Includes linked-scene recovery copies', { size });
+    }
+    function collectionCardMarkup(card) {
+      const id = escapeHtml(card.id);
+      const name = escapeHtml(card.name);
+      const edition = editionName(card.edition);
+      const command = card.state === 'archived' ? 'restore' : card.state === 'active' ? 'open' : '';
+      const expanded = expandedCollectionCards.has(card.id);
+      const backup = card.archive ? `<p>${escapeHtml(collectionArchiveLine(card))}</p>
+          <div class="collection-backup-actions">
+            <button type="button" class="btn btn-ghost btn-sm" data-collection-action="backup">${escapeHtml(t('Download backup'))}</button>
+            ${card.state === 'active' ? `<button type="button" class="btn btn-ghost btn-sm" data-collection-action="discard">${escapeHtml(t('Remove prepared backup'))}</button>` : ''}
+          </div>` : '';
+      return `<article class="collection-card" data-edition="${escapeHtml(card.edition)}" data-collection-id="${id}" aria-label="${name}">
+        <button class="collection-picture" type="button" data-collection-action="view" aria-label="${escapeHtml(t('View card for {name}', { name: card.name }))}"><img loading="lazy" src="/api/collection/${id}/image?v=${escapeHtml(card.updated_at)}" alt="${escapeHtml(t('{edition} card for {name}', { edition, name: card.name }))}"></button>
+        <div class="collection-card-actions">
+          ${command ? collectionIcon(command, command === 'restore' ? t('Restore world') : t('Open world')) : ''}
+          ${card.state === 'active' ? collectionIcon('archive', t('Archive to save space')) : ''}
+          ${collectionIcon('favorite', card.is_favorite ? t('Unfavourite') : t('Favourite'), `aria-pressed="${Boolean(card.is_favorite)}"`)}
+          ${collectionIcon('share', t('Share card'))}
+          ${collectionIcon('info', t('More info'), `aria-expanded="${expanded}" aria-controls="collection-info-${id}"`)}
+        </div>
+        <div id="collection-info-${id}" class="collection-card-body" ${expanded ? '' : 'hidden'}>
+          <h3>${name}</h3>
+          <p>${escapeHtml([edition, originName(card.origin), stateName(card.state)].join(' · '))}</p>
+          ${backup}
+        </div>
+      </article>`;
+    }
+    /* Cards are updated in place: one whose words have not changed keeps its
+       node, so a favourite or a filter does not throw away the control the
+       reader is on. A card that is redrawn or moved hands focus back to the
+       same action on that card. */
     function renderCollection() {
       const grid = collectionNode('collection-grid');
       if (!grid) return;
       const query = (collectionNode('collection-search')?.value || '').trim().toLocaleLowerCase();
       const filter = collectionNode('collection-filter')?.value || 'all';
-      const cards = collectionCards.filter(card => (!query || `${card.name} ${card.seed} ${card.edition}`.toLocaleLowerCase().includes(query))
+      const cards = collectionCards.filter(card => (!query || `${card.name} ${card.seed} ${card.edition} ${editionName(card.edition)}`
+        .toLocaleLowerCase().includes(query))
         && (filter !== 'favorites' || card.is_favorite)
-        && (!['active','archived'].includes(filter) || card.state === filter)
-        && (filter !== 'rare' || ['rare','legendary','mythic'].includes(card.edition)))
-        .sort((a,b) => Number(b.is_favorite)-Number(a.is_favorite) || b.created_at-a.created_at);
+        && (!['active', 'archived'].includes(filter) || card.state === filter)
+        && (filter !== 'rare' || ['rare', 'legendary', 'mythic'].includes(card.edition)))
+        .sort((a, b) => Number(b.is_favorite) - Number(a.is_favorite) || b.created_at - a.created_at);
       const count = collectionNode('collection-count');
       if (count) count.textContent = `(${collectionCards.length})`;
-      grid.innerHTML = cards.length ? cards.map(card => {
-        const id = escapeHtml(card.id);
-        const command = card.state === 'archived' ? 'restore' : card.state === 'active' ? 'open' : '';
-        const expanded = expandedCollectionCards.has(card.id);
-        return `<article class="collection-card" data-edition="${escapeHtml(card.edition)}" data-collection-id="${id}" aria-label="${escapeHtml(card.name)}">
-          <button class="collection-picture" type="button" data-collection-action="view" aria-label="View card for ${escapeHtml(card.name)}"><img loading="lazy" src="/api/collection/${id}/image?v=${card.updated_at}" alt="${escapeHtml(card.edition)} edition: ${escapeHtml(card.name)}"></button>
-          <div class="collection-card-actions">
-          ${command ? collectionIcon(command, command === 'restore' ? 'Restore world' : 'Open world') : ''}
-          ${card.state === 'active' ? collectionIcon('archive', 'Archive to save space') : ''}
-          ${collectionIcon('favorite', card.is_favorite ? 'Unfavourite' : 'Favourite', `aria-pressed="${card.is_favorite}"`)}
-          ${collectionIcon('share', 'Share card')}
-          ${collectionIcon('info', 'More info', `aria-expanded="${expanded}" aria-controls="collection-info-${id}"`)}
-          </div>
-          <div id="collection-info-${id}" class="collection-card-body" ${expanded ? '' : 'hidden'}><h3>${escapeHtml(card.name)}</h3>
-          <p>${escapeHtml(card.edition)} edition · ${escapeHtml(card.origin)} · ${escapeHtml(card.state)}</p>
-          <p class="collection-receipt">Card ID <code>${id}</code></p>
-          ${card.archive ? `<p>${card.state === 'active' ? 'Prepared backup '+formatBytes(card.archive.bytes)+' · World kept' : 'Archive '+formatBytes(card.archive.bytes)+' · '+(card.archive.saved_bytes >= 0 ? formatBytes(card.archive.saved_bytes)+' reclaimed' : 'Includes linked-scene recovery copies')}</p>
-          <div class="collection-backup-actions"><button type="button" class="btn btn-ghost btn-sm" data-collection-action="backup">Download backup</button>
-          ${card.state === 'active' ? '<button type="button" class="btn btn-ghost btn-sm" data-collection-action="discard">Remove prepared backup</button>' : ''}</div>` : ''}
-          </div></article>`;
-      }).join('') : '<p>No cards match this view. Finished worlds receive a permanent card when the Library opens.</p>';
+      const focused = grid.contains(doc.activeElement) ? doc.activeElement : null;
+      const focusCard = focused?.closest('[data-collection-id]')?.dataset.collectionId;
+      const focusAction = focused?.dataset.collectionAction;
+      const shown = new Map([...grid.children].filter(node => node.dataset?.collectionId)
+        .map(node => [node.dataset.collectionId, node]));
+      const nodes = cards.map(card => {
+        const markup = collectionCardMarkup(card);
+        const current = shown.get(card.id);
+        shown.delete(card.id);
+        if (current?.collectionMarkup === markup) return current;
+        const template = doc.createElement('template');
+        template.innerHTML = markup;
+        const fresh = template.content.firstElementChild;
+        fresh.collectionMarkup = markup;
+        if (current) current.replaceWith(fresh);
+        return fresh;
+      });
+      shown.forEach(node => node.remove());
+      grid.querySelector(':scope > .collection-empty')?.remove();
+      nodes.forEach((node, index) => {
+        if (grid.children[index] !== node) grid.insertBefore(node, grid.children[index] || null);
+      });
+      if (focusAction && !grid.contains(doc.activeElement)) {
+        nodes.find(node => node.dataset.collectionId === focusCard)
+          ?.querySelector(`[data-collection-action="${focusAction}"]`)?.focus();
+      }
+      if (!nodes.length) {
+        const empty = doc.createElement('p');
+        empty.className = 'collection-empty';
+        empty.textContent = t('No cards match this view. A world gets its card when it finishes building or importing; an older world gets one the first time you change it.');
+        grid.append(empty);
+      }
       grid.querySelectorAll('button').forEach(button => { button.disabled = collectionBusy; });
     }
     async function loadCollection() {
       if (!collectionNode('world-collection')) return;
-      const version=++collectionReadVersion;
+      const version = ++collectionReadVersion;
       try {
         const response = await request('/api/collection');
         const data = await response.json();
-        if (!response.ok) throw Error(data.error || 'Could not read the collection');
-        if (version!==collectionReadVersion) return;
+        if (!response.ok) throw Error(data.error || t('Could not read the collection'));
+        if (version !== collectionReadVersion) return;
         collectionCards = data.cards || [];
         state.collectionWorldIds = collectionCards.map(card => card.world_id);
         renderCollection();
-        if (data.damaged?.length) collectionStatus(`${data.damaged.length} collection entries need attention. ${data.damaged[0].error} Existing files were kept.`);
+        if (data.damaged?.length) {
+          collectionStatus(t('{count} collection entries need attention. {error} Existing files were kept.',
+            { count: data.damaged.length, error: data.damaged[0].error }));
+        }
       } catch (error) { collectionStatus(error.message); }
     }
     async function downloadCollectionFile(card, kind, filename) {
       const response = await request(`/api/collection/${encodeURIComponent(card.id)}/${kind}`);
-      if (!response.ok) { const error = await response.json(); throw Error(error.error || 'Download failed'); }
+      if (!response.ok) {
+        const error = await response.json();
+        throw Error(error.error || t('Download failed'));
+      }
       const blob = await response.blob();
       if (kind === 'image' && typeof navigator !== 'undefined' && navigator.canShare && typeof File !== 'undefined') {
-        const file = new File([blob],filename,{type:'image/png'});
-        if (navigator.canShare({files:[file]})) {
-          try { await navigator.share({files:[file],title:card.name}); return; }
+        const file = new File([blob], filename, { type: 'image/png' });
+        if (navigator.canShare({ files: [file] })) {
+          try { await navigator.share({ files: [file], title: card.name }); return; }
           catch (error) { if (error.name === 'AbortError') return; }
         }
       }
-      const url = URL.createObjectURL(blob); const link = doc.createElement('a');
-      link.href=url; link.download=filename;doc.body.appendChild(link);link.click();link.remove();
-      setTimeout(() => URL.revokeObjectURL(url),30000);
+      const url = URL.createObjectURL(blob);
+      const link = doc.createElement('a');
+      link.href = url;
+      link.download = filename;
+      doc.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
     }
     function viewCollectionCard(card) {
-      selectedCard=card;
-      collectionNode('collection-card-title').textContent=card.name;
-      collectionNode('collection-card-image').src=`/api/collection/${encodeURIComponent(card.id)}/image?v=${card.updated_at}`;
-      collectionNode('collection-card-image').alt=`${card.edition} edition world card for ${card.name}`;
+      selectedCard = card;
+      collectionNode('collection-card-title').textContent = card.name;
+      const image = collectionNode('collection-card-image');
+      image.src = `/api/collection/${encodeURIComponent(card.id)}/image?v=${card.updated_at}`;
+      image.alt = t('{edition} card for {name}', { edition: editionName(card.edition), name: card.name });
       collectionNode('collection-card-dialog').showModal();
     }
+    // Archiving saves a verified project backup on the card and moves the
+    // world to the Trash; the preview says what that backup holds first.
+    async function confirmArchive(card) {
+      if (await context.flushDocuments?.() === false) throw Error(t('Save the open map before archiving.'));
+      if (await context.flushManuscript?.() === false) throw Error(t('Save the open manuscript before archiving.'));
+      const response = await request(`/api/collection/${encodeURIComponent(card.id)}/archive`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ preview: true }),
+      });
+      const preview = await response.json();
+      if (!response.ok) throw Error(preview.error || t('Could not verify the backup'));
+      const info = preview.card.archive;
+      const confirmed = await context.requestConfirmation({
+        eyebrow: t('Verified world archive'),
+        title: t('Archive “{name}”?', { name: card.name }),
+        description: [
+          t('Verified backup: {size}.', { size: formatBytes(info.bytes) }),
+          info.saved_bytes >= 0
+            ? t('Archiving moves the world to the Trash; {size} comes back when the Trash is emptied or after 30 days.', { size: formatBytes(info.saved_bytes) })
+            : t('Archiving moves the world to the Trash. The backup includes linked-scene snapshots, so it is larger than the world folder.'),
+          t('Original maps, edited data and unknown project files are kept; caches the app can rebuild are left out. The backup stays on this device with the world’s card, and linked scenes stay in Scene Studio.'),
+        ].join(' '),
+        confirmLabel: t('Archive world'),
+      });
+      if (confirmed) return true;
+      const discard = await request(`/api/collection/${encodeURIComponent(card.id)}/discard`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+      });
+      if (!discard.ok) throw Error(t('World kept; the unused preview backup could not be removed.'));
+      await loadCollection();
+      collectionStatus(t('World kept. The unused archive preview was removed.'));
+      return false;
+    }
     async function collectionAction(event) {
-      const button=event.target.closest?.('[data-collection-action]');
+      const button = event.target.closest?.('[data-collection-action]');
       if (!button || collectionBusy) return;
-      const card=collectionCards.find(row => row.id === button.closest('[data-collection-id]')?.dataset.collectionId);
+      const card = collectionCards.find(row => row.id === button.closest('[data-collection-id]')?.dataset.collectionId);
       if (!card) return;
-      const action=button.dataset.collectionAction;
-      if (action==='info') {
+      const action = button.dataset.collectionAction;
+      if (action === 'info') {
         const expanded = !expandedCollectionCards.has(card.id);
         if (expanded) expandedCollectionCards.add(card.id);
         else expandedCollectionCards.delete(card.id);
@@ -739,58 +849,90 @@
         collectionNode(button.getAttribute('aria-controls')).hidden = !expanded;
         return;
       }
-      if (action==='view') { viewCollectionCard(card); return; }
-      if (action==='open') { await context.openWorld(card.world_id); return; }
+      if (action === 'view') { viewCollectionCard(card); return; }
+      if (action === 'open') { await context.openWorld(card.world_id); return; }
       ++collectionReadVersion;
-      collectionBusy=true;renderCollection();
-      collectionStatus(action==='archive' ? 'Packing and verifying every retained file… Keep CartoVox open.' : action==='restore' ? 'Checking the archive and restoring the saved world…' : 'Preparing…');
+      collectionBusy = true;
+      renderCollection();
+      collectionStatus(action === 'archive' ? t('Saving and verifying a project backup… Keep CartoVox open.')
+        : action === 'restore' ? t('Checking the backup and restoring the saved world…') : t('Preparing…'));
       try {
         await trackWork(async () => {
-          if (action==='archive') {
-            if (await context.flushDocuments?.() === false) throw Error('Save the open map before archiving.');
-            if (await context.flushManuscript?.() === false) throw Error('Save the open manuscript before archiving.');
-            const previewResponse=await request(`/api/collection/${encodeURIComponent(card.id)}/archive`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({preview:true})});
-            const preview=await previewResponse.json();if(!previewResponse.ok)throw Error(preview.error || 'Could not verify the archive');
-            const info=preview.card.archive;
-            const confirmed=await context.requestConfirmation({eyebrow:'Verified world archive',title:`Archive “${card.name}”?`,
-              description:`Verified package: ${formatBytes(info.bytes)}. ${info.saved_bytes>=0?formatBytes(info.saved_bytes)+' will be reclaimed.':'This package includes linked-scene snapshots and is larger than the world folder.'} Original maps, edited data and unknown project files are retained; rebuildable caches are omitted. The package stays on this device. Linked scenes stay in Scene Studio.`,confirmLabel:'Archive world'});
-            if(!confirmed){
-              const discard=await request(`/api/collection/${encodeURIComponent(card.id)}/discard`,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
-              if(!discard.ok)throw Error('World kept; the unused preview backup could not be removed.');
-              await loadCollection();collectionStatus('World kept. The unused archive preview was removed.');return;
-            }
+          if (action === 'archive' && !await confirmArchive(card)) return;
+          if (action === 'share' || action === 'backup') {
+            await downloadCollectionFile(card, action === 'share' ? 'image' : 'backup',
+              card.id + (action === 'share' ? '.png' : '.cartovox'));
+            collectionStatus(t('Download or share prepared.'));
+            return;
           }
-          if (action==='share' || action==='backup') {
-            await downloadCollectionFile(card,action==='share'?'image':'backup',card.id+(action==='share'?'.png':'.cartovox'));
-            collectionStatus('Download or share prepared.');return;
-          }
-          const response=await request(`/api/collection/${encodeURIComponent(card.id)}/${action}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(action==='favorite'?{is_favorite:!card.is_favorite}:{})});
-          const data=await response.json(); if (!response.ok) throw Error(data.error || 'Collection action failed');
-          if (action==='archive' && state.activeWorldId===card.world_id) context.clearActiveWorld?.();
+          const response = await request(`/api/collection/${encodeURIComponent(card.id)}/${action}`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(action === 'favorite' ? { is_favorite: !card.is_favorite } : {}),
+          });
+          const data = await response.json();
+          if (!response.ok) throw Error(data.error || t('Collection action failed'));
+          if (action === 'archive' && state.activeWorldId === card.world_id) context.clearActiveWorld?.();
           await loadArchive();
-          if (action==='restore') { collectionStatus('World restored with its saved maps and edited data.');await context.openWorld(data.card.world_id); }
-          else if (action==='archive') collectionStatus(`World archived. ${data.card.archive.saved_bytes >= 0 ? formatBytes(data.card.archive.saved_bytes)+' reclaimed.' : 'Recovery package includes linked scenes and may be larger than the world folder.'} The card stays in your collection.`);
-          else if (action==='discard') collectionStatus('World kept. The unused archive preview was removed.');
-          else collectionStatus('Favourite saved.');
-        },{control:button,working:'Working…',notice:{title:'Collection operation is still working',detail:'Keep CartoVox open while its saved files are verified.'}});
+          if (action === 'restore') {
+            collectionStatus(t('World restored with its saved maps and edited data.'));
+            await context.openWorld(data.card.world_id);
+          } else if (action === 'archive') {
+            collectionStatus(t('World moved to the Trash, with a verified backup kept on its card. The space comes back when the Trash is emptied, or after 30 days.'));
+          } else if (action === 'discard') {
+            collectionStatus(t('World kept. The unused archive preview was removed.'));
+          } else {
+            collectionStatus(t('Favourite saved.'));
+          }
+        }, {
+          // Icon actions keep their icon and show a spinner beside it.
+          control: button, working: button.classList.contains('icon-btn') ? '' : t('Working…'),
+          notice: { title: t('Collection operation is still working'), detail: t('Keep CartoVox open while its saved files are verified.') },
+        });
       } catch (error) { collectionStatus(error.message); }
-      finally { collectionBusy=false;renderCollection(); }
+      finally {
+        collectionBusy = false;
+        renderCollection();
+        // A disabled control gives up focus; hand it back to the same action
+        // on the same card, or to the card itself when that action is gone.
+        if (!doc.activeElement || doc.activeElement === doc.body) {
+          const node = [...(collectionNode('collection-grid')?.children || [])]
+            .find(row => row.dataset?.collectionId === card.id);
+          (node?.querySelector(`[data-collection-action="${action}"]`) || node?.querySelector('.collection-picture'))?.focus();
+        }
+      }
     }
-    const collectionHandlers={
-      action:event=>collectionAction(event),
-      render:()=>renderCollection(),
-      open:()=>{const section=collectionNode('world-collection');if(section){section.open=true;section.scrollIntoView({block:'start'});}},
-      close:()=>collectionNode('collection-card-dialog')?.close(),
-      share:()=>{if(selectedCard)downloadCollectionFile(selectedCard,'image',selectedCard.id+'.png').catch(error=>collectionStatus(error.message));},
-      discover:async()=>{
-        try { await context.goCreate?.(); const box=collectionNode('collection-discover');if(box)box.checked=true; }
-        catch(error){collectionStatus(error.message);}
+    const collectionHandlers = {
+      action: event => collectionAction(event),
+      render: () => renderCollection(),
+      open: () => {
+        const section = collectionNode('world-collection');
+        if (section) { section.open = true; section.scrollIntoView({ block: 'start' }); }
       },
-      seed:()=>{const box=collectionNode('collection-discover');if(box)box.checked=false;},
+      close: () => collectionNode('collection-card-dialog')?.close(),
+      share: () => {
+        if (selectedCard) downloadCollectionFile(selectedCard, 'image', selectedCard.id + '.png').catch(error => collectionStatus(error.message));
+      },
+      discover: async () => {
+        try {
+          await context.goCreate?.();
+          const box = collectionNode('collection-discover');
+          if (box) box.checked = true;
+        } catch (error) { collectionStatus(error.message); }
+      },
+      seed: () => {
+        const box = collectionNode('collection-discover');
+        if (box) box.checked = false;
+      },
     };
     function collectionListeners(add) {
-      for(const [id,event,handler] of [['collection-grid','click','action'],['collection-search','input','render'],['collection-filter','change','render'],['btn-open-collection','click','open'],['collection-card-close','click','close'],['collection-card-share','click','share'],['collection-discover-open','click','discover'],['header-seed-input','input','seed']])
-        collectionNode(id)?.[add?'addEventListener':'removeEventListener'](event,collectionHandlers[handler]);
+      const method = add ? 'addEventListener' : 'removeEventListener';
+      for (const [id, event, handler] of [
+        ['collection-grid', 'click', 'action'], ['collection-search', 'input', 'render'],
+        ['collection-filter', 'change', 'render'], ['btn-open-collection', 'click', 'open'],
+        ['collection-card-close', 'click', 'close'], ['collection-card-share', 'click', 'share'],
+        ['collection-discover-open', 'click', 'discover'], ['header-seed-input', 'input', 'seed'],
+      ]) collectionNode(id)?.[method](event, collectionHandlers[handler]);
+      doc?.defaultView?.[method]?.('atlas:interface-language-changed', collectionHandlers.render);
     }
 
     async function loadArchive() {

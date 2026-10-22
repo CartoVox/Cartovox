@@ -1666,8 +1666,8 @@
                             aria-label="Copy the seed" data-i18n="Copy" data-i18n-attrs="aria-label">Copy</button>
                   </div>
                 </div>
-                <label class="side-note"><input id="collection-discover" type="checkbox"> Discover a world: use a fresh random seed and receive one collectible edition draw.</label>
-                <p class="side-note" data-keep-note>Discovery editions are cosmetic and independent of geography. Uncommon 20%, Rare 1%, Legendary 0.1%, Mythic 0.01%; Common 78.89%. Seeded builds and imports keep ordinary cards. Local editions are not verified ownership certificates.</p>
+                <label class="side-note" data-i18n="Discover a world: use a fresh random seed and receive one collectible edition draw."><input id="collection-discover" type="checkbox"> Discover a world: use a fresh random seed and receive one collectible edition draw.</label>
+                <p class="side-note" data-keep-note data-i18n="Discovery editions are cosmetic and independent of geography. Uncommon 20%, Rare 1%, Legendary 0.1%, Mythic 0.01%; Common 78.89%. Seeded builds and imports keep ordinary cards. Local editions are not verified ownership certificates.">Discovery editions are cosmetic and independent of geography. Uncommon 20%, Rare 1%, Legendary 0.1%, Mythic 0.01%; Common 78.89%. Seeded builds and imports keep ordinary cards. Local editions are not verified ownership certificates.</p>
                 <small id="create-chosen-settings-note" hidden data-i18n="This variation builds with its own coast and relief settings. Copying the seed alone does not repeat it.">This variation builds with its own coast and relief settings. Copying the seed alone does not repeat it.</small>
                 <dl id="create-choose-figures" class="create-choose-figures"></dl>
                 <div class="create-build-main">
@@ -6744,7 +6744,7 @@
               <h1 data-i18n="World Library">World Library</h1>
             </div>
             <div class="library-head-actions">
-              <button id="btn-open-collection" type="button" class="btn btn-ghost btn-sm" aria-controls="world-collection">World collection</button>
+              <button id="btn-open-collection" type="button" class="btn btn-ghost btn-sm" aria-controls="world-collection" data-i18n="World collection">World collection</button>
               <button id="btn-open-project-trash" type="button" class="btn btn-ghost btn-sm" aria-controls="trash-section"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg><span data-i18n="Trash">Trash<span id="library-trash-count"></span></span></button>
               <button id="btn-update-all-worlds" type="button" class="btn btn-ghost btn-sm" data-ui-action="update-all-worlds" hidden><svg class="icon" aria-hidden="true"><use href="#i-rotate"/></svg><span data-i18n="Update all">Update all</span></button>
             </div>
@@ -6783,21 +6783,21 @@
           <div id="archive-grid" class="card-grid"></div>
 
           <details id="world-collection" class="world-collection">
-            <summary class="collection-summary"><h2>World collection</h2> <span id="collection-count"></span></summary>
+            <summary class="collection-summary"><h2 data-i18n="World collection">World collection</h2> <span id="collection-count"></span></summary>
             <div class="collection-tools">
-              <label class="collection-search">Search cards <input id="collection-search" type="search" aria-controls="collection-grid" placeholder="World name, seed or edition"></label>
-              <label class="collection-filter">Show <select id="collection-filter" aria-controls="collection-grid"><option value="all">All cards</option><option value="favorites">Favourites</option><option value="archived">Archived worlds</option><option value="active">Available worlds</option><option value="rare">Rare, Legendary and Mythic</option></select></label>
-              <button id="collection-discover-open" type="button" class="btn btn-ghost btn-sm">Discover a world</button>
+              <label class="collection-search" data-i18n="Search cards">Search cards <input id="collection-search" type="search" aria-controls="collection-grid" placeholder="World name, seed or edition" data-i18n-attrs="placeholder"></label>
+              <label class="collection-filter" data-i18n="Show">Show <select id="collection-filter" aria-controls="collection-grid"><option value="all" data-i18n="All cards">All cards</option><option value="favorites" data-i18n="Favourites">Favourites</option><option value="archived" data-i18n="Archived worlds">Archived worlds</option><option value="active" data-i18n="Available worlds">Available worlds</option><option value="rare" data-i18n="Rare, Legendary and Mythic">Rare, Legendary and Mythic</option></select></label>
+              <button id="collection-discover-open" type="button" class="btn btn-ghost btn-sm" data-i18n="Discover a world">Discover a world</button>
             </div>
             <p id="collection-status" role="status" aria-live="polite"></p>
             <div id="collection-grid" class="collection-grid"></div>
           </details>
           <dialog id="collection-card-dialog" aria-labelledby="collection-card-title">
             <header>
-              <h2 id="collection-card-title">World card</h2>
+              <h2 id="collection-card-title" data-i18n="World card">World card</h2>
               <div class="collection-viewer-actions">
-                <button id="collection-card-share" type="button" class="icon-btn collection-action" aria-label="Share card / save PNG"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13v7h14v-7M12 16V3m-4 4 4-4 4 4"/></svg><span class="collection-action-label" aria-hidden="true">Share card / save PNG</span></button>
-                <button id="collection-card-close" type="button" class="icon-btn" data-panel-close aria-label="Close world card">×</button>
+                <button id="collection-card-share" type="button" class="icon-btn collection-action" aria-label="Share card / save PNG" data-tip-name="Share card / save PNG" data-i18n-attrs="aria-label"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13v7h14v-7M12 16V3m-4 4 4-4 4 4"/></svg></button>
+                <button id="collection-card-close" type="button" class="icon-btn" data-panel-close aria-label="Close world card" data-i18n-attrs="aria-label">×</button>
               </div>
             </header>
             <img id="collection-card-image" alt="">

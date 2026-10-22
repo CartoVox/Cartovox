@@ -129,6 +129,17 @@ def test_exported_card_is_a_real_image_with_persistent_receipt(saved):
     assert cards.card_image(card['id']).startswith(b'\x89PNG')
 
 
+
+def test_card_map_is_the_uncaptioned_projection_source(saved):
+    # The saved map PNG carries the printed map title in its top band; the
+    # card shows the map, and the clean source beside it has no title.
+    (saved/'projection_sources').mkdir(exist_ok=True)
+    Image.new('RGB',(360,180),(10,200,30)).save(saved/'projection_sources'/'02_biomes.png')
+    Image.new('RGB',(360,180),(200,10,30)).save(saved/'02_biomes.png')
+    card=cards.ensure(saved)
+    with Image.open(cards.card_folder(card['id'])/'thumbnail.png') as image:
+        assert image.convert('RGB').getpixel((5,5))==(10,200,30)
+
 @pytest.mark.parametrize('edition', list(cards.COLORS))
 @pytest.mark.parametrize('name', ['The Northern Kingdoms and Their Outlying Isles', 'W'*240])
 def test_card_artwork_keeps_map_edges_and_text_inside_frame(tmp_path,monkeypatch,edition,name):
@@ -157,7 +168,9 @@ def test_card_artwork_keeps_map_edges_and_text_inside_frame(tmp_path,monkeypatch
         assert colors.get((255,0,255),0)>20 and colors.get((0,255,255),0)>20
     text=' '.join(value for value,_ in drawn)
     assert identifier not in text and 'Local collectible' not in text and 'reproducible' not in text
-    assert '10746 m' in text and '2147483647' in text
+    # Measurements are grouped like the app's numbers (web/formatting.js);
+    # the seed is an identifier and is not.
+    assert '10\u00a0746 m' in text and '29%' in text and '2147483647' in text
 
 
 def test_corrupt_archive_never_overwrites_or_publishes_a_world(saved):

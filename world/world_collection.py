@@ -232,7 +232,10 @@ def ensure(world_dir, *, stats=None):
         folder = card_folder(card['id']); folder.mkdir(exist_ok=True)
         thumbnail = folder/'thumbnail.png'
         if not thumbnail.exists():
-            source = next((directory/name for name in ('02_biomes.png','01_relief.png') if (directory/name).is_file()), None)
+            # The clean projection sources first: the saved map PNGs carry
+            # the printed map title, which is not the card's to show.
+            source = next((directory/name for name in ('projection_sources/02_biomes.png','projection_sources/01_relief.png',
+                                                        '02_biomes.png','01_relief.png') if (directory/name).is_file()), None)
             if source:
                 with Image.open(source) as image:
                     image.thumbnail((720,400)); output=io.BytesIO();image.convert('RGB').save(output,'PNG')

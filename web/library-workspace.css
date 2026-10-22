@@ -412,15 +412,11 @@
   #app .collection-card h3 { margin: 0; font: 500 var(--text-lg)/1.25 var(--serif); }
   #app .collection-card p { margin: 0; color: var(--ink-2); font-size: var(--text-xs); line-height: 1.5; }
   #app .collection-card :is(h3, p) { overflow-wrap: anywhere; }
-  #app .collection-receipt code { font: inherit; font-family: var(--mono); }
   #app .collection-card-actions, .collection-viewer-actions { display: flex; justify-content: center; gap: var(--space-2); }
-  .collection-action { position: relative; flex: 0 0 auto; }
+  .collection-action { flex: 0 0 auto; }
   #app .collection-action[aria-pressed="true"] { color: var(--brass); background: var(--accent-dim); }
   #app .collection-action[aria-pressed="true"] .icon { fill: currentColor; }
-  .collection-action-label { display: none; position: absolute; z-index: 2; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); width: max-content; max-width: 180px; padding: 5px 8px; background: var(--sheet); color: var(--ink); border: 1px solid var(--rule); border-radius: 4px; font: 400 var(--text-xs)/1.35 var(--sans); white-space: normal; pointer-events: none; }
-  .collection-action:is(:hover, :focus-visible) .collection-action-label { display: block; }
   .collection-viewer-actions { flex-shrink: 0; }
-  .collection-viewer-actions .collection-action-label { top: calc(100% + 6px); bottom: auto; left: auto; right: 0; transform: none; }
   #app .collection-backup-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
   #app .collection-backup-actions .btn { height: auto; min-height: var(--control-h-sm); max-width: 100%; white-space: normal; }
   #collection-card-dialog {
