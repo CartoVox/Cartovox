@@ -4,1128 +4,7 @@ Delta V11 is the eleventh Delta release. Everything below is new or fixed
 since Delta V10, which was shared with invited testers on 18 October 2026.
 This note grows as the work lands.
 
-## Application and interface follow-up
-
-- Filled ten annotation gaps in collection and sky routes, live player-sharing
-  helpers and calibration source checks. Request/response types and serialized
-  callback signatures are explicit; runtime logic is unchanged. The quality
-  scan now reports no blocking findings.
-
-- Test-suite cleanup moves layout exclusions before browser/world setup,
-  consolidates repeated Node and authoring helpers, and gives every browser
-  journey a complete owned-library baseline. Unknown viewport names fail
-  collection; leftover active jobs fail cleanup rather than being erased.
-- Candidate interaction tests cover all three layouts with deterministic
-  results, while one real search/variation/Quick-build journey retains every
-  existing assertion in named phases. Command-palette checks now exercise
-  ranking, grouping, aliases, label cleanup and wrapping in the browser.
-- Added real partial-World-initialization retry coverage and an opt-in large
-  rebuild workflow: export, browser upload, generation, edited-lore/map/ground
-  comparisons and peak-memory receipts. Numerical matrices and V8-V10 edited
-  world interruption/recovery coverage remain in place.
-- Large rebuild import and generation requests use bounded JSON fragments
-  instead of an extra monolithic JSON string, fixing a browser crash exposed
-  by the new >256 MiB workflow. Client-only confirmation caches stay local
-  instead of repeating the source file in generation requests. Escaping,
-  confirmed interpretations, guides and authored inputs remain exact.
-
-- Desktop Sculpt has a persistent side palette with all 32 original icons and
-  names beneath them. A wider, taller inspector separates Shape, Preview and
-  Edits, with Help beside the tabs and comparison drafts in Edits. The map
-  stays in place when opening, minimizing or closing the workbench. Sharp
-  tiles refresh when the map resizes, preventing a duplicate stale drawing.
-  Pinning keeps both panels within the desktop window.
-- Opening Sculpt highlights its own dock button without also highlighting
-  Tools. Tools keeps its indicator for its own inspectors and labs.
-- All original brush, pen, polygon, protection, authored-place, river-line,
-  landmark, applied-edit, Quick Look, comparison and rebuild-review controls
-  remain available. Tool switching returns to Shape without resetting brush
-  settings; Undo, Redo and Review stay in the footer. Range/valley previews
-  now give their line-drawing instructions instead of single-peak gestures.
-
-- Rebuild preservation now lives in World overview → Rebuild settings, with
-  short Keep terrain only / Keep world features actions and the current
-  source visible while collapsed: Original recipe, Saved terrain or Saved
-  world. Hover help explains each choice; confirmation still precedes a
-  rebuild. A confirmation cannot start work on a different world or revision,
-  or overlap a build that started meanwhile.
-- Apply a plate map joins the existing Terrain adjustments group in Sculpt.
-  Export retains the Rebuild map download beside Complete project backup
-  under Provenance and backup. Original controls have one home each; import
-  help and preservation messages now point to the new locations. Library
-  orientation is unchanged.
-- Compact Sculpt borrows the map-reading strip while its controls are open.
-  Enlarged translated headers no longer squeeze the settings pane to zero
-  height. The drawing band and persistent actions stay available; minimizing
-  or closing Sculpt restores the reading strip.
-- Terrain adjustment actions wrap into usable rows in a narrow pane. Export
-  arranges its six groups in two desktop rows, keeping the backup/rebuild
-  downloads visible on a laptop and above the map key when the menu is open.
-- Relocation verification covers 199 distinct focused checks, including 31
-  browser cases for layout, keyboard help, cancellation and the complete
-  edited-world export/import, archive/restore and regeneration workflow.
-- The action says “Apply a plate map” without a trailing ellipsis that looked
-  like cut-off text. Hover or keyboard focus explains what it does and what
-  terrain it keeps, in the chosen interface language. Export labels are
-  checked for complete text across desktop, laptop and phone layouts, both
-  themes, normal/enlarged text and English/German; the plate dialog remains
-  reachable from its relocated action in Sculpt.
-- Corrected World → Tools grouping: Report stays with Inspect, Coast Lab
-  with Geography, Political hierarchy with Peoples, and Advisor with
-  Simulation. Each command now belongs to an explicit group, preventing
-  added tools from shifting later entries under the wrong headings.
-- Tools now uses two bounded columns with vertical scrolling. Enlarged text
-  in short windows no longer pushes commands into hidden extra columns.
-  Original controls, icons, hover help and keyboard behavior are retained.
-- Atlas refreshes keep displayed actions connected until the replacement list
-  is ready, and preserve lettering, region framing and border choices made
-  while reading the same world. Controls from another world cannot start
-  actions on the newly opened world. This fixes an intermittent unresponsive
-  Resume action after cancelling an atlas render.
-- World dock labels and Map aids now keep their original translation keys
-  through a non-English startup and later language changes, including icon
-  names and accessible labels. Authored names and map data are unaffected.
-- Fixed hover help intermittently disappearing while moving between controls
-  or after a menu reflows. A queued pointer check now follows the newest
-  position and pending tooltip instead of cancelling the next icon's help.
-- Follow-up verification covers 580 distinct focused checks, including 188
-  browser cases across workspaces, both themes and compact/enlarged layouts.
-  Edited-world archive/restore, regeneration, Atlas resume, sky authoring and
-  Campaign sharing passed. Library orientation is unchanged.
-
-- Atlas rectangle now has a matching line icon and hover help explaining its
-  two-corner selection and Atlas sheet generation. A crosshair and short map
-  prompts guide each corner and survive image refreshes and hover readings.
-  Escape or another selection tool clears the guide; zero-area selections ask
-  for another corner before opening Atlas.
-- Map keys now fold completely into a small arrow, including Visible classes,
-  context overlays, scales and calculation controls. The fold stays consistent
-  between maps and after reopening the app, without changing filter selections.
-  Hide toolbar also hides the key and bottom readout, removing the wide dark
-  strip it previously left behind; restoring it retains the key's fold state.
-  Focus map also hides folded and scalar keys consistently.
-- Map appearance moves Text and symbols into an icon under Map aids. Its
-  visibility, zoom-sizing and size controls open on demand and retain their
-  saved world-specific choices. The ten aids fill two rows across the menu,
-  with hover/focus names and room for larger text in the expanded controls.
-- Sky & planet keeps its map and controls steady during refresh and playback.
-  Starting from a fractional season date no longer jumps the local clock from
-  midnight to noon. Failed first reads can recover with Update; stale pictures
-  and export/play actions are withheld when the current view cannot load.
-- Sky actions share a compact toolbar. Secondary body readings sit under
-  Details, whose open state survives refresh. Chart labels draw at readable
-  display size, fit long names and avoid overlapping labels; the phone horizon
-  chart uses the available width. Full names remain in the report.
-- Sky and Apply a plate map now follow the shared close-control conventions.
-  The plate dialog uses the theme colors and spacing with its close at the
-  top right. New labels, weather toggles and tooltips follow the interface
-  language; changing language preserves unsaved sky text and focus.
-- Render Studio keeps Preview and Create render bundle visible outside its
-  scrolling options. Compact editing uses the map-reading strip for usable
-  controls, returning the strip on close. Existing document/history controls,
-  composition settings and keyboard task navigation remain available.
-- Campaign distinguishes Invite players from Player exports. Both menus close
-  on Escape/outside click, return focus and fit the window as it resizes.
-  Compact actions fill their rows, with Present player view across the bottom.
-- Exercised the main workspaces in both themes at desktop/laptop/phone sizes,
-  including larger text, authored sky save/reload/export, edited terrain
-  export/import/regeneration, writing, travel and local live Campaign sharing.
-  Dated screenshots and source-bound results are in the V11 UI evidence packet.
-
-## Seasonal diagnostics and Sky & planet
-
-- Weather Year adds circulation/pressure-belt guides, windward/leeward exposure,
-  onshore/offshore wind, hot-season and strong-wind exposure, ice-albedo cooling,
-  algal-bloom environment and a clean waterways view. Guides follow configured
-  surface circulation boundaries and saved seasons. These are saved-field
-  diagnostics, not forecasts of heatwaves, harmful blooms or the polar vortex.
-- Added optional rain-linked cloud illustrations and wind-only sea-ice drift.
-  Existing wind/current animations remain available; no new climate solve runs.
-  Fixed-star worlds use saved illumination and omit terrestrial zonal guides.
-- The ordinary map catalogue adds gray-land Waterways with blue rivers/lakes,
-  plus Settlement distribution without names. Existing separate text and icon
-  controls remain available. Deposits search now finds placer/alluvial settings,
-  exposing the existing drainage-routed gem and precious-metal deposits.
-- World → Tools → Weather Year → Sky & planet opens a compact observer tool:
-  local day/night, polar day/night, authored magnetic auroral ovals, geometric
-  solar eclipse footprints and short centre tracks, moon phases, a fictional
-  night sky and authored impact zones. Play advances the local solar clock;
-  latitude, longitude and calendar day select the observer. Dark/light themes
-  and compact layouts follow the existing app; model assumptions are collapsed.
-- Sky setup supports four extra circular-model moons, six companion planets,
-  64 named impact footprints and twelve constellation names. A shared 480-star
-  catalogue, phases, apparent sizes/brightness and geometry export as JSON.
-  Roche/Hill/spacing warnings flag unsuitable moon arrangements. Extra bodies
-  do not change generation, physical tides or climate, and are not certified
-  dynamically stable. Impact footprints do not excavate terrain or predict risk.
-- Sky setup saves as authored project data and survives complete backup,
-  archive/restore, portable world export/import and preserved regeneration.
-  Corrupt/future setups are surfaced. Stale saves cannot overwrite another
-  window, date refreshes retain the draft revision, and typing during a save
-  preserves newer unsaved edits. Closing/world changes reject late UI updates.
-- Diagnostic/sky reads leave saved simulation and lore unchanged. Bounded
-  seasonal/frame caches and a small sky surface avoid a new collection of
-  saved maps; animations stop when closed or hidden. Analytical, preservation
-  and real-browser workflows are covered in the dated observatory evidence.
-
-## World collection and storage
-
-- Collection cards now put the artwork first, filling each tile above a compact
-  row of Open/Restore, Archive, Favourite and Share icons. Action names appear
-  on hover and keyboard focus. More info reveals the world status and backup
-  details, with prepared-backup downloads and removal kept there too.
-- Card artwork now has engraved compass mounts, metallic edition frames,
-  subtle survey contours, a serif world title and a two-column trait display.
-  Each edition has its own palette and ornament; appearance stays tied to the
-  existing receipt without changing edition odds or rerolling saved cards.
-  The complete saved map fits inside its frame, including wide imported maps.
-- Removed the card ID and collectible/reproducibility slogan from the artwork
-  and shared PNG. Card ID is available under More info.
-- Card names, editions, seeds and traits now use larger type in
-  the artwork and shared PNG, with long text fitted inside the frame. Gallery
-  cards now use a more compact size, including on phones; the larger viewer
-  and shared PNG keep their full detail.
-- The larger card viewer gives more space to the artwork, with Share beside
-  Close. Removed its explanatory paragraph and the collection's introductory
-  and footer copy. Search, filters and archive confirmation remain available.
-- Checked the collection in both themes on desktop, laptop and phone, including
-  long names, keyboard labels, More info, filtering, PNG downloads and edited
-  world archive/cancel/restore with exact retained-file comparisons.
-
-- Library now has a permanent World collection with illustrated collectible
-  cards, measured discovery traits, favourites, search, available/archived
-  filters and a rare-edition filter. Cards open in a larger view and share
-  through the device share sheet when supported, with PNG download fallback.
-  Card artwork and discovery facts persist independently of the world folder;
-  names and favourites follow the saved world. Ordinary seeded builds and
-  older worlds receive Standard cards.
-- Discover a world opens Create on the direct-build path. Its opt-in setting
-  requests a fresh procedural seed from the server. A separate secure random
-  draw awards Common (78.89%), Uncommon (20%), Rare (1%), Legendary (0.1%) or
-  Mythic (0.01%) editions. Rare editions have distinct foil-style frames.
-  These are cosmetic editions, not claims about geographic rarity or globally
-  verified ownership. All generation features remain available at every tier.
-- Edition receipts are recorded outside project folders and mirrored into
-  portable project/rebuild data. A successful generation gets one draw;
-  opening, copying, updating, restoring or recreating it cannot obtain another
-  draw from its seed. Shared/imported receipts retain their original identity.
-  Typing a seed or applying a saved recipe opts out of Discovery.
-- Archive to save space first prepares and verifies a local .cartovox package,
-  then shows its measured size and reclaimed bytes before confirmation. Cancel
-  keeps the world and removes the unused preview. The archive retains original
-  maps, numerical arrays, rivers, settlements, lore, sculpt inputs, imported
-  sources, manuscripts, campaigns, revisions, previous backups, exports and
-  unknown project files. Only recognised rebuildable display caches and
-  temporary/session files are omitted. Savings depend on the world's contents;
-  maps are preserved as original bytes rather than relying on a future renderer.
-- Referenced external generation-input files are bundled and their paths are
-  rebound on restore/import. Linked scenes remain in Scene Studio and their
-  recoverable snapshots are included in the portable package. Restoring a world
-  preserves current scene edits rather than rolling the scene library back.
-- Restore world checks package checksums, extracts into an unpublished stage
-  and returns the same world identity and card without rerunning generation.
-  Existing destination folders are never overwritten. Stale cards cannot
-  archive or change another world that reuses their old folder. Cleanup
-  checks its transaction ownership before removing staged files. Journals recover
-  interrupted archive/publication/cleanup operations; a failed or corrupted
-  package keeps the original world or the recoverable archive. World mutations
-  wait for active/queued jobs, and current map/manuscript edits are flushed.
-  A successful restore removes its redundant compressed package.
-- Collection cards and archives stay on this device, can be backed up using
-  Download backup, are counted in storage accounting and move with the chosen
-  save folder. The existing cache cleaner never removes collection archives.
-  Library retention uses the Library's supplied root, preventing a scoped read
-  from cleaning a different data folder.
-- A discovery ticket replay now reads its current collection receipt rather
-  than replacing it with the first draw's snapshot. A copied world with a
-  missing card marker cannot take over the original card, reset its traits or
-  hide its archived recovery package. A separate saved project pointer repairs
-  lost markers, including imported cards whose discovery ticket is elsewhere.
-  Damaged receipts are reported without drawing another edition. A failed
-  card save after the draw reuses that same draw on retry.
-- Restore cleanup now keeps its journal through world publication, archive
-  removal and ownership-marker removal. Restarting at any of those steps
-  finishes cleanup, and another archive/restore remains possible. A failed
-  initial restore journal creates no abandoned stage. Archive cleanup also
-  recovers ownership markers after the staged folder is already gone, and
-  keeps its verified package if the original folder has disappeared.
-- Archiving checks the renamed source again before committing deletion, so
-  edits arriving during publication stop the archive and return the edited
-  world. Required generation inputs are retained even inside a cache folder;
-  missing local inputs stop archiving. Downloaded collection packages receive
-  the same full checksum verification when imported as project backups.
-- A prepared archive left by closing the page can now be downloaded or removed
-  from its card. Its label says the world is kept; it reports reclaimed space
-  only after the world has actually been archived. Failed removal keeps the
-  backup reference for retry. If the active world folder disappears, its
-  verified prepared backup becomes restorable instead of being discarded.
-- Portable collection imports now rebind absolute paths to inputs inside the
-  original world too, so a restored copy can rebuild without the old folder.
-  Restoring also keeps the archived linked-scene backups under the world's
-  snapshots/collection-scenes folder before removing its package. They can be
-  imported as scene backups if a scene was deleted or changed while the world
-  was archived; current Scene Studio projects keep their edits. Repeated
-  restores reuse identical recovery snapshots rather than duplicating them.
-- Restored worlds keep a valid completed-build record after input paths are
-  relocated or recorded display caches are omitted. Existing changes to the
-  simulation's saved outputs are still reported rather than marked verified.
-- Restoring or importing a held world also relocates its verified input paths
-  in the preservation recipe. Storage moves no longer block later regeneration
-  as though the simulation had been changed. Existing setting or Sculpt
-  changes still require the usual explicit release of held world features.
-- Terrain-only rebuilds accept disconnected plate fragments already present
-  in a saved generated raster and keep their exact ownership. They no longer
-  reject these snapshots as an invalid hand-drawn guide; newly drawn guides
-  still require connected plate regions.
-- Archive ownership is journalled before creating its cleanup marker, so an
-  abrupt exit cannot leave an active world stuck behind an untracked marker.
-  Valid markers left by the earlier writer are recovered when the original
-  world is still present; unrelated markers and recovery packages are kept.
-  A mismatched saved folder identity now stops archiving before any world is
-  removed, preventing a package that the normal Restore action cannot accept.
-- Edited-world compatibility tests now generate and sculpt bounded worlds with
-  the tagged Delta V8, V9 and V10 code. Real process exits cover archive and
-  restore publication/cleanup, plus regeneration before and after publication
-  begins. Retained files, lore, views, added atlas areas and pending realm
-  sheets survive recovery and repeat builds. Terrain snapshots also retain
-  V8's original enclosed-water mask instead of reclassifying it as land.
-- Held V8 redraws retain older lake/population evidence and its existing
-  diagnostics. Completion requires unchanged simulation and canon and the
-  same known legacy failures; new errors or changed records still block it.
-  Those earlier failures remain visible rather than being marked repaired or
-  certified by a redraw. Fresh generation keeps its normal validation checks.
-- Switching from Discover to an imported map, a selected geological era or a
-  chosen candidate clears the leftover discovery selection before building.
-  Those foundations keep their chosen seeds and ordinary collection receipts.
-
-## Map exploration and sharing
-
-- Fixed Languages and Faiths being offered on worlds whose saved data has no
-  mappable language or faith assignments. The numeric-terrain recovery path
-  now respects each dynamic layer's availability instead of requesting a
-  broken image. Missing assignments get a brief reason in the layer list;
-  existing assignments render without regenerating the world. Checked keys,
-  PNG exports, denser drawings, projections, reopening and edited faith data.
-- Removed the obsolete static-source declaration for Tectonic plates; its
-  dynamic map registry already declares the sources. No climate changes.
-- Continuous map layers now offer a Colour gradient picker, including Viridis,
-  Cividis, Magma, blue and blue-to-red ramps. The choice becomes that layer's
-  default on this device. Pictures, higher-density drawings, on-screen scales
-  and downloaded keys use the same ramp; numerical values and units stay the
-  same. Named map views retain their selected ramp.
-- Atlas → Generate selected sheets can now illustrate every saved realm,
-  including realms beyond the suggested regional-plate count, with up to 256
-  realm plates per request. A Selected rectangle can be entered as coordinates
-  or marked with two corners using World → Tools → Atlas rectangle. Date-line
-  rectangles are supported, and each chosen area gets its own stable plate
-  identity. Named and unlabelled versions use the same saved geography;
-  existing plates remain available and no world simulation is rerun.
-  Ocean-only and entirely inland rectangles also render without missing or
-  artificial coastlines. Switching back to Suggested regions clears stale
-  rectangle coordinates; world-only requests ignore unused region controls.
-  Cancelled realm and rectangle jobs retain their exact subjects on resume,
-  with fast stop requests handled between complete plates even before the
-  browser's first progress poll, so progress reporting cannot interrupt
-  publication of the completed sheets and remaining plan. Older deferred
-  records missing identity markers are recovered too, and pending records
-  keep their projection and world format. Framing changes
-  affect waiting sheets, and mismatched lettering companions are retained in
-  plates/retired rather than offered as matching pairs. Terrain rebuilds keep
-  separately added rectangles and realm plates, beyond the last atlas choice.
-- Tectonic plates now draw from saved plate fields with a Land fill slider,
-  clear coastlines, coloured boundaries and motion arrows when available.
-  Hover readings show the plate's saved area, oceanic reference age, Euler pole,
-  angular rotation and local modelled movement speed where those records exist.
-- Changing map layers now keeps zoom, position and a compatible map turn when
-  the world and projection match. View → Keep position can switch this off;
-  different projections still open at their home view. The existing named-view
-  shelf continues to save and restore chosen positions. Explicit saved views,
-  focused places and gestures made during loading take precedence over the
-  automatic position retention.
-  Rapidly leaving and revisiting a loading layer ignores its older callbacks.
-- View → Overlay text and symbols separates lettering from symbols, gives
-  each its own size control, and can keep their screen size steady while
-  zooming. Choices are remembered for each world on this device, including on
-  realm and subdivision maps. These controls affect interactive overlays;
-  illustrated plates retain their named and unlabelled export choices.
-  Named views now carry these lettering choices through reload and project
-  backups; older views keep their compatible behaviour. Fixed-size lettering
-  updates on every zoom change, including below fit size, with stable symbol
-  strokes as well as shapes.
-  Full-world rebuild maps and current-world recipes also carry named views,
-  including their cameras, gradients, filters and lettering, plus recoverable
-  retired atlas companions. Edited-world round trips cover terrain-only
-  rebuilds without double sculpting, held rivers/settlements/lore, atlas areas
-  and pending realm sheets, archive/restore, portable import and repeat rebuilds.
-- The open Regional lens has a Move regional lens button. Choose it, then
-  click the new centre without opening the cell inspector instead. Its panel
-  steps aside while choosing so the map remains reachable on narrow screens.
-  Escape cancels a move and returns to the previous lens. Atlas rectangle
-  selection also puts the lens and cell inspector aside to expose the map.
-- New generation and terrain rebuilds group tiny islands with nearby larger
-  natural regions when their terrain and climate class match. Only islands
-  of at most eight cells below the region area threshold and within 350 km
-  qualify; remote islands, different terrain and held local-rebuild regions
-  retain their identities. Sea cells stay outside the regions.
-  Hosts must meet the region area threshold. Grouped regions describe their
-  largest physical landmass by area, so extra small polar cells cannot make
-  a region containing a substantial island appear to be an isolated islet.
-- The lower-left hover reader now covers additional dynamic layers, including
-  UV exposure and vegetation types. Readings follow the selected variant and
-  saved native-cell classification, show units for numerical fields, and say
-  when no value is available rather than inventing a zero. Narrow windows
-  retain the reader too. Repeated map control changes no longer leave a
-  completed drawing marked busy. Realm atlas titles still follow name edits
-  after a later request adds rectangle plates. Hover caches follow refreshed
-  map revisions so rebuilding a world replaces its older cell readings.
-  Unassigned tectonic cells report that no plate is saved; unavailable Euler
-  pole numbers are omitted without breaking the rest of the reading.
-
-- Atlas VTT exports now offer Include world maps, places and lore (GM), on
-  by default. Saved numbered maps, atlas plates and city plans become separate
-  native maps/scenes. Individual settlements and landmarks keep their original
-  coordinates, IDs and linked notes. Realms are included independently of the
-  majority owner of a hex, so small or island realms do not disappear.
-- The Atlas world index carries generated and authored prose, author note
-  frontmatter/statuses, Chronicle records, cultures, religions, political and
-  location relationships, markets, regiments, diplomacy and trade when present
-  in the source world. Original structured records remain available alongside
-  editable reference notes. Roads, railways and sea lanes become editable
-  drawing strokes with source records retained; geography creates no walls.
-  Note-to-note and note-to-image links are remapped to their exported paths.
-  Atlas does not run CartoVox's world simulation or its political systems.
-- GM world collections include an original CartoVox project snapshot. Choose
-  the original collection ZIP in Import project backup to restore that source
-  world, its author state and linked scenes. Atlas edits are separate from this
-  snapshot. Embedded snapshots omit earlier generated VTT transfer ZIPs to
-  avoid repeatedly nesting past transfers; ordinary complete backups keep
-  them. Keep the original download: Atlas re-exports supported image/PDF
-  attachments, rather than the CartoVox project attachment. Players' copies
-  exclude the original project and GM world material, retaining their existing
-  secret filtering. World material can be turned off for a smaller map bundle.
-- VTT note pins default to Sparse, with at most 128 spaced glyphs on a map,
-  instead of covering every hex with a GM pin. All and None are explicit
-  choices. Hex reference notes remain complete; large sheets group adjacent
-  hex references into at most 2,000 notes without losing per-hex facts.
-- Hex sheets now support up to 100,000 hexes instead of 20,000. Native bundles
-  support up to 20,000 reference notes instead of 3,000. Atlas hex pictures
-  use the renderer's 24-pixel minimum instead of Foundry's 50-pixel grid rule.
-  The setup counts the actual odd-row hex footprint and reports the cropped
-  VTT picture dimensions, matching exported rows, columns, hex count and pixels.
-- Atlas collection export/import now supports 512 MiB, up from 64 MiB export
-  and 24 MiB import, with matching upload handling. Import supports 100,000
-  files, 1 GiB expanded content and 64 MiB scene/manifest documents. Scene
-  reference text can show up to 2,000 notes within 16 MiB instead of 100 within
-  1 MiB; originals remain in the retained collection. Scene and scene-tree
-  backups now support 1 GiB compressed, with matching imports, so a larger
-  retained Atlas collection can be backed up again. Scene trees allow 2 GiB
-  expanded content. The collection picker supports all 512 world maps plus
-  the main map. Oversized scene previews fit local image limits while retaining
-  original Atlas images and coordinates in the source collection. Native Atlas pictures
-  retain its 8K/32-million-pixel ceiling. Larger originals stay unchanged in
-  the project snapshot, while native map copies fit that ceiling.
-- Complete-backup Save now checks HTTP failures and rejects JSON error replies
-  instead of saving an API-error file as a backup. It explicitly includes saved
-  projections, derived display sheets/styles, generated reference pages and
-  Render Studio exports. Backup restore supports 100,000 files and 40 GiB
-  expanded content, increased from 20,000 files and 8 GiB; export checks those
-  bounds too. The existing bounded 20 GiB raw backup-upload limit is unchanged.
-- Compatible map views now share a season preference for each world. Natural
-  colour, sailing conditions and saved seasonal winds use their existing
-  controls; opening a named seasonal wind sheet explicitly selects its season.
-  Views without seasonal evidence explain their annual fallback and retain
-  the preference. Saved map views and picture exports keep the selected view.
-- World → Natural colour draws the saved terrain, vegetation, rivers,
-  lakes, snow and ice as a natural-colour picture. Its season picker offers
-  only seasons with saved temperature evidence. Older worlds retain an
-  annual view. Vegetation dormancy and seasonal freezing colours are
-  illustrative proxies, identified in the key and provenance. Changing the
-  view never changes the simulation, and the selected season travels into
-  picture exports.
-- Climate Lab comparisons now show aligned current, scenario and difference
-  maps for temperature and annual rainfall, alongside the measured summaries.
-  Current and scenario share one colour scale; differences use a signed,
-  zero-centred scale with units. These pictures come from the two existing
-  comparison solves on fixed terrain and never apply the scenario by
-  themselves. Unavailable visual evidence leaves an explained summary view.
-- Export → 3D and printing → Terrain kit downloads aligned native-resolution
-  ground elevations in lossless NPY metres, a 16-bit heightmap PNG, the saved
-  categorical coastline, available river/lake masks, natural colour and
-  Köppen climate, and saved water features. A README and JSON manifest give
-  the scale, sea level, climate colours, checksums and any missing layers.
-  Heights are the rock under ice; inland basins below zero remain land in
-  the coastline mask. A running or changing world cannot produce a mixed
-  revision bundle. Older worlds with a nonzero sea-level datum must be
-  updated before exporting, so their heights are never silently relabelled.
-  Rebuild map remains the way to carry authored features,
-  and project backup preserves the whole project.
-- Create → Describe → Advanced → Recipes can create and load a compact
-  sharing code for a procedural Create sheet. Codes retain the seed,
-  settings, brief, tectonic intentions and build options, including the
-  memory profile. Loading uses the existing review before replacing the
-  sheet. Damaged and unsupported codes receive an explanation; generator
-  changes are reported. Imported/drawn foundations, Deep Time and large
-  authored recipes continue to travel in files rather than losing inputs.
-- Deep Time → Find a stage in this history searches saved eras for one
-  dominant supercontinent, a measured breakup, or dispersed continents.
-  It uses dry-land measurements and rift records, previews the latest match,
-  and says when none exists or older measurements are missing. It never
-  keeps an era or generates a world automatically.
-
-## Follow-up review and player sharing
-
-- Campaign can now share a read-only live player handout over LAN or a
-  host-provided HTTPS origin. Saved reveals, player-visible places, routes,
-  tokens, board cards and battle summaries update automatically. The handout
-  is isolated in a sandboxed frame; remote Campaign editing is not enabled.
-- Player handouts now remove fogged terrain from their embedded image,
-  including during downsizing. Fixed a short date-line fog path that could
-  incorrectly reveal the opposite side of the world. Live rendering has a
-  bounded work budget and cached safe snapshots; unavailable maps never fall
-  back to an unrestricted GM view.
-- Invitation startup failures release their listeners/watch resources, and
-  replaced or edited source files invalidate the live player view cache.
-- A failed optional coastline stress diagnostic now leaves the detailed
-  preview and build usable, with an explicit unavailable result. Real
-  generation errors and cancellation still propagate.
-- Backup import preserves its Library button icon and translation marker
-  during retry and completion, so later language changes keep working.
-- Language builds check the complete serialized catalogue limit before
-  writing. Native-review exports reject stale translations and changed
-  context inventories, binding the actual scanned source files to the packet.
-- Calibration refuses to qualify a run whose source/runtime changed, even
-  when no replacement baseline was requested. Existing diagnostics are kept.
-
-## Remaining-work improvements
-
-- Detailed build previews now show measured coastline stress when a one-cell
-  coastal change splits or joins large landmasses. This adds no work to fast
-  shortlist searches and changes no terrain, ranking or finished-world facts.
-  It is a sensitivity check, not a promise about unresolved narrow straits.
-- Library and Create defer the map-export controller and its picture helper
-  until World is used or a backup is selected. First-use initialization and
-  failed-load retry are
-  preserved. Backup import still opens immediately from a cold Library, with
-  cancellation, failed-load retry and one upload per selection after World opens.
-  The measured empty-Library payload falls by two scripts and
-  122,837 bytes; the small timing cohort shows no meaningful launch-time gain.
-  The expanded Export groups also use available desktop/laptop width so backup
-  formats no longer hide below the menu; compact screens retain scrolling.
-- Scene-table invitations can use a host-provided HTTPS reverse proxy, with
-  the player listener kept on loopback and Studio inaccessible through it.
-  Host/Origin, secure player cookies, privacy, expiry, revoke and fixed-port
-  reconnect are checked, along with concurrent invitation lifecycle fixes.
-  This is opt-in advanced hosting; no relay, certificate, DNS or public
-  endpoint is provisioned. Setup and remaining limits: docs/online-tabletop.md.
-- Added missing localized text for newer V11 tools and remote-table controls.
-  Catalogue builds now catch runtime-invalid placeholders, text and size
-  before writing files. Source-bound packets support fluent review without
-  marking unreviewed translations approved.
-- Calibration receipts now bind code bytes and runtime identity for both
-  structural and saved-world cohorts. Dirty/interrupted source cannot replace
-  a baseline. Compact-world reports distinguish unavailable metrics from
-  measured build resources and can inspect saved delta positions without
-  requiring atlas generation. Earlier baselines remain unchanged.
-  Both fresh six-seed diagnostic cohorts complete; the compact-world report
-  retains its resource-review exit rather than silently accepting time/RSS
-  differences from the older fixture. This is not production-tier qualification.
-
-## Name edits across windows
-
-- Name locks, meaning edits and batch renames now refuse stale saves when
-  another window, a lore edit or a rebuild has changed their naming source.
-  Older saved worlds work without migration. Ordinary atlas redraws do not
-  invalidate a name form.
-- Failed name and meaning saves keep their draft in the open app. Reopening
-  the editor restores it for review; it is never reapplied automatically.
-  Rename everything keeps pending rows beside the newer names after a
-  conflict, and a new Apply click is required to save them.
-- Large rename batches use each successful chunk's returned revision. Rows
-  already saved are not repeated after a failure, and pending bulk drafts
-  stay with their world when switching worlds or stopping a partial batch.
-  Name and meaning drafts also follow a renamed world's moved folder.
-- Added stale-write, legacy-read, regeneration, partial-batch and world-switch
-  regressions, plus real two-window rename/review/retry and reopen workflows.
-  The focused gate passed 317 backend/module checks and 12 desktop journeys.
-
-## Generation and small-edit performance
-
-- Checkpoints now identify application code by its bytes, so an identical
-  source copy with different file times can retain verified simulation and
-  publication work. Changed code, runtime or native libraries still invalidate
-  reuse; missing identities and older cache keys fall back to a safe rebuild.
-  Experimental Metal fields cannot qualify CPU checkpoint/publication reuse,
-  including after switching the machine setting back to CPU. Signing,
-  saved-field precision and authored-input checks remain in place.
-- A paired Quick-world test retained actual checkpoint and local-sculpt paths
-  after file-time-only source changes, preserving author/Campaign content and
-  matching numeric/pixel/selected-data outputs. First code hashing is measured
-  separately; this is one local cohort, not an across-device speed claim. See
-  docs/scientific-evidence/checkpoint-content-identity-v11-2026-10-20/README.md.
-- Final integration passed 440 backend/module checks, three genuine V8–V10
-  edited-world cache/full comparisons and nine complete browser workflows.
-  Original edited ground, authored files/lore and Campaign data are preserved;
-  build/save/reopen, local sculpt, archive/cancel/restore/share and language
-  switching are covered. Thirteen opt-in native Metal qualification cases were
-  not enabled; they are skipped and are not counted as passes.
-- Reduced repeated work while publishing a world or applying a small edit:
-  land/water measurements are reused within that operation, naming prepares
-  its word weights once per language, and market pricing shares its ordered
-  maker lists. Names, prices and world features retain the same results;
-  climate iterations and the physical model have not been reduced.
-- City-plan paper backgrounds use smaller temporary arrays with identical
-  pixels. Coat-of-arms pictures can draw together when memory permits; Low
-  memory remains serial. PNGs and their design markers still publish in order,
-  with pending drawing work drained before the world writer releases its lock.
-- Measured current Sketch, Quick, Full and Low memory generation, plus
-  cold-process and repeated name edits, checkpoint rebuilds and inland sculpts.
-  The measurement tools now distinguish inland edits from legitimate coastal
-  fallbacks, accept explicitly deferred styles and compare city-plan WebP pixels.
-  Timing audits are separated from saved world content in comparisons.
-- Checked unchanged numeric fields, maps and saved records against the prior
-  source, alongside edited-world reopen, local rebuild, reproduction and
-  archive/restore workflows. Results and measurement limits are recorded in
-  docs/scientific-evidence/generation-small-edits-v11-2026-10-20/README.md.
-
 ## Create
-
-- Phase 20: Suggestions can be searched by words and filtered by status or
-  group. Matching selection/clear/Apply actions work on that filter, including
-  matches previously inside a folded group. Existing individual, selected,
-  group and Apply all actions keep their full scope. Selections survive
-  filtering and refreshed readings, with a visible count outside the filter.
-  Search focus/caret is retained, empty matches are explained and Clear
-  suggestion filters restores the full review. Setup checks move ahead of
-  long suggestion lists. Filters are session-only review preferences and
-  never enter generation inputs. Fifteen translated messages bring six
-  offline catalogs to 8,202 entries. The guide is updated.
-- Final phases 18–20 verification passes 3,439 distinct focused checks and
-  194 browser journeys across both themes and three viewports. This includes
-  all retained Create/narrow-sheet layouts, Planet/celestial/Advanced coverage
-  and the expanded real search-to-saved-world handoff. Quality has zero
-  blocking findings. These are local source/browser checks; publication-scale
-  rendering and packaged-platform performance were not measured in this phase.
-- Phase 19: Setup checks explain current conflicts and the effect of pending
-  Advanced suggestions. Checks cover plate-motion bounds, ocean depth order,
-  climate sample groups, foundation threshold/guide dependencies, disabled
-  fantasy/tides and atlas memory protection. Review related controls opens the
-  owning Advanced group. Pending fixes are identified; values remain yours.
-  Invalid plate-motion ranges pause automatic Advanced map preview with an
-  explanation, then resume after correction. Guidance works with an empty
-  description and preserves existing Apply, search and build behavior.
-  Fourteen translated messages bring all six catalogs to 8,187 entries.
-- Phase 18: Star, orbit & moon is a permanently visible Planet section,
-  replacing its closed disclosure. All 13 controls, live consequences,
-  Advanced access, values and reload behavior are retained. Groups share a row
-  when space permits and stack on narrow screens.
-  Brief vocabulary reaches 277 numeric families with climate sample counts
-  restricted to 4/8/12, bounded background rainout and degree-day snowmelt.
-  Snowmelt rates accept Celsius/Fahrenheit degree differences and metric
-  length conversions. Existing defaults and reviewed Apply are preserved.
-- Parts to load now previews which setup groups will change, already match or
-  keep current controls, and explains invalid combinations before loading.
-  Undo last setup load restores the previous exploration controls, including
-  unfinished amount/sequence drafts and an empty dimension selection. Recovery
-  survives reload; identical/rejected loads retain the previous useful undo.
-  It replaces later manual exploration edits and leaves world settings, brief,
-  parent seed, results, curation and saved setup records unchanged.
-- Brief vocabulary expands to 274 numeric and 46 switch/mode families. New
-  instructions cover story seed, magic themes and radii, leyline length/drawing,
-  authored border hold, atlas plate limits and brush variants, foundation image
-  interpretation/relief/ground, magic source/cost, continental contact, naming
-  families/apostrophes and atlas memory/margin/shelf/contour/rhumb choices.
-  Readable mode values such as “as supplied”, “land water” and “varied world”
-  resolve to existing saved choices. All instructions retain reviewed Apply
-  and the owning controls' model/output dependencies. Defaults are preserved.
-  The guide is updated; six offline catalogs add ten translated messages,
-  reaching 8,173 each. Recovery stays local and outside setup exports and
-  generation requests.
-- Load-preview/recovery verification passes 3,275 distinct focused checks and
-  169 browser journeys across both themes and three viewports, including all
-  retained Create/narrow-sheet layouts, setup import/partial-load flows and
-  the real search-to-saved-world handoff. Quality has no blocking findings.
-  Evidence is local source/browser validation; high-resolution output and
-  production performance are outside this phase's validation.
-- Saved variation setups gains Inspect selected setup and Parts to load.
-  Read stored preferences, including unselected tuning and inactive drafts,
-  then choose any combination of six load groups. Dimensions, tuning, amount,
-  result settings, sampling and zero behavior can be reused independently.
-  All groups remain selected by default. Partial choices show a count even
-  when folded and survive reload. Invalid combinations or empty selections
-  change nothing; full loading can repair invalid current inputs. World
-  settings, brief, parent seed and results remain untouched.
-- Show control details in review adds exploration preferences to setup imports,
-  including saved/incoming comparisons for updates. The compact review remains
-  the default, detail preference survives reload and the review supports keyboard
-  focus. Setup files keep their existing format and full stored controls;
-  partial-load preferences are separate local choices.
-- Brief vocabulary grows to 266 numeric and 32 switch/mode families. Twenty
-  numeric additions cover angular plate-motion rates, signed ocean/shelf
-  profiles, shelf widths, hillshade, graticules, atlas widths and memory share,
-  coastal strokes/detail and regional framing. Six explicit families add
-  generated/flat land relief, label/lake profiles, palette, graticules and titles.
-  Examples include “minimum plate motion rate 0.8 degrees/Myr”, “abyssal floor
-  elevation -6 km” and “atlas palette parchment”. Existing model/output
-  dependencies and reviewed Apply remain. The guide is updated, and six offline
-  catalogs include 31 new translated messages, now 8,163 each.
-- Selective-setup verification passes 3,134 distinct focused checks and 159
-  browser journeys, including all retained Create/narrow-sheet layouts and
-  the real detailed-import/partial-load/variation/preview/saved-world handoff.
-  Both themes, three viewports, invalid-combination recovery, reload and
-  translated inspection pass. Existing defaults and controls are retained.
-- Saved variation setups gains a folded Share and import setups panel.
-  Export one setup or the whole list, then review a setup file before import.
-  Matching names can keep numbered copies, skip matches or update saved
-  controls while preserving local identities. Every proposed action appears
-  before Import reviewed setups. Stale reviews, invalid files, unsupported
-  dimensions and imports over the 24-record limit require correction without
-  changing the library. Importing preserves current controls, world settings,
-  brief, parent seed, results, selection and deletion undo; Load remains a
-  separate action. Files carry exploration preferences without world data.
-- Brief vocabulary grows to 246 numeric and 26 switch/mode families, adding
-  24 exact instructions for foundation thresholds/heights/guidance, painted
-  climate steering, tectonic distortion and reach, fractal detail, ocean seam
-  search and atlas/data-map output. Four explicit families add automatic
-  foundation waterlines, automatic map centering and each foundation side's
-  height mode. Examples include “foundation land heights guide”, “foundation
-  guidance strength 70%”, “terrain noise octaves 6” and “atlas coast stroke
-  width 1.5 px”. Pixels remain image units. Model/source dependencies stay
-  explicit, and all settings still require reviewed Apply. The guide and six
-  offline catalogs are updated with 30 translated messages, now 8,132 each.
-- Portable-setup verification passes 2,997 distinct focused checks and 149
-  browser journeys, including all retained Create/narrow-sheet layouts and
-  the real export/import/variation/preview/saved-world handoff. Both themes,
-  three viewports, visible import reviews, recovery, reload and translated
-  controls pass. Existing generation defaults and controls are retained.
-- A folded Saved variation setups panel keeps up to 24 named exploration
-  setups in the local Create workspace. Save a copy, update or rename a
-  selected setup, load it, delete it or undo the last deletion, including
-  after reload. Setups retain selected dimensions, individual tuning,
-  global strength, count, ranking, zero behavior, amount and sampling controls,
-  including inactive input values. Loading restores controls without starting
-  a search or changing the brief, world settings, parent seed or current
-  results. Duplicate names and invalid settings require correction before
-  saving; storage failures keep the setup for the current session.
-- Brief vocabulary grows to 222 numeric families. The 24 additions cover
-  treeline latitude falloff, tropical/temperate/savanna and seasonal aridity
-  thresholds, reef depth/temperature, shelf-sea depth, continental lobes and
-  gulfs, terrain detail, basin outlines, summit shaping, overall/volcanic
-  relief, ridge/trench influence and coastal plain height. Examples include
-  “treeline latitude falloff 200 feet per degree” and “minimum reef temperature
-  77 °F”. Biome thresholds classify the generated climate; they do not force
-  rainfall, forests or reefs. Positive reef/shelf-sea depths retain native
-  meaning, and absolute temperatures convert before review. Individual,
-  selected and batch Apply remain. The guide is updated, and all six offline
-  catalogs include 23 new interface messages, bringing each to 8,102 messages.
-- Saved-setup and biome/terrain-vocabulary verification passes 2,895 distinct
-  focused checks and 139 browser journeys, including every retained Create
-  and narrow-sheet layout check and the real saved-world handoff. Both themes,
-  three viewports, reload, setup recovery and language switching pass.
-- Variation controls gains Dimension sets for the original selection,
-  shorelines/shelves, continents/relief, rifts/volcanic islands or all 16 terrain
-  dimensions. Choose a set, then Apply dimension set to change the checkboxes.
-  Individual tuning, global strength, sampling, current results and world
-  settings are retained. Applying a set never starts a search.
-- A folded Variation amount basis panel adds percentage-based exploration
-  alongside the unchanged standard offsets. Set a 1–100% relative amount,
-  including decimals, from each current composed setting's magnitude before
-  global and per-dimension multipliers. Depth directions remain physical;
-  zero settings use standard offsets only when activation is allowed. Native
-  bounds and resolution limits remain. Inactive percentages, basis, dimension
-  set selection and individual tuning survive reload. Invalid amounts keep
-  previous results and require correction before a request starts.
-- Brief vocabulary grows to 198 numeric families. The 24 additions cover
-  settlement suitability weights, irrigation, founding hearth spacing,
-  road/port/sea-lane distances, pass thresholds, groundwater drainage, major
-  rivers, delta slope/depth/reach, combined erosion and basin shape. Examples
-  include “freshwater settlement weight 0.3”, “maximum road link distance
-  2000 miles” and “groundwater drainage rate 1.2 per year”. Familiar units
-  keep native model meaning. These remain reviewed proposals and model
-  thresholds, with individual/selected/batch Apply. The guide and all six
-  offline language catalogs are updated with 17 new interface messages.
-- Adaptive-variation verification passes 2,805 distinct focused checks and
-  129 browser journeys, including all retained Create/narrow-sheet layouts
-  and the real search/variation/detailed-preview/saved Sketch-world handoff.
-  Both themes, three viewports, replay, reload and language switching pass.
-- Variation controls gains More terrain dimensions: continental nucleus size,
-  mountain range spacing, rift shoulders/depth, rift flooding, coastal plain
-  width, volcanic island size/swell, lowland coast detail and seafloor
-  roughness. Each has the existing strength multiplier and direction controls
-  under Tune more terrain dimensions. Original selections and defaults stay
-  unchanged. Increase deepens rift floors while raising their shoulders;
-  radius exploration stays above zero. Choices survive reload and retain
-  their exact settings through preview and generation. Coarse grids continue
-  to suppress detail below their resolution.
-- Brief vocabulary grows to 174 numeric families with 24 new reviewed
-  instructions for volcanic islands, basin size/depth, seasonal temperature,
-  ice cooling, rain-belt behavior, rainfall recycling, storm moisture transport,
-  ocean temperature transport and climate solver passes. Examples include
-  “land rainfall recycling 65%”, “ice albedo cooling 10.8 °F” and “volcanic
-  island radius 50 miles”. Differences in temperature use difference units;
-  shares, counts and distances retain their existing model meaning and bounds.
-  Exact feature radii do not also request a planet radius, young geology or
-  more hotspots. Individual, selected and batch Apply remain available. All
-  12 new interface messages are translated across the six offline catalogs. The guide explains
-  the extra controls, their applicability and the preview resolution limits.
-- Terrain-dimension and climate-vocabulary verification passes 2,614 distinct
-  focused checks and 119 browser journeys, including retained Create layouts
-  and a real search/variation/detailed-preview/saved Sketch-world handoff.
-  Both themes, three screen sizes and interface-language switching pass.
-- Size in distance units gains a Set surface area method. Size circles and
-  rectangles by km², square miles, hectares or a share of the configured
-  planet, with a 0.05–20 width-to-height distance ratio for rectangles.
-  Calculate size reviews spherical surface area, planet percentage and native
-  dimensions; Apply size changes only dimensions. New fields appear for the
-  selected method, and earlier distance/scaling controls keep their values.
-  Impossible areas, ratios and pole crossings require adjustment. Surface
-  area includes ocean within the shape; land coverage and final cell outlines
-  depend on generation and resolution.
-- Brief vocabulary adds 102 surface-area examples across all 34 area
-  families, at coordinates or relative to named places and routes. Examples
-  include “hills at 25 N, 60 W with area 500000 km²”, “forests at Ember with
-  area 0.2% of planet”, and rectangular areas with an explicit 2:1 ratio.
-  Existing radius, diameter, size and reference wording remains available.
-  Decimal percentages and ratios are kept together instead of being read as
-  sentence endings. Invalid local area requests remain visible for review.
-  All 12 new messages are translated across the six offline language catalogs.
-- Surface-area verification passes 2,512 distinct focused checks and 109
-  browser journeys, including all retained Create layouts and the real
-  search/variation/detailed-preview/saved Sketch-world handoff. Both themes,
-  three screen sizes, language switching and unapplied-proposal review pass.
-- Position from reference places can now use This area’s current centre,
-  so a circle or rectangle can move by a distance and bearing without another
-  named place. Repeated calculations start from the latest applied centre.
-  Rectangles also gain an optional Keep rectangle dimensions in distance units
-  control: review coordinates and dimensions together, then Apply position
-  preserves meridian height and centre-parallel width at the new latitude.
-  Existing coordinate-only moves and angular controls remain the default.
-  Size limits, pole checks, stale-result protection and unrelated area fields
-  stay intact, including unapplied proposals.
-- Brief vocabulary adds 102 examples across all 34 area families. Named places,
-  directional offsets, arbitrary bearings and route fractions can carry local
-  radius, diameter or rectangular size requests. Examples include “hills at
-  Ember with radius 200 miles” and “ruins 25% of the way from Ember to Frost
-  with size 400 by 800 km”. Shared or separate distance units work; invalid
-  or uncertain requests remain visible for review. Existing placement IDs,
-  coordinate grammar and separate planetary instructions are preserved.
-  All four new messages are translated in the six offline language catalogs.
-- Reference-dimension verification passes 2,316 distinct focused checks and
-  96 browser journeys, including all retained Create layouts and the real
-  search/variation/detailed-preview/saved Sketch-world handoff. Both themes,
-  three screen sizes, language switching and earlier Create controls pass.
-- Circles and rectangles gain a folded Size in distance units panel alongside
-  their existing position and ground controls. Set circle radius or diameter
-  in km or miles, set rectangle height and width on the configured planet,
-  or scale the current radius/both angular spans by 10–1,000%. Calculate size
-  is read-only; Apply size changes only dimensions. Existing coordinates,
-  descriptions, effects, ground tuning, order and enabled state are retained.
-  Area/setup changes require recalculation; invalid sizes and pole crossings
-  show errors without clamping. Unapplied prose proposals keep their separate
-  Apply area step, and polygon outlines keep their existing tools.
-- All 34 area vocabulary families now accept explicit local diameter and
-  rectangular height-by-width requests, including “hills at 25 N, 60 W with
-  diameter 600 miles” and “forests at 60 S, 179 E with size 400 by 800 km”.
-  Separate compatible units also work. Current planet settings determine
-  rectangle geometry; proposed setup changes take effect after Apply.
-  Invalid or uncertain local sizing stays visible for review. Existing radius
-  grammar, stable circle identities and separate planetary instructions remain
-  intact. All 21 new messages are translated in the six offline catalogs.
-- Physical-sizing verification passes 2,161 distinct focused checks and
-  86 browser journeys, including all existing Create layouts and the real
-  search/variation/detailed-preview/saved Sketch-world handoff. Both themes,
-  three screen sizes, language switching and unapplied proposal review pass.
-- Variation controls gains a folded Variation sampling panel. Keep Automatic
-  trial depth or choose 24–512 setting trials independently of the result
-  count. Keep the original parent sequence, enter a custom sequence seed
-  (including zero), or prepare a New variation sequence without starting a
-  search. World seed, plate count, unselected dimensions and original default
-  offsets remain unchanged. Inputs survive reload, and custom sampling
-  provenance travels through progress, results and chosen-candidate build
-  records alongside each card's exact overrides. Invalid settings preserve
-  existing results. A steady-height status area keeps validation from moving
-  the action during a compact-screen click.
-- Brief vocabulary expands to 150 numeric families and 22 switch/mode
-  families. New instructions cover river discharge, coast gradients, erosion,
-  drainage, snowmelt, iron-formation ages, rifts, settlement resource weights,
-  naming and plate-junction repair. River flow accepts m³/s, L/s, ft³/s and
-  cfs; coast slopes accept m/km or feet/mile. Authored roads/sea lanes,
-  settlement-generation mode, realm source and generated lore can each be
-  proposed explicitly for review. Existing units, Apply controls, limits and
-  model dependencies remain in force. All 15 new interface messages are
-  translated across the six offline catalogs.
-- Variation-sampling verification passes 2,033 distinct focused checks and
-  73 browser journeys, including the real search/variation/detailed-preview/
-  saved Sketch-build handoff with custom sampling. Existing Create layouts,
-  seed sources, area effects, placement, review and author controls remain
-  verified across both themes and three screen sizes.
-- Search controls gains a folded Which seeds to try panel: retain Automatic
-  search, repeat a Fixed search sequence, scan Sequential world seeds with a
-  chosen start and step, or rank a pasted World seed list. Lists accept up to
-  512 entries, remove duplicates and ignore search depth. Zero is valid;
-  sequences reject overflow instead of silently wrapping. Required checks,
-  diversity, taste, cancellation and partial shortlists keep their behavior.
-  Use last match search copies the current regular search's seed source.
-  Search settings survive reload; results, Recent searches and chosen-candidate
-  build records retain their source. List mode shows its unique seed count
-  and Rank listed seeds action. All existing controls remain available.
-- Brief vocabulary expands to 125 exact-setting families with 25 additions
-  for spreading systems, plate motion, rifts, lowland coast detail, active
-  margins, subpolar circulation, deserts, basin filling, perennial river
-  flow, saline lakes, glacial deposits/lakes, settlements, minor realms,
-  wilderness, ports and lake shores. Examples include “small basin fill
-  depth 100 feet”, “unclaimed land share 35%” and “minor realm count 12”.
-  Familiar units, bounds and individual/selected Apply use the existing
-  settings; prose never silently changes the world. All 24 new interface
-  messages are translated across the six offline catalogs.
-- Search-source verification passes 1,929 distinct focused checks and
-  63 browser journeys, including the real search/variation/detailed-preview/
-  saved Sketch-build handoff. Expanded desktop search controls now scroll
-  within their own sheet so the candidate board and variation actions stay
-  reachable. Existing defaults and controls remain available.
-- Authored areas gain Choose area effects: eight independent selectors for
-  ground shape, climate, tree cover, wetlands, river flow, surface material,
-  fantasy map coloring and river deltas. Follow description retains the
-  original behavior; explicit choices override only their own effects. No
-  request removes that area's instruction while natural generation and other
-  areas still apply. Use description for all effects clears these choices
-  without removing prose, shape, enabled state, ordering or ground tuning.
-  The same region models carry the choices through recipes, candidate
-  terrain/climate previews, saved builds, Sculpt drafts and rebuilds.
-- Brief placement adds seven material families and 153 aliases/forms for
-  gypsum, quartz, golden, red and volcanic sand, salt flats and stony deserts.
-  Use ordinary directions, named references, bearings, route percentages or
-  explicit coordinates. Material requests stay local; existing continent
-  climate-zone grammar remains available. The searchable vocabulary now has
-  34 geographic feature families.
-- Deferred area readings refresh when focus moves to another control, so
-  changing a reference name can reveal newly resolved proposals without
-  interrupting the field being edited or losing an area/map button click.
-  The new selectors use the existing disclosure style and expand to one
-  column on compact screens. All 48 new messages are translated in the
-  six offline catalogs.
-- Independent-effects verification passes 1,834 distinct focused checks and
-  53 browser journeys, including all 73 retained Create layout checks and the
-  real search/variation/preview/Sketch-build handoff. Existing defaults and
-  controls remain available.
-- Circular and rectangular areas gain a folded Position from reference places
-  panel. Choose a named area or located realm homeland, then place the area
-  at that reference, at a distance and bearing, or at a percentage along the
-  shorter spherical route between two references. Distance accepts km/miles;
-  bearings run clockwise from north. Calculate previews coordinates and Apply
-  position changes only latitude/longitude, preserving every other area control.
-  Reference/setup changes invalidate calculations; accepted positions stay fixed.
-  The explicit reference picker also handles duplicate names.
-- Every area vocabulary family adds hemisphere and signed latitude/longitude,
-  optional local radius, familiar distance units, arbitrary bearing and route
-  percentage wording. Examples include “forests at 25 N, 60 W with radius
-  500 miles”, “hills 500 km on bearing 75 degrees from Ember”, and “hills 25%
-  of the way from Ember to Frost”. Bounds, ambiguous references and opposite
-  routes remain visible for review. Local radius requests stay local while
-  separate global radius instructions continue to work.
-- Exact numeric, switch and tilt suggestions retain their Apply controls and
-  show their evidence as text, removing phrase-preview links that could not
-  build those instructions on their own. Descriptive phrase previews remain.
-  All 23 new interface messages are translated across the six offline catalogs.
-- Reference-positioning verification passes 1,649 distinct focused checks and
-  43 browser journeys, covering retained layouts, both themes, three screen
-  sizes, language switching and the real search/variation/preview/Sketch-build
-  handoff. Existing features and controls remain available.
-- The brief reading adds checkbox selection and Apply selected, plus Select
-  all suggestions, Select this group and Clear selection. Select a useful
-  subset from a long description without applying every idea or clicking
-  them one at a time. Folded suggestions participate. Existing individual
-  Apply, Add check and Apply all controls remain available.
-- Selections follow each suggestion's field and value through background
-  readings, preserving keyboard focus. Changed values need a fresh selection;
-  applied values drop out. Apply refreshes an in-flight reading before acting,
-  and late replies cannot restore stale choices. Batches apply land/planet
-  choices before Advanced values, retain existing confirmations, prevent
-  overlapping Apply batches and report successful suggestions accurately.
-  Declined or failed choices remain available for retry.
-- Exact instructions accept more familiar units: miles, feet, centimetres,
-  inches, minutes/seconds, weeks, Pa/kPa/MPa/atm/psi, standard gravity,
-  Fahrenheit/Kelvin, radians, hectares/square miles, kyr/years, kW/m²,
-  rainfall in inches per year and wind in mph, km/h or knots where compatible.
-  Suggestions show converted values and retain the same native Advanced
-  and recipe units. The searchable vocabulary lists accepted units per field.
-- Measured Limits share the same conversion vocabulary and accept compatible
-  mixed-unit bounds and tolerances: “highest peak 16000 ft to 6 km” or
-  “highest peak 6 km ± 1000 feet”. Whole counts, finite limits and complete
-  requests remain enforced. Absolute temperatures include their scale offset;
-  warming/cooling and lapse rates use differences. Calendar wording never
-  guesses Earth-length months/years or a fixed day-to-hour conversion.
-- Selective-review verification passes 1,550 distinct focused cases and
-  33 browser journeys, including all 73 existing Create layout cases and
-  the real search/variation/preview/Sketch-build handoff. Eight interface
-  messages are added across all six catalogs. Existing controls and saved
-  units remain intact; no installer or deployment accompanies this phase.
-
-- Story → Place your key features → Shape the ground adds five optional
-  controls per area: terrain effect (0–100%), relief/basin-cut amount
-  (1–5,000 m), brush edge hardness, circular-channel bearing and kept-ground
-  soft-edge width (0–500 km). Empty fields follow the original description;
-  Follow description again resets only these controls. A zero ground effect
-  keeps the area's climate, vegetation and landmarks. Protection remains
-  independent. Each control says which descriptions it affects, and defaults
-  preserve the existing terrain recipes and saved polygon outlines.
-- Move area earlier/later sets the order of overlapping areas. Terrain
-  changes run in sequence; later woodland/wetland requests take priority,
-  while kept ground protects against subsequent edits. Duplicate, reload,
-  recipes, candidate previews, generation and restored Sculpt drafts retain
-  the same controls and order. Open tuning sections stay open during area
-  actions; percentage fields reopen without floating-point display noise.
-- Added 26 exact numeric instruction families, bringing the total to 100.
-  New wording covers stellar irradiance, orbital phase, substellar position,
-  ice coverage targets, craton layout, ocean gaps, sea temperatures, altitude
-  cooling, seasonal swing, rain-belt migration, monsoon pressure, wind limits,
-  rainfall budgets, glacier melt, river/slope erosion and delta/lake thresholds.
-  New units include W/m², °C/km and m/s. Negative sea temperatures and large
-  drainage areas have explicit reading bounds; existing controls retain
-  their model dependencies and meaning.
-- Added 17 explicit switch/mode vocabulary families. Examples include
-  “tides off”, “disable glaciation”, “mineral resources on”, “volcanic themes
-  off”, “generated roads off”, “generated sea lanes on”, “generated realms
-  on”, “rotation direction retrograde” and “illumination mode fixed”. These
-  phrases propose only the named choice; turning off frost or volcanic
-  themes no longer also proposes a cold climate or young geology. Uncertain
-  and competing choices remain reviewable. All changes still require Apply.
-- “Disable city maps” offers the existing Build output checkbox, preserving
-  that preference and recipe choice without disabling settlements or lore.
-  The reading groups it under Build outputs, and the vocabulary includes a
-  searchable Switches and modes category. New area controls and labels use
-  the current disclosure/field/button styles and all six interface catalogs.
-- Next-phase verification passes 1,474 distinct focused checks (including
-  all 73 existing Create layout cases) and 24 browser journeys. A real search,
-  variation, detailed preview and Sketch build retain the exact authored
-  settings and area controls. Six repeated desktop-only cases intentionally
-  skip other viewport sizes. No installer or deployment is included.
-
-- Variation controls → Tune individual dimensions gives each selected terrain
-  dimension its own strength multiplier and an increase-only, decrease-only
-  or either-direction choice. Raise mountains while making coast changes
-  subtler, widen/deepen shelves or move the land coverage in one direction.
-  Signed depths follow physical depth, so Increase deepens trenches rather
-  than raising their sea floor. Defaults preserve the original exploration.
-  These choices persist through reopening and every result retains its own
-  exact generation settings. Expanded controls scroll within the desktop
-  side rail, keeping the fixed footer and chosen-world view reachable.
-- Limits → Edit check changes an existing numeric range or request wording
-  without removing its importance or requirement type. Generated range names
-  follow edited bounds; custom labels remain yours. Invalid bounds stay in
-  the editor until corrected, Cancel keeps the saved check, and background
-  brief readings preserve an open draft. Comma-containing labels and different
-  measurements sharing a label retain their own values in the original text
-  fields and through autosave/reload.
-- Added 45 more exact numeric instruction families, bringing the total to 74.
-  They cover stellar and lunar values, tides, coast and rift geometry, basin
-  flooding, river drainage/incision, groundwater, sediment, lake seepage,
-  forest/wetland cover, glacial history and resource prospectivity. Units
-  include square kilometres, millimetres per year and millions of years;
-  percentages are stored in the same native fractions as Advanced settings.
-- Added 27 local geographic vocabulary families, including caves, salt marshes,
-  mangroves, bogs, fens, lakes, straits, ruins, holy sites, strongholds and
-  impossible regions. Whole-map directions and named relative placements
-  use the existing described-region engine. Local requests no longer also
-  propose unrelated changes to the whole world's climate, geology or themes.
-- Which words does it know? can filter by wording and category, including exact
-  numeric instructions and geographic areas. Filtering preserves the original
-  preview actions and restores the author's expanded/collapsed groups when
-  cleared. New controls use the existing disclosure, field and button styles.
-- Follow-up verification passes 1,336 focused checks, including all 73 Create
-  layout cases, and 18 browser journeys. The generated Sketch world retains
-  its exact tuned inputs; editing, cancellation, persistence, vocabulary
-  filtering and local-area placement are exercised together. Counts include
-  each layout case once. No installer or deployment is included.
-
-- Candidate search adds Extended, Exhaustive and Maximum depths (120, 256
-  and 512 seeds), a 6/12/24-world shortlist, and a shape-diversity preference
-  from fit-first through exploratory variety. Required matches remain
-  separate from near misses. Defaults retain the existing ranking and depth;
-  new depths show their seed budget without inventing a timing estimate.
-  Search controls and variation controls are beside their respective actions
-  and retain their choices on reload.
-
-- Story → Place your key features now creates circular or rectangular areas
-  directly, without requiring a recognised phrase. Name, describe, duplicate,
-  reposition, resize or disable an area without deleting it. Up to 32 areas
-  travel with the brief and recipes, using the same described-region engine
-  as Sculpt and candidate previews. Existing polygon outlines remain intact.
-  The overview wraps outlines at the date line; both circles and rectangles
-  support Pick on map as well as exact coordinate entry.
-- The description can propose features relative to uniquely named, located
-  author areas or realm homelands: “forests 500 km north of Ember”, “hills
-  between Ember and Frost”, or “mountains near Ember”. Distances follow the
-  configured sphere; midpoints cross the date line correctly. Unknown,
-  ambiguous, opposite or negated anchors ask for author placement. Apply
-  saves reviewed coordinates; moving an anchor later never silently moves
-  an accepted area. This does not infer upstream relationships or reshape
-  terrain to satisfy arbitrary geographic constraints.
-
-- The description understands 100 families of exact numeric instructions,
-  including day/year length, radius, gravity, atmospheric pressure, salinity,
-  moon mass/distance, orbit, land coverage, plate/hotspot counts, terrain,
-  coastal processes, resources, soil, towns and realm reach. Values are
-  offered for Apply through their existing Advanced controls, with units
-  and bounds checked. Invalid numbers and ranges are reported; overlapping
-  vague phrases cannot replace an explicit number. Which words does it know?
-  lists the exact syntax separately from descriptive phrases.
-- Added descriptive vocabulary for barrier islands, spits and lagoons,
-  wave-cut cliffs and sea stacks, parallel mountain belts, alluvial plains,
-  deep/thin soils, mountain ores, smooth/rugged seafloors and slow/fast plates.
-  Each suggestion uses an existing simulation control and keeps its model
-  limits visible. The published mineral-mountain examples no longer expose
-  regular-expression syntax.
-
-- Candidates → Variation controls chooses exactly which terrain dimensions
-  may vary: coast detail, continental outline, interior relief, mountain
-  height/valleys, shelves, basins, seafloor and land coverage. Choose 6–48
-  results, subtle through exploratory changes, and ranking by likeness or
-  brief fit. Seed and plate count stay fixed; unselected settings stay as
-  supplied. Zero settings remain off unless explicitly allowed to activate.
-  Each card retains its exact settings through comparison, selection,
-  preview and generation. Search preferences survive reopening the app.
-
-- Generation requirements now accept exact numeric requests such as “20 to
-  40 islands”, “land coverage 25–40%” and “highest peak 6 ± 1 km”. Supported
-  counts, percentages, elevations, areas and angular separations use the same
-  measurements as Limits. Ambiguous prose and unsupported units remain for
-  author review; requesting a measurement does not silently change a setting.
-- Limits can change an existing check between Must have, Prefer and Avoid,
-  including avoided numeric ranges. Preferences have adjustable importance
-  from normal to 10×; required checks still decide whether a world passes.
-  Importance survives brief autosave, recipes, candidate search and saved
-  checks. Existing briefs retain normal importance.
-
-- Initial Create verification covers 1,228 distinct focused checks, including 18
-  browser journeys across both themes and three window sizes, plus a real
-  Sketch-world build that retains the selected variation's exact settings.
-  All original static controls remain; six interface catalogues include the
-  new control labels. See docs/testing/create-generation-expansion-2026-10-21.md
-  for test scope and model limits.
-
-- The starting cards explain what each route produces. A visible note points
-  to the time, memory and disk estimate shown before the final build.
-- Create → Import → Try Earth elevations opens an offline 1° sample of NOAA
-  ETOPO 2022 in the existing coastline and height review. Metre elevations and
-  sea level zero are retained; confirmation is still required. The bundled
-  CC0 reference is sampled, so small islands and peaks can be missed. Climate
-  is simulated from the chosen planet settings, not observed Earth weather.
-- The plate director can select several plates with row checkboxes or
-  Shift/Ctrl/Cmd clicks on the map. Set crust, bearing or speed for the whole
-  selection in one undoable edit. A summary distinguishes pending changes
-  from the applied plan; Check and Use this plan still control application.
-- Deep Time → Continue history (+100 Myr) resumes a new history from the
-  final simulator checkpoint, including random streams, mantle/plume state,
-  collision memory, painted rotations and climate feedback. The original
-  history and its kept foundation remain saved. Continuing retains the
-  original forcing clock; it does not stretch and restart the old run.
-  Older histories and incompatible solver/runtime versions explain why a
-  fresh cycle is required. Continuations remain within bounded era and step
-  limits, and a failed or cancelled run leaves its source unchanged.
-- "Metal-rich mountains" in a world's description now proposes richer
-  metal-bearing mountain geology. Applying the reading favours metals in
-  suitable high ground in both resource provinces and individual deposits;
-  it keeps the geological host requirements and leaves fuel settings alone.
 
 - A new world's own name is now drawn from everything you chose for it, not
   the seed alone, and a new world never takes the name of one already in
@@ -1192,84 +71,127 @@ This note grows as the work lands.
   1 by default, 2 for twice the sand and reef growth, 0 for none (the coasts
   are then exactly as before). Imported and drawn maps keep the coasts they
   were drawn with.
+- A world built from a candidate card now keeps the mountain belts and land
+  bridges the card showed. The search and the Sketch, Quick and Full builds
+  lay out the planet's spreading ridges the same way, where before a build
+  could swing whole mountain belts away from its card. Updating or
+  rebuilding an older world from its recipe can move its belts and coasts,
+  and the rivers, towns and names that follow them.
+- The detailed map in Build and in Preview this seed is now drawn at the
+  tier you chose (Sketch, Quick or Full) rather than always at Quick, and
+  its facts and checks come from that map. Switching tier, or turning on
+  Low memory, redraws it. A detailed preview also says when moving the coast
+  by a single cell would split or join large landmasses, a warning that a
+  narrow strait or land bridge may come out differently in the finished
+  world.
+- Comparing candidates keeps what you inspected at each tier (how well the
+  shape fits, the number of major continents and the largest landmass's
+  share) beside the quick search facts; Inspect at that detail opens Choose.
+- Candidate search goes deeper: Extended, Exhaustive and Maximum try 120,
+  256 and 512 seeds, the shortlist holds 6, 12 or 24 worlds, and Shape
+  diversity runs from brief fit first to exploring different shapes.
+  Required checks still decide which worlds pass. Which seeds to try can
+  repeat a fixed search, step through seeds from a start number, or rank a
+  pasted list of up to 512 seeds you already like; Use last match search
+  copies the last search's choice. These choices are remembered, and each
+  result keeps where its seed came from.
+- Variation controls choose exactly which of 16 terrain traits may change,
+  from coast detail, continental outline, mountains and shelves to rift
+  depth, coastal plains, volcanic islands and sea-floor roughness, and show
+  6 to 48 results ranked by likeness or by fit to the brief. Each trait has
+  its own strength and can be told to only increase, only decrease or go
+  either way (deeper trenches count as an increase). Dimension sets pick a
+  ready group of traits; Variation amount basis can vary each setting by a
+  share of its own value instead; Variation sampling sets how many trials
+  to run and which sequence to draw them from. The seed and plate count
+  stay fixed, and every card keeps its exact settings through comparing,
+  choosing and building. Traits smaller than a grid cell do not show on the
+  coarser grids.
+- Saved variation setups keeps up to 24 named sets of these controls: save,
+  rename, update, load or delete one, and undo a deletion. Share a setup or
+  the whole list as a file; importing shows what each one will do (keep
+  both, skip or update a setup with the same name) before anything changes.
+  Inspect a setup, load only some of its parts, and Undo last setup load if
+  it was not what you wanted. Setups never start a search or change the
+  world, brief, seed or results.
+- The description now understands exact numbers for 277 Advanced settings,
+  from day length, gravity and moon distance to reef temperature, road
+  distances and rainfall recycling ("day length 30 hours", "minimum reef
+  temperature 77 °F"), and 46 plain switches and modes such as "tides off",
+  "rotation direction retrograde" or "disable city maps". Familiar units are
+  converted (miles, feet, °F, inches of rain a year, mph, knots, psi and
+  more) and the setting keeps its usual units. A phrase proposes only what
+  it names: a feature's radius is not also taken as the planet's, and
+  turning off frost no longer also proposes a cold climate. Which words does
+  it know? can be filtered by wording and category and lists the units each
+  setting accepts.
+- The brief reading has a checkbox on every suggestion, Select this group,
+  Select all suggestions and Apply selected, so you can take a few ideas
+  from a long description without applying them all or one at a time. The
+  suggestions can be searched by words and filtered by status or group.
+  Setup checks above them explain settings that contradict each other (a
+  plate-motion minimum above its maximum, ocean depths out of order, a guide
+  setting with no guide), say which suggestions would fix them and open
+  Advanced at the setting; they never change a value themselves.
+- The description knows more kinds of place: caves, salt marshes,
+  mangroves, bogs and fens, lakes, straits, ruins, holy sites, strongholds,
+  impossible regions, barrier islands and lagoons, sea cliffs and stacks,
+  alluvial plains, and gypsum, quartz, golden, red and volcanic sands, salt
+  flats and stony deserts. Each can be placed by direction, near or between
+  your named areas and realm homelands ("forests 500 km north of Ember"), at
+  coordinates ("hills at 25 N, 60 W"), on a bearing, or part of the way
+  along a route, with its own radius, size or area ("forests at Ember with
+  area 0.2% of planet"). A local request no longer also proposes changes to
+  the whole world's climate or geology.
+- Limits accept exact requirements: "20 to 40 islands", "land coverage
+  25–40%", "highest peak 6 ± 1 km", in mixed units if you like ("16000 ft to
+  6 km"). A check can be switched between Must have, Prefer and Avoid,
+  preferences can matter up to ten times as much as normal, and Edit check
+  changes a range or its wording without losing either.
+- Story › Place your key features draws circles and rectangles directly, up
+  to 32 of them: name and describe each, duplicate, move, resize or switch
+  it off, pick it on the map or type its coordinates (across the date line
+  too), and set which comes first where they overlap. Each area can:
+  - Shape the ground: how strongly, how high or deep (up to 5,000 m), how
+    hard its edges are, which way a channel runs, and how wide a soft edge
+    kept ground has. A zero strength keeps its climate, plants and
+    landmarks and only leaves the ground alone.
+  - Choose area effects: follow the description, or choose, or switch off
+    each of ground shape, climate, tree cover, wetlands, river flow, surface,
+    fantasy colouring and river deltas on its own.
+  - Position from reference places: at, a distance and bearing from, or part
+    of the way between your named areas, realm homelands or the area's own
+    centre. A rectangle can keep its size in kilometres when it moves.
+  - Size in distance units: radius or diameter, height and width in km or
+    miles, a scale of 10–1,000%, or Set surface area in km², square miles,
+    hectares or a share of the planet. The area counts any sea inside it.
+  Calculate always shows the result first; Apply changes only the position
+  or size.
+- Star, orbit & moon is always open in Planet, so day length is visible as
+  soon as you get there.
+- Create › Import › Try Earth elevations brings a built-in sample of Earth's
+  land and sea floor (NOAA ETOPO 2022, one degree) into the usual coastline
+  and height review, ready to build on. It is coarse, so small islands and
+  peaks can be missed, and the climate comes from your planet settings, not
+  Earth's weather.
+- Advanced › Recipes can turn a Create sheet into a short sharing code and
+  load one back. The code carries the seed, settings, brief, plate plans and
+  build options; loading it shows the usual review before the sheet is
+  replaced, and says when it was made with a different generator. Imported
+  and drawn maps, Deep Time starts and large recipes still travel as files.
+- In the plate director, tick several plates in the list or Shift-, Ctrl- or
+  Cmd-click them on the map, then set crust, bearing or speed for all of
+  them in one undoable change.
+- Deep Time › Continue history (+100 Myr) carries a history on from where it
+  ended, plates, plumes, collisions and climate included, as a new history
+  beside the original. Find a stage in this history looks through the saved
+  eras for a supercontinent, its breakup or scattered continents and shows
+  the latest match; it never keeps an era or builds a world by itself.
+- "Metal-rich mountains" in a description now proposes richer metal-bearing
+  mountain geology, in both resource provinces and single deposits, without
+  touching coal or oil.
 
 ## Imported and drawn worlds
-
-- Raised preserved-world rebuild bundles from 256 MB to 1 GB, with a 4 GB
-  expanded-data bound. Files stream into a bounded output buffer, so an
-  oversized export stops while packing; legacy file timestamps are accepted.
-  Rebuild-map import now allows the
-  larger bundle plus its terrain grids (up to 1152 MB, subject to free disk)
-  after checking bounded CartoVox metadata. Image, ordinary array and guide
-  limits retain their previous bounds. The picker, inspection and generation
-  paths use the same allowance. Large saved-world data is no longer decoded
-  a second time just to search for its terrain grid.
-- Failed rebuild-map downloads identify the rebuild map instead of calling
-  it a heightmap. Terrain-only preservation is checked separately: it keeps
-  edited ground without packing the full river/lore/map bundle.
-- Sculpt → Terrain adjustments links the existing brushes, erosion bench
-  and Coast Lab. Both labs return to pending Sculpt edits. Navigation keeps
-  the pending strokes and existing preview/apply workflow; lab previews use
-  the saved ground until edits are explicitly applied.
-- The full-resolution simulation rebuild now offers Keep current ground and
-  coastline. It creates a separate project using coast-aware interpolated
-  metre heights and a nearest-neighbour categorical coast, bakes existing terrain edits
-  once, and carries kept areas to the finer grid. More cells add no measured
-  subcell terrain. Rivers, climate, ice, biomes, settlements and lore rebuild
-  and can change. Rebuild the saved recipe remains the default choice.
-- Export → Rebuild map saves the current ground and sea floor in lossless
-  metres, the categorical coastline, saved plate regions and authored
-  features, including applied Sculpt edits and described mineral deposits.
-  Feed the NPZ file into Create → Import; the review defaults to keeping
-  supplied heights and the full world frame. Large worlds keep their native
-  samples even though the preview is smaller. The original simulation grid
-  and seed are restored automatically. Full-world preservation also restores
-  the saved settings; a terrain-only import uses the chosen build settings.
-- Rebuild maps and world recipes now also carry the saved river network,
-  seasonal water fields, settlements and their IDs, names, realm borders,
-  roads, generated lore and authored canon. Import defaults to "Keep rivers,
-  settlements, names and lore": maps and handbooks are rebuilt from the saved
-  world instead of rolling a new simulation. The numerical archive, river
-  graph, settlement records and lore stay exact, including after another
-  rebuild and reload. This also preserves the saved climate and biomes.
-  City plans, heraldry, the dossier and vector bundle travel with these
-  records; the Compendium and realm handbooks rebuild from the saved canon.
-- Import → Details lets you uncheck that preservation choice to simulate new
-  features from the saved terrain. Heightmap PNGs remain terrain-only: use a
-  Rebuild map or world recipe to recreate the world's rivers and peoples.
-  The original simulation grid and seed are retained. Full-world recipes now
-  support larger embedded records, up to the same 256 MB source-file ceiling.
-- World overview → Rebuild settings → Keep world features captures an existing
-  world, including applied Sculpt changes and current lore edits. Future
-  rebuilds redraw that saved world. A restore point is kept first. New
-  simulation settings, Sculpt operations and plate changes require switching
-  back with Keep terrain only in the same section, so preserved features
-  cannot be silently re-rolled. Names and lore can still be edited normally.
-  Preserved worlds retain the original simulation provenance; a separate
-  redraw stamp records which build refreshed their maps and books.
-- World recipes include the current saved world rather than only the original
-  imported picture. Manuscripts, campaigns and scenes remain part of the
-  separate project-backup workflow.
-- CartoVox heightmap PNGs now import using their embedded metre scale,
-  including 8-bit and 16-bit exports, and default to keeping supplied
-  heights. A PNG is quantised to its grey steps; use Rebuild map for lossless
-  ground, the exact coastline and authored features. Ordinary PNGs without
-  CartoVox scale metadata retain the usual interpretation workflow.
-- Sculpt terrain → Terrain adjustments → Apply a plate map lets an existing
-  world take a hand-drawn tectonic map, including worlds first built from a heightmap.
-  Review boundary lines, plate colours or painted lines on the saved coast,
-  then apply and rebuild. Current heights and coastline stay in place;
-  plate motion and boundary types remain simulated. A stale review is
-  refused, simultaneous jobs cannot rewrite the same world, and a restore
-  point is kept before changing the foundation.
-- World overview → Rebuild settings → Keep terrain only makes the saved ground,
-  including applied Sculpt work, the foundation for future rebuilds and
-  version updates. Existing height edits are baked once, while their records,
-  described features and story pins remain available. New Sculpt edits still
-  work. Disabling or removing a baked edit does not undo its captured
-  heights: the Sculpt list explains this, and the preceding revision can be
-  restored to return to the earlier foundation. Cancellation or failure
-  before the world is written puts the previous foundation back.
 
 - A tectonic plate map read as Boundary lines no longer has to be a perfect
   drawing: stray dots and lettering are left out, small gaps are bridged, a
@@ -1288,39 +210,38 @@ This note grows as the work lands.
   whether you asked for its ground rebuilt or kept as supplied. Only the
   generated ground around a map that covers part of the world is worn by the
   sea.
+- Export › Rebuild map saves a whole world to build again: its ground and sea
+  floor to the metre, coastline, plates, Sculpt edits and placed deposits,
+  and also its rivers, seasonal water, settlements with their names, realm
+  borders, roads, lore, canon and saved map views. Choose the file in
+  Create › Import and it keeps rivers, settlements, names and lore by
+  default, redrawing the maps and handbooks from the saved world instead of
+  simulating a new one, on the world's own grid and seed; untick that under
+  Details to simulate new features on the saved ground. Rebuild maps can be
+  up to 1 GB, and sending a large one no longer crashes the window.
+- A CartoVox heightmap PNG imports at its own metre scale, 8-bit or 16-bit,
+  and keeps its heights by default. A PNG only holds its grey steps, so use
+  Rebuild map for exact ground, coastline and authored features.
+- Sculpt › Terrain adjustments › Apply a plate map gives a built world a
+  hand-drawn plate map, a world first made from a heightmap included: review
+  the lines on its saved coast, then apply and rebuild. Its heights and
+  coastline stay; plate motion and boundary types are simulated. A restore
+  point is kept first.
 
 ## Editing a built world
-
-- Sculpt → Describe a region now understands mineral requests such as
-  "amethyst deposit", "tin and silver deposits" and "metal-rich mountains".
-  Specific minerals pin the region's centre on land; rich metal or gem
-  country spreads rich deposits inside its drawn land. Mountains and hills
-  still shape the terrain at the same time. Apply and rebuild, then turn on
-  Deposits to inspect, search and filter the new sites.
-- These deposits are marked "Author placed" in their cards and identified
-  in GeoJSON exports, alongside the usual geological prospects. Their
-  coordinates and names survive reloads and rebuilds. Disabling or removing
-  the described region removes its requested pins; requests centred on
-  water are reported as unplaced. Region centres now retain six decimal
-  places instead of rounding them to two.
 
 - The Climate Lab can now apply a change to the world, not just preview it.
   After you compare a change, "Apply to this world" asks first, saying what
   is rebuilt and roughly how long it will take, then rebuilds the whole
   world with the new setting. Places keep their names where they still
   exist, your edits are kept, and the world as it was stays in its history
-  as a restore point named for the change.
+  as a restore point named for the change. When the rebuild finishes the
+  Lab reads the rebuilt world's seasons, so the next comparison starts from
+  the new settings.
 - The Climate Lab's list of changes now starts with "Global temperature (±
   °C)": enter 5 for a planet about 5 °C warmer or -5 for a colder one,
   measured from the world as built. It replaces the separate "Greenhouse
   warming" entry, which was the same setting.
-- After a climate rebuild, the Climate Lab now reads the saved world's new
-  seasons and clears the old comparison, review and "Rebuilding" message.
-  A later comparison starts from the new settings. Old requests cannot put
-  the previous readings back, and failed or cancelled rebuilds say so.
-- A rebuild finishing in the background now refreshes the open world while
-  keeping the workspace you moved to, including Travel or Write. Opening a
-  newly generated world from the build window still works as before.
 - An edit whose rivers run into a drowned valley or estuary now rebuilds the
   whole world rather than just the area around it, so the drowned coast is
   worked out again with the edit.
@@ -1334,22 +255,54 @@ This note grows as the work lands.
   and the bays, capes, cliffs, wave-cut platforms, fjords and lagoons each
   in their own colour. Click any coast for a cross-section of its ground
   before and after, with the sea and its tides; lower the sea by up to 120 m
-  to see the shelf a glacial lowstand would bare.
+  to see the shelf a glacial lowstand would bare. The ground before also
+  takes away what the sea built, so new barriers, spits and atolls do not
+  look as if they were already there.
 - In the Coast Lab, Try settings wears the coasts again at another strength
   or cuts the fjords deeper, counted beside the world as built and marked
   approximate; nothing changes until you choose Apply to this world, which
   asks first, says roughly how long the rebuild takes and keeps the world as
-  it is now as a restore point.
-- The Coast Lab's "before" ground now reverses saved coastal deposition too:
-  newly built barriers, spits and atolls no longer appear to have already
-  existed, and lagoons recover their earlier depth. The depth view,
-  cross-section, land gained and landform colours use that corrected record.
-  Older worlds with no deposition record say the reconstruction is
-  incomplete. Try settings keeps saved deposits and drowned valleys fixed
-  and explains that a whole rebuild simulates them again.
+  it is now as a restore point. Try settings leaves what the sea built and
+  the drowned valleys as they are; a whole rebuild works them out again.
 - A quick (local) rebuild no longer renames a realm far from the edit when
   the town it is ruled from is moved by the rebuild: the realm keeps its
   name and language.
+- Climate Lab comparisons show maps of temperature and yearly rain for the
+  world now, for the change, and the difference between them, on one shared
+  scale.
+- World overview › Rebuild settings chooses what future rebuilds start from,
+  and shows it even when folded: the original recipe, Keep terrain only
+  (the saved ground with your applied Sculpt work, baked in once) or Keep
+  world features (the whole saved world, Sculpt and lore edits included, so
+  rebuilds redraw it rather than simulate it again). A restore point is
+  kept first. While world features are kept, new settings, Sculpt work and
+  plate changes ask you to switch back to Keep terrain only, so nothing is
+  re-rolled by surprise; names and lore can still be edited.
+- Upgrading a world to a finer grid can Keep current ground and coastline:
+  a separate world on the finer grid with the same heights and coast, your
+  terrain edits baked in and kept areas carried across. The finer grid adds
+  no new small-scale terrain, and rivers, climate, settlements and lore are
+  worked out again.
+- On desktop, Sculpt has a side palette with every tool's icon and its name
+  beneath it, and a larger inspector with Shape, Preview and Edits tabs and
+  Help beside them. Opening, folding or closing Sculpt leaves the map's view
+  where it was, and switching tools keeps your brush settings. Terrain
+  adjustments links to Tune erosion and Tune coasts, and both labs come
+  back to your pending Sculpt strokes.
+- Sculpt › Describe a region understands minerals: "amethyst deposit" or
+  "tin and silver deposits" places them at the region's centre on land, and
+  rich metal or gem country spreads rich deposits through it, while
+  mountains and hills still shape the ground. After the rebuild they show
+  under Deposits marked "Author placed", in GeoJSON exports too, and keep
+  their names through later rebuilds.
+- A rebuild that finishes in the background refreshes the open world without
+  pulling you out of Travel, Write or wherever you had moved to.
+
+## Render Studio
+
+- Preview composition and Create render bundle stay in view below the
+  options instead of scrolling away, and on small screens editing uses the
+  map-reading strip, which comes back when you close the panel.
 
 ## Maps and exports
 
@@ -1436,22 +389,56 @@ This note grows as the work lands.
 - In the HD region the air over the sea is now as warm as the sea's surface,
   where before deep water read warmer than the coast beside it. Its rivers
   no longer cut channels far below the sea in steep ground.
+- Map keys fold right down to a small arrow, scales and filters included,
+  and stay folded between maps and after a restart. Hide toolbar now hides
+  the key and the readout along the bottom too, instead of leaving a dark
+  strip behind.
+- Map appearance › Map aids › Text and symbols sizes place names and map
+  symbols separately and can keep them the same size on screen as you
+  zoom. The choice is remembered for each world, realm and subdivision maps
+  included, and saved map views carry it. Illustrated plates keep their own
+  named and unlabelled versions.
+- Changing to another map layer keeps your zoom and position when the
+  projection is the same (Keep position between matching projections, on by
+  default); saved views and places you jump to still take you there.
+- Continuous map layers have a Colour gradient choice: Viridis, Cividis,
+  Magma, Blue or Blue to red. Each layer remembers its gradient on this
+  device, and its key, downloads and saved views use it; the values do not
+  change.
+- The Tectonic plates map is drawn from the saved plates, with a Land fill
+  slider, clear coasts, coloured boundaries and motion arrows. Hovering a
+  plate gives its area, the age of its ocean floor, its pole and rate of
+  rotation and how fast the ground moves there.
+- The reading in the lower-left corner covers more maps, UV exposure and
+  vegetation types among them, with units, and says when there is no value
+  rather than showing zero. A rebuilt world's readings replace the old ones.
+- World › Natural colour draws the saved ground, plants, rivers, lakes, snow
+  and ice as the land would look, in any season the world has saved
+  temperatures for. Maps that change with the seasons share one season
+  choice per world, and picture downloads use it. Winter browns and frozen
+  colours are illustrations, as the key says.
+- The map catalogue adds Waterways (grey land with blue rivers and lakes)
+  and Settlement distribution (towns without names).
+- Atlas › Generate selected sheets can draw a plate for every realm, up to
+  256, including those beyond the suggested regional plates, or for a
+  Selected rectangle typed in or marked with two clicks using Tools › Atlas
+  rectangle (a crosshair and short prompts guide each corner, and the
+  rectangle may cross the date line). All-sea and all-land rectangles draw
+  without false coasts. Cancelling and resuming keeps exactly the plates
+  you chose, rebuilding the world keeps the realm and rectangle plates you
+  added, and Resume no longer stops responding after a cancelled render.
+- The open regional lens has Move regional lens: choose it, then click the
+  new centre. Escape puts it back.
+- Export › 3D and printing › Terrain kit downloads the world's ground for
+  3D software and printing: elevations in metres, a 16-bit heightmap, the
+  coastline, river and lake masks, natural colour and climate pictures and
+  the water features, with a README giving the scale and sea level. Heights
+  are the rock under the ice, and land below sea level stays land in the
+  coastline mask. Rebuild map is still the way to carry everything you made.
+- Languages and Faiths are no longer offered on a world that has no
+  languages or faiths to map; the layer list says why.
 
 ## Writing, lore and history
-
-- Insert link in Manuscript's World panel now works for named landmarks
-  with a dossier but no Markdown page, including fjords. The link saves
-  with the chapter, reopens the dossier after a reload and passes Checks
-  while the feature exists. Missing features and incorrect file paths are
-  still reported; an unreadable world index is marked as unchecked. Link
-  insertion also respects chapter conflicts and ongoing draft operations.
-  Resuming Write before the World scripts finish loading no longer leaves
-  reference search and dossier links unavailable until the next reload.
-- World reference and gazetteer searches now put actual feature types ahead
-  of unrelated names containing the word: "fjord" finds fjords before towns
-  named Fjord, and "reef", "estuary", "capital" and other type queries work
-  the same way. Exact place names still lead, synonyms find the real feature,
-  and group filters and vault-only searches keep their scope.
 
 - Dry ground below sea level is named as a landmark, "the ... Depression" or
   "the ... Sink", in the local language, with its lowest point, how much
@@ -1466,73 +453,63 @@ This note grows as the work lands.
   island arc, a lagoon's barrier and inlets, and the living reef of a reef
   coast. Find places and the gazetteer search find them by everyday words:
   firth, cape, ness, land bridge, island chain, sandbar, coral reef.
+- Insert link in the Manuscript's World panel now works for landmarks that
+  have a dossier but no page of their own, fjords included: the link opens
+  the dossier after a reload and passes Checks while the place exists.
+  Opening Write before the World tab has finished loading no longer leaves
+  reference search and links unavailable.
+- Searching the World panel or the gazetteer for a kind of place, such as
+  "fjord", "reef", "estuary" or "capital", lists those places ahead of
+  others that merely have the word in their name. An exact name still comes
+  first.
+- Locking a name, editing its meaning or renaming in a batch no longer saves
+  over a change made meanwhile in another window, a lore edit or a rebuild.
+  Your draft is kept for you to review and apply again, and a large batch
+  that stops partway does not repeat the names it had already saved.
+
+## Campaigns and the tabletop
+
+- Campaign can share a live, read-only player handout over your local
+  network or an HTTPS address you host yourself. Saved reveals, places,
+  routes, tokens, board cards and battle summaries the players may see
+  update by themselves; fog is cut out of the picture itself, and the
+  handout can never fall back to the GM's view. Players cannot edit
+  anything. Invite players and Player exports are now separate menus.
+- Scene tables can invite players through an HTTPS proxy you run yourself,
+  with the Studio kept out of reach. CartoVox sets up no relay, certificate
+  or public address for you.
+- Atlas VTT collections can include the world's maps, places and lore for
+  the GM (on by default): numbered maps, atlas plates and city plans as
+  their own maps, settlements and landmarks at their coordinates with their
+  notes, every realm however small, prose, chronicle, cultures, religions,
+  markets, regiments, diplomacy and trade, and roads and sea lanes as
+  drawings. The GM collection also holds the original CartoVox project, so
+  Import project backup can restore it; players' copies leave it and the GM
+  material out.
+- VTT note pins default to Sparse, at most 128 spread over a map, with All
+  and None to choose from. Hex sheets can have up to 100,000 hexes, and an
+  Atlas VTT collection can be up to 512 MB.
 
 ## The living world
 
 - Each world now keeps a record of what the waves did to every cell, where a
   coast was cut back and where a cliff was raised, in its saved data and in
   the scientific data export.
-
-## Create preview consistency
-
-- Candidate comparison now keeps inspected Sketch/Quick/Full structural fit,
-  continent count and largest-landmass share beside the original fast-search
-  facts. Inspect at the selected detail opens the existing Choose workflow;
-  returning keeps its cached measurements. Unchecked candidates are labelled,
-  keyboard focus survives refresh, and comparison adds no automatic solves or
-  changes to ranking. New labels follow live interface-language changes across
-  all six catalogues. These remain structural previews of the selected grid.
-- The detailed map in Build and Preview this seed now follows the selected
-  Sketch, Quick or Full numerical grid instead of always using Quick detail.
-  The server resolves that grid through the same quality policy as generation.
-  The fast shortlist remains at its existing small grid.
-- Build facts and checks come from the selected-tier preview rather than an
-  earlier draft pass. Switching tier, including through Low memory, refreshes
-  the map and keeps cached detail separate by tier. Late responses cannot
-  replace the newly selected detail. A failed final detail check is reported
-  even when its draft image is still visible.
-- A previous World preview cannot override Build's current facts just because
-  its seed matches: preset, detail tier and creation inputs must match too.
-  A draft image also clears the seed panel's empty placeholder while its
-  selected-tier measurements are still pending.
-- These are structural previews: final erosion, coastal processes and climate
-  still run during generation. Coarse-shortlist land bridges can still differ;
-  exact agreement is not guaranteed by a coarse raster. FUTURE-WORKS
-  now separates completed V10/V11 work from dated measurements and remaining
-  research, including the coarse-grid topology limitation.
-- Verified selected-tier previews and Low memory across three viewport sizes,
-  failed-detail retry and stale responses, a real Sketch preview/build/save/
-  reopen, and real candidate search, comparison, variations and Quick build.
-
-## Coarse shortlist geology
-
-- Further shoreline-distance experiments were rejected: lower average drift
-  came with new starter/continent-count failures, and the largest outlier
-  already diverged before coastal breakup. No additional physical model change
-  ships from that trial; epoch 73 and the fast search grid remain unchanged.
-  Failed cases and per-stage measurements are retained in
-  docs/scientific-evidence/coast-distance-trial-2026-10-20/README.md.
-- Procedural worlds now choose their global spreading systems on the same
-  sampling grid at every production tier. Previously a shortlist and its
-  Sketch, Quick or Full build could choose different ridge anchors and Euler
-  poles from identical inputs, moving entire mountain belts and land bridges.
-- The shortlist stays at 240 by 120 and keeps its existing terrain calculations;
-  cards do not run a larger terrain solve. Production relief keeps its own
-  grid and fine detail. Imported plate guides, coastline refits
-  and Deep Time foundations retain their supplied boundary geometry.
-- Generator epoch 73 records this physical change. Updating or procedurally
-  regenerating an older world may move belts, coasts and downstream features;
-  the normal generator-change notice applies. Existing saved world files are
-  not rewritten by these changes. Tiny straits and bridges can still resolve
-  differently between grids; the measured limits are retained in FUTURE-WORKS.
-- Paired diagnostics cover 28 seed/geography combinations at Sketch and Quick,
-  plus six at Full. Mean largest-landmass-share drift falls in all three sets;
-  all 28 shortlist terrain hashes match the previous generator. Some individual
-  cases still worsen, so the evidence packet retains the full results.
-  Isolated 24-seed searches stayed about ten seconds on the test machine.
-- Verified pins and RNG state, imported/refitted plates, Deep Time promotion,
-  saved/edited-world reproduction, and real preview/search/variation/build/
-  save/reopen workflows.
+- Weather Year adds readings of the saved year: pressure belts and winds,
+  windward and leeward slopes, onshore and offshore winds, the hot season,
+  strong winds, ice cooling the air, waters that favour algal blooms and a
+  clean waterways view, with clouds that follow the rain and sea ice that
+  drifts with the wind. They describe the saved seasons; they are not
+  forecasts.
+- Weather Year › Sky & planet shows a place's sky: day and night, polar day
+  and night, auroras, the paths of solar eclipses, moon phases, a night sky
+  and impact zones, with Play running the local clock. Sky setup adds up to
+  four more moons, six companion planets, 64 named impact zones and twelve
+  constellation names; it is saved with the world and travels with backups
+  and rebuilds. Extra bodies and impacts change only the sky, not the tides,
+  climate or ground.
+- Tiny islands near a larger natural region of the same terrain and climate
+  now belong to that region instead of each becoming a region of its own.
 
 ## Speed and memory
 
@@ -1572,32 +549,18 @@ This note grows as the work lands.
 - On macOS, zooming World › Map with the wheel, a trackpad or a pinch no
   longer stutters for a moment as the zoom starts, most noticeably on Full
   worlds.
+- New worlds build a little faster (on our test machine about 11% for
+  Sketch and 4% for Quick and Full), mostly because coats of arms are drawn
+  side by side when memory allows; Low memory still draws them one at a
+  time. Rebuilds and name edits finish 5–10% sooner, and city plans need
+  less memory while their paper is drawn.
+- Reinstalling the app no longer throws away the build stages a world has
+  saved, so the next quick rebuild can still start partway through.
+- The Library opens with less to load: the export tools wait until you open
+  a world or choose a backup to import.
 
 ## Saving, updating and the Library
 
-- Start something new now places its four illustrated routes in one equal-width
-  row on desktop, two columns on smaller windows and readable full-width rows
-  on phones. The options now show only their icon and name in compact buttons;
-  removed their explanatory descriptions and hover copy. The start row also
-  shares the centred width limit of the larger Library card and saved-world
-  shelf, keeping its buttons inside those boundaries on wide displays.
-- World collection now sits directly on the Library sheet with a matching
-  section heading and controls, without an oversized surrounding panel. Card
-  artwork fills each tile above icon actions; More info reveals metadata and
-  backup actions. Clicking the artwork opens a fitted viewer; shared PNGs keep
-  the original art. Search, filters, favourites, prepared backups, archive and
-  restore remain available. Long names and backup actions wrap within More info.
-- Collection and Trash use the shared disclosure chevron. The card viewer
-  follows the app's typography and close-button placement, with its image
-  sized to the current window.
-- Map Appearance groups text and symbol sizes side by side, keeps the zoom
-  checkbox on its own row and uses sentence case for keeping the map position.
-  Atlas rectangle coordinates use aligned South/North and West/East pairs
-  beneath a full-width title, with no empty status spacing.
-- Open map menus stay above the task rail, preventing Saved views and Find
-  places from covering the Appearance heading on phones with larger text.
-- Plate batch-editing styles now use the app's shared workspace style layer,
-  so they follow the same theme and control precedence as other tools.
 - Each world in the Library now shows how long its last build took on your
   computer, what kind of build it was (a new world, a whole rebuild, a local
   rebuild, a version update or a resolution upgrade) and at which tier. The
@@ -1605,55 +568,58 @@ This note grows as the work lands.
   world was built" panel gives the full short history with dates. Copies and
   backups keep these times. Worlds last built before this version show no
   time until they are next rebuilt.
+- Start something new shows its four routes (Generate a world, Import a map,
+  Draw a world, Begin with Deep Time) as compact named buttons in one row on
+  desktop, two columns on smaller windows and full rows on phones. The time,
+  memory and disk estimate is shown in Build, beside the button it is for.
+- The Library has a World collection: an illustrated card for every world,
+  with its measured traits, favourites, search, and filters for available,
+  archived and rarer editions. Clicking a card's art opens a larger view;
+  Share uses your device's share sheet or downloads a PNG. More info shows
+  the world's state, backups and card ID. Cards stay on this device, move
+  with your save folder and are included in Download backup.
+- Discover a world opens Create ready to build from a fresh random seed,
+  and the finished world draws its card's edition: Common (78.89%),
+  Uncommon (20%), Rare (1%), Legendary (0.1%) or Mythic (0.01%), each with
+  its own frame. Editions are only for show: every feature is available at
+  every edition, and copying, updating or restoring a world never draws
+  again. Typing a seed, applying a recipe, or choosing an imported map, a
+  Deep Time era or a candidate instead turns Discover off.
+- Archive to save space packs a world into a checked .cartovox package and
+  shows how much space it will free before you confirm; the world's maps,
+  data, lore, manuscripts, campaigns, history, backups and the files it was
+  built from are all kept, and only display caches the app can redraw are
+  left out. Restore world brings it back as it was, with its card, without
+  building it again. If the app closes partway through archiving or
+  restoring, it finishes or puts things back the next time, and a prepared
+  package left behind can be downloaded or removed from its card.
+- Worlds made with Delta V8, V9 or V10, sculpted ones included, come through
+  archiving, restoring and rebuilding with their files, lore, views and
+  atlas plates intact.
+- Download backup no longer saves an error message as a backup when saving
+  fails. Backups now include saved projections, display sheets, reference
+  pages and Render Studio exports, and a restore can hold up to 100,000
+  files and 40 GB.
+- A terrain-only rebuild of a world whose plates have broken into pieces no
+  longer refuses its saved plate map as a bad drawing.
 
-## Workspace visual consistency
+## Settings and the app
 
-- Library removes the extra build-estimate sentence beneath its creation
-  shortcuts. World collection now uses the same centred shelf alignment as
-  World Library and Trash on wide windows, including 2560 and 3282 pixels.
-- Create keeps the permanent-daylight and crop-led-settlement checkboxes
-  aligned with their captions and help buttons. The Build performance selector
-  fits its column on phones, including enlarged text. Time, memory and storage
-  estimates remain in Build, beside the action they describe.
-- Short World tools use their content height on desktop instead of covering
-  most of the map with empty space. Longer readings keep bounded scrolling;
-  moving a short panel keeps its size, and comparisons leave room above tools.
-  Enlarged weather views and stable phone tool tabs retain their layout.
-  Phone tool text follows the compact app scale
-  while retaining the text-entry size floor.
-- Manuscript's phone panel bar gives its seven destinations the full row,
-  with Chapters and Panel above it, leaving more space for prose and panel
-  contents. The existing tabs, keyboard navigation, close and Focus controls
-  remain in place. Find options keep native-size checkboxes beside their labels.
-- Compendium's World facts, religion/language trees and Flag maker entries
-  share the section list's icons, indentation and quiet styling. Lore import
-  uses stacked form labels, a fitted source selector and matching file picker;
-  imported pages keep their reading typography.
-- The phone header uses the app mark beside Search, avoiding a crowded
-  wordmark at enlarged text sizes across Create, World and Write.
-
-## Atlas, Travel, Campaign and scene-map visual consistency
-
-- Atlas keeps Plates, Map styles and Reading desks in one compact row on
-  phones as well as desktop. Captions can wrap within their tabs; keyboard
-  switching, sheet review and generation remain directly available.
-- Travel route alternatives wrap into the available width instead of hiding
-  later choices in a sideways strip. Their captions follow the app's text
-  scale, and longer day ranges have enough room in the travel journal.
-- Campaign titles have a clear share of the header before actions wrap.
-  Phones pair the board and battle actions, while the map selector keeps its
-  own row. Campaign selection and creation controls align at their bottom
-  edge; reveal lists use native-size checkboxes and fitted title columns.
-  Session controls wrap together, and token selectors keep enough width to
-  read their type beside colour, sight range and player visibility.
-- Battle setup shares spare space between the sides actually present,
-  removing empty columns without squeezing longer force names or controls.
-- Scene maps give the saved-map selector more room and keep all five
-  inspector contexts within the sidebar. Canvas and grid settings share
-  compact columns, with aligned inputs; phone tool captions sit above their
-  selectors. Zoom controls now use the scene desk's current theme, including
-  their native select menu. Fog, navigation and hotspot headings use the
-  app's control typography, and export omits an empty world-render box.
+- World › Tools keeps each tool under its own heading (Report with Inspect,
+  Coast Lab with Geography, Political hierarchy with Peoples, Advisor with
+  Simulation) in two columns that scroll, so larger text no longer pushes
+  tools out of sight.
+- Hover help no longer disappears now and then as you move between controls
+  or after a menu rearranges itself.
+- The World dock and Map aids keep following the interface language when it
+  is set before start-up or changed later.
+- Panels across the app were tidied: short World tools are only as tall as
+  their content, open map menus stay above the task rail, the phone header
+  shows the app mark beside Search, Manuscript's phone panel bar gives its
+  seven places the full row, Compendium's lists match each other, Atlas
+  tabs stay on one row on phones, travel route choices wrap instead of
+  scrolling sideways, battle setup leaves out empty columns, and Campaign,
+  scene map and Create controls line up with their labels at every size.
 
 ## Known limits
 
@@ -1668,3 +634,9 @@ This note grows as the work lands.
   largest barrier, lagoon, spit and atoll systems are built as ground there.
   Smaller ones, and every one on Quick and Sketch, are recorded for closer
   regional maps to draw and are not yet drawn on the world map.
+- The description is read in English whatever the interface language.
+- A narrow strait or land bridge can still come out differently between a
+  candidate card and the finished world; the detailed preview's warning
+  says where that is likely, not what will happen.
+- The new interface text is translated into every interface language but
+  has not yet been read by native speakers.
