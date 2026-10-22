@@ -432,6 +432,15 @@ def nation_rows(world_dir: str) -> Dict[str, Any]:
             if found:
                 capitals[value] = found
 
+    # How each roster nation claims ground, as the roster says it now and as
+    # the last build grew it (world/nation_brief.REALM_POWERS): a difference
+    # waits for the rebuild of the peoples.
+    from .nation_brief import REALM_POWERS, realm_powers
+    defaults = {key: spec[0] for key, spec in REALM_POWERS.items()}
+    roster_powers = {str(row.get("id")): realm_powers(row) or dict(defaults)
+                     for row in roster if row.get("id")}
+    built_powers = (summary.get("realm_reach") or {}).get("powers") or {}
+
     areas = _cell_areas(height, width, radius)[:, None] * np.ones((1, width))
     land_km2 = float(areas[land].sum()) or 1.0
     held = land & (realm >= 0)
@@ -467,6 +476,12 @@ def nation_rows(world_dir: str) -> Dict[str, Any]:
             anchor = {"row": int(row), "col": int(col)}
         colour_source = ("author" if value in own_colours
                          else "drawing" if value in authored else "palette")
+        roster_id = (str(cradle["nation_realm_id"])
+                     if cradle and cradle.get("nation_realm_id") else None)
+        powers = roster_powers.get(roster_id) if roster_id else None
+        built = (dict(defaults, **built_powers[roster_id])
+                 if roster_id and isinstance(built_powers.get(roster_id), Mapping)
+                 else dict(defaults))
         rows.append({
             "value": value,
             "key": key,
@@ -488,8 +503,12 @@ def nation_rows(world_dir: str) -> Dict[str, Any]:
             "share": round(area / land_km2, 4),
             "origin": origin,
             "origin_label": ORIGIN_LABELS[origin],
-            "roster_id": (str(cradle["nation_realm_id"])
-                          if cradle and cradle.get("nation_realm_id") else None),
+            "roster_id": roster_id,
+            # None for a nation the roster does not carry: only the author's
+            # own nations take claim parameters.
+            "powers": powers,
+            "powers_built": built if powers is not None else None,
+            "powers_pending": bool(powers is not None and powers != built),
             "founding": value < len(cradles),
             "feature_id": (f"settlement:realm:{value}:{anchor['row']}-{anchor['col']}"
                            if anchor else None),
@@ -510,6 +529,7 @@ def nation_rows(world_dir: str) -> Dict[str, Any]:
             "border": bool(realm_row.get("border")),
             "border_points": realm_row.get("border") or None,
             "colour": realm_row.get("colour"),
+            "powers": realm_powers(realm_row),
         })
     wild_km2 = float(areas[land & (realm < 0)].sum())
     manifest = load_manifest(world_dir) or {}
@@ -521,6 +541,9 @@ def nation_rows(world_dir: str) -> Dict[str, Any]:
         # added nearer than this to one takes that nation's founding place.
         "capital_spacing_km": float(config.get("cradle_min_separation_km") or 0.0),
         "nations": rows,
+        # What a nation's strength, naval reach and natural borders may be:
+        # ``[default, low, high]`` each.
+        "power_ranges": {key: list(spec) for key, spec in REALM_POWERS.items()},
         "wilderness": {"area_km2": round(wild_km2), "share": round(wild_km2 / land_km2, 4)},
         "waiting": waiting,
     }

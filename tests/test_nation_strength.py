@@ -9,10 +9,13 @@ nations' 'strength' value and distance from capital into account", a
 the defaults grow every realm exactly as before, the islands across a strait,
 and the roster that carries the parameters.
 """
+import json
+import struct
 from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 
 from world import nation_brief as nb
 from world.config import CONFIG
@@ -177,3 +180,57 @@ def test_the_parameters_survive_saving_and_loading(tmp_path):
     assert loaded["realms"][0]["strength"] == 1.5
     assert nb.powers_by_id(loaded) == nb.powers_by_id(saved) == {
         saved["realms"][0]["id"]: {"strength": 1.5, "naval_reach": 2.25, "natural_borders": 0.5}}
+
+
+# --- the Nations panel: rows and the preview ----------------------------------
+
+def _preview_world(tmp_path):
+    from tests.test_nations import _world
+    world = _world(tmp_path)
+    roster = json.loads((world / "nation_brief.json").read_text())
+    roster["realms"][0].pop("border")          # a roster nation that grows from its capital
+    (world / "nation_brief.json").write_text(json.dumps(roster))
+    return world
+
+
+def test_a_roster_nation_lists_its_parameters_and_a_change_waits_for_the_rebuild(tmp_path):
+    from world import nations
+    world = _preview_world(tmp_path)
+    west, ember, _dusk = nations.nation_rows(str(world))["nations"]
+    assert west["powers"] is None and not west["powers_pending"]
+    assert ember["powers"] == {"strength": 1.0, "naval_reach": 1.0, "natural_borders": 1.0}
+    assert not ember["powers_pending"]
+    roster = json.loads((world / "nation_brief.json").read_text())
+    roster["realms"][0]["strength"] = 2.5
+    (world / "nation_brief.json").write_text(json.dumps(roster))
+    listing = nations.nation_rows(str(world))
+    ember = listing["nations"][1]
+    assert ember["powers"]["strength"] == 2.5 and ember["powers_pending"]
+    assert ember["powers_built"]["strength"] == 1.0
+    assert listing["power_ranges"]["naval_reach"] == [1.0, 0.0, 4.0]
+    # Once a build grew it that way, nothing waits.
+    summary = json.loads((world / "world_summary.json").read_text())
+    summary["realm_reach"] = {"powers": {"realm_ember": dict(ember["powers"])}}
+    (world / "world_summary.json").write_text(json.dumps(summary))
+    assert not nations.nation_rows(str(world))["nations"][1]["powers_pending"]
+
+
+def test_the_preview_grows_a_stronger_nation_and_a_new_one_without_saving(tmp_path):
+    from world import nation_preview
+    world = _preview_world(tmp_path)
+    before = {path.name: path.read_bytes() for path in world.iterdir()}
+    shares = []
+    for strength in (0.5, 1.0, 2.0):
+        result = nation_preview.preview(str(world), {"powers": {"realm_ember": {"strength": strength}}})
+        shares.append(result["summary"]["shares"].get("1", 0.0))
+        assert result["realm"].shape == (18, 36) and result["summary"]["approximate"]
+    assert shares[0] < shares[1] < shares[2]
+    added = nation_preview.preview(str(world), {"adding": {"lat": 10.0, "lon": 40.0, "strength": 1.5}})
+    assert added["summary"]["new_value"] == 3 and added["summary"]["shares"].get("3", 0) > 0
+    with pytest.raises(ValueError):
+        nation_preview.preview(str(world), {"adding": {"lat": "north"}})
+    body = nation_preview.payload(str(world), {})
+    length = struct.unpack("<I", body[4:8])[0]
+    header = json.loads(body[8:8 + length])
+    assert header["preview"]["new_value"] is None and (header["width"], header["height"]) == (36, 18)
+    assert {path.name: path.read_bytes() for path in world.iterdir()} == before

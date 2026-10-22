@@ -233,7 +233,12 @@ def natural_border_mask(elev, biome_id, major_river, vocabulary="terran"):
     """Ground a nation crosses with difficulty: high mountains, the great
     rivers and parched ground (see :data:`NATURAL_BORDER_HIGH_M`)."""
     from .biome_traits import get_vocabulary
-    parched = get_vocabulary(vocabulary).weight(biome_id, "parched") >= 0.5
+    terrain = get_vocabulary(vocabulary)
+    parched = terrain.mask(biome_id, "parched")
+    if "semi_arid" in terrain.keys:
+        # Dry grassland is the ground steppe peoples ride across, not a
+        # border: a desert is.
+        parched &= np.asarray(biome_id) != terrain.index("semi_arid")
     barrier = (np.asarray(elev) >= NATURAL_BORDER_HIGH_M) | parched
     if major_river is not None:
         barrier |= np.asarray(major_river, dtype=bool)

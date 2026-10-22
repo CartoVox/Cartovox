@@ -832,6 +832,23 @@ def post_nation_operation(_world_id: str, world_dir: str, body: Body,
     return _feature_operation(lambda: stage_operation(world_dir, body or {}))
 
 
+def post_nations_preview(_world_id: str, world_dir: str, body: Body,
+                         _context: Context) -> RouteResponse:
+    """The ground the Nations panel's strength, naval reach and natural
+    borders would give, grown on the saved world without a rebuild
+    (world/nation_preview.py), packed as the panel's realm field."""
+    from world.nation_preview import payload
+    from world.nations import FIELD_CONTENT_TYPE
+
+    try:
+        return BinaryResponse(payload(world_dir, body or {}), FIELD_CONTENT_TYPE,
+                              cache_control="no-store")
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
+        return JsonResponse({"error": error_text(exc)}, 422)
+
+
 def post_feature_fantasy_operation(_world_id: str, world_dir: str,
                                    body: Body,
                                    _context: Context) -> JsonResponse:
@@ -1072,6 +1089,8 @@ WORLD_ACTION_ROUTES = (
                  "feature-realm-operation", post_feature_realm_operation),
     _world_route("/api/worlds/{world_id}/nation-operation",
                  "nation-operation", post_nation_operation),
+    _world_route("/api/worlds/{world_id}/nations/preview",
+                 "nations/preview", post_nations_preview),
     _world_route("/api/worlds/{world_id}/feature-fantasy-operation",
                  "feature-fantasy-operation", post_feature_fantasy_operation),
     _world_route("/api/worlds/{world_id}/feature-route-operation",

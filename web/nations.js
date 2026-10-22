@@ -43,6 +43,17 @@
   const DEFAULT_BRUSH_KM = 250;
   const MAX_STROKE_POINTS = 1400;
   const MAX_BORDER_POINTS = 400;
+  /* How a nation claims ground (world/nation_brief.REALM_POWERS), and what
+     each is while the server has not said. */
+  const POWER_KEYS = Object.freeze(['strength', 'naval_reach', 'natural_borders']);
+  const POWER_RANGES = Object.freeze({
+    strength: [1, 0.25, 4], naval_reach: [1, 0, 4], natural_borders: [1, 0.25, 4],
+  });
+  const POWER_STEP = 0.25;
+  /* A slider settles this long before the preview is grown again. */
+  const PREVIEW_DELAY_MS = 300;
+  const t = (key, values = {}) => root?.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   /* The canvas's first realm colours, offered to a new nation in turn. */
   const NEW_COLOURS = Object.freeze([
     '#d9a441', '#5f8fcf', '#c4665a', '#6aa86b', '#9a72c4', '#d98a3d',
@@ -79,6 +90,8 @@
       radiusKm: Number(header.radius_km) || 6371,
       activeRevision: String(header.active_revision || 'legacy'),
       realm, land,
+      // A preview of claimed ground (world/nation_preview.py) says what it measured.
+      preview: header.preview || null,
     };
   }
 
@@ -281,6 +294,22 @@
     return out;
   }
 
+  function defaultPowers(ranges = POWER_RANGES) {
+    return Object.fromEntries(POWER_KEYS.map(key => [key, Number((ranges[key] || POWER_RANGES[key])[0])]));
+  }
+
+  /** A claim parameter as the slider's label reads it: "×1.5", or "none"
+      for a nation that claims nothing across the sea. */
+  function powerText(key, value) {
+    const number = Number(value);
+    if (key === 'naval_reach' && number <= 0) return t('none');
+    return `×${Number.isFinite(number) ? Number(number.toFixed(2)) : 1}`;
+  }
+
+  function samePowers(a, b) {
+    return POWER_KEYS.every(key => Number(a?.[key] ?? 1) === Number(b?.[key] ?? 1));
+  }
+
   function create(context = {}) {
     const doc = context.document || root.document;
     const win = context.window || root;
@@ -301,7 +330,12 @@
       paint: { target: null, radiusKm: DEFAULT_BRUSH_KM, shape: 'brush' },
       stroke: null, adding: null, swallowClickUntil: 0,
       undo: [],
+      // The claim parameters being tried on a roster nation, and the
+      // ground they would give it (POST .../nations/preview).
+      powers: null, preview: null, previewNote: '',
     };
+    let previewTimer = 0;
+    let previewVersion = 0;
     const cellCache = new Map();
     let initialized = false;
     let version = 0;
@@ -354,6 +388,11 @@
           }),
         ]);
         if (mine !== version || worldId() !== id) return;
+        // A preview grown on another revision or world is no longer this map's.
+        if (ui.world !== id || ui.revision !== revision()) {
+          clearPreview();
+          ui.powers = null;
+        }
         ui.world = id;
         ui.revision = revision();
         ui.data = listing;
@@ -362,6 +401,7 @@
         ui.grid = make ? make(ui.field.width, ui.field.height, ui.field.radiusKm) : null;
         cellCache.clear();
         if (ui.selected !== null && !listing.nations.some(row => row.value === ui.selected)) ui.selected = null;
+        if (ui.selected !== null && !ui.powers && !ui.adding) startPowers(nation(ui.selected));
         if (ui.paint.target !== WILDERNESS
             && !listing.nations.some(row => row.value === ui.paint.target)) {
           ui.paint.target = listing.nations[0]?.value ?? WILDERNESS;
@@ -416,7 +456,7 @@
       const others = all.filter(row => !(row.bucket === 'feature_removals' && isNationEdit(row.operation)));
       return {
         nationEdits: mine.length ? nationGroups().size : 0,
-        waiting: (ui.data?.waiting || []).length,
+        waiting: (ui.data?.waiting || []).length + powersPending().length,
         otherEdits: others.length + (editor()?.appliedChangeCount?.() || 0),
         peoplesOnly: others.every(row => peoplesEdit(row.bucket, row.operation))
           && !(editor()?.appliedChangeCount?.() || 0),
@@ -549,6 +589,155 @@
       recolour(last.value, last.colour, { remember: false });
     }
 
+    /* ---- how a nation claims ground, and its preview ---------------------- */
+
+    function powerRanges() { return ui.data?.power_ranges || POWER_RANGES; }
+
+    /* The roster nations whose saved claim parameters the last build has
+       not grown yet: each waits for the rebuild of the peoples. */
+    function powersPending() { return nations().filter(row => row.powers_pending); }
+
+    function startPowers(row) {
+      clearPreview();
+      // A traced border holds what it encloses, however strong the nation.
+      ui.powers = row?.powers && row.origin !== 'drawn'
+        ? { value: row.value, rosterId: row.roster_id, values: { ...row.powers } } : null;
+    }
+
+    /* What the preview grows: a nation being added, else a roster nation's
+       parameters as the sliders have them. */
+    function previewBody() {
+      if (ui.adding && (ui.mode === 'add-form' || ui.mode === 'border')) {
+        // A nation with a border holds the land inside it, which the map
+        // already shows; nothing grows.
+        if (ui.adding.border) return null;
+        return { adding: { lat: ui.adding.lat, lon: ui.adding.lon, ...(ui.adding.powers || {}) } };
+      }
+      if (ui.powers?.rosterId) return { powers: { [ui.powers.rosterId]: { ...ui.powers.values } } };
+      return null;
+    }
+
+    function setPreviewNote(text) {
+      ui.previewNote = String(text || '');
+      const line = node('nations-preview-note');
+      if (line) line.textContent = ui.previewNote;
+    }
+
+    function clearPreview() {
+      if (previewTimer) { win.clearTimeout(previewTimer); previewTimer = 0; }
+      previewVersion += 1;
+      ui.preview = null;
+      ui.previewNote = '';
+      scheduleOverlay();
+    }
+
+    function schedulePreview() {
+      if (previewTimer) win.clearTimeout(previewTimer);
+      setPreviewNote(t('Growing the preview…'));
+      previewTimer = win.setTimeout(() => { previewTimer = 0; runPreview(); }, PREVIEW_DELAY_MS);
+    }
+
+    /* The realm flood alone, on the saved world (world/nation_preview.py):
+       no rebuild, so it is quick and it is approximate. */
+    async function runPreview() {
+      const id = worldId();
+      const body = previewBody();
+      if (!id || !body || !ui.field) { clearPreview(); return; }
+      const mine = ++previewVersion;
+      try {
+        const response = await transport.fetch(`/api/worlds/${encodeURIComponent(id)}/nations/preview`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...body, active_revision: revision() }),
+        });
+        if (!response.ok) {
+          const data = await response.json().catch(() => ({}));
+          throw new Error(data.error || t('The preview could not be grown.'));
+        }
+        const grown = parseField(await response.arrayBuffer());
+        if (mine !== previewVersion || worldId() !== id) return;
+        if (grown.width !== ui.field.width || grown.height !== ui.field.height) {
+          throw new Error(t('The preview could not be grown.'));
+        }
+        const summary = grown.preview || {};
+        const value = body.adding ? Number(summary.new_value) : ui.powers?.value;
+        ui.preview = { realm: grown.realm, summary, value };
+        const share = summary.shares?.[String(value)] ?? 0;
+        const before = body.adding ? null : (summary.saved_shares?.[String(value)] ?? 0);
+        const name = body.adding ? (ui.adding?.name || t('The new nation')) : (nation(value)?.name || '');
+        const held = before === null
+          ? t('Preview: {name} would hold {share}.', { name, share: shareText(share) })
+          : t('Preview: {name} would hold {share}; it holds {before} now.',
+            { name, share: shareText(share), before: shareText(before) });
+        setPreviewNote(`${held} ${summary.coarsened
+          ? t('Approximate and drawn coarser on a world this large: the rebuild also places the towns and the other nations again.')
+          : t('Approximate: the rebuild also places the towns and the other nations again.')}`);
+      } catch (error) {
+        if (mine !== previewVersion) return;
+        ui.preview = null;
+        setPreviewNote(error.message || t('The preview could not be grown.'));
+      }
+      scheduleOverlay();
+    }
+
+    /* The sliders' values go on the roster; the rebuild of the peoples
+       grows the nation with them. */
+    async function savePowers(values = ui.powers?.values, row = nation(ui.powers?.value)) {
+      if (!row?.roster_id || !values) return;
+      ui.busy = true;
+      render();
+      try {
+        await saveRoster(roster => {
+          roster.realms = roster.realms.map(realm => (String(realm.id) === String(row.roster_id)
+            ? { ...realm, ...values } : realm));
+        });
+        clearPreview();
+        ui.powers = null;
+        setStatus(t('{name} claims ground this way after the rebuild of the peoples.', { name: row.name }));
+        await load({ force: true });
+        if (ui.selected === row.value) startPowers(nation(row.value));
+      } catch (error) {
+        setStatus(error.message);
+        announce('failed', 'Nations', error.message);
+      } finally {
+        ui.busy = false;
+        render();
+      }
+    }
+
+    function powerLabel(key) {
+      return {
+        strength: t('Strength'), naval_reach: t('Naval reach'), natural_borders: t('Natural borders'),
+      }[key];
+    }
+
+    function powerSlider(key, value, scope) {
+      const [, low, high] = powerRanges()[key] || POWER_RANGES[key];
+      const label = powerLabel(key);
+      const note = {
+        strength: t('How much ground it claims against its neighbours: at 2 its writ runs twice as far.'),
+        naval_reach: t('How far across the sea it claims islands and coasts. At 0 it claims nothing overseas.'),
+        natural_borders: t('How firmly high mountains, great rivers and deserts stop it. Above 1 it stops at them.'),
+      }[key];
+      const id = `nations-power-${scope}-${key}`;
+      return `<div class="nations-power">
+          <label for="${id}"><span>${escape(label)}</span>
+            <output for="${id}">${escape(powerText(key, value))}</output></label>
+          <input id="${id}" type="range" min="${low}" max="${high}" step="${POWER_STEP}" value="${Number(value)}" data-nations-field="power" data-power="${key}" data-scope="${scope}">
+          <p class="side-note">${escape(note)}</p></div>`;
+    }
+
+    function powersMarkup(values, scope, { saved = null } = {}) {
+      const changed = saved && !samePowers(values, saved);
+      return `<div class="nations-powers" role="group" aria-label="How it claims ground" data-i18n-attrs="aria-label">
+          <p class="nations-row-group" data-i18n="How it claims ground">How it claims ground</p>
+          ${POWER_KEYS.map(key => powerSlider(key, values[key], scope)).join('')}
+          <p class="side-note nations-preview-note" id="nations-preview-note" aria-live="polite">${escape(ui.previewNote)}</p>
+          ${saved ? `<div class="nations-row-buttons">
+            <button type="button" class="btn btn-ghost btn-sm" data-nations-action="save-powers"${changed && !ui.busy ? '' : ' disabled'} data-i18n="Keep these for the rebuild">Keep these for the rebuild</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-nations-action="reset-powers"${changed ? '' : ' disabled'} data-i18n="Back to as saved">Back to as saved</button>
+          </div>` : ''}</div>`;
+    }
+
     /* ---- adding a nation (the realm roster) ---------------------------- */
 
     /* The roster is saved whole, naming the revision it was read at. When
@@ -597,7 +786,7 @@
       ui.adding = {
         lat, lon, name: '', capital: '',
         colour: NEW_COLOURS.find(colour => !used.has(colour)) || NEW_COLOURS[0],
-        border: null,
+        border: null, powers: defaultPowers(powerRanges()),
         crowded: crowded ? { name: crowded.nation.name, capital: crowded.nation.capital?.name || '',
           km: Math.round(crowded.km) } : null,
       };
@@ -605,8 +794,11 @@
       setStatus(crowded
         ? `This is ${kmText(crowded.km)} from the capital of ${crowded.nation.name}. Read the note before adding it.`
         : 'Name the nation, then add it. A border is optional.');
+      ui.powers = null;
       render();
       node('nations-new-name')?.focus?.();
+      // The ground it would claim, before anything is saved.
+      schedulePreview();
     }
 
     function readAddForm() {
@@ -635,6 +827,10 @@
         name: adding.name, capital: adding.capital, colour: adding.colour,
         homeland: { lat: adding.lat, lon: adding.lon, pinned: true, radius_km: 400 },
       };
+      // How it claims ground, when it is not the world's own way.
+      if (!adding.border && adding.powers && !samePowers(adding.powers, defaultPowers(powerRanges()))) {
+        Object.assign(realm, adding.powers);
+      }
       if (adding.border?.length >= 3) {
         realm.border = adding.border;
         const lats = adding.border.map(point => point[1]);
@@ -652,6 +848,7 @@
         });
         ui.mode = null;
         ui.adding = null;
+        clearPreview();
         setStatus(`${realm.name} waits for the rebuild of the peoples, which founds it where you clicked.`);
         await load({ force: true });
       } catch (error) {
@@ -709,6 +906,7 @@
       if (ui.mode === 'border') {
         ui.mode = ui.adding ? 'add-form' : null;
       } else {
+        if (ui.adding) clearPreview();
         ui.mode = null;
         ui.adding = null;
       }
@@ -789,6 +987,7 @@
           return;
         }
         ui.adding.border = border;
+        clearPreview();
         ui.mode = 'add-form';
         setStatus(`Border drawn with ${border.length} points. Add the nation when it is named.`);
         render();
@@ -879,8 +1078,16 @@
     function overlayPixels() {
       const field = ui.field;
       if (!field) return null;
-      const { preview, changed } = previewField(field, nations(),
-        nationPending().map(row => row.operation), cellsFor);
+      // A claim preview replaces the saved grid underneath, and every cell
+      // it gives to another owner is drawn as changed.
+      const grown = ui.preview?.realm?.length === field.realm.length ? ui.preview : null;
+      const { preview, changed } = previewField(grown ? { ...field, realm: grown.realm } : field,
+        nations(), nationPending().map(row => row.operation), cellsFor);
+      if (grown) {
+        for (let index = 0; index < changed.length; index += 1) {
+          if (field.land[index] && grown.realm[index] !== field.realm[index]) changed[index] = 1;
+        }
+      }
       const stroke = ui.stroke;
       if (stroke?.weights && stroke.target !== 'border') {
         const target = stroke.target === WILDERNESS ? -1 : Number(stroke.target);
@@ -896,7 +1103,14 @@
         }
       }
       const colours = colourMap();
-      const pixels = tintPixels(field, preview, changed, { selected: ui.selected, colours });
+      let selected = ui.selected;
+      if (grown && Number.isFinite(grown.value)) {
+        selected = grown.value;
+        // A nation being added is drawn in the colour it was given.
+        const rgb = ui.adding && grown.value === grown.summary?.new_value ? hexToRgb(ui.adding.colour) : null;
+        if (rgb) colours.set(grown.value, rgb);
+      }
+      const pixels = tintPixels(field, preview, changed, { selected, colours });
       // The nations waiting to be founded: their borders and capitals.
       for (const waiting of ui.data?.waiting || []) {
         const rgb = hexToRgb(waiting.colour) || WILD_RGB;
@@ -957,7 +1171,7 @@
       const img = node('active-map-img');
       if (!canvas || !img) return;
       const show = isOpen() && ui.field && ui.world === worldId()
-        && (ui.selected !== null || ui.stroke || ui.adding || nationPending().length
+        && (ui.selected !== null || ui.stroke || ui.adding || ui.preview || nationPending().length
           || (ui.data?.waiting || []).length);
       if (!show) {
         canvas.classList.add('hidden');
@@ -1105,6 +1319,7 @@
           <p class="side-note">${drawing ? 'Drag round its land on the map; let go to finish.'
             : adding.border ? `Border drawn with ${adding.border.length} points. It holds exactly the land inside it.`
               : 'With no border it grows from its capital, like the world’s own nations.'}</p>
+          ${adding.border ? '' : powersMarkup(adding.powers || defaultPowers(powerRanges()), 'new')}
           ${adding.crowded ? `<p class="nations-warning" role="note">${escape(adding.crowded.capital || 'The capital')}, capital of
             ${escape(adding.crowded.name)}, is ${kmText(adding.crowded.km)} away. Founding capitals stand at least
             ${kmText(ui.data?.capital_spacing_km)} apart, so the new nation would take
@@ -1161,7 +1376,11 @@
             ${merges ? `<label class="nations-merge">Merge into <select data-nations-field="merge" data-nation="${row.value}">${merges}</select></label>
             <button type="button" class="btn btn-ghost btn-sm" data-nations-action="merge" data-nation="${row.value}"${ui.busy ? ' disabled' : ''} data-i18n="Merge">Merge</button>` : ''}
             <button type="button" class="btn btn-ghost btn-sm" data-nations-action="remove" data-nation="${row.value}"${ui.busy ? ' disabled' : ''} data-i18n="Remove">Remove</button>
-          </div></div>` : ''}
+          </div>
+          ${row.powers && ui.powers?.value === row.value
+            ? powersMarkup(ui.powers.values, 'row', { saved: row.powers })
+            : row.origin === 'drawn' ? '' : '<p class="side-note" data-i18n="Strength, naval reach and natural borders are set on the nations you add or describe on your roster.">Strength, naval reach and natural borders are set on the nations you add or describe on your roster.</p>'}
+          </div>` : ''}
       </li>`;
     }
 
@@ -1183,6 +1402,10 @@
       const founded = waiting.map(row => `<li><span>${swatch(row.colour || '#999999')}Found ${escape(row.name)}
           <small>${escape(row.capital ? `capital ${row.capital}` : 'capital named by the world')}${row.border ? ' · with its border' : ''}</small></span>
           <button type="button" class="btn btn-ghost btn-sm" data-nations-action="remove-waiting" data-name="${escape(row.name)}" data-i18n="Remove">Remove</button></li>`);
+      // A roster nation whose new claim parameters the rebuild has not grown.
+      founded.push(...powersPending().map(row => `<li><span>${swatch(row.colour)}${escape(t('Grow {name} with its new claim', { name: row.name }))}
+          <small>${escape(POWER_KEYS.map(key => `${powerLabel(key)} ${powerText(key, row.powers[key])}`).join(' · '))}</small></span>
+          <button type="button" class="btn btn-ghost btn-sm" data-nations-action="undo-powers" data-nation="${row.value}" data-i18n="Undo">Undo</button></li>`));
       if (!items.length && !founded.length) {
         return '<p class="side-note nations-empty" data-i18n="No nation edits are waiting; the edits below are other Sculpt changes.">No nation edits are waiting; the edits below are other Sculpt changes.</p>';
       }
@@ -1280,6 +1503,7 @@
       const value = control.dataset.nation === undefined ? null : Number(control.dataset.nation);
       if (action === 'select') {
         ui.selected = ui.selected === value ? null : value;
+        startPowers(ui.selected === null ? null : nation(ui.selected));
         render();
       } else if (action === 'rename') rename(value, 'nation');
       else if (action === 'rename-capital') rename(value, 'capital');
@@ -1301,7 +1525,13 @@
       } else if (action === 'add') startAdd();
       else if (action === 'border') startBorder();
       else if (action === 'cancel-border') { ui.mode = 'add-form'; ui.stroke = null; render(); }
-      else if (action === 'clear-border') { readAddForm(); ui.adding.border = null; render(); }
+      else if (action === 'clear-border') { readAddForm(); ui.adding.border = null; render(); schedulePreview(); }
+      else if (action === 'save-powers') savePowers();
+      else if (action === 'reset-powers') { startPowers(nation(ui.powers?.value)); render(); }
+      else if (action === 'undo-powers') {
+        const row = nation(value);
+        if (row?.powers_built) savePowers({ ...row.powers_built }, row);
+      }
       else if (action === 'save-new') saveNew();
       else if (action === 'cancel') { endMode(); setStatus(''); render(); }
       else if (action === 'merge') {
@@ -1330,6 +1560,25 @@
       } else if (field === 'filter') {
         ui.filter = String(event.target.value || '');
         render();
+      } else if (field === 'power') {
+        // Moved in place, so the slider keeps the pointer; the preview
+        // follows once it settles.
+        const key = event.target.dataset.power;
+        if (!POWER_KEYS.includes(key)) return;
+        const [, low, high] = powerRanges()[key] || POWER_RANGES[key];
+        const number = Math.max(low, Math.min(high, Number(event.target.value)));
+        const values = event.target.dataset.scope === 'new' ? ui.adding?.powers : ui.powers?.values;
+        if (!values || !Number.isFinite(number)) return;
+        values[key] = number;
+        const output = event.target.parentElement?.querySelector?.('output');
+        if (output) output.textContent = powerText(key, number);
+        if (event.target.dataset.scope !== 'new') {
+          const saved = nation(ui.powers?.value)?.powers;
+          const changed = saved && !samePowers(values, saved);
+          panel()?.querySelectorAll?.('[data-nations-action="save-powers"], [data-nations-action="reset-powers"]')
+            .forEach(button => { button.disabled = !changed || (button.dataset.nationsAction === 'save-powers' && ui.busy); });
+        }
+        schedulePreview();
       }
     }
 
@@ -1422,7 +1671,11 @@
       startAdd, startPaint, apply, isOpen,
       // A new nation with its capital at a place: the map click, without the map.
       addAt: (lat, lon) => { startAdd(); placeCapital({ lat: Number(lat), lon: Number(lon) }); },
-      select: value => { ui.selected = value === null ? null : Number(value); render(); },
+      select: value => {
+        ui.selected = value === null ? null : Number(value);
+        startPowers(ui.selected === null ? null : nation(ui.selected));
+        render();
+      },
       state: () => ({ ...ui, field: undefined, grid: undefined }),
     };
     return controller;
@@ -1432,6 +1685,7 @@
     create, parseField, shareText, durationText, applyText, peoplesEdit, isNationEdit,
     distanceKm, crowdedBy, kmText,
     previewField, tintPixels, hexToRgb, cellOf, footprintCells, territoryCells, thin,
-    WILDERNESS, RELEASED,
+    powerText, samePowers, defaultPowers,
+    WILDERNESS, RELEASED, POWER_KEYS,
   };
 }));

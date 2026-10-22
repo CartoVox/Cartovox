@@ -173,3 +173,25 @@ def test_the_panel_is_placed_in_the_world_surface_and_reached_from_every_door():
     assert "openNations: () => openNationsPanel()" in world
     # The Sculptor tells the panel its list changed.
     assert "cartovox:pending-edits" in (WEB / "editor.js").read_text(encoding="utf-8")
+
+
+@pytest.mark.skipif(not NODE, reason="node is required")
+def test_claim_parameters_read_as_the_sliders_say_them_and_the_preview_header_is_kept(tmp_path):
+    from tests.test_nation_strength import _preview_world
+    from world.nation_preview import payload
+    world = _preview_world(tmp_path)
+    (tmp_path / "preview.bin").write_bytes(payload(str(world), {"adding": {"lat": 10.0, "lon": 40.0}}))
+    result = _run(f"""
+      const bytes=require('fs').readFileSync({json.dumps(str(tmp_path / 'preview.bin'))});
+      const field=nations.parseField(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset+bytes.length));
+      process.stdout.write(JSON.stringify({{
+        texts:[nations.powerText('strength',1.5),nations.powerText('naval_reach',0),nations.powerText('natural_borders',4)],
+        same:nations.samePowers({{strength:1,naval_reach:1,natural_borders:1}},nations.defaultPowers()),
+        differ:nations.samePowers({{strength:2}},nations.defaultPowers()),
+        keys:nations.POWER_KEYS, newValue:field.preview.new_value, approximate:field.preview.approximate,
+        grown:[...field.realm].filter(value=>value===field.preview.new_value).length}}));
+    """)
+    assert result["texts"] == ["×1.5", "none", "×4"]
+    assert result["same"] and not result["differ"]
+    assert result["keys"] == ["strength", "naval_reach", "natural_borders"]
+    assert result["newValue"] == 3 and result["approximate"] and result["grown"] > 0
