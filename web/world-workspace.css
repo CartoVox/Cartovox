@@ -2415,13 +2415,27 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   #app #tab-studio .map-split-label-right { width: 100%; }
   #app #tab-studio .map-minimap { width: 160px; right: 12px; bottom: 160px; }
   /* Composition options need a whole control row as well as the footer.
-     While this editor is open, borrow the map-reading strip above the dock;
-     its coordinates are irrelevant to the palette/export form. */
+     The editor stands on the reading strip, which shrinks to one line of
+     coordinates while it is open (below). */
   #app #tab-studio #render-studio.render-task-workspace[open] {
-    bottom: var(--world-bar-clearance, 112px);
-    height: min(58dvh, 560px, calc(100% - var(--world-drawer-top) - var(--world-bar-clearance, 112px)));
-    max-height: min(58dvh, 560px, calc(100% - var(--world-drawer-top) - var(--world-bar-clearance, 112px)));
+    bottom: var(--world-readout-clearance, var(--world-bar-clearance, 112px));
+    height: min(58dvh, 560px, calc(100% - var(--world-drawer-top) - var(--world-readout-clearance, var(--world-bar-clearance, 112px))));
+    max-height: min(58dvh, 560px, calc(100% - var(--world-drawer-top) - var(--world-readout-clearance, var(--world-bar-clearance, 112px))));
   }
-  #app #tab-studio .studio-layout:has(#render-studio[open]) .world-readout-line { visibility:hidden; }
+  /* While Sculpt or Render Studio is open the editor needs the height, but
+     where the pointer is stays on screen: the key steps aside and the
+     reading line keeps one row, the coordinates (or a tool's instruction).
+     map-dock.js measures the smaller stack into --world-readout-clearance. */
+  #app #tab-studio .studio-layout:is(:has(#editor-toolbar.sculpt-workspace-ready[open]:not(.is-minimized)),
+    :has(#render-studio[open])) #map-dock-readout > #map-layer-legend { display: none; }
+  #app #tab-studio .studio-layout:is(:has(#editor-toolbar.sculpt-workspace-ready[open]:not(.is-minimized)),
+    :has(#render-studio[open])) .world-readout-line {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: calc(var(--text-xs) * 1.35);
+  }
+  #app #tab-studio .studio-layout:is(:has(#editor-toolbar.sculpt-workspace-ready[open]:not(.is-minimized)),
+    :has(#render-studio[open])) .world-readout-line > :is(#map-distance-scale, #map-hover-reading) { display: none; }
+  #app #tab-studio .studio-layout:is(:has(#editor-toolbar.sculpt-workspace-ready[open]:not(.is-minimized)),
+    :has(#render-studio[open])) .world-readout-line > #map-mouse-coords { grid-area: 1 / 1; }
 }
 }

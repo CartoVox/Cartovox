@@ -216,14 +216,9 @@
 }
 @media (max-width: 899px) {
   /* Enlarged/translated headers need room for the scrolling settings pane.
-     Borrow the reading strip while editing, retaining the drawing band and
-     keeping the dock and persistent document actions accessible. */
-  #app #tab-studio #editor-toolbar.sculpt-workspace-ready[open]:not(.is-minimized) {
-    bottom: var(--world-bar-clearance, 112px);
-  }
-  #tab-studio .studio-layout:has(#editor-toolbar.sculpt-workspace-ready[open]:not(.is-minimized)) .world-readout-line {
-    visibility: hidden;
-  }
+     The reading strip shrinks to the coordinates while editing (world-
+     workspace.css), and the desk stands on it, so the pointer's position
+     stays readable with the drawing band, dock and document actions. */
   /* Two columns of tools: three in 126px broke names inside words. */
   #editor-toolbar .sculpt-workarea { grid-template-columns: 176px minmax(0, 1fr); }
   #editor-toolbar .sculpt-palette .tool-group { grid-template-columns: repeat(2, minmax(0, 1fr)); }
