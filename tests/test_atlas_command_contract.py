@@ -1,7 +1,7 @@
 """The real command palette: names, search ranking, grouping and wrapping."""
 from pathlib import Path
 import pytest
-from command_palette_probe import open_palette
+from command_palette_helpers import open_palette
 
 ROOT = Path(__file__).resolve().parents[1]
 PALETTE = (ROOT / 'web' / 'atlas-command.js').read_text()
