@@ -213,7 +213,9 @@ def render_card(card, thumbnail):
                          fill=mix(dark, accent, .35), outline=accent)
             draw.line([(cx, cy-17), (cx-5, cy), (cx, cy+17), (cx+6, cy), (cx, cy-17)], fill=paper)
             draw.line((cx-13, cy, cx+13, cy), fill=accent)
-    text(400, 708, 'SEED  ' + str(card.get('seed', '—')), 29, accent, center=True)
+    # An adopted world may have no recorded seed: a dash, never "None".
+    seed = card.get('seed')
+    text(400, 708, 'SEED  ' + ('—' if seed is None else str(seed)), 29, accent, center=True)
 
     traits = card.get('traits', [])[:4]
     for i, trait in enumerate(traits):
