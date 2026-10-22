@@ -173,7 +173,8 @@ def test_saved_plates_export_import_and_rebuild(atlas_page, tmp_path):
     assert page.evaluate('state.terrainImportUpload.interpretation.operations') == []
     assert page.evaluate('state.terrainImportUpload.interpretation.sea_level') == 0
     page.locator('#create-step-details').click()
-    expect(page.locator('[data-import-preserve-world]')).to_be_checked()
+    expect(page.locator('[data-import-preserve-world]')).not_to_be_checked()
+    page.locator('[data-import-preserve-world]').check()
     assert page.locator('[data-preserved-world-choice]').evaluate('el => el.scrollWidth <= el.clientWidth')
     page.screenshot(path=str(tmp_path / 'preserved-world-import.png'))
     page.locator('#create-step-review').click()

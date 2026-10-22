@@ -88,7 +88,8 @@ def test_large_edited_rebuild_download_upload_and_generation(atlas_page, tmp_pat
         # application's received result, without copying its payload again.
         page.wait_for_function('state.terrainImportUpload?.preserved_world === true', timeout=240_000)
         page.locator('#create-step-details').click()
-        expect(page.locator('[data-import-preserve-world]')).to_be_checked()
+        expect(page.locator('[data-import-preserve-world]')).not_to_be_checked()
+        page.locator('[data-import-preserve-world]').check()
         page.locator('#create-step-review').click()
         page.locator('[data-confirm-import]').click()
         page.locator('[data-import-continue]').click()

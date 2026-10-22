@@ -202,12 +202,26 @@ def restore(world_dir, payload, *, terrain_filename):
     return cfg
 
 
+HELD = ('This world is preserving its rivers, settlements and lore. Choose World overview → Rebuild settings → '
+        'Keep terrain only to re-simulate features before changing simulation settings or Sculpt edits.')
+
+
 def check_edits(world_dir, cfg, edits):
     marker = read_json(os.path.join(world_dir, MARKER), {}) or {}
     current = config_values(cfg)
     changed = any(current.get(k) != v for k,v in marker.get('config', {}).items())
     if changed or digest(edits) != marker.get('author_edits'):
-        raise ValueError('This world is preserving its rivers, settlements and lore. Choose World overview → Rebuild settings → Keep terrain only to re-simulate features before changing simulation settings or Sculpt edits.')
+        raise ValueError(HELD)
+
+
+def check_submission(world_dir, overrides, *, merge_existing=True):
+    """Refuse a Sculpt submission a held world could only fail on, before any job starts."""
+    if not enabled(world_dir):
+        return
+    from .override import _resolve_override_submission
+    edits = _resolve_override_submission(world_dir, overrides, merge_existing=merge_existing)
+    if digest(edits) != (read_json(os.path.join(world_dir, MARKER), {}) or {}).get('author_edits'):
+        raise ValueError(HELD)
 
 
 def rebuild(cfg, *, log_callback=None, progress_callback=None, cancel_callback=None,

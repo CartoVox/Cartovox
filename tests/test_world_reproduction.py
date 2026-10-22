@@ -46,7 +46,7 @@ def test_portable_world_import_rebuild_and_repeat_are_exact(original,tmp_path):
     payload=terrain_snapshot.capture(str(source),preserve_world=True)
     report=inspect(payload,'rebuild.npz')
     assert report['preserved_world'] is True
-    prepared=prepare_generation(payload,'rebuild.npz',sea_level=0)
+    prepared=prepare_generation(payload,'rebuild.npz',sea_level=0,preserve_world=True)
     assert prepared['world_reproduction']
     target=tmp_path/'imported'; target.mkdir()
     (target/'source.npz').write_bytes(prepared['data'])
@@ -98,6 +98,25 @@ def test_in_place_preservation_and_explicit_terrain_only_release(original,tmp_pa
     assert signature(target)==expected
     terrain_snapshot.install(str(target),terrain_snapshot.capture(str(target),preserve_world=False))
     assert not reproduction.enabled(str(target))
+
+
+def test_held_world_refuses_sculpt_and_settings_before_any_job(original,tmp_path):
+    import shutil
+    from studio_routes import jobs
+    from test_studio_job_routes import Launcher
+    source,_=original
+    target=tmp_path/'held'; shutil.copytree(source,target)
+    (target/'world.json').write_text(json.dumps({'id':'held','seed':991,'active_revision':'r1'}))
+    terrain_snapshot.install(str(target),terrain_snapshot.capture(str(target),preserve_world=True))
+    launcher=Launcher();context={'launch':launcher}
+    nudge={'elevation_nudges':[{'lat':0,'lon':20,'radius_km':100,'delta_m':50}]}
+    sculpt=jobs.post_resimulate('held',str(target),{'overrides':nudge},context)
+    erosion=jobs.post_erosion_accept('held',str(target),{'settings':{}},context)
+    assert sculpt.status==erosion.status==409 and sculpt.body['reason']=='held_world'
+    assert 'Keep terrain only' in erosion.body['error'] and launcher.launches==[]
+    # An unchanged redraw (a recovery or an empty Apply) still runs.
+    assert jobs.post_resimulate('held',str(target),{},context).status==200
+    assert len(launcher.launches)==1
 
 
 def test_terrain_only_import_explicitly_releases_saved_features(original):
@@ -183,7 +202,7 @@ def test_current_world_recipe_restores_the_same_records(original,tmp_path):
     assert signature(target)==signature(source)
 
 
-def test_redraw_on_new_version_preserves_original_simulation_stamp(original,tmp_path):
+def test_redraw_keeps_the_original_stamp_and_the_update_offer(original,tmp_path):
     from generate import build_world
     from world.build_stamp import STAMP_FIELD, current_stamp
     from world.version_update import offer
@@ -202,7 +221,8 @@ def test_redraw_on_new_version_preserves_original_simulation_stamp(original,tmp_
     assert offer(str(target),manifest={'id':'updated','project_status':'completed'})['available']
     build_world(cfg,atlas_enabled=False)
     assert read_json(str(target/'world_config.json'),{})[STAMP_FIELD]==old
-    assert offer(str(target),manifest={'id':'updated','project_status':'completed'}) is None
+    # A redraw keeps the old build's simulation, so the update stays offered.
+    assert offer(str(target),manifest={'id':'updated','project_status':'completed'})['available']
     assert signature(target)==signature(source)
 
 

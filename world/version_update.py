@@ -169,11 +169,6 @@ def offer(world_dir: str, *, saved: Any = None,
         saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     if not isinstance(saved, dict) or not saved or not needs_update(saved):
         return None
-    from .world_reproduction import MARKER
-    reproduction = read_json(os.path.join(world_dir, MARKER), {}) or {}
-    if (reproduction.get('enabled') is True and reproduction.get('redrawn_with')
-            and not needs_update({'made_with': reproduction['redrawn_with']})):
-        return None
     from .ui_text import Text, messages
     reason = ""
     if saved.get("seed") is None and manifest.get("seed") is None:

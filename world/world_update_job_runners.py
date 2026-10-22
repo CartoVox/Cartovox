@@ -15,6 +15,7 @@ from .manifest import (
     check_revision,
     load_manifest,
     load_world_brief,
+    read_json,
     record_revision,
     restore_revision_files,
     save_world_brief,
@@ -449,6 +450,18 @@ def run_version_update(handle: JobHandle, spec: VersionUpdateSpec) -> None:
     kept_staging = update.staged_copy_dir(spec.keep_dir)
     kept = False
     committed = False
+    # A world holding its saved rivers, settlements and lore only redraws
+    # them, so updating it re-simulates them with this build instead; the
+    # kept copy still holds the originals. Stopping before the commit puts
+    # the hold back.
+    from . import world_reproduction
+    held_path = os.path.join(world_dir, world_reproduction.MARKER)
+    held = (read_json(held_path, None)
+            if world_reproduction.enabled(world_dir) else None)
+
+    def _hold_again() -> None:
+        if held is not None and not committed:
+            atomic_write_json(held_path, held)
 
     def _commit() -> None:
         nonlocal committed
@@ -487,6 +500,8 @@ def run_version_update(handle: JobHandle, spec: VersionUpdateSpec) -> None:
                    f"{' (a clone)' if copied['cloned'] else ''}")
         before = update.measure_before(world_dir)
         _set_project_status(world_dir, "editing")
+        if held is not None:
+            world_reproduction.disable(world_dir)
         stats = resimulate_with_overrides(
             spec.world_id, spec.seed, spec.preset, {},
             log_callback=handle.log, progress_callback=handle.progress,
@@ -542,6 +557,7 @@ def run_version_update(handle: JobHandle, spec: VersionUpdateSpec) -> None:
     except GenerationCancelled as exc:
         # Before the commit the world is exactly as it was, so the copy made
         # of it is not needed.
+        _hold_again()
         _set_project_status(world_dir, "completed")
         if kept:
             update.discard_kept(kept_staging)
@@ -550,6 +566,7 @@ def run_version_update(handle: JobHandle, spec: VersionUpdateSpec) -> None:
             exc, "Update cancelled; the world is unchanged",
             "[cancelled] The update stopped before the world was rewritten.")
     except Exception as exc:
+        _hold_again()
         _set_project_status(
             world_dir, "incomplete" if committed else "completed")
         if kept and not committed:

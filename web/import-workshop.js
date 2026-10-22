@@ -59,7 +59,7 @@
         // What the author wants from the map (world/import_outcomes.py):
         // reconstruct, as_supplied, picture or project.
         outcome: 'reconstruct',
-        preserve_world: true,
+        preserve_world: false,
         // Transient: set when the author types a share of the planet, and
         // cleared as soon as the server answers with the width that reaches
         // it. The width, not the target, is what a world is generated from.
@@ -111,7 +111,7 @@
         cleanup.import_rivers = 'author';
         cleanup.rivers_chosen = false;
         cleanup.outcome = 'reconstruct';
-        cleanup.preserve_world = true;
+        cleanup.preserve_world = false;
         cleanup.target_land_fraction = null;
         cleanup.target_out_of_reach = null;
         cleanup.coverage_ceiling = 0.90;
@@ -2213,7 +2213,7 @@
         cleanup.ocean_margin = Number.isFinite(Number(interpretation.ocean_margin))
           ? Math.min(1, Math.max(0, Number(interpretation.ocean_margin))) : 1;
         cleanup.import_rivers = interpretation.import_rivers ?? 'author';
-        cleanup.preserve_world = interpretation.preserve_world !== false;
+        cleanup.preserve_world = interpretation.preserve_world === true;
         cleanup.outcome = OUTCOME_IDS.includes(interpretation.outcome)
           ? interpretation.outcome : 'reconstruct';
         cleanup.extent_chosen = true;

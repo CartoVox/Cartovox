@@ -3040,7 +3040,7 @@ def prepare_generation(data: bytes, filename: str = "",
                        guides: Optional[Mapping[str, Any]] = None,
                        follow_biomes: bool = True,
                        outcome: str = "reconstruct",
-                       preserve_world: bool = True,
+                       preserve_world: bool = False,
                        map_labels: Optional[Sequence[Mapping[str, Any]]] = None,
                        ) -> Dict[str, Any]:
     """Turn the confirmed preview into the exact foundation generation uses.

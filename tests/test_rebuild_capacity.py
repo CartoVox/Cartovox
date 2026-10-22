@@ -50,7 +50,8 @@ def test_inspection_and_generation_both_accept_the_rebuild_allowance(tmp_path, m
     assert response.status == 200, response.body
     assert response.body['preserved_world'] is True
     prepared = _terrain_upload({'name': 'world.npz', 'data_url': data_url,
-        'interpretation': {'confirmed': True, 'kind': 'elevation-metres', 'sea_level': 0}}, str(tmp_path))
+        'interpretation': {'confirmed': True, 'kind': 'elevation-metres', 'sea_level': 0,
+                           'preserve_world': True}}, str(tmp_path))
     assert prepared['preparation']['world_reproduction']
     # The extension alone never grants a larger allowance to ordinary data.
     response = post_import_workshop_inspect(
@@ -114,7 +115,8 @@ def test_real_world_bundle_above_the_old_256_mib_limit_round_trips(tmp_path):
     report = {'source_bytes': 256 * 1024**2,
               'rebuild_source_bytes': import_limits.MAX_REBUILD_SOURCE_BYTES}
     limit = import_limits.source_limit(report, 'world.npz', payload)
-    prepared = prepare_generation(payload, 'world.npz', sea_level=0, max_source_bytes=limit)
+    prepared = prepare_generation(payload, 'world.npz', sea_level=0, max_source_bytes=limit,
+                                  preserve_world=True)
     target = tmp_path / 'restored'
     target.mkdir()
     world_reproduction.restore(str(target), prepared['world_reproduction'], terrain_filename='source.npz')

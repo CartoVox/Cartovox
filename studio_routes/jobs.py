@@ -128,6 +128,15 @@ def _project_conflict(world_id: str) -> dict[str, Any]:
     }
 
 
+def _held_world_refusal(world_dir: str) -> JsonResponse | None:
+    """A world holding its features only redraws them; a settings change is
+    refused here rather than failing later as a simulation."""
+    from world.world_reproduction import HELD, enabled
+    if enabled(world_dir):
+        return JsonResponse({"error": HELD, "reason": "held_world"}, 409)
+    return None
+
+
 # ---------------------------------------------------------------------------
 # Later atlas plates
 # ---------------------------------------------------------------------------
@@ -586,7 +595,7 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
         # What the author wants from the map: rebuilt, kept as supplied,
         # kept as the picture, or taken as a project with its own places.
         outcome=str(interpretation.get("outcome") or "reconstruct"),
-        preserve_world=interpretation.get("preserve_world") is not False,
+        preserve_world=interpretation.get("preserve_world") is True,
         # Names read off the picture and accepted in the review
         # (world.map_text); they become towns and labels like a drawing's.
         map_labels=(interpretation.get("map_labels")
@@ -1218,6 +1227,9 @@ def post_erosion_accept(world_id: str, world_dir: str, body: Body,
     label = revision_label(settings)
     updated = dict(saved)
     updated.update(overrides_for(settings))
+    refused = _held_world_refusal(world_dir)
+    if refused is not None:
+        return refused
     spec = world_update_job_runners.ErosionAcceptSpec(
         world_id, world_dir, seed, preset, label, settings, updated)
     # The worker merges the settings into the saved config before it
@@ -1286,6 +1298,9 @@ def post_climate_apply(world_id: str, world_dir: str, body: Body,
     preset = manifest.get("preset") or "balanced"
     updated = dict(saved)
     updated.update(plan["fields"])
+    refused = _held_world_refusal(world_dir)
+    if refused is not None:
+        return refused
     spec = world_update_job_runners.ErosionAcceptSpec(
         world_id, world_dir, seed, preset, label, plan["fields"], updated,
         revision_kind="climate", subject="climate")
@@ -1351,6 +1366,9 @@ def post_coast_lab_apply(world_id: str, world_dir: str, body: Body,
     preset = manifest.get("preset") or "balanced"
     updated = dict(saved)
     updated.update(plan["fields"])
+    refused = _held_world_refusal(world_dir)
+    if refused is not None:
+        return refused
     spec = world_update_job_runners.ErosionAcceptSpec(
         world_id, world_dir, seed, preset, label, plan["fields"], updated,
         revision_kind="coast", subject="coast")
@@ -1401,6 +1419,9 @@ def post_generated_lore(world_id: str, world_dir: str, body: Body,
              else "Generated lore suggested again")
     updated = dict(saved)
     updated["generated_lore"] = mode
+    refused = _held_world_refusal(world_dir)
+    if refused is not None:
+        return refused
     spec = world_update_job_runners.ErosionAcceptSpec(
         world_id, world_dir, seed, preset, label, {"generated_lore": mode},
         updated, revision_kind="generated_lore", subject="generated_lore")
@@ -1643,6 +1664,9 @@ def post_civilisation(world_id: str, world_dir: str, body: Body,
     updated = dict(saved)
     updated.update(wanted)
     changed = {key: value for key, value in wanted.items() if current[key] != value}
+    refused = _held_world_refusal(world_dir)
+    if refused is not None:
+        return refused
     spec = world_update_job_runners.ErosionAcceptSpec(
         world_id, world_dir, seed, preset, label, changed, updated,
         revision_kind="civilisation", subject="civilisation")
@@ -1734,6 +1758,9 @@ def post_naming_families(world_id: str, world_dir: str, body: Body,
     label = "Language families: " + ("; ".join(said) if said else "any family")
     updated = dict(saved)
     updated.update(name_allowed_families=allowed, name_forbidden_families=forbidden)
+    refused = _held_world_refusal(world_dir)
+    if refused is not None:
+        return refused
     spec = world_update_job_runners.ErosionAcceptSpec(
         world_id, world_dir, seed, preset, label, wanted, updated,
         revision_kind="naming", subject="naming",
@@ -1857,6 +1884,11 @@ def post_resimulate(world_id: str, world_dir: str, body: Body,
                 validate_stroke(operation)
     except (TypeError, ValueError) as exc:
         return JsonResponse({"error": str(exc)}, status=400)
+    from world.world_reproduction import check_submission
+    try:
+        check_submission(world_dir, overrides, merge_existing=override_strategy == "append")
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc), "reason": "held_world"}, 409)
 
     # The seed is the world's, never the request's. A client that omitted it
     # used to get a hard-coded default, which re-simulated a different planet

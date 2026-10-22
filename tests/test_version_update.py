@@ -505,3 +505,27 @@ def test_a_cancelled_update_leaves_the_world_and_no_copy(library):
     assert resumes_before[0] and would_resume(str(world), EDIT) == resumes_before
     assert not any((load_manifest(str(path)) or {}).get("kept_version")
                    for path in worlds.iterdir() if path.is_dir())
+
+
+def test_a_held_world_is_offered_the_update_and_simulates_its_features(library, monkeypatch):
+    from world import override, world_reproduction
+    from world.world_update_job_runners import run_version_update
+
+    world = library["fresh"]()
+    world_reproduction.enable(str(world))
+    held = _read(world / world_reproduction.MARKER)
+    # Holding redraws the saved simulation, so it stays an older build's.
+    assert version_update.offer(str(world))["available"]
+    seen = []
+
+    def stop_before_writing(*_args, **_kwargs):
+        seen.append(world_reproduction.enabled(str(world)))
+        raise ValueError("Stopped before writing")
+
+    monkeypatch.setattr(override, "resimulate_with_overrides", stop_before_writing)
+    handle = _Handle()
+    run_version_update(handle, _spec(world, library["worlds"]))
+    assert handle.result[0] == "failed"
+    # The update simulated rather than redrew; stopping put the hold back.
+    assert seen == [False]
+    assert _read(world / world_reproduction.MARKER) == held

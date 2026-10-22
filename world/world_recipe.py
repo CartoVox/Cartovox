@@ -572,7 +572,7 @@ def _normalise_terrain(raw: Any, notes: List[str], problems: List[str],
         "data_url": data_url,
         "interpretation": {
             "kind": kind,
-            "preserve_world": interpretation_raw.get("preserve_world") is not False,
+            "preserve_world": interpretation_raw.get("preserve_world") is True,
             "crop_frame": interpretation_raw.get("crop_frame") is not False,
             "sea_level": 0.0 if kind == "elevation-metres" else min(0.99, max(0.01, sea_level)),
             "ocean_sensitivity": min(0.45, max(0.08, ocean)),

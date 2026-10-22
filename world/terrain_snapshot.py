@@ -142,7 +142,7 @@ def plate_guide(ids, land):
                        'summary': 'Saved plate regions; motion and boundary types are simulated.'}}
 
 
-def export(world_dir, *, preserve_world=True):
+def export(world_dir, *, preserve_world=False):
     path = os.path.join(world_dir, 'exports', 'rebuild-map.npz')
     os.makedirs(os.path.dirname(path), exist_ok=True)
     atomic_write_bytes(path, capture(world_dir, preserve_world=preserve_world))
