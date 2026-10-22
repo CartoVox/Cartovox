@@ -2,41 +2,28 @@
 
 from __future__ import annotations
 
-from e2e.browser_helpers import open_manuscript_panel as open_panel
-from functools import partial
-from e2e.browser_helpers import manuscript_command
-
-from compendium_helpers import open_compendium_section, open_compendium_transfers
-
-from e2e.browser_helpers import (_remove_manuscript_fixture, _submit_text, open_book_menu, open_chapter_menu, open_manage_books, open_more_menu)
-import json
 import hashlib
+import json
 import posixpath
 import re
-import shutil
+import unicodedata
+import zipfile
+from functools import partial
 from pathlib import Path
 from urllib.parse import quote, unquote
-import zipfile
-import unicodedata
 
 import pytest
+from playwright.sync_api import expect
+from pypdf import PdfReader
 
+from compendium_helpers import open_compendium_section, open_compendium_transfers
+from e2e.browser_helpers import (_remove_manuscript_fixture, _submit_text, manuscript_command,
+    open_book_menu, open_chapter_menu, open_manage_books, open_more_menu)
+from e2e.browser_helpers import open_manuscript_panel as open_panel
+from e2e.clipped_text import format_rows, scan
+from tests.test_scrivener_import import _scrivener3_project, _zip
 
 pytestmark = pytest.mark.e2e
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 def _open_lore_editor(page) -> None:
@@ -401,8 +388,6 @@ def test_manuscript_desk_plans_finds_recovers_and_persists(atlas_page):
 
 def test_manuscript_read_print_and_immediate_export_keep_the_entire_book(atlas_page, tmp_path):
     """A long paragraph must flow across real PDF pages without losing text."""
-    from pypdf import PdfReader
-
     page = atlas_page.page
     book = f"Print book {atlas_page.viewport['name']}"
     base = atlas_page.server.url.rstrip('/') + '/api/worlds/world_professionalization'
@@ -472,7 +457,6 @@ def test_manuscript_read_print_and_immediate_export_keep_the_entire_book(atlas_p
 
 def test_manuscript_removal_confirmation_cancel_and_undo(atlas_page):
     """Native insert dialogs must not make the shared confirmation inert."""
-    from playwright.sync_api import expect
     page = atlas_page.page
     book = f"Removal book {atlas_page.viewport['name']}"
     base = atlas_page.server.url.rstrip('/') + '/api/worlds/world_professionalization'
@@ -526,7 +510,6 @@ def test_insights_tables_show_prose_not_markup(atlas_page):
     whichever row grew the markup. A bare < is not the test: the sentence
     tiers are honestly named "<5 (1–4)".
     """
-    from playwright.sync_api import expect
     page = atlas_page.page
     book = f"Insights book {atlas_page.viewport['name']}"
 
@@ -598,7 +581,6 @@ def test_insights_tables_show_prose_not_markup(atlas_page):
 
 
 def test_a_chapter_journey_calendar_and_weather_are_drawn_and_placed(atlas_page):
-    from playwright.sync_api import expect
     page = atlas_page.page
     book = f"Figures book {atlas_page.viewport['name']}"
 
@@ -682,7 +664,6 @@ def test_a_canon_edit_is_undone_and_redone_from_the_lore_editor(atlas_page):
 
 
 def test_insights_credit_dialogue_to_the_characters_tags_name(atlas_page):
-    from playwright.sync_api import expect
     page = atlas_page.page
     book = f"Speakers book {atlas_page.viewport['name']}"
     character = atlas_page.server.world_dir / 'codex' / 'characters' / 'Mara Venn.md'
@@ -722,8 +703,6 @@ def test_a_scrivener_project_imports_as_a_book_both_ways(atlas_page, tmp_path):
     macOS uploads a picked .scriv package zipped; Windows keeps it a folder,
     which the Import Scrivener button picks. Both must make the same book.
     """
-    from tests.test_scrivener_import import _scrivener3_project, _zip
-
     page = atlas_page.page
     name = f"Salt Roads {atlas_page.viewport['name']}"
     zipped_name = f"Zipped Roads {atlas_page.viewport['name']}"
@@ -785,8 +764,6 @@ def test_a_scrivener_project_imports_as_a_book_both_ways(atlas_page, tmp_path):
 def test_chapter_rows_show_whole_titles_and_open_beside_from_their_own_gutter(atlas_page):
     """A long chapter title wraps in the narrow rail instead of ending in "…",
     and the hover action sits in a gutter of its own beside it."""
-    from clipped_text import format_rows, scan
-    from playwright.sync_api import expect
     page = atlas_page.page
     book = f"Long titles {atlas_page.viewport['name']}"
     _remove_manuscript_fixture(atlas_page, book)
@@ -972,7 +949,6 @@ def test_two_chapters_write_side_by_side_and_a_passage_moves_across(atlas_page):
 def test_a_misspelt_world_name_is_found_and_its_scene_opens(atlas_page):
     """Checks read the prose: a slip of a world name, written once, is
     reported with the name the world uses, and its label opens the scene."""
-    from playwright.sync_api import expect
     page = atlas_page.page
     book = f"Slips book {atlas_page.viewport['name']}"
 
@@ -1005,7 +981,6 @@ def test_a_finding_can_be_accepted_and_low_confidence_waits_to_be_asked_for(atla
     in; Accept keeps it out (and Restore brings it back) without rebuilding
     the list; a regional centre called a village is low confidence, folded
     behind a count until the author asks for it."""
-    from playwright.sync_api import expect
     page = atlas_page.page
     book = f"Canon book {atlas_page.viewport['name']}"
 
@@ -1045,7 +1020,6 @@ def test_a_finding_can_be_accepted_and_low_confidence_waits_to_be_asked_for(atla
 
 def test_checks_explain_unavailable_inputs_retry_and_notice_external_edits(atlas_page):
     """A partial report preserves references and never calls the chapter clear."""
-    from playwright.sync_api import expect
     page = atlas_page.page
     book = f"Coverage book {atlas_page.viewport['name']}"
     command = partial(manuscript_command, page)
@@ -1091,7 +1065,6 @@ def test_checks_explain_unavailable_inputs_retry_and_notice_external_edits(atlas
 
 def test_scene_journey_matches_checks_travel_and_keeps_its_mode(atlas_page):
     """The scene card follows its viewpoint across chapters, and its correction is undoable."""
-    from playwright.sync_api import expect
     page = atlas_page.page
     book = f"Journeys book {atlas_page.viewport['name']}"
     command = partial(manuscript_command, page)
