@@ -211,6 +211,9 @@ This note grows as the work lands.
   what the roster editor does not show: each realm keeps its colour, its
   traced border, its cities and every other detail, and a roster longer than
   24 realms keeps them all.
+- A description that refuses a land shape ("no inland sea", "without an
+  archipelago") no longer asks for that shape. The reading says nothing was
+  set and points you to Avoid.
 
 ## Imported and drawn worlds
 
@@ -734,6 +737,10 @@ This note grows as the work lands.
   no longer use a dashed edge either.
 - A control you reach with the Tab key keeps its explanation on screen when
   the panel scrolls to show it.
+- Advanced settings no longer says the moon settings do nothing with tides
+  off, or that realm reach, wilderness share and the realm grid do nothing
+  with realms or roads off. Sky & planet and the Nations preview still use
+  them, and each setting's help now says so.
 
 ## Known limits
 
