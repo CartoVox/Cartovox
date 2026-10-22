@@ -450,17 +450,22 @@ def _read(match, field, names, unit, example):
     if not re.fullmatch(NUMBER, raw):
         return None, (f"“{evidence}” was not read: write the number in digits, with a dot for "
                       "decimals and commas or spaces between thousands (for example 1,000 or 2.5).")
-    if ambiguous(raw):
-        whole = value(raw.replace(".", ""))
-        return None, (f"“{evidence}” was not read: {raw} could mean {value(raw):g} or {_shown(whole)}. "
-                      f"Write {value(raw):g} or {_shown(whole)}.")
     if unit and not match["unit"]:
         return None, f"“{evidence}” was not read: {label} needs {_unit_hint(unit, example)}."
     written = match["unit"] or ""
-    number = convert(value(raw), written, unit, difference=field in _DIFFERENCES)
-    # 35% is 0.35, not 0.35000000000000003: the review shows what was written.
-    number = float(f"{number:.12g}")
     low, high = bounds(field)
+
+    def setting(number):
+        # 35% is 0.35, not 0.35000000000000003: the review shows what was written.
+        return float(f"{convert(number, written, unit, difference=field in _DIFFERENCES):.12g}")
+    # "1.000" is one with a decimal point and a thousand with grouping dots.
+    # Only when the thousand is a value this setting can take is it unclear;
+    # "air pressure 101.325 kPa" can only be a decimal.
+    if ambiguous(raw) and low <= setting(value(raw.replace(".", ""))) <= high:
+        whole = value(raw.replace(".", ""))
+        return None, (f"“{evidence}” was not read: {raw} could mean {value(raw):g} or {_shown(whole)}. "
+                      f"Write {value(raw):g} or {_shown(whole)}.")
+    number = setting(value(raw))
     if not math.isfinite(number) or not low <= number <= high:
         return None, (f"“{evidence}” was not read: {label} runs from "
                       f"{_limits(field, unit, written)}.")

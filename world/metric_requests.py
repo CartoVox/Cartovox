@@ -36,8 +36,8 @@ ALIASES = {
 ABOUT = .1
 
 
-def _bounds(text, expected):
-    """(low, high, kind) for a request's numbers, or None."""
+def _bounds(text, expected, fits):
+    """(low, high, kind) for a request's numbers, or None; ``fits`` says a value is in range."""
     text = text.strip()
     value_pattern = rf"({NUMBER})\s*({unit_pattern(expected)})?"
     # Units may follow either bound, as in 20%–40% and 5 km to 7 km.
@@ -56,11 +56,16 @@ def _bounds(text, expected):
         if not found:
             continue
         groups = found.groups()
-        # "8.000 m" is eight metres to some authors and eight kilometres to others.
-        if any(ambiguous(number) for number in groups[::2] if number):
-            return None
         first_unit = groups[1] or (groups[3] if kind in ("range", "tolerance") else "")
+        written = [(groups[0], first_unit)]
+        if kind in ("range", "tolerance"):
+            written.append((groups[2], groups[3] or first_unit))
         try:
+            # "8.000 m" is eight metres to some authors and eight kilometres to
+            # others; it is unclear only when eight kilometres could be meant.
+            if any(ambiguous(number) and fits(convert(read_number(number.replace(".", "")), unit, expected))
+                   for number, unit in written):
+                return None
             first = convert(read_number(groups[0]), first_unit, expected)
             if kind not in ("range", "tolerance"):
                 return (None if kind == "max" else first), (None if kind == "min" else first), kind
@@ -99,11 +104,12 @@ def parse_request(text: str) -> dict | None:
         if found is None:
             found = re.fullmatch(rf"(.+?)\s+{names}", source, re.I)
         expected = "%" if metric["percent"] else metric["unit"]
-        parsed = _bounds(found[1], expected) if found else None
+        factor = 100 if metric["percent"] else 1
+        parsed = _bounds(found[1], expected,
+                         lambda value: metric["min"] <= value * factor <= metric["max"]) if found else None
         if parsed is None:
             continue
         low, high, kind = parsed
-        factor = 100 if metric["percent"] else 1
         if any(value is not None and (not math.isfinite(value)
                                       or not metric["min"] <= value * factor <= metric["max"]
                                       or metric["integer"] and not float(value).is_integer())

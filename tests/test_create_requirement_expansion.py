@@ -48,6 +48,7 @@ def test_ambiguous_narrative_and_impossible_units_are_not_numeric_requests(words
 @pytest.mark.parametrize('words,low,high', [
     ('island count 3', 3, 3), ('island count 0', 0, 0), ('polar land 0%', 0, 0),
     ('land coverage 95%', .855, 1), ('trench elevation -19000 m', -20000, -17100),
+    ('highest peak 8.000 km', 7200, 8800),
 ])
 def test_a_single_number_is_about_it_within_the_metric_range(words, low, high):
     request = parse_request(words)

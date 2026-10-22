@@ -18,7 +18,7 @@ from world.metrics import evaluate_brief_contract
     ('day length 86400 seconds','day_length_hours',24),
     ('year length 60 weeks','year_length_days',420),
     ('air pressure 101325 Pa','surface_pressure_bar',1.01325),
-    ('air pressure 101.3250 kPa','surface_pressure_bar',1.01325),
+    ('air pressure 101.325 kPa','surface_pressure_bar',1.01325),
     ('air pressure 1 atm','surface_pressure_bar',1.01325),
     ('air pressure 14.6959487755 psi','surface_pressure_bar',1.01325),
     ('surface gravity 1 g','gravity',9.80665),
@@ -44,7 +44,7 @@ def test_input_units_convert_before_bounds_and_do_not_mutate_the_brief(words,fie
     'day length 1 week','year length 1 year',
     'planet radius 5000 m/s','mountain height 3 m per second','mountain height 3 m^2',
     'equatorial sea temperature 7 °C/km','air pressure 999999 psi',
-    'global annual rainfall 2 m/s','town spacing 10 m/km²','air pressure 101.325 kPa',
+    'global annual rainfall 2 m/s','town spacing 10 m/km²',
 ])
 def test_incompatible_dimensions_calendar_guesses_and_converted_bounds_do_not_apply(words):
     result=read_thesis(words)

@@ -91,6 +91,18 @@ def test_every_number_with_a_known_name_that_cannot_be_used_is_reported(words, r
     assert len(result['unsupported']) == 1 and reason in result['unsupported'][0], result['unsupported']
 
 
+@pytest.mark.parametrize('words,read', [
+    ('air pressure 101.325 kPa', {'surface_pressure_bar': 1.01325}),
+    ('moon mass 1.250 lunar masses', {'moon_mass_lunar': 1.25}),
+    ('planet radius 6.371 km', {}), ('moon distance 384.400 km', {}),
+])
+def test_a_dotted_thousand_is_unclear_only_when_the_thousand_could_be_meant(words, read):
+    result = read_thesis(words)
+    assert setting_values(words) == pytest.approx(read)
+    assert bool(result['unsupported']) == (not read)
+    assert all('could mean' in note for note in result['unsupported'])
+
+
 @pytest.mark.parametrize('words,where', [
     ('erosion passes 3', 'Erosion passes, under Hydrology'),
     ('plate junction repair passes 4', 'Plate junction repair passes, under Tectonics'),
