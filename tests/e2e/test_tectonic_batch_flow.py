@@ -27,12 +27,17 @@ def test_batch_plate_edits_and_modifier_selection(atlas_page, tmp_path):
     page.locator('[data-director-stage="plates"]').click()
     stage = page.locator('#director-stage-plates')
     stage.get_by_role('checkbox', name='Select West for batch editing').check()
-    page.locator('#director-map [data-director-id="p2"] .director-seed-shape').click(modifiers=['Shift'])
-    assert stage.locator('legend').inner_text() == 'Batch edit · 2 plates selected'
-    assert stage.get_by_role('checkbox', name='Select East for batch editing').is_checked()
+    # Values typed before the selection is finished survive the redraw that
+    # ticking another plate causes.
     stage.locator('[data-director-batch-field="continental"]').select_option('false')
     stage.locator('[data-director-batch-field="speed_scale"]').fill('0.6')
     stage.locator('[data-director-batch-field="drift_bearing_deg"]').fill('220')
+    page.locator('#director-map [data-director-id="p2"] .director-seed-shape').click(modifiers=['Shift'])
+    assert stage.locator('legend').inner_text() == 'Batch edit · 2 plates selected'
+    assert stage.get_by_role('checkbox', name='Select East for batch editing').is_checked()
+    assert stage.locator('[data-director-batch-field="continental"]').input_value() == 'false'
+    assert stage.locator('[data-director-batch-field="speed_scale"]').input_value() == '0.6'
+    assert stage.locator('[data-director-batch-field="drift_bearing_deg"]').input_value() == '220'
     stage.get_by_role('button', name='Change selected plates').click()
     assert '2 plates edited' in page.locator('#director-pending-changes').inner_text()
     draft = page.evaluate("JSON.parse(localStorage.getItem('cartovox.tectonicIntentDraft'))")

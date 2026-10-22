@@ -69,6 +69,9 @@
         mapTool: 'select',
         selected: null,
         selectedPlates: new Set(),
+        // What the author has typed into Batch edit. Ticking a plate redraws
+        // the stage, so the fields read from here rather than starting blank.
+        batchValues: { continental: '', drift_bearing_deg: '', speed_scale: '' },
         marginStart: null,
         drag: null,
         suppressMapClick: false,
@@ -973,6 +976,8 @@
             input.max = key === 'speed_scale' ? '4' : '359';
             input.step = '0.1';
           }
+          input.value = director.batchValues[key] ?? '';
+          listenRendered(input, options ? 'change' : 'input', () => { director.batchValues[key] = input.value; });
           controls[key] = input;
           label.appendChild(input);
           group.appendChild(label);
