@@ -589,6 +589,30 @@ This note grows as the work lands.
 
 ## Create
 
+- Variation controls gains More terrain dimensions: continental nucleus size,
+  mountain range spacing, rift shoulders/depth, rift flooding, coastal plain
+  width, volcanic island size/swell, lowland coast detail and seafloor
+  roughness. Each has the existing strength multiplier and direction controls
+  under Tune more terrain dimensions. Original selections and defaults stay
+  unchanged. Increase deepens rift floors while raising their shoulders;
+  radius exploration stays above zero. Choices survive reload and retain
+  their exact settings through preview and generation. Coarse grids continue
+  to suppress detail below their resolution.
+- Brief vocabulary grows to 174 numeric families with 24 new reviewed
+  instructions for volcanic islands, basin size/depth, seasonal temperature,
+  ice cooling, rain-belt behavior, rainfall recycling, storm moisture transport,
+  ocean temperature transport and climate solver passes. Examples include
+  “land rainfall recycling 65%”, “ice albedo cooling 10.8 °F” and “volcanic
+  island radius 50 miles”. Differences in temperature use difference units;
+  shares, counts and distances retain their existing model meaning and bounds.
+  Exact feature radii do not also request a planet radius, young geology or
+  more hotspots. Individual, selected and batch Apply remain available. All
+  12 new interface messages are translated across the six offline catalogs. The guide explains
+  the extra controls, their applicability and the preview resolution limits.
+- Terrain-dimension and climate-vocabulary verification passes 2,614 distinct
+  focused checks and 119 browser journeys, including retained Create layouts
+  and a real search/variation/detailed-preview/saved Sketch-world handoff.
+  Both themes, three screen sizes and interface-language switching pass.
 - Size in distance units gains a Set surface area method. Size circles and
   rectangles by km², square miles, hectares or a share of the configured
   planet, with a 0.05–20 width-to-height distance ratio for rectangles.

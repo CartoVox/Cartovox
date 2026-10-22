@@ -158,11 +158,43 @@ SPECS = (
     ('name_family_min', ('minimum language families','minimum naming families'), '', 'minimum language families 2'),
     ('name_family_max', ('maximum language families','maximum naming families'), '', 'maximum language families 8'),
     ('plate_junction_repair_passes', ('plate junction repair passes','plate junction repair rounds'), '', 'plate junction repair passes 4'),
+    ('hotspot_island_km', ('volcanic island radius','hotspot island radius'), 'km', 'volcanic island radius 80 km'),
+    ('hotspot_swell_m', ('hotspot swell height','volcanic chain swell'), 'm', 'hotspot swell height 600 m'),
+    ('interior_basin_km', ('interior basin radius','inland basin radius'), 'km', 'interior basin radius 1200 km'),
+    ('interior_basin_depth_m', ('interior basin depth','inland basin depth'), 'm', 'interior basin depth 900 m'),
+    ('temp_profile_exponent', ('latitude temperature exponent','temperature profile exponent'), '', 'latitude temperature exponent 0.5'),
+    ('ice_albedo_cooling_c', ('ice albedo cooling','ice reflection cooling'), '°C', 'ice albedo cooling 6 °C'),
+    ('ice_sheet_hold_c', ('ice sheet summer tolerance','inherited ice warmth tolerance'), '°C', 'ice sheet summer tolerance 2 °C'),
+    ('ocean_thermal_damping', ('ocean seasonal swing share','ocean temperature swing share'), '%', 'ocean seasonal swing share 25%'),
+    ('land_thermal_damping', ('land seasonal swing share','land temperature swing share'), '%', 'land seasonal swing share 35%'),
+    ('continentality_gain', ('inland seasonal amplification','continental seasonality gain'), '', 'inland seasonal amplification 1.2'),
+    ('heat_transport_passes', ('heat transport passes','meridional heat transport rounds'), '', 'heat transport passes 20'),
+    ('itcz_land_boost', ('land rain belt boost','continental rain belt boost'), '', 'land rain belt boost 1.2'),
+    ('pressure_smoothing_km', ('pressure smoothing distance','pressure smoothing scale'), 'km', 'pressure smoothing distance 600 km'),
+    ('divergence_smoothing_km', ('wind divergence smoothing distance','divergence smoothing scale'), 'km', 'wind divergence smoothing distance 500 km'),
+    ('convergence_gain', ('convergence rainfall strength','convergence rain gain'), '', 'convergence rainfall strength 4'),
+    ('convective_gain', ('convective rainfall strength','convective rain gain'), '', 'convective rainfall strength 2'),
+    ('subsidence_suppression', ('sinking air rain suppression','subsidence rain suppression'), '%', 'sinking air rain suppression 80%'),
+    ('land_recycle', ('land rainfall recycling','rainfall recycling share'), '%', 'land rainfall recycling 65%'),
+    ('eddy_mixing', ('storm moisture mixing','eddy moisture mixing'), '', 'storm moisture mixing 0.6'),
+    ('eddy_length_km', ('storm moisture transport distance','eddy transport distance'), 'km', 'storm moisture transport distance 500 km'),
+    ('storm_wander_ms', ('storm track wandering speed','storm meander speed'), 'm/s', 'storm track wandering speed 4 m/s'),
+    ('current_sst_gain', ('ocean current temperature influence','current sea temperature limit'), '°C', 'ocean current temperature influence 8 °C'),
+    ('evaporation_rate', ('surface evaporation coefficient','surface evaporation rate'), '', 'surface evaporation coefficient 0.06'),
+    ('sst_advect_iterations', ('sea temperature advection passes','ocean temperature advection rounds'), '', 'sea temperature advection passes 100'),
 )
 _NUMBER = r'([+-]?(?:\d+(?:\.\d*)?|\.\d+))'
 _EXPLICIT_BOUNDS = {
     'equator_sst_c': (-100,100), 'polar_sst_c': (-100,100),
     'delta_min_drainage_km2': (1,100000000), 'lake_min_area_km2': (1,100000000),
+    'hotspot_island_km': (1,20000), 'interior_basin_km': (1,30000), 'temp_profile_exponent': (.01,10),
+    'ice_albedo_cooling_c': (0,100), 'ocean_thermal_damping': (0,1),
+    'land_thermal_damping': (0,1), 'continentality_gain': (0,10),
+    'itcz_land_boost': (0,10), 'pressure_smoothing_km': (1,30000),
+    'divergence_smoothing_km': (1,30000), 'convergence_gain': (0,100),
+    'convective_gain': (0,100), 'subsidence_suppression': (0,1),
+    'land_recycle': (0,1), 'eddy_mixing': (0,10), 'eddy_length_km': (1,30000),
+    'storm_wander_ms': (0,1000), 'current_sst_gain': (0,100), 'evaporation_rate': (0,1),
 }
 
 
@@ -176,32 +208,40 @@ def bounds(field):
 def matches(text):
     """Return the same (match, table-row) shape as brief._matches, plus limits."""
     from .config import CONFIG
-    hits, notes, claims = [], [], []
+    hits, notes, claims, requests, owned = [], [], [], [], []
     for field, names, unit, example in SPECS:
         name = '(?:' + '|'.join(re.escape(name) for name in names) + ')'
         suffix = r'\s*(?P<unit>' + unit_pattern(unit) + r')(?![\w/^])(?!\s*(?:/|per\b|\^))' if unit else r'(?![\w.])'
         pattern = re.compile(r'\b' + name + r'(?:\s+(?:of|is|at|equals|to))*\s*[:=]?\s*' + _NUMBER + suffix, re.I)
-        for match in pattern.finditer(text):
-            # A minimum, maximum, hypothetical or negated number is not an exact setting.
-            prefix = text[max(0,match.start()-35):match.start()]
-            if re.search(r'\b(?:no|not|without|avoid|maybe|perhaps|at least|at most)\s*$', prefix, re.I):
-                continue
-            claims.append((match, field))
-            if re.match(r'\s*(?:to|through|or|[-–—]|±|\+/-|and)\s*[+-]?\d', text[match.end():], re.I):
-                notes.append(f'“{match[0]}” begins a range or choice. Use one exact setting here, or a measured range in Limits.')
-                continue
-            value = convert(float(match[1]), match['unit'] if unit else '', unit,
-                            difference=field in {'atmospheric_greenhouse_c','max_seasonal_swing_c','glacial_max_cooling_c'})
-            if field == 'trench_depth_m': value = -abs(value)
-            integer = isinstance(getattr(CONFIG,field), int)
-            low, high = bounds(field)
-            if not math.isfinite(value) or not low<=value<=high or integer and not value.is_integer():
-                notes.append(f'“{match[0]}” is outside {field.replace("_"," ")} limits ({low:g}–{high:g}); no numeric change was proposed.')
-                continue
-            value = int(value) if integer else value
-            label = f'{names[0].capitalize()}: {value:g}' + ('%' if unit=='%' else f' {unit}' if unit else '')
-            if unit == '%': label = f'{names[0].capitalize()}: {value*100:g}%'
-            hits.append((match, (pattern.pattern, {field:value}, label)))
+        requests.extend((match,field,names,unit,pattern) for match in pattern.finditer(text))
+    # A named feature radius owns its entire phrase, even when invalid or
+    # uncertain. The generic planet "radius" alias must not turn its suffix
+    # into a second planetary instruction or an unrelated bounds warning.
+    for match,field,names,unit,pattern in sorted(requests,key=lambda row:(row[0].start(),-row[0].end())):
+        if any(start<=match.start() and match.end()<=end for start,end in owned):
+            continue
+        owned.append(match.span())
+        # A minimum, maximum, hypothetical or negated number is not an exact setting.
+        prefix = text[max(0,match.start()-35):match.start()]
+        claims.append((match, field))
+        if re.search(r'\b(?:no|not|without|avoid|maybe|perhaps|at least|at most)\s*$', prefix, re.I):
+            continue
+        if re.match(r'\s*(?:to|through|or|[-–—]|±|\+/-|and)\s*[+-]?\d', text[match.end():], re.I):
+            notes.append(f'“{match[0]}” begins a range or choice. Use one exact setting here, or a measured range in Limits.')
+            continue
+        value = convert(float(match[1]), match['unit'] if unit else '', unit,
+                        difference=field in {'atmospheric_greenhouse_c','max_seasonal_swing_c','glacial_max_cooling_c',
+                            'ice_albedo_cooling_c','ice_sheet_hold_c','current_sst_gain'})
+        if field == 'trench_depth_m': value = -abs(value)
+        integer = isinstance(getattr(CONFIG,field), int)
+        low, high = bounds(field)
+        if not math.isfinite(value) or not low<=value<=high or integer and not value.is_integer():
+            notes.append(f'“{match[0]}” is outside {field.replace("_"," ")} limits ({low:g}–{high:g}); no numeric change was proposed.')
+            continue
+        value = int(value) if integer else value
+        label = f'{names[0].capitalize()}: {value:g}' + ('%' if unit=='%' else f' {unit}' if unit else '')
+        if unit == '%': label = f'{names[0].capitalize()}: {value*100:g}%'
+        hits.append((match, (pattern.pattern, {field:value}, label)))
     return sorted(hits,key=lambda row:row[0].start()), notes, claims
 
 

@@ -14,8 +14,19 @@ AXES = {
     'basins': ('Interior basins', {'interior_basin_depth_m': 120., 'interior_basin_flood_chance': .04}),
     'seafloor': ('Ocean ridges and trenches', {'ridge_height_m': 200., 'trench_depth_m': 300.}),
     'waterline': ('Land coverage', {'target_land_fraction': .025}),
+    'cratons': ('Continental nucleus size', {'craton_radius_km': 200.}),
+    'ranges': ('Mountain range spacing', {'range_spacing_km': 20.}),
+    'rift_relief': ('Rift shoulders and depth', {'rift_shoulder_m': 200., 'rift_floor_m': 250.}),
+    'rift_flooding': ('Rift flooding', {'rift_flood_share': .06}),
+    'coastal_plains': ('Coastal plain width', {'coastal_transition_km': 30., 'active_margin_transition_km': 20.}),
+    'volcanic_islands': ('Volcanic island size and swell', {'hotspot_island_km': 10., 'hotspot_swell_m': 60.}),
+    'lowland_coasts': ('Lowland coast detail', {'land_break_m': 40., 'land_break_reach_km': 30.}),
+    'ocean_roughness': ('Seafloor roughness', {'oceanic_relief_m': 80.}),
 }
 DEFAULT_AXES = ('coasts', 'outline', 'relief')
+# Positive radii feed logarithms and distance profiles. Exploration cannot
+# step through zero even though these Advanced fields have no global limit.
+EXPLORATION_BOUNDS = {'craton_radius_km': (1., 20000.), 'hotspot_island_km': (1., 20000.)}
 
 
 def normalise(raw=None):
@@ -99,7 +110,7 @@ def intervals(options):
             span = sizes[name]
             # Shelf depth and trench depth are stored below zero. Increasing
             # their physical depth subtracts from the signed elevation.
-            deeper = name in ('shelf_depth_outer_m','trench_depth_m')
+            deeper = name in ('shelf_depth_outer_m','trench_depth_m','rift_floor_m')
             negative = direction == ('increase' if deeper else 'decrease')
             out[name] = (-span,span) if direction=='both' else (-span,0.) if negative else (0.,span)
     return out

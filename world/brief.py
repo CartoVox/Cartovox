@@ -1465,6 +1465,11 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     anchors = [*(brief.get('region_briefs') or []),*(placement_anchors if isinstance(placement_anchors,list) else [])]
     places = read_places(text, legacy_spans=[*switch_spans, *((row["start"], row["end"]) for row in zones)],
                          anchors=anchors,radius_km=float(placement_cfg.radius_km))
+    from .thesis_numbers import matches as numeric_matches
+    numeric_source=''.join(' ' if any(start<=index<end for start,end in places['spans']) else char
+                           for index,char in enumerate(text))
+    numeric_hits, numeric_notes, numeric_claims = numeric_matches(numeric_source)
+    numeric_spans=[match.span() for match,_field in numeric_claims]
     zones = [row for row in zones if not any(row['start']<end and start<row['end'] for start,end in places['spans'])]
     from .region_briefs import negated_waste_spans, qualified_waste_spans
     qualified_wastes = qualified_waste_spans(lowered)
@@ -1475,7 +1480,7 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     grouping = zone_reading(text)
     grouped = grouping["spans"] if grouping else []
     for match, (_pattern, field, value, label) in _matches(THESIS_CUES, lowered):
-        if any(match.start() < end and start < match.end() for start,end in switch_spans):
+        if any(match.start() < end and start < match.end() for start,end in [*switch_spans,*numeric_spans]):
             continue
         if field == "climate.temperature" and value == "cold" and any(
                 match.start() < end and start < match.end()
@@ -1602,7 +1607,7 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     planet_claims: List[tuple] = []
     for match, (_pattern, profile_id, label) in _matches(THESIS_PLANET_CUES,
                                                          lowered):
-        if any(match.start() < end and start < match.end() for start,end in switch_spans):
+        if any(match.start() < end and start < match.end() for start,end in [*switch_spans,*numeric_spans]):
             continue
         if any(match.start()<end and start<match.end() for start,end in places['spans']):
             continue
@@ -1636,16 +1641,11 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     # same setting for different values must not be resolved by which one
     # happens to sit higher in the table.
     setting_won: Dict[str, tuple] = {}
-    from .thesis_numbers import matches as numeric_matches
-    numeric_source=''.join(' ' if any(start<=index<end for start,end in places['spans']) else char
-                           for index,char in enumerate(text))
-    numeric_hits, numeric_notes, numeric_claims = numeric_matches(numeric_source)
     explicit_patterns={row[0] for _match,row in [*numeric_hits,*switch_hits]}
     setting_hits = [hit for hit in _matches(THESIS_SETTING_CUES, lowered)
                     if not any(hit[0].start()<end and start<hit[0].end() for start,end in switch_spans)
                     if not any(hit[0].start()<end and start<hit[0].end() for start,end in places['spans'])
-                    if not any(hit[0].start()<number.end() and number.start()<hit[0].end()
-                               and field in hit[1][1] for number,field in numeric_claims)]
+                    if not any(hit[0].start()<end and start<hit[0].end() for start,end in numeric_spans)]
     setting_hits.extend(numeric_hits)
     setting_hits.extend(switch_hits)
     for match, (_pattern, values, label) in sorted(

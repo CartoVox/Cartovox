@@ -419,16 +419,16 @@ def controlled_variations(parent_seed: int, raw_brief: Optional[Dict[str, Any]],
                           on_progress: Callable[[Dict[str, Any]], None] | None = None,
                           cancelled: Callable[[], bool] | None = None,
                           ) -> Dict[str, Any]:
-    """Nearby settings on the parent's seed and plate layout, ranked by likeness.
+    """Author-selected settings on the parent's seed, ranked by likeness or fit.
 
-    The seed, plate count, land fraction and authored tectonic drawing stay
-    fixed. Only small coast/continental-relief settings vary. Every card
+    The seed, plate count, unselected settings and authored drawing stay
+    fixed. Selected terrain dimensions vary within bounded offsets. Every card
     carries its own explicit overrides and identity so its preview and build
     reproduce it, and same-seed cards are never collapsed by progress polls.
     """
     from .config import apply_dict_overrides, LIMITS
     from .presets import get_preset_config
-    from .variation_controls import prepare, intervals as variation_intervals
+    from .variation_controls import EXPLORATION_BOUNDS, prepare, intervals as variation_intervals
     options,count,budget = prepare(variation_options,count)
     parent_seed = int(parent_seed)
     if not 0 <= parent_seed <= 2_147_483_647:
@@ -485,7 +485,8 @@ def controlled_variations(parent_seed: int, raw_brief: Optional[Dict[str, Any]],
             value = float(getattr(cfg, name))
             if not value and options['keep_disabled']:
                 changes[name]=0.;continue
-            low, high = LIMITS.get(name, (-20000., 0.) if name in ('shelf_depth_outer_m','trench_depth_m') or value < 0 else (0., 20000.))
+            low, high = LIMITS.get(name, EXPLORATION_BOUNDS.get(name,
+                (-20000., 0.) if name in ('shelf_depth_outer_m','trench_depth_m') or value < 0 else (0., 20000.)))
             if name=='shelf_outer_km':
                 # Keep the shelf bench's distance knots ordered, as used in
                 # tectonics' signed-distance elevation profile.

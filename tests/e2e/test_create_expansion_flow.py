@@ -96,14 +96,14 @@ def test_new_controls_translate_without_replacing_their_inputs(atlas_page):
     assert page.locator('#candidate-search-label').inner_text()==messages['Find {count} strong matches'].replace('{count}','6')
     assert page.locator('#candidate-result-count').input_value()=='6'
     assert page.locator('#candidate-variation-coasts').is_checked()
-    assert page.locator('[data-variation-axis]').count()==8
+    assert page.locator('[data-variation-axis]').count()==16
 
 
 @pytest.mark.viewports('desktop', reason='One real generated world verifies replay; layout/persistence runs at every viewport above.')
 def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page):
     from world.search import controlled_variations, search_candidates, wire_result
     page = _describe(atlas_page)
-    page.locator('#brief-thesis').fill('tides off, disable city maps, global annual rainfall 40 inches/year')
+    page.locator('#brief-thesis').fill('tides off, disable city maps, global annual rainfall 40 inches/year, land rainfall recycling 65%, ice albedo cooling 10.8 °F')
     page.locator('[data-thesis-apply-all]').click()
     page.wait_for_function('state.settingsValues.tides_enabled===false && !document.getElementById("header-city-maps").checked && Number(state.settingsValues.global_mean_precip_mm)===1016')
     areas=page.locator('#brief-placed-features .thesis-places')
@@ -210,11 +210,16 @@ def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page)
     page.locator('#candidate-variation-options > summary').click()
     for input in page.locator('[data-variation-axis]').all(): input.uncheck()
     page.locator('[data-variation-axis="mountains"]').check()
+    page.locator('#candidate-terrain-dimensions > summary').click()
+    page.locator('[data-variation-axis="rift_relief"]').check()
     page.locator('#candidate-variation-count').select_option('6')
     page.locator('#candidate-variation-strength').select_option('2')
-    page.locator('#candidate-dimension-options summary').click()
+    page.locator('#candidate-dimension-options > summary').click()
     page.locator('#candidate-dimension-mountains-strength').select_option('0.5')
     page.locator('#candidate-dimension-mountains-direction').select_option('increase')
+    page.locator('#candidate-extra-dimension-options > summary').click()
+    page.locator('#candidate-dimension-rift_relief-strength').select_option('0.5')
+    page.locator('#candidate-dimension-rift_relief-direction').select_option('increase')
     page.locator('#candidate-variation-ranking').select_option('fit')
     page.locator('#candidate-variation-sampling > summary').click()
     page.locator('#candidate-variation-trials').select_option('48')
@@ -222,12 +227,12 @@ def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page)
     page.locator('#candidate-variation-sequence-seed').fill('0')
     page.locator('#btn-roll-similar').click()
     page.wait_for_function("state.candidateView==='variations' && state.candidateVariations.length===6",timeout=60_000)
-    assert requests['variations']['variation_options']['axes']==['mountains']
+    assert requests['variations']['variation_options']['axes']==['mountains','rift_relief']
     assert requests['variations']['variation_options']['strength']==2
     assert requests['variations']['variation_options']['trial_budget']==48
     assert requests['variations']['variation_options']['sequence_seed']==0
     assert requests['variations']['variation_options']['dimensions']['mountains']=={'strength':.5,'direction':'increase'}
-    assert all(set(row['variation_overrides'])=={'max_orogeny_m','dissection_m'} for row in answers['variations']['results'])
+    assert all(set(row['variation_overrides'])=={'max_orogeny_m','dissection_m','rift_shoulder_m','rift_floor_m'} for row in answers['variations']['results'])
     page.locator('#seed-grid .candidate-pick').first.click()
     chosen=page.evaluate('structuredClone(state.candidateVariations.find(r=>r.choice_id===state.candidateSelected))')
     page.locator('#btn-create-to-choose').click();_sharp_candidate(page)
@@ -239,6 +244,8 @@ def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page)
     for field,value in chosen['variation_overrides'].items(): assert config[field]==value
     assert config['tides_enabled'] is False and config['generate_city_maps'] is False
     assert config['global_mean_precip_mm']==1016
+    assert config['land_recycle']==.65 and config['ice_albedo_cooling_c']==pytest.approx(6)
+    assert chosen['variation_overrides']['rift_floor_m'] <= answers['variations']['compiled_overrides'].get('rift_floor_m',-1500)
     assert json.loads((world/'world_brief.json').read_text())['region_briefs']==authored
     from world.override import get_world_overrides
     stored=get_world_overrides(str(world))['region_briefs'][0]

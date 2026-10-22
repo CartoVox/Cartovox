@@ -77,7 +77,7 @@ def test_climate_units_ice_target_and_large_areas_are_bounded_in_native_units():
     assert not matches('polar sea temperature -200 °C')[0]
 
 
-@pytest.mark.parametrize('field,names,unit,example',SPECS[-50:])
+@pytest.mark.parametrize('field,names,unit,example',SPECS[100:])
 def test_extended_aliases_are_exact_reviewed_and_do_not_consume_ranges(field,names,unit,example):
     for alias in names:
         words=example.replace(names[0],alias)
@@ -85,3 +85,38 @@ def test_extended_aliases_are_exact_reviewed_and_do_not_consume_ranges(field,nam
         assert len(hits)==1 and field in hits[0][1][1],(words,hits,notes)
     assert not matches('perhaps '+example)[0]
     assert not matches(example+' or 99')[0]
+
+
+def test_temperature_differences_and_fraction_units_keep_model_meaning():
+    reading=read_thesis('ice albedo cooling 10.8 °F, ice sheet summer tolerance 3.6 °F, '
+        'ocean current temperature influence 14.4 °F, ocean seasonal swing share 25%, '
+        'land rainfall recycling 65%, storm track wandering speed 10 knots, volcanic island radius 50 miles')
+    values={key:value for row in reading['cues'] if row['kind']=='setting' for key,value in row['value'].items()}
+    assert values==pytest.approx(dict(ice_albedo_cooling_c=6,ice_sheet_hold_c=2,current_sst_gain=8,
+        ocean_thermal_damping=.25,land_recycle=.65,storm_wander_ms=10*1852/3600,hotspot_island_km=80.4672))
+
+
+@pytest.mark.parametrize('words',['land rainfall recycling 120%','ocean seasonal swing share -1%',
+    'sinking air rain suppression 110%','latitude temperature exponent 0','volcanic island radius 0 km',
+    'pressure smoothing distance 0 km','storm moisture transport distance -1 km',
+    'heat transport passes 1.5','sea temperature advection passes 2001',
+    'ice sheet summer tolerance 16 °C','ocean current temperature influence -1 °C'])
+def test_extra_climate_and_terrain_instructions_reject_invalid_values(words):
+    hits,notes,claims=matches(words)
+    assert not hits and notes and claims
+
+
+@pytest.mark.parametrize('words,expected',[
+    ('volcanic island radius 1200 km',{'hotspot_island_km':1200}),
+    ('interior basin radius 1200 km',{'interior_basin_km':1200}),
+    ('volcanic island radius 1200 km, planet radius 7000 km',{'hotspot_island_km':1200,'radius_km':7000}),
+    ('volcanic island radius 0 km',{}),
+    ('perhaps volcanic island radius 1200 km',{}),
+    ('no interior basin radius 1200 km',{}),
+    ('volcanic island radius 1000 km or 1200 km',{}),
+])
+def test_explicit_feature_radii_own_numbers_and_do_not_request_global_geology(words,expected):
+    result=read_thesis(words)
+    assert not [cue for cue in result['cues'] if cue['kind']!='setting']
+    values={field:value for cue in result['cues'] for field,value in cue['value'].items()}
+    assert values==expected

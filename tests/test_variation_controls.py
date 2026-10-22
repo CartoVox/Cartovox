@@ -102,3 +102,41 @@ def test_a_zero_trench_can_deepen_when_activation_is_explicitly_allowed():
             variation_options={'axes':['seafloor'],'keep_disabled':False,
                 'dimensions':{'seafloor':{'direction':'increase'}}})
     assert all(row['variation_overrides']['trench_depth_m']<0 for row in result['results'])
+
+
+@pytest.mark.parametrize('axis',list(AXES)[8:])
+def test_extra_terrain_dimensions_change_real_terrain_without_changing_defaults(axis):
+    import dataclasses
+    import numpy as np
+    from world.config import CONFIG
+    from world.preview import structure_for_config
+    # A small valid planet resolves short ranges and coast transitions at
+    # this cheap test grid. Coarse previews of larger planets may suppress
+    # sub-grid detail; the native generator deliberately keeps that floor.
+    cfg=dataclasses.replace(CONFIG,width=240,height=120,radius_km=800)
+    _,_,before,_=structure_for_config(cfg,7)
+    changes={field:getattr(cfg,field)+(-span if field=='rift_floor_m' else span)
+             for field,span in AXES[axis][1].items()}
+    _,_,after,_=structure_for_config(dataclasses.replace(cfg,**changes),7)
+    assert np.isfinite(after).all()
+    assert np.any(before!=after),axis
+    assert cfg.seed==CONFIG.seed and cfg.n_plates==CONFIG.n_plates
+
+
+@pytest.mark.parametrize('field,axis',[('craton_radius_km','cratons'),('hotspot_island_km','volcanic_islands')])
+def test_radius_exploration_never_reaches_the_singular_zero(field,axis):
+    with patch('world.search._cached_preview',side_effect=fake_preview):
+        answer=controlled_variations(7,{},count=6,expert_overrides={field:2},variation_options={
+            'axes':[axis],'strength':3,'dimensions':{axis:{'direction':'decrease'}}})
+    assert answer['results']
+    assert all(1<=row['variation_overrides'][field]<=2 for row in answer['results'])
+
+
+def test_a_zero_rift_floor_stays_off_or_can_be_explicitly_deepened():
+    def vary(keep):
+        with patch('world.search._cached_preview',side_effect=fake_preview):
+            return controlled_variations(7,{},count=6,expert_overrides={'rift_floor_m':0},
+                variation_options={'axes':['rift_relief'],'keep_disabled':keep,
+                    'dimensions':{'rift_relief':{'direction':'increase'}}})
+    assert all(row['variation_overrides']['rift_floor_m']==0 for row in vary(True)['results'])
+    assert all(row['variation_overrides']['rift_floor_m']<0 for row in vary(False)['results'])

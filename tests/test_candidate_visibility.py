@@ -17,7 +17,10 @@ def test_controlled_variations_request_and_describe_all_24_cards():
     assert "[6,12,24,48].includes(count) ? count : 24" in CREATE_CONTROLS
     assert 'id="candidate-variation-count"' in MARKUP
     assert ">Find 24 variations</span>" in MARKUP
-    assert "seed and plate layout" in MARKUP.split('id="btn-roll-similar"')[1].split("</button>")[0]
+    tooltip=MARKUP.split('id="btn-roll-similar"')[1].split("</button>")[0]
+    assert "Keep this world's seed" in tooltip
+    assert "selected terrain dimensions" in tooltip
+    assert "requested variations" in tooltip
     assert "count=body.get(\"count\", 24)" in SERVER
 
 
