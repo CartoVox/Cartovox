@@ -842,7 +842,7 @@ def terrain_operations(regions: Iterable[Mapping[str, Any]]) -> List[Dict[str, A
             "from_region_brief": region["id"],
         }
         operation.update(recipe)
-        # Legacy radial delta tools apply their amount directly (not their
+        # The radial delta tools apply their amount directly (not their
         # strength); scaling the amount also avoids their minimum strength.
         if "terrain_amount_m" in region or factor != 1:
             amount = region.get("terrain_amount_m", operation.get("delta_m", 1500.0))

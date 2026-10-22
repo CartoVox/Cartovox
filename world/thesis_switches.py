@@ -58,7 +58,14 @@ MODES = (
 _UNCERTAIN = re.compile(
     r"\b(?:maybe|perhaps|possibly|might|could|not|never|without|avoid|"
     r"don't|do not|doesn't|does not|won't|will not)\s+(?:be\s+)?$", re.I)
-_CHOICE = re.compile(r'\s*(?:(?:or|rather than)\b|and\s+(?:on|off|enabled|disabled|prograde|retrograde|rotating|fixed)\b)', re.I)
+_CHOICE = re.compile(r"\s*(?:(?:or|rather than)\b|and\s+(?:on|off|enabled|disabled|prograde|retrograde|"
+                     r"rotating|fixed)\b)", re.I)
+
+
+def _held(text, match):
+    """Uncertain wording, or one of a choice: the author's to settle."""
+    return bool(_UNCERTAIN.search(text[max(0, match.start() - 40):match.start()])
+                or _CHOICE.match(text[match.end():]))
 
 
 def matches(text):
@@ -69,41 +76,46 @@ def matches(text):
     """
     hits, claims = [], []
     for field, names in SWITCHES:
-        noun = '(?:' + '|'.join(re.escape(name) for name in names) + ')'
+        noun = "(?:" + "|".join(re.escape(name) for name in names) + ")"
         pattern = re.compile(
-            rf'\b(?:{noun}\s*(?:(?:is|are|set to)\s+|[:=]\s*)?'
-            rf'(?P<state>on|off|enabled|disabled)|'
-            rf'(?P<verb>enable|disable|turn on|turn off)\s+{noun})\b', re.I)
+            rf"\b(?:{noun}\s*(?:(?:is|are|set to)\s+|[:=]\s*)?"
+            rf"(?P<state>on|off|enabled|disabled)|"
+            rf"(?P<verb>enable|disable|turn on|turn off)\s+{noun})\b", re.I)
         for match in pattern.finditer(text):
             claims.append(match.span())
-            if _UNCERTAIN.search(text[max(0, match.start()-40):match.start()]) or _CHOICE.match(text[match.end():]):
+            if _held(text, match):
                 continue
-            value = (match['state'] or match['verb']).lower() in {'on', 'enabled', 'enable', 'turn on'}
-            hits.append((match, (pattern.pattern, {field: value}, f'{names[0].capitalize()}: {"on" if value else "off"}')))
+            value = (match["state"] or match["verb"]).lower() in {"on", "enabled", "enable", "turn on"}
+            label = f'{names[0].capitalize()}: {"on" if value else "off"}'
+            hits.append((match, (pattern.pattern, {field: value}, label)))
     for field, names, values in MODES:
         # Human-readable spaces and the saved enum separators share one value.
-        spellings={value:re.escape(value).replace('_',r'[_ -]').replace(r'\-',r'[_ -]') for value in values}
-        choices='|'.join(spellings.values())
-        choice=re.compile(r'\s*and\s+(?:'+choices+r')\b',re.I)
-        pattern = re.compile(r'\b(?:' + '|'.join(map(re.escape, names))
-            + r')\s*(?:(?:is|set to)\s+|[:=]\s*)?(' + choices + r')\b', re.I)
+        spellings = {value: re.escape(value).replace("_", r"[_ -]").replace(r"\-", r"[_ -]")
+                     for value in values}
+        choices = "|".join(spellings.values())
+        another = re.compile(r"\s*and\s+(?:" + choices + r")\b", re.I)
+        pattern = re.compile(r"\b(?:" + "|".join(map(re.escape, names))
+                             + r")\s*(?:(?:is|set to)\s+|[:=]\s*)?(" + choices + r")\b", re.I)
         for match in pattern.finditer(text):
             claims.append(match.span())
-            if (_UNCERTAIN.search(text[max(0, match.start()-40):match.start()])
-                    or _CHOICE.match(text[match.end():]) or choice.match(text[match.end():])):
+            if _held(text, match) or another.match(text[match.end():]):
                 continue
-            value = next(value for value,spelling in spellings.items() if re.fullmatch(spelling,match[1],re.I))
-            hits.append((match, (pattern.pattern, {field:value}, f'{names[0].capitalize()}: {value}')))
-    return sorted(hits, key=lambda row:row[0].start()), claims
+            value = next(value for value, spelling in spellings.items()
+                         if re.fullmatch(spelling, match[1], re.I))
+            hits.append((match, (pattern.pattern, {field: value}, f"{names[0].capitalize()}: {value}")))
+    return sorted(hits, key=lambda row: row[0].start()), claims
 
 
 def vocabulary():
-    rows = [{'phrases': [*(f'{name} {state}' for name in names for state in ('on','off')), f'enable {names[0]}', f'disable {names[0]}'],
-             'sets':field, 'control':'header-city-maps' if field=='generate_city_maps' else 'settings-body', 'value':None,
-             'reads_as':f'Explicitly enable or disable {names[0]} after review. Other generation choices stay as supplied.'}
-            for field,names in SWITCHES]
-    rows.extend({'phrases':[f'{names[0]} {value.replace("_"," ").replace("-"," ")}' for value in values],
-                 'sets':field, 'control':'settings-body', 'value':None,
-                 'reads_as':f'Choose the existing {names[0]} mode after review.'}
-                for field,names,values in MODES)
+    rows = [{"phrases": [*(f"{name} {state}" for name in names for state in ("on", "off")),
+                         f"enable {names[0]}", f"disable {names[0]}"],
+             "sets": field, "value": None,
+             "control": "header-city-maps" if field == "generate_city_maps" else "settings-body",
+             "reads_as": f"Explicitly enable or disable {names[0]} after review. "
+                         "Other generation choices stay as supplied."}
+            for field, names in SWITCHES]
+    rows.extend({"phrases": [f'{names[0]} {value.replace("_", " ").replace("-", " ")}' for value in values],
+                 "sets": field, "control": "settings-body", "value": None,
+                 "reads_as": f"Choose the existing {names[0]} mode after review."}
+                for field, names, values in MODES)
     return rows

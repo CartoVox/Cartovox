@@ -1463,7 +1463,7 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     from .thesis_places import read_places
     placement_cfg = _resolved_config(brief,planet_profile,settings)
     anchors = [*(brief.get('region_briefs') or []),*(placement_anchors if isinstance(placement_anchors,list) else [])]
-    places = read_places(text, legacy_spans=[*switch_spans, *((row["start"], row["end"]) for row in zones)],
+    places = read_places(text, read_spans=[*switch_spans, *((row["start"], row["end"]) for row in zones)],
                          anchors=anchors,radius_km=float(placement_cfg.radius_km))
     from .thesis_numbers import matches as numeric_matches
     numeric_source=''.join(' ' if any(start<=index<end for start,end in places['spans']) else char

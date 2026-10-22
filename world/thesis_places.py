@@ -114,25 +114,27 @@ def _singular(feature):
     return feature[:-1] if feature.endswith("s") else feature
 
 
+#: How one placed feature can be written, with "{}" for the feature.
+PLACEMENT_FORMS = (
+    "{} in the north", "{} near Ember",
+    "{} at 25 N, 60 W with radius 500 miles", "{} at 25 N, 60 W with diameter 600 miles",
+    "{} at 25 N, 60 W with size 400 km by 800 km", "{} at latitude -25 longitude 60",
+    "{} 300 miles east of Ember", "{} 500 km on bearing 75 degrees from Ember",
+    "{} 25% of the way from Ember to Frost", "{} at Ember with radius 200 miles",
+    "{} 300 miles east of Ember with diameter 600 km",
+    "{} 25% of the way from Ember to Frost with size 400 by 800 km",
+    "{} at 25 N, 60 W with area 500000 km²", "{} at Ember with area 0.2% of planet",
+    "{} 25% of the way from Ember to Frost with rectangular area 500000 km² at ratio 2:1",
+)
+
+
 def vocabulary():
     from .region_briefs import read_description, explain
-    return [{'phrases':[f'{group[0]} in the north',f'{group[0]} near Ember',
-             f'{group[0]} at 25 N, 60 W with radius 500 miles',
-             f'{group[0]} at 25 N, 60 W with diameter 600 miles',
-             f'{group[0]} at 25 N, 60 W with size 400 km by 800 km',
-             f'{group[0]} at latitude -25 longitude 60',
-             f'{group[0]} 300 miles east of Ember',
-             f'{group[0]} 500 km on bearing 75 degrees from Ember',
-             f'{group[0]} 25% of the way from Ember to Frost',
-             f'{group[0]} at Ember with radius 200 miles',
-             f'{group[0]} 300 miles east of Ember with diameter 600 km',
-             f'{group[0]} 25% of the way from Ember to Frost with size 400 by 800 km',
-             f'{group[0]} at 25 N, 60 W with area 500000 km²',
-             f'{group[0]} at Ember with area 0.2% of planet',
-             f'{group[0]} 25% of the way from Ember to Frost with rectangular area 500000 km² at ratio 2:1',*group[1:]],
-             'sets':'region_briefs','control':'brief-placed-features','value':None,
-             'reads_as':explain(read_description(group[0]))
-                +' Add a map direction or named anchor to an alias, then review the proposed area. Named anchors need a unique saved location.'}
+    return [{"phrases": [form.format(group[0]) for form in PLACEMENT_FORMS] + list(group[1:]),
+             "sets": "region_briefs", "control": "brief-placed-features", "value": None,
+             "reads_as": explain(read_description(group[0]))
+             + " Add a map direction or named anchor to an alias, then review the proposed area. "
+               "Named anchors need a unique saved location."}
             for group in PLACEMENT_WORDS]
 
 
@@ -154,13 +156,27 @@ def _segments(clause):
     return pieces
 
 
-def read_places(text: Any, *, legacy_spans=(), anchors=None, radius_km=6100.) -> dict:
+def _held(visible, matches, feature_word):
+    """Why a clause's placed feature is left for the author, or ''."""
+    if any(negates_feature(visible, match.start()) for match in matches):
+        return "Negative requests do not add a feature."
+    if (_UNCERTAIN.search(visible)
+            or len(re.findall(rf"\b(?:{_DIRECTION})\b", visible, re.I)) > 1):
+        return "Uncertain or competing locations need your choice."
+    if re.search(r"\b(?:of|near|beside|beyond|between)\b", visible, re.I):
+        return "Relative or named locations need manual placement."
+    if len(matches) > 1 or len(feature_word.findall(visible)) > 1:
+        return "Several features in one clause need separate locations."
+    return ""
+
+
+def read_places(text: Any, *, read_spans=(), anchors=None, radius_km=6100.) -> dict:
     """Return proposals and visible leftovers; never mutate authored input.
 
     One clause at a time bounds uncertainty; clauses are cut at commas and
     at "and" between two placed features. A place relative to a town, a
     named landmass, or several competing directions is not guessed. Words
-    the placed-climate reader already read (``legacy_spans``) are its own:
+    the placed-climate reader already read (``read_spans``) are its own:
     they are neither proposed again nor reported as left over.
 
     An area's id is its feature and direction, never where the words sit,
@@ -169,24 +185,26 @@ def read_places(text: Any, *, legacy_spans=(), anchors=None, radius_km=6100.) ->
     source = str(text or "")[:12000]
     # A named material in a world-map area needs its complete feature phrase.
     # Keep the established continent-relative climate-zone grammar intact.
-    materials=[match.span() for match in _MATERIAL_FEATURE.finditer(source)]
-    legacy_spans=[(start,end) for start,end in legacy_spans
-                  if re.search(r'\b(?:continent|landmass|island)\b',source[start:end],re.I)
-                  or not any(left<=start<right for left,right in materials)]
+    materials = [match.span() for match in _MATERIAL_FEATURE.finditer(source)]
+    read_spans = [(start, end) for start, end in read_spans
+                  if re.search(r"\b(?:continent|landmass|island)\b", source[start:end], re.I)
+                  or not any(left <= start < right for left, right in materials)]
     from .thesis_relations import read_relations
-    proposals,leftovers,spans = read_relations(source,_FEATURE,anchors or [],RADII,radius_km)
     from .thesis_coordinates import read_coordinates
-    coordinates,coordinate_notes,coordinate_spans=read_coordinates(source,_FEATURE,RADII,radius_km)
-    proposals.extend(coordinates);leftovers.extend(coordinate_notes);spans.extend(coordinate_spans)
-    proposals.sort(key=lambda row:row['at'])
+    proposals, leftovers, spans = read_relations(source, _FEATURE, anchors or [], RADII, radius_km)
+    coordinates, coordinate_notes, coordinate_spans = read_coordinates(source, _FEATURE, RADII, radius_km)
+    proposals.extend(coordinates)
+    leftovers.extend(coordinate_notes)
+    spans.extend(coordinate_spans)
+    proposals.sort(key=lambda row: row["at"])
     seen = {}
     feature_word = re.compile(rf"\b(?:{_FEATURE})\b", re.I)
     for clause_match in re.finditer(r"[^,;.!?]+", source):
         for offset, piece in _segments(clause_match.group(0)):
             base = clause_match.start() + offset
-            if any(base<end and start<base+len(piece) for start,end in spans):
+            if any(base < end and start < base + len(piece) for start, end in spans):
                 continue
-            visible = "".join(" " if any(start <= base + index < end for start, end in legacy_spans)
+            visible = "".join(" " if any(start <= base + index < end for start, end in read_spans)
                               else char for index, char in enumerate(piece))
             words = piece.strip()
             matches = _matches(visible)
@@ -194,11 +212,7 @@ def read_places(text: Any, *, legacy_spans=(), anchors=None, radius_km=6100.) ->
                 if feature_word.search(visible):
                     leftovers.append({"text": words, "reason": "No supported map direction; place this area manually."})
                 continue
-            reason = ("Negative requests do not add a feature." if any(negates_feature(visible, match.start()) for match in matches)
-                      else "Uncertain or competing locations need your choice." if _UNCERTAIN.search(visible) or len(list(re.finditer(rf"\b(?:{_DIRECTION})\b", visible, re.I))) > 1
-                      else "Relative or named locations need manual placement." if re.search(r"\b(?:of|near|beside|beyond|between)\b", visible, re.I)
-                      else "Several features in one clause need separate locations." if len(matches) > 1 or len(feature_word.findall(visible)) > 1
-                      else "")
+            reason = _held(visible, matches, feature_word)
             if reason:
                 spans.extend((base + match.start(), base + match.end()) for match in matches)
                 leftovers.append({"text": words, "reason": reason})
@@ -226,8 +240,9 @@ def read_places(text: Any, *, legacy_spans=(), anchors=None, radius_km=6100.) ->
             tail = visible[match.end():].strip()
             if tail:
                 leftovers.append({"text": tail, "reason": "This extra detail was not interpreted; retain it as your description."})
-    if len(proposals)>MAX_PLACES:
-        leftovers.extend({'text':row['evidence'],'reason':f'{MAX_PLACES} proposed areas is the limit.'} for row in proposals[MAX_PLACES:])
+    if len(proposals) > MAX_PLACES:
+        leftovers.extend({"text": row["evidence"], "reason": f"{MAX_PLACES} proposed areas is the limit."}
+                         for row in proposals[MAX_PLACES:])
     return {"proposals": proposals[:MAX_PLACES], "leftovers": leftovers, "note": SEMANTICS,
             "max_places": MAX_PLACES, "spans": spans}
 

@@ -131,11 +131,11 @@ def post_brief_placement(body: Mapping[str, Any]) -> JsonResponse:
     from world.generation_inputs import compiled_overrides, structural_inputs
     from world.presets import get_preset_config
     try:
-        preset,overrides=compiled_overrides(structural_inputs(body))
-        cfg=apply_dict_overrides(get_preset_config(preset),overrides)
-        return JsonResponse(resolve(body.get('placement'),cfg.radius_km))
-    except (TypeError,ValueError,OverflowError) as exc:
-        return JsonResponse({'error':str(exc)},400)
+        preset, overrides = compiled_overrides(structural_inputs(body))
+        cfg = apply_dict_overrides(get_preset_config(preset), overrides)
+        return JsonResponse(resolve(body.get("placement"), cfg.radius_km))
+    except (TypeError, ValueError, OverflowError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
 
 
 def post_brief_sizing(body: Mapping[str, Any]) -> JsonResponse:
@@ -144,11 +144,11 @@ def post_brief_sizing(body: Mapping[str, Any]) -> JsonResponse:
     from world.generation_inputs import compiled_overrides, structural_inputs
     from world.presets import get_preset_config
     try:
-        preset,overrides=compiled_overrides(structural_inputs(body))
-        cfg=apply_dict_overrides(get_preset_config(preset),overrides)
-        return JsonResponse(resolve(body.get('sizing'),cfg.radius_km))
-    except (TypeError,ValueError,OverflowError) as exc:
-        return JsonResponse({'error':str(exc)},400)
+        preset, overrides = compiled_overrides(structural_inputs(body))
+        cfg = apply_dict_overrides(get_preset_config(preset), overrides)
+        return JsonResponse(resolve(body.get("sizing"), cfg.radius_km))
+    except (TypeError, ValueError, OverflowError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
 
 
 def post_brief_keyword_preview(body: Mapping[str, Any]) -> JsonResponse:
