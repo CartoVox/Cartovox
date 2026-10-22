@@ -54,13 +54,14 @@ def test_incompatible_dimensions_calendar_guesses_and_converted_bounds_do_not_ap
 
 
 @pytest.mark.parametrize('words,metric,low,high',[
-    ('highest peak 20000 ft','highest_peak_m',6096,6096),
+    ('highest peak 20000 ft','highest_peak_m',5486.4,6705.6),
+    ('highest peak = 20,000 ft','highest_peak_m',6096,6096),
     ('highest peak 16000 ft to 6 km','highest_peak_m',4876.8,6000),
     ('highest peak 6 km ± 1000 feet','highest_peak_m',5695.2,6304.8),
     ('highest peak 20000 ± 1000 ft','highest_peak_m',5791.2,6400.8),
     ('trench elevation -30000 to -20000 feet','deepest_trench_m',-9144,-6096),
     ('land area 40 to 50 million square miles','land_area_mkm2',103.59952441344,129.4994055168),
-    ('land area 100000000 km²','land_area_mkm2',100,100),
+    ('land area 100,000,000 km²','land_area_mkm2',90,110),
     ('continent separation 0.5 to 1 rad','primary_separation_deg',math.degrees(.5),math.degrees(1)),
     ('land 20 percent to 40%','land_fraction',.2,.4),
 ])
@@ -75,7 +76,7 @@ def test_measured_checks_share_the_conversion_rules_and_normalised_units(words,m
 
 @pytest.mark.parametrize('words',['highest peak 5 km to 20 hours','highest peak 5 ft ± -1 m',
     'land 20 to 40 ft','2.5 islands','continent separation 1 hour',
-    'land area 10 acres','highest peak 1e20 feet'])
+    'land area 10 acres','highest peak 1e20 feet','highest peak 8.000 m','highest peak 8.000 to 9.000 m'])
 def test_measurement_units_stay_complete_and_unambiguous(words):
     assert parse_request(words) is None
 

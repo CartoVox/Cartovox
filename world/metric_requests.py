@@ -1,4 +1,4 @@
-"""Exact, bounded numeric requests in the same units as the Limits editor.
+"""Bounded numeric requests in the same units as the Limits editor.
 
 Only complete requests are read. Numbers inside narrative prose remain the
 author's words; parsing a request never changes generation settings.
@@ -9,7 +9,7 @@ import math
 import re
 from functools import lru_cache
 
-from .brief_units import NUMBER, convert, labels, pattern as unit_pattern, value as read_number
+from .brief_units import NUMBER, ambiguous, convert, labels, pattern as unit_pattern, value as read_number
 
 ALIASES = {
     "island_count": ("mapped islands", "islands", "island count"),
@@ -31,7 +31,13 @@ ALIASES = {
 }
 
 
+#: A single measured number asks for about that value, within this share of
+#: it either way: no candidate's highest peak is exactly 8,000 m.
+ABOUT = .1
+
+
 def _bounds(text, expected):
+    """(low, high, kind) for a request's numbers, or None."""
     text = text.strip()
     value_pattern = rf"({NUMBER})\s*({unit_pattern(expected)})?"
     # Units may follow either bound, as in 20%–40% and 5 km to 7 km.
@@ -42,28 +48,41 @@ def _bounds(text, expected):
         (rf"(?:at most|maximum|max\.?|<=|≤|less than or equal to)\s*{value_pattern}", "max"),
         (rf"{value_pattern}\s*(?:or more|minimum)", "min"),
         (rf"{value_pattern}\s*(?:or fewer|or less|maximum)", "max"),
-        (rf"(?:exactly\s+|=\s*)?{value_pattern}", "exact"),
+        (rf"(?:exactly\s+|=\s*){value_pattern}", "exact"),
+        (value_pattern, "about"),
     )
     for pattern, kind in patterns:
         found = re.fullmatch(pattern, text, re.I)
         if not found:
             continue
         groups = found.groups()
-        first_unit=groups[1] or (groups[3] if kind in ('range','tolerance') else '')
+        # "8.000 m" is eight metres to some authors and eight kilometres to others.
+        if any(ambiguous(number) for number in groups[::2] if number):
+            return None
+        first_unit = groups[1] or (groups[3] if kind in ("range", "tolerance") else "")
         try:
-            first=convert(read_number(groups[0]),first_unit,expected)
-            if kind in ("range", "tolerance"):
-                second=convert(read_number(groups[2]),groups[3] or first_unit,expected,difference=kind=='tolerance')
-                low, high = (first, second) if kind == "range" else (first - second, first + second)
-                if kind == "tolerance" and second < 0:
-                    return None
-            else:
-                low = None if kind == "max" else first
-                high = None if kind == "min" else first
-            return low, high
+            first = convert(read_number(groups[0]), first_unit, expected)
+            if kind not in ("range", "tolerance"):
+                return (None if kind == "max" else first), (None if kind == "min" else first), kind
+            second = convert(read_number(groups[2]), groups[3] or first_unit, expected,
+                             difference=kind == "tolerance")
         except ValueError:
             return None
+        if kind == "range":
+            return first, second, kind
+        return (first - second, first + second, kind) if second >= 0 else None
     return None
+
+
+def _about(value, metric, factor):
+    """About ``value``: a band of ABOUT either way, inside the metric's range."""
+    spread = abs(value) * ABOUT
+    low, high = value - spread, value + spread
+    if metric["integer"]:
+        low, high = math.ceil(low), math.floor(high)
+    # 40% asks for 36–44%, not 36–44.000000000000006%.
+    return (float(f"{max(low, metric['min'] / factor):.12g}"),
+            float(f"{min(high, metric['max'] / factor):.12g}"))
 
 
 @lru_cache(maxsize=1024)
@@ -79,20 +98,23 @@ def parse_request(text: str) -> dict | None:
         found = re.fullmatch(rf"{names}\s*:?\s*(.+)", source, re.I)
         if found is None:
             found = re.fullmatch(rf"(.+?)\s+{names}", source, re.I)
-        expected = '%' if metric['percent'] else metric['unit']
-        parsed = _bounds(found[1],expected) if found else None
+        expected = "%" if metric["percent"] else metric["unit"]
+        parsed = _bounds(found[1], expected) if found else None
         if parsed is None:
             continue
-        bounds = list(parsed)
+        low, high, kind = parsed
         factor = 100 if metric["percent"] else 1
         if any(value is not None and (not math.isfinite(value)
-               or not metric["min"] <= value * factor <= metric["max"]
-               or metric["integer"] and not float(value).is_integer()) for value in bounds):
+                                      or not metric["min"] <= value * factor <= metric["max"]
+                                      or metric["integer"] and not float(value).is_integer())
+               for value in (low, high)):
             continue
-        if bounds[0] is not None and bounds[1] is not None and bounds[0] > bounds[1]:
+        if low is not None and high is not None and low > high:
             continue
+        if kind == "about":
+            low, high = _about(low, metric, factor)
         return {"rule": source, "label": source, "metric": metric["id"],
-                **{key: value for key, value in zip(("min", "max"), bounds) if value is not None},
+                **{key: value for key, value in (("min", low), ("max", high)) if value is not None},
                 "unit": "%" if metric["percent"] else expected}
     return None
 
@@ -101,13 +123,16 @@ def vocabulary():
     from .brief_limits import metric_ranges
     rows = []
     for metric in metric_ranges():
-        if metric['id'] not in ALIASES:
+        if metric["id"] not in ALIASES:
             continue
-        rows.append({'phrases':[name for name in ALIASES[metric['id']]],
-            'sets':metric['id'],'control':'brief-must-have','value':None,
-            'reads_as':f"Exact bounds or a tolerance in {metric['unit'] or 'whole counts'}; "
-                       'use at least, at most, A to B, or a centre ± tolerance. '
-                       + (f'Accepted units: {", ".join(labels("%" if metric["percent"] else metric["unit"]))}. ' if metric['unit'] else '')
-                       +
-                       'Measured across the whole candidate world; does not set generation parameters.'})
+        unit = "%" if metric["percent"] else metric["unit"]
+        accepted = f"Accepted units: {', '.join(labels(unit))}. " if metric["unit"] else ""
+        rows.append({"phrases": list(ALIASES[metric["id"]]), "sets": metric["id"],
+                     "control": "brief-must-have", "value": None,
+                     "reads_as": f"Bounds in {metric['unit'] or 'whole counts'}: at least, at most, "
+                                 "A to B, or a centre ± tolerance. A single number means about it, "
+                                 f"within {ABOUT:.0%} either way; write exactly for an exact bound. "
+                                 + accepted
+                                 + "Measured across the whole candidate world; does not set "
+                                   "generation parameters."})
     return rows

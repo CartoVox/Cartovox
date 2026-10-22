@@ -16,7 +16,9 @@ from world.metric_requests import parse_request
     ('25% to 40% land', 'land_fraction', 25, 40),
     ('polar land at most 10%', 'polar_land_share', None, 10),
     ('highest peak 6 ± 1 km', 'highest_peak_m', 5000, 7000),
-    ('highest peak 6000 m', 'highest_peak_m', 6000, 6000),
+    ('highest peak 6000 m', 'highest_peak_m', 5400, 6600),
+    ('highest peak exactly 6000 m', 'highest_peak_m', 6000, 6000),
+    ('island count 40', 'island_count', 36, 44),
     ('highest peak 5 km to 6000 m', 'highest_peak_m', 5000, 6000),
     ('trench elevation -9000 to -6000 m', 'deepest_trench_m', -9000, -6000),
     ('continent separation 40 to 80 degrees', 'primary_separation_deg', 40, 80),
@@ -41,6 +43,15 @@ def test_numeric_words_use_the_same_measurement_as_the_limits_editor(words, metr
 ])
 def test_ambiguous_narrative_and_impossible_units_are_not_numeric_requests(words):
     assert parse_request(words) is None
+
+
+@pytest.mark.parametrize('words,low,high', [
+    ('island count 3', 3, 3), ('island count 0', 0, 0), ('polar land 0%', 0, 0),
+    ('land coverage 95%', .855, 1), ('trench elevation -19000 m', -20000, -17100),
+])
+def test_a_single_number_is_about_it_within_the_metric_range(words, low, high):
+    request = parse_request(words)
+    assert (request['min'], request['max']) == pytest.approx((low, high))
 
 
 def test_preferences_can_outweigh_each_other_without_overriding_a_required_failure():
