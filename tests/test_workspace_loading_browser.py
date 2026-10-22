@@ -260,6 +260,21 @@ def test_deep_time_restores_its_shelf_on_first_open_once(page):
     assert '/vendor/three.min.js' not in requested_scripts(page)
 
 
+def switch_language(page, code, label):
+    """Switch the interface language and wait for the import button to say so.
+
+    set() is fire-and-forget in the app. Handing its pending promise back to
+    page.evaluate lets V8's inspector report "Promise was collected" while the
+    catalogue loads, which Playwright words as "Execution context was
+    destroyed" although the page never navigated; the switch itself lands.
+    """
+    page.evaluate("code => { void window.__atlasInterfaceLanguage.set(code); }", code)
+    page.wait_for_function(
+        "([code, label]) => document.documentElement.lang === code"
+        " && document.querySelector('#btn-import-project [data-i18n]').textContent === label",
+        arg=[code, label])
+
+
 def test_cold_library_backup_chooser_cancel_asset_retry_and_warm_reimport_preserve_author_data(
         page, tmp_path, server_data_root):
     import json
@@ -331,9 +346,8 @@ def test_cold_library_backup_chooser_cancel_asset_retry_and_warm_reimport_preser
     assert page.locator('#project-backup-file').input_value() == ''
     assert uploads == []
     assert page.evaluate("window.importIconProof === document.querySelector('#btn-import-project svg')")
-    page.evaluate("window.__atlasInterfaceLanguage.set('de')")
-    page.wait_for_function("document.querySelector('#btn-import-project [data-i18n]').textContent === 'Projektsicherung importieren'")
-    page.evaluate("window.__atlasInterfaceLanguage.set('en')")
+    switch_language(page, 'de', 'Projektsicherung importieren')
+    switch_language(page, 'en', 'Import project backup')
 
     imported = []
     for _ in range(2):
@@ -354,8 +368,7 @@ def test_cold_library_backup_chooser_cancel_asset_retry_and_warm_reimport_preser
         page.wait_for_selector('#tab-archive.active')
     assert len(uploads) == 2 and len(set(imported)) == 2
     assert page.evaluate("window.importIconProof === document.querySelector('#btn-import-project svg')")
-    page.evaluate("window.__atlasInterfaceLanguage.set('de')")
-    page.wait_for_function("document.querySelector('#btn-import-project [data-i18n]').textContent === 'Projektsicherung importieren'")
+    switch_language(page, 'de', 'Projektsicherung importieren')
     assert page.evaluate("workspaceAssets.isLoaded('world')")
     for identifier in imported:
         assert_restored(identifier)
