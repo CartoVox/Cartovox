@@ -4896,10 +4896,10 @@ class MapEditor {
     count.textContent = String(this.appliedEdits.length);
     const changes = this.appliedChangeCount();
     if (status) status.textContent = changes
-      ? `${changes} change${changes === 1 ? '' : 's'} pending.`
+      ? (changes === 1 ? editorText('1 change pending') : editorText('{count} changes pending', { count: changes }))
       : this.appliedEdits.some(row => row.baked_terrain)
-        ? 'Saved terrain includes baked edits. Disabling or removing them keeps their heights; restore the revision before keeping terrain to undo them.'
-        : 'Replayed on every rebuild.';
+        ? editorText('Saved terrain includes baked edits. Disabling or removing them keeps their heights; restore the revision before keeping terrain to undo them.')
+        : editorText('Replayed on every rebuild.');
     list.replaceChildren(...this.appliedEdits.map(operation => {
       const item = document.createElement('li');
       item.classList.toggle('is-disabled', operation.enabled === false);

@@ -219,7 +219,7 @@
         reviewedPlateMap = null;
         node('terrain-foundation-apply').disabled = true;
         node('terrain-foundation-preview').hidden = true;
-        node('terrain-foundation-status').textContent = 'Choose a PNG or JPEG and review its plate regions.';
+        node('terrain-foundation-status').textContent = t('Choose a PNG or JPEG and review its plate regions.');
       }
 
       async function foundationRequest(worldId, body) {
@@ -227,7 +227,7 @@
           method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
         });
         const data = await response.json();
-        if (!response.ok) throw new Error(data.error || 'Could not update the terrain foundation.');
+        if (!response.ok) throw new Error(data.error || t('Could not update the terrain foundation.'));
         return data;
       }
 
@@ -237,8 +237,10 @@
         const revision = String(state.activeWorldData?.active_revision || 'legacy');
         if (!id || state.isGenerating) return;
         if (!await context.requestConfirmation?.({title: t(preserveWorld ? 'Keep world features?' : 'Keep terrain only?'),
-          description: preserveWorld ? 'Saved rivers, settlements, their names and IDs, generated and authored lore, and the complete numerical world are preserved. Rebuilds redraw maps and books from these records. Apply pending Sculpt edits first. To simulate changes later, choose World overview → Rebuild settings → Keep terrain only. A restore point is kept first.' : 'This switches to terrain-only preservation: rivers, settlements and generated lore may be re-simulated. The saved heights and coastline, including applied Sculpt edits, become the foundation for future rebuilds and version updates. Existing terrain edits are baked once. Climate, rivers and settlements are simulated again. A restore point is kept; restore it to remove baked terrain edits. Apply pending Sculpt edits first.',
-          confirmLabel: 'Keep and rebuild'})) return;
+          description: preserveWorld
+            ? t('Saved rivers, settlements, their names and IDs, generated and authored lore, and the complete numerical world are preserved. Rebuilds redraw maps and books from these records. Apply pending Sculpt edits first. To simulate changes later, choose World overview → Rebuild settings → Keep terrain only. A restore point is kept first.')
+            : t('This switches to terrain-only preservation: rivers, settlements and generated lore may be re-simulated. The saved heights and coastline, including applied Sculpt edits, become the foundation for future rebuilds and version updates. Existing terrain edits are baked once. Climate, rivers and settlements are simulated again. A restore point is kept; restore it to remove baked terrain edits. Apply pending Sculpt edits first.'),
+          confirmLabel: t('Keep and rebuild')})) return;
         if (!initialized) return;
         if (state.activeWorldId !== id || state.isGenerating
             || String(state.activeWorldData?.active_revision || 'legacy') !== revision) {
@@ -250,20 +252,20 @@
           await foundationRequest(id, {action: 'keep', active_revision: revision, preserve_world: preserveWorld});
           context.holdWorldDrawing?.(id);
           context.followJob?.(id);
-        } catch (error) { context.announce?.('failed', 'Could not keep terrain', error.message); }
+        } catch (error) { context.announce?.('failed', t('Could not keep terrain'), error.message); }
       }
 
       async function reviewPlateMap() {
         const file = node('terrain-foundation-file').files?.[0];
-        if (!file) { node('terrain-foundation-status').textContent = 'Choose a plate map first.'; return; }
+        if (!file) { node('terrain-foundation-status').textContent = t('Choose a plate map first.'); return; }
         clearPlateReview();
         const version = plateReviewVersion;
-        node('terrain-foundation-status').textContent = 'Reading plate regions…';
+        node('terrain-foundation-status').textContent = t('Reading plate regions…');
         try {
-          if (file.size > 18 * 1024 * 1024) throw new Error('Choose a plate map under 18 MB.');
+          if (file.size > 18 * 1024 * 1024) throw new Error(t('Choose a plate map under 18 MB.'));
           const dataUrl = await new Promise((resolve, reject) => {
             const reader = new FileReader(); reader.onload = () => resolve(reader.result);
-            reader.onerror = () => reject(new Error('Could not read this file.')); reader.readAsDataURL(file);
+            reader.onerror = () => reject(new Error(t('Could not read this file.'))); reader.readAsDataURL(file);
           });
           const payload = {name: file.name, data_url: dataUrl,
             format: node('terrain-foundation-format').value, active_revision: foundationRevision};

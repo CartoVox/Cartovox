@@ -1115,12 +1115,12 @@
         if (!atlasOptions.include_regions) delete atlasOptions.region_plates;
         if(atlasOptions.include_regions && atlasOptions.region_plates==='rectangle') {
           const values=['south','north','west','east'].map(key=>doc.getElementById('atlas-region-'+key)?.value);
-          if(values.some(value=>value==='' || !Number.isFinite(Number(value)))){if(status)status.textContent='Choose two corners or enter all four rectangle coordinates.';return;}
+          if(values.some(value=>value==='' || !Number.isFinite(Number(value)))){if(status)status.textContent=t('Choose two corners or enter all four rectangle coordinates.');return;}
           atlasOptions.region_bounds=values.map(Number);
           atlasOptions.region_title=doc.getElementById('atlas-region-title')?.value || 'Selected atlas region';
         }
         if (!atlasOptions.include_world && !atlasOptions.include_continents && !atlasOptions.include_regions) {
-          if (status) status.textContent = 'Choose at least one sheet type.';
+          if (status) status.textContent = t('Choose at least one sheet type.');
           return;
         }
         if (status) status.textContent = '';

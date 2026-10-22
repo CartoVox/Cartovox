@@ -227,3 +227,102 @@ def test_preferences_keep_language_local_and_reset_it_with_appearance():
     assert result['normalized']['appearance']['language']=='es'
     assert result['normalized']['author']=={'name':'World'}
     assert result['defaultLanguage']==result['bad']=='en'
+
+
+# Visible words a reader sees in a panel, and the attributes a screen reader
+# speaks, must each name a catalogue message, or they stay English in every
+# language. The whole page is not covered yet (several hundred older leaves
+# predate the catalogue), so this names the surfaces that were added English
+# only and fixed; a panel joins the list once its words are marked.
+I18N_SURFACES = {
+    # id -> the element itself, or 'parent' for the label around a control.
+    'world-collection': 'self', 'collection-card-dialog': 'self',
+    'btn-open-collection': 'self', 'collection-discover': 'parent',
+    'atlas-generate-subject': 'parent', 'atlas-rectangle-fields': 'self',
+    'terrain-foundation-dialog': 'self', 'map-keep-view': 'parent',
+}
+SPOKEN = ('aria-label', 'placeholder', 'title', 'alt')
+
+
+def _markup_tree(source):
+    from html.parser import HTMLParser
+    void = {'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link',
+            'meta', 'param', 'source', 'track', 'wbr'}
+
+    class Node:
+        def __init__(self, tag, attrs, parent):
+            self.tag, self.attrs, self.parent = tag, attrs, parent
+            self.children, self.text = [], []
+
+    class Parser(HTMLParser):
+        def __init__(self):
+            super().__init__(convert_charrefs=True)
+            self.root = self.current = Node('#root', {}, None)
+            self.ids = {}
+
+        def handle_starttag(self, tag, attrs):
+            node = Node(tag, dict(attrs), self.current)
+            self.current.children.append(node)
+            if node.attrs.get('id'):
+                self.ids[node.attrs['id']] = node
+            if tag not in void:
+                self.current = node
+
+        def handle_endtag(self, tag):
+            node = self.current
+            while node.parent and node.tag != tag:
+                node = node.parent
+            if node.parent:
+                self.current = node.parent
+
+        def handle_data(self, data):
+            self.current.text.append(data)
+
+    parser = Parser()
+    parser.feed(source)
+    return parser
+
+
+def _unmarked(node):
+    """Leaves under node whose visible or spoken words name no message."""
+    import re
+    found = []
+
+    def walk(item):
+        if item.tag in ('script', 'style', 'svg', 'code', 'pre', 'textarea') \
+                or 'data-i18n-ignore' in item.attrs:
+            return
+        words = ' '.join(''.join(item.text).split())
+        if re.search('[A-Za-z]{2}', words) and 'data-i18n' not in item.attrs:
+            found.append(f'<{item.tag}> {words[:50]}')
+        marked = (item.attrs.get('data-i18n-attrs') or '').split()
+        for name in SPOKEN:
+            value = item.attrs.get(name) or ''
+            if re.search('[A-Za-z]{2}', value) and '${' not in value and name not in marked:
+                found.append(f'<{item.tag} {name}> {value[:50]}')
+        for child in item.children:
+            walk(child)
+    walk(node)
+    return found
+
+
+def test_the_marking_scan_would_notice_an_english_only_leaf():
+    tree = _markup_tree('<div id="x"><label data-i18n="Seed">Seed <input placeholder="Any"></label>'
+                        '<p>Plain words</p><button aria-label="Close" data-i18n-attrs="aria-label">×</button>'
+                        '<span data-i18n-ignore>Author name</span></div>')
+    assert _unmarked(tree.ids['x']) == ['<input placeholder> Any', '<p> Plain words']
+
+
+def test_added_panels_mark_every_visible_and_spoken_word():
+    tree = _markup_tree((ROOT / 'web/index.html').read_text(encoding='utf-8'))
+    offenders = []
+    for element_id, scope in I18N_SURFACES.items():
+        node = tree.ids[element_id]
+        offenders += [f'#{element_id}: {row}' for row in _unmarked(node.parent if scope == 'parent' else node)]
+    # The import review's preserved-world choice is a script template.
+    source = (ROOT / 'web/import-workshop.js').read_text(encoding='utf-8')
+    start = source.index('<fieldset class="import-world-extent" data-preserved-world-choice>')
+    fieldset = source[start:source.index('</fieldset>', start) + len('</fieldset>')]
+    template = _markup_tree(fieldset.replace("${cleanup.preserve_world ? 'checked' : ''}", ''))
+    offenders += [f'preserved world: {row}' for row in _unmarked(template.root)]
+    assert offenders == [], 'mark these with data-i18n / data-i18n-attrs and add them to messages.tsv'

@@ -4759,7 +4759,7 @@
                       <label class="map-lettering-size"><span data-i18n="Text size">Text size</span><input id="map-lettering-textSize" type="range" min="0.6" max="1.8" step="0.1" value="1"></label>
                       <label class="map-lettering-size"><span data-i18n="Symbol size">Symbol size</span><input id="map-lettering-iconSize" type="range" min="0.6" max="1.8" step="0.1" value="1"></label>
                     </fieldset>
-                    <label class="map-detail-control map-keep-view-control"><input type="checkbox" id="map-keep-view" checked>Keep position between matching projections</label>
+                    <label class="map-detail-control map-keep-view-control"><input type="checkbox" id="map-keep-view" checked><span data-i18n="Keep position between matching projections">Keep position between matching projections</span></label>
                     <label class="map-detail-control" for="map-style-select">
                       <span data-i18n="Map look">Map look</span>
                       <select id="map-style-select" aria-describedby="map-style-note" disabled>
@@ -5029,18 +5029,18 @@
                   <label data-i18n="Continents"><input id="atlas-generate-continents" type="checkbox" checked> Continents</label>
                   <label data-i18n="Regions"><input id="atlas-generate-regions" type="checkbox"> Regions</label>
                 </fieldset>
-                <label>Regional subjects<select id="atlas-generate-subject">
-                  <option value="hearths">Suggested regions</option><option value="realms">All realms</option>
-                  <option value="mine">My drawn realms and child maps</option><option value="rectangle">Selected rectangle</option>
+                <label data-i18n="Regional subjects">Regional subjects<select id="atlas-generate-subject">
+                  <option value="hearths" data-i18n="Suggested regions">Suggested regions</option><option value="realms" data-i18n="All realms">All realms</option>
+                  <option value="mine" data-i18n="My drawn realms and child maps">My drawn realms and child maps</option><option value="rectangle" data-i18n="Selected rectangle">Selected rectangle</option>
                 </select></label>
-                <fieldset id="atlas-rectangle-fields" hidden disabled><legend>Rectangle coordinates</legend>
-                  <label>Title<input id="atlas-region-title" maxlength="120" value="Selected atlas region"></label>
-                  <label>South<input id="atlas-region-south" type="number" min="-90" max="90" step="any"></label>
-                  <label>North<input id="atlas-region-north" type="number" min="-90" max="90" step="any"></label>
-                  <label>West<input id="atlas-region-west" type="number" min="-180" max="180" step="any"></label>
-                  <label>East<input id="atlas-region-east" type="number" min="-180" max="180" step="any"></label>
-                  <button id="atlas-choose-rectangle" type="button" class="btn btn-ghost btn-sm">Choose two corners on map</button>
-                  <small>West greater than east crosses the date line.</small>
+                <fieldset id="atlas-rectangle-fields" hidden disabled><legend data-i18n="Rectangle coordinates">Rectangle coordinates</legend>
+                  <label data-i18n="Title">Title<input id="atlas-region-title" maxlength="120" value="Selected atlas region"></label>
+                  <label data-i18n="South">South<input id="atlas-region-south" type="number" min="-90" max="90" step="any"></label>
+                  <label data-i18n="North">North<input id="atlas-region-north" type="number" min="-90" max="90" step="any"></label>
+                  <label data-i18n="West">West<input id="atlas-region-west" type="number" min="-180" max="180" step="any"></label>
+                  <label data-i18n="East">East<input id="atlas-region-east" type="number" min="-180" max="180" step="any"></label>
+                  <button id="atlas-choose-rectangle" type="button" class="btn btn-ghost btn-sm" data-i18n="Choose two corners on map">Choose two corners on map</button>
+                  <small data-i18n="West greater than east crosses the date line.">West greater than east crosses the date line.</small>
                 </fieldset>
                 <label data-tip="Fit each regional plate to all of its region, or keep the closer view around its capital" data-i18n="Region frame">Region frame
                   <select id="atlas-generate-region-frame" disabled>
@@ -5068,7 +5068,7 @@
                     <option value="unlabelled" data-i18n="No labels only">No labels only</option>
                   </select>
                 </label>
-                <label>Projected world shape
+                <label data-i18n="Projected world shape">Projected world shape
                   <select id="atlas-generate-projection">
                     <option value="equal-earth" data-i18n="Equal Earth · balanced overview">Equal Earth · balanced overview</option>
                     <option value="robinson" data-i18n="Robinson · rounded world">Robinson · rounded world</option>
@@ -5079,7 +5079,7 @@
                   </select>
                 </label>
                 <p class="side-note" data-i18n="World shapes are independent of the Map view. Continent and region sheets keep their local frames.">World shapes are independent of the Map view. Continent and region sheets keep their local frames.</p>
-                <label>Finish
+                <label data-i18n="Finish">Finish
                   <select id="atlas-generate-quality">
                     <option value="draft" data-i18n="Draft · quicker preview">Draft · quicker preview</option>
                     <option value="publication" selected data-i18n="Publication">Publication</option>
@@ -7063,12 +7063,12 @@
     <dialog id="terrain-foundation-dialog" class="terrain-foundation-dialog" aria-labelledby="terrain-foundation-title">
       <div class="terrain-foundation-head"><h2 id="terrain-foundation-title" data-i18n="Apply a plate map">Apply a plate map</h2>
         <button type="button" id="terrain-foundation-close" class="icon-btn" data-panel-close aria-label="Close plate map" data-i18n-attrs="aria-label">×</button></div>
-      <p>Choose a map covering the whole world in the same 2:1 frame. Saved heights, coastline and sculpting become the ground for future rebuilds. Plate regions follow your map; motion and boundary types are simulated. A restore point is kept first.</p>
-      <p>Apply any pending Sculpt edits before using this control.</p>
+      <p data-i18n="Choose a map covering the whole world in the same 2:1 frame. Saved heights, coastline and sculpting become the ground for future rebuilds. Plate regions follow your map; motion and boundary types are simulated. A restore point is kept first.">Choose a map covering the whole world in the same 2:1 frame. Saved heights, coastline and sculpting become the ground for future rebuilds. Plate regions follow your map; motion and boundary types are simulated. A restore point is kept first.</p>
+      <p data-i18n="Apply any pending Sculpt edits before using this control.">Apply any pending Sculpt edits before using this control.</p>
       <label><span data-i18n="Plate map">Plate map</span> <input id="terrain-foundation-file" type="file" accept=".png,.jpg,.jpeg"></label>
       <label><span data-i18n="Read as">Read as</span> <select id="terrain-foundation-format"><option value="boundary-lines" data-i18n="Boundary lines">Boundary lines</option><option value="plate-colors" data-i18n="Plate colours">Plate colours</option><option value="painted-lines" data-i18n="Painted lines">Painted lines</option></select></label>
-      <p id="terrain-foundation-status" role="status">Choose a PNG or JPEG and review its plate regions.</p>
-      <img id="terrain-foundation-preview" alt="Reviewed plate regions on the saved coastline" hidden style="width:100%;height:auto">
+      <p id="terrain-foundation-status" role="status" data-i18n="Choose a PNG or JPEG and review its plate regions.">Choose a PNG or JPEG and review its plate regions.</p>
+      <img id="terrain-foundation-preview" alt="Reviewed plate regions on the saved coastline" data-i18n-attrs="alt" hidden style="width:100%;height:auto">
       <div class="modal-actions">
         <button type="button" id="terrain-foundation-review" class="btn btn-secondary" data-i18n="Review plates">Review plates</button>
         <button type="button" id="terrain-foundation-apply" class="btn btn-primary" data-i18n="Apply and rebuild" disabled>Apply and rebuild</button>
