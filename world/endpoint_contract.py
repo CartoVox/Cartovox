@@ -281,6 +281,7 @@ SERVICE_OWNER_RULES = (
     ("/nations", "world.nations"),
     ("/nation-operation", "world.nations"),
     ("/nation-colour", "world.nations"),
+    ("/nation-powers", "world.nations"),
     ("/names", "world.names"),
     ("/lore-import", "world.lore_import"),
     ("/sync-safety", "world.sync_conflicts"),

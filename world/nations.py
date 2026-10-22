@@ -252,6 +252,41 @@ def set_colour(world_dir: str, value: int, colour: Any) -> Dict[str, Any]:
             "author_colour": colour, "previous": previous}
 
 
+def set_powers(world_dir: str, value: int, powers: Any) -> Dict[str, Any]:
+    """Give generated realm ``value`` the author's strength, naval reach and
+    natural borders, for the next rebuild of the peoples.
+
+    Saved as a lore edit keyed by the realm's id (``realm_powers["C3"]``),
+    not on the roster: a roster nation is founded in a founding-hearth slot,
+    and a generated nation keeps its own capital, name and number. Values at
+    the default are not kept. A roster nation's are set on the roster.
+    """
+    from .lore_override import get_lore_overrides, save_lore_overrides
+    from .nation_brief import realm_powers
+    value = int(value)
+    key = f"C{value + 1}"
+    names = ((read_json(os.path.join(world_dir, "world_summary.json"), {}) or {})
+             .get("names") or {}).get("realms") or {}
+    if key not in names:
+        raise KeyError(f"This world has no realm {key}")
+    cradles = _cradles(world_dir, None)
+    if value < len(cradles) and (cradles[value].get("nation_realm_id")
+                                 or cradles[value].get("nation_realm_name")):
+        raise ValueError("This nation is on the realm roster: set its claim there")
+    if not isinstance(powers, Mapping):
+        raise ValueError("Send the nation's strength, naval reach and natural borders")
+    found = realm_powers(powers)
+    overrides = get_lore_overrides(world_dir)
+    rows = overrides.setdefault("realm_powers", {})
+    previous = rows.get(key)
+    if found is None:
+        rows.pop(key, None)
+    else:
+        rows[key] = found
+    save_lore_overrides(world_dir, overrides)
+    return {"value": value, "key": key, "powers": found, "previous": previous}
+
+
 def follow_rename(world_dir: str, entity_id: str, selected: str) -> Optional[Dict[str, Any]]:
     """Keep the realm roster in step with a rename of one of its realms.
 
@@ -432,14 +467,17 @@ def nation_rows(world_dir: str) -> Dict[str, Any]:
             if found:
                 capitals[value] = found
 
-    # How each roster nation claims ground, as the roster says it now and as
-    # the last build grew it (world/nation_brief.REALM_POWERS): a difference
-    # waits for the rebuild of the peoples.
-    from .nation_brief import REALM_POWERS, realm_powers
+    # How each nation claims ground, as the roster (a roster nation) or the
+    # author's record for the realm (any other) says it now, and as the last
+    # build grew it (world/nation_brief.REALM_POWERS): a difference waits for
+    # the rebuild of the peoples.
+    from .nation_brief import REALM_POWERS, powers_by_realm, realm_powers
     defaults = {key: spec[0] for key, spec in REALM_POWERS.items()}
     roster_powers = {str(row.get("id")): realm_powers(row) or dict(defaults)
                      for row in roster if row.get("id")}
     built_powers = (summary.get("realm_reach") or {}).get("powers") or {}
+    own_powers = powers_by_realm(overrides)
+    built_own = (summary.get("realm_reach") or {}).get("realm_powers") or {}
 
     areas = _cell_areas(height, width, radius)[:, None] * np.ones((1, width))
     land_km2 = float(areas[land].sum()) or 1.0
@@ -478,10 +516,17 @@ def nation_rows(world_dir: str) -> Dict[str, Any]:
                          else "drawing" if value in authored else "palette")
         roster_id = (str(cradle["nation_realm_id"])
                      if cradle and cradle.get("nation_realm_id") else None)
-        powers = roster_powers.get(roster_id) if roster_id else None
-        built = (dict(defaults, **built_powers[roster_id])
-                 if roster_id and isinstance(built_powers.get(roster_id), Mapping)
-                 else dict(defaults))
+        if roster_id:
+            powers = roster_powers.get(roster_id)
+            built = (dict(defaults, **built_powers[roster_id])
+                     if isinstance(built_powers.get(roster_id), Mapping) else dict(defaults))
+        elif origin == "drawn":
+            # A border drawn on the canvas holds what it encloses.
+            powers, built = None, dict(defaults)
+        else:
+            powers = dict(own_powers.get(key) or defaults)
+            built = (dict(defaults, **built_own[key])
+                     if isinstance(built_own.get(key), Mapping) else dict(defaults))
         rows.append({
             "value": value,
             "key": key,
@@ -504,8 +549,9 @@ def nation_rows(world_dir: str) -> Dict[str, Any]:
             "origin": origin,
             "origin_label": ORIGIN_LABELS[origin],
             "roster_id": roster_id,
-            # None for a nation the roster does not carry: only the author's
-            # own nations take claim parameters.
+            # None for a nation whose border was drawn on the canvas: it
+            # holds what it encloses. A generated nation's are saved on the
+            # realm (:func:`set_powers`), a roster nation's on the roster.
             "powers": powers,
             "powers_built": built if powers is not None else None,
             "powers_pending": bool(powers is not None and powers != built),

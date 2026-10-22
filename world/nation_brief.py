@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import math
 import os
+import re
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
@@ -154,6 +155,26 @@ def powers_by_id(roster: Mapping[str, Any]) -> Dict[str, Dict[str, float]]:
             powers = realm_powers(realm)
             if powers is not None:
                 out[str(realm["id"])] = powers
+    return out
+
+
+def powers_by_realm(overrides: Any) -> Dict[str, Dict[str, float]]:
+    """Every generated realm the author gave a way of claiming ground, keyed
+    by its realm id (``C3``), from ``lore_overrides.json`` ``realm_powers``.
+
+    A generated nation is not put on the roster to take them: the roster
+    founds its realms in the founding-hearth slots, and a generated nation
+    keeps its own capital, name and number. The record is author data keyed
+    by the realm's id, so a rebuild carries it to the realm's number now, or
+    to the released review when the realm is gone
+    (world/name_continuity.carry_author_data)."""
+    rows = overrides.get("realm_powers") if isinstance(overrides, Mapping) else None
+    out = {}
+    for key, value in (rows.items() if isinstance(rows, Mapping) else ()):
+        if isinstance(value, Mapping) and re.fullmatch(r"C[1-9][0-9]*", str(key)):
+            powers = realm_powers(value)
+            if powers is not None:
+                out[str(key)] = powers
     return out
 
 VERDICTS = ("satisfied", "compromised", "impossible")

@@ -2,7 +2,7 @@
 
 A tester asked for "a preview of the new nation before generating, just to
 see the claimed territory depending on the parameter set". The Nations panel
-sets a roster nation's strength, naval reach and natural borders
+sets a nation's strength, naval reach and natural borders
 (world/nation_brief.REALM_POWERS), and the only way to see what they do was a
 rebuild of the peoples.
 
@@ -90,10 +90,13 @@ def _seats(world_dir: str, summary: Mapping[str, Any], shape) -> List[Dict[str, 
     return seats
 
 
-def _powers(body: Mapping[str, Any], roster: Mapping[str, Any]) -> Dict[str, Dict[str, float]]:
-    """The saved roster's parameters with the panel's unsaved ones over them."""
-    from .nation_brief import powers_by_id, realm_powers
-    out = powers_by_id(roster)
+def _powers(world_dir: str, body: Mapping[str, Any],
+            roster: Mapping[str, Any]) -> Dict[str, Dict[str, float]]:
+    """The saved parameters with the panel's unsaved ones over them: a roster
+    nation's by its roster id, a generated nation's by its realm id (``C3``)."""
+    from .nation_brief import powers_by_id, powers_by_realm, realm_powers
+    out = powers_by_realm(read_json(os.path.join(world_dir, "lore_overrides.json"), {}) or {})
+    out.update(powers_by_id(roster))
     asked = body.get("powers") if isinstance(body.get("powers"), Mapping) else {}
     for key, value in asked.items():
         if not isinstance(value, Mapping):
@@ -109,8 +112,9 @@ def _powers(body: Mapping[str, Any], roster: Mapping[str, Any]) -> Dict[str, Dic
 def preview(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
     """The realm grid the panel's parameters would grow, and what it measures.
 
-    ``body``: ``powers`` (roster id -> strength, naval_reach,
-    natural_borders) over the saved roster's own, and optionally ``adding``
+    ``body``: ``powers`` (roster id, or a generated nation's realm id
+    ``C<n>``, -> strength, naval_reach, natural_borders) over the saved
+    ones, and optionally ``adding``
     (``lat``, ``lon`` and the same three) for a nation not yet founded, which
     previews as realm value ``new_value``. Returns ``realm`` (int16, the
     saved grid's shape), ``land`` and a JSON-safe ``summary``.
@@ -132,7 +136,12 @@ def preview(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
     summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
     grid = Grid(W, H, float(getattr(cfg, "radius_km", 6371.0)))
     roster = load_roster(world_dir)
-    powers = _powers(body, roster)
+    powers = _powers(world_dir, body, roster)
+
+    def powers_of(value: int, seat: Mapping[str, Any]):
+        """A roster nation's by its roster id, any other's by its realm id."""
+        roster_id = str(seat.get("nation_realm_id") or "")
+        return powers.get(roster_id) if roster_id else powers.get(f"C{value + 1}")
 
     seats = _seats(world_dir, summary, land.shape)
     adding = body.get("adding") if isinstance(body.get("adding"), Mapping) else None
@@ -182,7 +191,7 @@ def preview(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
     weight = np.array([1.0 if seat["cradle"] else REALM_MINOR_COST for seat in rows])
     flood_powers = []
     for i, seat in enumerate(rows):
-        found = powers.get(str(seat.get("nation_realm_id") or ""))
+        found = powers_of(index_of[i], seat)
         flood_powers.append(None if found is None else (found["naval_reach"], found["natural_borders"]))
         if found is not None and found["strength"] != 1.0:
             weight[i] = weight[i] / found["strength"]
@@ -229,7 +238,7 @@ def preview(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
         realm = np.where(held, saved_realm, np.where(np.isin(realm, list(traced)), -1, realm))
     naval = {}
     for value, seat in enumerate(seats):
-        found = powers.get(str((seat or {}).get("nation_realm_id") or ""))
+        found = powers_of(value, seat) if seat else None
         if found is not None:
             naval[value] = found["naval_reach"]
     realm, islands = join_islands(grid, realm, land, naval, exclude=sorted(traced))

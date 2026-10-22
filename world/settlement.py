@@ -467,6 +467,12 @@ class Settlements:
         # How the roster's realms claim ground, by roster id
         # (world/nation_brief.powers_by_id); empty, every realm grows alike.
         self.realm_powers = {}
+        # How generated realms claim ground, by the id each had when the
+        # author set it (world/nation_brief.powers_by_realm), and the id each
+        # founding hearth had then, by its index now (None: the ids are the
+        # seats' own numbers). Set by the re-simulation only.
+        self.realm_id_powers = {}
+        self.previous_capitals = None
         # Zones of continents the author said cannot be reached, as
         # (zone centres, which are isolated); see `build_sea_lanes`.
         self.zones = zones
@@ -1186,7 +1192,7 @@ class Settlements:
         # (world/nation_brief.REALM_POWERS): stronger, further across the
         # sea, or stopping at mountains and rivers. A seat with none set pays
         # exactly what it always did.
-        powered = bool(self.realm_powers)
+        powered = bool(self.realm_powers) or bool(self.realm_id_powers)
         sea_c = ~land_c if powered else None
         barrier_c = None
         if powered:
@@ -1195,13 +1201,43 @@ class Settlements:
                 getattr(cfg, "biome_vocabulary", "terran"))
             barrier_c = self._coarse(barrier.astype(float), k) >= NATURAL_BORDER_SHARE
 
-        def powers_of(place):
-            if not powered:
-                return None
-            return self.realm_powers.get(str(place.get("nation_realm_id") or ""))
+        def realm_ids():
+            """The id each seat's realm had when the author set its powers:
+            its own number on a new world and in a local rebuild (which
+            seats the saved realms in their saved order), else the number
+            the names follow it by (world/name_continuity.carry)."""
+            if not self.realm_id_powers:
+                return {}
+            ids = {index: f"C{index + 1}" for index in range(len(seeds))}
+            if held_seats is not None:
+                return ids
+            if self.previous_capitals is not None:
+                for index in range(len(cradles)):
+                    ids[index] = self.previous_capitals.get(index)
+            if self.previous_seats is not None:
+                from .name_continuity import previous_seat_ids
+                found = previous_seat_ids([c for c, _ in seeds], len(cradles),
+                                          self.previous_seats, g, float(g.radius_km),
+                                          previous_rows=self.previous_seat_rows)
+                for index in range(len(cradles), len(seeds)):
+                    ids[index] = found.get(index)
+            return ids
 
-        def strengths():
-            return np.array([(powers_of(c) or {}).get("strength", 1.0) for c, _ in seeds])
+        def seat_powers():
+            """Each seat's powers, or None: a roster realm's from the roster,
+            any other's from the author's record for its realm."""
+            if not powered:
+                return [None] * len(seeds)
+            ids = realm_ids()
+            out = []
+            for index, (c, _is_cradle) in enumerate(seeds):
+                roster_id = str(c.get("nation_realm_id") or "")
+                out.append(self.realm_powers.get(roster_id) if roster_id
+                           else self.realm_id_powers.get(ids.get(index) or ""))
+            return out
+
+        def strengths(found):
+            return np.array([(row or {}).get("strength", 1.0) for row in found])
 
         def flood(ceiling, plain=False):
             """``plain`` grows every seat as a generated one, whatever its
@@ -1211,10 +1247,11 @@ class Settlements:
             starts = []
             absorbed = []
             powers = [] if powered and not plain else None
+            each = seat_powers() if powers is not None else None
             for i, (c, is_cradle) in enumerate(seeds):
                 y, x = min(c["row"] // k, h - 1), min(c["col"] // k, w - 1)
                 if powers is not None:
-                    found = powers_of(c)
+                    found = each[i]
                     powers.append(None if found is None else (
                         found["naval_reach"], found["natural_borders"]))
                     if found is not None and found["strength"] != 1.0:
@@ -1311,9 +1348,10 @@ class Settlements:
         # reads it.
         seed_rates = np.concatenate([np.asarray(rates, float), np.full(
             max(0, len(seeds) - len(rates)), float(np.median(rates)))])
+        final_powers = seat_powers()
         if powered:
             # A strong seat's flood paid its cost over its strength.
-            seed_rates = seed_rates / strengths()
+            seed_rates = seed_rates / strengths(final_powers)
         with np.errstate(invalid="ignore", divide="ignore"):
             reach_c = np.where(owner >= 0, dist / np.maximum(
                 seed_rates[np.maximum(owner, 0)], 1e-9), np.nan)
@@ -1398,8 +1436,7 @@ class Settlements:
                 traced = [int(value) for value in np.unique(exact[exact >= 0])]
         # The small islands off a realm's coast that its flood never crossed
         # to. A traced realm holds what its border encloses and no more.
-        naval = {index: found["naval_reach"] for index, found in
-                 ((index, powers_of(seat)) for index, (seat, _c) in enumerate(seeds))
+        naval = {index: found["naval_reach"] for index, found in enumerate(final_powers)
                  if found is not None}
         realm, islands_joined = join_islands(
             g, realm, self.land, naval, exclude=traced + sorted(folded))
@@ -1416,6 +1453,7 @@ class Settlements:
             self.absorbed_seats = absorbed
             if self.seat_renumbering["order"] is not None:
                 seat_reach = seat_reach[self.seat_renumbering["order"]]
+                final_powers = [final_powers[index] for index in self.seat_renumbering["order"]]
         else:
             # A new world numbers its seats as they fall, and held seats are
             # already in their saved order; kept so a rebuild can ask whether
@@ -1444,12 +1482,19 @@ class Settlements:
             "wilderness_cut": None if cut is None else float(cut),
             "islands_joined": int(islands_joined),
         }
-        if powered:
+        if self.realm_powers:
             # The claim parameters this build grew the roster's realms with,
             # by roster id: the Nations panel compares them with the roster
             # to say which changes wait for a rebuild.
             self.realm_reach["powers"] = {
                 key: dict(value) for key, value in sorted(self.realm_powers.items())}
+        realm_powers = {f"C{index + 1}": dict(found)
+                        for index, (found, (seat, _c)) in enumerate(zip(final_powers, seeds))
+                        if found is not None and not seat.get("nation_realm_id")}
+        if realm_powers:
+            # And the generated realms', by their realm id now: the Nations
+            # panel compares them with lore_overrides ``realm_powers``.
+            self.realm_reach["realm_powers"] = realm_powers
         if claims is not None:
             self.realm_reach["drawn_border_mode"] = (
                 "fixed" if fixed_claims else "influence")

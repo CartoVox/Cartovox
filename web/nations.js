@@ -593,19 +593,20 @@
 
     function powerRanges() { return ui.data?.power_ranges || POWER_RANGES; }
 
-    /* The roster nations whose saved claim parameters the last build has
-       not grown yet: each waits for the rebuild of the peoples. */
+    /* The nations whose saved claim parameters the last build has not grown
+       yet: each waits for the rebuild of the peoples. */
     function powersPending() { return nations().filter(row => row.powers_pending); }
 
     function startPowers(row) {
       clearPreview();
       // A traced border holds what it encloses, however strong the nation.
       ui.powers = row?.powers && row.origin !== 'drawn'
-        ? { value: row.value, rosterId: row.roster_id, values: { ...row.powers } } : null;
+        ? { value: row.value, key: row.key, rosterId: row.roster_id, values: { ...row.powers } } : null;
     }
 
-    /* What the preview grows: a nation being added, else a roster nation's
-       parameters as the sliders have them. */
+    /* What the preview grows: a nation being added, else a nation's
+       parameters as the sliders have them -- a roster nation's by its roster
+       id, a generated one's by its realm id. */
     function previewBody() {
       if (ui.adding && (ui.mode === 'add-form' || ui.mode === 'border')) {
         // A nation with a border holds the land inside it, which the map
@@ -613,7 +614,9 @@
         if (ui.adding.border) return null;
         return { adding: { lat: ui.adding.lat, lon: ui.adding.lon, ...(ui.adding.powers || {}) } };
       }
-      if (ui.powers?.rosterId) return { powers: { [ui.powers.rosterId]: { ...ui.powers.values } } };
+      if (ui.powers) {
+        return { powers: { [ui.powers.rosterId || ui.powers.key]: { ...ui.powers.values } } };
+      }
       return null;
     }
 
@@ -679,17 +682,49 @@
       scheduleOverlay();
     }
 
-    /* The sliders' values go on the roster; the rebuild of the peoples
-       grows the nation with them. */
+    /* A generated nation's claim is a lore edit on its realm
+       (PATCH .../nation-powers): it stays the nation it is, with its own
+       capital, name and number, rather than joining the roster. Like a
+       colour it names the lore revision the list was read at. */
+    async function saveRealmPowers(row, values) {
+      const id = worldId();
+      let revision = ui.data?.lore_revision;
+      for (let tries = 0; tries < 3; tries += 1) {
+        const response = await transport.fetch(`/api/worlds/${encodeURIComponent(id)}/nation-powers`, {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ value: row.value, powers: values, revision }),
+        });
+        const answer = await response.json();
+        if (response.status === 409 && answer.conflict) {
+          if (!samePowers(answer.conflict.powers || {}, row.powers)) {
+            throw new Error(t('{name}’s claim was changed in another window. The list shows it now.', { name: row.name }));
+          }
+          revision = answer.conflict.revision;
+          continue;
+        }
+        if (!response.ok) throw new Error(answer.error || t('The claim could not be saved.'));
+        if (ui.data) ui.data.lore_revision = answer.revision;
+        return answer;
+      }
+      throw new Error(t('The lore kept changing in another window. Try again.'));
+    }
+
+    /* The sliders' values go on the roster (a roster nation) or on the
+       realm (a generated one); the rebuild of the peoples grows the nation
+       with them. */
     async function savePowers(values = ui.powers?.values, row = nation(ui.powers?.value)) {
-      if (!row?.roster_id || !values) return;
+      if (!row?.powers || !values) return;
       ui.busy = true;
       render();
       try {
-        await saveRoster(roster => {
-          roster.realms = roster.realms.map(realm => (String(realm.id) === String(row.roster_id)
-            ? { ...realm, ...values } : realm));
-        });
+        if (row.roster_id) {
+          await saveRoster(roster => {
+            roster.realms = roster.realms.map(realm => (String(realm.id) === String(row.roster_id)
+              ? { ...realm, ...values } : realm));
+          });
+        } else {
+          await saveRealmPowers(row, values);
+        }
         clearPreview();
         ui.powers = null;
         setStatus(t('{name} claims ground this way after the rebuild of the peoples.', { name: row.name }));
@@ -1378,8 +1413,7 @@
             <button type="button" class="btn btn-ghost btn-sm" data-nations-action="remove" data-nation="${row.value}"${ui.busy ? ' disabled' : ''} data-i18n="Remove">Remove</button>
           </div>
           ${row.powers && ui.powers?.value === row.value
-            ? powersMarkup(ui.powers.values, 'row', { saved: row.powers })
-            : row.origin === 'drawn' ? '' : '<p class="side-note" data-i18n="Strength, naval reach and natural borders are set on the nations you add or describe on your roster.">Strength, naval reach and natural borders are set on the nations you add or describe on your roster.</p>'}
+            ? powersMarkup(ui.powers.values, 'row', { saved: row.powers }) : ''}
           </div>` : ''}
       </li>`;
     }

@@ -69,6 +69,10 @@ EMPTY_OVERRIDES: Dict[str, Any] = {
     # world's markets and their goods (world/markets.py).
     "markets": {"edits": {}},
     "lineages": {},
+    # {realm id ("C3"): {strength, naval_reach, natural_borders}} — how a
+    # generated nation claims ground when its peoples are next rebuilt
+    # (world/nation_brief.powers_by_realm); only values off the default.
+    "realm_powers": {},
 }
 
 
@@ -180,6 +184,11 @@ def save_lore_overrides(world_dir: str, data: Dict[str, Any]):
                 realm.pop("colour")
             else:
                 realm["colour"] = colour
+    if isinstance(data.get("realm_powers"), dict):
+        # A generated nation's claim on ground: clamped, and kept only off
+        # the default, as the roster keeps a roster nation's.
+        from .nation_brief import powers_by_realm
+        data["realm_powers"] = powers_by_realm(data)
     if data.get("lineages"):
         # Validate the proposed whole document against the immutable base,
         # so Undo can remove branches referenced by the currently applied lore.

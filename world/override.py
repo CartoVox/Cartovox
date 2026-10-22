@@ -2063,8 +2063,16 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
     settle.held = held
     # How the roster's realms claim ground: strength, naval reach and
     # natural borders, where the author set them (world/nation_brief.py).
-    from .nation_brief import powers_by_id
+    from .nation_brief import powers_by_id, powers_by_realm
     settle.realm_powers = powers_by_id(nation_brief)
+    # And the generated realms', by the realm id they had when the author
+    # set them: a founding hearth is the capital the names pair it with.
+    settle.realm_id_powers = powers_by_realm(
+        read_json(os.path.join(out_dir, "lore_overrides.json"), {}) or {})
+    if continuing and settle.realm_id_powers:
+        settle.previous_capitals = {
+            int(new[1:]) - 1: old for new, old in (settlement_order or {}).get("pairs", {}).items()
+            if new[:1] == "C" and old[:1] == "C"}
     configure_route_feature_changes(grid, settle, feature_removals)
     # The roads the author drew with the Sculptor's Road tool: author canon,
     # built as drawn on every rebuild, with generated roads or without.

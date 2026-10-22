@@ -197,7 +197,7 @@ def test_a_roster_nation_lists_its_parameters_and_a_change_waits_for_the_rebuild
     from world import nations
     world = _preview_world(tmp_path)
     west, ember, _dusk = nations.nation_rows(str(world))["nations"]
-    assert west["powers"] is None and not west["powers_pending"]
+    assert not west["powers_pending"] and west["roster_id"] is None
     assert ember["powers"] == {"strength": 1.0, "naval_reach": 1.0, "natural_borders": 1.0}
     assert not ember["powers_pending"]
     roster = json.loads((world / "nation_brief.json").read_text())
@@ -234,3 +234,136 @@ def test_the_preview_grows_a_stronger_nation_and_a_new_one_without_saving(tmp_pa
     header = json.loads(body[8:8 + length])
     assert header["preview"]["new_value"] is None and (header["width"], header["height"]) == (36, 18)
     assert {path.name: path.read_bytes() for path in world.iterdir()} == before
+
+
+# --- a generated nation: its powers saved on the realm -------------------------
+
+def _generated_settlements(powers, previous_capitals=None):
+    settle, land = toy_settlements()
+    for cradle in settle.civ.cradles:           # both founding nations generated
+        cradle.pop("nation_realm_id", None)
+    settle.realm_id_powers = powers
+    settle.previous_capitals = previous_capitals
+    return settle, land
+
+
+def test_a_generated_nation_grows_with_the_powers_saved_on_its_realm():
+    shares = []
+    for strength in (0.5, 1.0, 2.0):
+        settle, land = _generated_settlements(
+            {"C2": {"strength": strength, "naval_reach": 1.0, "natural_borders": 1.0}}
+            if strength != 1.0 else {})
+        realm = settle.build_realms()
+        shares.append(share(realm, 1, land))
+        recorded = settle.realm_reach.get("realm_powers")
+        assert recorded == ({"C2": {"strength": strength, "naval_reach": 1.0,
+                                    "natural_borders": 1.0}} if strength != 1.0 else None)
+        assert "powers" not in settle.realm_reach
+    assert shares[0] < shares[1] < shares[2]
+
+
+def test_a_rebuild_finds_the_realm_by_the_capital_the_names_pair_it_with():
+    strong = {"strength": 2.0, "naval_reach": 1.0, "natural_borders": 1.0}
+    # The hearth now first was C2 before the rebuild: it takes C2's powers,
+    # and the build records them under the number it has now.
+    settle, land = _generated_settlements({"C2": strong}, previous_capitals={0: "C2", 1: "C1"})
+    realm = settle.build_realms()
+    assert share(realm, 0, land) > share(realm, 1, land)
+    assert settle.realm_reach["realm_powers"] == {"C1": strong}
+    # A hearth the names could not pair is a new realm: nothing carries.
+    settle, _land = _generated_settlements({"C2": strong}, previous_capitals={0: "C1"})
+    settle.build_realms()
+    assert "realm_powers" not in settle.realm_reach
+
+
+def test_a_roster_nation_never_takes_a_realm_record():
+    settle, land = toy_settlements()
+    settle.realm_id_powers = {"C1": {"strength": 4.0, "naval_reach": 1.0, "natural_borders": 1.0}}
+    realm = settle.build_realms()
+    plain, _land = toy_settlements()
+    assert np.array_equal(realm, plain.build_realms())
+    assert "realm_powers" not in settle.realm_reach
+
+
+def test_the_realm_record_follows_the_realm_and_is_released_with_it(tmp_path):
+    from world import name_continuity as nc
+    from world.nation_brief import powers_by_realm
+    from world.name_reconciliation import released_entries
+    strong = {"strength": 2.0, "naval_reach": 1.0, "natural_borders": 1.0}
+    weak = {"strength": 0.5, "naval_reach": 0.0, "natural_borders": 3.0}
+    (tmp_path / "lore_overrides.json").write_text(json.dumps({
+        "realm_powers": {"C3": strong, "C5": weak}}))
+    before = {"names": {"realms": {"C3": "Ashmark", "C5": "Vell"}},
+              "sites": {"cities": {"C3": [1.0, 2.0]}, "realm_seats": {"C5": [3.0, 4.0]}}}
+    report = nc.carry_author_data(str(tmp_path), {"realms": {"C4": "C3"}}, before)
+    saved = json.loads((tmp_path / "lore_overrides.json").read_text())
+    assert powers_by_realm(saved) == {"C4": strong}
+    assert "realms:C3 → C4 (Ashmark)" in report["moved"]
+    [released] = report["released_entries"]
+    assert (released["section"], released["feature_id"], released["entry"]) == ("realm_powers", "C5", weak)
+    nc.write_released(str(tmp_path), report, {})
+    [row] = released_entries(str(tmp_path))
+    assert row["section"] == "realm_powers" and row["entry"] == weak and row["held_by"] is None
+
+
+def test_a_generated_nation_lists_its_powers_and_saves_them_on_the_realm(tmp_path):
+    from world import nations
+    from world.lore_override import get_lore_overrides
+    world = _preview_world(tmp_path)
+    west = nations.nation_rows(str(world))["nations"][0]
+    assert west["powers"] == {"strength": 1.0, "naval_reach": 1.0, "natural_borders": 1.0}
+    assert not west["powers_pending"] and west["roster_id"] is None
+    saved = nations.set_powers(str(world), 0, {"strength": 2.5, "natural_borders": 9})
+    assert saved["powers"] == {"strength": 2.5, "naval_reach": 1.0, "natural_borders": 4.0}
+    assert get_lore_overrides(str(world))["realm_powers"] == {"C1": saved["powers"]}
+    # Not on the roster: the generated nation takes no founding slot.
+    assert len(json.loads((world / "nation_brief.json").read_text())["realms"]) == 1
+    west = nations.nation_rows(str(world))["nations"][0]
+    assert west["powers"]["strength"] == 2.5 and west["powers_pending"]
+    assert west["powers_built"]["strength"] == 1.0
+    summary = json.loads((world / "world_summary.json").read_text())
+    summary["realm_reach"] = {"realm_powers": {"C1": dict(saved["powers"])}}
+    (world / "world_summary.json").write_text(json.dumps(summary))
+    assert not nations.nation_rows(str(world))["nations"][0]["powers_pending"]
+    # Back at the defaults the record goes; a roster nation is set on the roster.
+    nations.set_powers(str(world), 0, {"strength": 1, "naval_reach": 1, "natural_borders": 1})
+    assert get_lore_overrides(str(world))["realm_powers"] == {}
+    with pytest.raises(ValueError):
+        nations.set_powers(str(world), 1, {"strength": 2})
+    with pytest.raises(KeyError):
+        nations.set_powers(str(world), 9, {"strength": 2})
+
+
+def test_the_nation_powers_route_is_a_lore_edit_that_names_its_revision(tmp_path):
+    from studio_routes.world_mutations import dispatch_world_mutation_route
+    from world.lore_override import lore_overrides_revision, save_lore_overrides
+    world = _preview_world(tmp_path)
+    save_lore_overrides(str(world), {})
+
+    def patch(body):
+        return dispatch_world_mutation_route(
+            "PATCH", "/api/worlds/world/nation-powers", body=body, worlds_root=str(tmp_path))
+
+    assert patch({"value": 0, "powers": {"strength": 2}}).status == 400
+    revision = lore_overrides_revision(str(world))
+    saved = patch({"value": 0, "powers": {"strength": 2}, "revision": revision})
+    assert saved.status == 200 and saved.body["powers"]["strength"] == 2.0
+    assert saved.body["revision"] == lore_overrides_revision(str(world)) != revision
+    stale = patch({"value": 0, "powers": {"strength": 3}, "revision": revision})
+    assert stale.status == 409 and stale.body["conflict"]["powers"]["strength"] == 2.0
+
+
+def test_the_preview_grows_a_generated_nation_with_its_sliders_and_its_saved_record(tmp_path):
+    from world import nation_preview, nations
+    world = _preview_world(tmp_path)
+    shares = []
+    for strength in (0.5, 1.0, 2.0):
+        result = nation_preview.preview(str(world), {"powers": {"C1": {"strength": strength}}})
+        shares.append(result["summary"]["shares"].get("0", 0.0))
+    assert shares[0] < shares[1] < shares[2]
+    nations.set_powers(str(world), 0, {"strength": 2.0})
+    saved = nation_preview.preview(str(world), {})
+    assert saved["summary"]["shares"].get("0") == shares[2]
+    # The sliders' values stand over the saved record, back to the default too.
+    back = nation_preview.preview(str(world), {"powers": {"C1": {"strength": 1.0}}})
+    assert back["summary"]["shares"].get("0") == shares[1]

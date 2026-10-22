@@ -477,7 +477,7 @@ ID_PATTERNS = {"cities": r"[Cst][1-9][0-9]*", "realms": r"C[1-9][0-9]*", "cultur
                "regions": r"phys_[0-9]{4}", "lands": r"phys_[0-9]{4}"}
 #: lore_overrides sections keyed by an entity's id or name, and their bucket.
 OVERRIDE_SECTIONS = (("settlements", "cities"), ("realms", "realms"), ("cultures", "cultures"),
-                     ("places_of_power", "powers"))
+                     ("places_of_power", "powers"), ("realm_powers", "realms"))
 
 
 #: The ids a campaign reveals, a regional project inherits or a scene links
@@ -968,6 +968,25 @@ def seat_order(seats: List[Mapping[str, Any]], cradles: int, previous: Optional[
     wanted = {int(new[1:]) - cradles: int(old_id[1:]) - cradles for new, old_id in pairs.items()}
     order = list(range(cradles)) + [cradles + slot - 1 for slot in _slots(minors, wanted)]
     return None if order == list(range(len(seats))) else order
+
+
+def previous_seat_ids(seats: List[Mapping[str, Any]], cradles: int,
+                      previous: Optional[Mapping[str, Any]], grid: Any,
+                      radius_km: float = EARTH_KM, *,
+                      previous_rows: Optional[int] = None) -> Dict[int, str]:
+    """The realm id each minor seat had in the previous world, by seat index.
+
+    Paired as :func:`carry` pairs the minor realms (every previous seat
+    against every seat now, within the settlement reach), so what the author
+    set on a realm before the rebuild finds the realm the names follow.
+    """
+    now = {f"C{index}": point for index, seat in enumerate(seats[cradles:], cradles + 1)
+           for point in [_cell(grid, seat.get("row"), seat.get("col"))] if point}
+    if not previous or not now:
+        return {}
+    pairs = pair_settlements(dict(previous), now, settlement_reach_km(
+        grid, radius_km, {"grid_rows": previous_rows}), radius_km)
+    return {int(new[1:]) - 1: old_id for new, old_id in pairs.items()}
 
 
 def write_sites(world_dir: str, sites: Mapping[str, Any], story_seed: int,

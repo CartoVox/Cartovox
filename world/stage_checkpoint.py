@@ -30,7 +30,8 @@ later redraw from the archive sees.
 **When it is used.** Only when everything the simulation reads is what it
 was: the code, the seed, the resolved settings, every edit but the story pins,
 the preserved terrain, the climate zones of the world brief (the only part
-of it the simulation reads once a world is built), the realm roster, the
+of it the simulation reads once a world is built), the realm roster and the
+generated nations' claims on ground (lore_overrides ``realm_powers``), the
 import recipe, the files the settings point at (a deep-time foundation, a
 tectonic intent, an imported heightfield), and the parts of the world's last
 output the simulation reads back — where each town stood (for their numbers)
@@ -228,7 +229,7 @@ KEYS_ONLY = {("Climate", "seasons")}
 #: Never kept: inputs from the world's last output that a later rebuild reads
 #: afresh (see :func:`_fixed_point`).
 NEVER = {("Settlements", "previous_seats"), ("Settlements", "previous_seat_rows"),
-         ("Settlements", "seat_renumbering")}
+         ("Settlements", "seat_renumbering"), ("Settlements", "previous_capitals")}
 
 #: Top-level values of the simulated world the second half reads.
 WORLD = ("elev", "land", "biome_id", "canopy", "aridity", "ground_surface", "dunes", "nation_brief",
@@ -561,6 +562,15 @@ def _author_digest(out_dir: str, name: str) -> Optional[str]:
     return _file_digest(os.path.join(out_dir, name))
 
 
+def _realm_powers_digest(out_dir: str) -> Optional[str]:
+    """The generated nations' claims on ground (lore_overrides ``realm_powers``),
+    the one part of the lore edits the realm flood reads."""
+    from .manifest import read_json
+    from .nation_brief import powers_by_realm
+    powers = powers_by_realm(read_json(os.path.join(out_dir, "lore_overrides.json"), {}) or {})
+    return _digest_bytes(_canonical(powers).encode()) if powers else None
+
+
 def _protection_digest(protection: Any) -> Optional[str]:
     if protection is None:
         return None
@@ -633,6 +643,7 @@ def head_inputs(ctx: SimpleNamespace, *, cfg: Any = None, overrides: Any = None,
         "edits": _digest_bytes(_canonical(edits).encode()),
         "protection": _protection_digest(protection),
         "files": {name: _author_digest(ctx.out_dir, name) for name in AUTHOR_FILES},
+        "realm_powers": _realm_powers_digest(ctx.out_dir),
         "referenced": _referenced_files(cfg),
         "continuity": _digest_bytes(_canonical(_continuity_inputs(
             names_before, ctx.story_seed, name_continuity)).encode()),
