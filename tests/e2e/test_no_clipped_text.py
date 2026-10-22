@@ -296,6 +296,9 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
         sweep.world()
         atlas_page.open_world_tool("#btn-coast-lab")
         page.locator("#coast-lab-counts tbody tr").first.wait_for(state="visible")
+        # On a phone the drawer is short and scrolls: the depth view sits
+        # below its fold, where a click at its old place lands on the map.
+        page.locator("#coast-lab-depth").scroll_into_view_if_needed()
         box = page.locator("#coast-lab-depth").bounding_box()
         page.mouse.click(box["x"] + box["width"] * (30 / 360), box["y"] + box["height"] * 0.5)
         page.locator("#coast-lab-section svg").wait_for(state="visible")
