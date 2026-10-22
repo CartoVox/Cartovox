@@ -1092,6 +1092,12 @@ body.create-workspace-ready {
 .candidate-seed-options textarea { resize: vertical; }
 .candidate-seed-options [hidden], #candidate-seed-status:empty { display: none; }
 .candidate-seed-options .keep-note { overflow-wrap: anywhere; }
+#candidate-variation-sampling-status {
+  /* Validation on blur must not move the action between pointer down/up. */
+  block-size: 4.5em;
+  line-height: 1.5;
+  overflow-y: auto;
+}
 #candidate-search-depth-field[hidden] { display: none; }
 .candidate-dimension-row { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--space-2); padding-block: var(--space-2); border-bottom: 1px solid var(--line); min-width: 0; }
 .candidate-dimension-row > strong { grid-column: 1 / -1; font-size: var(--text-sm); }

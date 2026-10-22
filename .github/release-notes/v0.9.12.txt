@@ -589,6 +589,30 @@ This note grows as the work lands.
 
 ## Create
 
+- Variation controls gains a folded Variation sampling panel. Keep Automatic
+  trial depth or choose 24–512 setting trials independently of the result
+  count. Keep the original parent sequence, enter a custom sequence seed
+  (including zero), or prepare a New variation sequence without starting a
+  search. World seed, plate count, unselected dimensions and original default
+  offsets remain unchanged. Inputs survive reload, and custom sampling
+  provenance travels through progress, results and chosen-candidate build
+  records alongside each card's exact overrides. Invalid settings preserve
+  existing results. A steady-height status area keeps validation from moving
+  the action during a compact-screen click.
+- Brief vocabulary expands to 150 numeric families and 22 switch/mode
+  families. New instructions cover river discharge, coast gradients, erosion,
+  drainage, snowmelt, iron-formation ages, rifts, settlement resource weights,
+  naming and plate-junction repair. River flow accepts m³/s, L/s, ft³/s and
+  cfs; coast slopes accept m/km or feet/mile. Authored roads/sea lanes,
+  settlement-generation mode, realm source and generated lore can each be
+  proposed explicitly for review. Existing units, Apply controls, limits and
+  model dependencies remain in force. All 15 new interface messages are
+  translated across the six offline catalogs.
+- Variation-sampling verification passes 2,033 distinct focused checks and
+  73 browser journeys, including the real search/variation/detailed-preview/
+  saved Sketch-build handoff with custom sampling. Existing Create layouts,
+  seed sources, area effects, placement, review and author controls remain
+  verified across both themes and three screen sizes.
 - Search controls gains a folded Which seeds to try panel: retain Automatic
   search, repeat a Fixed search sequence, scan Sequential world seeds with a
   chosen start and step, or rank a pasted World seed list. Lists accept up to

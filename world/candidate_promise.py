@@ -114,9 +114,12 @@ def promise_record(candidate: Any, *, seed: int,
         from .search_seed_plan import normalise
         try: plan=normalise(candidate['seed_plan'])
         except (TypeError,ValueError,OverflowError): pass
+    from .variation_controls import sampling_record
+    sampling=sampling_record(candidate.get('variation_sampling'))
     return {
         "schema_version": PROMISE_SCHEMA_VERSION,
         **({'seed_plan':plan} if plan else {}),
+        **({'variation_sampling':sampling} if sampling else {}),
         "seed": int(seed),
         "search_seed": _whole(candidate.get("search_seed")),
         "parent_seed": _whole(candidate.get("parent_seed")),

@@ -224,7 +224,7 @@ WIRE_KEYS = ("seed", "preset", "thumbnail", "quality_score",
              # promise (web/app-create-generation.js chosenCandidate,
              # world/candidate_promise.py): the search that found it and
              # the hash of the inputs it was drawn from.
-             "search_seed", "inputs_hash", "seed_plan")
+             "search_seed", "inputs_hash", "seed_plan", "variation_sampling")
 WIRE_STATS = ("continent_count", "island_count", "land_fraction_pct")
 #: ``planet_profile`` rides along so the build of the chosen card can
 #: re-check the planet's own checks on the saved world
@@ -428,13 +428,11 @@ def controlled_variations(parent_seed: int, raw_brief: Optional[Dict[str, Any]],
     """
     from .config import apply_dict_overrides, LIMITS
     from .presets import get_preset_config
-    from .variation_controls import normalise as normalise_variations, intervals as variation_intervals
-    options = normalise_variations(variation_options)
+    from .variation_controls import prepare, intervals as variation_intervals
+    options,count,budget = prepare(variation_options,count)
     parent_seed = int(parent_seed)
     if not 0 <= parent_seed <= 2_147_483_647:
         raise ValueError("parent_seed must be between 0 and 2147483647")
-    count = max(1, min(int(count), 48))
-    budget = max(24, count * 2)
     inputs = {"brief": raw_brief, "overrides": copy.deepcopy(expert_overrides or {}),
               "planet_profile": planet_profile, "tectonic_intent": tectonic_intent}
     brief = normalize_brief(raw_brief)
@@ -468,7 +466,10 @@ def controlled_variations(parent_seed: int, raw_brief: Optional[Dict[str, Any]],
     # Deliberate authoring bounds, not new physical parameters. A zero warp
     # stays zero, and no plate or continent-count settings are changed.
     intervals = variation_intervals(options)
-    rng = np.random.default_rng(parent_seed ^ 0x5F3759DF)
+    sequence_seed=options.get('sequence_seed',parent_seed ^ 0x5F3759DF)
+    rng = np.random.default_rng(sequence_seed)
+    sampling={'trial_budget':budget,'sequence_seed':sequence_seed} if any(
+        key in options for key in ('trial_budget','sequence_seed')) else None
     pool = []
     seen = {inputs_hash(inputs)}
     def nearest():
@@ -518,6 +519,7 @@ def controlled_variations(parent_seed: int, raw_brief: Optional[Dict[str, Any]],
                          variation_kind="neighbour", variation_overrides=changes,
                          search_seed=parent_seed, inputs_hash=stamp,
                          parent_distance=shape_distance(parent, candidate))
+        if sampling: candidate['variation_sampling']=copy.deepcopy(sampling)
         changed_cfg = apply_dict_overrides(get_preset_config(archetype), changed)
         candidate["contract"] = evaluate_brief_contract(brief, candidate["metrics"], planet_profile,
                                                         effective_config=changed_cfg)

@@ -92,6 +92,15 @@ UNITS = {
             (r'km\s*/\s*h|kilomet(?:er|re)s? per hour',1/3.6,0,'km/h'),
             (r'mph|miles? per hour',.44704,0,'mph'),
             (r'knots?|kn',1852/3600,0,'knots')),
+    'm³/s': (
+        (r'm[³3]\s*/\s*s|cubic met(?:er|re)s? per second|cumecs?',1,0,'m³/s'),
+        (r'ft[³3]\s*/\s*s|cubic (?:feet|foot) per second|cfs',FOOT_M**3,0,'ft³/s'),
+        (r'l\s*/\s*s|lit(?:er|re)s? per second',.001,0,'L/s'),
+    ),
+    'm/km': (
+        (r'm\s*/\s*km|met(?:er|re)s? per kilomet(?:er|re)',1,0,'m/km'),
+        (r'ft\s*/\s*(?:mi|mile)|(?:feet|foot) per mile',FOOT_M/MILE_KM,0,'feet/mile'),
+    ),
 }
 
 

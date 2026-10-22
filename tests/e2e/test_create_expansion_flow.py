@@ -180,16 +180,24 @@ def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page)
     page.locator('#candidate-dimension-mountains-strength').select_option('0.5')
     page.locator('#candidate-dimension-mountains-direction').select_option('increase')
     page.locator('#candidate-variation-ranking').select_option('fit')
+    page.locator('#candidate-variation-sampling > summary').click()
+    page.locator('#candidate-variation-trials').select_option('48')
+    page.locator('#candidate-variation-sequence-source').select_option('custom')
+    page.locator('#candidate-variation-sequence-seed').fill('0')
     page.locator('#btn-roll-similar').click()
     page.wait_for_function("state.candidateView==='variations' && state.candidateVariations.length===6",timeout=60_000)
     assert requests['variations']['variation_options']['axes']==['mountains']
     assert requests['variations']['variation_options']['strength']==2
+    assert requests['variations']['variation_options']['trial_budget']==48
+    assert requests['variations']['variation_options']['sequence_seed']==0
     assert requests['variations']['variation_options']['dimensions']['mountains']=={'strength':.5,'direction':'increase'}
     assert all(set(row['variation_overrides'])=={'max_orogeny_m','dissection_m'} for row in answers['variations']['results'])
     page.locator('#seed-grid .candidate-pick').first.click()
     chosen=page.evaluate('structuredClone(state.candidateVariations.find(r=>r.choice_id===state.candidateSelected))')
     page.locator('#btn-create-to-choose').click();_sharp_candidate(page)
     body,world = _build_sketch(atlas_page)
+    assert body['candidate']['variation_sampling']=={'trial_budget':48,'sequence_seed':0}
+    assert json.loads((world/'candidate_promise.json').read_text())['variation_sampling']==body['candidate']['variation_sampling']
     for field,value in chosen['variation_overrides'].items(): assert body['overrides'][field]==value
     config=json.loads((world/'world_config.json').read_text(encoding='utf-8'))
     for field,value in chosen['variation_overrides'].items(): assert config[field]==value

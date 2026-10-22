@@ -43,6 +43,20 @@ def test_uncertain_switches_do_not_fall_back_to_fuzzy_proposals(words):
     assert read_thesis(words)['cues']==[]
 
 
+@pytest.mark.parametrize('words',['settlement generation none and full','realm source authored or generated',
+    'maybe generated lore none','not drawn roads off'])
+def test_new_mode_choices_remain_review_only_and_ambiguous_words_do_not_apply(words):
+    assert not matches(words)[0] and read_thesis(words)['cues']==[]
+
+
+def test_new_enum_words_do_not_capture_unrelated_conjuncts_after_switches():
+    for words,field in [('tides off and full moon','tides_enabled'),
+                        ('authored roads off and full settlements','drawn_roads')]:
+        settings={key:value for cue in read_thesis(words)['cues'] if cue['kind']=='setting'
+                  for key,value in cue['value'].items()}
+        assert settings=={field:False}
+
+
 def test_explicit_switch_scope_keeps_separate_descriptive_requests():
     result=read_thesis('volcanic themes off, warm climate, glaciation off, mountains in the north')
     values={key:value for cue in result['cues'] if cue['kind']=='setting' for key,value in cue['value'].items()}

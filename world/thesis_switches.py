@@ -20,10 +20,15 @@ SWITCHES = (
     ('build_sea_lanes', ('generated sea lanes', 'sea lane network')),
     ('build_realms', ('generated realms', 'political realms')),
     ('generate_city_maps', ('city maps', 'city plans')),
+    ('drawn_roads', ('authored roads', 'drawn roads')),
+    ('drawn_sea_lanes', ('authored sea lanes', 'drawn sea lanes')),
 )
 MODES = (
     ('rotation_direction', ('rotation direction', 'planet rotation'), ('prograde', 'retrograde')),
     ('illumination_mode', ('illumination mode', 'light cycle'), ('rotating', 'fixed')),
+    ('civilisation', ('settlement generation', 'civilisation mode', 'civilization mode'), ('full','authored','none')),
+    ('realm_source', ('realm source', 'political realm source'), ('generated','authored')),
+    ('generated_lore', ('generated lore', 'lore generation'), ('suggestions','none')),
 )
 _UNCERTAIN = re.compile(
     r"\b(?:maybe|perhaps|possibly|might|could|not|never|without|avoid|"
@@ -51,11 +56,13 @@ def matches(text):
             value = (match['state'] or match['verb']).lower() in {'on', 'enabled', 'enable', 'turn on'}
             hits.append((match, (pattern.pattern, {field: value}, f'{names[0].capitalize()}: {"on" if value else "off"}')))
     for field, names, values in MODES:
+        choice=re.compile(r'\s*and\s+(?:'+'|'.join(map(re.escape,values))+r')\b',re.I)
         pattern = re.compile(r'\b(?:' + '|'.join(map(re.escape, names))
             + r')\s*(?:(?:is|set to)\s+|[:=]\s*)?(' + '|'.join(values) + r')\b', re.I)
         for match in pattern.finditer(text):
             claims.append(match.span())
-            if _UNCERTAIN.search(text[max(0, match.start()-40):match.start()]) or _CHOICE.match(text[match.end():]):
+            if (_UNCERTAIN.search(text[max(0, match.start()-40):match.start()])
+                    or _CHOICE.match(text[match.end():]) or choice.match(text[match.end():])):
                 continue
             value = match[1].lower()
             hits.append((match, (pattern.pattern, {field:value}, f'{names[0].capitalize()}: {value}')))

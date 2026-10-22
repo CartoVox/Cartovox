@@ -77,7 +77,7 @@ def test_climate_units_ice_target_and_large_areas_are_bounded_in_native_units():
     assert not matches('polar sea temperature -200 °C')[0]
 
 
-@pytest.mark.parametrize('field,names,unit,example',SPECS[-25:])
+@pytest.mark.parametrize('field,names,unit,example',SPECS[-50:])
 def test_extended_aliases_are_exact_reviewed_and_do_not_consume_ranges(field,names,unit,example):
     for alias in names:
         words=example.replace(names[0],alias)

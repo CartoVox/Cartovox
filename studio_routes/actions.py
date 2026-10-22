@@ -146,10 +146,10 @@ def post_variations(body: Body, _params: Mapping[str, str],
     if body.get("job_id"):
         return progressive_search(body, lambda *_args: None)
 
-    from world.variation_controls import normalise as normalise_variations
+    from world.variation_controls import prepare
     try:
-        variation_options = normalise_variations(body.get('variation_options'))
-    except ValueError as error:
+        variation_options,_count,_budget = prepare(body.get('variation_options'),body.get('count',24))
+    except (TypeError,ValueError,OverflowError) as error:
         return JsonResponse({'error': str(error)}, 400)
 
     parent_seed, error = number_field(body, "parent_seed", 60613)

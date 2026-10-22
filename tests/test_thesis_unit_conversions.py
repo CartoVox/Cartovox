@@ -43,6 +43,12 @@ from world.metrics import evaluate_brief_contract
     ('maximum wind speed 50 mph','max_wind_ms',22.352),
     ('maximum wind speed 72 km/h','max_wind_ms',20),
     ('maximum wind speed 20 knots','max_wind_ms',20*1852/3600),
+    ('minimum mean river flow 1000 L/s','river_min_mean_discharge_m3s',1),
+    ('minimum peak river flow 100 cfs','river_min_peak_discharge_m3s',100*.3048**3),
+    ('perennial river minimum flow 2 cubic metres per second','river_perennial_min_discharge_m3s',2),
+    ('coastal land rise 100 feet per mile','coastal_rise_m_per_km',100*.3048/1.609344),
+    ('active nearshore depth gradient 50 m/km','active_nearshore_depth_m_per_km',50),
+    ('snowmelt base temperature 32 °F','snowmelt_base_temperature_c',0),
 ])
 def test_input_units_convert_before_bounds_and_do_not_mutate_the_brief(words,field,value):
     brief=starter_brief();original=copy.deepcopy(brief)
@@ -57,6 +63,9 @@ def test_input_units_convert_before_bounds_and_do_not_mutate_the_brief(words,fie
     'planet radius 5000 m/s','soil depth 3 m per second','soil depth 3 m^2',
     'equatorial sea temperature 7 °C/km','air pressure 999999 psi',
     'moon inclination 8 radians','maximum wind speed 1 m/s²',
+    'minimum mean river flow 2 m/s','minimum mean river flow 2 m³/s²',
+    'minimum peak river flow 2 L/s per year','coastal land rise 10 m/km²',
+    'perennial river minimum flow -1 cfs','coastal land rise 1000 feet per mile',
 ])
 def test_incompatible_dimensions_calendar_guesses_and_converted_bounds_do_not_apply(words):
     assert not [cue for cue in read_thesis(words)['cues'] if cue['kind']=='setting']

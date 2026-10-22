@@ -36,6 +36,14 @@ def normalise(raw=None):
     keep_disabled = raw.get('keep_disabled', True)
     if not isinstance(keep_disabled, bool):
         raise ValueError('Keep zero settings off must be true or false.')
+    sampling={}
+    for key,low,high in [('trial_budget',24,512),('sequence_seed',0,2_147_483_647)]:
+        value=raw.get(key)
+        if value is None: continue
+        if (isinstance(value,bool) or not isinstance(value,(int,float))
+                or not low<=value<=high or not math.isfinite(value) or int(value)!=value):
+            raise ValueError(f'{key.replace("_"," ").capitalize()} must be a whole number from {low} to {high:,}.')
+        sampling[key]=int(value)
     dimension_settings = raw.get('dimensions', {})
     if not isinstance(dimension_settings, Mapping) or any(key not in AXES for key in dimension_settings):
         raise ValueError('Dimension settings must name supported variation dimensions.')
@@ -54,7 +62,25 @@ def normalise(raw=None):
             dimensions[key] = {'strength':float(scale), 'direction':direction}
     return {'axes': list(dict.fromkeys(axes)), 'strength': float(strength),
             'ranking': ranking, 'keep_disabled': keep_disabled,
-            **({'dimensions':dimensions} if dimensions else {})}
+            **({'dimensions':dimensions} if dimensions else {}), **sampling}
+
+
+def prepare(raw,count):
+    options=normalise(raw)
+    count=max(1,min(int(count),48))
+    budget=options.get('trial_budget',max(24,count*2))
+    if budget<count:
+        raise ValueError('Variation trials must be at least the requested result count.')
+    return options,count,budget
+
+
+def sampling_record(raw):
+    """A bounded provenance record, independent of a world's actual settings."""
+    if not isinstance(raw,Mapping) or set(raw)!={'trial_budget','sequence_seed'}: return None
+    try:
+        record={key:value for key,value in normalise(raw).items() if key in raw}
+        return record if set(record)==set(raw) else None
+    except (TypeError,ValueError,OverflowError): return None
 
 
 def spans(options):

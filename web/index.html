@@ -1439,6 +1439,15 @@
                     <label class="brief-field"><span data-i18n="Number of variations">Number of variations</span><select id="candidate-variation-count"><option value="6">6</option><option value="12">12</option><option value="24" selected>24</option><option value="48">48</option></select></label>
                     <label class="brief-field"><span data-i18n="Rank variations by">Rank variations by</span><select id="candidate-variation-ranking"><option value="likeness" data-i18n="Closest to this world">Closest to this world</option><option value="fit" data-i18n="Best brief fit">Best brief fit</option></select></label>
                     <label data-i18n="Keep zero settings off"><input type="checkbox" id="candidate-variation-keep-disabled" checked> Keep zero settings off</label>
+                    <details id="candidate-variation-sampling" class="candidate-seed-options">
+                      <summary data-i18n="Variation sampling">Variation sampling</summary>
+                      <label class="brief-field"><span data-i18n="Variation trial depth">Variation trial depth</span><select id="candidate-variation-trials"><option value="auto" data-i18n="Automatic trial depth">Automatic trial depth</option><option value="24">24</option><option value="48">48</option><option value="96">96</option><option value="192">192</option><option value="384">384</option><option value="512">512</option></select></label>
+                      <label class="brief-field"><span data-i18n="Variation sequence">Variation sequence</span><select id="candidate-variation-sequence-source"><option value="parent" data-i18n="Use parent sequence">Use parent sequence</option><option value="custom" data-i18n="Use custom sequence">Use custom sequence</option></select></label>
+                      <label class="brief-field"><span data-i18n="Variation sequence seed">Variation sequence seed</span><input id="candidate-variation-sequence-seed" type="number" min="0" max="2147483647" step="1" value="0" disabled></label>
+                      <button type="button" id="candidate-variation-new-sequence" class="text-btn" data-i18n="New variation sequence">New variation sequence</button>
+                      <p id="candidate-variation-sampling-status" class="side-note" role="status"></p>
+                      <p class="side-note" data-keep-note data-i18n="Automatic depth tries at least 24 settings or twice the result count. A custom sequence changes the sampled settings, keeping the world seed fixed. New variation sequence prepares another sequence without starting a search. Keep the parent, settings, dimensions, depth, ranking and taste preferences unchanged to repeat results. More trials can take longer; duplicate or unchanged settings may yield fewer results.">Automatic depth tries at least 24 settings or twice the result count. A custom sequence changes the sampled settings, keeping the world seed fixed. New variation sequence prepares another sequence without starting a search. Keep the parent, settings, dimensions, depth, ranking and taste preferences unchanged to repeat results. More trials can take longer; duplicate or unchanged settings may yield fewer results.</p>
+                    </details>
                     <p class="side-note" data-keep-note>Dimension strength multiplies the global strength. Increase means more detail, height, width, depth or land as appropriate; decrease means less. The seed, plate count and settings outside your selection stay fixed. Derived coastlines and measurements may change. Broader searches take longer. Required checks still lead the results.</p>
                   </details>
                   <button type="button" id="btn-roll-similar" class="text-btn candidate-rail-action"
@@ -8534,6 +8543,7 @@
   <script src="world-brief.js" defer></script>
   <script src="search-suggestions.js" defer></script>
   <script src="candidate-seeds.js" defer></script>
+  <script src="candidate-variation-sampling.js" defer></script>
   <script src="candidate-workspace.js" defer></script>
   <script src="candidate-results.js" defer></script>
   <script src="candidate-choice.js" defer></script>
