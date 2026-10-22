@@ -126,7 +126,10 @@ def vocabulary():
              f'{group[0]} 25% of the way from Ember to Frost',
              f'{group[0]} at Ember with radius 200 miles',
              f'{group[0]} 300 miles east of Ember with diameter 600 km',
-             f'{group[0]} 25% of the way from Ember to Frost with size 400 by 800 km',*group[1:]],
+             f'{group[0]} 25% of the way from Ember to Frost with size 400 by 800 km',
+             f'{group[0]} at 25 N, 60 W with area 500000 km²',
+             f'{group[0]} at Ember with area 0.2% of planet',
+             f'{group[0]} 25% of the way from Ember to Frost with rectangular area 500000 km² at ratio 2:1',*group[1:]],
              'sets':'region_briefs','control':'brief-placed-features','value':None,
              'reads_as':explain(read_description(group[0]))
                 +' Add a map direction or named anchor to an alias, then review the proposed area. Named anchors need a unique saved location.'}

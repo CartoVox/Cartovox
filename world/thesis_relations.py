@@ -45,7 +45,7 @@ def read_relations(text, feature_pattern, anchors, radii, radius_km):
         rf'|(?P<bearing_distance>\d+(?:\.\d+)?)\s*(?P<bearing_unit>{unit_pattern("km")})\s+(?:on\s+)?bearing\s+(?P<bearing>\d+(?:\.\d+)?)\s*(?:°|degrees?)\s+from\s+(?P<bearing_anchor>{name})'
         rf'|(?P<percent>\d+(?:\.\d+)?)\s*(?:%|percent)\s+(?:of\s+the\s+way\s+)?from\s+(?P<route_first>{name})\s+to\s+(?P<route_second>{name})'
         rf'|near\s+(?P<near>{name})|at\s+(?!(?:[+-]?(?:\d|\.\d)|latitude\b))(?P<at>{name})'
-        rf'|between\s+(?P<first>{name})\s+and\s+(?P<second>{name})){SUFFIX}(?=\s*(?:[,;.!?\n]|$))', re.I)
+        rf'|between\s+(?P<first>{name})\s+and\s+(?P<second>{name})){SUFFIX}(?=\s*(?:[,;!?\n]|\.(?!\d)|$))', re.I)
     proposals,leftovers,spans = [],[],[]
     for match in pattern.finditer(text):
         spans.append((match.start(),match.end()))

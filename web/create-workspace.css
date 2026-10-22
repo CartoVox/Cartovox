@@ -1102,6 +1102,7 @@ body.create-workspace-ready {
 .thesis-place-sizing summary { cursor: pointer; font-size: var(--text-sm); }
 .thesis-place-sizing .thesis-place-fields { grid-template-columns: repeat(auto-fit,minmax(min(100%,15rem),1fr)); }
 .thesis-place-sizing label { display: grid; gap: var(--space-1); min-width: 0; }
+.thesis-place-sizing [hidden] { display: none; }
 .thesis-place-sizing :is(input,select) { width: 100%; min-width: 0; }
 .thesis-place-sizing [data-sizing-status] { min-block-size: 4.5em; line-height: 1.5; }
 .thesis-position-preserve { display: flex; align-items: start; gap: var(--space-2); margin-block: var(--space-2); font-size: var(--text-sm); }

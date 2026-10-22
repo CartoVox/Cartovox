@@ -22,7 +22,10 @@ def resolve(request,radius_km):
     radius=number(radius_km,'Planet radius',1,1000000)
     lat=number(region.get('lat',0),'Latitude',-90,90)
     mode=request.get('mode','set');shape=region['shape']
-    if mode=='scale':
+    if mode=='area':
+        from .brief_surface_area import dimensions
+        sizes=dimensions(request,shape,lat,radius)
+    elif mode=='scale':
         scale=number(request.get('percent'),'Size percentage',10,1000)/100
         keys=['radius_km'] if shape=='circle' else ['lat_span_deg','lon_span_deg']
         sizes={key:number(region.get(key),'Current size',1e-12,1000000)*scale for key in keys}
@@ -38,12 +41,17 @@ def resolve(request,radius_km):
             if abs(parallel)<1e-10: raise ValueError('At a pole, use the existing angular size controls.')
             sizes={'lat_span_deg':math.degrees(distance('height')/radius),
                    'lon_span_deg':math.degrees(distance('width')/(radius*parallel))}
-    else: raise ValueError('Sizing mode must be set or scale.')
+    else: raise ValueError('Sizing mode must be set, scale or area.')
     bounds={'radius_km':(10,2500),'lat_span_deg':(.1,90),'lon_span_deg':(.1,180)}
     for key,value in sizes.items(): number(value,key.replace('_',' '),*bounds[key])
     if shape=='rect' and abs(lat)+sizes['lat_span_deg']/2>90+1e-9:
         raise ValueError('Height crosses a pole. Reduce the height or move the centre before sizing.')
-    return {'schema_version':1,'shape':shape,'sizes':sizes,'planet_radius_km':radius}
+    answer={'schema_version':1,'shape':shape,'sizes':sizes,'planet_radius_km':radius}
+    if mode=='area':
+        from .brief_surface_area import area_km2
+        answer['surface_area_km2']=area_km2(shape,sizes,lat,radius)
+        answer['planet_share_percent']=100*answer['surface_area_km2']/(4*math.pi*radius**2)
+    return answer
 
 
 def relocated_sizes(region,latitude,radius_km):

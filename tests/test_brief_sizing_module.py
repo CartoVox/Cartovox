@@ -95,3 +95,40 @@ def test_inactive_fields_are_ignored_and_active_invalid_fields_do_not_send_reque
       click('apply');assert.equal(writes,1);
       change('mode','set');await controller.calculate('sized');assert.equal(requests.length,1);
     ''')
+
+
+@pytest.mark.parametrize('shape',['circle','rect'])
+def test_surface_mode_sends_only_its_active_values_and_applies_dimensions_only(shape):
+    run('area.shape='+json.dumps(shape)+r''';
+      change('mode','area');change('distance','');change('height','');change('percent','');
+      change('area','0.2');change('areaUnit','planet_percent');change('aspect','2');
+      pending=Promise.resolve({ok:true,json:async()=>({shape:area.shape,
+        sizes:area.shape==='circle'?{radius_km:300,lat:0}:{lat_span_deg:4,lon_span_deg:8,lon:0},
+        surface_area_km2:500000,planet_share_percent:.2})});
+      const before=structuredClone(area);await controller.calculate('sized');
+      assert.equal(writes,0);assert.equal(requests[0].body.sizing.area,.2);
+      assert.equal(requests[0].body.sizing.area_unit,'planet_percent');
+      assert(!('distance' in requests[0].body.sizing));
+      assert.equal(requests[0].body.sizing.aspect_ratio,area.shape==='rect'?2:undefined);
+      click('apply');assert.deepEqual(area,{...before,...(area.shape==='circle'?{radius_km:300}:{lat_span_deg:4,lon_span_deg:8})});
+      assert(!('surface_area_km2' in area));assert(!('planet_share_percent' in area));
+    ''')
+
+
+@pytest.mark.parametrize('mutation',[
+    "change('area','0');", "change('area','101');change('areaUnit','planet_percent');",
+    "area.shape='rect';change('aspect','0.01');",
+])
+def test_invalid_surface_controls_do_not_send_requests_or_mutate_areas(mutation):
+    run("change('mode','area');"+mutation+"await controller.calculate('sized');click('apply');assert.equal(requests.length,0);assert.equal(writes,0);")
+
+
+@pytest.mark.parametrize('metadata',[
+    {},{'surface_area_km2':-1,'planet_share_percent':.2},
+    {'surface_area_km2':500000,'planet_share_percent':101},
+    {'surface_area_km2':'500000','planet_share_percent':.2},
+])
+def test_bad_surface_metadata_cannot_make_a_calculation_applicable(metadata):
+    run('change("mode","area");pending=Promise.resolve({ok:true,json:async()=>({shape:"circle",sizes:{radius_km:300},...'+json.dumps(metadata)+r'''})});
+      await controller.calculate('sized');click('apply');assert.equal(writes,0);
+    ''')

@@ -589,6 +589,27 @@ This note grows as the work lands.
 
 ## Create
 
+- Size in distance units gains a Set surface area method. Size circles and
+  rectangles by km², square miles, hectares or a share of the configured
+  planet, with a 0.05–20 width-to-height distance ratio for rectangles.
+  Calculate size reviews spherical surface area, planet percentage and native
+  dimensions; Apply size changes only dimensions. New fields appear for the
+  selected method, and earlier distance/scaling controls keep their values.
+  Impossible areas, ratios and pole crossings require adjustment. Surface
+  area includes ocean within the shape; land coverage and final cell outlines
+  depend on generation and resolution.
+- Brief vocabulary adds 102 surface-area examples across all 34 area
+  families, at coordinates or relative to named places and routes. Examples
+  include “hills at 25 N, 60 W with area 500000 km²”, “forests at Ember with
+  area 0.2% of planet”, and rectangular areas with an explicit 2:1 ratio.
+  Existing radius, diameter, size and reference wording remains available.
+  Decimal percentages and ratios are kept together instead of being read as
+  sentence endings. Invalid local area requests remain visible for review.
+  All 12 new messages are translated across the six offline language catalogs.
+- Surface-area verification passes 2,512 distinct focused checks and 109
+  browser journeys, including all retained Create layouts and the real
+  search/variation/detailed-preview/saved Sketch-world handoff. Both themes,
+  three screen sizes, language switching and unapplied-proposal review pass.
 - Position from reference places can now use This area’s current centre,
   so a circle or rectangle can move by a distance and bearing without another
   named place. Repeated calculations start from the latest applied centre.

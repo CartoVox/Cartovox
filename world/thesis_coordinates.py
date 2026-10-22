@@ -5,6 +5,7 @@ import hashlib
 import re
 
 from .brief_units import convert, pattern as unit_pattern
+from .thesis_dimensions import SURFACE
 
 NUMBER=r'[+-]?(?:\d+(?:\.\d*)?|\.\d+)'
 
@@ -19,8 +20,9 @@ def read_coordinates(text, feature_pattern, radii,planet_radius_km=6100.):
     )
     unit=unit_pattern('km')
     suffix=(rf'(?:\s+(?:with\s+)?(?:(?P<measure>radius|diameter)\s+(?P<radius>{NUMBER})\s*(?P<unit>{unit})'
-            rf'|size\s+(?P<height>{NUMBER})\s*(?P<hunit>{unit})?\s+by\s+(?P<width>{NUMBER})\s*(?P<wunit>{unit})))?'
-            r'(?=\s*(?:[,;.!?\n]|$))')
+            rf'|size\s+(?P<height>{NUMBER})\s*(?P<hunit>{unit})?\s+by\s+(?P<width>{NUMBER})\s*(?P<wunit>{unit})'
+            rf'|(?P<surface>{SURFACE})))?'
+            r'(?=\s*(?:[,;!?\n]|\.(?!\d)|$))')
     proposals,leftovers,spans=[],[],[]
     for location in locations:
         for match in re.finditer(prefix+location+suffix,text,re.I):
@@ -49,9 +51,14 @@ def read_coordinates(text, feature_pattern, radii,planet_radius_km=6100.):
                         'width':convert(float(words['width']),words['wunit'],'km')},planet_radius_km)
                     geometry={'shape':'rect',**sized['sizes']}
                 except (TypeError,ValueError,OverflowError) as error: reason=str(error)
+            if words.get('surface'):
+                from .thesis_dimensions import geometry as size_geometry
+                try: geometry=size_geometry('with '+words['surface'],lat,planet_radius_km,radius)
+                except (TypeError,ValueError,OverflowError) as error: reason=str(error)
             if reason:
                 leftovers.append({'text':match[0],'reason':reason});continue
             feature=words['feature'].lower()
+            if words.get('surface') and geometry['shape']=='circle': radius=geometry['radius_km']
             key=f'{feature}|{lat:g}|{lon:g}|{radius:g}' if geometry['shape']=='circle' else f'{feature}|{lat:g}|{lon:g}|{geometry}'
             identity=hashlib.sha256(key.encode()).hexdigest()[:12]
             region=normalise_region(dict(id=f'edit_thesis_coordinate_{identity}',name=f'{feature.capitalize()} · {lat:g}°, {lon:g}°',
@@ -65,7 +72,7 @@ def read_coordinates(text, feature_pattern, radii,planet_radius_km=6100.):
         for match in re.finditer(prefix+location,text,re.I):
             if any(start<=match.start()<end for start,end in spans): continue
             tail=text[match.end():]
-            if not re.match(r'\s+(?:with\s+)?(?:radius|diameter|size)\b',tail,re.I): continue
+            if not re.match(r'\s+(?:with\s+)?(?:radius|diameter|size|(?:rectangular\s+|rectangle\s+)?area)\b',tail,re.I): continue
             boundary=re.search(r';|\n|[.!?](?=\s|$)',tail)
             end=match.end()+(boundary.start() if boundary else len(tail))
             spans.append((match.start(),end))
