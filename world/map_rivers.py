@@ -455,7 +455,17 @@ def read_rivers(water: np.ndarray, *, wrap_x: bool = False,
 
     skeleton = thin(kept, wrap_x)
     tolerance = max(0.75, short_side * 0.0015)
-    for line in _trace_polylines(skeleton, wrap_x):
+    if wrap_x:
+        traced = _trace_polylines(skeleton, wrap_x)
+    else:
+        # Thinning leaves every diagonal a stair whose corners have three
+        # neighbours, and tracing split each at every one: a drawn tributary
+        # came back as two-cell pieces, all under the length floor, and was
+        # lost. The stairs go first, a fork's cells are one node, and a river
+        # runs on straight through a fork (world/river_guide.py).
+        from .river_guide import _merge_at_junctions, _trace, _without_stairs
+        traced = _merge_at_junctions(_trace(_without_stairs(skeleton), spur=max_width_cells + 2))
+    for line in traced:
         if len(line) < min_length_cells:
             continue
         simplified = _simplify([(float(x), float(y)) for y, x in line], tolerance)
