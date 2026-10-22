@@ -589,6 +589,14 @@ This note grows as the work lands.
 
 ## Create
 
+- Phase 18: Star, orbit & moon is a permanently visible Planet section,
+  replacing its closed disclosure. All 13 controls, live consequences,
+  Advanced access, values and reload behavior are retained. Groups share a row
+  when space permits and stack on narrow screens.
+  Brief vocabulary reaches 277 numeric families with climate sample counts
+  restricted to 4/8/12, bounded background rainout and degree-day snowmelt.
+  Snowmelt rates accept Celsius/Fahrenheit degree differences and metric
+  length conversions. Existing defaults and reviewed Apply are preserved.
 - Parts to load now previews which setup groups will change, already match or
   keep current controls, and explains invalid combinations before loading.
   Undo last setup load restores the previous exploration controls, including

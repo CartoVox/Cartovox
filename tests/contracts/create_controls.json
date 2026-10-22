@@ -226,7 +226,6 @@
       "candidate-variation-volcanic_islands": "MODE:candidates",
       "candidate-variation-waterline": "MODE:candidates",
       "candidate-view-options": "MODE:candidates",
-      "celestial-designer": "NESTED:brief-tab-planet",
       "collection-discover": "MODE:build",
       "composer-options": "MODE:build",
       "create-choose-globe-canvas": "MODE:build",

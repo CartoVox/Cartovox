@@ -366,7 +366,7 @@ CREATE = {
         # The first-world card (until a world of the author's own exists),
         # the farming hearths option and the planet tuning stand in their
         # sections (Story, Peoples, Planet) and come with them; the
-        # celestial designer is the Planet section's twelfth tile.
+        # celestial designer stays visible with the Planet section's controls.
         "#celestial-designer": "NESTED",
         # --- the candidates and the shortlist --------------------------------
         # Step 2 · Candidates. The search that fills it sits under the brief
@@ -611,6 +611,8 @@ RENAMED: dict[str, tuple[str, str]] = {
 #: scripts/build_feature_surface.py instead (the release gate counts them);
 #: both are honoured everywhere.
 RETIRED: dict[str, str] = {
+    "celestial-designer": "The user requested always-visible Planet tuning; the same section id and all 13 fields remain, with the disclosure removed.",
+    "label:summary:Star, orbit & moon Working out what these change…": "The user requested always-visible Star, orbit and moon controls; the summary is now a noninteractive section heading.",
     "btn-view-save-picture": "Owner request (16 October 2026): Save this view is removed from Map appearance -- \"we have multiple options to save already\". The Export menu's projection chips mark and save the map as it is on screen; the vector map carries the grid and the turn.",
     "id:btn-view-save-picture": "Owner request (16 October 2026): Save this view is removed from Map appearance -- \"we have multiple options to save already\". The Export menu's projection chips mark and save the map as it is on screen; the vector map carries the grid and the turn.",
     "btn-dl-this-view":"Owner request (Delta V9): the Export menu's copy of Save this view is removed so the menu fits without scrolling; Save this view stays in the View menu (btn-view-save-picture).",

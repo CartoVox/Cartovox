@@ -812,9 +812,7 @@ body.create-workspace-ready {
   margin: 0;
 }
 
-/* Planet & climate: the eleven types as pictures, four across, with the
-   star, orbit and moon in the twelfth place so every row is full; the
-   planet's reading and its climate under them. */
+/* Planet types are followed by their reading, visible tuning and climate. */
 :where(body.create-workspace-ready) #tab-explorer #brief-section-planet > .brief-section-split {
   grid-template-columns: minmax(0, 1fr);
   row-gap: var(--space-3);
@@ -882,10 +880,7 @@ body.create-workspace-ready {
 :where(body.create-workspace-ready) #tab-explorer #planet-pills > .pill-btn[data-profile="thin_cold"]::before { background-image: url("assets/create/planets/thin_cold.webp"); }
 :where(body.create-workspace-ready) #tab-explorer #planet-pills > .pill-btn[data-profile="dim_star"]::before { background-image: url("assets/create/planets/dim_star.webp"); }
 
-/* Star, orbit & moon is not a planet type, so it is not a tile among
-   them (a tester: "why is that star, orbit option there and not below"):
-   it is a row of its own under the planet's card, its name and what it
-   sets on one line, opening in place. */
+/* Planet tuning stays visible, like the other controls in this section. */
 :where(body.create-workspace-ready) #tab-explorer #create-tuning > .celestial-designer {
   margin: 0;
   padding: 0;
@@ -893,63 +888,35 @@ body.create-workspace-ready {
   border-radius: 0;
   background: transparent;
 }
-
-:where(body.create-workspace-ready) #tab-explorer #create-tuning > .celestial-designer:not([open]) {
-  display: grid;
-  background: var(--sheet-2, var(--bg-panel));
-}
-
-:where(body.create-workspace-ready) #tab-explorer #create-tuning > .celestial-designer > summary {
+.celestial-heading {
   display: flex;
   align-items: baseline;
-  gap: var(--space-3);
-  min-height: 40px;
-  padding: var(--space-2) var(--space-3);
-  list-style: none;
-  cursor: pointer;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  padding-block: var(--space-2);
 }
-
-:where(body.create-workspace-ready) #tab-explorer #create-tuning > .celestial-designer > summary::after {
-  content: '';
-  flex: 0 0 auto;
-  align-self: center;
-  width: 6px;
-  height: 6px;
-  margin-left: auto;
-  border-right: 1.5px solid var(--ink-3);
-  border-bottom: 1.5px solid var(--ink-3);
-  transform: rotate(45deg);
-}
-
-:where(body.create-workspace-ready) #tab-explorer #create-tuning > .celestial-designer[open] > summary::after {
-  transform: rotate(-135deg);
-}
-
-:where(body.create-workspace-ready) #tab-explorer #create-tuning > .celestial-designer > summary::-webkit-details-marker { display: none; }
-:where(body.create-workspace-ready) #tab-explorer #create-tuning > .celestial-designer > summary::before { display: none; content: none; }
-
-:where(body.create-workspace-ready) #tab-explorer #create-tuning > .celestial-designer > summary strong {
-  color: var(--ink-2);
-  font: 500 var(--text-sm)/1.25 var(--sans);
-}
-
-:where(body.create-workspace-ready) #tab-explorer #create-tuning > .celestial-designer > summary #celestial-summary-chip {
-  display: block;
-  min-width: 0;
+.celestial-heading h3 {
   margin: 0;
-  color: var(--ink-3);
-  font: 400 var(--text-2xs)/1.35 var(--mono);
-  /* Too long for the row, it wraps; it is never cut off (the sheet's
-     generic summary note is one ellipsised line). */
-  flex: 0 1 auto;
-  overflow: visible;
-  white-space: normal;
-  text-overflow: clip;
-  overflow-wrap: break-word;
+  color: var(--ink-2);
+  font: 600 var(--text-sm)/1.25 var(--sans);
 }
-
-:where(body.create-workspace-ready) #tab-explorer #create-tuning > .celestial-designer:not([open]):hover {
-  background: var(--sheet-3, var(--bg-hover));
+.celestial-heading #celestial-summary-chip {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font: 400 var(--text-2xs)/1.35 var(--mono);
+}
+:where(body.create-workspace-ready) #tab-explorer #celestial-controls {
+  padding: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  align-items: start;
+}
+.celestial-input-wrap { min-width: 0; }
+.celestial-input-wrap select { width: 100%; min-width: 0; }
+@media (max-width: 900px) {
+  :where(body.create-workspace-ready) #tab-explorer #celestial-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 :where(body.create-workspace-ready) #tab-explorer #create-tuning > .planet-class-card {

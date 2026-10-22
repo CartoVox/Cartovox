@@ -15,6 +15,11 @@ PSI_BAR = .45359237 * 9.80665 / .0254**2 / 100000
 # pattern, multiplier, offset, discoverable label. Temperature gradients have
 # no Celsius/Fahrenheit origin offset; absolute temperatures do.
 UNITS = {
+    'mm/°C/day': (
+        (r'mm\s*/\s*°?\s*c\s*/\s*day|mm per degree celsius per day|millimet(?:er|re)s? per degree celsius per day',1,0,'mm/°C/day'),
+        (r'cm\s*/\s*°?\s*c\s*/\s*day|centimet(?:er|re)s? per degree celsius per day',10,0,'cm/°C/day'),
+        (r'mm\s*/\s*°?\s*f\s*/\s*day|mm per degree fahrenheit per day',9/5,0,'mm/°F/day'),
+    ),
     'px': ((r'px|pixels?',1,0,'pixels'),),
     '°/Myr': ((r'(?:°|deg(?:rees?)?)\s*/\s*myr|degrees? per million years',1,0,'degrees/Myr'),),
     'km': (

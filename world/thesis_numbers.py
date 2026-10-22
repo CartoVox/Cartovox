@@ -282,6 +282,9 @@ SPECS = (
     ('plate_max_continents', ('maximum continental atlas plates','continental atlas plate limit'), '', 'maximum continental atlas plates 5'),
     ('plate_max_regions', ('maximum regional atlas plates','regional atlas plate limit'), '', 'maximum regional atlas plates 8'),
     ('brush_variants', ('painted stamp variants','atlas brush variant count'), '', 'painted stamp variants 8'),
+    ('climate_samples_per_year', ('climate samples per year','annual climate samples'), '', 'climate samples per year 8'),
+    ('rainout_base', ('background rainout rate','base rainout rate'), '', 'background rainout rate 0.006'),
+    ('snowmelt_factor_mm_c_day', ('degree day snowmelt rate','snowmelt degree day factor'), 'mm/°C/day', 'degree day snowmelt rate 3.2 mm/°C/day'),
 )
 _NUMBER = r'([+-]?(?:\d+(?:\.\d*)?|\.\d+))'
 _EXPLICIT_BOUNDS = {
@@ -317,6 +320,7 @@ _EXPLICIT_BOUNDS = {
     'hillshade_exaggeration': (0,30), 'hillshade_azimuth_deg': (0,360), 'graticule_step_deg': (1,90),
     'atlas_coast_hachures': (0,12), 'atlas_coast_detail': (0,1), 'plate_region_km': (1,30000),
     'n_themes': (1,6), 'power_radius_km': (1,30000), 'leyline_max_km': (0,40000),
+    'rainout_base': (0,1),
 }
 
 
@@ -360,6 +364,9 @@ def matches(text):
         if not math.isfinite(value) or not low<=value<=high or integer and not value.is_integer():
             notes.append(f'“{match[0]}” is outside {field.replace("_"," ")} limits ({low:g}–{high:g}); no numeric change was proposed.')
             continue
+        if field=='climate_samples_per_year' and value not in (4,8,12):
+            notes.append(f'“{match[0]}” needs 4, 8 or 12 climate samples per year; no numeric change was proposed.')
+            continue
         value = int(value) if integer else value
         label = f'{names[0].capitalize()}: {value:g}' + ('%' if unit=='%' else f' {unit}' if unit else '')
         if unit == '%': label = f'{names[0].capitalize()}: {value*100:g}%'
@@ -371,5 +378,6 @@ def vocabulary():
     return [{'phrases':[example], 'sets':field, 'control':'settings-body', 'value':None,
              'reads_as':f'An exact {names[0]} instruction, applied only after review. '
                         + f'Allowed instruction values: {bounds(field)[0]:g}–{bounds(field)[1]:g} in saved setting units.'
+                        + (' Choose 4, 8 or 12 samples.' if field=='climate_samples_per_year' else '')
                         + (f' Accepted units: {", ".join(labels(unit))}.' if unit else '')}
             for field,names,unit,example in SPECS]
