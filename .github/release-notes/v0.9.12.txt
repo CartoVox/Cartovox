@@ -214,6 +214,12 @@ This note grows as the work lands.
 - A description that refuses a land shape ("no inland sea", "without an
   archipelago") no longer asks for that shape. The reading says nothing was
   set and points you to Avoid.
+- Worlds with a set number of continents no longer show ghost coastlines out
+  at sea. When a continent's arm was cut off to keep the count, its land
+  went under but its shelf did not, so the relief map drew pale rings in the
+  open ocean, like the outline of a sunken continent with nothing inside.
+  The whole cut-off arm now sinks with its shelf, and those rings are gone.
+  Worlds without a continent count are unchanged.
 
 ## Imported and drawn worlds
 
