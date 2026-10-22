@@ -8,6 +8,8 @@ from __future__ import annotations
 import math
 import re
 
+from .ui_text import Text
+
 #: How every brief reader finds a written number: digits with an optional
 #: decimal part after a dot, and thousands grouped by commas or spaces
 #: ("1,000", "1 000"). Read its value with :func:`value`.
@@ -34,7 +36,8 @@ def number(value, label, low, high):
     """A finite number from ``low`` to ``high``, or a ValueError naming it."""
     if (isinstance(value, bool) or not isinstance(value, (int, float))
             or not math.isfinite(value) or not low <= value <= high):
-        raise ValueError(f"{label} must be a finite number from {low:g} to {high:g}.")
+        raise ValueError(Text("{label} must be a finite number from {low} to {high}.",
+                              label=label, low=f"{low:g}", high=f"{high:g}"))
     return float(value)
 
 
@@ -156,7 +159,7 @@ def convert(value, source, target, *, difference=False):
     for expression,scale,offset,_label in UNITS.get(target, ()):
         if re.fullmatch(expression, source or '', re.I):
             return value*scale + (0 if difference else offset)
-    raise ValueError('Unsupported instruction unit')
+    raise ValueError(Text('Unsupported instruction unit'))
 
 
 def said(value, source, target, *, difference=False):

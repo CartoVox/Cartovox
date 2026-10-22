@@ -5,13 +5,14 @@ import math
 from collections.abc import Mapping
 
 from .brief_units import convert, number
+from .ui_text import Text
 
 
 def point(value):
     if not isinstance(value, Mapping):
-        raise ValueError("Choose a located reference place.")
-    return (number(value.get("lat"), "Latitude", -90, 90),
-            number(value.get("lon"), "Longitude", -180, 180))
+        raise ValueError(Text("Choose a located reference place."))
+    return (number(value.get("lat"), Text("Latitude"), -90, 90),
+            number(value.get("lon"), Text("Longitude"), -180, 180))
 
 
 def destination(point, bearing, distance, radius):
@@ -63,34 +64,35 @@ def midpoint(first, second):
 def resolve(request, radius_km):
     """Return a point without changing an area, recipe or author record."""
     if not isinstance(request, Mapping):
-        raise ValueError("Placement must be an object.")
-    radius = number(radius_km, "Planet radius", 1, 1000000)
+        raise ValueError(Text("Placement must be an object."))
+    radius = number(radius_km, Text("Planet radius"), 1, 1000000)
     origin = point(request.get("origin"))
     mode = request.get("mode", "offset")
     if mode == "at":
         result = origin
     elif mode == "offset":
-        raw = number(request.get("distance", 1000), "Distance", 0, 1000000000)
+        raw = number(request.get("distance", 1000), Text("Distance"), 0, 1000000000)
         distance = convert(raw, str(request.get("unit", "km")), "km")
         limit = min(12000, math.pi * radius)
         if not 0 <= distance <= limit:
-            raise ValueError(f"Distance must be at most {limit:g} km, within half the planet circumference.")
-        bearing = number(request.get("bearing", 0), "Bearing", 0, 360)
+            raise ValueError(Text("Distance must be at most {limit} km, within half the planet circumference.",
+                                  limit=f"{limit:g}"))
+        bearing = number(request.get("bearing", 0), Text("Bearing"), 0, 360)
         result = destination(origin, bearing, distance, radius)
     elif mode == "between":
         target = point(request.get("target"))
-        fraction = number(request.get("fraction", .5), "Route fraction", 0, 1)
+        fraction = number(request.get("fraction", .5), Text("Route fraction"), 0, 1)
         result = interpolate(origin, target, fraction)
         if result is None:
-            raise ValueError("Opposite reference places have no unique shortest route. "
-                             "Choose another reference or enter coordinates.")
+            raise ValueError(Text("Opposite reference places have no unique shortest route. "
+                                  "Choose another reference or enter coordinates."))
     else:
-        raise ValueError("Position mode must be at, offset or between.")
+        raise ValueError(Text("Position mode must be at, offset or between."))
     answer = {"schema_version": 1, "lat": round(result[0], 6), "lon": round(result[1], 6),
               "radius_km": radius, "mode": mode}
     preserve = request.get("preserve_distances", False)
     if not isinstance(preserve, bool):
-        raise ValueError("Preserve distance dimensions must be on or off.")
+        raise ValueError(Text("Preserve distance dimensions must be on or off."))
     if preserve:
         from .brief_sizing import relocated_sizes
         answer["sizes"] = relocated_sizes(request.get("region"), answer["lat"], radius)
