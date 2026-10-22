@@ -71,7 +71,7 @@ def test_climate_lab_lifecycle_owns_each_listener_once_and_disposes():
     assert "Axial tilt" in result["options"]
     # What a tester looking for a warmer or colder planet asks for leads.
     assert result["firstParameter"] == ["global_temperature_change_c",
-                                        "Global temperature (± °C)"]
+                                        "Global temperature change (± °C)"]
     assert "Greenhouse warming" not in result["options"]
 
 
@@ -339,3 +339,56 @@ def test_a_declined_or_edited_comparison_never_starts_a_rebuild():
     assert result["declined"] == 2 and result["after"] == 2
     assert result["forgotten"] is None and result["jobs"] == []
     assert result["hidden"] is True
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_each_field_starts_from_the_worlds_value_and_temperature_is_a_change():
+    result = _run("""
+      const controls = {};
+      const get = id => controls[id] ??= {id, value:'', textContent:'', innerHTML:'',
+        placeholder:'', options:[], attributes:{}, handlers:{},
+        addEventListener(type, handler){this.handlers[type] = handler;}, removeEventListener(){},
+        setAttribute(name, value){this.attributes[name] = value;},
+        classList:{contains(){return true;}, add(){}, toggle(){}}};
+      ['climate-lab-panel', 'btn-climate-lab', 'climate-lab-parameter', 'climate-lab-value',
+       'climate-lab-current', 'climate-lab-season-readout', 'climate-lab-compare'].forEach(get);
+      get('climate-lab-layer').value = 'temperature';
+      const calls = [];
+      const controller = climateLab.create({document:{getElementById:get},
+        state:{activeWorldId:'world'}, escapeHtml:String,
+        async fetch(url){calls.push(url); return {ok:true, async json(){return {available:true, unit:'C',
+          frames:[{season:'winter', min:0, max:10, mean:5}],
+          settings:{axial_tilt_deg:23.4400001, day_length_hours:24, atmospheric_greenhouse_c:3}};}};}});
+      controller.init();
+      const parameter = get('climate-lab-parameter'), input = get('climate-lab-value');
+      const note = get('climate-lab-current');
+      const read = () => ({value:input.value, placeholder:input.placeholder,
+        label:input.attributes['aria-label'], note:note.textContent});
+      parameter.value = 'global_temperature_change_c';
+      return controller.load().then(async () => {
+        const temperature = read();
+        parameter.value = 'axial_tilt_deg'; parameter.handlers.change();
+        const tilt = read();
+        await controller.compare();
+        const same = get('climate-lab-compare').innerHTML;
+        input.value = '30'; parameter.handlers.change();
+        const switched = read();
+        parameter.value = 'day_length_hours'; parameter.handlers.change();
+        const day = read();
+        input.value = '30';
+        await controller.load();
+        return {temperature, tilt, same, switched, day, kept:input.value, calls:calls.length};
+      });
+    """)
+    assert result["temperature"] == {
+        "value": "", "placeholder": "e.g. +5 or −5", "label": "Change in global temperature, °C",
+        "note": "A change from this world as built: +5 is warmer, −5 colder."}
+    assert result["tilt"]["value"] == "23.44"
+    assert result["tilt"]["label"] == "New climate value"
+    assert result["tilt"]["note"] == "This world now: 23.44°. Type the new value."
+    # Comparing the world's own value would change nothing, and is not run.
+    assert "That is this world’s value now" in result["same"] and result["calls"] == 2
+    assert result["switched"]["value"] == "23.44"
+    assert result["day"]["value"] == "24" and result["day"]["note"] == "This world now: 24 h. Type the new value."
+    # Reading another layer keeps what the author typed.
+    assert result["kept"] == "30"

@@ -67,10 +67,12 @@ def test_climate_reads_preserve_coordinates_layers_and_error_shapes(tmp_path):
         assert _dispatch(
             tmp_path, "climate-moisture-path",
             {"lat": ["12.5"], "lon": ["-41"]}).body == {"steps": []}
-        assert _dispatch(
+        seasons_body = _dispatch(
             tmp_path, "climate-seasons",
-            {"layer": ["rainfall"], "lat": ["12.5"], "lon": ["-41"]}
-        ).body == {"frames": []}
+            {"layer": ["rainfall"], "lat": ["12.5"], "lon": ["-41"]}).body
+        assert seasons_body["frames"] == []
+        # The Climate Lab's field starts from the world's own value.
+        assert isinstance(seasons_body["settings"]["axial_tilt_deg"], float)
         assert _dispatch(tmp_path, "climate-plausibility").body == {
             "verdict": "pass"}
     profiles.assert_called_once_with(str(world), 12.5, -41.0)
