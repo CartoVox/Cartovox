@@ -146,12 +146,20 @@ def test_optional_preservation_reviews_dimensions_and_applies_only_whitelisted_p
 
 @pytest.mark.parametrize('sizes',[
     None,{'lat_span_deg':4}, {'lat_span_deg':'4','lon_span_deg':8},
-    {'lat_span_deg':91,'lon_span_deg':8},{'lat_span_deg':4,'lon_span_deg':181},
-    {'lat_span_deg':90,'lon_span_deg':8},
 ])
-def test_incomplete_or_out_of_bounds_preserved_sizes_cannot_apply(sizes):
+def test_incomplete_preserved_sizes_cannot_apply(sizes):
+    # Bounds are the server's to check (world/brief_placement.py); an answer
+    # missing a number is still not something Apply can write.
     run('change("preserve",true);pending=Promise.resolve({ok:true,json:async()=>({lat:60,lon:0,sizes:'+json.dumps(sizes)+r'''})});
       await controller.calculate('moving');click('apply');assert.equal(writes,0);
+    ''')
+
+
+def test_a_refused_position_shows_the_servers_words_and_applies_nothing():
+    run(r'''
+      pending=Promise.resolve({ok:false,json:async()=>({error:'Pole crossings are not allowed.'})});
+      await controller.calculate('moving');click('apply');assert.equal(writes,0);
+      assert.equal(requests.length,1);
     ''')
 
 

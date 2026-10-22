@@ -77,7 +77,6 @@ def test_late_results_cannot_overwrite_new_work(mutation):
 @pytest.mark.parametrize('result',[
     {},{'shape':'rect','sizes':{'radius_km':300}},
     {'shape':'circle','sizes':{'radius_km':'300'}},
-    {'shape':'circle','sizes':{'radius_km':2501}},
 ])
 def test_invalid_responses_do_not_apply_and_errors_are_retryable(result):
     run('pending=Promise.resolve({ok:true,json:async()=>('+json.dumps(result)+r''')});
@@ -89,7 +88,7 @@ def test_invalid_responses_do_not_apply_and_errors_are_retryable(result):
 def test_inactive_fields_are_ignored_and_active_invalid_fields_do_not_send_requests():
     run(r'''
       change('mode','scale');change('distance','');change('height','');change('width','');
-      change('percent','9');await controller.calculate('sized');assert.equal(requests.length,0);
+      change('percent','');await controller.calculate('sized');assert.equal(requests.length,0);
       change('percent','150');await controller.calculate('sized');
       assert.deepEqual(requests[0].body.sizing,{region:area,mode:'scale',percent:150});
       click('apply');assert.equal(writes,1);
@@ -116,17 +115,29 @@ def test_surface_mode_sends_only_its_active_values_and_applies_dimensions_only(s
 
 
 @pytest.mark.parametrize('mutation',[
-    "change('area','0');", "change('area','101');change('areaUnit','planet_percent');",
-    "area.shape='rect';change('aspect','0.01');",
+    "change('area','');", "change('area','lots');", "area.shape='rect';change('aspect','');",
 ])
-def test_invalid_surface_controls_do_not_send_requests_or_mutate_areas(mutation):
+def test_surface_controls_that_are_not_numbers_send_nothing(mutation):
     run("change('mode','area');"+mutation+"await controller.calculate('sized');click('apply');assert.equal(requests.length,0);assert.equal(writes,0);")
 
 
+@pytest.mark.parametrize('mutation',[
+    "change('area','0');", "change('area','101');change('areaUnit','planet_percent');",
+    "area.shape='rect';change('aspect','0.01');", "change('mode','scale');change('percent','9');",
+])
+def test_the_server_owns_the_limits_and_its_refusal_applies_nothing(mutation):
+    # No limit is repeated here: the request goes out and the server's own
+    # words come back (world/brief_sizing.py).
+    run("change('mode','area');"+mutation+r'''
+      pending=Promise.resolve({ok:false,json:async()=>({error:'That size is outside the limits.'})});
+      await controller.calculate('sized');click('apply');
+      assert.equal(requests.length,1);assert.equal(writes,0);
+    ''')
+
+
 @pytest.mark.parametrize('metadata',[
-    {},{'surface_area_km2':-1,'planet_share_percent':.2},
-    {'surface_area_km2':500000,'planet_share_percent':101},
-    {'surface_area_km2':'500000','planet_share_percent':.2},
+    {},{'surface_area_km2':'500000','planet_share_percent':.2},
+    {'surface_area_km2':500000,'planet_share_percent':None},
 ])
 def test_bad_surface_metadata_cannot_make_a_calculation_applicable(metadata):
     run('change("mode","area");pending=Promise.resolve({ok:true,json:async()=>({shape:"circle",sizes:{radius_km:300},...'+json.dumps(metadata)+r'''})});

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from e2e.test_create_expansion_flow import _describe
+from e2e.test_create_expansion_flow import _describe, _exact
 from world.brief_placement import resolve
 from world.thesis_places import PLACEMENT_WORDS
 
@@ -14,6 +14,7 @@ pytestmark=pytest.mark.e2e
 def _add(page,name,lat,lon,shape='circular'):
     page.get_by_role('button',name=f'Add {shape} area',exact=True).click()
     area=page.locator('.thesis-place-row').last
+    _exact(area)
     for field,value in [('name',name),('lat',str(lat)),('lon',str(lon))]:
         area.locator(f'[data-place-field="{field}"]').fill(value)
     area.locator('[data-place-field="name"]').click()
@@ -61,6 +62,7 @@ def test_reviewed_positioning_preserves_controls_and_requires_fresh_references(a
     area.get_by_role('button',name='Calculate position',exact=True).click()
     area.locator('[data-position-status]').filter(has_text='Calculated position:').wait_for()
     first=page.locator('.thesis-place-row').first
+    _exact(first)
     first.locator('[data-place-field="lon"]').fill('170')
     first.locator('[data-place-field="name"]').click()
     page.wait_for_function('state.activeBrief.region_briefs[0].lon===170')

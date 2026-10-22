@@ -94,6 +94,7 @@ def test_fixed_light_and_reviewed_places_roundtrip(atlas_page, tmp_path):
     assert page.evaluate('(collectWorldRecipe().brief.region_briefs || []).length') == 0
     row = host.locator('[data-place-id]').first
     region_id = row.get_attribute('data-place-id')
+    row.locator('.thesis-place-exact > summary').click()
     change_number(row.locator('[data-place-field="radius_km"]'), 640)
     row = host.locator(f'[data-place-id="{region_id}"]')
     row.locator('[data-place-pick]').click()

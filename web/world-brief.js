@@ -19,6 +19,9 @@
       ? require('./brief-area-effects.js') : globalThis.AtlasBriefAreaEffects;
     const ReviewTools = typeof module !== 'undefined' && module.exports
       ? require('./brief-review-tools.js') : globalThis.AtlasBriefReviewTools;
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+      ?? key.replace(/\{(\w+)\}/g, (match, name) =>
+        Object.hasOwn(values, name) ? String(values[name]) : match);
 
     const WORLD_BRIEF_STORE = 'fantasymap.worldBrief';
     /* Which of the sheet's controls the author has set since it started,
@@ -569,19 +572,46 @@
             .map(row => ({...row, region: placeDrafts.get(row.id) || row.region, applied: false}))];
       }
 
-      function placeFields(region, applied, tuningOpen = false, effectsOpen = false) {
+      /* Where an area sits. Picking it on the map is the main way; the
+         numbers wait under Exact position. A saved outline of another shape
+         is edited in the world's own area tools. */
+      function placeLocation(region, exactOpen) {
         const circle = region.shape === 'circle';
         const rect = region.shape === 'rect';
+        if (!circle && !rect) {
+          return '<p class="side-note" data-keep-note data-i18n="Edit this outline in the world’s area tools.">Edit this outline in the world’s area tools.</p>';
+        }
+        const id = escapeHtml(region.id);
+        const where = t('{lat}° latitude, {lon}° longitude', { lat: region.lat, lon: region.lon });
+        const size = circle ? t('{radius} km radius', { radius: region.radius_km })
+          : t('{height}° by {width}°', { height: region.lat_span_deg, width: region.lon_span_deg });
+        const number = (field, label, min, max, step) => `<label><span data-i18n="${label}">${
+          escapeHtml(t(label))}</span><input type="number" data-place-field="${field}" value="${
+          escapeHtml(String(region[field]))}" min="${min}" max="${max}" step="${step}"></label>`;
+        return `<div class="thesis-place-locate">
+          <button type="button" class="btn btn-ghost btn-sm" data-place-pick="${id}"
+            aria-pressed="${placePicking === region.id}" data-i18n="Pick on map">Pick on map</button>
+          <span class="thesis-place-where">${escapeHtml(where)} · ${escapeHtml(size)}</span>
+        </div>
+        <details class="thesis-place-exact" ${exactOpen ? 'open' : ''}><summary data-i18n="Exact position">Exact position</summary>
+          <div class="thesis-place-fields">
+            ${number('lat', 'Latitude (°)', -90, 90, 0.1)}
+            ${number('lon', 'Longitude (°)', -180, 180, 0.1)}
+            ${circle ? number('radius_km', 'Radius (km)', 10, 2500, 10)
+              : `${number('lat_span_deg', 'Height (°)', 0.1, 90, 0.1)}${number('lon_span_deg', 'Width (°)', 0.1, 180, 0.1)}`}
+          </div>
+        </details>`;
+      }
+
+      function placeFields(region, applied, open = {}) {
+        const circle = region.shape === 'circle';
         const setting = (field, scale = 1) => region[field] == null ? '' : String(Math.round(region[field] * scale * 1e6) / 1e6);
         return `<label class="brief-field" data-i18n="Area name">Area name<input data-place-field="name" value="${escapeHtml(region.name || '')}" maxlength="160"></label>
         <label class="thesis-place-enabled" data-i18n="Use this area in generation"><input type="checkbox" data-place-field="enabled" ${region.enabled===false?'':'checked'}> Use this area in generation</label>
-        <div class="thesis-place-fields">
-          <label data-i18n="Latitude (°)">Latitude (°)<input type="number" data-place-field="lat" value="${escapeHtml(String(region.lat))}" min="-90" max="90" step="0.1" ${circle || rect ? '' : 'disabled'}></label>
-          <label data-i18n="Longitude (°)">Longitude (°)<input type="number" data-place-field="lon" value="${escapeHtml(String(region.lon))}" min="-180" max="180" step="0.1" ${circle || rect ? '' : 'disabled'}></label>
-          ${circle ? `<label data-i18n="Radius (km)">Radius (km)<input type="number" data-place-field="radius_km" value="${escapeHtml(String(region.radius_km))}" min="10" max="2500" step="10"></label>` : rect?`<label data-i18n="Height (°)">Height (°)<input type="number" data-place-field="lat_span_deg" value="${escapeHtml(String(region.lat_span_deg))}" min="0.1" max="90" step="0.1"></label><label data-i18n="Width (°)">Width (°)<input type="number" data-place-field="lon_span_deg" value="${escapeHtml(String(region.lon_span_deg))}" min="0.1" max="180" step="0.1"></label>`:'<span data-i18n="Saved shaped area">Saved shaped area</span>'}
-        </div><label class="side-note" data-i18n="Area description">Area description<textarea class="thesis-place-description" data-place-field="text" maxlength="4000">${escapeHtml(region.text || '')}</textarea></label>
-        ${areaEffects.markup(region,effectsOpen)}
-        <details class="thesis-place-tuning" ${tuningOpen?'open':''}><summary data-i18n="Shape the ground">Shape the ground</summary>
+        ${placeLocation(region, open.exact)}
+        <label class="side-note" data-i18n="Area description">Area description<textarea class="thesis-place-description" data-place-field="text" maxlength="4000">${escapeHtml(region.text || '')}</textarea></label>
+        ${areaEffects.markup(region, open.effects)}
+        <details class="thesis-place-tuning" data-depth="advanced" ${open.tuning?'open':''}><summary data-i18n="Shape the ground">Shape the ground</summary>
           <p class="side-note" data-i18n="Leave a field empty to follow the description. These controls change the ground; climate, vegetation and landmarks keep their own requests.">Leave a field empty to follow the description. These controls change the ground; climate, vegetation and landmarks keep their own requests.</p>
           <div class="thesis-place-fields">
             <label><span data-i18n="Terrain effect (%)">Terrain effect (%)</span><input type="number" data-place-field="terrain_strength" value="${escapeHtml(setting('terrain_strength',100))}" min="0" max="100" step="1" placeholder="100"></label>
@@ -591,7 +621,7 @@
             <label><span data-i18n="Kept ground soft edge (km)">Kept ground soft edge (km)</span><input type="number" data-place-field="protection_blend_km" value="${escapeHtml(setting('protection_blend_km'))}" min="0" max="500" step="1"></label>
           </div>
           <p class="side-note" data-i18n="Relief applies to mountains, hills, caves and lake basins. Edge hardness shapes hills, lakes, channels and lowlands: 0 is soft, 100 is firm. Bearing directs circular channels clockwise from north; rectangles follow their long side. A soft edge applies only to kept ground; 0 keeps a hard edge.">Relief applies to mountains, hills, caves and lake basins. Edge hardness shapes hills, lakes, channels and lowlands: 0 is soft, 100 is firm. Bearing directs circular channels clockwise from north; rectangles follow their long side. A soft edge applies only to kept ground; 0 keeps a hard edge.</p>
-          <button type="button" class="text-btn" data-place-reset="${escapeHtml(region.id)}" data-i18n="Follow description again">Follow description again</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-place-reset="${escapeHtml(region.id)}" data-i18n="Follow description again">Follow description again</button>
         </details>`;
       }
 
@@ -604,14 +634,14 @@
           placesRenderPending=true;return;
         }
         placesRenderPending=false;
-        const tuningOpen = new Set(Array.from(host.querySelectorAll?.('.thesis-place-tuning[open]') || [])
-          .map(node=>node.closest('[data-place-id]')?.dataset.placeId));
-        const positionOpen = new Set(Array.from(host.querySelectorAll?.('.thesis-place-position[open]') || [])
-          .map(node=>node.closest('[data-place-id]')?.dataset.placeId));
-        const effectsOpen = new Set(Array.from(host.querySelectorAll?.('.thesis-place-effects[open]') || [])
-          .map(node=>node.closest('[data-place-id]')?.dataset.placeId));
-        const sizingOpen = new Set(Array.from(host.querySelectorAll?.('.thesis-place-sizing[open]') || [])
-          .map(node=>node.closest('[data-place-id]')?.dataset.placeId));
+        // Each area's folds stay as the author left them across a render.
+        const openFolds = fold => new Set(Array.from(host.querySelectorAll?.(`.${fold}[open]`) || [])
+          .map(node => node.closest('[data-place-id]')?.dataset.placeId));
+        const tuningOpen = openFolds('thesis-place-tuning');
+        const positionOpen = openFolds('thesis-place-position');
+        const effectsOpen = openFolds('thesis-place-effects');
+        const sizingOpen = openFolds('thesis-place-sizing');
+        const exactOpen = openFolds('thesis-place-exact');
         const rows = placeRows();
         const leftovers = lastReading?.places?.leftovers || [];
         const expanded = rows.length || leftovers.length || host.querySelector?.('.thesis-places')?.open;
@@ -632,23 +662,31 @@
             Review each area, move it, then Apply. Areas affect land; an area over ocean may do nothing.
             The system fills the surrounding terrain. Forests still need a suitable climate.</p>
           <div class="thesis-place-actions"><button type="button" class="btn btn-ghost btn-sm" data-place-add="circle" ${rows.filter(row=>row.applied).length>=MAX_PLACES?'disabled':''} data-i18n="Add circular area">Add circular area</button><button type="button" class="btn btn-ghost btn-sm" data-place-add="rect" ${rows.filter(row=>row.applied).length>=MAX_PLACES?'disabled':''} data-i18n="Add rectangular area">Add rectangular area</button></div>
-          <p class="side-note">Name an area or locate a realm homeland, then describe “forests 500 km north of Ember” or “hills between Ember and Frost”. Review and Apply the proposed coordinates. Moving an anchor later leaves applied areas where you placed them.</p>
+          <p class="side-note" data-i18n="Name an area or locate a realm homeland, then describe “forests 500 km north of Ember” or “hills between Ember and Frost”. Review and Apply the proposed coordinates. Moving an anchor later leaves applied areas where you placed them.">Name an area or locate a realm homeland, then describe “forests 500 km north of Ember” or “hills between Ember and Frost”. Review and Apply the proposed coordinates. Moving an anchor later leaves applied areas where you placed them.</p>
           ${rows.length ? `<svg class="thesis-place-map" data-place-map viewBox="0 0 720 360" role="img" aria-label="Proposed and applied feature positions on the world coordinate map" data-i18n-attrs="aria-label">
             <path d="M0 180H720 M360 0V360 M180 0V360 M540 0V360 M0 90H720 M0 270H720" fill="none" stroke="currentColor" opacity=".15"/>
             <text x="6" y="20" font-size="16" fill="currentColor">90°N</text><text x="6" y="350" font-size="16" fill="currentColor">90°S · 180°W</text><text x="628" y="350" font-size="16" fill="currentColor">180°E</text>${markers}</svg>
-            <p class="side-note" role="status">${placePicking ? 'Click the map to move the selected area, or enter coordinates below.' : 'Numbered outlines show approximate area positions; dashed areas are waiting for Apply.'}</p>` : ''}
+            <p class="side-note" role="status">${escapeHtml(placePicking
+              ? t('Click the map to move the selected area, or type it under Exact position.')
+              : t('Numbered outlines show approximate area positions; dashed areas are waiting for Apply.'))}</p>` : ''}
           ${rows.map(({region, applied, evidence, reading}, index) => `<div class="thesis-place-row" data-place-id="${escapeHtml(region.id)}">
-            <strong>${index + 1}. ${escapeHtml(region.name || region.text || 'Area')}</strong>
-            <p class="side-note">${escapeHtml(applied ? 'Applied to generation. You can edit or remove this area.' : `From “${evidence}”. ${reading || ''}`)}</p>
-            ${placeFields(region, applied, tuningOpen.has(region.id), effectsOpen.has(region.id))}
+            <strong>${index + 1}. ${escapeHtml(region.name || region.text || t('Area'))}</strong>
+            <p class="side-note">${escapeHtml(applied ? t('Applied to generation. You can edit or remove this area.')
+              : `${t('From “{evidence}”.', { evidence })} ${reading || ''}`.trim())}</p>
+            ${placeFields(region, applied, { tuning: tuningOpen.has(region.id), effects: effectsOpen.has(region.id),
+              exact: exactOpen.has(region.id) })}
             ${positioning.markup(region,positionOpen.has(region.id))}
             ${sizing.markup(region,sizingOpen.has(region.id))}
-            <div class="thesis-place-actions">${['circle','rect'].includes(region.shape) ? `<button type="button" class="text-btn" data-place-pick="${escapeHtml(region.id)}" data-i18n="Pick on map">Pick on map</button>` : '<span class="side-note" data-i18n="Edit this outline in the world’s area tools.">Edit this outline in the world’s area tools.</span>'}
-              ${applied ? `<button type="button" class="text-btn" data-place-earlier="${escapeHtml(region.id)}" ${index===0?'disabled':''} data-i18n="Move area earlier">Move area earlier</button><button type="button" class="text-btn" data-place-later="${escapeHtml(region.id)}" ${index===(state.activeBrief?.region_briefs || []).length-1?'disabled':''} data-i18n="Move area later">Move area later</button><button type="button" class="text-btn" data-place-duplicate="${escapeHtml(region.id)}" ${rows.filter(row=>row.applied).length>=MAX_PLACES?'disabled':''} data-i18n="Duplicate area">Duplicate area</button><button type="button" class="text-btn" data-place-remove="${escapeHtml(region.id)}"
-                aria-label="Remove ${escapeHtml(region.name || region.text || 'area')}" data-i18n="Remove">Remove</button>` : `<button type="button" class="btn btn-sm" data-place-apply="${escapeHtml(region.id)}" ${(state.activeBrief?.region_briefs || []).length >= MAX_PLACES ? 'disabled' : ''}>Apply area</button>`}</div></div>`).join('')}
+            <div class="thesis-place-actions">${applied ? `
+              <button type="button" class="btn btn-ghost btn-sm" data-place-earlier="${escapeHtml(region.id)}" ${index===0?'disabled':''} data-i18n="Move area earlier">Move area earlier</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-place-later="${escapeHtml(region.id)}" ${index===(state.activeBrief?.region_briefs || []).length-1?'disabled':''} data-i18n="Move area later">Move area later</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-place-duplicate="${escapeHtml(region.id)}" ${rows.filter(row=>row.applied).length>=MAX_PLACES?'disabled':''} data-i18n="Duplicate area">Duplicate area</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-place-remove="${escapeHtml(region.id)}"
+                aria-label="${escapeHtml(t('Remove {name}', { name: region.name || region.text || t('Area') }))}" data-i18n="Remove">Remove</button>`
+              : `<button type="button" class="btn btn-sm" data-place-apply="${escapeHtml(region.id)}" ${(state.activeBrief?.region_briefs || []).length >= MAX_PLACES ? 'disabled' : ''} data-i18n="Apply area">Apply area</button>`}</div></div>`).join('')}
           ${leftovers.length ? `<details><summary data-i18n="Details left for you to place">Details left for you to place</summary><ul>${leftovers.map(row => `<li>${escapeHtml(row.text)} — ${escapeHtml(row.reason)}</li>`).join('')}</ul></details>` : ''}
           <p class="side-note" data-i18n="Ground changes run in area order. Later areas take priority where woodland or wetland requests overlap. Kept ground protects terrain from later changes.">Ground changes run in area order. Later areas take priority where woodland or wetland requests overlap. Kept ground protects terrain from later changes.</p>
-          <p class="side-note">Up to ${MAX_PLACES} areas. Saved recipes keep names, positions, shapes, descriptions, ground controls, order and enabled states. Polygons retain their saved outline; this overview shows their centres.</p></details>`;
+          <p class="side-note">${escapeHtml(t('Up to {count} areas. Saved recipes keep names, positions, shapes, descriptions, ground controls, order and enabled states. Polygons retain their saved outline; this overview shows their centres.', { count: MAX_PLACES }))}</p></details>`;
         positioning.sync(host);
         sizing.sync(host);
         areaEffects.sync(host);
