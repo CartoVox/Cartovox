@@ -206,18 +206,26 @@ def _safe_member(info: zipfile.ZipInfo) -> str | None:
 
 @document_snapshot
 def import_project_backup(archive_path: str, worlds_dir: str, *,
-                          manifest_updates: Dict[str, Any] | None = None) -> Dict[str, Any]:
+                          manifest_updates: Dict[str, Any] | None = None,
+                          restore_id: str | None = None) -> Dict[str, Any]:
     from .scene_library_lock import library_lock
     # Recovery must never mistake a live prepare/publish transaction for an
     # abandoned one. Keep its lock until the world rename commits its scenes.
     with library_lock(Path(worlds_dir).resolve().parent / 'scenes'):
-        return _import_project_backup(archive_path, worlds_dir, manifest_updates=manifest_updates)
+        return _import_project_backup(archive_path, worlds_dir, manifest_updates=manifest_updates,
+                                      restore_id=restore_id)
 
 
 def _import_project_backup(archive_path: str, worlds_dir: str, *,
                            manifest_updates: Dict[str, Any] | None = None,
+                           restore_id: str | None = None,
                            _from_atlas: bool = False) -> Dict[str, Any]:
-    """Validate and import a backup under a fresh non-colliding world ID."""
+    """Validate and import a backup under a fresh non-colliding world ID.
+
+    ``restore_id`` instead puts an archived world back as itself: in its own
+    free folder, under its own name, beside the scenes the library still
+    holds for it (world/world_collection.py).
+    """
     from .world_scene_import import recover
     recover(Path(worlds_dir).resolve().parent/'scenes')
     if not zipfile.is_zipfile(archive_path):
@@ -231,13 +239,6 @@ def _import_project_backup(archive_path: str, worlds_dir: str, *,
             raise ValueError("Project backup metadata is missing or invalid") from exc
         if metadata.get("format") != "cartovox-project-backup":
             raise ValueError("That archive is not a CartoVox project backup")
-        # Collection downloads use the same importer as ordinary backups.
-        # Verify their full inventory here too, before creating a world or
-        # publishing any of its linked scene snapshots.
-        collection_record = None
-        if 'collection-archive.json' in archive.namelist():
-            from .world_collection import _verified
-            collection_record = _verified(archive_path)
         members = []
         seen = set()
         total = 0
@@ -272,17 +273,19 @@ def _import_project_backup(archive_path: str, worlds_dir: str, *,
                 with archive.open(info) as source, open(target, "wb") as output:
                     shutil.copyfileobj(source, output, length=1024 * 1024)
 
-            if collection_record is not None:
-                from .world_collection import rebind_inputs
-                rebind_inputs(temporary, collection_record.get('inputs', []))
             manifest_path = os.path.join(temporary, "world.json")
             with open(manifest_path, "r", encoding="utf-8") as handle:
                 manifest = json.load(handle)
-            manifest["name"] = f"{manifest.get('name') or 'Imported world'} (Imported)"
-            # The folder is named for the world as the Library will list it.
-            world_id = new_world_id(manifest["name"])
-            while os.path.exists(os.path.join(worlds_dir, world_id)):
+            if restore_id:
+                world_id = restore_id
+                if os.path.lexists(os.path.join(worlds_dir, world_id)):
+                    raise ValueError("The original world folder is occupied; no existing data was overwritten")
+            else:
+                manifest["name"] = f"{manifest.get('name') or 'Imported world'} (Imported)"
+                # The folder is named for the world as the Library will list it.
                 world_id = new_world_id(manifest["name"])
+                while os.path.exists(os.path.join(worlds_dir, world_id)):
+                    world_id = new_world_id(manifest["name"])
             destination = os.path.join(worlds_dir, world_id)
             manifest["id"] = world_id
             manifest["updated_at"] = int(time.time())
@@ -296,9 +299,11 @@ def _import_project_backup(archive_path: str, worlds_dir: str, *,
             if os.path.isfile(regional_path):
                 with open(regional_path, "r", encoding="utf-8") as handle:
                     regional = json.load(handle)
-                for project in regional.get("projects") or []:
-                    project["parent_world_id"] = world_id
-                atomic_write_json(regional_path, regional)
+                projects = regional.get("projects") or []
+                if any(project.get("parent_world_id") != world_id for project in projects):
+                    for project in projects:
+                        project["parent_world_id"] = world_id
+                    atomic_write_json(regional_path, regional)
             linked = metadata.get('linked_scenes', [])
             if (not isinstance(linked, list) or len(linked) > 100
                     or any(not isinstance(name, str) or not re.fullmatch(r'scene_[0-9a-f]{32}\.atlas-scene', name) for name in linked)
@@ -329,7 +334,9 @@ def _import_project_backup(archive_path: str, worlds_dir: str, *,
                     expanded += sum(info.file_size for info in scene_archive.infolist())
                 if expanded > MAX_UNCOMPRESSED_BYTES:
                     raise ValueError('World and scenes expand beyond the 40 GB safety limit')
-            if linked:
+            if linked and restore_id:
+                _keep_scene_copies(Path(temporary), linked)
+            elif linked:
                 from . import scene_tree, scene_hierarchy, world_scene_import
                 payloads, originals = {}, {}
                 for name in linked:
@@ -360,7 +367,7 @@ def _import_project_backup(archive_path: str, worlds_dir: str, *,
                 remove_tree(Path(temporary)/'linked_scenes')
                 world_scene_import.publish(ready,scene_root,imported_scene_ids)
             replace_file(temporary, destination)
-            if linked:
+            if linked and not restore_id:
                 world_scene_import.recover(scene_root)
         except Exception:
             from .world_scene_import import recover
@@ -369,6 +376,25 @@ def _import_project_backup(archive_path: str, worlds_dir: str, *,
             raise
     return {"world_id": world_id, "metadata": metadata,
             "scene_ids": imported_scene_ids}
+
+
+def _keep_scene_copies(folder: Path, linked) -> None:
+    """A restored world's scenes are still in the scene library, as they were.
+
+    The copies packed with it stay in the world as content-addressed recovery
+    files, so a scene changed or removed while the world was archived is never
+    lost, and a second restore of the same bytes adds nothing.
+    """
+    target = folder / 'snapshots' / 'collection-scenes'
+    target.mkdir(parents=True, exist_ok=True)
+    for name in linked:
+        packed = folder / 'linked_scenes' / name
+        with packed.open('rb') as stream:
+            digest = hashlib.file_digest(stream, 'sha256').hexdigest()
+        kept = target / f"{name.removesuffix('.atlas-scene')}-{digest}.atlas-scene"
+        if not kept.exists():
+            replace_file(packed, kept)
+    remove_tree(folder / 'linked_scenes')
 
 
 def _import_atlas_project(archive, worlds_dir, manifest_updates):

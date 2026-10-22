@@ -1,4 +1,8 @@
-"""Collection identity, independent edition draws and lossless edited-world archives."""
+"""Collection identity, independent edition draws and lossless edited-world archives.
+
+An archive is a verified compact project backup in the card's folder; the
+world itself goes to the Trash. Exits are simulated between every two steps.
+"""
 import io
 import json
 from pathlib import Path
@@ -26,22 +30,6 @@ def retained(directory):
     return {name:info['sha256'] for name,info in cards.inventory(directory)[0].items()}
 
 
-@pytest.mark.parametrize('valid', [True, False])
-def test_pre_journal_archive_marker_from_older_writer_is_recovered_safely(saved,valid):
-    card=cards.ensure(saved);expected=retained(saved)
-    owner=saved.parent/('.collection-'+card['id']+'.owner')
-    atomic_write_json(str(owner),dict(card_id=card['id'] if valid else 'unrelated',token='a'*32))
-    package=cards.card_folder(card['id'])/'archive-unreferenced.cartovox'
-    package.write_bytes(b'Keep this older recovery package')
-    result=cards.listing()
-    assert bool(result['damaged']) is not valid
-    assert owner.exists() is not valid
-    assert retained(saved)==expected and package.read_bytes()==b'Keep this older recovery package'
-    if valid:
-        cards.archive(card['id']);cards.restore(card['id'])
-        assert retained(saved)==expected
-
-
 def test_mismatched_folder_identity_is_rejected_before_archiving(saved):
     card=cards.ensure(saved)
     manifest=load_manifest(str(saved))
@@ -54,17 +42,21 @@ def test_mismatched_folder_identity_is_rejected_before_archiving(saved):
 
 
 def test_edited_world_archive_restore_and_portable_backup(saved,tmp_path):
+    from world.trash import list_trash
     for name in ['codex/author.md','writing/manuscript.json','campaigns.json','chronicle.json',
                  'overrides.json','unknown/future-version.data','renders/my-only-export/portrait.png']:
         path=saved/name;path.parent.mkdir(parents=True,exist_ok=True)
         path.write_bytes(('Authored content for '+name).encode())
     cache=saved/'.render-cache'/'evictable.bin';cache.parent.mkdir();cache.write_bytes(b'x'*2_000_000)
     card=cards.ensure(saved,stats={'continent_count':3,'highest_peak_m':8000})
+    update_manifest(str(saved),{'name':'The Renamed Reach'})
     expected=retained(saved)
     preview=cards.archive(card['id'],prepare_only=True)
     assert saved.exists() and preview['archive']['saved_bytes']>1_000_000
     archive=cards.archive(card['id'])
     assert archive['state']=='archived' and not saved.exists()
+    # The world is in the Trash, recoverable there too, not deleted.
+    assert [row['world_id'] for row in list_trash()]==[saved.name]
     assert cards.listing()['cards'][0]['id']==card['id']
     package=cards.archive_file(archive)
     # The package also remains a normal portable CartoVox project backup.
@@ -79,8 +71,10 @@ def test_edited_world_archive_restore_and_portable_backup(saved,tmp_path):
     actual=retained(saved)
     assert {k:v for k,v in actual.items() if k!='project/world.json'}=={k:v for k,v in expected.items() if k!='project/world.json'}
     assert load_manifest(str(saved))['is_favorite'] is True
+    assert load_manifest(str(saved))['name']=='The Renamed Reach'
     assert not cache.exists() and not package.exists()
     assert cards.listing()['cards'][0]['is_favorite'] is True
+    assert cards.listing()['cards'][0]['name']=='The Renamed Reach'
     assert cards.ensure(saved)['id']==card['id']
 
 
@@ -196,27 +190,6 @@ def test_archive_export_failure_and_changed_source_keep_every_file(saved,monkeyp
     assert cards.read(card['id'])['state']=='active'
 
 
-def test_archive_commit_failure_rolls_the_original_folder_back(saved,monkeypatch):
-    card=cards.ensure(saved);before=retained(saved);real=cards.write
-    def fail(value):
-        if value['state']=='archived':raise OSError('simulated full disk')
-        real(value)
-    monkeypatch.setattr(cards,'write',fail)
-    with pytest.raises(OSError,match='full disk'):cards.archive(card['id'])
-    assert saved.exists() and retained(saved)==before
-    assert cards.read(card['id'])['state']=='active'
-
-
-def test_restore_publish_failure_keeps_archive_for_retry(saved,monkeypatch):
-    card=cards.ensure(saved);cards.archive(card['id']);source=cards.archive_file(cards.read(card['id']))
-    real=cards.rename_path
-    monkeypatch.setattr(cards,'rename_path',lambda *_:(_ for _ in ()).throw(OSError('publish failed')))
-    with pytest.raises(OSError,match='publish failed'):cards.restore(card['id'])
-    assert source.exists() and not saved.exists() and cards.read(card['id'])['state']=='archived'
-    monkeypatch.setattr(cards,'rename_path',real)
-    assert cards.restore(card['id'])['state']=='active'
-
-
 def test_symlinks_are_refused_before_any_world_is_removed(saved,tmp_path):
     card=cards.ensure(saved);outside=tmp_path/'outside.txt';outside.write_text('only copy')
     (saved/'linked.txt').symlink_to(outside)
@@ -230,17 +203,6 @@ def test_cancelled_preview_removes_only_its_generated_package(saved):
     before=retained(saved)
     cards.discard_preview(card['id'])
     assert retained(saved)==before and not package.exists()
-
-
-def test_external_imported_input_is_bundled_and_restores_without_the_original(saved,tmp_path):
-    outside=tmp_path/'original-heightmap.png';outside.write_bytes((saved/'01_relief.png').read_bytes())
-    config=json.loads((saved/'world_config.json').read_text());config['terrain_heightmap_path']=str(outside)
-    atomic_write_json(str(saved/'world_config.json'),config)
-    card=cards.ensure(saved);cards.archive(card['id']);outside.unlink()
-    cards.restore(card['id'])
-    config=json.loads((saved/'world_config.json').read_text())
-    assert config['terrain_heightmap_path'].startswith('.collection-inputs/')
-    assert (saved/config['terrain_heightmap_path']).is_file()
 
 
 def test_linked_scenes_and_their_snapshots_are_preserved(saved):
@@ -259,32 +221,6 @@ def test_linked_scenes_and_their_snapshots_are_preserved(saved):
     assert {p.relative_to(directory).as_posix():p.read_bytes() for p in directory.rglob('*') if p.is_file()}==before
     recovered=list((saved/'snapshots'/'collection-scenes').glob(scene['id']+'-*.atlas-scene'))
     assert len(recovered)==1 and recovered[0].read_bytes()==snapshot
-
-
-def test_interrupted_archive_and_cleanup_recover_without_data_loss(saved,monkeypatch):
-    card=cards.ensure(saved);before=retained(saved);real=cards.write
-    class Interrupted(BaseException):pass
-    def stop(value):
-        if value['state']=='archived':raise Interrupted()
-        real(value)
-    monkeypatch.setattr(cards,'write',stop)
-    with pytest.raises(Interrupted):cards.archive(card['id'])
-    assert not saved.exists() and cards.read(card['id'])['state']=='archiving'
-    monkeypatch.setattr(cards,'write',real)
-    with cards.transaction():cards.recover(cards.read(card['id']))
-    assert retained(saved)==before and cards.read(card['id'])['state']=='active'
-
-
-def test_interrupted_restore_can_resume_from_verified_archive(saved,monkeypatch):
-    card=cards.ensure(saved);cards.archive(card['id']);real=cards.rename_path
-    class Interrupted(BaseException):pass
-    monkeypatch.setattr(cards,'rename_path',lambda *_:(_ for _ in ()).throw(Interrupted()))
-    with pytest.raises(Interrupted):cards.restore(card['id'])
-    assert cards.read(card['id'])['state']=='restoring'
-    monkeypatch.setattr(cards,'rename_path',real)
-    with cards.transaction():cards.recover(cards.read(card['id']))
-    assert cards.restore(card['id'])['state']=='active'
-    assert not list(saved.parent.glob('.collection-restore-*'))
 
 
 def test_collection_routes_refuse_mutations_while_jobs_are_active(saved):
@@ -368,42 +304,6 @@ def test_reused_folder_identity_cannot_open_archive_or_edit_an_unrelated_world(s
     assert replacement.exists() and cards.read(second['id'])['is_favorite'] is True
 
 
-def test_failure_before_archive_journal_removes_only_owned_temporary_files(saved,monkeypatch):
-    card=cards.ensure(saved);real=cards.write
-    def full(value):
-        if value['state']=='archiving':raise OSError('Journal disk full')
-        real(value)
-    monkeypatch.setattr(cards,'write',full)
-    with pytest.raises(OSError,match='Journal disk full'):cards.archive(card['id'])
-    assert saved.is_dir() and not list(saved.parent.glob('.collection-*.owner'))
-    monkeypatch.setattr(cards,'write',real)
-    assert cards.archive(card['id'])['state']=='archived'
-
-
-def test_partial_cleanup_recovers_from_the_complete_verified_archive(saved,monkeypatch):
-    card=cards.ensure(saved);expected=(saved/'01_relief.png').read_bytes();real=cards.remove_tree
-    def partial(path,*args,**kwargs):
-        if Path(path).name=='.collection-'+card['id']:
-            (Path(path)/'01_relief.png').unlink()
-            raise OSError('Cleanup interrupted')
-        return real(path,*args,**kwargs)
-    monkeypatch.setattr(cards,'remove_tree',partial)
-    with pytest.raises(OSError,match='Cleanup interrupted'):cards.archive(card['id'])
-    assert not saved.exists() and cards.read(card['id'])['state']=='archived'
-    monkeypatch.setattr(cards,'remove_tree',real)
-    cards.restore(card['id'])
-    assert (saved/'01_relief.png').read_bytes()==expected
-
-
-def test_recovery_never_deletes_an_unowned_staging_directory(saved):
-    card=cards.ensure(saved);cards.archive(card['id'])
-    unrelated=saved.parent/('.collection-'+card['id']);unrelated.mkdir()
-    (unrelated/'only-copy.txt').write_text('Do not delete')
-    with pytest.raises(ValueError,match='ownership'):cards.restore(card['id'])
-    assert (unrelated/'only-copy.txt').read_text()=='Do not delete'
-    assert cards.archive_file(cards.read(card['id'])).exists()
-
-
 def test_sculpted_heights_and_durable_brush_records_are_restored_exactly(saved):
     import numpy as np
     from world.override import apply_elevation_nudges, save_world_overrides
@@ -467,83 +367,6 @@ def test_imported_receipt_without_marker_or_local_ticket_does_not_get_a_second_c
     assert len(cards.listing()['cards'])==1
 
 
-@pytest.mark.parametrize('interrupt_at',['publish','active_commit','archive_unlink'])
-def test_restore_recovery_finishes_publication_and_cleanup(saved,monkeypatch,interrupt_at):
-    card=cards.ensure(saved);expected=retained(saved)
-    cards.archive(card['id']);source=cards.archive_file(cards.read(card['id']))
-    class Interrupted(BaseException):pass
-    real_rename=cards.rename_path;real_write=cards.write;real_unlink=Path.unlink
-    def rename(*args):
-        real_rename(*args)
-        if interrupt_at=='publish':raise Interrupted()
-    def write(value):
-        real_write(value)
-        if interrupt_at=='active_commit' and value['state']=='active':raise Interrupted()
-    def unlink(path,*args,**kwargs):
-        real_unlink(path,*args,**kwargs)
-        if interrupt_at=='archive_unlink' and path==source:raise Interrupted()
-    with monkeypatch.context() as patch:
-        patch.setattr(cards,'rename_path',rename);patch.setattr(cards,'write',write);patch.setattr(Path,'unlink',unlink)
-        with pytest.raises(Interrupted):cards.restore(card['id'])
-    result=cards.listing()
-    assert not result['damaged'] and result['cards'][0]['state']=='active'
-    assert cards.read(card['id'])['archive'] is None and not source.exists()
-    assert not list(saved.parent.glob('.collection-*'))
-    assert retained(saved)==expected
-    cards.archive(card['id']);cards.restore(card['id'])
-    assert retained(saved)==expected
-
-
-def test_restore_journal_failure_does_not_leave_staging_files(saved,monkeypatch):
-    card=cards.ensure(saved);cards.archive(card['id']);real=cards.write
-    def fail(value):
-        if value['state']=='restoring':raise OSError('Full disk before restore')
-        return real(value)
-    with monkeypatch.context() as patch:
-        patch.setattr(cards,'write',fail)
-        with pytest.raises(OSError,match='Full disk'):cards.restore(card['id'])
-    assert not list(saved.parent.glob('.collection-*'))
-    assert cards.restore(card['id'])['state']=='active'
-
-
-def test_archive_cleanup_owner_is_recovered_even_when_staged_world_is_gone(saved,monkeypatch):
-    card=cards.ensure(saved);real=Path.unlink
-    def fail(path,*args,**kwargs):
-        if path.name=='.collection-'+card['id']+'.owner':raise OSError('Owner cleanup failed')
-        return real(path,*args,**kwargs)
-    with monkeypatch.context() as patch:
-        patch.setattr(Path,'unlink',fail)
-        with pytest.raises(OSError,match='Owner cleanup'):cards.archive(card['id'])
-    cards.restore(card['id'])
-    assert not list(saved.parent.glob('.collection-*'))
-    assert cards.archive(card['id'])['state']=='archived'
-
-
-def test_edits_arriving_at_archive_rename_are_kept(saved,monkeypatch):
-    card=cards.ensure(saved);real=cards.rename_path
-    def changed(source,destination):
-        real(source,destination)
-        if Path(source)==saved:(Path(destination)/'late-author-edit.md').write_text('Keep this edit')
-    monkeypatch.setattr(cards,'rename_path',changed)
-    with pytest.raises(ValueError,match='changed'):cards.archive(card['id'])
-    assert saved.is_dir() and (saved/'late-author-edit.md').read_text()=='Keep this edit'
-    assert cards.read(card['id'])['state']=='active'
-
-
-def test_portable_import_verifies_collection_inventory_before_publishing(saved,tmp_path):
-    from world.project_backup import import_project_backup
-    card=cards.ensure(saved);cards.archive(card['id'])
-    original=cards.archive_file(cards.read(card['id']));damaged=tmp_path/'damaged.cartovox'
-    with zipfile.ZipFile(original) as source,zipfile.ZipFile(damaged,'w',zipfile.ZIP_DEFLATED) as target:
-        for item in source.infolist():
-            data=source.read(item)
-            if item.filename=='project/world_data.npz':data=b'Corrupted edited heights'
-            target.writestr(item,data)
-    destination=tmp_path/'imported-worlds';destination.mkdir()
-    with pytest.raises(ValueError,match='checksum|size mismatch'):import_project_backup(str(damaged),str(destination))
-    assert not list(destination.iterdir())
-
-
 @pytest.mark.parametrize('absolute',[False,True])
 def test_required_import_in_a_cache_folder_survives_and_missing_input_blocks_archive(saved,absolute):
     path=saved/'.stage-cache'/'only-input.npz';path.parent.mkdir();path.write_bytes(b'Imported authored terrain')
@@ -578,34 +401,6 @@ def test_damaged_marker_reports_a_problem_without_drawing_again(saved,monkeypatc
     assert cards.read(card['id'])['edition']=='mythic'
 
 
-def test_archive_journal_with_missing_original_keeps_the_verified_recovery_package(saved,monkeypatch):
-    card=cards.ensure(saved);real=cards.write
-    class Interrupted(BaseException):pass
-    def stop(value):
-        if value['state']=='archived':raise Interrupted()
-        real(value)
-    with monkeypatch.context() as patch:
-        patch.setattr(cards,'write',stop)
-        with pytest.raises(Interrupted):cards.archive(card['id'])
-    shutil.rmtree(saved.parent/('.collection-'+card['id']))
-    with cards.transaction():recovered=cards.recover(cards.read(card['id']))
-    assert recovered['state']=='archived' and cards.archive_file(recovered).is_file()
-    assert cards.restore(card['id'])['state']=='active'
-
-
-def test_portable_collection_import_rebinds_absolute_project_local_inputs(saved,tmp_path):
-    from world.project_backup import import_project_backup
-    source=saved/'authored-heightmap.png';source.write_bytes((saved/'01_relief.png').read_bytes())
-    config=json.loads((saved/'world_config.json').read_text());config['terrain_heightmap_path']=str(source)
-    atomic_write_json(str(saved/'world_config.json'),config)
-    card=cards.ensure(saved);archived=cards.archive(card['id'])
-    elsewhere=tmp_path/'elsewhere'/'worlds';elsewhere.mkdir(parents=True)
-    imported=elsewhere/import_project_backup(str(cards.archive_file(archived)),str(elsewhere))['world_id']
-    config=json.loads((imported/'world_config.json').read_text())
-    assert config['terrain_heightmap_path']=='authored-heightmap.png'
-    assert (imported/config['terrain_heightmap_path']).read_bytes()==(imported/'01_relief.png').read_bytes()
-
-
 def test_restore_retains_snapshots_of_deleted_or_changed_linked_scenes(saved):
     import base64
     from world import scene_projects as scenes
@@ -628,43 +423,6 @@ def test_restore_retains_snapshots_of_deleted_or_changed_linked_scenes(saved):
     assert backups[0].read_bytes()==snapshot and scenes.resolve(recovered['id']).is_dir()
 
 
-def test_pending_restore_does_not_delete_an_unowned_marker(saved,monkeypatch):
-    card=cards.ensure(saved);cards.archive(card['id'])
-    class Interrupted(BaseException):pass
-    with monkeypatch.context() as patch:
-        patch.setattr(cards,'rename_path',lambda *_:(_ for _ in ()).throw(Interrupted()))
-        with pytest.raises(Interrupted):cards.restore(card['id'])
-    pending=cards.read(card['id']);stage,owner=cards.restore_paths(pending)
-    shutil.rmtree(stage);owner.write_text('An unrelated owner')
-    with cards.transaction(),pytest.raises(ValueError,match='ownership'):cards.recover(pending)
-    assert owner.read_text()=='An unrelated owner'
-    assert cards.archive_file(cards.read(card['id'])).is_file()
-
-
-@pytest.mark.parametrize('changed',[False,True])
-def test_input_relocation_preserves_only_an_already_valid_completion_seal(saved,tmp_path,changed):
-    from world import publication
-    source=tmp_path/'external-heightmap.png';source.write_bytes((saved/'01_relief.png').read_bytes())
-    config=json.loads((saved/'world_config.json').read_text());config['terrain_heightmap_path']=str(source)
-    atomic_write_json(str(saved/'world_config.json'),config)
-    seal=dict(schema_version=1,phase='complete',build_id='a'*32,
-              files={name:cards._digest(saved/name) for name in publication._inventory(saved)},
-              outputs={'numerical':True,'summary':True})
-    atomic_write_json(str(saved/publication.FILENAME),seal)
-    assert publication.verify(saved)['verified']
-    if changed:(saved/'world_lore.json').write_text('{}')
-    card=cards.ensure(saved);cards.archive(card['id']);source.unlink();cards.restore(card['id'])
-    assert publication.verify(saved)['verified'] is (not changed)
-
-
-def test_disagreeing_project_receipts_are_reported_without_minting_a_card(saved):
-    card=cards.ensure(saved)
-    update_manifest(str(saved),{'collection_card_id':'card_'+'1'*32})
-    result=cards.listing()
-    assert result['damaged'] and len(result['cards'])==1
-    assert result['cards'][0]['id']==card['id']
-
-
 def test_copy_cannot_take_a_card_when_original_marker_is_missing(saved):
     card=cards.ensure(saved)
     clone=saved.parent/'copied-world';shutil.copytree(saved,clone)
@@ -676,27 +434,6 @@ def test_copy_cannot_take_a_card_when_original_marker_is_missing(saved):
     # depending on a prior Library refresh to make the package restorable.
     cards.archive(card['id']);cards.restore(card['id'])
     assert cards.ensure(saved)['id']==card['id']
-
-
-def test_archive_rollback_cleanup_remains_journalled_until_it_finishes(saved,monkeypatch):
-    card=cards.ensure(saved);real_write=cards.write;real_unlink=Path.unlink
-    class Interrupted(BaseException):pass
-    def stop(value):
-        if value['state']=='archived':raise Interrupted()
-        return real_write(value)
-    with monkeypatch.context() as patch:
-        patch.setattr(cards,'write',stop)
-        with pytest.raises(Interrupted):cards.archive(card['id'])
-    def fail(path,*args,**kwargs):
-        if path.name=='.collection-'+card['id']+'.owner':raise OSError('Rollback cleanup failed')
-        return real_unlink(path,*args,**kwargs)
-    with monkeypatch.context() as patch,cards.transaction():
-        patch.setattr(Path,'unlink',fail)
-        with pytest.raises(OSError,match='Rollback cleanup'):cards.recover(cards.read(card['id']))
-    assert saved.is_dir() and cards.read(card['id'])['state']=='archiving'
-    with cards.transaction():assert cards.recover(cards.read(card['id']))['state']=='active'
-    assert not list(saved.parent.glob('.collection-*'))
-    cards.archive(card['id']);cards.restore(card['id'])
 
 
 def test_prepared_backup_becomes_recoverable_when_active_world_disappears(saved):
@@ -719,3 +456,149 @@ def test_discard_failure_keeps_its_reference_and_missing_preview_can_be_cleared(
     assert cards.archive_file(cards.read(card['id']))==package
     package.unlink()
     assert cards.discard_preview(card['id'])['archive'] is None and saved.exists()
+
+
+class Interrupted(BaseException):
+    """A process exit, as far as the code under test can tell."""
+
+
+def _packages(card):
+    return sorted(path.name for path in cards.card_folder(card['id']).glob('archive-*.cartovox'))
+
+
+def test_an_exit_before_the_archive_commits_keeps_the_world_and_no_package(saved,monkeypatch):
+    card=cards.ensure(saved);before=retained(saved);real=cards.write
+    def stop(value):
+        if value['state']=='archived':raise Interrupted()
+        real(value)
+    with monkeypatch.context() as patch:
+        patch.setattr(cards,'write',stop)
+        with pytest.raises(Interrupted):cards.archive(card['id'])
+    assert retained(saved)==before and cards.read(card['id'])['state']=='active'
+    assert _packages(card)==[]
+    assert cards.archive(card['id'])['state']=='archived'
+
+
+@pytest.mark.parametrize('moved',[False,True])
+def test_an_exit_around_the_move_to_trash_recovers_without_data_loss(saved,monkeypatch,moved):
+    from world import trash
+    card=cards.ensure(saved);before=retained(saved);real=trash.move_to_trash
+    def exit_at_move(directory,world_id):
+        if moved:real(directory,world_id)
+        raise Interrupted()
+    with monkeypatch.context() as patch:
+        patch.setattr(trash,'move_to_trash',exit_at_move)
+        with pytest.raises(Interrupted):cards.archive(card['id'])
+    assert cards.read(card['id'])['state']=='archived' and len(_packages(card))==1
+    row=cards.listing()['cards'][0]
+    if moved:
+        # Committed and moved: an ordinary archive.
+        assert row['state']=='archived' and not saved.exists()
+        cards.restore(card['id'])
+    else:
+        # Committed but still here: the world wins, its package is a prepared backup.
+        assert row['state']=='active' and row['archive'] and retained(saved)==before
+        with cards.transaction():assert cards.recover(cards.read(card['id']))['state']=='active'
+        cards.archive(card['id']);cards.restore(card['id'])
+    assert retained(saved)==before and _packages(card)==[]
+
+
+@pytest.mark.parametrize('step',['publish','active_commit','package_delete','final_commit'])
+def test_an_exit_during_restore_never_loses_the_world_or_its_package(saved,monkeypatch,step):
+    from world import project_backup
+    card=cards.ensure(saved);expected=retained(saved)
+    cards.archive(card['id']);source=cards.archive_file(cards.read(card['id']))
+    real_import=project_backup.import_project_backup;real_write=cards.write;real_unlink=Path.unlink
+    def publish_then_exit(*args,**kwargs):
+        real_import(*args,**kwargs)
+        if step=='publish':raise Interrupted()
+    def write(value):
+        if step=='final_commit' and value['state']=='active' and value['archive'] is None:raise Interrupted()
+        real_write(value)
+        if step=='active_commit' and value['state']=='active':raise Interrupted()
+    def unlink(path,*args,**kwargs):
+        if step=='package_delete' and path==source:raise Interrupted()
+        return real_unlink(path,*args,**kwargs)
+    with monkeypatch.context() as patch:
+        patch.setattr(project_backup,'import_project_backup',publish_then_exit)
+        patch.setattr(cards,'write',write);patch.setattr(Path,'unlink',unlink)
+        with pytest.raises(Interrupted):cards.restore(card['id'])
+    assert retained(saved)==expected
+    result=cards.listing()
+    assert not result['damaged'] and result['cards'][0]['state']=='active'
+    # The package is kept while it may be the last copy; once the world is
+    # back it is an ordinary prepared backup the author can remove.
+    if source.exists():
+        assert cards.discard_preview(card['id'])['archive'] is None
+    with cards.transaction():assert cards.recover(cards.read(card['id']))['archive'] is None
+    assert not source.exists() and _packages(card)==[]
+    cards.archive(card['id']);cards.restore(card['id'])
+    assert retained(saved)==expected
+
+
+def test_a_failed_publish_keeps_the_archive_for_a_retry(saved,monkeypatch):
+    from world import project_backup
+    card=cards.ensure(saved);cards.archive(card['id']);source=cards.archive_file(cards.read(card['id']))
+    with monkeypatch.context() as patch:
+        patch.setattr(project_backup,'replace_file',lambda *_:(_ for _ in ()).throw(OSError('publish failed')))
+        with pytest.raises(OSError,match='publish failed'):cards.restore(card['id'])
+    assert source.exists() and not saved.exists() and cards.read(card['id'])['state']=='archived'
+    assert not list(saved.parent.glob('.import-*'))
+    assert cards.restore(card['id'])['state']=='active'
+
+
+def test_an_external_input_stays_where_it_is_and_still_reads(saved,tmp_path):
+    outside=tmp_path/'original-heightmap.png';outside.write_bytes((saved/'01_relief.png').read_bytes())
+    config=json.loads((saved/'world_config.json').read_text(encoding='utf-8'));config['terrain_heightmap_path']=str(outside)
+    atomic_write_json(str(saved/'world_config.json'),config)
+    card=cards.ensure(saved);cards.archive(card['id'])
+    assert outside.is_file()
+    cards.restore(card['id'])
+    assert json.loads((saved/'world_config.json').read_text(encoding='utf-8'))['terrain_heightmap_path']==str(outside)
+
+
+@pytest.mark.parametrize('changed',[False,True])
+def test_archive_and_restore_keep_only_an_already_valid_completion_seal(saved,changed):
+    from world import publication
+    seal=dict(schema_version=1,phase='complete',build_id='a'*32,
+              files={name:cards._digest(saved/name) for name in publication._inventory(saved)},
+              outputs={'numerical':True,'summary':True})
+    atomic_write_json(str(saved/publication.FILENAME),seal)
+    assert publication.verify(saved)['verified']
+    if changed:(saved/'world_lore.json').write_text('{}',encoding='utf-8')
+    card=cards.ensure(saved);cards.archive(card['id']);cards.restore(card['id'])
+    assert publication.verify(saved)['verified'] is (not changed)
+
+
+def test_the_listing_never_writes_and_cards_are_issued_once_when_edited(saved):
+    def files():
+        return {path:path.stat().st_mtime_ns for path in saved.parent.parent.rglob('*') if path.is_file()}
+    before=files()
+    result=cards.listing()
+    # A world without a card is not given one by looking at the Library.
+    assert result['cards']==[] and files()==before and not cards.root().exists()
+    issued=cards.issue_missing(saved)
+    assert issued and cards.listing()['cards'][0]['id']==issued['id']
+    stamped=files()
+    assert cards.issue_missing(saved) is None and cards.ensure(saved)==issued
+    # Nothing is rewritten when nothing changed.
+    assert files()==stamped
+
+
+def test_a_renamed_folder_takes_its_card_along(saved):
+    from world.world_move import move_world
+    card=cards.ensure(saved)
+    moved=move_world(str(saved.parent),saved.name,'renamed-reach')
+    assert moved['world_id']=='renamed-reach'
+    row=cards.listing()['cards'][0]
+    assert row['id']==card['id'] and row['world_id']=='renamed-reach' and row['state']=='active'
+
+
+def test_disagreeing_project_receipts_are_reported_without_minting_a_card(saved):
+    card=cards.ensure(saved)
+    update_manifest(str(saved),{'collection_card_id':'card_'+'1'*32})
+    assert cards.issue_missing(saved) is None
+    with pytest.raises(ValueError,match='disagree'):cards.ensure(saved)
+    result=cards.listing()
+    assert len(result['cards'])==1 and result['cards'][0]['id']==card['id']
+    assert result['cards'][0]['state']=='unavailable'

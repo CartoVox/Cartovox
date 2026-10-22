@@ -803,6 +803,13 @@ def import_project_backup_upload(upload_path: str,
 
     try:
         imported = import_project_backup(upload_path, worlds_root)
+        try:
+            # An imported project brings its card's receipt; it is issued
+            # here, as a build's is when it finishes.
+            from world.world_collection import ensure
+            ensure(os.path.join(worlds_root, imported["world_id"]))
+        except (OSError, ValueError):
+            pass
         rebuild_index()
         invalidate_search_index(worlds_root)
         world = get_world(imported["world_id"])

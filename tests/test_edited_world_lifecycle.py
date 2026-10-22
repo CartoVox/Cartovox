@@ -64,7 +64,7 @@ def test_rebuild_map_carries_saved_views_and_retired_atlas_companions(original, 
 
 @pytest.mark.parametrize('external', [False, True])
 @pytest.mark.parametrize('stale', [False, True])
-def test_archive_relocates_preservation_recipe_without_releasing_held_world(saved, tmp_path, external, stale):
+def test_archive_and_restore_keep_a_held_world_and_its_input_in_place(saved, tmp_path, external, stale):
     from world.config import load_saved_config
     from world.override import get_world_overrides
     source = (tmp_path if external else saved)/'original-heightmap.png'
@@ -79,9 +79,9 @@ def test_archive_relocates_preservation_recipe_without_releasing_held_world(save
         atomic_write_json(str(saved/'world_config.json'), config)
     card = cards.ensure(saved)
     cards.archive(card['id'])
-    if external:
-        source.unlink()
     cards.restore(card['id'])
+    # The world returns to its own folder, so its input reference still reads.
+    assert read_json(str(saved/'world_config.json'))['terrain_heightmap_path'] == str(source)
     cfg, _ = load_saved_config(read_json(str(saved/'world_config.json')))
     if stale:
         with pytest.raises(ValueError, match='preserving its rivers'):

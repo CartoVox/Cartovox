@@ -420,6 +420,10 @@ def _build_saved_fixture(world_id: str, display_name: str,
     rebuild_index()
     from atlas_helpers import stamp_atlas
     stamp_atlas(world_dir)
+    # A finished build issues its collection card (world/job_runners.py);
+    # the Library listing only reads cards.
+    from world.world_collection import ensure
+    ensure(world_dir)
     return world_dir
 
 

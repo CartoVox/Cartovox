@@ -822,7 +822,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             return self._send_registered_response(response)
 
         from studio_routes.collection import dispatch_collection_route
-        response = dispatch_collection_route('GET', path, context={'active_worlds': [row['world_id'] for row in active_jobs_snapshot()]})
+        response = dispatch_collection_route('GET', path)
         if response is not None:
             return self._send_registered_response(response)
 
@@ -982,7 +982,15 @@ class StudioHandler(BaseHTTPRequestHandler):
         from world.edit_session import claim
         with document_lock(directory):
             claim(directory)
-            return callback()
+            result = callback()
+        try:
+            # A finished world this session edits gets its card if it has
+            # none; the Library listing never writes one.
+            from world.world_collection import issue_missing
+            issue_missing(directory)
+        except (OSError, ValueError, RuntimeError):
+            pass
+        return result
 
     def _post_adapters(self, path, body):
         from studio_routes.collection import dispatch_collection_route

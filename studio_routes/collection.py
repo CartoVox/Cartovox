@@ -1,5 +1,5 @@
 """Library collection routes; mutation guards are supplied by the job registry."""
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Mapping
 import json
 import re
 from typing import Any, TypedDict
@@ -10,7 +10,6 @@ from .parsers import BinaryResponse, FileResponse, JsonObject, JsonResponse, Rou
 
 
 class _CollectionContext(TypedDict, total=False):
-    active_worlds: Collection[str]
     with_idle: Callable[[str, Callable[[], JsonObject]], JsonObject]
 
 COLLECTION_ROUTES = [('GET','/api/collection')]
@@ -23,7 +22,7 @@ def dispatch_collection_route(method: str, path: str, *,
                               context: _CollectionContext | None = None
                               ) -> RouteResponse | None:
     if path=='/api/collection' and method=='GET':
-        try: return JsonResponse(collection.listing(active_worlds=(context or {}).get('active_worlds',())))
+        try: return JsonResponse(collection.listing())
         except (OSError,ValueError,DocumentBusy) as exc: return JsonResponse({'error':str(exc)},409)
     match=re.fullmatch(r'/api/collection/(card_[0-9a-f]{32})/(image|thumbnail|record|backup|archive|restore|favorite|discard)',path)
     if not match:return None

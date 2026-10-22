@@ -342,6 +342,13 @@ def move_world(worlds_root: str, old_id: str, new_id: str, *,
         _record_alias(worlds_root, old_id, new_id)
     except OSError:
         pass
+    try:
+        # The world's collection card names its folder; it follows here.
+        # A move never issues a card, which would write into the world.
+        from .world_collection import issue_missing
+        issue_missing(new_dir, issue=False)
+    except (OSError, ValueError, RuntimeError):
+        pass
     _after_move(worlds_root, old_dir)
     for line in described:
         log(f"[library] updated {line}")
