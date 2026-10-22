@@ -516,6 +516,20 @@ def test_an_exit_around_the_move_to_trash_recovers_without_data_loss(saved,monke
     assert retained(saved)==before and _packages(card)==[]
 
 
+def test_a_restore_an_hour_later_keeps_the_last_edit_time(saved,monkeypatch):
+    # The exit tests above compare world.json byte for byte, which only held
+    # when the restore landed in the same second as the build.
+    import time
+    card=cards.ensure(saved);before=retained(saved)
+    cards.archive(card['id'])
+    later=time.time()+3600
+    monkeypatch.setattr(time,'time',lambda:later)
+    cards.restore(card['id'])
+    assert retained(saved)==before
+    cards.archive(card['id']);cards.favorite(card['id'],True);cards.restore(card['id'])
+    assert load_manifest(str(saved))['is_favorite'] is True and load_manifest(str(saved))['updated_at']==int(later)
+
+
 @pytest.mark.parametrize('step',['publish','active_commit','package_delete','final_commit'])
 def test_an_exit_during_restore_never_loses_the_world_or_its_package(saved,monkeypatch,step):
     from world import project_backup

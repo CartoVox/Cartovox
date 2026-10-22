@@ -482,8 +482,10 @@ def restore(identifier):
                 or manifest.get('created_at')!=card.get('world_created_at',manifest.get('created_at'))):
             raise ValueError('The archive world identity does not match this card; nothing was restored')
         # All original maps are restored from saved bytes, never rerolled.
+        # Only a favourite changed while archived touches world.json.
+        changed={} if bool(manifest.get('is_favorite'))==card['is_favorite'] else {'is_favorite':card['is_favorite']}
         import_project_backup(str(source),str(paths.worlds_root()),restore_id=directory.name,
-                              manifest_updates={'is_favorite':card['is_favorite']})
+                              manifest_updates=changed)
         _sync_tree(directory)  # Durable before its only other copy is deleted.
         package=card['archive']
         card['state']='active';write(card)

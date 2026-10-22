@@ -287,10 +287,18 @@ def _import_project_backup(archive_path: str, worlds_dir: str, *,
                 while os.path.exists(os.path.join(worlds_dir, world_id)):
                     world_id = new_world_id(manifest["name"])
             destination = os.path.join(worlds_dir, world_id)
-            manifest["id"] = world_id
-            manifest["updated_at"] = int(time.time())
-            manifest["project_status"] = "completed"
-            atomic_write_json(manifest_path, manifest)
+            if restore_id:
+                # A restored world comes back byte for byte: its last edit
+                # stays its last edit. The caller passes only what the author
+                # changed while it was archived.
+                if manifest.get("id") != world_id:
+                    manifest["id"] = world_id
+                    atomic_write_json(manifest_path, manifest)
+            else:
+                manifest["id"] = world_id
+                manifest["updated_at"] = int(time.time())
+                manifest["project_status"] = "completed"
+                atomic_write_json(manifest_path, manifest)
             if manifest_updates:
                 from .manifest import update_manifest
                 update_manifest(temporary, manifest_updates)
