@@ -237,8 +237,7 @@ def _validation_failure_message(checks: list[dict]) -> str:
     return message[:2400]
 
 
-def finish(world_dir: str | Path, *, numerical: bool = True, summary: bool = True,
-           preserved_legacy: dict | None = None) -> dict:
+def finish(world_dir: str | Path, *, numerical: bool = True, summary: bool = True) -> dict:
     """Validate and seal final outputs before the job can report completion."""
     from .folder_access import moving
     from .scientific_validation import validate_saved_world
@@ -268,16 +267,12 @@ def finish(world_dir: str | Path, *, numerical: bool = True, summary: bool = Tru
                 if not isinstance(value, dict) or not value:
                     raise ValueError(f"World publication has an empty or invalid {name}")
         validation = validate_saved_world(root) if numerical else None
-        legacy_preserved = False
-        if validation and preserved_legacy:
-            from .world_reproduction import preserves_legacy_validation
-            legacy_preserved = preserves_legacy_validation(root, validation, preserved_legacy)
         if not numerical:
             from .datum_migration_validation import saved_check
             datum_migration = saved_check(root)
             if datum_migration is not None and datum_migration.status == 'error':
                 raise ValueError(f'World publication validation failed: terrain.datum_migration; {datum_migration.message}')
-        if validation and not validation.get("integrity_passed", validation["passed"]) and not legacy_preserved:
+        if validation and not validation.get("integrity_passed", validation["passed"]):
             failed = [row for row in validation["checks"] if row["status"] == "error"]
             # A long upgrade must retain the evidence behind its failure, not
             # merely the invariant ID. This is diagnostic metadata on the
@@ -314,10 +309,6 @@ def finish(world_dir: str | Path, *, numerical: bool = True, summary: bool = Tru
         }
         if record.get("retired_outputs"):
             completed["retired_outputs"] = dict(record["retired_outputs"])
-        if legacy_preserved:
-            completed['validation']['preserved_legacy'] = {
-                'made_with': preserved_legacy['stamp'], 'failed_checks': preserved_legacy['errors'],
-                'note': 'Unchanged legacy simulation and canon retained; existing validation failures are not repaired or certified.'}
         atomic_write_json(str(root / FILENAME), completed)
         if record.get("owns_status"):
             update_manifest(str(root), {"project_status": "completed"})

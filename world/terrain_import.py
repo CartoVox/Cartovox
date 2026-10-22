@@ -937,11 +937,7 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
     # hydrology settles it from its own water budget, and it has no ocean
     # tide. Last, so the drainage above still reads it as open water.
     from .sea_basins import lakes_are_land
-    # A saved rebuild snapshot retains its categorical coast, including
-    # enclosed water classified as sea by an earlier generator. Ordinary
-    # imports still use the current lake/sea interpretation.
-    if not (snapshot and as_supplied and authored_land is not None):
-        land = lakes_are_land(grid, land)
+    land = lakes_are_land(grid, land)
     land_share = float(grid.cell_area_km2[land].sum() / grid.total_area_km2)
     if not land.any() or land.all():
         raise ValueError(

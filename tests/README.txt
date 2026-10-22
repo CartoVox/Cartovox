@@ -36,7 +36,3 @@ conservative because shared pages can be counted in several Chromium
 processes. Capacity journeys keep failure collectors, screenshots and memory
 receipts; giant request-body tracing is disabled to avoid duplicating uploads
 in the measurement.
-
-Historical compatibility fixtures generate edited worlds with the V8-V10 Git
-tags. Keep those tags available for compatibility verification and check the
-reported skips. Ordinary source-only distributions may lack historical tags.
