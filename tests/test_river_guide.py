@@ -221,6 +221,8 @@ def test_a_build_holds_the_guide_rivers_and_lake_and_only_mine_clears_the_rest(t
     # Shaped at its drawn extent on both passes; at cells this large (400 km)
     # the dry test climate leaves it a playa, so its water is not asserted.
     assert report["lakes"][0]["outlet"] and report["after_erosion"]["lakes"][0]["outlet"]
+    # Held at its level through the erosion passes.
+    assert report["after_erosion"]["lakes"][0]["level_m"] == report["lakes"][0]["level_m"]
     assert report["lakes_kept"]["lakes"][0]["cells"] == report["lakes"][0]["cells"]
     assert "generated_channel_cells_removed" in report["channels"]
 

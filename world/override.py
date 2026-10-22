@@ -1424,7 +1424,8 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         # the drainage repair reads the ground.
         held, author_ground.report["after_erosion"] = river_guide.shape_ground(
             grid, hyd.elev, land, author_ground.lines, author_ground.guide, basins=False,
-            lake_depth_m=float(cfg.lake_min_depth_m) + 5.0)
+            lake_depth_m=float(cfg.lake_min_depth_m) + 5.0,
+            levels={row["key"]: row["level_m"] for row in author_ground.report["lakes"]})
         hyd.elev = np.asarray(held, dtype=np.asarray(hyd.elev).dtype)
     eroded = hyd.elev
     erosion_flow_model_version = getattr(hyd, 'erosion_flow_model_version', None)

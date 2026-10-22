@@ -820,7 +820,8 @@ def line_mask(lines: Sequence[Mapping[str, Any]], width: int, height: int) -> np
 
 def shape_ground(grid, elevation: np.ndarray, land: np.ndarray,
                  lines: Sequence[Mapping[str, Any]], guide: Optional[Mapping[str, Any]] = None,
-                 *, basins: bool = True, lake_depth_m: float = 60.0
+                 *, basins: bool = True, lake_depth_m: float = 60.0,
+                 levels: Optional[Mapping[int, float]] = None
                  ) -> Tuple[np.ndarray, Dict[str, Any]]:
     """The ground graded so the author's rivers and lakes hold their water.
 
@@ -839,6 +840,9 @@ def shape_ground(grid, elevation: np.ndarray, land: np.ndarray,
     floor deepens away from the shore to ``lake_depth_m`` in the middle, so
     it counts as a lake. With ``basins`` the ground of each drawn basin that
     holds a river rises toward its outline, so the divides lie there.
+    ``levels`` (a lake's ``key`` to its ``level_m``, from an earlier pass)
+    holds each lake at that level: its outlet and rim are put back where
+    the erosion passes wore them below it.
     Returns the new elevation (a copy) and a report.
     """
     width, height = grid.w, grid.h
@@ -956,9 +960,14 @@ def shape_ground(grid, elevation: np.ndarray, land: np.ndarray,
                    if other not in lake_set and land_flat[other]}
             ground_rim = [cell for cell in rim if cell not in members]
             rim_low = min((z[cell] for cell in ground_rim), default=np.inf)
+            held = (levels or {}).get(int(min(lake)))
             if exit_cell is not None:
                 level = min(z[exit_cell], rim_low - RIM_MARGIN_M)
                 level = max(level, floor[exit_cell])
+                if held is not None:
+                    # The level it was given before the erosion passes: its
+                    # outlet is a sill, and the notch they cut is filled.
+                    level = float(held)
                 z[exit_cell] = level
                 # On down from the exit, still falling.
                 cell, previous = parent.get(exit_cell), exit_cell
@@ -969,6 +978,8 @@ def shape_ground(grid, elevation: np.ndarray, land: np.ndarray,
                     previous, cell = cell, parent.get(cell)
             else:
                 level = rim_low if np.isfinite(rim_low) else max(z[cell] for cell in lake)
+                if held is not None:
+                    level = float(held)
             dammed = [cell for cell in ground_rim if z[cell] < level + RIM_MARGIN_M]
             for cell in dammed:
                 z[cell] = level + RIM_MARGIN_M
@@ -994,7 +1005,7 @@ def shape_ground(grid, elevation: np.ndarray, land: np.ndarray,
                 z[cell] = min(z[cell], level - min(max(LAKE_MAX_DEPTH_M, lake_depth_m), down))
             row, column = divmod(int(first), width)
             report["lakes"].append({
-                "cells": len(lake), "level_m": round(float(level), 1),
+                "key": int(min(lake)), "cells": len(lake), "level_m": round(float(level), 1),
                 "outlet": None if exit_cell is None else {
                     "lon": round(float(grid.lon2d_deg.ravel()[exit_cell]), 3),
                     "lat": round(float(grid.lat2d_deg.ravel()[exit_cell]), 3)},
