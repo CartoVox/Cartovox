@@ -222,6 +222,16 @@ This note grows as the work lands.
   Worlds without a continent count are unchanged.
 - Create's scrolling panels, such as "Your world so far", fade at the edge
   that has more beyond it, so a list that scrolls no longer looks cut off.
+- Natural regions are now named after every other place on the map, so a
+  change that merges or splits a region no longer renames towns, realms,
+  rivers or the world itself. If a region's name ever matches another
+  place's, the region is the one that gets a new name.
+- Every river whose valley the sea drowned now has a name, not just the
+  largest rivers, so rias, firths and estuaries are called after their
+  rivers (on a test world, every one of the drowned river mouths shown on
+  the map now carries its river's name). Because names are drawn in a new
+  order, worlds built or rebuilt with this version have new names for many
+  places; a rebuild of a world keeps its names as before.
 
 ## Imported and drawn worlds
 
@@ -582,6 +592,10 @@ This note grows as the work lands.
   over a change made meanwhile in another window, a lore edit or a rebuild.
   Your draft is kept for you to review and apply again, and a large batch
   that stops partway does not repeat the names it had already saved.
+- A realm is renamed only through the rename tool. Some older worlds stored
+  a realm's new name a different way; those renames are no longer read, so
+  such a world may show the realm's generated name again after its next save
+  or rebuild. Rename the realm again to keep it.
 
 ## Campaigns and the tabletop
 

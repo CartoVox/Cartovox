@@ -74,7 +74,7 @@ from typing import Any, Dict, Mapping, Optional
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 77
+GENERATOR_EPOCH = 78
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -314,6 +314,9 @@ GENERATOR_CHANGES = (
     (77, "Delta V11",
      "Worlds with a continent count lose ghost coastlines at sea; a cut-off "
      "arm sinks with its shelf."),
+    (78, "Delta V11",
+     "Natural regions are named last, so region changes rename nothing else; "
+     "every river whose valley drowned is named."),
 )
 
 
