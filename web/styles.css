@@ -2364,7 +2364,7 @@ a { color: inherit; text-decoration: none; }
 .layer-btn.active { background: var(--bg-active); color: var(--ink); }
 .layer-btn.can-create {
   color: var(--accent-hi);
-  outline: 1px dashed color-mix(in srgb, var(--accent) 45%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
   outline-offset: -1px;
 }
 .layer-btn.can-create:hover { background: var(--accent-dim); color: var(--accent-hi); }
@@ -2449,7 +2449,7 @@ a { color: inherit; text-decoration: none; }
   background: var(--accent-dim);
   color: var(--accent-hi);
 }
-.map-atlas-variant.can-create { border-style: dashed; color: var(--accent-hi); }
+.map-atlas-variant.can-create { border-color: var(--accent-line); color: var(--accent-hi); }
 .map-atlas-variant:disabled { cursor: not-allowed; opacity: .38; }
 .map-atlas-variant span {
   margin-left: var(--space-1);
@@ -11950,7 +11950,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 
 @layer overrides {
   /* Disabled describes availability, not legibility. A shared neutral fill
-     and dashed edge survive theme, hover and workspace button variants;
+     and a plain muted edge survive theme, hover and workspace button variants;
      fading the whole control used to fade its explanation too. Native
      checks and sliders retain their platform's checked/track rendering. */
   :is(button, select, textarea):disabled,
@@ -11961,7 +11961,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
     color: var(--control-ink-muted);
     -webkit-text-fill-color: currentColor;
     background: var(--control-bg-disabled);
-    border: 1px dashed var(--control-border);
+    border: 1px solid var(--control-border);
     box-shadow: none;
     text-decoration: none;
     cursor: not-allowed;

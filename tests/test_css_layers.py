@@ -150,4 +150,6 @@ def test_readable_type_and_disabled_warning_states_keep_their_contrast(page, the
     for note in report[1:3]:
         assert note['colour'] != report[0]['colour'], report
         assert note['edge'] == note['colour'] and note['width'] == '2px', report
-    assert all(row['border'] == 'dashed' for row in report[3:]), report
+    # Disabled is a solid, muted edge: a dashed outline means a drop zone or an
+    # empty state, never an action.
+    assert all(row['border'] == 'solid' for row in report[3:]), report
