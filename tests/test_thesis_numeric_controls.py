@@ -171,3 +171,25 @@ def test_invalid_biome_and_terrain_instructions_do_not_apply(words):
 def test_treeline_gradient_notations_keep_native_height_per_latitude(unit):
     hits,notes,claims=matches('treeline latitude falloff 60 '+unit)
     assert len(hits)==1 and not notes and hits[0][1][1]=={'treeline_fall_m_per_deg':60}
+
+
+@pytest.mark.parametrize('words,expected',[
+    ('foundation water threshold 45%',{'terrain_sea_level_fraction':.45}),
+    ('foundation guidance strength 70%',{'terrain_guide_strength':.7}),
+    ('foundation maximum ocean depth 9 km',{'terrain_ocean_depth_m':9000}),
+    ('village label density 60%',{'atlas_village_label_density':.6}),
+    ('maximum atlas dimension 10000 pixels',{'plate_max_dimension':10000}),
+    ('atlas coast stroke width 1.5 px',{'atlas_coast_weight_px':1.5}),
+])
+def test_foundation_and_output_units_keep_native_meaning(words,expected):
+    result=read_thesis(words)
+    assert {k:v for row in result['cues'] if row['kind']=='setting' for k,v in row['value'].items()}==pytest.approx(expected)
+
+
+@pytest.mark.parametrize('words',['foundation water threshold 100%','foundation guidance strength 110%',
+    'foundation maximum ocean depth -9000 m','painted climate steering 2',
+    'terrain noise octaves 2.5','terrain noise persistence 1.5','terrain noise lacunarity 0.5',
+    'atlas supersampling 5','maximum atlas dimension 10000 km','maximum atlas dimension 1200.5 px',
+    'atlas coast stroke width 0 px','data map detail multiplier 0'])
+def test_invalid_foundation_noise_and_atlas_instructions_stay_unapplied(words):
+    assert not matches(words)[0]

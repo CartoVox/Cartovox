@@ -589,6 +589,30 @@ This note grows as the work lands.
 
 ## Create
 
+- Saved variation setups gains a folded Share and import setups panel.
+  Export one setup or the whole list, then review a setup file before import.
+  Matching names can keep numbered copies, skip matches or update saved
+  controls while preserving local identities. Every proposed action appears
+  before Import reviewed setups. Stale reviews, invalid files, unsupported
+  dimensions and imports over the 24-record limit require correction without
+  changing the library. Importing preserves current controls, world settings,
+  brief, parent seed, results, selection and deletion undo; Load remains a
+  separate action. Files carry exploration preferences without world data.
+- Brief vocabulary grows to 246 numeric and 26 switch/mode families, adding
+  24 exact instructions for foundation thresholds/heights/guidance, painted
+  climate steering, tectonic distortion and reach, fractal detail, ocean seam
+  search and atlas/data-map output. Four explicit families add automatic
+  foundation waterlines, automatic map centering and each foundation side's
+  height mode. Examples include “foundation land heights guide”, “foundation
+  guidance strength 70%”, “terrain noise octaves 6” and “atlas coast stroke
+  width 1.5 px”. Pixels remain image units. Model/source dependencies stay
+  explicit, and all settings still require reviewed Apply. The guide and six
+  offline catalogs are updated with 30 translated messages, now 8,132 each.
+- Portable-setup verification passes 2,997 distinct focused checks and 149
+  browser journeys, including all retained Create/narrow-sheet layouts and
+  the real export/import/variation/preview/saved-world handoff. Both themes,
+  three viewports, visible import reviews, recovery, reload and translated
+  controls pass. Existing generation defaults and controls are retained.
 - A folded Saved variation setups panel keeps up to 24 named exploration
   setups in the local Create workspace. Save a copy, update or rename a
   selected setup, load it, delete it or undo the last deletion, including

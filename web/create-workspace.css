@@ -1092,12 +1092,14 @@ body.create-workspace-ready {
 .candidate-seed-options textarea { resize: vertical; }
 .candidate-seed-options [hidden], #candidate-seed-status:empty { display: none; }
 .candidate-seed-options .keep-note { overflow-wrap: anywhere; }
-#candidate-variation-sampling-status, #candidate-variation-amount-status, #candidate-setup-status {
+#candidate-variation-sampling-status, #candidate-variation-amount-status, #candidate-setup-status, #candidate-setup-transfer-status {
   /* Validation on blur must not move the action between pointer down/up. */
   block-size: 4.5em;
   line-height: 1.5;
   overflow-y: auto;
 }
+#candidate-setup-import-preview { white-space: pre-line; overflow-wrap: anywhere; max-block-size: 16em; overflow-y: auto; }
+#candidate-setup-file { max-width: 100%; min-width: 0; }
 .thesis-place-sizing { margin-block: var(--space-2); }
 .thesis-place-sizing summary { cursor: pointer; font-size: var(--text-sm); }
 .thesis-place-sizing .thesis-place-fields { grid-template-columns: repeat(auto-fit,minmax(min(100%,15rem),1fr)); }

@@ -22,6 +22,8 @@ SWITCHES = (
     ('generate_city_maps', ('city maps', 'city plans')),
     ('drawn_roads', ('authored roads', 'drawn roads')),
     ('drawn_sea_lanes', ('authored sea lanes', 'drawn sea lanes')),
+    ('terrain_sea_level_auto', ('automatic foundation waterline', 'automatic heightmap waterline')),
+    ('center_continents', ('automatic map centering', 'automatic continent centering')),
 )
 MODES = (
     ('rotation_direction', ('rotation direction', 'planet rotation'), ('prograde', 'retrograde')),
@@ -29,6 +31,8 @@ MODES = (
     ('civilisation', ('settlement generation', 'civilisation mode', 'civilization mode'), ('full','authored','none')),
     ('realm_source', ('realm source', 'political realm source'), ('generated','authored')),
     ('generated_lore', ('generated lore', 'lore generation'), ('suggestions','none')),
+    ('terrain_land_heights', ('foundation land heights', 'heightmap land heights'), ('auto','picture','guide','generated')),
+    ('terrain_sea_floor', ('foundation seafloor heights', 'heightmap seafloor heights'), ('auto','picture','guide','generated')),
 )
 _UNCERTAIN = re.compile(
     r"\b(?:maybe|perhaps|possibly|might|could|not|never|without|avoid|"

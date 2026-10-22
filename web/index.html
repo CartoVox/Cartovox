@@ -1419,6 +1419,26 @@
                       </div>
                       <p id="candidate-setup-status" class="side-note" role="status"></p>
                       <p class="side-note" data-keep-note data-i18n="Save up to 24 named exploration setups in this browser. Loading restores dimensions, tuning, amount and sampling controls without searching or changing your world, brief, parent seed or current results. The last deletion can be undone, including after reload.">Save up to 24 named exploration setups in this browser. Loading restores dimensions, tuning, amount and sampling controls without searching or changing your world, brief, parent seed or current results. The last deletion can be undone, including after reload.</p>
+                      <details id="candidate-setup-transfer"><summary data-i18n="Share and import setups">Share and import setups</summary>
+                        <div class="brief-actions">
+                          <button type="button" id="candidate-setup-export-selected" class="text-btn" data-i18n="Export selected setup">Export selected setup</button>
+                          <button type="button" id="candidate-setup-export-all" class="text-btn" data-i18n="Export all setups">Export all setups</button>
+                        </div>
+                        <label class="brief-field"><span data-i18n="Import setup file">Import setup file</span><input id="candidate-setup-file" type="file" accept=".json,application/json"></label>
+                        <label class="brief-field"><span data-i18n="Matching setup names">Matching setup names</span><select id="candidate-setup-conflicts">
+                          <option value="rename" data-i18n="Keep both with new names">Keep both with new names</option>
+                          <option value="skip" data-i18n="Skip matching names">Skip matching names</option>
+                          <option value="update" data-i18n="Update matching names">Update matching names</option>
+                        </select></label>
+                        <p id="candidate-setup-transfer-status" class="side-note" role="status"></p>
+                        <p id="candidate-setup-import-preview" class="side-note" data-keep-note hidden></p>
+                        <div class="brief-actions">
+                          <button type="button" id="candidate-setup-review" class="text-btn" data-i18n="Review setup import">Review setup import</button>
+                          <button type="button" id="candidate-setup-import" class="text-btn" data-i18n="Import reviewed setups">Import reviewed setups</button>
+                          <button type="button" id="candidate-setup-discard" class="text-btn" data-i18n="Discard setup import">Discard setup import</button>
+                        </div>
+                        <p class="side-note" data-keep-note data-i18n="Setup files share exploration controls only. Review before importing; the 24-setup limit still applies. Imported setups are saved to your list without loading them or changing your world.">Setup files share exploration controls only. Review before importing; the 24-setup limit still applies. Imported setups are saved to your list without loading them or changing your world.</p>
+                      </details>
                     </details>
                     <fieldset><legend data-i18n="Allow changes to">Allow changes to</legend>
                     <label data-i18n="Coast detail"><input type="checkbox" id="candidate-variation-coasts" data-variation-axis="coasts" checked> Coast detail</label>
@@ -8607,6 +8627,7 @@
   <script src="candidate-seeds.js" defer></script>
   <script src="candidate-variation-sampling.js" defer></script>
   <script src="candidate-variation-design.js" defer></script>
+  <script src="candidate-setup-transfer.js" defer></script>
   <script src="candidate-variation-setups.js" defer></script>
   <script src="candidate-workspace.js" defer></script>
   <script src="candidate-results.js" defer></script>

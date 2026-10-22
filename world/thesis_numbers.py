@@ -230,6 +230,30 @@ SPECS = (
     ('ridge_reach_km', ('ocean ridge influence width','spreading ridge influence reach'), 'km', 'ocean ridge influence width 800 km'),
     ('trench_reach_km', ('ocean trench influence width','subduction trench influence reach'), 'km', 'ocean trench influence width 220 km'),
     ('coastal_plain_m', ('coastal plain height','coastal plain base elevation'), 'm', 'coastal plain height 100 m'),
+    ('terrain_sea_level_fraction', ('foundation water threshold','heightmap water threshold'), '%', 'foundation water threshold 45%'),
+    ('terrain_land_max_m', ('foundation maximum land height','heightmap summit height'), 'm', 'foundation maximum land height 7000 m'),
+    ('terrain_ocean_depth_m', ('foundation maximum ocean depth','heightmap ocean depth'), 'm', 'foundation maximum ocean depth 9000 m'),
+    ('terrain_height_gamma', ('foundation height gamma','heightmap height gamma'), '', 'foundation height gamma 1.2'),
+    ('terrain_guide_strength', ('foundation guidance strength','terrain guide strength'), '%', 'foundation guidance strength 70%'),
+    ('terrain_range_height_m', ('foundation mountain range height','painted mountain range height'), 'm', 'foundation mountain range height 2500 m'),
+    ('terrain_class_steer', ('painted climate steering','foundation climate steering'), '', 'painted climate steering 1.2'),
+    ('plate_boundary_warp', ('plate boundary distortion','plate boundary warp'), '', 'plate boundary distortion 0.4'),
+    ('craton_warp', ('continental coastline distortion','craton coastline warp'), '', 'continental coastline distortion 0.15'),
+    ('craton_gulf_warp', ('continental gulf distortion','craton gulf warp'), '', 'continental gulf distortion 0.3'),
+    ('collision_reach_km', ('continental collision reach','collision influence width'), 'km', 'continental collision reach 700 km'),
+    ('arc_continent_reach_km', ('continental arc reach','continental arc influence width'), 'km', 'continental arc reach 750 km'),
+    ('arc_probe_km', ('volcanic arc probe distance','arc continent probe distance'), 'km', 'volcanic arc probe distance 450 km'),
+    ('noise_octaves', ('terrain noise octaves','fractal noise octaves'), '', 'terrain noise octaves 6'),
+    ('noise_base_frequency', ('terrain base noise frequency','fractal base frequency'), '', 'terrain base noise frequency 2.5'),
+    ('noise_lacunarity', ('terrain noise lacunarity','fractal noise lacunarity'), '', 'terrain noise lacunarity 2.2'),
+    ('noise_gain', ('terrain noise persistence','fractal noise gain'), '', 'terrain noise persistence 0.6'),
+    ('seam_window_km', ('map seam search width','ocean seam window'), 'km', 'map seam search width 1800 km'),
+    ('atlas_supersample', ('atlas supersampling','atlas samples per axis'), '', 'atlas supersampling 2'),
+    ('plate_max_dimension', ('maximum atlas dimension','atlas maximum image dimension'), 'px', 'maximum atlas dimension 10000 pixels'),
+    ('atlas_village_label_density', ('village label density','minor settlement label density'), '%', 'village label density 60%'),
+    ('atlas_coast_weight_px', ('atlas coast stroke width','atlas coastline stroke width'), 'px', 'atlas coast stroke width 1.5 px'),
+    ('atlas_ground_softness', ('atlas ground softness','atlas relief softness'), '', 'atlas ground softness 0.6'),
+    ('data_map_detail_scale', ('data map detail multiplier','data map detail scale'), '', 'data map detail multiplier 2'),
 )
 _NUMBER = r'([+-]?(?:\d+(?:\.\d*)?|\.\d+))'
 _EXPLICIT_BOUNDS = {
@@ -253,6 +277,11 @@ _EXPLICIT_BOUNDS = {
     'craton_gulf_scale': (.1,200), 'craton_shape_spread': (0,2),
     'interior_basin_wobble': (0,3), 'relief_scale': (0,5), 'volcanism': (0,5),
     'ridge_reach_km': (1,30000), 'trench_reach_km': (1,30000),
+    'plate_boundary_warp': (0,2), 'craton_warp': (0,2), 'craton_gulf_warp': (0,2),
+    'collision_reach_km': (1,30000), 'arc_continent_reach_km': (1,30000), 'arc_probe_km': (1,30000),
+    'noise_octaves': (1,16), 'noise_base_frequency': (.01,100), 'noise_lacunarity': (1,8),
+    'noise_gain': (0,1), 'seam_window_km': (1,30000),
+    'atlas_coast_weight_px': (.1,20), 'atlas_ground_softness': (0,1),
 }
 
 
