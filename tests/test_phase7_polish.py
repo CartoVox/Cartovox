@@ -93,8 +93,13 @@ class AppliedEditReplacementSafetyTests(unittest.TestCase):
         update_manifest(str(world), {"active_revision": "r0002"})
         self._patch = patch("world.paths.worlds_root", lambda: self.root)
         self._patch.start()
+        # Any edit request to a finished world may issue its collection card
+        # (studio.py _with_project_edit), which lives under the data root.
+        self._data = patch.dict("os.environ", {"CARTOVOX_DATA_DIR": str(self.root.resolve() / "data")})
+        self._data.start()
 
     def tearDown(self):
+        self._data.stop()
         self._patch.stop()
         self._temporary.cleanup()
 
