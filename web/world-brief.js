@@ -1134,18 +1134,11 @@
       /* One cue, as the author reads it. A cue that moves several Advanced
          fields says which, because "Apply" on an invisible sheet is a
          promise the author cannot check. */
+      /* The reading's own words say what Apply writes, in a plain label
+         and the author's value; the settings' internal names stay out. */
       function renderCue(cue) {
-        const fields = Object.entries(cue.value || {})
-          .map(([field, value]) => `${field} → ${value}`).join(' · ');
-        // One line, ellipsised, with the whole list in the tooltip: the
-        // author can see what Apply writes without the reading turning into
-        // a settings sheet of its own.
-        const detail = cue.kind === 'setting'
-          ? `<small class="thesis-cue-fields" title="${escapeHtml(fields)}">${
-            escapeHtml(fields)}</small>`
-          : '';
-        const label = String(cue.field).startsWith('must_have.')
-          ? (cue.replace_rules?.length ? 'Replace check' : 'Add check') : 'Apply';
+        const label = t(String(cue.field).startsWith('must_have.')
+          ? (cue.replace_rules?.length ? 'Replace check' : 'Add check') : 'Apply');
         // An Advanced cue carries several fields, so the button addresses
         // the cue by the control it names rather than by a single value.
         const value = typeof cue.value === 'string'
@@ -1166,18 +1159,17 @@
         // A suggestion the rules make names the rules, not a phrase: rule
         // words never set a control until the author applies them.
         const said = cue.source === 'rules'
-          ? `${escapeHtml(cue.label)} (from ${(cue.rules || [cue.evidence])
-            .map(rule => `“${escapeHtml(rule)}”`).join(', ')})`
-          : `${quote} reads as ${escapeHtml(cue.label)}`;
+          ? escapeHtml(t('{reading} (from {rules})', { reading: cue.label,
+            rules: (cue.rules || [cue.evidence]).map(rule => `“${rule}”`).join(', ') }))
+          : t('{phrase} reads as {reading}', { phrase: quote, reading: escapeHtml(cue.label) });
         return `
           <li class="thesis-cue ${cue.agrees ? 'agrees' : 'differs'}">
-            ${cue.agrees ? '' : `<input type="checkbox" class="thesis-cue-select" data-thesis-select="${index}" data-thesis-select-key="${escapeHtml(cueKey(cue))}" ${selectedCues.has(cueKey(cue))?'checked':''} ${applyingCues?'disabled':''} aria-label="${escapeHtml('Select suggestion: '+cue.label)}">`}
+            ${cue.agrees ? '' : `<input type="checkbox" class="thesis-cue-select" data-thesis-select="${index}" data-thesis-select-key="${escapeHtml(cueKey(cue))}" ${selectedCues.has(cueKey(cue))?'checked':''} ${applyingCues?'disabled':''} aria-label="${escapeHtml(t('Select suggestion: {suggestion}', { suggestion: cue.label }))}">`}
             <span>${said}</span>
             ${cue.agrees
-              ? '<em>set</em>'
-              : `<button type="button" class="text-btn" data-thesis-apply="${
-                escapeHtml(cue.field)}"${value}>${label}</button>`}
-            ${detail}
+              ? `<em>${escapeHtml(t('set'))}</em>`
+              : `<button type="button" class="btn btn-ghost btn-sm" data-thesis-apply="${
+                escapeHtml(cue.field)}"${value}>${escapeHtml(label)}</button>`}
           </li>`;
       }
 
@@ -1276,19 +1268,26 @@
         const leftOut = left?.reason ? `<p data-checks-left-out="${escapeHtml(left.band || '')}">${
           escapeHtml(left.reason)}${(left.labels || []).length
             ? ` Left out: ${escapeHtml(left.labels.join(', '))}.` : ''}</p>` : '';
+        // The list stands open; how the checks are measured is one (i)
+        // away: ui-hints folds the note behind a mark beside its caption.
+        const active = measured.length === 1 ? t('1 active check')
+          : t('{count} active checks', { count: measured.length });
+        const modeWord = check => !check.scored ? t('Left to you')
+          : t({ must: 'Must have', prefer: 'Prefer', avoid: 'Avoid' }[check.mode] || 'Check');
+        const explanation = [t('Match scores cover these checks. Prose suggestions must be applied first.'),
+          method || '', t('Unmeasured story details remain yours to judge.'),
+          review.length ? t('Requirements marked “Left to you” are not scored.') : ''].filter(Boolean).join(' ');
         const searchContract = `
           <details class="thesis-search-contract"${
             foldAttr('search-checks', true)}>
-            <summary><strong data-i18n="What the search checks">What the search checks</strong> · ${measured.length} active check${measured.length === 1 ? '' : 's'} · ${review.length} left to you</summary>
+            <summary><strong data-i18n="What the search checks">What the search checks</strong> · ${
+              escapeHtml(active)} · ${escapeHtml(t('{count} left to you', { count: review.length }))}</summary>
             <ul class="thesis-checklist">${checks.map(check => `<li class="${
-              check.scored ? 'is-measured' : 'is-yours'}"><strong>${check.scored
-              ? ({must:'Must have', prefer:'Prefer', avoid:'Avoid'}[check.mode] || 'Check')
-              : 'Left to you'}:</strong> ${escapeHtml(check.label)}${check.scored
-              ? ` <span>(${escapeHtml(check.target)})</span>` : ''}</li>`).join('')}</ul>
+              check.scored ? 'is-measured' : 'is-yours'}"><strong>${escapeHtml(modeWord(check))}:</strong> ${
+              escapeHtml(check.label)}${check.scored ? ` <span>(${escapeHtml(check.target)})</span>` : ''}</li>`).join('')}</ul>
             ${leftOut}
-            <p data-i18n="Match scores cover these checks. Prose suggestions must be applied first.">Match scores cover these checks. Prose suggestions must be applied first.</p>
-            ${method ? `<p>${escapeHtml(method)}</p>` : ''}
-            <p><strong data-i18n="Author decisions:">Author decisions:</strong> Unmeasured story details remain yours to judge.${review.length ? ' Requirements marked “Left to you” are not scored.' : ''}</p>
+            <strong class="thesis-checks-how" data-i18n="How each check is measured">How each check is measured</strong>
+            <p class="side-note">${escapeHtml(explanation)}</p>
             ${(plan.conflicts || []).map(message => `<p class="brief-message error" role="alert">${escapeHtml(message)}</p>`).join('')}
           </details>`;
         /* What CartoVox will not model is said out loud. Silence about a
@@ -1316,8 +1315,8 @@
           paint(host, `${ReviewTools.setupMarkup(data.setup_checks)}${searchContract}${composition}${echoes}`.trim());
           return;
         }
-        const strength = { thin: 'Thin', workable: 'Good', strong: 'Strong' }[
-          data.strength] || 'Read';
+        const strength = { thin: 'Thin description', workable: 'Good description',
+          strong: 'Strong description' }[data.strength] || 'Description';
         const filtered=all.filter(cue=>ReviewTools.matches(cue,reviewFilter));
         const filtering=ReviewTools.active(reviewFilter);
         const groups = CUE_GROUPS.map(group => {
@@ -1332,40 +1331,44 @@
           const limit=filtering?rows.length:VISIBLE_CUES;
           const rest = rows.slice(limit);
           return `<li class="thesis-cue-group"><strong data-i18n="${escapeHtml(group.title)}">${
-            escapeHtml(group.title)}</strong>${rows.some(cue=>!cue.agrees)?`<button type="button" class="text-btn thesis-select-group" data-thesis-select-group="${group.kind}" data-i18n="Select this group">Select this group</button>`:''}<ul class="thesis-cues">${
+            escapeHtml(group.title)}</strong>${rows.some(cue=>!cue.agrees)?`<button type="button" class="btn btn-ghost btn-sm thesis-select-group" data-thesis-select-group="${group.kind}" data-i18n="Select this group">Select this group</button>`:''}<ul class="thesis-cues">${
             rows.slice(0, limit).map(renderCue).join('')}</ul>${
             rest.length ? `<details class="thesis-cue-more"${
               foldAttr(`more-${group.kind}`, false)}><summary>${
-              rest.length} more</summary><ul class="thesis-cues">${
+              escapeHtml(t('{count} more', { count: rest.length }))}</summary><ul class="thesis-cues">${
               rest.map(renderCue).join('')}</ul></details>` : ''}</li>`;
         }).join('');
         const conflicts = Number(data.conflict_count) || 0;
         paint(host, `
           <div class="thesis-reading-head">
-            <strong>${empty ? 'From your rules' : `${strength} description`}</strong>
-            <span>${empty ? '' : `${data.word_count} word${data.word_count === 1 ? '' : 's'} · `}${
-              all.length} idea${all.length === 1 ? '' : 's'} picked up${
-              conflicts ? ` · ${conflicts} not applied yet` : ''}</span>
-            ${conflicts > 1 ? '<button type="button" class="text-btn" data-thesis-apply-all data-i18n="Apply all">Apply all</button>' : ''}
+            <strong>${escapeHtml(t(empty ? 'From your rules' : strength))}</strong>
+            <span>${escapeHtml([
+              empty ? '' : data.word_count === 1 ? t('1 word') : t('{count} words', { count: data.word_count }),
+              all.length === 1 ? t('1 idea picked up') : t('{count} ideas picked up', { count: all.length }),
+              conflicts ? t('{count} not applied yet', { count: conflicts }) : '',
+            ].filter(Boolean).join(' · '))}</span>
+            ${conflicts > 1 ? '<button type="button" class="btn btn-sm" data-thesis-apply-all data-i18n="Apply all">Apply all</button>' : ''}
           </div>
           ${ReviewTools.filterMarkup(reviewFilter,filtered.length,all.length)}
           ${pending.length ? `<div class="thesis-selection-tools" role="group" aria-label="Choose suggestions to apply" data-i18n-attrs="aria-label">
-            <button type="button" class="text-btn" data-thesis-select-all data-i18n="Select all suggestions">Select all suggestions</button>
-            <button type="button" class="text-btn" data-thesis-clear-selection data-i18n="Clear selection">Clear selection</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-thesis-select-all data-i18n="Select all suggestions">Select all suggestions</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-thesis-clear-selection data-i18n="Clear selection">Clear selection</button>
             <span data-thesis-selected-count></span>
             <span data-thesis-hidden-selected hidden></span>
-            <button type="button" class="btn btn-ghost btn-sm" data-thesis-apply-selected data-i18n="Apply selected">Apply selected</button>
+            <button type="button" class="btn btn-sm" data-thesis-apply-selected data-i18n="Apply selected">Apply selected</button>
           </div>`:''}
           ${filtering?`<div class="brief-actions thesis-matching-tools">
-            <button type="button" class="text-btn" data-thesis-select-matching data-i18n="Select matching suggestions">Select matching suggestions</button>
-            <button type="button" class="text-btn" data-thesis-clear-matching data-i18n="Clear matching selection">Clear matching selection</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-thesis-apply-matching data-i18n="Apply matching suggestions">Apply matching suggestions</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-thesis-select-matching data-i18n="Select matching suggestions">Select matching suggestions</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-thesis-clear-matching data-i18n="Clear matching selection">Clear matching selection</button>
+            <button type="button" class="btn btn-sm" data-thesis-apply-matching data-i18n="Apply matching suggestions">Apply matching suggestions</button>
             <p class="side-note" data-keep-note data-i18n="Matching actions use this filter. Apply selected, Apply all and group selection keep their full scope.">Matching actions use this filter. Apply selected, Apply all and group selection keep their full scope.</p>
           </div>`:''}
           <p class="thesis-apply-status" data-thesis-apply-status role="status"></p>
           <p class="thesis-pending-note">${pending.length
-            ? `<strong>${pending.length} suggestion${pending.length === 1 ? '' : 's'} not applied.</strong> Use Apply or Add check below to include them. You can also search with the current checks.`
-            : 'No control suggestions are waiting to be applied. Review any proposed areas under Place your key features; other story details remain yours to judge.'}</p>
+            ? `<strong>${escapeHtml(pending.length === 1 ? t('1 suggestion not applied.')
+              : t('{count} suggestions not applied.', { count: pending.length }))}</strong> ${
+              escapeHtml(t('Use Apply or Add check below to include them. You can also search with the current checks.'))}`
+            : escapeHtml(t('No control suggestions are waiting to be applied. Review any proposed areas under Place your key features; other story details remain yours to judge.'))}</p>
           ${ReviewTools.setupMarkup(data.setup_checks)}
           ${groups ? `<ul class="thesis-cue-groups">${groups}</ul>` : `<p data-i18n="No suggestions match these filters.">No suggestions match these filters.</p>`}
           ${searchContract}

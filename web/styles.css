@@ -5850,6 +5850,7 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 .thesis-search-contract summary { cursor: pointer; }
 .thesis-search-contract ul { margin: 10px 0; padding-left: 18px; }
 .thesis-search-contract p { margin: var(--space-2) 0 0; }
+.thesis-checks-how { display: inline-flex; align-items: center; color: var(--ink-3); font-size: var(--text-xs); font-weight: 500; }
 .saved-story-checks { padding-left: 18px; font-size: var(--text-base); }
 .saved-story-checks .miss { color: var(--danger); }
 .saved-story-checks .review { color: var(--warning); }
@@ -5896,7 +5897,7 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 .thesis-selection-tools button:disabled { opacity: .5; cursor: default; }
 .thesis-selection-tools > span, .thesis-apply-status { color: var(--ink-3); font-size: var(--text-xs); }
 .thesis-apply-status:empty { display: none; }
-.thesis-select-group { padding: 0; font-size: var(--text-xs); }
+.thesis-select-group { margin-left: var(--space-2); }
 .thesis-unsupported { margin: var(--space-2) 0 0; padding: 0; list-style: none; }
 .thesis-unsupported li {
   padding: var(--space-1) var(--space-2); margin-top: var(--space-1); border-radius: var(--r-sm);

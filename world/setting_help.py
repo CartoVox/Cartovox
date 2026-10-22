@@ -247,6 +247,9 @@ MODULE_SYSTEM: Dict[str, str] = {
     "preview": "preview",
     "card_climate": "preview",
     "thesis_places": "preview",
+    # The brief reading's setup checks: advice on coupled settings, never a
+    # change to them.
+    "create_setup_checks": "preview",
     # The Sculptor's quick look: a coarse climate, river and biome solve over
     # pending edits, like the seed preview a throwaway run.
     "quick_look": "preview",
