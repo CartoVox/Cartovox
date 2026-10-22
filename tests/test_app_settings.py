@@ -558,8 +558,13 @@ class FirstPaintBootstrapTests(unittest.TestCase):
             return textwrap.dedent(block[block.index(">") + 1:]).strip()
 
         expected = body(self.index)
-        for name in ("scene-studio.html", "settlement-import.html", "tabletop.html", "table-player.html",
-                     "cartovox-settlement-guide.html"):
+        # Every page that carries one, not a list: the Campaign player page
+        # (V11) had a bootstrap that no test compared.
+        pages = sorted(path.name for path in WEB.glob("*.html") if path.name != "index.html"
+                       and "<script data-atlas-theme-bootstrap>" in path.read_text(encoding="utf-8"))
+        self.assertTrue({"scene-studio.html", "settlement-import.html", "tabletop.html", "table-player.html",
+                         "cartovox-settlement-guide.html", "campaign-player.html"} <= set(pages), pages)
+        for name in pages:
             source = (WEB / name).read_text(encoding="utf-8")
             self.assertEqual(body(source), expected, name)
             self.assertLess(source.index("<script data-atlas-theme-bootstrap>"),
