@@ -6,10 +6,10 @@ catalogue. No N-body integration, atmospheric refraction or physics feedback.
 from __future__ import annotations
 
 import base64
-import hashlib
 import io
 import json
 import math
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -25,10 +25,19 @@ MOON_FIELDS = {'mass_lunar': (1e-8, 1000., .1), 'radius_km': (1., 100000., 800.)
                'node_deg': (0., 360., 0.), 'phase_deg': (0., 360., 0.), 'albedo': (.001, 1., .12)}
 PLANET_FIELDS = {'radius_earth': (.01, 100., 1.), 'distance_au': (.01, 1000., 1.7),
                  'phase_deg': (0., 360., 90.), 'albedo': (.001, 1., .3)}
+IMPACT_FIELDS = {'lat': (-90, 90, 0), 'lon': (-180, 180, 0), 'radius_km': (1, 3000, 25)}
 DEFAULT = {'schema_version': VERSION, 'star_radius_solar': 1., 'primary_radius_km': 1737.4,
            'primary_node_deg': 0., 'primary_phase_deg': 0., 'magnetic_lat': 80.,
            'magnetic_lon': -72., 'activity': 2., 'star_seed': 0,
            'moons': [], 'planets': [], 'impacts': [], 'constellation_names': []}
+LAYERS = ('daylight', 'polar', 'aurora', 'eclipse', 'impacts', 'stars')
+SUN_RADIUS_KM = 695700
+#: The overview raster: one-degree cells, whatever the saved grid.
+OVERVIEW_SHAPE = (180, 360)
+STAR_COUNT = 480
+LIMITS = ('Geometric test-body sky; circular moon/companion orbits, no refraction, atmospheric '
+          'extinction, nodal precession, N-body stability or climate/tide changes. Aurora and '
+          'impact zones are authored scenarios, not forecasts or a simulated impact history.')
 
 
 def number(value, low, high, name):
@@ -43,6 +52,13 @@ def number(value, low, high, name):
     return result
 
 
+def _clean_name(name):
+    if (not isinstance(name, str) or not name.strip() or len(name) > 80
+            or any(ord(c) < 32 for c in name)):
+        raise ValueError('Use a name of 1–80 characters')
+    return name.strip()
+
+
 def clean(value):
     if not isinstance(value, dict):
         raise ValueError('Sky setup must be an object')
@@ -51,16 +67,16 @@ def clean(value):
     if value.get('schema_version', VERSION) != VERSION:
         raise ValueError('Unsupported sky setup version')
     out = dict(DEFAULT)
-    for key, lo, hi in [('star_radius_solar', .01, 1000), ('primary_radius_km', 1, 100000),
-                         ('primary_node_deg', 0, 360), ('primary_phase_deg', 0, 360),
-                         ('magnetic_lat', -90, 90), ('magnetic_lon', -180, 180), ('activity', 0, 9),
-                         ('star_seed', 0, 2147483647)]:
-        out[key] = number(value.get(key, DEFAULT[key]), lo, hi, key)
+    for key, low, high in [('star_radius_solar', .01, 1000), ('primary_radius_km', 1, 100000),
+                           ('primary_node_deg', 0, 360), ('primary_phase_deg', 0, 360),
+                           ('magnetic_lat', -90, 90), ('magnetic_lon', -180, 180),
+                           ('activity', 0, 9), ('star_seed', 0, 2147483647)]:
+        out[key] = number(value.get(key, DEFAULT[key]), low, high, key)
     if out['star_seed'] != int(out['star_seed']):
         raise ValueError('Sky seed must be an integer')
     out['star_seed'] = int(out['star_seed'])
     for kind, specs, limit in [('moons', MOON_FIELDS, 4), ('planets', PLANET_FIELDS, 6),
-                               ('impacts', {'lat': (-90, 90, 0), 'lon': (-180, 180, 0), 'radius_km': (1, 3000, 25)}, 64)]:
+                               ('impacts', IMPACT_FIELDS, 64)]:
         rows = value.get(kind, [])
         if not isinstance(rows, list) or len(rows) > limit:
             raise ValueError(f'At most {limit} {kind} are supported')
@@ -68,13 +84,14 @@ def clean(value):
         for i, row in enumerate(rows):
             if not isinstance(row, dict) or set(row) - {'name', *specs}:
                 raise ValueError('Unknown ' + kind + ' field')
-            name = row.get('name', f'{kind.title()} {i+1}')
-            if not isinstance(name, str) or not name.strip() or len(name) > 80 or any(ord(c) < 32 for c in name):
-                raise ValueError('Use a name of 1–80 characters')
-            out[kind].append(dict(name=name.strip(), **{k:number(row.get(k, default), lo, hi, k)
-                                  for k, (lo, hi, default) in specs.items()}))
+            name = _clean_name(row.get('name', f'{kind.title()} {i + 1}'))
+            out[kind].append(dict(name=name, **{
+                key: number(row.get(key, default), low, high, key)
+                for key, (low, high, default) in specs.items()}))
     names = value.get('constellation_names', [])
-    if not isinstance(names, list) or len(names) > 12 or any(not isinstance(n, str) or len(n) > 80 or any(ord(c)<32 for c in n) for n in names):
+    if (not isinstance(names, list) or len(names) > 12
+            or any(not isinstance(n, str) or len(n) > 80 or any(ord(c) < 32 for c in n)
+                   for n in names)):
         raise ValueError('Use at most twelve constellation names, up to 80 characters each')
     out['constellation_names'] = names
     return out
@@ -83,279 +100,428 @@ def clean(value):
 def load(world_dir):
     path = Path(world_dir) / FILE
     # A corrupt authored setup is surfaced, never silently replaced by defaults.
-    return clean(json.loads(path.read_text())) if path.exists() else clean({})
+    return clean(json.loads(path.read_text(encoding='utf-8'))) if path.exists() else clean({})
 
 
 def revision(world_dir):
     from .freshness import input_stamp, digest
-    return digest({'reading': VERSION, 'inputs': input_stamp(world_dir, ('world_config.json', 'world_data.npz', FILE))})
+    return digest({'reading': VERSION, 'inputs': input_stamp(
+        world_dir, ('world_config.json', 'world_data.npz', FILE))})
 
 
 def save(world_dir, body):
     if body.get('revision') != revision(world_dir):
         raise ValueError('Sky inputs changed; reopen the explorer before saving')
     setup = clean(body.get('setup'))
-    atomic_write_json(str(Path(world_dir)/FILE), setup)
-    return {'setup':setup, 'revision':revision(world_dir)}
+    atomic_write_json(str(Path(world_dir) / FILE), setup)
+    return {'setup': setup, 'revision': revision(world_dir)}
 
 
 def unit(lat, lon):
     lat, lon = np.deg2rad(lat), np.deg2rad(lon)
-    return np.stack(np.broadcast_arrays(np.cos(lat)*np.cos(lon), np.cos(lat)*np.sin(lon), np.sin(lat)), axis=-1)
+    return np.stack(np.broadcast_arrays(np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon),
+                                        np.sin(lat)), axis=-1)
 
 
 def rz(vec, angle):
-    x,y,z = np.moveaxis(np.asarray(vec), -1, 0)
-    c,s = np.cos(angle), np.sin(angle)
-    return np.stack((c*x-s*y, s*x+c*y, z), axis=-1)
+    x, y, z = np.moveaxis(np.asarray(vec), -1, 0)
+    c, s = np.cos(angle), np.sin(angle)
+    return np.stack((c * x - s * y, s * x + c * y, z), axis=-1)
 
 
 def equatorial(vec, tilt):
-    x,y,z = np.moveaxis(np.asarray(vec), -1, 0)
-    c,s = np.cos(tilt),np.sin(tilt)
-    return np.stack((x,c*y-s*z,s*y+c*z),axis=-1)
+    x, y, z = np.moveaxis(np.asarray(vec), -1, 0)
+    c, s = np.cos(tilt), np.sin(tilt)
+    return np.stack((x, c * y - s * z, s * y + c * z), axis=-1)
 
 
 def bodies(cfg, setup, day):
-    lon = solar_longitude(day, cfg.year_length_days, cfg.orbital_eccentricity, cfg.periapsis_phase_deg)
+    lon = solar_longitude(day, cfg.year_length_days, cfg.orbital_eccentricity,
+                          cfg.periapsis_phase_deg)
     from .orbit import effective_obliquity
     tilt = math.radians(effective_obliquity(cfg.axial_tilt_deg))
     # Use the calendar's equinox-referenced periapsis convention consistently
     # for both elapsed time and radius; do not mix climate's winter phase into
     # the Kepler time inversion above.
     true_anomaly = lon - math.radians(cfg.periapsis_phase_deg)
-    star_distance = cfg.orbital_distance_au*AU_KM*(1-cfg.orbital_eccentricity**2)/(1+cfg.orbital_eccentricity*math.cos(true_anomaly))
-    sun = equatorial(np.array([math.cos(lon),math.sin(lon),0.]), tilt)
-    planet_mass = cfg.gravity/EARTH_GRAVITY_MS2*(cfg.radius_km/EARTH_RADIUS_KM)**2
+    star_distance = (cfg.orbital_distance_au * AU_KM * (1 - cfg.orbital_eccentricity ** 2)
+                     / (1 + cfg.orbital_eccentricity * math.cos(true_anomaly)))
+    sun = equatorial(np.array([math.cos(lon), math.sin(lon), 0.]), tilt)
+    planet_mass = cfg.gravity / EARTH_GRAVITY_MS2 * (cfg.radius_km / EARTH_RADIUS_KM) ** 2
     moons = []
     if cfg.moon_mass_lunar > 0:
         moons.append(dict(name='Dominant moon', mass_lunar=cfg.moon_mass_lunar,
-            radius_km=setup['primary_radius_km'], distance_km=cfg.moon_distance_km,
-            inclination_deg=cfg.moon_inclination_deg, node_deg=setup['primary_node_deg'],
-            phase_deg=setup['primary_phase_deg'], albedo=.12, period=cfg.moon_orbital_period_days))
+                          radius_km=setup['primary_radius_km'], distance_km=cfg.moon_distance_km,
+                          inclination_deg=cfg.moon_inclination_deg,
+                          node_deg=setup['primary_node_deg'], phase_deg=setup['primary_phase_deg'],
+                          albedo=.12, period=cfg.moon_orbital_period_days))
     for row in setup['moons']:
         row = dict(row)
         # Earth-Moon calibrated Kepler period, converted from 24h to local days.
-        row['period'] = 27.3217*(row['distance_km']/384400.)**1.5 * math.sqrt((1+LUNAR_MASS_EARTH)/(planet_mass+row['mass_lunar']*LUNAR_MASS_EARTH))*24/cfg.day_length_hours
+        row['period'] = (27.3217 * (row['distance_km'] / 384400.) ** 1.5
+                         * math.sqrt((1 + LUNAR_MASS_EARTH)
+                                     / (planet_mass + row['mass_lunar'] * LUNAR_MASS_EARTH))
+                         * 24 / cfg.day_length_hours)
         moons.append(row)
     for row in moons:
-        angle = 2*np.pi*day/row['period'] + math.radians(row['phase_deg'])
-        orbit = equatorial(np.array([math.cos(angle),math.sin(angle),0.]),math.radians(row['inclination_deg']))
-        row['position'] = equatorial(rz(orbit,math.radians(row['node_deg'])),tilt)*row['distance_km']
+        angle = 2 * np.pi * day / row['period'] + math.radians(row['phase_deg'])
+        orbit = equatorial(np.array([math.cos(angle), math.sin(angle), 0.]),
+                           math.radians(row['inclination_deg']))
+        row['position'] = equatorial(rz(orbit, math.radians(row['node_deg'])),
+                                     tilt) * row['distance_km']
     return sun, star_distance, moons, planet_mass, lon, tilt
 
 
 def screen(cfg, moons, mass):
-    hill = cfg.orbital_distance_au*AU_KM*(1-cfg.orbital_eccentricity)*(mass/(3*cfg.star_mass_solar*SOLAR_MASS_EARTH))**(1/3)
-    warnings=[]
-    if sum(m['mass_lunar'] for m in moons)*LUNAR_MASS_EARTH > .05*mass:
+    hill = (cfg.orbital_distance_au * AU_KM * (1 - cfg.orbital_eccentricity)
+            * (mass / (3 * cfg.star_mass_solar * SOLAR_MASS_EARTH)) ** (1 / 3))
+    warnings = []
+    if sum(m['mass_lunar'] for m in moons) * LUNAR_MASS_EARTH > .05 * mass:
         warnings.append('Combined satellite mass is large; test-body approximation weak')
-    ordered=sorted(moons,key=lambda m:m['distance_km'])
+    ordered = sorted(moons, key=lambda m: m['distance_km'])
     for m in ordered:
         # Fluid Roche limit rewritten using mass and radius ratios.
-        roche=2.44*m['radius_km']*(mass/(m['mass_lunar']*LUNAR_MASS_EARTH))**(1/3)
-        if m['distance_km'] <= max(roche,cfg.radius_km+m['radius_km']):warnings.append(m['name']+': intersects the planet or fluid Roche limit')
-        if m['distance_km'] >= .3*hill:warnings.append(m['name']+': outside conservative 0.3 Hill-radius screen')
-        if m['mass_lunar']*LUNAR_MASS_EARTH > .05*mass:warnings.append(m['name']+': large satellite mass; test-body approximation weak')
-    for a,b in zip(ordered,ordered[1:]):
-        mutual=(a['distance_km']+b['distance_km'])/2*((a['mass_lunar']+b['mass_lunar'])*LUNAR_MASS_EARTH/(3*mass))**(1/3)
-        if b['distance_km']-a['distance_km'] < 4*mutual:warnings.append(a['name']+' / '+b['name']+': closely spaced orbits need dynamical analysis')
+        roche = 2.44 * m['radius_km'] * (mass / (m['mass_lunar'] * LUNAR_MASS_EARTH)) ** (1 / 3)
+        if m['distance_km'] <= max(roche, cfg.radius_km + m['radius_km']):
+            warnings.append(m['name'] + ': intersects the planet or fluid Roche limit')
+        if m['distance_km'] >= .3 * hill:
+            warnings.append(m['name'] + ': outside conservative 0.3 Hill-radius screen')
+        if m['mass_lunar'] * LUNAR_MASS_EARTH > .05 * mass:
+            warnings.append(m['name'] + ': large satellite mass; test-body approximation weak')
+    for a, b in zip(ordered, ordered[1:]):
+        mutual = ((a['distance_km'] + b['distance_km']) / 2
+                  * ((a['mass_lunar'] + b['mass_lunar']) * LUNAR_MASS_EARTH / (3 * mass)) ** (1 / 3))
+        if b['distance_km'] - a['distance_km'] < 4 * mutual:
+            warnings.append(a['name'] + ' / ' + b['name']
+                            + ': closely spaced orbits need dynamical analysis')
     return dict(hill_radius_km=round(hill), warnings=warnings, stability_verified=False,
-                basis='Roche/Hill/mutual-spacing screens only; no long-term stability certification or climate/tide feedback.')
+                basis='Roche/Hill/mutual-spacing screens only; no long-term stability '
+                      'certification or climate/tide feedback.')
 
 
 def local_angles(position, observer):
-    delta=position-observer
-    length=np.linalg.norm(delta,axis=-1)
-    return delta/np.maximum(length[...,None],1e-12), length
+    delta = position - observer
+    length = np.linalg.norm(delta, axis=-1)
+    return delta / np.maximum(length[..., None], 1e-12), length
 
 
 def solar_longitude(day, year, eccentricity=0., periapsis=0.):
     from .calendar import _true_anomaly_to_mean
-    e=float(eccentricity);p=math.radians(periapsis)
-    mean=_true_anomaly_to_mean(-p,e)+2*math.pi*(day%year)/year
-    anomaly=mean
+    e = float(eccentricity)
+    p = math.radians(periapsis)
+    mean = _true_anomaly_to_mean(-p, e) + 2 * math.pi * (day % year) / year
+    anomaly = mean
     for _ in range(20):
-        anomaly-=(anomaly-e*math.sin(anomaly)-mean)/(1-e*math.cos(anomaly))
-    return (2*math.atan2(math.sqrt(1+e)*math.sin(anomaly/2),math.sqrt(1-e)*math.cos(anomaly/2))+p)%(2*math.pi)
+        anomaly -= (anomaly - e * math.sin(anomaly) - mean) / (1 - e * math.cos(anomaly))
+    return (2 * math.atan2(math.sqrt(1 + e) * math.sin(anomaly / 2),
+                           math.sqrt(1 - e) * math.cos(anomaly / 2)) + p) % (2 * math.pi)
 
 
 def daylight_hours(latitude_rad, declination_rad, day_hours):
-    cosine=-np.tan(latitude_rad)*np.tan(declination_rad)
-    return day_hours*np.arccos(np.clip(cosine,-1,1))/np.pi
+    cosine = -np.tan(latitude_rad) * np.tan(declination_rad)
+    return day_hours * np.arccos(np.clip(cosine, -1, 1)) / np.pi
 
 
 def eclipse_class(observer, sun_position, star_radius, moon_position, moon_radius):
-    sun,sd=local_angles(sun_position,observer)
-    moon,md=local_angles(moon_position,observer)
-    sr=np.arcsin(np.clip(star_radius/sd,0,1));mr=np.arcsin(np.clip(moon_radius/md,0,1))
-    sep=np.arccos(np.clip(np.sum(sun*moon,axis=-1),-1,1))
-    lit=np.sum(sun*observer,axis=-1)>0
-    return np.where(lit & (md<sd) & (sep<sr+mr),np.where(sep+sr<=mr,3,np.where(sep+mr<=sr,2,1)),0)
+    sun, sun_distance = local_angles(sun_position, observer)
+    moon, moon_distance = local_angles(moon_position, observer)
+    sun_radius = np.arcsin(np.clip(star_radius / sun_distance, 0, 1))
+    moon_radius = np.arcsin(np.clip(moon_radius / moon_distance, 0, 1))
+    separation = np.arccos(np.clip(np.sum(sun * moon, axis=-1), -1, 1))
+    lit = np.sum(sun * observer, axis=-1) > 0
+    return np.where(lit & (moon_distance < sun_distance) & (separation < sun_radius + moon_radius),
+                    np.where(separation + sun_radius <= moon_radius, 3,
+                             np.where(separation + moon_radius <= sun_radius, 2, 1)), 0)
 
 
-def view(world_dir, *, day=0, hour=0, lat=0, lon=0, layer='daylight'):
-    stamp=revision(world_dir)
-    cfg,_=load_saved_config(json.loads((Path(world_dir)/'world_config.json').read_text()))
-    setup=load(world_dir)
-    from dataclasses import replace
+def _saved_sky(world_dir):
+    """The saved world's config with its recorded orbit and light, and its setup."""
     from .environment_maps import saved_orbit
     from .orbit import saved_illumination
-    with np.load(Path(world_dir)/'world_data.npz',allow_pickle=False) as archive:
-        orbit=saved_orbit(archive)
-        illumination=saved_illumination(archive)
-    mapping={'obliquity_deg':'axial_tilt_deg','eccentricity':'orbital_eccentricity',
-             'precession_deg':'periapsis_phase_deg','semi_major_axis_au':'orbital_distance_au'}
-    cfg=replace(cfg,**{mapping[k]:v for k,v in orbit.items()},**illumination)
-    day=number(day,0,cfg.year_length_days-1e-9,'day')
-    hour=number(hour,0,cfg.day_length_hours,'local hour');lat=number(lat,-90,90,'latitude');lon=number(lon,-180,180,'longitude')
-    if layer not in {'daylight','polar','aurora','eclipse','impacts','stars'}:raise ValueError('Unknown sky layer')
-    # Local solar clock at the selected observer: midnight=0, noon=day/2.
-    clock_fraction=hour/cfg.day_length_hours-rotation_sign(cfg)*lon/360
-    time=day+clock_fraction
-    sun,dist,moons,mass,solar_lon,tilt=bodies(cfg,setup,time)
-    theta=math.atan2(sun[1],sun[0])+rotation_sign(cfg)*2*np.pi*(clock_fraction-.5)
-    fixed=cfg.illumination_mode=='fixed'
-    if fixed:sun_geo=unit(cfg.substellar_lat_deg,cfg.substellar_lon_deg)
-    else:sun_geo=rz(sun,-theta)
-    h,w=180,360
-    la=90-(np.arange(h)+.5)*180/h;lo=-180+(np.arange(w)+.5)*360/w
-    xyz=unit(la[:,None],lo[None,:]);observer=xyz*cfg.radius_km
-    elevation=np.rad2deg(np.arcsin(np.clip(np.sum(xyz*sun_geo,axis=-1),-1,1)))
+    saved = json.loads((Path(world_dir) / 'world_config.json').read_text(encoding='utf-8'))
+    cfg, _ = load_saved_config(saved)
+    with np.load(Path(world_dir) / 'world_data.npz', allow_pickle=False) as archive:
+        orbit = saved_orbit(archive)
+        illumination = saved_illumination(archive)
+    mapping = {'obliquity_deg': 'axial_tilt_deg', 'eccentricity': 'orbital_eccentricity',
+               'precession_deg': 'periapsis_phase_deg', 'semi_major_axis_au': 'orbital_distance_au'}
+    cfg = replace(cfg, **{mapping[key]: value for key, value in orbit.items()}, **illumination)
+    return cfg, load(world_dir)
+
+
+def _star_direction(cfg, sun, clock_fraction):
+    """The planet's rotation angle and the substellar direction in its frame."""
+    theta = math.atan2(sun[1], sun[0]) + rotation_sign(cfg) * 2 * np.pi * (clock_fraction - .5)
+    if cfg.illumination_mode == 'fixed':
+        return theta, unit(cfg.substellar_lat_deg, cfg.substellar_lon_deg)
+    return theta, rz(sun, -theta)
+
+
+def _surface(cfg, setup, layer, sun_geo, fixed):
+    """The overview grid and its painted daylight, polar, aurora or impact layer."""
+    h, w = OVERVIEW_SHAPE
+    la = 90 - (np.arange(h) + .5) * 180 / h
+    lo = -180 + (np.arange(w) + .5) * 360 / w
+    xyz = unit(la[:, None], lo[None, :])
+    elevation = np.rad2deg(np.arcsin(np.clip(np.sum(xyz * sun_geo, axis=-1), -1, 1)))
     # Geometric horizon without refraction; result in local hours.
-    dec=math.asin(float(sun_geo[2]))
-    daylight=daylight_hours(np.deg2rad(la[:,None]),dec,cfg.day_length_hours)
-    if fixed:daylight=np.where(elevation>0,cfg.day_length_hours,0.)
-    rgb=np.zeros((h,w,3),dtype=float);rgb[:]=(12,22,40)
-    if layer=='daylight':rgb+=np.clip((elevation+12)/60,0,1)[...,None]*np.array([150,165,140])
-    if layer=='polar':
-        rgb[:]=(95,105,120)
-        mask=np.broadcast_to(daylight<=1e-7,(h,w));rgb[mask]=(7,12,32)
-        rgb[np.broadcast_to(daylight>=cfg.day_length_hours-1e-7,(h,w))]=(255,231,139)
-    if layer=='aurora':
-        magnetic=unit(setup['magnetic_lat'],setup['magnetic_lon'])
-        mlat=np.rad2deg(np.arcsin(np.clip(np.sum(xyz*magnetic,axis=-1),-1,1)))
-        oval=np.exp(-((np.abs(mlat)-(68-1.6*setup['activity']))/(3+.3*setup['activity']))**2)
-        oval*=np.clip(-elevation/12,0,1)
-        rgb+=oval[...,None]*np.array([65,220,170])
-    if layer=='impacts':
+    dec = math.asin(float(sun_geo[2]))
+    daylight = daylight_hours(np.deg2rad(la[:, None]), dec, cfg.day_length_hours)
+    if fixed:
+        daylight = np.where(elevation > 0, cfg.day_length_hours, 0.)
+    rgb = np.zeros((h, w, 3), dtype=float)
+    rgb[:] = (12, 22, 40)
+    if layer == 'daylight':
+        rgb += np.clip((elevation + 12) / 60, 0, 1)[..., None] * np.array([150, 165, 140])
+    if layer == 'polar':
+        rgb[:] = (95, 105, 120)
+        rgb[np.broadcast_to(daylight <= 1e-7, (h, w))] = (7, 12, 32)
+        rgb[np.broadcast_to(daylight >= cfg.day_length_hours - 1e-7, (h, w))] = (255, 231, 139)
+    if layer == 'aurora':
+        magnetic = unit(setup['magnetic_lat'], setup['magnetic_lon'])
+        mlat = np.rad2deg(np.arcsin(np.clip(np.sum(xyz * magnetic, axis=-1), -1, 1)))
+        oval = np.exp(-((np.abs(mlat) - (68 - 1.6 * setup['activity']))
+                        / (3 + .3 * setup['activity'])) ** 2)
+        oval *= np.clip(-elevation / 12, 0, 1)
+        rgb += oval[..., None] * np.array([65, 220, 170])
+    if layer == 'impacts':
         for impact in setup['impacts']:
-            distance=np.arccos(np.clip(np.sum(xyz*unit(impact['lat'],impact['lon']),axis=-1),-1,1))*cfg.radius_km
-            mask=distance<=impact['radius_km'];rgb[mask]=(236,153,70)
-    sun_position=sun_geo*dist;star_radius=setup['star_radius_solar']*695700
-    eclipse=np.zeros((h,w),dtype=np.uint8)
-    reports=[]
-    local_observer=unit(lat,lon)*cfg.radius_km
+            distance = np.arccos(np.clip(np.sum(xyz * unit(impact['lat'], impact['lon']), axis=-1),
+                                         -1, 1)) * cfg.radius_km
+            rgb[distance <= impact['radius_km']] = (236, 153, 70)
+    return rgb, xyz * cfg.radius_km, elevation, dec
+
+
+def _moon_report(cfg, moon, pos, sun_geo, sun_position, dist, star_radius, local_observer,
+                 lat, lon):
+    """Phase, brightness, position and eclipses of one moon from the observer."""
+    direction, distance = local_angles(pos, local_observer)
+    phase_angle = math.acos(float(np.clip(
+        np.dot(-pos, sun_position - pos)
+        / max(np.linalg.norm(pos) * np.linalg.norm(sun_position - pos), 1e-12), -1, 1)))
+    lit_fraction = (1 + math.cos(phase_angle)) / 2
+    reflection = (math.sin(phase_angle) + (math.pi - phase_angle) * math.cos(phase_angle)) / math.pi
+    flux = (cfg.star_luminosity_solar * moon['albedo'] * max(reflection, 1e-15)
+            * moon['radius_km'] ** 2 / ((dist / AU_KM) ** 2 * float(distance) ** 2))
+    magnitude = -26.74 - 2.5 * math.log10(max(flux, 1e-30))
+    altitude = math.degrees(math.asin(float(np.clip(
+        np.dot(direction, local_observer / cfg.radius_km), -1, 1))))
+    shadow_distance = np.linalg.norm(pos - np.dot(pos, sun_geo) * sun_geo)
+    umbra = max(0., cfg.radius_km - np.linalg.norm(pos) * (star_radius - cfg.radius_km) / dist)
+    lunar = 'none'
+    if np.dot(pos, sun_geo) < 0:
+        lunar = ('total' if shadow_distance + moon['radius_km'] < umbra
+                 else 'partial' if shadow_distance < umbra + moon['radius_km'] else 'none')
+    east = unit(0, lon + 90)
+    local_eclipse = eclipse_class(local_observer, sun_position, star_radius, pos, moon['radius_km'])
+    return dict(
+        name=moon['name'], illuminated_fraction=round(lit_fraction, 4),
+        altitude_deg=round(altitude, 2),
+        azimuth=float(np.arctan2(np.dot(direction, east),
+                                 np.dot(direction, np.cross(unit(lat, lon), east)))),
+        angular_diameter_deg=round(math.degrees(
+            2 * math.asin(min(1, moon['radius_km'] / float(distance)))), 4),
+        period_local_days=round(moon['period'], 4), lunar_eclipse=lunar,
+        apparent_magnitude=round(magnitude, 2),
+        local_solar_eclipse=['none', 'partial', 'annular', 'total'][int(local_eclipse)])
+
+
+def _moons(cfg, moons, theta, observer, sun_geo, sun_position, dist, star_radius, lat, lon):
+    """Every moon's report, and the overview's eclipse classes."""
+    eclipse = np.zeros(OVERVIEW_SHAPE, dtype=np.uint8)
+    reports = []
+    local_observer = unit(lat, lon) * cfg.radius_km
     for moon in moons:
-        pos=rz(moon['position'],-theta)
-        if (moon['distance_km'] <= cfg.radius_km+moon['radius_km']
-                or np.linalg.norm(pos-sun_position) <= star_radius+moon['radius_km']):
-            reports.append(dict(name=moon['name'],geometry_available=False,
-                note='Intersecting bodies; phase, brightness and eclipse geometry unavailable'))
+        pos = rz(moon['position'], -theta)
+        if (moon['distance_km'] <= cfg.radius_km + moon['radius_km']
+                or np.linalg.norm(pos - sun_position) <= star_radius + moon['radius_km']):
+            reports.append(dict(name=moon['name'], geometry_available=False,
+                                note='Intersecting bodies; phase, brightness and eclipse '
+                                     'geometry unavailable'))
             continue
         # Fixed stellar direction remains authored; circular moon geometry is still explicit.
-        code=eclipse_class(observer,sun_position,star_radius,pos,moon['radius_km'])
-        eclipse=np.maximum(eclipse,code)
-        direction,distance=local_angles(pos,local_observer)
-        phase_angle=math.acos(float(np.clip(np.dot(-pos,sun_position-pos)/max(np.linalg.norm(pos)*np.linalg.norm(sun_position-pos),1e-12),-1,1)))
-        lit_fraction=(1+math.cos(phase_angle))/2
-        reflection=(math.sin(phase_angle)+(math.pi-phase_angle)*math.cos(phase_angle))/math.pi
-        flux=cfg.star_luminosity_solar*moon['albedo']*max(reflection,1e-15)*moon['radius_km']**2/((dist/AU_KM)**2*float(distance)**2)
-        magnitude=-26.74-2.5*math.log10(max(flux,1e-30))
-        altitude=math.degrees(math.asin(float(np.clip(np.dot(direction,local_observer/cfg.radius_km),-1,1))))
-        shadow_distance=np.linalg.norm(pos-np.dot(pos,sun_geo)*sun_geo)
-        umbra=max(0.,cfg.radius_km-np.linalg.norm(pos)*(star_radius-cfg.radius_km)/dist)
-        lunar=('total' if shadow_distance+moon['radius_km']<umbra else 'partial' if shadow_distance<umbra+moon['radius_km'] else 'none') if np.dot(pos,sun_geo)<0 else 'none'
-        reports.append(dict(name=moon['name'],illuminated_fraction=round(lit_fraction,4),altitude_deg=round(altitude,2),
-            azimuth=float(np.arctan2(np.dot(direction,unit(0,lon+90)),np.dot(direction,np.cross(unit(lat,lon),unit(0,lon+90))))),
-            angular_diameter_deg=round(math.degrees(2*math.asin(min(1,moon['radius_km']/float(distance)))),4),
-            period_local_days=round(moon['period'],4),lunar_eclipse=lunar,apparent_magnitude=round(magnitude,2),
-            local_solar_eclipse=['none','partial','annular','total'][int(eclipse_class(local_observer,sun_position,star_radius,pos,moon['radius_km']))]))
-    if layer=='eclipse':
-        rgb[:]=(35,52,66);rgb[elevation<0]=(8,14,28)
-        for code,color in [(1,(144,123,213)),(2,(241,168,64)),(3,(249,239,168))]:rgb[eclipse==code]=color
-    tracks=[]
-    if layer=='eclipse':
-        # Exact central shadow-ray/sphere intersection in the declared circular
-        # model, sampled over +/-0.2 local days. This avoids a one-degree raster
-        # falsely losing a narrow total/annular centre line.
-        for offset in np.linspace(-.2,.2,49):
-            ss,dd,mm,*_=bodies(cfg,setup,time+offset)
-            angle=math.atan2(ss[1],ss[0])+rotation_sign(cfg)*2*np.pi*(clock_fraction-.5+offset)
-            ss=unit(cfg.substellar_lat_deg,cfg.substellar_lon_deg) if fixed else rz(ss,-angle)
-            for i,m in enumerate(mm):
-                pos=rz(m['position'],-angle);ray=pos-ss*dd
-                if (m['distance_km'] <= cfg.radius_km+m['radius_km']
-                        or np.linalg.norm(ray) <= star_radius+m['radius_km']):continue
-                ray/=np.linalg.norm(ray)
-                dot=float(np.dot(pos,ray));disc=dot*dot-(float(np.dot(pos,pos))-cfg.radius_km**2)
-                if disc<0:continue
-                distance=-dot-math.sqrt(disc)
-                if distance<0:continue
-                surface=pos+distance*ray
-                tracks.append(dict(moon=i,offset_local_days=round(float(offset),5),
-                    lat=math.degrees(math.asin(float(surface[2]/cfg.radius_km))),lon=math.degrees(math.atan2(surface[1],surface[0]))))
-    # Surface context drawn without opening or rewriting any project map.
-    with np.load(Path(world_dir)/'world_data.npz',allow_pickle=False) as data:
-        from .grid_sampling import box_grid
-        land=box_grid(data['land'].astype(float),(h,w))>.5
-    rgb[land]*=1.22
+        code = eclipse_class(observer, sun_position, star_radius, pos, moon['radius_km'])
+        eclipse = np.maximum(eclipse, code)
+        reports.append(_moon_report(cfg, moon, pos, sun_geo, sun_position, dist, star_radius,
+                                    local_observer, lat, lon))
+    return eclipse, reports
+
+
+def _eclipse_tracks(cfg, setup, time, clock_fraction, fixed, star_radius):
+    """Central shadow tracks over +/-0.2 local days.
+
+    Exact central shadow-ray/sphere intersection in the declared circular
+    model. This avoids a one-degree raster falsely losing a narrow
+    total/annular centre line.
+    """
+    tracks = []
+    for offset in np.linspace(-.2, .2, 49):
+        sun, dist, moons, *_ = bodies(cfg, setup, time + offset)
+        angle = (math.atan2(sun[1], sun[0])
+                 + rotation_sign(cfg) * 2 * np.pi * (clock_fraction - .5 + offset))
+        sun = unit(cfg.substellar_lat_deg, cfg.substellar_lon_deg) if fixed else rz(sun, -angle)
+        for i, moon in enumerate(moons):
+            pos = rz(moon['position'], -angle)
+            ray = pos - sun * dist
+            if (moon['distance_km'] <= cfg.radius_km + moon['radius_km']
+                    or np.linalg.norm(ray) <= star_radius + moon['radius_km']):
+                continue
+            ray /= np.linalg.norm(ray)
+            dot = float(np.dot(pos, ray))
+            disc = dot * dot - (float(np.dot(pos, pos)) - cfg.radius_km ** 2)
+            if disc < 0:
+                continue
+            distance = -dot - math.sqrt(disc)
+            if distance < 0:
+                continue
+            surface = pos + distance * ray
+            tracks.append(dict(moon=i, offset_local_days=round(float(offset), 5),
+                               lat=math.degrees(math.asin(float(surface[2] / cfg.radius_km))),
+                               lon=math.degrees(math.atan2(surface[1], surface[0]))))
+    return tracks
+
+
+def _overview_png(world_dir, rgb, setup, layer, lat, lon, tracks, moon_count):
+    """The painted layer over the saved land, with its marks, as PNG bytes."""
     from PIL import Image, ImageDraw
-    image=Image.fromarray(np.uint8(np.clip(rgb,0,255)))
-    draw=ImageDraw.Draw(image)
+    from .grid_sampling import box_grid
+    h, w = OVERVIEW_SHAPE
+    # Surface context drawn without opening or rewriting any project map.
+    with np.load(Path(world_dir) / 'world_data.npz', allow_pickle=False) as data:
+        land = box_grid(data['land'].astype(float), (h, w)) > .5
+    rgb[land] *= 1.22
+    image = Image.fromarray(np.uint8(np.clip(rgb, 0, 255)))
+    draw = ImageDraw.Draw(image)
     if layer == 'impacts':
         # A 25 km footprint is subpixel on this overview. Mark its centre
         # separately instead of enlarging the physical footprint silently.
         for impact in setup['impacts']:
-            x=(impact['lon']+180)%360/360*w;y=np.clip((90-impact['lat'])/180*h,0,h-1)
-            draw.line((x-2,y,x+2,y),fill='#ffe4ac',width=1)
-            draw.line((x,y-2,x,y+2),fill='#ffe4ac',width=1)
+            x = (impact['lon'] + 180) % 360 / 360 * w
+            y = np.clip((90 - impact['lat']) / 180 * h, 0, h - 1)
+            draw.line((x - 2, y, x + 2, y), fill='#ffe4ac', width=1)
+            draw.line((x, y - 2, x, y + 2), fill='#ffe4ac', width=1)
     # The selected observer remains visible even in the unlit hemisphere.
-    x=(lon+180)%360/360*w;y=np.clip((90-lat)/180*h,0,h-1)
-    draw.ellipse((x-2,y-2,x+2,y+2),outline='#ffffff',width=1)
-    if tracks:
-        draw=ImageDraw.Draw(image)
-        for i in range(len(moons)):
-            previous=None
-            for point in (p for p in tracks if p['moon']==i):
-                xy=((point['lon']+180)/360*w,(90-point['lat'])/180*h)
-                if previous and abs(point['lon']-previous[0]['lon'])<180 and point['offset_local_days']-previous[0]['offset_local_days']<.02:
-                    draw.line((previous[1],xy),fill='#faf0ae',width=1)
-                previous=(point,xy)
-    buf=io.BytesIO();image.save(buf,format='PNG')
-    rng=np.random.default_rng((int(cfg.seed)+setup['star_seed']+7283) % (2**64))
-    stars=unit(np.rad2deg(np.arcsin(rng.uniform(-1,1,480))),rng.uniform(-180,180,480))
-    sky=rz(stars,-theta);zenith=unit(lat,lon);east=unit(0,lon+90);north=np.cross(zenith,east)
-    alt=np.arcsin(np.clip(sky@zenith,-1,1));az=np.arctan2(sky@east,sky@north)
-    mags=6.5*np.sqrt(rng.random(480))
-    points=[dict(id=i,azimuth=round(float(a),6),altitude=round(float(b),6),magnitude=round(float(m),2))
-            for i,(a,b,m) in enumerate(zip(az,alt,mags)) if b>0]
-    constellations=[]
-    bright=np.argsort(mags)[:60]
-    for i,anchor in enumerate(bright[:12]):
-        nearest=[int(k) for k in bright[np.argsort(-(stars[bright]@stars[anchor]))[1:5]] if stars[k]@stars[anchor]>.7]
-        constellations.append(dict(name=setup['constellation_names'][i] if i<len(setup['constellation_names']) else f'Figure {i+1}',edges=[[int(anchor),k] for k in nearest]))
-    # Companion planets: circular coplanar test bodies and Lambert reflection.
-    companions=[];home=np.array([-math.cos(solar_lon),-math.sin(solar_lon),0.])*dist
+    x = (lon + 180) % 360 / 360 * w
+    y = np.clip((90 - lat) / 180 * h, 0, h - 1)
+    draw.ellipse((x - 2, y - 2, x + 2, y + 2), outline='#ffffff', width=1)
+    for i in range(moon_count if tracks else 0):
+        previous = None
+        for point in (p for p in tracks if p['moon'] == i):
+            xy = ((point['lon'] + 180) / 360 * w, (90 - point['lat']) / 180 * h)
+            if (previous and abs(point['lon'] - previous[0]['lon']) < 180
+                    and point['offset_local_days'] - previous[0]['offset_local_days'] < .02):
+                draw.line((previous[1], xy), fill='#faf0ae', width=1)
+            previous = (point, xy)
+    buf = io.BytesIO()
+    image.save(buf, format='PNG')
+    return buf.getvalue()
+
+
+def _star_chart(cfg, setup, theta, lat, lon):
+    """The fictional catalogue, the stars above the observer and their figures."""
+    rng = np.random.default_rng((int(cfg.seed) + setup['star_seed'] + 7283) % (2 ** 64))
+    stars = unit(np.rad2deg(np.arcsin(rng.uniform(-1, 1, STAR_COUNT))),
+                 rng.uniform(-180, 180, STAR_COUNT))
+    sky = rz(stars, -theta)
+    zenith = unit(lat, lon)
+    east = unit(0, lon + 90)
+    north = np.cross(zenith, east)
+    alt = np.arcsin(np.clip(sky @ zenith, -1, 1))
+    az = np.arctan2(sky @ east, sky @ north)
+    mags = 6.5 * np.sqrt(rng.random(STAR_COUNT))
+    points = [dict(id=i, azimuth=round(float(a), 6), altitude=round(float(b), 6),
+                   magnitude=round(float(m), 2))
+              for i, (a, b, m) in enumerate(zip(az, alt, mags)) if b > 0]
+    constellations = []
+    bright = np.argsort(mags)[:60]
+    names = setup['constellation_names']
+    for i, anchor in enumerate(bright[:12]):
+        nearest = [int(k) for k in bright[np.argsort(-(stars[bright] @ stars[anchor]))[1:5]]
+                   if stars[k] @ stars[anchor] > .7]
+        constellations.append(dict(name=names[i] if i < len(names) else f'Figure {i + 1}',
+                                   edges=[[int(anchor), k] for k in nearest]))
+    catalogue = [dict(id=i, ra_deg=round(math.degrees(math.atan2(s[1], s[0])) % 360, 6),
+                      declination_deg=round(math.degrees(math.asin(s[2])), 6),
+                      magnitude=round(float(mags[i]), 2))
+                 for i, s in enumerate(stars)]
+    return points, constellations, catalogue, zenith
+
+
+def _companions(cfg, setup, time, solar_lon, dist):
+    """Companion planets: circular coplanar test bodies and Lambert reflection."""
+    companions = []
+    home = np.array([-math.cos(solar_lon), -math.sin(solar_lon), 0.]) * dist
     for body in setup['planets']:
-        period=365.2568983*math.sqrt(body['distance_au']**3/cfg.star_mass_solar)*24/cfg.day_length_hours
-        a=2*np.pi*time/period+math.radians(body['phase_deg']);p=np.array([math.cos(a),math.sin(a),0.])*body['distance_au']*AU_KM
-        delta=p-home;delta_length=float(np.linalg.norm(delta))
-        if delta_length<cfg.radius_km+body['radius_earth']*EARTH_RADIUS_KM:
-            companions.append(dict(name=body['name'],warning='Overlapping orbit position; brightness unavailable'));continue
-        alpha=math.acos(float(np.clip(np.dot(-p,-delta)/(np.linalg.norm(p)*delta_length),-1,1)))
-        lambert=(math.sin(alpha)+(math.pi-alpha)*math.cos(alpha))/math.pi
-        ratio=body['albedo']*max(lambert,1e-15)*(body['radius_earth']*EARTH_RADIUS_KM)**2*dist**2/(np.linalg.norm(p)**2*delta_length**2)
-        mag=-26.74-2.5*math.log10(cfg.star_luminosity_solar/(dist/AU_KM)**2)-2.5*math.log10(max(ratio,1e-30))
-        companions.append(dict(name=body['name'],apparent_magnitude=round(mag,2),distance_au=round(delta_length/AU_KM,4),phase_fraction=round((1+math.cos(alpha))/2,4)))
-    if revision(world_dir)!=stamp:raise ValueError('Sky inputs changed while reading; reopen the explorer')
-    suitability=screen(cfg,moons,mass)
-    if star_radius+cfg.radius_km>=dist:
-        suitability['warnings'].append('Star intersects the planetary orbit position; test-body sky is not physically viable')
-    return dict(schema_version=VERSION,revision=stamp,setup=setup,day=day,hour=hour,
-        image='data:image/png;base64,'+base64.b64encode(buf.getvalue()).decode(),stars=points,constellations=constellations,
-        catalogue=[dict(id=i,ra_deg=round(math.degrees(math.atan2(s[1],s[0]))%360,6),declination_deg=round(math.degrees(math.asin(s[2])),6),magnitude=round(float(mags[i]),2)) for i,s in enumerate(stars)],
-        moons=reports,planets=companions,screen=suitability,eclipse_tracks=tracks,
-        local_daylight_hours=round(float(daylight_hours(math.radians(lat),dec,cfg.day_length_hours)),3) if not fixed else (cfg.day_length_hours if float(np.dot(zenith,sun_geo))>0 else 0.),
-        day_length_hours=cfg.day_length_hours,local_sun_altitude_deg=round(math.degrees(math.asin(float(np.clip(np.dot(zenith,sun_geo),-1,1)))),2),
-        year_days=cfg.year_length_days,limits='Geometric test-body sky; circular moon/companion orbits, no refraction, atmospheric extinction, nodal precession, N-body stability or climate/tide changes. Aurora and impact zones are authored scenarios, not forecasts or a simulated impact history.')
+        period = (365.2568983 * math.sqrt(body['distance_au'] ** 3 / cfg.star_mass_solar)
+                  * 24 / cfg.day_length_hours)
+        a = 2 * np.pi * time / period + math.radians(body['phase_deg'])
+        p = np.array([math.cos(a), math.sin(a), 0.]) * body['distance_au'] * AU_KM
+        delta = p - home
+        delta_length = float(np.linalg.norm(delta))
+        if delta_length < cfg.radius_km + body['radius_earth'] * EARTH_RADIUS_KM:
+            companions.append(dict(name=body['name'],
+                                   warning='Overlapping orbit position; brightness unavailable'))
+            continue
+        alpha = math.acos(float(np.clip(np.dot(-p, -delta) / (np.linalg.norm(p) * delta_length),
+                                        -1, 1)))
+        lambert = (math.sin(alpha) + (math.pi - alpha) * math.cos(alpha)) / math.pi
+        ratio = (body['albedo'] * max(lambert, 1e-15) * (body['radius_earth'] * EARTH_RADIUS_KM) ** 2
+                 * dist ** 2 / (np.linalg.norm(p) ** 2 * delta_length ** 2))
+        mag = (-26.74 - 2.5 * math.log10(cfg.star_luminosity_solar / (dist / AU_KM) ** 2)
+               - 2.5 * math.log10(max(ratio, 1e-30)))
+        companions.append(dict(name=body['name'], apparent_magnitude=round(mag, 2),
+                               distance_au=round(delta_length / AU_KM, 4),
+                               phase_fraction=round((1 + math.cos(alpha)) / 2, 4)))
+    return companions
+
+
+def view(world_dir, *, day=0, hour=0, lat=0, lon=0, layer='daylight'):
+    stamp = revision(world_dir)
+    cfg, setup = _saved_sky(world_dir)
+    day = number(day, 0, cfg.year_length_days - 1e-9, 'day')
+    hour = number(hour, 0, cfg.day_length_hours, 'local hour')
+    lat = number(lat, -90, 90, 'latitude')
+    lon = number(lon, -180, 180, 'longitude')
+    if layer not in LAYERS:
+        raise ValueError('Unknown sky layer')
+    # Local solar clock at the selected observer: midnight=0, noon=day/2.
+    clock_fraction = hour / cfg.day_length_hours - rotation_sign(cfg) * lon / 360
+    time = day + clock_fraction
+    sun, dist, moons, mass, solar_lon, _tilt = bodies(cfg, setup, time)
+    fixed = cfg.illumination_mode == 'fixed'
+    theta, sun_geo = _star_direction(cfg, sun, clock_fraction)
+    rgb, observer, elevation, dec = _surface(cfg, setup, layer, sun_geo, fixed)
+    sun_position = sun_geo * dist
+    star_radius = setup['star_radius_solar'] * SUN_RADIUS_KM
+    eclipse, reports = _moons(cfg, moons, theta, observer, sun_geo, sun_position, dist,
+                              star_radius, lat, lon)
+    tracks = []
+    if layer == 'eclipse':
+        rgb[:] = (35, 52, 66)
+        rgb[elevation < 0] = (8, 14, 28)
+        for code, color in [(1, (144, 123, 213)), (2, (241, 168, 64)), (3, (249, 239, 168))]:
+            rgb[eclipse == code] = color
+        tracks = _eclipse_tracks(cfg, setup, time, clock_fraction, fixed, star_radius)
+    png = _overview_png(world_dir, rgb, setup, layer, lat, lon, tracks, len(moons))
+    points, constellations, catalogue, zenith = _star_chart(cfg, setup, theta, lat, lon)
+    companions = _companions(cfg, setup, time, solar_lon, dist)
+    if revision(world_dir) != stamp:
+        raise ValueError('Sky inputs changed while reading; reopen the explorer')
+    suitability = screen(cfg, moons, mass)
+    if star_radius + cfg.radius_km >= dist:
+        suitability['warnings'].append(
+            'Star intersects the planetary orbit position; test-body sky is not physically viable')
+    if fixed:
+        local_daylight = cfg.day_length_hours if float(np.dot(zenith, sun_geo)) > 0 else 0.
+    else:
+        local_daylight = round(float(daylight_hours(math.radians(lat), dec,
+                                                    cfg.day_length_hours)), 3)
+    return dict(
+        schema_version=VERSION, revision=stamp, setup=setup, day=day, hour=hour,
+        image='data:image/png;base64,' + base64.b64encode(png).decode(),
+        stars=points, constellations=constellations, catalogue=catalogue,
+        moons=reports, planets=companions, screen=suitability, eclipse_tracks=tracks,
+        local_daylight_hours=local_daylight, day_length_hours=cfg.day_length_hours,
+        local_sun_altitude_deg=round(math.degrees(math.asin(float(np.clip(
+            np.dot(zenith, sun_geo), -1, 1)))), 2),
+        year_days=cfg.year_length_days, limits=LIMITS)
