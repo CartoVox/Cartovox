@@ -5,7 +5,7 @@ import pytest
 
 from world.brief import read_thesis, starter_brief, vocabulary
 from world.config import CONFIG, config_schema
-from world.thesis_numbers import BARE, SPECS, matches
+from world.thesis_numbers import BARE, FORMER_NAMES, SPECS, matches
 
 
 def setting_values(words, **options):
@@ -96,12 +96,22 @@ def test_every_number_with_a_known_name_that_cannot_be_used_is_reported(words, r
     ('plate junction repair passes 4', 'Plate junction repair passes, under Tectonics'),
     ('SST advection iterations 90', 'SST advection iterations, under Climate'),
     ('hydrology depression epsilon 0.5 m', 'Hydrology depression epsilon, under Hydrology'),
+    ('drainage flat relief 0.5 m', 'Hydrology depression epsilon, under Hydrology'),
+    ('Hadley cell edge 30 degrees', 'Hadley edge, under Climate — circulation'),
 ])
 def test_advanced_settings_written_with_a_number_are_reported_with_where_they_live(words, where):
     result = read_thesis(words)
     assert not result['cues']
-    assert result['unsupported'] == [f'“{words}” was not read: the description sets the numbers an author '
-                                     f'writes. Advanced has this one: {where}.'] or where in result['unsupported'][0]
+    assert len(result['unsupported']) == 1 and where in result['unsupported'][0], result['unsupported']
+    assert result['unsupported'][0].startswith(f'“{words}” was not read')
+
+
+@pytest.mark.parametrize('field,names', sorted(FORMER_NAMES.items()))
+def test_every_former_numeric_name_is_reported_not_read(field, names):
+    for name in names:
+        result = read_thesis(f'{name} 5')
+        assert not [cue for cue in result['cues'] if cue['kind'] == 'setting'], name
+        assert any('Advanced has this one' in note for note in result['unsupported']), name
 
 
 def test_measured_checks_point_to_must_have():
