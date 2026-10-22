@@ -338,6 +338,10 @@ This note grows as the work lands.
   now gives the world one more nation. Before, the rebuild gave the new
   nation the place of the weakest existing one, which disappeared with its
   smaller realms and any name you had given it.
+- The "Review and re-simulate" dialog is rewritten for authors: one sentence
+  says what the rebuild does and roughly how long it takes, a short list
+  gives the edits, the area and the height change, and the measurements,
+  bounds and evidence file are folded under "Technical details".
 
 ## Render Studio
 
@@ -487,6 +491,9 @@ This note grows as the work lands.
   provinces straight away. After adding or editing nations and rebuilding, a
   new nation or redrawn province was left off these maps until the app
   restarted.
+- A folded planet card is now a small "Planet" button on the map's top row,
+  beside the resolution line, instead of an empty header box over the map.
+  Click it to open the globe and its measurements again.
 
 ## Writing, lore and history
 
@@ -561,14 +568,17 @@ This note grows as the work lands.
   forecasts.
 - Weather Year › Sky & planet shows a place's sky: day and night, polar day
   and night, auroras, the paths of solar eclipses, moon phases, a night sky
-  and impact zones, with Play running the local clock. Sky setup adds up to
+  and impact zones, with Play running the local clock. A Date slider reads
+  in the world's own calendar with its season, a clock slider reads as local
+  solar time, clicking the picture moves the observer, and each layer has a
+  key. Sky setup adds up to
   four more moons, six companion planets, 64 named impact zones and twelve
   constellation names; it is saved with the world and travels with backups
   and rebuilds. Extra bodies and impacts change only the sky, not the tides,
   climate or ground.
 - Tiny islands near a larger natural region of the same terrain and climate
   now belong to that region instead of each becoming a region of its own.
-- The sky explorer reads back moon, planet and constellation names with
+- Sky & planet reads back moon, planet and constellation names with
   accents correctly on Windows.
 
 ## Speed and memory
@@ -690,6 +700,10 @@ This note grows as the work lands.
 - On Windows, removing a folder (old rebuild drafts, emptied Trash entries,
   finished imports) no longer stops half way when a file in it is read-only
   or briefly in use.
+- Unavailable buttons and fields now show a plain, muted outline instead of
+  a dashed one, everywhere in the app; dashed outlines are kept for drop
+  zones and empty places. The map-layer buttons that make a map on request
+  no longer use a dashed edge either.
 
 ## Known limits
 
