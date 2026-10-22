@@ -20,6 +20,20 @@ WEB = ROOT / "web"
 NODE = shutil.which("node")
 
 
+@pytest.mark.skipif(not NODE,reason='Node exercises preview request ownership')
+def test_invalid_plate_motion_pauses_automatic_preview_and_a_fix_resumes_it():
+    result=_run("""
+      state.settingsValues={plate_speed_min:5,plate_speed_max:1};
+      controller.setActive(true);const paused=requests.length;
+      const note=nodes['advanced-preview-state'].textContent;
+      state.settingsValues.plate_speed_min=.5;controller.settingsChanged();fire();
+      pending.shift()();await flush();
+      process.stdout.write(JSON.stringify({paused,note,sent:requests.length,src:nodes['advanced-preview-image'].getAttribute('src')}));
+    """)
+    assert result['paused']==0 and 'Minimum plate motion' in result['note']
+    assert result['sent']==1 and result['src']=='data:image/jpeg;base64,1'
+
+
 def _run(script):
     module = (WEB / "advanced-preview.js").as_posix()
     workflow = (WEB / "create-workflow.js").as_posix()

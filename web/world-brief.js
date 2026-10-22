@@ -17,6 +17,8 @@
       ? require('./brief-sizing.js') : globalThis.AtlasBriefSizing;
     const BriefAreaEffects = typeof module !== 'undefined' && module.exports
       ? require('./brief-area-effects.js') : globalThis.AtlasBriefAreaEffects;
+    const ReviewTools = typeof module !== 'undefined' && module.exports
+      ? require('./brief-review-tools.js') : globalThis.AtlasBriefReviewTools;
 
     const WORLD_BRIEF_STORE = 'fantasymap.worldBrief';
     /* Which of the sheet's controls the author has set since it started,
@@ -1270,7 +1272,7 @@
         // the rules may still suggest something to apply, and its values
         // come from somewhere.
         if (empty && !all.length) {
-          paint(host, `${searchContract}${composition}${echoes}`.trim());
+          paint(host, `${ReviewTools.setupMarkup(data.setup_checks)}${searchContract}${composition}${echoes}`.trim());
           return;
         }
         const strength = { thin: 'Thin', workable: 'Good', strong: 'Strong' }[
@@ -1313,6 +1315,7 @@
             ? `<strong>${pending.length} suggestion${pending.length === 1 ? '' : 's'} not applied.</strong> Use Apply or Add check below to include them. You can also search with the current checks.`
             : 'No control suggestions are waiting to be applied. Review any proposed areas under Place your key features; other story details remain yours to judge.'}</p>
           ${groups ? `<ul class="thesis-cue-groups">${groups}</ul>` : ''}
+          ${ReviewTools.setupMarkup(data.setup_checks)}
           ${searchContract}
           ${composition}
           ${echoes}
@@ -1829,6 +1832,8 @@
 
       function onReadingClick(event) {
         const target = event.target;
+        const setup=target?.closest?.('[data-setup-review-setting]');
+        if(setup){trackWork(()=>context.reviewSetting?.(setup.dataset.setupReviewSetting),{control:setup,notice:false});return;}
         if (target?.closest?.('[data-thesis-select-all]')) {selectCues();return;}
         if (target?.closest?.('[data-thesis-clear-selection]')) {selectCues(null,false);return;}
         const group=target?.closest?.('[data-thesis-select-group]');

@@ -1068,7 +1068,7 @@ def test_deep_time_puts_its_one_action_under_the_title(page):
 def test_workspace_assets_load_after_the_controllers_they_rehome():
     index = (WEB / 'index.html').read_text(encoding='utf-8')
     for script in ('create-routing.js', 'creation-checklist.js', 'candidate-results.js',
-                   'import-workshop.js', 'world-brief.js', 'dashboard-shell.js', 'app.js'):
+                   'import-workshop.js', 'brief-review-tools.js', 'world-brief.js', 'dashboard-shell.js', 'app.js'):
         assert index.index(f'src="{script}"') < index.index('src="create-workspace.js"'), script
     assert index.index('href="/world-workspace.css"') < index.index('href="/create-workspace.css"')
     result = run_app_section('create-routing', """

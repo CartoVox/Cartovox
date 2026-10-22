@@ -1775,6 +1775,7 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
 
     from .story_contract import continent_suggestion, island_note
     from .metrics import describe_brief_contract
+    from .create_setup_checks import review as setup_review
     # What a count means depends on how much land there is to share out.
     # Read to describe the count, not to build anything from it.
     sheet = cfg
@@ -1831,6 +1832,9 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
                     else "thin")
     return {
         "places": {key: value for key, value in places.items() if key != "spans"},
+        "setup_checks": setup_review(cfg,settings or {},
+            {key:value for cue in cues if cue.get('kind')=='setting' and not cue.get('agrees')
+             for key,value in cue.get('value',{}).items()}),
         "word_count": len(words),
         "sentence_count": len(sentences),
         "strength": strength,

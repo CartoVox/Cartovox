@@ -589,6 +589,15 @@ This note grows as the work lands.
 
 ## Create
 
+- Phase 19: Setup checks explain current conflicts and the effect of pending
+  Advanced suggestions. Checks cover plate-motion bounds, ocean depth order,
+  climate sample groups, foundation threshold/guide dependencies, disabled
+  fantasy/tides and atlas memory protection. Review related controls opens the
+  owning Advanced group. Pending fixes are identified; values remain yours.
+  Invalid plate-motion ranges pause automatic Advanced map preview with an
+  explanation, then resume after correction. Guidance works with an empty
+  description and preserves existing Apply, search and build behavior.
+  Fourteen translated messages bring all six catalogs to 8,187 entries.
 - Phase 18: Star, orbit & moon is a permanently visible Planet section,
   replacing its closed disclosure. All 13 controls, live consequences,
   Advanced access, values and reload behavior are retained. Groups share a row

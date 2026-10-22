@@ -1066,6 +1066,9 @@ body.create-workspace-ready {
   overflow-y: auto;
 }
 #candidate-setup-import-preview, #candidate-setup-details, #candidate-setup-load-preview { white-space: pre-line; overflow-wrap: anywhere; max-block-size: 16em; overflow-y: auto; }
+.thesis-setup-checks { margin-block: var(--space-3); padding: var(--space-2); border: 1px solid var(--line); }
+.thesis-setup-checks > ul { margin: 0; padding: 0; list-style: none; }
+.thesis-setup-checks p { margin-block: var(--space-1); overflow-wrap: anywhere; }
 #candidate-setup-file { max-width: 100%; min-width: 0; }
 .thesis-place-sizing { margin-block: var(--space-2); }
 .thesis-place-sizing summary { cursor: pointer; font-size: var(--text-sm); }

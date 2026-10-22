@@ -39,3 +39,33 @@ def test_last_climate_instructions_apply_reviewed_native_values(atlas_page):
     assert float(page.evaluate('state.settingsValues.rainout_base'))==pytest.approx(.008)
     atlas_page.reload();_describe(atlas_page)
     assert int(page.evaluate('state.settingsValues.climate_samples_per_year'))==8
+
+
+@pytest.mark.parametrize('theme',['dark','light'])
+def test_setup_checks_distinguish_pending_current_and_repaired_settings(atlas_page,theme,tmp_path):
+    page=_describe(atlas_page);atlas_page.set_theme(theme)
+    page.locator('#brief-thesis').fill('minimum plate motion rate 5 degrees/Myr, maximum plate motion rate 1 degrees/Myr, '
+        'foundation water threshold 45%, foundation guidance strength 70%')
+    motion=page.locator('[data-setup-check="plate_motion_order"]')
+    motion.filter(has_text='With pending Advanced suggestions').wait_for()
+    assert page.locator('[data-setup-check="automatic_waterline"]').is_visible()
+    assert page.locator('[data-setup-check="foundation_guide_mode"]').is_visible()
+    assert float(page.evaluate('state.settingsValues.plate_speed_min'))!=5
+    page.locator('[data-thesis-apply-all]').click()
+    motion.filter(has_text='Current setup').wait_for()
+    motion.locator('[data-setup-review-setting]').click()
+    page.locator('#brief-section-advanced:not([hidden])').wait_for()
+    page.locator('[data-setting-row="plate_speed_min"]').wait_for(state='visible')
+    assert float(page.locator('[data-setting="plate_speed_min"]').input_value())==5
+    page.locator('#brief-tab-story').click()
+    page.locator('#brief-thesis').fill('minimum plate motion rate 0.5 degrees/Myr, maximum plate motion rate 1 degrees/Myr, '
+        'foundation water threshold 45%, foundation guidance strength 70%, automatic foundation waterline off, foundation land heights guide')
+    motion.filter(has_text='Pending Advanced suggestions address this check.').wait_for()
+    assert page.locator('[data-setup-check="automatic_waterline"]').filter(has_text='address this check').is_visible()
+    page.screenshot(path=str(tmp_path/'setup-check-review.png'),full_page=True)
+    assert page.evaluate('document.scrollingElement.scrollWidth<=innerWidth+1')
+    page.locator('[data-thesis-apply-all]').click()
+    page.wait_for_function('state.briefReading?.setup_checks.length===0')
+    atlas_page.reload();_describe(atlas_page)
+    page.wait_for_function('state.briefReading?.setup_checks.length===0')
+    assert float(page.evaluate('state.settingsValues.plate_speed_min'))==.5

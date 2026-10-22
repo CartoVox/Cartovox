@@ -209,6 +209,13 @@
         timer = null;
         if (!active || !request) return;
         renderSource();
+        const values=mode==='yours'?state.settingsValues:state.settingsBaseline;
+        if(Number(values?.plate_speed_min)>Number(values?.plate_speed_max)) {
+          latest=null;
+          const message='Minimum plate motion exceeds the maximum. Review both motion rates.';
+          setState(globalThis.AtlasInterfaceLanguage?.t(message) ?? message,'failed');
+          return;
+        }
         latest = requestFor(mode);
         if (latest.key === shownKey) {
           setState('');
