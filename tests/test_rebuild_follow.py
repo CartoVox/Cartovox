@@ -92,6 +92,34 @@ def test_a_kept_region_keeps_its_name_and_a_new_one_in_a_vanished_number_gets_it
     assert regions[1]["name"] not in ("Old Wold", "The Ash Waste of Ur", "Kept Name")
 
 
+def test_a_region_whose_name_a_feature_now_holds_is_the_one_renamed():
+    # The regions are named after every other feature, so nothing else
+    # avoided the names they carry: a clash renames the region, never the town.
+    forge = _forge()
+    regions = [{"id": "phys_0000", "name": "Fresh Draw"}, {"id": "phys_0001", "name": "Ironmere"},
+               {"id": "phys_0002", "name": "Hearthholm"}]
+    before = {"names": {"etymology": {"physiography": {
+        "phys_0000": {"name": "Stillwater", "kind": "range"},
+        "phys_0001": {"name": "Ironmere", "kind": "range"}}}}}
+    pairs = {"phys_0000": "phys_0000", "phys_0001": "phys_0001"}
+    carried = nc.carry_region_names(before, regions, pairs, forge, taken=["Stillwater", "Hearthholm"])
+    # A river took Stillwater: the region keeps its fresh name, the river its own.
+    assert carried == 0 and regions[0]["name"] == "Fresh Draw"
+    assert regions[1]["name"] == "Ironmere"
+    # A fresh draw that repeats an author's town name draws again.
+    assert regions[2]["name"] not in ("Stillwater", "Ironmere", "Fresh Draw", "Hearthholm")
+    named = {"world": "Aeth", "cities": {"C1": "Hearthholm"}, "rivers": {"R1": "Stillwater"},
+             "peoples": {"C1": "the Holmish"}}
+    assert sorted(nc.names_in_use(named)) == ["Aeth", "Hearthholm", "Stillwater"]
+
+
+def test_the_regions_are_named_after_every_other_feature():
+    from pathlib import Path
+    source = (Path(__file__).resolve().parents[1] / "world" / "override.py").read_text(encoding="utf-8")
+    assert source.index("forge.name_world(") < source.index("name_regions(forge")
+    assert source.index("_continuity.carry(") < source.index("name_regions(forge")
+
+
 def test_a_new_place_in_a_vanished_places_number_gets_a_new_name():
     before = {"names": {"cities": {"C1": "Hearth", "t1": "Stays", "t2": "Cuiledor"}, "deserts": {"D1": "Dust"}},
               "sites": {"cities": {"C1": [0.0, 0.0], "t1": [1.0, 1.0], "t2": [5.0, 5.0]},

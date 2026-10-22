@@ -2279,16 +2279,10 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
                                       if held_peoples is not None else None))
     from world.physiography import name_regions
     # A natural region that is still the same ground keeps its number and its
-    # name, as a settlement does (world/name_continuity.keep_regions).
+    # name, as a settlement does (world/name_continuity.keep_regions). It is
+    # renumbered here, before anything reads the regions; it is named last.
     region_order = (_continuity.keep_regions(out_dir, physiography)
                     if continuing else None)
-    # The natural regions are named in the language spoken where they sit, the
-    # same way the build names them.
-    name_regions(forge, physiography["regions"], grid)
-    if region_order and region_order["pairs"]:
-        _continuity.carry_region_names(names_before, physiography["regions"],
-                                       region_order["pairs"], forge,
-                                       retongued=_continuity.families_changed(names_before, forge))
     from .lore_override import get_lore_overrides, rename_regions
     _pre = measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id, aridity, fantasy=fant)
     # A feature that is still the same one keeps its number, as a settlement
@@ -2345,6 +2339,17 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
                  + (" …" if len(released) > 12 else ""))
         follow_pairs = kept["pairs"]
         _follow_marks_and_regions(ctx, sim, kept["pairs"], name_sites, named)
+    # The natural regions are named last, in the language spoken where they
+    # sit. Every name drawn enters the record later draws avoid, so a region
+    # merged or split by a rebuild or a model change, named any earlier,
+    # renamed hundreds of unrelated places. A region whose name another
+    # feature holds is named again; the other feature keeps its own.
+    name_regions(forge, physiography["regions"], grid)
+    paired = bool(region_order and region_order["pairs"])
+    _continuity.carry_region_names(names_before if paired else None, physiography["regions"],
+                                   region_order["pairs"] if paired else {}, forge,
+                                   retongued=paired and _continuity.families_changed(names_before, forge),
+                                   taken=_continuity.names_in_use(named))
     # The author's region renames, read after the carry above has moved each
     # one to its region's number (or released it with the region).
     rename_regions(physiography["regions"],
