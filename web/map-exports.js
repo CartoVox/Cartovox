@@ -415,10 +415,9 @@
         listen(node('btn-dl-scientific-zip'), 'click', exportScientificBundle);
         listen(node('btn-dl-terrain-kit'), 'click', exportTerrainKit);
         listen(node('btn-dl-project-backup'), 'click', exportProjectBackup);
-        if (!context.projectImportOwnedExternally) {
-          listen(node('btn-import-project'), 'click', chooseProjectBackup);
-          listen(node('project-backup-file'), 'change', importProjectBackup);
-        }
+        // The Library's Import project backup control is bound once, at
+        // startup (app-startup.js), so a backup can be chosen before this
+        // module loads; it hands the chosen file to importProjectBackup.
         return controller;
       }
 
@@ -1919,10 +1918,6 @@
         }
       }
 
-      function chooseProjectBackup() {
-        node('project-backup-file')?.click?.();
-      }
-
       function resetImportControl() {
         const input = node('project-backup-file');
         const button = node('btn-import-project');
@@ -2013,7 +2008,6 @@
         exportScientificBundle,
         exportTerrainKit,
         exportProjectBackup,
-        chooseProjectBackup,
         importProjectBackup,
         isInitialized: () => initialized,
       });

@@ -112,8 +112,10 @@ def test_preservation_confirmation_stays_bound_to_its_world_and_revision(change,
 
 @pytest.mark.skipif(not NODE, reason="node is required")
 def test_application_owned_project_import_does_not_install_duplicate_library_listeners():
+    # app-startup.js owns the Library import control; this module only
+    # provides importProjectBackup for it to call.
     result = _run("""
-      const controller=exportsModule.create({...base,projectImportOwnedExternally:true});
+      const controller=exportsModule.create(base);
       controller.init();
       process.stdout.write(JSON.stringify({
         chooser:nodes.get('btn-import-project').listeners.get('click')?.size||0,

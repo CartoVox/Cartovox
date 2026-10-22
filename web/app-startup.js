@@ -12,30 +12,20 @@
       const t = key => window.AtlasInterfaceLanguage?.t(key) ?? key;
       const button = document.getElementById('btn-import-project');
       const input = document.getElementById('project-backup-file');
-      let busy = false;
       // The chooser must open in the click's user gesture. Loading the World
       // first both wastes work on cancellation and can consume that gesture.
-      button?.addEventListener('click', () => { if (!busy) input?.click(); });
+      // The import itself -- busy label, upload, opening the world, failure
+      // -- belongs to map-exports.js importProjectBackup; this only loads it.
+      button?.addEventListener('click', () => { if (!button.disabled) input?.click(); });
       input?.addEventListener('change', async () => {
-        if (busy || !input.files?.[0]) return;
-        busy = true;
-        if (button) {
-          button.disabled = true;
-          window.AtlasHelpers.setControlLabel(button, 'Importing project…', t('Importing project…'));
-        }
+        if (!input.files?.[0]) return;
         try {
           await services.mapExportsDomain.ensure();
           await services.mapExportsDomain.importProjectBackup();
         } catch (error) {
+          input.value = '';
           actions.announceInteraction('failed', t('Project backup was not imported'), error.message,
             t('No existing world was changed. Check the backup file and try again.'));
-        } finally {
-          busy = false;
-          input.value = '';
-          if (button) {
-            button.disabled = false;
-            window.AtlasHelpers.setControlLabel(button, 'Import project backup', t('Import project backup'));
-          }
         }
       });
     }
