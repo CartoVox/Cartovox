@@ -99,6 +99,13 @@ def test_authored_plate_guides_do_not_use_reference_plates():
     assert tec.motion_reference_grid == (360, 180)
 
 
+# Only the two reported Balanced seeds are pinned. Shared motions improve the
+# average, not every world: in the epoch-73 measurement
+# (docs/scientific-evidence/shortlist-topology-2026-10-20) Drowned 1808296636
+# still moves 21.5 points of largest-landmass share at Quick, Drowned 1234567
+# 11.5 at Sketch and Balanced 60613 39.5 at Full, where a thin bridge in the
+# 240-wide shortlist splits on the finer grid. Those are open research items,
+# not cases this test is meant to pass.
 @pytest.mark.parametrize('seed', [1808296636, 1221730512])
 def test_the_reported_shortlist_worlds_keep_their_landmass_share_at_build_detail(seed):
     coarse = generate_preview(seed, width=240, height=120, include_image=False)
