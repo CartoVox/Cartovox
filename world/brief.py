@@ -1331,6 +1331,23 @@ def _negated(lowered: str, match) -> Optional[str]:
     return lowered[max(0, match.start() - 40):match.end()][negation.start():]
 
 
+#: A refusal of a land shape: "no inland sea", "without an archipelago".
+#: Narrower than `_NEGATION`, whose "little" and "few" are sizes here: "a
+#: little inland sea" asks for one.
+_SILHOUETTE_DENIAL = re.compile(
+    r"\b(?:no|not an?|never an?|without(?: an?| any)?|free of|lacks?(?: an?)?|"
+    r"lacking(?: an?)?|none of the)\s+(?:[a-z]+\s+)?$")
+
+
+def _denies_silhouette(lowered: str, match) -> Optional[str]:
+    """The refusal just before a land-shape cue, quoted with it, if any."""
+    window = lowered[max(0, match.start() - 40):match.start()]
+    denial = _SILHOUETTE_DENIAL.search(window)
+    if not denial:
+        return None
+    return lowered[max(0, match.start() - 40):match.end()][denial.start():]
+
+
 def _resolved_config(brief: Dict[str, Any], planet_profile: Optional[str],
                      settings: Optional[Dict[str, Any]]):
     """The config an Advanced cue is judged against: what the run would use.
@@ -1484,6 +1501,7 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     grouping = zone_reading(text)
     grouped = grouping["spans"] if grouping else []
     placed_inner_sea: List[tuple] = []
+    refused_silhouettes: List[str] = []
     for match, (_pattern, field, value, label) in _matches(THESIS_CUES, lowered):
         if any(match.start() < end and start < match.end() for start,end in [*switch_spans,*numeric_spans]):
             continue
@@ -1505,7 +1523,7 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
                 match.start() < end and start < match.end()
                 for start, end in places["spans"]):
             if ((field, value) == ("topology.archetype", "inland_sea")
-                    and not _negated(lowered, match)):
+                    and not _denies_silhouette(lowered, match)):
                 placed_inner_sea.append(
                     (match.start(), value, label, match.group(0)))
             continue
@@ -1524,6 +1542,14 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
         if negated and (field, value) in THESIS_INVERSE:
             value, label = THESIS_INVERSE[(field, value)]
             evidence = negated
+        elif field == "topology.archetype" and _denies_silhouette(lowered, match):
+            # "No inland sea, one great continent" was a must-have for the
+            # sea it refused. A land shape has no opposite to flip to.
+            refused_silhouettes.append(
+                f"“{_denies_silhouette(lowered, match)}” refuses a land shape, "
+                "and a shape has no opposite to ask for, so nothing was set. "
+                "Add it to Avoid to have the search steer away from one.")
+            continue
         brief_claims.setdefault(field, []).append(
             (match.start(), value, label, evidence))
     # An inner sea is a feature a single continent can hold, not only a
@@ -1806,6 +1832,7 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     # --- what CartoVox will not pretend to model -----------------------------
     unsupported = [note for pattern, note in THESIS_UNSUPPORTED
                    if re.search(pattern, lowered)]
+    unsupported.extend(refused_silhouettes)
     unsupported.extend(group_notes)
     unsupported.extend(tilt_notes)
     unsupported.extend(numeric_notes)

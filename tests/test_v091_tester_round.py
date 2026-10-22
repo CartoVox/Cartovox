@@ -195,6 +195,27 @@ def test_a_lake_or_sea_that_is_placed_stays_placed():
     assert "must_have.inland_sea" not in {cue["field"] for cue in held["cues"]}
 
 
+@pytest.mark.parametrize("thesis,kept", [
+    ("No inland sea, just one great continent.", "pangaea"),
+    ("A world without an inner sea.", None),
+    ("A world with no archipelago.", None),
+])
+def test_a_refused_land_shape_asks_for_nothing_and_says_so(thesis, kept):
+    """"No inland sea" used to become a must-have for the sea it refused."""
+    reading = read_thesis(thesis)
+    fields = {cue["field"]: cue["value"] for cue in reading["cues"]}
+    assert "must_have.inland_sea" not in fields
+    assert fields.get("topology.archetype") == kept
+    assert any("refuses a land shape" in note for note in reading["unsupported"])
+
+
+def test_a_little_inland_sea_is_still_a_sea():
+    reading = read_thesis(
+        "A single continent with a little inland sea at its heart.")
+    assert "must_have.inland_sea" in {cue["field"] for cue in reading["cues"]}
+    assert not reading["unsupported"]
+
+
 def test_the_inner_sea_rule_is_one_the_contract_measures():
     from world.metrics import RULE_PHRASES
     assert any(any(phrase in INNER_SEA_RULE for phrase in phrases)
