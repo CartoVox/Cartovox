@@ -17,8 +17,9 @@ before cleanup; an unfinished generation fails the boundary. Never use a real
 library as test data. Shared helpers live in node_helpers.py and e2e/*_helpers.py,
 not in another test module. Keep assertions in the suite that owns the behavior.
 
-The candidate interaction suite uses a deterministic coarse search packet;
-test_candidate_choice_flow retains the real search/variation/Quick-build path.
+The candidate suites share a deterministic coarse search and variation packet
+(e2e/candidate_helpers.py) for every-layout checks; test_candidate_choice_flow
+also retains the real search/variation/Quick-build path, at desktop only.
 Seed/tier consistency and archive recovery have their own real pipeline tests.
 
 Large-data verification is explicit, so routine changes do not allocate GiB:
@@ -30,10 +31,11 @@ Run it when changing rebuild capacity, uploads or preservation transport. It
 exports and imports a real >256 MiB bundle through the UI, regenerates it,
 compares edited lore, map bytes and saved ground, and records combined pytest
 and Chromium RSS. CARTOVOX_LARGE_REBUILD_RSS_MB sets the permitted RSS growth
-(default 8192 MiB). The combined count is conservative because shared pages
-can be counted in several Chromium processes. Capacity journeys keep failure
-collectors, screenshots and memory receipts; giant request-body tracing is
-disabled to avoid duplicating uploads in the measurement.
+(default 7168 MiB, over a measured 5.2-5.9 GiB). The combined count is
+conservative because shared pages can be counted in several Chromium
+processes. Capacity journeys keep failure collectors, screenshots and memory
+receipts; giant request-body tracing is disabled to avoid duplicating uploads
+in the measurement.
 
 Historical compatibility fixtures generate edited worlds with the V8-V10 Git
 tags. Keep those tags available for compatibility verification and check the

@@ -123,7 +123,13 @@ def test_large_edited_rebuild_download_upload_and_generation(atlas_page, tmp_pat
             for name, values in ground.items(): np.testing.assert_array_equal(data[name], values)
         # Conservative combined resident-set bound, including Chromium's
         # shared pages. The receipt retains raw values for machine comparison.
-        limit = int(os.environ.get('CARTOVOX_LARGE_REBUILD_RSS_MB', '8192')) * 1024**2
+        # Growth measured on an M5 Pro: 5.90 GiB (6.34 GB) on 2026-10-21 and
+        # 5.24 GiB on 2026-10-22. 7 GiB leaves ~1.1 GiB over the larger run
+        # for allocator and sampling variance. The grid cannot fill that (a
+        # float64 field on 180x90 is 127 KiB); the payload can: the bundle is
+        # 257 MiB, 343 MiB as base64, so a transport that holds three or more
+        # extra copies at the peak fails here, as the old 8 GiB bound did not.
+        limit = int(os.environ.get('CARTOVOX_LARGE_REBUILD_RSS_MB', '7168')) * 1024**2
         measured['rss_growth_limit_bytes'] = limit
         assert measured['peak_rss_bytes'] - measured['baseline_rss_bytes'] < limit, measured
     finally:
