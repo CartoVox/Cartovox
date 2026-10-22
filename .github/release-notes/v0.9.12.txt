@@ -215,11 +215,14 @@ This note grows as the work lands.
   floor to the metre, coastline, plates, Sculpt edits and placed deposits,
   and also its rivers, seasonal water, settlements with their names, realm
   borders, roads, lore, canon and saved map views. Choose the file in
-  Create › Import and it keeps rivers, settlements, names and lore by
-  default, redrawing the maps and handbooks from the saved world instead of
-  simulating a new one, on the world's own grid and seed; untick that under
-  Details to simulate new features on the saved ground. Rebuild maps can be
-  up to 1 GB, and sending a large one no longer crashes the window.
+  Create › Import and new rivers, settlements and lore are simulated on the
+  saved ground; tick "Keep rivers, settlements, names and lore" on its
+  details page to redraw the maps and handbooks from the saved world
+  instead, on its own grid and seed. A world kept that way refuses Sculpt
+  edits and settings changes straight away, saying what to do, and is still
+  offered each version update, which simulates its features afresh while
+  the copy the update keeps holds the originals. Rebuild maps can be up to
+  1 GB, and sending a large one no longer crashes the window.
 - A CartoVox heightmap PNG imports at its own metre scale, 8-bit or 16-bit,
   and keeps its heights by default. A PNG only holds its grey steps, so use
   Rebuild map for exact ground, coastline and authored features.
@@ -301,6 +304,9 @@ This note grows as the work lands.
 - A described region asks for a mineral only when the words say so ("silver
   veins", "deposits of salt", "hills rich in gold"): "a rich kingdom of salt
   traders" no longer places a salt mine.
+- Keeping the current terrain is saved as one change: stopping CartoVox part
+  way can no longer leave a world with terrain settings and edits that
+  disagree.
 
 ## Render Studio
 
@@ -585,12 +591,15 @@ This note grows as the work lands.
   Draw a world, Begin with Deep Time) as compact named buttons in one row on
   desktop, two columns on smaller windows and full rows on phones. The time,
   memory and disk estimate is shown in Build, beside the button it is for.
-- The Library has a World collection: an illustrated card for every world,
+- The Library has a World collection: an illustrated card for each world,
   with its measured traits, favourites, search, and filters for available,
   archived and rarer editions. Clicking a card's art opens a larger view;
   Share uses your device's share sheet or downloads a PNG. More info shows
-  the world's state, backups and card ID. Cards stay on this device, move
-  with your save folder and are included in Download backup.
+  the world's state and backups. A world gets its card when it finishes
+  building or importing (an older world, the first time you change it);
+  opening the Library never writes into your worlds. Cards stay on this
+  device, follow a renamed world folder, move with your save folder and are
+  included in Download backup.
 - Discover a world opens Create ready to build from a fresh random seed,
   and the finished world draws its card's edition: Common (78.89%),
   Uncommon (20%), Rare (1%), Legendary (0.1%) or Mythic (0.01%), each with
@@ -598,17 +607,13 @@ This note grows as the work lands.
   every edition, and copying, updating or restoring a world never draws
   again. Typing a seed, applying a recipe, or choosing an imported map, a
   Deep Time era or a candidate instead turns Discover off.
-- Archive to save space packs a world into a checked .cartovox package and
-  shows how much space it will free before you confirm; the world's maps,
-  data, lore, manuscripts, campaigns, history, backups and the files it was
-  built from are all kept, and only display caches the app can redraw are
-  left out. Restore world brings it back as it was, with its card, without
-  building it again. If the app closes partway through archiving or
-  restoring, it finishes or puts things back the next time, and a prepared
-  package left behind can be downloaded or removed from its card.
-- Worlds made with Delta V8, V9 or V10, sculpted ones included, come through
-  archiving, restoring and rebuilding with their files, lore, views and
-  atlas plates intact.
+- Archive to save space saves a verified project backup beside the world's
+  card and moves the world to the Trash, showing first how much space it
+  will free; the space comes back when the Trash is emptied or after 30
+  days. Restore world brings it back under its own name and folder, with
+  its card, without building it again, and scenes linked to it stay as they
+  are. If the app closes partway, the world that is still there wins and
+  nothing is lost.
 - Download backup no longer saves an error message as a backup when saving
   fails. Backups now include saved projections, display sheets, reference
   pages and Render Studio exports, and a restore can hold up to 100,000
@@ -618,6 +623,9 @@ This note grows as the work lands.
 - Regenerating a world made with an earlier build renames its natural
   regions and many of its places, because tiny islands now share a region
   with the matching coast beside them; the update notice says so.
+- A world restored from a compact backup no longer looks like an interrupted
+  build just because its generated Compendium pages were left out of the
+  backup.
 
 ## Settings and the app
 
@@ -636,6 +644,9 @@ This note grows as the work lands.
   tabs stay on one row on phones, travel route choices wrap instead of
   scrolling sideways, battle setup leaves out empty columns, and Campaign,
   scene map and Create controls line up with their labels at every size.
+- On Windows, removing a folder (old rebuild drafts, emptied Trash entries,
+  finished imports) no longer stops half way when a file in it is read-only
+  or briefly in use.
 
 ## Known limits
 
