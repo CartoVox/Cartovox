@@ -59,7 +59,8 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
     fields["land"] = upsample_categorical(native_land, scale)
     if computed == "natural_colour":
         from .natural_colour import native_rgb
-        rgb = native_rgb(data, season_key)
+        from .species_ranges import saved_radius_km
+        rgb = native_rgb(data, season_key, radius_km=saved_radius_km(world_dir))
         # Keep the saved land/water footprint while interpolating colour
         # within each domain. Ocean blue never bleeds onto a land cell.
         fields["natural_colour_rgb"] = np.stack([

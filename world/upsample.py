@@ -63,7 +63,7 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "required_fields": NATURAL_COLOUR_FIELDS,
         "optional_fields": NATURAL_COLOUR_OPTIONAL_FIELDS,
         "dynamic_filter": True, "dynamic_mode": "natural",
-        "computed": "natural_colour", "recipe_version": 1,
+        "computed": "natural_colour", "recipe_version": 2,
     },
     "landmark_sites": {
         "output": "__scaled_landmark_sites.png", "renderer": "dynamic",

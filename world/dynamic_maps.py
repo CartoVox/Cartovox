@@ -76,7 +76,8 @@ def _render(data_path: str, view_id: str, variant_key: str,
             raise ValueError("saved map fields do not share a two-dimensional grid")
         if view_id == "natural_colour":
             from .natural_colour import png_from_fields
-            return png_from_fields(render_data)
+            from .species_ranges import saved_radius_km
+            return png_from_fields(render_data, radius_km=saved_radius_km(world_dir))
         grid = Grid(elevation.shape[1], elevation.shape[0], 6371.0)
         rgb, shade = _neutral_geography(grid, elevation, land, spec["map_style"],
                                         spec.get("shallows", "glow"))

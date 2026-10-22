@@ -130,8 +130,11 @@ def export(world_dir: str) -> str:
         # The natural-colour painter is shared with the map browser.
         if 'biome_id' in data.files:
             from .natural_colour import native_rgb, paint, source_spec
+            from .species_ranges import saved_radius_km
             spec = source_spec(data)
-            rgb = paint(native_rgb(data, season='annual', spec=spec), elevation, land)
+            radius_km = saved_radius_km(str(root))
+            rgb = paint(native_rgb(data, season='annual', spec=spec, radius_km=radius_km),
+                        elevation, land, radius_km=radius_km)
             assets['natural_colour.png'] = _png(rgb, 'Natural-colour presentation of saved fields; annual view, not measured imagery.')
             notes.append(spec['reading_note'])
         else:

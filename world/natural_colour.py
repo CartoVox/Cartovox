@@ -137,7 +137,7 @@ def _saved_source_issue(path, stamp):
     return None
 
 
-def native_rgb(data, season="annual", *, spec=None):
+def native_rgb(data, season="annual", *, radius_km, spec=None):
     """Unshaded native-grid RGB; source arrays are never changed."""
     spec = spec or source_spec(data)
     if season != "annual" and season not in spec["seasons"]:
@@ -173,7 +173,7 @@ def native_rgb(data, season="annual", *, spec=None):
     # neither river paths nor unseen drainage geometry are invented.
     if river.any():
         from .sphere import Grid
-        grid = Grid(land.shape[1], land.shape[0], 6371.)
+        grid = Grid(land.shape[1], land.shape[0], radius_km)
         banks = np.roll(river, 1, axis=1) | np.roll(river, -1, axis=1)
         banks |= grid.roll_y(river, 1) | grid.roll_y(river, -1)
         banks &= land & ~lake & ~river
@@ -200,25 +200,27 @@ def native_rgb(data, season="annual", *, spec=None):
     return np.clip(rgb, 0., 255.)
 
 
-def paint(rgb, elevation, land):
+def paint(rgb, elevation, land, *, radius_km):
     """Subtle terrain light without cartographic coast lines or labels."""
     from .render import hillshade
     from .sphere import Grid
-    grid = Grid(land.shape[1], land.shape[0], 6371.)
+    grid = Grid(land.shape[1], land.shape[0], radius_km)
     shade = .78 + .30 * hillshade(grid, elevation, vert_exag=3.)
     return np.clip(rgb * np.where(land, shade, 1.)[..., None], 0., 255.).astype(np.uint8)
 
 
-def png_from_fields(fields):
+def png_from_fields(fields, *, radius_km):
     output = BytesIO()
-    rgb = paint(fields["natural_colour_rgb"], fields["elevation"], fields["land"])
+    rgb = paint(fields["natural_colour_rgb"], fields["elevation"], fields["land"], radius_km=radius_km)
     Image.fromarray(rgb, "RGB").save(output, format="PNG", compress_level=4)
     return output.getvalue()
 
 
 def render_native_png(world_dir, season="annual"):
     """Unframed, equirectangular RGB PNG at the saved terrain dimensions."""
+    from .species_ranges import saved_radius_km
+    radius_km = saved_radius_km(world_dir)
     with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
-        return png_from_fields({"natural_colour_rgb": native_rgb(data, season),
+        return png_from_fields({"natural_colour_rgb": native_rgb(data, season, radius_km=radius_km),
                                 "elevation": np.asarray(data["elevation"], float),
-                                "land": np.asarray(data["land"], bool)})
+                                "land": np.asarray(data["land"], bool)}, radius_km=radius_km)

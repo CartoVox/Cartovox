@@ -69,7 +69,7 @@ def test_saved_seasons_change_snow_dormancy_and_sea_ice_without_mutation(tmp_pat
     assert winter[5, 16].mean() > summer[5, 16].mean() + 100  # saved land snow
     assert winter[5, 3].mean() > summer[5, 3].mean() + 100  # thermal sea-ice appearance
     assert hashlib.sha256(source.read_bytes()).hexdigest() == digest
-    native_rgb(fields, "spring")
+    native_rgb(fields, "spring", radius_km=6100.)
     for name in fields:
         np.testing.assert_array_equal(fields[name], snapshots[name])
 
@@ -79,8 +79,8 @@ def test_seasonal_dormancy_uses_saved_temperature_without_reclassifying_biomes()
     fields["temp_annual"] = np.full((12, 24), 10.)
     fields["season_midwinter_temperature"] = np.full((12, 24), -10.)
     fields["season_midsummer_temperature"] = np.full((12, 24), 25.)
-    winter = native_rgb(fields, "midwinter")
-    summer = native_rgb(fields, "midsummer")
+    winter = native_rgb(fields, "midwinter", radius_km=6100.)
+    summer = native_rgb(fields, "midsummer", radius_km=6100.)
     assert winter[4, 16, 0] > summer[4, 16, 0]
     assert winter[4, 16, 1] < summer[4, 16, 1]
     assert fields["biome_id"][4, 16] == BIOME_INDEX["temperate_forest"]
@@ -90,10 +90,10 @@ def test_annual_sea_ice_uses_saved_fraction_even_when_annual_temperature_is_warm
     fields = _fields()
     fields["temp_annual"] = np.full((12, 24), 20.)
     fields["ice_fraction"] = np.full((12, 24), 1.)
-    annual = native_rgb(fields)
+    annual = native_rgb(fields, radius_km=6100.)
     np.testing.assert_array_equal(annual[4, 3], (220., 236., 238.))
     fields["season_midsummer_temperature"] = np.full((12, 24), 20.)
-    summer = native_rgb(fields, "midsummer")
+    summer = native_rgb(fields, "midsummer", radius_km=6100.)
     assert summer[4, 3].mean() < 100
 
 
