@@ -180,6 +180,16 @@ class RequestParsingTests(unittest.TestCase):
             block = source.split(endpoint)[1][:600]
             self.assertIn("number_field", block, endpoint)
 
+    def test_a_variation_size_that_is_not_a_number_is_a_400(self):
+        # The progressive path called int() on width and height, and the
+        # direct path handed them to the simulator unread.
+        from studio_routes.actions import post_variations
+        for field in ("width", "height"):
+            for progressive in (False, True):
+                answer = post_variations({field: "wide", "progressive": progressive}, {}, {})
+                self.assertEqual(answer.status, 400, (field, progressive))
+                self.assertIn(field, answer.body["error"])
+
 
 class CorruptAuthorDataTests(unittest.TestCase):
     """One unreadable record must not destroy the whole file."""

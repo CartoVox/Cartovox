@@ -149,20 +149,27 @@ def post_variations(body: Body, _params: Mapping[str, str],
     if body.get("job_id"):
         return progressive_search(body, lambda *_args: None)
 
+    parent_seed, error = number_field(body, "parent_seed", 60613)
+    if error is not None:
+        return error
+    width, error = number_field(body, "width", 240)
+    if error is not None:
+        return error
+    height, error = number_field(body, "height", 120)
+    if error is not None:
+        return error
+    width, height = min(480, max(60, width)), min(240, max(30, height))
+
     from world.variation_controls import prepare
     try:
         variation_options, count, budget = prepare(body.get('variation_options'), body.get('count', 24))
     except (TypeError,ValueError,OverflowError) as error:
         return JsonResponse({'error': str(error)}, 400)
 
-    parent_seed, error = number_field(body, "parent_seed", 60613)
-    if error is not None:
-        return error
     progressive = progressive_search(body, lambda progress, cancelled: wire_result(controlled_variations(
         parent_seed, body.get("brief"), count=count, budget=budget,
         variation_options=variation_options,
-        width=min(480, max(60, int(body.get("width", 240)))),
-        height=min(240, max(30, int(body.get("height", 120)))),
+        width=width, height=height,
         **_search_inputs(body),
         taste_profile=body.get("taste_profile") or {},
         on_progress=progress, cancelled=cancelled)))
@@ -173,8 +180,8 @@ def post_variations(body: Body, _params: Mapping[str, str],
         variation_options=variation_options,
         count=count,
         budget=budget,
-        width=body.get("width", 240),
-        height=body.get("height", 120),
+        width=width,
+        height=height,
         **_search_inputs(body),
         taste_profile=body.get("taste_profile") or {},
     )))
