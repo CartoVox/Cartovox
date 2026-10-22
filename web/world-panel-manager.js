@@ -73,6 +73,7 @@
       let pinnedPanelId = null;
       let closingRightEdge = false;
       let libraryTimer = null;
+      let planetObserver = null;
 
       function node(id) {
         return doc.getElementById?.(id) || null;
@@ -90,6 +91,8 @@
             entry.type, entry.handler, entry.options);
         }
         if (libraryTimer != null) context.clearTimeout?.(libraryTimer);
+        planetObserver?.disconnect?.();
+        planetObserver = null;
         libraryTimer = null;
         initialized.clear();
         focusedWorldWorkspace = null;
@@ -125,6 +128,15 @@
         if (fold) {
           applyPlanetFold(planetFoldIsPreferred());
           listen(fold, 'click', handlePlanetFold);
+          listen(node('btn-unfold-planet'), 'click', handlePlanetFold);
+          // Folded, the card is a pill on the stage's top row and the
+          // resolution line stands beside it; the pill's width follows its
+          // label, which changes with the language.
+          const Observer = win.ResizeObserver || context.ResizeObserver;
+          if (Observer && node('world-planet')) {
+            planetObserver = new Observer(measurePlanetPill);
+            planetObserver.observe(node('world-planet'));
+          }
         }
         const button = node('btn-toggle-planet');
         if (!button) return controller;
@@ -172,14 +184,32 @@
             ? 'Show the globe and its measurements'
             : 'Fold the planet card';
         }
+        node('btn-unfold-planet')?.setAttribute?.('aria-expanded', String(!folded));
+        measurePlanetPill();
         if (!folded) win.dispatchEvent?.(new context.Event('resize'));
       }
 
-      function handlePlanetFold() {
+      /* The resolution line keeps clear of the folded pill (map-dock.css). */
+      function measurePlanetPill() {
+        const planet = node('world-planet');
+        const layout = planet?.parentElement;
+        if (!layout?.style?.setProperty) return;
+        const width = planetIsFolded()
+          ? Math.ceil(planet.getBoundingClientRect?.()?.width || 0) : 0;
+        layout.style.setProperty('--world-planet-pill-width', `${width}px`);
+      }
+
+      function handlePlanetFold(event) {
         const next = !planetIsFolded();
         try { if (storage) storage.setItem(PLANET_FOLDED_KEY, String(next)); }
         catch (_error) { /* private browsing: it works, it just will not last */ }
         applyPlanetFold(next);
+        // The control that was pressed is hidden now; its counterpart takes
+        // the focus so the keyboard stays on the planet.
+        if (event?.currentTarget && doc.activeElement === event.currentTarget) {
+          node(next ? 'btn-unfold-planet' : 'btn-fold-planet')
+            ?.focus?.({ preventScroll: true });
+        }
       }
 
       function handlePlanetToggle() {

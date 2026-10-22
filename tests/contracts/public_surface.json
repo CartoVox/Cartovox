@@ -758,6 +758,7 @@
     "id:btn-tree-group-remove": "button",
     "id:btn-turn-world": "button",
     "id:btn-undo-edit": "button",
+    "id:btn-unfold-planet": "button",
     "id:btn-update-all-worlds": "button",
     "id:btn-vault-sync-folder": "button",
     "id:btn-vault-sync-zip": "button",

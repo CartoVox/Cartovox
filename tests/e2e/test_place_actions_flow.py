@@ -118,12 +118,31 @@ def test_the_planet_starts_folded_at_laptop_width_and_remembers_the_author(atlas
     expect(page.locator("#globe-container")).to_be_hidden()
     fold = page.locator("#btn-fold-planet")
     expect(fold).to_have_attribute("aria-expanded", "false")
-    fold.click()
+    # Folded, the planet is one pill on the stage's top row, level with the
+    # task rail, and the resolution line stands beside it rather than under.
+    pill = page.locator("#btn-unfold-planet")
+    expect(pill).to_be_visible()
+    expect(pill).to_have_attribute("aria-expanded", "false")
+    expect(fold).to_be_hidden()
+    rail = page.locator(".world-task-rail").bounding_box()
+    card = planet.bounding_box()
+    assert abs(card["y"] - rail["y"]) <= 1 and abs(card["height"] - rail["height"]) <= 1, (card, rail)
+    assert card["width"] < 160, card
+    line = page.locator("#map-viewport > .map-dock-resolution").bounding_box()
+    assert line["x"] + line["width"] <= card["x"], (line, card)
+    pill.focus()
+    page.keyboard.press("Enter")
     expect(page.locator("#globe-container")).to_be_visible()
     expect(fold).to_have_attribute("aria-expanded", "true")
+    expect(pill).to_be_hidden()
+    # The keyboard stays on the planet: its fold control takes the focus.
+    expect(fold).to_be_focused()
     # Remembered for the next start at this width.
     assert page.evaluate(
         "localStorage.getItem('cartovox.worldPlanetFolded')") == "false"
+    page.keyboard.press("Enter")
+    expect(pill).to_be_focused()
+    expect(page.locator("#globe-container")).to_be_hidden()
 
 
 def test_pending_artwork_header_keeps_its_whole_label(atlas_page):

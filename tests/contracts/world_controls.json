@@ -313,6 +313,7 @@
     "btn-tree-group-remove": "MODE:render",
     "btn-turn-world": "MODE:tools",
     "btn-undo-edit": "MODE:sculpt",
+    "btn-unfold-planet": "NESTED:globe-panel",
     "btn-weather-year": "MODE:tools",
     "btn-weather-year-enlarge": "NESTED:btn-weather-year",
     "btn-weather-year-forget": "NESTED:btn-weather-year",

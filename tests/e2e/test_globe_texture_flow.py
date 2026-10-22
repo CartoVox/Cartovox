@@ -13,7 +13,7 @@ def test_globe_texture_closes_seam_and_poles_and_refreshes_filters(atlas_page, t
     # Short viewports intentionally start with the planet folded. Reveal it
     # through its control so deferred textures are loaded the way users do.
     if page.locator('#btn-fold-planet').get_attribute('aria-expanded') == 'false':
-        page.locator('#btn-fold-planet').click()
+        page.locator('#btn-unfold-planet').click()
     page.wait_for_function("""() => planetGlobe?.material?.map?.image?.src?.includes('globe=1')
         && document.getElementById('globe-status').classList.contains('hidden')""", timeout=60000)
     # Equal Earth on the flat map must still be a full equirectangular plate

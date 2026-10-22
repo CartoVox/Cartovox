@@ -3936,6 +3936,13 @@
                  that wants looking at instead of reading, and at the foot
                  of a 550px column it was the part nobody reached. -->
             <div id="world-planet" class="world-planet" data-panel="ambient">
+              <!-- Folded, the card is this one button on the stage's top
+                   row (map-dock.css); it opens the card again. -->
+              <button id="btn-unfold-planet" class="world-task-button planet-pill" type="button"
+                      aria-expanded="false" aria-controls="globe-container"
+                      title="Show the globe and its measurements" data-i18n-attrs="title">
+                <svg class="icon" aria-hidden="true"><use href="#i-brief-planet"/></svg><span data-i18n="Planet">Planet</span>
+              </button>
               <div class="panel-head">
                 <h2 data-i18n="Planet">Planet</h2>
                 <div class="btn-row">
