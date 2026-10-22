@@ -254,6 +254,26 @@ SPECS = (
     ('atlas_coast_weight_px', ('atlas coast stroke width','atlas coastline stroke width'), 'px', 'atlas coast stroke width 1.5 px'),
     ('atlas_ground_softness', ('atlas ground softness','atlas relief softness'), '', 'atlas ground softness 0.6'),
     ('data_map_detail_scale', ('data map detail multiplier','data map detail scale'), '', 'data map detail multiplier 2'),
+    ('plate_speed_min', ('minimum plate motion rate','minimum plate angular speed'), '°/Myr', 'minimum plate motion rate 0.8 degrees/Myr'),
+    ('plate_speed_max', ('maximum plate motion rate','maximum plate angular speed'), '°/Myr', 'maximum plate motion rate 3.6 degrees/Myr'),
+    ('oceanic_base_m', ('oceanic platform elevation','oceanic base elevation'), 'm', 'oceanic platform elevation -4200 m'),
+    ('abyssal_floor_m', ('abyssal floor elevation','deep ocean floor elevation'), 'm', 'abyssal floor elevation -6000 m'),
+    ('slope_depth_m', ('continental slope elevation','shelf slope elevation'), 'm', 'continental slope elevation -1600 m'),
+    ('shelf_depth_outer_m', ('outer shelf floor elevation','outer shelf elevation'), 'm', 'outer shelf floor elevation -150 m'),
+    ('shelf_depth_inner_m', ('inner shelf floor elevation','inner shelf elevation'), 'm', 'inner shelf floor elevation -60 m'),
+    ('shelf_outer_km', ('outer continental shelf width','outer shelf width'), 'km', 'outer continental shelf width 250 km'),
+    ('shelf_inner_km', ('inner continental shelf width','inner shelf width'), 'km', 'inner continental shelf width 40 km'),
+    ('hillshade_exaggeration', ('hillshade relief exaggeration','hillshade vertical exaggeration'), '', 'hillshade relief exaggeration 4'),
+    ('hillshade_azimuth_deg', ('hillshade light azimuth','hillshade illumination azimuth'), '°', 'hillshade light azimuth 300 degrees'),
+    ('graticule_step_deg', ('graticule spacing','map graticule interval'), '°', 'graticule spacing 15 degrees'),
+    ('plate_width_world', ('world atlas width','world plate image width'), 'px', 'world atlas width 5000 pixels'),
+    ('plate_width_continent', ('continental atlas width','continent plate image width'), 'px', 'continental atlas width 4500 pixels'),
+    ('plate_width_region', ('regional atlas width','regional plate image width'), 'px', 'regional atlas width 4000 pixels'),
+    ('atlas_memory_headroom', ('atlas memory allowance','atlas available memory share'), '%', 'atlas memory allowance 60%'),
+    ('atlas_coast_hachures', ('offshore coast stroke count','coastal hachure count'), '', 'offshore coast stroke count 3'),
+    ('data_map_coast_detail', ('data map coast detail','data map shoreline detail'), '%', 'data map coast detail 20%'),
+    ('atlas_coast_detail', ('atlas coast detail','atlas shoreline detail'), '%', 'atlas coast detail 40%'),
+    ('plate_region_km', ('regional atlas span','regional plate framing height'), 'km', 'regional atlas span 1800 km'),
 )
 _NUMBER = r'([+-]?(?:\d+(?:\.\d*)?|\.\d+))'
 _EXPLICIT_BOUNDS = {
@@ -282,6 +302,12 @@ _EXPLICIT_BOUNDS = {
     'noise_octaves': (1,16), 'noise_base_frequency': (.01,100), 'noise_lacunarity': (1,8),
     'noise_gain': (0,1), 'seam_window_km': (1,30000),
     'atlas_coast_weight_px': (.1,20), 'atlas_ground_softness': (0,1),
+    'plate_speed_min': (0,100), 'plate_speed_max': (0,100),
+    'oceanic_base_m': (-30000,0), 'abyssal_floor_m': (-30000,0), 'slope_depth_m': (-30000,0),
+    'shelf_depth_outer_m': (-30000,0), 'shelf_depth_inner_m': (-30000,0),
+    'shelf_outer_km': (0,30000), 'shelf_inner_km': (0,30000),
+    'hillshade_exaggeration': (0,30), 'hillshade_azimuth_deg': (0,360), 'graticule_step_deg': (1,90),
+    'atlas_coast_hachures': (0,12), 'atlas_coast_detail': (0,1), 'plate_region_km': (1,30000),
 }
 
 

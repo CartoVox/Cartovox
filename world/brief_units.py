@@ -16,6 +16,7 @@ PSI_BAR = .45359237 * 9.80665 / .0254**2 / 100000
 # no Celsius/Fahrenheit origin offset; absolute temperatures do.
 UNITS = {
     'px': ((r'px|pixels?',1,0,'pixels'),),
+    '°/Myr': ((r'(?:°|deg(?:rees?)?)\s*/\s*myr|degrees? per million years',1,0,'degrees/Myr'),),
     'km': (
         (r'km|kilomet(?:er|re)s?',1,0,'km'),
         (r'm|met(?:er|re)s?',.001,0,'m'),

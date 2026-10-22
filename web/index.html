@@ -1410,6 +1410,22 @@
                     <details id="candidate-saved-setups"><summary data-i18n="Saved variation setups">Saved variation setups</summary>
                       <label class="brief-field"><span data-i18n="Your saved setups">Your saved setups</span><select id="candidate-setup-select"><option value="" data-i18n="No saved variation setups">No saved variation setups</option></select></label>
                       <label class="brief-field"><span data-i18n="Setup name">Setup name</span><input id="candidate-setup-name" type="text" maxlength="60" autocomplete="off"></label>
+                      <details id="candidate-setup-inspect"><summary data-i18n="Inspect selected setup">Inspect selected setup</summary>
+                        <p id="candidate-setup-details" class="side-note" data-keep-note tabindex="0" aria-label="Saved setup controls" data-i18n-attrs="aria-label"></p>
+                      </details>
+                      <details id="candidate-setup-load-parts"><summary><span data-i18n="Parts to load">Parts to load</span><span id="candidate-setup-parts-count"></span></summary>
+                        <fieldset><legend data-i18n="Restore from the saved setup">Restore from the saved setup</legend>
+                          <label data-i18n="Selected dimensions and set menu"><input type="checkbox" id="candidate-setup-part-axes" checked> Selected dimensions and set menu</label>
+                          <label data-i18n="Individual strengths and directions"><input type="checkbox" id="candidate-setup-part-tuning" checked> Individual strengths and directions</label>
+                          <label data-i18n="Global strength and amount basis"><input type="checkbox" id="candidate-setup-part-amount" checked> Global strength and amount basis</label>
+                          <label data-i18n="Result count and ranking"><input type="checkbox" id="candidate-setup-part-results" checked> Result count and ranking</label>
+                          <label data-i18n="Sampling depth and sequence"><input type="checkbox" id="candidate-setup-part-sampling" checked> Sampling depth and sequence</label>
+                          <label data-i18n="Zero-setting behavior"><input type="checkbox" id="candidate-setup-part-zero" checked> Zero-setting behavior</label>
+                        </fieldset>
+                        <div class="brief-actions"><button type="button" id="candidate-setup-parts-all" class="text-btn" data-i18n="Select all load parts">Select all load parts</button>
+                          <button type="button" id="candidate-setup-parts-clear" class="text-btn" data-i18n="Clear load parts">Clear load parts</button></div>
+                        <p class="side-note" data-keep-note data-i18n="Only checked parts are loaded. Other exploration controls stay as they are. The combined controls must be valid; select all parts to restore the entire setup.">Only checked parts are loaded. Other exploration controls stay as they are. The combined controls must be valid; select all parts to restore the entire setup.</p>
+                      </details>
                       <div class="brief-actions">
                         <button type="button" id="candidate-setup-save" class="text-btn" data-i18n="Save as new setup">Save as new setup</button>
                         <button type="button" id="candidate-setup-update" class="text-btn" data-i18n="Update selected setup">Update selected setup</button>
@@ -1430,8 +1446,9 @@
                           <option value="skip" data-i18n="Skip matching names">Skip matching names</option>
                           <option value="update" data-i18n="Update matching names">Update matching names</option>
                         </select></label>
+                        <label data-i18n="Show control details in review"><input type="checkbox" id="candidate-setup-import-details"> Show control details in review</label>
                         <p id="candidate-setup-transfer-status" class="side-note" role="status"></p>
-                        <p id="candidate-setup-import-preview" class="side-note" data-keep-note hidden></p>
+                        <p id="candidate-setup-import-preview" class="side-note" data-keep-note tabindex="0" aria-label="Setup import review" data-i18n-attrs="aria-label" hidden></p>
                         <div class="brief-actions">
                           <button type="button" id="candidate-setup-review" class="text-btn" data-i18n="Review setup import">Review setup import</button>
                           <button type="button" id="candidate-setup-import" class="text-btn" data-i18n="Import reviewed setups">Import reviewed setups</button>

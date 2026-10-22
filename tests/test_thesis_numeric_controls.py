@@ -193,3 +193,28 @@ def test_foundation_and_output_units_keep_native_meaning(words,expected):
     'atlas coast stroke width 0 px','data map detail multiplier 0'])
 def test_invalid_foundation_noise_and_atlas_instructions_stay_unapplied(words):
     assert not matches(words)[0]
+
+
+@pytest.mark.parametrize('unit',['degrees/Myr','deg/Myr','°/Myr','degrees per million years'])
+def test_plate_motion_uses_native_angular_rates(unit):
+    hits,notes,claims=matches('minimum plate motion rate 0.8 '+unit)
+    assert len(hits)==1 and not notes and hits[0][1][1]=={'plate_speed_min':.8}
+
+
+@pytest.mark.parametrize('words,expected',[
+    ('abyssal floor elevation -6 km',{'abyssal_floor_m':-6000}),
+    ('inner shelf floor elevation -200 feet',{'shelf_depth_inner_m':-60.96}),
+    ('world atlas width 5000 px',{'plate_width_world':5000}),
+    ('atlas memory allowance 60%',{'atlas_memory_headroom':.6}),
+])
+def test_ocean_profiles_and_render_inputs_keep_signed_and_native_units(words,expected):
+    values={key:value for cue in read_thesis(words)['cues'] if cue['kind']=='setting' for key,value in cue['value'].items()}
+    assert values==pytest.approx(expected)
+
+
+@pytest.mark.parametrize('words',['minimum plate motion rate -1 °/Myr','minimum plate motion rate 1 km/Myr',
+    'abyssal floor elevation 6000 m','inner shelf floor elevation 100 m','outer continental shelf width -5 km',
+    'hillshade light azimuth 361 degrees','graticule spacing 2.5 degrees','world atlas width 500 pixels',
+    'atlas memory allowance 99%','offshore coast stroke count 2.5','atlas coast detail 101%'])
+def test_invalid_ocean_profile_and_output_instructions_stay_unapplied(words):
+    assert not matches(words)[0]

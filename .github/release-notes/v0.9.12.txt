@@ -589,6 +589,33 @@ This note grows as the work lands.
 
 ## Create
 
+- Saved variation setups gains Inspect selected setup and Parts to load.
+  Read stored preferences, including unselected tuning and inactive drafts,
+  then choose any combination of six load groups. Dimensions, tuning, amount,
+  result settings, sampling and zero behavior can be reused independently.
+  All groups remain selected by default. Partial choices show a count even
+  when folded and survive reload. Invalid combinations or empty selections
+  change nothing; full loading can repair invalid current inputs. World
+  settings, brief, parent seed and results remain untouched.
+- Show control details in review adds exploration preferences to setup imports,
+  including saved/incoming comparisons for updates. The compact review remains
+  the default, detail preference survives reload and the review supports keyboard
+  focus. Setup files keep their existing format and full stored controls;
+  partial-load preferences are separate local choices.
+- Brief vocabulary grows to 266 numeric and 32 switch/mode families. Twenty
+  numeric additions cover angular plate-motion rates, signed ocean/shelf
+  profiles, shelf widths, hillshade, graticules, atlas widths and memory share,
+  coastal strokes/detail and regional framing. Six explicit families add
+  generated/flat land relief, label/lake profiles, palette, graticules and titles.
+  Examples include “minimum plate motion rate 0.8 degrees/Myr”, “abyssal floor
+  elevation -6 km” and “atlas palette parchment”. Existing model/output
+  dependencies and reviewed Apply remain. The guide is updated, and six offline
+  catalogs include 31 new translated messages, now 8,163 each.
+- Selective-setup verification passes 3,134 distinct focused checks and 159
+  browser journeys, including all retained Create/narrow-sheet layouts and
+  the real detailed-import/partial-load/variation/preview/saved-world handoff.
+  Both themes, three viewports, invalid-combination recovery, reload and
+  translated inspection pass. Existing defaults and controls are retained.
 - Saved variation setups gains a folded Share and import setups panel.
   Export one setup or the whole list, then review a setup file before import.
   Matching names can keep numbered copies, skip matches or update saved

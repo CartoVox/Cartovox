@@ -1098,7 +1098,7 @@ body.create-workspace-ready {
   line-height: 1.5;
   overflow-y: auto;
 }
-#candidate-setup-import-preview { white-space: pre-line; overflow-wrap: anywhere; max-block-size: 16em; overflow-y: auto; }
+#candidate-setup-import-preview, #candidate-setup-details { white-space: pre-line; overflow-wrap: anywhere; max-block-size: 16em; overflow-y: auto; }
 #candidate-setup-file { max-width: 100%; min-width: 0; }
 .thesis-place-sizing { margin-block: var(--space-2); }
 .thesis-place-sizing summary { cursor: pointer; font-size: var(--text-sm); }

@@ -24,6 +24,8 @@ SWITCHES = (
     ('drawn_sea_lanes', ('authored sea lanes', 'drawn sea lanes')),
     ('terrain_sea_level_auto', ('automatic foundation waterline', 'automatic heightmap waterline')),
     ('center_continents', ('automatic map centering', 'automatic continent centering')),
+    ('draw_graticule', ('map graticule', 'atlas graticule')),
+    ('draw_titles', ('atlas titles', 'map plate titles')),
 )
 MODES = (
     ('rotation_direction', ('rotation direction', 'planet rotation'), ('prograde', 'retrograde')),
@@ -33,6 +35,10 @@ MODES = (
     ('generated_lore', ('generated lore', 'lore generation'), ('suggestions','none')),
     ('terrain_land_heights', ('foundation land heights', 'heightmap land heights'), ('auto','picture','guide','generated')),
     ('terrain_sea_floor', ('foundation seafloor heights', 'heightmap seafloor heights'), ('auto','picture','guide','generated')),
+    ('land_relief', ('land relief mode', 'land relief'), ('generated','flat')),
+    ('atlas_label_profile', ('atlas label profile', 'atlas labeling profile'), ('quiet','balanced','reference')),
+    ('lake_display_profile', ('lake display profile', 'lake drawing profile'), ('scientific','balanced','major')),
+    ('palette', ('atlas palette', 'map ground palette'), ('atlas','parchment')),
 )
 _UNCERTAIN = re.compile(
     r"\b(?:maybe|perhaps|possibly|might|could|not|never|without|avoid|"

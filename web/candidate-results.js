@@ -49,6 +49,7 @@
       // heading and Choose follow.
       const onChange = context.onChange || (() => {});
       const setups=Setups.create({document:doc,state,saveWorkspace,
+        current:()=>captureVariationSettings(),
         capture:()=>{Design.read(doc);Sampling.read(doc,variationSettings().count);return captureVariationSettings();},
         apply:settings=>{Design.restoreControls(doc,settings);Sampling.restore(doc,settings.sampling_inputs);onVariationSettings();}});
       const detailFor = context.detailFor || (() => null);

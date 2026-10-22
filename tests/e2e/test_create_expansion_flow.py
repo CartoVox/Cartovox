@@ -103,7 +103,7 @@ def test_new_controls_translate_without_replacing_their_inputs(atlas_page):
 def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page,tmp_path):
     from world.search import controlled_variations, search_candidates, wire_result
     page = _describe(atlas_page)
-    page.locator('#brief-thesis').fill('tides off, disable city maps, global annual rainfall 40 inches/year, land rainfall recycling 65%, ice albedo cooling 10.8 °F, freshwater settlement weight 0.3, maximum road link distance 2000 miles, groundwater drainage rate 1.2 per year, treeline latitude falloff 200 feet per degree, minimum reef temperature 77 °F, foundation guidance strength 70%, terrain noise octaves 6, atlas coast stroke width 1.5 px, automatic foundation waterline off, foundation land heights guide')
+    page.locator('#brief-thesis').fill('tides off, disable city maps, global annual rainfall 40 inches/year, land rainfall recycling 65%, ice albedo cooling 10.8 °F, freshwater settlement weight 0.3, maximum road link distance 2000 miles, groundwater drainage rate 1.2 per year, treeline latitude falloff 200 feet per degree, minimum reef temperature 77 °F, foundation guidance strength 70%, terrain noise octaves 6, atlas coast stroke width 1.5 px, automatic foundation waterline off, foundation land heights guide, minimum plate motion rate 0.8 degrees/Myr, abyssal floor elevation -6 km, atlas palette parchment, atlas titles off')
     page.locator('[data-thesis-apply-all]').click()
     page.wait_for_function('state.settingsValues.tides_enabled===false && !document.getElementById("header-city-maps").checked && Number(state.settingsValues.global_mean_precip_mm)===1016')
     areas=page.locator('#brief-placed-features .thesis-places')
@@ -240,12 +240,17 @@ def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page,
     page.locator('#candidate-setup-delete').click()
     page.locator('#candidate-setup-file').set_input_files(str(setup_file))
     page.wait_for_function("document.getElementById('candidate-setup-import').disabled===false")
+    page.locator('#candidate-setup-import-details').check()
     assert page.locator('#candidate-setup-import-preview').is_visible()
     assert 'Mountain and rift study' in page.locator('#candidate-setup-import-preview').inner_text()
+    assert 'Global strength: 2×' in page.locator('#candidate-setup-import-preview').inner_text()
     page.locator('#candidate-setup-import').click()
     assert page.locator('#candidate-variation-strength').input_value()=='0.25'
     imported=page.evaluate('state.candidateVariationSetups[0].id')
     page.locator('#candidate-setup-select').select_option(imported)
+    page.locator('#candidate-setup-load-parts > summary').click()
+    page.locator('#candidate-setup-parts-clear').click()
+    page.locator('#candidate-setup-part-amount').check();page.locator('#candidate-setup-part-sampling').check()
     page.locator('#candidate-setup-load').click()
     assert page.locator('#candidate-variation-strength').input_value()=='2'
     assert page.locator('#candidate-variation-sequence-seed').input_value()=='0'
@@ -276,6 +281,8 @@ def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page,
     assert config['terrain_guide_strength']==pytest.approx(.7) and config['noise_octaves']==6
     assert config['atlas_coast_weight_px']==1.5
     assert config['terrain_sea_level_auto'] is False and config['terrain_land_heights']=='guide'
+    assert config['plate_speed_min']==pytest.approx(.8) and config['abyssal_floor_m']==-6000
+    assert config['palette']=='parchment' and config['draw_titles'] is False
     assert config['land_recycle']==.65 and config['ice_albedo_cooling_c']==pytest.approx(6)
     assert chosen['variation_overrides']['rift_floor_m'] <= answers['variations']['compiled_overrides'].get('rift_floor_m',-1500)
     assert json.loads((world/'world_brief.json').read_text())['region_briefs']==authored
@@ -301,3 +308,5 @@ def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page,
     assert page.locator('#candidate-variation-amount-mode').input_value()=='relative'
     assert page.locator('#candidate-variation-relative-percent').input_value()=='10'
     assert page.evaluate('state.candidateVariationSetups[0].name')=='Mountain and rift study'
+    assert page.evaluate('state.candidateVariationLoadParts')==['amount','sampling']
+    assert page.evaluate('state.candidateSetupImportDetails') is True
