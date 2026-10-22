@@ -287,3 +287,28 @@ services/delta-service/node_modules/
 !docs/scientific-evidence/coastal-deposits-2026-10-18/*.md
 !docs/scientific-evidence/coastal-landmarks-2026-10-18/*.md
 !docs/scientific-evidence/v11-review-science-fixes-2026-10-22/*.md
+# Delta V11 evidence write-ups (receipts stay in /tmp; see test_evidence_hygiene).
+!docs/scientific-evidence/coastal-wear-default-2026-10-18/*.md
+!docs/scientific-evidence/fjords-2026-10-18/*.md
+!docs/scientific-evidence/regional-coasts-2026-10-18/*.md
+!docs/scientific-evidence/campaign-live-handout-v11-2026-10-20/*.md
+!docs/scientific-evidence/checkpoint-content-identity-v11-2026-10-20/*.md
+!docs/scientific-evidence/coast-connectivity-sensitivity-2026-10-20/*.md
+!docs/scientific-evidence/coast-distance-trial-2026-10-20/*.md
+!docs/scientific-evidence/generation-small-edits-v11-2026-10-20/*.md
+!docs/scientific-evidence/planet-observatory-2026-10-20/*.md
+!docs/scientific-evidence/preview-final-consistency-2026-10-20/*.md
+!docs/scientific-evidence/publication-json-replay-v11-2026-10-20/*.md
+!docs/scientific-evidence/remaining-v11-2026-10-20/*.md
+!docs/scientific-evidence/shortlist-topology-2026-10-20/*.md
+!docs/scientific-evidence/startup-deferral-v11-2026-10-20/*.md
+!docs/scientific-evidence/topology-checkpoint-v11-2026-10-20/*.md
+!docs/scientific-evidence/v11-calibration-refresh-2026-10-20/*.md
+!docs/scientific-evidence/v11-calibration-refresh-2026-10-20/*/*.md
+!docs/ui-evidence/v11-*-2026-10-20/*.md
+!docs/testing/orogen-remaining-workflows-2026-10-19.md
+!docs/testing/orogen-workflow-batch-2026-10-19.md
+!docs/testing/sculpt-side-palette-2026-10-21.md
+!docs/testing/create-generation-expansion-2026-10-21.md
+# How a translator reviews a language catalogue (the review packets link here).
+!/docs/interface-language-review.md
