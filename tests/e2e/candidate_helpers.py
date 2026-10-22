@@ -44,14 +44,17 @@ def candidate_packet():
 def variation_packets():
     """Finished neighbour searches, whole, one per parent seed asked for."""
     from world.search import controlled_variations, wire_result
+    from world.variation_controls import prepare
     packets = {}
 
     def packet(body):
         parent = int(body['parent_seed'])
         if parent not in packets:
+            # Read once, as the route does; the search trusts what it is given.
+            options, count, budget = prepare(body.get('variation_options'), int(body.get('count') or 24))
             packets[parent] = {**wire_result(controlled_variations(
-                parent, None, count=int(body.get('count') or 24), width=60, height=30,
-                variation_options=body.get('variation_options'))),
+                parent, None, count=count, budget=budget, width=60, height=30,
+                variation_options=options)),
                 'status': 'completed', 'job_id': f'ui-fixture-{parent}'}
         return packets[parent]
     return packet
