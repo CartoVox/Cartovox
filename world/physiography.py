@@ -60,6 +60,12 @@ MIN_REGION_KM2 = 120_000.0
 #: fixed area. The threshold is scaled to the world's own land so a small
 #: planet does not come out with four regions and a large one with thousands.
 TARGET_REGION_COUNT = 160
+
+#: An island this small (in cells) whose landmass is under the region floor
+#: shares a region with matching ground across a sea gap of at most this
+#: reach: a scatter of skerries belongs to the coast beside it rather than
+#: being forty regions of its own (:func:`_group_small_islands`).
+ISLAND_CELLS = 8
 ISLAND_GROUP_REACH_KM = 350.0
 
 #: A river corridor needs at least this much catchment to be its own region.
@@ -462,36 +468,57 @@ def _label_for(landform: str, character: str) -> str:
     return f"{tone} {form}"
 
 
-def _group_small_islands(grid,labels,classes,areas,landmass_map,landmass_area,minimum,fixed=frozenset()):
-    """Attach tiny islands to nearby matching regions, never through sea chains."""
-    counts=np.bincount(labels[labels>=0])
-    ordered=np.argsort(labels.ravel(),kind='stable');sorted_labels=labels.ravel()[ordered]
-    def cells(identifier):return ordered[np.searchsorted(sorted_labels,identifier,'left'):np.searchsorted(sorted_labels,identifier,'right')]
-    tiny=[];dominant={}
+def _group_small_islands(grid, labels, classes, areas, landmass_map, landmass_area,
+                         minimum, fixed=frozenset()):
+    """Attach tiny islands to a nearby region of the same ground.
+
+    An island is tiny when it is a single class of ground, at most
+    :data:`ISLAND_CELLS` cells, and every landmass it touches is under the
+    region floor. It joins the nearest region at least the floor's size whose
+    cells of its class lie within :data:`ISLAND_GROUP_REACH_KM` across the
+    sea, measured straight to that region and never hopping along a chain of
+    other islands. ``fixed`` regions (a local rebuild's) neither join nor
+    take islands. Returns the labels, the areas and how many islands joined.
+    """
+    counts = np.bincount(labels[labels >= 0])
+    ordered = np.argsort(labels.ravel(), kind="stable")
+    sorted_labels = labels.ravel()[ordered]
+
+    def cells(identifier):
+        return ordered[np.searchsorted(sorted_labels, identifier, "left"):
+                       np.searchsorted(sorted_labels, identifier, "right")]
+
+    tiny, dominant = [], {}
     for identifier in areas:
-        indices=cells(identifier)
-        values=classes.ravel()[indices]
-        dominant[identifier]=int(_dominant(values))
-        masses=np.unique(landmass_map.ravel()[indices])
-        if (identifier not in fixed and counts[identifier]<=8 and areas[identifier]<minimum
-                and all(landmass_area.get(int(mass),minimum)<minimum for mass in masses)
-                and len(np.unique(values))==1):tiny.append(identifier)
-    hosts={identifier for identifier in set(areas)-set(tiny)-set(fixed)
-           if areas[identifier] >= minimum}
-    labels=labels.copy();areas=dict(areas);joined=0
+        indices = cells(identifier)
+        values = classes.ravel()[indices]
+        dominant[identifier] = int(_dominant(values))
+        masses = np.unique(landmass_map.ravel()[indices])
+        if (identifier not in fixed and counts[identifier] <= ISLAND_CELLS
+                and areas[identifier] < minimum
+                and all(landmass_area.get(int(mass), minimum) < minimum for mass in masses)
+                and len(np.unique(values)) == 1):
+            tiny.append(identifier)
+    hosts = {identifier for identifier in set(areas) - set(tiny) - set(fixed)
+             if areas[identifier] >= minimum}
+    labels, areas, joined = labels.copy(), dict(areas), 0
     for kind in sorted({dominant[identifier] for identifier in tiny}):
-        candidates=[identifier for identifier in hosts if dominant[identifier]==kind]
-        if not candidates:continue
-        mask=np.isin(labels,candidates)&(classes==kind)
-        distance,nearest=jump_flood_distance(grid,mask,labels=labels)
+        candidates = [identifier for identifier in hosts if dominant[identifier] == kind]
+        if not candidates:
+            continue
+        mask = np.isin(labels, candidates) & (classes == kind)
+        distance, nearest = jump_flood_distance(grid, mask, labels=labels)
         for identifier in tiny:
-            if dominant[identifier]!=kind:continue
-            indices=cells(identifier)
-            closest=indices[np.argmin(distance.flat[indices])]
-            target=int(nearest.flat[closest])
-            if target in hosts and distance.flat[closest]<=ISLAND_GROUP_REACH_KM:
-                labels.flat[indices]=target;areas[target]+=areas.pop(identifier);joined+=1
-    return labels,areas,joined
+            if dominant[identifier] != kind:
+                continue
+            indices = cells(identifier)
+            closest = indices[np.argmin(distance.flat[indices])]
+            target = int(nearest.flat[closest])
+            if target in hosts and distance.flat[closest] <= ISLAND_GROUP_REACH_KM:
+                labels.flat[indices] = target
+                areas[target] += areas.pop(identifier)
+                joined += 1
+    return labels, areas, joined
 
 
 def build_physiography(grid, elevation, land, *, moisture=None,
@@ -582,8 +609,9 @@ def build_physiography(grid, elevation, land, *, moisture=None,
     # each other, so "has no neighbour" would miss it entirely.
     landmass_map, landmasses = label_components(grid, land)
     landmass_area = {row["id"]: float(row["area_km2"]) for row in landmasses}
-    labels,areas,grouped=_group_small_islands(grid,labels,classes,areas,landmass_map,landmass_area,minimum_km2,fixed)
-    merged+=grouped
+    labels, areas, grouped = _group_small_islands(
+        grid, labels, classes, areas, landmass_map, landmass_area, minimum_km2, fixed)
+    merged += grouped
 
     contacts = _neighbour_pairs(labels)
     adjacency: Dict[int, set] = {}
@@ -646,7 +674,7 @@ def build_physiography(grid, elevation, land, *, moisture=None,
             "area_km2": round(float(areas[region]), 1),
             "area_share": round(float(cell_area.sum() / land_total), 5),
             "cells": int(cells.size),
-            'landmass_count':int(len(np.unique(landmasses_at[cells]))),
+            "landmass_count": int(len(np.unique(landmasses_at[cells]))),
             "centroid": {
                 "latitude_deg": round(float(np.average(latitudes,
                                                        weights=cell_area)), 3),
