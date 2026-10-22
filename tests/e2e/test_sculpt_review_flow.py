@@ -275,9 +275,8 @@ def test_a_polygon_region_is_drawn_corner_by_corner_and_kept_exactly(atlas_page)
     page.get_by_label('Sculpt tool', exact=True).select_option('region')
     page.locator('#editor-region-shape').select_option('polygon')
     assert 'click the first again' in page.locator('#editor-region-hint').inner_text()
-    # The wider Sculpt settings panel covers the west of the plate at laptop
-    # width; hide its controls (the tool stays armed) and draw on the map.
-    page.locator('#btn-minimize-sculptor').click()
+    # The map stands beside the docked Sculpt column (below it on compact
+    # windows), so every corner is drawn with the controls still open.
     target = page.locator('#active-map-img')
     target.scroll_into_view_if_needed()
     box = target.bounding_box()
@@ -330,9 +329,8 @@ def test_a_polygon_region_is_dragged_out_from_its_centre(atlas_page):
     page.locator('#editor-polygon-sides').fill('6')
     page.locator('#editor-polygon-sides').dispatch_event('change')
     assert page.locator('#editor-polygon-equilateral').is_checked()
-    # The Sculpt desk's side palette and inspector cover the left of the map
-    # on wide windows; Hide controls clears it, as the freehand test does.
-    page.locator('#btn-minimize-sculptor').click()
+    # The map stands beside the docked Sculpt column, so the drag starts on
+    # the map with the controls still open, as the freehand test's does.
     target = page.locator('#active-map-img')
     target.scroll_into_view_if_needed()
     box = target.bounding_box()
