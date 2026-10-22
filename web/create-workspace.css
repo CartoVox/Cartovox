@@ -1069,6 +1069,10 @@ body.create-workspace-ready {
 .thesis-setup-checks { margin-block: var(--space-3); padding: var(--space-2); border: 1px solid var(--line); }
 .thesis-setup-checks > ul { margin: 0; padding: 0; list-style: none; }
 .thesis-setup-checks p { margin-block: var(--space-1); overflow-wrap: anywhere; }
+.thesis-review-filters { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,9rem),1fr)); gap: var(--space-2); margin-block: var(--space-2); }
+.thesis-review-filters :is(input,select) { width: 100%; min-width: 0; }
+.thesis-review-filters p, .thesis-matching-tools p { grid-column: 1 / -1; flex-basis: 100%; margin: 0; }
+[data-thesis-hidden-selected] { color: var(--warning, var(--accent)); }
 #candidate-setup-file { max-width: 100%; min-width: 0; }
 .thesis-place-sizing { margin-block: var(--space-2); }
 .thesis-place-sizing summary { cursor: pointer; font-size: var(--text-sm); }

@@ -99,7 +99,7 @@
       "btn-generate-full": "MODE:build",
       "btn-import-earth-example": "MODE:own",
       "btn-import-mosaic": "MODE:own",
-      "btn-open-celestial-advanced": "NESTED:celestial-designer",
+      "btn-open-celestial-advanced": "NESTED:brief-tab-planet",
       "btn-open-compare": "MODE:candidates",
       "btn-quick-preview": "MODE:build",
       "btn-reset-create-defaults": "MODE:brief",

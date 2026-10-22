@@ -589,6 +589,22 @@ This note grows as the work lands.
 
 ## Create
 
+- Phase 20: Suggestions can be searched by words and filtered by status or
+  group. Matching selection/clear/Apply actions work on that filter, including
+  matches previously inside a folded group. Existing individual, selected,
+  group and Apply all actions keep their full scope. Selections survive
+  filtering and refreshed readings, with a visible count outside the filter.
+  Search focus/caret is retained, empty matches are explained and Clear
+  suggestion filters restores the full review. Setup checks move ahead of
+  long suggestion lists. Filters are session-only review preferences and
+  never enter generation inputs. Fifteen translated messages bring six
+  offline catalogs to 8,202 entries. The guide is updated.
+- Final phases 18–20 verification passes 3,439 distinct focused checks and
+  194 browser journeys across both themes and three viewports. This includes
+  all retained Create/narrow-sheet layouts, Planet/celestial/Advanced coverage
+  and the expanded real search-to-saved-world handoff. Quality has zero
+  blocking findings. These are local source/browser checks; publication-scale
+  rendering and packaged-platform performance were not measured in this phase.
 - Phase 19: Setup checks explain current conflicts and the effect of pending
   Advanced suggestions. Checks cover plate-motion bounds, ocean depth order,
   climate sample groups, foundation threshold/guide dependencies, disabled

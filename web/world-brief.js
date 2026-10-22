@@ -226,6 +226,7 @@
       let readingInFlight = false;
       let lastReading = null;
       const selectedCues = new Set();
+      let reviewFilter=ReviewTools.filters();
       let applyingCues = false;
       let cueApplyStatus = '';
       const placeDrafts = new Map();
@@ -1218,6 +1219,8 @@
       function renderReading(host, data) {
         if (!host) return;
         const focusedKey=doc.activeElement?.dataset?.thesisSelectKey;
+        const filterFocus=doc.activeElement?.dataset?.reviewFilter;
+        const caret=[doc.activeElement?.selectionStart,doc.activeElement?.selectionEnd];
         const plan = data.search_contract || {};
         const checks = [...(plan.topology_checks || []), ...(plan.checks || [])];
         const measured = checks.filter(check => check.scored);
@@ -1277,8 +1280,10 @@
         }
         const strength = { thin: 'Thin', workable: 'Good', strong: 'Strong' }[
           data.strength] || 'Read';
+        const filtered=all.filter(cue=>ReviewTools.matches(cue,reviewFilter));
+        const filtering=ReviewTools.active(reviewFilter);
         const groups = CUE_GROUPS.map(group => {
-          const rows = all.filter(cue => (cue.kind || 'brief') === group.kind)
+          const rows = filtered.filter(cue => (cue.kind || 'brief') === group.kind)
             .sort((a, b) => Number(a.agrees) - Number(b.agrees));
           if (!rows.length) return '';
           // A thesis that says a great deal produces a reading that says a
@@ -1286,10 +1291,11 @@
           // reachable. The first few stand; the rest are one click away, stay
           // open once the author has opened them, and are applied by Apply
           // all either way.
-          const rest = rows.slice(VISIBLE_CUES);
+          const limit=filtering?rows.length:VISIBLE_CUES;
+          const rest = rows.slice(limit);
           return `<li class="thesis-cue-group"><strong data-i18n="${escapeHtml(group.title)}">${
             escapeHtml(group.title)}</strong>${rows.some(cue=>!cue.agrees)?`<button type="button" class="text-btn thesis-select-group" data-thesis-select-group="${group.kind}" data-i18n="Select this group">Select this group</button>`:''}<ul class="thesis-cues">${
-            rows.slice(0, VISIBLE_CUES).map(renderCue).join('')}</ul>${
+            rows.slice(0, limit).map(renderCue).join('')}</ul>${
             rest.length ? `<details class="thesis-cue-more"${
               foldAttr(`more-${group.kind}`, false)}><summary>${
               rest.length} more</summary><ul class="thesis-cues">${
@@ -1304,18 +1310,26 @@
               conflicts ? ` · ${conflicts} not applied yet` : ''}</span>
             ${conflicts > 1 ? '<button type="button" class="text-btn" data-thesis-apply-all data-i18n="Apply all">Apply all</button>' : ''}
           </div>
+          ${ReviewTools.filterMarkup(reviewFilter,filtered.length,all.length)}
           ${pending.length ? `<div class="thesis-selection-tools" role="group" aria-label="Choose suggestions to apply" data-i18n-attrs="aria-label">
             <button type="button" class="text-btn" data-thesis-select-all data-i18n="Select all suggestions">Select all suggestions</button>
             <button type="button" class="text-btn" data-thesis-clear-selection data-i18n="Clear selection">Clear selection</button>
             <span data-thesis-selected-count></span>
+            <span data-thesis-hidden-selected hidden></span>
             <button type="button" class="btn btn-ghost btn-sm" data-thesis-apply-selected data-i18n="Apply selected">Apply selected</button>
+          </div>`:''}
+          ${filtering?`<div class="brief-actions thesis-matching-tools">
+            <button type="button" class="text-btn" data-thesis-select-matching data-i18n="Select matching suggestions">Select matching suggestions</button>
+            <button type="button" class="text-btn" data-thesis-clear-matching data-i18n="Clear matching selection">Clear matching selection</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-thesis-apply-matching data-i18n="Apply matching suggestions">Apply matching suggestions</button>
+            <p class="side-note" data-keep-note data-i18n="Matching actions use this filter. Apply selected, Apply all and group selection keep their full scope.">Matching actions use this filter. Apply selected, Apply all and group selection keep their full scope.</p>
           </div>`:''}
           <p class="thesis-apply-status" data-thesis-apply-status role="status"></p>
           <p class="thesis-pending-note">${pending.length
             ? `<strong>${pending.length} suggestion${pending.length === 1 ? '' : 's'} not applied.</strong> Use Apply or Add check below to include them. You can also search with the current checks.`
             : 'No control suggestions are waiting to be applied. Review any proposed areas under Place your key features; other story details remain yours to judge.'}</p>
-          ${groups ? `<ul class="thesis-cue-groups">${groups}</ul>` : ''}
           ${ReviewTools.setupMarkup(data.setup_checks)}
+          ${groups ? `<ul class="thesis-cue-groups">${groups}</ul>` : `<p data-i18n="No suggestions match these filters.">No suggestions match these filters.</p>`}
           ${searchContract}
           ${composition}
           ${echoes}
@@ -1334,6 +1348,8 @@
         syncCueSelection();
         if (focusedKey) Array.from(host.querySelectorAll?.('[data-thesis-select]') || [])
           .find(node=>node.dataset.thesisSelectKey===focusedKey)?.focus?.({preventScroll:true});
+        if(filterFocus){const input=host.querySelector?.(`[data-review-filter="${filterFocus}"]`);
+          input?.focus?.({preventScroll:true});if(filterFocus==='query' && caret.every(Number.isInteger))input?.setSelectionRange?.(...caret);}
       }
 
       function syncCueSelection() {
@@ -1354,6 +1370,30 @@
         for (const node of host?.querySelectorAll?.('[data-thesis-apply-status]') || []) node.textContent=cueApplyStatus?.error
           ? translate('Some suggestions could not be applied. Review the current controls and try again.',{})
           : cueApplyStatus ? translate('{applied} of {count} suggestions applied',cueApplyStatus) : '';
+        const hidden=pending.filter(cue=>selectedCues.has(cueKey(cue)) && !ReviewTools.matches(cue,reviewFilter)).length;
+        for(const node of host?.querySelectorAll?.('[data-thesis-hidden-selected]') || []){
+          node.hidden=!hidden;node.textContent=hidden?translate('{count} selected outside this filter.',{count:hidden}):'';}
+        const matching=pending.filter(cue=>ReviewTools.matches(cue,reviewFilter));
+        for(const node of host?.querySelectorAll?.('[data-thesis-select-matching], [data-thesis-apply-matching]') || [])node.disabled=applyingCues || !matching.length;
+        for(const node of host?.querySelectorAll?.('[data-thesis-clear-matching]') || [])node.disabled=applyingCues || !matching.some(cue=>selectedCues.has(cueKey(cue)));
+        for(const node of host?.querySelectorAll?.('[data-review-filter], [data-review-filter-reset]') || [])node.disabled=applyingCues;
+      }
+
+      function onReviewFilter(event){
+        const key=event.target?.dataset?.reviewFilter;if(!key)return false;
+        if(applyingCues)return true;
+        const next=ReviewTools.filters({...reviewFilter,[key]:event.target.value});
+        if(JSON.stringify(next)!==JSON.stringify(reviewFilter)){
+          reviewFilter=next;if(lastReading)renderReading(doc.getElementById?.('brief-thesis-reading'),lastReading);
+        }
+        return true;
+      }
+      function selectMatching(selected){
+        if(applyingCues)return;
+        for(const cue of unappliedCues().filter(cue=>ReviewTools.matches(cue,reviewFilter))){
+          if(selected)selectedCues.add(cueKey(cue));else selectedCues.delete(cueKey(cue));
+        }
+        cueApplyStatus='';syncCueSelection();
       }
 
       function selectCues(kind = null, selected = true) {
@@ -1366,6 +1406,7 @@
       }
 
       function onCueSelection(event) {
+        if(onReviewFilter(event))return;
         const node=event.target?.closest?.('[data-thesis-select]');
         const cue=lastReading?.cues?.[Number(node?.dataset.thesisSelect)];
         if (!node || !cue || cue.agrees || applyingCues) return;
@@ -1779,6 +1820,10 @@
         const pending=await pendingSuggestions();
         return applyCueBatch(pending.filter(cue=>selectedCues.has(cueKey(cue))));
       }
+      async function applyMatchingCues(){
+        const filter={...reviewFilter};
+        return applyCueBatch((await pendingSuggestions()).filter(cue=>ReviewTools.matches(cue,filter)));
+      }
 
       /* The examples for what is picked: the planet type's own when it is
          not Earth-like, then the geography's. Keyed on the geography alone,
@@ -1832,6 +1877,14 @@
 
       function onReadingClick(event) {
         const target = event.target;
+        if(target?.closest?.('[data-review-filter-reset]')){
+          if(!applyingCues){reviewFilter=ReviewTools.filters();if(lastReading)renderReading(doc.getElementById?.('brief-thesis-reading'),lastReading);}
+          return;
+        }
+        if(target?.closest?.('[data-thesis-select-matching]')){selectMatching(true);return;}
+        if(target?.closest?.('[data-thesis-clear-matching]')){selectMatching(false);return;}
+        const matching=target?.closest?.('[data-thesis-apply-matching]');
+        if(matching){trackWork(()=>applyMatchingCues(),{control:matching,notice:false});return;}
         const setup=target?.closest?.('[data-setup-review-setting]');
         if(setup){trackWork(()=>context.reviewSetting?.(setup.dataset.setupReviewSetting),{control:setup,notice:false});return;}
         if (target?.closest?.('[data-thesis-select-all]')) {selectCues();return;}
@@ -1896,6 +1949,7 @@
           listen(doc.getElementById?.(id), 'input', scheduleReading));
         listen(doc.getElementById?.('brief-thesis-reading'), 'click', onReadingClick);
         listen(doc.getElementById?.('brief-thesis-reading'), 'change', onCueSelection);
+        listen(doc.getElementById?.('brief-thesis-reading'), 'input', onReviewFilter);
         listen(doc.getElementById?.('settings-body'), 'input', scheduleReading);
         listen(doc.getElementById?.('header-city-maps'), 'change', scheduleReading);
         listen(doc.getElementById?.('brief-climate-zones'), 'click', onZonesClick);
@@ -1909,7 +1963,10 @@
         listen(doc.getElementById?.('brief-vocabulary'), 'input', filterVocabulary);
         listen(doc.getElementById?.('brief-vocabulary'), 'change', filterVocabulary);
         listen(doc.defaultView, 'atlas:interface-language-changed', () => filterVocabulary({target:{id:'brief-vocabulary-search'}}));
-        listen(doc.defaultView, 'atlas:interface-language-changed', syncCueSelection);
+        listen(doc.defaultView, 'atlas:interface-language-changed', () => {
+          if(lastReading)renderReading(doc.getElementById?.('brief-thesis-reading'),lastReading);
+          else syncCueSelection();
+        });
         listen(doc.defaultView, 'atlas:interface-language-changed', () => positioning.sync(doc.getElementById?.('brief-placed-features')));
         listen(doc.defaultView, 'atlas:interface-language-changed', () => sizing.sync(doc.getElementById?.('brief-placed-features')));
         // Capture: a fold's own toggle event does not bubble to the panel.

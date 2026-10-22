@@ -103,9 +103,18 @@ def test_new_controls_translate_without_replacing_their_inputs(atlas_page):
 def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page,tmp_path):
     from world.search import controlled_variations, search_candidates, wire_result
     page = _describe(atlas_page)
-    page.locator('#brief-thesis').fill('tides off, disable city maps, global annual rainfall 40 inches/year, land rainfall recycling 65%, ice albedo cooling 10.8 °F, freshwater settlement weight 0.3, maximum road link distance 2000 miles, groundwater drainage rate 1.2 per year, treeline latitude falloff 200 feet per degree, minimum reef temperature 77 °F, foundation guidance strength 70%, terrain noise octaves 6, atlas coast stroke width 1.5 px, automatic foundation waterline off, foundation land heights guide, minimum plate motion rate 0.8 degrees/Myr, abyssal floor elevation -6 km, atlas palette parchment, atlas titles off, story generation seed 42, name apostrophe policy forbid, magic system cost moderate, atlas depth contours off')
+    page.locator('#brief-thesis').fill('tides off, disable city maps, global annual rainfall 40 inches/year, land rainfall recycling 65%, ice albedo cooling 10.8 °F, freshwater settlement weight 0.3, maximum road link distance 2000 miles, groundwater drainage rate 1.2 per year, treeline latitude falloff 200 feet per degree, minimum reef temperature 77 °F, foundation guidance strength 70%, terrain noise octaves 6, atlas coast stroke width 1.5 px, automatic foundation waterline off, foundation land heights guide, minimum plate motion rate 0.8 degrees/Myr, abyssal floor elevation -6 km, atlas palette parchment, atlas titles off, story generation seed 42, name apostrophe policy forbid, magic system cost moderate, atlas depth contours off, climate samples per year 8, degree day snowmelt rate 0.4 cm/°C/day, background rainout rate 0.008')
+    page.locator('#brief-suggestion-search').fill('climate samples')
+    page.locator('[data-thesis-apply-matching]').click()
+    page.wait_for_function('Number(state.settingsValues.climate_samples_per_year)===8')
+    page.locator('[data-review-filter-reset]').click()
     page.locator('[data-thesis-apply-all]').click()
     page.wait_for_function('state.settingsValues.tides_enabled===false && !document.getElementById("header-city-maps").checked && Number(state.settingsValues.global_mean_precip_mm)===1016')
+    page.locator('#brief-tab-planet').click()
+    day=page.locator('[data-celestial-setting="day_length_hours"]');day.fill('30');day.press('Tab')
+    moon=page.locator('[data-celestial-setting="moon_distance_km"]');moon.fill('450000');moon.press('Tab')
+    page.wait_for_function('Number(state.settingsValues.day_length_hours)===30 && Number(state.settingsValues.moon_distance_km)===450000')
+    page.locator('#brief-tab-story').click()
     areas=page.locator('#brief-placed-features .thesis-places')
     if areas.get_attribute('open') is None: areas.locator('> summary').click()
     page.get_by_role('button',name='Add circular area',exact=True).click()
@@ -292,6 +301,9 @@ def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page,
     assert config['terrain_sea_level_auto'] is False and config['terrain_land_heights']=='guide'
     assert config['plate_speed_min']==pytest.approx(.8) and config['abyssal_floor_m']==-6000
     assert config['palette']=='parchment' and config['draw_titles'] is False
+    assert config['climate_samples_per_year']==8 and config['snowmelt_factor_mm_c_day']==pytest.approx(4)
+    assert config['rainout_base']==pytest.approx(.008)
+    assert config['day_length_hours']==30 and config['moon_distance_km']==450000
     assert config['story_seed']==42 and config['name_apostrophe_policy']=='forbid'
     assert config['magic_cost']=='moderate' and config['atlas_depth_contours'] is False
     assert config['land_recycle']==.65 and config['ice_albedo_cooling_c']==pytest.approx(6)

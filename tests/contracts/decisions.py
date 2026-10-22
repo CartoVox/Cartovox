@@ -367,7 +367,7 @@ CREATE = {
         # the farming hearths option and the planet tuning stand in their
         # sections (Story, Peoples, Planet) and come with them; the
         # celestial designer stays visible with the Planet section's controls.
-        "#celestial-designer": "NESTED",
+        "#celestial-designer": "NESTED:brief-tab-planet",
         # --- the candidates and the shortlist --------------------------------
         # Step 2 · Candidates. The search that fills it sits under the brief
         # in step 1, so it is the Describe stage's (MODE:brief).
