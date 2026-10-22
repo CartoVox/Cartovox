@@ -102,6 +102,10 @@ UNITS = {
         (r'ft\s*/\s*(?:mi|mile)|(?:feet|foot) per mile',FOOT_M/MILE_KM,0,'feet/mile'),
     ),
     '1/year': ((r'(?:1\s*)?/\s*(?:year|yr)|per year|(?:year|yr)\^-1',1,0,'1/year'),),
+    'm/degree': (
+        (r'm\s*/\s*(?:degree|deg|°)|met(?:er|re)s? per degree',1,0,'m/degree'),
+        (r'ft\s*/\s*(?:degree|deg|°)|(?:feet|foot) per degree',FOOT_M,0,'feet/degree'),
+    ),
 }
 
 

@@ -589,6 +589,30 @@ This note grows as the work lands.
 
 ## Create
 
+- A folded Saved variation setups panel keeps up to 24 named exploration
+  setups in the local Create workspace. Save a copy, update or rename a
+  selected setup, load it, delete it or undo the last deletion, including
+  after reload. Setups retain selected dimensions, individual tuning,
+  global strength, count, ranking, zero behavior, amount and sampling controls,
+  including inactive input values. Loading restores controls without starting
+  a search or changing the brief, world settings, parent seed or current
+  results. Duplicate names and invalid settings require correction before
+  saving; storage failures keep the setup for the current session.
+- Brief vocabulary grows to 222 numeric families. The 24 additions cover
+  treeline latitude falloff, tropical/temperate/savanna and seasonal aridity
+  thresholds, reef depth/temperature, shelf-sea depth, continental lobes and
+  gulfs, terrain detail, basin outlines, summit shaping, overall/volcanic
+  relief, ridge/trench influence and coastal plain height. Examples include
+  “treeline latitude falloff 200 feet per degree” and “minimum reef temperature
+  77 °F”. Biome thresholds classify the generated climate; they do not force
+  rainfall, forests or reefs. Positive reef/shelf-sea depths retain native
+  meaning, and absolute temperatures convert before review. Individual,
+  selected and batch Apply remain. The guide is updated, and all six offline
+  catalogs include 23 new interface messages, bringing each to 8,102 messages.
+- Saved-setup and biome/terrain-vocabulary verification passes 2,895 distinct
+  focused checks and 139 browser journeys, including every retained Create
+  and narrow-sheet layout check and the real saved-world handoff. Both themes,
+  three viewports, reload, setup recovery and language switching pass.
 - Variation controls gains Dimension sets for the original selection,
   shorelines/shelves, continents/relief, rifts/volcanic islands or all 16 terrain
   dimensions. Choose a set, then Apply dimension set to change the checkboxes.

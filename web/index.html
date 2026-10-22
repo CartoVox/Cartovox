@@ -1407,6 +1407,19 @@
                       <button type="button" id="candidate-variation-apply-set" class="text-btn" data-i18n="Apply dimension set">Apply dimension set</button>
                       <p class="side-note" data-keep-note data-i18n="A dimension set changes only the selected checkboxes. Strengths, directions, sampling and world settings stay as you set them. Applying a set does not start a search.">A dimension set changes only the selected checkboxes. Strengths, directions, sampling and world settings stay as you set them. Applying a set does not start a search.</p>
                     </details>
+                    <details id="candidate-saved-setups"><summary data-i18n="Saved variation setups">Saved variation setups</summary>
+                      <label class="brief-field"><span data-i18n="Your saved setups">Your saved setups</span><select id="candidate-setup-select"><option value="" data-i18n="No saved variation setups">No saved variation setups</option></select></label>
+                      <label class="brief-field"><span data-i18n="Setup name">Setup name</span><input id="candidate-setup-name" type="text" maxlength="60" autocomplete="off"></label>
+                      <div class="brief-actions">
+                        <button type="button" id="candidate-setup-save" class="text-btn" data-i18n="Save as new setup">Save as new setup</button>
+                        <button type="button" id="candidate-setup-update" class="text-btn" data-i18n="Update selected setup">Update selected setup</button>
+                        <button type="button" id="candidate-setup-load" class="text-btn" data-i18n="Load selected setup">Load selected setup</button>
+                        <button type="button" id="candidate-setup-delete" class="text-btn" data-i18n="Delete selected setup">Delete selected setup</button>
+                        <button type="button" id="candidate-setup-undo" class="text-btn" data-i18n="Undo setup deletion">Undo setup deletion</button>
+                      </div>
+                      <p id="candidate-setup-status" class="side-note" role="status"></p>
+                      <p class="side-note" data-keep-note data-i18n="Save up to 24 named exploration setups in this browser. Loading restores dimensions, tuning, amount and sampling controls without searching or changing your world, brief, parent seed or current results. The last deletion can be undone, including after reload.">Save up to 24 named exploration setups in this browser. Loading restores dimensions, tuning, amount and sampling controls without searching or changing your world, brief, parent seed or current results. The last deletion can be undone, including after reload.</p>
+                    </details>
                     <fieldset><legend data-i18n="Allow changes to">Allow changes to</legend>
                     <label data-i18n="Coast detail"><input type="checkbox" id="candidate-variation-coasts" data-variation-axis="coasts" checked> Coast detail</label>
                     <label data-i18n="Continental outline"><input type="checkbox" id="candidate-variation-outline" data-variation-axis="outline" checked> Continental outline</label>
@@ -8594,6 +8607,7 @@
   <script src="candidate-seeds.js" defer></script>
   <script src="candidate-variation-sampling.js" defer></script>
   <script src="candidate-variation-design.js" defer></script>
+  <script src="candidate-variation-setups.js" defer></script>
   <script src="candidate-workspace.js" defer></script>
   <script src="candidate-results.js" defer></script>
   <script src="candidate-choice.js" defer></script>

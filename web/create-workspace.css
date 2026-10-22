@@ -1092,7 +1092,7 @@ body.create-workspace-ready {
 .candidate-seed-options textarea { resize: vertical; }
 .candidate-seed-options [hidden], #candidate-seed-status:empty { display: none; }
 .candidate-seed-options .keep-note { overflow-wrap: anywhere; }
-#candidate-variation-sampling-status, #candidate-variation-amount-status {
+#candidate-variation-sampling-status, #candidate-variation-amount-status, #candidate-setup-status {
   /* Validation on blur must not move the action between pointer down/up. */
   block-size: 4.5em;
   line-height: 1.5;

@@ -206,6 +206,30 @@ SPECS = (
     ('interior_basin_depth_spread', ('basin depth variability','interior basin depth spread'), '', 'basin depth variability 0.8'),
     ('interior_basin_aspect_min', ('minimum basin elongation','minimum basin aspect ratio'), '', 'minimum basin elongation 1.5'),
     ('interior_basin_aspect_max', ('maximum basin elongation','maximum basin aspect ratio'), '', 'maximum basin elongation 3'),
+    ('treeline_fall_m_per_deg', ('treeline latitude falloff','treeline fall per latitude'), 'm/degree', 'treeline latitude falloff 60 m/degree'),
+    ('tropical_wet_floor_mm', ('tropical wetness floor','tropical wet rainfall floor'), 'mm/year', 'tropical wetness floor 800 mm/year'),
+    ('temperate_rain_mm', ('temperate rainforest threshold','temperate rainforest rainfall'), 'mm/year', 'temperate rainforest threshold 1800 mm/year'),
+    ('savanna_max_precip_mm', ('savanna rainfall ceiling','maximum savanna rainfall'), 'mm/year', 'savanna rainfall ceiling 1900 mm/year'),
+    ('koppen_offset_summer_mm', ('summer dominated aridity offset','summer rain aridity offset'), 'mm/year', 'summer dominated aridity offset 300 mm/year'),
+    ('koppen_offset_even_mm', ('even rainfall aridity offset','balanced rainfall aridity offset'), 'mm/year', 'even rainfall aridity offset 150 mm/year'),
+    ('koppen_offset_winter_mm', ('winter dominated aridity offset','winter rain aridity offset'), 'mm/year', 'winter dominated aridity offset 20 mm/year'),
+    ('reef_max_depth_m', ('maximum reef water depth','reef water depth limit'), 'm', 'maximum reef water depth 80 m'),
+    ('reef_min_temp_c', ('minimum reef temperature','reef temperature floor'), '°C', 'minimum reef temperature 22 °C'),
+    ('shelf_sea_depth_m', ('shelf sea depth threshold','shelf sea depth limit'), 'm', 'shelf sea depth threshold 250 m'),
+    ('craton_lobe_reach', ('continental lobe reach','craton lobe reach'), '', 'continental lobe reach 1.4'),
+    ('craton_lobe_taper', ('continental lobe taper','craton lobe taper'), '', 'continental lobe taper 0.7'),
+    ('craton_gulf_scale', ('continental gulf frequency','craton gulf frequency'), '', 'continental gulf frequency 6'),
+    ('craton_shape_spread', ('continental shape variability','craton shape variability'), '', 'continental shape variability 0.5'),
+    ('dissection_scale', ('valley detail frequency','dissection frequency'), '', 'valley detail frequency 120'),
+    ('land_break_scale', ('lowland coast detail frequency','low coast detail frequency'), '', 'lowland coast detail frequency 150'),
+    ('land_break_polar_cap', ('polar coast detail multiplier','polar lowland coast detail'), '', 'polar coast detail multiplier 4'),
+    ('interior_basin_wobble', ('basin outline irregularity','inland basin irregularity'), '', 'basin outline irregularity 1.1'),
+    ('summit_soft_ceiling_m', ('summit soft ceiling','mountain summit ceiling'), 'm', 'summit soft ceiling 6500 m'),
+    ('relief_scale', ('overall relief multiplier','terrain relief multiplier'), '', 'overall relief multiplier 1.2'),
+    ('volcanism', ('volcanic relief strength','volcanism multiplier'), '', 'volcanic relief strength 1.3'),
+    ('ridge_reach_km', ('ocean ridge influence width','spreading ridge influence reach'), 'km', 'ocean ridge influence width 800 km'),
+    ('trench_reach_km', ('ocean trench influence width','subduction trench influence reach'), 'km', 'ocean trench influence width 220 km'),
+    ('coastal_plain_m', ('coastal plain height','coastal plain base elevation'), 'm', 'coastal plain height 100 m'),
 )
 _NUMBER = r'([+-]?(?:\d+(?:\.\d*)?|\.\d+))'
 _EXPLICIT_BOUNDS = {
@@ -224,6 +248,11 @@ _EXPLICIT_BOUNDS = {
     'w_agriculture': (0,10), 'w_water': (0,10), 'w_coast': (0,10),
     'w_terrain': (0,10), 'w_highland': (0,10), 'w_season': (0,10),
     'interior_basin_depth_spread': (0,3),
+    'treeline_fall_m_per_deg': (0,500), 'reef_min_temp_c': (-100,100),
+    'craton_lobe_reach': (.1,4), 'craton_lobe_taper': (.01,1),
+    'craton_gulf_scale': (.1,200), 'craton_shape_spread': (0,2),
+    'interior_basin_wobble': (0,3), 'relief_scale': (0,5), 'volcanism': (0,5),
+    'ridge_reach_km': (1,30000), 'trench_reach_km': (1,30000),
 }
 
 

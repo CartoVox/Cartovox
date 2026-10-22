@@ -11,6 +11,7 @@
     const CANDIDATE_WORKSPACE_STORE = 'fantasymap.candidateWorkspace';
     const SeedControls=typeof module!=='undefined' && module.exports?require('./candidate-seeds.js'):globalThis.AtlasCandidateSeeds;
     const Sampling=typeof module!=='undefined' && module.exports?require('./candidate-variation-sampling.js'):globalThis.AtlasVariationSampling;
+    const Setups=typeof module!=='undefined' && module.exports?require('./candidate-variation-setups.js'):globalThis.AtlasVariationSetups;
     const Design=typeof module!=='undefined' && module.exports?require('./candidate-variation-design.js'):globalThis.AtlasVariationDesign;
     const FILTERS = new Set(['all', 'favorites', 'kept', 'rejected']);
     const SORTS = new Set(['score', 'diversity', 'land', 'seed']);
@@ -285,6 +286,10 @@
           sort: state.candidateSort,
           tasteInfluence: state.candidateTasteInfluence,
           variationSettings: state.candidateVariationOptions || null,
+          variationSetups: Setups.clean(state.candidateVariationSetups),
+          variationSetupSelected: state.candidateVariationSetupSelected || '',
+          variationSetupDraft: String(state.candidateVariationSetupDraft || '').slice(0,120),
+          variationSetupUndo: Setups.undoRecord(state.candidateVariationSetupUndo),
           searchSettings: state.candidateSearchOptions || null,
         };
         try {
@@ -358,6 +363,10 @@
             saved.tasteInfluence, TASTE_INFLUENCES, 'balanced');
           state.candidateVariationOptions = saved.variationSettings && typeof saved.variationSettings==='object'
             ? saved.variationSettings : null;
+          state.candidateVariationSetups=Setups.clean(saved.variationSetups);
+          state.candidateVariationSetupSelected=state.candidateVariationSetups.some(row=>row.id===saved.variationSetupSelected)?saved.variationSetupSelected:'';
+          state.candidateVariationSetupDraft=typeof saved.variationSetupDraft==='string'?saved.variationSetupDraft.slice(0,120):'';
+          state.candidateVariationSetupUndo=Setups.undoRecord(saved.variationSetupUndo);
           state.candidateSearchOptions = saved.searchSettings && typeof saved.searchSettings==='object'
             ? saved.searchSettings : null;
           // Old workspaces predate structural snapshots. Rebuild only that
@@ -406,24 +415,7 @@
         SeedControls.sync(doc,{busy:state.isScanning,last:state.searchResult});
         const variation = state.candidateVariationOptions;
         Sampling.restore(doc,variation?.sampling_inputs || {});
-        Design.restore(doc,variation?.design_inputs || {});
-        if (variation) {
-          for (const input of doc.querySelectorAll?.('[data-variation-axis]') || []) {
-            input.checked = Array.isArray(variation.axes) && variation.axes.includes(input.dataset.variationAxis);
-            const key = input.dataset.variationAxis;
-            const dimension = variation.dimensions?.[key] || {};
-            for (const [field,fallback] of [['strength',1],['direction','both']]) {
-              const control = doc.getElementById?.(`candidate-dimension-${key}-${field}`);
-              if (control) {control.value=String(dimension[field] ?? fallback);control.disabled=!input.checked;}
-            }
-          }
-          for (const [suffix,key] of [['strength','strength'],['ranking','ranking'],['count','count']]) {
-            const control = doc.getElementById?.(`candidate-variation-${suffix}`);
-            if (control && variation[key] != null) control.value = String(variation[key]);
-          }
-          const keep = doc.getElementById?.('candidate-variation-keep-disabled');
-          if (keep) keep.checked = variation.keep_disabled !== false;
-        }
+        Design.restoreControls(doc,variation);
         Sampling.sync(doc,state.isScanning);
         Design.sync(doc,state.isScanning);
         if (compareCount) compareCount.textContent = state.compareSeeds.size;

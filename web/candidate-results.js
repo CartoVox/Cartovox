@@ -11,6 +11,7 @@
     const candidateKey = world => Number(world?.choice_id ?? world?.seed);
     const SeedControls=typeof module!=='undefined' && module.exports?require('./candidate-seeds.js'):globalThis.AtlasCandidateSeeds;
     const Sampling=typeof module!=='undefined' && module.exports?require('./candidate-variation-sampling.js'):globalThis.AtlasVariationSampling;
+    const Setups=typeof module!=='undefined' && module.exports?require('./candidate-variation-setups.js'):globalThis.AtlasVariationSetups;
     const Design=typeof module!=='undefined' && module.exports?require('./candidate-variation-design.js'):globalThis.AtlasVariationDesign;
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
       ?? key.replace(/\{(\w+)\}/g, (match, name) =>
@@ -47,6 +48,9 @@
       // the comparison or the result sets change, so the rail, the step's
       // heading and Choose follow.
       const onChange = context.onChange || (() => {});
+      const setups=Setups.create({document:doc,state,saveWorkspace,
+        capture:()=>{Design.read(doc);Sampling.read(doc,variationSettings().count);return captureVariationSettings();},
+        apply:settings=>{Design.restoreControls(doc,settings);Sampling.restore(doc,settings.sampling_inputs);onVariationSettings();}});
       const detailFor = context.detailFor || (() => null);
       const selectedTier = context.selectedTier || (() => null);
       let initialized = false;
@@ -62,7 +66,7 @@
 
       function init() {
         if (initialized) return controller;
-        initialized = true;
+        initialized = true;setups.init();
         doc.defaultView?.addEventListener?.('atlas:interface-language-changed', onLanguageChanged);
         doc.getElementById?.('candidate-variation-options')?.addEventListener?.('change', onVariationSettings);
         doc.getElementById?.('candidate-search-options')?.addEventListener?.('change', onSearchSettings);
@@ -71,14 +75,14 @@
         doc.getElementById?.('candidate-variation-new-sequence')?.addEventListener?.('click',newVariationSequence);
         doc.getElementById?.('candidate-variation-apply-set')?.addEventListener?.('click',applyDimensionSet);
         SeedControls.sync(doc,{busy:state.isScanning,last:state.searchResult});
-        Sampling.sync(doc,state.isScanning);Design.sync(doc,state.isScanning);
+        Sampling.sync(doc,state.isScanning);Design.sync(doc,state.isScanning);setups.sync();
         if (!currentWorlds().length && !state.searchResult) render();
         return controller;
       }
 
       function dispose() {
         if (!initialized) return;
-        initialized = false;
+        initialized = false;setups.dispose();
         doc.defaultView?.removeEventListener?.('atlas:interface-language-changed', onLanguageChanged);
         doc.getElementById?.('candidate-variation-options')?.removeEventListener?.('change', onVariationSettings);
         doc.getElementById?.('candidate-search-options')?.removeEventListener?.('change', onSearchSettings);
@@ -195,7 +199,7 @@
       // chosen world) or a candidate's own seed.
       function renderSearchSeed() {
         SeedControls.sync(doc,{busy:state.isScanning,last:state.searchResult});
-        Sampling.sync(doc,state.isScanning);Design.sync(doc,state.isScanning);
+        Sampling.sync(doc,state.isScanning);Design.sync(doc,state.isScanning);setups.sync();
         const note = doc.getElementById?.('candidate-search-seed');
         if (!note) return;
         const result = state.candidateView === 'variations' && state.candidateVariations?.length
@@ -349,9 +353,12 @@
           keep_disabled:doc.getElementById('candidate-variation-keep-disabled')?.checked !== false,
           count:Number(doc.getElementById('candidate-variation-count')?.value || 24)};
       }
+      function captureVariationSettings() {
+        return {...variationSettings(),sampling_inputs:Sampling.snapshot(doc),design_inputs:Design.snapshot(doc)};
+      }
       function onVariationSettings() {
-        state.candidateVariationOptions = {...variationSettings(),sampling_inputs:Sampling.snapshot(doc),design_inputs:Design.snapshot(doc)};
-        Sampling.sync(doc,state.isScanning);Design.sync(doc,state.isScanning);saveWorkspace();onChange();
+        state.candidateVariationOptions = captureVariationSettings();
+        Sampling.sync(doc,state.isScanning);Design.sync(doc,state.isScanning);setups.sync();saveWorkspace();onChange();
       }
       function newVariationSequence() {
         if (state.isScanning) return;
@@ -414,7 +421,7 @@
           } catch(error) {
             doc.getElementById?.('candidate-variation-options')?.setAttribute?.('open','');
             doc.getElementById?.('candidate-variation-sampling')?.setAttribute?.('open','');
-            Sampling.sync(doc,false);Design.sync(doc,false);announce('warning','Variation sampling needs attention',error.message);return null;
+            Sampling.sync(doc,false);Design.sync(doc,false);setups.sync();announce('warning','Variation sampling needs attention',error.message);return null;
           }
         }
         if (baseSeed===null) {
@@ -444,7 +451,7 @@
           : searchSeedFor(contractSeed, submittedBrief) : null;
         state.isScanning = true;
         SeedControls.sync(doc,{busy:true,last:state.searchResult});
-        Sampling.sync(doc,true);Design.sync(doc,true);
+        Sampling.sync(doc,true);Design.sync(doc,true);setups.sync();
         history?.renderHistory();
         onChange();
         elements.seedScanStatus?.classList?.remove('hidden');
@@ -690,7 +697,7 @@
             history?.renderHistory();
             onChange();
             SeedControls.sync(doc,{busy:false,last:state.searchResult});
-            Sampling.sync(doc,false);Design.sync(doc,false);
+            Sampling.sync(doc,false);Design.sync(doc,false);setups.sync();
           }
         }
       }

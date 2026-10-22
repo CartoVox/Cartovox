@@ -146,3 +146,28 @@ def test_annual_rate_notation_keeps_every_decimal_digit(source):
     hits,notes,claims=matches('groundwater drainage rate '+source)
     assert len(hits)==1 and not notes
     assert hits[0][1][1]=={'groundwater_recession_per_year':1.51}
+
+
+@pytest.mark.parametrize('words,field,value',[
+    ('treeline latitude falloff 200 feet per degree','treeline_fall_m_per_deg',60.96),
+    ('minimum reef temperature 77 °F','reef_min_temp_c',25),
+    ('temperate rainforest threshold 70 inches/year','temperate_rain_mm',1778),
+])
+def test_new_biome_vocabulary_converts_before_review(words,field,value):
+    from world.brief import read_thesis
+    result=read_thesis(words)
+    assert [cue['value'][field] for cue in result['cues'] if cue['kind']=='setting' and field in cue['value']]==pytest.approx([value])
+
+
+@pytest.mark.parametrize('words',['treeline latitude falloff 600 m/degree','minimum reef temperature 200 °C',
+    'continental lobe taper 0','continental gulf frequency -1','continental shape variability 3',
+    'volcanic relief strength 10','basin outline irregularity 5','ocean ridge influence width 0 km',
+    'tropical wetness floor -1 mm/year','treeline latitude falloff 60 m/km'])
+def test_invalid_biome_and_terrain_instructions_do_not_apply(words):
+    assert not matches(words)[0]
+
+
+@pytest.mark.parametrize('unit',['m/degree','m/deg','m/°','metres per degree'])
+def test_treeline_gradient_notations_keep_native_height_per_latitude(unit):
+    hits,notes,claims=matches('treeline latitude falloff 60 '+unit)
+    assert len(hits)==1 and not notes and hits[0][1][1]=={'treeline_fall_m_per_deg':60}
