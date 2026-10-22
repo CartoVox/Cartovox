@@ -30,6 +30,19 @@ def _point(row):
     return None
 
 
+#: What follows "at" or "near" that is not an anchor's name: a map direction
+#: ("a desert at the centre"), which the direction reader places, or the
+#: middle of the land itself ("an inland sea at its heart"), which is the
+#: world's shape and is read as such. Taking either for an unknown anchor
+#: swallowed the words, and with them the inland sea a continent was to hold.
+_NOT_AN_ANCHOR = re.compile(
+    r"(?:the\s+)?(?:north[ -]?east|north[ -]?west|south[ -]?east|south[ -]?west|"
+    r"north|south|east|west|cent(?:re|er)|middle)(?:ern)?"
+    r"|(?:its|their|the|this|that)\s+(?:very\s+)?(?:heart|cent(?:re|er)|core|middle|midst)"
+    r"(?:\s+of\s+(?:the\s+|this\s+|that\s+)?(?:world|map|land|lands|continent|"
+    r"landmass|planet))?", re.I)
+
+
 def _pattern(feature_pattern):
     # Quoted names can contain "and". Unquoted names must be an exact match.
     name = r'(?:"[^"\n]+"|“[^”\n]+”|[^,;.!?\n]+?)'
@@ -58,6 +71,10 @@ def read_relations(text, feature_pattern, anchors, radii, radius_km):
             known.setdefault(_name(row["name"]), []).append(point)
     proposals, leftovers, spans = [], [], []
     for match in _pattern(feature_pattern).finditer(text):
+        single = match["at"] or match["near"]
+        if (single and _name(single) not in known
+                and _NOT_AN_ANCHOR.fullmatch(single.strip())):
+            continue
         spans.append((match.start(), match.end()))
         evidence = match[0]
 

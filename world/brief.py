@@ -463,8 +463,12 @@ THESIS_CUES = (
     (r"\b(archipelag\w*|island chains?|scattered islands|thousand islands|"
      r"shattered isles|island realms?|sea of islands)\b",
      "topology.archetype", "archipelago", "a shattered archipelago"),
+    # A plain "sea" is an inner one only where the words put it inside the
+    # land: "a central sea", "a sea at its heart", "a sea in the middle";
+    # "the sea in the middle of the world" is the ocean, and stays unread.
     (r"\b(inner sea|inland sea|enclosed sea|great gulf|middle sea|"
-     r"ringed sea|land-?locked sea)\b",
+     r"ringed sea|land-?locked sea|central sea|a sea (?:at|in) (?:its|the) "
+     r"(?:heart|centre|center|core|middle|midst))\b",
      "topology.archetype", "inland_sea", "an inner sea"),
     (r"\b(supercontinent|one great continent|single continent|pangaea|"
      r"one landmass|a single landmass|world-?continent|one vast continent)\b",
@@ -1479,6 +1483,7 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     from .story_contract import zone_reading
     grouping = zone_reading(text)
     grouped = grouping["spans"] if grouping else []
+    placed_inner_sea: List[tuple] = []
     for match, (_pattern, field, value, label) in _matches(THESIS_CUES, lowered):
         if any(match.start() < end and start < match.end() for start,end in [*switch_spans,*numeric_spans]):
             continue
@@ -1492,10 +1497,17 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
                 match.start() < end and start < match.end()
                 for start, end in qualified_wastes):
             continue
-        # A desert with a place is one desert, not an arid planet.
+        # A desert with a place is one desert, not an arid planet. An inner
+        # sea with a place is still a sea the world must hold: it is kept
+        # aside, and becomes the must-have below when another silhouette
+        # holds the geography ("one continent with a central inland sea").
         if any(
                 match.start() < end and start < match.end()
                 for start, end in places["spans"]):
+            if ((field, value) == ("topology.archetype", "inland_sea")
+                    and not _negated(lowered, match)):
+                placed_inner_sea.append(
+                    (match.start(), value, label, match.group(0)))
             continue
         if field.startswith("climate.") and any(
                 match.start() < row["end"] and row["start"] < match.end()
@@ -1519,9 +1531,9 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     # that one takes the geography and the sea becomes a must-have check the
     # world is searched for, instead of a clash the author has to resolve.
     silhouettes = brief_claims.get("topology.archetype") or []
-    inner_sea = sorted(claim for claim in silhouettes
-                       if claim[1] == "inland_sea")
-    if inner_sea and len(inner_sea) < len(silhouettes):
+    inner_sea = sorted([*placed_inner_sea, *(claim for claim in silhouettes
+                                             if claim[1] == "inland_sea")])
+    if inner_sea and any(claim[1] != "inland_sea" for claim in silhouettes):
         brief_claims["topology.archetype"] = [
             claim for claim in silhouettes if claim[1] != "inland_sea"]
     else:

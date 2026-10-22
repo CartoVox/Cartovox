@@ -149,6 +149,52 @@ def test_single_continent_with_an_inland_sea_is_not_a_clash():
                 if cue["field"] == "must_have.inland_sea")["agrees"]
 
 
+@pytest.mark.parametrize("thesis", [
+    "A single continent with an inland sea at its heart.",
+    "A single continent with a great inland sea at its centre.",
+    "A single continent with a vast inland sea at its core.",
+    "A single continent with an inland sea at the heart of the world.",
+    "A single continent with a sea in the middle.",
+    "A single continent with a central sea.",
+    # Placed at the map's centre as a reviewable area, and still searched for.
+    "A single continent with a central inland sea.",
+    "A single continent with an inland sea in the middle.",
+])
+def test_a_sea_in_the_middle_of_one_continent_is_the_worlds_shape(thesis):
+    """Where the sea sits in the land is the world's shape, not a place.
+
+    The place reader took "at its heart" for an anchor nobody had named, and
+    the words it claimed took the inland sea with them: a single continent
+    was searched for with no sea at all, and nothing said so.
+    """
+    reading = read_thesis(thesis)
+    fields = {cue["field"]: cue for cue in reading["cues"]}
+    assert fields["topology.archetype"]["value"] == "pangaea"
+    assert fields["must_have.inland_sea"]["rule"] == INNER_SEA_RULE
+    assert not any("anchor" in row["reason"]
+                   for row in reading["places"]["leftovers"])
+
+
+def test_a_lake_or_sea_that_is_placed_stays_placed():
+    north = read_thesis("A great lake in the north.")
+    assert [(row["feature"], row["where"]) for row in north["places"]["proposals"]
+            ] == [("lake", "north")]
+    sea = read_thesis("An inland sea in the north.")
+    assert [row["where"] for row in sea["places"]["proposals"]] == ["north"]
+    assert not any(cue["field"].startswith(("topology.", "must_have."))
+                   for cue in sea["cues"])
+    # A lake at the heart of the land has no must-have; it is reported, not lost.
+    heart = read_thesis("A single continent with a lake at its heart.")
+    assert any("lake at its heart" in row["text"]
+               for row in heart["places"]["leftovers"])
+    # "The sea in the middle of the world" is the ocean, not an inner sea.
+    assert not read_thesis("Islands scattered across the sea in the middle "
+                           "of the world.")["cues"]
+    # A negated placed sea asks for nothing.
+    held = read_thesis("A single continent, no inland sea in the north.")
+    assert "must_have.inland_sea" not in {cue["field"] for cue in held["cues"]}
+
+
 def test_the_inner_sea_rule_is_one_the_contract_measures():
     from world.metrics import RULE_PHRASES
     assert any(any(phrase in INNER_SEA_RULE for phrase in phrases)

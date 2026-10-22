@@ -81,3 +81,23 @@ def test_local_requests_do_not_swallow_a_separate_global_setting():
         ('settings.moon_mass_lunar',{'moon_mass_lunar':1.5})]
     assert len(vocabulary()['places'])==len(PLACEMENT_WORDS)
     assert any('tidal marsh' in row['phrases'] for row in vocabulary()['places'])
+
+
+@pytest.mark.parametrize('words,where', [('a desert at the centre', 'centre'),
+                                         ('forests at the north', 'north'),
+                                         ('an inland sea at the centre', 'centre')])
+def test_a_map_direction_after_at_is_a_direction_not_an_unknown_anchor(words, where):
+    result = read_places(words, anchors=ANCHORS)
+    assert [row['where'] for row in result['proposals']] == [where]
+    assert not result['leftovers']
+
+
+def test_the_middle_of_the_land_is_not_an_anchor_and_a_named_heart_still_is():
+    for words in ('an inland sea at its heart', 'a lake at the heart of the continent',
+                  'a great inland sea at its core'):
+        result = read_places(words, anchors=ANCHORS)
+        assert not result['spans'] and not result['proposals']
+        assert result['leftovers'] and 'anchor' not in result['leftovers'][0]['reason']
+    named = read_places('a lake at the Heart', anchors=[*ANCHORS, dict(name='the Heart', lat=10, lon=20)])
+    assert named['proposals'][0]['region']['lat'] == 10
+    assert 'anchor' in read_places('a lake at Missing', anchors=ANCHORS)['leftovers'][0]['reason']
