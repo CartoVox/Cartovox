@@ -99,6 +99,16 @@ def test_stale_saves_cannot_overwrite_the_other_author(world):
     assert (world/sky.FILE).read_bytes()==before
 
 
+def test_the_save_route_answers_a_stale_save_with_a_conflict(world):
+    from studio_routes.observatory import patch_observatory
+    rev=sky.revision(str(world))
+    assert patch_observatory('w',str(world),{'revision':rev,'setup':{}},{}).status==200
+    before=(world/sky.FILE).read_bytes()
+    stale=patch_observatory('w',str(world),{'revision':rev,'setup':{'constellation_names':['Late']}},{})
+    assert stale.status==409 and 'changed' in stale.body['error']
+    assert (world/sky.FILE).read_bytes()==before
+
+
 def test_all_available_diagnostics_render_and_keep_saved_data(world):
     before={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in world.iterdir() if p.is_file()}
     index=year.year_index(str(world))

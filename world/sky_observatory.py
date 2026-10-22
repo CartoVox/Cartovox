@@ -109,9 +109,13 @@ def revision(world_dir):
         world_dir, ('world_config.json', 'world_data.npz', FILE))})
 
 
+class StaleSky(ValueError):
+    """The saved inputs changed after the explorer read them."""
+
+
 def save(world_dir, body):
     if body.get('revision') != revision(world_dir):
-        raise ValueError('Sky inputs changed; reopen the explorer before saving')
+        raise StaleSky('Sky inputs changed; reopen the explorer before saving')
     setup = clean(body.get('setup'))
     atomic_write_json(str(Path(world_dir) / FILE), setup)
     return {'setup': setup, 'revision': revision(world_dir)}

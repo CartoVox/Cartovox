@@ -19,10 +19,10 @@ def get_observatory(_world_id: str, world_dir: str, query: QueryParams,
 
 def patch_observatory(_world_id: str, world_dir: str, body: Mapping[str, Any],
                       _params: Mapping[str, str]) -> JsonResponse:
-    from world.sky_observatory import save, revision
+    from world.sky_observatory import StaleSky, save
     try:
-        if body.get('revision') != revision(world_dir):
-            return JsonResponse({'error':'Sky inputs changed; reopen the explorer before saving'},409)
         return JsonResponse(save(world_dir,body))
+    except StaleSky as exc:
+        return JsonResponse({'error':str(exc)},409)
     except (OSError,ValueError,KeyError,TypeError) as exc:
         return JsonResponse({'error':str(exc)},400)

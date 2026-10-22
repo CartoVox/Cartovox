@@ -7,7 +7,7 @@ import pytest
 
 from professionalization_world import build_professionalization_world
 from studio_routes import tabletop_lan as lan
-from world import campaign, tabletop_invite
+from world import campaign, campaign_invite, tabletop_invite
 from test_tabletop_online import request
 
 
@@ -15,6 +15,8 @@ from test_tabletop_online import request
 def shared(tmp_path, monkeypatch):
     monkeypatch.setenv('CARTOVOX_DATA_DIR', str(tmp_path))
     monkeypatch.setenv(lan.HOST_ENV, '127.0.0.1')
+    # These tests read an edit back at once; the recheck interval has its own test.
+    monkeypatch.setattr(campaign_invite, 'RECHECK_SECONDS', 0)
     folder = build_professionalization_world(tmp_path / 'worlds')
     (folder / 'projection_sources').mkdir()
     shutil.copyfile(folder / '01_relief.png', folder / 'projection_sources/01_relief.png')
@@ -102,6 +104,24 @@ def test_same_size_and_mtime_campaign_edits_invalidate_public_snapshot(shared):
     after = json.loads(request(url + 'state', cookie=cookie)[2])['version']
     assert before != after
     assert b'Public island' in request(url + 'handout', cookie=cookie)[2]
+
+
+def test_player_polls_share_one_recent_check_of_the_world_folder(shared, monkeypatch):
+    folder, identifier = shared
+    _, url, _, cookie = open_shared(shared)
+    checks = []
+    stamp = campaign_invite.Invitation._stamp
+    monkeypatch.setattr(campaign_invite.Invitation, '_stamp',
+                        staticmethod(lambda path: checks.append(path) or stamp(path)))
+    monkeypatch.setattr(campaign_invite, 'RECHECK_SECONDS', 60)
+    before = json.loads(request(url + 'state', cookie=cookie)[2])['version']
+    campaign.update_campaigns(str(folder), {'action': 'update', 'campaign_id': identifier,
+        'updates': {'player_summary': 'The tide has turned'}})
+    assert all(json.loads(request(url + 'state', cookie=cookie)[2])['version'] == before for _ in range(10))
+    assert checks == []
+    lan.current()._checked -= 61  # A minute later.
+    assert json.loads(request(url + 'state', cookie=cookie)[2])['version'] != before
+    assert len(checks) >= 1
 
 
 def test_pathological_fog_is_refused_before_replacing_current_link(shared):

@@ -1,8 +1,14 @@
 """Read-only live Campaign handout behind the shared player-only listener."""
 import hashlib
 from pathlib import Path
+import time
 
 from . import tabletop_invite
+
+#: Seconds a checked snapshot is served before the world folder is looked at
+#: again. Every player's poll and stream asks for it, and checking stats every
+#: saved file in the folder.
+RECHECK_SECONDS = 1.0
 
 
 def scope(world_id, campaign_id):
@@ -17,6 +23,7 @@ class Invitation(tabletop_invite.Invitation):
         self.world_root, self.world_id, self.campaign_id = str(world_root), world_id, campaign_id
         self.moves = 'never'
         self._snapshot = None
+        self._checked = float('-inf')  # When the snapshot last matched its folder.
         self.snapshot()  # Refuse missing/unsupported maps before replacing a live invitation.
 
     def _folder(self):
@@ -48,10 +55,13 @@ class Invitation(tabletop_invite.Invitation):
         import math
         from .player_handout import build, _campaign
         with self.render_lock:
+            if self._snapshot and time.monotonic() - self._checked < RECHECK_SECONDS:
+                return self._snapshot[1:]
             for _ in range(3):
                 folder = self._folder()
                 stamp = self._stamp(folder)
                 if self._snapshot and self._snapshot[0] == stamp:
+                    self._checked = time.monotonic()
                     return self._snapshot[1:]
                 try:
                     campaign = _campaign(str(folder), self.campaign_id)
@@ -70,6 +80,7 @@ class Invitation(tabletop_invite.Invitation):
                     continue
                 version = hashlib.sha256(page).hexdigest()
                 self._snapshot = (stamp, version, page)
+                self._checked = time.monotonic()
                 return version, page
         raise tabletop_invite.Refused('The player map is being updated; try again', 503)
 
