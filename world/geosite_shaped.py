@@ -305,7 +305,8 @@ def drowned_mouths(g: _Ground, ctx, forms: Optional[Mapping[str, Any]],
     out = []
     for kind, limit in (("ria", RIA_LIMIT), ("estuary", ESTUARY_LIMIT)):
         # The mouths of the world's named rivers first: a firth is known by
-        # its river, and the world names only its largest rivers.
+        # its river, and the world names its largest rivers and every river
+        # whose valley the sea drowned (worldbook.measure_only).
         found[kind].sort(key=lambda t: ("river_id" not in t[4], -t[0], -t[1], t[2], t[3]))
         for _drainage, _area, r, c, extra, reason in found[kind][:limit * 3]:
             out.append(_record(g, kind, r, c, reason=reason, **extra))

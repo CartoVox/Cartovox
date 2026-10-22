@@ -2676,6 +2676,8 @@ class NameForge:
                         for course in (river_courses(hydro) if traced else [])
                         if course.get("members")}
         for i, rec in enumerate(stats.get("rivers", []), 1):
+            if rec.get("unnamed") or rec.get("drowned"):
+                continue  # past the largest: nameless, or named last (below)
             r, c = _rc(rec)
             out["rivers"][f"R{i}"] = self.name("river", f"R{i}", r, c, bucket="rivers")
             if realm is None or r is None:
@@ -2796,6 +2798,15 @@ class NameForge:
                 prec = self._fresh(self.ancient, ("power", f"P{i}"), gen)
                 out["powers"][f"P{i}"] = prec["name"]
                 self._record("powers", f"P{i}", prec)
+
+        # A smaller river whose valley the sea drowned, so its firth or ria
+        # carries its name. Named after everything above: every name drawn
+        # joins the record later draws avoid, so whichever rivers the sea
+        # drowned, no other place's name changes.
+        for i, rec in enumerate(stats.get("rivers", []), 1):
+            if rec.get("drowned"):
+                r, c = _rc(rec)
+                out["rivers"][f"R{i}"] = self.name("river", f"R{i}", r, c, bucket="rivers")
 
         out["etymology"] = self.etymology
         # What each tongue is, for the gazetteer's lexicon appendix and the

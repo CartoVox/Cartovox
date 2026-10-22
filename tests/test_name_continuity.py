@@ -501,3 +501,34 @@ def test_on_an_upgrade_a_minor_realm_seat_is_matched_on_the_coarser_grid():
     previous = {"C2": [0.125, 9.125], "C3": [0.125, 1.125]}
     assert seat_order(seats, 1, previous, grid, 6371.0) is None
     assert seat_order(seats, 1, previous, grid, 6371.0, previous_rows=180) == [0, 2, 1]
+
+
+def test_a_drowned_river_past_the_largest_is_named_last_and_renames_nothing():
+    grid = Grid(48, 24, 6100.0)
+    civ = SimpleNamespace(cradles=[{"row": 8, "col": 4}, {"row": 12, "col": 20}],
+                          secondary=[{"row": 6 + i, "col": 3 * i + 1} for i in range(4)], towns=[])
+
+    def name(rivers):
+        stats = {"landmasses": [{"area_km2": 5e6, "row": 10, "col": 10}],
+                 "mountain_ranges": [{"row": 9, "col": 12}], "rivers": rivers,
+                 "deserts": [{"row": 7, "col": 40}]}
+        return NameForge(grid, CONFIG, civ, 4040).name_world(stats, SimpleNamespace(rivers=[])), stats
+
+    plain, _ = name([{"row": 12, "col": 14}, {"row": 13, "col": 30}])
+    more, stats = name([{"row": 12, "col": 14}, {"row": 13, "col": 30},
+                        {"row": 14, "col": 31, "unnamed": True}, {"row": 20, "col": 40, "drowned": True}])
+    # The nameless river holds its number; the drowned one is named.
+    assert set(more["rivers"]) == {"R1", "R2", "R4"}
+    for bucket in ("world", "continents", "ranges", "deserts", "cities", "realms"):
+        assert more[bucket] == plain[bucket], bucket
+    assert {key: more["rivers"][key] for key in ("R1", "R2")} == plain["rivers"]
+    # A rebuild pairs a river the sea drowned with where it was, never a
+    # nameless one beside it.
+    sites = nc.current_sites(grid, stats, civ, more)
+    assert set(sites["rivers"]) == {"R1", "R2", "R4"}
+    nameless = nc._measured_points(grid, stats)["rivers"]["R3"]
+    assert nc.keep_features({"sites": {"rivers": {"R3": nameless}}}, copy.deepcopy(stats),
+                            grid)["pairs"]["rivers"] == {}
+    kept = nc.keep_features({"sites": {"rivers": {"R3": sites["rivers"]["R4"]}}}, stats, grid)
+    assert kept["pairs"]["rivers"] == {"R3": "R3"}
+    assert stats["rivers"][2].get("drowned") and stats["rivers"][3].get("unnamed")

@@ -195,8 +195,10 @@ def keep_features(before: Optional[Mapping[str, Any]], stats: Dict[str, Any], gr
         # the author keyed to it would go to whichever river now lies within
         # reach -- and, unpaired, what the author keyed to it is released for
         # review instead of silently attaching to a number with no name.
+        # A river past the largest that the sea did not drown names nothing
+        # either, and is never paired with one that did.
         upper = {f"{prefix}{index}" for index, row in enumerate(rows, 1)
-                 if isinstance(row, Mapping) and row.get("upper_course")}
+                 if isinstance(row, Mapping) and (row.get("upper_course") or row.get("unnamed"))}
         matched = {new: old for new, old in matched.items() if new not in upper}
         wanted = {int(new[1:]): int(old[1:]) for new, old in matched.items()
                   if old[:1] == prefix and old[1:].isdigit()}

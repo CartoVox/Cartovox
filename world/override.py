@@ -2284,7 +2284,11 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     region_order = (_continuity.keep_regions(out_dir, physiography)
                     if continuing else None)
     from .lore_override import get_lore_overrides, rename_regions
-    _pre = measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id, aridity, fantasy=fant)
+    # Every river whose valley the sea drowned is named, so its firth or ria
+    # carries a real river's name (world/geosite_shaped.py).
+    from .coastal_forms import drowned_rivers
+    _pre = measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id, aridity, fantasy=fant,
+                        drowned=drowned_rivers(grid, hyd, land, published.get("coastal_forms")))
     # A feature that is still the same one keeps its number, as a settlement
     # does; the order its number now points at travels with the names.
     feature_order = (_continuity.keep_features(names_before, _pre, grid, float(cfg.radius_km))
