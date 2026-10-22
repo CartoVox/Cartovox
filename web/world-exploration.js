@@ -625,12 +625,10 @@
       else { renderLoreOverlay(); saveLoreOverlayChoices(); }
     }
 
+    // Only the Atlas browser arms its rectangle, so it is the one to cancel
+    // it (atlas-browser.js cancelRectangle keeps the button's words marked).
     function cancelAtlasSelection() {
-      if(!state.atlasRectangleArmed)return;
-      if (context.cancelAtlasRectangle) { context.cancelAtlasRectangle(); return; }
-      state.atlasRectangleArmed=false;
-      const button=doc.getElementById('btn-atlas-rectangle');
-      button?.setAttribute('aria-pressed','false');if(button)button.textContent='Atlas rectangle';
+      if (state.atlasRectangleArmed) context.cancelAtlasRectangle?.();
     }
 
     function setRegionLensArmed(armed) {

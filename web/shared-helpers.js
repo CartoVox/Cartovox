@@ -62,14 +62,6 @@
   }
 
   let jsonBodySequence = 0;
-  function terrainGenerationUpload(upload) {
-    if (!upload || typeof upload !== 'object') return upload;
-    // This client-only comparison snapshot repeats the entire source data
-    // URL. The server reads the confirmed interpretation, not this UI cache.
-    const {confirmed_inputs, ...payload} = upload;
-    return payload;
-  }
-
   function jsonRequestBody(value) {
     // Large base64 imports otherwise exist as both a huge JS JSON string
     // and fetch's encoded body. Keep normal requests as strings. For large
@@ -309,7 +301,6 @@
     confirmThen,
     appState,
     jsonRequestBody,
-    terrainGenerationUpload,
     clamp,
     cloneJson,
     safeFilename,

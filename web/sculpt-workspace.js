@@ -84,7 +84,6 @@ window.AtlasSculptWorkspace = {mount() {
   // Help remains available beside the tabs; Compare belongs to edit review.
   inspectorHead.append(help);
   help.classList.add('sculpt-help-action');
-  help.setAttribute('role', 'button');
   help.setAttribute('aria-controls', 'sculpt-shortcuts');
   compare.setAttribute('aria-controls', 'rebuild-drafts-panel');
   panes.get('settings').append(settings, panel.querySelector('.terrain-workflow-guide'), node('sculpt-shortcuts'));

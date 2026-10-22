@@ -35,7 +35,7 @@ def test_small_bodies_and_invalid_cycles_keep_standard_json_behavior():
 
 
 def test_generation_omits_only_the_client_comparison_cache_without_mutating_the_upload():
-    result = run_commonjs(WEB / 'shared-helpers.js', '''
+    result = run_commonjs(WEB / 'generation-runner.js', '''
       const upload={name:'world.npz',data_url:'source',confirmed_inputs:{source:'source'},
         interpretation:{confirmed:true,preserve_world:true},guides:{tectonic:{data_url:'plates'}},
         drawn:{regions:[{name:'Authored coast'}]}};

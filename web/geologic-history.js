@@ -407,7 +407,7 @@
         if (!button) return;
         const reason = historyRunning ? 'Wait for the current geological cycle to finish.'
           : continuationBlockedReason(history);
-        const setDisabled = (typeof window !== 'undefined' && window.AtlasInteractionState?.setDisabled) || null;
+        const setDisabled = win.AtlasInteractionState?.setDisabled || null;
         if (setDisabled) setDisabled(button, Boolean(reason), reason);
         else {
           button.disabled = Boolean(reason);
@@ -817,8 +817,7 @@
           // in step only acts on a control whose reason is still present,
           // and deleting the reason first left the button aria-disabled for
           // good once it had been disabled once.
-          const setDisabled = (typeof window !== 'undefined'
-            && window.AtlasInteractionState?.setDisabled) || null;
+          const setDisabled = win.AtlasInteractionState?.setDisabled || null;
           if (setDisabled) {
             setDisabled(button, Boolean(reason), reason);
             return;

@@ -24,6 +24,15 @@
       full: 'Full world ready — publication plates can be created later from this saved world.',
     });
 
+    // The import as the generator receives it. confirmed_inputs is the
+    // review's client-only comparison snapshot and repeats the entire source
+    // data URL; the server reads the confirmed interpretation, not this cache.
+    function terrainGenerationUpload(upload) {
+      if (!upload || typeof upload !== 'object') return upload;
+      const {confirmed_inputs, ...payload} = upload;
+      return payload;
+    }
+
     function create(context = {}) {
       const doc = context.document || {};
       const win = context.window || globalThis.window || {};
@@ -493,8 +502,7 @@
               planet_profile: inputs.planet_profile ?? null,
               tectonic_intent: inputs.tectonic_intent ?? null,
               foundation_history_id: options.foundationHistoryId || null,
-              terrain_import: Helpers?.terrainGenerationUpload
-                ? Helpers.terrainGenerationUpload(state.terrainImportUpload) : state.terrainImportUpload,
+              terrain_import: terrainGenerationUpload(state.terrainImportUpload),
               ...(imported?.world_name ? { name: imported.world_name } : {}),
               nation_brief: context.nationBriefPayload?.(),
               ...(candidate ? { candidate } : {}),
@@ -933,5 +941,5 @@
       return controller;
     }
 
-    return { create };
+    return { create, terrainGenerationUpload };
   }));
