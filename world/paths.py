@@ -16,7 +16,7 @@ import tempfile
 import threading
 from pathlib import Path
 from typing import Mapping, Optional
-from .windows_safe import atomic_write_text
+from .windows_safe import atomic_write_text, remove_tree
 
 
 APP_NAME = "CartoVox"
@@ -149,7 +149,7 @@ class _LibraryCopy:
 
     def _copy(self, key, child: Path, target: Path) -> None:
         if target.is_dir() and not target.is_symlink():
-            shutil.rmtree(target)
+            remove_tree(target)
         elif target.exists() or target.is_symlink():
             target.unlink()
         stamp = _stamp(child)
@@ -177,7 +177,7 @@ class _LibraryCopy:
         entries = self._entries()
         for key in [key for key in self.copied if key not in entries]:
             target, _ = self.copied.pop(key)
-            shutil.rmtree(target) if target.is_dir() else target.unlink(missing_ok=True)
+            remove_tree(target) if target.is_dir() else target.unlink(missing_ok=True)
         for key, (child, target) in entries.items():
             if key in self.copied and self.copied[key][1] == _stamp(child):
                 continue

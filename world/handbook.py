@@ -25,6 +25,7 @@ from .government_reading import reading_rows as government_reading_rows
 from .lore_status import lore_value, trade_section, field_status
 from .measurements import LAND_BASIS, MEASUREMENT_VERSION
 from .political_presentation import NO_REALMS_YET, resolve_political_presentation
+from .windows_safe import remove_tree
 
 
 # ---------------------------------------------------------------------------
@@ -348,7 +349,7 @@ def build_handbooks(out_dir: str, lore: Dict[str, Any],
     hb_dir = os.path.join(out_dir, "handbooks")
     if os.path.isdir(hb_dir):
         import shutil
-        shutil.rmtree(hb_dir)
+        remove_tree(hb_dir)
     os.makedirs(hb_dir, exist_ok=True)
 
     world_name = lore.get("world_name", "The Realm")

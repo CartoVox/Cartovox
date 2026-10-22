@@ -5,14 +5,13 @@ import json
 import math
 from pathlib import Path
 import re
-import shutil
 import tempfile
 import time
 import cv2
 import numpy as np
 from . import lithology, map_documents, scene_projects
 from .manifest import atomic_write_json, load_manifest
-from .windows_safe import rename_path
+from .windows_safe import remove_tree, rename_path
 
 MODEL = 1
 CARBONATES = {'limestone', 'reef_limestone', 'dolostone', 'chalk', 'marble'}
@@ -175,7 +174,7 @@ def publish(world_dir: str,body: dict) -> dict:
             if _stamp(Path(world_dir))!=source['stamp']:raise Changed('The world changed before the cave was saved; preview again')
             rename_path(staged, existing)
         finally:
-            if staged.exists():shutil.rmtree(staged)
+            if staged.exists():remove_tree(staged)
     return dict(scene=metadata,url='/scene-studio.html?scene='+identifier,reused=False)
 
 

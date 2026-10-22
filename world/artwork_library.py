@@ -7,7 +7,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import tempfile
 import threading
 import time
@@ -18,7 +17,7 @@ from .paths import data_root
 from .manifest import atomic_write_json
 from .map_art import (clean_assets, decode, ORIGINAL_NAME, ORIGINAL_STORED_BYTES, gather_originals,
                       adopt_originals as adopt, encode_originals, decode_originals)
-from .windows_safe import replace_file
+from .windows_safe import remove_tree, replace_file
 
 MAX_ENTRIES = 500
 MAX_BYTES = 128 * 1024 * 1024
@@ -178,7 +177,7 @@ def create(raw, source=None, originals_from=None, originals=None):
             atomic_write_json(str(stage/'entry.json'), info)
             replace_file(stage, root()/identifier)
         finally:
-            if stage.exists(): shutil.rmtree(stage)
+            if stage.exists(): remove_tree(stage)
     return info
 
 
@@ -277,7 +276,7 @@ def update(body):
             # Never follow an unexpected library dependency while removing an entry.
             if any(p.is_symlink() or not p.is_file() or not allowed(p.name) for p in path.iterdir()):
                 raise ValueError('Unsafe artwork library contents')
-            shutil.rmtree(path)
+            remove_tree(path)
             return {'ok': True}
         if action == 'metadata':
             info['name'] = text(body.get('name'),80,'Name')

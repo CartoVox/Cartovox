@@ -6,7 +6,9 @@ Windows differs from POSIX in ways testers' logs showed the app tripping on:
   scanner, a sync client, one of CartoVox's own readers mid-read -- and
   answers ``PermissionError`` (access denied, sharing violation) until that
   handle closes, usually within milliseconds. :func:`replace_file`,
-  :func:`rename_path` and :func:`move_path` retry for about a second there.
+  :func:`rename_path` and :func:`move_path` retry for about a second there,
+  and :func:`remove_tree` does the same for each file a folder removal is
+  refused, clearing a read-only attribute first.
 * Python's ``open`` shares a file for reading and writing but not for
   deletion, so one of our readers blocks every replacement for as long as it
   holds the file. :func:`open_shared` and :func:`read_bytes` also share
@@ -15,8 +17,9 @@ Windows differs from POSIX in ways testers' logs showed the app tripping on:
   :func:`process_alive` asks OpenProcess there.
 
 Elsewhere each function is exactly the call it wraps. Every replacement and
-rename in the app goes through here (tests/test_windows_safe.py holds the
-line), so a fix to one is a fix to all.
+rename in the app, and every folder removal in world/ that is not
+deliberately best-effort, goes through here (tests/test_windows_safe.py
+holds the line), so a fix to one is a fix to all.
 """
 from __future__ import annotations
 
@@ -26,6 +29,7 @@ import os
 import re
 import secrets
 import shutil
+import stat
 import time
 from typing import Iterator, Union
 
@@ -83,6 +87,30 @@ def move_path(source: PathLike, target: PathLike) -> str:
             except OSError:
                 pass
     return shutil.move(source, target)
+
+
+def remove_tree(path: PathLike) -> None:
+    """``shutil.rmtree``; on Windows a refused file is retried briefly.
+
+    Windows will not delete a read-only file (a copy from a synced folder or
+    an archive keeps the attribute) nor one another handle holds, and a bare
+    ``rmtree`` then stops half way through the folder. A refused entry has
+    its read-only attribute cleared and is retried like a held rename; any
+    other error, or a refusal that outlasts the retries, is raised.
+    """
+    if not WINDOWS:
+        shutil.rmtree(path)
+        return
+
+    def retry(function, target, error):
+        if not isinstance(error, PermissionError):
+            raise error
+        mode = os.stat(target).st_mode
+        if not mode & stat.S_IWRITE:
+            os.chmod(target, mode | stat.S_IWRITE)
+        _patiently(function, target)
+
+    shutil.rmtree(path, onexc=retry)
 
 
 def publish_new(source: PathLike, target: PathLike) -> None:

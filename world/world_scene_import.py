@@ -4,14 +4,13 @@ import json
 import zipfile
 from pathlib import Path
 import re
-import shutil
 import tempfile
 
 from . import scene_projects as scenes, scene_hierarchy as hierarchy, scene_hotspots
 from .manifest import atomic_write_json
 from .scene_library_lock import synchronized as library_transaction
 from .world_ids import is_world_id
-from .windows_safe import rename_path
+from .windows_safe import remove_tree, rename_path
 
 MARKER = '.world-import-owner'
 PREFIX = '.world-scene-import-'
@@ -41,7 +40,7 @@ def recover(folder):
             raise ValueError('Invalid world-scene recovery folder')
         journal = staged/'transaction.json'
         if not journal.exists():
-            shutil.rmtree(staged)
+            remove_tree(staged)
             continue
         if journal.is_symlink() or journal.stat().st_size > 16384:
             raise ValueError('Invalid world-scene recovery record')
@@ -79,14 +78,14 @@ def recover(folder):
             if value['phase']=='committed':
                 (target/MARKER).unlink()
             else:
-                shutil.rmtree(target)
+                remove_tree(target)
         if unfinished.exists() or unfinished.is_symlink():
             if not owned(unfinished,staged.name):
                 raise ValueError('World-scene staging ownership could not be verified')
-            shutil.rmtree(unfinished)
+            remove_tree(unfinished)
         if value['phase']=='committed' and (world/MARKER).exists():
             (world/MARKER).unlink()
-        shutil.rmtree(staged)
+        remove_tree(staged)
 
 
 def other_world(folder, link):

@@ -5,14 +5,13 @@ import io
 import json
 from pathlib import Path
 import re
-import shutil
 import tempfile
 import zipfile
 from . import scene_projects as scenes, scene_hierarchy as hierarchy
 from .manifest import atomic_write_json
 from .map_documents import synchronized
 from .scene_library_lock import synchronized as library_transaction
-from .windows_safe import rename_path
+from .windows_safe import remove_tree, rename_path
 
 FORMAT = 'atlas-scene-tree'
 MAX_ARCHIVE = 1024 * 1024 * 1024
@@ -57,8 +56,8 @@ def recover(folder):
                 if value['phase'] == 'committed':
                     marker.unlink()
                 else:
-                    shutil.rmtree(target)
-        shutil.rmtree(staged)
+                    remove_tree(target)
+        remove_tree(staged)
 
 
 def connected(rows, root_id):

@@ -38,7 +38,6 @@ import json
 import math
 import os
 import re
-import shutil
 from types import SimpleNamespace
 from typing import Any, Callable, Dict, List, Mapping, Optional, Set, Tuple
 
@@ -47,7 +46,7 @@ import numpy as np
 from . import campaign_fog
 from .lore_map import build_lore_overlay
 from .player_handout import _campaign, visible
-from .windows_safe import replace_file
+from .windows_safe import remove_tree, replace_file
 
 #: Lore overlay categories a settlement can be shown under.
 SETTLEMENT_CATEGORIES = ("capitals", "settlements", "ports")
@@ -436,7 +435,7 @@ def render_plates(world_dir: str, campaign_id: Optional[str] = None, *,
     drawn = [row for row in before.get("plates") or []] if keep else []
     if not keep:
         if os.path.isdir(plates_dir):
-            shutil.rmtree(plates_dir)
+            remove_tree(plates_dir)
     os.makedirs(plates_dir, exist_ok=True)
     done = {row["source"] for row in drawn if row.get("source")}
     mask = fog_raster(campaign, radius_km)

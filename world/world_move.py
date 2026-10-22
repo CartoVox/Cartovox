@@ -31,14 +31,13 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import threading
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from .manifest import atomic_write_json, load_manifest, read_json
 from .world_ids import is_world_id, named_world_id, new_world_id
-from .windows_safe import atomic_write_bytes, rename_path
+from .windows_safe import atomic_write_bytes, remove_tree, rename_path
 
 
 class MoveRefused(RuntimeError):
@@ -427,7 +426,7 @@ def _sweep_stray(old_dir: str) -> None:
         entries = os.listdir(old_dir)
         if any(not name.startswith(".") for name in entries):
             return
-        shutil.rmtree(old_dir)
+        remove_tree(old_dir)
     except OSError:
         pass
 

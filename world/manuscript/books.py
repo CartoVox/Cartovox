@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import time
 from typing import Any, Iterable, Mapping
 from ..manifest import atomic_write_json, read_json
@@ -58,8 +57,8 @@ from .storage import (
     normalise_style,
     scene_rows,
 )
-from ..windows_safe import (atomic_write_bytes, move_path, rename_path, too_long_for_windows,
-                            windows_refuses_name)
+from ..windows_safe import (atomic_write_bytes, move_path, remove_tree, rename_path,
+                            too_long_for_windows, windows_refuses_name)
 
 
 def list_manuscript(world_dir: str) -> dict[str, Any]:
@@ -573,7 +572,7 @@ def purge_trash(world_dir: str, item: Any = None) -> dict[str, Any]:
     for folder in folders:
         if not _inside(root, folder):
             continue
-        shutil.rmtree(folder)
+        remove_tree(folder)
         emptied += 1
     return {"emptied": emptied}
 

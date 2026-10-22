@@ -20,7 +20,7 @@ from PIL import Image
 from .manifest import atomic_write_json, load_manifest, read_json, record_revision
 from .jobs import REGISTRY, GenerationCancelled
 from .sculpt_review import review_world
-from .windows_safe import rename_path
+from .windows_safe import remove_tree, rename_path
 
 LOCK = threading.RLock()
 ID = re.compile(r"[a-f0-9]{32}")
@@ -475,14 +475,14 @@ def _finish_accept(source, folder, state):
     state["status"] = "accepted"
     state.pop("error", None)
     _write(folder, state)
-    if (folder / "before").exists(): shutil.rmtree(folder / "before")
+    if (folder / "before").exists(): remove_tree(folder / "before")
     (folder / "reference-application.json").unlink(missing_ok=True)
     from .rebuild_name_apply import cleanup
     cleanup(folder)
     destination = _landed(source, state)
     if ((read_json(str(destination/'rebuild_origin.json'), {}) or {}).get('draft_id') == state['id']
             and (folder/'world').exists()):
-        shutil.rmtree(folder/'world')
+        remove_tree(folder/'world')
     from .manager import rebuild_index, invalidate_search_index
     rebuild_index(); invalidate_search_index()
     return public(source, state)
@@ -542,7 +542,7 @@ def act(source, identifier, action, payload=None, *, _accept_job=False, progress
             return _finish_accept(source, folder, state)
         if action == "discard":
             for name in ("world", "before"):
-                if (folder / name).exists(): shutil.rmtree(folder / name)
+                if (folder / name).exists(): remove_tree(folder / name)
             (folder / "reference-application.json").unlink(missing_ok=True)
             from .rebuild_name_apply import cleanup
             cleanup(folder)
@@ -611,7 +611,7 @@ def act(source, identifier, action, payload=None, *, _accept_job=False, progress
                 # then the rebuilt world takes its folder. Either both happen
                 # or the original is put straight back.
                 kept = folder / REPLACED
-                if kept.exists(): shutil.rmtree(kept)
+                if kept.exists(): remove_tree(kept)
                 rename_path(source, kept)
                 try:
                     rename_path(target, source)
@@ -644,7 +644,7 @@ def _restore_original(source, folder, state):
     if REGISTRY.status_snapshot(Path(source).name, "", 0).get("status") in {"running", "queued"}:
         raise RuntimeError("Wait for the current world job to finish before putting the original back.")
     undone = folder / "adopted"
-    if undone.exists(): shutil.rmtree(undone)
+    if undone.exists(): remove_tree(undone)
     rename_path(source, undone)
     try:
         rename_path(kept, source)
@@ -663,7 +663,7 @@ def _restore_original(source, folder, state):
 def _release_original(source, folder, state):
     """Let the replaced world go once the author is happy with the new one."""
     kept = folder / REPLACED
-    if kept.exists(): shutil.rmtree(kept)
+    if kept.exists(): remove_tree(kept)
     return public(source, state)
 
 

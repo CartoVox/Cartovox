@@ -35,6 +35,7 @@ from .calibration import (
 from .manifest import read_json
 from .measurements import area_mean
 from .process_memory import peak_rss_mb as _peak_rss_mb
+from .windows_safe import remove_tree
 
 
 WORLD_CALIBRATION_SCHEMA_VERSION = 2  # spherical area means and metric gradients
@@ -626,7 +627,7 @@ def run_world_calibration(
     for seed in cohort.seeds:
         world_dir = worlds_root / f"seed-{seed}"
         if world_dir.exists():
-            shutil.rmtree(world_dir)
+            remove_tree(world_dir)
         try:
             builder = _isolated_saved_world if world_builder is build_saved_world else world_builder
             built = dict(builder(

@@ -14,7 +14,6 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import secrets
-import shutil
 import time
 from uuid import uuid4
 import zipfile
@@ -25,7 +24,7 @@ from . import paths
 from .document_lock import document_lock
 from .manifest import atomic_write_json, load_manifest, read_json
 from .scene_library_lock import library_lock
-from .windows_safe import rename_path
+from .windows_safe import remove_tree, rename_path
 
 MARKER = 'collection-card.json'
 INDEX = 'collection-archive.json'
@@ -382,7 +381,7 @@ def recover(card):
             raise ValueError('The restored world is unavailable; its recovery package was kept')
         if stage.exists() or restore_owner.exists():
             require_restore_owner(card,restore_owner)
-            if stage.exists():shutil.rmtree(stage)
+            if stage.exists():remove_tree(stage)
             restore_owner.unlink(missing_ok=True)
             sync_directory(stage.parent)
         card.pop('restore_stage',None)
@@ -397,7 +396,7 @@ def recover(card):
     if card['state']=='archived' and (staged.exists() or owner.exists()):
         require_stage_owner(card,staged)
         _verified(archive_file(card))
-        if staged.exists():shutil.rmtree(staged)
+        if staged.exists():remove_tree(staged)
         owner.unlink(missing_ok=True)
         sync_directory(staged.parent)
     return card
@@ -551,7 +550,7 @@ def archive(identifier, *, prepare_only=False):
                 if inventory(staged,source_directory=directory)[0]!=before:
                     raise ValueError('The world changed during archive publication; all edits were kept')
                 card['state']='archived';write(card)
-                shutil.rmtree(staged)
+                remove_tree(staged)
                 owner.unlink(missing_ok=True)
                 sync_directory(directory.parent)
             except Exception:

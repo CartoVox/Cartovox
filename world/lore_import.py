@@ -13,12 +13,11 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import tempfile
 import time
 from xml.etree import ElementTree
 from .map_documents import synchronized
-from .windows_safe import atomic_write_bytes, rename_path, windows_refuses_name
+from .windows_safe import atomic_write_bytes, remove_tree, rename_path, windows_refuses_name
 
 MAX_FILES = 50
 #: Why an attachment called ``con.png`` or ``aux.pdf`` is refused: Windows
@@ -1144,7 +1143,7 @@ def commit(root, files, token, selected, conversion=None, columns=None, source_a
             for image in images: (temporary/ATTACHMENTS/image['name']).write_bytes(image['raw'])
         rename_path(temporary,target)
     finally:
-        if temporary.exists(): shutil.rmtree(temporary)
+        if temporary.exists(): remove_tree(temporary)
     return dict(id=identifier,already_imported=False,**read(root, identifier))
 
 @synchronized

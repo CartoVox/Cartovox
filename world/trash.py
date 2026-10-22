@@ -16,13 +16,12 @@ from __future__ import annotations
 
 import os
 import re
-import shutil
 import time
 from typing import Any, Dict, List, Optional
 
 from .manifest import atomic_write_json, load_manifest, read_json
 from . import paths
-from .windows_safe import move_path
+from .windows_safe import move_path, remove_tree
 
 
 TRASH_DIRNAME = ".trash"
@@ -182,7 +181,7 @@ def prune_trash(now: Optional[int] = None) -> List[Dict[str, Any]]:
         if entry["expires_at"] > now:
             continue
         try:
-            shutil.rmtree(_entry_dir(entry["entry_id"]))
+            remove_tree(_entry_dir(entry["entry_id"]))
         except (OSError, ValueError):
             continue
         removed.append(entry)
@@ -256,7 +255,7 @@ def delete_trash_entry(entry_id: str) -> bool:
     path = _entry_dir(entry_id)
     if not os.path.isdir(path):
         raise KeyError("That deleted project is no longer in the trash")
-    shutil.rmtree(path)
+    remove_tree(path)
     return True
 
 
@@ -266,7 +265,7 @@ def empty_trash() -> Dict[str, Any]:
     removed = 0
     for entry in entries:
         try:
-            shutil.rmtree(_entry_dir(entry["entry_id"]))
+            remove_tree(_entry_dir(entry["entry_id"]))
         except (OSError, ValueError):
             continue
         freed += int(entry["size_bytes"])

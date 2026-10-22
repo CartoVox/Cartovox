@@ -26,7 +26,7 @@ from .names import resolve_hearth_display_names
 from .government_reading import markdown_lines as government_markdown_lines
 from .physiography import region_details
 from .political_presentation import NO_REALMS_YET, resolve_political_presentation
-from .windows_safe import replace_file, replacing, windows_safe_name
+from .windows_safe import remove_tree, replace_file, replacing, windows_safe_name
 
 
 def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any]) -> str:
@@ -48,7 +48,7 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
     # Only the explicitly generated namespace may be replaced.  Never widen
     # this target to ``codex_dir``: that directory belongs to the author.
     if os.path.isdir(generated_dir):
-        shutil.rmtree(generated_dir)
+        remove_tree(generated_dir)
     os.makedirs(generated_dir, exist_ok=True)
 
     # Subdirectories

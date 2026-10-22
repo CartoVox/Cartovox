@@ -381,16 +381,16 @@ def test_failure_before_archive_journal_removes_only_owned_temporary_files(saved
 
 
 def test_partial_cleanup_recovers_from_the_complete_verified_archive(saved,monkeypatch):
-    card=cards.ensure(saved);expected=(saved/'01_relief.png').read_bytes();real=cards.shutil.rmtree
+    card=cards.ensure(saved);expected=(saved/'01_relief.png').read_bytes();real=cards.remove_tree
     def partial(path,*args,**kwargs):
         if Path(path).name=='.collection-'+card['id']:
             (Path(path)/'01_relief.png').unlink()
             raise OSError('Cleanup interrupted')
         return real(path,*args,**kwargs)
-    monkeypatch.setattr(cards.shutil,'rmtree',partial)
+    monkeypatch.setattr(cards,'remove_tree',partial)
     with pytest.raises(OSError,match='Cleanup interrupted'):cards.archive(card['id'])
     assert not saved.exists() and cards.read(card['id'])['state']=='archived'
-    monkeypatch.setattr(cards.shutil,'rmtree',real)
+    monkeypatch.setattr(cards,'remove_tree',real)
     cards.restore(card['id'])
     assert (saved/'01_relief.png').read_bytes()==expected
 

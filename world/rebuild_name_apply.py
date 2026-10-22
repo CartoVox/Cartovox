@@ -4,6 +4,7 @@ from pathlib import Path
 from .manifest import atomic_write_json, read_json, json_safe
 from .rebuild_name_review import ID, folded
 from .name_reconciliation import FILE
+from .windows_safe import remove_tree
 
 
 def capture(directory):
@@ -204,7 +205,7 @@ def cleanup(folder):
     import shutil
     path = Path(folder)/STAGE
     if path.is_symlink(): raise RuntimeError('Invalid name-transfer staging directory')
-    if path.exists(): shutil.rmtree(path)
+    if path.exists(): remove_tree(path)
 
 
 def prepare(folder, state):

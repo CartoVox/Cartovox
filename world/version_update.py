@@ -41,7 +41,7 @@ from .build_stamp import (GENERATOR_EPOCH, changes_since, current_stamp,
 from .manifest import atomic_write_json, load_manifest, read_json
 from .storage import CACHE_DIRS
 from .world_ids import is_world_id
-from .windows_safe import rename_path
+from .windows_safe import remove_tree, rename_path
 
 #: Manifest key on a kept previous version: which world it was kept from.
 KEPT_FIELD = "kept_version"
@@ -410,7 +410,7 @@ def keep_previous_version(world_dir: str, target_dir: str, target_id: str,
                     if os.path.islink(path):
                         os.unlink(path)
                     else:
-                        shutil.rmtree(path)
+                        remove_tree(path)
                     dirs.remove(name_)
         else:
             def copy(src, dst):

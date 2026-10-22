@@ -137,6 +137,26 @@ def test_a_windows_move_across_volumes_still_copies(tmp_path, monkeypatch, windo
     assert moved == [(source, tmp_path / "b.md")]
 
 
+def test_a_windows_folder_removal_clears_read_only_and_waits_out_a_held_file(
+        tmp_path, monkeypatch, windows):
+    folder = tmp_path / "world"
+    (folder / "maps").mkdir(parents=True)
+    held = folder / "maps" / "relief.png"
+    held.write_bytes(b"x")
+    held.chmod(0o444)
+    real, refusals = os.unlink, []
+
+    def unlink(path, *args, **kwargs):
+        if Path(path).name == "relief.png" and len(refusals) < 2:
+            refusals.append(path)
+            raise PermissionError(13, "Access is denied", str(path), 5)
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "unlink", unlink)
+    windows_safe.remove_tree(folder)
+    assert not folder.exists() and len(refusals) == 2 and windows == [0.01]
+
+
 def test_publish_new_never_replaces_a_file_that_is_there(tmp_path, monkeypatch):
     for flag in (False, True):
         monkeypatch.setattr(windows_safe, "WINDOWS", flag)
@@ -413,6 +433,11 @@ def _bare_calls(path: Path, root: Path = ROOT) -> list[str]:
             label = f"os.{attr}"
         elif owner == "shutil" and attr == "move":
             label = "shutil.move"
+        elif owner == "shutil" and attr == "rmtree" and not any(
+                keyword.arg in ("ignore_errors", "onexc", "onerror") for keyword in node.keywords):
+            # ignore_errors=True is a deliberate best-effort cleanup of a
+            # temporary folder; anything that must finish uses remove_tree.
+            label = "shutil.rmtree"
         elif owner == "os" and attr == "kill" and len(node.args) == 2 and \
                 isinstance(node.args[1], ast.Constant) and node.args[1].value == 0:
             label = "os.kill(pid, 0)"
@@ -432,7 +457,7 @@ def test_every_replacement_and_rename_goes_through_the_windows_safe_helper():
     failures = [failure for path in RUNTIME_SOURCES if path != HELPER
                 for failure in _bare_calls(path)]
     assert not failures, ("Use world.windows_safe (replace_file, rename_path, move_path, "
-                          "process_alive) instead of:\n" + "\n".join(failures))
+                          "remove_tree, process_alive) instead of:\n" + "\n".join(failures))
 
 
 def test_the_guard_sees_each_shape(tmp_path):
@@ -442,6 +467,8 @@ def test_the_guard_sees_each_shape(tmp_path):
         "os.replace(a, b)\n"
         "os.rename(a, b)\n"
         "shutil.move(a, b)\n"
+        "shutil.rmtree(a)\n"
+        "shutil.rmtree(a, ignore_errors=True)\n"
         "os.kill(pid, 0)\n"
         "temporary.replace(target)\n"
         "folder.rename(destination)\n"
@@ -449,5 +476,5 @@ def test_the_guard_sees_each_shape(tmp_path):
         "os.kill(pid, 9)\n"
         "replace_file(a, b)\n", encoding="utf-8")
     found = [row.split(" ", 1)[1] for row in _bare_calls(source, tmp_path)]
-    assert found == ["os.replace", "os.rename", "shutil.move", "os.kill(pid, 0)",
+    assert found == ["os.replace", "os.rename", "shutil.move", "shutil.rmtree", "os.kill(pid, 0)",
                      "Path.replace", "Path.rename"]

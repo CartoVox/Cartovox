@@ -10,7 +10,7 @@ import tempfile
 import time
 from .document_lock import document_lock
 from .storage import CACHE_DIRS
-from .windows_safe import publish_new, rename_path
+from .windows_safe import publish_new, remove_tree, rename_path
 
 PRESERVED = '.sync-preserved'
 MAX_SCAN = 20000
@@ -169,5 +169,5 @@ def resolve(directory, identifier, token, choice):
                     raise
 
         finally:
-            if staged.exists():shutil.rmtree(staged)
+            if staged.exists():remove_tree(staged)
         return dict(resolved=identifier,recovery=target.relative_to(root).as_posix(),**scan(root))
