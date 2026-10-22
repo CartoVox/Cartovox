@@ -68,6 +68,8 @@ outputs/
 *.pdf
 !docs/screenshots/*.png
 !docs/screenshots/*.jpg
+# The river guide's test map (tests/test_river_guide.py).
+!tests/fixtures/river_guide/*.png
 !docs/scientific-evidence/ocean-currents-2026-09-06/*.png
 !docs/scientific-evidence/ocean-currents-2026-09-06/*.md
 !docs/scientific-evidence/mountain-grain-2026-09-12/*.png

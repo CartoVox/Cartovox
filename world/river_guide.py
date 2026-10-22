@@ -785,7 +785,7 @@ def _segment(a: int, b: int, width: int) -> List[int]:
     return cells
 
 
-def _lake_mask(guide: Optional[Mapping[str, Any]], width: int, height: int) -> np.ndarray:
+def lake_mask(guide: Optional[Mapping[str, Any]], width: int, height: int) -> np.ndarray:
     from .drawn_rivers import polygon_mask
     mask = np.zeros((height, width), bool)
     for row in (guide or {}).get("lakes") or []:
@@ -820,7 +820,8 @@ def line_mask(lines: Sequence[Mapping[str, Any]], width: int, height: int) -> np
 
 def shape_ground(grid, elevation: np.ndarray, land: np.ndarray,
                  lines: Sequence[Mapping[str, Any]], guide: Optional[Mapping[str, Any]] = None,
-                 *, basins: bool = True) -> Tuple[np.ndarray, Dict[str, Any]]:
+                 *, basins: bool = True, lake_depth_m: float = 60.0
+                 ) -> Tuple[np.ndarray, Dict[str, Any]]:
     """The ground graded so the author's rivers and lakes hold their water.
 
     ``lines`` are the import's river lines (:func:`author_lines`); ``guide``
@@ -830,11 +831,14 @@ def shape_ground(grid, elevation: np.ndarray, land: np.ndarray,
     the sea -- else toward a lake it holds, else toward its own lowest end.
     A river end within JOIN_CELLS of another network or the sea is graded
     on into it. Every cell is cut to STEP_M below the cells upstream of it
-    (never below FLOOR_M on land); nothing is raised. Each lake is then cut
-    to a basin at its drawn extent: its level is where the river leaves it
-    (or its lowest rim), its rim is held above that and its floor deepens
-    away from the shore. With ``basins`` the ground of each drawn basin
-    that holds a river rises toward its outline, so the divides lie there.
+    (never below FLOOR_M on land), and the land beside the rivers is held
+    under a valley side (:func:`_valleys`). Each lake is then cut to a basin
+    at its drawn extent: its level is where the river leaves it (or its
+    lowest rim), its rim is held above that -- the one place anything is
+    raised, by RIM_MARGIN_M, where the rim would otherwise leak -- and its
+    floor deepens away from the shore to ``lake_depth_m`` in the middle, so
+    it counts as a lake. With ``basins`` the ground of each drawn basin that
+    holds a river rises toward its outline, so the divides lie there.
     Returns the new elevation (a copy) and a report.
     """
     width, height = grid.w, grid.h
@@ -843,7 +847,7 @@ def shape_ground(grid, elevation: np.ndarray, land: np.ndarray,
     original = z0.ravel()
     land_flat = np.asarray(land, bool).ravel()
     river = line_mask(lines, width, height).ravel() & land_flat
-    lakes = _lake_mask(guide, width, height).ravel() & land_flat
+    lakes = lake_mask(guide, width, height).ravel() & land_flat
     sea = ~land_flat
     from .river_inclusion import _beside
     near_sea = _beside(sea, width, height) & land_flat
@@ -981,10 +985,13 @@ def shape_ground(grid, elevation: np.ndarray, land: np.ndarray,
                     if other in lake_set and other not in depth:
                         depth[other] = depth[cell] + 1
                         ring.append(other)
+            # Deep enough in the middle to count as a lake, not a pond
+            # (``lake_min_depth_m``), half that at the shore.
+            deepest = max(depth.values(), default=1)
             for cell in lake:
-                bed = max(level - min(LAKE_MAX_DEPTH_M, LAKE_DEPTH_M * depth.get(cell, 1)),
-                          min(level - .5, .5))
-                z[cell] = min(z[cell], bed)
+                ring_in = depth.get(cell, 1)
+                down = max(lake_depth_m * (.5 + .5 * ring_in / deepest), LAKE_DEPTH_M * ring_in)
+                z[cell] = min(z[cell], level - min(max(LAKE_MAX_DEPTH_M, lake_depth_m), down))
             row, column = divmod(int(first), width)
             report["lakes"].append({
                 "cells": len(lake), "level_m": round(float(level), 1),
@@ -1085,7 +1092,7 @@ def only_mine(hydrology, lines: Sequence[Mapping[str, Any]],
     g = hydrology.g
     land = np.asarray(hydrology.land, bool)
     mine = line_mask(lines, g.w, g.h) & land
-    lakes = _lake_mask(guide, g.w, g.h) & land
+    lakes = lake_mask(guide, g.w, g.h) & land
     reach = drains_to(hydrology.channel_downstream, mine | lakes)
     ids = _basin_ids(guide, g.w, g.h)
     for basin in np.unique(ids[(mine | lakes) & (ids > 0)]):

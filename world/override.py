@@ -1234,10 +1234,14 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         author_lines = river_guide.author_lines(overrides_data.get("feature_removals", []))
         author_guide = river_guide.guide_from_recipe(out_dir)
         if (author_lines or author_guide) and not ground_as_supplied(cfg):
-            graded, shaped = river_guide.shape_ground(grid, elev, land, author_lines, author_guide)
+            graded, shaped = river_guide.shape_ground(
+                grid, elev, land, author_lines, author_guide,
+                lake_depth_m=float(cfg.lake_min_depth_m) + 5.0)
             elev = np.asarray(graded, dtype=np.asarray(elev).dtype)
             tec.elevation = elev
-            author_ground = SimpleNamespace(lines=author_lines, guide=author_guide, report=shaped)
+            author_ground = SimpleNamespace(
+                lines=author_lines, guide=author_guide, report=shaped,
+                lakes=river_guide.lake_mask(author_guide, grid.w, grid.h) & np.asarray(land, dtype=bool))
             step(f"  author rivers: {shaped['networks']} network"
                  f"{'' if shaped['networks'] == 1 else 's'} graded toward "
                  f"{'their' if shaped['networks'] != 1 else 'its'} mouth"
@@ -1391,6 +1395,17 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         water.delta_requests = delta_requests
         water.built_deltas = built_deltas
         configure_hydrology_feature_removals(grid, water, feature_removals)
+        if author_ground is not None and author_ground.lakes.any():
+            # A drawn lake is the author's water: it may stand on confirmed
+            # land, and a river line crossing it ends at its shore and starts
+            # again at its outlet, so the lake floor is not taken for the
+            # line's mouth.
+            if getattr(water, "authored_land_mask", None) is not None:
+                water.authored_land_mask = (np.asarray(water.authored_land_mask, dtype=bool)
+                                            & ~author_ground.lakes)
+            lines = getattr(water, "channel_inclusion_mask", None)
+            if lines is not None:
+                water.channel_inclusion_mask = np.asarray(lines, dtype=bool) & ~author_ground.lakes
         return water
 
     # The eroded terrain's own water is needed only where the drainage repair
@@ -1402,6 +1417,15 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     erosion_before = (np.asarray(elev, dtype=np.float32).copy()
                       if int(cfg.erosion_passes or 0) > 0 else None)
     hyd = make_hydrology(elev, clim).run(water=False)
+    if author_ground is not None:
+        # The erosion passes wear a drawn lake's rim and cut its outlet's
+        # valley deeper: the author's lakes are held at their drawn extent
+        # again, and their rivers falling to their mouths (cuts only), before
+        # the drainage repair reads the ground.
+        held, author_ground.report["after_erosion"] = river_guide.shape_ground(
+            grid, hyd.elev, land, author_ground.lines, author_ground.guide, basins=False,
+            lake_depth_m=float(cfg.lake_min_depth_m) + 5.0)
+        hyd.elev = np.asarray(held, dtype=np.asarray(hyd.elev).dtype)
     eroded = hyd.elev
     erosion_flow_model_version = getattr(hyd, 'erosion_flow_model_version', None)
     line_valley_cut = getattr(hyd, 'line_valley_cut_m', None)
