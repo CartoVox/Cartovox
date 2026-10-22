@@ -2099,7 +2099,8 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
       #nations-panel,
       #world-facts-panel
     ):not(.is-world-pinned) {
-    left: calc(var(--world-workspace-inset) * 2 + var(--world-workbench-width));
+    /* A pinned Sculpt folded to its rail is narrower (sculpt-workspace.css). */
+    left: calc(var(--world-workspace-inset) * 2 + var(--world-pinned-slot-width, var(--world-workbench-width)));
   }
 }
 

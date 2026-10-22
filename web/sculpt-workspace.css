@@ -193,13 +193,51 @@
   outline: 2px solid var(--dock-accent-hi); outline-offset: 1px;
 }
 @media (min-width: 900px) {
-  #tab-studio .studio-layout { --sculpt-workbench-width: clamp(620px, 47vw, 720px); }
-  /* Float the desk above the world. Opening, hiding or closing its controls
-     must preserve the map's camera, plate size and registered drawing layers. */
+  /* A column docked in the World stage: the map starts at its edge and fits
+     the room that is left, so no panel stands over the ground being shaped.
+     The camera (zoom, pan, projection) is the author's and stays put; the
+     plate refits, and its sharp tiles and overlays follow the new size
+     (map-interactions.js). Hide controls folds the column to a rail of the
+     palette's tool icons, and the map takes the room back. */
+  #tab-studio .studio-layout {
+    --sculpt-workbench-width: clamp(620px, 47vw, 720px);
+    --sculpt-rail-width: 56px;
+    --sculpt-dock-width: var(--sculpt-workbench-width);
+    --sculpt-dock-start: var(--world-workspace-inset);
+  }
   /* Pinning deliberately shares the desk with another panel. Use the
      existing companion widths so neither panel is pushed off the window. */
   #tab-studio .studio-layout[data-world-pinned] {
     --sculpt-workbench-width: var(--world-workbench-width);
+  }
+  /* Opened beside a pinned panel, the column stands in the second slot. */
+  #tab-studio .studio-layout[data-world-pinned]:has(#editor-toolbar:not(.is-world-pinned)) {
+    --sculpt-dock-start: calc(var(--world-workspace-inset) * 2 + var(--world-workbench-width));
+  }
+  #tab-studio .studio-layout:has(#editor-toolbar.sculpt-workspace-ready.is-minimized) {
+    --sculpt-dock-width: var(--sculpt-rail-width);
+  }
+  /* A pinned rail keeps its companion beside it rather than a workbench away. */
+  #tab-studio .studio-layout[data-world-pinned]:has(#editor-toolbar.sculpt-workspace-ready.is-world-pinned.is-minimized[open]) {
+    --world-pinned-slot-width: var(--sculpt-rail-width);
+  }
+  #app #tab-studio .studio-layout:has(#editor-toolbar.sculpt-workspace-ready[open]) #map-container {
+    left: calc(var(--sculpt-dock-start) + var(--sculpt-dock-width) + var(--world-workspace-inset));
+  }
+  /* Zoomed in, the plate's transform reaches past its own left edge. The
+     band of stage behind the column stays the desk, above and below the
+     column too, so the map still starts at the column's edge. */
+  #app #tab-studio .studio-layout:has(#editor-toolbar.sculpt-workspace-ready[open]) #map-viewport::after {
+    content: ''; position: absolute; inset: 0 auto 0 0; z-index: 1;
+    width: calc(var(--sculpt-dock-start) + var(--sculpt-dock-width) + var(--world-workspace-inset));
+    background: inherit;
+  }
+  /* The planet card stands over the map's top right. Beside the whole
+     column the plate is too narrow to share with it, so the card steps
+     aside, as it does below 900px; a folded planet's pill keeps its place,
+     and the card returns with the rail or when Sculpt closes. */
+  #app #tab-studio .studio-layout:has(#editor-toolbar.sculpt-workspace-ready[open]:not(.is-minimized)) #world-planet:not(.is-folded) {
+    display: none;
   }
   #editor-toolbar.is-world-pinned .sculpt-workarea,
   .studio-layout[data-world-pinned] #editor-toolbar .sculpt-workarea {
@@ -208,10 +246,68 @@
   .studio-layout[data-world-pinned] #editor-toolbar .sculpt-palette .tool-group {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  #app #tab-studio #editor-toolbar.sculpt-workspace-ready[open]:not(.is-minimized) {
-    width: var(--sculpt-workbench-width); max-width: calc(100% - 24px);
+  /* Docked, not floating: the column is part of the stage, so it drops the
+     card's rounding and shadow and reads as the map's own margin. */
+  #app #tab-studio #editor-toolbar.sculpt-workspace-ready[open] {
+    width: var(--sculpt-dock-width); max-width: calc(100% - 24px);
     height: auto;
     max-height: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  /* The rail: the fold control, the close and the tools, one icon wide. */
+  #app #tab-studio #editor-toolbar.sculpt-workspace-ready.is-minimized[open] { padding: 0; }
+  #app #tab-studio #editor-toolbar.sculpt-workspace-ready.is-minimized > summary {
+    flex-direction: column; flex-wrap: nowrap; align-items: center;
+    gap: var(--space-1); padding: var(--space-2) 0;
+    border-bottom: 1px solid var(--dock-line);
+  }
+  #app #tab-studio #editor-toolbar.sculpt-workspace-ready.is-minimized > summary::before,
+  #app #tab-studio #editor-toolbar.sculpt-workspace-ready.is-minimized > summary::after,
+  #app #tab-studio #editor-toolbar.sculpt-workspace-ready.is-minimized > summary > :not(#btn-minimize-sculptor, #btn-close-sculptor, #pending-edits-count) {
+    display: none;
+  }
+  #app #tab-studio #editor-toolbar.is-minimized > summary > :is(#btn-minimize-sculptor, #btn-close-sculptor) {
+    position: static; transform: none; order: 0;
+    display: grid; place-items: center;
+    width: 40px; height: 40px; min-height: 0; margin: 0; padding: 0;
+  }
+  #app #tab-studio #editor-toolbar.is-minimized > summary > #btn-close-sculptor { order: 1; }
+  #app #tab-studio #editor-toolbar.is-minimized > summary > #pending-edits-count { order: 2; margin: 0; }
+  #editor-toolbar #btn-minimize-sculptor > .icon { display: none; }
+  #editor-toolbar.is-minimized #btn-minimize-sculptor > .icon { display: block; width: 18px; height: 18px; }
+  #editor-toolbar.is-minimized #btn-minimize-sculptor > .sculpt-fold-label,
+  #editor-toolbar.is-minimized .sculpt-tool-group .editor-tool-btn > span {
+    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+    overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+  }
+  #app #tab-studio #editor-toolbar.sculpt-workspace-ready.is-minimized > .sculptor-body {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  #editor-toolbar.is-minimized :is(.sculpt-document-actions, .sculpt-status, .sculpt-inspector,
+    .sculpt-tool-picker, #sculpt-tool-catalogue) { display: none !important; }
+  #editor-toolbar.is-minimized .sculpt-workarea { grid-template-columns: minmax(0, 1fr); border-block: 0; }
+  #editor-toolbar.is-minimized .sculpt-palette {
+    border-right: 0; background: transparent;
+    scrollbar-gutter: auto; scrollbar-width: none;
+  }
+  #editor-toolbar.is-minimized .sculpt-palette .sculpt-tool-shelf { gap: 0; padding: var(--space-1) 6px; }
+  /* Group names give way to a rule between the groups; the pigments stay. */
+  #editor-toolbar.is-minimized .sculpt-tool-group { gap: 0; padding-block: var(--space-1); }
+  #editor-toolbar.is-minimized .sculpt-tool-group:not([hidden]) ~ .sculpt-tool-group {
+    border-top: 1px solid var(--dock-line);
+  }
+  #editor-toolbar.is-minimized .sculpt-tool-group > span { display: none; }
+  #editor-toolbar.is-minimized .sculpt-tool-group .tool-group {
+    grid-template-columns: minmax(0, 1fr); gap: 2px;
+  }
+  #editor-toolbar.is-minimized .sculpt-tool-group .editor-tool-btn,
+  #editor-toolbar.is-minimized .sculpt-tool-group[data-tool-group="navigate"] .editor-tool-btn {
+    min-height: 40px; height: 40px; padding: 0; align-items: center;
+  }
+  #editor-toolbar.is-minimized .sculpt-tool-group .editor-tool-btn:not(:hover, .active, [aria-pressed="true"]) {
+    background: transparent;
   }
 }
 @media (max-width: 899px) {

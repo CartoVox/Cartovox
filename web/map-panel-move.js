@@ -18,7 +18,12 @@
    across, a folded one goes anywhere. Where each panel stands and whether
    it is folded are remembered (`cartovox.mapPanels`); a preference reset
    puts every panel back. Below 900px the drawers are bottom sheets and
-   nothing moves, though the fold still works. */
+   nothing moves, though the fold still works.
+
+   The Sculpt column is not one of these panels: from 900px it is docked in
+   the stage and the map starts at its edge (sculpt-workspace.css). While it
+   is open, a panel whose home is not to its left stays clear of it, and goes
+   back where the author left it when the column folds or closes. */
 (function attachAtlasMapPanelMove(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -29,6 +34,7 @@
 
   const STORE = 'cartovox.mapPanels';
   const MOVE_QUERY = '(min-width: 900px)';
+  const DOCKED_COLUMN = 'editor-toolbar';
   const EDGE = 8;
   const NUDGE = 16;
   // A press that travels less than this is a click on the header.
@@ -114,10 +120,18 @@
       const box = host.getBoundingClientRect();
       const rect = entry.panel.getBoundingClientRect();
       const now = offsetOf(entry);
-      return {
-        base: { left: rect.left - now.x, right: rect.right - now.x, top: rect.top - now.y, bottom: rect.bottom - now.y },
-        bounds: { left: box.left + EDGE, right: box.right - EDGE, top: box.top + EDGE, bottom: box.bottom - EDGE },
-      };
+      const base = { left: rect.left - now.x, right: rect.right - now.x, top: rect.top - now.y, bottom: rect.bottom - now.y };
+      const bounds = { left: box.left + EDGE, right: box.right - EDGE, top: box.top + EDGE, bottom: box.bottom - EDGE };
+      // The docked column is part of the stage: a panel that does not stand
+      // to its left (a pinned companion does) is kept beside it, if it fits.
+      const column = doc.getElementById?.(DOCKED_COLUMN);
+      const docked = column && column !== entry.panel && column.open && column.getClientRects?.().length
+        ? column.getBoundingClientRect() : null;
+      if (docked && docked.width && base.right > docked.left + 1
+          && docked.right + EDGE + (base.right - base.left) <= bounds.right) {
+        bounds.left = Math.max(bounds.left, docked.right + EDGE);
+      }
+      return { base, bounds };
     }
 
     function paint(entry) {
@@ -128,8 +142,11 @@
     }
 
     /* Put a panel at an offset, inside the map; hidden panels wait for
-       their first showing (the observer calls back with a size). */
-    function place(entry, offset, save = false) {
+       their first showing (the observer calls back with a size). The offset
+       asked for is kept apart from where the room allowed, so a panel the
+       Sculpt column pushed aside returns when the column goes. */
+    function place(entry, offset, save = false, reclamp = false) {
+      if (!reclamp) entry.wanted = { x: Number(offset?.x) || 0, y: Number(offset?.y) || 0 };
       const visible = entry.panel.getClientRects().length > 0 && movable();
       if (visible) {
         const box = frame(entry);
@@ -144,6 +161,7 @@
         paint(entry);
       }
       if (save) {
+        entry.wanted = { ...entry.offset };
         const kept = places[entry.key] || {};
         if (entry.offset.x || entry.offset.y) { kept.x = entry.offset.x; kept.y = entry.offset.y; } else { delete kept.x; delete kept.y; }
         places[entry.key] = kept;
@@ -283,9 +301,10 @@
       return entry;
     }
 
-    /* Re-clamp every panel: the window or a panel changed size. */
+    /* Re-clamp every panel: the window, a panel or the Sculpt column
+       changed size. */
     function sync() {
-      for (const entry of panels.values()) place(entry, offsetOf(entry));
+      for (const entry of panels.values()) place(entry, entry.wanted || offsetOf(entry), false, true);
     }
 
     function onPreferences() {
@@ -303,10 +322,13 @@
       observer = new win.ResizeObserver(changes => {
         if (drag) return;
         for (const change of changes) {
+          if (change.target.id === DOCKED_COLUMN) { sync(); continue; }
           const entry = [...panels.values()].find(item => item.panel === change.target);
-          if (entry) place(entry, offsetOf(entry));
+          if (entry) place(entry, entry.wanted || offsetOf(entry), false, true);
         }
       });
+      const column = doc.getElementById?.(DOCKED_COLUMN);
+      if (column) observer.observe(column);
     }
     win?.addEventListener?.('resize', sync);
     win?.addEventListener?.('atlas:preferences-changed', onPreferences);

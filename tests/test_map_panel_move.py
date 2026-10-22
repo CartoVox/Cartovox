@@ -225,3 +225,56 @@ def test_below_the_drawer_width_nothing_moves_but_the_fold_still_works():
         folded: node.classList.contains('is-panel-folded') }));
     """)
     assert result == {"translate": "", "folded": True}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required")
+def test_panels_keep_clear_of_the_docked_sculpt_column_and_return_when_it_goes():
+    result = _run("""
+      // Sculpt docked at the stage's left; a moved HD card, and a pinned
+      // companion that stands to the column's left.
+      const column = el('details', { left: 108, top: 100, width: 620, height: 500 });
+      column.id = 'editor-toolbar'; column.open = false;
+      doc.getElementById = id => ({ 'map-viewport': host, 'editor-toolbar': column }[id] || null);
+      storage.setItem(move.STORE, JSON.stringify({ 'map-hd-card': { x: -600, y: 0 } }));
+      const card = panel({ left: 812, top: 60, width: 280, height: 200 });
+      card.node.id = 'map-hd-card';
+      const companion = panel({ left: 108, top: 100, width: 300, height: 400 });
+      companion.node.id = 'world-context-panel';
+      const api = move.create(doc, win);
+      api.attach(card.node, { head: card.head });
+      api.attach(companion.node, { head: companion.head });
+      const closed = card.node.style.translate;
+      column.open = true;
+      api.sync();
+      const open = card.node.style.translate;
+      // The companion is pinned in the first slot; the column stands after it.
+      column.box = { left: 416, top: 100, width: 300, height: 500 };
+      api.sync();
+      const pinned = { card: card.node.style.translate, companion: companion.node.style.translate || '' };
+      // Where the card cannot fit beside the column it stays in the map.
+      column.box = { left: 108, top: 100, width: 800, height: 500 };
+      api.sync();
+      const tooWide = card.node.style.translate;
+      column.box = { left: 108, top: 100, width: 56, height: 500 };
+      api.sync();
+      const rail = card.node.style.translate;
+      column.box = { left: 108, top: 100, width: 620, height: 500 };
+      api.sync();
+      column.open = false;
+      api.sync();
+      process.stdout.write(JSON.stringify({ closed, open, pinned, tooWide, rail, back: card.node.style.translate,
+        saved: JSON.parse(storage.getItem(move.STORE)) }));
+    """)
+    # Closed, the card stands where the author left it: 812 - 600 = 212.
+    assert result["closed"] == "-600px 0px"
+    # Open, it stops 8px right of the column: 108 + 620 + 8 = 736.
+    assert result["open"] == "-76px 0px"
+    # Beside a column in the second slot (to 716) it stops at 724; the
+    # companion to the column's left stays at home.
+    assert result["pinned"] == {"card": "-88px 0px", "companion": ""}
+    assert result["tooWide"] == "-600px 0px"
+    # Folded to its rail the column leaves the card's own place free.
+    assert result["rail"] == "-600px 0px"
+    # Closed again, it is back where it was left, and nothing was rewritten.
+    assert result["back"] == "-600px 0px"
+    assert result["saved"] == {"map-hd-card": {"x": -600, "y": 0}}

@@ -40,10 +40,31 @@ def assert_map_layers_registered(page):
     }""")
 
 
+def camera_of(view):
+    return {key: value for key, value in view.items() if key != 'box'}
+
+
+def assert_map_beside_sculpt(page):
+    """The map's frame starts at the docked column's edge, and nothing of a
+    zoomed plate shows to its left, above, beside or below the column."""
+    seen = page.evaluate("""() => {
+      const panel = document.getElementById('editor-toolbar').getBoundingClientRect();
+      const stage = document.getElementById('map-viewport').getBoundingClientRect();
+      const left = stage.left + document.getElementById('map-container').offsetLeft;
+      const showing = [stage.top + 4, (panel.top + panel.bottom) / 2, stage.bottom - 4]
+        .map(y => document.elementFromPoint(left - 3, y))
+        .filter(hit => hit?.closest('#map-container')).length;
+      return {left, panel: panel.toJSON(), showing};
+    }""")
+    assert seen['left'] >= seen['panel']['right'], seen
+    assert seen['showing'] == 0, seen
+    return seen['left'], seen['panel']
+
+
 @pytest.mark.viewports('desktop', 'laptop',
-    reason='Floating workbench regression; the workbench floats only from 900 px wide')
+    reason='Docked column regression; Sculpt docks in the stage only from 900 px wide')
 @pytest.mark.parametrize('projection', ['equirectangular', 'equal-earth'])
-def test_sculpt_toggles_keep_camera_and_tiles_registered_without_scrolling(atlas_page, projection):
+def test_sculpt_docks_beside_the_map_and_keeps_the_camera_and_tiles_registered(atlas_page, projection):
     page = atlas_page.page
     atlas_page.open_fixture_world()
     page.locator('#map-view-menu > summary').click()
@@ -63,14 +84,23 @@ def test_sculpt_toggles_keep_camera_and_tiles_registered_without_scrolling(atlas
     assert before['scroll'] == {'x': 0, 'y': 0}
     assert_map_layers_registered(page)
     for _ in range(3):
+        # Open: the map refits to the room right of the column; the
+        # author's zoom, pan and projection stay as they were.
         raise_sculptor(page)
-        assert map_camera_and_box(page) == before
+        _drawing, panel = assert_map_beside_sculpt(page)
+        assert panel['width'] > 400
+        assert camera_of(map_camera_and_box(page)) == camera_of(before)
+        assert_map_layers_registered(page)
+        # Folded to its rail the column is one icon wide and the map takes
+        # the room back.
+        page.locator('#btn-minimize-sculptor').click()
+        _drawing, rail = assert_map_beside_sculpt(page)
+        assert rail['width'] <= 64, rail
+        assert camera_of(map_camera_and_box(page)) == camera_of(before)
         assert_map_layers_registered(page)
         page.locator('#btn-minimize-sculptor').click()
-        assert map_camera_and_box(page) == before
-        assert_map_layers_registered(page)
-        page.locator('#btn-minimize-sculptor').click()
-        assert map_camera_and_box(page) == before
+        assert_map_beside_sculpt(page)
+        assert camera_of(map_camera_and_box(page)) == camera_of(before)
         page.locator('#btn-close-sculptor').click()
         assert map_camera_and_box(page) == before
         assert_map_layers_registered(page)
@@ -84,9 +114,10 @@ def test_sculpt_toggles_keep_camera_and_tiles_registered_without_scrolling(atlas
     assert_map_layers_registered(page)
     page.locator('#btn-close-sculptor').click()
     assert page.locator('#sculpt-live-canvas').is_hidden()
+    assert map_camera_and_box(page) == before
     raise_sculptor(page)
     assert page.locator('#sculpt-live-canvas').is_visible()
-    assert map_camera_and_box(page) == before
+    assert camera_of(map_camera_and_box(page)) == camera_of(before)
     assert_map_layers_registered(page)
 
     # A real resize must refresh the sharp drawing as well as editor overlays.
@@ -100,6 +131,59 @@ def test_sculpt_toggles_keep_camera_and_tiles_registered_without_scrolling(atlas
     assert page.evaluate('window.mapEditor.pendingEdits.elevation_nudges.length') == 1
     page.locator('#btn-close-sculptor').click()
     assert_map_layers_registered(page)
+
+
+@pytest.mark.viewports('desktop', 'laptop',
+    reason='The rail is the docked column folded; below 900 px Sculpt is a sheet')
+def test_folded_rail_keeps_every_tool_named_and_is_remembered(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    raise_sculptor(page)
+    page.locator('#btn-minimize-sculptor').click()
+    rail = page.locator('#editor-toolbar')
+    assert rail.bounding_box()['width'] <= 64
+    assert page.get_by_label('Sculpt tool', exact=True).is_hidden()
+    assert page.locator('#btn-apply-resimulate').is_hidden()
+    tools = page.locator('.sculpt-palette [data-tool]')
+    assert tools.count() == 32
+    # Icons alone, each named for assistive technology and in its tooltip.
+    assert tools.evaluate_all("""buttons => buttons.filter(button => {
+      const box = button.getBoundingClientRect(), icon = button.querySelector('svg').getBoundingClientRect();
+      return !button.dataset.tipName || box.width > 56 || icon.width < 16;
+    }).map(button => button.dataset.tool)""") == []
+    raise_tool = page.locator('.sculpt-palette').get_by_role('button', name='Raise', exact=True)
+    raise_tool.hover()
+    tip = page.locator('#ui-tip.is-visible')
+    tip.wait_for(state='visible')
+    assert tip.locator('strong').inner_text() == 'Raise'
+    # A tool chosen on the rail paints on the map beside it.
+    raise_tool.click()
+    assert page.evaluate('window.mapEditor.activeTool') == 'raise'
+    assert_map_beside_sculpt(page)
+    page.wait_for_function('window.mapEditor.live?.ready === true')
+    place(page)
+    page.keyboard.press('ControlOrMeta+z')
+    page.wait_for_function("window.mapEditor.previewStatus === 'idle' && !window.mapEditor._previewAbort")
+    # The fold control is an icon with its name in its tooltip; folded is
+    # remembered when Sculpt closes, across a reload, and back again.
+    fold = page.locator('#btn-minimize-sculptor')
+    assert fold.get_attribute('aria-pressed') == 'true'
+    assert fold.get_attribute('data-tip-name') == 'Show controls'
+    page.locator('#btn-close-sculptor').click()
+    raise_sculptor(page)
+    assert rail.evaluate("el => el.classList.contains('is-minimized')")
+    atlas_page.reload()
+    atlas_page.open_fixture_world()
+    raise_sculptor(page)
+    assert rail.evaluate("el => el.classList.contains('is-minimized')")
+    assert rail.bounding_box()['width'] <= 64
+    fold.click()
+    assert page.get_by_label('Sculpt tool', exact=True).is_visible()
+    assert fold.get_attribute('data-tip-name') is None
+    page.locator('#btn-close-sculptor').click()
+    raise_sculptor(page)
+    assert not rail.evaluate("el => el.classList.contains('is-minimized')")
+    assert page.evaluate("localStorage.getItem('cartovox.sculptFolded')") == 'false'
 
 
 def controls_in_view(page):
@@ -128,8 +212,10 @@ def controls_in_view(page):
     assert content['height'] >= 60
     assert content['y'] + content['height'] <= actions['y']
     if page.viewport_size['width'] >= 900:
-        # Sculpt floats above the world; its width must not resize or shift it.
-        assert page.locator('#map-container').evaluate('el => getComputedStyle(el).left') == '0px'
+        # Docked: the map starts at the Sculpt column's edge, never under it.
+        drawing = page.locator('#active-map-img').bounding_box()
+        panel = page.locator('#editor-toolbar').bounding_box()
+        assert drawing['x'] >= panel['x'] + panel['width'], (drawing, panel)
     if page.viewport_size['width'] < 900:
         # All latitudes fit the reserved drawing band, including with enlarged
         # text; checking only its centre misses a plate hidden under the desk.
@@ -244,7 +330,7 @@ def test_pending_edit_can_be_previewed_and_undone_without_losing_controls(atlas_
     raise_sculptor(page)
     page.get_by_label('Sculpt tool', exact=True).select_option('mountain')
     page.locator('#editor-radius-slider').fill('800')
-    place(page, restore_controls=False)
+    place(page)
     assert page.evaluate('document.activeElement.id') == 'map-container'
     page.keyboard.press('ControlOrMeta+z')
     page.wait_for_function("window.mapEditor.previewStatus === 'idle' && !window.mapEditor._previewAbort")
@@ -252,8 +338,6 @@ def test_pending_edit_can_be_previewed_and_undone_without_losing_controls(atlas_
     page.keyboard.press('ControlOrMeta+Shift+z')
     page.wait_for_function("window.mapEditor.previewStatus === 'ready' && !window.mapEditor._previewAbort")
     assert page.locator('#sculpt-pending-list li').count() == 1
-    if page.locator('#editor-toolbar').evaluate("el => el.classList.contains('is-minimized')"):
-        page.locator('#btn-minimize-sculptor').click()
     page.locator('#sculpt-open-preview').click()
     controls_in_view(page)
     page.locator('#sculpt-view-change').click()

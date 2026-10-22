@@ -581,6 +581,7 @@
       'cartovox.mapDiscovery.v1',
       'cartovox.worldPlanetVisible',
       'cartovox.worldPlanetFolded',
+      'cartovox.sculptFolded',
       'cartovox.advancedGroup.v1',
       'cartovox.generationOptions',
       'cartovox.creationChecklist',

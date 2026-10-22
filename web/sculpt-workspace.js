@@ -29,6 +29,12 @@ window.AtlasSculptWorkspace = {mount() {
   const select = node('sculpt-tool-select');
   const browse = node('sculpt-browse-tools');
   const buttons = [...shelf.querySelectorAll('[data-tool]')];
+  // Folded to its rail the palette is icons alone, so each tool's tooltip
+  // leads with its name (ui-hints says it in the reader's language).
+  for (const button of buttons) {
+    button.dataset.tipName = button.querySelector('span[data-i18n]')?.dataset.i18n
+      || button.textContent.trim();
+  }
   for (const group of shelf.children) {
     const options = document.createElement('optgroup');
     const heading = group.querySelector(':scope > span');
@@ -222,6 +228,12 @@ window.AtlasSculptWorkspace = {mount() {
   observeHeader();
   listen(panel, 'toggle', () => {
     if (!panel.open) showCatalogue(false, {focus: false});
+    else revealSelection();
+  });
+  // The rail holds the palette alone: folding puts the catalogue away and
+  // brings the shelf home first. (The editor's own listener folds first.)
+  listen(node('btn-minimize-sculptor'), 'click', () => {
+    if (panel.classList.contains('is-minimized')) showCatalogue(false, {focus: false});
     else revealSelection();
   });
   panel.classList.add('sculpt-workspace-ready');

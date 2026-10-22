@@ -40,6 +40,16 @@ function editorTrackWork(task, options) {
   return window.AtlasHelpers.trackWork(task, options);
 }
 
+/* From 900px the Sculptor is a column docked in the World stage, and Hide
+   controls folds it to its rail of tool icons. Whether it was left folded is
+   remembered there; below 900px it is a sheet and starts with its controls. */
+const SCULPT_FOLDED_KEY = 'cartovox.sculptFolded';
+const SCULPT_DOCK_QUERY = '(min-width: 900px)';
+
+function sculptDocks() {
+  return Boolean(window.matchMedia?.(SCULPT_DOCK_QUERY)?.matches);
+}
+
 /* Direct placement on the map. A click still places the brush exactly as the
    panel describes it; pressing and holding hands the same numbers to the
    pointer, because "how wide is 250 km here" is a question the map answers
@@ -389,6 +399,13 @@ class MapEditor {
     // rather than for one of the buttons that causes it.
     const toolbar = document.getElementById('editor-toolbar');
     this.listen(toolbar, 'toggle', () => {
+      if (toolbar.open && sculptDocks()) {
+        let folded = false;
+        try { folded = localStorage.getItem(SCULPT_FOLDED_KEY) === 'true'; }
+        catch (_error) { /* without storage it opens with its controls */ }
+        toolbar.classList.toggle('is-minimized', folded);
+        this.updateToolControls();
+      }
       if (!toolbar.open) this.standDown();
       // Opening the Sculptor starts loading the saved terrain, so the first
       // brush stroke finds it ready rather than waiting on the network.
@@ -412,7 +429,11 @@ class MapEditor {
       'click', event => {
         event.preventDefault();
         event.stopPropagation();
-        toolbar?.classList.toggle('is-minimized');
+        const folded = toolbar?.classList.toggle('is-minimized');
+        if (sculptDocks()) {
+          try { localStorage.setItem(SCULPT_FOLDED_KEY, String(Boolean(folded))); }
+          catch (_error) { /* private browsing: it folds, it just will not last */ }
+        }
         this.updateToolControls();
       });
 
@@ -1144,8 +1165,15 @@ class MapEditor {
     if (minimize) {
       const minimized = document.getElementById('editor-toolbar')?.classList
         .contains('is-minimized');
-      minimize.textContent = minimized ? editorText('Show controls') : editorText('Hide controls');
+      const label = minimized ? 'Show controls' : 'Hide controls';
+      const words = minimize.querySelector('.sculpt-fold-label') || minimize;
+      words.textContent = editorText(label);
+      words.dataset.i18n = label;
       minimize.setAttribute('aria-pressed', String(Boolean(minimized)));
+      // Folded to the rail at desktop widths the button is an icon, so
+      // its tooltip carries the name.
+      if (minimized && sculptDocks()) minimize.dataset.tipName = label;
+      else delete minimize.dataset.tipName;
     }
     if (intensityLabel) intensityLabel.textContent = editorText(profile.intensityLabel || 'Height');
     // One line that is either the tool's pointer grammar or, mid-gesture,

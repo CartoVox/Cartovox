@@ -134,6 +134,11 @@ STATE_OWNERSHIP = {
         "whether the planet card stays folded to its header at laptop widths "
         "(1280px and narrower), where it starts folded. A layout preference "
         "with no author work in it; a reset returns the card to that start"),
+    "cartovox.sculptFolded": (
+        "editor.js", CLEAR,
+        "whether the docked Sculpt column was left folded to its rail of tool "
+        "icons at desktop widths. A layout preference; pending edits live "
+        "elsewhere, and a reset opens Sculpt with its controls again"),
     "cartovox.settingsDraft.v1": (
         "generation-recipes.js", RETAIN,
         "the Advanced Settings sheet as it stood, so a reload does not put an "
