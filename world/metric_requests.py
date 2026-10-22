@@ -9,7 +9,7 @@ import math
 import re
 from functools import lru_cache
 
-from .brief_units import convert, labels, pattern as unit_pattern
+from .brief_units import NUMBER, convert, labels, pattern as unit_pattern, value as read_number
 
 ALIASES = {
     "island_count": ("mapped islands", "islands", "island count"),
@@ -29,7 +29,6 @@ ALIASES = {
     "land_area_mkm2": ("total land area", "land area"),
     "primary_separation_deg": ("main landmass separation", "continent separation"),
 }
-NUMBER = r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)"
 
 
 def _bounds(text, expected):
@@ -52,9 +51,9 @@ def _bounds(text, expected):
         groups = found.groups()
         first_unit=groups[1] or (groups[3] if kind in ('range','tolerance') else '')
         try:
-            first=convert(float(groups[0]),first_unit,expected)
+            first=convert(read_number(groups[0]),first_unit,expected)
             if kind in ("range", "tolerance"):
-                second=convert(float(groups[2]),groups[3] or first_unit,expected,difference=kind=='tolerance')
+                second=convert(read_number(groups[2]),groups[3] or first_unit,expected,difference=kind=='tolerance')
                 low, high = (first, second) if kind == "range" else (first - second, first + second)
                 if kind == "tolerance" and second < 0:
                     return None

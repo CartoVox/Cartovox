@@ -1,6 +1,7 @@
 """Physical area dimensions use the generation sphere without changing records."""
 import copy
 import math
+import re
 
 import pytest
 
@@ -118,3 +119,20 @@ def test_unsupported_or_uncertain_sizes_are_held_without_default_or_planet_fallb
     result=read_thesis(words)
     assert not result['places']['proposals'] and result['places']['leftovers']
     assert not result['cues']
+
+
+@pytest.mark.parametrize('written,expected', [('1,000', 1000), ('1 000', 1000), ('1 000', 1000),
+                                              ('12,500.5', 12500.5), ('2500', 2500), ('.5', .5), ('-40', -40)])
+def test_one_number_pattern_reads_grouped_thousands_everywhere(written, expected):
+    from world.brief_units import NUMBER, value
+    assert re.fullmatch(NUMBER, written) and value(written) == expected
+    if 20 <= expected <= 5000:
+        region = read_thesis(f'hills at 25 N, 60 W with diameter {written} km')['places']['proposals'][0]['region']
+        assert region['radius_km'] == pytest.approx(expected / 2)
+
+
+@pytest.mark.parametrize('written,ambiguous', [('1.000', True), ('25.125', True), ('0.125', False),
+                                               ('1.5', False), ('1000.000', False), ('1,000', False)])
+def test_a_dot_before_exactly_three_digits_is_ambiguous(written, ambiguous):
+    from world.brief_units import ambiguous as is_ambiguous
+    assert is_ambiguous(written) is ambiguous

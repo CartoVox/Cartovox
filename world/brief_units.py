@@ -1,4 +1,4 @@
-"""Bounded brief unit vocabulary and conversions to existing saved units.
+"""Bounded brief numbers and units, and conversions to existing saved units.
 
 Days/weeks retain the model's day; no fixed conversion from days to hours or
 years to days is inferred on a planet with its own rotation and orbital period.
@@ -7,6 +7,36 @@ from __future__ import annotations
 
 import math
 import re
+
+#: How every brief reader finds a written number: digits with an optional
+#: decimal part after a dot, and thousands grouped by commas or spaces
+#: ("1,000", "1 000"). Read its value with :func:`value`.
+NUMBER = (r"[+-]?(?:\d{1,3}(?:[, \u00a0\u202f]\d{3})+(?!\d|,\d)(?:\.\d+)?"
+          r"|\d+(?:\.\d*)?|\.\d+)")
+_GROUPING = re.compile(r"[, \u00a0\u202f]")
+
+
+def value(text):
+    """The number :data:`NUMBER` matched, without its thousands grouping."""
+    return float(_GROUPING.sub("", text))
+
+
+def ambiguous(text):
+    """Whether a number reads as one to some authors and a thousand to others.
+
+    "1.000" is one with a decimal point and a thousand with a dot grouping
+    the thousands; nothing in the words says which, so it is not read.
+    """
+    return re.fullmatch(r"[+-]?[1-9]\d{0,2}\.\d{3}", text) is not None
+
+
+def number(value, label, low, high):
+    """A finite number from ``low`` to ``high``, or a ValueError naming it."""
+    if (isinstance(value, bool) or not isinstance(value, (int, float))
+            or not math.isfinite(value) or not low <= value <= high):
+        raise ValueError(f"{label} must be a finite number from {low:g} to {high:g}.")
+    return float(value)
+
 
 MILE_KM = 1.609344
 FOOT_M = .3048
