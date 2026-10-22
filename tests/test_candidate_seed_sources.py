@@ -94,4 +94,4 @@ def test_list_cost_counts_unique_entries_instead_of_the_disabled_depth():
       process.stdout.write(JSON.stringify({valid,invalid,automatic}));
     """)
     assert result==dict(valid='2 listed seeds · time not measured',invalid='Check the seed list',
-                        automatic='512 seeds · time not measured')
+                        automatic='about 5 min')

@@ -1081,24 +1081,16 @@ body.create-workspace-ready {
 .brief-limit-edit-actions .btn { margin-left: 0; }
 .thesis-vocabulary-filter { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap: var(--space-3); min-width: 0; }
 .thesis-vocabulary-filter :is(input,select) { width: 100%; min-width: 0; }
-.candidate-variation-options { width: 100%; min-width: 0; border-bottom: 1px solid var(--line); padding-bottom: var(--space-2); }
-.candidate-variation-options summary { cursor: pointer; padding-block: var(--space-2); }
-.candidate-variation-options fieldset { display: grid; gap: var(--space-2); margin: var(--space-2) 0; padding: var(--space-2); border: 1px solid var(--line); min-width: 0; }
-.candidate-variation-options label { display: flex; align-items: center; gap: var(--space-2); }
-.candidate-variation-options .brief-field { display: grid; margin-block: var(--space-2); }
-.candidate-variation-options select { width: 100%; min-width: 0; }
+.candidate-search-options { width: 100%; min-width: 0; border-bottom: 1px solid var(--line); padding-bottom: var(--space-2); }
+.candidate-search-options summary { cursor: pointer; padding-block: var(--space-2); }
+.candidate-search-options label { display: flex; align-items: center; gap: var(--space-2); }
+.candidate-search-options .brief-field { display: grid; margin-block: var(--space-2); }
+.candidate-search-options select { width: 100%; min-width: 0; }
 .candidate-seed-options { min-width: 0; border-top: 1px solid var(--line); margin-top: var(--space-2); }
 .candidate-seed-options :is(input, textarea) { width: 100%; min-width: 0; box-sizing: border-box; }
 .candidate-seed-options textarea { resize: vertical; }
 .candidate-seed-options [hidden], #candidate-seed-status:empty { display: none; }
 .candidate-seed-options .keep-note { overflow-wrap: anywhere; }
-#candidate-variation-sampling-status, #candidate-variation-amount-status, #candidate-setup-status, #candidate-setup-transfer-status {
-  /* Validation on blur must not move the action between pointer down/up. */
-  block-size: 4.5em;
-  line-height: 1.5;
-  overflow-y: auto;
-}
-#candidate-setup-import-preview, #candidate-setup-details, #candidate-setup-load-preview { white-space: pre-line; overflow-wrap: anywhere; max-block-size: 16em; overflow-y: auto; }
 .thesis-setup-checks { margin-block: var(--space-3); padding: var(--space-2); border: 1px solid var(--line); }
 .thesis-setup-checks > ul { margin: 0; padding: 0; list-style: none; }
 .thesis-setup-checks p { margin-block: var(--space-1); overflow-wrap: anywhere; }
@@ -1106,21 +1098,16 @@ body.create-workspace-ready {
 .thesis-review-filters :is(input,select) { width: 100%; min-width: 0; }
 .thesis-review-filters p, .thesis-matching-tools p { grid-column: 1 / -1; flex-basis: 100%; margin: 0; }
 [data-thesis-hidden-selected] { color: var(--warning, var(--accent)); }
-#candidate-setup-file { max-width: 100%; min-width: 0; }
 .thesis-place-sizing { margin-block: var(--space-2); }
 .thesis-place-sizing summary { cursor: pointer; font-size: var(--text-sm); }
 .thesis-place-sizing .thesis-place-fields { grid-template-columns: repeat(auto-fit,minmax(min(100%,15rem),1fr)); }
 .thesis-place-sizing label { display: grid; gap: var(--space-1); min-width: 0; }
 .thesis-place-sizing [hidden] { display: none; }
-#candidate-variation-relative-field[hidden] { display: none; }
 .thesis-place-sizing :is(input,select) { width: 100%; min-width: 0; }
 .thesis-place-sizing [data-sizing-status] { min-block-size: 4.5em; line-height: 1.5; }
 .thesis-position-preserve { display: flex; align-items: start; gap: var(--space-2); margin-block: var(--space-2); font-size: var(--text-sm); }
 .thesis-place-position .thesis-position-preserve input { width: auto; flex: none; margin-top: .2em; }
 #candidate-search-depth-field[hidden] { display: none; }
-.candidate-dimension-row { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--space-2); padding-block: var(--space-2); border-bottom: 1px solid var(--line); min-width: 0; }
-.candidate-dimension-row > strong { grid-column: 1 / -1; font-size: var(--text-sm); }
-.candidate-dimension-row .brief-field { margin: 0; font-size: var(--text-xs); }
 #brief-limits-status.is-error { color: var(--danger); }
 
 /* Tongues: one full-width column keeps family and custom tongue names readable. */
@@ -1645,9 +1632,9 @@ body.create-workspace-ready {
   font-size: var(--text-sm);
 }
 
-:where(body.create-workspace-ready) #tab-explorer .candidate-view-back,
-:where(body.create-workspace-ready) #tab-explorer .candidate-rail-action,
-:where(body.create-workspace-ready) #tab-explorer .candidate-compare-clear {
+/* Back is the step's one text link: it navigates. The rail's actions are
+   quiet buttons (.btn-ghost), below. */
+:where(body.create-workspace-ready) #tab-explorer .candidate-view-back {
   min-height: 24px;
   color: var(--ink-2);
   font: 500 var(--text-sm)/1.3 var(--sans);
@@ -1656,7 +1643,7 @@ body.create-workspace-ready {
   text-underline-offset: 3px;
 }
 
-:where(body.create-workspace-ready) #tab-explorer :is(.candidate-view-back, .candidate-rail-action, .candidate-compare-clear):is(:hover, :focus-visible) {
+:where(body.create-workspace-ready) #tab-explorer .candidate-view-back:is(:hover, :focus-visible) {
   color: var(--ink);
   text-decoration-color: currentColor;
 }
@@ -1985,19 +1972,6 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
   flex: none;
 }
 
-@media (min-width: 900px) {
-  /* Expanded search controls share the bounded side rail with the chosen
-     world. Scroll their own group rather than spilling under the footer. */
-  :where(body.create-workspace-ready) #tab-explorer .candidate-rail > .candidate-rail-actions {
-    flex: 0 1 auto;
-    min-height: 0;
-    max-height: 65%;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scrollbar-gutter: stable;
-  }
-}
-
 :where(body.create-workspace-ready) #tab-explorer .candidate-spread {
   display: grid;
   gap: var(--space-1);
@@ -2057,15 +2031,23 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
 :where(body.create-workspace-ready) #tab-explorer .candidate-spread-y::before { content: '↑ '; }
 :where(body.create-workspace-ready) #tab-explorer .candidate-spread-x::after { content: ' →'; }
 
+/* The ways to more worlds and the shortlist's actions: quiet buttons that
+   wrap, two to a row in a narrow rail. */
 :where(body.create-workspace-ready) #tab-explorer .candidate-rail-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1) var(--space-4);
+  gap: var(--space-2);
 }
 
-:where(body.create-workspace-ready) #tab-explorer .candidate-rail-actions > #btn-open-compare {
-  margin-left: auto;
+:where(body.create-workspace-ready) #tab-explorer .candidate-rail-action {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+
+:where(body.create-workspace-ready) #tab-explorer .candidate-rail-action.is-open {
+  background: var(--sheet-4);
+  color: var(--ink);
 }
 
 :where(body.create-workspace-ready) #tab-explorer .candidate-rail-action small {
@@ -2078,7 +2060,6 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
 :where(body.create-workspace-ready) #tab-explorer #btn-roll-similar {
   gap: 6px;
   min-width: 0;
-  text-align: left;
 }
 
 :where(body.create-workspace-ready) #tab-explorer #btn-roll-similar .icon {
@@ -2087,21 +2068,114 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
   height: 14px;
 }
 
-:where(body.create-workspace-ready) #tab-explorer .candidate-rail-action[aria-disabled="true"] {
-  color: var(--ink-3);
-  text-decoration: none;
-  opacity: .6;
-  cursor: not-allowed;
-}
-
 :where(body.create-workspace-ready) #tab-explorer #btn-open-compare .candidate-compare-count {
   margin-left: 6px;
   color: var(--ink-3);
   font: 400 var(--text-xs)/1 var(--mono);
 }
 
-:where(body.create-workspace-ready) #tab-explorer #btn-open-compare.is-open {
+/* Variation controls: a view over the grid, like Compare. General
+   choices in a row, then every dimension the studio offers; a chosen
+   dimension shows its own strength and direction. */
+:where(body.create-workspace-ready) #tab-explorer .candidate-variation-panel {
+  display: grid;
+  gap: var(--space-4);
+  align-content: start;
+}
+
+:where(body.create-workspace-ready) #tab-explorer .candidate-variation-head > p {
+  max-width: 68ch;
+  margin: 0;
+}
+
+:where(body.create-workspace-ready) #tab-explorer .candidate-variation-general {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+  gap: var(--space-3);
+  align-items: end;
+}
+
+:where(body.create-workspace-ready) #tab-explorer .candidate-variation-general .brief-field {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+:where(body.create-workspace-ready) #tab-explorer .candidate-variation-general :is(select, input) {
+  width: 100%;
+  min-width: 0;
+}
+
+:where(body.create-workspace-ready) #tab-explorer .candidate-dimension-set {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+:where(body.create-workspace-ready) #tab-explorer .candidate-dimension-set > legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+  color: var(--ink-2);
+  font: 600 var(--text-sm)/1.3 var(--sans);
+}
+
+:where(body.create-workspace-ready) #tab-explorer .candidate-dimension-rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  gap: var(--space-1) var(--space-4);
+}
+
+:where(body.create-workspace-ready) #tab-explorer .candidate-dimension {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--rule);
+  min-width: 0;
+}
+
+:where(body.create-workspace-ready) #tab-explorer :is(.candidate-dimension-pick, .candidate-variation-check) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   color: var(--ink);
+  font-size: var(--text-sm);
+}
+
+:where(body.create-workspace-ready) #tab-explorer .candidate-dimension-tuning {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  padding-left: var(--space-5);
+}
+
+:where(body.create-workspace-ready) #tab-explorer .candidate-dimension-tuning select {
+  width: 100%;
+  min-width: 0;
+  height: var(--control-h-sm);
+  min-height: var(--control-h-sm);
+  font-size: var(--text-sm);
+}
+
+:where(body.create-workspace-ready) #tab-explorer .candidate-variation-sampling > summary {
+  cursor: pointer;
+  padding-block: var(--space-2);
+  color: var(--ink-2);
+  font: 600 var(--text-sm)/1.3 var(--sans);
+}
+
+:where(body.create-workspace-ready) #tab-explorer .candidate-variation-sampling[open] {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+}
+
+:where(body.create-workspace-ready) #tab-explorer .candidate-variation-sampling .candidate-variation-general {
+  justify-self: stretch;
+}
+
+:where(body.create-workspace-ready) #tab-explorer #candidate-variation-status:empty {
+  display: none;
 }
 
 /* The chosen world, whole -- or, before one is chosen, what the set spans. */
@@ -2117,8 +2191,10 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
   flex: none;
 }
 
+/* The frame keeps 2:1 whatever the picture's own shape. */
 :where(body.create-workspace-ready) #tab-explorer .candidate-detail-map {
   aspect-ratio: 2 / 1;
+  overflow: hidden;
   background: var(--sheet-2);
 }
 
@@ -5219,20 +5295,20 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
     padding-top: var(--space-2);
     border-top: 1px solid var(--rule);
   }
-  :where(body.create-workspace-ready) #tab-explorer .candidate-search-toolbar > .candidate-variation-options {
+  :where(body.create-workspace-ready) #tab-explorer .candidate-search-toolbar > .candidate-search-options {
     flex: 0 1 auto;
     width: auto;
     padding: 0;
     border: 0;
   }
-  :where(body.create-workspace-ready) #tab-explorer .candidate-search-toolbar > .candidate-variation-options[open] {
+  :where(body.create-workspace-ready) #tab-explorer .candidate-search-toolbar > .candidate-search-options[open] {
     flex-basis: 100%;
     width: 100%;
   }
   @media (min-width: 900px) {
     /* Keep the candidate board and its variation actions reachable while
        authoring a long seed source in the fixed-height desktop workspace. */
-    :where(body.create-workspace-ready) #tab-explorer .candidate-search-toolbar > .candidate-variation-options[open] {
+    :where(body.create-workspace-ready) #tab-explorer .candidate-search-toolbar > .candidate-search-options[open] {
       max-height: clamp(140px, calc(100dvh - 600px), 380px);
       overflow-y: auto;
       overscroll-behavior: contain;
@@ -5261,15 +5337,6 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
     min-width: 0;
     text-overflow: ellipsis;
   }
-  :where(body.create-workspace-ready) #tab-explorer .candidate-history-toolbar > button {
-    min-height: var(--control-h-sm);
-    padding: var(--space-1) var(--space-2);
-    border: 1px solid var(--line-strong);
-    border-radius: var(--r);
-    background: var(--bg-panel);
-    text-decoration: none;
-    font-size: var(--text-sm);
-  }
   :where(body.create-workspace-ready) #tab-explorer :is(.candidate-history-status, .candidate-input-status) {
     flex: 1 1 100%;
     margin: 0;
@@ -5294,7 +5361,42 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   }
 }
 
+@media (min-width: 900px) {
 @layer workspaces {
+  /* The search and the recent searches share one row, so a laptop screen
+     keeps its height for the grid and the chosen world. */
+  :where(body.create-workspace-ready) #tab-explorer .candidate-search-toolbar {
+    flex: 0 1 auto;
+  }
+  :where(body.create-workspace-ready) #tab-explorer .candidate-stage-head > .candidate-history-panel {
+    flex: 1 1 26rem;
+  }
+  :where(body.create-workspace-ready) #tab-explorer .candidate-history-toolbar {
+    flex-wrap: nowrap;
+    gap: var(--space-2);
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--rule);
+  }
+  :where(body.create-workspace-ready) #tab-explorer .candidate-history-field {
+    flex: 1 1 12rem;
+  }
+  /* The menu already names the search; the line speaks only when the
+     searches could not be saved. */
+  :where(body.create-workspace-ready) #tab-explorer .candidate-history-status:not(.is-warning) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+}
+
+@layer workspaces {
+  :where(body.create-workspace-ready) #tab-explorer .candidate-history-step {
+    min-width: var(--control-h-sm);
+  }
   :where(body.create-workspace-ready) #tab-explorer .candidate-view-options {
     min-width: 0;
     margin-left: auto;
@@ -5359,4 +5461,40 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
 .nation-government-preview { margin: 10px 0; padding: var(--space-2) 10px; background: var(--bg-raised); border-left: 2px solid var(--line); overflow-wrap: anywhere; }
 .nation-government-preview p { margin: var(--space-1) 0; }
 @media (max-width: 620px) { .nation-government-grid { grid-template-columns: minmax(0, 1fr); } }
+}
+
+/* Build: the map gives way to the strip of other matches, so both stand
+   whole in the pane at rest; the fit and the globe below them scroll. The
+   strip shows whole cards only and snaps a card at a time, so the last one
+   is never cut. */
+@layer workspaces {
+  :where(body.create-workspace-ready) #tab-explorer .create-choose-strip {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: calc((100% - 5 * var(--space-3)) / 6);
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: var(--space-1);
+  }
+  :where(body.create-workspace-ready) #tab-explorer .create-choose-neighbour {
+    scroll-snap-align: start;
+  }
+}
+
+@media (max-width: 620px) {
+@layer workspaces {
+  :where(body.create-workspace-ready) #tab-explorer .create-choose-strip {
+    grid-auto-columns: calc((100% - 2 * var(--space-3)) / 3);
+  }
+}
+}
+
+@media (min-width: 900px) {
+@layer workspaces {
+  :where(body.create-workspace-ready) #tab-explorer .create-build-preview {
+    container-type: size;
+  }
+  :where(body.create-workspace-ready) #tab-explorer .create-build-preview .create-choose-map {
+    width: min(100%, (100cqh - var(--choose-strip-h) - var(--space-4)) * 2);
+  }
+}
 }

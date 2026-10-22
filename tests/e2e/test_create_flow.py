@@ -170,13 +170,15 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
             "aria-disabled") == "false", step
     # Depth choices carry their times without repeating the chosen estimate.
     assert page.locator("#candidate-search-consequence").count() == 0
-    assert page.locator('#brief-budget option[data-time]').count() == 3
+    assert page.locator('#brief-budget option[data-time]').count() == 6
     assert page.locator("#btn-roll-batch").get_attribute("aria-describedby") is None
     assert page.locator("#btn-create-deep-time").count() == 0
     # Candidates can open before the first search, and owns all depth choices.
     assert page.locator('#create-step-candidates').get_attribute('aria-disabled') == 'false'
     assert page.locator('.create-describe-foot #brief-budget-choices').count() == 0
-    assert page.locator('#candidate-search-depth option').count() == 3
+    # Every depth says how long it takes, not how many seeds it tries.
+    depths = page.locator('#candidate-search-depth option').all_text_contents()
+    assert len(depths) == 6 and all('about' in depth and 'seeds' not in depth for depth in depths), depths
     # Results-only controls wait for results, on their own stage.
     assert not page.locator("#btn-roll-similar").is_visible()
     assert not page.locator("#btn-toggle-shortlist-filters").is_visible()

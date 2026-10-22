@@ -18,6 +18,8 @@ from pathlib import Path
 
 import pytest
 
+from world.variation_controls import catalog as variation_catalog
+
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "web"
@@ -417,7 +419,7 @@ def test_describe_opens_candidates_where_search_depth_lives(page, width, height,
         assert box['x'] >= 0 and box['x'] + box['width'] <= width
     assert page.locator('#candidate-search-depth option').all_text_contents() == [
         'Quick · about 20 s', 'Thorough · about 25 s', 'Deep · about 50 s',
-        'Extended · 120 seeds', 'Exhaustive · 256 seeds', 'Maximum · 512 seeds']
+        'Extended · about 1½ min', 'Exhaustive · about 3 min', 'Maximum · about 5 min']
     assert not page.locator('#brief-budget').is_visible()
 
 
@@ -1149,14 +1151,11 @@ def _cards(page, count=12, selected=None, compare=()):
     _publish(page, "describe candidates", progress="choose")
     page.locator("#create-step-candidates").click()
     page.add_script_tag(path=str(WEB / "candidate-seeds.js"))
-    page.add_script_tag(path=str(WEB / "candidate-variation-sampling.js"))
-    page.add_script_tag(path=str(WEB / "candidate-variation-design.js"))
-    page.add_script_tag(path=str(WEB / "candidate-setup-transfer.js"))
-    page.add_script_tag(path=str(WEB / "candidate-variation-setups.js"))
+    page.add_script_tag(path=str(WEB / "candidate-variations.js"))
     page.add_script_tag(path=str(WEB / "candidate-results.js"))
     page.add_script_tag(path=str(WEB / "candidate-choice.js"))
     page.add_script_tag(path=str(WEB / "candidate-view.js"))
-    page.evaluate("""([count, selected, compare, pixel]) => {
+    page.evaluate("""([count, selected, compare, pixel, variationCatalog]) => {
       const worlds = Array.from({ length: count }, (_, i) => ({
         seed: 1000 + i, preset: 'balanced', thumbnail: pixel,
         stats: { continent_count: 3, land_fraction_pct: 31 },
@@ -1180,6 +1179,10 @@ def _cards(page, count=12, selected=None, compare=()):
           .replaceAll('"', '&quot;'),
         value: (number, suffix = '') => `${number ?? '—'}${suffix}`,
         rounded: number => String(number), displayUnit: () => '1.5 M km²',
+        // The variation panel's list, as the studio serves it.
+        fetch: async url => ({ ok: url === '/api/variation-controls',
+          json: async () => variationCatalog }),
+        openVariationControls: () => window.choice.openVariations(),
         onChange: () => window.choice?.sync() });
       results.init();
       window.previewCalls = [];
@@ -1219,7 +1222,7 @@ def _cards(page, count=12, selected=None, compare=()):
       results.render();
       window.candidateState = state;
       window.results = results;
-    }""", [count, selected, list(compare), PIXEL])
+    }""", [count, selected, list(compare), PIXEL, variation_catalog()])
     _frames(page)
 
 
@@ -1904,20 +1907,27 @@ def test_route_chooser_removes_unavailable_actions_from_keyboard_focus(page):
     assert action.evaluate('el=>document.activeElement === el')
 
 
-@pytest.mark.parametrize('width,height',[(1440,1000),(1024,768),(390,844)])
+@pytest.mark.parametrize('width,height',[(1440,1000),(1280,720),(1024,768),(390,844)])
 def test_dimension_tuning_stays_reachable_without_overflow(browser,width,height,tmp_path):
+    """Variation controls open over the grid, so the chosen world's preview
+    keeps its place in the rail; at laptop size it is still on screen."""
     page=_open(browser,width=width,height=height)
     try:
         _cards(page,selected=1000)
-        page.locator('#candidate-variation-options > summary').click()
+        page.locator('#btn-variation-controls').click()
+        page.wait_for_function("document.querySelectorAll('[data-variation-axis]').length===16")
+        assert page.locator('#seed-grid').is_hidden() and page.locator('#candidate-variation-panel').is_visible()
+        assert page.locator('#btn-variation-controls').get_attribute('aria-expanded')=='true'
         page.locator('#candidate-variation-mountains').check()
-        page.locator('#candidate-dimension-options > summary').click()
         strength=page.locator('#candidate-dimension-mountains-strength')
         direction=page.locator('#candidate-dimension-mountains-direction')
         strength.select_option('2');direction.select_option('decrease')
         assert page.evaluate('candidateState.candidateVariationOptions.dimensions.mountains')=={
             'strength':2,'direction':'decrease'}
-        assert page.locator('#candidate-dimension-waterline-strength').is_disabled()
+        assert page.locator('#candidate-dimension-waterline-strength').is_hidden()
+        if width>=900:
+            preview=page.locator('#candidate-detail-image').bounding_box()
+            assert preview and preview['y']+preview['height']<=height, 'the chosen world stays in view'
         for control in [strength,direction]:
             control.scroll_into_view_if_needed()
             box=control.bounding_box()

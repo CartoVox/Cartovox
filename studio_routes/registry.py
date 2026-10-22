@@ -10,7 +10,7 @@ from studio_routes.create import (
     post_brief_reading, post_brief_placement, post_brief_sizing, post_described_region_reading,
     get_brief_vocabulary, get_tongue_flavours, post_brief_keyword_preview,
     post_tongue_preview,
-    get_briefs, get_planet_classes, get_presets, get_workflows,
+    get_briefs, get_planet_classes, get_presets, get_variation_controls, get_workflows,
     post_celestial_summary, post_planet_class_resolution,
     post_recipe_code_encode, post_recipe_code_decode,
 )
@@ -116,6 +116,7 @@ EXACT_ROUTES = (
     ExactRoute("GET", "/api/planet-classes", get_planet_classes),
     ExactRoute("GET", "/api/presets", get_presets),
     ExactRoute("GET", "/api/briefs", get_briefs),
+    ExactRoute("GET", "/api/variation-controls", get_variation_controls),
     ExactRoute("GET", "/api/config", get_config, "query"),
     ExactRoute("GET", "/api/settings-help", get_settings_help, "query"),
     ExactRoute("GET", "/api/setting-preview", get_setting_preview, "query"),

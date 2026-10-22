@@ -672,17 +672,24 @@
 
       /* Measured on an Apple Silicon Mac, 2026-10-02: 24 seeds 17.4 s,
          36 seeds 26 s, 72 seeds 52 s, the same for twelve matches as for
-         six -- every seed tried is drawn on the way. */
+         six -- every seed tried is drawn on the way. The deeper searches
+         were measured on an M5 Pro on 2026-10-22 (36 seeds 18 s, 120 seeds
+         55 s, 256 seeds 116 s) and scaled to the same machine as the first
+         three, so the menu keeps one ratio. */
       function searchCost() {
-        if (node('candidate-seed-source')?.value==='list') {
-          const t=(key,values)=>globalThis.AtlasInterfaceLanguage?.t(key,values)
-            ?? key.replace('{count}',String(values?.count ?? ''));
-          try { return t('{count} listed seeds · time not measured',{count:SeedControls.read(doc).seeds.length}); }
-          catch (_) { return t('Check the seed list'); }
+        const t = (key, values) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+          ?? key.replace('{count}', String(values?.count ?? ''));
+        if (node('candidate-seed-source')?.value === 'list') {
+          try {
+            return t('{count} listed seeds · time not measured', { count: SeedControls.read(doc).seeds.length });
+          } catch (_) {
+            return t('Check the seed list');
+          }
         }
         const depth = node('brief-budget')?.value || '36';
-        return { 24: 'about 20 s', 36: 'about 25 s', 72: 'about 50 s' }[depth]
-          || `${depth} seeds · time not measured`;
+        const time = { 24: 'about 20 s', 36: 'about 25 s', 72: 'about 50 s', 120: 'about 1½ min',
+          256: 'about 3 min', 512: 'about 5 min' }[depth];
+        return time ? t(time) : `${depth} seeds · time not measured`;
       }
 
       function renderSearchCost() {
@@ -1075,8 +1082,8 @@
               || !Number.isFinite(seed)) return null;
           state.createSeedShortcut = false;
           syncPrimaryAction();
-          const count = Number(node('candidate-variation-count')?.value || 24);
-          return rollBatch([6,12,24,48].includes(count) ? count : 24, seed);
+          // The search takes the count from the remembered variation choices.
+          return rollBatch(Number(state.candidateVariationOptions?.count) || 24, seed);
         });
         listen(elements.headerSeedInput, 'input', () => {
           // The field follows the chosen candidate without an event, so an

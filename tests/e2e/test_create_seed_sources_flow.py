@@ -66,9 +66,11 @@ def test_seed_modes_replay_rank_copy_and_restore_without_changing_the_world(atla
     assert source.input_value()=='list' and page.locator('#candidate-seed-list').input_value()=='0, 42, 2147483647'
     assert len(requests)==4
     assert page.evaluate('JSON.stringify(state.settingsValues)')==before
-    page.locator('#candidate-variation-options > summary').click()
+    page.locator('#btn-variation-controls').click()
+    page.locator('#candidate-variation-count option[value="6"]').wait_for(state='attached')
     page.locator('#candidate-variation-count').select_option('6')
     assert page.locator('#candidate-variation-count').input_value()=='6'
+    page.locator('#btn-candidates-back').click()
     page.screenshot(path=str(tmp_path/'seed-sources.png'),full_page=True)
     atlas_page.reload();atlas_page.open_workspace('create','explorer');_controls(page)
     assert source.input_value()=='list' and page.locator('#candidate-search-depth').is_disabled()

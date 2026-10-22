@@ -9,6 +9,13 @@ from e2e.test_neighbour_variations_flow import _build_sketch, _sharp_candidate
 pytestmark = pytest.mark.e2e
 
 
+def _exact(area):
+    """Open an area's Exact position fold: Pick on map is the main way."""
+    fold = area.locator('.thesis-place-exact')
+    if fold.get_attribute('open') is None:
+        fold.locator('> summary').click()
+
+
 def _describe(atlas_page):
     atlas_page.open_workspace('create','explorer')
     page = atlas_page.page
@@ -42,6 +49,7 @@ def test_weighted_requirements_and_authored_areas_survive_reopening(atlas_page,t
     page.get_by_role('button',name='Add circular area',exact=True).click()
     area = page.locator('.thesis-place-row').first
     area.locator('[data-place-field="name"]').fill('Ember')
+    _exact(area)
     area.locator('[data-place-field="lat"]').fill('10')
     area.locator('[data-place-field="lon"]').fill('179')
     page.get_by_role('button',name='Add rectangular area',exact=True).click()
@@ -95,8 +103,9 @@ def test_new_controls_translate_without_replacing_their_inputs(atlas_page):
     page.locator('#candidate-result-count').select_option('6')
     assert page.locator('#candidate-search-label').inner_text()==messages['Find {count} strong matches'].replace('{count}','6')
     assert page.locator('#candidate-result-count').input_value()=='6'
-    assert page.locator('#candidate-variation-coasts').is_checked()
-    assert page.locator('[data-variation-axis]').count()==16
+    # The dimension rows come from the studio's list when Variation
+    # controls first opens (test_create_variation_controls_flow.py).
+    assert page.locator('[data-variation-axis]').count()==0
 
 
 @pytest.mark.viewports('desktop', reason='One real generated world verifies replay; layout/persistence runs at every viewport above.')
@@ -111,6 +120,8 @@ def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page,
     page.locator('[data-thesis-apply-all]').click()
     page.wait_for_function('state.settingsValues.tides_enabled===false && !document.getElementById("header-city-maps").checked && Number(state.settingsValues.global_mean_precip_mm)===1016')
     page.locator('#brief-tab-planet').click()
+    if page.locator('#celestial-designer').get_attribute('open') is None:
+        page.locator('#celestial-designer > summary').click()
     day=page.locator('[data-celestial-setting="day_length_hours"]');day.fill('30');day.press('Tab')
     moon=page.locator('[data-celestial-setting="moon_distance_km"]');moon.fill('450000');moon.press('Tab')
     page.wait_for_function('Number(state.settingsValues.day_length_hours)===30 && Number(state.settingsValues.moon_distance_km)===450000')
@@ -130,6 +141,7 @@ def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page,
             ('wetland','none'),('hydrology','none'),('surface','quartz'),('fantasy','none'),('delta','none')]:
         area.locator(f'[data-area-effect-field="{field}"]').select_option(value)
     area.locator('[data-place-field="name"]').fill('Ember')
+    _exact(area)
     area.locator('[data-place-field="lat"]').fill('0')
     area.locator('[data-place-field="lon"]').fill('179')
     page.get_by_role('button',name='Add rectangular area',exact=True).click()
@@ -216,20 +228,17 @@ def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page,
     assert requests['search']['seed_plan']=={'mode':'sequential','start':0,'step':7}
     assert {row['seed'] for row in answers['search']['results']}==set(range(0,42,7))
     page.locator('#seed-grid .candidate-pick').first.click()
-    page.locator('#candidate-variation-options > summary').click()
+    page.locator('#btn-variation-controls').click()
+    page.wait_for_function("document.querySelectorAll('[data-variation-axis]').length===16")
     for input in page.locator('[data-variation-axis]').all(): input.uncheck()
     page.locator('[data-variation-axis="mountains"]').check()
-    page.locator('#candidate-terrain-dimensions > summary').click()
     page.locator('[data-variation-axis="rift_relief"]').check()
     page.locator('#candidate-variation-count').select_option('6')
     page.locator('#candidate-variation-strength').select_option('2')
-    page.locator('#candidate-dimension-options > summary').click()
     page.locator('#candidate-dimension-mountains-strength').select_option('0.5')
     page.locator('#candidate-dimension-mountains-direction').select_option('increase')
-    page.locator('#candidate-extra-dimension-options > summary').click()
     page.locator('#candidate-dimension-rift_relief-strength').select_option('0.5')
     page.locator('#candidate-dimension-rift_relief-direction').select_option('increase')
-    page.locator('#candidate-variation-amount-options > summary').click()
     page.locator('#candidate-variation-amount-mode').select_option('relative')
     page.locator('#candidate-variation-relative-percent').fill('10')
     page.locator('#candidate-variation-ranking').select_option('fit')
@@ -237,44 +246,10 @@ def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page,
     page.locator('#candidate-variation-trials').select_option('48')
     page.locator('#candidate-variation-sequence-source').select_option('custom')
     page.locator('#candidate-variation-sequence-seed').fill('0')
-    page.locator('#candidate-saved-setups > summary').click()
-    page.locator('#candidate-setup-name').fill('Mountain and rift study')
-    page.locator('#candidate-setup-save').click()
-    page.wait_for_function('state.candidateVariationSetups?.length===1')
-    page.locator('#candidate-variation-strength').select_option('0.25')
-    page.locator('#candidate-variation-sequence-seed').fill('99')
-    page.locator('#candidate-setup-transfer > summary').click()
-    with page.expect_download() as downloading:page.locator('#candidate-setup-export-selected').click()
-    setup_file=tmp_path/'mountain-rift-setups.json';downloading.value.save_as(setup_file)
-    page.locator('#candidate-setup-delete').click()
-    page.locator('#candidate-setup-file').set_input_files(str(setup_file))
-    page.wait_for_function("document.getElementById('candidate-setup-import').disabled===false")
-    page.locator('#candidate-setup-import-details').check()
-    assert page.locator('#candidate-setup-import-preview').is_visible()
-    assert 'Mountain and rift study' in page.locator('#candidate-setup-import-preview').inner_text()
-    assert 'Global strength: 2×' in page.locator('#candidate-setup-import-preview').inner_text()
-    page.locator('#candidate-setup-import').click()
-    assert page.locator('#candidate-variation-strength').input_value()=='0.25'
-    imported=page.evaluate('state.candidateVariationSetups[0].id')
-    page.locator('#candidate-setup-select').select_option(imported)
-    page.locator('#candidate-setup-load-parts > summary').click()
-    page.locator('#candidate-setup-parts-clear').click()
-    page.locator('#candidate-setup-part-amount').check();page.locator('#candidate-setup-part-sampling').check()
-    page.locator('#candidate-setup-load').click()
-    assert page.locator('#candidate-variation-strength').input_value()=='2'
-    assert page.locator('#candidate-variation-sequence-seed').input_value()=='0'
-    assert page.locator('#candidate-setup-undo-load').is_enabled()
-    page.locator('#candidate-setup-undo-load').click()
-    assert page.locator('#candidate-variation-strength').input_value()=='0.25'
-    assert page.locator('#candidate-variation-sequence-seed').input_value()=='99'
-    page.locator('#candidate-setup-load').click()
-    assert page.locator('#candidate-variation-strength').input_value()=='2'
-    assert page.locator('#candidate-variation-sequence-seed').input_value()=='0'
+    page.locator('#candidate-variation-sequence-seed').blur()
     page.locator('#btn-roll-similar').click()
     page.wait_for_function("state.candidateView==='variations' && state.candidateVariations.length===6",timeout=60_000)
     assert requests['variations']['variation_options']['axes']==['mountains','rift_relief']
-    assert 'variationLoadUndo' not in requests['variations']['variation_options']
-    assert 'candidateVariationLoadUndo' not in requests['variations']['variation_options']
     assert requests['variations']['variation_options']['strength']==2
     assert requests['variations']['variation_options']['amount_mode']=='relative'
     assert requests['variations']['variation_options']['relative_percent']==10
@@ -320,12 +295,9 @@ def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page,
     page.wait_for_function("state.candidateVariationOptions?.dimensions?.mountains?.direction==='increase'")
     atlas_page.reload();_describe(atlas_page)
     assert page.evaluate('state.candidateVariationOptions.dimensions.mountains')=={'strength':.5,'direction':'increase'}
+    page.locator('#create-step-candidates').click();page.locator('#btn-variation-controls').click()
+    page.wait_for_function("document.querySelectorAll('[data-variation-axis]').length===16")
     assert page.locator('#candidate-dimension-mountains-direction').input_value()=='increase'
     assert page.locator('#candidate-dimension-mountains-strength').input_value()=='0.5'
     assert page.locator('#candidate-variation-amount-mode').input_value()=='relative'
     assert page.locator('#candidate-variation-relative-percent').input_value()=='10'
-    assert page.evaluate('state.candidateVariationSetups[0].name')=='Mountain and rift study'
-    assert page.evaluate('state.candidateVariationLoadUndo.strength')==.25
-    assert page.evaluate('state.candidateVariationLoadUndo.sampling_inputs.seed')=='99'
-    assert page.evaluate('state.candidateVariationLoadParts')==['amount','sampling']
-    assert page.evaluate('state.candidateSetupImportDetails') is True

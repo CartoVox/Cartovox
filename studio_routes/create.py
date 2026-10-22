@@ -56,6 +56,13 @@ def get_briefs() -> JsonResponse:
     return JsonResponse({"briefs": list_starter_briefs(), "area_effects": effect_catalog()})
 
 
+def get_variation_controls() -> JsonResponse:
+    """The variation dimensions and values the Candidates step may offer."""
+
+    from world.variation_controls import catalog
+    return JsonResponse(catalog())
+
+
 def get_tongue_flavours() -> JsonResponse:
     """The sound systems a tongue can be blended from."""
     from world.tongues import FLAVOUR_ALIASES, MAX_TONGUES, MAX_WEIGHT, flavour_catalog

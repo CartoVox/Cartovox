@@ -10,9 +10,8 @@
 
     const candidateKey = world => Number(world?.choice_id ?? world?.seed);
     const SeedControls=typeof module!=='undefined' && module.exports?require('./candidate-seeds.js'):globalThis.AtlasCandidateSeeds;
-    const Sampling=typeof module!=='undefined' && module.exports?require('./candidate-variation-sampling.js'):globalThis.AtlasVariationSampling;
-    const Setups=typeof module!=='undefined' && module.exports?require('./candidate-variation-setups.js'):globalThis.AtlasVariationSetups;
-    const Design=typeof module!=='undefined' && module.exports?require('./candidate-variation-design.js'):globalThis.AtlasVariationDesign;
+    const Variations = typeof module !== 'undefined' && module.exports
+      ? require('./candidate-variations.js') : globalThis.AtlasCandidateVariations;
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
       ?? key.replace(/\{(\w+)\}/g, (match, name) =>
         Object.hasOwn(values, name) ? String(values[name]) : match);
@@ -48,10 +47,9 @@
       // the comparison or the result sets change, so the rail, the step's
       // heading and Choose follow.
       const onChange = context.onChange || (() => {});
-      const setups=Setups.create({document:doc,state,saveWorkspace,
-        current:()=>captureVariationSettings(),
-        capture:()=>{Design.read(doc);Sampling.read(doc,variationSettings().count);return captureVariationSettings();},
-        apply:settings=>{Design.restoreControls(doc,settings);Sampling.restore(doc,settings.sampling_inputs);onVariationSettings();}});
+      // What nearby variations may change (candidate-variations.js).
+      const variations = Variations.create({ document: doc, state, fetch: request,
+        saveWorkspace, onChange: () => onChange(), freshSeed: () => freshSeed(), logError });
       const detailFor = context.detailFor || (() => null);
       const selectedTier = context.selectedTier || (() => null);
       let initialized = false;
@@ -67,30 +65,26 @@
 
       function init() {
         if (initialized) return controller;
-        initialized = true;setups.init();
+        initialized = true;
+        variations.init();
         doc.defaultView?.addEventListener?.('atlas:interface-language-changed', onLanguageChanged);
-        doc.getElementById?.('candidate-variation-options')?.addEventListener?.('change', onVariationSettings);
         doc.getElementById?.('candidate-search-options')?.addEventListener?.('change', onSearchSettings);
         doc.getElementById?.('candidate-search-depth')?.addEventListener?.('change', onSearchSettings);
         doc.getElementById?.('candidate-seed-use-last')?.addEventListener?.('click', useLastSeedSource);
-        doc.getElementById?.('candidate-variation-new-sequence')?.addEventListener?.('click',newVariationSequence);
-        doc.getElementById?.('candidate-variation-apply-set')?.addEventListener?.('click',applyDimensionSet);
         SeedControls.sync(doc,{busy:state.isScanning,last:state.searchResult});
-        Sampling.sync(doc,state.isScanning);Design.sync(doc,state.isScanning);setups.sync();
+        variations.sync();
         if (!currentWorlds().length && !state.searchResult) render();
         return controller;
       }
 
       function dispose() {
         if (!initialized) return;
-        initialized = false;setups.dispose();
+        initialized = false;
+        variations.dispose();
         doc.defaultView?.removeEventListener?.('atlas:interface-language-changed', onLanguageChanged);
-        doc.getElementById?.('candidate-variation-options')?.removeEventListener?.('change', onVariationSettings);
         doc.getElementById?.('candidate-search-options')?.removeEventListener?.('change', onSearchSettings);
         doc.getElementById?.('candidate-search-depth')?.removeEventListener?.('change', onSearchSettings);
         doc.getElementById?.('candidate-seed-use-last')?.removeEventListener?.('click', useLastSeedSource);
-        doc.getElementById?.('candidate-variation-new-sequence')?.removeEventListener?.('click',newVariationSequence);
-        doc.getElementById?.('candidate-variation-apply-set')?.removeEventListener?.('click',applyDimensionSet);
         searchVersion += 1;
         curationVersion += 1;
         if (activeSearch) {
@@ -200,7 +194,7 @@
       // chosen world) or a candidate's own seed.
       function renderSearchSeed() {
         SeedControls.sync(doc,{busy:state.isScanning,last:state.searchResult});
-        Sampling.sync(doc,state.isScanning);Design.sync(doc,state.isScanning);setups.sync();
+        variations.sync();
         const note = doc.getElementById?.('candidate-search-seed');
         if (!note) return;
         const result = state.candidateView === 'variations' && state.candidateVariations?.length
@@ -333,41 +327,6 @@
         </div>`;
       }
 
-      function variationSettings() {
-        const axes = [...(doc.querySelectorAll?.('[data-variation-axis]') || [])];
-        if (!axes.length) return state.candidateVariationOptions || {axes:['coasts','outline','relief'],strength:1,ranking:'likeness',keep_disabled:true};
-        const dimensions = {};
-        for (const input of axes) {
-          const key = input.dataset.variationAxis;
-          const strength = Number(doc.getElementById(`candidate-dimension-${key}-strength`)?.value || 1);
-          const direction = doc.getElementById(`candidate-dimension-${key}-direction`)?.value || 'both';
-          for (const field of ['strength','direction']) {
-            const control=doc.getElementById(`candidate-dimension-${key}-${field}`);
-            if (control) control.disabled=!input.checked;
-          }
-          if (strength!==1 || direction!=='both') dimensions[key]={strength,direction};
-        }
-        return {axes:axes.filter(input=>input.checked).map(input=>input.dataset.variationAxis),
-          ...(Object.keys(dimensions).length?{dimensions}:{}),
-          strength:Number(doc.getElementById('candidate-variation-strength')?.value || 1),
-          ranking:doc.getElementById('candidate-variation-ranking')?.value || 'likeness',
-          keep_disabled:doc.getElementById('candidate-variation-keep-disabled')?.checked !== false,
-          count:Number(doc.getElementById('candidate-variation-count')?.value || 24)};
-      }
-      function captureVariationSettings() {
-        return {...variationSettings(),sampling_inputs:Sampling.snapshot(doc),design_inputs:Design.snapshot(doc)};
-      }
-      function onVariationSettings() {
-        state.candidateVariationOptions = captureVariationSettings();
-        Sampling.sync(doc,state.isScanning);Design.sync(doc,state.isScanning);setups.sync();saveWorkspace();onChange();
-      }
-      function newVariationSequence() {
-        if (state.isScanning) return;
-        Sampling.chooseNew(doc,freshSeed());onVariationSettings();
-      }
-      function applyDimensionSet() {
-        if(!state.isScanning && Design.applySet(doc))onVariationSettings();
-      }
       function onSearchSettings(event) {
         // Sync the retained budget before rendering: the choice controller
         // reads it when it refreshes the visible depth selector.
@@ -408,32 +367,20 @@
             announce('warning', 'Seed source needs attention', error.message);return null;
           }
         }
-        let variation_options = baseSeed === null ? null : variationSettings();
-        if (variation_options) {
-          try { variation_options={...variation_options,...Design.read(doc)}; }
-          catch(error) {
-            doc.getElementById?.('candidate-variation-options')?.setAttribute?.('open','');
-            doc.getElementById?.('candidate-variation-amount-options')?.setAttribute?.('open','');
-            Design.sync(doc,false);announce('warning','Variation amount needs attention',error.message);return null;
-          }
+        let variation_options = null;
+        if (baseSeed !== null) {
           try {
-            const {sampling_inputs,design_inputs,...options}=variation_options;
-            variation_options={...options,...Sampling.read(doc,options.count || count)};
-          } catch(error) {
-            doc.getElementById?.('candidate-variation-options')?.setAttribute?.('open','');
-            doc.getElementById?.('candidate-variation-sampling')?.setAttribute?.('open','');
-            Sampling.sync(doc,false);Design.sync(doc,false);setups.sync();announce('warning','Variation sampling needs attention',error.message);return null;
+            ({ options: variation_options, count } = variations.forSearch(count));
+          } catch (error) {
+            context.openVariationControls?.();
+            announce('warning', 'Variation controls need attention', error.message);
+            return null;
           }
         }
         if (baseSeed===null) {
           const requested = Number(doc.getElementById?.('candidate-result-count')?.value);
           if ([6,12,24].includes(requested)) count=requested;
           if (seed_plan?.mode==='list') count=Math.min(count,budget);
-        }
-        if (variation_options && !variation_options.axes.length) {
-          announce('Choose at least one variation dimension.');
-          doc.getElementById?.('candidate-variation-options')?.setAttribute?.('open','');
-          return null;
         }
         const contractSeed = generationSeedValue();
         if (baseSeed === null && contractSeed === null && !seed_plan) {
@@ -443,6 +390,8 @@
         }
         const version = ++searchVersion;
         const submittedBrief = briefSignature();
+        // The variations replace the grid the panel was covering.
+        if (baseSeed !== null) state.candidateVariationPanelOpen = false;
         if (history) {
           history.checkpoint();
           saveWorkspace();
@@ -452,7 +401,7 @@
           : searchSeedFor(contractSeed, submittedBrief) : null;
         state.isScanning = true;
         SeedControls.sync(doc,{busy:true,last:state.searchResult});
-        Sampling.sync(doc,true);Design.sync(doc,true);setups.sync();
+        variations.sync(true);
         history?.renderHistory();
         onChange();
         elements.seedScanStatus?.classList?.remove('hidden');
@@ -565,7 +514,9 @@
             body: JSON.stringify(payload),
           });
           if (!response.ok) {
-            throw new Error(`search returned ${response.status}`);
+            // A refused search says why, in the reader's language.
+            const refused = await response.json().catch(() => ({}));
+            throw new Error(refused?.error || `search returned ${response.status}`);
           }
           /* A poll carries only what changed since the revision already
              here (world/search_jobs.py): new shortlist rows with their
@@ -698,7 +649,7 @@
             history?.renderHistory();
             onChange();
             SeedControls.sync(doc,{busy:false,last:state.searchResult});
-            Sampling.sync(doc,false);Design.sync(doc,false);setups.sync();
+            variations.sync(false);
           }
         }
       }
@@ -1396,6 +1347,9 @@
         dispose,
         reveal,
         search,
+        // The world recipe carries the variation choices both ways.
+        variationChoices: () => variations.choices(),
+        applyVariationChoices: raw => variations.apply(raw),
         cardMarkup,
         render,
         markSelected,

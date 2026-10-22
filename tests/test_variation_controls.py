@@ -139,3 +139,42 @@ def test_a_zero_rift_floor_stays_off_or_can_be_explicitly_deepened():
                     'dimensions':{'rift_relief':{'direction':'increase'}}})
     assert all(row['variation_overrides']['rift_floor_m']==0 for row in explore(True)['results'])
     assert all(row['variation_overrides']['rift_floor_m']<0 for row in explore(False)['results'])
+
+
+def test_the_served_catalog_is_exactly_what_normalise_accepts():
+    from studio_routes.create import get_variation_controls
+    from world.variation_controls import COUNTS, STRENGTHS, TRIAL_BUDGETS, catalog
+    served = get_variation_controls().body
+    assert served == catalog()
+    assert [row['key'] for row in served['dimensions']] == list(AXES)
+    assert [row['key'] for row in served['dimensions'] if row['default']] == list(DEFAULT_AXES)
+    assert served['defaults'] == {**normalise(), 'count': 24}
+    for strength in served['strengths']:
+        assert normalise({'strength': strength, 'dimensions': {'coasts': {'strength': strength}}})
+    for trials in served['trial_budgets']:
+        assert normalise({'trial_budget': trials})['trial_budget'] == trials
+    for value in (1.5, .3, 4):
+        with pytest.raises(ValueError):
+            normalise({'strength': value})
+    for value in (25, 100, 200):
+        with pytest.raises(ValueError):
+            normalise({'trial_budget': value})
+    assert (served['strengths'], served['counts'], served['trial_budgets']) == (
+        list(STRENGTHS), list(COUNTS), list(TRIAL_BUDGETS))
+
+
+@pytest.mark.parametrize('raw', [None, [], {'count': 7}, {'count': True}, {'axes': []},
+                                 {'trial_budget': 24, 'count': 48}, {'strength': 1.5}])
+def test_remembered_choices_are_refused_whole_when_any_part_is_off_the_list(raw):
+    from world.variation_controls import choices
+    with pytest.raises(ValueError):
+        choices(raw)
+
+
+def test_remembered_choices_keep_the_count_beside_the_request_options():
+    from world.variation_controls import choices
+    raw = {'axes': ['mountains'], 'strength': 2, 'ranking': 'fit', 'keep_disabled': False, 'count': 6,
+           'dimensions': {'mountains': {'strength': .5, 'direction': 'increase'}},
+           'amount_mode': 'relative', 'relative_percent': 10, 'trial_budget': 48, 'sequence_seed': 0}
+    assert choices(raw) == {**normalise({k: v for k, v in raw.items() if k != 'count'}), 'count': 6}
+    assert choices({'axes': ['coasts']})['count'] == 24

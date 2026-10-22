@@ -194,6 +194,7 @@
       function openCompare() {
         if (!(state.compareSeeds?.size > 0)) return false;
         state.candidateCompareOpen = true;
+        state.candidateVariationPanelOpen = false;
         results.renderCompare?.();
         sync();
         focusTitle();
@@ -210,6 +211,24 @@
         return true;
       }
 
+      /* What nearby variations may change: a view over the grid, so the
+         chosen world stays beside it in the rail. */
+      function openVariations() {
+        state.candidateVariationPanelOpen = true;
+        state.candidateCompareOpen = false;
+        sync();
+        focusTitle();
+        return true;
+      }
+
+      function closeVariations() {
+        if (!state.candidateVariationPanelOpen) return false;
+        state.candidateVariationPanelOpen = false;
+        sync();
+        node('btn-variation-controls')?.focus?.();
+        return true;
+      }
+
       function showMatches() {
         if (viewName() !== 'variations') return false;
         state.candidateView = 'matches';
@@ -221,33 +240,37 @@
 
       function back() {
         if (state.candidateCompareOpen) return closeCompare();
+        if (state.candidateVariationPanelOpen) return closeVariations();
         return showMatches();
       }
 
       /* Step 2's heading says which set is on screen, and Back returns to
          the one before it: the grid from the comparison, the twelve from
          the nearby choices. */
-      function renderHead(view, compareOpen) {
+      function renderHead(view, compareOpen, variationsOpen) {
         const matches = state.candidateWorlds?.length || 0;
         const more = state.candidateVariations?.length || 0;
         const title = node('create-candidates-title');
         const count = state.compareSeeds?.size || 0;
         if (title) {
           title.textContent = compareOpen ? `Compare ${count}`
+            : variationsOpen ? t('Variation controls')
             : view === 'variations'
               ? `${more} ${more === 1 ? 'variation' : 'variations'}`
               : matches ? `${matches} ${matches === 1 ? 'match' : 'matches'}` : 'Candidates';
         }
         const backButton = node('btn-candidates-back');
         if (backButton) {
-          backButton.hidden = !(compareOpen || view === 'variations');
-          backButton.textContent = compareOpen ? '← Back to the grid'
+          backButton.hidden = !(compareOpen || variationsOpen || view === 'variations');
+          backButton.textContent = compareOpen || variationsOpen ? '← Back to the grid'
             : `← Back to the ${matches}`;
         }
         const grid = elements.seedGrid;
-        if (grid) grid.hidden = compareOpen;
+        if (grid) grid.hidden = compareOpen || variationsOpen;
         const compare = node('candidate-compare');
         if (compare) compare.hidden = !compareOpen;
+        const panel = node('candidate-variation-panel');
+        if (panel) panel.hidden = !variationsOpen;
       }
 
       function renderRail(view, compareOpen) {
@@ -264,7 +287,8 @@
         // Neighbour variations keep this world's seed and plate layout,
         // with small explicit coast and relief settings per card.
         const more = node('btn-roll-similar');
-        const variationCount = Number(node('candidate-variation-count')?.value || 24);
+        // The remembered choice: the panel's menus exist only once opened.
+        const variationCount = Number(state.candidateVariationOptions?.count) || 24;
         const variationLabel = node('candidate-variations-label');
         if (variationLabel) {
           const key = variationCount===24?'Find 24 variations':'Find {count} variations';
@@ -274,6 +298,9 @@
         }
         if (more?.dataset) more.dataset.tip = 'Keep this world’s seed and plate count, and explore only the dimensions selected in Variation controls. Each result keeps its own settings.';
         setDisabled(more, state.isScanning || !world || stale(), stale() ? STALE : NOT_CHOSEN);
+        const tune = node('btn-variation-controls');
+        tune?.setAttribute?.('aria-expanded', String(Boolean(state.candidateVariationPanelOpen)));
+        tune?.classList?.toggle?.('is-open', Boolean(state.candidateVariationPanelOpen));
         const compare = node('btn-open-compare');
         const count = state.compareSeeds?.size || 0;
         const counter = node('compare-count');
@@ -438,8 +465,9 @@
         syncing = true;
         try {
           const compareOpen = Boolean(state.candidateCompareOpen);
+          const variationsOpen = !compareOpen && Boolean(state.candidateVariationPanelOpen);
           const shown = viewName();
-          renderHead(shown, compareOpen);
+          renderHead(shown, compareOpen, variationsOpen);
           renderRail(shown, compareOpen);
           if (compareOpen) results.renderCompare?.({ notify: false });
           view?.syncCandidates?.();
@@ -496,6 +524,8 @@
         listen(node('btn-candidates-back'), 'click', back);
         listen(node('btn-open-compare'), 'click', () =>
           (state.candidateCompareOpen ? closeCompare() : openCompare()));
+        listen(node('btn-variation-controls'), 'click', () =>
+          (state.candidateVariationPanelOpen ? closeVariations() : openVariations()));
         // The way on chooses again first, so a seed field that drifted (a
         // saved world opened meanwhile) is the chosen world's before Choose.
         listen(continueButton(), 'click', () => {
@@ -541,6 +571,8 @@
         selectionDropped,
         openCompare,
         closeCompare,
+        openVariations,
+        closeVariations,
         showMatches,
         back,
         sync,

@@ -308,6 +308,7 @@ SERVICE_OWNER_RULES = (
     ("/generate", "generate.build_world"),
     ("/search", "world.search"),
     ("/variations", "world.search"),
+    ("/variation-controls", "world.variation_controls"),
     ("/scan", "world.preview"),
     ("/preview", "world.preview"),
     ("/creation-checklist", "world.creation_checklist"),

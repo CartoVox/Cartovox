@@ -351,9 +351,12 @@ class InlineHandlerEscapingTests(unittest.TestCase):
             metrics:{island_count:unsafe},contract:{status:unsafe,passed:false,checks:[{label:unsafe,target:'target '+unsafe,actual:'actual '+unsafe,passed:false}]}};
           state.candidateWorlds=[world];state.compareSeeds=new Set([NaN]);state.candidateCuration={};
           state.candidateCuration[unsafe]={note:unsafe,reason:unsafe,rejected:true};
+          // The comparison reads the chosen build tier from the page too.
           const compare={innerHTML:''};document.getElementById=id=>id==='compare-grid'?compare:null;
+          document.querySelector=()=>null;
           window.AtlasCandidateResults=webModule('candidate-results.js');
           actions.num=value=>String(value??'—');services.candidateChoiceDomain={sync(){}};
+          services.createGenerationControlsDomain={renderSearchCost(){}};
           const domain=candidate.composeCandidateResultsDomain();
           const rejected=domain.cardMarkup(world);state.candidateCuration[unsafe].rejected=false;
           const noted=domain.cardMarkup(world);domain.renderCompare();

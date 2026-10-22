@@ -59,6 +59,7 @@
           interactionState: InteractionState,
           logError: (...args) => console.error(...args),
           detailFor: world => services.candidateViewDomain?.detailFor(world),
+          openVariationControls: () => services.candidateChoiceDomain.openVariations(),
           selectedTier: () => document.querySelector('input[name="header-tier"]:checked')?.value,
           onChange: () => {
             services.candidateChoiceDomain.sync();

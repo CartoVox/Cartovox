@@ -10,9 +10,8 @@
 
     const CANDIDATE_WORKSPACE_STORE = 'fantasymap.candidateWorkspace';
     const SeedControls=typeof module!=='undefined' && module.exports?require('./candidate-seeds.js'):globalThis.AtlasCandidateSeeds;
-    const Sampling=typeof module!=='undefined' && module.exports?require('./candidate-variation-sampling.js'):globalThis.AtlasVariationSampling;
-    const Setups=typeof module!=='undefined' && module.exports?require('./candidate-variation-setups.js'):globalThis.AtlasVariationSetups;
-    const Design=typeof module!=='undefined' && module.exports?require('./candidate-variation-design.js'):globalThis.AtlasVariationDesign;
+    const Variations = typeof module !== 'undefined' && module.exports
+      ? require('./candidate-variations.js') : globalThis.AtlasCandidateVariations;
     const FILTERS = new Set(['all', 'favorites', 'kept', 'rejected']);
     const SORTS = new Set(['score', 'diversity', 'land', 'seed']);
     const TASTE_INFLUENCES = new Set(['off', 'gentle', 'balanced', 'strong']);
@@ -122,7 +121,8 @@
         if (menu) {
           const markup = records.length ? records.map(row => {
             const count = row.kind === 'variations' ? row.variations?.length : row.results?.length;
-            const depth = { 24: 'Quick', 36: 'Thorough', 72: 'Deep' }[row.searchResult?.budget] || '';
+            const depth = { 24: 'Quick', 36: 'Thorough', 72: 'Deep', 120: 'Extended', 256: 'Exhaustive',
+              512: 'Maximum' }[row.searchResult?.budget] || '';
             const brief = String(row.searchResult?.brief?.thesis || '').slice(0, 65);
             const label = [`Search ${row.id}`, row.kind === 'variations'
               ? `${count || 0} variations`
@@ -152,6 +152,7 @@
             : records.length ? `Search ${state.candidateSearchId} · ${records.length} recent search${records.length === 1 ? '' : 'es'} saved in this browser (up to ${SEARCH_HISTORY_LIMIT}).`
               : 'Your recent searches will be kept here.';
           if (note.textContent !== text) note.textContent = text;
+          note.classList?.toggle?.('is-warning', Boolean(state.candidateStorageFailed));
         }
       }
 
@@ -285,14 +286,8 @@
           filter: state.candidateFilter,
           sort: state.candidateSort,
           tasteInfluence: state.candidateTasteInfluence,
-          variationSettings: state.candidateVariationOptions || null,
-          variationSetups: Setups.clean(state.candidateVariationSetups),
-          variationSetupSelected: state.candidateVariationSetupSelected || '',
-          variationSetupDraft: String(state.candidateVariationSetupDraft || '').slice(0,120),
-          variationSetupUndo: Setups.undoRecord(state.candidateVariationSetupUndo),
-          variationLoadUndo: Setups.draftControls(state.candidateVariationLoadUndo),
-          variationLoadParts: Setups.loadParts(state.candidateVariationLoadParts),
-          variationSetupImportDetails: state.candidateSetupImportDetails===true,
+          // The last variation choices, checked again when read back.
+          variationSettings: Variations.clean(state.candidateVariationOptions),
           searchSettings: state.candidateSearchOptions || null,
         };
         try {
@@ -364,15 +359,9 @@
           state.candidateSort = supported(saved.sort, SORTS, 'score');
           state.candidateTasteInfluence = supported(
             saved.tasteInfluence, TASTE_INFLUENCES, 'balanced');
-          state.candidateVariationOptions = saved.variationSettings && typeof saved.variationSettings==='object'
-            ? saved.variationSettings : null;
-          state.candidateVariationSetups=Setups.clean(saved.variationSetups);
-          state.candidateVariationSetupSelected=state.candidateVariationSetups.some(row=>row.id===saved.variationSetupSelected)?saved.variationSetupSelected:'';
-          state.candidateVariationSetupDraft=typeof saved.variationSetupDraft==='string'?saved.variationSetupDraft.slice(0,120):'';
-          state.candidateVariationSetupUndo=Setups.undoRecord(saved.variationSetupUndo);
-          state.candidateVariationLoadUndo=Setups.draftControls(saved.variationLoadUndo);
-          state.candidateVariationLoadParts=Setups.loadParts(saved.variationLoadParts);
-          state.candidateSetupImportDetails=saved.variationSetupImportDetails===true;
+          // The panel restores its controls from these once the studio's
+          // list of dimensions has loaded (candidate-variations.js).
+          state.candidateVariationOptions = Variations.clean(saved.variationSettings);
           state.candidateSearchOptions = saved.searchSettings && typeof saved.searchSettings==='object'
             ? saved.searchSettings : null;
           // Old workspaces predate structural snapshots. Rebuild only that
@@ -419,11 +408,6 @@
           }
         }
         SeedControls.sync(doc,{busy:state.isScanning,last:state.searchResult});
-        const variation = state.candidateVariationOptions;
-        Sampling.restore(doc,variation?.sampling_inputs || {});
-        Design.restoreControls(doc,variation);
-        Sampling.sync(doc,state.isScanning);
-        Design.sync(doc,state.isScanning);
         if (compareCount) compareCount.textContent = state.compareSeeds.size;
         const summary = doc.getElementById?.('candidate-search-summary');
         if (summary && state.searchResult) {
