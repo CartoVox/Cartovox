@@ -14,7 +14,9 @@ could from it. Guide layers let the main map set the coastline while
   (world/koppen_guide.py): read colour by colour rather than guessed, each
   zone sets cover the way a biome guide's class does and leans the climate
   toward that zone's own warmth and rainfall, and
-* a **tectonic guide** draws the plates (world/tectonic_guide.py).
+* a **tectonic guide** draws the plates (world/tectonic_guide.py), and
+* a **river guide** draws the rivers, lakes and drainage basins
+  (world/river_guide.py): they become the world's river network.
 
 A guide is fitted to the main map, not placed on its own: it is stretched to
 the main map's full sheet, then given the same crop, turns, flips and seam
@@ -30,9 +32,10 @@ from typing import Any, Dict, Mapping, Optional, Sequence, Tuple
 import numpy as np
 from PIL import Image
 
-GUIDE_KINDS = ("height", "biome", "koppen", "tectonic")
+GUIDE_KINDS = ("height", "biome", "koppen", "tectonic", "rivers")
 GUIDE_LABELS = {"height": "Heightmap", "biome": "Biome or colour map",
-                "koppen": "Köppen climate map", "tectonic": "Tectonic plate map"}
+                "koppen": "Köppen climate map", "tectonic": "Tectonic plate map",
+                "rivers": "Rivers and lakes"}
 #: Guides whose colours say what grows where. Two would contradict each
 #: other, so only the first of these present is used.
 COVER_GUIDES = ("koppen", "biome")
@@ -62,6 +65,16 @@ def tectonic_settings(entry: Mapping[str, Any]) -> Dict[str, Any]:
     return settings
 
 
+def guide_settings(kind: str, entry: Mapping[str, Any]) -> Dict[str, Any]:
+    """How a guide of this kind is read, from its upload or recipe entry."""
+    if kind == "tectonic":
+        return tectonic_settings(entry)
+    if kind == "rivers":
+        from .river_guide import options
+        return options(entry)
+    return {}
+
+
 def normalise_guides(raw: Any) -> Dict[str, Dict[str, Any]]:
     """{kind: {data, filename}} from whatever the caller passed; unknown
     kinds and empty entries are dropped."""
@@ -76,7 +89,7 @@ def normalise_guides(raw: Any) -> Dict[str, Dict[str, Any]]:
         if isinstance(data, (bytes, bytearray)) and data:
             guides[kind] = {"data": bytes(data),
                             "filename": str(entry.get("filename") or f"{kind}-guide"),
-                            **(tectonic_settings(entry) if kind == "tectonic" else {})}
+                            **guide_settings(kind, entry)}
     return guides
 
 
@@ -337,6 +350,9 @@ def guide_summary(reports: Mapping[str, Mapping[str, Any]], follow_biomes: bool)
                      + (reports["koppen"].get("filename") or "the Köppen map"))
     if "tectonic" in reports:
         parts.append(f"plate geometry follows {reports['tectonic'].get('filename') or 'the tectonic map'}; motion is simulated")
+    if "rivers" in reports:
+        parts.append("rivers and lakes follow "
+                     f"{reports['rivers'].get('filename') or 'the river guide'}")
     if not parts:
         return ""
     text = "; ".join(parts)
@@ -425,5 +441,5 @@ def decode_guides(raw: Any, max_bytes: int) -> Tuple[Dict[str, Dict[str, Any]], 
                              f"{int(max_bytes) // (1024 * 1024)} MB limit")
         guides[kind] = {"data": data,
                         "filename": str(entry.get("name") or f"{kind}-guide.png")[:160],
-                        **(tectonic_settings(entry) if kind == "tectonic" else {})}
+                        **guide_settings(kind, entry)}
     return guides, raw.get("follow_biomes") is not False

@@ -88,8 +88,9 @@ def _decimate(points: List[Any], limit: int) -> List[Any]:
     return [points[round(index * step)] for index in range(limit)]
 
 
-def normalise_rivers(raw: Any) -> List[Dict[str, Any]]:
-    """Bounded, finite `{"points": [[lon, lat], ...]}` rows, source first."""
+def normalise_rivers(raw: Any, limit: int = MAX_RIVERS) -> List[Dict[str, Any]]:
+    """Bounded, finite `{"points": [[lon, lat], ...]}` rows, source first;
+    at most ``limit`` of them (a river guide carries more than a drawing)."""
     rivers: List[Dict[str, Any]] = []
     if not isinstance(raw, Sequence) or isinstance(raw, (str, bytes)):
         return rivers
@@ -104,7 +105,7 @@ def normalise_rivers(raw: Any) -> List[Dict[str, Any]]:
         if len(points) < 2:
             continue
         rivers.append({"points": _decimate(points, MAX_RIVER_POINTS)})
-        if len(rivers) >= MAX_RIVERS:
+        if len(rivers) >= limit:
             break
     return rivers
 

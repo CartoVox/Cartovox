@@ -2938,11 +2938,23 @@ def apply_guides(source: Mapping[str, Any], cleaned: Mapping[str, Any],
     result: Dict[str, Any] = {"kind": resolved, "cleaned": cleaned,
                               "sea_level": float(sea_level), "reading": None,
                               "reports": {}, "files": [], "errors": {}}
-    for layer in ("height", "koppen", "biome", "tectonic"):
+    for layer in ("height", "koppen", "biome", "tectonic", "rivers"):
         if layer not in inputs:
             continue
         entry = inputs[layer]
         try:
+            if layer == "rivers":
+                # Rivers, lakes and basins as drawn geometry on the sheet
+                # (world/river_guide.py): placed with the map, held as the
+                # world's river lines, the ground graded under them.
+                from .river_guide import read as read_river_guide
+                rivers = read_river_guide(entry["data"], entry["filename"], source,
+                                          operations, land, entry)
+                result["river_guide"] = rivers["record"]
+                result["reports"][layer] = {**rivers["report"], "file_bytes": len(entry["data"]),
+                                            "preview_data_url": rivers["preview"]}
+                result["files"].append((guide_filename(layer, entry["filename"]), entry["data"]))
+                continue
             if layer in COVER_GUIDES and result["reading"] is not None:
                 # A Köppen map and a biome map both say what grows where.
                 raise ValueError("Not used: the Köppen climate map already says what "
@@ -3317,6 +3329,9 @@ def prepare_generation(data: bytes, filename: str = "",
                         "follow_biomes": bool(follow_biomes) and _cover_guided(guided),
                         "summary": guided["summary"](bool(follow_biomes))}
                        if guided["reports"] else None),
+            # The river guide's rivers, lakes and basins in sheet fractions,
+            # placed on the world by the job (world/river_guide.py).
+            **({"river_guide": guided["river_guide"]} if guided.get("river_guide") else {}),
             "schema_version": SCHEMA_VERSION,
             "source_filename": str(filename or ""),
             "source_shape": source["shape"],

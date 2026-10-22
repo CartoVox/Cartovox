@@ -1223,6 +1223,27 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         step(f"  coastal erosion: {coastal_erosion_report['cells_eroded']} shore "
              f"cells cut back ({coastal_erosion_report['km2_lost']:,.0f} km²), "
              f"{coastal_erosion_report['cliff_cells']} cliffs", phase="tectonics")
+    # Rivers an import brought (a drawing, a map, a river guide) carry their
+    # water: the ground under each is graded toward the coast it reaches, and
+    # a river guide's lakes are cut to their drawn extent (world/river_guide.py).
+    # Ground the author asked for as supplied is not touched.
+    author_ground = None
+    if terrain_import is not None:
+        from . import river_guide
+        from .terrain_import import ground_as_supplied
+        author_lines = river_guide.author_lines(overrides_data.get("feature_removals", []))
+        author_guide = river_guide.guide_from_recipe(out_dir)
+        if (author_lines or author_guide) and not ground_as_supplied(cfg):
+            graded, shaped = river_guide.shape_ground(grid, elev, land, author_lines, author_guide)
+            elev = np.asarray(graded, dtype=np.asarray(elev).dtype)
+            tec.elevation = elev
+            author_ground = SimpleNamespace(lines=author_lines, guide=author_guide, report=shaped)
+            step(f"  author rivers: {shaped['networks']} network"
+                 f"{'' if shaped['networks'] == 1 else 's'} graded toward "
+                 f"{'their' if shaped['networks'] != 1 else 'its'} mouth"
+                 f"{'s' if shaped['networks'] != 1 else ''}, {len(shaped['lakes'])} drawn lake"
+                 f"{'' if len(shaped['lakes']) == 1 else 's'} cut to "
+                 f"{'their' if len(shaped['lakes']) != 1 else 'its'} drawn extent")
     step(f"  land {grid.cell_area_km2[land].sum() / grid.total_area_km2:.1%}, "
          f"relief {elev.min():.0f} m to {elev.max():.0f} m")
     # The first moment there is a world to look at, rather than a bar.
@@ -1535,6 +1556,15 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
             hyd.coastal_deposit_m = coastal_deposits["change_m"]
         for name, values in coastal_deposits["fields"].items():
             setattr(hyd, name, values)
+    if author_ground is not None and author_ground.guide is not None:
+        from . import river_guide
+        if author_ground.guide["mode"] == "only-mine":
+            # Where the water reaches the author's rivers, theirs are the
+            # only channels; elsewhere the simulation still adds its own.
+            author_ground.report["channels"] = river_guide.only_mine(
+                hyd, author_ground.lines, author_ground.guide)
+        author_ground.report["mode"] = author_ground.guide["mode"]
+        author_ground.report["lakes_kept"] = river_guide.lakes_kept(hyd, author_ground.guide)
     feature_edit_report = {
         "hydrology": apply_hydrology_feature_removals(
             grid, hyd, feature_removals),
@@ -1553,10 +1583,15 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         drawn_rivers = evaluate_from_recipe(out_dir, hyd,
                                             ground_kept=kept_ground is not None,
                                             edits=feature_removals)
-        if drawn_rivers is not None:
-            terrain_import.report["drawn_rivers"] = drawn_rivers
+        if author_ground is not None:
+            # How the ground was graded under the author's rivers and lakes.
+            terrain_import.report["author_river_ground"] = author_ground.report
+        if drawn_rivers is not None or author_ground is not None:
+            if drawn_rivers is not None:
+                terrain_import.report["drawn_rivers"] = drawn_rivers
             atomic_write_json(os.path.join(out_dir, "terrain_import.json"),
                               terrain_import.report)
+        if drawn_rivers is not None:
             step(f"  drawn rivers: {drawn_rivers['followed_count']} of "
                  f"{drawn_rivers['count']} followed by simulated channels "
                  f"({drawn_rivers['followed_share']:.0%} of drawn cells)")

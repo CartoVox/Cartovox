@@ -5,8 +5,8 @@ A river drawn with the Sculptor's River line tool is an applied edit in
 river``) that the water solve holds on every build (world/river_inclusion.py):
 the routing carries its water along the line wherever the ground lets it run
 downhill, and the erosion passes cut its valley. Rivers drawn on the blank
-canvas, or read off an imported map (GeoJSON, Azgaar, Merak, or traced from
-a picture), used to stay in the import recipe and were cut into the ground
+canvas, or read off an imported map (GeoJSON, Azgaar, Merak, traced from
+a picture, or a river guide: world/river_guide.py), used to stay in the import recipe and were cut into the ground
 as trenches before the solve (the old ``force_channels``): a different model
 from the tool's, which the Sculptor could not touch.
 
@@ -36,7 +36,10 @@ ADOPTED = "rivers_adopted"
 
 #: Where a recipe's rivers came from: the ``origin`` an adopted line carries,
 #: the word in its edit id, and how the River line tool speaks of it.
-ORIGINS = {**DRAWN_ORIGINS, "imported-map": ("map", "your imported map")}
+ORIGINS = {**DRAWN_ORIGINS, "imported-map": ("map", "your imported map"),
+           "river-guide": ("guide", "your river guide")}
+#: Recipe sections that carry rivers, in the order their rivers are listed.
+SECTIONS = ("drawn_canvas", "map_rivers", "river_guide")
 
 
 def is_recipe_river(operation: Any) -> bool:
@@ -70,8 +73,12 @@ def _rivers(recipe: Mapping[str, Any]):
         held = str(drawn.get("rivers_mode") or "author") == "author"
         for index, river in enumerate(normalise_rivers(drawn.get("rivers")), 1):
             yield "drawn_canvas", origin, index, river["points"], held
+    guide = recipe.get("river_guide")
     read = recipe.get("map_rivers")
-    if isinstance(read, Mapping) and read.get("enabled") is not False:
+    # A river guide draws the rivers; lines also read off the main map
+    # would only lie beside its own.
+    if (isinstance(read, Mapping) and read.get("enabled") is not False
+            and not isinstance(guide, Mapping)):
         placed = read.get("placed")
         if not placed:
             from .map_rivers import as_geometry
@@ -79,6 +86,14 @@ def _rivers(recipe: Mapping[str, Any]):
         held = str(read.get("mode") or "author") == "author"
         for index, river in enumerate(normalise_rivers(placed), 1):
             yield "map_rivers", "imported-map", index, river["points"], held
+    if isinstance(guide, Mapping):
+        # Every river a guide draws is the author's, held as drawn.
+        from .river_guide import MAX_RIVERS, as_geometry
+        placed = (guide.get("placed") or {}).get("rivers") if isinstance(
+            guide.get("placed"), Mapping) else None
+        for index, river in enumerate(normalise_rivers(
+                placed or as_geometry(guide)["rivers"], limit=MAX_RIVERS), 1):
+            yield "river_guide", "river-guide", index, river["points"], True
 
 
 def river_operations(recipe: Mapping[str, Any]) -> List[Dict[str, Any]]:
@@ -147,7 +162,7 @@ def mark_adopted(world_dir: str) -> None:
     recipe = read_json(path, None)
     if not isinstance(recipe, dict):
         return
-    for key in ("drawn_canvas", "map_rivers"):
+    for key in SECTIONS:
         if isinstance(recipe.get(key), dict):
             recipe[key][ADOPTED] = True
     atomic_write_json(path, recipe)
