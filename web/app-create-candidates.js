@@ -60,7 +60,10 @@
           logError: (...args) => console.error(...args),
           detailFor: world => services.candidateViewDomain?.detailFor(world),
           selectedTier: () => document.querySelector('input[name="header-tier"]:checked')?.value,
-          onChange: () => services.candidateChoiceDomain.sync(),
+          onChange: () => {
+            services.candidateChoiceDomain.sync();
+            services.createGenerationControlsDomain.renderSearchCost();
+          },
         });
       }
 

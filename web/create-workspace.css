@@ -1087,6 +1087,12 @@ body.create-workspace-ready {
 .candidate-variation-options label { display: flex; align-items: center; gap: var(--space-2); }
 .candidate-variation-options .brief-field { display: grid; margin-block: var(--space-2); }
 .candidate-variation-options select { width: 100%; min-width: 0; }
+.candidate-seed-options { min-width: 0; border-top: 1px solid var(--line); margin-top: var(--space-2); }
+.candidate-seed-options :is(input, textarea) { width: 100%; min-width: 0; box-sizing: border-box; }
+.candidate-seed-options textarea { resize: vertical; }
+.candidate-seed-options [hidden], #candidate-seed-status:empty { display: none; }
+.candidate-seed-options .keep-note { overflow-wrap: anywhere; }
+#candidate-search-depth-field[hidden] { display: none; }
 .candidate-dimension-row { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--space-2); padding-block: var(--space-2); border-bottom: 1px solid var(--line); min-width: 0; }
 .candidate-dimension-row > strong { grid-column: 1 / -1; font-size: var(--text-sm); }
 .candidate-dimension-row .brief-field { margin: 0; font-size: var(--text-xs); }
@@ -5197,6 +5203,16 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   :where(body.create-workspace-ready) #tab-explorer .candidate-search-toolbar > .candidate-variation-options[open] {
     flex-basis: 100%;
     width: 100%;
+  }
+  @media (min-width: 900px) {
+    /* Keep the candidate board and its variation actions reachable while
+       authoring a long seed source in the fixed-height desktop workspace. */
+    :where(body.create-workspace-ready) #tab-explorer .candidate-search-toolbar > .candidate-variation-options[open] {
+      max-height: clamp(140px, calc(100dvh - 600px), 380px);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      scrollbar-gutter: stable;
+    }
   }
   :where(body.create-workspace-ready) #tab-explorer .candidate-search-toolbar #btn-roll-batch {
     display: inline-flex;

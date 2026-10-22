@@ -224,7 +224,7 @@ WIRE_KEYS = ("seed", "preset", "thumbnail", "quality_score",
              # promise (web/app-create-generation.js chosenCandidate,
              # world/candidate_promise.py): the search that found it and
              # the hash of the inputs it was drawn from.
-             "search_seed", "inputs_hash")
+             "search_seed", "inputs_hash", "seed_plan")
 WIRE_STATS = ("continent_count", "island_count", "land_fraction_pct")
 #: ``planet_profile`` rides along so the build of the chosen card can
 #: re-check the planet's own checks on the saved world
@@ -276,6 +276,7 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
                       tectonic_intent: Optional[Dict[str, Any]] = None,
                       taste_profile: Optional[Dict[str, Any]] = None,
                       diversity_weight: float = 48.,
+                      seed_plan: Optional[Dict[str, Any]] = None,
                       on_progress: Callable[[Dict[str, Any]], None] | None = None,
                       cancelled: Callable[[], bool] | None = None,
                       ) -> Dict[str, Any]:
@@ -309,13 +310,18 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
     # The standard search asks for twelve (full rows at 2, 3, 4 or 6 across);
     # controlled variations show the complete 24-member neighbourhood rather
     # than evaluating 24 structures and silently discarding twelve.
-    count = max(1, min(int(count), 24))
-    budget = max(count, min(int(budget), 512))
+    from .search_seed_plan import prepare, explicit_seeds
+    seed_plan,count,budget=prepare(seed_plan,count,budget)
+    source_metadata={'seed_plan':seed_plan} if seed_plan else {}
     if (isinstance(diversity_weight,bool) or not isinstance(diversity_weight,(int,float))
             or not np.isfinite(diversity_weight) or not 0<=diversity_weight<=96):
         raise ValueError('Search diversity must be between 0 and 96.')
-    rng = np.random.default_rng(int(search_seed))
-    seeds = [int(value) for value in rng.integers(1, 2_147_483_647, size=budget)]
+    seeds=explicit_seeds(seed_plan,budget)
+    if seeds is None:
+        search_seed=seed_plan['seed'] if seed_plan else int(search_seed)
+        rng = np.random.default_rng(search_seed)
+        seeds = [int(value) for value in rng.integers(1, 2_147_483_647, size=budget)]
+    else: search_seed=None
     taste = normalize_taste_profile(taste_profile)
     plan = describe_brief_contract(brief, planet_profile, effective_config=effective_cfg)
     # The reading the author sees on Describe: the same brief, Advanced
@@ -328,7 +334,7 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
     # so a value that fell back to its default says so here as on Describe.
     messages = validate_brief(raw_brief)
     if plan["conflicts"]:
-        return {"brief": brief, "archetype": archetype, "search_seed": int(search_seed),
+        return {**source_metadata,"brief": brief, "archetype": archetype, "search_seed": search_seed,
                 "budget": 0, "requested_budget": budget, "pass_count": 0,
                 "result_count": 0, "results": [], "messages": messages,
                 "compiled_overrides": compiled, "search_contract": plan,
@@ -349,7 +355,8 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
                                     **({"zones": zones} if zones["measured"] or zones.get("region_briefs") else {}))
         # Which search found it and which inputs drew it: the build of this
         # card records both, and says whether it was given the same inputs.
-        candidate["search_seed"] = int(search_seed)
+        candidate["search_seed"] = search_seed
+        candidate.update(copy.deepcopy(source_metadata))
         candidate["inputs_hash"] = stamp
         candidate["contract"] = evaluate_brief_contract(brief, candidate["metrics"],
                                                         planet_profile, effective_config=effective_cfg)
@@ -366,7 +373,7 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
             # them can reach the ranking.
             on_progress({**copy.deepcopy({
                 "brief": brief, "archetype": archetype,
-                "search_seed": int(search_seed), "compiled_overrides": compiled,
+                **source_metadata,"search_seed": search_seed, "compiled_overrides": compiled,
                 "inputs_hash": stamp, "search_contract": plan, "diversity_weight":diversity_weight}),
                 "completed": len(pool), "budget": budget,
                 "pass_count": len(shortlist.order),
@@ -383,7 +390,7 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
     return {
         "brief": brief,
         "archetype": archetype,
-        "search_seed": int(search_seed),
+        **source_metadata,"search_seed": search_seed,
         "budget": budget,
         "pass_count": len(passing),
         "result_count": len(selected),

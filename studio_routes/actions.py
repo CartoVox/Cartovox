@@ -100,16 +100,22 @@ def _search_inputs(body: Body) -> dict[str, Any]:
 def post_search(body: Body, _params: Mapping[str, str],
                 _context: Context) -> JsonResponse:
     from world.search import search_candidates, wire_result
+    from world.search_seed_plan import prepare
     import math
     diversity = body.get('diversity_weight',48.)
     if (isinstance(diversity,bool) or not isinstance(diversity,(int,float))
             or not math.isfinite(diversity) or not 0<=diversity<=96):
         return JsonResponse({'error':'Search diversity must be between 0 and 96.'},400)
+    try:
+        seed_plan,_count,_budget=prepare(body.get('seed_plan'),body.get('count',12),body.get('budget',30))
+    except (TypeError,ValueError,OverflowError) as error:
+        return JsonResponse({'error':str(error)},400)
 
     progressive = progressive_search(body, lambda progress, cancelled: wire_result(search_candidates(
         body.get("brief"), count=body.get("count", 12), budget=body.get("budget", 30),
         diversity_weight=body.get('diversity_weight',48.),
         search_seed=body.get("search_seed", 60613),
+        **({'seed_plan':seed_plan} if seed_plan else {}),
         width=min(480, max(60, int(body.get("width", 240)))),
         height=min(240, max(30, int(body.get("height", 120)))),
         **_search_inputs(body),
@@ -124,6 +130,7 @@ def post_search(body: Body, _params: Mapping[str, str],
         count=body.get("count", 12),
         budget=body.get("budget", 30),
         search_seed=body.get("search_seed", 60613),
+        **({'seed_plan':seed_plan} if seed_plan else {}),
         width=body.get("width", 240),
         height=body.get("height", 120),
         **_search_inputs(body),

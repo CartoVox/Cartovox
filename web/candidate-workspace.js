@@ -9,6 +9,7 @@
     'use strict';
 
     const CANDIDATE_WORKSPACE_STORE = 'fantasymap.candidateWorkspace';
+    const SeedControls=typeof module!=='undefined' && module.exports?require('./candidate-seeds.js'):globalThis.AtlasCandidateSeeds;
     const FILTERS = new Set(['all', 'favorites', 'kept', 'rejected']);
     const SORTS = new Set(['score', 'diversity', 'land', 'seed']);
     const TASTE_INFLUENCES = new Set(['off', 'gentle', 'balanced', 'strong']);
@@ -394,11 +395,13 @@
         if (sort) sort.value = state.candidateSort;
         if (taste) taste.value = state.candidateTasteInfluence;
         if (state.candidateSearchOptions) {
+          SeedControls.restore(doc,state.candidateSearchOptions.seed_source);
           for (const [id,key] of [['candidate-result-count','count'],['candidate-search-depth','depth'],['brief-budget','depth'],['candidate-search-diversity','diversity']]) {
             const control = doc.getElementById?.(id);
             if (control && state.candidateSearchOptions[key]!=null) control.value=String(state.candidateSearchOptions[key]);
           }
         }
+        SeedControls.sync(doc,{busy:state.isScanning,last:state.searchResult});
         const variation = state.candidateVariationOptions;
         if (variation) {
           for (const input of doc.querySelectorAll?.('[data-variation-axis]') || []) {

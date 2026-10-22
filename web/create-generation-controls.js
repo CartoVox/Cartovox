@@ -9,6 +9,7 @@
     'use strict';
 
     const CREATE_GENERATION_OPTIONS_KEY = 'cartovox.generationOptions';
+    const SeedControls=typeof module!=='undefined' && module.exports?require('./candidate-seeds.js'):globalThis.AtlasCandidateSeeds;
     const QUALITY_VALUES = Object.freeze(['draft', 'publication']);
     const TIER_VALUES = Object.freeze(['sketch', 'quick', 'full']);
     const LABEL_OUTPUT_VALUES = Object.freeze(['named', 'unlabelled', 'both']);
@@ -20,6 +21,7 @@
 
     function create(context = {}) {
       const doc = context.document || {};
+      const win=context.window || doc.defaultView || globalThis;
       const state = context.state || {};
       const elements = context.elements || {};
       const storage = context.storage;
@@ -672,6 +674,12 @@
          36 seeds 26 s, 72 seeds 52 s, the same for twelve matches as for
          six -- every seed tried is drawn on the way. */
       function searchCost() {
+        if (node('candidate-seed-source')?.value==='list') {
+          const t=(key,values)=>globalThis.AtlasInterfaceLanguage?.t(key,values)
+            ?? key.replace('{count}',String(values?.count ?? ''));
+          try { return t('{count} listed seeds · time not measured',{count:SeedControls.read(doc).seeds.length}); }
+          catch (_) { return t('Check the seed list'); }
+        }
         const depth = node('brief-budget')?.value || '36';
         return { 24: 'about 20 s', 36: 'about 25 s', 72: 'about 50 s' }[depth]
           || `${depth} seeds · time not measured`;
@@ -681,6 +689,8 @@
         const text = searchCost();
         const cost = node('candidate-rail-cost');
         if (cost) cost.textContent = text;
+        const listCost=node('candidate-seed-cost');
+        if (listCost) listCost.textContent=text;
         return text;
       }
 
@@ -1087,6 +1097,8 @@
         listen(node('btn-create-seed-exit'), 'click',
                () => setSeedShortcut(false));
         listen(node('brief-budget'), 'change', renderSearchCost);
+        listen(node('candidate-search-options'), 'input', renderSearchCost);
+        listen(win, 'atlas:interface-language-changed', renderSearchCost);
         listen(elements.btnCloseModal, 'click', () => {
           elements.generationModal?.classList?.add('hidden');
         });
@@ -1167,6 +1179,7 @@
         chosenCandidate,
         setSeedShortcut,
         searchCost,
+        renderSearchCost,
         briefSignature,
         seedValue,
         renderContract,

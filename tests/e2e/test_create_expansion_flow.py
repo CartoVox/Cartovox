@@ -91,7 +91,7 @@ def test_new_controls_translate_without_replacing_their_inputs(atlas_page):
     for value,key in [('must_have','Must have'),('prefer','Prefer'),('avoid','Avoid')]:
         assert mode.locator(f'option[value="{value}"]').inner_text()==messages[key]
     page.locator('#create-step-candidates').click()
-    page.locator('#candidate-search-options summary').click()
+    page.locator('#candidate-search-options > summary').click()
     page.locator('#candidate-result-count').select_option('6')
     assert page.locator('#candidate-search-label').inner_text()==messages['Find {count} strong matches'].replace('{count}','6')
     assert page.locator('#candidate-result-count').input_value()=='6'
@@ -140,6 +140,7 @@ def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page)
     def search(route):
         body = route.request.post_data_json; requests['search']=body
         answer = search_candidates(body['brief'],count=body['count'],budget=6,width=60,height=30,
+            seed_plan=body.get('seed_plan'),search_seed=body.get('search_seed',60613),
             expert_overrides=body.get('overrides'),planet_profile=body.get('planet_profile'),
             tectonic_intent=body.get('tectonic_intent'),diversity_weight=body['diversity_weight'])
         answer=wire_result(answer);answer.update(status='completed',completed=answer['budget'])
@@ -155,14 +156,20 @@ def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page)
         route.fulfill(status=200,content_type='application/json',body=json.dumps(answer))
     page.route('**/api/search',search);page.route('**/api/variations',vary)
     page.locator('#create-step-candidates').click()
-    page.locator('#candidate-search-options summary').click()
+    page.locator('#candidate-search-options > summary').click()
     page.locator('#candidate-result-count').select_option('6')
     page.locator('#candidate-search-diversity').select_option('0')
     page.locator('#candidate-search-depth').select_option('256')
+    page.locator('#candidate-seed-options > summary').click()
+    page.locator('#candidate-seed-source').select_option('sequential')
+    page.locator('#candidate-seed-start').fill('0')
+    page.locator('#candidate-seed-step').fill('7')
     page.locator('#btn-roll-batch').click()
     page.locator('#seed-grid .candidate-pick').nth(5).wait_for(state='visible',timeout=60_000)
     assert requests['search']['budget']==256 and requests['search']['count']==6
     assert requests['search']['diversity_weight']==0
+    assert requests['search']['seed_plan']=={'mode':'sequential','start':0,'step':7}
+    assert {row['seed'] for row in answers['search']['results']}==set(range(0,42,7))
     page.locator('#seed-grid .candidate-pick').first.click()
     page.locator('#candidate-variation-options > summary').click()
     for input in page.locator('[data-variation-axis]').all(): input.uncheck()

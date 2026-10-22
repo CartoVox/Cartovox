@@ -284,13 +284,14 @@
         const depth = node('candidate-search-depth');
         const budget = node('brief-budget');
         if (depth && budget && depth.value !== budget.value) depth.value = budget.value;
-        if (depth) depth.disabled = Boolean(state.isScanning);
+        if (depth) depth.disabled = Boolean(state.isScanning) || node('candidate-seed-source')?.value==='list';
         const search = node('btn-roll-batch');
         setDisabled(search, state.isScanning || state.isGenerating, 'Wait for the current search or build to finish.');
         const searchLabel = node('candidate-search-label');
         if (searchLabel) {
           const count = Number(node('candidate-result-count')?.value || 12);
           searchLabel.textContent = state.isScanning ? 'Searching…'
+            : node('candidate-seed-source')?.value==='list' ? t('Rank listed seeds')
             : state.searchResult || state.candidateWorlds?.length ? 'Search again'
               : count===12?'Find 12 strong matches':t('Find {count} strong matches',{count});
         }

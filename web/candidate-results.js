@@ -9,6 +9,7 @@
     'use strict';
 
     const candidateKey = world => Number(world?.choice_id ?? world?.seed);
+    const SeedControls=typeof module!=='undefined' && module.exports?require('./candidate-seeds.js'):globalThis.AtlasCandidateSeeds;
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
       ?? key.replace(/\{(\w+)\}/g, (match, name) =>
         Object.hasOwn(values, name) ? String(values[name]) : match);
@@ -54,6 +55,7 @@
 
       function onLanguageChanged() {
         if (initialized && state.candidateCompareOpen) renderCompare();
+        if (initialized) renderSearchSeed();
       }
 
       function init() {
@@ -63,6 +65,8 @@
         doc.getElementById?.('candidate-variation-options')?.addEventListener?.('change', onVariationSettings);
         doc.getElementById?.('candidate-search-options')?.addEventListener?.('change', onSearchSettings);
         doc.getElementById?.('candidate-search-depth')?.addEventListener?.('change', onSearchSettings);
+        doc.getElementById?.('candidate-seed-use-last')?.addEventListener?.('click', useLastSeedSource);
+        SeedControls.sync(doc,{busy:state.isScanning,last:state.searchResult});
         if (!currentWorlds().length && !state.searchResult) render();
         return controller;
       }
@@ -74,6 +78,7 @@
         doc.getElementById?.('candidate-variation-options')?.removeEventListener?.('change', onVariationSettings);
         doc.getElementById?.('candidate-search-options')?.removeEventListener?.('change', onSearchSettings);
         doc.getElementById?.('candidate-search-depth')?.removeEventListener?.('change', onSearchSettings);
+        doc.getElementById?.('candidate-seed-use-last')?.removeEventListener?.('click', useLastSeedSource);
         searchVersion += 1;
         curationVersion += 1;
         if (activeSearch) {
@@ -182,12 +187,21 @@
       // Read the recorded stream seed, never the field (which follows a
       // chosen world) or a candidate's own seed.
       function renderSearchSeed() {
+        SeedControls.sync(doc,{busy:state.isScanning,last:state.searchResult});
         const note = doc.getElementById?.('candidate-search-seed');
         if (!note) return;
         const result = state.candidateView === 'variations' && state.candidateVariations?.length
           ? state.variationResult : state.searchResult;
         const hasShortlist = Boolean(result || currentWorlds().length);
         const parent = result?.variation_kind === 'neighbour';
+        if (!parent && result?.seed_plan && result.seed_plan.mode!=='stream') {
+          const plan=result.seed_plan;
+          note.hidden=false;
+          note.textContent=plan.mode==='list'?t('Explicit seed list · {count} unique world seeds',{count:plan.seeds.length})
+            :t('World seed sequence · start {start} · step {step}',plan);
+          note.title=t('These are world seeds, not a random search stream. Ranking also depends on your current settings.');
+          return;
+        }
         const raw = parent ? result.parent_seed : result?.search_seed;
         const shown = hasShortlist && Number.isSafeInteger(raw);
         note.hidden = !shown;
@@ -336,16 +350,41 @@
         state.candidateSearchOptions = {
           count:Number(doc.getElementById?.('candidate-result-count')?.value || 12),
           depth:Number(doc.getElementById?.('candidate-search-depth')?.value || 36),
-          diversity:Number(doc.getElementById?.('candidate-search-diversity')?.value || 48)};
+          diversity:Number(doc.getElementById?.('candidate-search-diversity')?.value || 48),
+          seed_source:SeedControls.snapshot(doc)};
+        const status=doc.getElementById?.('candidate-seed-status');
+        if (status) status.textContent='';
         saveWorkspace(); onChange();
+        SeedControls.sync(doc,{busy:state.isScanning,last:state.searchResult});
+      }
+      function useLastSeedSource() {
+        if (!state.isScanning && SeedControls.useLast(doc,state.searchResult)) onSearchSettings();
       }
 
       async function search(count = 12, baseSeed = null) {
         if (!initialized || state.isScanning) return null;
+        let seed_plan=null;
+        let budget = parseInt(doc.getElementById?.('brief-budget')?.value || '36',10);
+        if (baseSeed===null) {
+          try {
+            seed_plan=SeedControls.read(doc);
+            if (seed_plan?.mode==='list') budget=seed_plan.seeds.length;
+            if (seed_plan?.mode==='sequential' && seed_plan.start+(Math.max(budget,Number(doc.getElementById?.('candidate-result-count')?.value || count))-1)*seed_plan.step>2147483647) {
+              throw Error(t('This seed sequence exceeds the seed limit. Reduce the start, step or search depth.'));
+            }
+          } catch (error) {
+            const status=doc.getElementById?.('candidate-seed-status');
+            if (status) status.textContent=error.message;
+            doc.getElementById?.('candidate-search-options')?.setAttribute?.('open','');
+            doc.getElementById?.('candidate-seed-options')?.setAttribute?.('open','');
+            announce('warning', 'Seed source needs attention', error.message);return null;
+          }
+        }
         const variation_options = baseSeed === null ? null : variationSettings();
         if (baseSeed===null) {
           const requested = Number(doc.getElementById?.('candidate-result-count')?.value);
           if ([6,12,24].includes(requested)) count=requested;
+          if (seed_plan?.mode==='list') count=Math.min(count,budget);
         }
         if (variation_options && !variation_options.axes.length) {
           announce('Choose at least one variation dimension.');
@@ -353,7 +392,7 @@
           return null;
         }
         const contractSeed = generationSeedValue();
-        if (baseSeed === null && contractSeed === null) {
+        if (baseSeed === null && contractSeed === null && !seed_plan) {
           renderCreateContract();
           elements.headerSeedInput?.focus?.();
           return null;
@@ -364,8 +403,11 @@
           history.checkpoint();
           saveWorkspace();
         }
-        const seeding = baseSeed === null ? searchSeedFor(contractSeed, submittedBrief) : null;
+        const seeding = baseSeed === null ? seed_plan
+          ? {seed:seed_plan.mode==='stream'?seed_plan.seed:null,fieldSeed:contractSeed}
+          : searchSeedFor(contractSeed, submittedBrief) : null;
         state.isScanning = true;
+        SeedControls.sync(doc,{busy:true,last:state.searchResult});
         history?.renderHistory();
         onChange();
         elements.seedScanStatus?.classList?.remove('hidden');
@@ -377,8 +419,6 @@
         const parentSeed = Number(parent?.seed ?? baseSeed);
         if (parent?.variation_overrides) inputs.overrides = {
           ...inputs.overrides, ...parent.variation_overrides };
-        const budget = parseInt(
-          doc.getElementById?.('brief-budget')?.value || '36', 10);
         if (elements.scanStatusText) {
           elements.scanStatusText.textContent = baseSeed === null
             ? `Trying ${budget} seeds to find ${count} good, different matches…`
@@ -462,6 +502,7 @@
           const payload = baseSeed === null
             ? {
               ...inputs, count, budget, search_seed: seeding.seed,
+              ...(seed_plan?{seed_plan}:{}),
               diversity_weight:Number(doc.getElementById?.('candidate-search-diversity')?.value || 48),
               width: 240, height: 120,
               taste_profile: buildTasteProfile(),
@@ -611,6 +652,7 @@
             elements.seedGrid?.setAttribute?.('aria-busy', 'false');
             history?.renderHistory();
             onChange();
+            SeedControls.sync(doc,{busy:false,last:state.searchResult});
           }
         }
       }

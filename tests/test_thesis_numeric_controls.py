@@ -75,3 +75,13 @@ def test_climate_units_ice_target_and_large_areas_are_bounded_in_native_units():
         polar_sst_c=-12,target_ice_fraction=.2,delta_min_drainage_km2=90000)
     assert not matches('target ice coverage -1%')[0]
     assert not matches('polar sea temperature -200 °C')[0]
+
+
+@pytest.mark.parametrize('field,names,unit,example',SPECS[-25:])
+def test_extended_aliases_are_exact_reviewed_and_do_not_consume_ranges(field,names,unit,example):
+    for alias in names:
+        words=example.replace(names[0],alias)
+        hits,notes,claims=matches(words)
+        assert len(hits)==1 and field in hits[0][1][1],(words,hits,notes)
+    assert not matches('perhaps '+example)[0]
+    assert not matches(example+' or 99')[0]

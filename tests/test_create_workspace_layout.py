@@ -1148,6 +1148,7 @@ def _cards(page, count=12, selected=None, compare=()):
     request it got is kept in `window.previewCalls`."""
     _publish(page, "describe candidates", progress="choose")
     page.locator("#create-step-candidates").click()
+    page.add_script_tag(path=str(WEB / "candidate-seeds.js"))
     page.add_script_tag(path=str(WEB / "candidate-results.js"))
     page.add_script_tag(path=str(WEB / "candidate-choice.js"))
     page.add_script_tag(path=str(WEB / "candidate-view.js"))

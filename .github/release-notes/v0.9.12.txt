@@ -589,6 +589,30 @@ This note grows as the work lands.
 
 ## Create
 
+- Search controls gains a folded Which seeds to try panel: retain Automatic
+  search, repeat a Fixed search sequence, scan Sequential world seeds with a
+  chosen start and step, or rank a pasted World seed list. Lists accept up to
+  512 entries, remove duplicates and ignore search depth. Zero is valid;
+  sequences reject overflow instead of silently wrapping. Required checks,
+  diversity, taste, cancellation and partial shortlists keep their behavior.
+  Use last match search copies the current regular search's seed source.
+  Search settings survive reload; results, Recent searches and chosen-candidate
+  build records retain their source. List mode shows its unique seed count
+  and Rank listed seeds action. All existing controls remain available.
+- Brief vocabulary expands to 125 exact-setting families with 25 additions
+  for spreading systems, plate motion, rifts, lowland coast detail, active
+  margins, subpolar circulation, deserts, basin filling, perennial river
+  flow, saline lakes, glacial deposits/lakes, settlements, minor realms,
+  wilderness, ports and lake shores. Examples include “small basin fill
+  depth 100 feet”, “unclaimed land share 35%” and “minor realm count 12”.
+  Familiar units, bounds and individual/selected Apply use the existing
+  settings; prose never silently changes the world. All 24 new interface
+  messages are translated across the six offline catalogs.
+- Search-source verification passes 1,929 distinct focused checks and
+  63 browser journeys, including the real search/variation/detailed-preview/
+  saved Sketch-build handoff. Expanded desktop search controls now scroll
+  within their own sheet so the candidate board and variation actions stay
+  reachable. Existing defaults and controls remain available.
 - Authored areas gain Choose area effects: eight independent selectors for
   ground shape, climate, tree cover, wetlands, river flow, surface material,
   fantasy map coloring and river deltas. Follow description retains the
