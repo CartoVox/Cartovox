@@ -181,33 +181,30 @@ def preview(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
     rows = [seats[value] for value in index_of]
     weight = np.array([1.0 if seat["cradle"] else REALM_MINOR_COST for seat in rows])
     flood_powers = []
-    strength = np.ones(len(rows))
     for i, seat in enumerate(rows):
         found = powers.get(str(seat.get("nation_realm_id") or ""))
         flood_powers.append(None if found is None else (found["naval_reach"], found["natural_borders"]))
         if found is not None and found["strength"] != 1.0:
-            strength[i] = found["strength"]
             weight[i] = weight[i] / found["strength"]
     starts = [(min(seat["row"] // k, h - 1), min(seat["col"] // k, w - 1)) for seat in rows]
     walk_km = float(cfg.realm_reach_km)
 
-    def flood(ceiling):
-        return realm_flood(cc, starts, weight, ceiling, powers=flood_powers,
-                           sea=~land_c, barrier=barrier_c)
-
-    owner, dist = flood(None)
+    # The cost of a kilometre is measured with every seat grown alike, as
+    # `Settlements.build_realms` measures it.
+    plain = np.array([1.0 if seat["cradle"] else REALM_MINOR_COST for seat in rows])
+    owner, dist = realm_flood(cc, starts, plain)
     places = [{"row": seat["row"], "col": seat["col"]} for seat in rows]
     rates = settle._cost_per_km(owner, dist, [(place, True) for place in places], k, land_c, walk_km)
-    reach = walk_km * rates * strength
-    # A saved seat keeps the reach the build measured for it, in cost its
-    # strength does not change (`Settlements.build_realms`); only a seat the
-    # world has not got yet is measured here.
+    reach = walk_km * rates
+    # A saved seat keeps the reach the build measured for it; only a seat
+    # the world has not got yet is measured here.
     saved_reach = list((summary.get("realm_reach") or {}).get("seat_reach") or [])
     if not approximate_grid:
         for i, value in enumerate(index_of):
             if value < len(saved_reach) and value != new_value:
                 reach[i] = float(saved_reach[value])
-    owner, dist = flood(reach)
+    owner, dist = realm_flood(cc, starts, weight, reach, powers=flood_powers,
+                              sea=~land_c, barrier=barrier_c)
     share = float(np.clip(cfg.wilderness_share, 0.0, 0.9))
     if share > 0 and land_c.any():
         cut = wilderness_line(dist, land_c, area_c, share)

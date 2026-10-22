@@ -1203,15 +1203,17 @@ class Settlements:
         def strengths():
             return np.array([(powers_of(c) or {}).get("strength", 1.0) for c, _ in seeds])
 
-        def flood(ceiling):
+        def flood(ceiling, plain=False):
+            """``plain`` grows every seat as a generated one, whatever its
+            powers: the flood the cost of a kilometre is measured on."""
             weight = np.array([1.0 if is_cradle else REALM_MINOR_COST
                                for _, is_cradle in seeds])
             starts = []
             absorbed = []
-            powers = [] if powered else None
+            powers = [] if powered and not plain else None
             for i, (c, is_cradle) in enumerate(seeds):
                 y, x = min(c["row"] // k, h - 1), min(c["col"] // k, w - 1)
-                if powered:
+                if powers is not None:
                     found = powers_of(c)
                     powers.append(None if found is None else (
                         found["naval_reach"], found["natural_borders"]))
@@ -1250,20 +1252,19 @@ class Settlements:
         # between neighbours are identical either way, because a frontier is
         # decided by which capital is cheaper and not by any ceiling; all the
         # ceiling does is say where the far edge of the last one falls.
+        #
+        # The rate is measured as if no realm had powers of its own, so the
+        # reach is the same kilometres for every capital: a strong realm pays
+        # less for them and so runs further, and one that spills over
+        # mountains spends what it saves there on the plains beyond, not on
+        # a shorter writ.
         if held_seats is not None:
             reach = np.asarray(self.held.seat_reach, dtype=float)
             rates = reach / max(walk_km, 1e-9)
-            if powered:
-                rates = rates / strengths()
         else:
-            owner, dist, _absorbed = flood(None)
+            owner, dist, _absorbed = flood(None, plain=True)
             rates = self._cost_per_km(owner, dist, seeds, k, land_c, walk_km)
             reach = walk_km * rates
-            if powered:
-                # The rate was paid at the seat's own strength, so the same
-                # kilometres cost a strong seat less: its writ runs that many
-                # times as far.
-                reach = reach * strengths()
 
         # Then enough capitals to rule the share the author asked for.
         #
@@ -1310,6 +1311,9 @@ class Settlements:
         # reads it.
         seed_rates = np.concatenate([np.asarray(rates, float), np.full(
             max(0, len(seeds) - len(rates)), float(np.median(rates)))])
+        if powered:
+            # A strong seat's flood paid its cost over its strength.
+            seed_rates = seed_rates / strengths()
         with np.errstate(invalid="ignore", divide="ignore"):
             reach_c = np.where(owner >= 0, dist / np.maximum(
                 seed_rates[np.maximum(owner, 0)], 1e-9), np.nan)
