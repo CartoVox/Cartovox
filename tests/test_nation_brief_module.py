@@ -363,7 +363,7 @@ def test_a_realms_claim_sliders_round_trip_through_the_roster_payload():
     assert "natural_borders" not in result["sent"]["realms"][0]
     assert result["back"]["realms"][0]["strength"] == 4
     assert result["back"]["realms"][0]["natural_borders"] == 0.5
-    assert "naval_reach" not in result["back"]["realms"][0]
+    assert result["back"]["realms"][0]["naval_reach"] == 1   # as the roster wrote it
     assert result["reloaded"] == result["back"]
     markup = result["markup"]
     for key, low, high in (("strength", "0.25", "4"), ("naval_reach", "0", "4"),
@@ -387,3 +387,52 @@ def test_the_create_sliders_match_the_nations_panel_and_the_server():
     for note in re.findall(r"t\('(How [^']+)'\)", panel):
         assert note in brief, note
     assert "const POWER_STEP = 0.25;" in brief and "const POWER_STEP = 0.25;" in panel
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_saved_roster_goes_back_as_it_came_but_for_what_was_edited():
+    """Reading a saved roster into the editor and sending it back changed it:
+    a realm's colour, traced border, its mark as added to a built world and
+    anything the editor has no field for were dropped. Unedited, it now goes
+    back byte for byte; an edit changes only the field it edits."""
+    from world.nation_brief import normalise
+    realms = [{"name": "Ember", "capital": "Cinderfall", "colour": "#aa3311",
+               "border": [[-40, 30], [10, 30], [10, -30], [-40, -30]], "added": True,
+               "strength": 2.5, "naval_reach": 0, "language_family": "vahlen",
+               "homeland": {"lat": 12.5, "lon": -44.25, "pinned": True, "radius_km": 400},
+               "government": {"origin": "conquest", "values": ["honour"]}}]
+    realms += [{"name": f"Realm {index}", "cities": [f"Town {index}"]} for index in range(30)]
+    saved = normalise({"realms": realms})
+    saved["realms"][0]["future_field"] = {"kept": [1, 2]}
+    saved["future_top"] = "kept"
+    result = _run(f"""
+      const stored={{}};
+      const storage={{getItem:key=>stored[key]||null,setItem(key,value){{stored[key]=value;}}}};
+      const fetch=()=>Promise.resolve({{ok:false,async json(){{return {{}};}}}});
+      const saved={json.dumps(saved)};
+      const controller=nationBrief.create({{document,state:{{activeWorldId:null}},storage,fetch}});
+      controller.init();
+      controller.replace(saved);
+      const untouched=JSON.stringify(controller.payload());
+      const original=JSON.stringify(saved);
+      const reloaded=nationBrief.create({{document,state:{{activeWorldId:null}},storage,fetch}});
+      controller.dispose(); reloaded.init();
+      const afterReload=JSON.stringify(reloaded.payload());
+      const host=controls['nation-brief-realms'];
+      function field(name,value){{return {{dataset:{{realmField:name}},value,
+        closest(){{return {{dataset:{{realmIndex:'0'}}}};}}}};}}
+      for(const [name,value] of [['name','Emberhold'],['strength','1'],['lat','20']]) {{
+        const target=field(name,value); host.emit('input',{{target}}); host.emit('change',{{target}});
+      }}
+      process.stdout.write(JSON.stringify({{untouched,original,afterReload,edited:reloaded.payload()}}));
+    """)
+    assert result["untouched"] == result["original"]
+    assert result["afterReload"] == result["untouched"]
+    edited = result["edited"]
+    first = edited["realms"][0]
+    expected = dict(saved["realms"][0], name="Emberhold",
+                    homeland=dict(saved["realms"][0]["homeland"], lat=20))
+    del expected["strength"]                     # back at the default, not kept
+    assert first == expected
+    assert edited["realms"][1:] == saved["realms"][1:] and len(edited["realms"]) == 31
+    assert edited["future_top"] == "kept"

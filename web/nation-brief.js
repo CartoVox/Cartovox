@@ -11,6 +11,8 @@
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
     const STORE = 'cartovox.nationBrief';
+    /* As many realms as a roster holds (world/nation_brief.MAX_REALMS). */
+    const MAX_REALMS = 40;
     /* How a realm claims ground (world/nation_brief.REALM_POWERS), as
        [default, low, high]: the Nations panel's sliders, set here before
        there is a world to preview them on. */
@@ -112,6 +114,9 @@
       let pin = null;
       let governmentCatalog = null;
       let catalogVersion = 0;
+      /* The roster read from a recipe or a saved world, but its realms: kept
+         as it came, so the editor sends back what it did not edit. */
+      let rosterDocument = {};
       let catalogError = '';
       const governmentViews = new WeakMap();
 
@@ -229,6 +234,7 @@
         } else input[field] = target.value;
         realm.government = input;
         delete realm.government_error;
+        touch(realm, 'government', 'government_error');
         row?.querySelector?.('[data-government-error]')?.remove?.();
         const summary = row?.querySelector?.('.nation-government > summary .side-note');
         if (summary) summary.textContent = governmentInput(input) ? 'Your choices' : 'Optional';
@@ -247,6 +253,8 @@
       function read() {
         try {
           const saved = JSON.parse(storage.getItem(STORE) || '{}');
+          rosterDocument = saved.document && typeof saved.document === 'object'
+            && !Array.isArray(saved.document) ? saved.document : {};
           return copyRows(saved.realms);
         } catch (error) {
           return [];
@@ -255,9 +263,22 @@
 
       function save() {
         try {
-          storage.setItem(STORE, JSON.stringify({ realms: roster.realms }));
+          storage.setItem(STORE, JSON.stringify(Object.keys(rosterDocument).length
+            ? { realms: roster.realms, document: rosterDocument } : { realms: roster.realms }));
         } catch (error) { /* private mode retains the in-memory roster */ }
       }
+
+      /* A realm read from a saved roster carries the record it was read
+         from (``kept``) and the fields the editor has changed since
+         (``edited``). Everything else in the record -- its colour, its
+         traced border, whether it was added to a built world, fields a
+         later version adds -- goes back exactly as it came. */
+      function touch(realm, ...keys) {
+        if (!realm?.kept) return;
+        realm.edited = [...new Set([...(realm.edited || []), ...keys])];
+      }
+
+      const FIELD_KEYS = Object.freeze({ lat: 'homeland', lon: 'homeland', radius_km: 'homeland' });
 
       function payload() {
         const realms = roster.realms
@@ -284,9 +305,19 @@
                 result.homeland.radius_km = realm.radius_km;
               }
             }
-            return result;
+            if (!realm.kept || typeof realm.kept !== 'object') return result;
+            const kept = JSON.parse(JSON.stringify(realm.kept));
+            (realm.edited || []).forEach((key) => {
+              if (key === 'homeland' && result.homeland && kept.homeland
+                  && typeof kept.homeland === 'object') {
+                // The pin's point and reach; anything else the homeland says stays.
+                kept.homeland = { ...kept.homeland, ...result.homeland };
+              } else if (key in result) kept[key] = result[key];
+              else delete kept[key];
+            });
+            return kept;
           });
-        return realms.length ? { realms } : null;
+        return realms.length ? { ...rosterDocument, realms } : null;
       }
 
       function render() {
@@ -450,6 +481,8 @@
         roster.realms[index][field] = NUMERIC_FIELDS.has(field)
           ? (value === '' ? undefined : Number(value))
           : value;
+        touch(roster.realms[index], FIELD_KEYS[field] || field);
+        if (field === 'language_family') touch(roster.realms[index], 'language_family_mode');
         if (field === 'language_family' && !value) {
           roster.realms[index].language_family_mode = 'prefer';
         }
@@ -500,6 +533,7 @@
 
       function clear() {
         roster.realms = [];
+        rosterDocument = {};
         invalidateCheck();
         save();
         render();
@@ -510,10 +544,15 @@
          back into editor rows. Unreadable realms are dropped one at a time. */
       function replace(document) {
         const rows = Array.isArray(document?.realms) ? document.realms : [];
+        const { realms: _realms, ...rest } = document && typeof document === 'object'
+          && !Array.isArray(document) ? document : {};
+        // ``realms`` holds its place among the document's keys.
+        rosterDocument = Object.keys(rest).length
+          ? JSON.parse(JSON.stringify({ ...document, realms: null })) : {};
         roster.realms = rows
           .filter(realm => realm && typeof realm === 'object'
             && String(realm.name || '').trim())
-          .slice(0, 24)
+          .slice(0, MAX_REALMS)
           .map((realm) => {
             const row = {
               name: String(realm.name || ''),
@@ -532,6 +571,10 @@
             if (typeof realm.government_error === 'string' && realm.government_error) {
               row.government_error = realm.government_error;
             }
+            row.kept = JSON.parse(JSON.stringify(realm));
+            // A value beyond the sliders' range is sent as they show it.
+            row.edited = POWER_KEYS.filter(key => powerValue(key, realm[key]) !== undefined
+              && powerValue(key, realm[key]) !== realm[key]);
             const home = realm.homeland;
             if (home && Number.isFinite(Number(home.lat))
                 && Number.isFinite(Number(home.lon))) {
@@ -650,7 +693,7 @@
         if (event.target.closest?.('[data-government-clear], [data-government-preview-retry]')) {
           const realm = roster.realms[Number(event.target.closest('[data-realm-index]').dataset.realmIndex)];
           if (!realm) return;
-          if (event.target.closest('[data-government-clear]')) { delete realm.government; delete realm.government_error; invalidateCheck(); save(); render(); }
+          if (event.target.closest('[data-government-clear]')) { delete realm.government; delete realm.government_error; touch(realm, 'government', 'government_error'); invalidateCheck(); save(); render(); }
           else { governmentView(realm).stamp = ''; previewGovernment(realm); }
           return;
         }
@@ -659,7 +702,7 @@
         }
         if (event.target.closest?.('[data-realm-unpin]')) {
           const row = roster.realms[Number(event.target.closest('[data-realm-index]').dataset.realmIndex)];
-          if (row) { delete row.lat; delete row.lon; invalidateCheck(); save(); render(); }
+          if (row) { delete row.lat; delete row.lon; touch(row, 'homeland'); invalidateCheck(); save(); render(); }
           return;
         }
         if (!event.target.closest?.('[data-realm-remove]')) return;
@@ -724,6 +767,7 @@
         if (!pin || !Number.isFinite(pin.lat) || !Number.isFinite(pin.lon)) return false;
         if (!roster.realms.includes(pin.realm) || state.activeWorldId !== pin.worldId) { closePin(); return false; }
         Object.assign(pin.realm, { lat: pin.lat, lon: pin.lon, radius_km: pin.radius_km });
+        touch(pin.realm, 'homeland');
         invalidateCheck(); save(); render(); closePin();
         return true;
       }
