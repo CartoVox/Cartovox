@@ -207,6 +207,10 @@ This note grows as the work lands.
   action is filled, the rest are quiet buttons.
 - The Build step's strip of other matches shows whole cards beside a map
   sized to fit.
+- Opening a saved realm roster in Create and using it again no longer loses
+  what the roster editor does not show: each realm keeps its colour, its
+  traced border, its cities and every other detail, and a roster longer than
+  24 realms keeps them all.
 
 ## Imported and drawn worlds
 
