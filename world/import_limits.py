@@ -17,7 +17,7 @@ MAX_REBUILD_SOURCE_BYTES = 1152 * 1024 * 1024
 FREE_DISK_SHARE = 0.005
 JSON_OVERHEAD_BYTES = 2 * 1024 * 1024
 #: Guide layers a map may carry (world/import_guides.py GUIDE_KINDS).
-GUIDE_LAYERS = 4
+GUIDE_LAYERS = 5
 #: The map files a combined picture was made from (world/import_mosaic.py)
 #: travel with it, together no larger than one source.
 MOSAIC_SECTIONS = 1
@@ -35,7 +35,7 @@ def import_limit(root: str | Path) -> Dict[str, Any]:
     proportional = int(usage.free * FREE_DISK_SHARE)
     source_bytes = max(MIN_SOURCE_BYTES, min(MAX_SOURCE_BYTES, proportional))
     rebuild_bytes = max(source_bytes, min(MAX_REBUILD_SOURCE_BYTES, proportional))
-    # One main map plus up to four guide layers (world/import_guides.py),
+    # One main map plus up to five guide layers (world/import_guides.py),
     # and the sections a combined map was made from, each base64 in the
     # same JSON body.
     request_bytes = (int(math.ceil(rebuild_bytes * 4.0 / 3.0))
