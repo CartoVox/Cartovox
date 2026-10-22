@@ -351,17 +351,21 @@ This note grows as the work lands.
   says what the rebuild does and roughly how long it takes, a short list
   gives the edits, the area and the height change, and the measurements,
   bounds and evidence file are folded under "Technical details".
-- A nation you add in the Nations panel, or one you described on your realm
-  roster, can now be given a strength, a naval reach and natural borders.
-  Strength decides how much ground it takes from its neighbours (at 2 its
-  rule reaches twice as far), naval reach how far across the sea it claims
-  islands and coasts (at 0 it claims nothing overseas), and natural borders
-  how firmly high mountains, great rivers and deserts stop it.
+- Every nation in the Nations panel, whether the world founded it or you
+  added it, and each realm on Create's roster can be given a strength, a
+  naval reach and natural borders. Strength decides how much ground it takes
+  from its neighbours (at 2 its rule reaches twice as far), naval reach how
+  far across the sea it claims islands and coasts (at 0 it claims nothing
+  overseas), and natural borders how firmly high mountains, great rivers and
+  deserts stop it.
 - The ground a nation would claim is previewed on the map as you move its
   sliders, before anything is rebuilt, with its share of the land. The
   preview is an approximation: the rebuild of the peoples also places the
   towns and the other nations again. A changed nation waits in the panel's
-  list until you apply the rebuild, and Undo puts its old settings back.
+  list until you apply the rebuild, and Undo puts its old settings back. A
+  nation keeps its own capital, name and number, and its settings follow it
+  through later rebuilds; if a rebuild no longer founds it, they are listed
+  in the released-names review.
 
 ## Render Studio
 
