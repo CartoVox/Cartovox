@@ -1089,6 +1089,28 @@
           };
         }
         const filter = state.dynamicMapFilters[key];
+        // A rebuild can change a view's classes (a nation added, provinces
+        // drawn again): the filter kept from before it named only the old
+        // ones, so a new nation or province was left out of the drawing
+        // until the app restarted. New classes come in as they would on a
+        // first visit; ones the author turned off stay off; gone ones go.
+        const categories = view.dynamic.categories || [];
+        const known = categories.map(category => category.key).join('\n');
+        if (filter.known === undefined) {
+          filter.known = known;
+        } else if (filter.known !== known) {
+          const before = new Set(filter.known ? filter.known.split('\n') : []);
+          const present = new Set(categories.map(category => category.key));
+          for (const selectedKey of Array.from(filter.selected)) {
+            if (!present.has(selectedKey)) filter.selected.delete(selectedKey);
+          }
+          for (const category of categories) {
+            if (!before.has(category.key) && category.default !== false) {
+              filter.selected.add(category.key);
+            }
+          }
+          filter.known = known;
+        }
         if (!filter.parameters) filter.parameters = {};
         for (const parameter of view.dynamic.parameters || []) {
           if (!filter.parameters[parameter.key]) {

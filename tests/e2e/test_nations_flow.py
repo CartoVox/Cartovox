@@ -216,6 +216,18 @@ def test_nations_are_listed_renamed_recoloured_added_painted_and_applied(atlas_p
     assert staged and staged[0][0] == "assign" and staged[0][1] > 0
     page.locator('.nations-paint [data-nations-action="cancel"]').click()
 
+    # The realm and states maps were open before the rebuild, so their
+    # class filters were kept from the old world (the tester: these layers
+    # did not update after a rebuild until the app restarted).
+    for shown in ("states", "realms"):
+        page.evaluate("view => selectMapView(view)", shown)
+        # Drawn before the next is asked for, so no request is cut short.
+        page.wait_for_function("""view => {
+          const img = document.getElementById('active-map-img');
+          return state.dynamicMapFilters[`${state.activeWorldId}:${view}`]
+            && img?.complete && img.naturalWidth && img.src.includes(`view=${view}`);
+        }""", arg=shown, timeout=60_000)
+
     # 6. One Apply, one review, one rebuild of the peoples.
     apply = page.locator(".nations-apply-button")
     assert "Apply 2 changes: rebuild the peoples" in apply.inner_text()
@@ -227,6 +239,20 @@ def test_nations_are_listed_renamed_recoloured_added_painted_and_applied(atlas_p
     if view.is_visible():
         view.click()
     after_summary = json.loads((world_dir / "world_summary.json").read_text())
+    # Each map draws every class of the rebuilt world: the new nation and
+    # the provinces drawn again, none of the old world's keys.
+    catalog = json.loads(urlopen(f"{base}/api/worlds/{WORLD_ID}/maps").read())
+    for shown in ("realms", "states"):
+        keys = sorted(row["key"] for row in next(
+            view for view in catalog["views"] if view["id"] == shown)["dynamic"]["categories"]
+            if row.get("default", True) is not False)
+        page.evaluate("view => selectMapView(view)", shown)
+        page.wait_for_function("""([view, keys]) => {
+          const img = document.getElementById('active-map-img');
+          const include = new URL(img?.src || '', location.href).searchParams.get('include');
+          return state.activeLayer === view && include === keys.join(',')
+            && img.complete && img.naturalWidth;
+        }""", arg=[shown, keys], timeout=60_000)
     painted = [row for row in after_summary["feature_edits"]["settlement"]
                if row.get("action") == "assign"]
     assert painted and painted[0]["status"] == "applied" and painted[0]["affected_cells"] > 0
