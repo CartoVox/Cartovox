@@ -199,6 +199,55 @@ def test_frosty_zones_sit_at_the_poles_beyond_every_other_coast():
     assert sum(c["area_km2"] >= 2e6 for c in comps) >= 24
 
 
+def _ghost_ridge_cells(elev, land):
+    """Thin shallow ridges standing in deep ocean, in components of 8+ cells.
+
+    A cell counts when it is sea shallower than 1,000 m with water deeper
+    than 3,000 m on opposite sides (west and east, or north and south)
+    within three cells. Arcs and coastal fringes make a background of these
+    on every world; a submerged continent's outline makes hundreds more.
+    """
+    deep = elev < -3000.0
+    west, east = np.zeros_like(deep), np.zeros_like(deep)
+    north, south = np.zeros_like(deep), np.zeros_like(deep)
+    for k in (1, 2, 3):
+        west |= np.roll(deep, k, axis=1)
+        east |= np.roll(deep, -k, axis=1)
+        north[k:] |= deep[:-k]
+        south[:-k] |= deep[k:]
+    ridge = ~land & (elev > -1000.0) & ((west & east) | (north & south))
+    labels = -np.ones(ridge.shape, dtype=np.int64)
+    sizes = []
+    for start in zip(*np.nonzero(ridge)):
+        if labels[start] >= 0:
+            continue
+        labels[start] = len(sizes)
+        stack, size = [start], 0
+        while stack:
+            row, col = stack.pop()
+            size += 1
+            for dr in (-1, 0, 1):
+                for dc in (-1, 0, 1):
+                    r, c = row + dr, (col + dc) % ridge.shape[1]
+                    if 0 <= r < ridge.shape[0] and ridge[r, c] and labels[r, c] < 0:
+                        labels[r, c] = len(sizes)
+                        stack.append((r, c))
+        sizes.append(size)
+    return sum(size for size in sizes if size >= 8)
+
+
+def test_an_arm_cut_off_by_a_moat_sinks_with_its_margin():
+    # Owner, 22 October: "someone submerged a continent and only its borders
+    # are above water". The cut-off arm's crust went under, but its slope,
+    # a few tens of kilometres below zero, was lifted by the coast warp into
+    # a ring of shelf at about -400 m in -4,800 m ocean. This seed drew 875
+    # such cells before; worlds without a count draw 130 to 250.
+    cfg = replace(CONFIG, seed=2, width=360, height=180, continent_target=12,
+                  continent_zones=3)
+    _grid, _tec, elev, land = structure_for_config(cfg, 2)
+    assert _ghost_ridge_cells(elev, land) < 300
+
+
 def test_no_sea_lane_reaches_a_zone_set_beyond_reach():
     shape = (8, 24)
     grid = Grid(shape[1], shape[0], 1000.0)

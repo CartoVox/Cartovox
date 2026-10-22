@@ -1529,8 +1529,18 @@ class Tectonics:
         starts = [np.unravel_index(int(np.argmax(np.where(
             owner == c, crust, -np.inf))), owner.shape) for c in range(count)]
         held = self._reachable_from(crust > 0.0, owner, starts)
-        split = np.where((crust > 0.0) & ~held,
-                         np.minimum(split, -CONTINENT_GAP_KM / 2.0), split)
+        cut = (crust > 0.0) & ~held
+        if cut.any() and held.any():
+            # Its margin goes down with it. Only the crust itself used to be
+            # sunk, so the slope around it -- still a few tens of kilometres
+            # below zero -- was lifted by the coast warp into a ring of shelf
+            # in open ocean: the outline of a continent with nothing inside.
+            # The margin is the ground nearer the cut-off crust than any
+            # held crust, out to a moat's width.
+            to_cut, _ = jump_flood_distance(g, cut)
+            to_held, _ = jump_flood_distance(g, held)
+            cut |= (to_cut < to_held) & (crust > -CONTINENT_GAP_KM)
+        split = np.where(cut, np.minimum(split, -CONTINENT_GAP_KM / 2.0), split)
         self.craton_field = np.minimum(crust, split)
         self.continent_split = split
         # A moat wider than the reachable-zone sea is kept clear of islands,
