@@ -6,7 +6,9 @@ intent and the map it was imported or drawn from. What it did not have was
 one document an author could hand to someone else and say "build this".
 
 It carries the inputs to generation: seed, preset, changed settings, the World
-Brief, realm roster, authored plates and output options. A current-world
+Brief, realm roster, authored plates and output options. A recipe saved from the
+Create sheet also carries the Candidates step's variation choices; a saved
+world never recorded them, so its recipe has none. A current-world
 export embeds the saved simulation and canon so rivers, settlements and lore
 can be recreated exactly; an input recipe keeps the original foundation map.
 Anything that cannot travel — a deep-time history, a foundation
@@ -832,6 +834,14 @@ def normalise_recipe(raw: Any, *,
 
     terrain = _normalise_terrain(raw.get("terrain_import"), notes, problems,
                                  max_terrain_bytes)
+    variation = None
+    if raw.get("variation_choices") is not None:
+        from .variation_controls import choices as variation_choices
+        try:
+            variation = variation_choices(raw["variation_choices"])
+        except (TypeError, ValueError, OverflowError) as error:
+            notes.append(f"Its variation choices could not be read ({error}), "
+                         "so the Candidates step keeps its own.")
     if raw.get("geologic_history_id"):
         notes.append("The source world came from a deep-time history that a "
                      "recipe cannot carry; this rebuild starts from the seed "
@@ -867,6 +877,7 @@ def normalise_recipe(raw: Any, *,
         "nation_brief": nation_brief,
         "tectonic_intent": tectonic_intent,
         "terrain_import": terrain,
+        "variation_choices": variation,
     }
     return {
         "recipe": recipe,
@@ -901,6 +912,8 @@ def summarise(recipe: Mapping[str, Any]) -> Dict[str, Any]:
     if terrain:
         parts.append("a hand-drawn foundation" if drawn
                      else "an imported foundation map")
+    if recipe.get("variation_choices"):
+        parts.append("variation choices")
     return {
         "seed": recipe.get("seed"),
         "preset": recipe.get("preset"),
@@ -912,6 +925,7 @@ def summarise(recipe: Mapping[str, Any]) -> Dict[str, Any]:
         "has_tectonic_intent": bool(recipe.get("tectonic_intent")),
         "has_terrain": bool(terrain),
         "terrain_drawn": bool(drawn),
+        "has_variation_choices": bool(recipe.get("variation_choices")),
         "tier": str(recipe.get("tier") or "full"),
         "memory_profile": saved_memory_profile(recipe.get('memory_profile')),
         "atlas": bool(recipe.get("atlas", True)),

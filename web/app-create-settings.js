@@ -115,6 +115,7 @@
             restoreTerrainUpload: upload => services.importWorkshopDomain.restoreUpload(upload),
             clearTerrainImport: actions.clearTerrainImport,
             applyGenerationOptions: options => services.createGenerationControlsDomain.applyOptions(options),
+            applyVariationChoices: choices => services.candidateResultsDomain.applyVariationChoices(choices),
             updateOverrideCount,
             renderCreateContractInputs: actions.renderCreateContractInputs,
             loadCreationChecklist: () => {

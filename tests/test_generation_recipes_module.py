@@ -226,6 +226,32 @@ def test_save_keeps_the_whole_sheet_and_export_writes_the_world_recipe_file():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_variation_choices_travel_through_save_export_and_import():
+    """The Candidates step's variation choices are part of the sheet: a saved
+    recipe keeps them, its file carries them, and an imported file that the
+    importer validated is kept with them."""
+    choices = {"axes": ["mountains"], "strength": 2, "ranking": "fit",
+               "keep_disabled": True, "count": 6, "trial_budget": 48}
+    result = _run(f"""
+      const world={{...{json.dumps(WORLD)},variation_choices:{json.dumps(choices)}}};
+      class CapturingBlob extends base.Blob {{constructor(parts,options){{super(parts,options);globalThis.blob=this;}}}}
+      const controller=recipeModule.create({{...base,Blob:CapturingBlob,
+        collectWorldRecipe:()=>({{...world,preset:'balanced',overrides:{{width:120}}}}),
+        importWorldRecipe:async raw=>({{applied:['x'],recipe:raw,summary:{{}},notes:[]}})}});
+      overrides={{width:120}};
+      await controller.saveCurrentRecipe();
+      select.value=controller.readRecipes()[0].id;
+      controller.exportCurrentRecipe();
+      const exported=JSON.parse(globalThis.blob.parts[0]);
+      await controller.importRecipeText(JSON.stringify({{...exported,world_name:'Shared'}}),'shared.json');
+      process.stdout.write(JSON.stringify({{saved:controller.readRecipes()[0].world.variation_choices,
+        exported:exported.variation_choices,
+        imported:controller.readRecipes().find(row=>row.name==='Shared').world.variation_choices}}));
+    """)
+    assert result["saved"] == result["exported"] == result["imported"] == choices
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_saved_recipes_are_listed_in_advanced_settings_and_a_row_loads_one():
     # Testers saved a recipe in Advanced settings and found nothing there:
     # it only ever went to the World shape picker. The list beside Save,

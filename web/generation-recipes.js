@@ -215,7 +215,7 @@
         const source = world && typeof world === 'object' ? world : {};
         const out = {};
         if (Number.isInteger(source.seed)) out.seed = source.seed;
-        ['brief', 'nation_brief', 'tectonic_intent', 'atlas_options'].forEach((key) => {
+        ['brief', 'nation_brief', 'tectonic_intent', 'atlas_options', 'variation_choices'].forEach((key) => {
           if (source[key] && typeof source[key] === 'object' && !Array.isArray(source[key])) {
             out[key] = JSON.parse(JSON.stringify(source[key]));
           }
@@ -295,6 +295,7 @@
           atlas: world.atlas !== false,
           memory_profile: world.memory_profile || 'standard',
           atlas_options: world.atlas_options || {},
+          variation_choices: world.variation_choices || null,
           terrain_import: world.terrain_import?.data_url ? world.terrain_import : null,
           notes: [],
         };

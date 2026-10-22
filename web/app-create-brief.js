@@ -239,6 +239,8 @@
             ? 'low_memory' : 'standard',
           atlas: atlasNode ? Boolean(atlasNode.checked) : true,
           atlas_options: services.createGenerationControlsDomain.atlasOptions(),
+          // What nearby variations of a candidate may change.
+          variation_choices: services.candidateResultsDomain?.variationChoices?.() || null,
           terrain_import: upload ? {
             name: upload.name,
             size: upload.size,

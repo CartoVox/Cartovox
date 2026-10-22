@@ -197,6 +197,23 @@ def test_replicating_a_world_applies_every_input_in_dependency_order():
     assert result["announcements"][-1][0] == "success"
 
 
+def test_variation_choices_are_applied_only_when_a_recipe_carries_them():
+    choices = {"axes": ["mountains"], "strength": 2, "ranking": "fit",
+               "keep_disabled": True, "count": 6}
+    result = _run(f"""
+      const applied=[];
+      const hooks={{applyVariationChoices:raw=>{{applied.push(raw);return true;}}}};
+      const controller=recipeModule.create({{document,state,Blob,URL,hooks,fetch:async()=>({{}})}});
+      const withChoices=await controller.apply({{...{json.dumps(RECIPE)},terrain_import:null,
+        variation_choices:{json.dumps(choices)}}});
+      const without=await controller.apply({{...{json.dumps(RECIPE)},terrain_import:null}});
+      process.stdout.write(JSON.stringify({{applied,withChoices,without}}));
+    """)
+    assert result["applied"] == [choices], "a recipe without choices leaves the Candidates step's own"
+    assert "variation choices" in result["withChoices"]
+    assert "variation choices" not in result["without"]
+
+
 def test_importing_a_file_checks_shape_first_and_a_refused_recipe_changes_nothing():
     result = _run("""
       const calls=[];const statuses=[];

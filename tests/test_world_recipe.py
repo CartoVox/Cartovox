@@ -303,5 +303,35 @@ class ThesisReadingTests(unittest.TestCase):
         self.assertEqual(boundary["cues"], [])
 
 
+class VariationChoiceTests(unittest.TestCase):
+    CHOICES = {'axes': ['mountains', 'rift_relief'], 'strength': 2.0, 'ranking': 'fit',
+               'keep_disabled': True, 'count': 6, 'trial_budget': 48, 'sequence_seed': 0,
+               'dimensions': {'mountains': {'strength': 0.5, 'direction': 'increase'}},
+               'amount_mode': 'relative', 'relative_percent': 10.0}
+
+    def _recipe(self, choices):
+        return {"kind": wr.RECIPE_KIND, "schema_version": 1, "seed": 7, "preset": "balanced",
+                "overrides": {}, "variation_choices": choices}
+
+    def test_a_sheet_recipe_carries_its_variation_choices_both_ways(self):
+        result = wr.normalise_recipe(self._recipe(self.CHOICES))
+        self.assertEqual(result["recipe"]["variation_choices"], self.CHOICES)
+        self.assertTrue(result["summary"]["has_variation_choices"])
+        self.assertIn("variation choices", result["summary"]["line"])
+        again = wr.normalise_recipe(json.loads(json.dumps(result["recipe"])))
+        self.assertEqual(again["recipe"]["variation_choices"], self.CHOICES)
+
+    def test_choices_off_the_served_list_are_named_and_left_out(self):
+        result = wr.normalise_recipe(self._recipe({**self.CHOICES, 'strength': 1.5}))
+        self.assertIsNotNone(result["recipe"])
+        self.assertIsNone(result["recipe"]["variation_choices"])
+        self.assertTrue(any("variation choices" in note for note in result["notes"]))
+
+    def test_a_sharing_code_carries_them_too(self):
+        from world.recipe_code import decode, encode
+        code = encode(self._recipe(self.CHOICES))["code"]
+        self.assertEqual(decode(code)["recipe"]["variation_choices"], self.CHOICES)
+
+
 if __name__ == "__main__":
     unittest.main()

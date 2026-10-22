@@ -203,6 +203,10 @@
         } else {
           hooks.clearTerrainImport?.();
         }
+        // A recipe without them leaves the Candidates step's own.
+        if (recipe.variation_choices && hooks.applyVariationChoices?.(recipe.variation_choices)) {
+          applied.push('variation choices');
+        }
         hooks.applyGenerationOptions?.({
           tier: recipe.tier, atlas: recipe.atlas,
           memory_profile: recipe.memory_profile,
