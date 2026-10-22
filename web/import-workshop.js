@@ -16,7 +16,7 @@
     const MAX_SOURCE_BYTES = 24 * 1024 * 1024;
     const OUTCOME_IDS = ['reconstruct', 'as_supplied', 'picture', 'project'];
     // Guide layers an import may carry beside its main map (world/import_guides.py).
-    const GUIDE_KINDS = Object.freeze(['height', 'biome', 'koppen', 'tectonic']);
+    const GUIDE_KINDS = Object.freeze(['height', 'biome', 'koppen', 'tectonic', 'rivers']);
 
     function create(context = {}) {
       const doc = context.document || {};
@@ -894,6 +894,10 @@
           changes: 'Draws the plates whose edges shape the generated mountains and coasts.',
           accept: '.png,.jpg,.jpeg,.webp,.tif,.tiff,.bmp',
           formats: 'An opaque PNG of 2 to 16 plates, at most 4 megapixels; or rough lines painted over any picture of your map, a JPEG up to 32,768 pixels wide.' }),
+        Object.freeze({ kind: 'rivers', title: 'Rivers and lakes', action: 'Add a river map',
+          changes: 'Draws your rivers, lakes and drainage basins: they become the world\'s rivers, and the ground is shaped so the water runs along them.',
+          accept: '.png,.jpg,.jpeg,.webp,.tif,.tiff,.bmp,.gif',
+          formats: 'A transparent PNG, or lines on white, showing the same area as your main map: rivers in one colour, lakes filled in another or drawn wide, and drainage-basin outlines in a third if you have them.' }),
       ]);
       const cardFor = kind => GUIDE_CARDS.find(card => card.kind === kind) || GUIDE_CARDS[0];
       // Guides that say what grows where: one at a time.
@@ -920,6 +924,25 @@
         return settings;
       }
 
+      /* How a river map is read (world/river_guide.py): the river, lake and
+         basin colours the author chose ("none" for no lakes or basins), the
+         colour tolerance, the gap joined, and whose rivers the world gets.
+         Absent ones are the reader's own. */
+      const RIVER_KEYS = Object.freeze(['river_colour', 'lake_colour', 'basin_colour', 'tolerance', 'gap', 'mode']);
+      function riverSettings(entry) {
+        const settings = {};
+        RIVER_KEYS.forEach(key => {
+          if (entry?.[key] !== undefined && entry?.[key] !== null) settings[key] = entry[key];
+        });
+        return settings;
+      }
+
+      function guideSettings(kind, entry) {
+        if (kind === 'tectonic') return tectonicSettings(entry);
+        if (kind === 'rivers') return riverSettings(entry);
+        return {};
+      }
+
       function guidePayload(upload) {
         const guides = upload?.guides;
         if (!guides || !GUIDE_KINDS.some(kind => guides[kind]?.data_url)) return null;
@@ -927,7 +950,7 @@
         GUIDE_KINDS.forEach(kind => {
           if (guides[kind]?.data_url) {
             payload[kind] = { name: guides[kind].name, data_url: guides[kind].data_url,
-              ...(kind === 'tectonic' ? tectonicSettings(guides[kind]) : {}) };
+              ...guideSettings(kind, guides[kind]) };
           }
         });
         return payload;
@@ -1045,6 +1068,16 @@
             <button type="button" class="btn btn-ghost btn-sm" data-import-key-download="biome" data-key-format="gpl" data-i18n="Palette for GIMP or Krita">Palette for GIMP or Krita</button>
           </div>`;
         }
+        if (kind === 'rivers') {
+          return `<ul class="import-guide-rule-list">
+            <li><strong data-i18n="Rivers:">Rivers:</strong> lines in one colour, found by themselves (a watery blue first, or black lines on a light picture) or picked by you. Thick strokes are thinned to their middles; an end that stops just short of another river, a lake or the coast is joined to it.</li>
+            <li><strong data-i18n="Lakes:">Lakes:</strong> areas filled in a second colour, or the river colour drawn wide. Each becomes a lake at the size you drew it, overflowing down the river that leaves it.</li>
+            <li><strong data-i18n="Drainage basins:">Drainage basins:</strong> outlines in a third colour, if you have them. The ground rises toward them, so the divides between your rivers lie where you drew them.</li>
+            <li><strong data-i18n="The ground follows your rivers:">The ground follows your rivers:</strong> each river runs toward the coast it reaches, and the ground under it is cut so the water never has to climb; the land beside it opens into a valley. Your coastline does not move.</li>
+            <li><strong data-i18n="Whose rivers:">Whose rivers:</strong> with Only my rivers, no generated river is drawn where the water reaches yours; elsewhere CartoVox still adds its own. Mine plus generated tributaries lets generated streams join your rivers.</li>
+            <li>A river network that reaches neither the coast nor a lake is ringed in red: its water runs to its lowest end and on by the ground.</li>
+          </ul>`;
+        }
         return `<ul class="import-guide-rule-list">
           <li><strong data-i18n="Boundary lines:">Boundary lines:</strong> thin black or grey lines on white, as a PNG or JPEG; each closed interior is a plate. Specks, lettering, gaps up to 1% of the width and lines that stop at the left or right edge are forgiven; an open end left over is ringed in red on the picture.</li>
           <li><strong data-i18n="Plate colours:">Plate colours:</strong> exact solid colours, one per plate, with no outlines, labels or blended edges.</li>
@@ -1079,6 +1112,8 @@
           detail = `${escapeHtml(read.summary || '')}${zones ? `</p><p class="import-zone-chips">${zones}` : ''}`;
         } else if (kind === 'biome') {
           detail = escapeHtml(read.summary || 'Classes read.');
+        } else if (kind === 'rivers') {
+          detail = escapeHtml(read.summary || '');
         } else {
           detail = escapeHtml(`${read.plate_count || 0} plate regions, read as ${
             { 'plate-colors': 'plate colours', 'painted-lines': 'painted lines' }[read.format]
@@ -1110,6 +1145,7 @@
             koppen: 'As read: each zone in its colour; checkered grey is not recognised',
             biome: 'As read: each class in its colour; checkered grey is plain land',
             tectonic: 'Plate regions · coastline in white · boundaries in dark ink',
+            rivers: 'As read: rivers pale blue, lakes blue, joined gaps amber, basin outlines violet; a red ring marks a river that reaches no coast or lake',
           }[kind])}</figcaption></figure>`
           : `<div class="import-guide-picture is-empty" aria-hidden="true"><span>${chosen && !error ? 'Reading' : 'No file yet'}</span></div>`;
         const stateName = error ? 'error' : read ? 'read' : chosen ? 'reading' : 'empty';
@@ -1136,6 +1172,7 @@
               </div>
             </div>
             ${kind === 'tectonic' && chosen && chosen.format === 'painted-lines' ? renderPainted(chosen, read) : ''}
+            ${kind === 'rivers' && chosen ? renderRivers(chosen, read) : ''}
           </article>`;
       }
 
@@ -1206,6 +1243,47 @@
           </section>`;
       }
 
+      /* A river map's colours and choices (world/river_guide.py): each
+         colour detected or the author's, lakes and basins switched off with
+         "None", the tolerance, and whose rivers the world gets. */
+      function renderRivers(chosen, read) {
+        const colour = key => String(chosen[key] && chosen[key] !== 'none' ? chosen[key]
+          : (read?.[key] && read[key] !== 'none' ? read[key] : '#2060d0'));
+        const off = key => chosen[key] === 'none' || (!chosen[key] && read?.[key] === 'none');
+        const source = key => chosen[key] ? (chosen[key] === 'none' ? '' : t('Your colour'))
+          : read?.[`${key}_source`] === 'detected' ? t('Detected') : '';
+        const tolerance = Math.round(Number(chosen.tolerance ?? read?.tolerance ?? 90));
+        const mode = chosen.mode || read?.mode || 'only-mine';
+        const field = (key, label, canSwitchOff) => `<div class="import-painted-colour">
+            <label class="import-painted-field"><span>${escapeHtml(t(label))}</span>
+              <input type="color" data-import-rivers-colour="${key}" value="${escapeHtml(colour(key))}" ${off(key) ? 'disabled' : ''}></label>
+            ${canSwitchOff ? `<label class="import-painted-field"><input type="checkbox" data-import-rivers-none="${key}" ${off(key) ? 'checked' : ''}><span data-i18n="None">None</span></label>` : ''}
+            ${source(key) ? `<small class="import-painted-source">${escapeHtml(source(key))}</small>` : ''}
+          </div>`;
+        const chosenAny = ['river_colour', 'lake_colour', 'basin_colour'].some(key => chosen[key]);
+        return `<section class="import-painted" data-import-rivers>
+            <fieldset class="import-painted-controls">
+              <legend data-i18n="Read the river map">Read the river map</legend>
+              ${field('river_colour', 'River colour', false)}
+              ${field('lake_colour', 'Lake colour', true)}
+              ${field('basin_colour', 'Basin outline colour', true)}
+              ${chosenAny ? '<button type="button" class="text-btn" data-import-rivers-detect data-i18n="Detect again">Detect again</button>' : ''}
+              <label class="import-painted-field"><span data-i18n="Colour tolerance">Colour tolerance</span>
+                <input type="range" data-import-rivers-tolerance min="10" max="220" step="5" value="${tolerance}">
+                <output>${tolerance}</output></label>
+            </fieldset>
+            <fieldset class="import-painted-controls">
+              <legend data-i18n="Whose rivers">Whose rivers</legend>
+              <label class="import-painted-field"><span data-i18n="Rivers in the world">Rivers in the world</span>
+                <select data-import-rivers-mode>
+                  <option value="only-mine" ${mode === 'only-mine' ? 'selected' : ''} data-i18n="Only my rivers">Only my rivers</option>
+                  <option value="with-tributaries" ${mode === 'with-tributaries' ? 'selected' : ''} data-i18n="Mine plus generated tributaries">Mine plus generated tributaries</option>
+                </select></label>
+              <p class="side-note" data-keep-note data-i18n="Where no water reaches your rivers, CartoVox adds its own either way.">Where no water reaches your rivers, CartoVox adds its own either way.</p>
+            </fieldset>
+          </section>`;
+      }
+
       /* How each kind is read, in full, below the cards: visible before any
          file is chosen, and each section one click from its card. */
       function renderGuideExplanations() {
@@ -1242,7 +1320,7 @@
                  aria-label="Choose a guide layer file" data-i18n-attrs="aria-label">`;
         const side = `<fieldset class="import-guides" data-import-guides>
             <legend data-tip="Guide layers are extra maps of the same area. Each is stretched to cover your main map's whole sheet and given the same crop, turns and flips; if its proportions differ from the main map's by more than ${warning}% it is still stretched, and its card says so. The main map keeps the coastline: outside it everything is water, and a guide never moves land or sea. A colour a guide cannot read is left to the simulation.">Guide layers <small data-i18n="optional">optional</small></legend>
-            <p class="import-guide-intro" data-keep-note data-i18n="Add separate height, climate, biome and plate maps to combine them with your main map. Every guide must show the same area as the main map.">Add separate height, climate, biome and plate maps to combine them with your main map. Every guide must show the same area as the main map.</p>
+            <p class="import-guide-intro" data-keep-note data-i18n="Add separate height, climate, biome, plate and river maps to combine them with your main map. Every guide must show the same area as the main map.">Add separate height, climate, biome, plate and river maps to combine them with your main map. Every guide must show the same area as the main map.</p>
             <ul class="import-guide-shared">
               <li><strong data-i18n="Same area, same sheet.">Same area, same sheet.</strong> Each guide is stretched to cover your main map's whole sheet, then given the same crop, turns and flips. If its proportions differ by more than ${warning}% it is still stretched, and its card says so.</li>
               <li><strong data-i18n="Your main map keeps the coastline.">Your main map keeps the coastline.</strong> Outside it everything is water; a guide never moves land or sea.</li>
@@ -2193,7 +2271,7 @@
               kept[kind] = { name: String(entry.name || `${kind}-guide.png`),
                 size: Number(entry.size) || entry.data_url.length, data_url: entry.data_url,
                 // A plate map is read in the format it was confirmed in.
-                ...(kind === 'tectonic' ? tectonicSettings(entry) : {}) };
+                ...guideSettings(kind, entry) };
             }
           });
           if (GUIDE_KINDS.some(kind => kept[kind])) state.terrainImportUpload.guides = kept;
@@ -2763,6 +2841,20 @@
         listen(drop, 'drop', event => readImportFiles(
           event.dataTransfer?.files));
         listen(panel, 'change', event => {
+          const riverEntry = event.target.closest?.('[data-import-rivers]')
+            ? state.terrainImportUpload?.guides?.rivers : null;
+          if (riverEntry) {
+            const data = event.target.dataset;
+            if (data.importRiversColour !== undefined) riverEntry[data.importRiversColour] = event.target.value;
+            else if (data.importRiversNone !== undefined) {
+              if (event.target.checked) riverEntry[data.importRiversNone] = 'none';
+              else delete riverEntry[data.importRiversNone];
+            } else if (data.importRiversTolerance !== undefined) riverEntry.tolerance = Number(event.target.value);
+            else if (data.importRiversMode !== undefined) riverEntry.mode = event.target.value;
+            else return;
+            inspectImportSource();
+            return;
+          }
           const paintedEntry = event.target.closest?.('[data-import-painted]')
             ? state.terrainImportUpload?.guides?.tectonic : null;
           if (paintedEntry) {
@@ -2980,6 +3072,12 @@
           if (target.closest?.('[data-import-arrange]')) {
             const arrangement = state.terrainImportUpload?.mosaic;
             if (arrangement) context.openMosaic?.({ arrangement });
+            return;
+          }
+          const riverEntry = state.terrainImportUpload?.guides?.rivers;
+          if (riverEntry && target.closest?.('[data-import-rivers-detect]')) {
+            ['river_colour', 'lake_colour', 'basin_colour'].forEach(key => delete riverEntry[key]);
+            inspectImportSource();
             return;
           }
           const paintedEntry = state.terrainImportUpload?.guides?.tectonic;
