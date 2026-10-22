@@ -187,9 +187,10 @@ This note grows as the work lands.
   beside the original. Find a stage in this history looks through the saved
   eras for a supercontinent, its breakup or scattered continents and shows
   the latest match; it never keeps an era or builds a world by itself.
-- "Metal-rich mountains" in a description now proposes richer metal-bearing
-  mountain geology, in both resource provinces and single deposits, without
-  touching coal or oil.
+- "Metal-rich mountains" in a description puts extra iron, copper, gold,
+  silver and tin in fold belts and beside colliding or subducting plates,
+  where real ore belts lie, not on any high ground; coal and oil are left
+  alone.
 
 ## Imported and drawn worlds
 
@@ -297,6 +298,9 @@ This note grows as the work lands.
   their names through later rebuilds.
 - A rebuild that finishes in the background refreshes the open world without
   pulling you out of Travel, Write or wherever you had moved to.
+- A described region asks for a mineral only when the words say so ("silver
+  veins", "deposits of salt", "hills rich in gold"): "a rich kingdom of salt
+  traders" no longer places a salt mine.
 
 ## Render Studio
 
@@ -437,6 +441,11 @@ This note grows as the work lands.
   coastline mask. Rebuild map is still the way to carry everything you made.
 - Languages and Faiths are no longer offered on a world that has no
   languages or faiths to map; the layer list says why.
+- The natural-colour map, and its copy in the Terrain kit, shades the relief
+  for your planet's own size rather than Earth's.
+- Every map in the map browser shades its relief, and draws its river
+  courses when enlarged, for your planet's own size rather than Earth's;
+  saved pictures are drawn again once.
 
 ## Writing, lore and history
 
@@ -510,6 +519,8 @@ This note grows as the work lands.
   climate or ground.
 - Tiny islands near a larger natural region of the same terrain and climate
   now belong to that region instead of each becoming a region of its own.
+- The sky explorer reads back moon, planet and constellation names with
+  accents correctly on Windows.
 
 ## Speed and memory
 
@@ -558,6 +569,8 @@ This note grows as the work lands.
   saved, so the next quick rebuild can still start partway through.
 - The Library opens with less to load: the export tools wait until you open
   a world or choose a backup to import.
+- Renaming a story pin or making other edits that place no deposits no
+  longer makes the mineral deposits layer work everything out again.
 
 ## Saving, updating and the Library
 
@@ -602,6 +615,9 @@ This note grows as the work lands.
   files and 40 GB.
 - A terrain-only rebuild of a world whose plates have broken into pieces no
   longer refuses its saved plate map as a bad drawing.
+- Regenerating a world made with an earlier build renames its natural
+  regions and many of its places, because tiny islands now share a region
+  with the matching coast beside them; the update notice says so.
 
 ## Settings and the app
 
