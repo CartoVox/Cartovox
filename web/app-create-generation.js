@@ -207,7 +207,6 @@
         return {
           seed: Number(world.seed),
           search_seed: world.search_seed ?? null,
-          ...(world.seed_plan ? {seed_plan:world.seed_plan} : {}),
           ...(world.variation_sampling ? {variation_sampling:world.variation_sampling} : {}),
           parent_seed: world.parent_seed ?? null,
           inputs_hash: world.inputs_hash || null,
