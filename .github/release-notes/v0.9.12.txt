@@ -220,6 +220,8 @@ This note grows as the work lands.
   open ocean, like the outline of a sunken continent with nothing inside.
   The whole cut-off arm now sinks with its shelf, and those rings are gone.
   Worlds without a continent count are unchanged.
+- Create's scrolling panels, such as "Your world so far", fade at the edge
+  that has more beyond it, so a list that scrolls no longer looks cut off.
 
 ## Imported and drawn worlds
 
@@ -379,6 +381,16 @@ This note grows as the work lands.
   nation keeps its own capital, name and number, and its settings follow it
   through later rebuilds; if a rebuild no longer founds it, they are listed
   in the released-names review.
+- Sculpt now stands in a column beside the map instead of floating over it:
+  the map starts at the column's edge and fits the room that is left, so
+  nothing covers the ground you are shaping. Hide controls folds the column
+  to a slim rail of the tool icons (hover one for its name) and gives the
+  map its room back; Sculpt remembers which way you left it. On narrow
+  windows Sculpt keeps its sheet below the map.
+- While the full Sculpt column is open the planet card steps aside; it comes
+  back when you fold the column or close Sculpt. Panels you have dragged
+  elsewhere on the map keep clear of the column and go back where you left
+  them when it closes.
 
 ## Render Studio
 
@@ -531,6 +543,11 @@ This note grows as the work lands.
 - A folded planet card is now a small "Planet" button on the map's top row,
   beside the resolution line, instead of an empty header box over the map.
   Click it to open the globe and its measurements again.
+- Map appearance fits above the toolbar on laptop screens: it scrolls inside
+  itself, keeps its name and a close button at the top, and no longer runs
+  under the toolbar's grip. The Export and Tools menus clear the grip too.
+- On larger screens the Map aids in Map appearance show their names under
+  their icons; on smaller ones the names are in their tooltips.
 
 ## Writing, lore and history
 
@@ -716,6 +733,9 @@ This note grows as the work lands.
 - A world restored from a compact backup no longer looks like an interrupted
   build just because its generated Compendium pages were left out of the
   backup.
+- The Library's sections (Start something new, World Library, World
+  collection, Trash) share one heading style, and the four ways to start a
+  world look alike until you point at one.
 
 ## Settings and the app
 
@@ -747,6 +767,8 @@ This note grows as the work lands.
   off, or that realm reach, wilderness share and the realm grid do nothing
   with realms or roads off. Sky & planet and the Nations preview still use
   them, and each setting's help now says so.
+- The rebuild review, and the other short questions the app asks in the same
+  dialog, start their first line clear of the header's rule.
 
 ## Known limits
 
