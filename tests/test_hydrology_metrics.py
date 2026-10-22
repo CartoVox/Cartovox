@@ -47,6 +47,22 @@ def test_main_stem_follows_the_longest_chain_and_hack_fits_a_power_law():
     assert hm.hack_exponent(synthetic[:3])["exponent"] is None
 
 
+def test_rivers_sharing_a_mouth_cell_keep_their_own_basin_areas():
+    # A drowned confluence: the trunk and its tributary now reach the sea in
+    # the same cell, which holds both basins' drainage. Each keeps its own.
+    reaches = [
+        {"id": 1, "length_km": 900.0, "downstream_reach": -1,
+         "cells": [0, 1, 2], "start": {"cell": 0}, "end": {"cell": 2}},
+        {"id": 2, "length_km": 120.0, "downstream_reach": -1,
+         "cells": [3, 2], "start": {"cell": 3}, "end": {"cell": 2}},
+        {"id": 3, "length_km": 300.0, "downstream_reach": -1,
+         "cells": [4, 5], "start": {"cell": 4}, "end": {"cell": 5}},
+    ]
+    drainage = np.array([100.0, 4800.0, 5300.0, 400.0, 50.0, 700.0])
+    assert sorted(hm.main_stem_lengths(reaches, drainage)) == [
+        (400.0, 120.0), (700.0, 300.0), (4800.0, 900.0)]
+
+
 def test_hypsometry_monotonicity_seasonal_closure_and_water_balance():
     elevation = np.array([np.linspace(100.0, 400.0, 8),
                           np.linspace(100.0, 250.0, 8)])

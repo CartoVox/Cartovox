@@ -383,7 +383,8 @@ def main_stem_lengths(reaches: Sequence[Mapping[str, Any]],
 
     The main stem is the longest upstream chain of reach lengths draining to
     the terminal reach; the basin area is the drainage area saved at the
-    terminal reach's end cell.
+    terminal reach's end cell, or at its last cell above the end when other
+    terminal reaches end in the same cell.
     """
 
     by_id = {}
@@ -422,12 +423,21 @@ def main_stem_lengths(reaches: Sequence[Mapping[str, Any]],
         longest[terminal] = max(longest.get(terminal, 0.0), distance[reach_id])
     flat = (np.asarray(drainage_km2, dtype=float).reshape(-1)
             if drainage_km2 is not None else None)
+    ends = [_cell_of(by_id[terminal].get("end")) for terminal in longest]
+    sharing = {cell for cell in ends if ends.count(cell) > 1}
     pairs = []
     for terminal, length in longest.items():
         end = _cell_of(by_id[terminal].get("end"))
         if flat is None or not (0 <= end < flat.size):
             continue
         area = float(flat[end])
+        if end in sharing:
+            # Rivers that reach the sea in one cell (a drowned confluence, a
+            # ria taking two rivers) each drain only their own basin, not the
+            # sum that cell holds: read the reach's last cell above the end.
+            cells = [_cell_of(cell) for cell in by_id[terminal].get("cells") or ()]
+            if len(cells) >= 2 and cells[-1] == end and 0 <= cells[-2] < flat.size:
+                area = float(flat[cells[-2]])
         if area > 0 and length > 0:
             pairs.append((area, length))
     return pairs
