@@ -89,7 +89,8 @@ def test_a_refresh_does_not_make_an_old_sky_draft_safe_to_overwrite(atlas_page):
     # A date refresh must retain the draft's original revision, not silently
     # authorize overwriting a newer setup that was read in the background.
     with page.expect_response(lambda r:'/observatory?' in r.url):
-        page.locator('#sky-refresh').click()
+        page.locator('#sky-hour').evaluate(
+            "el => { el.value = '3'; el.dispatchEvent(new Event('change', {bubbles: true})); }")
     expect(page.locator('#sky-status')).to_have_text('')
     page.locator('#sky-save').click()
     expect(page.locator('#sky-status')).to_contain_text('changed')

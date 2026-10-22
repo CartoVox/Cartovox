@@ -3,15 +3,26 @@
  if(typeof module!=='undefined'&&module.exports)module.exports=api;if(root)root.AtlasSkyObservatory=api;
 }(typeof globalThis!=='undefined'?globalThis:this,function(){'use strict';
  const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- const t=(key)=>globalThis.AtlasInterfaceLanguage?.t(key)??key;
+ const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t(key,values)??key.replace(/\{(\w+)\}/g,(m,n)=>(n in values?String(values[n]):m));
  const fields={moons:[['name','Name'],['mass_lunar','Mass (Moons)'],['radius_km','Radius (km)'],['distance_km','Orbit radius (km)'],['inclination_deg','Inclination (°)'],['node_deg','Ascending node (°)'],['phase_deg','Initial phase (°)'],['albedo','Albedo']],
  planets:[['name','Name'],['radius_earth','Radius (Earths)'],['distance_au','Orbit radius (AU)'],['phase_deg','Initial phase (°)'],['albedo','Albedo']],
  impacts:[['name','Name'],['lat','Latitude'],['lon','Longitude'],['radius_km','Radius (km)']]};
  const defaults={moons:{name:'Moon',mass_lunar:.1,radius_km:800,distance_km:200000,inclination_deg:5,node_deg:0,phase_deg:0,albedo:.12},
  planets:{name:'Companion',radius_earth:1,distance_au:1.7,phase_deg:90,albedo:.3},impacts:{name:'Authored impact',lat:0,lon:0,radius_km:25}};
+ const LAYERS=[['daylight','Day & night'],['polar','Polar day / night'],['aurora','Auroral oval scenario'],['eclipse','Solar eclipse footprint'],['stars','Night sky'],['impacts','Authored impact zones']];
+ /* The key for each picture, in the colours world/sky_observatory.py paints
+    with: a swatch, a line or the observer's ring. */
+ const KEYS={
+  daylight:[['swatch','rgb(12,22,40)','Night'],['swatch','rgb(87,105,110)','Twilight'],['swatch','rgb(162,187,180)','Daylight'],['ring','','Observer']],
+  polar:[['swatch','rgb(7,12,32)','Polar night'],['swatch','rgb(255,231,139)','Polar day'],['swatch','rgb(95,105,120)','Day and night'],['ring','','Observer']],
+  aurora:[['swatch','rgb(77,242,210)','Auroral oval'],['swatch','rgb(12,22,40)','Night'],['ring','','Observer']],
+  eclipse:[['swatch','rgb(144,123,213)','Partial eclipse'],['swatch','rgb(241,168,64)','Annular eclipse'],['swatch','rgb(249,239,168)','Total eclipse'],['line','rgb(250,240,174)','Eclipse track'],['ring','','Observer']],
+  stars:[['dot','rgb(227,234,250)','Star'],['line','rgb(84,134,148)','Constellation'],['dot','rgb(240,217,161)','Moon']],
+  impacts:[['swatch','rgb(236,153,70)','Impact zone'],['cross','rgb(255,228,172)','Impact centre'],['ring','','Observer']]};
+ const SEASONS={spring:'Northern spring',summer:'Northern summer',autumn:'Northern autumn',winter:'Northern winter'};
  function create(context={}){
   const doc=context.document,request=context.fetch,state=context.state||{},win=context.window||doc?.defaultView;
-  let host,initialized=false,version=0,worldId=null,revision=null,draft=null,data=null,timer=null,returnFocus=null,playing=false,playEpoch=0,draftEpoch=0,saveVersion=0,stageObserver=null;
+  let host,initialized=false,version=0,worldId=null,revision=null,draft=null,data=null,timer=null,returnFocus=null,playing=false,playEpoch=0,draftEpoch=0,saveVersion=0,stageObserver=null,calendar=null,calendarWorld=null,settle=null;
   const listeners=[];const node=id=>doc?.getElementById(id);
   function listen(el,type,fn){if(el?.addEventListener){el.addEventListener(type,fn);listeners.push([el,type,fn]);}}
   function status(text){const el=node('sky-status');if(el)el.textContent=text;}
@@ -23,19 +34,61 @@
    ].map(([k,l])=>control(k,l,draft[k])).join('')}</div>`+Object.keys(fields).map(kind=>`<fieldset><legend data-i18n="${escape({moons:'Additional moons',planets:'Companion planets',impacts:'Authored impact zones'}[kind])}">${escape(t({moons:'Additional moons',planets:'Companion planets',impacts:'Authored impact zones'}[kind]))}</legend>${draft[kind].map((row,index)=>`<div class="sky-body-row sky-fields" data-sky-kind="${kind}" data-sky-index="${index}">${fields[kind].map(([k,l])=>`<label><span data-i18n="${escape(l)}">${escape(t(l))}</span><input data-sky-body="${k}" type="${k==='name'?'text':'number'}" ${k==='name'?'maxlength="80"':'step="any"'} value="${escape(row[k])}"></label>`).join('')}<button type="button" class="btn btn-ghost btn-sm" data-sky-remove="${kind}" data-index="${index}" data-i18n="Remove">${escape(t('Remove'))}</button></div>`).join('')}<button type="button" class="btn btn-ghost btn-sm" data-sky-add="${kind}" data-i18n="Add" ${draft[kind].length>=({moons:4,planets:6,impacts:64}[kind])?'disabled':''}>${escape(t('Add'))}</button></fieldset>`).join('')+
     `<label><span data-i18n="Constellation names">${escape(t('Constellation names'))}</span><textarea id="sky-constellation-names" rows="3" maxlength="1000" data-i18n-attrs="placeholder" placeholder="${escape(t('One name per line'))}">${escape(draft.constellation_names.join('\n'))}</textarea></label>`;
   }
+  /* The date in the world's own calendar: its moon's months when it has a
+     moon (world/calendar.py), else the day of its year, with the northern
+     season either way. */
+  function yearDays(){return Number(data?.year_days||calendar?.year?.days)||365;}
+  function dateText(day){
+   const synodic=Number(calendar?.month?.synodic_days),whole=Math.floor(day);
+   const said=synodic>0
+    ?t('Month {month}, day {day}',{month:Math.floor(day/synodic)+1,day:Math.floor(day-Math.floor(day/synodic)*synodic)+1})
+    :t('Day {day} of {days}',{day:whole+1,days:Math.round(yearDays())});
+   const year=yearDays();
+   const season=(calendar?.seasons||[]).find(row=>((day-Number(row.starts_on_day))%year+year)%year<Number(row.length_days));
+   return season&&SEASONS[season.id]?`${said} · ${t(SEASONS[season.id])}`:said;
+  }
+  /* Local solar time: midnight is 0 and noon is half the world's day. */
+  function hourText(hour){
+   const day=Number(data?.day_length_hours)||24,step=day/96;
+   if(Math.abs(hour-day/2)<step/2)return t('Noon');
+   if(hour<step/2||hour>day-step/2)return t('Midnight');
+   const minutes=Math.round(hour*60);
+   return `${String(Math.floor(minutes/60)).padStart(2,'0')}:${String(minutes%60).padStart(2,'0')}`;
+  }
+  function observerText(){
+   const lat=Number(node('sky-lat').value)||0,lon=Number(node('sky-lon').value)||0;
+   // Written as the planet card writes its coordinates (globe.js).
+   return `${Math.abs(lat).toFixed(1)}°${lat<0?'S':'N'} ${Math.abs(lon).toFixed(1)}°${lon<0?'W':'E'}`;
+  }
+  function readouts(){
+   const day=Number(node('sky-day').value)||0,hour=Number(node('sky-hour').value)||0;
+   const date=dateText(day),time=hourText(hour);
+   node('sky-day-label').textContent=date;node('sky-day').setAttribute('aria-valuetext',date);
+   node('sky-hour-label').textContent=time;node('sky-hour').setAttribute('aria-valuetext',time);
+   const dayHours=Number(data?.day_length_hours)||24;
+   node('sky-hour-caption').textContent=Math.abs(dayHours-24)<.01?t('Local solar time'):t('Local solar time · {hours}-hour day',{hours:Number(dayHours.toFixed(2))});
+   node('sky-observer-readout').textContent=observerText();
+   const marker=node('sky-marker'),lat=Math.max(-90,Math.min(90,Number(node('sky-lat').value)||0)),lon=Number(node('sky-lon').value)||0;
+   marker.style.left=`${((lon+180)%360+360)%360/3.6}%`;marker.style.top=`${(90-lat)/1.8}%`;
+  }
+  function key(){
+   const layer=node('sky-layer').value;
+   node('sky-legend').innerHTML=(KEYS[layer]||[]).map(([kind,colour,label])=>`<span class="sky-key-item"><i class="sky-key-${kind}" aria-hidden="true"${colour?` style="--sky-key:${colour}"`:''}></i>${escape(t(label))}</span>`).join('');
+   const stars=layer==='stars';
+   node('sky-observer-hint').textContent=t(stars?'The sky as the observer sees it. Choose where they stand on any other layer.':'Click the map to move the observer.');
+  }
   function translate(){if(!host)return;
-   host.querySelector('.explorer-panel-head strong').textContent=t('Sky & planet');
-   for(const[id,key]of [['sky-save','Save sky setup'],['sky-refresh','Update'],['sky-export','Export']])node(id).textContent=t(key);
-   node('sky-setup-section').querySelector('summary').textContent=t('Sky setup');
-   node('sky-assumptions').querySelector('summary').textContent=t('Model assumptions');
+   for(const[selector,label]of [['#sky-title','Sky & planet'],['#sky-eyebrow','Weather'],['#sky-save','Save sky setup'],['#sky-refresh','Try again'],['#sky-export','Export'],
+    ['#sky-setup-section > summary','Sky setup'],['#sky-assumptions > summary','Model assumptions'],['#sky-position > summary','Exact position'],
+    ['#sky-layer-caption','Layer'],['#sky-day-caption','Date'],['#sky-observer-caption','Observer'],['#sky-lat-caption','Latitude'],['#sky-lon-caption','Longitude'],
+    ['#sky-assumptions .side-note','Local solar time: midnight is 0; noon is half the day length.']])host.querySelector(selector).textContent=t(label);
    host.setAttribute('aria-label',t('Sky & planet'));
    node('sky-export').title=t('Export sky catalogue');node('sky-export').setAttribute('aria-label',t('Export sky catalogue'));
    host.querySelector('.sky-close').setAttribute('aria-label',t('Close sky & planet'));
    node('sky-map').alt=t('Planetary sky map');node('sky-stars').setAttribute('aria-label',t('Local night sky'));
    node('sky-play').textContent=t(playing?'Pause':'Play');
-   const labels={'daylight':'Day & night','polar':'Polar day / night','aurora':'Auroral oval scenario','eclipse':'Solar eclipse footprint','stars':'Night sky','impacts':'Authored impact zones'};
-   for(const option of node('sky-layer').options)option.textContent=t(labels[option.value]);
-   for(const[k,label]of [['day','Day of year'],['hour','Local hour'],['lat','Latitude'],['lon','Longitude'],['layer','Layer']]){const input=node('sky-'+k);if(input.parentNode.firstChild?.nodeType===3)input.parentNode.firstChild.textContent=t(label);}
+   for(const option of node('sky-layer').options)option.textContent=t(LAYERS.find(([k])=>k===option.value)[1]);
+   key();readouts();
   }
   function drawStars() {
    const canvas=node('sky-stars');if(!canvas||!data||canvas.hidden)return;
@@ -78,7 +131,8 @@
    if(!data)return;
    const stars=node('sky-layer').value==='stars';node('sky-stage').classList.toggle('is-sky-chart',stars);node('sky-map').hidden=stars;node('sky-stars').hidden=!stars;
    if(stars)drawStars();else node('sky-map').src=data.image;
-   node('sky-hour').max=String(data.day_length_hours);node('sky-day').max=String(Math.max(0,data.year_days-.0001));
+   node('sky-hour').max=String(data.day_length_hours);node('sky-hour').step=String(data.day_length_hours/96);node('sky-day').max=String(Math.max(0,Math.ceil(data.year_days)-1));
+   readouts();
    const report=node('sky-report');
    const expanded=new Set([...report.querySelectorAll('details[open]')].map(el=>el.dataset.skyReading));
    const focus=doc.activeElement.closest?.('#sky-report details')?.dataset.skyReading;
@@ -91,17 +145,25 @@
    if(focus)report.querySelector(`[data-sky-reading="${focus}"] > summary`)?.focus({preventScroll:true});
    node('sky-warnings').textContent=data.screen.warnings.join(' · ');
    node('sky-limits').textContent=data.limits;
-   node('sky-legend').textContent=t({daylight:'White ring: observer.',polar:'Dark: polar night · gold: polar day.',aurora:'Magnetic oval on the night side.',eclipse:'Purple: partial · amber: annular · pale: total.',stars:'Observer’s horizon',impacts:'Crosses: impact centres · ring: observer.'}[node('sky-layer').value]);
+  }
+  async function loadCalendar(id){
+   if(calendarWorld===id)return;calendarWorld=id;calendar=null;
+   try{const response=await request(`/api/worlds/${encodeURIComponent(id)}/calendar`);if(!response.ok)return;
+    const body=await response.json();if(calendarWorld===id&&state.activeWorldId===id){calendar=body;if(host?.open)readouts();}
+   }catch(_error){/* The date reads as a day of the year without it. */}
   }
   async function refresh(first=false){if(!initialized||!host?.open)return;const id=state.activeWorldId;if(!id)return;
-   const token=++version;worldId=id;status(t('Loading…'));node('sky-export').disabled=true;node('sky-stage').setAttribute('aria-busy','true');
+   if(settle!==null){win?.clearTimeout(settle);settle=null;}
+   const token=++version;worldId=id;status(t('Loading…'));node('sky-refresh').hidden=true;node('sky-export').disabled=true;node('sky-stage').setAttribute('aria-busy','true');
    const query=new URLSearchParams(Object.fromEntries(['day','hour','lat','lon','layer'].map(k=>[k,node('sky-'+k)?.value||'0'])));
    try{const response=await request(`/api/worlds/${encodeURIComponent(id)}/observatory?${query}`);const body=await response.json();
     if(token!==version||state.activeWorldId!==id||!host.open)return;if(!response.ok)throw Error(body.error||t('Could not load sky'));
     data=body;if(first||!draft){revision=body.revision;draft=body.setup;form();node('sky-save').disabled=false;}node('sky-play').disabled=false;node('sky-export').disabled=false;render();status('');return true;
-   }catch(error){if(token===version&&state.activeWorldId===id){data=null;node('sky-play').disabled=true;node('sky-map').hidden=true;node('sky-stars').hidden=true;node('sky-report').textContent='';status(error.message);}}
+   }catch(error){if(token===version&&state.activeWorldId===id){data=null;node('sky-play').disabled=true;node('sky-map').hidden=true;node('sky-stars').hidden=true;node('sky-report').textContent='';status(error.message);node('sky-refresh').hidden=false;}}
    finally{if(token===version)node('sky-stage').setAttribute('aria-busy','false');}
   }
+  /* A dragged slider asks once it rests, not for every pixel it passes. */
+  function refreshSoon(){readouts();if(settle!==null)win?.clearTimeout(settle);settle=win.setTimeout(()=>{settle=null;refresh();},140);}
   async function save(){pause();if(!draft||worldId!==state.activeWorldId)return;const epoch=draftEpoch,id=worldId,saveToken=++saveVersion;
    const button=node('sky-save');button.disabled=true;status(t('Saving…'));
    try{const response=await request(`/api/worlds/${encodeURIComponent(id)}/observatory`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision,setup:draft})});const body=await response.json();
@@ -113,33 +175,67 @@
   async function playTick() {
    timer=null;const epoch=playEpoch;
    if(!playing||!initialized||!host?.open||doc.hidden){pause();return;}
-   const dayHours=data?.day_length_hours||24,yearDays=data?.year_days||365;
+   const dayHours=data?.day_length_hours||24,days=data?.year_days||365;
    const totalHours=Number(node('sky-hour').value)+dayHours/48;
-   // Keep the selected season's fractional date anchor. Moving that fraction
-   // into the local clock changes midnight to noon on the first play step.
-   node('sky-day').value=String((Number(node('sky-day').value)+Math.floor(totalHours/dayHours))%yearDays);
+   // Keep the selected date as it is; the clock carries into the next day
+   // rather than moving the date's anchor into the local clock.
+   node('sky-day').value=String((Number(node('sky-day').value)+Math.floor(totalHours/dayHours))%Math.ceil(days));
    node('sky-hour').value=String(totalHours%dayHours);
    const ok=await refresh();if(epoch!==playEpoch||!playing)return;
    if(ok)timer=win.setTimeout(playTick,500);else pause();
   }
   function togglePlay(){if(playing){pause();return;}if(!data)return;playing=true;node('sky-play').textContent=t('Pause');node('sky-play').setAttribute('aria-pressed','true');timer=win.setTimeout(playTick,500);}
-  function close(){pause();version++;if(timer!==null){win?.clearTimeout(timer);timer=null;}host?.close?.();returnFocus?.focus?.();}
+  function close(){pause();version++;if(timer!==null){win?.clearTimeout(timer);timer=null;}if(settle!==null){win?.clearTimeout(settle);settle=null;}host?.close?.();returnFocus?.focus?.();}
   function open(){if(!initialized||!state.activeWorldId)return;for(const key of ['sky-save','sky-play','sky-export'])node(key).disabled=true;returnFocus=doc.activeElement;host.showModal();
-   translate();node('sky-map').removeAttribute('src');node('sky-stars').getContext?.('2d')?.clearRect(0,0,720,400);node('sky-day').value=String(context.getDay?.()??0);node('sky-hour').value='0';draft=null;data=null;node('sky-report').textContent='';node('sky-warnings').textContent='';node('sky-setup').textContent='';refresh(true);
+   node('sky-map').removeAttribute('src');node('sky-stars').getContext?.('2d')?.clearRect(0,0,720,400);
+   // The year's length arrives with the first view; until then the slider
+   // must not clamp a late day of a long year.
+   node('sky-day').max='100000';node('sky-day').value=String(Math.round(context.getDay?.()??0));node('sky-hour').value='0';
+   draft=null;data=null;node('sky-report').textContent='';node('sky-warnings').textContent='';node('sky-setup').textContent='';
+   translate();loadCalendar(state.activeWorldId);refresh(true);
+  }
+  /* The observer stands where the map is clicked: the picture is the whole
+     world, equirectangular, so a point on it is a latitude and longitude. */
+  function placeObserver(event){
+   if(node('sky-layer').value==='stars'||!data)return;
+   const box=node('sky-map').getBoundingClientRect();if(!box.width||!box.height)return;
+   const x=Math.max(0,Math.min(1,(event.clientX-box.left)/box.width)),y=Math.max(0,Math.min(1,(event.clientY-box.top)/box.height));
+   node('sky-lat').value=(90-y*180).toFixed(1);node('sky-lon').value=(x*360-180).toFixed(1);
+   pause();readouts();refresh();
   }
   function init(){if(initialized)return controller;host=node('sky-observatory');if(!host)return controller;initialized=true;
-   host.innerHTML=`<header class="explorer-panel-head sky-header"><strong>${escape(t('Sky & planet'))}</strong><button type="button" class="icon-btn sky-close" data-panel-close aria-label="Close sky &amp; planet" data-i18n-attrs="aria-label">×</button></header>
-    <div class="sky-content"><div class="sky-controls sky-fields"><label>${escape(t('Layer'))}<select id="sky-layer">${[['daylight','Day & night'],['polar','Polar day / night'],['aurora','Auroral oval scenario'],['eclipse','Solar eclipse footprint'],['stars','Night sky'],['impacts','Authored impact zones']].map(([k,l])=>`<option value="${k}">${escape(t(l))}</option>`).join('')}</select></label>
-    ${['day','hour','lat','lon'].map((k,i)=>`<label>${escape(t(['Day of year','Local hour','Latitude','Longitude'][i]))}<input id="sky-${k}" type="number" step="any" min="${i===2?-90:i===3?-180:0}" ${i>1?`max="${i===2?90:180}"`:''} value="0"></label>`).join('')}</div><div class="sky-actions"><button id="sky-refresh" type="button" class="btn btn-ghost btn-sm">${escape(t('Update'))}</button><button id="sky-play" type="button" class="btn btn-ghost btn-sm" aria-pressed="false">${escape(t('Play'))}</button><button id="sky-export" type="button" class="btn btn-ghost btn-sm" title="${escape(t('Export sky catalogue'))}" aria-label="${escape(t('Export sky catalogue'))}">${escape(t('Export'))}</button></div><div class="sky-stage" id="sky-stage" aria-busy="false"><img id="sky-map" alt="${escape(t('Planetary sky map'))}"><canvas id="sky-stars" width="720" height="400" hidden aria-label="${escape(t('Local night sky'))}"></canvas></div>
-    <p id="sky-legend" class="side-note"></p><p id="sky-status" role="status" aria-live="polite"></p><div id="sky-report"></div><p id="sky-warnings" class="side-note"></p>
-    <details id="sky-setup-section"><summary>${escape(t('Sky setup'))}</summary><div id="sky-setup"></div><button id="sky-save" type="button" class="btn btn-primary">${escape(t('Save sky setup'))}</button></details>
-    <details id="sky-assumptions"><summary>${escape(t('Model assumptions'))}</summary><p class="side-note" data-i18n="Local solar time: midnight is 0; noon is half the day length.">${escape(t('Local solar time: midnight is 0; noon is half the day length.'))}</p><p id="sky-limits" class="side-note"></p></details></div>`;
+   host.setAttribute('aria-labelledby','sky-title');
+   host.innerHTML=`<div class="modal-head sky-head"><div><span class="eyebrow" id="sky-eyebrow">${escape(t('Weather'))}</span><h2 id="sky-title">${escape(t('Sky & planet'))}</h2></div>
+    <button type="button" class="close-modal sky-close" data-panel-close aria-label="Close sky &amp; planet" data-i18n-attrs="aria-label">&times;</button></div>
+    <div class="modal-body sky-body">
+     <div class="sky-main">
+      <div class="sky-stage" id="sky-stage" aria-busy="false"><img id="sky-map" alt="${escape(t('Planetary sky map'))}"><canvas id="sky-stars" width="720" height="400" hidden aria-label="${escape(t('Local night sky'))}"></canvas><span id="sky-marker" class="sky-marker" aria-hidden="true"></span></div>
+      <div id="sky-legend" class="sky-key"></div>
+      <div class="sky-time">
+       <button id="sky-play" type="button" class="btn btn-ghost btn-sm" aria-pressed="false">${escape(t('Play'))}</button>
+       <div class="sky-slider"><label for="sky-day"><span id="sky-day-caption">${escape(t('Date'))}</span><output id="sky-day-label" for="sky-day"></output></label><input id="sky-day" type="range" min="0" max="364" step="1" value="0"></div>
+       <div class="sky-slider"><label for="sky-hour"><span id="sky-hour-caption">${escape(t('Local solar time'))}</span><output id="sky-hour-label" for="sky-hour"></output></label><input id="sky-hour" type="range" min="0" max="24" step="0.25" value="0"></div>
+      </div>
+     </div>
+     <div class="sky-side">
+      <label class="sky-field"><span id="sky-layer-caption">${escape(t('Layer'))}</span><select id="sky-layer">${LAYERS.map(([k,l])=>`<option value="${k}">${escape(t(l))}</option>`).join('')}</select></label>
+      <div class="sky-observer"><span class="sky-caption" id="sky-observer-caption">${escape(t('Observer'))}</span><strong id="sky-observer-readout"></strong><p id="sky-observer-hint" class="sky-hint"></p>
+       <details id="sky-position"><summary>${escape(t('Exact position'))}</summary><div class="sky-fields"><label for="sky-lat"><span id="sky-lat-caption">${escape(t('Latitude'))}</span><input id="sky-lat" type="number" step="any" min="-90" max="90" value="0"></label><label for="sky-lon"><span id="sky-lon-caption">${escape(t('Longitude'))}</span><input id="sky-lon" type="number" step="any" min="-180" max="180" value="0"></label></div></details></div>
+      <div id="sky-report"></div><p id="sky-warnings" class="side-note"></p>
+      <details id="sky-setup-section"><summary>${escape(t('Sky setup'))}</summary><div id="sky-setup"></div><button id="sky-save" type="button" class="btn btn-primary">${escape(t('Save sky setup'))}</button></details>
+      <details id="sky-assumptions"><summary>${escape(t('Model assumptions'))}</summary><p class="side-note" data-i18n="Local solar time: midnight is 0; noon is half the day length.">${escape(t('Local solar time: midnight is 0; noon is half the day length.'))}</p><p id="sky-limits" class="side-note"></p></details>
+     </div>
+    </div>
+    <div class="modal-foot sky-foot"><p id="sky-status" role="status" aria-live="polite"></p><button id="sky-refresh" type="button" class="btn btn-ghost" hidden>${escape(t('Try again'))}</button><button id="sky-export" type="button" class="btn btn-secondary" title="${escape(t('Export sky catalogue'))}" aria-label="${escape(t('Export sky catalogue'))}">${escape(t('Export'))}</button></div>`;
    listen(host.querySelector('.sky-close'),'click',close);
    listen(host,'close',()=>{saveVersion++;pause();context.onClose?.();version++;if(timer!==null){win?.clearTimeout(timer);timer=null;}});
    listen(doc,'visibilitychange',()=>{if(doc.hidden)pause();});
-   listen(host.querySelector('.sky-controls'),'keydown',event=>{if(event.key==='Enter'&&event.target.matches('input')){event.preventDefault();pause();refresh();}});
+   listen(node('sky-position'),'keydown',event=>{if(event.key==='Enter'&&event.target.matches('input')){event.preventDefault();pause();readouts();refresh();}});
+   listen(node('sky-position'),'change',event=>{if(event.target.matches('input')){pause();readouts();refresh();}});
+   for(const id of ['sky-day','sky-hour']){listen(node(id),'input',()=>{pause();refreshSoon();});listen(node(id),'change',()=>{pause();readouts();refresh();});}
+   listen(node('sky-stage'),'click',placeObserver);
    if(win.ResizeObserver){stageObserver=new win.ResizeObserver(()=>{if(host.open&&node('sky-layer').value==='stars')drawStars();});stageObserver.observe(node('sky-stage'));}
-   listen(node('sky-play'),'click',togglePlay);listen(node('sky-refresh'),'click',()=>{pause();refresh();});listen(node('sky-layer'),'change',()=>{pause();refresh();});listen(node('sky-save'),'click',save);
+   listen(node('sky-play'),'click',togglePlay);listen(node('sky-refresh'),'click',()=>{pause();refresh();});listen(node('sky-layer'),'change',()=>{pause();key();refresh();});listen(node('sky-save'),'click',save);
    listen(node('sky-setup'),'input',event=>{if(!draft)return;draftEpoch++;const e=event.target;
     if(e.id==='sky-constellation-names'){draft.constellation_names=e.value.split('\n').slice(0,12);return;}
     if(e.dataset.skySetting)draft[e.dataset.skySetting]=Number(e.value);
@@ -151,9 +247,10 @@
    });
    listen(node('sky-export'),'click',()=>{if(!data)return;const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=doc.createElement('a');a.href=url;a.download='sky-catalogue.json';a.click();win.setTimeout(()=>URL.revokeObjectURL(url),1000);});
    listen(win,'atlas:interface-language-changed',()=>{translate();if(data)render();});
+   translate();
    return controller;
   }
-  function dispose(){close();stageObserver?.disconnect();stageObserver=null;initialized=false;while(listeners.length){const[e,k,f]=listeners.pop();e.removeEventListener(k,f);}data=draft=null;}
+  function dispose(){close();stageObserver?.disconnect();stageObserver=null;initialized=false;while(listeners.length){const[e,k,f]=listeners.pop();e.removeEventListener(k,f);}data=draft=calendar=null;calendarWorld=null;}
   const controller=Object.freeze({init,dispose,open,close,invalidate:close});return controller;
  }
  return{create};

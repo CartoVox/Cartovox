@@ -392,8 +392,10 @@ def _overview_png(world_dir, rgb, setup, layer, lat, lon, tracks, moon_count):
     h, w = OVERVIEW_SHAPE
     # Surface context drawn without opening or rewriting any project map.
     with np.load(Path(world_dir) / 'world_data.npz', allow_pickle=False) as data:
-        land = box_grid(data['land'].astype(float), (h, w)) > .5
-    rgb[land] *= 1.22
+        land = box_grid(data['land'].astype(float), (h, w))
+    # Lightened by the share of each pixel that is land, so a coast is drawn
+    # as smoothly as the overview allows rather than in whole-pixel steps.
+    rgb *= 1 + .22 * np.clip(land, 0, 1)[..., None]
     image = Image.fromarray(np.uint8(np.clip(rgb, 0, 255)))
     draw = ImageDraw.Draw(image)
     if layer == 'impacts':

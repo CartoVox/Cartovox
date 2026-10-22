@@ -8245,3 +8245,30 @@ Technical details	Technische Details	Détails techniques	Detalles técnicos	Deta
 {count} added	{count} hinzugefügt	{count} ajoutée(s)	{count} añadida(s)	{count} adicionada(s)	dodane: {count}
 {count} changed	{count} geändert	{count} modifiée(s)	{count} cambiada(s)	{count} alterada(s)	zmienione: {count}
 {count} removed	{count} entfernt	{count} supprimée(s)	{count} quitada(s)	{count} removida(s)	usunięte: {count}
+Day {day} of {days}	Tag {day} von {days}	Jour {day} sur {days}	Día {day} de {days}	Dia {day} de {days}	Dzień {day} z {days}
+Month {month}, day {day}	Monat {month}, Tag {day}	Mois {month}, jour {day}	Mes {month}, día {day}	Mês {month}, dia {day}	Miesiąc {month}, dzień {day}
+Exact position	Genaue Position	Position exacte	Posición exacta	Posição exata	Dokładne położenie
+Local solar time	Örtliche Sonnenzeit	Heure solaire locale	Hora solar local	Hora solar local	Lokalny czas słoneczny
+Local solar time · {hours}-hour day	Örtliche Sonnenzeit · Tag mit {hours} Stunden	Heure solaire locale · jour de {hours} heures	Hora solar local · día de {hours} horas	Hora solar local · dia de {hours} horas	Lokalny czas słoneczny · doba {hours}-godzinna
+Midnight	Mitternacht	Minuit	Medianoche	Meia-noite	Północ
+Noon	Mittag	Midi	Mediodía	Meio-dia	Południe
+Observer	Beobachter	Observateur	Observador	Observador	Obserwator
+Click the map to move the observer.	Klicke auf die Karte, um den Beobachter zu versetzen.	Cliquez sur la carte pour déplacer l’observateur.	Haz clic en el mapa para mover al observador.	Clique no mapa para mover o observador.	Kliknij mapę, aby przenieść obserwatora.
+The sky as the observer sees it. Choose where they stand on any other layer.	Der Himmel, wie der Beobachter ihn sieht. Wähle seinen Standort auf einer anderen Ebene.	Le ciel tel que l’observateur le voit. Choisissez sa position sur un autre calque.	El cielo tal como lo ve el observador. Elige dónde está en cualquier otra capa.	O céu tal como o observador o vê. Escolha onde ele está em qualquer outra camada.	Niebo widziane oczami obserwatora. Wybierz jego położenie na dowolnej innej warstwie.
+Twilight	Dämmerung	Crépuscule	Crepúsculo	Crepúsculo	Zmierzch
+Polar night	Polarnacht	Nuit polaire	Noche polar	Noite polar	Noc polarna
+Polar day	Polartag	Jour polaire	Día polar	Dia polar	Dzień polarny
+Day and night	Tag und Nacht	Jour et nuit	Día y noche	Dia e noite	Dzień i noc
+Auroral oval	Polarlichtoval	Ovale auroral	Óvalo auroral	Oval auroral	Owal zorzy
+Partial eclipse	Partielle Finsternis	Éclipse partielle	Eclipse parcial	Eclipse parcial	Zaćmienie częściowe
+Annular eclipse	Ringförmige Finsternis	Éclipse annulaire	Eclipse anular	Eclipse anular	Zaćmienie obrączkowe
+Total eclipse	Totale Finsternis	Éclipse totale	Eclipse total	Eclipse total	Zaćmienie całkowite
+Eclipse track	Finsternispfad	Trajectoire de l’éclipse	Trayectoria del eclipse	Trajetória do eclipse	Pas zaćmienia
+Impact zone	Einschlagzone	Zone d’impact	Zona de impacto	Zona de impacto	Strefa uderzenia
+Impact centre	Einschlagzentrum	Centre d’impact	Centro del impacto	Centro do impacto	Środek uderzenia
+Constellation	Sternbild	Constellation	Constelación	Constelação	Gwiazdozbiór
+Moon	Mond	Lune	Luna	Lua	Księżyc
+Northern spring	Nördlicher Frühling	Printemps boréal	Primavera boreal	Primavera boreal	Wiosna północna
+Northern summer	Nördlicher Sommer	Été boréal	Verano boreal	Verão boreal	Lato północne
+Northern autumn	Nördlicher Herbst	Automne boréal	Otoño boreal	Outono boreal	Jesień północna
+Northern winter	Nördlicher Winter	Hiver boréal	Invierno boreal	Inverno boreal	Zima północna

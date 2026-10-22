@@ -3936,13 +3936,6 @@
                  that wants looking at instead of reading, and at the foot
                  of a 550px column it was the part nobody reached. -->
             <div id="world-planet" class="world-planet" data-panel="ambient">
-              <!-- Folded, the card is this one button on the stage's top
-                   row (map-dock.css); it opens the card again. -->
-              <button id="btn-unfold-planet" class="world-task-button planet-pill" type="button"
-                      aria-expanded="false" aria-controls="globe-container"
-                      title="Show the globe and its measurements" data-i18n-attrs="title">
-                <svg class="icon" aria-hidden="true"><use href="#i-brief-planet"/></svg><span data-i18n="Planet">Planet</span>
-              </button>
               <div class="panel-head">
                 <h2 data-i18n="Planet">Planet</h2>
                 <div class="btn-row">
@@ -3978,6 +3971,13 @@
                           data-panel-close aria-label="Close planet" data-i18n-attrs="aria-label"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
                 </div>
               </div>
+              <!-- Folded, the card is this one button on the stage's top
+                   row (map-dock.css); it opens the card again. -->
+              <button id="btn-unfold-planet" class="world-task-button planet-pill" type="button"
+                      aria-expanded="false" aria-controls="globe-container"
+                      title="Show the globe and its measurements" data-i18n-attrs="title">
+                <svg class="icon" aria-hidden="true"><use href="#i-brief-planet"/></svg><span data-i18n="Planet">Planet</span>
+              </button>
               <div id="globe-container" class="globe-viewport">
                 <canvas id="globe-canvas"></canvas>
                 <div id="globe-status" class="globe-status">Waiting for a map…</div>
@@ -4235,8 +4235,8 @@
                           aria-label="Close weather year" data-i18n-attrs="aria-label">×</button>
                 </div>
                 <div class="weather-year-body world-drawer-body" data-no-hints>
-                  <button id="btn-sky-observatory" class="btn btn-ghost btn-sm" type="button" data-i18n="Sky &amp; planet">Sky &amp; planet</button>
-                  <dialog id="sky-observatory" class="sky-observatory" aria-label="Sky &amp; planet" data-i18n-attrs="aria-label"></dialog>
+                  <button id="btn-sky-observatory" class="btn btn-ghost btn-sm weather-year-sky" type="button"
+                          aria-haspopup="dialog" aria-controls="sky-observatory"><svg class="icon" aria-hidden="true"><use href="#i-brief-planet"/></svg><span data-i18n="Sky &amp; planet">Sky &amp; planet</span></button>
                   <div class="weather-year-row">
                     <label class="weather-year-field"><span data-i18n="Layer">Layer</span>
                       <select id="weather-year-layer" aria-label="Weather layer" data-i18n-attrs="aria-label"></select></label>
@@ -7057,6 +7057,10 @@
     <!-- A layered vector map: one file an artist opens in Illustrator,
          Affinity or Inkscape and restyles. Drawn on request in the map's own
          projection; world/vector_map.py owns the layers. -->
+    <!-- Sky & planet, opened from the Weather drawer (web/sky-observatory.js
+         builds it). It sits outside the World stage so it follows the
+         app's theme rather than the stage's dark desk. -->
+    <dialog id="sky-observatory" class="sky-observatory" aria-label="Sky &amp; planet" data-i18n-attrs="aria-label"></dialog>
     <dialog id="terrain-foundation-dialog" class="terrain-foundation-dialog" aria-labelledby="terrain-foundation-title">
       <div class="terrain-foundation-head"><h2 id="terrain-foundation-title" data-i18n="Apply a plate map">Apply a plate map</h2>
         <button type="button" id="terrain-foundation-close" class="icon-btn" data-panel-close aria-label="Close plate map" data-i18n-attrs="aria-label">×</button></div>

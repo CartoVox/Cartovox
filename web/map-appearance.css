@@ -46,23 +46,91 @@
 }
 
 @layer components {
-.sky-observatory { width:min(1000px,94vw); max-height:90dvh; overflow:auto; padding:0; box-sizing:border-box; color:var(--ink); background:var(--bg-raised); border:1px solid var(--line-strong); box-shadow:var(--shadow-3); border-radius:var(--r); }
-.sky-observatory::backdrop { background:var(--overlay-scrim); }
-.sky-observatory .sky-header { display:flex; align-items:center; justify-content:space-between; gap:var(--space-3); position:sticky; top:0; z-index:2; margin:0; padding:var(--space-3) var(--space-4); background:var(--bg-raised); border-bottom:1px solid var(--line); }
-.sky-content { display:grid; gap:var(--space-3); padding:var(--space-4); min-width:0; overflow-wrap:anywhere; }
+/* Sky & planet (web/sky-observatory.js) in the app's dialog anatomy: head,
+   body, foot. The picture and its time controls fill the left; the layer,
+   the observer and the readings stand beside them and scroll on their own.
+   The picture is sized by the window's height as well as its width, so the
+   foot never leaves the window. */
+.sky-observatory {
+  /* Head, foot, key and time controls: what the picture shares the height with. */
+  --sky-chrome: calc(16rem - 16px);
+  width: min(1120px, calc(100vw - 48px)); max-width: none;
+  max-height: calc(100dvh - 48px);
+  padding: 0; box-sizing: border-box; overflow: hidden;
+  color: var(--ink); background: var(--bg-raised);
+  border: 1px solid var(--line-strong); border-radius: 0;
+  /* The scrim is the dialog's own shadow: a ::backdrop does not inherit the
+     theme's custom properties in every engine (WebKit drew none). */
+  box-shadow: 0 0 0 100vmax var(--overlay-scrim), var(--shadow-3);
+}
+.sky-observatory[open] { display: flex; flex-direction: column; }
+.sky-observatory::backdrop { background: transparent; backdrop-filter: blur(6px); }
+.sky-observatory > .modal-head { flex: none; }
+.sky-observatory .modal-head h2 { margin: 0; }
+.sky-body {
+  flex: 1 1 auto; min-height: 0;
+  display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--space-5);
+  overflow: hidden;
+}
+#app .sky-observatory > .sky-body { padding-top: var(--space-4); }
+.sky-main { display: grid; align-content: start; gap: var(--space-3); min-width: 0; }
+.sky-side {
+  display: grid; align-content: start; gap: var(--space-4); min-width: 0; min-height: 0;
+  overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere;
+}
+.sky-stage {
+  position: relative; justify-self: start; box-sizing: border-box;
+  width: min(100%, calc((100dvh - 48px - var(--sky-chrome)) * 2)); aspect-ratio: 2 / 1;
+  background: var(--dock-bg); border: 1px solid var(--line); overflow: hidden; cursor: crosshair;
+}
+.sky-stage.is-sky-chart { cursor: default; }
+.sky-stage img,.sky-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; font-size: var(--text-sm); }
+.sky-stage [hidden] { display: none; }
+.sky-stage[aria-busy="true"] img { opacity: .75; }
+/* The observer, where the map was clicked. */
+.sky-marker {
+  position: absolute; width: 18px; height: 18px; box-sizing: border-box;
+  transform: translate(-50%, -50%); pointer-events: none;
+  border: 2px solid var(--dock-ink); border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--dock-bg), inset 0 0 0 1px var(--dock-bg);
+}
+.sky-stage.is-sky-chart .sky-marker { display: none; }
+/* The key for the chosen layer, in the picture's own colours. */
+.sky-key { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); min-height: 1.4em; color: var(--ink-2); font-size: var(--text-sm); }
+.sky-key-item { display: inline-flex; align-items: center; gap: var(--space-2); }
+.sky-key-item > i { flex: none; box-sizing: border-box; width: 14px; height: 10px; background: var(--sky-key); border: 1px solid var(--line-strong); }
+.sky-key-item > .sky-key-line { height: 0; border: 0; border-top: 2px solid var(--sky-key); }
+.sky-key-item > .sky-key-dot { width: 8px; height: 8px; border: 0; border-radius: 50%; }
+.sky-key-item > .sky-key-ring { width: 12px; height: 12px; background: transparent; border: 2px solid var(--ink-2); border-radius: 50%; }
+.sky-key-item > .sky-key-cross {
+  width: 10px; height: 10px; border: 0;
+  background: linear-gradient(var(--sky-key), var(--sky-key)) center / 100% 2px no-repeat,
+    linear-gradient(var(--sky-key), var(--sky-key)) center / 2px 100% no-repeat;
+}
+/* Play, then the date and the local clock as sliders labelled in the
+   world's own calendar and day. */
+.sky-time { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3) var(--space-5); }
+.sky-time > #sky-play { flex: none; min-width: 72px; }
+.sky-slider { flex: 1 1 220px; display: grid; gap: var(--space-1); min-width: 0; }
+.sky-slider label { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 var(--space-2); color: var(--ink-2); font-size: var(--text-sm); }
+.sky-slider output { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.sky-slider input[type="range"] { width: 100%; margin: 0; accent-color: var(--accent); }
+.sky-field { display: grid; gap: var(--space-1); color: var(--ink-2); font-size: var(--text-sm); }
+.sky-field select { width: 100%; min-width: 0; }
+.sky-observer { display: grid; gap: var(--space-1); }
+.sky-caption { color: var(--ink-2); font-size: var(--text-sm); }
+#sky-observer-readout { color: var(--ink); font-size: var(--text-md); font-weight: 600; font-variant-numeric: tabular-nums; }
+.sky-hint { margin: 0; color: var(--ink-3); font-size: var(--text-sm); line-height: 1.45; }
+#sky-position .sky-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: var(--space-2) 0 0; }
+.sky-side > p { margin: 0; }
+.sky-side > p:empty { display: none; }
+.sky-foot { flex: none; align-items: center; gap: var(--space-2); }
+#sky-status { flex: 1 1 auto; min-width: 0; margin: 0; color: var(--ink-3); font-size: var(--text-sm); }
 .sky-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr)); gap:var(--space-3); margin:var(--space-3) 0; align-items:end; }
-.sky-controls { margin:0; }
 .sky-fields label,.sky-observatory textarea { display:flex; flex-direction:column; min-width:0; font-size:var(--text-sm); gap:var(--space-1); }
 .sky-fields input,.sky-fields select,.sky-observatory textarea { width:100%; min-width:0; box-sizing:border-box; }
-.sky-actions { display:flex; gap:var(--space-2); flex-wrap:wrap; }
 .sky-body-row { padding:var(--space-3) 0; border-bottom:1px solid var(--line); }
-.sky-stage { position:relative; aspect-ratio:2/1; background:#080f21; border:1px solid var(--line); overflow:hidden; min-width:0; }
-.sky-stage img,.sky-stage canvas { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; display:block; font-size:var(--text-sm); }
-.sky-stage [hidden] { display:none; }
-.sky-stage[aria-busy="true"] { opacity:.65; }
-.sky-content > p { margin:0; }
-.sky-content > p:empty { display:none; }
-.sky-metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr)); gap:var(--space-2) var(--space-4); margin:0; }
+.sky-metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr)); gap:var(--space-2) var(--space-4); margin:0; }
 .sky-metrics dt { font-size:var(--text-xs); color:var(--ink-3); }
 .sky-metrics dd { margin:0; font-size:var(--text-sm); font-variant-numeric:tabular-nums; }
 .sky-body-reading { padding:var(--space-3) 0; border-top:1px solid var(--line); }
@@ -75,10 +143,19 @@
 #sky-report p { margin:var(--space-1) 0 0; font-size:var(--text-sm); }
 .sky-observatory fieldset { min-width:0; margin:var(--space-3) 0; padding:var(--space-3); border:1px solid var(--line); }
 .sky-observatory legend { padding:0 var(--space-1); color:var(--ink-2); font-size:var(--text-sm); }
+/* Below the two-column width the readings follow the picture and the body
+   scrolls as one. */
+@media (max-width:899px) {
+ .sky-body { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
+ .sky-side { overflow: visible; }
+ .sky-stage { width: 100%; }
+}
 @media (max-width:620px) {
- .sky-controls label:first-child { grid-column:1 / -1; }
  .sky-stage.is-sky-chart { aspect-ratio:1; }
 }
+/* The Weather drawer's way in: an ordinary action, not a bar. */
+#weather-year-panel .weather-year-sky { justify-self: start; display: inline-flex; align-items: center; gap: var(--space-2); }
+#weather-year-panel .weather-year-sky .icon { width: 15px; height: 15px; }
 }
 
 @layer components {
