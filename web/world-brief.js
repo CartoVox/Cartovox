@@ -13,6 +13,8 @@
       ? require('./brief-limits.js') : globalThis.AtlasBriefLimits;
     const BriefPositioning = typeof module !== 'undefined' && module.exports
       ? require('./brief-positioning.js') : globalThis.AtlasBriefPositioning;
+    const BriefSizing = typeof module !== 'undefined' && module.exports
+      ? require('./brief-sizing.js') : globalThis.AtlasBriefSizing;
     const BriefAreaEffects = typeof module !== 'undefined' && module.exports
       ? require('./brief-area-effects.js') : globalThis.AtlasBriefAreaEffects;
 
@@ -237,6 +239,11 @@
         render:()=>renderPlaces(),
       });
       let placePicking = null;
+      const sizing=BriefSizing.create({escapeHtml,fetch:request,trackWork,
+        host:()=>doc.getElementById?.('brief-placed-features'),rows:placeRows,
+        inputs:()=>({brief:state.activeBrief,overrides:context.settingsOverrides?.() || {},planet_profile:context.planetProfile?.() || null}),
+        apply:(row,dimensions)=>{if(!row)return;storePlace({...copy(row.region),...dimensions},row.applied);scheduleReading();},
+        render:()=>renderPlaces()});
       let placesRenderPending = false;
       let placesThesis = null;
       /* The reading is rebuilt from scratch every time it is read — including
@@ -600,6 +607,8 @@
           .map(node=>node.closest('[data-place-id]')?.dataset.placeId));
         const effectsOpen = new Set(Array.from(host.querySelectorAll?.('.thesis-place-effects[open]') || [])
           .map(node=>node.closest('[data-place-id]')?.dataset.placeId));
+        const sizingOpen = new Set(Array.from(host.querySelectorAll?.('.thesis-place-sizing[open]') || [])
+          .map(node=>node.closest('[data-place-id]')?.dataset.placeId));
         const rows = placeRows();
         const leftovers = lastReading?.places?.leftovers || [];
         const expanded = rows.length || leftovers.length || host.querySelector?.('.thesis-places')?.open;
@@ -630,6 +639,7 @@
             <p class="side-note">${escapeHtml(applied ? 'Applied to generation. You can edit or remove this area.' : `From “${evidence}”. ${reading || ''}`)}</p>
             ${placeFields(region, applied, tuningOpen.has(region.id), effectsOpen.has(region.id))}
             ${positioning.markup(region,positionOpen.has(region.id))}
+            ${sizing.markup(region,sizingOpen.has(region.id))}
             <div class="thesis-place-actions">${['circle','rect'].includes(region.shape) ? `<button type="button" class="text-btn" data-place-pick="${escapeHtml(region.id)}" data-i18n="Pick on map">Pick on map</button>` : '<span class="side-note" data-i18n="Edit this outline in the world’s area tools.">Edit this outline in the world’s area tools.</span>'}
               ${applied ? `<button type="button" class="text-btn" data-place-earlier="${escapeHtml(region.id)}" ${index===0?'disabled':''} data-i18n="Move area earlier">Move area earlier</button><button type="button" class="text-btn" data-place-later="${escapeHtml(region.id)}" ${index===(state.activeBrief?.region_briefs || []).length-1?'disabled':''} data-i18n="Move area later">Move area later</button><button type="button" class="text-btn" data-place-duplicate="${escapeHtml(region.id)}" ${rows.filter(row=>row.applied).length>=MAX_PLACES?'disabled':''} data-i18n="Duplicate area">Duplicate area</button><button type="button" class="text-btn" data-place-remove="${escapeHtml(region.id)}"
                 aria-label="Remove ${escapeHtml(region.name || region.text || 'area')}" data-i18n="Remove">Remove</button>` : `<button type="button" class="btn btn-sm" data-place-apply="${escapeHtml(region.id)}" ${(state.activeBrief?.region_briefs || []).length >= MAX_PLACES ? 'disabled' : ''}>Apply area</button>`}</div></div>`).join('')}
@@ -637,6 +647,7 @@
           <p class="side-note" data-i18n="Ground changes run in area order. Later areas take priority where woodland or wetland requests overlap. Kept ground protects terrain from later changes.">Ground changes run in area order. Later areas take priority where woodland or wetland requests overlap. Kept ground protects terrain from later changes.</p>
           <p class="side-note">Up to ${MAX_PLACES} areas. Saved recipes keep names, positions, shapes, descriptions, ground controls, order and enabled states. Polygons retain their saved outline; this overview shows their centres.</p></details>`;
         positioning.sync(host);
+        sizing.sync(host);
         areaEffects.sync(host);
       }
 
@@ -647,9 +658,11 @@
           collect();updateOverrideCount();loadCreationChecklist();
         } else placeDrafts.set(region.id, region);
         positioning.sync(doc.getElementById?.('brief-placed-features'));
+        sizing.sync(doc.getElementById?.('brief-placed-features'));
       }
 
       function onPlaceChange(event) {
+        if (sizing.change(event)) return;
         if (areaEffects.change(event)) return;
         if (positioning.change(event)) return;
         const field = event.target?.dataset?.placeField;
@@ -675,6 +688,7 @@
       }
 
       function onPlaceClick(event) {
+        if (sizing.click(event)) return;
         if (areaEffects.click(event)) return;
         if (positioning.click(event)) return;
         const reset = event.target?.closest?.('[data-place-reset]');
@@ -1859,6 +1873,7 @@
         if (!doc.getElementById?.('brief-thesis')) return controller;
         initialized = true;
         positioning.init();
+        sizing.init();
         limits.init();
         // A change is the author's own choice, which a new geography keeps.
         CHANGE_FIELDS.forEach(id =>
@@ -1891,6 +1906,7 @@
         listen(doc.defaultView, 'atlas:interface-language-changed', () => filterVocabulary({target:{id:'brief-vocabulary-search'}}));
         listen(doc.defaultView, 'atlas:interface-language-changed', syncCueSelection);
         listen(doc.defaultView, 'atlas:interface-language-changed', () => positioning.sync(doc.getElementById?.('brief-placed-features')));
+        listen(doc.defaultView, 'atlas:interface-language-changed', () => sizing.sync(doc.getElementById?.('brief-placed-features')));
         // Capture: a fold's own toggle event does not bubble to the panel.
         listen(doc.getElementById?.('brief-thesis-reading'), 'toggle',
           onReadingToggle, true);
@@ -1917,6 +1933,7 @@
         selectedCues.clear();
         limits.dispose();
         positioning.dispose();
+        sizing.dispose();
         placesRenderPending=false;
         loadVersion += 1;
         while (listeners.length) {

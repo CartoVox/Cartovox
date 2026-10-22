@@ -395,7 +395,7 @@ READ_COMPUTE_POSTS = frozenset({
     "/api/preview", "/api/variations", "/api/import-workshop/inspect",
     "/api/import-workshop/labels", "/api/import-workshop/mosaic",
     "/api/import-workshop/merge-vectors",
-    "/api/recipe/inspect", "/api/brief/reading", "/api/brief/placement", "/api/government/preview",
+    "/api/recipe/inspect", "/api/brief/reading", "/api/brief/placement", "/api/brief/sizing", "/api/government/preview",
     "/api/world-canvas/detect-outline",
     "/api/world-canvas/export",
 })

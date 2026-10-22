@@ -118,6 +118,8 @@ def vocabulary():
     from .region_briefs import read_description, explain
     return [{'phrases':[f'{group[0]} in the north',f'{group[0]} near Ember',
              f'{group[0]} at 25 N, 60 W with radius 500 miles',
+             f'{group[0]} at 25 N, 60 W with diameter 600 miles',
+             f'{group[0]} at 25 N, 60 W with size 400 km by 800 km',
              f'{group[0]} at latitude -25 longitude 60',
              f'{group[0]} 300 miles east of Ember',
              f'{group[0]} 500 km on bearing 75 degrees from Ember',
@@ -168,7 +170,7 @@ def read_places(text: Any, *, legacy_spans=(), anchors=None, radius_km=6100.) ->
     from .thesis_relations import read_relations
     proposals,leftovers,spans = read_relations(source,_FEATURE,anchors or [],RADII,radius_km)
     from .thesis_coordinates import read_coordinates
-    coordinates,coordinate_notes,coordinate_spans=read_coordinates(source,_FEATURE,RADII)
+    coordinates,coordinate_notes,coordinate_spans=read_coordinates(source,_FEATURE,RADII,radius_km)
     proposals.extend(coordinates);leftovers.extend(coordinate_notes);spans.extend(coordinate_spans)
     proposals.sort(key=lambda row:row['at'])
     seen = {}

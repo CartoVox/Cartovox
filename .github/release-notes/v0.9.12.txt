@@ -589,6 +589,27 @@ This note grows as the work lands.
 
 ## Create
 
+- Circles and rectangles gain a folded Size in distance units panel alongside
+  their existing position and ground controls. Set circle radius or diameter
+  in km or miles, set rectangle height and width on the configured planet,
+  or scale the current radius/both angular spans by 10–1,000%. Calculate size
+  is read-only; Apply size changes only dimensions. Existing coordinates,
+  descriptions, effects, ground tuning, order and enabled state are retained.
+  Area/setup changes require recalculation; invalid sizes and pole crossings
+  show errors without clamping. Unapplied prose proposals keep their separate
+  Apply area step, and polygon outlines keep their existing tools.
+- All 34 area vocabulary families now accept explicit local diameter and
+  rectangular height-by-width requests, including “hills at 25 N, 60 W with
+  diameter 600 miles” and “forests at 60 S, 179 E with size 400 by 800 km”.
+  Separate compatible units also work. Current planet settings determine
+  rectangle geometry; proposed setup changes take effect after Apply.
+  Invalid or uncertain local sizing stays visible for review. Existing radius
+  grammar, stable circle identities and separate planetary instructions remain
+  intact. All 21 new messages are translated in the six offline catalogs.
+- Physical-sizing verification passes 2,161 distinct focused checks and
+  86 browser journeys, including all existing Create layouts and the real
+  search/variation/detailed-preview/saved Sketch-world handoff. Both themes,
+  three screen sizes, language switching and unapplied proposal review pass.
 - Variation controls gains a folded Variation sampling panel. Keep Automatic
   trial depth or choose 24–512 setting trials independently of the result
   count. Keep the original parent sequence, enter a custom sequence seed

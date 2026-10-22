@@ -135,6 +135,21 @@ def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page)
     from world.brief_placement import resolve
     expected=resolve(dict(origin=dict(lat=0,lon=179),distance=300,unit='miles',bearing=90),6100)
     page.wait_for_function('lon=>state.activeBrief.region_briefs[1].lon===lon',arg=expected['lon'])
+    for row in (area,positioned):
+        row.locator('.thesis-place-sizing > summary').click()
+    area.locator('[data-sizing-field="measure"]').select_option('diameter')
+    area.locator('[data-sizing-field="distance"]').fill('600')
+    area.locator('[data-sizing-field="unit"]').select_option('miles')
+    area.locator('[data-sizing-calculate]').click()
+    area.locator('[data-sizing-status]').filter(has_text='Calculated radius:').wait_for()
+    area.locator('[data-sizing-apply]').click()
+    page.wait_for_function('Math.abs(state.activeBrief.region_briefs[0].radius_km-482.8032)<1e-9')
+    positioned.locator('[data-sizing-field="height"]').fill('400')
+    positioned.locator('[data-sizing-field="width"]').fill('800')
+    positioned.locator('[data-sizing-calculate]').click()
+    positioned.locator('[data-sizing-status]').filter(has_text='Calculated height:').wait_for()
+    positioned.locator('[data-sizing-apply]').click()
+    page.wait_for_function('state.activeBrief.region_briefs[1].lat_span_deg<4')
     authored=page.evaluate('structuredClone(state.activeBrief.region_briefs)')
     requests,answers = {},{}
     def search(route):
@@ -209,8 +224,12 @@ def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page)
     for field in ['terrain_strength','terrain_amount_m','terrain_hardness']:
         assert stored[field]==authored[0][field]
     assert stored['effects']==authored[0]['effects']
+    assert stored['radius_km']==pytest.approx(482.8032)
     stored_position=get_world_overrides(str(world))['region_briefs'][1]
     assert (stored_position['lat'],stored_position['lon'])==(expected['lat'],expected['lon'])
+    from world.brief_sizing import resolve as size_area
+    dimensions=size_area(dict(region=authored[1],height=400,width=800),6100)['sizes']
+    assert {key:stored_position[key] for key in dimensions}==pytest.approx(dimensions)
     atlas_page.open_workspace('create','explorer')
     page.locator('#create-step-describe').click()
     page.wait_for_function("state.candidateVariationOptions?.dimensions?.mountains?.direction==='increase'")
