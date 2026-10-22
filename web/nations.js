@@ -1359,7 +1359,7 @@
             ${escape(adding.crowded.name)}, is ${kmText(adding.crowded.km)} away. Founding capitals stand at least
             ${kmText(ui.data?.capital_spacing_km)} apart, so the new nation would take
             ${escape(adding.crowded.name)}’s place. Cancel and click further away to keep both.</p>`
-            : '<p class="side-note" data-i18n="A nation you add takes one of the world’s founding places, so on a world of generated nations the founding nation that would have come last steps down to a smaller realm or a town.">A nation you add takes one of the world’s founding places, so on a world of generated nations the founding nation that would have come last steps down to a smaller realm or a town.</p>'}
+            : '<p class="side-note" data-i18n="A nation you add is one more nation: the world’s own nations keep their places, unless a capital stands too close to the new one.">A nation you add is one more nation: the world’s own nations keep their places, unless a capital stands too close to the new one.</p>'}
           <div class="nations-row-buttons">
             <button type="button" class="btn btn-ghost btn-sm" data-nations-action="${drawing ? 'cancel-border' : 'border'}">${drawing ? 'Stop drawing' : adding.border ? 'Draw the border again' : 'Draw its border'}</button>
             ${adding.border && !drawing ? '<button type="button" class="btn btn-ghost btn-sm" data-nations-action="clear-border" data-i18n="Clear the border">Clear the border</button>' : ''}
