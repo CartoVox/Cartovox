@@ -650,7 +650,7 @@
       }[edition] || edition;
     }
     function originName(origin) {
-      return { saved: t('Built here'), imported: t('Imported'), discovered: t('Discovered') }[origin] || origin;
+      return { saved: t('Saved'), imported: t('Imported'), discovered: t('Discovered') }[origin] || origin;
     }
     function stateName(cardState) {
       return { active: t('Available'), archived: t('Archived'), unavailable: t('Unavailable') }[cardState] || cardState;
