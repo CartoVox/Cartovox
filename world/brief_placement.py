@@ -77,4 +77,10 @@ def resolve(request, radius_km):
         if result is None: raise ValueError('Opposite reference places have no unique shortest route. Choose another reference or enter coordinates.')
     else:
         raise ValueError('Position mode must be at, offset or between.')
-    return {'schema_version':1,'lat':round(result[0],6),'lon':round(result[1],6),'radius_km':radius,'mode':mode}
+    answer={'schema_version':1,'lat':round(result[0],6),'lon':round(result[1],6),'radius_km':radius,'mode':mode}
+    preserve=request.get('preserve_distances',False)
+    if not isinstance(preserve,bool): raise ValueError('Preserve distance dimensions must be on or off.')
+    if preserve:
+        from .brief_sizing import relocated_sizes
+        answer['sizes']=relocated_sizes(request.get('region'),answer['lat'],radius)
+    return answer

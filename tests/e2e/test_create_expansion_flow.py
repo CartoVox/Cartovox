@@ -150,6 +150,17 @@ def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page)
     positioned.locator('[data-sizing-status]').filter(has_text='Calculated height:').wait_for()
     positioned.locator('[data-sizing-apply]').click()
     page.wait_for_function('state.activeBrief.region_briefs[1].lat_span_deg<4')
+    positioned.locator('[data-position-field="origin"]').select_option('current')
+    positioned.locator('[data-position-field="bearing"]').fill('0')
+    positioned.locator('[data-position-field="preserve"]').check()
+    before_move=page.evaluate('structuredClone(state.activeBrief.region_briefs[1])')
+    positioned.locator('[data-position-calculate]').click()
+    positioned.locator('[data-position-status]').filter(has_text='Rectangle height:').wait_for()
+    assert page.evaluate('state.activeBrief.region_briefs[1]')==before_move
+    positioned.locator('[data-position-apply]').click()
+    expected=resolve(dict(origin=before_move,distance=300,unit='miles',bearing=0,
+        preserve_distances=True,region=before_move),6100)
+    page.wait_for_function('lat=>state.activeBrief.region_briefs[1].lat===lat',arg=expected['lat'])
     authored=page.evaluate('structuredClone(state.activeBrief.region_briefs)')
     requests,answers = {},{}
     def search(route):

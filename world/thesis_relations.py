@@ -7,6 +7,7 @@ import re
 
 from .brief_placement import destination, midpoint, interpolate
 from .brief_units import convert, pattern as unit_pattern
+from .thesis_dimensions import SUFFIX, geometry
 
 BEARINGS = {'north':0,'northeast':45,'east':90,'southeast':135,
             'south':180,'southwest':225,'west':270,'northwest':315}
@@ -43,7 +44,8 @@ def read_relations(text, feature_pattern, anchors, radii, radius_km):
         rf'(?:(?P<distance>\d+(?:\.\d+)?)\s*(?P<unit>{unit_pattern("km")})\s+)?(?P<direction>north[ -]?east|north[ -]?west|south[ -]?east|south[ -]?west|north|south|east|west)\s+of\s+(?P<anchor>{name})'
         rf'|(?P<bearing_distance>\d+(?:\.\d+)?)\s*(?P<bearing_unit>{unit_pattern("km")})\s+(?:on\s+)?bearing\s+(?P<bearing>\d+(?:\.\d+)?)\s*(?:°|degrees?)\s+from\s+(?P<bearing_anchor>{name})'
         rf'|(?P<percent>\d+(?:\.\d+)?)\s*(?:%|percent)\s+(?:of\s+the\s+way\s+)?from\s+(?P<route_first>{name})\s+to\s+(?P<route_second>{name})'
-        rf'|near\s+(?P<near>{name})|between\s+(?P<first>{name})\s+and\s+(?P<second>{name}))(?=\s*(?:[,;.!?\n]|$))', re.I)
+        rf'|near\s+(?P<near>{name})|at\s+(?!(?:[+-]?(?:\d|\.\d)|latitude\b))(?P<at>{name})'
+        rf'|between\s+(?P<first>{name})\s+and\s+(?P<second>{name})){SUFFIX}(?=\s*(?:[,;.!?\n]|$))', re.I)
     proposals,leftovers,spans = [],[],[]
     for match in pattern.finditer(text):
         spans.append((match.start(),match.end()))
@@ -52,14 +54,14 @@ def read_relations(text, feature_pattern, anchors, radii, radius_km):
         if negates_feature(text,match.start()) or re.search(r'\b(?:maybe|perhaps|possibly|might|could)\s*$',before,re.I):
             leftovers.append({'text':evidence,'reason':'Negative or uncertain placement needs your choice.'});continue
         pair=match['first'] or match['route_first']
-        names = [match['anchor'] or match['near'] or match['bearing_anchor']] if not pair else [pair,match['second'] or match['route_second']]
+        names = [match['anchor'] or match['near'] or match['at'] or match['bearing_anchor']] if not pair else [pair,match['second'] or match['route_second']]
         points = [known.get(_name(name),[]) for name in names]
         if any(len(rows)!=1 for rows in points):
             leftovers.append({'text':evidence,'reason':'Name each anchor uniquely and give it a location in your geographic areas or realm roster.'});continue
         point = points[0][0]
         distance = convert(float(match['distance'] or match['bearing_distance'] or 1000),
                            match['unit'] or match['bearing_unit'] or 'km','km')
-        if not match['route_first'] and not 1<=distance<=min(12000,math.pi*radius_km):
+        if not match['route_first'] and not match['at'] and not 1<=distance<=min(12000,math.pi*radius_km):
             leftovers.append({'text':evidence,'reason':'Use a distance from 1 to 12,000 km, within half the planet circumference.'});continue
         if pair:
             fraction=float(match['percent'])/100 if match['percent'] else .5
@@ -79,11 +81,16 @@ def read_relations(text, feature_pattern, anchors, radii, radius_km):
         key = f'{feature}|{match["direction"] or "near" if not pair else "between"}|{names}|{distance}'
         if match['bearing']: key+=f'|bearing:{match["bearing"]}'
         if match['percent']: key+=f'|fraction:{match["percent"]}'
+        if match['at']: key+='|at'
+        try:
+            dimensions=geometry(match['dimensions'],round(point[0],6),radius_km,radii[match['size'] or 'medium'])
+        except (TypeError,ValueError,OverflowError) as error:
+            leftovers.append({'text':evidence,'reason':str(error)});continue
+        if match['dimensions']: key+='|dimensions:'+' '.join(match['dimensions'].casefold().split())
         identity = hashlib.sha256(key.encode()).hexdigest()[:12]
-        region = normalise_region({'id':f'edit_thesis_relative_{identity}', 'shape':'circle',
+        region = normalise_region({'id':f'edit_thesis_relative_{identity}', **dimensions,
             'name':f'{feature.capitalize()} · {" / ".join(name.strip(chr(34)) for name in names)}',
-            'text':feature,'lat':round(point[0],6),'lon':round(point[1],6),
-            'radius_km':radii[match['size'] or 'medium']})
+            'text':feature,'lat':round(point[0],6),'lon':round(point[1],6)})
         proposals.append({'id':region['id'],'at':match.start(),'evidence':evidence,
             'feature':feature,'where':'relative','size':match['size'] or 'medium','region':region,
             'reading':explain(read_description(feature),region)+' Reviewed coordinates are fixed when applied; later anchor edits do not move this area.'})

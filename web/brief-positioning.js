@@ -6,7 +6,7 @@
 }(typeof globalThis!=='undefined'?globalThis:this,function factory() {
   'use strict';
   const copy=value=>JSON.parse(JSON.stringify(value));
-  const fields=['mode','origin','target','distance','unit','bearing','fraction'];
+  const fields=['mode','origin','target','distance','unit','bearing','fraction','preserve'];
   function create(context={}) {
     const drafts=new Map();
     const esc=context.escapeHtml || (value=>String(value ?? '').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[char])));
@@ -27,14 +27,15 @@
       for (const [index,row] of (context.homelands?.() || []).entries()) {
         if (row.name?.trim()) add(`realm:${index}:${row.id || ''}`,t('Realm {number}: {name}',{number:index+1,name:row.name}),row.homeland);
       }
+      add('current',t('This area’s current centre'),currentRow(id)?.region);
       return rows;
     }
     function draft(id) {
       const refs=references(id);
-      if (!drafts.has(id)) drafts.set(id,{mode:'offset',origin:'',target:'',distance:'1000',unit:'km',bearing:'90',fraction:'50',token:0});
+      if (!drafts.has(id)) drafts.set(id,{mode:'offset',origin:'',target:'',distance:'1000',unit:'km',bearing:'90',fraction:'50',preserve:false,token:0});
       const row=drafts.get(id);
       if (!row.origin && refs.length) row.origin=refs[0].key;
-      if (!row.target && refs.length>1) row.target=refs[1].key;
+      if (!row.target) row.target=refs.find(ref=>ref.key!==row.origin)?.key || '';
       return row;
     }
     function markup(region,open=false) {
@@ -53,6 +54,7 @@
           <label><span data-i18n="Distance unit">Distance unit</span><select data-position-field="unit"><option value="km" ${row.unit==='km'?'selected':''}>km</option><option value="miles" ${row.unit==='miles'?'selected':''} data-i18n="Miles">Miles</option></select></label>
           <label><span data-i18n="Bearing from north (°)">Bearing from north (°)</span><input type="number" data-position-field="bearing" value="${esc(row.bearing)}" min="0" max="360" step="1"></label>
         </div>
+        ${region.shape==='rect'?`<label class="thesis-position-preserve"><input type="checkbox" data-position-field="preserve" ${row.preserve?'checked':''}><span data-i18n="Keep rectangle dimensions in distance units">Keep rectangle dimensions in distance units</span></label><p class="side-note" data-i18n="Keep the current meridian height and centre-parallel width when moving. Longitude span may change with latitude. Calculate position reviews both coordinates and dimensions; pole crossings and size bounds still apply.">Keep the current meridian height and centre-parallel width when moving. Longitude span may change with latitude. Calculate position reviews both coordinates and dimensions; pole crossings and size bounds still apply.</p>`:''}
         <div class="thesis-place-actions"><button type="button" class="btn btn-ghost btn-sm" data-position-calculate data-i18n="Calculate position">Calculate position</button><button type="button" class="btn btn-ghost btn-sm" data-position-apply data-i18n="Apply position">Apply position</button></div>
         <p class="side-note" data-i18n="Bearings run clockwise from north: 0° north, 90° east. Routes follow the shorter great-circle arc; 50% is halfway. Names may repeat in this picker because you choose an explicit reference.">Bearings run clockwise from north: 0° north, 90° east. Routes follow the shorter great-circle arc; 50% is halfway. Names may repeat in this picker because you choose an explicit reference.</p>
         <p class="thesis-position-status" data-position-status role="status"></p>
@@ -69,10 +71,12 @@
       const placement={mode:row.mode,origin:{lat:origin.lat,lon:origin.lon}};
       if (row.mode==='offset') Object.assign(placement,{distance:number('distance'),unit:row.unit,bearing:number('bearing')});
       if (row.mode==='between') Object.assign(placement,{target:{lat:target.lat,lon:target.lon},fraction:number('fraction')/100});
+      const area=currentRow(id)?.region;
+      if (row.preserve && area?.shape==='rect') Object.assign(placement,{preserve_distances:true,region:copy(area)});
       return {...copy(context.inputs?.() || {}),placement};
     }
     function currentRow(id) {return (context.rows?.() || []).find(row=>row.region.id===id);}
-    function signature(id) {return JSON.stringify(capture(id));}
+    function signature(id) {return JSON.stringify({payload:capture(id),region:currentRow(id)?.region});}
     function sync(host) {
       for (const node of host?.querySelectorAll?.('[data-place-id]') || []) {
         const id=node.dataset.placeId,row=draft(id),panel=node.querySelector('.thesis-place-position');
@@ -94,8 +98,12 @@
         try {validResult=Boolean(row.result && row.signature===signature(id));} catch (_error) { /* visible validation runs on Calculate */ }
         panel.querySelector('[data-position-apply]').disabled=!validResult || row.busy;
         panel.querySelector('[data-position-calculate]').disabled=!context.fetch || !references(id).length || row.busy;
+        const message=row.result?.lat_span_deg!=null
+          ?t('Calculated position: {lat}°, {lon}°. Rectangle height: {height}°, width: {width}°. Apply position to accept.',{
+            ...row.result,height:Number(row.result.lat_span_deg.toFixed(6)),width:Number(row.result.lon_span_deg.toFixed(6))})
+          :t('Calculated position: {lat}°, {lon}°. Apply position to move this area.',row.result || {});
         panel.querySelector('[data-position-status]').textContent=row.error || (validResult
-          ? t('Calculated position: {lat}°, {lon}°. Apply position to move this area.',row.result)
+          ? message
           : row.applied?t('Position applied.'):row.result?t('References or setup changed. Calculate again.'):'');
       }
     }
@@ -104,21 +112,31 @@
       if (!fields.includes(field)) return false;
       const id=event.target.closest('[data-place-id]')?.dataset.placeId;
       if (!currentRow(id)) return true;
-      Object.assign(draft(id),{[field]:event.target.value,result:null,error:'',applied:false});
+      Object.assign(draft(id),{[field]:field==='preserve'?event.target.checked:event.target.value,result:null,error:'',applied:false});
       draft(id).token++;sync(context.host?.());return true;
     }
     async function calculate(id) {
       const row=draft(id),token=++row.token;
       row.busy=true;row.result=null;row.error='';row.applied=false;sync(context.host?.());
       try {
-        const payload=capture(id),key=JSON.stringify(payload);
+        const payload=capture(id),key=signature(id);
         const response=await context.fetch('/api/brief/placement',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
         const result=await response.json();
         if (!active || token!==row.token || !currentRow(id)) return;
         if (!response.ok) throw new Error(result.error || t('Could not calculate the position.'));
         if (key!==signature(id)) throw new Error(t('References or setup changed. Calculate again.'));
         if (typeof result.lat!=='number' || typeof result.lon!=='number' || !Number.isFinite(result.lat) || !Number.isFinite(result.lon) || Math.abs(result.lat)>90 || Math.abs(result.lon)>180) throw new Error(t('Could not calculate the position.'));
-        row.result={lat:result.lat,lon:result.lon};row.signature=key;
+        const dimensions={};
+        if (payload.placement.preserve_distances) {
+          const bounds={lat_span_deg:[.1,90],lon_span_deg:[.1,180]};
+          for (const [field,[low,high]] of Object.entries(bounds)) {
+            const value=result.sizes?.[field];
+            if (typeof value!=='number' || !Number.isFinite(value) || value<low || value>high)throw Error(t('Could not calculate the position.'));
+            dimensions[field]=value;
+          }
+          if (Math.abs(result.lat)+dimensions.lat_span_deg/2>90+1e-9)throw Error(t('Could not calculate the position.'));
+        }
+        row.result={lat:result.lat,lon:result.lon,...dimensions};row.signature=key;
       } catch (error) {if (active && token===row.token && currentRow(id)) row.error=String(error.message || error);}
       finally {if (active && currentRow(id)) {row.busy=false;sync(context.host?.());}}
     }

@@ -123,7 +123,10 @@ def vocabulary():
              f'{group[0]} at latitude -25 longitude 60',
              f'{group[0]} 300 miles east of Ember',
              f'{group[0]} 500 km on bearing 75 degrees from Ember',
-             f'{group[0]} 25% of the way from Ember to Frost',*group[1:]],
+             f'{group[0]} 25% of the way from Ember to Frost',
+             f'{group[0]} at Ember with radius 200 miles',
+             f'{group[0]} 300 miles east of Ember with diameter 600 km',
+             f'{group[0]} 25% of the way from Ember to Frost with size 400 by 800 km',*group[1:]],
              'sets':'region_briefs','control':'brief-placed-features','value':None,
              'reads_as':explain(read_description(group[0]))
                 +' Add a map direction or named anchor to an alias, then review the proposed area. Named anchors need a unique saved location.'}

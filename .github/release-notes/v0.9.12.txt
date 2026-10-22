@@ -589,6 +589,27 @@ This note grows as the work lands.
 
 ## Create
 
+- Position from reference places can now use This area’s current centre,
+  so a circle or rectangle can move by a distance and bearing without another
+  named place. Repeated calculations start from the latest applied centre.
+  Rectangles also gain an optional Keep rectangle dimensions in distance units
+  control: review coordinates and dimensions together, then Apply position
+  preserves meridian height and centre-parallel width at the new latitude.
+  Existing coordinate-only moves and angular controls remain the default.
+  Size limits, pole checks, stale-result protection and unrelated area fields
+  stay intact, including unapplied proposals.
+- Brief vocabulary adds 102 examples across all 34 area families. Named places,
+  directional offsets, arbitrary bearings and route fractions can carry local
+  radius, diameter or rectangular size requests. Examples include “hills at
+  Ember with radius 200 miles” and “ruins 25% of the way from Ember to Frost
+  with size 400 by 800 km”. Shared or separate distance units work; invalid
+  or uncertain requests remain visible for review. Existing placement IDs,
+  coordinate grammar and separate planetary instructions are preserved.
+  All four new messages are translated in the six offline language catalogs.
+- Reference-dimension verification passes 2,316 distinct focused checks and
+  96 browser journeys, including all retained Create layouts and the real
+  search/variation/detailed-preview/saved Sketch-world handoff. Both themes,
+  three screen sizes, language switching and earlier Create controls pass.
 - Circles and rectangles gain a folded Size in distance units panel alongside
   their existing position and ground controls. Set circle radius or diameter
   in km or miles, set rectangle height and width on the configured planet,
