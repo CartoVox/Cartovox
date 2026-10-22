@@ -31,7 +31,11 @@ SCHEMA_VERSION = 1
 #: lagoons and inlets, spits, reefs, cays and atolls, from the world's
 #: deposit fields (world/regional_deposits.py); where the world saved its
 #: reefs, the reef seabed is theirs.
-ALGORITHM = "cartovox-regional-refinement-v8"
+#: v9 (22 October 2026): spits, cays and narrow barriers about a kilometre
+#: across are drawn one fine cell wide from 8x, not only at 16x
+#: (world/regional_deposits.py DRAW_SHARE). A child map with no deposit
+#: fields is the same bytes.
+ALGORITHM = "cartovox-regional-refinement-v9"
 
 
 #: Refinement factors an author may choose. Sixteen is the county lens's:
