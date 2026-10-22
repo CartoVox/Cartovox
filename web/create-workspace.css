@@ -913,7 +913,7 @@ body.create-workspace-ready {
 }
 .celestial-input-wrap { min-width: 0; }
 .celestial-input-wrap select { width: 100%; min-width: 0; }
-@media (max-width: 900px) {
+@media (max-width: 899px) {
   :where(body.create-workspace-ready) #tab-explorer #celestial-controls {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -4,7 +4,7 @@
 .recipe-sharing { margin-block: var(--space-3); min-width: 0; }
 .recipe-sharing textarea {
   width: 100%; max-width: 100%; min-width: 0; resize: vertical;
-  overflow-wrap: anywhere; white-space: pre-wrap; font-family: var(--font-mono);
+  overflow-wrap: anywhere; white-space: pre-wrap; font-family: var(--mono);
 }
 /* Advanced settings, a section of Describe.
 

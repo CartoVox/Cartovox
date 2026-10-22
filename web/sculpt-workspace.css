@@ -165,7 +165,7 @@
 }
 #editor-toolbar .sculpt-tool-group .editor-tool-btn {
   display: flex; flex-direction: column; justify-content: center;
-  gap: var(--space-1); min-width: 0; min-height: 64px; padding: var(--space-2) 3px;
+  gap: var(--space-1); min-width: 0; min-height: 64px; padding: var(--space-2) 2px;
   border: 1px solid transparent; border-radius: 8px;
   background: color-mix(in srgb, var(--sculpt-pigment) 6%, var(--dock-bg-sunken));
   color: var(--dock-ink-2); font-size: var(--text-2xs); line-height: 1.2;

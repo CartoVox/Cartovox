@@ -1246,7 +1246,7 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 #app #tab-studio #map-viewport #map-dock-readout > #map-layer-legend {
   position: relative;
   min-height: 34px;
-  padding-right: 42px;
+  padding-right: 44px;
 }
 #app #tab-studio #map-viewport .map-legend-toggle {
   position: absolute;
@@ -1296,7 +1296,7 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   height: 100%;
 }
 #app #tab-studio #map-viewport .map-legend-toggle[aria-expanded="false"]::before {
-  margin-top: 4px;
+  margin-top: var(--space-1);
   transform: rotate(-135deg);
 }
 #app #tab-studio #map-viewport #map-dock-readout > #map-layer-legend:is(.hidden, [hidden]) {
