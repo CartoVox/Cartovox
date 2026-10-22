@@ -155,6 +155,17 @@ def test_map_overview_layers_and_planet_have_reachable_close_controls(atlas_page
     # At laptop widths it is folded; the close must still be available.
     close = page.locator('#btn-close-planet')
     expect(close).to_be_visible()
+    assert close.evaluate('''el => {
+      const r = el.getBoundingClientRect();
+      return r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight
+        && el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    }''')
+    if planet.evaluate("el => el.classList.contains('is-folded')"):
+        # Folded to its pill, the close stands on the same row, after it.
+        pill = page.locator('#btn-unfold-planet').bounding_box()
+        box = close.bounding_box()
+        assert box['x'] >= pill['x'] + pill['width']
+        assert abs((box['y'] + box['height'] / 2) - (pill['y'] + pill['height'] / 2)) <= 2
     close.click()
     expect(planet).to_be_hidden()
     expect(page.locator('#btn-toggle-planet')).to_have_attribute('aria-pressed', 'false')
