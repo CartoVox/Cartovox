@@ -1,4 +1,5 @@
-"""The final Create phases retain visible planet controls and reviewed choices."""
+"""Star, orbit & moon folds under the planet types and keeps its values; the
+last climate instructions apply as reviewed."""
 import json
 from pathlib import Path
 import pytest
@@ -8,25 +9,34 @@ from e2e.test_create_expansion_flow import _describe
 pytestmark=pytest.mark.e2e
 
 
+def _open_tuning(page):
+    designer=page.locator('#celestial-designer')
+    if designer.get_attribute('open') is None: designer.locator('> summary').click()
+
+
 @pytest.mark.parametrize('theme',['dark','light'])
-def test_star_orbit_moon_controls_are_always_visible_and_keep_values(atlas_page,theme,tmp_path):
+def test_star_orbit_moon_folds_away_and_keeps_its_values(atlas_page,theme,tmp_path):
+    # A tester asked for the row back as a fold under the planet types.
     page=_describe(atlas_page);atlas_page.set_theme(theme)
     page.locator('#brief-tab-planet').click()
     day=page.locator('[data-celestial-setting="day_length_hours"]')
-    assert day.is_visible(), 'Planet controls must be visible without expanding a disclosure'
-    assert page.locator('#celestial-designer').evaluate('node=>node.tagName')=='SECTION'
+    assert page.locator('#celestial-designer').evaluate('node=>node.tagName')=='DETAILS'
+    _open_tuning(page)
+    assert day.is_visible()
     assert page.locator('#celestial-controls [data-celestial-setting]').count()==13
+    spin=page.locator('[data-celestial-setting="rotation_direction"]')
+    assert spin.evaluate('node=>node.scrollWidth<=node.clientWidth+1'), 'the spin direction is never cut off'
     day.fill('30');day.press('Tab')
     moon=page.locator('[data-celestial-setting="moon_distance_km"]');moon.fill('450000');moon.press('Tab')
     page.wait_for_function('Number(state.settingsValues.day_length_hours)===30 && Number(state.settingsValues.moon_distance_km)===450000')
     page.locator('[data-celestial-setting="rotation_direction"]').select_option('retrograde')
-    page.locator('#brief-tab-land').click();page.locator('#brief-tab-planet').click()
-    assert day.is_visible() and day.input_value()=='30' and moon.input_value()=='450000'
+    page.locator('#brief-tab-land').click();page.locator('#brief-tab-planet').click();_open_tuning(page)
+    assert day.input_value()=='30' and moon.input_value()=='450000'
     page.locator('#celestial-designer').scroll_into_view_if_needed();page.mouse.move(2,2)
-    page.screenshot(path=str(tmp_path/'planet-visible.png'),full_page=True)
+    page.screenshot(path=str(tmp_path/'planet-tuning.png'),full_page=True)
     assert page.evaluate('document.scrollingElement.scrollWidth<=innerWidth+1')
-    atlas_page.reload();_describe(atlas_page);page.locator('#brief-tab-planet').click()
-    assert day.is_visible() and day.input_value()=='30' and moon.input_value()=='450000'
+    atlas_page.reload();_describe(atlas_page);page.locator('#brief-tab-planet').click();_open_tuning(page)
+    assert day.input_value()=='30' and moon.input_value()=='450000'
     assert page.locator('[data-celestial-setting="rotation_direction"]').input_value()=='retrograde'
 
 
