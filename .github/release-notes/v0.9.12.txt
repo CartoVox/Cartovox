@@ -484,15 +484,23 @@ This note grows as the work lands.
 
 ## Campaigns and the tabletop
 
-- Campaign can share a live, read-only player handout over your local
-  network or an HTTPS address you host yourself. Saved reveals, places,
-  routes, tokens, board cards and battle summaries the players may see
-  update by themselves; fog is cut out of the picture itself, and the
-  handout can never fall back to the GM's view. Players cannot edit
-  anything. Invite players and Player exports are now separate menus.
-- Scene tables can invite players through an HTTPS proxy you run yourself,
-  with the Studio kept out of reach. CartoVox sets up no relay, certificate
-  or public address for you.
+- Campaign › Invite players shares a live, read-only map with your players
+  over your local network: copy the link or let them scan its QR code, and
+  they press Open the map. Saved reveals, places, routes, tokens, board
+  cards and battle summaries the players may see update by themselves; fog
+  is cut out of the picture itself, and the handout can never fall back to
+  the GM's view. Players cannot edit anything, and they see "The game
+  master stopped sharing this map" when you stop. Your computer may ask to
+  allow incoming connections: allow it for private networks only. Invite
+  players and Player exports are separate menus.
+- With Tools shown set to Everything, Campaign handouts and scene tables
+  can also invite players through your own HTTPS web server, which needs a
+  domain with a certificate and port forwarding on your router; the setup
+  steps are folded into the menu. CartoVox sets up no relay, certificate
+  or public address for you, and the Studio itself stays out of reach.
+- Someone guessing at an invitation link cannot lock invited players out,
+  a full table of twelve can join at once, and a device holding
+  connections open on your network cannot stop other players joining.
 - Atlas VTT collections can include the world's maps, places and lore for
   the GM (on by default): numbered maps, atlas plates and city plans as
   their own maps, settlements and landmarks at their coordinates with their
