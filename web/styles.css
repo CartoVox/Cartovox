@@ -5328,6 +5328,25 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 .text-input-body input:focus,
 .text-input-body textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent); }
 .text-input-foot { gap: var(--space-2); }
+/* The rebuild review under its lead sentence: the facts that size the
+   change, then everything technical folded away (editor.js). */
+.rebuild-review-content { display: grid; gap: var(--space-3); min-width: 0; }
+.rebuild-review-facts {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--space-3) var(--space-4); margin: 0; padding: var(--space-3) 0;
+  border-block: 1px solid var(--line);
+}
+.rebuild-review-facts > div { display: grid; align-content: start; gap: var(--space-1); min-width: 0; }
+.rebuild-review-facts dt {
+  color: var(--ink-3); font-size: var(--text-2xs); font-weight: 650;
+  letter-spacing: .06em; text-transform: uppercase;
+}
+.rebuild-review-facts dd { margin: 0; color: var(--ink); font-size: var(--text-base); font-variant-numeric: tabular-nums; }
+.rebuild-review-technical p {
+  margin: var(--space-2) 0 0; color: var(--ink-3);
+  font-size: var(--text-sm); line-height: 1.5; overflow-wrap: anywhere;
+}
+.rebuild-review-technical > .btn { margin-top: var(--space-3); }
 
 .manual-content { width: min(920px, 100%); }
 .manual-content .modal-head { align-items: flex-start; }

@@ -7667,26 +7667,77 @@ class MapEditor {
     };
   }
 
+  /* The rebuild review as an author reads it: one sentence of what happens
+     and how long, then the few facts that size the change. What a reviewer
+     of the machinery wants -- cells, bounds, the dependency edge, the
+     evidence id -- is folded under Technical details. */
   rebuildReviewText(review) {
-    const area = value => editorDisplayUnit('area-km2', value, 0);
-    const change = value => editorDisplayUnit('length-m', value, 0, { sign: true });
-    const counts = review.changes;
-    const lines = [
-      `Saved world · ${counts.added} added, ${counts.changed} changed, ${counts.removed} removed edits.`,
-    ];
-    // A terrain, river or built-ground edit that reaches a small part of the
-    // world rebuilds only that part (world/edit_influence.py).
-    const localRebuild = review.local_rebuild;
-    if (localRebuild?.decision === 'local') {
-      lines.push(localRebuildText('Rebuilds the area around your edit: {share} of the world.', {
-        share: localRebuildShare(localRebuild.share_of_world),
-      }));
-    }
+    const lines = [];
     // Made by another generator, the same seed gives different ground, and
     // that outweighs everything measured below (world/build_stamp.py).
     if (review.generator?.title) {
-      lines.unshift(`${review.generator.title}. ${review.generator.detail}`);
+      lines.push(`${review.generator.title}. ${review.generator.detail}`);
     }
+    const via = review.plan?.applied_via;
+    let lead;
+    if (review.local_rebuild?.decision === 'local') {
+      // A terrain, river or built-ground edit that reaches a small part of
+      // the world rebuilds only that part (world/edit_influence.py).
+      lead = localRebuildText('Rebuilds the area around your edit: {share} of the world.', {
+        share: localRebuildShare(review.local_rebuild.share_of_world),
+      });
+    } else if (via === 'resume') {
+      lead = editorText('Starts at the names: the ground, climate and peoples are kept, and the names, lore and maps are made again.');
+    } else if (via === 'resume_peoples') {
+      lead = editorText('Starts at the peoples: the ground, climate and rivers are kept, and the settlements, roads, realms, names, lore and maps are made again.');
+    } else {
+      lead = editorText('Rebuilds the whole world from your edits.');
+    }
+    const time = rebuildTimeText(review.plan?.estimate?.band);
+    if (time) lead += ` ${editorText('About {time}.', { time })}`;
+    lines.push(lead);
+    return lines.join('\n\n');
+  }
+
+  /* The facts that size the change, as [label, value] rows. */
+  rebuildReviewFacts(review) {
+    const area = value => editorDisplayUnit('area-km2', value, 0);
+    const change = value => editorDisplayUnit('length-m', value, 0, { sign: true });
+    // Only the kinds this batch has: "2 added · 1 removed".
+    const counts = review.changes || {};
+    const said = [['added', '{count} added'], ['changed', '{count} changed'], ['removed', '{count} removed']]
+      .filter(([kind]) => counts[kind]).map(([kind, key]) => editorText(key, { count: counts[kind] }));
+    const rows = [[editorText('Edits'), said.join(' · ') || '—']];
+    const value = review.terrain?.measured ? review.terrain.summary : null;
+    if (value) {
+      rows.push([editorText('Area changed'), area(value.affected_area_km2)]);
+      rows.push([editorText('Height change'), editorText('{low} to {high}', {
+        low: change(value.minimum_change_m), high: change(value.maximum_change_m),
+      })]);
+    }
+    if (review.preserved?.cells) rows.push([editorText('Held ground'), area(review.preserved.area_km2)]);
+    if (review.released?.cells) rows.push([editorText('Released ground'), area(review.released.area_km2)]);
+    return rows;
+  }
+
+  rebuildReviewFactList(review) {
+    const list = document.createElement('dl');
+    list.className = 'rebuild-review-facts';
+    for (const [label, value] of this.rebuildReviewFacts(review)) {
+      const row = document.createElement('div');
+      const term = document.createElement('dt'); term.textContent = label;
+      const detail = document.createElement('dd'); detail.textContent = value;
+      row.append(term, detail); list.appendChild(row);
+    }
+    return list;
+  }
+
+  /* What the review measured and how the rebuild is bounded, as the review
+     has always said it, for anyone checking the machinery. */
+  rebuildReviewTechnicalText(review) {
+    const area = value => editorDisplayUnit('area-km2', value, 0);
+    const change = value => editorDisplayUnit('length-m', value, 0, { sign: true });
+    const lines = [];
     if (review.terrain.measured) {
       const value = review.terrain.summary;
       lines.push(`Measured sculpt change: ${area(value.affected_area_km2)} (${value.affected_cells} cells), ${change(value.minimum_change_m)} to ${change(value.maximum_change_m)}. ${value.sea_to_land_cells + value.land_to_sea_cells} provisional coast crossings.`);
@@ -7705,10 +7756,46 @@ class MapEditor {
       const execution = local.execution?.current_mode === 'local_rebuild'
         ? 'the rebuild solves the area around the edit again'
         : local.execution?.selective_available ? 'the rebuild starts at the names' : 'full-world rebuild required';
-      lines.push(`Selective rebuild boundary: ${area(footprint.area_km2 || 0)} (${footprint.cells || 0} saved cells). ${boundary} Dependency edge: ${dependency.earliest_stage_name || 'derived outputs'}${(dependency.systems || []).length ? ` through ${(dependency.systems || []).length} dependent systems` : ''}; ${execution}. Boundary evidence ${local.review_id} remains below for blockers, protection overlap, provenance and download.`);
+      lines.push(`Selective rebuild boundary: ${area(footprint.area_km2 || 0)} (${footprint.cells || 0} saved cells). ${boundary} Dependency edge: ${dependency.earliest_stage_name || 'derived outputs'}${(dependency.systems || []).length ? ` through ${(dependency.systems || []).length} dependent systems` : ''}; ${execution}. Boundary evidence ${local.review_id}.`);
     }
-    lines.push(review.scope, review.plan.estimate.text, review.recovery);
-    return lines.join('\n\n');
+    lines.push(review.scope, review.plan.estimate.text, review.recovery,
+      'A new restore point will be recorded before downstream outputs are replaced, so the current committed world remains recoverable.');
+    return lines.filter(Boolean);
+  }
+
+  rebuildReviewTechnical(review) {
+    this.releaseTransientListener('rebuild-review-download');
+    const details = document.createElement('details');
+    details.className = 'rebuild-review-technical';
+    const summary = document.createElement('summary');
+    summary.textContent = editorText('Technical details');
+    details.appendChild(summary);
+    for (const line of this.rebuildReviewTechnicalText(review)) {
+      const paragraph = document.createElement('p');
+      paragraph.textContent = line;
+      details.appendChild(paragraph);
+    }
+    const local = review.local_regeneration;
+    if (local) {
+      const download = document.createElement('button');
+      download.type = 'button'; download.className = 'btn btn-ghost btn-sm';
+      download.textContent = editorText('Download boundary evidence');
+      download.dataset.tip = 'Save the exact footprint, dependency list, protection overlap, blockers, saved-world provenance and edit digest as JSON.';
+      this.listen(download, 'click', () => {
+        window.AtlasHelpers.saveBlob(new Blob([JSON.stringify(local, null, 2)], { type: 'application/json' }),
+          `${local.review_id || 'local-regeneration-boundary'}.json`, { attach: false });
+      }, undefined, 'rebuild-review-download');
+      details.appendChild(download);
+    }
+    return details;
+  }
+
+  /* The review's body under its lead: the facts, then the folded details. */
+  rebuildReviewContent(review) {
+    const content = document.createElement('div');
+    content.className = 'rebuild-review-content';
+    content.append(this.rebuildReviewFactList(review), this.rebuildReviewTechnical(review));
+    return content;
   }
 
   /* The way to see a world another generator made come out on the new
@@ -7892,13 +7979,13 @@ class MapEditor {
       if (!this.isCurrent(lifecycle)) return;
       if (!response.ok) throw new Error(review.error || editorText('Rebuild review failed'));
       if (!stillCurrent()) throw new Error(editorText('The world or edits changed during review. Review again.'));
-      const description = `${this.rebuildReviewText(review)}\n\nA new restore point will be recorded before downstream outputs are replaced, so the current committed world remains recoverable.`;
+      const description = this.rebuildReviewText(review);
       if (host) {
         host.replaceChildren();
         const summary = document.createElement('p');
         summary.className = 'sculpt-rebuild-review';
         summary.textContent = description;
-        host.appendChild(summary);
+        host.append(summary, this.rebuildReviewFactList(review));
         if (review.local_regeneration) {
           host.appendChild(this.renderLocalRegenerationReview(
             review.local_regeneration));
@@ -7913,7 +8000,8 @@ class MapEditor {
         title: review.generator?.title
           ? 'Re-simulate this world with the current generator?'
           : 'Review and re-simulate this world?',
-        description, confirmLabel: editorText('Apply and re-simulate'),
+        description, content: this.rebuildReviewContent(review),
+        confirmLabel: editorText('Apply and re-simulate'),
         // The whole world stays one choice away from a local rebuild.
         alternativeLabel: canRebuildLocally
           ? localRebuildText('Rebuild the whole world instead') : '',
@@ -8059,6 +8147,14 @@ function editorButtonNames() {
 // (web/interface-language.js), as the Sculptor's river lines speak it.
 function localRebuildText(key, values = {}) {
   return editorText(key, values);
+}
+
+// The band the rebuild's window will open with (world/build_estimate.quote),
+// "2–5 min" rather than "2 min–5 min" when both ends share a unit.
+function rebuildTimeText(band) {
+  const text = String(band?.range_text || '');
+  const shared = text.match(/^(\S+) (\S+)–(\S+) \2$/);
+  return shared ? `${shared[1]}–${shared[3]} ${shared[2]}` : text;
 }
 
 // "about 3%" of the world, never "about 0%" (world/edit_plan.local_share_text).

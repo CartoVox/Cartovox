@@ -86,6 +86,16 @@ function showAlternative(label) {
   button.classList.toggle('hidden', !label);
 }
 
+// A confirmation may carry more than its sentence: the rebuild review's
+// facts and its folded details. The caller builds it; it goes when the
+// dialog closes.
+let extraContent = null;
+function showContent(content) {
+  extraContent?.remove?.();
+  extraContent = content || null;
+  if (extraContent) elements.textInputDescription.after?.(extraContent);
+}
+
 function showSecond(second) {
   const { label, input } = secondControls();
   textInputSecond = Boolean(second && input);
@@ -104,6 +114,7 @@ function closeTextInputModal(value = null) {
   assistedName = null;
   showAssist(null);
   showAlternative('');
+  showContent(null);
   elements.textInputModal.classList.add('hidden');
   elements.textInputModal.setAttribute('aria-hidden', 'true');
   resolve(textInputMode === 'confirm'
@@ -164,7 +175,7 @@ function setupTextInputModal() {
 }
 
 function requestConfirmation({ title, description, confirmLabel = 'Continue',
-                              eyebrow = 'Confirm', alternativeLabel = '' }) {
+                              eyebrow = 'Confirm', alternativeLabel = '', content = null }) {
   // The app styles every other surface itself; these were the last native
   // dialogs. A native confirm() also cannot be styled, cannot carry the
   // app's own copy formatting, and blocks assistive and automated use — a
@@ -192,6 +203,7 @@ function requestConfirmation({ title, description, confirmLabel = 'Continue',
   showSecond(null);
   showAssist(null);
   showAlternative(alternativeLabel);
+  showContent(content);
   elements.textInputModal.classList.remove('hidden');
   elements.textInputModal.setAttribute('aria-hidden', 'false');
   focusWhenShown(elements.textInputSubmit);

@@ -218,7 +218,7 @@ def test_drag_a_town_on_the_sculpt_overlay_and_review_the_staged_move(atlas_page
     page.locator('#btn-apply-resimulate').click()
     page.locator('#text-input-modal:not(.hidden)').wait_for(state='visible')
     assert page.locator('#text-input-eyebrow').inner_text() == 'Rebuild review'
-    assert '1 added' in page.locator('#text-input-description').inner_text()
+    assert '1 added' in page.locator('#text-input-modal .rebuild-review-facts').inner_text()
     page.locator('#text-input-modal .modal-foot').get_by_role(
         'button', name='Cancel', exact=True).click()
     assert launches == []

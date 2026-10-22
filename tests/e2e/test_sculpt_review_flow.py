@@ -16,9 +16,14 @@ def authored_bytes(world):
 
 
 def wait_review(page):
+    """The whole review: its lead, its facts and its technical details."""
     page.locator('#text-input-modal:not(.hidden)').wait_for(state='visible')
     assert page.locator('#text-input-eyebrow').inner_text()=='Rebuild review'
-    return page.locator('#text-input-description').inner_text()
+    technical=page.locator('#text-input-modal .rebuild-review-technical')
+    # Folded until asked for: the author reads the lead and the facts.
+    assert technical.get_attribute('open') is None
+    technical.locator(':scope > summary').click()
+    return page.locator('#text-input-modal .text-input-body').inner_text()
 
 
 def test_measured_review_cancel_leaves_the_world_and_draft(atlas_page,tmp_path):
@@ -30,12 +35,30 @@ def test_measured_review_cancel_leaves_the_world_and_draft(atlas_page,tmp_path):
     before=authored_bytes(atlas_page.server.world_dir)
     page.locator('#btn-apply-resimulate').click()
     text=wait_review(page)
-    assert '2 added, 0 changed, 0 removed' in text
+    lead=page.locator('#text-input-description').inner_text()
+    facts=page.locator('#text-input-modal .rebuild-review-facts').inner_text()
+    # The lead says what happens and roughly how long, once; the ids, cells
+    # and bounds are technical details, never the main text.
+    said=lead.split('\n\n')[-1]
+    assert said.startswith(('Rebuilds the area around your edit: ', 'Rebuilds the whole world')), lead
+    assert re.search(r'About \d+(\.\d+)?[–\s]', said), lead
+    for technical in ('local_', 'cells', '°', 'Dependency edge', 'provisional'):
+        assert technical not in lead+facts, (technical, lead, facts)
+    # Only the kinds of change this batch has.
+    assert page.locator('#text-input-modal .rebuild-review-facts dd').first.inner_text()=='2 added'
+    assert 'AREA CHANGED' in facts.upper() and 'HEIGHT CHANGE' in facts.upper()
+    review=page.locator('#text-input-modal .text-input-body')
+    assert review.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+    assert '2 added' in text
     assert 'Measured sculpt change:' in text
     assert 'Saved elevation preserved:' in text
     assert 'Selective rebuild boundary:' in text
     assert 'Dependency edge: Climate' in text
     assert 'Boundary evidence local_' in text
+    with page.expect_download() as saved:
+        page.locator('#text-input-modal .rebuild-review-technical').get_by_role(
+            'button',name='Download boundary evidence',exact=True).click()
+    assert saved.value.suggested_filename.startswith('local_')
     assert 'full world rebuild' in text
     assert 'after a successful rebuild' in text
     artifact = Path('out/test-artifacts/sculpt-review')
@@ -195,7 +218,8 @@ def test_applied_removal_reviews_released_area_without_fake_delta(atlas_page):
     page.locator('[data-applied-action="remove"]').click()
     page.locator('#btn-apply-resimulate').click()
     text=wait_review(page)
-    assert '0 added, 0 changed, 1 removed' in text
+    assert '1 removed' in text and '0 added' not in text
+    assert 'RELEASED GROUND' in page.locator('#text-input-modal .rebuild-review-facts').inner_text().upper()
     assert 'Released by this batch:' in text
     assert 'not measured in this review' in text
     assert 'Measured sculpt change:' not in text

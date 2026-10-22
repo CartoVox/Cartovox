@@ -162,7 +162,7 @@ def test_the_review_and_the_plan_lead_with_another_generator():
         f"{notice['title']}. Rebuilding with ")
     assert "terrain, water or climate may change" in result["before"]
     assert "Made with" not in result["same"]
-    assert result["same"].startswith("Saved world · 1 added")
+    assert result["same"] == "Rebuilds the whole world from your edits."
     assert 'class="edit-plan-generator"' in result["planBefore"]
     assert notice["title"] in result["planBefore"]
     assert "edit-plan-generator" not in result["planSame"]
