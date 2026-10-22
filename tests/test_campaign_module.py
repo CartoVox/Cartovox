@@ -144,8 +144,9 @@ def test_campaign_lifecycle_registers_once_and_disposes_every_owned_listener():
     # 22 with the player handout's download button, 23 with the player vault's.
     # 23, plus the Templates panel's save button and list.
     # The export disclosure also closes on clicks outside it.
-    # Three invitation controls share the controller's owned lifecycle.
-    assert len(result["added"]) == 32
+    # Three invitation controls share the controller's owned lifecycle,
+    # plus Copy link and the invitation menu redrawing as it opens.
+    assert len(result["added"]) == 34
     assert result["removed"] == [
         ["remove", row[1], row[2]] for row in reversed(result["added"])
     ]

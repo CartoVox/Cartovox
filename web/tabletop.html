@@ -188,10 +188,19 @@
 <section id="tabletop-invite" class="tabletop-invite" hidden aria-labelledby="tabletop-invite-title">
   <div class="tabletop-invite-head"><h2 id="tabletop-invite-title" data-i18n="Invite players">Invite players</h2><button type="button" id="tabletop-invite-close" class="btn btn-ghost" data-panel-close aria-label="Close invite players" data-i18n-attrs="aria-label">&times;</button></div>
   <div id="tabletop-invite-start">
-    <label><span id="tabletop-invite-transport-label" data-i18n="Connection">Connection</span><select id="tabletop-invite-transport" aria-labelledby="tabletop-invite-transport-label"><option value="lan" data-i18n="Local network">Local network</option><option value="proxy" data-i18n="HTTPS reverse proxy">HTTPS reverse proxy</option></select></label>
+    <label id="tabletop-invite-transport-row"><span id="tabletop-invite-transport-label" data-i18n="Connection">Connection</span><select id="tabletop-invite-transport" aria-labelledby="tabletop-invite-transport-label"><option value="lan" data-i18n="Local network">Local network</option><option value="proxy" data-i18n="Your own HTTPS web server">Your own HTTPS web server</option></select></label>
     <div id="tabletop-invite-proxy" hidden>
+      <p class="side-note" data-i18n="For players outside your network. You need your own web server on this computer, a domain name with an HTTPS certificate, and port forwarding on your router.">For players outside your network. You need your own web server on this computer, a domain name with an HTTPS certificate, and port forwarding on your router.</p>
       <label><span data-i18n="Public HTTPS origin">Public HTTPS origin</span><input id="tabletop-invite-origin" type="url" maxlength="300" placeholder="https://play.example.com" autocomplete="off" spellcheck="false"></label>
-      <p class="side-note" data-i18n="Bring your own HTTPS proxy on this computer. Forward only the player listener and preserve Host; never forward Studio. See docs/online-tabletop.md for setup.">Bring your own HTTPS proxy on this computer. Forward only the player listener and preserve Host; never forward Studio. See docs/online-tabletop.md for setup.</p>
+      <details class="tabletop-invite-help">
+        <summary data-i18n="How to set up your web server">How to set up your web server</summary>
+        <ol>
+          <li data-i18n="Run a reverse proxy such as Caddy or nginx on this computer, with a certificate for your domain, and forward its HTTPS port on your router.">Run a reverse proxy such as Caddy or nginx on this computer, with a certificate for your domain, and forward its HTTPS port on your router.</li>
+          <li data-i18n="Enter your domain’s HTTPS address above and press Start inviting.">Enter your domain’s HTTPS address above and press Start inviting.</li>
+          <li data-i18n="Point the proxy at the upstream address shown after you start; it can change each time. Keep the Host header, turn off response buffering, and forward nothing else from this computer.">Point the proxy at the upstream address shown after you start; it can change each time. Keep the Host header, turn off response buffering, and forward nothing else from this computer.</li>
+          <li data-i18n="Keep invitation links out of the proxy’s logs, and open the link yourself before sharing it: CartoVox cannot test your web server.">Keep invitation links out of the proxy’s logs, and open the link yourself before sharing it: CartoVox cannot test your web server.</li>
+        </ol>
+      </details>
     </div>
     <div id="tabletop-invite-lan">
     <p class="side-note" data-i18n="Players on the same Wi-Fi or local network join from their own phone, tablet or computer. They see only what the player window shows.">Players on the same Wi-Fi or local network join from their own phone, tablet or computer. They see only what the player window shows.</p>

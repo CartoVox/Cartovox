@@ -19,7 +19,7 @@
       if (response.status === 401) { blank(); screen('campaign-join'); return; }
       const data = await response.json();
       if (ended || mine !== readVersion) return;
-      if (!response.ok) throw Error(data.error || 'The table did not answer.');
+      if (!response.ok) throw Error(data.error || t('The game master’s computer did not answer.'));
       if (version !== data.version) {
         version = data.version;
         node('campaign-live').src = 'handout?v=' + encodeURIComponent(version);
@@ -42,7 +42,7 @@
       const response = await fetch('join', {method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({name: node('campaign-name').value, color: node('campaign-color').value})});
       const data = await response.json();
-      if (!response.ok) throw Error(data.error || 'The table did not answer.');
+      if (!response.ok) throw Error(data.error || t('The game master’s computer did not answer.'));
       await read();
     } catch (error) { node('campaign-status').textContent = error.message; }
     finally { if (button) button.disabled = false; }

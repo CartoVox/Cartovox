@@ -5408,13 +5408,30 @@
                   <summary class="btn btn-ghost" data-i18n="Invite players">Invite players</summary>
                   <div class="campaign-export-options campaign-invite-options">
                     <p class="side-note" data-i18n="Share a read-only live player handout. Saved reveals and campaign changes update automatically.">Share a read-only live player handout. Saved reveals and campaign changes update automatically.</p>
-                    <label><span id="campaign-invite-connection-label" data-i18n="Connection">Connection</span><select id="campaign-invite-connection" aria-labelledby="campaign-invite-connection-label"><option value="lan" data-i18n="Local network">Local network</option><option value="proxy" data-i18n="HTTPS reverse proxy">HTTPS reverse proxy</option></select></label>
-                    <label id="campaign-invite-origin-row" hidden><span data-i18n="Public HTTPS origin">Public HTTPS origin</span><input id="campaign-invite-origin" type="url" placeholder="https://play.example.com" maxlength="300" aria-label="Public HTTPS origin" data-i18n-attrs="aria-label"></label>
-                    <p id="campaign-invite-proxy-note" class="side-note" hidden data-i18n="Bring your own HTTPS proxy on this computer. Forward only the player listener and preserve Host; never forward Studio. See docs/online-tabletop.md for setup.">Bring your own HTTPS proxy on this computer. Forward only the player listener and preserve Host; never forward Studio. See docs/online-tabletop.md for setup.</p>
+                    <label id="campaign-invite-connection-row" data-depth="advanced"><span id="campaign-invite-connection-label" data-i18n="Connection">Connection</span><select id="campaign-invite-connection" aria-labelledby="campaign-invite-connection-label"><option value="lan" data-i18n="Local network">Local network</option><option value="proxy" data-i18n="Your own HTTPS web server">Your own HTTPS web server</option></select></label>
+                    <div id="campaign-invite-lan">
+                      <p class="side-note" data-i18n="Players on the same Wi-Fi or local network open the link or scan the code on their own phone, tablet or computer.">Players on the same Wi-Fi or local network open the link or scan the code on their own phone, tablet or computer.</p>
+                      <p class="side-note" data-i18n="Your computer may ask whether CartoVox may accept incoming connections. Allow it for private networks only.">Your computer may ask whether CartoVox may accept incoming connections. Allow it for private networks only.</p>
+                    </div>
+                    <div id="campaign-invite-proxy" hidden>
+                      <p class="side-note" data-i18n="For players outside your network. You need your own web server on this computer, a domain name with an HTTPS certificate, and port forwarding on your router.">For players outside your network. You need your own web server on this computer, a domain name with an HTTPS certificate, and port forwarding on your router.</p>
+                      <label><span data-i18n="Public HTTPS origin">Public HTTPS origin</span><input id="campaign-invite-origin" type="url" placeholder="https://play.example.com" maxlength="300" aria-label="Public HTTPS origin" data-i18n-attrs="aria-label"></label>
+                      <details class="campaign-invite-help">
+                        <summary data-i18n="How to set up your web server">How to set up your web server</summary>
+                        <ol>
+                          <li data-i18n="Run a reverse proxy such as Caddy or nginx on this computer, with a certificate for your domain, and forward its HTTPS port on your router.">Run a reverse proxy such as Caddy or nginx on this computer, with a certificate for your domain, and forward its HTTPS port on your router.</li>
+                          <li data-i18n="Enter your domain’s HTTPS address above and press Start inviting.">Enter your domain’s HTTPS address above and press Start inviting.</li>
+                          <li data-i18n="Point the proxy at the upstream address shown after you start; it can change each time. Keep the Host header, turn off response buffering, and forward nothing else from this computer.">Point the proxy at the upstream address shown after you start; it can change each time. Keep the Host header, turn off response buffering, and forward nothing else from this computer.</li>
+                          <li data-i18n="Keep invitation links out of the proxy’s logs, and open the link yourself before sharing it: CartoVox cannot test your web server.">Keep invitation links out of the proxy’s logs, and open the link yourself before sharing it: CartoVox cannot test your web server.</li>
+                        </ol>
+                      </details>
+                    </div>
                     <button type="button" id="campaign-invite-start" class="btn btn-primary" data-i18n="Start inviting">Start inviting</button>
-                    <div id="campaign-invite-live" hidden>
-                      <label><span data-i18n="Invitation link">Invitation link</span><input id="campaign-invite-link" readonly></label>
+                    <div id="campaign-invite-live" class="campaign-invite-live" hidden>
+                      <p class="side-note" data-i18n="Anyone with this link can open the shared map until you revoke it.">Anyone with this link can open the shared map until you revoke it.</p>
                       <label id="campaign-invite-upstream-row" hidden><span data-i18n="Proxy upstream · player listener only">Proxy upstream · player listener only</span><input id="campaign-invite-upstream" readonly></label>
+                      <div class="campaign-invite-link"><input id="campaign-invite-link" readonly aria-label="Invitation link" data-i18n-attrs="aria-label"><button type="button" id="campaign-invite-copy" class="btn btn-secondary" data-i18n="Copy link">Copy link</button></div>
+                      <div id="campaign-invite-qr" class="campaign-invite-qr" role="img" aria-label="QR code for the invitation link" data-i18n-attrs="aria-label" hidden></div>
                       <p id="campaign-invite-players" class="side-note" aria-live="polite"></p>
                       <button type="button" id="campaign-invite-revoke" class="btn btn-ghost" data-i18n="Revoke invitation">Revoke invitation</button>
                     </div>

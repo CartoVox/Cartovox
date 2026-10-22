@@ -553,13 +553,7 @@
   }
   function qrCode(rows) {
     const box = node('tabletop-invite-qr'); box.replaceChildren(); box.hidden = !rows;
-    if (!rows) return;
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), size = rows.length + 8;
-    svg.setAttribute('viewBox', `0 0 ${size} ${size}`); svg.setAttribute('shape-rendering', 'crispEdges');
-    const paper = document.createElementNS(svg.namespaceURI, 'rect'); paper.setAttribute('width', size); paper.setAttribute('height', size); paper.setAttribute('class', 'tabletop-qr-paper');
-    const ink = document.createElementNS(svg.namespaceURI, 'path'); ink.setAttribute('class', 'tabletop-qr-ink');
-    ink.setAttribute('d', rows.flatMap((row, y) => [...row].map((bit, x) => bit === '1' ? `M${x + 4} ${y + 4}h1v1h-1z` : '')).join(''));
-    svg.append(paper, ink); box.append(svg);
+    if (rows) box.append(window.CartoVoxTabletop.inviteCode(rows));
   }
   function drawInvite() {
     const open = Boolean(invite?.open);
@@ -567,6 +561,11 @@
     node('tabletop-invite-open').textContent = t(open ? 'Players invited' : 'Invite players');
     node('tabletop-invite-begin').disabled = inviteBusy || !data;
     node('tabletop-invite-revoke').disabled = inviteBusy;
+    // Your own HTTPS web server is a specialist route: Essentials offers the
+    // local network only.
+    const essentials = preferences?.get?.()?.workspace?.surface === 'essentials';
+    node('tabletop-invite-transport-row').hidden = essentials;
+    if (essentials) node('tabletop-invite-transport').value = 'lan';
     const proxy = node('tabletop-invite-transport').value === 'proxy';
     node('tabletop-invite-proxy').hidden = !proxy;
     node('tabletop-invite-lan').hidden = proxy;

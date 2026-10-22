@@ -146,6 +146,12 @@ def test_https_proxy_invite_joins_and_streams_without_exposing_gm_data(atlas_pag
     gm.get_by_role('button', name='Invite players', exact=True).click()
     gm.get_by_label('Connection', exact=True).select_option('proxy')
     expect(gm.locator('#tabletop-invite-lan')).to_be_hidden()
+    # The setup guidance is in the panel itself, never a pointer at a file.
+    proxy = gm.locator('#tabletop-invite-proxy')
+    expect(proxy).to_contain_text('port forwarding on your router')
+    proxy.get_by_text('How to set up your web server', exact=True).click()
+    expect(proxy.locator('ol li')).to_have_count(4)
+    assert 'docs/' not in gm.locator('#tabletop-invite').inner_text()
     gm.get_by_label('Public HTTPS origin', exact=True).fill(https_player_proxy.origin)
     gm.get_by_role('button', name='Start inviting', exact=True).click()
     gm.wait_for_function("document.getElementById('tabletop-invite-url').value.startsWith('https://')")
@@ -193,3 +199,14 @@ def test_https_proxy_invite_joins_and_streams_without_exposing_gm_data(atlas_pag
         context.close()
         browser.close()
         tabletop_lan.close()
+
+
+def test_essentials_offers_players_the_local_network_only(atlas_page):
+    identifier = scenes.create('Quiet arena')['id']
+    act(identifier, 'options', snap=False)
+    atlas_page.page.evaluate("atlasAppSettings.set({workspace:{surface:'essentials'}})")
+    gm = open_table(atlas_page, identifier)
+    gm.get_by_role('button', name='Invite players', exact=True).click()
+    expect(gm.locator('#tabletop-invite-lan')).to_be_visible()
+    expect(gm.locator('#tabletop-invite-transport-row')).to_be_hidden()
+    expect(gm.locator('#tabletop-invite-proxy')).to_be_hidden()

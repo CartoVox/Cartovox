@@ -34,6 +34,18 @@
         popup.location.replace(address);
       }
     } catch (error) { popup?.close(); throw error; }
+  },
+  // An invitation link's QR code (rows of '1' dark modules, from the
+  // server) as an SVG with its quiet zone: the tabletop and Campaign
+  // invitations both show it, dark on light in every theme so cameras read it.
+  inviteCode(rows) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), size = rows.length + 8;
+    svg.setAttribute('viewBox', `0 0 ${size} ${size}`); svg.setAttribute('shape-rendering', 'crispEdges');
+    const paper = document.createElementNS(svg.namespaceURI, 'rect'); paper.setAttribute('width', size); paper.setAttribute('height', size); paper.setAttribute('class', 'invite-qr-paper');
+    const ink = document.createElementNS(svg.namespaceURI, 'path'); ink.setAttribute('class', 'invite-qr-ink');
+    ink.setAttribute('d', rows.flatMap((row, y) => [...row].map((bit, x) => bit === '1' ? `M${x + 4} ${y + 4}h1v1h-1z` : '')).join(''));
+    svg.append(paper, ink);
+    return svg;
   }};
   document.addEventListener('click', event => {
     const button = event.target.closest('[data-open-tabletop]');

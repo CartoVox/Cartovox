@@ -1,5 +1,6 @@
 """Saved Campaign player handouts join over LAN or a local TLS proxy."""
 import os
+import re
 import shutil
 
 import pytest
@@ -55,7 +56,7 @@ def test_live_campaign_join_reveal_update_privacy_and_revoke(atlas_page, browser
         page.on('pageerror', lambda error: errors.append(str(error)))
         page.goto(url)
         page.get_by_label('Your name', exact=True).fill('Ada')
-        page.get_by_role('button', name='Join table', exact=True).click()
+        page.get_by_role('button', name='Open the map', exact=True).click()
         frame = page.frame_locator('#campaign-live')
         expect(frame.locator('#title')).to_have_text('The known coast', timeout=15000)
         expect(frame.locator('#subtitle')).to_contain_text('Physical relief')
@@ -101,11 +102,50 @@ def test_live_campaign_join_reveal_update_privacy_and_revoke(atlas_page, browser
         gm.screenshot(path=str(tmp_path / f'campaign-{transport}-gm.png'))
         page.screenshot(path=str(tmp_path / f'campaign-{transport}-player.png'))
         gm.locator('#campaign-invite-revoke').click()
-        expect(page.get_by_role('heading', name='This table is closed')).to_be_visible(timeout=15000)
+        expect(page.get_by_role('heading', name='The game master stopped sharing this map')).to_be_visible(timeout=15000)
         assert page.locator('#campaign-live').get_attribute('src') == 'about:blank'
         assert errors == []
     finally:
         context.close()
         if browser:
             browser.close()
+        tabletop_lan.close()
+
+
+def test_campaign_invite_panel_explains_joining_and_offers_link_and_code(atlas_page, monkeypatch):
+    monkeypatch.setenv(tabletop_lan.HOST_ENV, '127.0.0.1')
+    folder = atlas_page.server.world_dir
+    (folder / 'projection_sources').mkdir(exist_ok=True)
+    shutil.copyfile(folder / '01_relief.png', folder / 'projection_sources/01_relief.png')
+    atlas_page.open_fixture_world()
+    atlas_page.open_tab('campaign')
+    gm = atlas_page.page
+    menu = gm.locator('#campaign-invitation')
+    try:
+        menu.locator('> summary').click()
+        lan = gm.locator('#campaign-invite-lan')
+        expect(lan).to_contain_text('Allow it for private networks only.')
+        gm.get_by_label('Connection', exact=True).select_option('proxy')
+        expect(lan).to_be_hidden()
+        proxy = gm.locator('#campaign-invite-proxy')
+        expect(proxy).to_contain_text('port forwarding on your router')
+        proxy.get_by_text('How to set up your web server', exact=True).click()
+        expect(proxy.locator('ol li')).to_have_count(4)
+        assert 'docs/' not in menu.inner_text()
+        # Essentials holds the web-server route back: the menu offers the
+        # local network only, whatever was chosen before.
+        menu.locator('> summary').click()
+        gm.evaluate("atlasAppSettings.set({workspace:{surface:'essentials'}})")
+        menu.locator('> summary').click()
+        expect(gm.locator('#campaign-invite-connection-row')).to_be_hidden()
+        expect(proxy).to_be_hidden()
+        expect(lan).to_be_visible()
+        gm.locator('#campaign-invite-start').click()
+        gm.wait_for_function("document.getElementById('campaign-invite-link').value.startsWith('http://127.0.0.1:')")
+        expect(gm.locator('#campaign-invite-qr svg path')).to_have_count(1)
+        gm.get_by_role('button', name='Copy link', exact=True).click()
+        expect(gm.locator('#campaign-invite-status')).to_have_text(
+            re.compile(r'^(Link copied\.|Select the link and copy it\.)$'))
+        gm.locator('#campaign-invite-revoke').click()
+    finally:
         tabletop_lan.close()

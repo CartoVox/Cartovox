@@ -163,10 +163,13 @@
     let onlineInvite = null, inviteTimer = null, inviteBusy = false, inviteEpoch = 0;
     const inviteNode = id => document.getElementById?.('campaign-invite-' + id);
     function drawInvitation() {
-      const proxy = inviteNode('connection')?.value === 'proxy';
       if (!inviteNode('start')) return;
-      inviteNode('origin-row').hidden = !proxy;
-      inviteNode('proxy-note').hidden = !proxy;
+      // Your own HTTPS web server is a specialist route: Essentials hides
+      // the Connection choice and offers the local network only.
+      if (document.getElementById('app')?.dataset?.surface === 'essentials' && !onlineInvite) inviteNode('connection').value = 'lan';
+      const proxy = inviteNode('connection').value === 'proxy';
+      inviteNode('lan').hidden = proxy;
+      inviteNode('proxy').hidden = !proxy;
       inviteNode('origin').required = proxy;
       inviteNode('start').hidden = Boolean(onlineInvite);
       inviteNode('start').disabled = inviteBusy || !activeCampaign();
@@ -174,11 +177,22 @@
       inviteNode('origin').disabled = inviteBusy || Boolean(onlineInvite);
       inviteNode('live').hidden = !onlineInvite;
       if (onlineInvite) {
+        if (inviteNode('link').value !== onlineInvite.url) {
+          const code = inviteNode('qr'), rows = onlineInvite.qr, draw = globalThis.CartoVoxTabletop?.inviteCode;
+          code?.replaceChildren?.();
+          if (code) code.hidden = !(rows && draw);
+          if (rows && draw) code?.append?.(draw(rows));
+        }
         inviteNode('link').value = onlineInvite.url;
         inviteNode('upstream-row').hidden = !onlineInvite.backend;
         inviteNode('upstream').value = onlineInvite.backend || '';
         inviteNode('players').textContent = (onlineInvite.players || []).map(row => row.name).join(', ') || t('No one has joined yet.');
       }
+    }
+    async function copyInvitation() {
+      if (!onlineInvite) return;
+      try { await globalThis.navigator.clipboard.writeText(onlineInvite.url); inviteNode('status').textContent = t('Link copied.'); }
+      catch (_) { inviteNode('link').select(); inviteNode('status').textContent = t('Select the link and copy it.'); }
     }
     async function closeInvitationRecord(old, keepalive = false) {
       await request(`/api/worlds/${encodeURIComponent(old.world)}/campaigns/invite?campaign=${encodeURIComponent(old.campaign)}`,
@@ -1532,6 +1546,8 @@ function setupCampaignStudio() {
   listen(inviteNode('connection'), 'change', drawInvitation);
   listen(inviteNode('start'), 'click', beginInvitation);
   listen(inviteNode('revoke'), 'click', () => endInvitation());
+  listen(inviteNode('copy'), 'click', copyInvitation);
+  listen(document.getElementById?.('campaign-invitation'), 'toggle', drawInvitation);
   listen(document.defaultView, 'pagehide', () => endInvitation(true));
   listen(el.handout, 'click', downloadPlayerHandout);
   listen(el.vault, 'click', downloadPlayerVault);
