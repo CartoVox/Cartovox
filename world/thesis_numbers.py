@@ -274,6 +274,14 @@ SPECS = (
     ('data_map_coast_detail', ('data map coast detail','data map shoreline detail'), '%', 'data map coast detail 20%'),
     ('atlas_coast_detail', ('atlas coast detail','atlas shoreline detail'), '%', 'atlas coast detail 40%'),
     ('plate_region_km', ('regional atlas span','regional plate framing height'), 'km', 'regional atlas span 1800 km'),
+    ('story_seed', ('story generation seed','world lore seed'), '', 'story generation seed 42'),
+    ('n_themes', ('magic theme count','fantasy theme count'), '', 'magic theme count 4'),
+    ('power_radius_km', ('place of power radius','power region radius'), 'km', 'place of power radius 500 km'),
+    ('leyline_max_km', ('maximum leyline length','leyline distance limit'), 'km', 'maximum leyline length 8000 km'),
+    ('drawn_realm_hold', ('authored border hold','drawn realm border strength'), '%', 'authored border hold 80%'),
+    ('plate_max_continents', ('maximum continental atlas plates','continental atlas plate limit'), '', 'maximum continental atlas plates 5'),
+    ('plate_max_regions', ('maximum regional atlas plates','regional atlas plate limit'), '', 'maximum regional atlas plates 8'),
+    ('brush_variants', ('painted stamp variants','atlas brush variant count'), '', 'painted stamp variants 8'),
 )
 _NUMBER = r'([+-]?(?:\d+(?:\.\d*)?|\.\d+))'
 _EXPLICIT_BOUNDS = {
@@ -308,6 +316,7 @@ _EXPLICIT_BOUNDS = {
     'shelf_outer_km': (0,30000), 'shelf_inner_km': (0,30000),
     'hillshade_exaggeration': (0,30), 'hillshade_azimuth_deg': (0,360), 'graticule_step_deg': (1,90),
     'atlas_coast_hachures': (0,12), 'atlas_coast_detail': (0,1), 'plate_region_km': (1,30000),
+    'n_themes': (1,6), 'power_radius_km': (1,30000), 'leyline_max_km': (0,40000),
 }
 
 

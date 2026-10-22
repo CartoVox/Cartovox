@@ -26,6 +26,12 @@ SWITCHES = (
     ('center_continents', ('automatic map centering', 'automatic continent centering')),
     ('draw_graticule', ('map graticule', 'atlas graticule')),
     ('draw_titles', ('atlas titles', 'map plate titles')),
+    ('draw_leylines', ('leyline drawing', 'drawn leylines')),
+    ('atlas_memory_guard', ('atlas memory guard', 'atlas memory protection')),
+    ('atlas_margin', ('atlas page margins', 'atlas map margins')),
+    ('atlas_shelf_stroke', ('atlas shelf strokes', 'continental shelf strokes')),
+    ('atlas_depth_contours', ('atlas depth contours', 'ocean depth contours')),
+    ('atlas_sea_rhumbs', ('atlas sea rhumbs', 'sea compass lines')),
 )
 MODES = (
     ('rotation_direction', ('rotation direction', 'planet rotation'), ('prograde', 'retrograde')),
@@ -39,6 +45,15 @@ MODES = (
     ('atlas_label_profile', ('atlas label profile', 'atlas labeling profile'), ('quiet','balanced','reference')),
     ('lake_display_profile', ('lake display profile', 'lake drawing profile'), ('scientific','balanced','major')),
     ('palette', ('atlas palette', 'map ground palette'), ('atlas','parchment')),
+    ('terrain_image_mode', ('foundation image interpretation', 'heightmap image interpretation'),
+        ('auto','heightfield','land-water','colour-map','transparent-mask','hypsometric-map','contour-map')),
+    ('terrain_relief_placement', ('foundation relief placement', 'heightmap relief placement'), ('tectonic','coastal','interior','lowland')),
+    ('terrain_ground', ('foundation ground treatment', 'heightmap ground treatment'), ('reconstruct','as_supplied')),
+    ('magic_source', ('magic system source', 'magic origin'), ('geological','celestial','divine','biological','unknown')),
+    ('magic_cost', ('magic system cost', 'magic cost'), ('low','moderate','high','catastrophic')),
+    ('continent_contact', ('continental contact', 'continent contact mode'), ('connected','distant','out_of_contact')),
+    ('name_apostrophe_policy', ('name apostrophe policy', 'place name apostrophes'), ('rare','forbid')),
+    ('name_family_relation', ('name family relationship', 'language family relationship'), ('one_family','related_cluster','varied_world')),
 )
 _UNCERTAIN = re.compile(
     r"\b(?:maybe|perhaps|possibly|might|could|not|never|without|avoid|"
@@ -66,15 +81,18 @@ def matches(text):
             value = (match['state'] or match['verb']).lower() in {'on', 'enabled', 'enable', 'turn on'}
             hits.append((match, (pattern.pattern, {field: value}, f'{names[0].capitalize()}: {"on" if value else "off"}')))
     for field, names, values in MODES:
-        choice=re.compile(r'\s*and\s+(?:'+'|'.join(map(re.escape,values))+r')\b',re.I)
+        # Human-readable spaces and the saved enum separators share one value.
+        spellings={value:re.escape(value).replace('_',r'[_ -]').replace(r'\-',r'[_ -]') for value in values}
+        choices='|'.join(spellings.values())
+        choice=re.compile(r'\s*and\s+(?:'+choices+r')\b',re.I)
         pattern = re.compile(r'\b(?:' + '|'.join(map(re.escape, names))
-            + r')\s*(?:(?:is|set to)\s+|[:=]\s*)?(' + '|'.join(values) + r')\b', re.I)
+            + r')\s*(?:(?:is|set to)\s+|[:=]\s*)?(' + choices + r')\b', re.I)
         for match in pattern.finditer(text):
             claims.append(match.span())
             if (_UNCERTAIN.search(text[max(0, match.start()-40):match.start()])
                     or _CHOICE.match(text[match.end():]) or choice.match(text[match.end():])):
                 continue
-            value = match[1].lower()
+            value = next(value for value,spelling in spellings.items() if re.fullmatch(spelling,match[1],re.I))
             hits.append((match, (pattern.pattern, {field:value}, f'{names[0].capitalize()}: {value}')))
     return sorted(hits, key=lambda row:row[0].start()), claims
 
@@ -84,7 +102,7 @@ def vocabulary():
              'sets':field, 'control':'header-city-maps' if field=='generate_city_maps' else 'settings-body', 'value':None,
              'reads_as':f'Explicitly enable or disable {names[0]} after review. Other generation choices stay as supplied.'}
             for field,names in SWITCHES]
-    rows.extend({'phrases':[f'{names[0]} {value}' for value in values],
+    rows.extend({'phrases':[f'{names[0]} {value.replace("_"," ").replace("-"," ")}' for value in values],
                  'sets':field, 'control':'settings-body', 'value':None,
                  'reads_as':f'Choose the existing {names[0]} mode after review.'}
                 for field,names,values in MODES)

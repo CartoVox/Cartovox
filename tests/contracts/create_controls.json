@@ -188,6 +188,7 @@
       "candidate-setup-select": "MODE:candidates",
       "candidate-setup-transfer": "MODE:candidates",
       "candidate-setup-undo": "MODE:candidates",
+      "candidate-setup-undo-load": "MODE:candidates",
       "candidate-setup-update": "MODE:candidates",
       "candidate-sort": "MODE:candidates",
       "candidate-stream-seed": "MODE:candidates",

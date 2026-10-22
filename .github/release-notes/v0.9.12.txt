@@ -589,6 +589,30 @@ This note grows as the work lands.
 
 ## Create
 
+- Parts to load now previews which setup groups will change, already match or
+  keep current controls, and explains invalid combinations before loading.
+  Undo last setup load restores the previous exploration controls, including
+  unfinished amount/sequence drafts and an empty dimension selection. Recovery
+  survives reload; identical/rejected loads retain the previous useful undo.
+  It replaces later manual exploration edits and leaves world settings, brief,
+  parent seed, results, curation and saved setup records unchanged.
+- Brief vocabulary expands to 274 numeric and 46 switch/mode families. New
+  instructions cover story seed, magic themes and radii, leyline length/drawing,
+  authored border hold, atlas plate limits and brush variants, foundation image
+  interpretation/relief/ground, magic source/cost, continental contact, naming
+  families/apostrophes and atlas memory/margin/shelf/contour/rhumb choices.
+  Readable mode values such as “as supplied”, “land water” and “varied world”
+  resolve to existing saved choices. All instructions retain reviewed Apply
+  and the owning controls' model/output dependencies. Defaults are preserved.
+  The guide is updated; six offline catalogs add ten translated messages,
+  reaching 8,173 each. Recovery stays local and outside setup exports and
+  generation requests.
+- Load-preview/recovery verification passes 3,275 distinct focused checks and
+  169 browser journeys across both themes and three viewports, including all
+  retained Create/narrow-sheet layouts, setup import/partial-load flows and
+  the real search-to-saved-world handoff. Quality has no blocking findings.
+  Evidence is local source/browser validation; high-resolution output and
+  production performance are outside this phase's validation.
 - Saved variation setups gains Inspect selected setup and Parts to load.
   Read stored preferences, including unselected tuning and inactive drafts,
   then choose any combination of six load groups. Dimensions, tuning, amount,

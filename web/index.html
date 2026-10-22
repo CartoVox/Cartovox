@@ -1425,15 +1425,18 @@
                         <div class="brief-actions"><button type="button" id="candidate-setup-parts-all" class="text-btn" data-i18n="Select all load parts">Select all load parts</button>
                           <button type="button" id="candidate-setup-parts-clear" class="text-btn" data-i18n="Clear load parts">Clear load parts</button></div>
                         <p class="side-note" data-keep-note data-i18n="Only checked parts are loaded. Other exploration controls stay as they are. The combined controls must be valid; select all parts to restore the entire setup.">Only checked parts are loaded. Other exploration controls stay as they are. The combined controls must be valid; select all parts to restore the entire setup.</p>
+                        <p id="candidate-setup-load-preview" class="side-note" data-keep-note tabindex="0" aria-label="Setup load preview" data-i18n-attrs="aria-label"></p>
                       </details>
                       <div class="brief-actions">
                         <button type="button" id="candidate-setup-save" class="text-btn" data-i18n="Save as new setup">Save as new setup</button>
                         <button type="button" id="candidate-setup-update" class="text-btn" data-i18n="Update selected setup">Update selected setup</button>
                         <button type="button" id="candidate-setup-load" class="text-btn" data-i18n="Load selected setup">Load selected setup</button>
+                        <button type="button" id="candidate-setup-undo-load" class="text-btn" data-i18n="Undo last setup load">Undo last setup load</button>
                         <button type="button" id="candidate-setup-delete" class="text-btn" data-i18n="Delete selected setup">Delete selected setup</button>
                         <button type="button" id="candidate-setup-undo" class="text-btn" data-i18n="Undo setup deletion">Undo setup deletion</button>
                       </div>
                       <p id="candidate-setup-status" class="side-note" role="status"></p>
+                      <p class="side-note" data-keep-note data-i18n="Undo restores exploration controls from before the last changed setup load, including input drafts. It survives reload and replaces later manual changes to those controls. World settings and results are unchanged.">Undo restores exploration controls from before the last changed setup load, including input drafts. It survives reload and replaces later manual changes to those controls. World settings and results are unchanged.</p>
                       <p class="side-note" data-keep-note data-i18n="Save up to 24 named exploration setups in this browser. Loading restores dimensions, tuning, amount and sampling controls without searching or changing your world, brief, parent seed or current results. The last deletion can be undone, including after reload.">Save up to 24 named exploration setups in this browser. Loading restores dimensions, tuning, amount and sampling controls without searching or changing your world, brief, parent seed or current results. The last deletion can be undone, including after reload.</p>
                       <details id="candidate-setup-transfer"><summary data-i18n="Share and import setups">Share and import setups</summary>
                         <div class="brief-actions">

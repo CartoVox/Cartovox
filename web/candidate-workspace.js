@@ -290,6 +290,7 @@
           variationSetupSelected: state.candidateVariationSetupSelected || '',
           variationSetupDraft: String(state.candidateVariationSetupDraft || '').slice(0,120),
           variationSetupUndo: Setups.undoRecord(state.candidateVariationSetupUndo),
+          variationLoadUndo: Setups.draftControls(state.candidateVariationLoadUndo),
           variationLoadParts: Setups.loadParts(state.candidateVariationLoadParts),
           variationSetupImportDetails: state.candidateSetupImportDetails===true,
           searchSettings: state.candidateSearchOptions || null,
@@ -369,6 +370,7 @@
           state.candidateVariationSetupSelected=state.candidateVariationSetups.some(row=>row.id===saved.variationSetupSelected)?saved.variationSetupSelected:'';
           state.candidateVariationSetupDraft=typeof saved.variationSetupDraft==='string'?saved.variationSetupDraft.slice(0,120):'';
           state.candidateVariationSetupUndo=Setups.undoRecord(saved.variationSetupUndo);
+          state.candidateVariationLoadUndo=Setups.draftControls(saved.variationLoadUndo);
           state.candidateVariationLoadParts=Setups.loadParts(saved.variationLoadParts);
           state.candidateSetupImportDetails=saved.variationSetupImportDetails===true;
           state.candidateSearchOptions = saved.searchSettings && typeof saved.searchSettings==='object'

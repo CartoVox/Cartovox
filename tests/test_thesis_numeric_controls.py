@@ -8,6 +8,24 @@ from world.config import CONFIG, config_schema
 from world.thesis_numbers import SPECS, matches
 
 
+def test_story_magic_border_and_atlas_values_keep_native_units_and_scope():
+    result=read_thesis('story generation seed -1, magic theme count 4, place of power radius 100 miles, '
+        'maximum leyline length 8000 km, authored border hold 80%, maximum continental atlas plates 0, '
+        'maximum regional atlas plates 8, painted stamp variants 8')
+    values={key:value for row in result['cues'] if row['kind']=='setting' for key,value in row['value'].items()}
+    assert values==dict(story_seed=-1,n_themes=4,power_radius_km=pytest.approx(160.9344),leyline_max_km=8000,
+        drawn_realm_hold=.8,plate_max_continents=0,plate_max_regions=8,brush_variants=8)
+    assert not result['places']['proposals']
+
+
+@pytest.mark.parametrize('words',['story generation seed -2','story generation seed 2147483648',
+    'magic theme count 0','magic theme count 7','magic theme count 3.5','place of power radius 0 km',
+    'maximum leyline length 40001 km','authored border hold 101%','maximum continental atlas plates 41',
+    'maximum regional atlas plates 2.5','painted stamp variants 0','painted stamp variants 33'])
+def test_story_magic_border_and_atlas_invalid_values_are_not_proposed(words):
+    assert not matches(words)[0] and matches(words)[1]
+
+
 @pytest.mark.parametrize('field,names,unit,example', SPECS)
 def test_every_numeric_example_proposes_its_visible_setting(field, names, unit, example):
     before = starter_brief(); original = copy.deepcopy(before)

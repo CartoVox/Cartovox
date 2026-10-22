@@ -103,7 +103,7 @@ def test_new_controls_translate_without_replacing_their_inputs(atlas_page):
 def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page,tmp_path):
     from world.search import controlled_variations, search_candidates, wire_result
     page = _describe(atlas_page)
-    page.locator('#brief-thesis').fill('tides off, disable city maps, global annual rainfall 40 inches/year, land rainfall recycling 65%, ice albedo cooling 10.8 °F, freshwater settlement weight 0.3, maximum road link distance 2000 miles, groundwater drainage rate 1.2 per year, treeline latitude falloff 200 feet per degree, minimum reef temperature 77 °F, foundation guidance strength 70%, terrain noise octaves 6, atlas coast stroke width 1.5 px, automatic foundation waterline off, foundation land heights guide, minimum plate motion rate 0.8 degrees/Myr, abyssal floor elevation -6 km, atlas palette parchment, atlas titles off')
+    page.locator('#brief-thesis').fill('tides off, disable city maps, global annual rainfall 40 inches/year, land rainfall recycling 65%, ice albedo cooling 10.8 °F, freshwater settlement weight 0.3, maximum road link distance 2000 miles, groundwater drainage rate 1.2 per year, treeline latitude falloff 200 feet per degree, minimum reef temperature 77 °F, foundation guidance strength 70%, terrain noise octaves 6, atlas coast stroke width 1.5 px, automatic foundation waterline off, foundation land heights guide, minimum plate motion rate 0.8 degrees/Myr, abyssal floor elevation -6 km, atlas palette parchment, atlas titles off, story generation seed 42, name apostrophe policy forbid, magic system cost moderate, atlas depth contours off')
     page.locator('[data-thesis-apply-all]').click()
     page.wait_for_function('state.settingsValues.tides_enabled===false && !document.getElementById("header-city-maps").checked && Number(state.settingsValues.global_mean_precip_mm)===1016')
     areas=page.locator('#brief-placed-features .thesis-places')
@@ -254,9 +254,18 @@ def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page,
     page.locator('#candidate-setup-load').click()
     assert page.locator('#candidate-variation-strength').input_value()=='2'
     assert page.locator('#candidate-variation-sequence-seed').input_value()=='0'
+    assert page.locator('#candidate-setup-undo-load').is_enabled()
+    page.locator('#candidate-setup-undo-load').click()
+    assert page.locator('#candidate-variation-strength').input_value()=='0.25'
+    assert page.locator('#candidate-variation-sequence-seed').input_value()=='99'
+    page.locator('#candidate-setup-load').click()
+    assert page.locator('#candidate-variation-strength').input_value()=='2'
+    assert page.locator('#candidate-variation-sequence-seed').input_value()=='0'
     page.locator('#btn-roll-similar').click()
     page.wait_for_function("state.candidateView==='variations' && state.candidateVariations.length===6",timeout=60_000)
     assert requests['variations']['variation_options']['axes']==['mountains','rift_relief']
+    assert 'variationLoadUndo' not in requests['variations']['variation_options']
+    assert 'candidateVariationLoadUndo' not in requests['variations']['variation_options']
     assert requests['variations']['variation_options']['strength']==2
     assert requests['variations']['variation_options']['amount_mode']=='relative'
     assert requests['variations']['variation_options']['relative_percent']==10
@@ -283,6 +292,8 @@ def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page,
     assert config['terrain_sea_level_auto'] is False and config['terrain_land_heights']=='guide'
     assert config['plate_speed_min']==pytest.approx(.8) and config['abyssal_floor_m']==-6000
     assert config['palette']=='parchment' and config['draw_titles'] is False
+    assert config['story_seed']==42 and config['name_apostrophe_policy']=='forbid'
+    assert config['magic_cost']=='moderate' and config['atlas_depth_contours'] is False
     assert config['land_recycle']==.65 and config['ice_albedo_cooling_c']==pytest.approx(6)
     assert chosen['variation_overrides']['rift_floor_m'] <= answers['variations']['compiled_overrides'].get('rift_floor_m',-1500)
     assert json.loads((world/'world_brief.json').read_text())['region_briefs']==authored
@@ -308,5 +319,7 @@ def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page,
     assert page.locator('#candidate-variation-amount-mode').input_value()=='relative'
     assert page.locator('#candidate-variation-relative-percent').input_value()=='10'
     assert page.evaluate('state.candidateVariationSetups[0].name')=='Mountain and rift study'
+    assert page.evaluate('state.candidateVariationLoadUndo.strength')==.25
+    assert page.evaluate('state.candidateVariationLoadUndo.sampling_inputs.seed')=='99'
     assert page.evaluate('state.candidateVariationLoadParts')==['amount','sampling']
     assert page.evaluate('state.candidateSetupImportDetails') is True

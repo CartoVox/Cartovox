@@ -894,6 +894,7 @@
     "id:candidate-setup-save": "button",
     "id:candidate-setup-select": "select",
     "id:candidate-setup-undo": "button",
+    "id:candidate-setup-undo-load": "button",
     "id:candidate-setup-update": "button",
     "id:candidate-sort": "select",
     "id:candidate-stream-seed": "input",

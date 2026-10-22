@@ -8,6 +8,30 @@ from world.config import CONFIG, config_schema
 from world.thesis_switches import MODES, SWITCHES, matches
 
 
+@pytest.mark.parametrize('words,field,value',[
+    ('foundation image interpretation land water','terrain_image_mode','land-water'),
+    ('foundation image interpretation transparent mask','terrain_image_mode','transparent-mask'),
+    ('foundation image interpretation colour map','terrain_image_mode','colour-map'),
+    ('foundation ground treatment as supplied','terrain_ground','as_supplied'),
+    ('continental contact out of contact','continent_contact','out_of_contact'),
+    ('name family relationship one family','name_family_relation','one_family'),
+    ('name family relationship related cluster','name_family_relation','related_cluster'),
+    ('language family relationship varied world','name_family_relation','varied_world'),
+])
+def test_readable_enum_separators_resolve_to_the_existing_saved_choice(words,field,value):
+    assert [cue['value'] for cue in read_thesis(words)['cues']]==[{field:value}]
+
+
+@pytest.mark.parametrize('words',['maybe foundation ground treatment as supplied',
+    'foundation image interpretation land water or heightfield',
+    'foundation image interpretation colour map and transparent mask',
+    'name family relationship one family and varied world',
+    'name family relationship related_cluster or one_family','not magic system source divine',
+    'atlas memory guard off or on'])
+def test_new_named_modes_do_not_guess_from_uncertain_or_competing_inputs(words):
+    assert not matches(words)[0] and not read_thesis(words)['cues']
+
+
 @pytest.mark.parametrize('field,names', SWITCHES)
 def test_switch_forms_propose_only_the_named_visible_control(field,names):
     visible={item['name'] for group in config_schema(CONFIG) for item in group['fields']}
