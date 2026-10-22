@@ -605,9 +605,11 @@ class DockToolTests(unittest.TestCase):
         import re
 
         shell = (WEB / "world-workspace.js").read_text(encoding="utf-8")
-        block = shell[shell.index("tools: Object.freeze(["):]
-        block = block[:block.index("]")]
-        owned = tuple(re.findall(r"'([a-z0-9-]+)'", block))
+        # The tools are declared by group (Inspect, Geography, ...); the
+        # flat list the dock adopts is TOOL_GROUPS' ids in order.
+        block = shell[shell.index("const TOOL_GROUPS = Object.freeze(["):]
+        block = block[:block.index("].map(")]
+        owned = tuple(re.findall(r"'(btn-[a-z0-9-]+)'", block))
         self.assertTrue(owned, "the shell no longer declares its tools")
 
         conftest = (Path(__file__).resolve().parent / "e2e" / "conftest.py"
