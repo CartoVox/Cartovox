@@ -1,0 +1,179 @@
+"""A nation's strength, naval reach and natural borders, and the islands off a coast.
+
+A tester asked for "'strength' as a value of how much territory they would
+control with the auto-generation, spreading from their capital, taking other
+nations' 'strength' value and distance from capital into account", a
+"'naval strength' to determine the nation's reach overseas", nations
+"'stopping expansion' at natural borders", and noticed that generated nations
+"tend to not spread to nearby islands". These pin the flood's weighting, that
+the defaults grow every realm exactly as before, the islands across a strait,
+and the roster that carries the parameters.
+"""
+from dataclasses import replace
+from types import SimpleNamespace
+
+import numpy as np
+
+from world import nation_brief as nb
+from world.config import CONFIG
+from world.settlement import (ISLAND_CROSSING_KM, Settlements, join_islands,
+                              realm_flood)
+from world.sphere import Grid
+
+
+def share(owner, value, land=None):
+    mine = owner == value
+    if land is not None:
+        mine &= land
+        return mine.sum() / max(int(land.sum()), 1)
+    return mine.sum() / owner.size
+
+
+# --- the flood's weighting ---------------------------------------------------
+
+def test_defaults_flood_exactly_as_no_parameters():
+    rng = np.random.default_rng(3)
+    cc = 1.0 + rng.random((30, 60)) * 5.0
+    sea = np.zeros(cc.shape, bool)
+    sea[:, 28:32] = True
+    starts = [(15, 10), (15, 50), (5, 30)]
+    weight = np.array([1.0, 1.0, 1.35])
+    plain = realm_flood(cc, starts, weight)
+    neutral = realm_flood(cc, starts, weight, powers=[None, None, None], sea=sea,
+                          barrier=sea)
+    for a, b in zip(plain, neutral):
+        assert np.array_equal(a, b)
+
+
+def test_strength_wins_ground_from_a_neighbour_and_more_strength_wins_more():
+    cc = np.ones((20, 60))
+    starts = [(10, 15), (10, 45)]
+    shares = []
+    for strength in (0.5, 1.0, 1.5, 2.0, 3.0):
+        owner, _dist = realm_flood(cc, starts, np.array([1.0 / strength, 1.0]))
+        shares.append(share(owner, 0))
+    assert shares == sorted(shares) and shares[0] < 0.4 < 0.5 <= shares[2] < shares[-1]
+    assert abs(shares[1] - 0.5) < 0.05
+
+
+def test_naval_reach_zero_never_crosses_the_sea_and_more_reach_crosses_further():
+    cc = np.ones((10, 40))
+    sea = np.ones(cc.shape, bool)
+    sea[:, 2:9] = sea[:, 22:38] = False        # two coasts; the map wraps
+    cc[sea] = 260.0
+    starts = [(5, 5), (5, 30)]
+    weight = np.ones(2)
+    blocked, _ = realm_flood(cc, starts, weight, powers=[(0.0, 1.0), None], sea=sea)
+    assert set(np.flatnonzero((blocked == 0).any(axis=0))) == set(range(2, 9))
+    reaches = []
+    for naval in (0.5, 1.0, 4.0):
+        owner, _ = realm_flood(cc, starts, weight, powers=[(naval, 1.0), None], sea=sea)
+        reaches.append(int((owner == 0).sum()))
+    assert reaches == sorted(reaches) and reaches[0] < reaches[-1]
+
+
+def test_natural_borders_stop_a_nation_at_a_range():
+    cc = np.ones((10, 40))
+    barrier = np.zeros(cc.shape, bool)
+    barrier[:, 12:14] = True
+    cc[barrier] = 6.0
+    starts = [(5, 5)]
+    ceiling = np.array([20.0])
+    easy, _ = realm_flood(cc, starts, np.ones(1), ceiling, powers=[(1.0, 0.25)], barrier=barrier)
+    plain, _ = realm_flood(cc, starts, np.ones(1), ceiling)
+    hard, _ = realm_flood(cc, starts, np.ones(1), ceiling, powers=[(1.0, 4.0)], barrier=barrier)
+    beyond = np.s_[:, 14:26]                   # east of the range, short of the wrap
+    assert (easy[beyond] == 0).sum() > (plain[beyond] == 0).sum() > (hard[beyond] == 0).sum() == 0
+
+
+# --- islands across a strait -------------------------------------------------
+
+def islands_world():
+    grid = Grid(360, 180, 6371.0)              # a cell is about 111 km
+    land = np.zeros((180, 360), bool)
+    realm = np.full(land.shape, -1, np.int16)
+    land[80:100, 100:140] = True               # the mainland, held by realm 0
+    realm[80:100, 100:140] = 0
+    land[89:91, 141:143] = True                # one empty cell of sea off its coast
+    land[89:91, 150:152] = True                # ten cells (1,100 km) off
+    land[60:70, 10:60] = True                  # a large empty landmass far away
+    return grid, land, realm
+
+
+def test_a_small_island_off_the_coast_joins_the_realm_across_the_strait():
+    grid, land, realm = islands_world()
+    joined, count = join_islands(grid, realm, land)
+    assert (joined[89:91, 141:143] == 0).all()
+    assert (joined[89:91, 150:152] == -1).all()
+    assert (joined[60:70, 10:60] == -1).all()
+    assert count == 1 and ISLAND_CROSSING_KM < 1100
+
+
+def test_naval_reach_scales_the_crossing_and_zero_takes_no_island():
+    grid, land, realm = islands_world()
+    none, count = join_islands(grid, realm, land, {0: 0.0})
+    assert count == 0 and (none == realm).all()
+    far, count = join_islands(grid, realm, land, {0: 8.0})
+    assert count == 2 and (far[89:91, 150:152] == 0).all()
+    # A realm whose border was traced takes nothing it did not draw.
+    kept, count = join_islands(grid, realm, land, exclude=[0])
+    assert count == 0
+
+
+# --- the realms of a toy world -----------------------------------------------
+
+def toy_settlements(powers=None):
+    shape = (40, 80)
+    grid = Grid(shape[1], shape[0], 3000.0)
+    land = np.zeros(shape, bool)
+    land[10:30, 5:75] = True
+    cfg = replace(CONFIG, build_realms=True, road_coarsen=1, wilderness_share=0.0,
+                  realm_reach_km=4000.0, n_minor_realms=0, build_roads=False)
+    cradles = [{"row": 20, "col": 20, "suitability": 0.6, "nation_realm_id": "west"},
+               {"row": 20, "col": 60, "suitability": 0.6}]
+    civ = SimpleNamespace(cradles=cradles, secondary=[], towns=[])
+    hydro = SimpleNamespace(max_slope=np.zeros(shape), is_river=np.zeros(shape, bool))
+    settle = Settlements(grid, cfg, np.where(land, 200.0, -3000.0), land, hydro,
+                         np.zeros(shape, np.int16), civ)
+    settle.realm_powers = powers or {}
+    return settle, land
+
+
+def test_a_stronger_roster_nation_holds_more_of_the_land():
+    shares = []
+    for strength in (0.5, 1.0, 2.0):
+        settle, land = toy_settlements({"west": {"strength": strength, "naval_reach": 1.0,
+                                                  "natural_borders": 1.0}}
+                                       if strength != 1.0 else None)
+        realm = settle.build_realms()
+        shares.append(share(realm, 0, land))
+    assert shares[0] < shares[1] < shares[2]
+    settle, _land = toy_settlements({"west": {"strength": 2.0, "naval_reach": 1.0,
+                                              "natural_borders": 1.0}})
+    settle.build_realms()
+    assert settle.realm_reach["powers"] == {"west": {"strength": 2.0, "naval_reach": 1.0,
+                                                     "natural_borders": 1.0}}
+
+
+# --- the roster --------------------------------------------------------------
+
+def test_the_roster_keeps_parameters_only_off_their_defaults_and_clamps_them():
+    brief = nb.normalise({"realms": [
+        {"name": "Plain"},
+        {"name": "Even", "strength": 1, "naval_reach": 1.0, "natural_borders": "1"},
+        {"name": "Strong", "strength": 9, "naval_reach": -2, "natural_borders": "x"},
+    ]})
+    plain, even, strong = brief["realms"]
+    assert "strength" not in plain and "strength" not in even
+    assert (strong["strength"], strong["naval_reach"], strong["natural_borders"]) == (4.0, 0.0, 1.0)
+    assert nb.powers_by_id(brief) == {strong["id"]: {"strength": 4.0, "naval_reach": 0.0,
+                                                     "natural_borders": 1.0}}
+
+
+def test_the_parameters_survive_saving_and_loading(tmp_path):
+    saved = nb.save_roster(str(tmp_path), {"realms": [
+        {"name": "Hale", "strength": 1.5, "naval_reach": 2.25, "natural_borders": 0.5}]})
+    loaded = nb.load_roster(str(tmp_path))
+    assert loaded["realms"][0]["strength"] == 1.5
+    assert nb.powers_by_id(loaded) == nb.powers_by_id(saved) == {
+        saved["realms"][0]["id"]: {"strength": 1.5, "naval_reach": 2.25, "natural_borders": 0.5}}

@@ -108,6 +108,54 @@ PINNED_SNAP_CELLS = 2.5
 MAX_REALMS = 40
 MAX_CITIES = 12
 
+#: How a realm on the roster claims ground when its borders grow
+#: (world/settlement.py, ``Settlements.build_realms``), as ``(default, low,
+#: high)``. At the default the realm grows exactly as a generated one does,
+#: and a roster that leaves them at it is written without them.
+#:
+#: * ``strength`` divides the travel cost of the realm's flood from its
+#:   capital, so it outbids its neighbours for the ground between them and
+#:   its writ runs ``strength`` times as far.
+#: * ``naval_reach`` divides what open water costs it to cross, and scales
+#:   how far offshore it takes islands facing its coast; 0 takes nothing
+#:   across the sea.
+#: * ``natural_borders`` multiplies what high mountains, great rivers and
+#:   deserts cost it to cross: above 1 it stops at them, below 1 it spills
+#:   over them.
+REALM_POWERS: Dict[str, Tuple[float, float, float]] = {
+    "strength": (1.0, 0.25, 4.0),
+    "naval_reach": (1.0, 0.0, 4.0),
+    "natural_borders": (1.0, 0.25, 4.0),
+}
+
+
+def realm_powers(realm: Mapping[str, Any]) -> Optional[Dict[str, float]]:
+    """A roster realm's claim parameters, every one filled in, or None when
+    they are all at their defaults (the realm grows as a generated one)."""
+    out = {}
+    for key, (default, low, high) in REALM_POWERS.items():
+        try:
+            value = float(realm.get(key, default))
+        except (TypeError, ValueError):
+            value = default
+        if not math.isfinite(value):
+            value = default
+        out[key] = round(min(high, max(low, value)), 2)
+    return None if all(out[key] == REALM_POWERS[key][0] for key in out) else out
+
+
+def powers_by_id(roster: Mapping[str, Any]) -> Dict[str, Dict[str, float]]:
+    """Every roster realm that claims ground other than the default way,
+    keyed by its roster id (which its founding hearth carries as
+    ``nation_realm_id``)."""
+    out = {}
+    for realm in roster.get("realms") or []:
+        if isinstance(realm, Mapping) and realm.get("id"):
+            powers = realm_powers(realm)
+            if powers is not None:
+                out[str(realm["id"])] = powers
+    return out
+
 VERDICTS = ("satisfied", "compromised", "impossible")
 LANGUAGE_FAMILY_MODES = ("prefer", "lock")
 
@@ -170,6 +218,9 @@ def _normalise_realm(value: Mapping[str, Any]) -> Dict[str, Any]:
         # Founded on a built world (the Nations panel, the Sculptor's Realm
         # tool): one more nation, not one in place of a generated one.
         realm["added"] = True
+    # How it claims ground, kept only when the author moved it off the
+    # default, so a roster that never touched it is written as before.
+    realm.update(realm_powers(value) or {})
     if realm["border"] and not (homeland.get("lat") is not None
                                 and homeland.get("lon") is not None):
         # A border traced with no capital placed (the Sculptor's Realm tool,

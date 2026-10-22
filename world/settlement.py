@@ -97,6 +97,30 @@ PASS_BYPASS_EASY_EXTRA = 0.25
 #: country rather than a dot.
 REALM_MINOR_COST = 1.35
 
+#: What a nation crosses with difficulty, for its ``natural_borders``
+#: (world/nation_brief.REALM_POWERS): ground this high, the great rivers
+#: (``is_major_river``), and parched ground. A coarse cell of the realm flood
+#: is such a border when at least this share of it is, so a great river one
+#: fine cell wide still marks the coarse cells it runs through.
+NATURAL_BORDER_HIGH_M = 1500.0
+NATURAL_BORDER_SHARE = 0.25
+
+#: A small island nobody's flood reached joins the realm holding the nearest
+#: coast across the water, when the open water between the two shores is
+#: within this crossing (times the realm's ``naval_reach``). Crete, Corsica
+#: and the Balearics lie 80 to 200 km off the coasts that have held them
+#: since antiquity; a crossing of a day or two under sail. The water is a
+#: cell less than the distance between the two shore cells' centres, and a
+#: strait this many cells wide is never too far, however coarse the grid.
+ISLAND_CROSSING_KM = 150.0
+ISLAND_CROSSING_CELLS = 1.0
+#: An island larger than this is a country's worth of ground, not an
+#: outlying isle: it is ruled by a capital of its own or left to the
+#: wilderness, as the seat solve decides.
+ISLAND_MAX_KM2 = 50000.0
+#: An archipelago is taken one crossing at a time, outward from the coast.
+ISLAND_PASSES = 4
+
 #: How far past its traced border a drawn realm may still hold land: the
 #: sliver an imprecise tracing leaves between the line and the coast. Stated
 #: in cells, with a kilometre floor, like a pinned city's snap.
@@ -205,6 +229,161 @@ def smooth_frontiers(realm, land, coarsen):
     return smoothed
 
 
+def natural_border_mask(elev, biome_id, major_river, vocabulary="terran"):
+    """Ground a nation crosses with difficulty: high mountains, the great
+    rivers and parched ground (see :data:`NATURAL_BORDER_HIGH_M`)."""
+    from .biome_traits import get_vocabulary
+    parched = get_vocabulary(vocabulary).weight(biome_id, "parched") >= 0.5
+    barrier = (np.asarray(elev) >= NATURAL_BORDER_HIGH_M) | parched
+    if major_river is not None:
+        barrier |= np.asarray(major_river, dtype=bool)
+    return barrier
+
+
+def realm_flood(cc, starts, weight, ceiling=None, *, claims=None, mine_cost=1.0,
+                theirs_cost=1.0, powers=None, sea=None, barrier=None):
+    """Grow every realm from its seat across the coarse cost field at once.
+
+    ``starts`` is each seat's coarse cell, or None for a seat that raises no
+    flag; ``weight`` is what each seat pays per unit of cost (its rank, over
+    its ``strength``). A seat with ``powers`` -- ``(naval_reach,
+    natural_borders)`` -- pays open water (``sea``) over its naval reach and
+    may not cross it at all at 0, and pays the ``barrier`` cells times its
+    natural borders. The cheapest seat to reach a cell takes it; a
+    ``ceiling`` stops each seat's flood at its own cost.
+    """
+    h, w = cc.shape
+    owner = np.full((h, w), -1, np.int16)
+    dist = np.full((h, w), np.inf)
+    pq = []
+    for i, start in enumerate(starts):
+        if start is None:
+            continue
+        y, x = start
+        dist[y, x] = 0.0
+        owner[y, x] = i
+        heapq.heappush(pq, (0.0, y, x, i))
+    if powers is not None and not any(row is not None for row in powers):
+        powers = None
+
+    steps = ((-1, 0, 1.0), (1, 0, 1.0), (0, -1, 1.0), (0, 1, 1.0),
+             (-1, -1, 1.414), (-1, 1, 1.414), (1, -1, 1.414), (1, 1, 1.414))
+    popped = 0
+    while pq:
+        dcur, y, x, who = heapq.heappop(pq)
+        popped += 1
+        if not popped & 4095:
+            checkpoint()
+        if dcur > dist[y, x]:
+            continue
+        power = powers[who] if powers is not None else None
+        for dy, dx, mul in steps:
+            ny = y + dy
+            nx = (x + dx) % w
+            if ny < 0 or ny >= h:
+                continue
+            price = mul
+            if claims is not None:
+                claimed = int(claims[ny, nx])
+                if claimed == who:
+                    price = mul * mine_cost
+                elif claimed >= 0:
+                    price = mul * theirs_cost
+            cost = cc[ny, nx]
+            if power is not None:
+                naval, natural = power
+                if sea is not None and sea[ny, nx]:
+                    if naval <= 0.0:
+                        continue
+                    cost = cost / naval
+                if barrier is not None and barrier[ny, nx]:
+                    cost = cost * natural
+            nd = dcur + cost * price * weight[who]
+            if nd < dist[ny, nx] and (ceiling is None
+                                      or nd < ceiling[who]):
+                dist[ny, nx] = nd
+                owner[ny, nx] = who
+                heapq.heappush(pq, (nd, ny, nx, who))
+    return owner, dist
+
+
+def wilderness_line(dist, land_c, area_c, share):
+    """The flood cost past which ``share`` of the land, by area, is ruled by
+    nobody (see the wilderness in ``Settlements.build_realms``)."""
+    area = area_c * land_c
+    far = np.where(land_c, dist, np.inf)[land_c]
+    weight = area[land_c]
+    order = np.argsort(far)
+    covered = np.cumsum(weight[order]) / max(float(weight.sum()), 1e-9)
+    index = int(np.searchsorted(covered, 1.0 - share))
+    return float(far[order[min(index, far.size - 1)]])
+
+
+def join_islands(grid, realm, land, naval=None, exclude=()):
+    """Give each small island no realm holds to the realm across the strait.
+
+    The realm flood pays heavily for open water, so it rarely crosses it, and
+    the wilderness cut, which goes by that cost, takes whatever it did cross
+    first: islands a few dozen kilometres off a realm's coast were left
+    outside it, and its border read as if drawn round the mainland alone.
+    An island of at most :data:`ISLAND_MAX_KM2` with no realm on it joins the
+    realm holding the nearest land, when the water between them is within
+    :data:`ISLAND_CROSSING_KM` times that realm's naval reach (``naval``:
+    realm value -> multiplier), or :data:`ISLAND_CROSSING_CELLS` cells.
+    ``exclude`` realms take none (a border the author traced holds what it
+    encloses and no more). Returns the realm grid and how many islands joined.
+    """
+    from .contact import label_landmasses
+    from .sphere import jump_flood_distance
+    realm = np.asarray(realm, dtype=np.int16).copy()
+    land = np.asarray(land, dtype=bool)
+    naval = dict(naval or {})
+    excluded = {int(value) for value in exclude}
+    if not land.any() or not (realm[land] >= 0).any():
+        return realm, 0
+    masses = label_landmasses(land)
+    count = int(masses.max()) + 1
+    area = np.bincount(masses[land], weights=np.asarray(grid.cell_area_km2)[land],
+                       minlength=count)
+    cell_km = np.pi * float(grid.radius_km) / max(grid.h, 1)
+    joined = 0
+    for _ in range(ISLAND_PASSES):
+        held = land & (realm >= 0)
+        open_mass = np.bincount(masses[held], minlength=count) == 0
+        candidates = open_mass & (area <= ISLAND_MAX_KM2)
+        if not candidates.any():
+            break
+        coast = held & ~np.isin(realm, list(excluded)) if excluded else held
+        if not coast.any():
+            break
+        near_km, nearest = jump_flood_distance(grid, coast)
+        holder = realm.reshape(-1)[np.maximum(nearest, 0)].reshape(realm.shape)
+        # Each island's nearest held land, from its own nearest cell.
+        on = land & candidates[np.maximum(masses, 0)]
+        cells = np.flatnonzero(on.reshape(-1))
+        if not cells.size:
+            break
+        ids = masses.reshape(-1)[cells]
+        order = np.lexsort((near_km.reshape(-1)[cells], ids))
+        first = np.ones(order.size, dtype=bool)
+        first[1:] = ids[order][1:] != ids[order][:-1]
+        taker = np.full(count, -1, dtype=np.int32)
+        for cell in cells[order[first]]:
+            owner = int(holder.reshape(-1)[cell])
+            power = float(naval.get(owner, 1.0))
+            water = near_km.reshape(-1)[cell] - cell_km
+            if owner < 0 or power <= 0.0 or water > max(
+                    ISLAND_CROSSING_KM * power, ISLAND_CROSSING_CELLS * cell_km):
+                continue
+            taker[masses.reshape(-1)[cell]] = owner
+        took = land & (taker[np.maximum(masses, 0)] >= 0)
+        if not took.any():
+            break
+        joined += int((taker >= 0).sum())
+        realm = np.where(took, taker[np.maximum(masses, 0)], realm).astype(np.int16)
+    return realm, joined
+
+
 def confine_drawn_realms(grid, realm, claims, land):
     """A traced realm holds the ground inside its border and no more.
 
@@ -280,6 +459,9 @@ class Settlements:
         # their land as author canon; lower strengths bias the realm flood.
         # See `build_realms`.
         self.drawn_realms = list(drawn_realms or [])
+        # How the roster's realms claim ground, by roster id
+        # (world/nation_brief.powers_by_id); empty, every realm grows alike.
+        self.realm_powers = {}
         # Zones of continents the author said cannot be reached, as
         # (zone centres, which are isolated); see `build_sea_lanes`.
         self.zones = zones
@@ -994,54 +1176,54 @@ class Settlements:
         # empires. Spending cost faster leaves a lesser seat with a lesser
         # realm, which is the thing that was meant, and always leaves it the
         # ground it stands on.
+        #
+        # A realm on the author's roster may claim ground its own way
+        # (world/nation_brief.REALM_POWERS): stronger, further across the
+        # sea, or stopping at mountains and rivers. A seat with none set pays
+        # exactly what it always did.
+        powered = bool(self.realm_powers)
+        sea_c = ~land_c if powered else None
+        barrier_c = None
+        if powered:
+            barrier = natural_border_mask(
+                self.elev, self.biome, getattr(self.hyd, "is_major_river", None),
+                getattr(cfg, "biome_vocabulary", "terran"))
+            barrier_c = self._coarse(barrier.astype(float), k) >= NATURAL_BORDER_SHARE
+
+        def powers_of(place):
+            if not powered:
+                return None
+            return self.realm_powers.get(str(place.get("nation_realm_id") or ""))
+
+        def strengths():
+            return np.array([(powers_of(c) or {}).get("strength", 1.0) for c, _ in seeds])
+
         def flood(ceiling):
             weight = np.array([1.0 if is_cradle else REALM_MINOR_COST
                                for _, is_cradle in seeds])
-            owner = np.full((h, w), -1, np.int16)
-            dist = np.full((h, w), np.inf)
+            starts = []
             absorbed = []
-            pq = []
+            powers = [] if powered else None
             for i, (c, is_cradle) in enumerate(seeds):
                 y, x = min(c["row"] // k, h - 1), min(c["col"] // k, w - 1)
+                if powered:
+                    found = powers_of(c)
+                    powers.append(None if found is None else (
+                        found["naval_reach"], found["natural_borders"]))
+                    if found is not None and found["strength"] != 1.0:
+                        weight[i] = weight[i] / found["strength"]
                 if claims is not None:
                     claimed = int(claims[y, x])
                     if claimed >= 0 and claimed != i:
                         absorbed.append({"seat": i, "into": claimed,
                                          "row": int(c["row"]), "col": int(c["col"]),
                                          "cradle": bool(is_cradle)})
+                        starts.append(None)
                         continue
-                dist[y, x] = 0.0
-                owner[y, x] = i
-                heapq.heappush(pq, (0.0, y, x, i))
-
-            steps = ((-1, 0, 1.0), (1, 0, 1.0), (0, -1, 1.0), (0, 1, 1.0),
-                     (-1, -1, 1.414), (-1, 1, 1.414), (1, -1, 1.414), (1, 1, 1.414))
-            popped = 0
-            while pq:
-                dcur, y, x, who = heapq.heappop(pq)
-                popped += 1
-                if not popped & 4095:
-                    checkpoint()
-                if dcur > dist[y, x]:
-                    continue
-                for dy, dx, mul in steps:
-                    ny = y + dy
-                    nx = (x + dx) % w
-                    if ny < 0 or ny >= h:
-                        continue
-                    price = mul
-                    if claims is not None:
-                        claimed = int(claims[ny, nx])
-                        if claimed == who:
-                            price = mul * mine_cost
-                        elif claimed >= 0:
-                            price = mul * theirs_cost
-                    nd = dcur + cc[ny, nx] * price * weight[who]
-                    if nd < dist[ny, nx] and (ceiling is None
-                                              or nd < ceiling[who]):
-                        dist[ny, nx] = nd
-                        owner[ny, nx] = who
-                        heapq.heappush(pq, (nd, ny, nx, who))
+                starts.append((y, x))
+            owner, dist = realm_flood(
+                cc, starts, weight, ceiling, claims=claims, mine_cost=mine_cost,
+                theirs_cost=theirs_cost, powers=powers, sea=sea_c, barrier=barrier_c)
             return owner, dist, absorbed
 
         # How far a capital's writ runs, in kilometres.
@@ -1066,10 +1248,17 @@ class Settlements:
         if held_seats is not None:
             reach = np.asarray(self.held.seat_reach, dtype=float)
             rates = reach / max(walk_km, 1e-9)
+            if powered:
+                rates = rates / strengths()
         else:
             owner, dist, _absorbed = flood(None)
             rates = self._cost_per_km(owner, dist, seeds, k, land_c, walk_km)
             reach = walk_km * rates
+            if powered:
+                # The rate was paid at the seat's own strength, so the same
+                # kilometres cost a strong seat less: its writ runs that many
+                # times as far.
+                reach = reach * strengths()
 
         # Then enough capitals to rule the share the author asked for.
         #
@@ -1148,13 +1337,7 @@ class Settlements:
             if cut is not None:
                 owner = np.where(dist > cut, np.int16(-1), owner)
         elif share > 0 and land_c.any():
-            area = self._coarse(self.g.cell_area_km2, k) * land_c
-            far = np.where(land_c, dist, np.inf)[land_c]
-            weight = area[land_c]
-            order = np.argsort(far)
-            covered = np.cumsum(weight[order]) / max(float(weight.sum()), 1e-9)
-            index = int(np.searchsorted(covered, 1.0 - share))
-            cut = float(far[order[min(index, far.size - 1)]])
+            cut = wilderness_line(dist, land_c, self._coarse(self.g.cell_area_km2, k), share)
             owner = np.where(dist > cut, np.int16(-1), owner)
 
         # A capital rules the ground it stands on.
@@ -1190,6 +1373,7 @@ class Settlements:
         # resolution rounds the steps off without moving the frontier.
         realm = smooth_frontiers(realm, self.land, k)
         fixed_realm_count = 0
+        traced = []
         if fixed_claims:
             # Enforce against the full-resolution polygon rather than the
             # route solver's coarse grid. Otherwise a four-cell stair-step can
@@ -1202,6 +1386,14 @@ class Settlements:
                 authored_land = (exact >= 0) & self.land
                 fixed_realm_count = int(np.unique(exact[authored_land]).size)
                 realm = confine_drawn_realms(g, realm, exact, self.land)
+                traced = [int(value) for value in np.unique(exact[exact >= 0])]
+        # The small islands off a realm's coast that its flood never crossed
+        # to. A traced realm holds what its border encloses and no more.
+        naval = {index: found["naval_reach"] for index, found in
+                 ((index, powers_of(seat)) for index, (seat, _c) in enumerate(seeds))
+                 if found is not None}
+        realm, islands_joined = join_islands(
+            g, realm, self.land, naval, exclude=traced + sorted(folded))
         # Re-stamped at full resolution: the smoothing above must not take a
         # capital's own cell from it.
         for index, (seat, _is_cradle) in enumerate(seeds):
@@ -1241,7 +1433,14 @@ class Settlements:
             # wilderness line.
             "seat_reach": [float(value) for value in seat_reach],
             "wilderness_cut": None if cut is None else float(cut),
+            "islands_joined": int(islands_joined),
         }
+        if powered:
+            # The claim parameters this build grew the roster's realms with,
+            # by roster id: the Nations panel compares them with the roster
+            # to say which changes wait for a rebuild.
+            self.realm_reach["powers"] = {
+                key: dict(value) for key, value in sorted(self.realm_powers.items())}
         if claims is not None:
             self.realm_reach["drawn_border_mode"] = (
                 "fixed" if fixed_claims else "influence")

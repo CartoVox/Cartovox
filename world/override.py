@@ -2061,6 +2061,10 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
                          drawn_realms=drawn_realms,
                          zones=isolated_zones(tec))
     settle.held = held
+    # How the roster's realms claim ground: strength, naval reach and
+    # natural borders, where the author set them (world/nation_brief.py).
+    from .nation_brief import powers_by_id
+    settle.realm_powers = powers_by_id(nation_brief)
     configure_route_feature_changes(grid, settle, feature_removals)
     # The roads the author drew with the Sculptor's Road tool: author canon,
     # built as drawn on every rebuild, with generated roads or without.
