@@ -215,16 +215,7 @@
 #app .home-hero.is-compact::before { display: none; }
 #app .home-hero.is-compact .home-hero-logo,
 #app .home-hero.is-compact .home-hero-intro { display: none; }
-#app .home-hero.is-compact .home-start-title {
-  display: block;
-  margin: 0 0 var(--space-2);
-  padding: 0;
-  border: 0;
-  font-family: var(--serif);
-  font-size: var(--text-base);
-  font-weight: 500;
-  color: var(--ink);
-}
+#app .home-hero.is-compact .home-start-title { display: block; }
 #app .home-start-card { min-height: 42px; padding-block: var(--space-2); }
 #app .home-hero.is-compact .home-start-actions {
   display: grid;
@@ -242,7 +233,9 @@
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--rule);
   border-radius: 6px;
-  background: color-mix(in srgb, var(--library-route-colour) 5%, var(--sheet-2));
+  /* One plain face for the four ways in; each route's colour is its icon,
+     and the card takes the tint only under the pointer. */
+  background: var(--sheet-2);
   min-height: 42px;
   text-align: left;
 }
@@ -255,6 +248,39 @@
 }
 #app .home-hero.is-compact .home-start-card strong { font: 550 var(--text-base)/1.25 var(--sans); }
 #app .home-hero.is-compact .home-start-card:hover { border-color: var(--library-route-colour); background: color-mix(in srgb, var(--library-route-colour) 11%, var(--sheet-2)); }
+
+/* --- section headings --------------------------------------------------------
+   Start something new, World Library, World collection and Trash are one
+   rank on the shelf, so they share one heading: the display face at one
+   size over the ruled line with its brass tick (survey-sheet.css .page-head). */
+#app .home-hero.is-compact .home-start-title,
+#app #tab-archive .page-head h1,
+#app .collection-summary h2,
+#app .trash-summary h2 {
+  margin: 0;
+  color: var(--ink);
+  font: 550 var(--text-xl)/1.3 var(--display);
+  letter-spacing: -.025em;
+}
+#app .home-hero.is-compact .home-start-title,
+#app .collection-summary,
+#app .trash-summary {
+  position: relative;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--rule-2);
+}
+#app .home-hero.is-compact .home-start-title::after,
+#app .collection-summary::after,
+#app .trash-summary::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: -2px;
+  width: 14px;
+  height: 3px;
+  background: var(--brass);
+}
+#app .home-hero.is-compact .home-start-title { margin-bottom: var(--space-3); }
 
 /* --- trash, folded ---------------------------------------------------------- */
 #app .trash-section { margin-top: 36px; padding-top: 0; border-top: 0; }
@@ -271,7 +297,6 @@
 #app .trash-summary::before {
   left: auto; right: 8px;
 }
-#app .trash-summary h2 { margin: 0; font-family: var(--serif); font-size: var(--text-xl); font-weight: 500; color: var(--ink); }
 #app .trash-count { font-family: var(--mono); font-size: var(--text-xs); color: var(--ink-3); }
 #app .trash-summary:hover h2 { color: var(--brass); }
 #app .trash-section > .trash-head { padding: var(--space-3) 0 0; border: 0; align-items: center; }
@@ -389,7 +414,6 @@
   }
   #app .collection-summary::-webkit-details-marker { display: none; }
   #app .collection-summary::before { left: auto; right: 8px; }
-  #app .collection-summary h2 { margin: 0; font: 500 var(--text-xl)/1.3 var(--serif); }
   #app #collection-count { font: var(--text-xs)/1.3 var(--mono); color: var(--ink-3); }
   #app .collection-summary:hover h2 { color: var(--brass); }
   #app .collection-tools {

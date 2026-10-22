@@ -222,8 +222,12 @@ def render_card(card, thumbnail):
         text(x, y+27, measure(trait['value']) + trait['unit'], 49, width=300)
     draw.line((400, 774, 400, 964), fill=mix(dark, accent, .25))
     draw.line((70, 866, 730, 866), fill=mix(dark, accent, .25))
-    draw.line((225, 992, 575, 992), fill=mix(dark, accent, .45))
-    text(400, 1005, str(card.get('origin', 'saved')).title(), 26, accent, center=True)
+    # A card's origin is worth a footer only when it is news: every card in
+    # the collection is saved, so a bare "Saved" said nothing.
+    origin = str(card.get('origin') or 'saved')
+    if origin != 'saved':
+        draw.line((225, 992, 575, 992), fill=mix(dark, accent, .45))
+        text(400, 1005, origin.title(), 26, accent, center=True)
 
     output = io.BytesIO()
     image.save(output, 'PNG')
