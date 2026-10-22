@@ -50,6 +50,12 @@ SCALED_RENDER_VERSION = 29
 SCALED_CACHE_MAX_BYTES = 512 * 1024 * 1024
 SCALED_CACHE_MIN_EVICTION_AGE_SECONDS = 60
 
+# The saved files a geosite view's named sites are read from beside the
+# fields (world/geosite_specs.py FINGERPRINT_FILES): names, features, and
+# the river graph that names a drowned valley for the river that cut it.
+GEOSITE_DEPENDENCIES = ("world_brief.json", "lexicon.json", "world_features.geojson",
+                        "hydrology_graph.json")
+
 # One registry owns every dashboard view that may be rebuilt from numerical
 # fields.  Static captioned sheets are deliberately absent: scaling those PNGs
 # would only enlarge their labels and margins.  Dynamic views are painted from
@@ -71,7 +77,7 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "output": "__scaled_landmark_sites.png", "renderer": "dynamic",
         "required_fields": ("elevation", "land"), "primary_field": "landmark_ground",
         "dynamic_filter": True, "computed": "landmark_sites", "recipe_version": 1,
-        "cache_dependencies": ("world_brief.json", "lexicon.json", "world_features.geojson"),
+        "cache_dependencies": GEOSITE_DEPENDENCIES,
     },
     "relief": {
         "output": "01_relief.png", "renderer": "relief",
@@ -841,7 +847,7 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
             "ice_fraction"),
         "primary_field": "marine_zone_class", "dynamic_filter": True,
         "computed": "marine_zones", "recipe_version": 2,
-        "cache_dependencies": ("world_brief.json", "lexicon.json", "world_features.geojson"),
+        "cache_dependencies": GEOSITE_DEPENDENCIES,
     },
     "fisheries": {
         "output": "__scaled_fisheries.png", "renderer": "dynamic",
@@ -864,14 +870,14 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "required_fields": ("elevation", "land", "boundary_type"),
         "primary_field": "volcanic_ground", "dynamic_filter": True,
         "computed": "volcanoes", "recipe_version": 2,
-        "cache_dependencies": ("world_brief.json", "lexicon.json", "world_features.geojson"),
+        "cache_dependencies": GEOSITE_DEPENDENCIES,
     },
     "karst": {
         "output": "__scaled_karst.png", "renderer": "dynamic",
         "required_fields": ("elevation", "land", "bedrock_id", "precip_annual"),
         "primary_field": "cave_potential", "dynamic_filter": True,
         "dynamic_mode": "variants", "computed": "karst", "recipe_version": 1,
-        "cache_dependencies": ("world_brief.json", "lexicon.json", "world_features.geojson"),
+        "cache_dependencies": GEOSITE_DEPENDENCIES,
         "variants": (
             {
                 "key": "caves", "label": "Cave-forming potential",
@@ -898,7 +904,7 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "required_fields": ("elevation", "land"),
         "primary_field": "coastal_class", "dynamic_filter": True,
         "computed": "coastal_landforms", "recipe_version": 1,
-        "cache_dependencies": ("world_brief.json", "lexicon.json", "world_features.geojson"),
+        "cache_dependencies": GEOSITE_DEPENDENCIES,
     },
     "seasonal_range": {
         "output": "__scaled_seasonal_range.png", "renderer": "dynamic",
