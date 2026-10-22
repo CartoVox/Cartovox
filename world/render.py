@@ -1011,6 +1011,18 @@ def _finish(fig, ax, title, path, cbar=None, label=""):
     plt.close(fig)
 
 
+#: Each plate boundary's colour, line weight and legend: the plate sheet and
+#: the map browser's tectonics view (world/tectonic_map.py) share them.
+BOUNDARY_STYLES = {
+    COLLIDE:   ("#b00020", 2.6, "continental collision (fold mountains)"),
+    SUBDUCT:   ("#ff7f0e", 2.4, "subduction margin (trench + cordillera)"),
+    ARC:       ("#8c6d1f", 1.8, "intra-oceanic arc"),
+    RIDGE:     ("#1f77b4", 1.6, "spreading ridge"),
+    RIFT:      ("#7b1fa2", 2.0, "continental rift"),
+    TRANSFORM: ("#4a4a4a", 1.0, "transform fault"),
+}
+
+
 def render_plates(grid, tec, land, out_path):
     fig, ax = _base_fig(grid)
     n = len(tec.plates)
@@ -1018,15 +1030,7 @@ def render_plates(grid, tec, land, out_path):
     ax.pcolormesh(grid.lon_deg, grid.lat_deg, tec.plate_id, cmap=cmap, alpha=0.55,
                   shading="auto", vmin=0, vmax=n - 1)
 
-    styles = {
-        COLLIDE:   ("#b00020", 2.6, "continental collision (fold mountains)"),
-        SUBDUCT:   ("#ff7f0e", 2.4, "subduction margin (trench + cordillera)"),
-        ARC:       ("#8c6d1f", 1.8, "intra-oceanic arc"),
-        RIDGE:     ("#1f77b4", 1.6, "spreading ridge"),
-        RIFT:      ("#7b1fa2", 2.0, "continental rift"),
-        TRANSFORM: ("#4a4a4a", 1.0, "transform fault"),
-    }
-    for bt, (col, lw, lab) in styles.items():
+    for bt, (col, lw, lab) in BOUNDARY_STYLES.items():
         m = tec.btype == bt
         if not m.any():
             continue
