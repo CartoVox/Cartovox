@@ -490,6 +490,23 @@ body.create-workspace-ready {
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
 }
+/* ...and says so at whichever edge has more beyond it (create-workspace.js
+   paneEdges): the content fades out there instead of being cut mid-line,
+   so the pane reads as a list that scrolls, as the Export menu does. */
+:where(body.create-workspace-ready) #tab-explorer .create-frame-pane.can-scroll-up {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, black var(--space-5));
+  mask-image: linear-gradient(to bottom, transparent, black var(--space-5));
+}
+:where(body.create-workspace-ready) #tab-explorer .create-frame-pane.can-scroll-down {
+  -webkit-mask-image: linear-gradient(to top, transparent, black var(--space-5));
+  mask-image: linear-gradient(to top, transparent, black var(--space-5));
+}
+:where(body.create-workspace-ready) #tab-explorer .create-frame-pane.can-scroll-up.can-scroll-down {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, black var(--space-5),
+    black calc(100% - var(--space-5)), transparent);
+  mask-image: linear-gradient(to bottom, transparent, black var(--space-5),
+    black calc(100% - var(--space-5)), transparent);
+}
 
 /* The action bar: Back, a line saying what the step needs or has, and the
    one brass action. The status takes what is left and cuts to one line. */

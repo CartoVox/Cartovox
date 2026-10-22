@@ -128,6 +128,9 @@
       let stripObserver = null;
       let stepObserver = null;
       let workshopObserver = null;
+      let paneObserver = null;
+      let paneMutations = null;
+      let paneFrame = 0;
       let pendingPath = null;
       // Which of Import/Draw's two steps the shared stage shows, or null
       // while that path is not on screen.
@@ -1399,6 +1402,42 @@
         showBriefSection(readSection() || 'story', { remember: false });
       }
 
+      /* A framed pane that scrolls marks the edges with more beyond them
+         (create-workspace.css fades the content there). It is measured
+         again when it scrolls, resizes or its content changes. */
+      function shadePane(pane) {
+        const below = pane.scrollHeight - pane.clientHeight - pane.scrollTop;
+        pane.classList.toggle('can-scroll-up', pane.scrollTop > 2);
+        pane.classList.toggle('can-scroll-down', below > 2);
+      }
+      function shadePanes() {
+        paneFrame = 0;
+        for (const pane of tab()?.querySelectorAll('.create-frame-pane') || []) shadePane(pane);
+      }
+      function queuePanes() {
+        if (paneFrame) return;
+        paneFrame = win.requestAnimationFrame?.(shadePanes) || 0;
+        if (!paneFrame) shadePanes();
+      }
+      function paneEdges() {
+        const panes = [...(tab()?.querySelectorAll('.create-frame-pane') || [])];
+        for (const pane of panes) listen(pane, 'scroll', () => shadePane(pane), { passive: true });
+        if (win.ResizeObserver) {
+          paneObserver = new win.ResizeObserver(queuePanes);
+          for (const pane of panes) paneObserver.observe(pane);
+        }
+        if (win.MutationObserver) {
+          paneMutations = new win.MutationObserver(queuePanes);
+          for (const pane of panes) {
+            paneMutations.observe(pane, {
+              childList: true, subtree: true, characterData: true,
+              attributes: true, attributeFilter: ['hidden', 'open'],
+            });
+          }
+        }
+        shadePanes();
+      }
+
       function init() {
         if (active || !buildStrip()) return controller;
         active = true;
@@ -1426,6 +1465,7 @@
           if (node('brief-reading')) stripObserver.observe(node('brief-reading'));
         }
         listen(win, 'resize', measureStrip);
+        paneEdges();
         return controller;
       }
 
@@ -1448,6 +1488,12 @@
         briefObserver = null;
         workshopObserver?.disconnect?.();
         workshopObserver = null;
+        paneObserver?.disconnect?.();
+        paneObserver = null;
+        paneMutations?.disconnect?.();
+        paneMutations = null;
+        if (paneFrame) win.cancelAnimationFrame?.(paneFrame);
+        paneFrame = 0;
         doc.body?.classList.remove('create-workspace-ready');
         active = false;
       }
