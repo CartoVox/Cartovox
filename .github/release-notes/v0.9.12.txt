@@ -114,17 +114,20 @@ This note grows as the work lands.
   Inspect a setup, load only some of its parts, and Undo last setup load if
   it was not what you wanted. Setups never start a search or change the
   world, brief, seed or results.
-- The description now understands exact numbers for 277 Advanced settings,
-  from day length, gravity and moon distance to reef temperature, road
-  distances and rainfall recycling ("day length 30 hours", "minimum reef
-  temperature 77 °F"), and 46 plain switches and modes such as "tides off",
-  "rotation direction retrograde" or "disable city maps". Familiar units are
-  converted (miles, feet, °F, inches of rain a year, mph, knots, psi and
-  more) and the setting keeps its usual units. A phrase proposes only what
-  it names: a feature's radius is not also taken as the planet's, and
-  turning off frost no longer also proposes a cold climate. Which words does
-  it know? can be filtered by wording and category and lists the units each
-  setting accepts.
+- The description reads the 25 numbers an author writes about a world:
+  its size, gravity, day and year, air pressure, star, orbit and moon, sea
+  temperatures, rainfall, ice, land coverage, salinity, plates, hotspots,
+  mountain height and its peoples ("planet radius 7000 km", "day length 30
+  hours", "a great moon"), and 46 plain switches and modes such as "tides
+  off" or "rotation direction retrograde". Familiar units are converted
+  (miles, feet, °F, inches of rain a year, mph, knots, psi and more), and
+  thousands can be written as 1,000 or 1 000. A number is read only after
+  its full name, so "an island of radius 1200 km" never changes the planet;
+  every number it does not use is explained (the full name to write, out of
+  range in your own unit, not a whole number, unclear like "1.000 km", or
+  belonging in Must have), and a deeper engine setting written by name says
+  where it lives in Advanced. Which words does it know? can be filtered by
+  wording and category and lists the units each number accepts.
 - The brief reading has a checkbox on every suggestion, Select this group,
   Select all suggestions and Apply selected, so you can take a few ideas
   from a long description without applying them all or one at a time. The
@@ -145,7 +148,9 @@ This note grows as the work lands.
   the whole world's climate or geology.
 - Limits accept exact requirements: "20 to 40 islands", "land coverage
   25–40%", "highest peak 6 ± 1 km", in mixed units if you like ("16000 ft to
-  6 km"). A check can be switched between Must have, Prefer and Avoid,
+  6 km"); a single number such as "highest peak 8000 m" means about that
+  (within a tenth either way), and "exactly 8000 m" keeps an exact bound.
+  A check can be switched between Must have, Prefer and Avoid,
   preferences can matter up to ten times as much as normal, and Edit check
   changes a range or its wording without losing either.
 - Story › Place your key features draws circles and rectangles directly, up
@@ -191,6 +196,8 @@ This note grows as the work lands.
   silver and tin in fold belts and beside colliding or subducting plates,
   where real ore belts lie, not on any high ground; coal and oil are left
   alone.
+- Variation cards are checked against the settings they actually vary, so
+  fewer surprising variations pass the checks.
 
 ## Imported and drawn worlds
 
