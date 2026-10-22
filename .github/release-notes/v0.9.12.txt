@@ -87,33 +87,30 @@ This note grows as the work lands.
 - Comparing candidates keeps what you inspected at each tier (how well the
   shape fits, the number of major continents and the largest landmass's
   share) beside the quick search facts; Inspect at that detail opens Choose.
-- Candidate search goes deeper: Extended, Exhaustive and Maximum try 120,
-  256 and 512 seeds, the shortlist holds 6, 12 or 24 worlds, and Shape
-  diversity runs from brief fit first to exploring different shapes.
-  Required checks still decide which worlds pass. Which seeds to try can
-  repeat a fixed search, step through seeds from a start number, or rank a
-  pasted list of up to 512 seeds you already like; Use last match search
-  copies the last search's choice. These choices are remembered, and each
-  result keeps where its seed came from.
+- Candidate search can go deeper, and each depth says how long it takes
+  (from about 25 seconds up to about 5 minutes for 512 seeds). Search
+  controls, which wait until you ask for them in Essentials, set the
+  shortlist (twelve by default, or 6 or 24), how far shape diversity
+  explores, and which seeds to try: repeat a fixed search, step from a start
+  number, or rank a pasted list of up to 512 seeds you already like. These
+  choices are remembered, and each result keeps where its seed came from.
+  Recent searches sit on the search's own row.
 - Variation controls choose exactly which of 16 terrain traits may change,
   from coast detail, continental outline, mountains and shelves to rift
   depth, coastal plains, volcanic islands and sea-floor roughness, and show
   6 to 48 results ranked by likeness or by fit to the brief. Each trait has
   its own strength and can be told to only increase, only decrease or go
-  either way (deeper trenches count as an increase). Dimension sets pick a
-  ready group of traits; Variation amount basis can vary each setting by a
+  either way (deeper trenches count as an increase). Variation amount basis
+  can vary each setting by a
   share of its own value instead; Variation sampling sets how many trials
   to run and which sequence to draw them from. The seed and plate count
   stay fixed, and every card keeps its exact settings through comparing,
   choosing and building. Traits smaller than a grid cell do not show on the
   coarser grids.
-- Saved variation setups keeps up to 24 named sets of these controls: save,
-  rename, update, load or delete one, and undo a deletion. Share a setup or
-  the whole list as a file; importing shows what each one will do (keep
-  both, skip or update a setup with the same name) before anything changes.
-  Inspect a setup, load only some of its parts, and Undo last setup load if
-  it was not what you wanted. Setups never start a search or change the
-  world, brief, seed or results.
+- Variation controls open over the candidate grid, so the world you picked
+  stays in view, and wait until you ask for them in Essentials. The
+  Candidates step remembers your last variation choices, and a saved,
+  exported or imported recipe carries them with the rest of the sheet.
 - The description reads the 25 numbers an author writes about a world:
   its size, gravity, day and year, air pressure, star, orbit and moon, sea
   temperatures, rainfall, ice, land coverage, salinity, plates, hotspots,
@@ -155,8 +152,9 @@ This note grows as the work lands.
   changes a range or its wording without losing either.
 - Story › Place your key features draws circles and rectangles directly, up
   to 32 of them: name and describe each, duplicate, move, resize or switch
-  it off, pick it on the map or type its coordinates (across the date line
-  too), and set which comes first where they overlap. Each area can:
+  it off, and set which comes first where they overlap. Pick on map places
+  an area; its exact latitude, longitude and size (across the date line
+  too) wait under Exact position. Each area can:
   - Shape the ground: how strongly, how high or deep (up to 5,000 m), how
     hard its edges are, which way a channel runs, and how wide a soft edge
     kept ground has. A zero strength keeps its climate, plants and
@@ -171,9 +169,8 @@ This note grows as the work lands.
     miles, a scale of 10–1,000%, or Set surface area in km², square miles,
     hectares or a share of the planet. The area counts any sea inside it.
   Calculate always shows the result first; Apply changes only the position
-  or size.
-- Star, orbit & moon is always open in Planet, so day length is visible as
-  soon as you get there.
+  or size. With Tools shown set to Essentials, Shape the ground, Position
+  and Size wait until you ask for them.
 - Create › Import › Try Earth elevations brings a built-in sample of Earth's
   land and sea floor (NOAA ETOPO 2022, one degree) into the usual coastline
   and height review, ready to build on. It is coarse, so small islands and
@@ -204,6 +201,12 @@ This note grows as the work lands.
   a long naval reach takes islands further out, and one with none takes no
   islands at all. Borders you traced yourself still hold exactly what you
   drew.
+- Suggestions in the description's reading read as a plain sentence and
+  value, "What the search checks" puts how each check is measured behind an
+  (i), and Create's actions follow one button hierarchy: the step's main
+  action is filled, the rest are quiet buttons.
+- The Build step's strip of other matches shows whole cards beside a map
+  sized to fit.
 
 ## Imported and drawn worlds
 
