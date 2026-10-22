@@ -248,6 +248,9 @@ def _photograph_and_compare(atlas_page, screen, theme=None):
         await new Promise(resolve => requestAnimationFrame(resolve));
       }
     }""")
+    # The pointer is left where the last click was; a control drawn there
+    # since (a hint mark, a tool) would be photographed with its tooltip.
+    page.mouse.move(0, 0)
     page.evaluate("""() => {
       document.activeElement && document.activeElement.blur();
       window.scrollTo(0, 0);
