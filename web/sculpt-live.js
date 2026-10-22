@@ -59,6 +59,11 @@
      own band, as every saved map draws it:
      world/map_appearance.below_sea_land_colour(LAND_STOPS). */
   const BELOW_SEA_LAND = [96, 125, 74];
+  /* world/sea_basins.py INLAND_SEA_MIN_AREA_KM2: an enclosed basin this
+     large stays sea; smaller water the ocean does not reach is land. */
+  const INLAND_SEA_MIN_AREA_KM2 = 90000.0;
+  /* How long the field must rest before the sea is flooded again. */
+  const WATER_DELAY_MS = 120;
   const MAX_LUT_WIDTH = 1600;
   const CHANGE_EPSILON_M = 0.05;
   const HILLSHADE_EXAGGERATION = 4.5;
@@ -121,6 +126,70 @@
     return mask;
   }
 
+  /** Which water is sea on ``field``, by the rule the rebuild draws land
+      with (world/sea_basins.land_mask): ground at or under the datum is sea
+      only where the ocean reaches it -- the largest body on the
+      surface-water graph (eight neighbours, longitude wrapping, the poles
+      folded, world/surface_topology.py) -- or where it lies in an enclosed
+      basin as large as an inland sea. Per cell: 0 above the datum, 1 sea,
+      2 land below the datum. ``scratch`` reuses buffers between floods. */
+  function seaWater(grid, field, scratch = {}) {
+    const { w, h, size } = grid;
+    if (!(scratch.label?.length === size)) {
+      scratch.label = new Int32Array(size);
+      scratch.stack = new Int32Array(size);
+    }
+    const { label, stack } = scratch;
+    label.fill(-1);
+    const half = Math.trunc(w / 2);
+    // Across a pole a row meets itself half a turn round; at an odd width
+    // the reciprocal graph has a fourth such neighbour.
+    const polar = [-half - 1, -half, -half + 1, ...(w % 2 ? [half - 1] : [])];
+    const areas = [];
+    for (let seed = 0; seed < size; seed += 1) {
+      if (label[seed] !== -1 || field[seed] > 0) continue;
+      const body = areas.length;
+      let area = 0;
+      let top = 0;
+      label[seed] = body;
+      stack[top++] = seed;
+      while (top) {
+        const i = stack[--top];
+        const r = (i / w) | 0;
+        const c = i - r * w;
+        area += grid.cellAreaKm2[r];
+        for (let dr = -1; dr <= 1; dr += 1) {
+          const rr = r + dr;
+          if (rr < 0 || rr >= h) {
+            for (const offset of polar) {
+              const j = r * w + ((c + offset) % w + w) % w;
+              if (label[j] === -1 && !(field[j] > 0)) { label[j] = body; stack[top++] = j; }
+            }
+            continue;
+          }
+          for (let dc = -1; dc <= 1; dc += 1) {
+            if (!dr && !dc) continue;
+            const cc = c + dc;
+            const j = rr * w + (cc < 0 ? cc + w : cc >= w ? cc - w : cc);
+            if (label[j] === -1 && !(field[j] > 0)) { label[j] = body; stack[top++] = j; }
+          }
+        }
+      }
+      areas.push(area);
+    }
+    // The ocean is the largest body whatever its size; equal areas keep the
+    // first found, as world/sea_basins.water_components numbers them.
+    let ocean = -1;
+    for (let k = 0; k < areas.length; k += 1) if (ocean < 0 || areas[k] > areas[ocean]) ocean = k;
+    const sea = areas.map((area, k) => k === ocean || area >= INLAND_SEA_MIN_AREA_KM2);
+    const out = new Uint8Array(size);
+    for (let i = 0; i < size; i += 1) {
+      const body = label[i];
+      if (body >= 0) out[i] = sea[body] ? 1 : 2;
+    }
+    return out;
+  }
+
   class LiveSculpt {
     constructor(options = {}) {
       this.engine = options.engine || root.AtlasSculptEngine;
@@ -134,6 +203,12 @@
       this.grid = null;
       this.saved = null;
       this.hollow = null;
+      // The sea flooded on the live field once an edit moves ground across
+      // the datum (seaWater codes), or null while the saved hollows hold.
+      this.water = null;
+      this.waterScratch = {};
+      this.waterDelay = options.waterDelay ?? WATER_DELAY_MS;
+      this.waterTimer = 0;
       this.protections = [];
       this.committed = null;
       this.sequence = null;
@@ -200,6 +275,7 @@
       this.grid = this.engine.createGrid(header.width, header.height, header.radius_km);
       this.saved = elevation;
       this.hollow = hollowMask(header);
+      this.water = null;
       this.protections = Array.isArray(header.protections) ? header.protections : [];
       this.fieldRevision = header.active_revision;
       this.ops = [];
@@ -218,6 +294,8 @@
       this.grid = null;
       this.saved = null;
       this.hollow = null;
+      this.water = null;
+      this.cancelWater();
       this.committed = null;
       this.stroke = null;
       this.lut = null;
@@ -258,6 +336,7 @@
         }
         this.ops = list;
         this.opKeys = keys;
+        this.fieldChanged();
       } else {
         this.ops = list;
         this.opKeys = keys;
@@ -277,6 +356,49 @@
       this.summaryCache = null;
       this.colour = null;
       this.markDirty(0, this.grid.h - 1);
+      this.fieldChanged();
+    }
+
+    /* ----- the sea on the live field ---------------------------------- */
+
+    /** The field moved: flood the sea again once it rests. */
+    fieldChanged() {
+      if (!this.grid) return;
+      this.cancelWater();
+      this.waterTimer = root.setTimeout(() => { this.waterTimer = 0; this.settleWater(); }, this.waterDelay);
+    }
+
+    cancelWater() {
+      if (!this.waterTimer) return;
+      root.clearTimeout(this.waterTimer);
+      this.waterTimer = 0;
+    }
+
+    /** Decide the sea on the field the author sees now. Until an edit moves
+        ground across the datum the saved land holds, hollows included, as
+        the server's preview summary reads it (world/sculpt_preview.py);
+        after, a hollow dug where the ocean does not reach is land in its
+        band and a cut the ocean reaches is sea, as the rebuild will draw. */
+    settleWater() {
+      if (!this.grid) return;
+      const field = this.current();
+      const saved = this.saved;
+      let crossed = false;
+      for (let i = 0; i < field.length; i += 1) {
+        if ((field[i] > 0) !== (saved[i] > 0)) { crossed = true; break; }
+      }
+      const previous = this.water;
+      const next = crossed ? seaWater(this.grid, field, this.waterScratch) : null;
+      this.water = next;
+      if (!previous && !next) return;
+      if (!previous || !next) { this.markDirty(0, this.grid.h - 1); return; }
+      const w = this.grid.w;
+      let first = -1;
+      let last = -1;
+      for (let i = 0; i < next.length; i += 1) {
+        if (next[i] !== previous[i]) { if (first < 0) first = i; last = i; }
+      }
+      if (first >= 0) this.markDirty((first / w) | 0, (last / w) | 0);
     }
 
     /* ----- painted woodland ------------------------------------------- */
@@ -455,6 +577,7 @@
       engine.restoreProtection(this.sequence, display);
       this.summaryCache = null;
       this.markDirty(r0, r1);
+      this.fieldChanged();
     }
 
     /** Finish the stroke; the record it returns is exactly what was drawn. */
@@ -496,7 +619,10 @@
     cancelStroke() {
       const stroke = this.stroke;
       this.stroke = null;
-      if (stroke?.touched) this.markDirty(stroke.touched[0], stroke.touched[1]);
+      if (stroke?.touched) {
+        this.markDirty(stroke.touched[0], stroke.touched[1]);
+        this.fieldChanged();
+      }
     }
 
     heightAt(lat, lon) {
@@ -571,10 +697,19 @@
       // through every projection and zoom.
       const period = Math.max(4, Math.round(w / 240));
       const band = Math.max(2, Math.round(period / 2));
-      // Land is above sea level, or a saved hollow the ocean does not reach
-      // (world/sea_basins.py), drawn in its own band below 0 m.
+      // Land is above sea level, or a hollow the ocean does not reach
+      // (world/sea_basins.py), drawn in its own band below 0 m: the saved
+      // hollows, or the flood on the live field once one has run. Ground
+      // that has sunk since the last flood reads by the saved hollows until
+      // the next one.
       const hollow = this.hollow;
-      const wet = (index, height) => height <= 0 && !(hollow && hollow[index] === 1);
+      const water = this.water;
+      const wet = (index, height) => {
+        if (!(height <= 0)) return false;
+        const code = water ? water[index] : 0;
+        if (code) return code === 1;
+        return !(hollow && hollow[index] === 1);
+      };
       for (let r = r0; r <= r1; r += 1) {
         const dxScale = 1 / (2 * grid.dlonKm[r] * 1000) * HILLSHADE_EXAGGERATION;
         const dyScale = 1 / (2 * grid.dlatKm * 1000) * HILLSHADE_EXAGGERATION;
@@ -795,5 +930,5 @@
     return [Math.min(a[0], b[0]), Math.max(a[1], b[1])];
   }
 
-  return { LiveSculpt, decodeField, LAND_STOPS, SEA_STOPS, BELOW_SEA_LAND, WOODLAND_MIN_REACH };
+  return { LiveSculpt, decodeField, seaWater, LAND_STOPS, SEA_STOPS, BELOW_SEA_LAND, WOODLAND_MIN_REACH };
 }));
