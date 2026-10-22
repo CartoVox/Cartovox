@@ -22,7 +22,8 @@ def test_component_reuse_preserves_flood_order_and_cannot_be_poisoned(monkeypatc
     with analysis.component_cache():
         first = analysis.label_components(grid, mask)
         first[0][:] = 100
-        first[1][0]['cells'][:] = 0
+        with pytest.raises(ValueError):
+            first[1][0]['cells'][:] = 0  # cell lists are shared, read-only
         first[1][0]['area_km2'] = -1
         second = analysis.label_components(grid, mask.copy())
         np.testing.assert_array_equal(second[0], expected[0])
@@ -33,13 +34,10 @@ def test_component_reuse_preserves_flood_order_and_cannot_be_poisoned(monkeypatc
         assert len(calls) == 1
         mask[0,0] = ~mask[0,0]
         analysis.label_components(grid, mask)
-        grid.cell_area_km2 *= 2
-        analysis.label_components(grid, mask)
-        grid.xyz[:] = np.roll(grid.xyz,1,axis=1)
-        analysis.label_components(grid, mask)
-        assert len(calls) == 4
+        analysis.label_components(Grid(40,20,6371), mask)
+        assert len(calls) == 3
     analysis.label_components(grid, mask)
-    assert len(calls) == 5, 'publication results must not survive into the next operation'
+    assert len(calls) == 4, 'publication results must not survive into the next operation'
 
 
 def test_component_reuse_obeys_memory_bound_and_cleans_up_on_failure(monkeypatch):

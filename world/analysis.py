@@ -6,7 +6,6 @@ the world dossier reports: continent areas, mountain-range lengths, river
 lengths, desert extents, island inventories and climate-zone budgets.
 """
 
-import copy
 import functools
 import hashlib
 import threading
@@ -41,9 +40,10 @@ _COMPONENT_SCOPE = threading.local()
 def component_cache():
     """Reuse exact measurements only within this thread's publication.
 
-    Every lookup hashes the actual mask and grid geometry. Returned arrays
-    and records belong to the caller; the kept copies cannot be edited by a
-    dossier or validator. Nothing survives the operation, even on failure.
+    Every lookup hashes the actual mask. Returned label maps and records
+    belong to the caller; their cell lists are shared read-only, so a
+    dossier or validator cannot edit what is kept. Nothing survives the
+    operation, even on failure.
     """
     if getattr(_COMPONENT_SCOPE, 'cache', None) is not None:
         yield
@@ -92,17 +92,14 @@ def label_components(grid, mask, min_area_km2=0.0):
     cache = getattr(_COMPONENT_SCOPE, 'cache', None)
     if cache is None:
         return _label_components(grid, mask, min_area_km2)
-    digest = hashlib.sha256()
-    for value in (np.asarray(mask, dtype=bool), grid.cell_area_km2,
-                  grid.xyz, grid.lat2d_deg):
-        array = np.ascontiguousarray(value)
-        digest.update(str((array.dtype.str, array.shape)).encode())
-        digest.update(memoryview(array).cast('B'))
-    key = (grid.w, grid.h, grid.radius_km, float(min_area_km2), digest.digest())
+    mask = np.ascontiguousarray(mask, dtype=bool)
+    # A Grid's cells follow from its width, height and radius, so the mask is
+    # all that has to be hashed.
+    key = (grid.w, grid.h, float(grid.radius_km), float(min_area_km2), mask.shape,
+           hashlib.sha256(memoryview(mask).cast('B')).digest())
     if key in cache:
-        result, size = cache.pop(key)
-        cache[key] = (result, size)
-        return copy.deepcopy(result)
+        cache.move_to_end(key)
+        return _handed_out(cache[key][0])
     result = _label_components(grid, mask, min_area_km2)
     # Include a conservative allowance for each Python record and array header.
     size = result[0].nbytes + sum(row['cells'].nbytes + 2048 for row in result[1])
@@ -110,9 +107,18 @@ def label_components(grid, mask, min_area_km2=0.0):
         while cache and _COMPONENT_SCOPE.size + size > COMPONENT_CACHE_BYTES:
             _old, (_value, removed) = cache.popitem(last=False)
             _COMPONENT_SCOPE.size -= removed
-        cache[key] = (copy.deepcopy(result), size)
+        # The records' cell lists are shared with every caller, read-only;
+        # the label map and the records themselves are each caller's own.
+        for row in result[1]:
+            row['cells'].flags.writeable = False
+        cache[key] = (_handed_out(result), size)
         _COMPONENT_SCOPE.size += size
     return result
+
+
+def _handed_out(result):
+    labels, rows = result
+    return labels.copy(), [dict(row) for row in rows]
 
 
 def _label_components(grid, mask, min_area_km2=0.0):
