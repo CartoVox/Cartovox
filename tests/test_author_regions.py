@@ -312,8 +312,13 @@ def test_the_studio_records_the_choice_only_when_it_is_made():
     assert error is None and chosen["region_plates"] == "mine"
     default, _ = _atlas_options({"atlas_options": {}})
     assert "region_plates" not in default
+    # Choosing the hearths is a choice too (f9888fc8): recorded, so plates
+    # still waiting on "mine" are reframed back on the hearths.
     hearths, _ = _atlas_options({"atlas_options": {"region_plates": "hearths"}})
-    assert "region_plates" not in hearths
+    assert hearths["region_plates"] == "hearths"
+    # With regional plates off there is no subject to record.
+    off, _ = _atlas_options({"atlas_options": {"include_regions": False, "region_plates": "mine"}})
+    assert "region_plates" not in off
 
 
 def test_polygon_fixture_is_narrow_enough_to_mean_what_it_says():
