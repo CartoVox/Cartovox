@@ -721,6 +721,8 @@ This note grows as the work lands.
   a dashed one, everywhere in the app; dashed outlines are kept for drop
   zones and empty places. The map-layer buttons that make a map on request
   no longer use a dashed edge either.
+- A control you reach with the Tab key keeps its explanation on screen when
+  the panel scrolls to show it.
 
 ## Known limits
 
