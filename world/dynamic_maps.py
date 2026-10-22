@@ -74,11 +74,14 @@ def _render(data_path: str, view_id: str, variant_key: str,
         land = np.asarray(render_data["land"], dtype=bool)
         if elevation.ndim != 2 or land.shape != elevation.shape:
             raise ValueError("saved map fields do not share a two-dimensional grid")
+        from .species_ranges import saved_radius_km
+        radius_km = saved_radius_km(world_dir)
         if view_id == "natural_colour":
             from .natural_colour import png_from_fields
-            from .species_ranges import saved_radius_km
-            return png_from_fields(render_data, radius_km=saved_radius_km(world_dir))
-        grid = Grid(elevation.shape[1], elevation.shape[0], 6371.0)
+            return png_from_fields(render_data, radius_km=radius_km)
+        # Relief is shaded on the planet's own size: slopes are metres of
+        # height over kilometres of ground.
+        grid = Grid(elevation.shape[1], elevation.shape[0], radius_km)
         rgb, shade = _neutral_geography(grid, elevation, land, spec["map_style"],
                                         spec.get("shallows", "glow"))
         if view_id in {"bathymetry", "ocean_crust_age"}:

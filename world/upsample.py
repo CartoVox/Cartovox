@@ -44,7 +44,9 @@ SCALED_RENDER_CACHE_SCHEMA_VERSION = 3
 #: 28: no saved-field picture draws the 30 degree graticule any more (the
 #: Grid button over the map is the only grid), and the rivers follow the
 #: presentation's switch.
-SCALED_RENDER_VERSION = 28
+#: 29: the map browser's relief shading and its river courses use the
+#: planet's saved radius, not Earth's.
+SCALED_RENDER_VERSION = 29
 SCALED_CACHE_MAX_BYTES = 512 * 1024 * 1024
 SCALED_CACHE_MIN_EVICTION_AGE_SECONDS = 60
 

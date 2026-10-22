@@ -670,11 +670,14 @@ def _draw_river_reaches(image: Image.Image, world_dir: str | None,
     network into a fan.  The persisted reach graph carries the real
     hierarchy, so density redraws use it.
     """
+    from .species_ranges import saved_radius_km
     from .upsample import saved_river_reaches
 
     if not world_dir:
         return None
-    grid = Grid(image.width // max(scale, 1), image.height // max(scale, 1), 6371.0)
+    # The courses bend by kilometres of ground, so at the planet's own size.
+    grid = Grid(image.width // max(scale, 1), image.height // max(scale, 1),
+                saved_radius_km(world_dir))
     reaches = saved_river_reaches(world_dir, grid, scale=scale)
     if not reaches:
         return None
