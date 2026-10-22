@@ -198,6 +198,12 @@ This note grows as the work lands.
   alone.
 - Variation cards are checked against the settings they actually vary, so
   fewer surprising variations pass the checks.
+- Small islands just off a nation's coast now belong to that nation instead
+  of being left outside its border. An island joins the nation holding the
+  nearest shore when the sea between is narrow (about 150 km); a nation with
+  a long naval reach takes islands further out, and one with none takes no
+  islands at all. Borders you traced yourself still hold exactly what you
+  drew.
 
 ## Imported and drawn worlds
 
@@ -342,6 +348,17 @@ This note grows as the work lands.
   says what the rebuild does and roughly how long it takes, a short list
   gives the edits, the area and the height change, and the measurements,
   bounds and evidence file are folded under "Technical details".
+- A nation you add in the Nations panel, or one you described on your realm
+  roster, can now be given a strength, a naval reach and natural borders.
+  Strength decides how much ground it takes from its neighbours (at 2 its
+  rule reaches twice as far), naval reach how far across the sea it claims
+  islands and coasts (at 0 it claims nothing overseas), and natural borders
+  how firmly high mountains, great rivers and deserts stop it.
+- The ground a nation would claim is previewed on the map as you move its
+  sliders, before anything is rebuilt, with its share of the land. The
+  preview is an approximation: the rebuild of the peoples also places the
+  towns and the other nations again. A changed nation waits in the panel's
+  list until you apply the rebuild, and Undo puts its old settings back.
 
 ## Render Studio
 

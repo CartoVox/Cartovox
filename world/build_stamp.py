@@ -74,7 +74,7 @@ from typing import Any, Dict, Mapping, Optional
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 75
+GENERATOR_EPOCH = 76
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -308,6 +308,9 @@ GENERATOR_CHANGES = (
     (75, "Delta V11",
      "Rivers an import brings are graded to the coast they reach; river "
      "guides add drawn lakes and basins."),
+    (76, "Delta V11",
+     "Small islands off a nation's coast now join that nation; roster nations "
+     "take strength, naval reach and natural borders."),
 )
 
 
