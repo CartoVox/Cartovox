@@ -594,10 +594,13 @@ class Civilization:
         # hearth at all, even when they placed none: "only the places I
         # place" with nothing placed is a world with no places yet, to be
         # drawn into (a briefed realm still gets one, below).
+        # A nation added to a built world is the exception: the author asked
+        # for one more, and the founding hearths the world already had stay.
         if authored:
             wanted = 0
         else:
-            wanted = max(0, cfg.n_cradles - len(anchored))
+            wanted = max(0, cfg.n_cradles - sum(
+                1 for idx in anchored if not anchor_by_index[idx].get("added")))
         # A realm briefed by name alone still needs a hearth to be a realm.
         wanted = max(wanted, len(self.adopt))
         cradle_idx = take(

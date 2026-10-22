@@ -166,6 +166,10 @@ def _normalise_realm(value: Mapping[str, Any]) -> Dict[str, Any]:
     colour = _colour(value.get("colour"))
     if colour:
         realm["colour"] = colour
+    if value.get("added") is True:
+        # Founded on a built world (the Nations panel, the Sculptor's Realm
+        # tool): one more nation, not one in place of a generated one.
+        realm["added"] = True
     if realm["border"] and not (homeland.get("lat") is not None
                                 and homeland.get("lon") is not None):
         # A border traced with no capital placed (the Sculptor's Realm tool,
@@ -776,6 +780,7 @@ def anchors(roster: Mapping[str, Any], ground: Ground) -> List[Dict[str, Any]]:
             # because there is no one cell it belongs to.
             "name": (realm.get("capital") or "") if homeland.get("pinned") else "",
             "pinned": bool(homeland.get("pinned")),
+            **({"added": True} if realm.get("added") else {}),
             "moved_km": round(float(_great_circle_km(
                 float(homeland["lat"]), float(homeland["lon"]),
                 float(ground.grid.lat2d_deg[row, column]),
@@ -1007,6 +1012,19 @@ def save_roster(world_dir: str, document: Any) -> Dict[str, Any]:
     from .manifest import atomic_write_json
     validate_governments(document)
     roster = normalise(document)
+    if os.path.isfile(os.path.join(world_dir, "world_data.npz")):
+        # A realm put on the roster of a world already built is added to its
+        # nations. Taking one of the founding slots instead, as a roster
+        # written before the first build does, dropped the weakest generated
+        # nation at the rebuild, its secondary realms and the name the author
+        # had given it with it.
+        from .manifest import read_json
+        before = read_json(os.path.join(world_dir, ROSTER_FILE), {}) or {}
+        held = {str(row.get("id")) for row in before.get("realms") or []
+                if isinstance(row, Mapping)}
+        for realm in roster["realms"]:
+            if str(realm["id"]) not in held:
+                realm["added"] = True
     atomic_write_json(os.path.join(world_dir, ROSTER_FILE), roster)
     return roster
 

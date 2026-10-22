@@ -360,7 +360,29 @@ class PlacementContractTests(unittest.TestCase):
         from pathlib import Path
         source = (Path(__file__).resolve().parent.parent / "world"
                   / "civilization.py").read_text(encoding="utf-8")
-        self.assertIn("cfg.n_cradles - len(anchored)", source)
+        self.assertIn("cfg.n_cradles - sum(", source)
+        self.assertIn('if not anchor_by_index[idx].get("added")', source)
+
+    def test_a_nation_added_to_a_built_world_is_one_more(self):
+        # The Nations panel's "Add a nation" on a built world: the rebuild
+        # used to give the new nation the weakest generated nation's slot,
+        # and that nation, its secondary realms and the name the author had
+        # given it were gone.
+        _grid, _land, ground = make_ground()
+        with tempfile.TemporaryDirectory() as world:
+            first = nb.save_roster(world, {"realms": [
+                {"name": "Old", "homeland": {"lat": 0, "lon": 0, "pinned": True}}]})
+            self.assertNotIn("added", first["realms"][0])
+            with open(os.path.join(world, "world_data.npz"), "wb"):
+                pass
+            saved = nb.save_roster(world, {"realms": first["realms"] + [
+                {"name": "New", "homeland": {"lat": 10, "lon": 10, "pinned": True}}]})
+            self.assertEqual([row.get("added") for row in saved["realms"]], [None, True])
+            # Kept on every later save, and carried by its anchor.
+            again = nb.save_roster(world, nb.load_roster(world))
+            self.assertEqual([row.get("added") for row in again["realms"]], [None, True])
+            anchors = nb.anchors(again, ground)
+            self.assertEqual([row.get("added") for row in anchors], [None, True])
 
     def test_civilisation_ignores_anchors_it_was_not_given(self):
         from world.civilization import Civilization
