@@ -10,8 +10,7 @@ from unittest.mock import patch
 import pytest
 
 from tests.test_candidate_results_module import _run
-from tests.test_neighbour_variations import fake_preview
-from world.search import controlled_variations
+from tests.test_neighbour_variations import fake_preview, vary
 
 ROOT = Path(__file__).resolve().parents[1]
 NODE = shutil.which("node")
@@ -51,7 +50,7 @@ def test_with_nothing_chosen_the_server_defaults_return_all_24_cards():
     assert result['sent'] == [{'url': '/api/variations', 'count': 24, 'options': {}}]
     assert result['shown'] == 24
     with patch('world.search._cached_preview', side_effect=fake_preview):
-        answer = controlled_variations(7, {}, variation_options={})
+        answer = vary(7, {}, variation_options={})
     assert answer['result_count'] == 24 and len(answer['results']) == 24
 
 
