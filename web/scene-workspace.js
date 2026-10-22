@@ -267,10 +267,11 @@ window.AtlasSceneWorkspace = {init() {
     node('scene-transform-guide'), lockLabel, selectionNote, propertyPanel, objectActionRow, objectActionRow.nextElementSibling]);
   moveTo('layers', [objects.querySelector('.render-drawing-layers'), node('render-lighting-controls'), node('render-reference-controls'), node('render-reference-alignment')]);
   authoring.append(canvasColumn, inspector); authoringMarker.replaceWith(authoring);
-  // Its close, or Escape inside it, puts the inspector away as the Inspector
-  // button does; focus goes back to where it came from, else to that button.
+  // Its close, or Escape inside it, puts the inspector away and leaves the
+  // sidebar's scene tasks open (scene-desk.js); focus goes back to where it
+  // came from, else to the Inspector button.
   objectPanel.bind(inspector, {close: inspectorHead.close, name: inspectorTitle,
-    onClose: () => { const toggle = node('scene-inspector-toggle'); if (toggle?.getAttribute('aria-expanded') === 'true') toggle.click(); },
+    onClose: () => desk.putInspectorAway(),
     returnFocus: () => node('scene-inspector-toggle')});
 
   function syncAuthoringContext({switchPanel = false} = {}) {
