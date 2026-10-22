@@ -774,8 +774,6 @@ This note grows as the work lands.
 
 - On Windows the memory line has not yet been checked against Task Manager
   on a real machine; it counts each part the way Task Manager does.
-- While sculpting, a new hollow you dig below sea level is drawn as water
-  until the rebuild decides it is enclosed land.
 - The Coast Lab draws one colour per simulation cell: a single fjord or cay
   narrower than a cell does not show at this scale, and the panel says how
   large a cell is.
