@@ -4,12 +4,12 @@ carried to Choose and built as a real Quick world -- Create's steps 2 to 4
 panel's detail, the larger look, Choose's sharp map, globe and neighbours)."""
 
 from __future__ import annotations
-from e2e.browser_helpers import whole_search
 
 import re
 
 import pytest
 
+from e2e.browser_helpers import whole_search
 
 SEARCH_TIMEOUT = 240_000
 # A Quick world takes about 1½ minutes alone; shards share the cores.
@@ -27,6 +27,63 @@ def _brief(atlas_page):
     return page
 
 
+@pytest.fixture(scope='session')
+def candidate_packet():
+    """A finished twelve-card search, whole, as the browser receives it.
+
+    A deterministic real coarse search supplies the public wire shape once.
+    Journeys that use it test presentation; the real browser search and
+    build stay in test_candidate_choice_flow's desktop journey and the
+    seed/tier consistency suites."""
+    from world.search import search_candidates, wire_result
+    return {**wire_result(search_candidates(None, count=12, budget=24,
+        search_seed=60613, width=60, height=30)), 'status': 'completed', 'job_id': 'ui-fixture'}
+
+
+@pytest.fixture(scope='session')
+def variation_packets():
+    """Finished neighbour searches, whole, one per parent seed asked for."""
+    from world.search import controlled_variations, wire_result
+    packets = {}
+
+    def packet(body):
+        parent = int(body['parent_seed'])
+        if parent not in packets:
+            packets[parent] = {**wire_result(controlled_variations(
+                parent, None, count=int(body.get('count') or 24), width=60, height=30,
+                variation_options=body.get('variation_options'))),
+                'status': 'completed', 'job_id': f'ui-fixture-{parent}'}
+        return packets[parent]
+    return packet
+
+
+@pytest.fixture
+def candidate_grid(atlas_page, candidate_packet, variation_packets):
+    """Candidates showing the fixture's twelve; variations answer the same way."""
+    page = _brief(atlas_page)
+    page.route('**/api/search', lambda route: route.fulfill(json=candidate_packet))
+    page.route('**/api/variations', lambda route: route.fulfill(
+        json=variation_packets(route.request.post_data_json)))
+    page.locator('#create-step-candidates').click()
+    page.locator('#candidate-search-depth').select_option('24')
+    page.locator('#btn-roll-batch').click()
+    atlas_page.answer_suggestions('without')
+    page.locator('#seed-grid .candidate-card').nth(11).wait_for(state='visible')
+    return page
+
+
+def answered_whole(atlas_page, answer, endpoint='/api/search'):
+    """A routed search answers whole at once; page.request would bypass the route."""
+    return answer
+
+
+def choose_fourth(page):
+    """Choose the fourth card as review_grid leaves it: (seed, name, names)."""
+    names = page.locator('#seed-grid .candidate-name').all_text_contents()
+    pick = page.locator('#seed-grid .candidate-pick').nth(3)
+    pick.click()
+    assert _chosen(page).get_attribute('data-seed') == pick.get_attribute('data-seed')
+    return pick.get_attribute('data-seed'), pick.locator('.candidate-name').inner_text(), names
 
 
 def _current(page):
@@ -151,7 +208,7 @@ def review_grid(atlas_page, page, data):
     return seed, name, names
 
 
-def compare_neighbours(atlas_page, page, seed, name, names):
+def compare_neighbours(atlas_page, page, seed, name, names, whole=whole_search):
     onward = page.locator("#btn-create-to-choose")
     # Compare two side by side, over the grid, and come back.
     for index in (0, 5):
@@ -175,7 +232,7 @@ def compare_neighbours(atlas_page, page, seed, name, names):
                               and response.json().get('status') == 'completed',
                               timeout=SEARCH_TIMEOUT) as pending:
         page.locator("#btn-roll-similar").click()
-    variations = whole_search(atlas_page, pending.value.json(), "/api/variations")
+    variations = whole(atlas_page, pending.value.json(), "/api/variations")
     assert variations["parent_seed"] == int(seed) and len(variations["results"]) == 24
     assert variations['variation_kind'] == 'neighbour'
     assert {row['seed'] for row in variations['results']} == {int(seed)}
@@ -237,7 +294,6 @@ def compare_neighbours(atlas_page, page, seed, name, names):
     assert onward.inner_text() == f'Continue with {first_name} →'
     page.locator(f'#seed-grid .candidate-pick[data-seed="{seed}"]').click()
     assert _chosen(page).get_attribute("data-seed") == seed
-
 
 
 def review_build(atlas_page, page, seed, name):
@@ -307,7 +363,6 @@ def review_build(atlas_page, page, seed, name):
         "document.getElementById('create-choose').dataset.checks === 'detail'",
         timeout=SEARCH_TIMEOUT)
     assert page.locator("#create-choose-checks li").count() >= 1
-
 
 
 def build_chosen(atlas_page, page, data, searched, structural, seed):
