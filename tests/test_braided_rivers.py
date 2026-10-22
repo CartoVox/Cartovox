@@ -173,5 +173,7 @@ def test_the_hex_map_draws_a_braided_reach_between_gravel_bars(hex_world):  # no
     after, _ = hex_map.render(str(hex_world), 400, region, long_side=2048, reading=read)
     bar = np.array(hex_map.colours(hex_map.look_plan(str(hex_world), "drawn", None))["river_bar"], dtype=int)
     def bare(image):
-        return int((np.abs(np.asarray(image)[..., :3].astype(int) - bar).sum(axis=-1) < 6).sum())
-    assert bare(before) == 0 and bare(after) > 30
+        return np.abs(np.asarray(image)[..., :3].astype(int) - bar).sum(axis=-1) < 6
+    # The bar's pale gravel is also the colour of a painted castle's walls
+    # and of the paper at the sheet's edge, so count only what the braid adds.
+    assert int((bare(after) & ~bare(before)).sum()) > 30
