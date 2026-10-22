@@ -589,6 +589,32 @@ This note grows as the work lands.
 
 ## Create
 
+- Variation controls gains Dimension sets for the original selection,
+  shorelines/shelves, continents/relief, rifts/volcanic islands or all 16 terrain
+  dimensions. Choose a set, then Apply dimension set to change the checkboxes.
+  Individual tuning, global strength, sampling, current results and world
+  settings are retained. Applying a set never starts a search.
+- A folded Variation amount basis panel adds percentage-based exploration
+  alongside the unchanged standard offsets. Set a 1–100% relative amount,
+  including decimals, from each current composed setting's magnitude before
+  global and per-dimension multipliers. Depth directions remain physical;
+  zero settings use standard offsets only when activation is allowed. Native
+  bounds and resolution limits remain. Inactive percentages, basis, dimension
+  set selection and individual tuning survive reload. Invalid amounts keep
+  previous results and require correction before a request starts.
+- Brief vocabulary grows to 198 numeric families. The 24 additions cover
+  settlement suitability weights, irrigation, founding hearth spacing,
+  road/port/sea-lane distances, pass thresholds, groundwater drainage, major
+  rivers, delta slope/depth/reach, combined erosion and basin shape. Examples
+  include “freshwater settlement weight 0.3”, “maximum road link distance
+  2000 miles” and “groundwater drainage rate 1.2 per year”. Familiar units
+  keep native model meaning. These remain reviewed proposals and model
+  thresholds, with individual/selected/batch Apply. The guide and all six
+  offline language catalogs are updated with 17 new interface messages.
+- Adaptive-variation verification passes 2,805 distinct focused checks and
+  129 browser journeys, including all retained Create/narrow-sheet layouts
+  and the real search/variation/detailed-preview/saved Sketch-world handoff.
+  Both themes, three viewports, replay, reload and language switching pass.
 - Variation controls gains More terrain dimensions: continental nucleus size,
   mountain range spacing, rift shoulders/depth, rift flooding, coastal plain
   width, volcanic island size/swell, lowland coast detail and seafloor

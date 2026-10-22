@@ -1402,6 +1402,11 @@
                 <div class="candidate-rail-group candidate-rail-actions">
                   <details id="candidate-variation-options" class="candidate-variation-options">
                     <summary data-i18n="Variation controls">Variation controls</summary>
+                    <details id="candidate-dimension-sets"><summary data-i18n="Dimension sets">Dimension sets</summary>
+                      <label class="brief-field"><span data-i18n="Select dimensions together">Select dimensions together</span><select id="candidate-variation-dimension-set"><option value="original" data-i18n="Original dimensions">Original dimensions</option><option value="shoreline" data-i18n="Shorelines and shelves">Shorelines and shelves</option><option value="continents" data-i18n="Continents and relief">Continents and relief</option><option value="rifts" data-i18n="Rifts and volcanic islands">Rifts and volcanic islands</option><option value="all" data-i18n="All terrain dimensions">All terrain dimensions</option></select></label>
+                      <button type="button" id="candidate-variation-apply-set" class="text-btn" data-i18n="Apply dimension set">Apply dimension set</button>
+                      <p class="side-note" data-keep-note data-i18n="A dimension set changes only the selected checkboxes. Strengths, directions, sampling and world settings stay as you set them. Applying a set does not start a search.">A dimension set changes only the selected checkboxes. Strengths, directions, sampling and world settings stay as you set them. Applying a set does not start a search.</p>
+                    </details>
                     <fieldset><legend data-i18n="Allow changes to">Allow changes to</legend>
                     <label data-i18n="Coast detail"><input type="checkbox" id="candidate-variation-coasts" data-variation-axis="coasts" checked> Coast detail</label>
                     <label data-i18n="Continental outline"><input type="checkbox" id="candidate-variation-outline" data-variation-axis="outline" checked> Continental outline</label>
@@ -1471,6 +1476,12 @@
                       <label class="brief-field"><span data-i18n="Dimension strength">Dimension strength</span><select id="candidate-dimension-ocean_roughness-strength" disabled data-dimension-strength="ocean_roughness"><option value="1" selected data-i18n="Use global strength">Use global strength</option><option value="0.25">¼×</option><option value="0.5">½×</option><option value="2">2×</option><option value="3">3×</option></select></label>
                       <label class="brief-field"><span data-i18n="Change direction">Change direction</span><select id="candidate-dimension-ocean_roughness-direction" disabled data-dimension-direction="ocean_roughness"><option value="both" selected data-i18n="Either direction">Either direction</option><option value="increase" data-i18n="Increase only">Increase only</option><option value="decrease" data-i18n="Decrease only">Decrease only</option></select></label></div>
                     </details></details>
+                    <details id="candidate-variation-amount-options"><summary data-i18n="Variation amount basis">Variation amount basis</summary>
+                    <label class="brief-field"><span data-i18n="Variation amount basis">Variation amount basis</span><select id="candidate-variation-amount-mode"><option value="standard" data-i18n="Standard dimension offsets">Standard dimension offsets</option><option value="relative" data-i18n="Percentage of current settings">Percentage of current settings</option></select></label>
+                    <label id="candidate-variation-relative-field" class="brief-field" hidden><span data-i18n="Relative maximum change (%)">Relative maximum change (%)</span><input id="candidate-variation-relative-percent" type="number" min="1" max="100" step="any" value="25" disabled></label>
+                    <p id="candidate-variation-amount-status" class="side-note" role="status"></p>
+                    <p class="side-note" data-keep-note data-i18n="Relative amounts use the magnitude of each current setting before strength multipliers. Zero settings use standard offsets only when activation is allowed. Physical bounds and grid resolution still apply.">Relative amounts use the magnitude of each current setting before strength multipliers. Zero settings use standard offsets only when activation is allowed. Physical bounds and grid resolution still apply.</p>
+                    </details>
                     <label class="brief-field"><span data-i18n="Variation strength">Variation strength</span><select id="candidate-variation-strength"><option value="0.25" data-i18n="Very subtle · ¼×">Very subtle · ¼×</option><option value="0.5" data-i18n="Subtle · ½×">Subtle · ½×</option><option value="1" selected data-i18n="Normal">Normal</option><option value="2" data-i18n="Broad · 2×">Broad · 2×</option><option value="3" data-i18n="Exploratory · 3×">Exploratory · 3×</option></select></label>
                     <label class="brief-field"><span data-i18n="Number of variations">Number of variations</span><select id="candidate-variation-count"><option value="6">6</option><option value="12">12</option><option value="24" selected>24</option><option value="48">48</option></select></label>
                     <label class="brief-field"><span data-i18n="Rank variations by">Rank variations by</span><select id="candidate-variation-ranking"><option value="likeness" data-i18n="Closest to this world">Closest to this world</option><option value="fit" data-i18n="Best brief fit">Best brief fit</option></select></label>
@@ -8582,6 +8593,7 @@
   <script src="search-suggestions.js" defer></script>
   <script src="candidate-seeds.js" defer></script>
   <script src="candidate-variation-sampling.js" defer></script>
+  <script src="candidate-variation-design.js" defer></script>
   <script src="candidate-workspace.js" defer></script>
   <script src="candidate-results.js" defer></script>
   <script src="candidate-choice.js" defer></script>

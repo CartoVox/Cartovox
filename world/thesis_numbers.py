@@ -182,6 +182,30 @@ SPECS = (
     ('current_sst_gain', ('ocean current temperature influence','current sea temperature limit'), '°C', 'ocean current temperature influence 8 °C'),
     ('evaporation_rate', ('surface evaporation coefficient','surface evaporation rate'), '', 'surface evaporation coefficient 0.06'),
     ('sst_advect_iterations', ('sea temperature advection passes','ocean temperature advection rounds'), '', 'sea temperature advection passes 100'),
+    ('groundwater_recession_per_year', ('groundwater drainage rate','aquifer drainage rate'), '1/year', 'groundwater drainage rate 1.5 per year'),
+    ('major_river_threshold_km2', ('major river drainage threshold','large river drainage threshold'), 'km²', 'major river drainage threshold 250000 km²'),
+    ('delta_max_slope', ('maximum delta slope','delta slope ceiling'), '%', 'maximum delta slope 0.13%'),
+    ('delta_max_depth_m', ('maximum delta water depth','delta water depth limit'), 'm', 'maximum delta water depth 300 m'),
+    ('delta_reach_km', ('delta fan reach','delta fan length'), 'km', 'delta fan reach 200 km'),
+    ('erosion_strength', ('overall erosion strength','combined erosion strength'), '', 'overall erosion strength 1.2'),
+    ('w_agriculture', ('agriculture settlement weight','farming settlement weight'), '', 'agriculture settlement weight 0.5'),
+    ('w_water', ('freshwater settlement weight','water settlement weight'), '', 'freshwater settlement weight 0.2'),
+    ('w_coast', ('coastal settlement weight','coast settlement weight'), '', 'coastal settlement weight 0.2'),
+    ('w_terrain', ('terrain settlement weight','terrain suitability weight'), '', 'terrain settlement weight 0.2'),
+    ('w_highland', ('highland settlement weight','upland settlement weight'), '', 'highland settlement weight 0.15'),
+    ('w_season', ('seasonality settlement weight','seasonal settlement weight'), '', 'seasonality settlement weight 0.1'),
+    ('road_max_link_km', ('maximum road link distance','road link distance limit'), 'km', 'maximum road link distance 3000 km'),
+    ('road_wall_elev_m', ('road mountain detour height','road detour elevation'), 'm', 'road mountain detour height 4500 m'),
+    ('pass_min_elev_m', ('minimum pass elevation','pass elevation threshold'), 'm', 'minimum pass elevation 1000 m'),
+    ('pass_min_climb_m', ('minimum pass climb','pass climb threshold'), 'm', 'minimum pass climb 600 m'),
+    ('pass_min_separation_km', ('minimum pass spacing','pass spacing'), 'km', 'minimum pass spacing 800 km'),
+    ('port_max_coast_km', ('maximum port coast distance','port coast distance limit'), 'km', 'maximum port coast distance 180 km'),
+    ('sea_lane_max_km', ('maximum sea lane distance','sea lane distance limit'), 'km', 'maximum sea lane distance 4000 km'),
+    ('irrigation_gain', ('desert irrigation strength','river irrigation strength'), '', 'desert irrigation strength 1.2'),
+    ('cradle_min_separation_km', ('founding hearth spacing','civilisation cradle spacing'), 'km', 'founding hearth spacing 1600 km'),
+    ('interior_basin_depth_spread', ('basin depth variability','interior basin depth spread'), '', 'basin depth variability 0.8'),
+    ('interior_basin_aspect_min', ('minimum basin elongation','minimum basin aspect ratio'), '', 'minimum basin elongation 1.5'),
+    ('interior_basin_aspect_max', ('maximum basin elongation','maximum basin aspect ratio'), '', 'maximum basin elongation 3'),
 )
 _NUMBER = r'([+-]?(?:\d+(?:\.\d*)?|\.\d+))'
 _EXPLICIT_BOUNDS = {
@@ -195,6 +219,11 @@ _EXPLICIT_BOUNDS = {
     'convective_gain': (0,100), 'subsidence_suppression': (0,1),
     'land_recycle': (0,1), 'eddy_mixing': (0,10), 'eddy_length_km': (1,30000),
     'storm_wander_ms': (0,1000), 'current_sst_gain': (0,100), 'evaporation_rate': (0,1),
+    'delta_max_slope': (0,1), 'delta_max_depth_m': (-30000,0),
+    'major_river_threshold_km2': (1,100000000), 'delta_reach_km': (1,30000),
+    'w_agriculture': (0,10), 'w_water': (0,10), 'w_coast': (0,10),
+    'w_terrain': (0,10), 'w_highland': (0,10), 'w_season': (0,10),
+    'interior_basin_depth_spread': (0,3),
 }
 
 
@@ -232,7 +261,7 @@ def matches(text):
         value = convert(float(match[1]), match['unit'] if unit else '', unit,
                         difference=field in {'atmospheric_greenhouse_c','max_seasonal_swing_c','glacial_max_cooling_c',
                             'ice_albedo_cooling_c','ice_sheet_hold_c','current_sst_gain'})
-        if field == 'trench_depth_m': value = -abs(value)
+        if field in ('trench_depth_m','delta_max_depth_m'): value = -abs(value)
         integer = isinstance(getattr(CONFIG,field), int)
         low, high = bounds(field)
         if not math.isfinite(value) or not low<=value<=high or integer and not value.is_integer():

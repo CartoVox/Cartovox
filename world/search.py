@@ -465,7 +465,7 @@ def controlled_variations(parent_seed: int, raw_brief: Optional[Dict[str, Any]],
                              include_image=True, **preview_options)
     # Deliberate authoring bounds, not new physical parameters. A zero warp
     # stays zero, and no plate or continent-count settings are changed.
-    intervals = variation_intervals(options)
+    intervals = variation_intervals(options,cfg)
     sequence_seed=options.get('sequence_seed',parent_seed ^ 0x5F3759DF)
     rng = np.random.default_rng(sequence_seed)
     sampling={'trial_budget':budget,'sequence_seed':sequence_seed} if any(

@@ -47,6 +47,16 @@ def normalise(raw=None):
     keep_disabled = raw.get('keep_disabled', True)
     if not isinstance(keep_disabled, bool):
         raise ValueError('Keep zero settings off must be true or false.')
+    mode=raw.get('amount_mode','standard')
+    if mode not in ('standard','relative'):
+        raise ValueError('Choose standard offsets or relative variation amounts.')
+    amount={}
+    if mode=='relative':
+        percent=raw.get('relative_percent',25.)
+        if (isinstance(percent,bool) or not isinstance(percent,(int,float))
+                or not 1<=percent<=100 or not math.isfinite(percent)):
+            raise ValueError('Relative variation amount must be from 1 to 100 percent.')
+        amount={'amount_mode':mode,'relative_percent':float(percent)}
     sampling={}
     for key,low,high in [('trial_budget',24,512),('sequence_seed',0,2_147_483_647)]:
         value=raw.get(key)
@@ -73,7 +83,7 @@ def normalise(raw=None):
             dimensions[key] = {'strength':float(scale), 'direction':direction}
     return {'axes': list(dict.fromkeys(axes)), 'strength': float(strength),
             'ranking': ranking, 'keep_disabled': keep_disabled,
-            **({'dimensions':dimensions} if dimensions else {}), **sampling}
+            **({'dimensions':dimensions} if dimensions else {}), **sampling, **amount}
 
 
 def prepare(raw,count):
@@ -94,15 +104,20 @@ def sampling_record(raw):
     except (TypeError,ValueError,OverflowError): return None
 
 
-def spans(options):
-    return {name: span * options['strength'] * options.get('dimensions',{}).get(key,{}).get('strength',1)
+def spans(options,config=None):
+    relative=options.get('amount_mode')=='relative'
+    if relative and config is None:
+        raise ValueError('Relative variation amounts need the current configuration.')
+    return {name: (abs(float(getattr(config,name)))*options['relative_percent']/100
+                  if relative and getattr(config,name) else span)
+            * options['strength'] * options.get('dimensions',{}).get(key,{}).get('strength',1)
             for key in options['axes']
             for name, span in AXES[key][1].items()}
 
 
-def intervals(options):
+def intervals(options,config=None):
     """Numeric offsets; deeper negative terrain follows the magnitude choice."""
-    sizes = spans(options)
+    sizes = spans(options,config)
     out = {}
     for key in options['axes']:
         direction = options.get('dimensions',{}).get(key,{}).get('direction','both')

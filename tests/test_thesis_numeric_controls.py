@@ -120,3 +120,29 @@ def test_explicit_feature_radii_own_numbers_and_do_not_request_global_geology(wo
     assert not [cue for cue in result['cues'] if cue['kind']!='setting']
     values={field:value for cue in result['cues'] for field,value in cue['value'].items()}
     assert values==expected
+
+
+def test_routes_settlement_priorities_and_groundwater_keep_native_units_and_scope():
+    result=read_thesis('maximum road link distance 2000 miles, maximum port coast distance 50 miles, '
+        'freshwater settlement weight 0.3, maximum delta water depth 1000 ft, '
+        'maximum delta slope 0.2%, groundwater drainage rate 1.2 per year, '
+        'major river drainage threshold 100000 square miles')
+    values={key:value for row in result['cues'] if row['kind']=='setting' for key,value in row['value'].items()}
+    assert values==pytest.approx(dict(road_max_link_km=3218.688,port_max_coast_km=80.4672,
+        w_water=.3,delta_max_depth_m=-304.8,delta_max_slope=.002,
+        groundwater_recession_per_year=1.2,major_river_threshold_km2=258998.8110336))
+
+
+@pytest.mark.parametrize('words',['groundwater drainage rate 0 per year','groundwater drainage rate 2 per day',
+    'maximum delta slope 101%','minimum basin elongation 0.5','maximum basin elongation 9',
+    'freshwater settlement weight -1','maximum road link distance -1 km'])
+def test_invalid_routing_hydrology_and_priority_values_do_not_apply(words):
+    assert not matches(words)[0]
+
+
+@pytest.mark.parametrize('source',['1.51/year','1.51/yr','1.51 1/year','1.51 1/yr',
+    '1.51 per year','1.51 yr^-1','1.51 year^-1','1.51 / year'])
+def test_annual_rate_notation_keeps_every_decimal_digit(source):
+    hits,notes,claims=matches('groundwater drainage rate '+source)
+    assert len(hits)==1 and not notes
+    assert hits[0][1][1]=={'groundwater_recession_per_year':1.51}

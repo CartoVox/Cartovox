@@ -11,6 +11,7 @@
     const candidateKey = world => Number(world?.choice_id ?? world?.seed);
     const SeedControls=typeof module!=='undefined' && module.exports?require('./candidate-seeds.js'):globalThis.AtlasCandidateSeeds;
     const Sampling=typeof module!=='undefined' && module.exports?require('./candidate-variation-sampling.js'):globalThis.AtlasVariationSampling;
+    const Design=typeof module!=='undefined' && module.exports?require('./candidate-variation-design.js'):globalThis.AtlasVariationDesign;
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
       ?? key.replace(/\{(\w+)\}/g, (match, name) =>
         Object.hasOwn(values, name) ? String(values[name]) : match);
@@ -68,8 +69,9 @@
         doc.getElementById?.('candidate-search-depth')?.addEventListener?.('change', onSearchSettings);
         doc.getElementById?.('candidate-seed-use-last')?.addEventListener?.('click', useLastSeedSource);
         doc.getElementById?.('candidate-variation-new-sequence')?.addEventListener?.('click',newVariationSequence);
+        doc.getElementById?.('candidate-variation-apply-set')?.addEventListener?.('click',applyDimensionSet);
         SeedControls.sync(doc,{busy:state.isScanning,last:state.searchResult});
-        Sampling.sync(doc,state.isScanning);
+        Sampling.sync(doc,state.isScanning);Design.sync(doc,state.isScanning);
         if (!currentWorlds().length && !state.searchResult) render();
         return controller;
       }
@@ -83,6 +85,7 @@
         doc.getElementById?.('candidate-search-depth')?.removeEventListener?.('change', onSearchSettings);
         doc.getElementById?.('candidate-seed-use-last')?.removeEventListener?.('click', useLastSeedSource);
         doc.getElementById?.('candidate-variation-new-sequence')?.removeEventListener?.('click',newVariationSequence);
+        doc.getElementById?.('candidate-variation-apply-set')?.removeEventListener?.('click',applyDimensionSet);
         searchVersion += 1;
         curationVersion += 1;
         if (activeSearch) {
@@ -192,7 +195,7 @@
       // chosen world) or a candidate's own seed.
       function renderSearchSeed() {
         SeedControls.sync(doc,{busy:state.isScanning,last:state.searchResult});
-        Sampling.sync(doc,state.isScanning);
+        Sampling.sync(doc,state.isScanning);Design.sync(doc,state.isScanning);
         const note = doc.getElementById?.('candidate-search-seed');
         if (!note) return;
         const result = state.candidateView === 'variations' && state.candidateVariations?.length
@@ -347,12 +350,15 @@
           count:Number(doc.getElementById('candidate-variation-count')?.value || 24)};
       }
       function onVariationSettings() {
-        state.candidateVariationOptions = {...variationSettings(),sampling_inputs:Sampling.snapshot(doc)};
-        Sampling.sync(doc,state.isScanning);saveWorkspace();onChange();
+        state.candidateVariationOptions = {...variationSettings(),sampling_inputs:Sampling.snapshot(doc),design_inputs:Design.snapshot(doc)};
+        Sampling.sync(doc,state.isScanning);Design.sync(doc,state.isScanning);saveWorkspace();onChange();
       }
       function newVariationSequence() {
         if (state.isScanning) return;
         Sampling.chooseNew(doc,freshSeed());onVariationSettings();
+      }
+      function applyDimensionSet() {
+        if(!state.isScanning && Design.applySet(doc))onVariationSettings();
       }
       function onSearchSettings(event) {
         // Sync the retained budget before rendering: the choice controller
@@ -396,13 +402,19 @@
         }
         let variation_options = baseSeed === null ? null : variationSettings();
         if (variation_options) {
+          try { variation_options={...variation_options,...Design.read(doc)}; }
+          catch(error) {
+            doc.getElementById?.('candidate-variation-options')?.setAttribute?.('open','');
+            doc.getElementById?.('candidate-variation-amount-options')?.setAttribute?.('open','');
+            Design.sync(doc,false);announce('warning','Variation amount needs attention',error.message);return null;
+          }
           try {
-            const {sampling_inputs,...options}=variation_options;
+            const {sampling_inputs,design_inputs,...options}=variation_options;
             variation_options={...options,...Sampling.read(doc,options.count || count)};
           } catch(error) {
             doc.getElementById?.('candidate-variation-options')?.setAttribute?.('open','');
             doc.getElementById?.('candidate-variation-sampling')?.setAttribute?.('open','');
-            Sampling.sync(doc,false);announce('warning','Variation sampling needs attention',error.message);return null;
+            Sampling.sync(doc,false);Design.sync(doc,false);announce('warning','Variation sampling needs attention',error.message);return null;
           }
         }
         if (baseSeed===null) {
@@ -432,7 +444,7 @@
           : searchSeedFor(contractSeed, submittedBrief) : null;
         state.isScanning = true;
         SeedControls.sync(doc,{busy:true,last:state.searchResult});
-        Sampling.sync(doc,true);
+        Sampling.sync(doc,true);Design.sync(doc,true);
         history?.renderHistory();
         onChange();
         elements.seedScanStatus?.classList?.remove('hidden');
@@ -678,7 +690,7 @@
             history?.renderHistory();
             onChange();
             SeedControls.sync(doc,{busy:false,last:state.searchResult});
-            Sampling.sync(doc,false);
+            Sampling.sync(doc,false);Design.sync(doc,false);
           }
         }
       }

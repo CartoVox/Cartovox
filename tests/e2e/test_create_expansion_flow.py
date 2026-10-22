@@ -103,7 +103,7 @@ def test_new_controls_translate_without_replacing_their_inputs(atlas_page):
 def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page):
     from world.search import controlled_variations, search_candidates, wire_result
     page = _describe(atlas_page)
-    page.locator('#brief-thesis').fill('tides off, disable city maps, global annual rainfall 40 inches/year, land rainfall recycling 65%, ice albedo cooling 10.8 °F')
+    page.locator('#brief-thesis').fill('tides off, disable city maps, global annual rainfall 40 inches/year, land rainfall recycling 65%, ice albedo cooling 10.8 °F, freshwater settlement weight 0.3, maximum road link distance 2000 miles, groundwater drainage rate 1.2 per year')
     page.locator('[data-thesis-apply-all]').click()
     page.wait_for_function('state.settingsValues.tides_enabled===false && !document.getElementById("header-city-maps").checked && Number(state.settingsValues.global_mean_precip_mm)===1016')
     areas=page.locator('#brief-placed-features .thesis-places')
@@ -220,6 +220,9 @@ def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page)
     page.locator('#candidate-extra-dimension-options > summary').click()
     page.locator('#candidate-dimension-rift_relief-strength').select_option('0.5')
     page.locator('#candidate-dimension-rift_relief-direction').select_option('increase')
+    page.locator('#candidate-variation-amount-options > summary').click()
+    page.locator('#candidate-variation-amount-mode').select_option('relative')
+    page.locator('#candidate-variation-relative-percent').fill('10')
     page.locator('#candidate-variation-ranking').select_option('fit')
     page.locator('#candidate-variation-sampling > summary').click()
     page.locator('#candidate-variation-trials').select_option('48')
@@ -229,6 +232,8 @@ def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page)
     page.wait_for_function("state.candidateView==='variations' && state.candidateVariations.length===6",timeout=60_000)
     assert requests['variations']['variation_options']['axes']==['mountains','rift_relief']
     assert requests['variations']['variation_options']['strength']==2
+    assert requests['variations']['variation_options']['amount_mode']=='relative'
+    assert requests['variations']['variation_options']['relative_percent']==10
     assert requests['variations']['variation_options']['trial_budget']==48
     assert requests['variations']['variation_options']['sequence_seed']==0
     assert requests['variations']['variation_options']['dimensions']['mountains']=={'strength':.5,'direction':'increase'}
@@ -244,6 +249,8 @@ def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page)
     for field,value in chosen['variation_overrides'].items(): assert config[field]==value
     assert config['tides_enabled'] is False and config['generate_city_maps'] is False
     assert config['global_mean_precip_mm']==1016
+    assert config['w_water']==.3 and config['road_max_link_km']==pytest.approx(3218.688)
+    assert config['groundwater_recession_per_year']==1.2
     assert config['land_recycle']==.65 and config['ice_albedo_cooling_c']==pytest.approx(6)
     assert chosen['variation_overrides']['rift_floor_m'] <= answers['variations']['compiled_overrides'].get('rift_floor_m',-1500)
     assert json.loads((world/'world_brief.json').read_text())['region_briefs']==authored
@@ -266,3 +273,5 @@ def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page)
     assert page.evaluate('state.candidateVariationOptions.dimensions.mountains')=={'strength':.5,'direction':'increase'}
     assert page.locator('#candidate-dimension-mountains-direction').input_value()=='increase'
     assert page.locator('#candidate-dimension-mountains-strength').input_value()=='0.5'
+    assert page.locator('#candidate-variation-amount-mode').input_value()=='relative'
+    assert page.locator('#candidate-variation-relative-percent').input_value()=='10'

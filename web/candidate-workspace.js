@@ -11,6 +11,7 @@
     const CANDIDATE_WORKSPACE_STORE = 'fantasymap.candidateWorkspace';
     const SeedControls=typeof module!=='undefined' && module.exports?require('./candidate-seeds.js'):globalThis.AtlasCandidateSeeds;
     const Sampling=typeof module!=='undefined' && module.exports?require('./candidate-variation-sampling.js'):globalThis.AtlasVariationSampling;
+    const Design=typeof module!=='undefined' && module.exports?require('./candidate-variation-design.js'):globalThis.AtlasVariationDesign;
     const FILTERS = new Set(['all', 'favorites', 'kept', 'rejected']);
     const SORTS = new Set(['score', 'diversity', 'land', 'seed']);
     const TASTE_INFLUENCES = new Set(['off', 'gentle', 'balanced', 'strong']);
@@ -405,6 +406,7 @@
         SeedControls.sync(doc,{busy:state.isScanning,last:state.searchResult});
         const variation = state.candidateVariationOptions;
         Sampling.restore(doc,variation?.sampling_inputs || {});
+        Design.restore(doc,variation?.design_inputs || {});
         if (variation) {
           for (const input of doc.querySelectorAll?.('[data-variation-axis]') || []) {
             input.checked = Array.isArray(variation.axes) && variation.axes.includes(input.dataset.variationAxis);
@@ -423,6 +425,7 @@
           if (keep) keep.checked = variation.keep_disabled !== false;
         }
         Sampling.sync(doc,state.isScanning);
+        Design.sync(doc,state.isScanning);
         if (compareCount) compareCount.textContent = state.compareSeeds.size;
         const summary = doc.getElementById?.('candidate-search-summary');
         if (summary && state.searchResult) {
