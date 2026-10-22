@@ -330,10 +330,19 @@ def test_a_polygon_region_is_dragged_out_from_its_centre(atlas_page):
     page.locator('#editor-polygon-sides').fill('6')
     page.locator('#editor-polygon-sides').dispatch_event('change')
     assert page.locator('#editor-polygon-equilateral').is_checked()
+    # The Sculpt desk's side palette and inspector cover the left of the map
+    # on wide windows; Hide controls clears it, as the freehand test does.
+    page.locator('#btn-minimize-sculptor').click()
     target = page.locator('#active-map-img')
     target.scroll_into_view_if_needed()
     box = target.bounding_box()
     at = lambda fx, fy: (box['x'] + box['width'] * fx, box['y'] + box['height'] * fy)
+    for point in (at(.50, .45), at(.58, .45)):
+        hit = page.evaluate("""([x, y]) => {
+          const el = document.elementFromPoint(x, y);
+          return el?.closest('#map-container') ? '' : `${el?.tagName}#${el?.id}.${el?.className}`;
+        }""", list(point))
+        assert not hit, f'{hit} covers the map at {point}'
     page.mouse.move(*at(.50, .45))
     page.mouse.down()
     page.mouse.move(*at(.58, .45), steps=5)
