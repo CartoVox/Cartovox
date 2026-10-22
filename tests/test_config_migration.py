@@ -226,9 +226,17 @@ class GeneratedWorldTests(unittest.TestCase):
                    if "write_world_config(" in path.read_text(encoding="utf-8")}
         self.assertTrue({"world/override.py",
                          "world/resolution_upgrade.py"} <= writers, writers)
+        # Installing a saved terrain snapshot stages an edited copy of the
+        # saved file, stamp and all, for the rebuild that follows; that
+        # rebuild finishes the world through write_world_config. (It wrote
+        # the same copy in place before 40344334; the comma in os.path.join
+        # hid it from this pattern.)
+        staged = {("terrain_snapshot.py", "str(stage / 'world_config.json')")}
         for path in [root / "generate.py", *sorted((root / "world").glob("*.py"))]:
             source = path.read_text(encoding="utf-8")
             for call in re.finditer(r"atomic_write_json\(([^,]*)", source):
+                if (path.name, call.group(1)) in staged:
+                    continue
                 self.assertNotIn("world_config.json", call.group(1), path.name)
 
     def test_a_world_saved_today_reloads_with_nothing_to_migrate(self):
