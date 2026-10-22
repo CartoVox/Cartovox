@@ -643,10 +643,9 @@ SURPRISES: Dict[str, str] = {
 #: every field behind it inert for that run, and saying so is cheaper than
 #: letting somebody tune a glacial erosion ceiling on a world with no ice.
 GATES: Dict[str, Tuple[str, ...]] = {
-    "tides_enabled": (
-        "moon_mass_lunar", "moon_distance_km", "moon_orbital_period_days",
-        "moon_inclination_deg", "tidal_amplification", "max_tidal_range_m",
-    ),
+    # The four moon settings are deliberately not here: Sky & planet draws the
+    # moon from them with tides off too (see READ_EITHER_WAY).
+    "tides_enabled": ("tidal_amplification", "max_tidal_range_m"),
     "glaciation_enabled": (
         "glacial_history_strength", "glacial_max_cooling_c",
         "glacial_sheet_reach_km", "glacial_max_erosion_m",
@@ -668,13 +667,15 @@ GATES: Dict[str, Tuple[str, ...]] = {
         "theme_frost", "theme_fungal", "n_themes",
         "power_radius_km", "leyline_max_km", "draw_leylines",
     ),
+    # road_coarsen is deliberately not behind roads: it is the grid realm
+    # borders are grown on, with roads on or off. realm_reach_km and
+    # wilderness_share are not behind realms: the Nations preview reads them
+    # either way (see READ_EITHER_WAY).
     "build_roads": (
-        "road_coarsen", "road_max_link_km", "road_wall_elev_m",
+        "road_max_link_km", "road_wall_elev_m",
         "pass_min_elev_m", "pass_min_climb_m", "pass_min_separation_km",
     ),
-    "build_realms": (
-        "realm_reach_km", "wilderness_share", "n_minor_realms",
-    ),
+    "build_realms": ("n_minor_realms",),
     # port_max_coast_km and port_share are deliberately not here. Turning sea
     # lanes off stops the lanes being routed; it does not stop civilization.py
     # deciding which settlements are ports, which those two still control.
@@ -683,6 +684,33 @@ GATES: Dict[str, Tuple[str, ...]] = {
     # switches the grid on the sheets a build saves only; Render Studio draws its own
     # graticule layer and reads the step without consulting it. A gate that is
     # true of one renderer and false of another is worse than no gate.
+}
+
+
+#: ``field -> (switch, reader module, what the sheet says)`` for a setting the
+#: switch looks as if it should silence and does not. Each was once claimed as
+#: gated; the module named here reads it with the switch off, and a test checks
+#: it still does, so the sentence stays a measurement rather than a promise.
+READ_EITHER_WAY: Dict[str, Tuple[str, str, str]] = {
+    "moon_mass_lunar": ("tides_enabled", "sky_observatory",
+                        "Also drawn in Sky & planet, with tides on or off."),
+    "moon_distance_km": ("tides_enabled", "sky_observatory",
+                         "Also drawn in Sky & planet, with tides on or off."),
+    "moon_orbital_period_days": ("tides_enabled", "sky_observatory",
+                                 "Also sets the lunar month and is drawn in "
+                                 "Sky & planet, with tides on or off."),
+    "moon_inclination_deg": ("tides_enabled", "sky_observatory",
+                             "Also sets the eclipses drawn in Sky & planet, "
+                             "with tides on or off."),
+    "realm_reach_km": ("build_realms", "nation_preview",
+                       "Also read by the Nations preview, with realm borders "
+                       "on or off."),
+    "wilderness_share": ("build_realms", "nation_preview",
+                         "Also read by the Nations preview, with realm borders "
+                         "on or off."),
+    "road_coarsen": ("build_roads", "nation_preview",
+                     "Also sets the grid realm borders and the Nations "
+                     "preview are grown on, with roads on or off."),
 }
 
 
@@ -815,17 +843,11 @@ GATE_EXEMPTIONS.update({
     ("glaciation_enabled", "glacial_max_deposition_m", "surface"):
         "Used only as a divisor normalising the glacial deposition field, "
         "which is all zeros when the flag is off.",
-    ("build_roads", "road_coarsen", "atlas"):
-        "Only sets the blur radius of the road overlay, and with roads off "
-        "there are no roads to blur.",
     # The same drawing code now lives in the stage module; the gates apply
     # for exactly the same reasons.
     ("fantasy_enabled", "draw_leylines", "atlas_stages"):
         "The leyline stage draws only when it was handed a fantasy layer, and "
         "with the flag off it is handed None.",
-    ("build_roads", "road_coarsen", "atlas_stages"):
-        "Only sets the blur radius of the realm frontier overlay, and with "
-        "roads off the realm solve is not coarsened.",
     ("fantasy_enabled", "draw_leylines", "atlas_legend"):
         "The legend keys a ley line only when the saved fantasy layer holds "
         "one inside a plate, and with the flag off it holds none.",
@@ -915,6 +937,9 @@ def warnings_for(field: str, values: Optional[Mapping[str, Any]] = None
                     "kind": "gated",
                     "text": f"Only used when {gate_help} is on.",
                 })
+
+    if field in READ_EITHER_WAY:
+        out.append({"kind": "either", "text": READ_EITHER_WAY[field][2]})
 
     if field in GATES:
         out.append({
@@ -1130,7 +1155,8 @@ DEFINITIONS: Dict[str, str] = {
                "sets equilibrium tide height; no other simulation stage reads "
                "this value yet.",
     "tides_enabled": "Whether the world has a tidal model at all. Off leaves "
-                     "every coast with no tidal range.",
+                     "every coast with no tidal range; the moon itself is "
+                     "still in the calendar and in Sky & planet.",
     "moon_distance_km": "How far the dominant moon orbits. Closer means a "
                         "stronger tide, steeply so.",
     "moon_orbital_period_days": "How long the moon takes to go round, in local "
@@ -1803,7 +1829,7 @@ HINTS: Dict[str, str] = {
     "w_agriculture": "Settlement weights are relative and need not sum to one.",
     "w_resources": "Mining and trade; ranks below food and water.",
     "build_roads": "Off still builds the roads you draw.",
-    "road_coarsen": "Solves routes on a coarser grid, faster.",
+    "road_coarsen": "Grows realm borders on a coarser grid, faster.",
     "road_wall_elev_m": "Above this a road detours to a pass.",
     "build_realms": "Off keeps towns and roads but draws no borders.",
     "realm_reach_km": "Caps one realm's reach; lower gives more, smaller countries.",

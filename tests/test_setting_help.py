@@ -113,6 +113,27 @@ def test_no_gate_claims_more_than_it_can_deliver():
     assert sh.broken_gates() == {}
 
 
+def test_a_setting_read_either_way_is_not_gated_and_says_who_reads_it():
+    """The moon settings, the realm reach, the wilderness and the realm grid
+    were claimed as switched off by tides, realms or roads while Sky & planet
+    and the Nations preview read them with the switch off. They are not gated
+    now, and the sheet names the reader instead."""
+    reads = sh.measure_reads()
+    assert {"moon_mass_lunar", "moon_distance_km", "moon_orbital_period_days",
+            "moon_inclination_deg", "realm_reach_km", "wilderness_share",
+            "road_coarsen"} <= set(sh.READ_EITHER_WAY)
+    for field, (switch, module, text) in sh.READ_EITHER_WAY.items():
+        assert field not in sh.GATES.get(switch, ()), f"{field} is still gated"
+        assert module in reads[field]["modules"], f"{module} no longer reads {field}"
+        assert module not in reads[switch]["modules"], f"{module} reads {switch} now"
+        off = sh.warnings_for(field, {switch: False})
+        kinds = {w["kind"] for w in off}
+        assert "either" in kinds and not kinds & {"gated", "ignored"}
+        assert text in [w["text"] for w in off]
+        assert switch not in {item["field"] for item in sh.related_for(field)
+                              if item["kind"] == "gate"}
+
+
 def test_every_gate_exemption_carries_a_reason():
     for key, reason in sh.GATE_EXEMPTIONS.items():
         assert reason.strip(), f"{key} is exempted with no reason given"
