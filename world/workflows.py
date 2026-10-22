@@ -87,6 +87,9 @@ MAP_LIBRARY_VIEWS = (
     # Saved state and county territories, beside Realm territories under
     # Life & settlement (Delta V7 political hierarchy).
     "states", "counties",
+    # Natural colour (952d2476) and the clean waterway and settlement maps
+    # (411be53d), each listed in the library under its own group.
+    "natural_colour", "waterways", "settlement_distribution",
 )
 
 # Decision-oriented maps and the landmark/route sheet joined after the
