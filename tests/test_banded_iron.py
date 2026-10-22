@@ -42,6 +42,9 @@ def build_world(**overrides):
     climate = Climate(grid, cfg, elevation, land).run()
     glacial = Glaciation(grid, cfg, elevation, land, climate,
                          tectonics=tectonics).run()
+    # The troughs the outlet glaciers cut below the sea are sea, as
+    # world/override.py hands them to the hydrology.
+    land = land & ~glacial.fjord_sea
     hydrology = Hydrology(grid, cfg, glacial.elevation, land,
                           climate.precip_annual, climate.temp_annual,
                           climate=climate, glaciation=glacial,
