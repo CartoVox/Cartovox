@@ -223,6 +223,8 @@ reshapes their coasts, so the rivers, towns and names along them can change.
   keep it, staying on Import/Draw, or to start a clean generated world,
   which returns every Create input to its default as Reset all does and
   leaves saved worlds and recipes alone.
+- Two candidate worlds that are nearly alike can each be picked from the
+  spread; one no longer hides the other.
 
 ## Imported and drawn worlds
 
