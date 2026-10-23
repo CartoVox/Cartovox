@@ -172,7 +172,7 @@ def test_dashboard_distinguishes_drawing_quality_from_simulation_upgrade():
     assert "Rebuild at full simulation resolution" in dashboard
     assert "same seed and saved recipe" in dashboard
     assert "Broad geography should remain familiar" in dashboard
-    assert "This Quick project stays untouched" in dashboard
+    assert "This project stays untouched" in dashboard
     assert "The simulation remains" in dashboard
 
     poller = GENERATION_RUNNER[
@@ -189,7 +189,7 @@ def test_client_confirmation_and_server_route_preserve_the_quick_project():
         WORLD_DASHBOARD.index("async function loadBuildRecord")]
     assert "/upgrade-resolution" in client
     assert "complete Map Library" in client
-    assert "The Quick project remains untouched" in client
+    assert "This project remains untouched" in client
 
     route = SERVER[
         SERVER.index("def post_upgrade_resolution("):
