@@ -360,6 +360,16 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
         page.locator("#sculpt-tool-select").select_option("wall")
         page.locator("#editor-wall-control").wait_for(state="visible")
         sweep.scan("sculptor-wall")
+        # A brush finer than the world's cells: the limit line and its
+        # Refine a child map here button.
+        page.locator("#sculpt-tool-select").select_option("raise")
+        page.wait_for_function("() => window.mapEditor.live?.ready === true")
+        page.evaluate("""() => {
+          window.mapEditor.pointerCoordinate = { lat: 10, lon: 10 };
+          window.mapEditor.setBrushRadiusKm(10);
+        }""")
+        page.locator("#sculpt-ground-limit").wait_for(state="visible")
+        sweep.scan("sculptor-ground-limit")
 
     def render():
         sweep.world()

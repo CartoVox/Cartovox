@@ -280,6 +280,7 @@
     "btn-sculpt-eyedropper": "MODE:sculpt",
     "btn-sculpt-level": "MODE:sculpt",
     "btn-sculpt-quick-look": "NESTED:sculpt-quick-look",
+    "btn-sculpt-refine-here": "MODE:sculpt",
     "btn-selection-transform": "MODE:render",
     "btn-sky-observatory": "NESTED:btn-weather-year",
     "btn-structure-center": "MODE:render",

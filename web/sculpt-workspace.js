@@ -105,7 +105,7 @@ window.AtlasSculptWorkspace = {mount() {
   const tabCount = document.createElement('span');
   tabCount.id = 'sculpt-task-count'; tabCount.className = 'badge'; tabCount.hidden = true;
   node('sculpt-open-edits').append(tabCount);
-  node('sculpt-control-grid').before(node('sculpt-gesture-hint'));
+  node('sculpt-control-grid').before(node('sculpt-gesture-hint'), node('sculpt-ground-limit'));
   // Leave any future, unclassified controls reachable in Shape as well.
   const originalWorkbench = panel.querySelector('.sculpt-workbench');
   panes.get('settings').append(...originalWorkbench.children);

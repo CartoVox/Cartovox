@@ -702,6 +702,9 @@ window.AtlasEditorBridge = Object.freeze({
   pauseMapDrawing: () => mapDetailDomain.pause(),
   holdWorldDrawing: worldId => generationRunnerDomain.holdDrawing(worldId),
   reloadWorld: worldId => loadWorldIntoStudio(worldId),
+  // A shape finer than the world's cells is sculpted on a refined child
+  // map of its spot (regional-projects.js).
+  refineChildMapAt: place => regionalProjectsDomain.createAt(place),
   // Realms & settlements (realms-control.js), for the Sculptor, the Lore
   // editor and the command palette.
   realms: realmsApi,

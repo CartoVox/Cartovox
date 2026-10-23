@@ -2950,6 +2950,16 @@ a { color: inherit; text-decoration: none; }
   border: 1px solid transparent; background: var(--bg-sunken);
   color: var(--ink-2); font-family: var(--mono); font-size: var(--text-2xs);
 }
+/* What is being drawn is finer than the world's cells: said plainly, with
+   the way to finer ground beside it. */
+.sculpt-ground-limit {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2);
+  margin: var(--space-1) 0 0; padding: var(--space-1) 6px; border-radius: var(--r-sm);
+  border: 1px solid var(--accent-line); background: var(--bg-sunken);
+  color: var(--ink-2); font-size: var(--text-xs); line-height: 1.4;
+}
+.sculpt-ground-limit[hidden] { display: none; }
+.sculpt-ground-limit-text { flex: 1 1 100%; }
 .sculpt-gesture-hint.is-live {
   border-color: var(--accent-line); background: var(--accent-dim);
   color: var(--accent-hi);

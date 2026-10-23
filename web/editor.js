@@ -64,6 +64,14 @@ const REVIEW_TIMEOUT_MS = 180000;
 // The live terrain sharpens this long after the map stops moving, as the
 // base map's tiles do (map-detail.js scheduleAuto).
 const LIVE_DETAIL_SETTLE_MS = 180;
+// The finest shape a world's ground holds, in its own cells: a drawn shape
+// is laid on the simulation grid, and the rebuild works on that grid.
+// Narrower than this many cells across, a shape comes back as a rounded
+// blob; with its corners standing out less than this many cells beyond its
+// side midpoints, its sides round off (docs/scientific-evidence/
+// sculpt-shape-limit-2026-10-23).
+const GROUND_MIN_ACROSS_CELLS = 3.5;
+const GROUND_MIN_CORNER_CELLS = 1;
 const REVIEW_NOTICE_AFTER_S = 8;
 const GESTURE_FINISH_PX = 13;   // clicking the last peak again ends the trail
 // A built island drawn freehand: a corner every few pixels of the outline,
@@ -536,6 +544,7 @@ class MapEditor {
     this.listen(document, 'cartovox:map-turned', () => this.syncPreviewOverlay());
     // A zoom or pan that comes to rest sharpens the live terrain for where
     // the map now is (app-world-maps.js scheduleAutoMapDetail).
+    this.listen(document.getElementById('btn-sculpt-refine-here'), 'click', () => this.refineChildMapHere());
     this.listen(document, 'cartovox:map-moved', () => {
       if (this.liveVisible()) this.scheduleLiveDetail();
     });
@@ -1165,6 +1174,10 @@ class MapEditor {
         ? editorText('Freehand draws round its outline; the edge is a sheer wall either way.')
         : polygon
           ? 'New polygons feather inward. Size sets the maximum transition; Hardness narrows it. Saved older polygons keep their hard edge.' : '';
+      const sizeLabel = document.getElementById('editor-radius-slider')?.closest('label')?.querySelector('span');
+      if (sizeLabel) sizeLabel.title = polygon && this.activeTool !== 'built-island'
+        ? editorText('On a polygon, Size is how far in from its edge the change fades in, at most, and the reach of a polygon placed with one click. Drag out from the centre to size the polygon itself.')
+        : editorText('Brush radius on the ground. [ and ] resize; Shift-drag on the map resizes too.');
       const hardnessLabel = document.getElementById('editor-hardness-slider')?.closest('label')?.querySelector('span');
       if (hardnessLabel) hardnessLabel.title = polygon
         ? 'Softens only inside new polygons: 0% uses the full Size; 100% keeps a thin 5% inner rim. Saved older polygons keep their hard edge.'
@@ -1230,6 +1243,7 @@ class MapEditor {
       hint.classList.toggle('is-live', Boolean(narration));
       hint.hidden = !hint.textContent;
     }
+    this.renderGroundLimit();
     // One line of how-to, not two: the gesture line when the tool has one,
     // its instruction otherwise. Explore needs neither.
     if (instruction) {
@@ -1355,6 +1369,7 @@ class MapEditor {
   brushChanged() {
     this.refreshImmediatePreview();
     this.scheduleBrushCursor();
+    this.renderGroundLimit();
     // A brush setting does not change the pending batch, so a gesture that is
     // still being drawn has nothing new for the server to measure.
     if (!this.gesture) this.scheduleCumulativePreview();
@@ -1871,8 +1886,10 @@ class MapEditor {
     if (!template) return;
     delete template.pressure;
     const record = { ...template, fill: 'polygon', polygon_falloff: 'inward-v1', path: corners };
-    this.recordOperation('elevation_nudges', record);
+    this._lastFill = { tool: gesture.tool, record: this.recordOperation('elevation_nudges', record) };
     const profile = window.AtlasSculptPreview.toolProfile(gesture.tool);
+    // The limit, if any, was beside the pointer while the shape was drawn
+    // and stays in the panel; the message over the map keeps to the record.
     this.flashFeedback(editorText('{name} · filled polygon, {count} corners', { name: editorText(profile.name), count: corners.length }));
     this.updateToolControls();
     this.scheduleBrushCursor();
@@ -3069,6 +3086,23 @@ class MapEditor {
     return { ...template, lat: centre.lat, lon: centre.lon };
   }
 
+  /* "Size" on a polygon is not its size: it is how far in from the edge the
+     change fades in (polygon_falloff inward-v1), and only a polygon placed
+     with one click takes its reach from it. A tester read "1,548 km centre
+     to corner" beside "Size 225 km" as two sizes that disagreed, so the
+     line names what each one measures. */
+  polygonFadeFact() {
+    return editorText('edge fades over {distance} (Size)', {
+      distance: editorDisplayUnit('distance-km', this.brushRadiusKm, 0) });
+  }
+
+  /** The limit, in the few words the pointer's readout has room for. */
+  groundLimitFact() {
+    const limit = this.groundLimit();
+    if (!limit) return '';
+    return limit.blob ? editorText('finer than this world’s cells') : editorText('sides will round off');
+  }
+
   /** A raised trail is a run of peaks; a carved one is a run of points. */
   trailNodeWord(deltaM = null) {
     const sign = deltaM === null ? this.gestureChangeSign()
@@ -3198,6 +3232,8 @@ class MapEditor {
           : editorText('{sides}-sided polygon', { sides: gesture.sides }),
         reach >= 1 ? editorText('{distance} centre to corner', {
           distance: editorDisplayUnit('distance-km', reach, 0) }) : '',
+        brush && gesture.tool !== 'built-island' ? this.polygonFadeFact() : '',
+        brush ? this.groundLimitFact() : '',
       ], next);
     }
     if (gesture.phase === 'line') {
@@ -3449,6 +3485,140 @@ class MapEditor {
       canvas.style.clipPath = `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, `
         + `${left} ${top}, ${right} ${top}, ${right} ${bottom}, ${left} ${bottom}, ${left} ${top})`;
     }
+  }
+
+  /* ----- the finest shape the ground holds ----------------------------- */
+
+  /* A sharper preview cannot make the ground finer: an edit is laid on the
+     world's cells and the rebuild works on them. A tester drew a 12-sided
+     polygon a few cells across and watched its sides vanish, so the
+     Sculptor says, in plain words, when what is being drawn is finer than
+     this world can hold, and where finer work can be done instead. */
+
+  /** What is about to be made, as a shape on the ground: the corners of a
+      polygon being drawn or just filled, or the brush's disc. */
+  groundSubject() {
+    const gesture = this.gesture;
+    if (gesture && ['shape', 'polygon'].includes(gesture.phase)) {
+      const brush = !['region', 'realm'].includes(gesture.tool);
+      return brush && gesture.points?.length >= 3 ? { kind: 'shape', corners: gesture.points } : null;
+    }
+    const filled = this._lastFill;
+    if (!gesture && filled && filled.tool === this.activeTool
+        && (this.pendingEdits.elevation_nudges || []).at(-1) === filled.record) {
+      return { kind: 'shape', corners: filled.record.path };
+    }
+    // A built island is drawn round, not painted: it has no brush width.
+    if (!this.isBrushTool() || this.activeTool === 'built-island'
+        || ['polygon', 'sided'].includes(this.brushShape())) return null;
+    if (gesture && !['paint', 'sizing', 'line', 'press', 'resize'].includes(gesture.phase)) return null;
+    const radius = Number(this.prospectiveOperation()?.radius_km ?? this.brushRadiusKm);
+    return radius > 0 ? { kind: 'brush', acrossKm: 2 * radius, centre: this.pointerCoordinate } : null;
+  }
+
+  /** A polygon on the ground: the width of a disc of its area, how far its
+      corners stand out of a smooth outline, and its centre. A
+      corner's standing is half its distance from the chord between the
+      middles of its two sides: for a regular polygon about R(1 - cos(180°/n)),
+      how far a corner reaches past the circle through the side middles, and
+      it holds for a polygon stretched by the projection it was drawn on. */
+  shapeMeasure(corners, planetKm) {
+    const kmPerDegree = Math.PI * planetKm / 180;
+    const lat0 = corners.reduce((sum, corner) => sum + Number(corner.lat), 0) / corners.length;
+    const lon0 = Number(corners[0].lon);
+    const across = kmPerDegree * Math.cos(lat0 * Math.PI / 180);
+    const points = corners.map(corner => ({
+      x: ((Number(corner.lon) - lon0 + 540) % 360 - 180) * across,
+      y: (Number(corner.lat) - lat0) * kmPerDegree,
+    }));
+    let area = 0;
+    let cx = 0;
+    let cy = 0;
+    points.forEach((a, k) => {
+      const b = points[(k + 1) % points.length];
+      const cross = a.x * b.y - b.x * a.y;
+      area += cross / 2;
+      cx += (a.x + b.x) * cross;
+      cy += (a.y + b.y) * cross;
+    });
+    if (Math.abs(area) > 1e-9) { cx /= 6 * area; cy /= 6 * area; }
+    else {
+      cx = points.reduce((sum, p) => sum + p.x, 0) / points.length;
+      cy = points.reduce((sum, p) => sum + p.y, 0) / points.length;
+    }
+    const count = points.length;
+    const standing = points.map((v, k) => {
+      const before = points[(k + count - 1) % count];
+      const after = points[(k + 1) % count];
+      const m1 = { x: (before.x + v.x) / 2, y: (before.y + v.y) / 2 };
+      const m2 = { x: (after.x + v.x) / 2, y: (after.y + v.y) / 2 };
+      const chord = Math.hypot(m2.x - m1.x, m2.y - m1.y);
+      if (!(chord > 0)) return 0;
+      return Math.abs((m2.x - m1.x) * (m1.y - v.y) - (m1.x - v.x) * (m2.y - m1.y)) / chord / 2;
+    }).sort((a, b) => a - b);
+    return {
+      acrossKm: 2 * Math.sqrt(Math.abs(area) / Math.PI),
+      // The middle corner: most of the shape's corners stand out this far.
+      cornerKm: standing[Math.floor(count / 2)],
+      corners: count,
+      lat: lat0 + cy / kmPerDegree,
+      lon: ((lon0 + cx / across + 540) % 360) - 180,
+    };
+  }
+
+  /** The plain-words limit for what is about to be made, or null when the
+      world's cells hold it. */
+  groundLimit() {
+    const grid = this.live?.grid;
+    const subject = grid ? this.groundSubject() : null;
+    if (!subject) return null;
+    const cellKm = grid.dlatKm;
+    const measure = subject.kind === 'shape'
+      ? this.shapeMeasure(subject.corners, grid.radiusKm)
+      : { acrossKm: subject.acrossKm, cornerKm: Infinity, lat: subject.centre?.lat, lon: subject.centre?.lon };
+    const cells = measure.acrossKm / cellKm;
+    const blob = cells < GROUND_MIN_ACROSS_CELLS;
+    if (!blob && measure.cornerKm / cellKm >= GROUND_MIN_CORNER_CELLS) return null;
+    const size = editorDisplayUnit('distance-km', cellKm, 0);
+    const count = cells < 3 ? (Math.round(cells * 10) / 10).toLocaleString() : Math.round(cells).toLocaleString();
+    let text;
+    if (!blob) {
+      text = editorText('This shape is about {cells} map cells across, too few for its {corners} corners; this world’s cells are about {size}, so its sides will round off.', {
+        cells: count, corners: measure.corners, size });
+    } else if (subject.kind === 'brush') {
+      text = editorText('This brush is about {cells} map cells across; this world’s cells are about {size}, so what it paints will come out as a rounded blob.', { cells: count, size });
+    } else {
+      text = editorText('This shape is about {cells} map cells across; this world’s cells are about {size}, so it will come out as a rounded blob.', { cells: count, size });
+    }
+    const placed = Number.isFinite(measure.lat) && Number.isFinite(measure.lon);
+    return {
+      blob, text,
+      advice: editorText('For finer work, refine a child map here and sculpt it there.'),
+      // A child map a few times the shape's width, never under a county.
+      place: placed ? { lat: measure.lat, lon: measure.lon,
+        radiusKm: Math.min(5000, Math.max(250, measure.acrossKm * 1.5)) } : null,
+    };
+  }
+
+  /** The limit line under the gesture hint, with its way to finer ground. */
+  renderGroundLimit() {
+    const host = document.getElementById('sculpt-ground-limit');
+    if (!host) return;
+    const limit = this.groundLimit();
+    host.hidden = !limit;
+    this._groundLimitPlace = limit?.place || null;
+    if (!limit) return;
+    const text = host.querySelector('.sculpt-ground-limit-text');
+    if (text) text.textContent = `${limit.text} ${limit.advice}`;
+    const button = document.getElementById('btn-sculpt-refine-here');
+    if (button) button.hidden = !limit.place || !editorAppBridge().refineChildMapAt;
+  }
+
+  refineChildMapHere() {
+    // A brush's spot is where the pointer last was on the map.
+    const place = this.groundLimit()?.place || this._groundLimitPlace;
+    if (!place) return;
+    editorAppBridge().refineChildMapAt?.(place);
   }
 
   /* "Even a super quick simulation of what it's going to do would be

@@ -722,6 +722,7 @@
     "id:btn-sculpt-eyedropper": "button",
     "id:btn-sculpt-level": "button",
     "id:btn-sculpt-quick-look": "button",
+    "id:btn-sculpt-refine-here": "button",
     "id:btn-search-suggestions-close": "button",
     "id:btn-search-without-suggestions": "button",
     "id:btn-select-era": "button",

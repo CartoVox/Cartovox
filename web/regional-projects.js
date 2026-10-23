@@ -1091,6 +1091,33 @@ async function createRegionalProjectFromLens() {
   } catch (error) { setRegionalProjectStatus(error.message, true); }
 }
 
+/* A child map centred on a spot the Sculptor names, refined as finely as it
+   fits: where a drawn shape is finer than the world's cells can hold, its
+   refined ground can be sculpted instead. */
+async function createRegionalProjectAt({ lat, lon, radiusKm } = {}) {
+  const worldId = state.activeWorldId;
+  if (!worldId || state.pendingRegion || ![lat, lon, radiusKm].every(Number.isFinite)) return null;
+  const title = await requestTextInput({
+    title: 'Create regional child map',
+    description: 'The child keeps this lens scale, parent feature IDs and world coordinates, while gaining its own notes, pins and routes.',
+    initial: 'Child map', confirmLabel: 'Create child map',
+  });
+  if (!title || state.activeWorldId !== worldId) return null;
+  try {
+    await regionalProjectCommand({
+      action: 'create', title, lat, lon, radius_km: Math.round(radiusKm), view: 'relief',
+    }, { busy: { control: document.getElementById('btn-sculpt-refine-here'), working: 'Creating…' } });
+    setRegionalProjectTool('inspect');
+    switchTab('region-project');
+    setRegionalProjectStatus('Child map created from the committed parent world.');
+    await refineRegionalProject('auto');
+    return activeRegionalProject();
+  } catch (error) {
+    setRegionalProjectStatus(error.message, true);
+    return null;
+  }
+}
+
 /* The county lens: a child map of the smallest lens this world shows
    honestly, centred where the author clicked on this one, refined as finely
    as it fits. It remembers this map, so Back leads here. */
@@ -1557,6 +1584,7 @@ function setupRegionalProjects() {
       active: activeRegionalProject,
       load: loadRegionalProjects,
       createFromLens: createRegionalProjectFromLens,
+      createAt: createRegionalProjectAt,
       openRegion: openRegionChildMap,
       elements: regionalProjectElements,
       command: regionalProjectCommand,
