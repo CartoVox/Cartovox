@@ -293,6 +293,12 @@ This note grows as the work lands.
   continent" suggests continent zones, and "leave settlements and realms for
   us to place later" suggests the Civilisation choice that keeps only the
   places and realms you make.
+- A build that has to wait says what it is waiting behind ("Queued behind:
+  the candidate search · 482 of 512 seeds checked"), how long it has waited,
+  and offers Show it to see that work; its own build time starts only when
+  it does.
+- Name your world before you build it: the Build step has an optional "Name
+  this world" field; leave it blank for a generated name.
 
 ## Imported and drawn worlds
 
@@ -736,6 +742,14 @@ This note grows as the work lands.
 - Desert towns gather at the oases: fields within reach of one are watered
   all year, towns stop beside them, and a town at an oasis gets a spring in
   its town plan. The irrigation map and the Agricultural calendar show them.
+- The cell inspector no longer describes irrigated fields where nobody
+  farms: on ground no settlement works, its water reading says the ground
+  "could be irrigated" from a river, oasis or flood, and that no settlement
+  farms it yet.
+- The cell inspector opens on a short summary of the place (name, height,
+  climate class, biome, water and the nearest settlement); the full readings
+  sit in Why here?, Terrain, Climate, Water, Life and Story sections you
+  open, and the ones you leave open stay open from cell to cell.
 
 ## Speed and memory
 
@@ -843,6 +857,16 @@ This note grows as the work lands.
   about the map; the World overview pairs it with each clause's outcome,
   including what the build measured for every checked request and which
   goals were not met or never built.
+- The World overview says "Full world complete" after a Full build; it used
+  to say "Quick world complete" whatever tier you built at.
+- A world still being built no longer shows "0 continents · 0 M km²" on its
+  Library card; it says its continents and land are not solved yet, and the
+  World overview says the same for any figure not measured.
+- Island counts say what they count: the Library reads "1 island over 40,000
+  km² · 13 over 8,000 km²" rather than "1 island" beside a landmass table of
+  thirteen, and the landmass table names the sizes too.
+- Rename a world straight from its Library card, the Continue panel or the
+  World overview; its maps, dossier, lore and folder follow the new name.
 
 ## Settings and the app
 
