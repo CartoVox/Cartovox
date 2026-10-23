@@ -74,7 +74,7 @@ from typing import Any, Dict, Mapping, Optional
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 80
+GENERATOR_EPOCH = 81
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -323,6 +323,9 @@ GENERATOR_CHANGES = (
     (80, "Delta V11",
      "Hack's law in the health report gives rivers sharing one sea mouth their "
      "own basin areas."),
+    (81, "Delta V11",
+     "Natural regions are named from their own ground, not their size rank, "
+     "so other regions keep names."),
 )
 
 
