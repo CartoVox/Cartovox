@@ -413,6 +413,9 @@
         }
 
         const imported = state.terrainImportUpload;
+        // The Build step's "Name this world"; blank keeps the generated name.
+        const typedName = String(node('create-world-name')?.value || '')
+          .split(/\s+/).filter(Boolean).join(' ').slice(0, 120);
         if (imported && context.requestTextInput) {
           namingPending = true;
           let answer;
@@ -420,7 +423,7 @@
             answer = await context.requestTextInput({
               title: 'Name your world',
               description: 'Give your map a name. Leave it blank for a generated name.',
-              initial: imported.world_name || imported.drawn?.world_name || '',
+              initial: typedName || imported.world_name || imported.drawn?.world_name || '',
               confirmLabel: 'Build world',
             });
           } finally { namingPending = false; }
@@ -524,7 +527,8 @@
               tectonic_intent: inputs.tectonic_intent ?? null,
               foundation_history_id: options.foundationHistoryId || null,
               terrain_import: terrainGenerationUpload(state.terrainImportUpload),
-              ...(imported?.world_name ? { name: imported.world_name } : {}),
+              ...(imported?.world_name ? { name: imported.world_name }
+                : !imported && typedName ? { name: typedName } : {}),
               nation_brief: context.nationBriefPayload?.(),
               ...(candidate ? { candidate } : {}),
             }),

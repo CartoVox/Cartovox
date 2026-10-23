@@ -22,6 +22,9 @@
           },
           fetch: (...args) => window.fetch(...args),
           requestConfirmation: actions.requestConfirmation,
+          requestTextInput: actions.requestTextInput,
+          // The open world renames through the Lore editor, which holds its canon.
+          renameActiveWorld: name => services.loreEditorDomain.renameWorld(name),
           announce: actions.announceInteraction,
           openWorld: worldId => loadWorldIntoStudio(worldId, { fresh: true }),
           figure: actions.figure,
@@ -392,6 +395,10 @@
         return services.libraryDomain.deleteArchivedWorld(worldId);
       }
 
+      async function renameWorld(worldId) {
+        return services.libraryDomain.renameWorld(worldId);
+      }
+
       return {
         composeLibraryDomain,
         composeGalleryDomain,
@@ -412,6 +419,7 @@
         updateActiveWorldBadge,
         toggleFavorite,
         deleteArchivedWorld,
+        renameWorld,
       };
     }
     return { create };

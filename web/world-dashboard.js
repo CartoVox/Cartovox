@@ -436,7 +436,10 @@
         }
         panel.innerHTML = `
           <span class="eyebrow">${world.active_revision ? `Active ${escapeHtml(world.active_revision)}` : 'Active world'}</span>
-          <h2>${escapeHtml(world.name || `World #${world.seed}`)}</h2>
+          <div class="dashboard-title-row">
+            <h2>${escapeHtml(world.name || `World #${world.seed}`)}</h2>
+            ${state.activeWorldId && !world.legacy ? `<button type="button" class="btn btn-ghost btn-sm" data-ui-action="rename-world" data-world-id="${escapeHtml(state.activeWorldId)}">${escapeHtml(t('Rename'))}</button>` : ''}
+          </div>
           ${thesis ? renderDesignBrief(thesis, world.brief_ledger)
             : `<p>${escapeHtml('No description of this world yet. Add a few sentences in Create to guide future variations.')}</p>`}
           ${(world.story_checks || []).length || world.candidate_promise?.review_checks?.length ? `<ul class="saved-story-checks">${renderPromise(world.candidate_promise)}${(world.story_checks || []).map(check => {

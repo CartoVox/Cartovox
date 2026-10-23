@@ -520,6 +520,20 @@ async function renameEntity(bucket, target, name, currentName = '') {
   return saveLoreOverrides(`renaming ${current || target} to ${value}`);
 }
 
+/* Rename the open world, as "Rename the whole world" does, for the Library
+   and the World overview's Rename (library.js renameWorld). */
+async function renameWorld(name) {
+  const value = String(name || '').trim();
+  if (!state.activeWorldId || !value) return false;
+  if (!state.loreOverrides) await loadLoreOverrides();
+  state.loreOverrides = state.loreOverrides || emptyOverrides();
+  state.loreOverrides.renames = state.loreOverrides.renames || {};
+  state.loreOverrides.renames.world = value;
+  const saved = await saveLoreOverrides(`renaming the world to ${value}`);
+  if (saved) populateLoreEditor();
+  return saved;
+}
+
 /* Put the canon back as it was before the last edit, or forward again. The
    restore is itself a save of the whole document, so it survives
    regeneration exactly as the edit did. */
@@ -733,6 +747,7 @@ function setupLoreEditor() {
       history: () => ({ undo: history.undo.map(row => row.label), redo: history.redo.map(row => row.label) }),
       saveNote,
       rename: renameEntity,
+      renameWorld,
       emptyOverrides,
       renameOptions: leRenameOptions,
       renameTargetMarkup,

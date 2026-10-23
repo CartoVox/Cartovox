@@ -7272,6 +7272,9 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
   font-size: var(--text-xl);
 }
 .world-dashboard > p { margin-top: var(--space-1); color: var(--ink-3); font-size: var(--text-sm); }
+/* The world's name and its Rename, on one line while they fit. */
+.world-dashboard .dashboard-title-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-2); }
+.world-dashboard .dashboard-title-row h2 { min-width: 0; overflow-wrap: anywhere; }
 /* "How this world was built" — a disclosure, because the answer is short but
    the question is not one an author asks on every visit. */
 .build-record-panel { margin-top: 10px; border-top: 1px solid var(--line); }

@@ -171,6 +171,7 @@
       "create-step-own-build": "PERSISTENT",
       "create-step-placement": "PERSISTENT",
       "create-step-review": "PERSISTENT",
+      "create-world-name": "MODE:build",
       "director-map": "NESTED:director-panel",
       "director-map-margin-kind": "NESTED:director-panel",
       "director-map-tool:craton": "NESTED:director-panel",

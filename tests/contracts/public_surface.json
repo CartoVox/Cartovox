@@ -986,6 +986,7 @@
     "id:create-step-own-build": "button",
     "id:create-step-placement": "button",
     "id:create-step-review": "button",
+    "id:create-world-name": "input",
     "id:custom-theme-file": "input",
     "id:custom-theme-name": "input",
     "id:custom-theme-picker-hex": "input",

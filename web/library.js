@@ -376,6 +376,7 @@
           </div>
           <div class="library-continue-actions">
             <button type="button" class="btn btn-primary" data-ui-action="open-world" data-world-id="${worldId}">${escapeHtml(t('Resume'))}</button>
+            ${world.legacy ? '' : `<button type="button" class="btn btn-ghost" data-ui-action="rename-world" data-world-id="${worldId}">${escapeHtml(t('Rename'))}</button>`}
           </div>
           ${thesis || facts ? `<section id="library-continue-details" class="library-continue-details" aria-labelledby="library-continue-details-heading">
             <h3 id="library-continue-details-heading">${escapeHtml(t('World details'))}</h3>
@@ -527,6 +528,11 @@
                   : `<button class="btn btn-ghost" data-ui-action="open-world" data-world-id="${worldId}" data-i18n="Open">Open</button>`}
                 ${w.legacy && !pending ? `<button class="btn btn-ghost" data-ui-action="migrate-world" data-world-id="${worldId}">${escapeHtml(t('Adopt safely'))}</button>` : ''}
                 ${updateOffered ? `<button class="btn btn-ghost" data-ui-action="update-world-version" data-world-id="${worldId}"${!w.version_update.available ? ` disabled data-disabled-reason="${escapeHtml(w.version_update.reason)}"` : updates.current ? ` disabled data-disabled-reason="${escapeHtml(t('Another world is updating.'))}"` : ''}>${escapeHtml(t('Update'))}</button>` : ''}
+                ${pending || w.legacy ? '' : `<button class="icon-btn" title="${escapeHtml(t('Rename {name}', { name: w.name }))}"
+                        aria-label="${escapeHtml(t('Rename {name}', { name: w.name }))}"
+                        data-ui-action="rename-world" data-world-id="${worldId}">
+                      <svg class="icon"><use href="#i-rename"/></svg>
+                    </button>`}
                 ${pending ? '' : `<button class="icon-btn" title="${escapeHtml(t('Show folder {folder}', { folder: w.id }))}"
                         aria-label="${escapeHtml(t('Show the folder of {name}', { name: w.name }))}"
                         data-ui-action="show-world-folder" data-world-id="${worldId}">
@@ -1240,6 +1246,49 @@
       }
     }
 
+    /* Rename a world from the Library or the World overview. A world's name
+       is canon (lore_overrides renames.world, as the Lore editor's "Rename
+       the whole world" saves it): the server reapplies it to the maps,
+       dossier and lore, the Library entry takes it, and the folder follows
+       when it can (world/world_move.py). The open world renames through the
+       Lore editor so its own copy of the canon stays current. */
+    async function renameWorld(worldId) {
+      const world = (state.savedWorlds || []).find(row => row.id === worldId)
+        || (state.activeWorldId === worldId ? state.activeWorldData : null);
+      const current = String(world?.name || '');
+      if (typeof context.requestTextInput !== 'function') return false;
+      const answer = await context.requestTextInput({
+        title: t('Rename this world'),
+        description: t('Its maps, dossier, lore and Library card take the new name; its folder follows when it can.'),
+        initial: current,
+        confirmLabel: t('Rename'),
+      });
+      if (answer === null || answer === undefined) return false;
+      const name = String(answer).split(/\s+/).filter(Boolean).join(' ').slice(0, 120);
+      if (!name || name === current) return false;
+      try {
+        await trackWork(async () => {
+          if (state.activeWorldId === worldId && typeof context.renameActiveWorld === 'function') {
+            if (!await context.renameActiveWorld(name)) throw new Error(t('The new name was not saved.'));
+          } else {
+            await Helpers.updateLoreOverrides({ fetch: request }, worldId, overrides => ({
+              ...overrides, renames: { ...(overrides.renames || {}), world: name },
+            }));
+          }
+          await loadArchive();
+        }, {
+          control: cardControl('rename-world', worldId),
+          working: t('Renaming…'),
+          notice: { title: t('Still renaming the world'), detail: t('Its maps, dossier and lore are taking the new name.') },
+        });
+        return true;
+      } catch (error) {
+        context.logError?.('Failed to rename world:', error);
+        context.announce?.('failed', t('The world was not renamed'), error.message, t('It keeps its name.'));
+        return false;
+      }
+    }
+
     async function deleteArchivedWorld(worldId) {
       const days = state.trashData?.retention?.completed_days || 30;
       if (!await context.requestConfirmation({
@@ -1644,6 +1693,7 @@
       migrateLegacyWorld,
       toggleFavorite,
       deleteArchivedWorld,
+      renameWorld,
       showWorldFolder,
       updateWorldVersion,
       rebuildWorld,

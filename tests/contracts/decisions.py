@@ -170,6 +170,11 @@ from __future__ import annotations
 # (Show it), inside #generation-queue, which takes the build window's home.
 # Generate status, generate active and candidate-search polls answer a
 # queued job's ``queue`` ({waited, behind}); no route is added or renamed.
+# Delta V11 audit: Create's Build step gains #create-world-name (Name this
+# world), sent as the existing /api/generate ``name``; it takes Build's home.
+# Library cards, the Continue hero and the World overview gain rendered
+# data-ui-action="rename-world" buttons, saving through the existing PATCH
+# lore_overrides (renames.world). No route is added or renamed.
 
 PERSISTENT = "PERSISTENT"
 

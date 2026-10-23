@@ -90,7 +90,10 @@
   min-width: 150px; min-height: 36px; border-radius: 5px;
   display: inline-flex; justify-content: space-between; gap: var(--space-5);
 }
-#app .library-continue-actions .btn::after { content: '↗'; font-size: var(--text-lg); }
+#app .library-continue-actions .btn-primary::after { content: '↗'; font-size: var(--text-lg); }
+/* Rename sits beside Resume, quieter than it. */
+#app .library-continue-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+#app .library-continue-actions .btn-ghost { min-width: 0; justify-content: center; }
 #app .library-continue-details {
   width: 100%; min-width: 0;
   border-top: 1px solid var(--rule);

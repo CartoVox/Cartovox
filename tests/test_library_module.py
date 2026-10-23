@@ -601,3 +601,50 @@ def test_an_unwritten_summary_gives_no_figures_rather_than_zeros(tmp_path):
         "landmasses": [{"area_km2": 3e6}], "planet": {"land_area_km2": 3e6, "land_fraction": 0.3}}))
     stats = _summary_facts(str(folder))["stats"]
     assert stats["continent_count"] == 1 and stats["total_land_mkm2"] == 3.0
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize("active", [False, True])
+def test_a_world_is_renamed_from_its_card_as_canon(active):
+    """The audit found no obvious rename. The card and the Continue hero
+    offer one; the name is saved as canon (lore_overrides renames.world),
+    through the Lore editor when the world is the open one."""
+    result = _run_library_async("""
+        const requests = [], asked = [], renamedActive = [];
+        const hero = { innerHTML: '', hidden: true, querySelectorAll: () => [] };
+        const grid = { innerHTML: '', querySelector: () => null, querySelectorAll: () => [] };
+        const world = { id: 'djetuhotep-9a48', name: 'Djetuhotep', ready: true, updated_at: 5, stats: {} };
+        const controller = library.create({
+          document: { getElementById: id => (id === 'library-continue' ? hero : null), dispatchEvent() {} },
+          state: { savedWorlds: [world], activeWorldId: ACTIVE ? world.id : null },
+          elements: { archiveGrid: grid }, value: String, displayUnit: () => '',
+          requestTextInput: async options => { asked.push(options); return '  Elaris   prototype '; },
+          renameActiveWorld: async name => { renamedActive.push(name); return true; },
+          announce: () => {},
+          fetch: async (url, options = {}) => {
+            requests.push({ url, method: options.method || 'GET', body: options.body });
+            if (url.endsWith('/lore_overrides')) {
+              return { ok: true, json: async () => (options.method === 'PATCH'
+                ? { overrides: JSON.parse(options.body).overrides, revision: 'r2' }
+                : { overrides: { renames: { cities: { C1: 'Ankh' } } }, revision: 'r1' }) };
+            }
+            return { ok: true, json: async () => ({ worlds: [world], entries: [] }) };
+          },
+        });
+        controller.render([world]);
+        const card = grid.innerHTML, continueHtml = hero.innerHTML;
+        const renamed = await controller.renameWorld(world.id);
+        return { card, continueHtml, renamed, asked, requests, renamedActive };
+    """.replace("ACTIVE", json.dumps(active)))
+    assert 'data-ui-action="rename-world" data-world-id="djetuhotep-9a48"' in result["card"]
+    assert 'aria-label="Rename Djetuhotep"' in result["card"]
+    assert 'data-ui-action="rename-world"' in result["continueHtml"]
+    assert result["renamed"] is True and result["asked"][0]["initial"] == "Djetuhotep"
+    patches = [row for row in result["requests"] if row["method"] == "PATCH"]
+    if active:
+        assert result["renamedActive"] == ["Elaris prototype"] and not patches
+    else:
+        assert result["renamedActive"] == []
+        body = json.loads(patches[0]["body"])
+        assert body["revision"] == "r1"
+        assert body["overrides"]["renames"] == {"cities": {"C1": "Ankh"}, "world": "Elaris prototype"}
