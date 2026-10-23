@@ -2163,8 +2163,11 @@
         cleanup.despeckle = false;
         // The accepted mask is coastline truth; narrow water is not a new
         // raster river guess -- unless the author chose what happens to the
-        // map's rivers, which stands. Carried river geometry stays intact.
-        if (!cleanup.rivers_chosen) cleanup.import_rivers = 'water';
+        // map's rivers, here or in the recipe they restored, which stands.
+        // Carried river geometry stays intact.
+        if (!cleanup.rivers_chosen && requestedRivers() === 'auto') {
+          cleanup.import_rivers = 'water';
+        }
         cleanup.request_id += 1;
         const status = node('terrain-heightfield-status');
         if (status) status.textContent = `${upload.name} · reading your traced coastline…`;

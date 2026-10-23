@@ -99,9 +99,9 @@ def test_inspection_posts_the_cleanup_recipe_and_requires_confirmation():
         # target share until they type one.
         "ocean_margin": 1,
         "target_land_fraction": None,
-        # A map's own rivers are kept by default: leaving them in the
-        # coastline is what cut sea-level inlets through a continent.
-        "import_rivers": "author",
+        # Unanswered, the reader's own confidence decides (33335659): a
+        # river-free outline's inlets used to be filled in as land.
+        "import_rivers": "auto",
     }
     assert result["interpretation"]["confirmed"] is False
     assert result["interpretation"]["complete_world"] is False
@@ -207,7 +207,7 @@ def test_accepting_a_trace_uses_binary_midpoint_instead_of_previous_heightfield_
     assert result["rejectedNoLand"] is result["rejectedStale"] is False
     assert result["noRejectedRequests"] is True
     assert result["levelAfterRejection"] == previous_sea
-    assert result["before"]["import_rivers"] == result["riversAfterRejection"] == "author"
+    assert result["before"]["import_rivers"] == result["riversAfterRejection"] == "auto"
     assert result["sent"]["url"] == "/api/import-workshop/inspect"
     payload = result["sent"]["body"]
     assert payload["kind"] == "land-water"
@@ -615,9 +615,9 @@ def test_choosing_who_puts_the_rivers_travels_to_generation():
         restored:calls[calls.length-1].import_rivers,
         interpretation:state.terrainImportUpload.interpretation}));
     """)
-    # Kept by default, because leaving the blue in the coastline is the one
-    # answer that cuts a sea-level inlet through somebody's continent.
-    assert result["first"] == "author"
+    # Unanswered until the author picks, so the reading's confidence decides
+    # whether the water is kept as water (33335659).
+    assert result["first"] == "auto"
     assert result["sent"] == ["generated", "water", "author"]
     # A recipe that chose the simulation's rivers re-asks for exactly that.
     assert result["restored"] == "generated"
