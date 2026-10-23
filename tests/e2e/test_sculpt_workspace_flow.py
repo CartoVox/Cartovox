@@ -145,7 +145,7 @@ def test_folded_rail_keeps_every_tool_named_and_is_remembered(atlas_page):
     assert page.get_by_label('Sculpt tool', exact=True).is_hidden()
     assert page.locator('#btn-apply-resimulate').is_hidden()
     tools = page.locator('.sculpt-palette [data-tool]')
-    assert tools.count() == 32
+    assert tools.count() == 34
     # Icons alone, each named for assistive technology and in its tooltip.
     assert tools.evaluate_all("""buttons => buttons.filter(button => {
       const box = button.getBoundingClientRect(), icon = button.querySelector('svg').getBoundingClientRect();
@@ -237,13 +237,13 @@ def test_tool_discovery_and_persistent_actions(atlas_page, tmp_path, density):
     page.evaluate("density => atlasAppSettings.set({appearance:{density,textScale:1.25}})", density)
     raise_sculptor(page)
     palette = page.locator('.sculpt-palette')
-    assert palette.locator('[data-tool]').count() == 32
-    assert palette.locator('[data-tool] svg').count() == 32
+    assert palette.locator('[data-tool]').count() == 34
+    assert palette.locator('[data-tool] svg').count() == 34
     palette.get_by_role('button', name='Raise', exact=True).click()
     assert page.evaluate('window.mapEditor.activeTool') == 'raise'
     assert page.locator('.sculpt-selected-icon svg').is_visible()
     assert page.locator('#sculpt-tool-catalogue').is_hidden()
-    assert palette.locator('[data-tool] > span').count() == 32
+    assert palette.locator('[data-tool] > span').count() == 34
     assert palette.locator('[data-tool] > span').evaluate_all('''labels => labels.every(label => {
       const text = label.getBoundingClientRect();
       const icon = label.previousElementSibling.getBoundingClientRect();
@@ -289,7 +289,7 @@ def test_tool_discovery_and_persistent_actions(atlas_page, tmp_path, density):
     catalogue.get_by_role('button', name='Clearing', exact=True).click()
     assert picker.input_value() == 'clearing'
     assert catalogue.is_hidden()
-    assert palette.locator('[data-tool]').count() == 32
+    assert palette.locator('[data-tool]').count() == 34
     assert palette.locator('[data-tool="clearing"]').evaluate('''button => {
       const tool = button.getBoundingClientRect(), pane = button.closest('.sculpt-palette').getBoundingClientRect();
       return tool.top >= pane.top && tool.bottom <= pane.bottom;

@@ -137,12 +137,24 @@ def test_a_sea_wall_is_drawn_named_built_and_found_everywhere(atlas_page):
     # finger apart rather than a pixel.
     page.evaluate("([lat, lon]) => focusWorldMapCoordinate(lat, lon, 'relief', false)",
                   [points[1][1], points[1][0]])
-    page.wait_for_timeout(1200)
-    for lon, lat in points:
+    # The camera glides there: wait until the plate has held still for a few
+    # frames before reading where the points fall.
+    page.wait_for_function("""() => new Promise(done => {
+      const read = () => getComputedStyle(document.getElementById('map-container')).transform;
+      let last = read(), still = 0;
+      const tick = () => {
+        const now = read();
+        still = now === last ? still + 1 : 0;
+        last = now;
+        if (still >= 6) done(true); else requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    })""")
+    for count, (lon, lat) in enumerate(points, 1):
         x, y = _screen(page, lon, lat)
         assert _on_sheet(page, x, y), (viewport, lon, lat)
         page.mouse.click(x, y)
-        page.wait_for_timeout(120)
+        page.wait_for_function("n => (window.mapEditor.gesture?.points?.length || 0) >= n", arg=count)
     page.keyboard.press("Enter")
     page.wait_for_function("""() => window.mapEditor.pendingEdits.feature_removals
       .some(row => row.feature_type === 'wall')""")
