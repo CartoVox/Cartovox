@@ -1,10 +1,11 @@
-"""Star, orbit & moon folds under the planet types and keeps its values; the
-last climate instructions apply as reviewed."""
+"""Star, orbit & moon folds under the planet types and keeps its values;
+numbers the description cannot use are reported with where they live."""
 import json
 from pathlib import Path
 import pytest
 
 from e2e.test_create_expansion_flow import _describe
+from world.brief import normalize_brief
 
 pytestmark=pytest.mark.e2e
 
@@ -52,6 +53,34 @@ def test_numbers_the_description_cannot_use_are_reported_beside_the_ones_it_offe
     assert 'Advanced has this one: Erosion passes' in notes.nth(1).inner_text()
     assert 'takes a whole number' in notes.nth(2).inner_text()
     assert float(page.evaluate('state.settingsValues.radius_km'))!=1200
+
+
+def test_biome_thresholds_named_in_prose_point_at_advanced_which_sets_and_keeps_them(atlas_page):
+    # The description once read these engine thresholds; now each is named
+    # back with the Advanced control that holds it, and that control sets it.
+    page=_describe(atlas_page);climate=normalize_brief(page.evaluate('state.activeBrief'))['climate']
+    before=page.evaluate('structuredClone(state.settingsValues)')
+    page.locator('#brief-thesis').fill('treeline latitude falloff 200 feet per degree, minimum reef temperature 77 °F, '
+        'tropical wetness floor 30 inches/year, coastal plain height 300 feet')
+    page.wait_for_function('state.briefReading?.unsupported.length===4')
+    assert page.evaluate('state.briefReading.cues')==[]
+    notes=page.locator('.thesis-unsupported li')
+    for index,where in enumerate(['Treeline fall, under Biomes','Reef minimum temperature, under Biomes',
+            'Tropical wet floor, under Biomes','Coastal plain, under Tectonics — relief']):
+        assert f'Advanced has this one: {where}' in notes.nth(index).inner_text()
+    assert page.evaluate('structuredClone(state.settingsValues)')==before
+    assert normalize_brief(page.evaluate('state.activeBrief'))['climate']==climate
+    page.locator('#brief-tab-advanced').click()
+    for label,field,value in [('Treeline fall','treeline_fall_m_per_deg',60.96),
+            ('Reef minimum temperature','reef_min_temp_c',25)]:
+        page.locator('#settings-search').fill(label)
+        control=page.locator(f'#settings-body input[data-setting="{field}"]')
+        control.fill(str(value));control.dispatch_event('change')
+        page.wait_for_function('([field,value])=>Number(state.settingsValues[field])===value',arg=[field,value])
+    atlas_page.reload();_describe(atlas_page)
+    assert float(page.evaluate('state.settingsValues.treeline_fall_m_per_deg'))==pytest.approx(60.96)
+    assert float(page.evaluate('state.settingsValues.reef_min_temp_c'))==pytest.approx(25)
+    assert normalize_brief(page.evaluate('state.activeBrief'))['climate']==climate
 
 
 @pytest.mark.parametrize('theme',['dark','light'])
