@@ -203,10 +203,12 @@ class NeutralityTests(unittest.TestCase):
         # (upland band) when the dissection pass stopped adding net uplift
         # and collision plateaus became lower, wider hinterlands: 4,050 ->
         # 4,038 (the interior swells added then lift land only, after the
-        # sea has its level, so they move no shore).
+        # sea has its level, so they move no shore); and (Delta V12) when
+        # one plate went down along a stretch of trench and trenches
+        # narrowed: 4,038 -> 4,043.
         _grid, tectonics = build(None, seed=60613)
         self.assertAlmostEqual(float(tectonics.land.mean()),
-                               4038 / 16200, delta=2.0 / (180 * 90))
+                               4043 / 16200, delta=2.0 / (180 * 90))
         self.assertIsNone(tectonics.intent)
         self.assertIsNone(tectonics.intent_report)
 
@@ -218,9 +220,11 @@ class NeutralityTests(unittest.TestCase):
         # counts cells, so land moving poleward moves it (was
         # 0.292469135802). Andean belts on continental crust only, an island
         # arc where the overriding plate is ocean: 4,766 -> 4,761 (was
-        # 0.294197530864).
+        # 0.294197530864). One plate goes down along a stretch of trench,
+        # and trenches narrowed to a 120 km reach: 4,761 -> 4,766 (was
+        # 0.293888888889).
         self.assertAlmostEqual(float(tectonics.land.mean()),
-                               0.293888888889, places=11)
+                               0.294197530864, places=11)
 
     def test_an_empty_intent_file_is_treated_as_no_intent_at_all(self):
         _grid, plain = build(None, seed=60613)

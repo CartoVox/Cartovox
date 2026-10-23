@@ -245,7 +245,11 @@ class PlanetConfig:
     subduction_reach_km: float = 430.0
     rift_reach_km: float = 340.0
     ridge_reach_km: float = 700.0
-    trench_reach_km: float = 190.0
+    # A trench is a trough about 100 km across where it is deeper than half
+    # its cut -- the narrowest landform the production grid draws; Earth's
+    # are 60-70 km. At 190 km its deep part filled small seas and short
+    # deep stretches read as broad holes rather than trenches.
+    trench_reach_km: float = 120.0
 
     # An Andean margin is a trench offshore of a continent, not on its shore.
     arc_continent_reach_km: float = 650.0      # continent still overrides at this range

@@ -79,3 +79,37 @@ def test_one_slab_cuts_one_trench_where_andean_and_arc_trenches_overlap(seed):
     assert stacked.sum() > 10
     deeper_single = np.minimum(only_andean, only_arc)
     assert (both[stacked] >= deeper_single[stacked] - 1e-6).all()
+
+
+@pytest.mark.parametrize("seed", [3, 7, 11])
+def test_the_two_rows_of_a_trench_send_the_same_plate_down(seed):
+    # Each row of a boundary used to pick its own overriding plate; where
+    # facing rows disagreed both plates were cut, and the trench became a
+    # broad deep with no landward wall.
+    tec = classified(seed)
+    grid, pid, other = tec.grid, tec.plate_id, tec.other_plate
+    trench = np.isin(tec.btype, (SUBDUCT, ARC))
+    assert trench.sum() > 100
+    down = np.where(tec.b_overriding == pid, other, pid)
+    facing = (grid.neighbors8(pid) == other[None]) & (grid.neighbors8(other) == pid[None])
+    facing &= (grid.neighbors8(trench.astype(np.int8)) > 0) & trench[None]
+    disagree = facing & (grid.neighbors8(down) != down[None])
+    assert facing.sum() > 100
+    assert disagree.sum() == 0
+
+
+def test_no_trench_depth_cuts_no_trench_and_leaves_the_abyss_alone():
+    # The soft floor under the deepest soundings was the trench depth
+    # itself times 1.12: at 0 it pressed every sea up to about a kilometre.
+    def built(trench_depth_m):
+        cfg = replace(CONFIG, seed=7, width=WIDTH, height=WIDTH // 2,
+                      trench_depth_m=trench_depth_m)
+        tec = Tectonics(Grid(WIDTH, WIDTH // 2, cfg.radius_km), cfg,
+                        np.random.default_rng(7))
+        elevation = tec.run()
+        return elevation[~tec.land]
+
+    usual, none = built(CONFIG.trench_depth_m), built(0.0)
+    assert usual.min() < -9500.0
+    assert none.min() > CONFIG.abyssal_floor_m - 300.0
+    assert abs(np.median(none) - np.median(usual)) < 150.0
