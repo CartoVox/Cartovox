@@ -582,7 +582,9 @@ def land_evaporation(water: SoilWater, climate, wetter: SoilWater = None,
     its rain. ``share`` is NaN off the soil's land, where the climate reads
     its own demand. ``precip_scale`` is the climate's rain calibration, raw
     solver units to mm a year (the climate's own unless given: a saved
-    climate keeps it in its moisture provenance).
+    climate keeps it in its moisture provenance). ``rain_mm`` is the
+    climate's annual rain, whose latent heat the later solve's pressure
+    reads (``Climate._latent_low``).
     """
     weights = np.asarray(getattr(climate, "season_weights", None)
                          if getattr(climate, "season_weights", None) is not None
@@ -616,7 +618,8 @@ def land_evaporation(water: SoilWater, climate, wetter: SoilWater = None,
             "flux_mm": water.on_grid(np.maximum(aet - share * rain, 0.0)
                                      / weight).astype(np.float32),
         }
-    return {"seasons": seasons, "precip_scale": float(1.0 if scale is None else scale)}
+    return {"seasons": seasons, "precip_scale": float(1.0 if scale is None else scale),
+            "rain_mm": np.asarray(climate.precip_annual, dtype=float)}
 
 
 def _rained_on(climate, factor):

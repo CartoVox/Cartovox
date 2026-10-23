@@ -386,7 +386,7 @@ class PlanetConfig:
     hadley_edge_deg: float = 31.0              # subtropical high latitude
     ferrel_edge_deg: float = 63.0              # subpolar low latitude (Earth ~60 N, ~65 S)
     itcz_shift_deg: float = 9.0                # ITCZ migration each way
-    itcz_land_boost: float = 0.85              # extra migration over hot land
+    itcz_land_boost: float = 0.4               # extra migration over hot land (beyond its heat lows)
     thermal_pressure_gain: float = 0.45        # strength of monsoon lows
     pressure_smoothing_km: float = 550.0       # scale below which SLP is unresolved
     divergence_smoothing_km: float = 450.0     # scale below which divergence is noise
