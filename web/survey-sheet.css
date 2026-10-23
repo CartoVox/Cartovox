@@ -2198,12 +2198,14 @@ body.cmdk-open .ui-tip { display: none; }
 
 #app .map-hd-img {
   position: absolute; z-index: 3; object-fit: fill; pointer-events: none;
-  outline: 1.5px solid var(--dock-accent-hi);
-  outline-offset: -1px;
-  box-shadow: 0 0 0 1px rgba(0,0,0,.6), 0 12px 32px rgba(0,0,0,.55);
+  /* A hairline on screen: --hd-edge is one pixel divided by the map's zoom
+     (map-extras.js fitHdImage), so the zoomed stage does not thicken it. */
+  outline: var(--hd-edge, 1px) solid color-mix(in srgb, var(--dock-accent-hi) 60%, transparent);
+  outline-offset: calc(-1 * var(--hd-edge, 1px));
   image-rendering: auto;
   transition: opacity .2s;
 }
+#app .map-hd-img.is-covering { outline: none; }
 #app .map-hd-img.is-loading { opacity: .35; }
 
 #app .map-hd-select {
@@ -2268,7 +2270,8 @@ body.cmdk-open .ui-tip { display: none; }
   box-shadow: var(--shadow-instrument);
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
 }
-#app .map-real-detail[hidden] { display: none; }
+#app .map-real-detail[hidden],
+#app .map-real-detail > [hidden] { display: none; }
 #app .map-real-detail-text { font: 500 var(--text-sm)/1.3 var(--sans); color: var(--dock-ink-2); }
 #app .map-real-detail-show {
   display: inline-flex; align-items: center; min-height: 26px; padding: 0 10px;

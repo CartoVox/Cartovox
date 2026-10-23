@@ -347,7 +347,7 @@ def test_clamp_bounds_keeps_the_centre_and_the_span_limits():
     north, south, west, east = ds.clamp_bounds(1.0, 0.0, 0.0, 0.5)
     assert north - south == ds.MIN_SPAN_DEG and east - west == ds.MIN_SPAN_DEG
     assert (north + south) / 2 == 0.5 and (west + east) / 2 == 0.25
-    north, south, west, east = ds.clamp_bounds(40.0, -40.0, -100.0, 100.0)
+    north, south, west, east = ds.clamp_bounds(60.0, -60.0, -100.0, 100.0)
     assert north - south == ds.MAX_SPAN_DEG and east - west == ds.MAX_SPAN_DEG
     # A box against the pole slides inward rather than off the sphere.
     north, south, _west, _east = ds.clamp_bounds(95.0, 80.0, 0.0, 10.0)
@@ -395,3 +395,13 @@ def test_a_bounded_window_is_served_once_and_drawn_in_every_style(tmp_path):
     assert len(sizes) == 1, "every style draws the same window at the same size"
     with unittest.TestCase().assertRaises(ValueError):
         ds.render_window(first, str(tmp_path / "bad.png"), style="sepia")
+
+
+def test_the_maps_real_detail_offer_knows_the_widest_window():
+    """The offer hides its button past the widest window the HD region
+    re-simulates whole; it must agree with the server about that width."""
+    import re
+    from pathlib import Path
+    source = (Path(__file__).parents[1] / "web" / "map-extras.js").read_text(encoding="utf-8")
+    shown = re.search(r"REAL_DETAIL_MAX_SPAN_DEG = (\d+(?:\.\d+)?);", source)
+    assert shown and float(shown.group(1)) == ds.MAX_SPAN_DEG

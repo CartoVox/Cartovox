@@ -294,7 +294,7 @@ COLOUR_LITERAL_BUDGET = {
     # styles.css 252: 76b3f0b1 (2026-10-11) labels the lore map's settlement
     # names (.lore-place-name) in parchment white, drawn on the map.
     "scene-studio.css": 6, "settlement-import.css": 7, "styles.css": 252,
-    "survey-sheet.css": 68, "voxels.css": 13, "world-workspace.css": 9,
+    "survey-sheet.css": 66, "voxels.css": 13, "world-workspace.css": 9,
 }
 
 #: What a colour literal is allowed to paint. The audit kept literals only

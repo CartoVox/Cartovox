@@ -63,7 +63,10 @@ import numpy as np
 #: 5 (22 October 2026): the means are put back within the coast guard as a
 #: child map's are (world/regional_coasts.py settle): sea the generated coast
 #: closed off is opened or made land, and a coarse sea cell stays mostly sea.
-SCHEMA_VERSION = 5
+#: 6 (23 October 2026): the sub-grid relief's means are put back smoothly
+#: (regional_refinement_geometry.conserve), not per block, so no cell edges
+#: show as squares on a steep shelf.
+SCHEMA_VERSION = 6
 
 #: Refinement factors an author may ask for. Beyond eight the generated
 #: component dominates what the simulation contributed.
@@ -246,10 +249,12 @@ def refine_elevation(coarse: np.ndarray, scale: int, rng, *,
     # Correct the *whole* field, not just the detail. A bilinear base is
     # smooth rather than block-constant, so its own block means already
     # differ from the coarse field — removing only the detail's block mean
-    # left errors of thousands of metres against a steep coast.
-    combined = base + detail
-    correction = coarse - _block_mean(combined, scale)
-    combined = combined + _expand(correction, scale)
+    # left errors of thousands of metres against a steep coast. The
+    # correction is spread smoothly and iterated, as a child map's is: put
+    # back per block, it stepped at every coarse cell edge, and against a
+    # steep shelf the sea floor drew as a staircase of squares.
+    from .regional_refinement_geometry import conserve
+    combined = conserve(base + detail, coarse, scale)
     return {"elevation": combined,
             "base": base,
             "detail": combined - base}
@@ -750,7 +755,11 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
 
 #: Widest window worth re-simulating. Beyond this an author is asking for a
 #: continent, and the answer is the global simulation they already have.
-MAX_SPAN_DEG = 60.0
+#: 90 degrees (60 until 23 October 2026) holds the whole view, with a margin,
+#: where the map first offers real detail (a cell five pixels wide on a
+#: 1440-wide Full world); the cell budget keeps such a window at 2x.
+#: web/map-extras.js REAL_DETAIL_MAX_SPAN_DEG repeats it.
+MAX_SPAN_DEG = 90.0
 MIN_SPAN_DEG = 2.0
 
 SOURCE_FIELDS = ("elevation", "land", "temp_annual", "precip_annual",

@@ -233,11 +233,12 @@
           // Past a couple of pixels a cell, the honest measure is how far
           // the saved grid is magnified, not how wide the tiles are.
           // Class edges drawn smooth between cells are said so on the line.
+          // That clause replaces "Viewport tiles" so the line stays one line.
           const scale = drawn.cellPixels >= 2
-            ? t(drawn.classEdges ? 'one cell = {pixels} px, magnified, edges smoothed'
-              : 'one cell = {pixels} px, magnified', { pixels: Math.round(drawn.cellPixels) })
-            : `${drawn.width.toLocaleString()} px world scale`;
-          summary.textContent = `Viewport tiles · ${scale} · `
+            ? t(drawn.classEdges ? 'One cell = {pixels} px, magnified, edges smoothed'
+              : 'One cell = {pixels} px, magnified', { pixels: Math.round(drawn.cellPixels) })
+            : `Viewport tiles · ${drawn.width.toLocaleString()} px world scale`;
+          summary.textContent = `${scale} · `
             + `${simulation?.width} × ${simulation?.height} simulation`;
         }
         explanation.textContent = resolution.honesty?.notice

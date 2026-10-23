@@ -162,7 +162,9 @@ def _downscale_cache(world_dir: str, query: Query, suffix: str) -> Path:
     if cache_dir.is_symlink():
         raise OSError("The tile cache must be inside the saved world.")
     cache_dir.mkdir(exist_ok=True)
-    return cache_dir / f"hd-{map_tiles.revision(world_dir)}-{token}_{scale}x{suffix}"
+    from world.downscale import SCHEMA_VERSION
+    return cache_dir / (f"hd-{map_tiles.revision(world_dir)}-v{SCHEMA_VERSION}-"
+                        f"{token}_{scale}x{suffix}")
 
 
 def _store(path: Path, body: bytes) -> None:

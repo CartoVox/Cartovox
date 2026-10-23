@@ -1114,6 +1114,16 @@
       hd.img.style.top = `${plate.top + fy0 * plate.height}px`;
       hd.img.style.width = `${Math.max(1, (fx1 - fx0) * plate.width)}px`;
       hd.img.style.height = `${Math.max(1, (fy1 - fy0) * plate.height)}px`;
+      // The edge is a hairline on screen whatever the zoom (the plate is
+      // inside the zoomed stage), and gone while the region fills the view:
+      // scaled with the map it was a thick band across a deep zoom.
+      const zoom = Math.max(0.1, Number(appState().mapZoom) || 1);
+      hd.img.style.setProperty('--hd-edge', `${1 / zoom}px`);
+      const view = viewport()?.getBoundingClientRect();
+      const drawn = hd.img.getBoundingClientRect();
+      hd.img.classList.toggle('is-covering', Boolean(view && drawn.width
+        && drawn.left <= view.left + 1 && drawn.right >= view.right - 1
+        && drawn.top <= view.top + 1 && drawn.bottom >= view.bottom - 1));
     }
 
     /* Zoom the map so the region fills most of the viewport, through the
@@ -1133,6 +1143,25 @@
       const target = Math.min(win.AtlasMapWorkspace?.DEEP_ZOOM || 6, Math.max(0.6,
         Math.min(box.width * 0.82 / widthAtOne, box.height * 0.82 / heightAtOne)));
       st.mapZoom = target;
+      g('updateMapTransform')?.();
+      centreOn(((bounds.west + bounds.east) / 2 + 180) / 360, (90 - (bounds.north + bounds.south) / 2) / 180);
+    }
+
+    /* Zoom and centre so the view shows no more than `bounds`: the
+       stretched map comes back to the ground the author was looking at,
+       inside the window refined around it. */
+    function coverBounds(bounds) {
+      const host = viewport();
+      const plate = plateRectOnScreen();
+      const st = appState();
+      if (!host || !plate || !st.mapPan || !bounds) return;
+      const zoom = Number(st.mapZoom) || 1;
+      const box = host.getBoundingClientRect();
+      const widthAtOne = plate.width / zoom * (bounds.east - bounds.west) / 360;
+      const heightAtOne = plate.height / zoom * (bounds.north - bounds.south) / 180;
+      if (!(widthAtOne > 0) || !(heightAtOne > 0)) return;
+      st.mapZoom = Math.min(win.AtlasMapWorkspace?.DEEP_ZOOM || 6,
+        Math.max(box.width / widthAtOne, box.height / heightAtOne));
       g('updateMapTransform')?.();
       centreOn(((bounds.west + bounds.east) / 2 + 180) / 360, (90 - (bounds.north + bounds.south) / 2) / 180);
     }
@@ -1250,6 +1279,10 @@
     const REAL_DETAIL_CELL_PX = 5;
     const REAL_DETAIL_AUTO_KEY = 'cartovox.mapRealDetailAuto';
     const REAL_DETAIL_SNAP_DEG = 2;
+    // A tenth of the view on every side: a small pan stays on refined ground.
+    const REAL_DETAIL_MARGIN = 0.1;
+    // world/downscale.py MAX_SPAN_DEG, the widest window re-simulated whole.
+    const REAL_DETAIL_MAX_SPAN_DEG = 90;
     const real = { card: null, nodes: {}, dismissed: false, timer: null, text: '' };
     const t = (key, values = {}) => win.AtlasInterfaceLanguage?.t?.(key, values)
       ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
@@ -1265,6 +1298,7 @@
       const automatic = make('label', 'map-real-detail-auto', {
         'data-tip': 'Re-simulate the ground on screen whenever the map settles this far in.' });
       real.nodes.auto = make('input', null, { type: 'checkbox' });
+      real.nodes.automatic = automatic;
       automatic.append(real.nodes.auto, make('span', null, { text: 'Automatically' }));
       real.nodes.close = make('button', 'map-real-detail-close', { type: 'button', text: '×',
         'aria-label': 'Close real detail', 'data-tip': 'Hide this offer until you zoom out', 'data-panel-close': '' });
@@ -1300,21 +1334,33 @@
       return plate ? plate.width / columns : 0;
     }
 
-    /* The window on screen, grown to whole steps of a few degrees so a
-       small pan asks for the same window again and finds it cached. */
+    /* The window on screen with a margin, so a small pan stays inside the
+       refined ground, grown to whole steps of a few degrees so it asks for
+       the same window again and finds it cached. `seen` is the bare view. */
     function realDetailBounds() {
       const seen = visibleBounds();
       if (!seen) return null;
       const step = REAL_DETAIL_SNAP_DEG;
-      return { north: Math.min(90, Math.ceil(seen.north / step) * step),
-        south: Math.max(-90, Math.floor(seen.south / step) * step),
-        west: Math.floor(seen.west / step) * step, east: Math.ceil(seen.east / step) * step };
+      const padX = (seen.east - seen.west) * REAL_DETAIL_MARGIN;
+      const padY = (seen.north - seen.south) * REAL_DETAIL_MARGIN;
+      return { north: Math.min(90, Math.ceil((seen.north + padY) / step) * step),
+        south: Math.max(-90, Math.floor((seen.south - padY) / step) * step),
+        west: Math.floor((seen.west - padX) / step) * step,
+        east: Math.ceil((seen.east + padX) / step) * step, seen };
+    }
+
+    /* Whether a window fits what the HD region will re-simulate whole;
+       wider, the server would shrink it and leave magnified cells showing. */
+    function fitsRealDetail(bounds) {
+      return bounds.east - bounds.west <= REAL_DETAIL_MAX_SPAN_DEG
+        && bounds.north - bounds.south <= REAL_DETAIL_MAX_SPAN_DEG;
     }
 
     function refined(bounds) {
       const asked = hd.on && hd.asked;
-      return Boolean(asked && bounds.north <= asked.north && bounds.south >= asked.south
-        && bounds.west >= asked.west && bounds.east <= asked.east);
+      const seen = bounds.seen || bounds;
+      return Boolean(asked && seen.north <= asked.north && seen.south >= asked.south
+        && seen.west >= asked.west && seen.east <= asked.east);
     }
 
     function syncRealDetail() {
@@ -1325,11 +1371,14 @@
       const bounds = pixels >= REAL_DETAIL_CELL_PX && worldId() ? realDetailBounds() : null;
       // Zooming back out ends a dismissal; the next deep zoom offers again.
       if (!bounds) real.dismissed = false;
-      // A window being built, or one already on the map, is not offered.
+      // A window being built, or one already covering the view, is not offered.
       const wanted = Boolean(bounds && !hd.arming && !refined(bounds) && !(hd.on && !hd.summary));
       if (!wanted && !real.card) return;
       ensureRealDetail();
-      const automatic = wanted && real.nodes.auto.checked && hdUsesFlatMap();
+      // Wider than one HD region, the view would be only partly refined:
+      // say how to get there rather than offer half of it.
+      const fits = wanted && fitsRealDetail(bounds);
+      const automatic = fits && real.nodes.auto.checked && hdUsesFlatMap();
       if (real.timer) { win.clearTimeout(real.timer); real.timer = null; }
       if (automatic) {
         real.timer = win.setTimeout(() => {
@@ -1341,10 +1390,14 @@
       // The HD card, when it is up, is where its region is managed.
       const show = wanted && !real.dismissed && (!hd.card || hd.card.hidden);
       if (show) {
-        const text = t('Magnified: one cell is {pixels} px', { pixels: Math.round(pixels) });
+        const values = { pixels: Math.round(pixels) };
+        const text = fits ? t('Magnified: one cell is {pixels} px', values)
+          : t('Magnified: one cell is {pixels} px. Zoom in a little more for real detail.', values);
         if (real.text !== text) { real.text = text; real.nodes.text.textContent = text; }
         const label = hdUsesFlatMap() ? 'Show real detail' : 'Stretch and show real detail';
         if (real.nodes.show.textContent !== label) real.nodes.show.textContent = label;
+        real.nodes.show.hidden = !fits;
+        real.nodes.automatic.hidden = !fits;
       }
       if (real.card.hidden === show) {
         real.card.hidden = !show;
@@ -1354,7 +1407,7 @@
 
     function showRealDetail() {
       const bounds = realDetailBounds();
-      if (!bounds || !ensureHd()) return;
+      if (!bounds || !fitsRealDetail(bounds) || !ensureHd()) return;
       // 4x is a few seconds for a screenful; 8x is four times the cells and
       // the time, worth it once a cell is twenty pixels on screen.
       hd.scale = cellPixels() >= 20 ? 8 : 4;
@@ -1591,7 +1644,15 @@
         // author was looking at, now that the flat map is drawn.
         const pending = hd.pendingBounds;
         hd.pendingBounds = null;
-        if (pending) { hd.waitingForFlatMap = false; buildHd(pending); } else armHd();
+        if (pending) {
+          hd.waitingForFlatMap = false;
+          // Back to the ground that was on screen, then refine what the
+          // stretched map shows of it (its shape on screen is not the
+          // curved map's), in place.
+          coverBounds(pending.seen);
+          const shown = realDetailBounds();
+          buildHd(shown && fitsRealDetail(shown) ? shown : pending, { keepView: true });
+        } else armHd();
       }
       if (time.loadedFor && time.loadedFor !== worldId()) { time.loadedFor = null; if (time.on) setTimeline(true); }
       onStageChange();
