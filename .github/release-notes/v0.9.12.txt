@@ -503,13 +503,14 @@ This note grows as the work lands.
   that used to show in its seas is gone. It is as quick as before.
 - Child maps and the HD region draw the coasts the sea built. Barrier
   islands stand offshore with shallow lagoons behind them and inlets every
-  50–100 km, and spits run on past the corners of a coast. Reefs fringe warm
-  coasts, run along the shelf edge with a lagoon behind, and spread over
-  shallow banks. Small sand cays stand on the shallowest reefs, and atolls
-  are rings round a lagoon. Barriers and lagoons the world itself built stay
-  where they are. Reefs show as their own colour on the relief and
-  illustrated sheets and as reef on the biome sheet. Spits, cays and the smallest barriers appear from 8x, drawn
-  a little larger than life.
+  50–100 km (every lagoon reaches the open sea), and spits run on past the
+  corners of a coast. Reefs fringe warm coasts, run along the shelf edge
+  with a lagoon behind, and spread over shallow banks. Small sand cays stand
+  on the shallowest reefs, and atolls are rings round a lagoon. Barriers and
+  lagoons the world itself built stay where they are. Reefs show as their
+  own colour on the relief and illustrated sheets and as reef on the biome
+  sheet. Spits, cays and the smallest barriers appear from 8x, drawn a
+  little larger than life.
 - In the HD region the air over the sea is now as warm as the sea's surface,
   where before deep water read warmer than the coast beside it. Its rivers
   no longer cut channels far below the sea in steep ground.
