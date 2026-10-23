@@ -646,10 +646,11 @@ reshapes their coasts, so the rivers, towns and names along them can change.
 - A build no longer keeps the data read for open worlds beside it (about 200
   MB per Full world opened), and on Windows it hands back reserved memory
   when the machine runs short.
-- New worlds build a little faster (about 11% for Sketch and 4% for Quick
-  and Full on the reference Mac), mostly because coats of arms are drawn
-  side by side when memory allows; rebuilds and name edits finish 5–10%
-  sooner, and city plans need less memory.
+- New worlds build in about the time they took in Delta V10 although the
+  sea now shapes every coast (on the reference Mac: Sketch 30 s, Quick 53 s,
+  Full about 3 minutes), mostly because coats of arms are drawn side by side
+  when memory allows; rebuilds and name edits finish 5–10% sooner, and city
+  plans need less memory.
 - The app does less while the map sits idle, the Library opens with less to
   load, reinstalling keeps the build stages a world has saved so a quick
   rebuild can still start partway, and edits that place no deposits leave
