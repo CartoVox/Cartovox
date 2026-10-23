@@ -3395,6 +3395,7 @@
     "Land covers {world} of this world; Earth's land covers {earth}.": "La tierra cubre el {world} de este mundo; la de la Tierra cubre el {earth}.",
     "Land drainage produced no mapped river channels": "El drenaje terrestre no produjo cauces fluviales cartografiados",
     "Land drainage produces mapped river channels": "El drenaje terrestre produce cauces fluviales cartografiados",
+    "Land evaporates what its soil does, dry ground rains less; tropical highlands, lowland rainforests and monsoon margins get rain.": "La tierra evapora lo que da su suelo, el suelo seco recibe menos lluvia; las tierras altas tropicales, las selvas de llanura y los márgenes monzónicos reciben lluvia.",
     "Land gained: {area}": "Tierra ganada: {area}",
     "Land lost: {area}": "Tierra perdida: {area}",
     "Land not solved yet": "Tierra aún sin calcular",

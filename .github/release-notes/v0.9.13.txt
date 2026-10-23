@@ -48,4 +48,16 @@ This note grows as the work lands.
 - Trench depth in Advanced sets how deep the deepest trenches go and nothing
   else; 0 gives an ocean with no trenches, the rest of the sea floor
   unchanged.
-
+- Deserts and dry interiors stay dry: rain falling on parched ground partly
+  evaporates before it lands.
+- Land gives back to the air the water its soil and plants really hold, so
+  forests and wet lowlands feed their own rain and far-northern lands keep
+  theirs, while rivers carry what the soil cannot keep.
+- Tropical highlands are no longer deserts: equatorial mountains and
+  plateaus get a believably wet climate.
+- Equatorial lowland interiors are rainforest again: over continents the
+  tropical rain belt is broader than over the sea, so basins far from the
+  coast stay wet instead of drying into savanna.
+- Summer monsoons reach the edges of the subtropics and the seas beside
+  them, while the deserts' dry cores stay dry. The new climate adds only a
+  few percent to a world's build time.
