@@ -638,6 +638,7 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
         interpretation = None
         height_sources = None
         guide_mapping = None
+        borrowed_land = False
         if transparent_mask:
             categorical_land = coverage.copy()
             normalized = np.where(
@@ -720,6 +721,7 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
                 # Borrowed relief is not the author's heights: they drew a
                 # coastline. Nothing here is owed the benefit of the doubt.
                 correction="always")
+            borrowed_land = True
             relief_basis = (
                 "author coastline mask with generated tectonic relief rescaled "
                 "inside land and water"
@@ -768,6 +770,7 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
                     if side in borrowed_calibration:
                         calibration[side] = borrowed_calibration[side]
                 if "land" in generated:
+                    borrowed_land = True
                     relief_basis = (
                         "author coastline with generated tectonic relief raised on "
                         "land" + (", and the sea floor shaped too" if "sea" in generated
@@ -835,6 +838,17 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
         }
         if water_line is not None:
             mapping["water_line"] = water_line
+        if borrowed_land and not as_supplied:
+            # Relief borrowed into the author's coast keeps the generated
+            # world's hollows, and nothing the author drew put them there. No
+            # lake may stand on the author's land, so each one was a dry pit
+            # that ended every river reaching it: thousands of short strokes,
+            # most of a continent draining nowhere. They drain to the sea the
+            # way a painted map's do (world/map_intent.py).
+            from .map_intent import drain_surface
+            elevation = np.asarray(elevation, dtype=np.float32).copy()
+            mapping["borrowed_relief_drainage"] = drain_surface(
+                elevation, land, within=coverage)
         if categorical and reference_elevation is not None:
             mapping["relief_placement"] = placement_report
         if guide_mapping is not None:
