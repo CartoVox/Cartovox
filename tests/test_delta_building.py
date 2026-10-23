@@ -210,7 +210,7 @@ def test_region_words_ask_for_a_delta_and_the_reading_says_what_came_of_it():
     assert delta_sentence(None) == ""
 
 
-def _coastal_lake_valley(requests=()):
+def _coastal_lake_valley(requests=(), rain_mm=1800.0, temperature_c=15.0):
     """A valley down to the sea with a lake on its axis two cells from the coast."""
     from dataclasses import replace
     width, height = 72, 36
@@ -225,7 +225,7 @@ def _coastal_lake_valley(requests=()):
     # soil-water balance (a9df3f70); with less, the lake-free control's river
     # no longer builds a fan to compare the trapped one with.
     model = Hydrology(Grid(width, height, cfg.radius_km), cfg, elev, land,
-                      np.full(land.shape, 1800.0), np.full(land.shape, 15.0))
+                      np.full(land.shape, rain_mm), np.full(land.shape, temperature_c))
     model.delta_requests = list(requests)
     return model.run(erosion_passes=0), (coast, axis)
 
@@ -238,7 +238,16 @@ def test_a_river_leaving_a_coastal_lake_reaches_the_sea_and_can_build_its_delta(
     from world.river_courses import ranked
     mask = np.zeros((36, 72), dtype=bool)
     mask[14:21, 33:40] = True
-    model, (coast, axis) = _coastal_lake_valley([{"id": "r1", "mask": mask}])
+    # The lake lies at 7.5 N and the coast at 2.5 N: an equatorial year,
+    # 4,000 mm at 26 C. The soil's demand reads each latitude's sun
+    # (world/soil_water.py): under 1,800 mm at 15 C the valley ran off 340 mm
+    # by its coast and 1,800 at the pole, so the parallel streams of the
+    # coastal plain beside it gathered into one of 14.9 million km2 that
+    # outranked the river through the lake. From 3,000 mm up the river
+    # through the lake is the largest again, as it was when the demand
+    # ignored the sun.
+    wet = dict(rain_mm=4000.0, temperature_c=26.0)
+    model, (coast, axis) = _coastal_lake_valley([{"id": "r1", "mask": mask}], **wet)
     width = model.land.shape[1]
     lake = model.lake_id[coast - 2, axis]
     assert lake >= 0
@@ -257,7 +266,7 @@ def test_a_river_leaving_a_coastal_lake_reaches_the_sea_and_can_build_its_delta(
     built = db.build_deltas(model.g, model, model.elev, model.land)
     assert built["requests"]["r1"]["built"]
     # Unasked, the mouth is judged like any other.
-    model, _ = _coastal_lake_valley()
+    model, _ = _coastal_lake_valley(**wet)
     assert any(d["row"] * width + d["col"] == course["mouth"] for d in model.deltas)
 
 
