@@ -333,13 +333,21 @@ def test_map_aids_join_the_view_menu_so_tools_is_one_word(page):
         return {id: node.id, label: node.getAttribute('aria-label'), tip: node.dataset.tipName,
           pressed: node.getAttribute('aria-pressed'), x: Math.round(box.x), y: Math.round(box.y),
           w: box.width, h: box.height, font: parseFloat(getComputedStyle(node).fontSize),
-          glyph: parseFloat(before.width)}; })""")
+          glyph: parseFloat(before.width), clipped: node.scrollWidth > node.clientWidth + 1}; })""")
+    # With room (wider than 1280 px and at least 860 px tall) the aids say
+    # their names under their icons; otherwise they are square icons whose
+    # names are in the tips.
+    labelled = page.evaluate("() => matchMedia('(min-width: 1281px) and (min-height: 860px)').matches")
     # Ten in the app; this page has no world, so Rivers is not drawn.
     assert len(cells) >= 9
     assert len({cell["x"] for cell in cells}) == 5 and len({cell["y"] for cell in cells}) == 2
     for cell in cells:
-        assert 44 <= cell["w"] <= 48 and cell["w"] == cell["h"], cell
-        assert cell["font"] == 0 and cell["glyph"] == 24, cell
+        if labelled:
+            assert cell["h"] >= 60 and cell["font"] > 0 and not cell["clipped"], cell
+        else:
+            assert 44 <= cell["w"] <= 48 and cell["w"] == cell["h"], cell
+            assert cell["font"] == 0, cell
+        assert cell["glyph"] == 24, cell
         assert cell["label"] and cell["tip"] == cell["label"], cell
     row = _rect(page, '.world-view-aids-row')
     assert max(cell['x'] + cell['w'] for cell in cells) == pytest.approx(row['x'] + row['width'], abs=1)

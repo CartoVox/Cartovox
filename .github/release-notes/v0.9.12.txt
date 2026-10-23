@@ -232,6 +232,10 @@ This note grows as the work lands.
   the map now carries its river's name). Because names are drawn in a new
   order, worlds built or rebuilt with this version have new names for many
   places; a rebuild of a world keeps its names as before.
+- A desert you place in the World Brief is no longer one even sheet of sand:
+  its higher ground and wetter side now carry patches of steppe and upland
+  grassland, while the zone still reads clearly as desert (about nine tenths
+  of it).
 
 ## Imported and drawn worlds
 
@@ -412,6 +416,9 @@ This note grows as the work lands.
 - Preview composition and Create render bundle stay in view below the
   options instead of scrolling away, and on small screens editing uses the
   map-reading strip, which comes back when you close the panel.
+- In scene maps, pressing Escape in the inspector (or its close button) now
+  puts away just the inspector. The scene's other settings stay open in the
+  sidebar; the Inspector button brings it back.
 
 ## Maps and exports
 
@@ -493,8 +500,8 @@ This note grows as the work lands.
   shallow banks. Small sand cays stand on the shallowest reefs, and atolls
   are rings round a lagoon. Barriers and lagoons the world itself built stay
   where they are. Reefs show as their own colour on the relief and
-  illustrated sheets and as reef on the biome sheet. Spits, cays and the
-  smallest barriers appear on 16x child maps.
+  illustrated sheets and as reef on the biome sheet. Spits, cays and the smallest barriers appear from 8x, drawn
+  a little larger than life.
 - In the HD region the air over the sea is now as warm as the sea's surface,
   where before deep water read warmer than the coast beside it. Its rivers
   no longer cut channels far below the sea in steep ground.
