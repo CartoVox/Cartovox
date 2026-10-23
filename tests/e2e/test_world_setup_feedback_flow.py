@@ -95,13 +95,20 @@ def test_fixed_light_and_reviewed_places_roundtrip(atlas_page, tmp_path):
     row = host.locator('[data-place-id]').first
     region_id = row.get_attribute('data-place-id')
     row.locator('.thesis-place-exact > summary').click()
-    change_number(row.locator('[data-place-field="radius_km"]'), 640)
+    # A new radius is read again after a pause. Its answer redraws the
+    # reading above the map and the map itself, so it is let land before
+    # the pick: on a loaded machine it landed between measuring the map
+    # and clicking it, and the click fell on the panel instead.
+    with page.expect_response('**/api/brief/reading', timeout=30000):
+        change_number(row.locator('[data-place-field="radius_km"]'), 640)
     row = host.locator(f'[data-place-id="{region_id}"]')
     row.locator('[data-place-pick]').click()
-    map_point(host.locator('[data-place-map]'), .25, .25)
+    # 45 N 72 W, away from the proposal's 45 N 90 W: a click that missed the
+    # map would otherwise leave the proposal standing and still pass.
+    map_point(host.locator('[data-place-map]'), .3, .25)
     row = host.locator(f'[data-place-id="{region_id}"]')
     assert abs(float(row.locator('[data-place-field="lat"]').input_value()) - 45) <= 1
-    assert abs(float(row.locator('[data-place-field="lon"]').input_value()) + 90) <= 1
+    assert abs(float(row.locator('[data-place-field="lon"]').input_value()) + 72) <= 1
     change_number(row.locator('[data-place-field="lat"]'), 45)
     change_number(row.locator('[data-place-field="lon"]'), -90)
     assert page.evaluate('(collectWorldRecipe().brief.region_briefs || []).length') == 0
