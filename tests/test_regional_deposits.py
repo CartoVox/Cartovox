@@ -177,6 +177,33 @@ def test_cays_stand_on_the_bank_at_16x(tropic):
     assert cays.sum() < 0.1 * np.isin(result["coast_kind"], regional_coasts.REEF_KINDS).sum()
 
 
+def test_cays_are_drawn_a_cell_wide_at_8x_and_left_to_finer_maps_at_4x(tropic):
+    # A 1 km cay covers a third of an 8x cell (3.3 km): drawn as one cell,
+    # cartographic exaggeration; at 4x (6.7 km) it waits for a finer map.
+    world, fields, _lagoon = tropic
+    bounds = (-3.0, 3.0, -42.0, -35.0)
+    result = rr.run(str(world), bounds, 8)
+    cays = result["coast_kind"] == KINDS["cay"]
+    assert cays.any() and result["land"][cays].all()
+    count, labels = cv2.connectedComponents(cays.astype(np.uint8), connectivity=8)
+    sizes = np.bincount(labels[cays])[1:]
+    assert count - 1 >= 2 and np.median(sizes) == 1
+    # Still a sliver of the bank, and the parent's sea is still sea.
+    assert cays.sum() < 0.1 * np.isin(result["coast_kind"], regional_coasts.REEF_KINDS).sum()
+    share = _window_blocks(result, result["land"]).mean(axis=(1, 3))
+    assert (share[~_coarse(result, fields, "land")] < 0.5).all()
+    coarser = rr.run(str(world), bounds, 4)
+    assert not (coarser["coast_kind"] == KINDS["cay"]).any()
+
+
+def test_a_spit_is_drawn_from_8x():
+    # 1 km wide: a third of an 8x cell on the Full grid, a sixth of a 4x one.
+    full_km = 26.6
+    assert regional_deposits.SPIT_WIDTH_KM >= regional_deposits.DRAW_SHARE * full_km / 8
+    assert regional_deposits.SPIT_WIDTH_KM < regional_deposits.DRAW_SHARE * full_km / 4
+    assert regional_deposits.CAY_KM >= regional_deposits.DRAW_SHARE * full_km / 8
+
+
 def test_atolls_are_rings(tropic):
     world, fields, _lagoon = tropic
     result = rr.run(str(world), (-2.0, 9.0, 56.0, 65.0), 8)
@@ -269,4 +296,4 @@ def test_the_hd_region_keeps_interior_land_and_open_sea():
 
 
 def test_the_hd_version_moved():
-    assert ds.SCHEMA_VERSION == 2
+    assert ds.SCHEMA_VERSION == 3

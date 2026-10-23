@@ -415,6 +415,69 @@ def shape_coast(cfg, grid, hydro, elev: np.ndarray, land: np.ndarray, *,
             "ria_mouths": [int(row["mouth"]) for row in ria_rows]}
 
 
+def drowned_rivers(grid, hydro, land: np.ndarray,
+                   report: Optional[Mapping[str, Any]]) -> set:
+    """The traced rivers (indices into ``hydro.rivers``, routed on the final
+    coast) whose valleys the sea's rise drowned, so the world can name each.
+
+    A river the report lists is found along the main channel it keeps
+    (``trunk``, from the mouth upstream): the first of its cells, or a cell
+    beside one, a traced river runs in, the largest such river first, as
+    world/geosite_shaped.py looks for it. The report keeps two dozen mouths
+    of each kind; any other river whose mouth opens on drowned water counts
+    too.
+    """
+    rivers = list(getattr(hydro, "rivers", None) or [])
+    form = getattr(hydro, "coastal_form_m", None)
+    if not rivers or form is None:
+        return set()
+    from .river_courses import ranked
+    h, w = int(grid.h), int(grid.w)
+    drowned_sea = ((np.asarray(form) < 0.0) & ~np.asarray(land, dtype=bool)).reshape(-1)
+    if not drowned_sea.any():
+        return set()
+    order = ranked(rivers)
+    channel: Dict[int, int] = {}
+    ends: Dict[int, int] = {}
+    def path_of(record: Mapping[str, Any]) -> np.ndarray:
+        path = record.get("path")
+        return np.asarray(() if path is None else path, dtype=np.int64).reshape(-1)
+
+    for index in order:
+        path = path_of(rivers[index]).tolist()
+        if path:
+            # A path's last cell is the confluence or mouth it ends at: the
+            # river below's, as the saved reach graph files it.
+            ends.setdefault(path[-1], index)
+            for cell in path[:-1]:
+                channel.setdefault(cell, index)
+    for cell, index in ends.items():
+        channel.setdefault(cell, index)
+    place = {index: position for position, index in enumerate(order)}
+
+    def around(cell: int) -> List[int]:
+        r, c = divmod(cell, w)
+        return [(r + dr) * w + (c + dc) % w for dr in (-1, 0, 1) for dc in (-1, 0, 1)
+                if 0 <= r + dr < h]
+
+    found = set()
+    for key in ("ria_mouths", "estuary_mouths"):
+        for row in (report or {}).get(key) or []:
+            for cell in (row.get("trunk") or ()) if isinstance(row, Mapping) else ():
+                if not isinstance(cell, int) or not 0 <= cell < h * w:
+                    continue
+                near = [channel[n] for n in ([cell] if cell in channel else around(cell)) if n in channel]
+                if near:
+                    found.add(min(near, key=place.__getitem__))
+                    break
+    for index, record in enumerate(rivers):
+        path = path_of(record)
+        if record.get("terminal_kind") == "ocean" and path.size \
+                and drowned_sea[around(int(path[-1]))].any():
+            found.add(index)
+    return found
+
+
 def form_coast(cfg, grid, hydro, elev: np.ndarray, land: np.ndarray, *,
                blocked: Optional[np.ndarray] = None,
                built_deltas: Sequence[Mapping[str, Any]] = (),

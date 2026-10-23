@@ -142,7 +142,7 @@ def post_brief_placement(body: Mapping[str, Any]) -> JsonResponse:
         cfg = apply_dict_overrides(get_preset_config(preset), overrides)
         return JsonResponse(resolve(body.get("placement"), cfg.radius_km))
     except (TypeError, ValueError, OverflowError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def post_brief_sizing(body: Mapping[str, Any]) -> JsonResponse:
@@ -155,7 +155,7 @@ def post_brief_sizing(body: Mapping[str, Any]) -> JsonResponse:
         cfg = apply_dict_overrides(get_preset_config(preset), overrides)
         return JsonResponse(resolve(body.get("sizing"), cfg.radius_km))
     except (TypeError, ValueError, OverflowError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def post_brief_keyword_preview(body: Mapping[str, Any]) -> JsonResponse:

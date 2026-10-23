@@ -115,3 +115,70 @@ def test_a_drawn_shape_eases_in_over_the_same_ground_on_every_grid():
     assert DRAWN_EDGE_KM <= 150.0
     # At the edge itself the fine grids ease in alike.
     assert abs(quick[0] - full[0]) < 0.35
+
+
+def _steered_desert(precip, elevation=None, temp=20.0):
+    grid, land = _continent()
+    shape = land.shape
+    climate = SimpleNamespace(precip_annual=np.asarray(precip, dtype=float).copy(),
+                              temp_annual=np.full(shape, temp),
+                              precip_warm_half_share=np.full(shape, 0.5), seasons={})
+    solved = climate.precip_annual.copy()
+    apply_zones(climate, grid, land, LARGE_DESERT, cfg=CONFIG, elevation=elevation)
+    line = np.maximum(20.0 * climate.temp_annual + koppen_offset(CONFIG, climate), 60.0)
+    core = land & (zone_fields(grid, land, LARGE_DESERT)["confidence"][0] > CORE_CONFIDENCE)
+    return grid, core, solved, climate.precip_annual / line, climate.precip_annual
+
+
+def test_a_massif_in_a_desert_carries_steppe_over_the_plain():
+    # 1,700 mm everywhere, so only the ground differs: a massif standing
+    # 3 km over a core of plain is steppe (Hoggar, Tibesti); the plain and
+    # the massif's foot stay desert, and the core still reads as desert.
+    grid, land = _continent()
+    lat, lon = grid.lat2d_deg, grid.lon2d_deg
+    massif = (np.hypot(lat - 4.0, lon - 6.0) < 9.0) & land
+    ground = np.where(massif, 3200.0, 300.0)
+    _grid, core, _solved, aridity, _precip = _steered_desert(
+        np.full(land.shape, 1700.0), elevation=ground)
+    assert (massif & core).any()
+    assert (aridity[massif & core] >= 0.5).all()
+    assert (aridity[core & ~massif] < 0.5).all()
+    area = grid.cell_area_km2
+    share = float(area[core & (aridity < 0.5)].sum() / area[core].sum())
+    assert 0.8 < share < 1.0
+    # Aimed at most at the line itself, the steppe's wet edge, keeping the
+    # tenth of its own dryness every core cell keeps.
+    line = _precip / aridity
+    assert (aridity[core] <= np.power(1700.0 / line[core], 0.1) + 1e-9).all()
+
+
+def test_the_wetter_side_of_a_desert_keeps_more_of_its_rain_but_never_gains_any():
+    grid, land = _continent()
+    lon = grid.lon2d_deg
+    # A sea's air reaches the east first: 4,000 mm there, 400 mm across the
+    # rest of the core.
+    east_side = lon > 30.0
+    solved = np.where(land & east_side, 4000.0, 400.0)
+    _grid, core, solved, aridity, precip = _steered_desert(solved)
+    assert (precip[land] <= solved[land] + 1e-9).all()
+    east = core & east_side
+    assert east.any()
+    assert (aridity[east] >= 0.5).all() and (aridity[core & ~east_side] < 0.5).all()
+    # Only the wettest of the core is lifted to steppe: it still reads as desert.
+    area = grid.cell_area_km2
+    share = float(area[core & (aridity < 0.5)].sum() / area[core].sum())
+    assert 0.8 < share < 1.0, share
+
+
+def test_ground_above_the_treeline_is_not_lifted():
+    # Above the treeline the biome map draws the alpine zone whatever falls,
+    # so a lift there would only move the check, not the map.
+    grid, land = _continent()
+    lat, lon = grid.lat2d_deg, grid.lon2d_deg
+    peaks = (np.hypot(lat - 4.0, lon - 6.0) < 9.0) & land
+    treeline = CONFIG.treeline_base_m - CONFIG.treeline_fall_m_per_deg * np.abs(lat)
+    ground = np.where(peaks, treeline + 2500.0, 300.0)
+    _grid, core, _solved, aridity, _precip = _steered_desert(
+        np.full(land.shape, 1700.0), elevation=ground)
+    assert (peaks & core).any()
+    assert (aridity[core] < 0.5).all()

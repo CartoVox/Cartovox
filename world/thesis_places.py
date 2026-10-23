@@ -310,7 +310,7 @@ def preview_places(cfg, grid, elevation, land, regions):
     masks, climates = climate_masks(grid, regions)
     climate = solve(cfg, grid, ground, ground_land) if masks or any(read_region(r)['vegetation'] for r in regions) else None
     if climate is not None:
-        apply_zones(climate, grid, ground_land, [], cfg=cfg, masks=masks, mask_climates=climates, seed=cfg.seed)
+        apply_zones(climate, grid, ground_land, [], cfg=cfg, masks=masks, mask_climates=climates, seed=cfg.seed, elevation=ground)
     colour, alpha = np.zeros(land.shape + (3,)), np.zeros(land.shape)
     reports = []
     for region in regions:

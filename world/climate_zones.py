@@ -104,6 +104,26 @@ PRECIP_FLOOR = 0.0
 #: kept cold, wet ground steppe, and a desert on a wet southern continent
 #: was a quarter desert where the ratio makes it four fifths.
 DESERT_LINE = 0.5
+#: A desert is not one even sheet of sand. Aimed at a quarter of the line
+#: everywhere, a placed desert's core read 100% desert (79.5% before the
+#: aim was met in full, 2026-10-16), with no upland steppe and no wetter
+#: patch. Below the treeline (above it the biome map draws the alpine zone
+#: whatever falls) the aim is raised where the ground stands above the
+#: height :data:`DESERT_REFERENCE` of the core's area lies under, doubling
+#: for every :data:`DESERT_RELIEF_M` (toward the Hoggar the rain about
+#: doubles every 700 m: some 17 mm a year at In Salah, 290 m, and 47 at
+#: Tamanrasset, 1,380 m), and where the solve itself was wetter than that
+#: share of the core, by the ratio to the power :data:`DESERT_RAIN_KEEP`
+#: (the side a sea's air reaches first). Together they lift it at most
+#: :data:`DESERT_LIFT_MAX`-fold, to the line itself. A desert still never
+#: gains rain. The references are area-weighted over the core, so a card and
+#: its build lift alike: twelve cards' cores went from 100% desert to 87-97%
+#: (median 91%), three Quick builds to 92-95%, each within 1.4 points of its
+#: card (docs/scientific-evidence/varied-desert-cores-2026-10-22).
+DESERT_RELIEF_M = 600.0
+DESERT_RAIN_KEEP = 0.25
+DESERT_LIFT_MAX = 4.0
+DESERT_REFERENCE = 0.65
 #: How far inside a drawn shape ("desert" written in a drawn circle) its
 #: climate comes in full. It was four cells: 640 km on a card, 430 on a
 #: Sketch build and 106 on a Full one, so a card drew a drawn desert's
@@ -448,12 +468,16 @@ def cooling_targets(climate, fields: Mapping[str, Any], land) -> Optional[np.nda
     return np.where(has, np.maximum(need, -COLD_LIMIT_C), np.nan)
 
 
-def dryness_targets(cfg, climate, fields: Mapping[str, Any], land) -> Optional[np.ndarray]:
+def dryness_targets(cfg, climate, fields: Mapping[str, Any], land, *,
+                    elevation=None, area=None, treeline=None) -> Optional[np.ndarray]:
     """The rainfall each desert or dry cell aims at; NaN elsewhere, or None.
 
     Köppen's line is read as the biome map reads it (`biomes.classify`), at
     the temperature the zones themselves leave (a cold zone over a desert
-    lowers the line too).
+    lowers the line too). A desert's aim is lifted on its uplands and its
+    wetter ground (:func:`desert_lift`); ``elevation`` is the ground the
+    climate was solved on (None: no upland lift), ``area`` each cell's and
+    ``treeline`` the height the biome map draws the alpine zone above.
     """
     from .biomes import koppen_offset
     from .map_intent import moisture_target_mm, temperature_shift
@@ -469,23 +493,62 @@ def dryness_targets(cfg, climate, fields: Mapping[str, Any], land) -> Optional[n
     target = np.minimum(moisture_target_mm(np.where(has, fields["moisture"], 0.5)),
                         np.where(has, aim, 0.0) * line)
     annual = np.asarray(climate.precip_annual, dtype=np.float64)
+    desert = has & (aim < DESERT_LINE)
+    target = target * desert_lift(desert, fields["moisture_confidence"], annual / line,
+                                  elevation=elevation, area=area, treeline=treeline)
     target = np.where(aim < DESERT_LINE, np.minimum(target, annual), target)
     return np.where(has, target, np.nan)
+
+
+def _weighted_quantile(values, weights, share):
+    order = np.argsort(values, kind="stable")
+    cumulative = np.cumsum(weights[order])
+    return float(values[order][np.searchsorted(cumulative, share * cumulative[-1])])
+
+
+def desert_lift(desert, confidence, solved_aridity, *, elevation=None, area=None,
+                treeline=None):
+    """How many times a desert cell's aim is raised (:data:`DESERT_RELIEF_M`,
+    :data:`DESERT_RAIN_KEEP`); 1 outside the deserts and on ground no higher
+    or wetter than the core's reference (:data:`DESERT_REFERENCE`). The core
+    is where the desert is aimed in full. Ground above ``treeline`` is the
+    alpine zone whatever its rain, so it is neither lifted nor counted."""
+    desert = np.asarray(desert, dtype=bool)
+    lift = np.ones(desert.shape)
+    if elevation is not None and treeline is not None:
+        alpine = ((np.asarray(elevation, dtype=np.float64) > treeline)
+                  & (np.asarray(treeline, dtype=np.float64) > 300.0))
+        desert = desert & ~alpine
+    core = desert & (np.asarray(confidence, dtype=np.float64) >= 1.0 - 1e-9)
+    if not core.any():
+        return lift
+    weights = (np.ones(desert.shape) if area is None
+               else np.broadcast_to(np.asarray(area, dtype=np.float64), desert.shape))[core]
+    solved = np.maximum(np.asarray(solved_aridity, dtype=np.float64), 1e-9)
+    reference = max(_weighted_quantile(solved[core], weights, DESERT_REFERENCE), 1e-9)
+    wetter = np.power(np.maximum(solved / reference, 1.0), DESERT_RAIN_KEEP)
+    higher = np.ones(desert.shape)
+    if elevation is not None:
+        ground = np.asarray(elevation, dtype=np.float64)
+        rise = np.maximum(ground - _weighted_quantile(ground[core], weights, DESERT_REFERENCE), 0.0)
+        higher = np.power(2.0, rise / DESERT_RELIEF_M)
+    return np.where(desert, np.minimum(wetter * higher, DESERT_LIFT_MAX), 1.0)
 
 
 def apply_zones(climate, grid, land, zones: Sequence[Mapping[str, Any]], *,
                 cfg, masks: Sequence[np.ndarray] = (),
                 mask_climates: Sequence[str] = (),
                 seed: int = 0,
-                anchors: Optional[Sequence[Mapping[str, Any]]] = None
-                ) -> Optional[Dict[str, Any]]:
+                anchors: Optional[Sequence[Mapping[str, Any]]] = None,
+                elevation=None) -> Optional[Dict[str, Any]]:
     """Steer the solved climate toward the zones; None if there are none.
 
     ``cfg`` is the world's configuration: Köppen's seasonal allowance, which
     a desert's rainfall is aimed under (:func:`dryness_targets`). ``anchors``
     are the zones resolved on the reference structure and turned into this
     map's frame (:func:`reference_anchors`), so the card and the build lay
-    each zone in one place.
+    each zone in one place. ``elevation`` is the ground the climate was
+    solved on, whose uplands lift a desert's aim.
     """
     if not zones and not len(masks):
         return None
@@ -493,7 +556,13 @@ def apply_zones(climate, grid, land, zones: Sequence[Mapping[str, Any]], *,
     fields = zone_fields(grid, land, zones, masks=masks,
                          mask_climates=mask_climates, seed=seed, anchors=anchors)
     fields["temperature_cooling_c"] = cooling_targets(climate, fields, land)
-    fields["precip_target_mm"] = dryness_targets(cfg, climate, fields, land)
+    # The biome map's alpine zone (`biomes.classify`).
+    treeline = (float(cfg.treeline_base_m)
+                - float(cfg.treeline_fall_m_per_deg) * np.abs(grid.lat2d_deg))
+    fields["precip_target_mm"] = dryness_targets(cfg, climate, fields, land,
+                                                 elevation=elevation,
+                                                 area=grid.cell_area_km2,
+                                                 treeline=treeline)
     report = apply_climate_intent(
         climate, fields, land, precip_steer=PRECIP_STEER,
         temp_steer=TEMP_STEER, precip_floor=PRECIP_FLOOR)
@@ -541,7 +610,9 @@ def apply_zones(climate, grid, land, zones: Sequence[Mapping[str, Any]], *,
 #: rain is aimed in full over the core too (2026-10-16), 12 desert Quick
 #: builds and their cards were all 100% desert and 8 dry ones 92-100%
 #: steppe or desert, each card within 1.1 points of its build; the floors
-#: stay to catch a zone laid on other land. Warm is not proposed by any
+#: stay to catch a zone laid on other land. Since a desert's uplands and
+#: wetter side are lifted (:data:`DESERT_RELIEF_M`, 2026-10-22) its core is
+#: 87-97% desert on twelve cards and within 1.4 points on three builds. Warm is not proposed by any
 #: phrase yet.
 ZONE_TESTS: Dict[str, Dict[str, Any]] = {
     "desert": {"is": "desert", "floor": 60, "ceiling": 25},

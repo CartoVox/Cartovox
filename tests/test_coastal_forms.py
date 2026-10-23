@@ -114,6 +114,29 @@ def test_a_big_river_drowns_its_valley_into_the_sea_and_makes_no_lake():
     json.dumps(formed["report"])
 
 
+def test_the_rivers_whose_valleys_drowned_are_found_on_the_final_coast():
+    grid, elev, land = _coast()
+    hydro = _hydro(grid, elev, land, [(100, 2e6), (400, 2e6)])
+    formed = cf.shape_coast(CONFIG, grid, hydro, elev, land, tidal_range_at=lambda r: [0.5] * len(r))
+    # The water is routed again on the new coast: each river now ends where
+    # its drowned valley begins, and a third river reaches an undrowned shore.
+    drowned = formed["drowned"]
+    final = []
+    for col in (100, 400, 600):
+        head = next((row for row in range(TOP, COAST + 1) if drowned[row, col]), COAST)
+        final.append({"path": np.array([_cell(row, col) for row in range(TOP, head + 1)]),
+                      "terminal_kind": "ocean", "drainage_km2": 2e6 - col})
+    after = SimpleNamespace(rivers=final, coastal_form_m=formed["change_m"])
+    report = formed["report"]
+    assert cf.drowned_rivers(grid, after, formed["land"], report) == {0, 1}
+    # Found by its trunk alone when the report lists it, by its mouth when not.
+    assert cf.drowned_rivers(grid, after, formed["land"], {}) == {0, 1}
+    after.rivers[1]["terminal_kind"] = "lake"
+    assert cf.drowned_rivers(grid, after, formed["land"], report) == {0, 1}
+    assert cf.drowned_rivers(grid, after, formed["land"], {}) == {0}
+    assert cf.drowned_rivers(grid, SimpleNamespace(rivers=final, coastal_form_m=None), land, report) == set()
+
+
 def test_ground_the_ocean_does_not_reach_is_never_drowned():
     grid, elev, land = _coast()
     # A hill in the valley two cells from the coast: the floor stays above

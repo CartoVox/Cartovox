@@ -55,7 +55,9 @@ import numpy as np
 #: 2 (18 October 2026): a coast guard, and the sub-cell coast the world
 #: saved (world/regional_coasts.py): fjords, drowned valleys, worn shores,
 #: barriers, lagoons, spits, reefs, cays and atolls.
-SCHEMA_VERSION = 2
+#: 3 (22 October 2026): spits, cays and narrow barriers are drawn one cell
+#: wide at 8x (world/regional_deposits.py DRAW_SHARE).
+SCHEMA_VERSION = 3
 
 #: Refinement factors an author may ask for. Beyond eight the generated
 #: component dominates what the simulation contributed.

@@ -1,4 +1,4 @@
-"""Legacy author names and literal road labels retain verified saved geometry."""
+"""Realm renames and literal road labels retain verified saved geometry."""
 import copy
 import json
 from types import SimpleNamespace
@@ -38,17 +38,18 @@ def _publish(root, forge, lore, summary):
     (root / 'world_summary.json').write_text(json.dumps({**summary, 'lore': lore}))
 
 @pytest.mark.parametrize('key', ['realm_1', 'C1', 'Realm Ash'])
-def test_legacy_realm_name_updates_canonical_names_and_measured_neighbours(geographic_world, key):
+def test_a_realm_name_field_is_not_a_rename(geographic_world, key):
+    # A realm is renamed under renames; an older world's name field is let
+    # go rather than half-applied (no backward compatibility before 1.0).
     root, forge, lore, summary = geographic_world
     original = copy.deepcopy(lore)
     override = {'realms': {key: {'name': 'County of New Crown', 'motto': 'Author canon'}}}
     saved_override = copy.deepcopy(override)
     applied = apply_lore_overrides(lore, override, names=summary['names'])
     assert override == saved_override and lore == original
-    assert applied['realms'][0]['name'] == 'County of New Crown'
-    assert applied['realms'][1]['neighbours'] == ['County of New Crown']
-    assert summary['names']['realms']['C1'] == 'County of New Crown'
-    assert applied['realms'][0]['field_status']['name'] == 'author'
+    assert applied['realms'][0]['name'] == 'Realm Ash'
+    assert applied['realms'][1]['neighbours'] == ['Realm Ash']
+    assert summary['names']['realms']['C1'] == 'Realm Ash'
     assert applied['realms'][0]['motto'] == 'Author canon'
     for before, after in zip(original['realms'], applied['realms']):
         assert before['id'] == after['id'] and before['provenance'] == after['provenance']
@@ -57,7 +58,7 @@ def test_legacy_realm_name_updates_canonical_names_and_measured_neighbours(geogr
     assert check_saved_lore(root).status == 'pass'
 
 @pytest.mark.parametrize('key', ['realm_1', 'C1', 'Realm Ash'])
-def test_explicit_rename_alias_wins_over_legacy_field_name(geographic_world, key):
+def test_an_explicit_rename_alias_names_the_realm_beside_a_name_field(geographic_world, key):
     _, _, lore, summary = geographic_world
     applied = apply_lore_overrides(lore, {'realms': {'realm_1': {'name': 'Old field name'}}, 'renames': {'realms': {key: 'Explicit canon'}}}, names=summary['names'])
     assert applied['realms'][0]['name'] == 'Explicit canon'
@@ -65,10 +66,10 @@ def test_explicit_rename_alias_wins_over_legacy_field_name(geographic_world, key
     assert summary['names']['realms']['C1'] == 'Explicit canon'
     assert applied['realms'][0]['field_status']['name'] == 'author'
 
-def test_legacy_names_swap_simultaneously_and_repeat_without_drift(geographic_world):
+def test_renames_swap_simultaneously_and_repeat_without_drift(geographic_world):
     root, forge, lore, summary = geographic_world
     old = [row['name'] for row in lore['realms']]
-    override = {'realms': {'realm_1': {'name': old[1]}, 'realm_2': {'name': old[0]}}}
+    override = {'renames': {'realms': {'realm_1': old[1], 'realm_2': old[0]}}}
     first = apply_lore_overrides(lore, override, names=summary['names'])
     second = apply_lore_overrides(first, override, names=summary['names'])
     assert first == second
@@ -100,7 +101,7 @@ def test_fast_reapply_preserves_native_custom_road_and_bundle_through_repeat(geo
     root, forge, lore, summary = geographic_world
     _quiet_products(monkeypatch)
     save_generated_lore(str(root), lore)
-    save_lore_overrides(str(root), {'realms': {'realm_1': {'name': 'County of New Crown'}}, 'renames': {'cities': {'C1': 'Ash Bay'}}})
+    save_lore_overrides(str(root), {'renames': {'realms': {'realm_1': 'County of New Crown'}, 'cities': {'C1': 'Ash Bay'}}})
     vector = root / 'vectors'
     vector.mkdir()
     (vector / 'world_map.svg').write_text('<svg><text>Ash</text></svg>')
@@ -136,12 +137,12 @@ def _quiet_products(monkeypatch):
     monkeypatch.setattr(handbook, 'build_handbooks', lambda *a, **k: None)
 
 @pytest.mark.parametrize('swap', [False, True])
-def test_fast_reapply_explicit_old_name_alias_and_legacy_swap_do_not_rotate_exports(geographic_world, monkeypatch, swap):
+def test_fast_reapply_explicit_old_name_alias_and_swap_do_not_rotate_exports(geographic_world, monkeypatch, swap):
     root, forge, lore, summary = geographic_world
     _quiet_products(monkeypatch)
     old = [row['name'] for row in lore['realms']]
     if swap:
-        overrides = {'realms': {'realm_1': {'name': old[1]}, 'realm_2': {'name': old[0]}}}
+        overrides = {'renames': {'realms': {'realm_1': old[1], 'realm_2': old[0]}}}
         expected = old[::-1]
     else:
         overrides = {'realms': {'realm_1': {'name': 'Old field name'}}, 'renames': {'realms': {old[0]: 'Explicit canon'}}}
@@ -226,7 +227,7 @@ def test_generated_transport_without_native_source_still_follows_canonical_names
     assert result['properties']['source_fingerprint'] == original['properties']['source_fingerprint']
     assert result['geometry'] == original['geometry']
 
-def test_actual_small_resimulation_publishes_legacy_realm_field_name(tmp_path, monkeypatch):
+def test_actual_small_resimulation_publishes_a_realm_rename(tmp_path, monkeypatch):
     """Real solver, lore merge, exports and final publication; no mocked phases."""
     import dataclasses
     from generate import build_world
@@ -234,12 +235,13 @@ def test_actual_small_resimulation_publishes_legacy_realm_field_name(tmp_path, m
     from world.override import resimulate_with_overrides
     from world.publication import verify
     monkeypatch.setenv('CARTOVOX_DATA_DIR', str(tmp_path / 'data'))
-    root = tmp_path / 'data' / 'worlds' / 'world_legacy_name'
+    root = tmp_path / 'data' / 'worlds' / 'world_realm_rename'
     cfg = dataclasses.replace(CONFIG, seed=7, width=96, height=48, out_dir=str(root), moisture_iterations=20, current_iterations=40, erosion_passes=1, n_cradles=3, n_secondary=4, n_towns=16, generate_city_maps=False)
     build_world(cfg, atlas_enabled=False, prepare_deferred_atlas=False)
     initial = json.loads((root / 'world_lore.json').read_text())
     realm = next((row for row in initial['realms'] if row.get('neighbours')))
-    save_lore_overrides(str(root), {'realms': {realm['id']: {'name': 'County of Tester', 'motto': 'Kept author canon'}}})
+    save_lore_overrides(str(root), {'renames': {'realms': {realm['id']: 'County of Tester'}},
+                                    'realms': {realm['id']: {'motto': 'Kept author canon'}}})
     log = []
     resimulate_with_overrides(root.name, 7, 'balanced', {}, output_dir=str(root), register=False, reuse_checkpoint=False, name_continuity=True, log_callback=log.append)
     final = json.loads((root / 'world_lore.json').read_text())

@@ -210,7 +210,7 @@ def card_zones(cfg, grid, elevation: np.ndarray, land: np.ndarray, *,
     measured_at = anchors_for(cfg, grid, land, list(measured), **where)
     climate = solve(cfg, grid, elevation, land)
     report = apply_zones(climate, grid, land, list(applied), cfg=cfg, seed=int(seed),
-                         anchors=applied_at)
+                         anchors=applied_at, elevation=elevation)
     dryness = aridity(cfg, climate)
     metrics = zone_shares(grid, land, list(measured), seed=int(seed),
                           aridity=dryness, temp_annual=climate.temp_annual,

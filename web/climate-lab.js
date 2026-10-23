@@ -13,15 +13,23 @@
     // Global temperature leads: it is what an author looking to make the
     // planet warmer or colder asks for. It is a change in degrees from the
     // world as built (world/climate_lab.TEMPERATURE_CHANGE), so it replaces
-    // the greenhouse warming it is applied through.
+    // the greenhouse warming it is applied through. Every other parameter
+    // takes a new value, and its field starts from the world's own.
+    const TEMPERATURE = 'global_temperature_change_c';
     const PARAMETERS = Object.freeze([
-      Object.freeze(['global_temperature_change_c', 'Global temperature (± °C)']),
+      Object.freeze([TEMPERATURE, 'Global temperature change (± °C)']),
       Object.freeze(['axial_tilt_deg', 'Axial tilt']),
       Object.freeze(['day_length_hours', 'Day length']),
       Object.freeze(['surface_pressure_bar', 'Surface pressure']),
       Object.freeze(['solar_constant', 'Stellar flux']),
       Object.freeze(['orbital_eccentricity', 'Orbital eccentricity']),
     ]);
+
+    // How a world's value is written beside its field (world/climate_lab.UNITS).
+    const UNITS = Object.freeze({
+      axial_tilt_deg: '°', day_length_hours: ' h', surface_pressure_bar: ' bar',
+      solar_constant: ' W/m²', orbital_eccentricity: '',
+    });
 
     const trackWork = (task, options) => Helpers.trackWork(task, options);
     // Interface text in the reader's language (web/interface-language.js).
@@ -41,7 +49,9 @@
       const startJob = context.startJob || (() => false);
       // ``compared`` is the change the last comparison showed, for the world
       // it was shown on: only that is offered to apply.
-      const climate = { frames: null, compared: null };
+      // ``settings`` is the world's own value of each parameter, from the
+      // seasons read (world/climate_lab.current_settings).
+      const climate = { frames: null, compared: null, settings: null };
       const ownedListeners = [];
       let initialized = false;
       let seasonsVersion = 0;
@@ -82,6 +92,11 @@
           if (!response.ok) throw new Error(data.error || 'could not read the year');
           if (!currentWorld(version, seasonsVersion, worldId)) return;
           climate.frames = data;
+          const known = Boolean(climate.settings);
+          climate.settings = data.settings && typeof data.settings === 'object' ? data.settings : null;
+          // The field starts from the world's value once it is known; a value
+          // the author has already typed stays theirs.
+          syncValueHint({ prefill: !known });
           if (!data.available) {
             readout.textContent = data.note;
             if (slider) slider.disabled = true;
@@ -169,6 +184,10 @@
           host.innerHTML = '<p class="side-note">Pick a parameter and a value.</p>';
           return;
         }
+        if (parameter !== TEMPERATURE && worldValue(parameter) === Number(raw)) {
+          host.innerHTML = `<p class="side-note">${escapeHtml(t('That is this world’s value now. Type a new value to compare.'))}</p>`;
+          return;
+        }
         const version = ++comparisonVersion;
         forgetComparison();
         host.innerHTML = '<p class="side-note">Solving the climate twice…</p>';
@@ -213,13 +232,34 @@
         return `${changed?.label || parameter} ${changed?.from} → ${changed?.to}`;
       }
 
-      /* The global temperature is a change, not a new value. */
-      function syncValueHint() {
+      /* A parameter's value as this world has it, short enough for a field. */
+      function worldValue(parameter) {
+        const value = climate.settings?.[parameter];
+        return typeof value === 'number' && Number.isFinite(value)
+          ? Number(value.toPrecision(6)) : null;
+      }
+
+      /* The global temperature is a change, not a new value; every other
+         parameter shows the world's value beside its field and, with
+         ``prefill``, starts the field from it. */
+      function syncValueHint({ prefill = false } = {}) {
         const input = doc.getElementById?.('climate-lab-value');
+        const note = doc.getElementById?.('climate-lab-current');
         const parameter = doc.getElementById?.('climate-lab-parameter')?.value;
+        const change = parameter === TEMPERATURE;
+        const value = change ? null : worldValue(parameter);
         if (input && 'placeholder' in input) {
-          input.placeholder = parameter === 'global_temperature_change_c'
-            ? t('e.g. +5 or −5') : t('new value');
+          input.placeholder = change ? t('e.g. +5 or −5') : t('new value');
+          input.setAttribute?.('aria-label', change
+            ? t('Change in global temperature, °C') : t('New climate value'));
+          if (prefill) input.value = value === null ? '' : String(value);
+        }
+        if (note) {
+          note.textContent = change
+            ? t('A change from this world as built: +5 is warmer, −5 colder.')
+            : value === null ? ''
+              : t('This world now: {value}. Type the new value.', {
+                value: `${value.toLocaleString(undefined, { maximumFractionDigits: 6 })}${UNITS[parameter] ?? ''}` });
         }
       }
 
@@ -242,12 +282,15 @@
         reviewVersion += 1;
         applyVersion += 1;
         climate.frames = null;
+        climate.settings = null;
         forgetComparison();
         for (const id of ['climate-lab-compare', 'climate-lab-review',
           'climate-lab-apply-status', 'climate-lab-season-readout']) {
           const node = doc.getElementById?.(id);
           if (node) node.textContent = '';
         }
+        // The old world's value is not this one's.
+        syncValueHint({ prefill: true });
         const slider = doc.getElementById?.('climate-lab-season');
         if (slider) slider.disabled = true;
         if (!doc.getElementById?.('climate-lab-panel')?.classList.contains('hidden')) {
@@ -378,7 +421,7 @@
         listen(doc.getElementById?.('climate-lab-season'), 'input', renderSeason);
         listen(doc.getElementById?.('btn-climate-compare'), 'click', runComparison);
         listen(doc.getElementById?.('btn-climate-apply'), 'click', applyComparison);
-        listen(parameterSelect, 'change', () => { forgetComparison(); syncValueHint(); });
+        listen(parameterSelect, 'change', () => { forgetComparison(); syncValueHint({ prefill: true }); });
         listen(doc.getElementById?.('climate-lab-value'), 'input', forgetComparison);
         listen(doc.getElementById?.('btn-climate-review'), 'click', writeReview);
         return controller;
@@ -393,6 +436,7 @@
         applyVersion += 1;
         climate.frames = null;
         climate.compared = null;
+        climate.settings = null;
         while (ownedListeners.length) {
           const listener = ownedListeners.pop();
           listener.target.removeEventListener?.(

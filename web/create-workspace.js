@@ -7,6 +7,9 @@
      own     1 Import or draw  2 Coastline  3 On the planet
              4 Guide layers (optional)  5 Details (optional)  6 Build
 
+   The Import/Draw bar waits on step 1, the choice between the two, and
+   shows once a map is being reviewed.
+
    create-generation-controls.js owns the model: it publishes on
    #create-steps which path the work is on, how far it has got and which
    steps can be opened. This shell owns the view: which stage is on screen,
@@ -483,8 +486,14 @@
         return [...(stepBar?.querySelectorAll?.('.create-step') || [])];
       }
 
+      /* Returns whether the bar came or went, which moves the strip. */
       function renderStepBar(shownFamily, current, reachable) {
-        if (!stepBar) return;
+        if (!stepBar) return false;
+        // Import/Draw's first page is the choice between them; its steps
+        // are the chosen flow's, so the bar shows once a flow is open.
+        const choosing = shownFamily === 'own' && current === 'map';
+        const toggled = stepBar.hidden !== choosing;
+        stepBar.hidden = choosing;
         for (const list of stepBar.querySelectorAll('[data-steps-for]')) {
           list.hidden = list.dataset.stepsFor !== shownFamily;
         }
@@ -513,6 +522,7 @@
           delete item.dataset.stepState;
           item.querySelector('.create-step')?.removeAttribute('aria-current');
         }
+        return toggled;
       }
 
       /* Back goes to the nearest step before this one that can be opened;
@@ -634,10 +644,11 @@
           else delete host.dataset.createOwnStep;
         }
         syncBench();
-        renderStepBar(shown, current, shown === family ? reachable : new Set(['map']));
+        const barMoved = renderStepBar(
+          shown, current, shown === family ? reachable : new Set(['map']));
         renderStageLinks(family, current, reachable);
         if (model.ready) writeSteps(model);
-        if (changed) measureStrip();
+        if (changed || barMoved) measureStrip();
         if (stage === 'describe') queueBrief();
         syncAdvanced();
         // The control the author asked for, now that its stage is shown.
@@ -802,6 +813,9 @@
           if (!button || button.getAttribute('aria-disabled') === 'true') return;
           const seedEntry = button.dataset.createGo === 'build' && readModel().path === 'seed';
           go(button.dataset.createGo, { focus: seedEntry });
+          // Back to Import/Draw's choice the bar goes, and the button with
+          // it: the choice's heading takes the focus.
+          if (stepBar.hidden) focusStage(STAGE_OF[button.dataset.createGo]);
         });
         listen(stepBar, 'keydown', onStepKey);
         listen(node('create-foundry'), 'click', event => {

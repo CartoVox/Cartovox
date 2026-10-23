@@ -393,42 +393,21 @@ def _index_of_culture(cultures: List[Dict[str, Any]], key: str) -> Optional[int]
     return None
 
 
-def _realm_name_renames(lore: Dict[str, Any], overrides: Dict[str, Any]):
-    """Interpret old realm field names as canonical renames, without migration.
+def _canonical_renames(lore: Dict[str, Any], overrides: Dict[str, Any]) -> Dict[str, Any]:
+    """The author's renames, each realm's under its id.
 
-    Resolve against pristine identities before field merges. Explicit renames
-    win even when written under another supported alias of the same realm.
+    A realm rename may be keyed by the realm's id, its hearth key or its
+    name; it is resolved once against the pristine lore, before field merges
+    or an earlier save's renames move the names it could match.
     """
     renames = copy.deepcopy(overrides.get("renames") or {})
-    supplied = dict(renames.get("realms") or {})
     realms = lore.get("realms") or []
-    realm_renames = {}
-    explicit = set()
-    for key, value in supplied.items():
+    resolved = {}
+    for key, value in (renames.get("realms") or {}).items():
         index = _index_of_realm(realms, str(key))
-        if index is None:
-            realm_renames[key] = value
-        else:
-            explicit.add(index)
-            realm_renames[str(realms[index].get("id") or f"C{index + 1}")] = value
-    handled = set()
-    for key, fields in (overrides.get("realms") or {}).items():
-        if not isinstance(fields, dict) or "name" not in fields:
-            continue
-        realm = _find(realms, key)
-        index = next((i for i, row in enumerate(realms) if row is realm), None)
-        if index is None:
-            index = _index_of_realm(realms, str(key))
-        if index is None:
-            continue
-        value = fields["name"]
-        if index in explicit:
-            handled.add(index)
-        elif isinstance(value, str) and value:
-            handled.add(index)
-            realm_renames[str(realms[index].get("id") or f"C{index + 1}")] = value
-    renames["realms"] = realm_renames
-    return renames, handled
+        resolved[key if index is None else str(realms[index].get("id") or f"C{index + 1}")] = value
+    renames["realms"] = resolved
+    return renames
 
 
 def _apply_renames(lore: Dict[str, Any], names: Optional[Dict[str, Any]],
@@ -829,7 +808,7 @@ def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any
     """Return a copy of the lore with the author's overrides applied."""
     out = ensure_lore_field_status(copy.deepcopy(lore or {}))
     ov = _merge_defaults(overrides or {})
-    renames, legacy_realm_names = _realm_name_renames(out, ov)
+    renames = _canonical_renames(out, ov)
     from .government import apply_design
     from .lore import government_implied_by_name
     for realm in out.get("realms") or []:
@@ -878,8 +857,8 @@ def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any
             for field, value in fields.items():
                 if field in (FIELD_STATUS_KEY, "government", "government_design"):
                     continue
-                if field == "name" and any(out["realms"][i] is r for i in legacy_realm_names):
-                    continue
+                if field == "name":
+                    continue  # a realm is renamed under renames, so its prose and map follow
                 if field == "ruler" and isinstance(value, dict) \
                         and isinstance(r.get("ruler"), dict):
                     for ruler_field, ruler_value in value.items():
@@ -1285,13 +1264,13 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
                                         _planet_radius_km(world_dir), world_dir=world_dir)
     generated_for_subs = copy.deepcopy(lore)
 
-    generated_renames, _ = _realm_name_renames(generated_for_subs, ov)
+    generated_renames = _canonical_renames(generated_for_subs, ov)
     subs = _apply_renames(generated_for_subs, copy.deepcopy(pristine_names), generated_renames)
     # Export files already carry the previous edit, unlike immutable lore.
     # Include their current labels so a second rename refreshes them as well.
     current_lore = copy.deepcopy(summary.get("lore") or {})
     # Resolve aliases once against immutable lore. Looking up an old-name
-    # alias in already-renamed lore can otherwise revive a legacy field name.
+    # alias in already-renamed lore can otherwise match another realm.
     current_subs = _apply_renames(current_lore, copy.deepcopy(names), generated_renames)
     from .name_reconciliation import has_transfers
     if has_transfers(world_dir):

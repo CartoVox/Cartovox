@@ -112,7 +112,7 @@ def post_search(body: Body, _params: Mapping[str, str],
         seed_plan, count, budget = prepare(body.get('seed_plan'), body.get('count', 12),
                                            body.get('budget', 30))
     except (TypeError,ValueError,OverflowError) as error:
-        return JsonResponse({'error':str(error)},400)
+        return JsonResponse(error_body(error),400)
 
     progressive = progressive_search(body, lambda progress, cancelled: wire_result(search_candidates(
         body.get("brief"), count=count, budget=budget,

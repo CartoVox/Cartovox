@@ -805,7 +805,7 @@ def _name_sand_sea(forge, region) -> None:
 
     Built from the same stem rather than drawn afresh, so the forge's record
     of the names it has used, and every name drawn after this one, is
-    exactly what it would have been: a desert world's towns keep theirs.
+    exactly what it would have been: the regions named after it keep theirs.
     """
     etymology = getattr(forge, "etymology", {}).get("physiography", {})
     record = etymology.get(region["id"])

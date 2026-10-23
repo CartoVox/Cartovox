@@ -195,8 +195,10 @@ def keep_features(before: Optional[Mapping[str, Any]], stats: Dict[str, Any], gr
         # the author keyed to it would go to whichever river now lies within
         # reach -- and, unpaired, what the author keyed to it is released for
         # review instead of silently attaching to a number with no name.
+        # A river past the largest that the sea did not drown names nothing
+        # either, and is never paired with one that did.
         upper = {f"{prefix}{index}" for index, row in enumerate(rows, 1)
-                 if isinstance(row, Mapping) and row.get("upper_course")}
+                 if isinstance(row, Mapping) and (row.get("upper_course") or row.get("unnamed"))}
         matched = {new: old for new, old in matched.items() if new not in upper}
         wanted = {int(new[1:]): int(old[1:]) for new, old in matched.items()
                   if old[:1] == prefix and old[1:].isdigit()}
@@ -317,16 +319,21 @@ def keep_regions(world_dir: str, physiography: Dict[str, Any]) -> Dict[str, Any]
 
 def carry_region_names(before: Optional[Mapping[str, Any]], regions: List[Dict[str, Any]],
                        pairs: Mapping[str, str], forge: Any = None,
-                       retongued: bool = False) -> int:
+                       retongued: bool = False, taken: Iterable[str] = ()) -> int:
     """Give each natural region that is the same ground its previous generated name.
 
-    Runs after the forge has named the regions (world/physiography.name_regions)
-    and before the author's region renames are applied. The carried names are
-    reserved in the forge so nothing drawn after them repeats one.
+    Runs after the forge has named the regions (world/physiography.name_regions),
+    which is after every other feature is named and carried, and before the
+    author's region renames are applied. ``taken`` is the names the rest of
+    the world holds: the regions are named last so that a region merged or
+    split cannot change another feature's draw, so nothing else avoided the
+    names they carry, and a region whose name another feature now holds (or
+    another region carried) is named again; the other feature keeps its own.
     """
     old = (((before or {}).get("names") or {}).get("etymology") or {}).get("physiography") or {}
     speaks = spoken_by(forge) if forge is not None else None
-    carried, held = [], set()
+    others = {str(name).casefold() for name in taken if isinstance(name, str) and name}
+    carried, held, kept = [], set(), set()
     for region in regions:
         record = old.get(pairs.get(str(region.get("id")), ""))
         if not isinstance(record, Mapping) or not isinstance(record.get("name"), str) or not record["name"]:
@@ -337,7 +344,10 @@ def carry_region_names(before: Optional[Mapping[str, Any]], regions: List[Dict[s
             fresh = (forge.etymology.get("physiography") or {}).get(str(region.get("id"))) or {}
             if fresh.get("lang") and record.get("lang") and fresh["lang"] != record["lang"]:
                 continue  # the ground speaks another tongue now
+        if record["name"].casefold() in others or record["name"].casefold() in held:
+            continue  # another feature, or another region, holds it now
         held.add(record["name"].casefold())
+        kept.add(str(region.get("id")))
         if record["name"] == region.get("name"):
             continue
         region["name"] = record["name"]
@@ -349,21 +359,32 @@ def carry_region_names(before: Optional[Mapping[str, Any]], regions: List[Dict[s
     reserve, redraw = forge_hands(forge)
     if carried:
         reserve(carried)
-    # A new region drew its name from its number: in the number of a region
-    # that is gone it drew that region's name, and beside a carried name it
-    # may repeat one. Either way it gets a new one.
+    # A region drew its name from its number: in the number of a region that
+    # is gone it drew that region's name, and beside a carried name, or a name
+    # an author gave a town, it may repeat one. Either way it gets a new one.
     for region in regions:
         ident, name = str(region.get("id")), region.get("name")
-        if ident in pairs or not isinstance(name, str):
+        if ident in kept or not isinstance(name, str):
             continue
         previous = old.get(ident)
-        vacated = isinstance(previous, Mapping) and str(previous.get("name") or "").casefold() == name.casefold()
-        if vacated or name.casefold() in held:
+        vacated = (ident not in pairs and isinstance(previous, Mapping)
+                   and str(previous.get("name") or "").casefold() == name.casefold())
+        if vacated or name.casefold() in held or name.casefold() in others:
             fresh = redraw("physiography", ident)
             if fresh:
                 region["name"] = fresh[0]
                 forge.etymology.setdefault("physiography", {})[ident] = dict(fresh[1])
+        held.add(str(region.get("name")).casefold())
     return len(carried)
+
+
+def names_in_use(named: Mapping[str, Any]) -> List[str]:
+    """Every name ``named`` (NameForge.name_world, after the carry) gives a place."""
+    out = [named["world"]] if isinstance(named.get("world"), str) else []
+    for bucket in ("continents", "oceans", "waters", "ranges", "rivers", "rivers_far", "lakes",
+                   "deserts", "cities", "realms", "powers"):
+        out.extend(name for name in (named.get(bucket) or {}).values() if isinstance(name, str))
+    return out
 
 
 def _settlement_points(grid: Any, civ: Any) -> Dict[str, List[float]]:

@@ -135,6 +135,7 @@ html:has(body.scene-desk-open), .scene-desk-open { overflow: clip; }
 .scene-desk-open .scene-contextual-inspector {
   position: static; max-height: none; overflow: visible;
 }
+.scene-desk-open .scene-contextual-inspector[hidden] { display: none; }
 .scene-desk-open .scene-inspector-panel { overflow: visible; max-height: none; scrollbar-gutter: auto; }
 .scene-desk-open .scene-inspector-head { padding: var(--space-2); }
 .scene-desk-open .scene-inspector-tabs { display: flex; flex-wrap: wrap; padding: 0 var(--space-2) var(--space-2); }

@@ -937,6 +937,23 @@ def requested_changes(base_cfg: Any, changes: Mapping[str, Any]):
     return fields, changed, rejected
 
 
+def current_settings(world_dir: str) -> Dict[str, Any]:
+    """This world's own value of each setting a comparison may change.
+
+    The Climate Lab shows it beside the field and starts the field from it,
+    so typing a new value is plainly typing a new value. The global
+    temperature has none: it is a change from the world as built.
+    """
+    from .config import load_saved_config
+    from .manifest import read_json
+
+    cfg, _migration = load_saved_config(
+        read_json(os.path.join(world_dir, "world_config.json"), {}) or {})
+    values = {name: getattr(cfg, name, None) for name in COMPARABLE}
+    return {name: value for name, value in values.items()
+            if isinstance(value, (int, float, str)) and not isinstance(value, bool)}
+
+
 def _number(value: Any) -> str:
     return f"{value:g}" if isinstance(value, (int, float)) else str(value)
 

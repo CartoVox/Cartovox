@@ -34,12 +34,13 @@ from those fields (world/regional_coasts.py calls :func:`build`):
   lagoon inside. An atoll island the world built is drawn as a ring of land
   round a lagoon with one pass to the sea.
 * **Cays** are single fine cells raised on the barrier and bank reefs in
-  proportion to ``cay_density`` (and motus on an atoll's ring), drawn where
-  :data:`CAY_KM` covers half a fine cell.
+  proportion to ``cay_density`` (and motus on an atoll's ring).
 
-Features narrower than half a fine cell are not drawn (the coarser maps leave
-them to the finer ones). A parent sea cell keeps more than half its fine
-cells as water (:data:`MAX_SEA_BLOCK_LAND`).
+A spit, cay or barrier is drawn at least one fine cell wide, a map's
+cartographic exaggeration, where it covers :data:`DRAW_SHARE` of a fine
+cell: an 8x map of the Full grid (3.3 km cells) draws a 1 km spit as a line
+of single cells, a 4x map (6.7 km) leaves it to the finer maps. A parent sea
+cell keeps more than half its fine cells as water (:data:`MAX_SEA_BLOCK_LAND`).
 """
 
 from __future__ import annotations
@@ -53,7 +54,6 @@ import numpy as np
 
 from . import downscale as ds
 from .coastal_deposits import BARRIER_SEAWARD_DEPTH_M, LAGOON_DEPTH_M
-from .coastal_forms import COVER_SHARE
 from .regional_refinement_geometry import _neighbourhood
 
 #: The saved fields this module reads (world/coastal_deposits.py FIELDS).
@@ -100,6 +100,12 @@ CAY_HEIGHT_M = 1.5
 #: Most of a parent sea cell's fine cells that may be land: fewer than
 #: half, so the parent's sea is still sea at its own scale.
 MAX_SEA_BLOCK_LAND = 0.49
+#: Least share of a fine cell a spit, a cay or a barrier must cover to be
+#: drawn; it is drawn a whole cell wide. At half a cell (the coast forms'
+#: ``COVER_SHARE``) a 1 km spit or cay waited for a 16x map, so an 8x map of
+#: a reef coast drew none; at a quarter an 8x map draws them, still one cell
+#: across, and a 4x map does not.
+DRAW_SHARE = 0.25
 #: Own noise stream, so a world's deposits move nothing else.
 SEED_SALT = 0xDE9_051F
 
@@ -192,7 +198,7 @@ def build(z, land, coarse, coarse_z, coarse_land, factor, *, sea_level, dy_km, d
     # -- spits past the corners ----------------------------------------------
     density = coarse.get("spit_density")
     spits = 0
-    if density is not None and SPIT_WIDTH_KM >= COVER_SHARE * cell_km:
+    if density is not None and SPIT_WIDTH_KM >= DRAW_SHARE * cell_km:
         built_c = np.zeros(coarse_land.shape, bool) if built is None else built > 0
         shore = land & _neighbourhood(~land, np.max)
         for row, col in zip(*np.nonzero(~coarse_land & (density >= SPIT_MIN) & ~built_c)):
@@ -211,7 +217,7 @@ def build(z, land, coarse, coarse_z, coarse_land, factor, *, sea_level, dy_km, d
         start = np.maximum(LAGOON_KM[0] + (LAGOON_KM[1] - LAGOON_KM[0]) * strength,
                            1.9 * cell_rows)
         # Offshore in the parent's own sea cells: the parent's land stays land.
-        zone = ((strength >= BARRIER_MIN) & (width >= COVER_SHARE * cell_rows)
+        zone = ((strength >= BARRIER_MIN) & (width >= DRAW_SHARE * cell_rows)
                 & open_sea & ~built_zone & parent_sea)
         strip = (zone & (distance >= start) & (distance < start + np.maximum(width, cell_rows))
                  & (depth <= BARRIER_SEAWARD_DEPTH_M))
@@ -261,12 +267,12 @@ def build(z, land, coarse, coarse_z, coarse_land, factor, *, sea_level, dy_km, d
             ring &= ~land & ~raised & ~water
             kind[ring] = KINDS["atoll_reef"]
             kind[inside & ~land & ~raised & ~water & (kind == 0)] = KINDS["reef_lagoon"]
-            if CAY_KM >= COVER_SHARE * cell_km:
+            if CAY_KM >= DRAW_SHARE * cell_km:
                 lift(ring & (uniform_cays > 1.0 - MOTU_SHARE), CAY_HEIGHT_M, KINDS["cay"], 1)
             rings += 1
         report["atoll_rings"] = rings
         cays = coarse.get("cay_density")
-        if cays is not None and CAY_KM >= COVER_SHARE * cell_km:
+        if cays is not None and CAY_KM >= DRAW_SHARE * cell_km:
             share = np.clip(ds._bilinear(cays, factor), 0.0, 1.0) * CAY_SHARE
             lift(np.isin(kind, (KINDS["barrier_reef"], KINDS["bank_reef"]))
                  & (uniform_cays > 1.0 - share), CAY_HEIGHT_M, KINDS["cay"], 1)

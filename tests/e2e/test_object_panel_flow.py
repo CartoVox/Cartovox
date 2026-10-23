@@ -11,6 +11,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from playwright.sync_api import expect
 
 from test_sculpt_protection_flow import raise_sculptor
 
@@ -112,16 +113,29 @@ def test_the_scene_inspector_is_the_same_object_panel(atlas_page, tmp_path):
     assert actions.get_attribute('aria-label') == 'Selected object actions'
     inspector.screenshot(path=str(tmp_path / 'scene-object-panel.png'))
 
-    # Escape in a field puts the inspector away, as its close does; focus
-    # goes somewhere visible, and the Inspector button brings it back.
+    # Escape in a field puts the inspector away, as its close does, and
+    # only the inspector: the sidebar and the scene's tasks in it stay.
+    # Focus goes somewhere visible, and the Inspector button brings it back.
     page.locator('#render-object-x').focus()
     page.keyboard.press('Escape')
     sidebar = page.locator('#scene-task-sidebar')
-    assert sidebar.is_hidden()
+    toggle = page.locator('#scene-inspector-toggle')
+    expect(inspector).to_be_hidden()
+    expect(sidebar).to_be_visible()
+    expect(page.locator('#render-composition-controls')).to_be_visible()
+    expect(toggle).to_have_attribute('aria-expanded', 'false')
     assert page.evaluate("""() => document.activeElement !== document.body
         && document.activeElement.getClientRects().length > 0""")
-    page.locator('#scene-inspector-toggle').click()
-    assert inspector.is_visible()
+    page.screenshot(path=str(tmp_path / 'scene-inspector-put-away.png'))
+    toggle.click()
+    expect(inspector).to_be_visible()
+    expect(toggle).to_have_attribute('aria-expanded', 'true')
     inspector.locator('[data-panel-close]').click()
-    assert sidebar.is_hidden()
-    assert page.locator('#scene-inspector-toggle').evaluate("el => el === document.activeElement")
+    expect(inspector).to_be_hidden()
+    expect(sidebar).to_be_visible()
+    assert toggle.evaluate("el => el === document.activeElement")
+    # With the inspector shown, the Inspector button still folds the sidebar.
+    toggle.click()
+    expect(inspector).to_be_visible()
+    toggle.click()
+    expect(sidebar).to_be_hidden()

@@ -47,13 +47,21 @@ window.AtlasSceneDesk = {mount({editor, authoring, canvasColumn, toolRail, inspe
   const inspectorToggle = make('button', 'btn btn-ghost scene-inspector-toggle');
   inspectorToggle.type = 'button'; inspectorToggle.id = 'scene-inspector-toggle';
   inspectorToggle.textContent = 'Inspector';
-  inspectorToggle.setAttribute('aria-controls', sidebar.id);
+  inspectorToggle.setAttribute('aria-controls', `${sidebar.id} ${inspector.id}`);
   function showInspector(show) {
     sidebar.hidden = !show;
+    if (show) inspector.hidden = false;
     authoring.classList.toggle('is-inspector-collapsed', !show);
     inspectorToggle.setAttribute('aria-expanded', String(show));
   }
-  inspectorToggle.addEventListener('click', () => showInspector(sidebar.hidden));
+  // The inspector's close (and Escape in it) puts only the inspector away:
+  // the scene's tasks below it stay in the sidebar. The Inspector button
+  // brings it back; pressed with the inspector shown, it folds the sidebar.
+  function putInspectorAway() {
+    inspector.hidden = true;
+    inspectorToggle.setAttribute('aria-expanded', 'false');
+  }
+  inspectorToggle.addEventListener('click', () => showInspector(sidebar.hidden || inspector.hidden));
   // Explicit task/search choices reveal their controls even after a collapse.
   finder.addEventListener('click', event => {
     if (event.target.closest('nav button, #scene-search-results button')) showInspector(true);
@@ -152,5 +160,5 @@ window.AtlasSceneDesk = {mount({editor, authoring, canvasColumn, toolRail, inspe
   // A viewpoint is a way of looking at the drawing, so going to one (a pin on
   // the preview, or Go to in Viewpoints) puts the drawing back on screen.
   return {refresh() { previewDismissed = false; showPreview(false); sidebar.scrollTop = 0; },
-    closePreview: dismissPreview};
+    closePreview: dismissPreview, putInspectorAway};
 }};

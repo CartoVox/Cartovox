@@ -103,14 +103,21 @@ def _lake_ids(grid, hyd):
     return np.where(lake, np.asarray(ids), -1)
 
 
+#: How many of the largest rivers a world names (the rivers whose valleys the
+#: sea drowned are named as well).
+RIVERS_NAMED = 60
+
+
 def measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
-                 aridity, fantasy=None):
+                 aridity, fantasy=None, drowned=()):
     """
     The measurements the name forge needs, without writing anything.
 
     Names have to exist before the atlas is drawn, but the dossier is written
     after; this runs the component labelling once so both stages see the same
     numbered features and a name never drifts between map and text.
+    ``drowned`` is the traced rivers whose valleys the sea drowned
+    (world/coastal_forms.drowned_rivers): each is named, however small.
     """
     area = grid.cell_area_km2
     out = {"landmasses": [], "mountain_ranges": [], "rivers": [], "deserts": []}
@@ -147,7 +154,13 @@ def measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
     # place but not a name of its own: the river leaving the lake is the same
     # river, named under the lowest one's number.
     upper = upper_courses(hyd)
-    for index in ranked_rivers(hyd.rivers)[:60]:
+    ranked = ranked_rivers(hyd.rivers)
+    # The largest sixty are named; past them, only a river whose valley the
+    # sea drowned, so a firth or a ria carries its river's name. The list
+    # runs on to the last of those, every rank holding its number, and the
+    # rest of it names nothing.
+    reach = max([RIVERS_NAMED] + [place + 1 for place, index in enumerate(ranked) if index in drowned])
+    for place, index in enumerate(ranked[:reach]):
         riv = hyd.rivers[index]
         path = riv.get("path")
         if path is not None and len(path):
@@ -158,6 +171,8 @@ def measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
         row = {"basin_km2": rank_area(riv), "row": jr, "col": jc}
         if index in upper:
             row["upper_course"] = True
+        if place >= RIVERS_NAMED:
+            row["drowned" if index in drowned and index not in upper else "unnamed"] = True
         out["rivers"].append(row)
 
     # Lakes, so they can be named and therefore labelled. An unnamed lake is an

@@ -550,10 +550,16 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
 /* The planet folded: one pill on the stage's top row, framed like the task
    rail opposite it, rather than an empty header card under the resolution
    line. The pill opens the card; the resolution line stands beside it
-   (world-panel-manager.js measures the pill). */
+   (world-panel-manager.js measures the pill). The card's one close stays
+   beside the pill, so a folded planet can still be put away. */
 @layer workspaces {
 
 #app #tab-studio #world-planet > .planet-pill { display: none; }
+#app #tab-studio #world-planet.is-folded:not(.is-put-away) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
 #app #tab-studio #world-planet.is-folded {
   width: auto;
   height: var(--world-task-rail-height);
@@ -563,7 +569,12 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
   box-shadow: inset 0 0 0 1px var(--dock-line), var(--shadow-instrument);
 }
 #app #tab-studio #world-planet.is-folded > .planet-pill { display: inline-flex; height: 100%; white-space: nowrap; }
-#app #tab-studio #world-planet.is-folded > :not(.planet-pill) { display: none; }
+#app #tab-studio #world-planet.is-folded > :not(.planet-pill, .panel-head) { display: none; }
+#app #tab-studio #world-planet.is-folded > .panel-head,
+#app #tab-studio #world-planet.is-folded > .panel-head > .btn-row { display: contents; }
+#app #tab-studio #world-planet.is-folded > .panel-head > :not(.btn-row),
+#app #tab-studio #world-planet.is-folded > .panel-head > .btn-row > :not(#btn-close-planet) { display: none; }
+#app #tab-studio #world-planet.is-folded #btn-close-planet { order: 1; flex: none; }
 }
 
 @media (min-width: 900px) {

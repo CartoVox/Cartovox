@@ -369,6 +369,13 @@ class CompareTests(Fixture):
         self.assertIn("resolution", out)
         self.assertIn("not a value to quote", out["note"])
 
+    def test_the_lab_starts_from_the_values_a_comparison_changes_from(self):
+        settings = lab.current_settings(self.world)
+        out = lab.compare_climate(self.world, {"axial_tilt_deg": 40.0})
+        self.assertEqual(settings["axial_tilt_deg"], out["changed"]["axial_tilt_deg"]["from"])
+        self.assertEqual(set(settings) - set(lab.COMPARABLE), set())
+        self.assertNotIn("global_temperature_change_c", settings)
+
     def test_an_out_of_range_change_is_clamped_rather_than_run(self):
         out = lab.compare_climate(self.world, {"axial_tilt_deg": 5000.0})
         self.assertLess(out["changed"]["axial_tilt_deg"]["to"], 5000.0)

@@ -97,9 +97,12 @@ def get_climate_seasons(_world_id: str, world_dir: str, query: Query,
         except ValueError as exc:
             return JsonResponse({"error": str(exc)}, 400)
     try:
-        from world.climate_lab import seasonal_frames
-        return JsonResponse(seasonal_frames(
-            world_dir, query_value(query, "layer", "temperature"), at=at))
+        from world.climate_lab import current_settings, seasonal_frames
+        payload = seasonal_frames(
+            world_dir, query_value(query, "layer", "temperature"), at=at)
+        # What the Climate Lab's "change one thing" field starts from.
+        payload["settings"] = current_settings(world_dir)
+        return JsonResponse(payload)
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, ValueError) as exc:
