@@ -222,7 +222,8 @@ def post_import_candidates(body: Body, _params: Mapping[str, str],
         if refusal:
             return JsonResponse({"error": refusal}, 400)
 
-    def run(progress, cancelled):
+    def run(progress: Callable[[dict[str, Any]], None] | None,
+            cancelled: Callable[[], bool] | None) -> dict[str, Any]:
         return search(inputs, terrain, count=count, search_seed=search_seed,
                       plan_only=plan_only, on_progress=progress, cancelled=cancelled)
 
