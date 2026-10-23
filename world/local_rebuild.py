@@ -230,8 +230,6 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     for built in getattr(hyd_saved, "built_deltas", None) or []:
         fan[np.asarray(built["cells"], dtype=np.int64)] = True
     fan = fan.reshape(land.shape)
-    if np.any(delta[fan]):
-        raise LocalUnavailable("the edit reshapes a delta the world built out into the sea")
     # Valleys the sea drowned (world/coastal_forms.py) are read off the
     # ground within their reach inland and the rivers that run into them. As
     # with the fans, they stand as the last full rebuild left them unless the
@@ -244,10 +242,6 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     from .coastal_forms import MAX_REACH_KM
     from .edit_influence import _dilate
     reach = int(np.ceil(MAX_REACH_KM / (np.pi * float(grid.radius_km) / grid.h)))
-    if formed.any():
-        if (_dilate(delta != 0, reach) & formed).any():
-            raise LocalUnavailable("the edit moves ground within reach of a valley or "
-                                   "estuary the sea drowned")
     # Barriers, lagoons, spits and atoll islands the sea built
     # (world/coastal_deposits.py) are read off the coast within the drift's
     # reach along it: held the same way, and the same refusal when the edit
@@ -257,12 +251,21 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     deposit = getattr(hyd_saved, "coastal_deposit_m", None)
     deposited = (np.zeros(land.shape, dtype=bool) if deposit is None
                  else np.asarray(deposit, dtype=np.float64) != 0)
-    if deposited.any():
-        from .coastal_deposits import REACH_KM as DEPOSIT_REACH_KM
-        deposit_reach = int(np.ceil(DEPOSIT_REACH_KM / (np.pi * float(grid.radius_km) / grid.h)))
-        if (_dilate(delta != 0, deposit_reach) & deposited).any():
+    from .coastal_deposits import REACH_KM as DEPOSIT_REACH_KM
+    deposit_reach = int(np.ceil(DEPOSIT_REACH_KM / (np.pi * float(grid.radius_km) / grid.h)))
+
+    def refuse_held_ground(moved_ground):
+        if np.any(moved_ground[fan]):
+            raise LocalUnavailable("the edit reshapes a delta the world built out into the sea")
+        if formed.any() and (_dilate(moved_ground, reach) & formed).any():
+            raise LocalUnavailable("the edit moves ground within reach of a valley or "
+                                   "estuary the sea drowned")
+        if deposited.any() and (_dilate(moved_ground, deposit_reach) & deposited).any():
             raise LocalUnavailable("the edit moves ground within reach of a barrier, "
                                    "lagoon or spit the sea built")
+
+    # The sculpt itself first, before the erosion passes are paid for.
+    refuse_held_ground(delta != 0)
     # Raised out of the sea after the repair, as the fans were.
     built_up = deposited & land
     sealed = sealed_mask(grid, region_briefs)
@@ -287,6 +290,10 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     if record_wear is not None and record_wear["cells_worn"]:
         step(f"  erosion: the edited ground worn on {record_wear['cells_worn']} cells "
              f"(down by up to {record_wear['lowered_m']:,.0f} m)")
+    # Then everything the passes moved with it: a river line's valley is cut
+    # by them and is in no sculpt, and held ground keeps its saved heights
+    # only if the edit's ground comes nowhere near it.
+    refuse_held_ground(before != saved_before)
     protected = np.zeros(land.shape, dtype=bool)
     if wear_protection is not None:
         protected |= wear_protection.mask
