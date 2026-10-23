@@ -299,6 +299,9 @@ This note grows as the work lands.
   it does.
 - Name your world before you build it: the Build step has an optional "Name
   this world" field; leave it blank for a generated name.
+- While it waits, a build's window says "Waiting to build" and that shaping
+  the terrain opens once the build reaches it, instead of offering "Shape
+  the terrain now" before anything has started.
 
 ## Imported and drawn worlds
 
@@ -743,7 +746,7 @@ This note grows as the work lands.
   all year, towns stop beside them, and a town at an oasis gets a spring in
   its town plan. The irrigation map and the Agricultural calendar show them.
 - The cell inspector no longer describes irrigated fields where nobody
-  farms: on ground no settlement works, its water reading says the ground
+  farms: on ground no settlement stands on, its water reading says the ground
   "could be irrigated" from a river, oasis or flood, and that no settlement
   farms it yet.
 - The cell inspector opens on a short summary of the place (name, height,
