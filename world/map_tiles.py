@@ -26,9 +26,14 @@ from .windows_safe import replace_file
 
 TILE_SIZE = 512
 MAX_LEVEL = 6
-VERSION = 3
+#: 4: biome class boundaries are drawn smooth between cell centres once a
+#: cell is SMOOTH_CLASSES_FROM tile pixels wide.
+VERSION = 4
 VIEWS = frozenset(("relief", "biomes"))
 CACHE_BYTES = 128 * 1024 * 1024
+#: Tile pixels per simulation cell from which class edges are smoothed. Below
+#: it a cell is a few pixels and its square edge is already invisible.
+SMOOTH_CLASSES_FROM = 4
 DEPENDENCIES = ("world_data.npz", "world_config.json", "world_summary.json",
                 "hydrology_graph.json")
 _LOCK = threading.RLock()
@@ -187,6 +192,31 @@ def _projected_runs(source, projection):
     return source.projected_courses
 
 
+def _smoothed_classes(field, cell_land, nearest, land, continuous):
+    """Class boundaries drawn as curves between cell centres, for appearance.
+
+    Each class present in the tile is interpolated as a 0/1 indicator and a
+    pixel takes the class with the largest weight, choosing among land
+    classes on the drawn land and sea classes on the drawn sea, so the fill
+    meets the coast's ink. Interpolation passes through the samples, so a
+    cell's centre keeps its saved class; every pixel's class is one saved in
+    the cells around it. Where neither side has weight the nearest cell's
+    class stays, as it was drawn before.
+    """
+    result = nearest.copy()
+    for side, cells in ((land, cell_land), (~land, ~cell_land)):
+        best = np.zeros(nearest.shape, dtype=np.float64)
+        for value in np.unique(nearest):
+            indicator = (field == value) & cells
+            if not indicator.any():
+                continue
+            weight = continuous(indicator.astype(np.float32))
+            wins = side & (weight > best)
+            result[wins] = value
+            best = np.where(wins, weight, best)
+    return result
+
+
 def _path(points: np.ndarray) -> str:
     return " ".join(f'{"M" if i == 0 else "L"}{x:.2f},{y:.2f}'
                     for i, (x, y) in enumerate(points))
@@ -268,7 +298,11 @@ def _draw(source, view: str, bounds: dict, options: dict):
         categories = source.biome_spec["categories"]
         selected = set(options["include"] if options["include"] is not None
                        else (row["key"] for row in categories))
-        rgb = _paint_categories(rgb, shade, categorical(source.biome_id),
+        classes = categorical(source.biome_id)
+        if scale >= SMOOTH_CLASSES_FROM:
+            classes = _smoothed_classes(source.biome_id, coast > 0, classes,
+                                        land, continuous)
+        rgb = _paint_categories(rgb, shade, classes,
                                 categories, selected, land, view)
         rgb = _paint_lakes(rgb, _FieldBundle({"lake": hydro.lake,
                            "salt_pan": hydro.salt_pan}), options["lakes"])
@@ -334,12 +368,15 @@ def _draw(source, view: str, bounds: dict, options: dict):
     image = image.crop((halo, halo, halo + TILE_SIZE, halo + TILE_SIZE))
     png = io.BytesIO()
     from .render_studio import honesty, honesty_png_metadata
+    drawn = {"simulation_resolution_unchanged": True}
+    if view == "biomes" and scale >= SMOOTH_CLASSES_FROM:
+        drawn["class_edges"] = ("Smoothed between cell centres for appearance; "
+                                "every cell keeps its saved class.")
     metadata = honesty_png_metadata(
         honesty(source.columns, source.rows, source.radius_km, bounds["width"]),
-        "Interactive map tile", extra={"bounds": bounds, "simulation_resolution_unchanged": True})
+        "Interactive map tile", extra={"bounds": bounds, **drawn})
     image.save(png, format="PNG", pnginfo=metadata, compress_level=3)
-    return png.getvalue(), {"size": TILE_SIZE, "paths": paths,
-                            "simulation_resolution_unchanged": True}
+    return png.getvalue(), {"size": TILE_SIZE, "paths": paths, **drawn}
 
 
 def _trim(cache_dir: Path):

@@ -223,3 +223,43 @@ def test_a_saved_course_is_drawn_where_it_was_saved(world):
     # Split where it crosses the lake, so it arrives as two runs.
     first, last = source.runs[0][0], source.runs[-1][0]
     assert tuple(first[0]) == (17.5, 18.5) and tuple(last[-1]) == (36.5, 29.5)
+
+
+def test_smoothed_class_edges_keep_every_cell_centre_and_invent_no_class():
+    from world.render_studio import sample_categorical, sample_continuous
+    rng = np.random.default_rng(4)
+    field = rng.choice(np.array([3, 7, 12, 20], dtype=np.int16), size=(12, 24))
+    cell_land = np.ones(field.shape, dtype=bool)
+    cell_land[:, :6] = False
+    field[:, :6] = 0
+    box, size = (2.0, 2.0, 10.0, 10.0), (64, 64)  # eight pixels per cell
+    nearest = sample_categorical(field, box, size)
+    land = sample_continuous(np.where(cell_land, 1.0, -1.0), box, size) > 0
+    smooth = map_tiles._smoothed_classes(
+        field, cell_land, nearest, land, lambda a: sample_continuous(a, box, size))
+    assert not np.array_equal(smooth, nearest)
+    # Pixel (4, 4) of each cell is its centre: the saved class, exactly.
+    assert np.array_equal(smooth[4::8, 4::8], field[2:10, 2:10])
+    # Every pixel takes a class saved in the cells about it, and a land
+    # class only on land.
+    for y, x in np.ndindex(smooth.shape):
+        row, column = 2 + y // 8, 2 + x // 8
+        around = field[max(row - 1, 0):row + 2, max(column - 1, 0):column + 2]
+        assert smooth[y, x] in around
+        if land[y, x] and smooth[y, x] != nearest[y, x]:
+            assert smooth[y, x] != 0
+
+
+def test_biome_tiles_say_their_class_edges_are_drawn(world, monkeypatch):
+    with monkeypatch.context() as patch:
+        # Cells a few pixels wide keep their nearest-cell drawing.
+        patch.setattr(map_tiles, "SMOOTH_CLASSES_FROM", 100)
+        coarse = json.loads(map_tiles.render_tile(str(world), "biomes", 0, 0, 0,
+                                                  geography=True).read_text())
+    assert "class_edges" not in coarse
+    fine = json.loads(map_tiles.render_tile(str(world), "biomes", 3, 3, 3,
+                                            geography=True).read_text())
+    assert "every cell keeps its saved class" in fine["class_edges"]
+    with Image.open(map_tiles.render_tile(str(world), "biomes", 3, 3, 3)) as image:
+        assert "class_edges" in image.text["Description"] or any(
+            "class_edges" in value for value in image.text.values())
