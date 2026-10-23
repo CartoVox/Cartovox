@@ -211,6 +211,11 @@ ANDEAN_CRUST_KM = (-520.0, -220.0)
 #: the setting.
 ARC_TRENCH_REACH_SHARE = 150.0 / 190.0
 
+#: Where the deepest soundings start to give, as a share of the trench depth
+#: setting below the abyssal plain: about 9,960 m at the defaults, where it
+#: was put when it was a fixed 1.12 of the setting.
+TRENCH_FLOOR_SHARE = 0.49
+
 #: How evenly a stretch of trench may split its vote on which plate goes down
 #: (Tectonics._one_slab), as a share of a unanimous vote, before it has no
 #: majority and the older plate goes down instead.
@@ -2687,8 +2692,13 @@ class Tectonics:
 
         # A fast trench cut into old, deep floor would sound below any real
         # one; a soft floor keeps the deepest sounding in the same range as a
-        # real hadal trench.
-        floor = cfg.trench_depth_m * 1.12
+        # real hadal trench. It hangs below the abyssal plain by a share of
+        # the trench's own cut, so the trench depth setting moves the deepest
+        # soundings and nothing else. It used to be the trench depth itself
+        # times 1.12, a depth below sea level: a shallower setting raised it
+        # into the abyss and pressed the whole ocean up against it, and 0 --
+        # no trenches -- left every sea about a kilometre deep.
+        floor = cfg.abyssal_floor_m + TRENCH_FLOOR_SHARE * cfg.trench_depth_m
         elev = np.where(elev < floor, floor - np.sqrt(np.maximum(floor - elev, 0)) * 12.0, elev)
 
         # Same treatment at the top. Crust cannot support arbitrary stacking of

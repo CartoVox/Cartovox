@@ -1248,8 +1248,14 @@ DEFINITIONS: Dict[str, str] = {
     "oceanic_base_m": "The depth ordinary oceanic crust sits at.",
     "abyssal_floor_m": "The depth of the deep abyssal plain, away from ridges "
                        "and trenches.",
-    "trench_depth_m": "How deep a subduction trench cuts below the "
-                      "surrounding sea floor.",
+    "trench_depth_m": "How far a subduction trench cuts below the sea floor "
+                      "around it where the plates close fastest. At the "
+                      "default the deepest trenches sound about 11 km below "
+                      "sea level, as Earth's Mariana Trench does. A smaller "
+                      "cut gives shallower trenches and leaves the rest of "
+                      "the ocean floor where it was; 0 cuts none, so the "
+                      "abyssal plain is the deepest water. Trench reach sets "
+                      "how wide they are.",
     "collision_reach_km": "How far inland a continental collision raises "
                           "ground. Wider makes broad plateaux; narrower makes "
                           "a single sharp range.",
@@ -1656,6 +1662,7 @@ HINTS: Dict[str, str] = {
     "max_orogeny_m": "Height of the tallest collision belt.",
     "summit_soft_ceiling_m": "Peaks above this are compressed rather than clipped.",
     "ridge_height_m": "Mid-ocean ridge swell above the abyssal plain.",
+    "trench_depth_m": "0 cuts no trenches; the default's deepest are about 11 km, like Earth's.",
     "trench_reach_km": "Wider spreads trenches into broad deep basins; Earth's are 60-70 km across.",
     "range_spacing_km": "Distance between parallel ranges in a belt; wider gives fewer, greater ranges.",
     "range_relief_share": "How deep the valleys between ranges cut; 0 is one smooth swell.",
