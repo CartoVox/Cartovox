@@ -336,7 +336,6 @@ def patch_name(_world_id: str, world_dir: str, body: Body,
         get_lore_overrides, reapply_to_world, save_lore_overrides,
     )
     from world.manager import invalidate_search_index
-    from world.manifest import update_manifest
     from world.naming import choose_name, load_name_choices, write_name_registry
 
     try:
@@ -364,10 +363,9 @@ def patch_name(_world_id: str, world_dir: str, body: Body,
     registry = write_name_registry(
         world_dir, summary.get("names") or {},
         int((load_manifest(world_dir) or {}).get("seed") or 0))
-    update_manifest(world_dir, {"health": {
-        "maps_stale": True,
-        "reason": "A locked name changed; regenerate map labels when ready.",
-    }})
+    # reapply_to_world marks the drawn labels stale when a name in them
+    # changed, as it does for Rename everything and the Lore editor. A new
+    # meaning for the same name is not in the ink, so it leaves them current.
     record_revision(
         world_dir, kind="name_choice", label=f"Locked {selected}",
         resolved_config=read_json(
