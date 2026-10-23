@@ -4,6 +4,17 @@ Delta V12 is the twelfth Delta release. Everything below is new or fixed
 since Delta V11, which was shared with invited testers on 23 October 2026.
 This note grows as the work lands.
 
+## Imported and drawn worlds
+
+- Imported and drawn maps have a Candidates step before Build. Choose from
+  6, 9 or 12 versions of your world: each keeps your coastline, guide
+  layers, drawn places and answers, and raises its mountains and rivers
+  differently. Compare them side by side and build the one you pick.
+- The world built from a chosen card keeps its seed, and the World panel
+  says whether its ranges stand where the card showed them. If your map
+  already fixes its own heights, the step says so and goes straight to
+  Build.
+
 ## Editing a built world
 
 - Sculpt has a new Built island tool. Draw a shape in the sea or against a
