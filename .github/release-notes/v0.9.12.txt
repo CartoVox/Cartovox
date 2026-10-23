@@ -696,6 +696,10 @@ reshapes their coasts, so the rivers, towns and names along them can change.
   laptop screen without scrolling.
 - "Update all" in the Library lists every change the oldest of your worlds
   lacks. Before, it showed only the first change of each release.
+- If a rebuild fails part way through saving, or CartoVox closes while it
+  saves, your world is put back exactly as it was: the maps, the inspector,
+  exports and the Library card keep the last good version, and the message
+  says nothing was lost, so you can simply try again.
 
 ## Settings and the app
 
