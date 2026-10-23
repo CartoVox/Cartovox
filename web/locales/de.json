@@ -8422,6 +8422,8 @@
     "{tier} largest landmass": "{tier}: größte Landmasse",
     "{tier} major continents": "{tier}: große Kontinente",
     "{tier} structural fit": "{tier}: strukturelle Übereinstimmung",
+    "{tier} world complete · publication plates are optional": "Welt ({tier}) fertig · Publikationstafeln sind optional",
+    "{tier} world · choose drawing quality or simulation detail": "Welt ({tier}) · Zeichenqualität oder Simulationsdetail wählen",
     "{title} prepared. {guidance} Nothing has been changed yet.": "{title}: vorbereitet. {guidance} Noch wurde nichts geändert.",
     "{title} ready — click once to place it": "{title} bereit — klicke einmal, um es zu setzen",
     "{title}. The hatching on the map is this clearing; the woodland itself grows after {review}.": "{title}. Die Schraffur auf der Karte ist diese Rodung; der Wald selbst ändert sich nach „{review}“.",

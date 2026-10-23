@@ -8422,6 +8422,8 @@
     "{tier} largest landmass": "{tier}: mayor masa terrestre",
     "{tier} major continents": "{tier}: continentes principales",
     "{tier} structural fit": "{tier}: ajuste estructural",
+    "{tier} world complete · publication plates are optional": "Mundo ({tier}) completo · las láminas de publicación son opcionales",
+    "{tier} world · choose drawing quality or simulation detail": "Mundo ({tier}) · elige la calidad del dibujo o el detalle de la simulación",
     "{title} prepared. {guidance} Nothing has been changed yet.": "{title}: listo. {guidance} Aún no se ha cambiado nada.",
     "{title} ready — click once to place it": "{title} listo — haz clic una vez para colocarlo",
     "{title}. The hatching on the map is this clearing; the woodland itself grows after {review}.": "{title}. El rayado del mapa es este claro; el bosque en sí cambia tras «{review}».",

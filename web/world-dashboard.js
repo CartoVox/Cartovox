@@ -306,6 +306,16 @@
           && world.seed != null);
         const bestDrawingEnabled = bestDrawingAvailable
           && context.bestMapDrawingsPreferred?.();
+        /* The tier the world was last built at, as its own build record
+           says (world/build_history.py), else as its grid says. A Full
+           build with its plates deferred used to read "Quick world
+           complete" here, whatever the author had chosen. */
+        const lastBuild = (Array.isArray(manifest.builds) ? manifest.builds : [])
+          .filter(row => Helpers?.BUILD_TIERS?.[row?.tier]).slice(-1)[0];
+        const builtTier = lastBuild?.tier || (savedResolution.reduced ? 'quick' : 'full');
+        const outputHeading = simulationUpgradeAvailable
+          ? t('{tier} world · choose drawing quality or simulation detail', { tier: t(Helpers?.BUILD_TIERS?.[builtTier] || 'Quick') })
+          : t('{tier} world complete · publication plates are optional', { tier: t(Helpers?.BUILD_TIERS?.[builtTier] || 'Full') });
         const bestDrawingWidth = Number(savedResolution.width || 0) * 4;
         const bestDrawingHeight = Number(savedResolution.height || 0) * 4;
         if (world.legacy) {
@@ -450,9 +460,7 @@
             <span>${state.activeWorldId ? 'Saved project' : 'Preview only'}</span>
           </div>
           ${simulationUpgradeAvailable || bestDrawingAvailable || atlasLater ? `<div class="dashboard-atlas-action dashboard-output-action">
-            <strong>${simulationUpgradeAvailable
-              ? 'Quick world · choose drawing quality or simulation detail'
-              : 'Quick world complete · publication plates are optional'}</strong>
+            <strong>${escapeHtml(outputHeading)}</strong>
             ${bestDrawingAvailable ? `<span><b>Best-quality drawings</b> redraw eligible maps at 4×${bestDrawingWidth && bestDrawingHeight
               ? ` (${value(bestDrawingWidth)} × ${value(bestDrawingHeight)})` : ''} from this exact saved world. The simulation remains ${value(savedResolution.width)} × ${value(savedResolution.height)}; no geography or lore is changed.</span>` : ''}
             ${simulationUpgradeAvailable ? `<span><b>Full simulation rebuild</b> uses the same seed and saved recipe in a separate ${value(savedResolution.full_width)} × ${value(savedResolution.full_height)} project, then rebuilds the complete Map Library. Broad geography should remain familiar, but finer coastlines, rivers, climate boundaries, settlements, names, and generated lore can change. This Quick project stays untouched.</span>` : ''}
