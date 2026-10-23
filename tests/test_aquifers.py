@@ -267,6 +267,115 @@ class AridSettlementTests(unittest.TestCase):
             self.assertFalse(body["supports_arid_settlement"])
 
 
+def desert_world(moisture=0.2):
+    """A desert plateau of sedimentary rock with one depression in it, on a
+    111 km grid, and no present recharge or storage."""
+    grid = Grid(360, 180, 6371.0)
+    rows, cols = np.indices((180, 360))
+    elevation = np.full((180, 360), -3000.0)
+    plateau = (rows >= 70) & (rows < 110) & (cols >= 100) & (cols < 200)
+    # Rising gently away from the depression, so no stretch of it is flat.
+    distance = np.hypot(rows - 89, cols - 151)
+    elevation[plateau] = 400.0 + 15.0 * distance[plateau]
+    elevation[88:91, 150:153] = 20.0             # the depression
+    land = elevation > -1000.0
+    bedrock = np.where(land, BEDROCK_INDEX["sedimentary_basin"], 0).astype(np.int16)
+    permeability = np.where(land, 0.27, 0.0)
+    storage = np.zeros(land.shape)
+    moisture = np.where(land, moisture, 0.0)
+    return grid, elevation, land, bedrock, permeability, storage, moisture
+
+
+def survey(world, **extra):
+    grid, elevation, land, bedrock, permeability, storage, moisture = world
+    return aq.build_aquifers(
+        grid, elevation, land, permeability=permeability, storage_mm=storage,
+        bedrock_id=bedrock, bedrock_index=BEDROCK_INDEX,
+        recharge_mm=np.zeros(land.shape), moisture=moisture,
+        minimum_km2=1000.0, **extra)
+
+
+def oases(world, result):
+    from world.decision_maps import groundwater_sources
+    _g, _e, land, _b, _p, _s, moisture = world
+    return groundwater_sources({
+        "land": land, "aridity": moisture.astype(np.float32),
+        "depth_to_water_m": result["depth_to_water_m"].astype(np.float32),
+        "aquifer_thickness_m": result["saturated_thickness_m"].astype(np.float32),
+        "salt_pan": np.zeros(land.shape, bool), "is_river": np.zeros(land.shape, bool),
+        "lake": np.zeros(land.shape, bool)})
+
+
+class PluvialStrengthTests(unittest.TestCase):
+    def test_the_worlds_ice_age_history_sets_the_wetter_past(self):
+        from types import SimpleNamespace as NS
+        self.assertEqual(aq.pluvial_strength(NS(glacial_history_strength=1.0,
+                                                glacial_max_cooling_c=7.0)), 1.0)
+        self.assertEqual(aq.pluvial_strength(NS(glacial_history_strength=0.0,
+                                                glacial_max_cooling_c=7.0)), 0.0)
+        self.assertEqual(aq.pluvial_strength(NS(glaciation_enabled=False)), 0.0)
+        self.assertEqual(aq.pluvial_strength(NS(glacial_history_strength=2.0,
+                                                glacial_max_cooling_c=14.0)), 2.0)
+        self.assertAlmostEqual(aq.pluvial_strength(NS(glacial_history_strength=1.0,
+                                                      glacial_max_cooling_c=3.5)), 0.5)
+
+
+class FossilWaterTests(unittest.TestCase):
+    """Oases from water a wetter past left under the desert."""
+
+    def test_without_a_wetter_past_the_desert_has_no_well(self):
+        world = desert_world()
+        result = survey(world, pluvial=0.0)
+        self.assertFalse(oases(world, result).any())
+
+    def test_a_wetter_past_brings_an_oasis_up_in_the_depression(self):
+        world = desert_world()
+        result = survey(world, pluvial=1.0)
+        found = oases(world, result)
+        self.assertTrue(found[88:91, 150:153].any())
+        # Sparse: the depression, not the plateau around it.
+        self.assertLessEqual(int(found.sum()), 12)
+        self.assertGreater(float(result["depth_to_water_m"][89, 190]), 12.0)
+        body = result["aquifers"][0]
+        self.assertGreater(body["fossil_water_share"], 0.9)
+        self.assertIs(body["renewable"], False)
+        self.assertEqual(result["past_climate"]["pluvial_strength"], 1.0)
+
+    def test_shield_holds_no_fossil_water(self):
+        world = list(desert_world())
+        world[3] = np.where(world[2], BEDROCK_INDEX["ancient_shield"], 0).astype(np.int16)
+        result = survey(tuple(world), pluvial=1.0)
+        self.assertFalse(oases(tuple(world), result).any())
+
+    def test_a_fault_raises_the_head_where_it_cuts_the_aquifer(self):
+        world = desert_world()
+        fault = np.zeros(world[2].shape)
+        fault[70:110, 175] = 1.0
+        plain = survey(world, pluvial=1.0)
+        faulted = survey(world, pluvial=1.0, fault_intensity=fault)
+        self.assertGreater(float(plain["depth_to_water_m"][89, 175]), 12.0)
+        self.assertLess(float(faulted["depth_to_water_m"][89, 175]),
+                        float(plain["depth_to_water_m"][89, 175]))
+        self.assertTrue(oases(world, faulted)[70:110, 174:177].any())
+        self.assertFalse(oases(world, plain)[70:110, 174:177].any())
+        # The fault lifts the head where it runs, not across the plateau.
+        self.assertEqual(float(faulted["depth_to_water_m"][89, 120]),
+                         float(plain["depth_to_water_m"][89, 120]))
+
+    def test_wet_ground_keeps_its_table_and_storage_to_the_bit(self):
+        grid, elevation, land, bedrock, permeability, storage, river = basin_world()
+        kwargs = dict(permeability=permeability, storage_mm=storage, bedrock_id=bedrock,
+                      bedrock_index=BEDROCK_INDEX, recharge_mm=np.where(land, 60.0, 0.0),
+                      moisture=np.where(land, 1.0, 0.0), surface_water=river,
+                      minimum_km2=1000.0)
+        before = aq.build_aquifers(grid, elevation, land, **kwargs)
+        after = aq.build_aquifers(grid, elevation, land, pluvial=2.0,
+                                  fault_intensity=np.ones(land.shape), **kwargs)
+        for name in ("depth_to_water_m", "saturated_thickness_m", "aquifer_map"):
+            self.assertTrue(np.array_equal(before[name], after[name]), name)
+        self.assertFalse(after["past_climate"]["desert_table"])
+
+
 class GracefulDegradationTests(unittest.TestCase):
     def test_elevation_and_land_alone_still_produce_a_survey(self):
         grid, elevation, land, *_rest = basin_world()

@@ -167,7 +167,7 @@ AGRICULTURAL_CALENDAR_RECIPE = MappingProxyType({
         {"field": "reliable rivers and fresh lakes", "units": "driest-season discharge m3/s, channel and lake regime",
          "role": "irrigation", "normalization": "within 35 km of a perennial river still carrying 10 m3/s in its driest season or a fresh lake (the water and reach at which the species ranges grow a crop beside water), a season short of rain is watered as though 600 mm/year fell"},
         {"field": "oases and springs", "units": "aridity, water-table depth m, saturated thickness m",
-         "role": "irrigation", "normalization": "within 8 km of dry ground where a water table within 12 m over rock yielding 250 m3/day comes nearest the surface among its neighbours, watered as a reliable river waters"},
+         "role": "irrigation", "normalization": "within 8 km of dry ground inland of the shore where a water table within 12 m over rock yielding 250 m3/day comes nearest the surface among its neighbours, watered as a reliable river waters"},
         {"field": "flooding rivers", "units": "wettest-season discharge m3/s",
          "role": "seasonal irrigation", "normalization": "within 15 km of a river that is not reliable but carries 30 m3/s in its wettest season, a season's rain is made up to half the 600 mm/year rate (flood-recession farming)"},
         {"field": "soil fertility, depth, drainage, and rockiness", "units": "saved field units",
@@ -866,8 +866,11 @@ def groundwater_sources(fields: Mapping[str, np.ndarray]) -> np.ndarray:
     ``OASIS_MIN_YIELD_M3_DAY``, where the table comes no further from the
     ground than at any land neighbour: the low point the groundwater flows
     out at. The neighbour test makes them points, not the fifth to a third
-    of the deserts over shallow water. A world saved without the aquifer
-    fields has none.
+    of the deserts over shallow water. Dry ground bordering the sea is not
+    one: there the shallow water is the sea's wedge under the shore, brackish
+    and evaporating into a coastal sabkha (the Gulf's, the Rann of Kutch's),
+    and an arid coast's low ground is where every desert table drains. A
+    world saved without the aquifer fields has none.
     """
     land = np.asarray(fields["land"], dtype=bool)
     if any(_get(fields, name) is None for name in GROUNDWATER_SOURCE_FIELDS):
@@ -890,13 +893,17 @@ def groundwater_sources(fields: Mapping[str, np.ndarray]) -> np.ndarray:
     # poles do not); ties count, so a flat seep is a source along its length.
     table = np.where(land, depth, np.inf).astype(np.float32)
     padded = np.pad(table, ((1, 1), (0, 0)), mode="constant", constant_values=np.inf)
+    sea = np.pad(~land, ((1, 1), (0, 0)), mode="constant", constant_values=False)
     shallowest = np.full(land.shape, np.inf, dtype=np.float32)
+    shore = np.zeros(land.shape, dtype=bool)
     for dy in (-1, 0, 1):
         band = padded[1 + dy:1 + dy + land.shape[0]]
+        water = sea[1 + dy:1 + dy + land.shape[0]]
         for dx in (-1, 0, 1):
             if dy or dx:
                 np.minimum(shallowest, np.roll(band, -dx, axis=1), out=shallowest)
-    return candidate & (depth <= shallowest)
+                shore |= np.roll(water, -dx, axis=1)
+    return candidate & ~shore & (depth <= shallowest)
 
 
 def seasonal_rivers(fields: Mapping[str, np.ndarray]) -> np.ndarray:

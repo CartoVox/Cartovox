@@ -12,7 +12,8 @@ from .biomes import BIOME_NAMES
 from .cell_data import open_cell_data
 from .civilization import settlement_too_cold, settlement_too_dry, too_cold_by_seasons
 from .decision_maps import (GROWING_FIELDS, GROWING_OPTIONAL_FIELDS, GROWING_WINDOW_THRESHOLD,
-                            growing_scores_at, season_weights_for)
+                            OASIS_MIN_YIELD_M3_DAY, OASIS_WATER_TABLE_M,
+                            growing_scores_at, season_weights_for, well_yield_m3_day)
 from .hydrology import CHANNEL_MORPHOLOGY_IDS, CHANNEL_REGIME_NAMES, LAKE_REGIME_NAMES
 from .manifest import read_json
 
@@ -278,7 +279,13 @@ def _water_design(population, evidence, aquifer, surroundings=None):
         pond_count, pond_kind = min(3, max(1, math.ceil(population / 4000))), 'reservoir'
     spring_count = 0
     relief = evidence.get('regional_relief_m') or 0
-    if has_groundwater and groundwater_depth is not None and groundwater_depth <= 35 and (relief >= 120 or confined >= .35):
+    # Water comes out at an oasis: a table within the oasis line over rock that
+    # yields a well (decision_maps.groundwater_sources), however flat the ground.
+    thickness = evidence.get('aquifer_thickness_m')
+    at_oasis = (groundwater_depth is not None and thickness is not None
+                and 0 <= groundwater_depth <= OASIS_WATER_TABLE_M
+                and float(well_yield_m3_day(thickness)) >= OASIS_MIN_YIELD_M3_DAY)
+    if has_groundwater and groundwater_depth is not None and groundwater_depth <= 35 and (relief >= 120 or confined >= .35 or at_oasis):
         spring_count = min(6, max(1, math.ceil(population / 5000)))
     demand = round(population * 90 / 1000, 2)
     if has_groundwater:

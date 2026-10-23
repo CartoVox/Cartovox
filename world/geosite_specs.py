@@ -16,7 +16,9 @@ SCHEMA_VERSION = 1
 #:    lagoons, barriers, spits, cays, reefs and atolls from the ground it built.
 #: 9: a drowned valley or estuary is named for the river the coastal-forms
 #:    report says cut it.
-RULES_VERSION = 9
+#: 10: an oasis landmark is one of the oases towns and fields use
+#:     (decision_maps.groundwater_sources), when the world saved its aquifers.
+RULES_VERSION = 10
 
 
 CACHE_DIR = ".geosites-cache"
@@ -167,7 +169,7 @@ FIELDS = (
     "land", "elevation", "boundary_type", "boundary_intensity", "bedrock_id",
     "surface_crust_age_myr", "igneous_province_intensity", "resource_geothermal",
     "continental_crust", "precip_annual", "temp_annual", "ice_fraction",
-    "permafrost_fraction", "substrate_permeability", "depth_to_water_m",
+    "permafrost_fraction", "substrate_permeability", "depth_to_water_m", "aquifer_thickness_m",
     "glacial_erosion_m", "glacial_intensity", "coastal_tidal_range_m", "biome_id",
     "lake", "realm", "resource_hydrocarbons", "resource_evaporites",
     "is_river", "channel_receiver", "discharge_mean_m3s", "aridity", "salt_pan",

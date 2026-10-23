@@ -1794,7 +1794,7 @@ def _finish_ground(ctx: SimpleNamespace, ground: SimpleNamespace) -> SimpleNames
              f"kept as they were: {physiography['local_rebuild']['regions_kept']}")
 
     step("aquifers: water-bearing bodies and their geometry")
-    from world.aquifers import build_aquifers
+    from world.aquifers import build_aquifers, pluvial_strength
     from world.surface import BEDROCK_INDEX
     aquifers = build_aquifers(
         grid, elev, land,
@@ -1809,7 +1809,12 @@ def _finish_ground(ctx: SimpleNamespace, ground: SimpleNamespace) -> SimpleNames
                        | np.asarray(hyd.lake, dtype=bool)),
         # A local rebuild holds the saved world's storage scale (world/local_rebuild.py).
         storage_scale_mm=getattr(ground, "aquifer_storage_scale_mm", None),
-        held_ids=getattr(ground, "held_aquifer_ids", None))
+        held_ids=getattr(ground, "held_aquifer_ids", None),
+        held_water=getattr(ground, "held_aquifer_water", None),
+        # Fossil water under dry ground, from the world's wetter past, and
+        # the faults it rises along.
+        pluvial=pluvial_strength(cfg),
+        fault_intensity=getattr(tec, "b_intensity", None))
 
     # What the rebuild reports about the simulated ground. None of it reads a
     # story pin, a name, the peoples or the written world, so it is measured

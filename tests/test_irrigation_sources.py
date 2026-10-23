@@ -53,6 +53,19 @@ def test_an_oasis_is_where_shallow_groundwater_comes_out_on_dry_ground():
                                     if k != "depth_to_water_m"}).any()
 
 
+def test_dry_ground_beside_the_sea_is_a_sabkha_not_an_oasis():
+    f = dry_world()
+    r, c = OASIS
+    # The sea one cell away: the shallow water is the sea's wedge.
+    f["land"] = f["land"].copy()
+    f["land"][r + 1, c + 1] = False
+    assert not groundwater_sources(f)[OASIS]
+    # Two cells away it is inland, and an oasis again.
+    f["land"][r + 1, c + 1] = True
+    f["land"][r + 2, c + 2] = False
+    assert groundwater_sources(f)[OASIS]
+
+
 def test_a_river_that_floods_but_runs_low_is_seasonal_not_reliable():
     f = dry_world()
     assert seasonal_rivers(f)[FLOOD]

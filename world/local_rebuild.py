@@ -88,7 +88,8 @@ def held_ground(world_dir: str, published: Mapping[str, Any],
     far side of the planet. The ground stages
     (``override._finish_ground``) take these back: the saved natural regions
     with their cut points, the ridge scales and numbers, the centres with
-    their relief reference, and the aquifers' numbers. A reading the saved
+    their relief reference, the aquifers' numbers and, outside the edit,
+    their thickness and table. A reading the saved
     world does not have is measured afresh.
     """
     from .edit_influence import SETTLEMENT_MARGIN_CELLS, _dilate
@@ -97,7 +98,8 @@ def held_ground(world_dir: str, published: Mapping[str, Any],
     saved: Dict[str, np.ndarray] = {}
     try:
         with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
-            for key in ("physiographic_region", "ridge_skeleton_id", "aquifer_id"):
+            for key in ("physiographic_region", "ridge_skeleton_id", "aquifer_id",
+                        "aquifer_thickness_m", "depth_to_water_m"):
                 if key in data.files and data[key].shape == footprint.shape:
                     saved[key] = np.asarray(data[key])
     except (OSError, ValueError):
@@ -119,6 +121,13 @@ def held_ground(world_dir: str, published: Mapping[str, Any],
             "relief_reference_m": crops.get("mosaic_relief_reference_m")}
     if "aquifer_id" in saved:
         held["held_aquifer_ids"] = saved["aquifer_id"]
+    if "aquifer_thickness_m" in saved and "depth_to_water_m" in saved:
+        # The desert's table and fossil water are read against the ground
+        # some hundreds of kilometres around (aquifers.desert_water): outside
+        # the edit they stay as saved, so its oases stay where they were.
+        held["held_aquifer_water"] = {"thickness_m": saved["aquifer_thickness_m"],
+                                      "depth_m": saved["depth_to_water_m"],
+                                      "footprint": footprint}
     return held
 
 

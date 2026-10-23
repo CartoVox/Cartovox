@@ -443,3 +443,14 @@ def test_a_river_is_named_only_where_the_town_stands_on_its_main_stem():
     unnamed=[reach(i,f['geometry']['coordinates'],f['properties']['mean_discharge_m3s'],f['properties']['downstream_reach'],
                    f['properties']['upstream_reaches'],river=None) for i,f in zip((0,3,1,2),features)]
     assert _river_name(summary,unnamed,5.0,0.1,30) is None
+
+
+def test_a_town_at_an_oasis_draws_its_spring_on_flat_ground():
+    from world.settlement_context import _water_design
+    evidence = {'precip_annual': 20, 'runoff_annual_mm': 0, 'season_temperature_c': 24,
+                'depth_to_water_m': 3.0, 'groundwater_storage_mm': 0.0, 'aquifer_id': 2,
+                'regional_relief_m': 40, 'aquifer_thickness_m': 400.0}
+    aquifer = {'estimated_well_yield_m3_day': 600, 'renewable': False, 'confined_share': 0}
+    assert _water_design(3000, evidence, aquifer)['springCount'] >= 1
+    # Shallow water over rock too thin for a well is no spring there.
+    assert _water_design(3000, {**evidence, 'aquifer_thickness_m': 100.0}, aquifer)['springCount'] == 0
