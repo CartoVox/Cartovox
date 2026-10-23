@@ -280,6 +280,7 @@ function populateLoreEditor() {
   renderLoreRecords();
 
   fillField(document.getElementById('le-json'), JSON.stringify(state.loreOverrides, null, 2));
+  syncJsonApply();
   syncGeneratedLore();
   /* Realms & settlements is a line here and the control on the world
      dashboard (realms-control.js fills both). */
@@ -431,11 +432,53 @@ async function refreshWorldData({ redrawLabels = true } = {}) {
    the saved document (Helpers.rebaseLore) and saved again; when both changed
    the same entry, nothing is saved and the author is told, with a way to
    load the latest. Their edit stays in the editor. */
-function showConflict(message) {
+function showConflict(message, { translated = false } = {}) {
   const box = document.getElementById?.('le-conflict');
   const text = document.getElementById?.('le-conflict-text');
-  if (text) text.textContent = message || '';
+  if (text) {
+    // A fixed message is its own catalogue key; a conflict names sections.
+    if (translated) Helpers.setControlLabel(text, message);
+    else {
+      delete text.dataset?.i18n;
+      text.textContent = message || '';
+    }
+  }
   box?.classList?.toggle('hidden', !message);
+}
+
+/* A raw JSON draft is the whole document. Saved over lore that has changed
+   since the draft was started -- a rename saved in another section, say --
+   it would take that change back without a word. The draft began from what
+   the editor last filled the box with (`filled`); when the saved lore has
+   moved on from that, Save JSON says so and waits for a second, explicit
+   click, or for Reload the latest lore to start the draft again. */
+const STALE_JSON = 'Not saved: the lore has changed since this JSON was started, for example a rename was saved. '
+  + 'Saving it as it is would take that change back. Reload the latest lore to start again from it, '
+  + 'or press Save JSON anyway to save your JSON over it.';
+let staleJsonWarned = null;
+
+function savedLoreText() {
+  return JSON.stringify(state.loreOverrides || emptyOverrides());
+}
+
+function jsonDraftIsStale() {
+  const base = filled.get('le-json');
+  if (!base || base.world !== state.activeWorldId) return false;
+  try {
+    return !Helpers.sameJson(JSON.parse(base.value), state.loreOverrides || emptyOverrides());
+  } catch (_error) {
+    return false;
+  }
+}
+
+/* The button asks for the second click only while the warning it gave
+   still stands: for this saved lore, and this draft's start. */
+function syncJsonApply() {
+  const button = document.getElementById('le-apply-json');
+  if (!button) return;
+  const armed = staleJsonWarned === savedLoreText() && jsonDraftIsStale();
+  if (!armed) staleJsonWarned = null;
+  Helpers.setControlLabel(button, armed ? 'Save JSON anyway' : 'Save JSON');
 }
 
 async function reloadLatest() {
@@ -751,6 +794,17 @@ function setupLoreEditor() {
   listen(el('le-apply-json'), 'click', () => {
     try {
       const parsed = JSON.parse(el('le-json').value);
+      if (jsonDraftIsStale() && staleJsonWarned !== savedLoreText()) {
+        staleJsonWarned = savedLoreText();
+        showConflict(STALE_JSON, { translated: true });
+        syncJsonApply();
+        const status = el('lore-editor-status');
+        status.textContent = 'not saved: the lore changed since this JSON was started';
+        status.style.color = 'var(--danger)';
+        return;
+      }
+      staleJsonWarned = null;
+      syncJsonApply();
       state.loreOverrides = parsed;
       applyField(el('le-json'), () =>
         saveLoreOverrides('the JSON edit', { control: el('le-apply-json') }));

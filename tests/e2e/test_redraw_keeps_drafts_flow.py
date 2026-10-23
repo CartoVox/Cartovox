@@ -12,6 +12,7 @@ The job-status polls are held while the author types, so the page learns
 that the redraw has finished exactly when the journey says so.
 """
 import json
+import re
 
 from compendium_helpers import open_compendium_section
 from test_write_flow import _open_lore_section
@@ -141,3 +142,79 @@ def test_a_finished_label_redraw_keeps_drafts_focus_and_caret(atlas_page):
     _land(atlas_page, held)
     expect(meaning).to_have_value("the eastern lake")
     assert _caret(page) == ["What Eastmere means", 3, 3]
+
+
+def _json_draft(page, note):
+    """Start a raw JSON draft that adds one note, without saving it."""
+    _open_lore_section(page, "Raw JSON overrides")
+    raw = page.locator("#le-json")
+    doc = json.loads(raw.input_value())
+    doc["notes"] = {**doc.get("notes", {}), note: "kept"}
+    raw.fill(json.dumps(doc, indent=2))
+    return raw
+
+
+def _save_rename(atlas_page, name):
+    page = atlas_page.page
+    _open_lore_section(page, "Rename a place or people")
+    page.locator("#le-rename-kind").select_option("city")
+    page.locator("#le-rename-target").select_option("C1")
+    page.locator("#le-rename-new").fill(name)
+    page.locator("#le-apply-rename").click()
+    expect(page.locator("#lore-editor-status")).to_contain_text("saved & reapplied")
+    atlas_page.finish_label_refresh()
+
+
+def test_a_json_draft_older_than_the_saved_lore_asks_before_saving_over_it(atlas_page):
+    """A raw JSON draft is the whole document: saved over a rename made
+    after it was started, it would take the rename back without a word."""
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace("write", "dossier")
+    world = atlas_page.server.world_dir
+
+    def saved():
+        return json.loads((world / "lore_overrides.json").read_text())
+
+    conflict = page.locator("#le-conflict")
+    apply = page.locator("#le-apply-json")
+
+    # A rename saved after the draft began: Save JSON keeps the rename.
+    raw = _json_draft(page, "first")
+    _save_rename(atlas_page, "Saltmere")
+    _open_lore_section(page, "Raw JSON overrides")
+    apply.click()
+    expect(conflict).to_be_visible()
+    expect(conflict).to_contain_text("the lore has changed since this JSON was started")
+    expect(apply).to_have_text("Save JSON anyway")
+    assert saved()["renames"]["cities"] == {"C1": "Saltmere"}
+    assert "first" not in saved().get("notes", {})
+    # Reload the latest lore drops the draft and fills the box again.
+    page.locator("#le-reload-latest").click()
+    expect(conflict).to_be_hidden()
+    expect(apply).to_have_text("Save JSON")
+    expect(raw).not_to_have_value(re.compile("first"))
+    assert json.loads(raw.input_value())["renames"]["cities"] == {"C1": "Saltmere"}
+
+    # A draft from the lore as it is saved goes straight in.
+    _json_draft(page, "second")
+    apply.click()
+    expect(page.locator("#lore-editor-status")).to_contain_text("saved & reapplied")
+    assert saved()["notes"]["second"] == "kept"
+    assert saved()["renames"]["cities"] == {"C1": "Saltmere"}
+    expect(conflict).to_be_hidden()
+
+    # Saving over a newer save takes a second, explicit click.
+    _json_draft(page, "third")
+    _save_rename(atlas_page, "Saltmere Ford")
+    _open_lore_section(page, "Raw JSON overrides")
+    apply.click()
+    expect(apply).to_have_text("Save JSON anyway")
+    assert "third" not in saved()["notes"]
+    apply.click()
+    expect(page.locator("#lore-editor-status")).to_contain_text("saved & reapplied")
+    assert saved()["notes"]["third"] == "kept"
+    assert saved()["renames"]["cities"] == {"C1": "Saltmere"}
+    expect(conflict).to_be_hidden()
+    expect(apply).to_have_text("Save JSON")
+    atlas_page.finish_label_refresh()
