@@ -2873,6 +2873,9 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
   align-items: center;
   gap: var(--space-2);
 }
+/* Name this world: the label above a full-width field, as Build performance reads. */
+:where(body.create-workspace-ready) #tab-explorer .create-build-name > span { display: block; margin-bottom: var(--space-1); }
+:where(body.create-workspace-ready) #tab-explorer .create-build-name > input { width: 100%; }
 :where(body.create-workspace-ready) #tab-explorer :is(.create-city-maps, .create-build-performance, .create-build-name) > small {
   display: block;
   margin-top: var(--space-1);
