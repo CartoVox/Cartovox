@@ -2550,7 +2550,13 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
             f"Read as {KIND_LABELS.get(kind, kind)}, {confidence:.0%} sure. "
             f"{detected.get('reason') or ''}").strip()))
     sea = result.get("sea_level_source") or {}
-    if kind in TONE_KINDS and sea.get("method") not in ("author", None):
+    # Only a coastline cut at a tone has a sea level to doubt. A mask read by
+    # its colours, its ink or its own two tones (outline_detection) was not
+    # cut at the stated level, and saying it was read as a continuous ramp
+    # with no shore is the wrong warning for a binary coastline.
+    cut_at_tone = (result.get("interpretation") or {}).get("method") in (
+        "explicit land and water mask", "brightness above sea level")
+    if kind in TONE_KINDS and sea.get("method") not in ("author", None) and cut_at_tone:
         uncertain.append(row("Sea level", (
             f"Cut at {float(result.get('sea_level') or 0):.0%} of the tone range: "
             f"{sea.get('detail') or 'read from the sheet'}.")))
@@ -2593,6 +2599,63 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
               "uncertain": uncertain, "not_carried": dropped}
     report["markdown"] = import_report_markdown(report, result)
     return report
+
+
+#: How a world's terrain source is named in its build record, by the kind
+#: the main map was read as. A heightmap's heights are the author's; a mask's
+#: land is, and its relief is CartoVox's.
+SOURCE_KINDS = {
+    "land-water": "coastline mask", "transparent-mask": "coastline mask",
+    "colour-map": "colour map", "contour-map": "contour map",
+    "heightfield": "heightmap", "hypsometric-map": "coloured relief map",
+    "elevation-metres": "elevations in metres",
+}
+SUPPLIED_HEIGHT_KINDS = ("heightfield", "hypsometric-map", "elevation-metres")
+GUIDE_LABELS = {"height": "Heightmap", "koppen": "Köppen climate map", "biome": "Biome map",
+                "tectonic": "Tectonic plate map", "rivers": "Rivers and lakes"}
+
+
+def terrain_provenance(recipe: Any) -> Optional[Dict[str, Any]]:
+    """What a world's terrain was built from, from its saved import recipe.
+
+    The build record used to say "Built on an imported heightfield" for any
+    import -- the audit's binary coastline included, whose relief CartoVox
+    generated. This keeps the two apart: what the main map was (a coastline
+    mask, a heightmap, a drawing), whether the elevations are the file's or
+    generated, and every guide layer by its file name and content hash.
+    """
+    if not isinstance(recipe, Mapping):
+        return None
+    kind = str(recipe.get("using_kind") or "")
+    layers = ((recipe.get("guides") or {}).get("layers") or {})
+    drawn = isinstance(recipe.get("drawn_canvas"), Mapping)
+    traced = isinstance(recipe.get("traced_outline"), Mapping)
+    supplied = "height" in layers or kind in SUPPLIED_HEIGHT_KINDS
+    guides = []
+    for layer in ("height", "koppen", "biome", "tectonic", "rivers"):
+        read = layers.get(layer)
+        if not isinstance(read, Mapping):
+            continue
+        detail = ""
+        if layer == "tectonic":
+            detail = f"{int(read.get('plate_count') or 0)} plate regions"
+        elif layer == "koppen":
+            detail = f"{len(read.get('codes') or [])} zones"
+        guides.append({"layer": layer, "label": GUIDE_LABELS[layer],
+                       "filename": str(read.get("filename") or ""),
+                       "sha256": str(read.get("source_sha256") or ""), "detail": detail})
+    return {
+        "source": "drawing" if drawn else "traced coastline" if traced
+        else SOURCE_KINDS.get(kind, "map"),
+        "kind": kind,
+        "filename": str(recipe.get("source_filename") or ""),
+        "sha256": str(recipe.get("source_sha256") or ""),
+        # Elevations the author supplied, or relief CartoVox generated
+        # inside the supplied land.
+        "relief": "supplied" if supplied else "generated",
+        "kept_as_supplied": (recipe.get("outcome") or {}).get("ground") == "as_supplied",
+        "guides": guides,
+    }
 
 
 IMPORT_REPORT_FILE = "import_report.md"
