@@ -225,29 +225,56 @@ def test_a_saved_course_is_drawn_where_it_was_saved(world):
     assert tuple(first[0]) == (17.5, 18.5) and tuple(last[-1]) == (36.5, 29.5)
 
 
+def _sampled(field, cell_land, per_cell=8, seed=11):
+    """Classes drawn over cells 2..9 of `field`, a cell centre on every
+    `per_cell`-th pixel."""
+    sx, sy = np.meshgrid(2 + np.arange(8 * per_cell) / per_cell,
+                         2 + np.arange(8 * per_cell) / per_cell)
+    nearest = map_tiles._sample_points(field, sx, sy, nearest=True)
+    land = map_tiles._sample_points(np.where(cell_land, 1.0, -1.0), sx, sy) > 0
+    sampler = map_tiles._class_sampler(sx, sy, seed, field.shape[1])
+    return map_tiles._smoothed_classes(field, cell_land, nearest, land, sampler), nearest, land
+
+
 def test_smoothed_class_edges_keep_every_cell_centre_and_invent_no_class():
-    from world.render_studio import sample_categorical, sample_continuous
     rng = np.random.default_rng(4)
     field = rng.choice(np.array([3, 7, 12, 20], dtype=np.int16), size=(12, 24))
     cell_land = np.ones(field.shape, dtype=bool)
     cell_land[:, :6] = False
     field[:, :6] = 0
-    box, size = (2.0, 2.0, 10.0, 10.0), (64, 64)  # eight pixels per cell
-    nearest = sample_categorical(field, box, size)
-    land = sample_continuous(np.where(cell_land, 1.0, -1.0), box, size) > 0
-    smooth = map_tiles._smoothed_classes(
-        field, cell_land, nearest, land, lambda a: sample_continuous(a, box, size))
+    smooth, nearest, land = _sampled(field, cell_land)
     assert not np.array_equal(smooth, nearest)
-    # Pixel (4, 4) of each cell is its centre: the saved class, exactly.
-    assert np.array_equal(smooth[4::8, 4::8], field[2:10, 2:10])
+    # Every eighth pixel is a cell centre: the saved class, exactly.
+    assert np.array_equal(smooth[::8, ::8], field[2:10, 2:10])
     # Every pixel takes a class saved in the cells about it, and a land
     # class only on land.
     for y, x in np.ndindex(smooth.shape):
-        row, column = 2 + y // 8, 2 + x // 8
+        row, column = int(round(2 + y / 8)), int(round(2 + x / 8))
         around = field[max(row - 1, 0):row + 2, max(column - 1, 0):column + 2]
         assert smooth[y, x] in around
         if land[y, x] and smooth[y, x] != nearest[y, x]:
             assert smooth[y, x] != 0
+
+
+def test_a_lone_cell_is_an_irregular_patch_not_a_disc():
+    """Interpolated alone, a single cell of a class drew as a perfect disc.
+    The seeded warp makes it a patch whose edge wanders, differently in
+    each world, while its centre stays its saved class."""
+    field = np.full((12, 24), 3, dtype=np.int16)
+    field[6, 6] = 7
+    land = np.ones(field.shape, dtype=bool)
+    shapes = []
+    for seed in (11, 12):
+        smooth, _nearest, _land = _sampled(field, land, per_cell=32, seed=seed)
+        assert smooth[4 * 32, 4 * 32] == 7
+        ys, xs = np.nonzero(smooth == 7)
+        edge = [(y, x) for y, x in zip(ys, xs)
+                if not np.all(smooth[max(y - 1, 0):y + 2, max(x - 1, 0):x + 2] == 7)]
+        radius = np.hypot(*(np.array(edge) - 4 * 32).T)
+        # A disc's edge is one radius all round; this one is not.
+        assert radius.std() / radius.mean() > 0.08
+        shapes.append(smooth == 7)
+    assert not np.array_equal(*shapes)
 
 
 def test_biome_tiles_say_their_class_edges_are_drawn(world, monkeypatch):

@@ -28,12 +28,17 @@ TILE_SIZE = 512
 MAX_LEVEL = 6
 #: 4: biome class boundaries are drawn smooth between cell centres once a
 #: cell is SMOOTH_CLASSES_FROM tile pixels wide.
-VERSION = 4
+#: 5: their edges wander by a seeded warp, so a lone cell is no disc.
+VERSION = 5
 VIEWS = frozenset(("relief", "biomes"))
 CACHE_BYTES = 128 * 1024 * 1024
 #: Tile pixels per simulation cell from which class edges are smoothed. Below
 #: it a cell is a few pixels and its square edge is already invisible.
 SMOOTH_CLASSES_FROM = 4
+#: How far, in cells, a class edge may wander from its interpolated line,
+#: and how many seeded waves make the wandering (map_tiles._class_sampler).
+WARP_CELLS = 0.35
+WARP_WAVES = 4
 DEPENDENCIES = ("world_data.npz", "world_config.json", "world_summary.json",
                 "hydrology_graph.json")
 _LOCK = threading.RLock()
@@ -198,10 +203,10 @@ def _smoothed_classes(field, cell_land, nearest, land, continuous):
     Each class present in the tile is interpolated as a 0/1 indicator and a
     pixel takes the class with the largest weight, choosing among land
     classes on the drawn land and sea classes on the drawn sea, so the fill
-    meets the coast's ink. Interpolation passes through the samples, so a
-    cell's centre keeps its saved class; every pixel's class is one saved in
-    the cells around it. Where neither side has weight the nearest cell's
-    class stays, as it was drawn before.
+    meets the coast's ink. `continuous` is _class_sampler's: it passes
+    through the samples, so a cell's centre keeps its saved class, and
+    every pixel's class is one saved in the cells around it. Where neither
+    side has weight the nearest cell's class stays, as it was drawn before.
     """
     result = nearest.copy()
     for side, cells in ((land, cell_land), (~land, ~cell_land)):
@@ -215,6 +220,38 @@ def _smoothed_classes(field, cell_land, nearest, land, continuous):
             result[wins] = value
             best = np.where(wins, weight, best)
     return result
+
+
+def _class_sampler(sx, sy, seed: int, columns: int):
+    """Bilinear sampling at a seeded, gently warped position, for class edges.
+
+    Interpolated as they are, a lone cell's class becomes a disc and a
+    patch's edge a run of identical arcs. Each pixel instead samples up to
+    WARP_CELLS from where it is, in a direction that wanders smoothly over
+    the world, so a lone cell is an irregular patch. The warp is nothing at
+    a cell's centre (it grows with the distance from it), so the centre
+    still reads its own class; it is a function of the cell coordinates
+    alone, with whole waves round the world, so tiles and the antimeridian
+    meet. `sx`, `sy` are cell indices, a centre at a whole number.
+    """
+    rng = np.random.default_rng((int(seed) * 2654435761 + 0x9E3779B9) % (2 ** 63))
+    dx = np.zeros(np.shape(sx))
+    dy = np.zeros(np.shape(sx))
+    for _ in range(WARP_WAVES):
+        # Waves of one to three per cell, whole numbers of them round the
+        # world, in random directions and phases.
+        per_cell = rng.uniform(0.3, 0.7)
+        kx = np.round(per_cell * columns * np.cos(rng.uniform(0, np.pi))) / columns
+        ky = per_cell * np.sin(rng.uniform(0, np.pi))
+        for out in (dx, dy):
+            out += np.sin(2 * np.pi * (kx * sx + ky * sy) + rng.uniform(0, 2 * np.pi))
+    off_x, off_y = sx - np.round(sx), sy - np.round(sy)
+    # 0 at a centre, 1 at a cell's edge.
+    away = 1.0 - (np.cos(np.pi * off_x) * np.cos(np.pi * off_y)) ** 2
+    reach = away / np.sqrt(WARP_WAVES)
+    wx = sx + np.clip(dx * reach, -1.0, 1.0) * WARP_CELLS
+    wy = sy + np.clip(dy * reach, -1.0, 1.0) * WARP_CELLS
+    return lambda field: _sample_points(field, wx, wy)
 
 
 def _path(points: np.ndarray) -> str:
@@ -300,8 +337,15 @@ def _draw(source, view: str, bounds: dict, options: dict):
                        else (row["key"] for row in categories))
         classes = categorical(source.biome_id)
         if scale >= SMOOTH_CLASSES_FROM:
+            if latitude is None:
+                # Pixel centres as cell indices, as the projected path has.
+                sx = box[0] - .5 + (np.arange(size[0]) + .5) * (box[2] - box[0]) / size[0]
+                sy = box[1] - .5 + (np.arange(size[1]) + .5) * (box[3] - box[1]) / size[1]
+                sx, sy = np.meshgrid(sx, sy)
+            sampler = _class_sampler(sx, sy, int(getattr(source.cfg, "seed", 0) or 0),
+                                     source.columns)
             classes = _smoothed_classes(source.biome_id, coast > 0, classes,
-                                        land, continuous)
+                                        land, sampler)
         rgb = _paint_categories(rgb, shade, classes,
                                 categories, selected, land, view)
         rgb = _paint_lakes(rgb, _FieldBundle({"lake": hydro.lake,
