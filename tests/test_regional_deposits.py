@@ -413,4 +413,4 @@ def test_the_hd_region_keeps_interior_land_and_open_sea():
 
 
 def test_the_hd_version_moved():
-    assert ds.SCHEMA_VERSION == 4
+    assert ds.SCHEMA_VERSION == 5

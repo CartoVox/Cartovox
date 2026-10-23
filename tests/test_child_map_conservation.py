@@ -153,3 +153,29 @@ def test_conserve_within_is_exact_inside_its_bounds():
     loose = np.full(fine.shape, np.inf)
     assert np.array_equal(conserve_within(fine, coarse, factor, -loose, loose),
                           conserve(fine, coarse, factor))
+
+
+@pytest.mark.parametrize("bounds", [(6.0, -6.0, 22.0, 34.0), (22.0, 14.0, -10.0, 4.0)])
+def test_the_hd_region_settles_its_coast_the_same_way(bounds):
+    # Before HD schema 5 these left 16 and 23 closed pools of sea, and 7 and 1
+    # coarse sea cells at least half land.
+    from tests.test_regional_deposits import _hd
+    fields, _lagoon = _deposit_fields()
+    result = _hd(fields, bounds, 8)
+    factor = result["scale"]
+    north, _south, west, _east = bounds
+    h, w = np.shape(fields["elevation"])
+    row0 = int(np.floor((90.0 - north) / (180.0 / h)))
+    col0 = int(np.floor((west + 180.0) / (360.0 / w)))
+    land = result["land"]
+    rows, cols = (n // factor for n in land.shape)
+    coarse_land = np.asarray(fields["land"])[row0:row0 + rows, col0:col0 + cols]
+    assert result["conservation"]["max_block_mean_error_m"] < 1e-6
+    keep_sea = ds._expand(~_neighbourhood(coarse_land, np.max), factor).astype(bool)
+    wet = ~land
+    edge = np.zeros(wet.shape, bool)
+    edge[0, :] = edge[-1, :] = edge[:, 0] = edge[:, -1] = True
+    _count, labels = cv2.connectedComponents(wet.astype(np.uint8), connectivity=4)
+    assert np.isin(labels[wet], np.unique(labels[(keep_sea | edge) & wet])).all()
+    share = land.reshape(rows, factor, cols, factor).mean(axis=(1, 3))
+    assert (share[~coarse_land] < 0.5).all()
