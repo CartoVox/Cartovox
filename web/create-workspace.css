@@ -5205,7 +5205,7 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
     color: var(--ink-2);
     margin: var(--space-2) 0;
   }
-  :where(body.create-workspace-ready) #tab-explorer .thesis-search-contract > summary {
+  :where(body.create-workspace-ready) #tab-explorer :is(.thesis-search-contract, .thesis-ledger) > summary {
     display: block;
   }
   :where(body.create-workspace-ready) #tab-explorer[data-create-detour="true"] .create-search-submit {

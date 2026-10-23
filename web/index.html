@@ -823,6 +823,7 @@
                 <div class="create-land" id="create-land">
                   <div id="preset-pills" class="pill-group" role="group" aria-label="Shape of the land" data-i18n-attrs="aria-label"></div>
                 </div>
+                <div class="brief-section-column">
                 <details class="brief-group" id="brief-group-land" open>
                   <summary><strong data-i18n="Land &amp; sea">Land &amp; sea</strong>
                     <span class="side-note" data-brief-summary="land"></span>
@@ -849,6 +850,34 @@
                     </label>
                   </div>
                 </details>
+                <!-- Shapes no control lays down but every candidate can be
+                     measured for. Each choice is a Prefer rule
+                     (world-brief.js SHAPE_CHECKS), the same words the
+                     reading suggests. -->
+                <details class="brief-group" id="brief-group-shape-checks" data-depth="advanced">
+                  <summary><strong data-i18n="Shape checks">Shape checks</strong>
+                    <span class="side-note" data-brief-summary="shape-checks"></span>
+                  </summary>
+                  <p class="side-note" data-i18n="Measured on every candidate and preferred by the search; nothing here moves the land itself.">Measured on every candidate and preferred by the search; nothing here moves the land itself.</p>
+                  <div class="brief-grid">
+                    <label class="brief-field"><span data-i18n="Continent sizes">Continent sizes</span>
+                      <select id="brief-check-sizes"><option value="" selected data-i18n="Any">Any</option><option value="graded continent sizes" data-i18n="Large and small">Large and small</option><option value="even continent sizes" data-i18n="Similar sizes">Similar sizes</option></select>
+                    </label>
+                    <label class="brief-field"><span data-i18n="Land by hemisphere">Land by hemisphere</span>
+                      <select id="brief-check-hemisphere"><option value="" selected data-i18n="Any">Any</option><option value="northern land majority" data-i18n="Most land in the north">Most land in the north</option><option value="southern land majority" data-i18n="Most land in the south">Most land in the south</option><option value="land in both hemispheres" data-i18n="Shared evenly">Shared evenly</option></select>
+                    </label>
+                    <label class="brief-field"><span data-i18n="North pole">North pole</span>
+                      <select id="brief-check-north-pole"><option value="" selected data-i18n="Any">Any</option><option value="land at the north pole" data-i18n="Land">Land</option><option value="sea at the north pole" data-i18n="Open sea">Open sea</option></select>
+                    </label>
+                    <label class="brief-field"><span data-i18n="South pole">South pole</span>
+                      <select id="brief-check-south-pole"><option value="" selected data-i18n="Any">Any</option><option value="land at the south pole" data-i18n="Land">Land</option><option value="sea at the south pole" data-i18n="Open sea">Open sea</option></select>
+                    </label>
+                    <label class="brief-field"><span data-i18n="Islands">Islands</span>
+                      <select id="brief-check-islands"><option value="" selected data-i18n="Any">Any</option><option value="few islands" data-i18n="Few">Few</option><option value="some islands" data-i18n="Some">Some</option><option value="many islands" data-i18n="Many">Many</option></select>
+                    </label>
+                  </div>
+                </details>
+                </div>
               </div>
             </section>
 
@@ -8563,6 +8592,7 @@
   <script src="brief-sizing.js" defer></script>
   <script src="brief-area-effects.js" defer></script>
   <script src="brief-review-tools.js" defer></script>
+  <script src="brief-ledger.js" defer></script>
   <script src="world-brief.js" defer></script>
   <script src="search-suggestions.js" defer></script>
   <script src="candidate-seeds.js" defer></script>

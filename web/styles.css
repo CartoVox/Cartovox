@@ -5976,6 +5976,35 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
   color: var(--ink-3); font-size: 0.95em;
 }
 .thesis-echoes li.differs { border-left-color: var(--warning); }
+/* Two readings that cannot both hold: the warning ink, like a clash. */
+.thesis-ambiguities { margin: var(--space-2) 0 0; padding: 0; list-style: none; }
+.thesis-ambiguities li {
+  padding: var(--space-1) var(--space-2); margin-top: var(--space-1); border-radius: var(--r-sm);
+  border-left: 2px solid var(--warning); background: var(--bg-sunken); color: var(--ink-2);
+}
+/* A suggestion's two answers: apply it, or say it is not what was meant.
+   One that would replace the author's own value says so beneath it. */
+.thesis-cue-actions { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); flex: 0 0 auto; }
+.thesis-cue:has(> .thesis-cue-select) > .thesis-cue-actions { grid-column: 2; grid-row: 2; justify-self: start; }
+.thesis-cue-override { display: block; margin-top: 2px; color: var(--warning); font-size: var(--text-xs); }
+.thesis-cue.overrides { border-left-color: var(--warning); }
+.thesis-cue.dismissed { opacity: 0.6; }
+.thesis-cue.dismissed > span { text-decoration: line-through; text-decoration-color: var(--ink-3); }
+/* The requirement ledger: every clause of the description and what became
+   of it. Folded to its counts; each state has its own edge. */
+.thesis-ledger { margin-top: var(--space-3); padding: 10px; border: 1px solid var(--line); color: var(--ink-2); }
+.thesis-ledger > summary { display: block; cursor: pointer; }
+.thesis-ledger .ledger-summary { color: var(--ink-3); }
+.ledger-rows { margin: var(--space-2) 0 0; padding: 0; list-style: none; }
+.ledger-row { padding: var(--space-1) 0; border-top: 1px solid var(--line); }
+.ledger-clause { display: block; color: var(--ink-2); font-style: italic; quotes: "“" "”"; }
+.ledger-items { margin: 2px 0 0; padding: 0; list-style: none; }
+.ledger-item { margin-top: 2px; padding-left: var(--space-2); border-left: 2px solid var(--line-strong); color: var(--ink-3); font-size: var(--text-sm); }
+.ledger-state { font-weight: 600; color: var(--ink-2); }
+.ledger-item.is-checked, .ledger-item.is-held, .ledger-item.is-set { border-left-color: var(--success); }
+.ledger-item.is-approximate, .ledger-item.is-pending, .ledger-item.is-not_built { border-left-color: var(--accent); }
+.ledger-item.is-manual, .ledger-item.is-conflict, .ledger-item.is-missed { border-left-color: var(--warning); }
+.ledger-item.is-missed .ledger-state { color: var(--danger); }
 .build-record-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--space-2); }
 .brief-field input:focus,
 .brief-field select:focus,
