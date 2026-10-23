@@ -78,3 +78,10 @@ This note grows as the work lands.
 - Summer monsoons reach the edges of the subtropics and the seas beside
   them, while the deserts' dry cores stay dry. The new climate adds only a
   few percent to a world's build time.
+- Lakes lose water as real lakes do, more in hot, dry, windy places, so
+  desert lakes are smaller and some basins that used to overflow stay
+  closed.
+- Wet basins no longer fill to the brim: overflowing lakes wear down their
+  outlets and shrink or drain, so worlds have far fewer giant lakes. Dry
+  basins keep their salt lakes and salt pans, and rift valleys and ice-
+  scoured hollows keep big lakes.
