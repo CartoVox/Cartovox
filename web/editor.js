@@ -61,6 +61,9 @@ const SELECT_REACH_PX = 12;     // a Select click reaches a marker this far away
 // A rebuild review measures the pending batch before anything starts: it says
 // it is still working after REVIEW_NOTICE_AFTER_S and gives up after this.
 const REVIEW_TIMEOUT_MS = 180000;
+// The live terrain sharpens this long after the map stops moving, as the
+// base map's tiles do (map-detail.js scheduleAuto).
+const LIVE_DETAIL_SETTLE_MS = 180;
 const REVIEW_NOTICE_AFTER_S = 8;
 const GESTURE_FINISH_PX = 13;   // clicking the last peak again ends the trail
 // A built island drawn freehand: a corner every few pixels of the outline,
@@ -232,6 +235,7 @@ class MapEditor {
       const epoch = this._lifecycleEpoch;
       this.live = new window.AtlasSculptLive.LiveSculpt({
         canvas: document.getElementById('sculpt-live-canvas'),
+        detailCanvas: document.getElementById('sculpt-live-detail'),
         fetch: (...args) => this.request(...args),
         onChange: state => { if (this.isCurrent(epoch)) this.liveChanged(state); },
       });
@@ -530,6 +534,11 @@ class MapEditor {
     });
     // Overlays drawn in degrees follow a turned sheet (overlay-projection.js).
     this.listen(document, 'cartovox:map-turned', () => this.syncPreviewOverlay());
+    // A zoom or pan that comes to rest sharpens the live terrain for where
+    // the map now is (app-world-maps.js scheduleAutoMapDetail).
+    this.listen(document, 'cartovox:map-moved', () => {
+      if (this.liveVisible()) this.scheduleLiveDetail();
+    });
     this.listen(document.getElementById('editor-target-auto'),
       'change', event => {
         this.brushTargetAuto = Boolean(event.target.checked);
@@ -3356,11 +3365,16 @@ class MapEditor {
 
   layoutLive() {
     const canvas = document.getElementById('sculpt-live-canvas');
+    const detail = document.getElementById('sculpt-live-detail');
     if (!canvas || !this.live) return;
     const visible = this.liveVisible();
     canvas.classList.toggle('hidden', !visible);
     canvas.classList.toggle('is-change', this.liveView === 'change');
-    if (!visible) return;
+    detail?.classList.toggle('is-change', this.liveView === 'change');
+    if (!visible) {
+      this.showLiveDetail(null);
+      return;
+    }
     const plate = this.plateRect();
     if (!plate) return;
     canvas.style.left = `${plate.left}px`;
@@ -3368,6 +3382,73 @@ class MapEditor {
     canvas.style.width = `${plate.width}px`;
     canvas.style.height = `${plate.height}px`;
     this.live.layout(plate);
+    // A window sampled for another sheet (a turn, a new projection) would
+    // show the wrong ground until it is laid out again; one sampled for
+    // another zoom shows the right ground, only softer, until then.
+    if (!this.live.detail) this.showLiveDetail(null);
+    this.scheduleLiveDetail();
+  }
+
+  /* The screen-resolution window over the visible part of the plate is
+     laid out again once the map comes to rest, as the base map asks for its
+     sharper tiles: never on every frame of a zoom, a pan or a turn. */
+  scheduleLiveDetail() {
+    if (this._liveDetailTimer) this.cancelLater(this._liveDetailTimer);
+    this._liveDetailTimer = this.later(() => {
+      this._liveDetailTimer = null;
+      this.layoutLiveDetail();
+    }, LIVE_DETAIL_SETTLE_MS);
+  }
+
+  layoutLiveDetail() {
+    if (!this.live?.ready || !this.liveVisible()) { this.showLiveDetail(null); return; }
+    const image = document.getElementById('active-map-img');
+    const viewport = document.getElementById('map-viewport');
+    const plate = this.plateRect();
+    const frame = editorAppBridge().currentGeoFrame?.() || null;
+    const screen = image && window.AtlasMapGeometry?.geoRectForImage?.(image, frame);
+    if (!plate || !viewport || !screen || !(screen.width > 0 && screen.height > 0)) {
+      this.showLiveDetail(null);
+      return;
+    }
+    const seen = viewport.getBoundingClientRect();
+    const x0 = Math.max(0, (seen.left - screen.left) / screen.width);
+    const x1 = Math.min(1, (seen.right - screen.left) / screen.width);
+    const y0 = Math.max(0, (seen.top - screen.top) / screen.height);
+    const y1 = Math.min(1, (seen.bottom - screen.top) / screen.height);
+    if (!(x1 > x0 && y1 > y0)) { this.showLiveDetail(null); return; }
+    const ratio = window.devicePixelRatio || 1;
+    const view = {
+      x0, y0, x1, y1, pixelRatio: ratio,
+      width: Math.round((x1 - x0) * screen.width * ratio),
+      height: Math.round((y1 - y0) * screen.height * ratio),
+    };
+    this.showLiveDetail(this.live.layoutDetail(view) ? { plate, view } : null);
+  }
+
+  /** Show the window where `placed` says (in the plate's layout space), or
+      hide it; the whole-plate canvas under it is clipped to the rest, so a
+      translucent Change view is not drawn twice where they overlap. */
+  showLiveDetail(placed) {
+    const canvas = document.getElementById('sculpt-live-canvas');
+    const detail = document.getElementById('sculpt-live-detail');
+    if (!detail) return;
+    detail.classList.toggle('hidden', !placed);
+    if (!placed) {
+      if (canvas) canvas.style.clipPath = '';
+      return;
+    }
+    const { plate, view } = placed;
+    detail.style.left = `${plate.left + view.x0 * plate.width}px`;
+    detail.style.top = `${plate.top + view.y0 * plate.height}px`;
+    detail.style.width = `${(view.x1 - view.x0) * plate.width}px`;
+    detail.style.height = `${(view.y1 - view.y0) * plate.height}px`;
+    const [left, top, right, bottom] = [view.x0, view.y0, view.x1, view.y1]
+      .map(value => `${(value * 100).toFixed(4)}%`);
+    if (canvas) {
+      canvas.style.clipPath = `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, `
+        + `${left} ${top}, ${right} ${top}, ${right} ${bottom}, ${left} ${bottom}, ${left} ${top})`;
+    }
   }
 
   /* "Even a super quick simulation of what it's going to do would be
