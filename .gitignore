@@ -309,6 +309,11 @@ services/delta-service/node_modules/
 !docs/scientific-evidence/v11-calibration-refresh-2026-10-20/*.md
 !docs/scientific-evidence/v11-calibration-refresh-2026-10-20/*/*.md
 !docs/scientific-evidence/v11-calibration-final-2026-10-23/*.md
+!docs/scientific-evidence/rain-out-over-dry-ground-2026-10-22/*.md
+!docs/scientific-evidence/land-evaporation-retry-2026-10-22/*.md
+!docs/scientific-evidence/tropical-convergence-2026-10-22/*.md
+!docs/scientific-evidence/tropical-heat-lows-2026-10-23/*.md
+!docs/scientific-evidence/subtropical-monsoon-2026-10-23/*.md
 !docs/ui-evidence/v11-*-2026-10-20/*.md
 !docs/testing/orogen-remaining-workflows-2026-10-19.md
 !docs/testing/orogen-workflow-batch-2026-10-19.md
