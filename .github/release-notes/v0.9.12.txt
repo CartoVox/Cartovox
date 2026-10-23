@@ -236,6 +236,14 @@ This note grows as the work lands.
   its higher ground and wetter side now carry patches of steppe and upland
   grassland, while the zone still reads clearly as desert (about nine tenths
   of it).
+- Import/Draw no longer shows its six steps while you are still choosing
+  between importing a map and drawing one. The step bar appears once your
+  map is open for review, and goes again if you step back to the choice.
+- Import/Draw's step bar now looks like Generate's: a small number and a
+  plain name joined by short lines, with the current step's number
+  highlighted. Steps you cannot open yet are simply fainter instead of
+  sitting in boxes, and Guide layers and Details say "optional" in small
+  grey type beside their names, on the same line.
 
 ## Imported and drawn worlds
 
