@@ -470,3 +470,27 @@ def test_a_rename_saved_through_its_own_route_reaches_the_editor_before_its_next
     assert result["refused"] == []
     assert result["disk"]["renames"] == {"cities": {"C1": "Westhaven"},
                                          "realms": {"realm_1": "The Amber March"}}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_an_earlier_saves_timer_leaves_a_later_saves_saved_line():
+    # Two saves in a row both say "saved & reapplied"; the first save's
+    # timer used to put the resting line back over the second's.
+    server = (LORE_SERVER
+              .replace("setTimeout: () => {}", "setTimeout: callback => timers.push(callback)")
+              .replace("const writes = [], refused = [];",
+                       "const writes = [], refused = [], timers = [];"))
+    result = _run(server + """
+      return (async () => {
+        await editor.load();
+        await editor.rename('realms', 'realm_1', 'The Amber March');
+        await editor.rename('realms', 'realm_2', 'The Salt Coast');
+        const status = node('lore-editor-status');
+        timers[0]();
+        const afterFirst = status.textContent;
+        timers[1]();
+        return {afterFirst, afterSecond: status.textContent, timers: timers.length};
+      })();
+    """)
+    assert result == {"afterFirst": "saved & reapplied",
+                      "afterSecond": "survives regeneration", "timers": 2}

@@ -33,6 +33,9 @@
     const trackWork = (task, options) => Helpers.trackWork(task, options, document);
     let initialized = false;
     let pendingNoteSave = null;
+    /* Counts saves, so a save's "saved" line is put back to the resting
+       line by its own timer only, not by an earlier save's. */
+    let saveCount = 0;
     const ownedListeners = [];
     /* Every canon edit is a whole-document save, so undo is the document the
        server last acknowledged before it. The stacks belong to one world and
@@ -412,6 +415,7 @@ async function persist(control, saved = () => {}) {
   const worldId = state.activeWorldId;
   const status = document.getElementById('lore-editor-status');
   if (status) { status.textContent = 'Saving…'; status.style.color = ''; }
+  const ticket = ++saveCount;
   const resumeDrawing = context.pauseMapDrawing?.();
   const held = state.loreSaved?.world === worldId ? state.loreSaved : null;
   const mine = clone(state.loreOverrides || emptyOverrides());
@@ -434,9 +438,12 @@ async function persist(control, saved = () => {}) {
         : 'saved & reapplied';
       status.textContent = said;
       status.style.color = 'var(--ok)';
-      // Back to the resting line, unless a later save has said something since.
+      // Back to the resting line, unless a later save has said something
+      // since, even the same words.
       schedule(() => {
-        if (status.textContent === said) { status.textContent = 'survives regeneration'; status.style.color = ''; }
+        if (ticket === saveCount && status.textContent === said) {
+          status.textContent = 'survives regeneration'; status.style.color = '';
+        }
       }, 2500);
     }
     return result;
