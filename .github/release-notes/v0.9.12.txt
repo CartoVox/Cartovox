@@ -410,6 +410,15 @@ reshapes their coasts, so the rivers, towns and names along them can change.
   that the labels need refreshing.
 - Changing only what a name means no longer marks the drawn maps as out of
   date.
+- When the atlas labels finish redrawing after a name change, the Lore
+  editor keeps a world name or raw lore edit you were still typing, and
+  keeps the place you picked to rename instead of switching back to the
+  first in the list.
+- Lore entries, meanings in Rename everything and boxes in Describe
+  everything keep your cursor where it was when the atlas labels finish
+  redrawing.
+- Saving two lore edits quickly one after the other no longer makes the
+  second "saved & reapplied" message vanish at once.
 
 ## Render Studio
 
