@@ -170,6 +170,9 @@ MODULE_SYSTEM: Dict[str, str] = {
     "lake_forcing": "hydrology",
     # Bounded drainage cuts on the finished terrain, inside the water stage.
     "drainage_terrain": "hydrology",
+    # Overflowing humid basins cut their outlets; it reads the sea level to
+    # keep the sea out of a cut.
+    "basin_outlets": "hydrology",
     "delta_building": "hydrology",
     # Valleys the sea drowned since the glacial lowstand, after the deltas.
     "coastal_forms": "hydrology",
@@ -253,6 +256,9 @@ MODULE_SYSTEM: Dict[str, str] = {
     "thesis_places": "preview",
     # Candidate search scores throwaway previews against the brief.
     "search": "preview",
+    # An imported or drawn map's candidate cards: the build's first steps on
+    # a small grid, one per seed.
+    "import_candidates": "preview",
     # The brief reading's setup checks: advice on coupled settings, never a
     # change to them.
     "create_setup_checks": "preview",
