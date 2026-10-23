@@ -519,6 +519,10 @@ UPWELLING_STABLE_C = 5.0
 #: not settled by then counts its last ``MOISTURE_AVERAGE_STEPS``.
 MOISTURE_SETTLE_TOLERANCE = 3.0e-4
 MOISTURE_AVERAGE_STEPS = 36
+#: The storm wander's twelve noise fields are drawn by the season workers
+#: at once from this many cells (a 256 x 128 grid) on: a run's serial
+#: preamble spent 0.7 s of a 720 x 360 climate drawing them one by one.
+STORM_WANDER_THREAD_CELLS = 256 * 128
 #: A short solve (a preview's few steps) still lets this share of its steps
 #: fill the air before counting.
 MOISTURE_SPIN_UP_SHARE = 0.25
@@ -1395,13 +1399,17 @@ class Climate:
     # Transport helper
     # ------------------------------------------------------------------
 
-    def _noise_field(self, offset):
-        """Smooth large-scale random field on the sphere, for storm wander."""
+    def _noise_source(self):
+        """The seeded noise the storm wander is drawn from."""
         if getattr(self, "_noise_seed", None) != self.cfg.seed:
             from .sphere import Noise3D
             self._noise = Noise3D(self.cfg.seed + 5077)
             self._noise_seed = self.cfg.seed
-        return self._noise.fbm(self.g.xyz, 3, 5.0, 2.0, 0.5, offset=offset)
+        return self._noise
+
+    def _noise_field(self, offset):
+        """Smooth large-scale random field on the sphere, for storm wander."""
+        return self._noise_source().fbm(self.g.xyz, 3, 5.0, 2.0, 0.5, offset=offset)
 
     def _eddy_mix(self, field, strength, length_km):
         """
@@ -1548,16 +1556,37 @@ class Climate:
     # Precipitation
     # ------------------------------------------------------------------
 
-    def _storm_wander(self):
-        """Build this run's seeded perturbations; no seasonal state is reused."""
+    def _storm_wander(self, workers=1):
+        """Build this run's seeded perturbations; no seasonal state is reused.
+
+        ``workers`` draws the twelve noise fields that many at a time on a
+        large grid: each is whole-planet array work that releases the
+        interpreter, and they share only the seeded noise, read-only, so
+        every field is the one a serial draw makes."""
         cfg = self.cfg
         wander = []
         if cfg.storm_wander_ms > 0:
+            offsets = [base + 13.0 * k for k in range(6) for base in (41.0, 97.0)]
+
+            def drawn(offset):
+                return self.g.smooth(self._noise_field(offset), passes=6, weight=0.5)
+
+            if workers > 1 and self.elev.size >= STORM_WANDER_THREAD_CELLS:
+                from concurrent.futures import ThreadPoolExecutor
+                from .allocator import allocation_scope
+
+                def scoped(offset):
+                    with allocation_scope():
+                        return drawn(offset)
+
+                self._noise_source()
+                with ThreadPoolExecutor(max_workers=int(workers),
+                                        thread_name_prefix="storm-wander") as pool:
+                    fields = list(pool.map(scoped, offsets))
+            else:
+                fields = [drawn(offset) for offset in offsets]
             for k in range(6):
-                pe = self.g.smooth(
-                    self._noise_field(41.0 + 13.0 * k), passes=6, weight=0.5)
-                pn = self.g.smooth(
-                    self._noise_field(97.0 + 13.0 * k), passes=6, weight=0.5)
+                pe, pn = fields[2 * k], fields[2 * k + 1]
                 s = max(np.percentile(np.abs(pn), 90), 1e-9)
                 wander.append((pe / s * cfg.storm_wander_ms,
                                pn / s * cfg.storm_wander_ms))
@@ -2410,11 +2439,6 @@ class Climate:
         sst_reach = np.where(self.ocean, 1.0, coastal_reach * 0.75)
         circulation_sst = self.sst_anomaly * sst_reach
 
-        # Local to this invocation, rebuilt for every run/configuration. Only
-        # seeded spatial perturbations are shared; each season retains its
-        # own winds, temperature, rainfall and moisture accounting.
-        wander = self._storm_wander()
-
         # Pass 2: the real seasons.
         #
         # Rainfall may be solved at more points around the orbit than there are
@@ -2438,6 +2462,11 @@ class Climate:
         from .generation_performance import workers_for
         workers = workers_for(cfg, backend=getattr(g, 'gpu_backend', 'cpu'))
         self.execution_workers = workers
+        # Local to this invocation, rebuilt for every run/configuration. Only
+        # seeded spatial perturbations are shared; each season retains its
+        # own winds, temperature, rainfall and moisture accounting. Drawn by
+        # as many workers as the seasons will be solved by.
+        wander = self._storm_wander(workers)
         # Say this before the solve, not after it: the season loop is minutes
         # of silence, and a build that reports only once it is finished reads
         # as a build that has stopped.
