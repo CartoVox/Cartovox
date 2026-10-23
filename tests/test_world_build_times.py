@@ -108,8 +108,10 @@ def test_new_local_and_whole_rebuilds_are_each_recorded_as_what_they_were(built_
     rows = world_builds(load_manifest(str(built_world)))
     assert [row["kind"] for row in rows] == ["new"]
     lat, lon = _ridge_site(built_world)
+    # 110 km, as in test_local_rebuild (bf594ce5): epoch 83 trimmed this
+    # fixture's land, and a 150 km ridge reaches past the 15% local share.
     edits = {"elevation_nudges": [{
-        "id": "edit_local_ridge", "lat": lat, "lon": lon, "radius_km": 150.0,
+        "id": "edit_local_ridge", "lat": lat, "lon": lon, "radius_km": 110.0,
         "mode": "delta", "delta_m": 1200.0, "strength": 1.0, "aspect": 2.0,
         "bearing_deg": 0.0}]}
     seed = int(json.loads((built_world / "world_config.json").read_text())["seed"])
