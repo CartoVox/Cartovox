@@ -196,6 +196,16 @@ CONTINENTAL_SWELL_FREQUENCY = 2.6
 CONTINENTAL_SWELL_BAND = (0.0, 0.35)
 CONTINENTAL_SWELL_INLAND_KM = (60.0, 520.0)
 
+#: An Andean cordillera and its back-arc stand on the overriding plate's
+#: continental crust, km of signed distance from the crust's edge (negative
+#: offshore): full height inside the inner edge, which is where a collision's
+#: belt stops too, none beyond the outer. A margin is called Andean when a
+#: continent lies within about a thousand kilometres behind its trench, so
+#: without this the belt was raised on the ocean floor between them -- a
+#: submarine plateau one to two kilometres high, cut square wherever the
+#: overriding plate ended. Evidence: docs/scientific-evidence/ocean-seams-2026-10-22.
+ANDEAN_CRUST_KM = (-520.0, -220.0)
+
 #: Points tried for each interior basin before it is left out: enough that a
 #: deep interior covering a thousandth of the planet still finds one 98 times
 #: in 100.
@@ -2250,7 +2260,8 @@ class Tectonics:
         # slightly tighter spacing because the belt itself is narrower.
         arc_comb = self._range_comb(
             SUBDUCT, d_sub, cfg.range_spacing_km * 0.78, 401.0, share)
-        arc_m = np.where(on_over, 5100.0 * cfg.relief_scale * sub_int, 0.0)
+        crust = smoothstep(ANDEAN_CRUST_KM[0], ANDEAN_CRUST_KM[1], signed)
+        arc_m = np.where(on_over, 5100.0 * cfg.relief_scale * sub_int * crust, 0.0)
         cord_mean = arc_m * (cordillera * fabric + backarc)
         cord_ranges = arc_m * cordillera * fabric * (arc_comb - 1.0)
 
@@ -2291,7 +2302,8 @@ class Tectonics:
         orogen = collision + cordillera_m
         trench = cfg.trench_depth_m * np.exp(-((d_sub / cfg.trench_reach_km) ** 2))
         outer_rise = 380.0 * np.exp(-(((d_sub - 420.0) / 200.0) ** 2))
-        elev += np.where(~on_over & ocean, trench * sub_int + outer_rise, 0.0)
+        sub_trench = np.where(~on_over & ocean, trench * sub_int, 0.0)
+        elev += sub_trench + np.where(~on_over & ocean, outer_rise, 0.0)
 
         # --- intra-oceanic arcs: strings of volcanic islands over a trench.
         d_arc, arc_int, arc_over = self._field(ARC)
@@ -2304,19 +2316,36 @@ class Tectonics:
         # to the trench at a constant offset. The beading is carried the same
         # way: a volcano is a place along the arc, not a lump of
         # three-dimensional noise that happens to cross it.
-        front_km = 95.0 + 45.0 * self._carry(
-            ARC, n.fbm(g.xyz, 3, 9.0, 2.0, 0.55, offset=88.3))
-        beads = 0.5 + 0.5 * self._carry(
-            ARC, n.ridged(g.xyz, 4, 22.0, 2.0, 0.5, offset=61.9))
-        arc_ridge = (4600.0 * cfg.volcanism * arc_int
-                     * np.exp(-(((d_arc - front_km) / 85.0) ** 2)) * beads)
+        front_noise = n.fbm(g.xyz, 3, 9.0, 2.0, 0.55, offset=88.3)
+        bead_noise = n.ridged(g.xyz, 4, 22.0, 2.0, 0.5, offset=61.9)
+
+        def volcanic_front(btype, distance, intensity):
+            front_km = 95.0 + 45.0 * self._carry(btype, front_noise)
+            beads = 0.5 + 0.5 * self._carry(btype, bead_noise)
+            return (4600.0 * cfg.volcanism * intensity
+                    * np.exp(-(((distance - front_km) / 85.0) ** 2)) * beads)
+
+        arc_ridge = volcanic_front(ARC, d_arc, arc_int)
         elev += np.where(arc_over_mask & ocean, arc_ridge, 0.0)
         orogen = orogen + np.where(arc_over_mask, arc_ridge, 0.0)
-        elev += np.where(
+        # Where an Andean margin's overriding plate is still ocean at the
+        # front -- its continent too far behind to carry the cordillera
+        # (ANDEAN_CRUST_KM) -- the slab builds what it builds under any
+        # oceanic plate: a chain of volcanic islands behind the trench.
+        sub_front = np.where(on_over & ocean,
+                             volcanic_front(SUBDUCT, d_sub, sub_int) * (1.0 - crust), 0.0)
+        elev += sub_front
+        orogen = orogen + sub_front
+        # One slab cuts one trench. Where a margin changes from Andean to
+        # island arc along its length, both classes' trenches reach the same
+        # cells, and added together they cut a trench twice as deep -- a
+        # gash, straight wherever the plate edge is. The deeper one stands.
+        arc_trench = np.where(
             ~arc_over_mask & ocean,
             cfg.trench_depth_m * 0.82 * arc_int * np.exp(-((d_arc / 150.0) ** 2)),
             0.0,
         )
+        elev += np.minimum(arc_trench - sub_trench, 0.0)
 
         # --- continental rifts: floor drops, flanking shoulders rise.
         #
@@ -2524,9 +2553,9 @@ class Tectonics:
         carve = carve - float(np.mean(carve))
         elev -= upland * cfg.dissection_m * cfg.relief_scale * carve
 
-        # Where an arc trench overlaps a subduction trench the two profiles add
-        # and dig an implausible hole; a soft floor keeps the deepest sounding
-        # in the same range as a real hadal trench.
+        # A fast trench cut into old, deep floor would sound below any real
+        # one; a soft floor keeps the deepest sounding in the same range as a
+        # real hadal trench.
         floor = cfg.trench_depth_m * 1.12
         elev = np.where(elev < floor, floor - np.sqrt(np.maximum(floor - elev, 0)) * 12.0, elev)
 
