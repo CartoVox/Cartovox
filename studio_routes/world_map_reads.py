@@ -6,6 +6,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import replace
 import math
 import os
+from pathlib import Path
 import re
 import urllib.parse
 import zipfile
@@ -112,40 +113,87 @@ def get_region_image(_world_id: str, world_dir: str, query: Query,
         return JsonResponse({"error": str(exc)}, 400)
 
 
-def _downscale(world_dir: str, query: Query):
-    """Re-simulate the window the query names.
+def _downscale_window(query: Query):
+    """The window and refinement the query names, without re-simulating.
 
     A window is either a centre and a square span (`lat`, `lon`, `span`) or
     a rectangle (`north`, `south`, `west`, `east`); the rectangle is what
-    the map's HD region draws. Returns the result and a file-name token
-    that identifies the window.
+    the map's HD region draws. Returns the clamped bounds, the requested
+    scale and a file-name token that identifies the window.
     """
-    from world.downscale import resimulate_bounds, resimulate_region
+    from world.downscale import clamp_bounds, window_bounds
 
     scale = _integer_query(query, "scale", "4")
     corners = ("north", "south", "west", "east")
     if all(query_value(query, name, "") for name in corners):
-        north, south, west, east = (
-            _finite_query(query, name, "0") for name in corners)
-        result = resimulate_bounds(world_dir, north, south, west, east, scale)
+        bounds = clamp_bounds(*(_finite_query(query, name, "0") for name in corners))
         token = "_".join(
             f"{value:.2f}".replace("-", "m").replace(".", "p")
-            for value in result["bounds"])
-        return result, f"box_{token}", scale
+            for value in bounds)
+        return bounds, scale, f"box_{token}"
     lat = _finite_query(query, "lat", "0")
     lon = _finite_query(query, "lon", "0")
     span = _finite_query(query, "span", "12")
-    result = resimulate_region(world_dir, lat, lon, span, scale)
-    return result, f"{int(lat)}_{int(lon)}_{int(span)}", scale
+    return (window_bounds(lat, lon, span), scale,
+            f"{int(lat)}_{int(lon)}_{int(span)}")
+
+
+def _downscale(world_dir: str, query: Query):
+    """Re-simulate the window the query names."""
+    from world.downscale import resimulate_bounds
+
+    bounds, scale, _token = _downscale_window(query)
+    return resimulate_bounds(world_dir, *bounds, scale)
+
+
+def _downscale_cache(world_dir: str, query: Query, suffix: str) -> Path:
+    """Where a re-simulated window's summary or plate is kept.
+
+    In the world's map-tile cache, keyed by the tiles' own revision: a
+    derived drawing the storage panel can reclaim, never a saved file, and
+    found again on the next visit to the same window without re-simulating.
+    It was written beside the world's saved files, where every HD region
+    an author ever drew stayed as part of the world.
+    """
+    from world import map_tiles
+
+    _bounds, scale, token = _downscale_window(query)
+    cache_dir = Path(world_dir) / ".map-tiles"
+    if cache_dir.is_symlink():
+        raise OSError("The tile cache must be inside the saved world.")
+    cache_dir.mkdir(exist_ok=True)
+    return cache_dir / f"hd-{map_tiles.revision(world_dir)}-{token}_{scale}x{suffix}"
+
+
+def _store(path: Path, body: bytes) -> None:
+    import tempfile
+
+    from world import map_tiles
+
+    with tempfile.NamedTemporaryFile(dir=path.parent, suffix=".tmp",
+                                     delete=False) as output:
+        temporary = Path(output.name)
+        output.write(body)
+    try:
+        replace_file(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+    map_tiles._trim(path.parent)
 
 
 def get_downscale(_world_id: str, world_dir: str, query: Query,
                   _params: Mapping[str, str]) -> JsonResponse:
+    import json
+
     from world.downscale import summarise
 
     try:
-        result, _token, _scale = _downscale(world_dir, query)
-        return JsonResponse(summarise(result))
+        cached = _downscale_cache(world_dir, query, ".json")
+        if cached.is_file():
+            return JsonResponse(json.loads(cached.read_text(encoding="utf-8")))
+        summary = summarise(_downscale(world_dir, query))
+        _store(cached, json.dumps(summary).encode("utf-8"))
+        return JsonResponse(summary)
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, ValueError) as exc:
@@ -154,6 +202,8 @@ def get_downscale(_world_id: str, world_dir: str, query: Query,
 
 def get_downscale_image(_world_id: str, world_dir: str, query: Query,
                         _params: Mapping[str, str]) -> RouteResponse:
+    import tempfile
+
     from world.downscale import WINDOW_STYLES, render_window
 
     try:
@@ -161,12 +211,15 @@ def get_downscale_image(_world_id: str, world_dir: str, query: Query,
         if style not in WINDOW_STYLES:
             raise ValueError(
                 f"style must be one of {', '.join(WINDOW_STYLES)}")
-        result, token, scale = _downscale(world_dir, query)
         suffix = "" if style == "relief" else f"_{style}"
-        target = os.path.join(
-            world_dir, f"downscale_{token}_{scale}x{suffix}.png")
-        render_window(result, target, max_width=2400, style=style)
-        return FileResponse(target, content_type="image/png")
+        target = _downscale_cache(world_dir, query, f"{suffix}.png")
+        if not target.is_file():
+            with tempfile.TemporaryDirectory(dir=target.parent) as scratch:
+                drawn = os.path.join(scratch, target.name)
+                render_window(_downscale(world_dir, query), drawn,
+                              max_width=2400, style=style)
+                _store(target, Path(drawn).read_bytes())
+        return FileResponse(str(target), content_type="image/png")
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, ValueError) as exc:

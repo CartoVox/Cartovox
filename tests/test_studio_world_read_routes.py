@@ -227,6 +227,18 @@ def test_downscale_accepts_a_rectangle_and_a_drawing_style(tmp_path):
     assert image.path.endswith("_2x_rainfall.png") and "box_" in image.path
     relief = _dispatch(tmp_path, "downscale/image", box)
     assert relief.path.endswith("_2x.png")
+    # Drawn into the rebuildable tile cache, never beside the saved files,
+    # and served from there on the next visit without re-simulating.
+    from world.storage import classify_path
+    world_dir = Path(relief.path).parents[1]
+    assert classify_path(str(Path(relief.path).relative_to(world_dir))) == "derived_cache"
+    assert not list(world_dir.glob("downscale_*"))
+    import world.downscale as downscale
+    downscale._RECENT.clear()
+    again = _dispatch(tmp_path, "downscale/image", box)
+    assert again.path == relief.path and not downscale._RECENT
+    assert _dispatch(tmp_path, "downscale", box).body == summary.body
+    assert not downscale._RECENT
 
     bad = _dispatch(tmp_path, "downscale/image", {**box, "style": ["sepia"]})
     assert bad.status == 400 and "style" in bad.body["error"]
