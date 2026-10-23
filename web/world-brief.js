@@ -1869,9 +1869,12 @@
           && (value === undefined || typeof row.value !== 'string'
             || row.value === value))
           || (value === undefined ? null : { field, value, kind: 'brief' });
+        // One suggestion applied on its own may replace a value set by
+        // hand, so the fresh reading is searched whole, not only the
+        // suggestions Apply all would take.
         if (cue && readingPending()) {
           const key=cueKey(cue);
-          cue=(await pendingSuggestions()).find(row=>cueKey(row)===key);
+          cue=(await pendingSuggestions({ all: true })).find(row=>cueKey(row)===key);
         }
         return cue ? (await applyCueBatch([cue]))===1 : false;
       }
