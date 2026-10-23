@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 import dataclasses
 from dataclasses import dataclass
 import os
@@ -76,7 +76,9 @@ def kept_era_ice_age(cfg: PlanetConfig, foundation_path: str,
     return (dataclasses.replace(cfg, **changes) if changes else cfg), changes
 
 
-def compose_config(spec: GenerationSpec, out_dir: str, log=lambda _line: None):
+def compose_config(spec: GenerationSpec, out_dir: str,
+                   log: Callable[[str], None] = lambda _line: None,
+                   ) -> tuple[PlanetConfig, dict[str, Any] | None, list, str]:
     """The build's config before its tier and memory profile are applied.
 
     The brief (or the land shape, planet and Advanced changes), a kept era,
@@ -233,7 +235,10 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
     atlas_options = dict(spec.atlas_options)
     user_overrides = dict(spec.user_overrides)
     t0 = time.time()
-    cfg, resolved_brief, brief_messages, preset_name = compose_config(spec, out_dir, handle.log)
+    # The handle is read only when there is a line to log, so a brief
+    # the composition refuses is refused before the job is touched.
+    cfg, resolved_brief, brief_messages, preset_name = compose_config(
+        spec, out_dir, lambda line: handle.log(line))
     terrain_preparation = spec.terrain_preparation
     if spec.nation_brief is not None:
         from .nation_brief import ROSTER_FILE
