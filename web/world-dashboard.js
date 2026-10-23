@@ -9,6 +9,8 @@
     'use strict';
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+    const Ledger = typeof module !== 'undefined' && module.exports
+      ? require('./brief-ledger.js') : globalThis.AtlasBriefLedger;
 
     // Interface text in the reader's language (web/interface-language.js).
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
@@ -419,7 +421,8 @@
         panel.innerHTML = `
           <span class="eyebrow">${world.active_revision ? `Active ${escapeHtml(world.active_revision)}` : 'Active world'}</span>
           <h2>${escapeHtml(world.name || `World #${world.seed}`)}</h2>
-          <p>${escapeHtml(thesis || 'No description of this world yet. Add a few sentences in Create to guide future variations.')}</p>
+          ${thesis ? renderDesignBrief(thesis, world.brief_ledger)
+            : `<p>${escapeHtml('No description of this world yet. Add a few sentences in Create to guide future variations.')}</p>`}
           ${(world.story_checks || []).length || world.candidate_promise?.review_checks?.length ? `<ul class="saved-story-checks">${renderPromise(world.candidate_promise)}${(world.story_checks || []).map(check => {
             // The card this world was chosen from, where it answered otherwise.
             const card = (world.candidate_promise?.checks || []).find(row => row.id && row.id === check.id);
@@ -484,6 +487,27 @@
            same control answers here, in the Sculptor and in the Lore editor. */
         context.renderRealms?.();
         loadMeaning(world);
+      }
+
+      /* The description the world was made from is what the author asked
+         for, not what the map holds. Shown as a world description, its
+         declarative sentences ("two continents are large") read as facts
+         the map may not have; so it is labelled, and paired with what each
+         clause became and what the build measured (world/thesis_ledger.py). */
+      function renderDesignBrief(thesis, ledger) {
+        const unmet = (ledger?.counts?.missed || 0) + (ledger?.counts?.not_built || 0)
+          + (ledger?.counts?.unsupported || 0);
+        return `<section class="design-brief" aria-labelledby="design-brief-title">
+            <h3 id="design-brief-title" class="design-brief-title" data-i18n="Design brief">Design brief</h3>
+            <p class="design-brief-text">${escapeHtml(thesis)}</p>
+            <p class="design-brief-note" data-keep-note>${escapeHtml(ledger?.rows?.length
+              ? (unmet === 1 ? t('What you asked for when the world was made. 1 goal is not met or not supported; the measured results are below.')
+                : unmet ? t('What you asked for when the world was made. {count} goals are not met or not supported; the measured results are below.', { count: unmet })
+                  : t('What you asked for when the world was made. The measured results are below.'))
+              : t('What you asked for when the world was made, not a description of the map.'))}</p>
+            ${Ledger?.markup(ledger, { title: 'What the brief asked for, and what was built',
+              fold: 'design-brief-ledger', open: false }) || ''}
+          </section>`;
       }
 
       /* A world built from a chosen candidate: how many of its card's

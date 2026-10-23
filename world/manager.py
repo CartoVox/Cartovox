@@ -376,6 +376,15 @@ def get_world(world_id: str) -> Optional[Dict[str, Any]]:
     # browser contract narrow rather than sending the whole resolved recipe,
     # and cover legacy worlds whose manifest predates resolved_config.
     saved_config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    # The description is the author's design brief, not a description of
+    # the map: beside it, what each clause asked for and what the build
+    # measured (world/thesis_ledger.py).
+    from .thesis_ledger import saved_ledger
+    try:
+        world["brief_ledger"] = saved_ledger(world.get("brief"), checks,
+                                             saved_config if isinstance(saved_config, dict) else None)
+    except Exception:  # A reading that fails must not stop the world opening.
+        world["brief_ledger"] = None
     try:
         radius_km = float(saved_config.get("radius_km"))
     except (TypeError, ValueError):

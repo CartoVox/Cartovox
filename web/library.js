@@ -362,7 +362,11 @@
           ${thesis || facts ? `<section id="library-continue-details" class="library-continue-details" aria-labelledby="library-continue-details-heading">
             <h3 id="library-continue-details-heading">${escapeHtml(t('World details'))}</h3>
             <div class="library-continue-details-body">
-              ${thesis ? `<p class="library-continue-thesis">${escapeHtml(thesis)}</p>` : ''}
+              ${thesis ? `<div class="library-continue-brief">
+                <strong class="design-brief-title">${escapeHtml(t('Design brief'))}</strong>
+                <p class="library-continue-thesis">${escapeHtml(thesis)}</p>
+                <p class="design-brief-note" data-keep-note>${escapeHtml(t('What was asked for, not a description of the map: the facts beside it are measured. The world overview says which goals the build met.'))}</p>
+              </div>` : ''}
               ${facts ? `<dl class="library-continue-facts" aria-label="${escapeHtml(t('About {name}', { name: world.name || '' }))}">${facts}</dl>` : ''}
             </div>
           </section>` : ''}
