@@ -2277,7 +2277,7 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
                       world_key=creation_key,
                       held_languages=(held_peoples.languages()
                                       if held_peoples is not None else None))
-    from world.physiography import name_regions
+    from world.physiography import name_regions, region_anchors
     # A natural region that is still the same ground keeps its number and its
     # name, as a settlement does (world/name_continuity.keep_regions). It is
     # renumbered here, before anything reads the regions; it is named last.
@@ -2348,12 +2348,15 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     # merged or split by a rebuild or a model change, named any earlier,
     # renamed hundreds of unrelated places. A region whose name another
     # feature holds is named again; the other feature keeps its own.
-    name_regions(forge, physiography["regions"], grid)
+    # Each is drawn from its own ground, not its number, so a region gained
+    # or lost does not rename the regions whose ground stayed.
+    anchors = region_anchors(physiography["regions"], physiography["region_map"])
+    name_regions(forge, physiography["regions"], anchors)
     paired = bool(region_order and region_order["pairs"])
     _continuity.carry_region_names(names_before if paired else None, physiography["regions"],
                                    region_order["pairs"] if paired else {}, forge,
                                    retongued=paired and _continuity.families_changed(names_before, forge),
-                                   taken=_continuity.names_in_use(named))
+                                   taken=_continuity.names_in_use(named), anchors=anchors)
     # The author's region renames, read after the carry above has moved each
     # one to its region's number (or released it with the region).
     rename_regions(physiography["regions"],

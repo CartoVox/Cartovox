@@ -319,7 +319,8 @@ def keep_regions(world_dir: str, physiography: Dict[str, Any]) -> Dict[str, Any]
 
 def carry_region_names(before: Optional[Mapping[str, Any]], regions: List[Dict[str, Any]],
                        pairs: Mapping[str, str], forge: Any = None,
-                       retongued: bool = False, taken: Iterable[str] = ()) -> int:
+                       retongued: bool = False, taken: Iterable[str] = (),
+                       anchors: Optional[Mapping[str, Any]] = None) -> int:
     """Give each natural region that is the same ground its previous generated name.
 
     Runs after the forge has named the regions (world/physiography.name_regions),
@@ -329,6 +330,8 @@ def carry_region_names(before: Optional[Mapping[str, Any]], regions: List[Dict[s
     split cannot change another feature's draw, so nothing else avoided the
     names they carry, and a region whose name another feature now holds (or
     another region carried) is named again; the other feature keeps its own.
+    ``anchors`` (physiography.region_anchors) seeds that draw from the
+    region's own ground, as its first draw was.
     """
     old = (((before or {}).get("names") or {}).get("etymology") or {}).get("physiography") or {}
     speaks = spoken_by(forge) if forge is not None else None
@@ -359,9 +362,10 @@ def carry_region_names(before: Optional[Mapping[str, Any]], regions: List[Dict[s
     reserve, redraw = forge_hands(forge)
     if carried:
         reserve(carried)
-    # A region drew its name from its number: in the number of a region that
-    # is gone it drew that region's name, and beside a carried name, or a name
-    # an author gave a town, it may repeat one. Either way it gets a new one.
+    # A region drew its name from its own ground, so beside a carried name,
+    # or a name an author gave a town, it may repeat one; and a region that is
+    # not the one that held its number, wearing that one's name, would read
+    # as the region a rebuild released. Either way it gets a new one.
     for region in regions:
         ident, name = str(region.get("id")), region.get("name")
         if ident in kept or not isinstance(name, str):
@@ -370,7 +374,9 @@ def carry_region_names(before: Optional[Mapping[str, Any]], regions: List[Dict[s
         vacated = (ident not in pairs and isinstance(previous, Mapping)
                    and str(previous.get("name") or "").casefold() == name.casefold())
         if vacated or name.casefold() in held or name.casefold() in others:
-            fresh = redraw("physiography", ident)
+            anchor = (anchors or {}).get(ident)
+            fresh = redraw("physiography", ident,
+                           ("region", *anchor) if anchor is not None else None)
             if fresh:
                 region["name"] = fresh[0]
                 forge.etymology.setdefault("physiography", {})[ident] = dict(fresh[1])
@@ -1321,11 +1327,11 @@ def forge_hands(forge: Any) -> Tuple[Callable[[Iterable[str]], None],
             forge._skeletons.add(spine)
             forge._openings.add(opening)
 
-    def redraw(bucket: str, key: str) -> Optional[Tuple[str, Mapping[str, Any]]]:
+    def redraw(bucket: str, key: str, draw: Any = None) -> Optional[Tuple[str, Mapping[str, Any]]]:
         record = (forge.etymology.get(bucket) or {}).get(key) or {}
         kind = record.get("kind") or KIND_BY_BUCKET.get(bucket, "city")
         tongue = tongues.get(record.get("lang"), forge.ancient)
-        fresh = forge._fresh(tongue, ("continuity", bucket, key), kind)
+        fresh = forge._fresh(tongue, ("continuity", bucket, key if draw is None else draw), kind)
         return (fresh["name"], fresh) if fresh else None
 
     return reserve, redraw

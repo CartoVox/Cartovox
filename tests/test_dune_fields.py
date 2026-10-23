@@ -447,26 +447,24 @@ class _Forge:
         self.etymology = {}
         self.drawn = []
 
-    def name(self, kind, key, row=None, col=None, lang=None, bucket=None):
-        self.drawn.append((kind, key))
+    def name(self, kind, key, row=None, col=None, lang=None, bucket=None, draw=None):
+        self.drawn.append((kind, key, draw))
         self.etymology.setdefault(bucket, {})[key] = {"name": "Nurak Wastes", "stem": "Nurak", "kind": kind}
         return "Nurak Wastes"
 
 
 def test_a_sand_sea_is_named_from_its_regions_own_stem():
-    from types import SimpleNamespace
     from world.physiography import SAND_SEA_FORMS, name_regions
-    regions = [{"id": "phys_0001", "naming_kind": "desert", "sand_sea": True,
-                "centroid": {"latitude_deg": 20.0, "longitude_deg": 10.0}},
-               {"id": "phys_0002", "naming_kind": "desert",
-                "centroid": {"latitude_deg": 25.0, "longitude_deg": 10.0}}]
+    regions = [{"id": "phys_0001", "naming_kind": "desert", "sand_sea": True},
+               {"id": "phys_0002", "naming_kind": "desert"}]
     forge = _Forge()
-    name_regions(forge, regions, SimpleNamespace(h=90, w=180))
+    name_regions(forge, regions, {"phys_0001": (35, 95), "phys_0002": (32, 95)})
     assert regions[0]["name"] in {form.format(stem="Nurak") for form in SAND_SEA_FORMS}
     assert regions[1]["name"] == "Nurak Wastes"
     # The forge was asked for exactly what it always was: nothing drawn after
     # it can change.
-    assert forge.drawn == [("desert", "phys_0001"), ("desert", "phys_0002")]
+    assert forge.drawn == [("desert", "phys_0001", ("region", 35, 95)),
+                           ("desert", "phys_0002", ("region", 32, 95))]
     assert forge.etymology["physiography"]["phys_0001"]["name"] == regions[0]["name"]
     assert forge.etymology["physiography"]["phys_0001"]["kind"] == "desert"
 
