@@ -126,7 +126,7 @@
               }
               actions.switchTab(['studio','region-project','travel','lore','gazetteer'].includes(source.tab) ? source.tab : 'studio');
               if (source.layer && state.mapCatalog?.some(row => row.id === source.layer)) actions.selectMapView(source.layer);
-              state.mapZoom = Math.max(1, Math.min(8, Number(source.zoom) || 1));
+              state.mapZoom = Math.max(1, Math.min(16, Number(source.zoom) || 1));
               state.mapPan = {x:Number(source.pan?.x) || 0, y:Number(source.pan?.y) || 0};
               actions.clampPan(); actions.updateMapTransform();
               const child = document.getElementById('region-project-map');

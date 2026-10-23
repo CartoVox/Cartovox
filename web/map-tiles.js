@@ -227,8 +227,13 @@
         layer.replaceChildren(ready); group = ready; groupOffset = batch.offset;
         layer.dataset.inkZoom = String(state.mapZoom || 1);
         layer.dataset.level = batch.level;
+        const columns = Number(view.resolution.simulation_dimensions?.width);
         state.mapViewportDrawing = { width: batch.width, height: batch.height,
-          tileSize: 512, tiles: nodes.length, view: view.id, revision: cap.revision };
+          tileSize: 512, tiles: nodes.length, view: view.id, revision: cap.revision,
+          // What the honesty line reports: how large a saved cell is on
+          // screen, and whether class edges were drawn between cells.
+          cellPixels: columns > 0 ? fitted.width / columns : null,
+          classEdges: urls.map(url => cache.get(url)?.geography?.class_edges).find(Boolean) || null };
         state.mapDetailPending = false;
         context.setStatus('Visible map sharp'); context.hideStatusSoon();
         context.updateResolutionBadge(view);

@@ -31,6 +31,9 @@
         updateResolutionBadge, updateDrawingActions,
       });
 
+      const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+        ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
       function node(id) {
         return doc.getElementById?.(id) || null;
       }
@@ -224,15 +227,26 @@
           distanceUnit: units?.unit?.('distance-km'),
           vector: resolution.mode === 'vector',
         }) || 'Drawing and simulation resolution unavailable';
-        if (view && state.mapViewportDrawing && state.mapViewportDrawing.view === view.id) {
-          const drawn = state.mapViewportDrawing;
-          summary.textContent = `Viewport tiles · ${drawn.width.toLocaleString()} px world scale · `
+        const drawn = view && state.mapViewportDrawing?.view === view.id
+          ? state.mapViewportDrawing : null;
+        if (drawn) {
+          // Past a couple of pixels a cell, the honest measure is how far
+          // the saved grid is magnified, not how wide the tiles are.
+          // Class edges drawn smooth between cells are said so on the line.
+          const scale = drawn.cellPixels >= 2
+            ? t(drawn.classEdges ? 'one cell = {pixels} px, magnified, edges smoothed'
+              : 'one cell = {pixels} px, magnified', { pixels: Math.round(drawn.cellPixels) })
+            : `${drawn.width.toLocaleString()} px world scale`;
+          summary.textContent = `Viewport tiles · ${scale} · `
             + `${simulation?.width} × ${simulation?.height} simulation`;
         }
         explanation.textContent = resolution.honesty?.notice
           || 'This product does not claim detail below the saved simulation grid.';
-        if (view && state.mapViewportDrawing && state.mapViewportDrawing.view === view.id) {
+        if (drawn) {
           explanation.textContent += ' Auto redraws the visible terrain for your screen; coastlines and rivers are vector ink. Whole-map downloads use the selected saved sheet. For new terrain, use HD region or a refined child map.';
+          if (drawn.classEdges) {
+            explanation.textContent += ' ' + t('Class edges are drawn smooth between cell centres for appearance; every cell keeps its saved class, and readings use the saved cells.');
+          }
         }
       }
 

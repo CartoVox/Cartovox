@@ -2423,11 +2423,11 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 #app #tab-studio .map-split-label-right { margin-left: auto; }
 #app #tab-studio .map-split-pick { min-width: 0; max-width: 100%; flex: 1 1 140px; }
 #app #tab-studio .map-split-close { position: static; flex: none; margin-left: auto; }
-#app #tab-studio .map-hd-card {
+#app #tab-studio :is(.map-hd-card, .map-real-detail) {
   top: calc(var(--world-drawer-top) + var(--map-resolution-clearance, 0px) + 8px);
   z-index: 17;
 }
-#app #tab-studio .studio-layout:has(:is(.map-split-labels:not([hidden]), .map-hd-card:not([hidden], .is-panel-moved))) #world-planet {
+#app #tab-studio .studio-layout:has(:is(.map-split-labels:not([hidden]), .map-hd-card:not([hidden], .is-panel-moved), .map-real-detail:not([hidden]))) #world-planet {
   top: var(--map-tool-card-bottom, 150px);
   max-height: calc(100% - var(--map-tool-card-bottom, 150px) - var(--world-readout-clearance, var(--world-workspace-bottom)));
 }
@@ -2479,9 +2479,9 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
    start below them while they show. Headers are drag handles here. */
 @media (min-width: 900px) {
 @layer workspaces {
-  #app #tab-studio .map-hd-card { left: auto; right: var(--world-workspace-inset); }
+  #app #tab-studio :is(.map-hd-card, .map-real-detail) { left: auto; right: var(--world-workspace-inset); }
   #app #tab-studio .studio-layout:has(.map-split-labels:not([hidden])) :is(
-    .map-hd-card, #world-context-panel, #generated-map-library, #editor-toolbar, #render-studio,
+    .map-hd-card, .map-real-detail, #world-context-panel, #generated-map-library, #editor-toolbar, #render-studio,
     #map-viewport > .world-tool-drawer
   ) {
     top: var(--map-compare-bottom, 150px);
@@ -2498,7 +2498,7 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
    the World drawer still starts under it, and nothing is dragged. */
 @media (max-width: 899px) {
 @layer workspaces {
-  #app #tab-studio .studio-layout:has(:is(.map-split-labels, .map-hd-card):not([hidden])) #world-context-panel {
+  #app #tab-studio .studio-layout:has(:is(.map-split-labels, .map-hd-card, .map-real-detail):not([hidden])) #world-context-panel {
     top: var(--map-tool-card-bottom, 150px);
     max-height: calc(100% - var(--map-tool-card-bottom, 150px) - var(--world-readout-clearance, var(--world-workspace-bottom)));
   }

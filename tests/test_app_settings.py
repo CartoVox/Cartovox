@@ -101,6 +101,10 @@ STATE_OWNERSHIP = {
     "cartovox.manuscriptScreenFont.v1": ("manuscript-store.js", CLEAR, ""),
     "cartovox.manuscriptLenses.v1": ("manuscript-insights.js", CLEAR, ""),
     "cartovox.mapMinimap": ("map-extras.js", CLEAR, ""),
+    "cartovox.mapRealDetailAuto": (
+        "map-extras.js", CLEAR,
+        "whether zooming in past the simulation re-simulates the ground on "
+        "screen without asking; a reset makes it ask again"),
     "cartovox.mapGrid": ("map-extras.js", CLEAR, ""),
     "cartovox.mapToolbar": (
         "map-dock.js", CLEAR,

@@ -18,6 +18,9 @@
 
   const MIN_ZOOM = 0.6;
   const MAX_ZOOM = 6.0;
+  // A map drawn in viewport tiles stays sharp past the saved sheet's limit,
+  // and the HD region's 8x refinement only reaches the screen past 6x.
+  const DEEP_ZOOM = 16.0;
   const MAP_KEEP_VISIBLE = 0.35;
 
   function finite(value, fallback = 0) {
@@ -31,6 +34,12 @@
 
   function copyPan(pan) {
     return { x: finite(pan?.x), y: finite(pan?.y) };
+  }
+
+  /* The furthest a view may be zoomed: deep for a map the viewport tiles
+     redraw (the saved relief and biomes), the sheet's limit for a picture. */
+  function maxZoomFor(view) {
+    return view?.resolution?.tiles ? DEEP_ZOOM : MAX_ZOOM;
   }
 
   function resetView() {
@@ -224,7 +233,9 @@
   return {
     MIN_ZOOM,
     MAX_ZOOM,
+    DEEP_ZOOM,
     MAP_KEEP_VISIBLE,
+    maxZoomFor,
     resetView,
     zoomBy,
     zoomAround,

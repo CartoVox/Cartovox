@@ -384,3 +384,26 @@ def test_globe_texture_clears_sheet_turn_caption_and_key_even_without_detail():
         })));
     """)
     assert result == '/api/worlds/a/file/relief.png?rev=abc&globe=1'
+
+
+@pytest.mark.skipif(NODE is None, reason="node is required for browser policy")
+def test_tiled_maps_zoom_deeper_than_saved_pictures():
+    """A map the viewport tiles redraw stays sharp past 6x, and the HD
+    region's 8x refinement needs that room to reach the screen; a saved
+    picture keeps the sheet's limit."""
+    result = _run_workspace("""
+        const tiled = {resolution: {tiles: {revision: 'r'}}};
+        const picture = {resolution: {mode: 'sheet_redraw'}};
+        process.stdout.write(JSON.stringify({
+          tiled: workspace.maxZoomFor(tiled),
+          picture: workspace.maxZoomFor(picture),
+          none: workspace.maxZoomFor(null),
+          deep: workspace.zoomBy({zoom: 12, pan: {x: 0, y: 0}, factor: 4,
+            maxZoom: workspace.maxZoomFor(tiled)}).zoom,
+        }));
+    """)
+    assert result == {"tiled": 16, "picture": 6, "none": 6, "deep": 16}
+    # Every gesture asks the view for its limit; switching to a picture
+    # brings a deep camera back to the picture's limit about the same centre.
+    assert MAP_INTERACTIONS.count("maxZoom: maxZoom()") == 4
+    assert "workspace?.maxZoomFor?.(view)" in MAP_CATALOG

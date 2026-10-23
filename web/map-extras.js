@@ -891,7 +891,7 @@
       on: false, arming: false, img: null, select: null, box: null, card: null,
       nodes: {}, bounds: null, scale: 4, style: 'relief', summary: null,
       request: 0, drag: null, worldId: null,
-      waitingForFlatMap: false,
+      waitingForFlatMap: false, pendingBounds: null,
     };
 
     function hdButton() { return el('btn-map-hd'); }
@@ -1130,7 +1130,7 @@
       const widthAtOne = plate.width / zoom * dfx;
       const heightAtOne = plate.height / zoom * dfy;
       if (!(widthAtOne > 0) || !(heightAtOne > 0)) return;
-      const target = Math.min(6, Math.max(0.6,
+      const target = Math.min(win.AtlasMapWorkspace?.DEEP_ZOOM || 6, Math.max(0.6,
         Math.min(box.width * 0.82 / widthAtOne, box.height * 0.82 / heightAtOne)));
       st.mapZoom = target;
       g('updateMapTransform')?.();
@@ -1140,14 +1140,20 @@
     function loadHdImage() {
       const id = worldId();
       if (!id || !hd.bounds || !hd.img) return;
-      const query = hdQuery(hd.bounds);
+      // The window as it was asked for: the server clamps it the same way
+      // for the picture as for the summary, so both are one simulation.
+      const query = hdQuery(hd.asked || hd.bounds);
+      const shown = hd.img.getAttribute('src');
+      hd.img.onload = () => hd.img.classList.remove('is-loading');
       hd.img.classList.add('is-loading');
       hd.img.src = `/api/worlds/${encodeURIComponent(id)}/downscale/image?${query}&style=${encodeURIComponent(hd.style)}`;
+      // The same picture again fires no load event; it is already drawn.
+      if (hd.img.getAttribute('src') === shown && hd.img.complete) hd.img.classList.remove('is-loading');
       hd.nodes.save.href = hd.img.src;
       hd.nodes.save.download = `hd-region-${hd.style}-${hd.scale}x.png`;
     }
 
-    async function buildHd(bounds) {
+    async function buildHd(bounds, { keepView = false } = {}) {
       const id = worldId();
       ensureHd();
       if (!id || !hd.card) return;
@@ -1156,6 +1162,8 @@
       hd.on = true;
       hd.worldId = id;
       hd.bounds = bounds;
+      hd.asked = bounds;
+      hd.summary = null;
       hd.card.hidden = false;
       hd.img.hidden = true;
       hdButton()?.setAttribute('aria-pressed', 'true');
@@ -1163,7 +1171,7 @@
       hd.nodes.title.textContent = `Re-simulating at ${hd.scale}×…`;
       hd.nodes.caption.textContent = 'generated relief, solved climate and drainage';
       hd.nodes.note.textContent = '';
-      zoomToBounds(bounds);
+      if (!keepView) zoomToBounds(bounds);
       const request = ++hd.request;
       try {
         const response = await win.fetch(`/api/worlds/${encodeURIComponent(id)}/downscale?${hdQuery(bounds)}`);
@@ -1188,7 +1196,7 @@
         hd.img.hidden = false;
         fitHdImage();
         loadHdImage();
-        hd.img.onload = () => hd.img.classList.remove('is-loading');
+        syncRealDetail();
       } catch (error) {
         if (request !== hd.request) return;
         hd.nodes.title.textContent = 'HD region unavailable';
@@ -1207,9 +1215,11 @@
       }
       hd.request += 1;
       hd.waitingForFlatMap = false;
+      hd.pendingBounds = null;
       hd.on = false;
       hd.worldId = null;
       hd.bounds = null;
+      hd.asked = null;
       hd.summary = null;
       hd.card.hidden = true;
       hd.img.hidden = true;
@@ -1217,6 +1227,7 @@
       disarmHd();
       viewport()?.classList.remove('has-hd');
       hdButton()?.setAttribute('aria-pressed', 'false');
+      syncRealDetail();
     }
 
     function toggleHd() {
@@ -1228,6 +1239,135 @@
     function onHdKey(event) {
       if (event.key !== 'Escape') return;
       if (hd.arming) { disarmHd(); event.stopPropagation(); }
+    }
+
+    /* ======================================================= real detail */
+    /* A few screen pixels per simulation cell on, the map can only magnify
+       what was saved: its tiles interpolate between cells. Offer the real
+       thing for the ground on screen -- the HD region, re-simulated there
+       -- or, if the author ticks Automatically, start it once the map
+       settles. Never while the map is moving. */
+    const REAL_DETAIL_CELL_PX = 5;
+    const REAL_DETAIL_AUTO_KEY = 'cartovox.mapRealDetailAuto';
+    const REAL_DETAIL_SNAP_DEG = 2;
+    const real = { card: null, nodes: {}, dismissed: false, timer: null, text: '' };
+    const t = (key, values = {}) => win.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
+    function ensureRealDetail() {
+      if (real.card) return real.card;
+      const host = viewport();
+      if (!host) return null;
+      real.card = make('div', 'map-real-detail', { hidden: '', role: 'group', 'aria-label': 'Real detail' });
+      real.nodes.text = make('span', 'map-real-detail-text', { role: 'status' });
+      real.nodes.show = make('button', 'map-real-detail-show', { type: 'button', text: 'Show real detail',
+        'data-tip': 'Re-simulate the ground on screen as an HD region. The saved world stays unchanged.' });
+      const automatic = make('label', 'map-real-detail-auto', {
+        'data-tip': 'Re-simulate the ground on screen whenever the map settles this far in.' });
+      real.nodes.auto = make('input', null, { type: 'checkbox' });
+      automatic.append(real.nodes.auto, make('span', null, { text: 'Automatically' }));
+      real.nodes.close = make('button', 'map-real-detail-close', { type: 'button', text: '×',
+        'aria-label': 'Close real detail', 'data-tip': 'Hide this offer until you zoom out', 'data-panel-close': '' });
+      real.card.append(real.nodes.text, real.nodes.show, automatic, real.nodes.close);
+      host.appendChild(real.card);
+      ['pointerdown', 'mousedown', 'click', 'wheel', 'dblclick'].forEach(type => {
+        real.card.addEventListener(type, event => event.stopPropagation());
+      });
+      try { real.nodes.auto.checked = win.localStorage.getItem(REAL_DETAIL_AUTO_KEY) === 'on'; } catch (_error) { real.nodes.auto.checked = false; }
+      real.nodes.show.addEventListener('click', showRealDetail);
+      real.nodes.auto.addEventListener('change', () => {
+        try { win.localStorage.setItem(REAL_DETAIL_AUTO_KEY, real.nodes.auto.checked ? 'on' : 'off'); } catch (_error) {
+          // Private browsing can refuse it; the choice holds for this visit.
+        }
+        syncRealDetail();
+      });
+      real.nodes.close.addEventListener('click', () => {
+        real.dismissed = true;
+        syncRealDetail();
+      });
+      resizer?.observe(real.card);
+      return real.card;
+    }
+
+    /* Screen pixels one simulation cell spans, on a map the tiles redraw;
+       0 for every other picture. */
+    function cellPixels() {
+      const s = appState();
+      const view = (s.mapCatalog || []).find(row => row.id === s.activeLayer);
+      const columns = Number(view?.resolution?.simulation_dimensions?.width);
+      if (!view?.resolution?.tiles || view.layout !== 'world-map' || !(columns > 0)) return 0;
+      const plate = plateRectOnScreen();
+      return plate ? plate.width / columns : 0;
+    }
+
+    /* The window on screen, grown to whole steps of a few degrees so a
+       small pan asks for the same window again and finds it cached. */
+    function realDetailBounds() {
+      const seen = visibleBounds();
+      if (!seen) return null;
+      const step = REAL_DETAIL_SNAP_DEG;
+      return { north: Math.min(90, Math.ceil(seen.north / step) * step),
+        south: Math.max(-90, Math.floor(seen.south / step) * step),
+        west: Math.floor(seen.west / step) * step, east: Math.ceil(seen.east / step) * step };
+    }
+
+    function refined(bounds) {
+      const asked = hd.on && hd.asked;
+      return Boolean(asked && bounds.north <= asked.north && bounds.south >= asked.south
+        && bounds.west >= asked.west && bounds.east <= asked.east);
+    }
+
+    function syncRealDetail() {
+      if (!active) return;
+      const pixels = cellPixels();
+      // Most of the world on screen is not a close look, however coarse
+      // its grid (visibleBounds is null then).
+      const bounds = pixels >= REAL_DETAIL_CELL_PX && worldId() ? realDetailBounds() : null;
+      // Zooming back out ends a dismissal; the next deep zoom offers again.
+      if (!bounds) real.dismissed = false;
+      // A window being built, or one already on the map, is not offered.
+      const wanted = Boolean(bounds && !hd.arming && !refined(bounds) && !(hd.on && !hd.summary));
+      if (!wanted && !real.card) return;
+      ensureRealDetail();
+      const automatic = wanted && real.nodes.auto.checked && hdUsesFlatMap();
+      if (real.timer) { win.clearTimeout(real.timer); real.timer = null; }
+      if (automatic) {
+        real.timer = win.setTimeout(() => {
+          real.timer = null;
+          const s = appState();
+          if (s.isPanning || s.zoomDrag) syncRealDetail(); else showRealDetail();
+        }, 700);
+      }
+      // The HD card, when it is up, is where its region is managed.
+      const show = wanted && !real.dismissed && (!hd.card || hd.card.hidden);
+      if (show) {
+        const text = t('Magnified: one cell is {pixels} px', { pixels: Math.round(pixels) });
+        if (real.text !== text) { real.text = text; real.nodes.text.textContent = text; }
+        const label = hdUsesFlatMap() ? 'Show real detail' : 'Stretch and show real detail';
+        if (real.nodes.show.textContent !== label) real.nodes.show.textContent = label;
+      }
+      if (real.card.hidden === show) {
+        real.card.hidden = !show;
+        syncCardClearance();
+      }
+    }
+
+    function showRealDetail() {
+      const bounds = realDetailBounds();
+      if (!bounds || !ensureHd()) return;
+      // 4x is a few seconds for a screenful; 8x is four times the cells and
+      // the time, worth it once a cell is twenty pixels on screen.
+      hd.scale = cellPixels() >= 20 ? 8 : 4;
+      hd.nodes.scale.value = String(hd.scale);
+      if (hdUsesFlatMap()) {
+        buildHd(bounds, { keepView: true });
+      } else {
+        // The HD region is drawn on the flat map: the card's own switch to
+        // it, then this window once that map is drawn.
+        hd.pendingBounds = bounds;
+        hd.nodes.prepare.click();
+      }
+      syncRealDetail();
     }
 
 
@@ -1406,7 +1546,8 @@
       // The planet clears both cards at the top right; the left column (and
       // the HD card) clear only the comparison labels, which span the map.
       // A card the author has dragged elsewhere leaves its home free.
-      const cards = below([split.labels, hd.card?.classList.contains('is-panel-moved') ? null : hd.card]);
+      const cards = below([split.labels, hd.card?.classList.contains('is-panel-moved') ? null : hd.card,
+        real.card]);
       const compare = below([split.labels]);
       if (layout.style.getPropertyValue('--map-tool-card-bottom') !== cards) {
         layout.style.setProperty('--map-tool-card-bottom', cards);
@@ -1420,6 +1561,7 @@
       syncMinimap();
       if (split.on) syncSplit();
       if (hd.on) fitHdImage();
+      syncRealDetail();
       if (grid.mode !== 'off') fitGrid();
       if (time.on) {
         const lane = time.lanes[time.lane];
@@ -1444,7 +1586,13 @@
       }
       if (grid.mode !== 'off') renderGrid();
       if (hd.worldId && hd.worldId !== worldId()) setHd(false);
-      if (hd.waitingForFlatMap && hdUsesFlatMap()) armHd();
+      if (hd.waitingForFlatMap && hdUsesFlatMap()) {
+        // Real detail asked for on a curved map: build the window the
+        // author was looking at, now that the flat map is drawn.
+        const pending = hd.pendingBounds;
+        hd.pendingBounds = null;
+        if (pending) { hd.waitingForFlatMap = false; buildHd(pending); } else armHd();
+      }
       if (time.loadedFor && time.loadedFor !== worldId()) { time.loadedFor = null; if (time.on) setTimeline(true); }
       onStageChange();
     }
@@ -1502,10 +1650,12 @@
       doc.removeEventListener('cartovox:projection-changed', onMapTurned);
       setPlaying(false);
       setHd(false);
+      if (real.timer) { win.clearTimeout(real.timer); real.timer = null; }
     }
 
     return Object.freeze({
       init, dispose, setMinimap, setSplit, setTimeline, setHd, buildHd, setGrid, cycleGrid, gridPatternMarkup,
+      syncRealDetail, showRealDetail,
       syncMinimap, plateBox, lonLatToPlate, plateFractionToLonLat, visibleBounds,
       captureGrid, applyGrid, gridDrawing,
       transientView, showMainMap,

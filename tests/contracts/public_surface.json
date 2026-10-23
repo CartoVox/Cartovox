@@ -2206,6 +2206,7 @@
     "cartovox.mapMinimap",
     "cartovox.mapPalette.*",
     "cartovox.mapPanels",
+    "cartovox.mapRealDetailAuto",
     "cartovox.mapToolbar",
     "cartovox.mapView",
     "cartovox.movedWorlds.v1",

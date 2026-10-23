@@ -596,6 +596,7 @@
       'cartovox.manuscriptScreenFont.v1',
       'cartovox.manuscriptLenses.v1',
       'cartovox.mapMinimap',
+      'cartovox.mapRealDetailAuto',
       'cartovox.mapGrid',
       'cartovox.mapToolbar',
       'cartovox.mapPanels',

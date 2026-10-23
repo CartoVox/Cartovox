@@ -1253,6 +1253,14 @@
         const reset = keepCamera ? {zoom: state.mapZoom, pan: state.mapPan} : workspace?.resetView?.() || {
           zoom: 1, pan: { x: 0, y: 0 },
         };
+        // A deep zoom on a tiled map is past what a saved picture can show;
+        // keep the same centre at the picture's own limit.
+        const limit = workspace?.maxZoomFor?.(view) ?? reset.zoom;
+        if (reset.zoom > limit) {
+          reset.pan = { x: reset.pan.x * limit / reset.zoom, y: reset.pan.y * limit / reset.zoom };
+          reset.zoom = limit;
+        }
+        if (camera?.zoom > limit) camera = { ...camera, zoom: limit };
         state.mapZoom = reset.zoom;
         state.mapPan = reset.pan;
         const retainedPosition = {zoom: state.mapZoom, x: state.mapPan.x, y: state.mapPan.y};

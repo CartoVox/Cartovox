@@ -152,6 +152,10 @@
         return KeyView?.display(state, view) || view;
       }
 
+      function maxZoom() {
+        return workspace.maxZoomFor?.(currentMapView()) ?? workspace.MAX_ZOOM;
+      }
+
       function currentMapIsInspectable() {
         const view = currentMapView();
         return Boolean(
@@ -431,7 +435,7 @@
             zoom: state.mapZoom,
             pan: state.mapPan,
             point: wheel.point,
-            factor: wheel.factor,
+            factor: wheel.factor, maxZoom: maxZoom(),
           }), true);
         }
       }
@@ -445,7 +449,7 @@
             zoom: state.mapZoom,
             pan: state.mapPan,
             point: state.zoomDrag.point,
-            factor: target / (state.mapZoom || 1),
+            factor: target / (state.mapZoom || 1), maxZoom: maxZoom(),
           }), true, { detail: false });
           return;
         }
@@ -660,13 +664,13 @@
 
       function zoomIn() {
         applyView(workspace.zoomBy?.({
-          zoom: state.mapZoom, pan: state.mapPan, factor: 1.25,
+          zoom: state.mapZoom, pan: state.mapPan, factor: 1.25, maxZoom: maxZoom(),
         }));
       }
 
       function zoomOut() {
         applyView(workspace.zoomBy?.({
-          zoom: state.mapZoom, pan: state.mapPan, factor: 0.8,
+          zoom: state.mapZoom, pan: state.mapPan, factor: 0.8, maxZoom: maxZoom(),
         }));
       }
 
