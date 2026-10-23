@@ -451,6 +451,48 @@ def _about_continents(text: str, match: re.Match) -> bool:
     return bool(re.search(r"\bcontinents?\b", text[start:stop], re.I))
 
 
+#: "Two continental pairs and an isolated continent": each pair is a zone of
+#: two continents, and each continent named on its own beside them is a zone
+#: of one, cut off when the words say so.
+_PAIRS = re.compile(
+    r"\b(?P<count>" + NUMBER + r")\s+(?:continental\s+pairs|pairs\s+of\s+continents)\b", re.I)
+_SINGLE = re.compile(
+    r"\s*(?:,\s*)?(?:and|plus|with)\s+(?P<count>an?|one|" + NUMBER + r")\s+"
+    r"(?P<words>(?:[\w-]+\s+){0,4}?)continents?\b", re.I)
+_ALONE_WORDS = re.compile(
+    r"\b(isolated|lone|remote|distant|solitary|separate|cut[\s-]off|unreachable)\b", re.I)
+
+
+def pair_reading(thesis: str) -> dict | None:
+    """Pairs of continents and the continents beside them, as zones.
+
+    Shaped like :func:`zone_reading`, so the same three numbers reach the
+    geography: a pair is a zone of two, a continent on its own a zone of
+    one, and one described as isolated is beyond reach.
+    """
+    text = str(thesis or "")
+    match = _PAIRS.search(text)
+    if not match:
+        return None
+    pairs = number_value(match["count"])
+    single = _SINGLE.match(text, match.end())
+    singles = isolated = 0
+    end = match.end()
+    if single:
+        word = single["count"].lower()
+        singles = 1 if word in ("a", "an", "one") else number_value(word)
+        if _ALONE_WORDS.search(single["words"]):
+            isolated = singles
+        end = single.end()
+    zones = pairs + singles
+    if pairs < 1 or zones < 2:
+        return None
+    return {"zones": zones, "cold": 0, "isolated": isolated,
+            "per_zone": None, "continents": 2 * pairs + singles,
+            "at": match.start(), "evidence": text[match.start():end],
+            "spans": [(match.start(), end)], "notes": []}
+
+
 def zone_reading(thesis: str) -> dict | None:
     """Zones of continents, and which of them are cold or cut off.
 

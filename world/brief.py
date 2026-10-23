@@ -1458,6 +1458,15 @@ def _zone_cue(grouping: Dict[str, Any], continent: Optional[Dict[str, Any]],
                      "open ocean around them and no sea lane in or out")
     notes = list(grouping["notes"])
     per = grouping.get("per_zone")
+    made = grouping.get("continents")
+    if made and continent and made != int(continent.get("target", 0)):
+        notes.append(f"“{grouping['evidence']}” makes {made} continents, not "
+                     f"{continent['target']}: the continent count comes from "
+                     "the count, and the zones share it out.")
+    elif made and not continent:
+        notes.append(f"“{grouping['evidence']}” makes {made} continents: add a "
+                     f"continent count ({made} continents) so the geography "
+                     "lays that many down.")
     if per and continent and per * zones != int(continent.get("target", 0)):
         notes.append(f"{zones} zones of {per} continents make {per * zones}, "
                      f"not {continent['target']}: the continent count comes "
@@ -1639,8 +1648,8 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     rejected_wastes = negated_waste_spans(lowered)
     # Zones of continents: "the other two zones, frosty" is two cold zones,
     # not a cold planet, so the climate words inside them are theirs.
-    from .story_contract import zone_reading
-    grouping = zone_reading(text)
+    from .story_contract import pair_reading, zone_reading
+    grouping = zone_reading(text) or pair_reading(text)
     grouped = grouping["spans"] if grouping else []
     placed_inner_sea: List[tuple] = []
     refused_silhouettes: List[str] = []

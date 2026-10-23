@@ -55,6 +55,22 @@ MODES = (
     ('name_apostrophe_policy', ('name apostrophe policy', 'place name apostrophes'), ('rare','forbid')),
     ('name_family_relation', ('name family relationship', 'language family relationship'), ('one_family','related_cluster','varied_world')),
 )
+#: Plain words for an existing mode. "Generate the physical world first;
+#: leave settlements and realms for us to place later" is the Civilisation
+#: choice that grows no towns or realms of its own and keeps the author's:
+#: an audit's author had to find it among 35 Advanced fields.
+_PLACES = r"(?:settlements?|towns?|cities|villages|places|realms?|kingdoms?|nations?|borders)"
+PHRASES = (
+    (re.compile(
+        r"\b(?:leave|leaving|save|saving|keep|keeping)\s+(?:the\s+)?" + _PLACES
+        + r"(?:\s*(?:,|and|&)\s*(?:the\s+)?" + _PLACES + r")*\s+(?:for\s+(?:us|me)\s+to\s+"
+        r"(?:place|draw|add|make)(?:\s+(?:later|ourselves|myself))?|(?:for|until)\s+later|to\s+(?:us|me))|"
+        r"\b(?:i|we)(?:'ll|\s+will)\s+(?:place|draw|add)\s+(?:the\s+|our\s+|my\s+)?" + _PLACES
+        + r"(?:\s+(?:and|&)\s+(?:the\s+)?" + _PLACES + r")?\s+(?:ourselves|myself|later|by\s+hand)|"
+        r"\b(?:generate|build|make)\s+(?:only\s+)?the\s+physical\s+world\s+first\b", re.I),
+     {"civilisation": "authored", "realm_source": "authored"},
+     "Civilisation: only the places and realms you make; no towns or realms generated"),
+)
 _UNCERTAIN = re.compile(
     r"\b(?:maybe|perhaps|possibly|might|could|not|never|without|avoid|"
     r"don't|do not|doesn't|does not|won't|will not)\s+(?:be\s+)?$", re.I)
@@ -103,6 +119,12 @@ def matches(text):
             value = next(value for value, spelling in spellings.items()
                          if re.fullmatch(spelling, match[1], re.I))
             hits.append((match, (pattern.pattern, {field: value}, f"{names[0].capitalize()}: {value}")))
+    for pattern, values, label in PHRASES:
+        for match in pattern.finditer(text):
+            claims.append(match.span())
+            if _held(text, match):
+                continue
+            hits.append((match, (pattern.pattern, dict(values), label)))
     return sorted(hits, key=lambda row: row[0].start()), claims
 
 
@@ -118,4 +140,10 @@ def vocabulary():
                  "sets": field, "control": "settings-body", "value": None,
                  "reads_as": f"Choose the existing {names[0]} mode after review."}
                 for field, names, values in MODES)
+    rows.append({"phrases": ["leave settlements and realms for later",
+                             "we will place the towns ourselves",
+                             "generate the physical world first"],
+                 "sets": "civilisation", "control": "settings-body", "value": None,
+                 "reads_as": "Choose Civilisation: only the places and realms you make, after "
+                             "review. No towns or realms are generated; yours are kept."})
     return rows

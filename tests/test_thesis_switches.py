@@ -5,7 +5,7 @@ import pytest
 
 from world.brief import read_thesis, starter_brief, vocabulary
 from world.config import CONFIG, config_schema
-from world.thesis_switches import MODES, SWITCHES, matches
+from world.thesis_switches import MODES, PHRASES, SWITCHES, matches
 
 
 @pytest.mark.parametrize('words,field,value',[
@@ -94,7 +94,7 @@ def test_conflicting_explicit_switches_are_reported_and_catalog_examples_work():
     assert result['cues'][0]['value']=={'tides_enabled':False}
     assert any(not row['same'] for row in result['echoes'])
     rows=vocabulary()['switches']
-    assert len(rows)==len(SWITCHES)+len(MODES)
+    assert len(rows)==len(SWITCHES)+len(MODES)+len(PHRASES)
     for row in rows:
         for phrase in row['phrases']:
             assert any(row['sets'] in cue['value'] for cue in read_thesis(phrase)['cues']),phrase

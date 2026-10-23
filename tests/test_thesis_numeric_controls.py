@@ -40,7 +40,15 @@ def test_the_numeric_vocabulary_is_the_author_level_set():
                                                  'sst_advect_iterations', 'hadley_edge_deg', 'erosion_passes'}
     rows = vocabulary()['numbers']
     assert [row['sets'] for row in rows[:len(SPECS)]] == [field for field, *_ in SPECS]
-    assert all(row['sets'] == '' and row['reads_as'].startswith('Reported, not read') for row in rows[len(SPECS):])
+    # Then the number-first shapes ("30% land", "nine tectonic plates"), then
+    # the forms that are reported rather than read.
+    assert [row['sets'] for row in rows[len(SPECS):len(SPECS) + 2]] == ['target_land_fraction', 'n_plates']
+    for row in rows[len(SPECS):len(SPECS) + 2]:
+        for phrase in row['phrases']:
+            assert row['sets'] in {key for cue in read_thesis(phrase)['cues']
+                                   for key in (cue['value'] if isinstance(cue['value'], dict) else {})}, phrase
+    assert all(row['sets'] == '' and row['reads_as'].startswith('Reported, not read')
+               for row in rows[len(SPECS) + 2:])
 
 
 @pytest.mark.parametrize('words', ['A great island of radius 1200 km', 'In the year of 300 days of rain',

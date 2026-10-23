@@ -27,7 +27,7 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
-from .ui_text import message
+from .ui_text import Text, message
 
 STATES = ("checked", "set", "approximate", "pending", "manual", "conflict",
           "dismissed", "unsupported", "unread")
@@ -141,8 +141,17 @@ def build(text: str, cues: Sequence[Mapping[str, Any]],
         if cue.get("overrides"):
             extra["overrides"] = cue["overrides"]
         add(state, tuple(span) if span else None, str(cue.get("label") or ""), **extra)
+    won = {str(cue.get("evidence") or ""): _cue_state(cue) for cue in cues}
     for echo in echoes:
         if echo.get("same"):
+            # The same request said twice: its clause shares the state of
+            # the phrase that was read first.
+            state = won.get(str(echo.get("agrees_with") or ""))
+            if state:
+                add(state, _span(text, echo.get("at"), echo.get("evidence")),
+                    str(echo.get("label") or ""), field=echo.get("field"),
+                    note=Text("The same request as “{said}”.",
+                              said=str(echo.get("agrees_with") or "")))
             continue
         add("conflict", _span(text, echo.get("at"), echo.get("evidence")),
             str(echo.get("label") or ""), note=echo.get("note") or "")
@@ -181,6 +190,11 @@ def build(text: str, cues: Sequence[Mapping[str, Any]],
         mine = sorted((item for item in items
                        if owner[_first(clauses, item["span"])] == root),
                       key=lambda item: item["span"][0])
+        # A request said twice in one clause ("70% ocean, 30% land") is one.
+        seen = set()
+        mine = [item for item in mine
+                if not (item.get("field") and (item["field"], item["state"]) in seen)
+                and not seen.add((item.get("field"), item["state"]))]
         rows.append({
             "text": " ".join(text[start:end].split()), "start": start, "end": end,
             "items": ([{key: value for key, value in item.items() if key != "span"}
