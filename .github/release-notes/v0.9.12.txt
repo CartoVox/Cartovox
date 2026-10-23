@@ -419,6 +419,9 @@ reshapes their coasts, so the rivers, towns and names along them can change.
   redrawing.
 - Saving two lore edits quickly one after the other no longer makes the
   second "saved & reapplied" message vanish at once.
+- If you save raw lore JSON after the lore has changed since you started
+  editing it, for example after a rename, the Lore editor stops and asks:
+  reload the latest lore, or save yours over it with a second click.
 
 ## Render Studio
 
