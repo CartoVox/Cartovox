@@ -125,7 +125,9 @@ def _lines(world_dir, page):
                     and basin.flat[a] != basin.flat[b] and visible(a, b)):
                 continue
             places, points, under, basins = route(a, b)
-            if land.ravel()[under].all() and basins["crossings"]:
+            # Between two named basins, so the warning names where it starts.
+            if (land.ravel()[under].all() and basins["crossings"] and all(
+                    row["name"] for row in check_line(str(world_dir), points)["basins"])):
                 crossing = (places, points)
                 break
         if crossing:

@@ -212,6 +212,27 @@ def test_the_tool_reads_the_old_course_off_the_saved_reaches(tmp_path):
     assert old_course(str(tmp_path), graph, line_cells(tributary, W, H), land, flow) is None
 
 
+def test_a_river_one_cell_off_its_line_is_no_course_to_replace(tmp_path):
+    """A line stepping diagonally around one river cell leaves the river for
+    that one cell only: grid rounding, not a course. Two cells off is one."""
+    z = _terrain()
+    # Wet enough that the valley carries a river under the soil's demand.
+    hyd = Hydrology(GRID, CFG, z, z > 0., np.full(z.shape, 2500.), np.full(z.shape, 15.)).run()
+    graph = build_hydrology_graph(hyd)
+    land = np.asarray(hyd.land, dtype=bool)
+    flow = np.asarray(hyd.discharge_mean_m3s, dtype=float)
+    # Off the river at column 24 only.
+    corner = dict(LINE, points=[[_lon(28), _lat(9)], [_lon(24.6), _lat(9)], [_lon(24), _lat(10)],
+                                [_lon(23.4), _lat(9)], [_lon(18), _lat(9)]])
+    assert [cell for cell in line_cells(corner, W, H) if cell // W != 9] == [10 * W + 24]
+    assert old_course(str(tmp_path), graph, line_cells(corner, W, H), land, flow) is None
+    # Off it at columns 25 and 24.
+    bend = dict(LINE, points=[[_lon(28), _lat(9)], [_lon(25), _lat(9)], [_lon(24), _lat(10)],
+                              [_lon(23), _lat(9)], [_lon(18), _lat(9)]])
+    course = old_course(str(tmp_path), graph, line_cells(bend, W, H), land, flow)
+    assert course["ends"] == "rejoins" and course["cells"] == 2
+
+
 def test_a_lake_on_the_old_course_is_reported_and_its_overflow_kept():
     z = _terrain()
     z[9, 16] -= 60.             # a hollow on the old course, full to overflowing

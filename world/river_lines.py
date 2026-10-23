@@ -43,6 +43,11 @@ from .ui_text import Joined, Text, messages
 
 #: A line holds as many points as a drawn road or a blank-canvas river.
 MAX_POINTS = MAX_RIVER_POINTS
+#: The fewest cells of river a line must leave to replace a course. A river
+#: one cell off its line is the grid rounding a corner the line takes
+#: diagonally (a line is one cell wide, world/river_inclusion.line_cells),
+#: even on a world whose river was laid along that very line.
+MIN_COURSE_CELLS = 2
 #: Where a basin's water ends, in the words of the divide warning.
 DRAINS = {"ocean": "the sea", "closed_lake": "a lake with no outlet",
           "closed_sink": "a closed hollow"}
@@ -193,8 +198,8 @@ def old_course(world_dir: str, graph: Mapping[str, Any], cells: np.ndarray,
     until it meets the line again (it *rejoins*) or, when the line itself
     reaches the sea, until it reaches the sea (the line is a new mouth). Of
     every river the line leaves, the one carrying the most water is taken.
-    None when the line leaves no river that way, or the stretch is longer
-    than a line may be.
+    None when the line leaves no river that way, or the stretch is shorter
+    than :data:`MIN_COURSE_CELLS` or longer than a line may be.
     """
     height, width = land.shape
     flat_land = land.reshape(-1)
@@ -227,7 +232,7 @@ def old_course(world_dir: str, graph: Mapping[str, Any], cells: np.ndarray,
             path = [step for step in path if flat_land[step]]
         else:
             continue
-        if not path or len(path) > MAX_POINTS:
+        if len(path) < MIN_COURSE_CELLS or len(path) > MAX_POINTS:
             continue
         if best is None or flow[cell] > best[0]:
             best = (float(flow[cell]), cell, path, ends, nxt if ends == "rejoins" else path[-1])
