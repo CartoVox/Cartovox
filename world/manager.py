@@ -136,16 +136,21 @@ def _summary_facts(world_dir: str) -> Dict[str, Any]:
     lore = summary.get("lore") or {}
     planet = summary.get("planet") or {}
     landmasses = summary.get("landmasses") or []
-    from .analysis import CONTINENT_MIN_AREA_KM2, landmass_counts
-    continents = [item for item in landmasses
-                  if item.get("area_km2", 0) >= CONTINENT_MIN_AREA_KM2]
-    # The saved list runs down to 8,000 km² so small islands can be named;
-    # an island is counted from 40,000 km², as on the candidate card.
-    continent_count, island_count = landmass_counts(
-        item.get("area_km2", 0) for item in landmasses)
-    return {
-        "name": lore.get("world_name") or names.get("world"),
-        "stats": {
+    name = lore.get("world_name") or names.get("world")
+    # A figure is given only once the build has measured it. A world whose
+    # summary is not written yet (its first build is still running) used to
+    # read "0 continents · 0 M km²", a solved and empty world; without the
+    # figures the Library says "not solved yet".
+    stats: Dict[str, Any] = {}
+    if isinstance(summary.get("landmasses"), list):
+        from .analysis import CONTINENT_MIN_AREA_KM2, landmass_counts
+        continents = [item for item in landmasses
+                      if item.get("area_km2", 0) >= CONTINENT_MIN_AREA_KM2]
+        # The saved list runs down to 8,000 km² so small islands can be named;
+        # an island is counted from 40,000 km², as on the candidate card.
+        continent_count, island_count = landmass_counts(
+            item.get("area_km2", 0) for item in landmasses)
+        stats.update({
             "continent_count": continent_count,
             "island_count": island_count,
             "largest_continent_mkm2": (
@@ -155,6 +160,9 @@ def _summary_facts(world_dir: str) -> Dict[str, Any]:
                 round(item.get("area_km2", 0) / 1e6, 2)
                 for item in continents[:4]
             ],
+        })
+    if planet:
+        stats.update({
             "total_land_mkm2": round(planet.get("land_area_km2", 0) / 1e6, 2),
             "land_fraction_pct": round(planet.get("land_fraction", 0) * 100, 1),
             "polar_land_pct": round(planet.get("polar_land_fraction", 0) * 100, 1),
@@ -163,7 +171,10 @@ def _summary_facts(world_dir: str) -> Dict[str, Any]:
                 planet.get("northern_land_fraction", 0) * 100, 1),
             "highest_peak_m": round(planet.get("highest_point_m", 0)),
             "deepest_trench_m": round(planet.get("deepest_point_m", 0)),
-        },
+        })
+    return {
+        "name": name,
+        **({"stats": stats} if stats else {}),
         "summary": summary,
     }
 

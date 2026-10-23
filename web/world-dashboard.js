@@ -214,16 +214,19 @@
       }
 
       function renderStats(stats = {}) {
+        /* A figure the world has not measured yet says so, not "—" or 0. */
+        const unsolved = t('Not solved yet');
+        const solved = (input, text) => (input === null || input === undefined ? unsolved : text);
         const chips = [
-          { label: 'Continents', val: value(stats.continent_count) },
-          { label: 'Largest landmass', val: displayUnit('million-area-km2', stats.largest_continent_mkm2, 2) },
-          { label: 'Total land', val: value(stats.land_fraction_pct, '%') },
-          { label: 'Usable belt', val: value(stats.usable_land_pct, '%') },
-          { label: 'Polar land', val: value(stats.polar_land_pct, '%') },
-          { label: 'North / south', val: value(stats.northern_hemisphere_pct, '% N') },
-          { label: 'Tallest peak', val: displayUnit('length-m', stats.highest_peak_m, 0),
+          { label: 'Continents', val: solved(stats.continent_count, value(stats.continent_count)) },
+          { label: 'Largest landmass', val: solved(stats.largest_continent_mkm2, displayUnit('million-area-km2', stats.largest_continent_mkm2, 2)) },
+          { label: 'Total land', val: solved(stats.land_fraction_pct, value(stats.land_fraction_pct, '%')) },
+          { label: 'Usable belt', val: solved(stats.usable_land_pct, value(stats.usable_land_pct, '%')) },
+          { label: 'Polar land', val: solved(stats.polar_land_pct, value(stats.polar_land_pct, '%')) },
+          { label: 'North / south', val: solved(stats.northern_hemisphere_pct, value(stats.northern_hemisphere_pct, '% N')) },
+          { label: 'Tallest peak', val: solved(stats.highest_peak_m, displayUnit('length-m', stats.highest_peak_m, 0)),
             locate: stats.highest_peak_m != null ? 'highest' : '' },
-          { label: 'Deepest trench', val: displayUnit('length-m', stats.deepest_trench_m, 0),
+          { label: 'Deepest trench', val: solved(stats.deepest_trench_m, displayUnit('length-m', stats.deepest_trench_m, 0)),
             locate: stats.deepest_trench_m != null ? 'deepest' : '' },
         ];
         if (!elements.worldStatsStrip) return;
@@ -282,8 +285,11 @@
         const simulationHealth = world.simulation_health
           || summary.simulation_health || null;
         const thesis = (world.brief || state.activeBrief || {}).thesis;
+        const continentCount = (world.stats || {}).continent_count;
         const facts = preview.story_affordances || [
-          `${value((world.stats || {}).continent_count)} major ${Number((world.stats || {}).continent_count) === 1 ? 'continent shapes' : 'continents shape'} the known world.`,
+          continentCount === null || continentCount === undefined
+            ? t('Continents are not solved yet.')
+            : `${value(continentCount)} major ${Number(continentCount) === 1 ? 'continent shapes' : 'continents shape'} the known world.`,
           lore.realms?.length
             ? `${lore.realms.length} named polities occupy the simulated frontiers.`
             : null,

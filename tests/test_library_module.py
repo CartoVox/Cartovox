@@ -559,3 +559,45 @@ def test_a_card_and_its_details_say_how_long_the_last_builds_took():
     assert "<dt>Last build</dt><dd>Local rebuild · Full · 3m 10s</dd>" in result["details"]
     assert "<dt>Earlier builds</dt><dd>Whole rebuild · 12m 04s\nNew build · 1m 15s</dd>" in result["details"]
     assert "a guess" not in result["details"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_world_still_being_built_says_its_figures_are_not_solved_yet():
+    """The audit's unfinished card read "0 continents · 0 M km²", which looks
+    like a solved, empty world. A first build has measured nothing yet."""
+    result = _run_library("""
+        const grid = { innerHTML: '', setAttribute() {}, removeAttribute() {}, querySelector: () => null, querySelectorAll: () => [] };
+        const controller = library.create({
+          document: { getElementById: () => null, dispatchEvent() {} },
+          state: {}, elements: { archiveGrid: grid },
+          value: String, figure: String, displayUnit: (unit, value) => `${value} M km²`,
+        });
+        controller.render([
+          { id: 'building', name: 'Building', project_status: 'generating', seed: 7,
+            stats: { continent_count: 0, total_land_mkm2: 0 } },
+          { id: 'bare', name: 'Bare', ready: true, updated_at: 5, stats: {} },
+          { id: 'done', name: 'Done', ready: true, updated_at: 9,
+            stats: { continent_count: 5, total_land_mkm2: 118.39 } },
+        ]);
+        const cards = grid.innerHTML.split('<article').slice(1);
+        const card = name => cards.find(row => row.includes(`>${name}`));
+        return { building: card('Building'), bare: card('Bare'), done: card('Done') };
+    """)
+    assert "Continents and land not solved yet" in result["building"]
+    assert "0 continents" not in result["building"] and "0 M km²" not in result["building"]
+    assert "Continents and land not solved yet" in result["bare"]
+    assert "5 continents" in result["done"] and "not solved yet" not in result["done"]
+
+
+def test_an_unwritten_summary_gives_no_figures_rather_than_zeros(tmp_path):
+    from world.manager import _summary_facts
+    folder = tmp_path / "w"
+    folder.mkdir()
+    assert "stats" not in _summary_facts(str(folder))
+    (folder / "world_summary.json").write_text(json.dumps({"names": {"world": "Djetuhotep"}}))
+    facts = _summary_facts(str(folder))
+    assert facts["name"] == "Djetuhotep" and "stats" not in facts
+    (folder / "world_summary.json").write_text(json.dumps({
+        "landmasses": [{"area_km2": 3e6}], "planet": {"land_area_km2": 3e6, "land_fraction": 0.3}}))
+    stats = _summary_facts(str(folder))["stats"]
+    assert stats["continent_count"] == 1 and stats["total_land_mkm2"] == 3.0

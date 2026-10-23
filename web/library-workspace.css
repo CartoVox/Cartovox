@@ -178,6 +178,8 @@
   margin: 0;
   font-family: var(--mono); font-size: var(--text-xs); color: var(--ink-3);
 }
+/* A figure a first build has not measured yet: quieter than a measurement. */
+#app .world-card .card-details .card-unsolved { font-style: italic; }
 
 /* --- empty-library head ---------------------------------------------------- */
 /* The heading and its action bar each keep their full available width. */

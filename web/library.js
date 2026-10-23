@@ -441,7 +441,8 @@
         .filter(w => !isPending(w))
         .map(w => Number(w.created_at) || 0));
       elements.archiveGrid.innerHTML = worlds.map(w => {
-        const stats = w.stats || {};
+        // A first build has measured nothing yet, whatever a cache holds.
+        const stats = w.project_status === 'generating' ? {} : (w.stats || {});
         const isNewest = newestCreated > 0 && Number(w.created_at) === newestCreated;
         const worldId = escapeHtml(w.id);
         const cover = coverFor(w);
@@ -460,6 +461,13 @@
               : t('{count} continents', { count: context.value(stats.continent_count) }))}</span>` : '',
           stats.total_land_mkm2 != null
             ? `<span title="${escapeHtml(t('Land area'))}">${escapeHtml(context.displayUnit('million-area-km2', stats.total_land_mkm2, 2))}</span>` : '',
+          // A world still being built has no continents or land yet: say so,
+          // rather than "0 continents · 0 M km²", which reads as a solved,
+          // empty world.
+          stats.continent_count == null || stats.total_land_mkm2 == null
+            ? `<span class="card-unsolved">${escapeHtml(stats.continent_count == null && stats.total_land_mkm2 == null
+              ? t('Continents and land not solved yet')
+              : stats.continent_count == null ? t('Continents not solved yet') : t('Land not solved yet'))}</span>` : '',
           // Which build made it, when that is not this one; and whose
           // previous version a kept copy is (world/version_update.py).
           w.version_update && !pending
