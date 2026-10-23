@@ -417,11 +417,22 @@ def test_sculptor_undo_survives_reload_and_steps_over_a_changed_world_are_set_as
     raise_sculptor(page)
     page.get_by_label('Sculpt tool', exact=True).select_option('mountains')
     page.wait_for_function("() => window.mapEditor.live?.ready === true")
-    frame = page.evaluate("""() => window.AtlasMapGeometry.geoRectForImage(
-      document.getElementById('active-map-img'), window.AtlasEditorBridge.currentGeoFrame())""")
     page.locator('#btn-minimize-sculptor').click()
-    for share in (0.3, 0.5, 0.7):
-        page.mouse.click(frame['left'] + frame['width'] * share, frame['top'] + frame['height'] * 0.5)
+    # Folding the Sculpt column gives its room back to the map, which refits
+    # (726410e5), so the drawn frame is read after the fold, once all three
+    # points land on the map rather than on the planet card or the rail.
+    shares = (0.3, 0.45, 0.6)
+    points = page.wait_for_function("""shares => {
+      const frame = window.AtlasMapGeometry.geoRectForImage(
+        document.getElementById('active-map-img'), window.AtlasEditorBridge.currentGeoFrame());
+      const points = shares.map(share => [frame.left + frame.width * share, frame.top + frame.height * 0.5]);
+      return points.every(([x, y]) => document.elementFromPoint(x, y)?.id === 'active-map-img') && points;
+    }""", arg=list(shares)).json_value()
+    for x, y in points:
+        page.mouse.click(x, y)
+    # Show the controls again: the fold is remembered across a reload, and
+    # the folded rail holds the tool palette alone, not Undo and Redo.
+    page.locator('#btn-minimize-sculptor').click()
     count = 'window.mapEditor.pendingEdits.elevation_nudges.length'
     assert page.evaluate(count) == 3
     key = 'fantasymap.pendingEdits.world_professionalization'
