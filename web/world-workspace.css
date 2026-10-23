@@ -1807,15 +1807,25 @@ body.world-map-focused.world-workspace-ready #app #tab-studio #map-viewport #map
 
   /* `top: auto` because the phone shell's `top: 8px` (dashboard-shell.css)
      would otherwise hold the panel's other edge and stretch it over the
-     whole map, where no point could be clicked. */
+     whole map, where no point could be clicked. It stands on the readouts'
+     measured height, like the other sheets: since the coordinate line shows
+     at phone widths too, a fixed 124px left its list under the key. */
   :where(body.world-workspace-ready) #tab-studio #map-measure-panel {
     top: auto;
     right: 8px;
-    bottom: 124px;
+    bottom: var(--world-readout-clearance, var(--world-bar-clearance, 124px));
     left: 8px;
     max-width: none;
     max-height: 45%;
     overflow-y: auto;
+  }
+  /* Measuring is a mode (styles.css): the key and the readings step aside
+     while it is open. Said here too, because the readout's own rules in
+     this layer show them, and a phone has no room for the key, the readout
+     line, the measurement sheet and a map to click on all at once. The
+     sheet gives every distance and says where to click, so nothing is lost. */
+  :where(body.world-workspace-ready) #app #tab-studio:has(#map-measure-panel:not(.hidden)) #map-dock-readout > :is(#map-layer-legend, .world-readout-line) {
+    display: none;
   }
 }
 
