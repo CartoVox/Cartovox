@@ -599,7 +599,7 @@
         // Every zoom, pan end and resize passes here. Layers drawn in the
         // browser (the Sculptor's live terrain) sharpen for the new view on
         // the same signal the base map's tiles do.
-        document.dispatchEvent(new CustomEvent('cartovox:map-moved'));
+        if (typeof CustomEvent === 'function') document.dispatchEvent?.(new CustomEvent('cartovox:map-moved'));
         return services.mapDetailDomain.scheduleAuto();
       }
 
