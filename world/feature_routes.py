@@ -184,7 +184,22 @@ def saved_routes(world_dir: str, shape: tuple[int, int] | None = None
                 "endpoint_basis": "recorded" if isinstance(explicit, (list, tuple)) and len(explicit) == 2 else "legacy_inferred",
                 "source_name": fact_names.get((kind, index)),
             })
+    result.extend(saved_wall_routes(world_dir))
     return result
+
+
+def saved_wall_routes(world_dir: str) -> list[dict[str, Any]]:
+    """The author's walls (world/walls.py), selected, inspected and withdrawn
+    as a drawn road is. A wall is not a route: nothing travels it and it
+    joins no town, so it is never part of the transport record."""
+    from .walls import saved_walls
+    return [{
+        "id": row["id"], "kind": "wall", "class": row.get("kind"), "roles": [],
+        "path": np.asarray(row.get("cells") or [], dtype=int).reshape(-1, 2),
+        "drawn": str(row.get("edit_id") or ""), "name": row.get("name") or None,
+        "number": int(row.get("number") or 1), "endpoint_basis": "recorded",
+        "source_name": row.get("name") or None,
+    } for row in saved_walls(world_dir) if row.get("edit_id")]
 
 
 def route_ends(route: Mapping[str, Any], shape: tuple[int, int]) -> list[list[float]]:
@@ -303,8 +318,9 @@ def build_route_feature_operation(
     if route.get("drawn"):
         from .route_kinds import route_noun
         noun = route_noun(route.get("kind"))
+        tool = "Wall" if route.get("kind") == "wall" else "Road"
         raise ValueError(f"A {noun} you drew runs where you drew it: redraw it with "
-                         "the Road tool rather than rerouting it")
+                         f"the {tool} tool rather than rerouting it")
     latitude, longitude = float(latitude), float(longitude)
     if not np.isfinite(latitude) or not -90 <= latitude <= 90:
         raise ValueError("Route anchor latitude is invalid")

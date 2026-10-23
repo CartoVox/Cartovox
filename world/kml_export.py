@@ -52,6 +52,10 @@ KIND_STYLES = {
     "road-old": ("aa78858f", 1.4),
     "railway-mainline": ("ff1c2024", 2.6),
     "railway-branch": ("ff1c2024", 1.6),
+    # The author's walls (world/walls.py), in each kind's own ink.
+    "wall-great_wall": ("ff373f4a", 4.0),
+    "wall-sea_wall": ("ff50432e", 3.6),
+    "wall-earthwork": ("ff2c4d6b", 2.6),
 }
 
 
@@ -102,11 +106,14 @@ def _coordinates(piece: Sequence[Sequence[float]]) -> str:
 
 
 def _route_placemark(properties: Mapping[str, Any], pieces: List[List[List[float]]],
-                     *, sea: bool, author: bool, rail: bool = False) -> str:
-    from .route_kinds import RAIL_KIND_LABELS, ROAD_KIND_LABELS, rail_kind
+                     *, sea: bool, author: bool, rail: bool = False, wall: bool = False) -> str:
+    from .route_kinds import RAIL_KIND_LABELS, ROAD_KIND_LABELS, WALL_KIND_LABELS, rail_kind, wall_kind
     rank = str(properties.get("route_class") or ("sea_lane" if sea else "spur"))
     kind = str(properties.get("road_kind") or "")
-    if rail:
+    if wall:
+        rank = wall_kind(properties.get("wall_kind"))
+        style, words = f"wall-{rank}", [WALL_KIND_LABELS[rank]]
+    elif rail:
         rank = rail_kind(rank)
         style, words = f"railway-{rank}", [RAIL_KIND_LABELS[rank]]
     elif kind in ROAD_KIND_LABELS and f"road-{kind}" in KIND_STYLES:
@@ -148,10 +155,14 @@ def _route_folders(features: Sequence[Mapping[str, Any]]) -> tuple[List[str], Di
     for feature in features:
         properties = feature.get("properties") or {}
         kind = properties.get("type")
-        if kind not in ("Road", "Sea Lane", "Railway"):
+        if kind not in ("Road", "Sea Lane", "Railway", "Wall"):
             continue
         pieces = split_at_antimeridian(_route_points(feature.get("geometry") or {}))
         if not pieces:
+            continue
+        if kind == "Wall":
+            groups.setdefault("wall", []).append(_route_placemark(
+                properties, pieces, sea=False, author=True, wall=True))
             continue
         if kind == "Railway":
             groups["rail"].append(_route_placemark(properties, pieces, sea=False,
@@ -166,8 +177,9 @@ def _route_folders(features: Sequence[Mapping[str, Any]]) -> tuple[List[str], Di
     for title, kinds in (("Roads", (("author", "Your roads"), ("generated", "Generated roads"))),
                          ("Sea lanes", (("sea_author", "Your sea lanes"),
                                         ("sea", "Generated sea lanes"))),
-                         ("Railways", (("rail", "Your railways"),))):
-        if not any(groups[key] for key, _label in kinds):
+                         ("Railways", (("rail", "Your railways"),)),
+                         ("Walls", (("wall", "Your walls"),))):
+        if not any(groups.get(key) for key, _label in kinds):
             continue
         parts.append(f"    <Folder>\n      <name>{title}</name>\n")
         for key, label in kinds:
@@ -182,6 +194,8 @@ def _route_folders(features: Sequence[Mapping[str, Any]]) -> tuple[List[str], Di
               "your_sea_lanes": len(groups["sea_author"])}
     if groups["rail"]:
         counts["railways"] = len(groups["rail"])
+    if groups.get("wall"):
+        counts["walls"] = len(groups["wall"])
     return parts, counts
 
 

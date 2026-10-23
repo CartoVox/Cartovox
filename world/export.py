@@ -161,6 +161,9 @@ def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
     # names, endpoint roles and kind metadata with dated map state.
     from .transport_facts import transport_features
     features.extend(transport_features(settle, named, grid=grid))
+    # The author's walls: not routes, so not transport (world/walls.py).
+    from .walls import wall_features
+    features.extend(wall_features(settle, grid))
 
     # 5. Canonical river reaches. These are the same directed graph and
     # sub-cell geometry used by the dashboard and illustrated atlas. Each
@@ -547,6 +550,47 @@ def _feature_name_paths(grid: Grid, land: np.ndarray, elevation, hydro: Any,
     return lines
 
 
+def _wall_layer(settle: Any, width: int, height: int) -> List[str]:
+    """The author's walls on the layered SVG: the stone line with its teeth
+    (world/route_kinds.py) and the wall's name set along it."""
+    from .route_kinds import WALL_INK, wall_kind, wall_symbol, wall_ticks
+    from .walls import wall_segments
+    unit = 1.3
+    out = ['  <!-- Layer 3b: Walls you drew -->', '  <g id="layer-walls">']
+    kinds = list(getattr(settle, "wall_class", None) or [])
+    names = list(getattr(settle, "wall_names", None) or [])
+    for index, points in enumerate(settle.wall_points):
+        kind = wall_kind(kinds[index] if index < len(kinds) else None)
+        line, _length, tooth, _spacing = wall_symbol(kind)
+        ink = WALL_INK[kind]
+        runs = [[((lon + 180.0) / 360.0 * width, (90.0 - lat) / 180.0 * height)
+                 for lon, lat in run] for run in wall_segments(points)]
+        for run in runs:
+            d_str = _path_d(run)
+            teeth = " ".join(f"M {a[0]:.2f} {a[1]:.2f} L {b[0]:.2f} {b[1]:.2f}"
+                             for a, b in wall_ticks(run, kind, unit))
+            out.append(f'    <path d="{d_str}" fill="none" stroke="{ink}" '
+                       f'stroke-width="{line * unit:.2f}" stroke-linecap="butt"/>')
+            if teeth:
+                out.append(f'    <path d="{teeth}" fill="none" stroke="{ink}" '
+                           f'stroke-width="{tooth * unit:.2f}" stroke-linecap="butt"/>')
+        name = names[index] if index < len(names) else None
+        if name and runs:
+            # The name reads left to right along the longest run, on the side
+            # away from the teeth: below a wall drawn eastwards, above one
+            # drawn westwards.
+            run = max(runs, key=len)
+            westwards = run[-1][0] < run[0][0]
+            path_id = f"wall-{index + 1}-name"
+            out.append(f'    <path id="{path_id}" class="name-path" '
+                       f'd="{_path_d(run[::-1] if westwards else run)}"/>')
+            out.append(f'    <text class="river-label" fill="{ink}" dy="{-3 if westwards else 9}">'
+                       f'<textPath href="#{path_id}" xlink:href="#{path_id}" startOffset="50%" '
+                       f'text-anchor="middle">{_svg_escape(str(name))}</textPath></text>')
+    out.append('  </g>')
+    return out
+
+
 def export_svg(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
                civ: Any, fantasy: Any, settle: Any, names: Dict[str, Any],
                width: int = 1920, height: int = 960,
@@ -638,6 +682,8 @@ def export_svg(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
                 svg.append(f'    <path d="{d_str}" fill="none" stroke="#24201c" stroke-width="3.4" '
                            f'stroke-dasharray="0.7,4.2"/>')
         svg.append('  </g>')
+    if settle and getattr(settle, "wall_points", None):
+        svg.extend(_wall_layer(settle, width, height))
 
     # Layer 4: Hydrology V2 canonical river geometry
     svg.append('  <!-- Layer 4: Directed river reaches -->')

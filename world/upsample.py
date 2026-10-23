@@ -2439,8 +2439,10 @@ def _saved_places(world_dir: str, grid):
             world_dir, (int(grid.h), int(grid.w))) if route["kind"] == "road"]
     except (OSError, KeyError, ValueError):
         roads = []
+    # The author's walls, saved apart from the roads (world/walls.py).
+    from .walls import saved_settlement_walls
     return (SimpleNamespace(cradles=cradles), SimpleNamespace(regions=regions),
-            SimpleNamespace(roads=roads))
+            SimpleNamespace(roads=roads, **saved_settlement_walls(world_dir)))
 
 
 def _saved_names(world_dir: str) -> dict:

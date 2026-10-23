@@ -35,7 +35,8 @@ from xml.sax.saxutils import escape, quoteattr
 import numpy as np
 
 from .route_kinds import (RAIL_INK, RAIL_KIND_LABELS, RAIL_KINDS, RAIL_SYMBOL, ROAD_KIND_LABELS,
-                          ROAD_KINDS, VECTOR_STYLE, rail_kind)
+                          ROAD_KINDS, VECTOR_STYLE, WALL_INK, WALL_KIND_LABELS, WALL_KINDS,
+                          rail_kind, wall_kind, wall_symbol, wall_ticks)
 from .sea_basins import land_heights
 from .presentation import (BUTTERFLY_IDS, PROJECTIONS, forward_fraction,
                            load_presentation, normalise_projection, sheet_aspect)
@@ -74,6 +75,7 @@ LAYERS: Tuple[Tuple[str, str, bool], ...] = (
     ("winds", "Prevailing winds", False),
     ("routes", "Roads and sea lanes", True),
     ("railways", "Railways", True),
+    ("walls", "Walls", True),
     ("graticule", "Graticule", True),
     ("settlements", "Settlements", True),
     ("places-of-power", "Places of power", True),
@@ -1021,7 +1023,20 @@ class _Builder:
     def route_lines(self, name: str, sheet: List[np.ndarray], feature: str,
                     kind: str) -> List[Lines]:
         """One road of a kind beyond the ranks, or one railway, as sheet lines
-        (world/route_kinds.py): a railway is its line and the ties across it."""
+        (world/route_kinds.py): a railway is its line and the ties across it,
+        a wall its stone line and the teeth on one side of it."""
+        if feature == "wall":
+            line, _length, tooth, _spacing = wall_symbol(kind)
+            unit = self.width_of(0.8)
+            ink = WALL_INK.get(kind, WALL_INK["great_wall"])
+            teeth = [np.array([start, end]) for piece in sheet
+                     for start, end in wall_ticks(piece, kind, unit)]
+            out = [Lines(self.ids(name), name, sheet, ink, round(unit * line, 3),
+                         opacity=0.95, cap="butt")]
+            if teeth:
+                out.append(Lines(self.ids(f"{name} teeth"), f"{name} teeth", teeth, ink,
+                                 round(unit * tooth, 3), opacity=0.95, cap="butt"))
+            return out
         if feature == "railway":
             line, tie, length, gap = RAIL_SYMBOL.get(kind, RAIL_SYMBOL["mainline"])
             return [Lines(self.ids(name), name, sheet, RAIL_INK, self.width_of(line * 0.5),
@@ -1066,6 +1081,58 @@ class _Builder:
             self.legend(layer, [(f"route:railway:{kind}", "", RAIL_KIND_LABELS[kind])
                                 for kind in RAIL_KINDS if kind in keyed])
         return layer
+
+    def walls(self) -> Layer:
+        """The author's walls (world/walls.py): the line as drawn, over sea
+        and land, its teeth on one side and its name along it."""
+        from .walls import saved_walls, wall_segments
+        layer = Layer(self.ids("Walls"), "Walls")
+        keyed = set()
+        for row in saved_walls(self.world_dir):
+            kind = wall_kind(row.get("kind"))
+            runs = [np.asarray(run, dtype=np.float64) for run in wall_segments(row["points"])]
+            sheet = self.lens.lines(runs)
+            if not sheet:
+                continue
+            name = str(row.get("name") or "Wall")
+            layer.items.extend(self.route_lines(f"Wall: {name}", sheet, "wall", kind))
+            keyed.add(kind)
+            self._wall_label(layer, name, max(sheet, key=_length), kind)
+        if keyed:
+            self.legend(layer, [(f"route:wall:{kind}", "", WALL_KIND_LABELS[kind])
+                                for kind in WALL_KINDS if kind in keyed])
+        return layer
+
+    def _wall_label(self, layer: Layer, name: str, line: np.ndarray, kind: str) -> None:
+        """A wall's name set along it, on the side away from its teeth (the
+        right of the way it was drawn), reading left to right."""
+        size = self.size(6.0)
+        line = np.asarray(line, dtype=np.float64)
+        if len(line) < 2:
+            return
+        need = self._text_width(name, size)
+        if _length(line) < need * 1.05:
+            line = _extend(line, (need * 1.05 - _length(line)) / 2.0)
+        reversed_ = line[-1, 0] < line[0, 0]
+        # The right of the way the wall runs, with y downwards: (-uy, ux).
+        # Read eastwards the name hangs below the wall, so it stands off a
+        # whole line; read westwards it sits above it.
+        unit = self.width_of(0.8)
+        gap = unit * 1.5 + (size * 0.35 if reversed_ else size * 1.05)
+        steps = np.diff(line, axis=0)
+        lengths = np.hypot(steps[:, 0], steps[:, 1])
+        steps = steps / np.where(lengths > 0, lengths, 1.0)[:, None]
+        normals = np.column_stack([-steps[:, 1], steps[:, 0]])
+        at_points = np.vstack([normals[:1], (normals[:-1] + normals[1:]) / 2.0, normals[-1:]])
+        at_points /= np.maximum(np.hypot(at_points[:, 0], at_points[:, 1]), 1e-9)[:, None]
+        path = line + at_points * gap
+        if reversed_:
+            path = path[::-1]
+        path = simplify(path, self.tolerance, False)
+        middle = path[len(path) // 2]
+        layer.items.append(Label(self.ids(f"wall name {name}"), name, float(middle[0]),
+                                 float(middle[1]), size, WALL_INK[kind], anchor="middle",
+                                 italic=True, path=path))
 
     def graticule(self) -> Layer:
         layer = Layer(self.ids("Graticule"), "Graticule")
@@ -1886,7 +1953,7 @@ class _Builder:
             "lakes": self.lakes, "realm-fills": self.realm_fills,
             "realm-borders": self.realm_borders, "contours": self.contours,
             "coastline": self.coastline, "rivers": self.rivers, "routes": self.routes,
-            "railways": self.railways,
+            "railways": self.railways, "walls": self.walls,
             "graticule": self.graticule, "settlements": self.settlements,
             "places-of-power": self.places_of_power, "labels": self.labels,
             "frame": self.frame,

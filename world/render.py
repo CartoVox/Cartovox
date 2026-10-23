@@ -1293,6 +1293,39 @@ def _plot_railways(ax, grid, settlement):
             mpl_rail(ax, xs, ys, kind, zorder=2)
 
 
+def _plot_walls(ax, settlement, label_effect=None):
+    """The author's walls on a matplotlib map: the stone line with its teeth
+    (world/route_kinds.py), and the wall's name set along its middle."""
+    from .route_kinds import mpl_wall, wall_kind
+    from .walls import wall_segments
+    kinds = list(getattr(settlement, "wall_class", []) or [])
+    names = list(getattr(settlement, "wall_names", []) or [])
+    for index, points in enumerate(getattr(settlement, "wall_points", []) or []):
+        kind = wall_kind(kinds[index] if index < len(kinds) else None)
+        runs = wall_segments(points)
+        for run in runs:
+            xs, ys = zip(*run)
+            mpl_wall(ax, xs, ys, kind)
+        name = names[index] if index < len(names) else None
+        if not name or not runs:
+            continue
+        run = max(runs, key=len)
+        middle = len(run) // 2
+        (x0, y0), (x1, y1) = run[max(0, middle - 1)], run[min(len(run) - 1, middle + 1)]
+        angle = float(np.degrees(np.arctan2(y1 - y0, x1 - x0)))
+        # Read upright, on the side away from the teeth: below a wall drawn
+        # eastwards, above one drawn westwards.
+        westwards = angle > 90 or angle < -90
+        if angle > 90:
+            angle -= 180
+        elif angle < -90:
+            angle += 180
+        ax.text(run[middle][0], run[middle][1], name, fontsize=6.5, style="italic",
+                color="#2b2621", ha="center", va="bottom" if westwards else "top", rotation=angle,
+                rotation_mode="anchor", transform_rotates_text=True, zorder=6,
+                path_effects=label_effect or [])
+
+
 def render_civilization(grid, land, civ, hydro, out_path, names=None,
                          settlement=None):
     fig, ax = _base_fig(grid)
@@ -1324,6 +1357,8 @@ def render_civilization(grid, land, civ, hydro, out_path, names=None,
             for segment in _civilization_route_segments(grid, route):
                 ax.plot(*zip(*segment), color="#287492", linewidth=0.8,
                         linestyle=(0, (4, 3)), alpha=0.68, zorder=2)
+        _plot_walls(ax, settlement,
+                    [path_effects.withStroke(linewidth=2.2, foreground="white")])
 
     label_effect = [path_effects.withStroke(linewidth=2.6, foreground="white")]
     for k, c in enumerate(civ.cradles, 1):
@@ -1434,6 +1469,8 @@ def render_landmarks_routes(grid, elev, land, civ, hydro, out_path, names=None,
             for segment in _civilization_route_segments(grid, route):
                 ax.plot(*zip(*segment), color="#287f98", linewidth=1.05,
                         linestyle=(0, (5, 3)), alpha=0.8, zorder=2)
+        _plot_walls(ax, settlement,
+                    [path_effects.withStroke(linewidth=2.4, foreground="#f7f3e9")])
         for fort in getattr(settlement, "forts", []) or []:
             row, col = int(fort["row"]), int(fort["col"])
             ax.scatter(grid.lon_deg[col], grid.lat_deg[row], marker="X",
@@ -1490,8 +1527,19 @@ def render_landmarks_routes(grid, elev, land, civ, hydro, out_path, names=None,
         Line2D([0], [0], marker="X", color="none", markerfacecolor="#a9c96f",
                markeredgecolor="#1c2518", markersize=7, label="Held pass"),
     ]
+    # Each kind of wall the author drew, in its own symbol; only a world with
+    # a wall has the rows, so the rest keep their key as it was.
+    from .route_kinds import WALL_INK, WALL_KIND_LABELS, WALL_KINDS
+    drawn_kinds = set(getattr(settlement, "wall_class", None) or []) if settlement is not None else set()
+    for kind in WALL_KINDS:
+        if kind in drawn_kinds:
+            legend.append(Line2D([0], [0], color=WALL_INK[kind], lw=1.8,
+                                 label=WALL_KIND_LABELS[kind], path_effects=[
+                                     path_effects.Normal(),
+                                     path_effects.TickedStroke(angle=90, spacing=3.5, length=0.6,
+                                                               linewidth=1.2)]))
     ax.legend(handles=legend, loc="lower center", bbox_to_anchor=(0.5, -0.115),
-              ncol=6, frameon=False, fontsize=7.2)
+              ncol=min(6, len(legend)), frameon=False, fontsize=7.2)
     _finish(fig, ax, "Landmarks, settlements and consequential routes",
             out_path)
 

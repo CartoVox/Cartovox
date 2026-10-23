@@ -512,6 +512,16 @@ class Settlements:
         self.railway_ends = []
         self.railway_drawn = []
         self.railway_names = []
+        # Walls the author drew (the Sculptor's Wall tool, world/walls.py):
+        # not routes, laid exactly as drawn over sea and land. Parallel
+        # lists: the cells under each, the line as drawn, its kind, the edit
+        # it came from and its name.
+        self.author_walls = []
+        self.walls = []
+        self.wall_points = []
+        self.wall_class = []
+        self.wall_drawn = []
+        self.wall_names = []
         # Per road, parallel to `roads`: what it is on the ground
         # (world/route_kinds.py); a generated road's kind is its rank.
         self.road_kind = []
@@ -2178,6 +2188,8 @@ class Settlements:
     def run(self):
         self.build_routes()
         self.build_author_railways()
+        from .walls import lay_walls
+        lay_walls(self)
         self.build_realms()
         self.build_sea_lanes()
         self.find_passes()

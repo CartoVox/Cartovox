@@ -1085,6 +1085,40 @@ def stage_roads(img: Image.Image, geometry: PlateGeometry,
                     gap=max(7, int(sym * SS * 0.35)))
 
 
+def stage_walls(img: Image.Image, geometry: PlateGeometry, resampler: Resampler,
+                settle: Any, grid: Any) -> None:
+    """The author's walls (world/walls.py): the line as drawn, over sea and
+    land alike, with its teeth (world/route_kinds.py). A plate without a
+    wall draws nothing here."""
+    walls = list(getattr(settle, "wall_points", None) or []) if settle is not None else []
+    if not walls:
+        return
+    from .route_kinds import pil_wall, wall_kind
+    from .walls import wall_segments
+    d = ImageDraw.Draw(img, "RGBA")
+    window = resampler.window
+    r0, c0 = window.r0, window.c0
+    ppc, unit = geometry.px_per_cell, geometry.sym * geometry.SS
+    kinds = list(getattr(settle, "wall_class", None) or [])
+    for index, points in enumerate(walls):
+        kind = wall_kind(kinds[index] if index < len(kinds) else None)
+        for run in wall_segments(points):
+            pieces, current, previous = [], [], None
+            for lon, lat in run:
+                # Counted on past the date line on a sheet that crosses it.
+                col = window.col((lon + 180.0) / 360.0 * grid.w - 0.5)
+                row = (90.0 - lat) / 180.0 * grid.h - 0.5
+                if previous is not None and abs(col - previous) > grid.w / 2:
+                    pieces.append(current)
+                    current = []
+                current.append(((col - c0 + 0.5) * ppc, (row - r0 + 0.5) * ppc))
+                previous = col
+            pieces.append(current)
+            for pts in pieces:
+                if len(pts) >= 2:
+                    pil_wall(d, pts, kind, unit)
+
+
 # ---------------------------------------------------------------------------
 # Stage 8 — symbols and settlements
 # ---------------------------------------------------------------------------

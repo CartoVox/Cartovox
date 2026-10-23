@@ -15,6 +15,12 @@ exactly as they always have, so every saved road keeps its look.
 A railway is its own route, never generated: the author draws it with the
 Road tool and it is laid by the same rule as a drawn road (ends join towns
 within :func:`world.settlement.author_route_join_km`).
+
+A wall is drawn the same way, with the Wall tool, and kept in the same
+record, but it is not a route: it joins no town, has no pace and no traveller
+takes it. It runs over sea and land alike, exactly where it was drawn
+(world/walls.py), and every map draws it as one stone line with teeth on
+the side to the left of the way it was drawn.
 """
 
 from __future__ import annotations
@@ -50,12 +56,22 @@ RAIL_KINDS = tuple(row[0] for row in RAIL_KIND_ROWS)
 RAIL_KIND_LABELS = {row[0]: row[1] for row in RAIL_KIND_ROWS}
 RAIL_SPEED_KM_DAY = {row[0]: row[2] for row in RAIL_KIND_ROWS}
 
+#: Walls: (id, label). A great wall across a frontier, a sea wall out into
+#: the water, an earthwork's bank and ditch.
+WALL_KIND_ROWS: Tuple[Tuple[str, str], ...] = (
+    ("great_wall", "Great wall"),
+    ("sea_wall", "Sea wall"),
+    ("earthwork", "Earthwork"),
+)
+WALL_KINDS = tuple(row[0] for row in WALL_KIND_ROWS)
+WALL_KIND_LABELS = {row[0]: row[1] for row in WALL_KIND_ROWS}
+
 #: Every value a drawn route's ``road_class`` may hold.
 ROUTE_CLASSES = ROAD_KINDS + RAIL_KINDS + ("sea_lane",)
 
 #: The nouns a route goes by, by feature type.
 ROUTE_NOUNS = {"road": ("road", "roads"), "sea_lane": ("sea lane", "sea lanes"),
-               "railway": ("railway", "railways")}
+               "railway": ("railway", "railways"), "wall": ("wall", "walls")}
 
 
 def road_kind(value: Any, default: Optional[str] = "spur") -> Optional[str]:
@@ -68,6 +84,12 @@ def rail_kind(value: Any, default: Optional[str] = "mainline") -> Optional[str]:
     """A railway kind from a record's ``road_class``; ``default`` if it is none."""
     text = str(value or "").strip().lower()
     return text if text in RAIL_KINDS else default
+
+
+def wall_kind(value: Any, default: Optional[str] = "great_wall") -> Optional[str]:
+    """A wall's kind from a record's ``road_class``; ``default`` if it is none."""
+    text = str(value or "").strip().lower()
+    return text if text in WALL_KINDS else default
 
 
 def rank_of(kind: Any) -> str:
@@ -86,6 +108,8 @@ def route_label(feature_type: Any, kind: Any) -> str:
         return RAIL_KIND_LABELS.get(str(kind or ""), "Railway")
     if feature_type == "sea_lane":
         return "Sea lane"
+    if feature_type == "wall":
+        return WALL_KIND_LABELS.get(str(kind or ""), "Wall")
     return ROAD_KIND_LABELS.get(str(kind or ""), "Road")
 
 
@@ -249,3 +273,68 @@ def pil_rail(draw, pts, kind: str, scale: float) -> None:
     draw.line(pts, fill=PIL_RAIL_INK, width=max(1, int(scale * line)))
     pil_ties(draw, pts, PIL_RAIL_INK, max(1, int(scale * tie)),
              max(1.5, scale * half), max(3.0, scale * spacing))
+
+
+# ---------------------------------------------------------------------------
+# Walls
+# ---------------------------------------------------------------------------
+
+#: A wall's symbol, in units of the width each renderer gives a wall: (line
+#: width, tooth length, tooth width, tooth spacing). The teeth stand on the
+#: side to the left of the way the wall was drawn, so a wall never reads as a
+#: road, a coast or a border: square merlons on a great wall, long thin
+#: groynes on a sea wall, short close ticks on an earthwork's bank.
+WALL_SYMBOL = {
+    "great_wall": (1.0, 1.25, 1.25, 2.6),
+    "sea_wall": (1.0, 2.0, 0.45, 1.9),
+    "earthwork": (0.6, 1.0, 0.6, 1.4),
+}
+#: A wall's ink, by kind: dressed stone, wet slate, turned earth.
+WALL_INK = {"great_wall": "#4a3f37", "sea_wall": "#2e4350", "earthwork": "#6b4d2c"}
+PIL_WALL_INK = {kind: tuple(int(ink[i:i + 2], 16) for i in (1, 3, 5)) + (235,)
+                for kind, ink in WALL_INK.items()}
+#: The width a plate gives a wall, as a share of its symbol scale.
+PIL_WALL_UNIT = 0.15
+
+
+def wall_symbol(kind: Any) -> Tuple[float, float, float, float]:
+    return WALL_SYMBOL.get(str(kind or ""), WALL_SYMBOL["great_wall"])
+
+
+def wall_ticks(pts: Sequence[Tuple[float, float]], kind: Any, unit: float) -> list:
+    """A wall's teeth along a polyline drawn with y downwards (a picture's
+    pixels, a sheet's points): one ``(start, end)`` segment per tooth, from
+    the line's edge out to the left of the way it runs, ``unit`` being the
+    width the renderer gives a wall."""
+    line, length, _width, spacing = wall_symbol(kind)
+    if unit <= 0 or len(pts) < 2:
+        return []
+    edge, reach = line * unit * 0.5, (line * 0.5 + length) * unit
+    # Left of the way the line runs, with y downwards, is (uy, -ux).
+    return [((x + uy * edge, y - ux * edge), (x + uy * reach, y - ux * reach))
+            for x, y, ux, uy in _walk(pts, spacing * unit)]
+
+
+def pil_wall(draw, pts, kind: str, scale: float) -> None:
+    """Draw one wall on a plate or its key: the line and its teeth."""
+    line, _length, width, _spacing = wall_symbol(kind)
+    unit = max(1.5, scale * PIL_WALL_UNIT)
+    ink = PIL_WALL_INK.get(kind, PIL_WALL_INK["great_wall"])
+    draw.line(pts, fill=ink, width=max(2, int(round(unit * line))))
+    for start, end in wall_ticks(pts, kind, unit):
+        draw.line([start, end], fill=ink, width=max(1, int(round(unit * width))))
+
+
+def mpl_wall(ax, xs, ys, kind: str, unit: float = 1.4, zorder: int = 3) -> None:
+    """A wall on a matplotlib map, ``unit`` points wide: the line, and its
+    teeth to the left of the way it was drawn (the ticked stroke measures
+    that side in the picture, as the other renderers do)."""
+    from matplotlib import patheffects
+    line, length, width, spacing = wall_symbol(kind)
+    ink = WALL_INK.get(kind, WALL_INK["great_wall"])
+    ax.plot(xs, ys, color=ink, linewidth=line * unit, alpha=0.95, zorder=zorder,
+            solid_capstyle="butt", path_effects=[
+                patheffects.Normal(),
+                patheffects.TickedStroke(angle=90, spacing=spacing * unit,
+                                         length=(line * 0.5 + length) / spacing,
+                                         linewidth=width * unit, foreground=ink)])

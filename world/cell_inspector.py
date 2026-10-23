@@ -1109,16 +1109,19 @@ def inspect_world_cell(world_dir: str, latitude: float,
                     if route["kind"] == "road" and route.get("class") not in (
                             None, "trunk", "spur", "track"):
                         noun = route_label("road", route.get("class")).lower()
-                    elif route["kind"] == "railway":
-                        noun = route_label("railway", route.get("class")).lower()
+                    elif route["kind"] in ("railway", "wall"):
+                        # A main line, a branch line; a great wall, a sea
+                        # wall, an earthwork (world/walls.py).
+                        noun = route_label(route["kind"], route.get("class")).lower()
+                    article = "An" if noun[:1] in "aeiou" else "A"
                     editable_features.append({
                         "id": route["id"],
                         "domain": "settlement",
                         "type": route["kind"],
                         "name": route_name(world_dir, route, summary=summary),
-                        "detail": (f"A {noun} from {where_from(route['drawn'])} · author canon"
+                        "detail": (f"{article} {noun} from {where_from(route['drawn'])} · author canon"
                                    if where_from(route["drawn"])
-                                   else f"A {noun} you drew · author canon"),
+                                   else f"{article} {noun} you drew · author canon"),
                         "anchor": anchor,
                         "actions": _feature_actions("drawn_road"),
                         "roles": route["roles"],

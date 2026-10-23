@@ -137,7 +137,7 @@ READ: Dict[str, frozenset] = {
     "Civilization": frozenset({"suitability", "towns", "secondary", "cradles", "contact"}),
     "Fantasy": frozenset({"id_map", "intensity", "leylines", "regions"}),
     "Settlements": frozenset({"land", "realm", "realm_seats", "roads", "road_ends",
-                              "road_class", "road_kind", "railways", "sea_lanes",
+                              "road_class", "road_kind", "railways", "walls", "sea_lanes",
                               "sea_lane_ends", "sea_lane_roles", "sea_lane_access", "forts", "realm_reach"}),
 }
 
@@ -2032,6 +2032,15 @@ def plate_reach_digest(plate: Mapping[str, Any], grid: Any, cfg: Any, sim: Any,
                                        for row in rows_of]]
                        for index, path in enumerate(getattr(settle, kind, None) or [])
                        for cells in [_cells_in(path, reach)] if cells is not None]
+    if getattr(settle, "walls", None):
+        # The author's walls (world/walls.py), counted only by a world that
+        # has one, so a plate without walls keeps the digest it had.
+        kinds = list(getattr(settle, "wall_class", None) or [])
+        titles = list(getattr(settle, "wall_names", None) or [])
+        lines["walls"] = [[index, cells, kinds[index] if index < len(kinds) else None,
+                           titles[index] if index < len(titles) else None]
+                          for index, path in enumerate(settle.walls)
+                          for cells in [_cells_in(path, reach)] if cells is not None]
     present = (set(int(v) for v in np.unique(crop(realm))) if crop(realm) is not None
                else set())
     names = names or {}

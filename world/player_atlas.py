@@ -197,6 +197,8 @@ def player_inputs(inputs: Mapping[str, Any], campaign: Mapping[str, Any],
     if "sea_lanes" not in categories:
         changes.update(sea_lanes=[], sea_lane_ends=[], sea_lane_roles=[], sea_lane_drawn=[],
                        sea_lane_names=[])
+    if "walls" not in categories:
+        changes.update(walls=[], wall_points=[], wall_class=[], wall_drawn=[], wall_names=[])
     if "passes" not in categories:
         changes.update(forts=[])
     settlement = SimpleNamespace(**{**vars(settle), **changes})

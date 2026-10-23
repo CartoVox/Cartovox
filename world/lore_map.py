@@ -30,6 +30,9 @@ CATEGORIES = (
     # The author's railways (world/route_kinds.py); never generated.
     {"id": "railways", "label": "Railways", "colour": "#ece4d2",
      "default": True, "geometry": "line"},
+    # The author's walls (world/walls.py): not routes, over sea and land.
+    {"id": "walls", "label": "Walls", "colour": "#d8c7ad",
+     "default": True, "geometry": "line"},
     # Where one realm ends and the next begins (world/divisions.py), and
     # each realm's name on its land.
     {"id": "realm_borders", "label": "Realm borders", "colour": "#f2d488",
@@ -331,6 +334,17 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
         add(_feature(
             feature_id, name, category, lat, lon, source="world_features",
             properties=properties, lore=lore_index.get(name.lower())))
+
+    # The author's walls, as drawn (world/walls.py): every map that reads this
+    # overlay draws them in their own symbol, by their kind.
+    from .walls import saved_walls, wall_segments
+    for row in saved_walls(world_dir):
+        routes.append({
+            "id": str(row["id"]), "name": str(row.get("name") or "Wall"),
+            "category": "walls", "kind": str(row.get("kind") or "great_wall"),
+            "segments": wall_segments(row["points"]), "length_km": row.get("length_km"),
+            "endpoints": [], "source": "author",
+        })
 
     # These summaries let old worlds participate even when their GeoJSON was
     # created before passes and supernatural sites were exported.
@@ -773,9 +787,9 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
         # so are a realm's and a division's.
         if row["category"] != "provinces" and row["source"] not in ("realms", "divisions"):
             counts[row["category"]] = counts.get(row["category"], 0) + 1
-    # Railways and built islands are offered only by a world that has one.
+    # Railways, built islands and walls are offered only by a world that has one.
     categories = [{**row, "count": counts.get(row["id"], 0)} for row in CATEGORIES
-                  if row["id"] not in ("railways", "built_islands") or counts.get(row["id"])]
+                  if row["id"] not in ("railways", "built_islands", "walls") or counts.get(row["id"])]
     from .provinces import hierarchy_names
     from .divisions import _level_words
     lore_overrides = _json(os.path.join(world_dir, "lore_overrides.json"), {})

@@ -187,6 +187,7 @@ def legend_inputs(world_dir: str) -> Optional[Dict[str, Any]]:
     civ = source.get("civilization") or {}
     settle = source.get("settlement") or {}
     fantasy = source.get("fantasy") or {}
+    from .walls import saved_settlement_walls
     return {
         "cfg": cfg, "grid": grid, "land": land,
         "elevation": fields["elevation"].astype(np.float32),
@@ -200,6 +201,8 @@ def legend_inputs(world_dir: str) -> Optional[Dict[str, Any]]:
             secondary=list(civ.get("secondary") or []),
             towns=list(civ.get("towns") or [])),
         "settlement": SimpleNamespace(
+            # The author's walls, saved beside the atlas source (world/walls.py).
+            **saved_settlement_walls(world_dir),
             realm=fields.get("realm", np.full(shape, -1)),
             roads=[np.asarray(row) for row in settle.get("roads") or []],
             road_class=list(settle.get("road_class") or []),
@@ -372,7 +375,8 @@ def _measure_marks(inputs, plates, windows, mark, ground_cells) -> int:
     name_of = {name: index for index, name in enumerate(BIOME_NAMES)}
     kind_of = {index: key for key, index in FANTASY_INDEX.items()}
     classes = list(getattr(settle, "road_class", None) or [])
-    from .route_kinds import ROAD_KIND_LABELS, kinds_of, rail_kind, RAIL_KIND_LABELS
+    from .route_kinds import (ROAD_KIND_LABELS, kinds_of, rail_kind, RAIL_KIND_LABELS,
+                              WALL_KIND_LABELS, wall_kind)
     kinds = kinds_of(classes, getattr(settle, "road_kind", None))
     land_total = 0
 
@@ -439,6 +443,14 @@ def _measure_marks(inputs, plates, windows, mark, ground_cells) -> int:
                      [{"type": "railway", "class": kind}])
         if any(_path_in(lane, window) for lane in getattr(settle, "sea_lanes", []) or []):
             mark("lines", "sea_lane", "Sea lane", plate, [{"type": "sea_lane"}])
+        # The author's walls, each kind under its own symbol (world/walls.py).
+        wall_kinds = list(getattr(settle, "wall_class", None) or [])
+        for index, cells in enumerate(getattr(settle, "walls", None) or []):
+            if any(window.contains(int(row), int(col))
+                   for row, col in np.asarray(cells, dtype=int).reshape(-1, 2)):
+                kind = wall_kind(wall_kinds[index] if index < len(wall_kinds) else None)
+                mark("lines", f"wall_{kind}", WALL_KIND_LABELS[kind], plate,
+                     [{"type": "wall", "class": kind}])
         if (bool(getattr(cfg, "draw_leylines", False)) and mode == "region"
                 and any(_line_in(line, window, shape)
                         for line in getattr(fantasy, "leylines", []) or [])):
@@ -544,7 +556,7 @@ def _finish_rows(rows, plates, ground_cells, land_total) -> List[Dict[str, Any]]
 _RANK = ["capital", "city", "town", "port", "fort", "river", "frontier", "road_royal",
          "road_trunk", "road_spur", "road_cart", "road_pass", "road_causeway",
          "road_track", "road_footpath", "road_old", "railway_mainline", "railway_branch",
-         "sea_lane", "leyline", "graticule", "mountain",
+         "sea_lane", "wall_great_wall", "wall_sea_wall", "wall_earthwork", "leyline", "graticule", "mountain",
          "hill", "volcano", "tree_conifer", "tree_broad", "tree_palm", "tree_marsh",
          "dune", "ice", "veil", "sea", "lake"]
 
@@ -739,6 +751,9 @@ def _draw_chip(image, draw, chip, width, height, seed, variants, palette):
     elif kind == "railway":
         from .route_kinds import pil_rail
         pil_rail(draw, span, chip.get("class") or "mainline", unit * 6.0)
+    elif kind == "wall":
+        from .route_kinds import pil_wall
+        pil_wall(draw, span, chip.get("class") or "great_wall", unit * 6.0)
     elif kind == "road" and (chip.get("class") or "spur") not in ("trunk", "spur", "track"):
         from .route_kinds import pil_road
         pil_road(draw, span, chip["class"], unit * 6.0,

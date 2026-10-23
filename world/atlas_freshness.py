@@ -18,7 +18,7 @@ BINDING_INPUTS = (
     'world_data.npz', 'world_config.json', 'world_summary.json', 'world_lore.json',
     'world.json', BRIEF_NAME, 'atlas_source.json', 'presentation.json', PROVENANCE_FILE,
     'physiography.json', 'divisions.json', 'lore_overrides.json',
-    'city_plans/city_plans.json',
+    'city_plans/city_plans.json', 'walls.json',
 )
 
 
@@ -52,12 +52,18 @@ def _ground(value):
 
 def sources(world_dir):
     summary = _json(world_dir, 'world_summary.json')
-    ground = _hash({
+    ground = {
         'fields': file_hash(os.path.join(world_dir, 'world_data.npz')),
         'config': _ground(_json(world_dir, 'world_config.json')),
         'linework': _ground(_json(world_dir, 'atlas_source.json')),
         'projection': _json(world_dir, 'presentation.json').get('projection', 'equirectangular'),
-    })
+    }
+    walls = _json(world_dir, 'walls.json')
+    if walls:
+        # The author's walls, named on the plates (world/walls.py); only a
+        # world that has one counts them, so the rest keep their fingerprint.
+        ground['walls'] = walls
+    ground = _hash(ground)
     labels = _hash(summary.get('names') or {})
     return {'ground': ground, 'labels': labels}
 

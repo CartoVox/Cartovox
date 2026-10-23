@@ -2107,6 +2107,9 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
     # The roads the author drew with the Sculptor's Road tool: author canon,
     # built as drawn on every rebuild, with generated roads or without.
     configure_author_roads(settle, feature_removals)
+    # The walls the author drew with the Wall tool, laid as drawn.
+    from .walls import configure_author_walls, report_author_walls
+    configure_author_walls(settle, feature_removals)
     if continuing:
         settle.previous_seats = ((names_before or {}).get("sites") or {}).get("realm_seats") or {}
         # The grid they were placed on: an upgrade matches on the coarser one.
@@ -2115,6 +2118,7 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
     feature_edit_report["settlement"] = (
         report_route_feature_changes(settle, feature_removals)
         + report_author_roads(settle, feature_removals)
+        + report_author_walls(settle, feature_removals)
         + realm_removals
         + apply_realm_feature_changes(
             grid, land, settle, feature_removals))
@@ -2128,6 +2132,9 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
     rails = len(getattr(settle, "railways", []) or [])
     if rails:
         step(f"  {rails} railway{'s' if rails != 1 else ''} you drew")
+    walls = len(getattr(settle, "walls", []) or [])
+    if walls:
+        step(f"  {walls} wall{'s' if walls != 1 else ''} you drew")
     for kept, switch, setting, noun in (
             (settle.author_roads, "drawn_roads", "Roads is set to no roads", "road"),
             (getattr(settle, "author_sea_lanes", []), "drawn_sea_lanes",
@@ -2448,6 +2455,12 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     named = apply_name_choices(named, load_name_choices(out_dir))
     from .naming import apply_name_meanings
     apply_name_meanings(named, load_name_choices(out_dir))
+    # A wall the author left unnamed takes a name in the world's old tongue;
+    # the walls are saved for every map and page that reads them
+    # (world/walls.py). A world with no wall writes nothing.
+    from .walls import name_walls, write_saved_walls
+    name_walls(settle, named, story_seed, out_dir)
+    write_saved_walls(out_dir, settle, grid)
     if published["terrain_import"] is not None:
         # Drawn borders seeded realms; say how much of each the realm holds,
         # by the names the locks above put on the map.

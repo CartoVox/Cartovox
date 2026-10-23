@@ -228,7 +228,10 @@ def _saved_atlas_inputs(world_dir: str, quality: str = "") -> dict:
             towns=list(civ_source.get("towns") or []),
         )
         settlement_source = source.get("settlement") or {}
+        # The author's walls are saved beside the atlas source (world/walls.py).
+        from .walls import saved_settlement_walls
         settlement = SimpleNamespace(
+            **saved_settlement_walls(world_dir),
             realm=np.asarray(saved["realm"]),
             roads=[np.asarray(row) for row in settlement_source.get("roads") or []],
             road_class=list(settlement_source.get("road_class") or []),

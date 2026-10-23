@@ -89,6 +89,8 @@ KINDS: Tuple[Tuple[str, str, str], ...] = (
     ("springs", "Hot spring", "lands"),
     ("vents", "Sea-floor vent", "waters"),
     ("landmarks", "Peak, waterfall, oasis or depression", "lands"),
+    # A wall the author drew with the Wall tool (world/walls.py).
+    ("walls", "Wall", "places"),
     ("characters", "Character", "peoples"),
 )
 KIND_LABELS = {kind: label for kind, label, _group in KINDS}
@@ -97,7 +99,7 @@ KIND_RANK = {
     "characters": 0, "cities": 0, "world": 1, "extremes": 1, "realms": 1, "continents": 2, "ranges": 2, "rivers": 2,
     "powers": 2, "built": 2, "divisions": 3, "cultures": 3, "religions": 3, "tongues": 3, "deserts": 3, "lakes": 3, "oceans": 3,
     "waters": 3, "biomes": 4, "lands": 5, "volcanoes": 3, "coasts": 3, "caves": 4,
-    "springs": 4, "vents": 4,
+    "springs": 4, "vents": 4, "walls": 3,
 }
 KIND_GROUPS = {kind: group for kind, _label, group in KINDS}
 GROUP_LABELS = {
@@ -864,7 +866,8 @@ def build_gazetteer_index(world_dir: str) -> Dict[str, Any]:
     stamp = input_stamp(root, ("world_summary.json", "world_lore.json", "physiography.json",
                                "codex/_generated", "city_plans/city_plans.json",
                                "codex/characters", "divisions.json", "lore_overrides.json",
-                               "world_config.json", "world_features.geojson", "transport_source.json"))
+                               "world_config.json", "world_features.geojson", "transport_source.json",
+                               "walls.json"))
     cached = _INDEX_CACHE.get(root)
     if cached and cached[0] == stamp:
         return cached[1]
@@ -1056,6 +1059,13 @@ def build_gazetteer_index(world_dir: str) -> Dict[str, Any]:
         entry["feature_terms"] = [site["kind"].replace("_", " "),
                                   *_GEOSITE_SEARCH_WORDS.get(site["kind"], ())]
         entries.append(entry)
+
+    # The walls the author drew (world/walls.py), found by name or by kind.
+    from .walls import saved_walls
+    for row in saved_walls(world_dir):
+        lat, lon = _wall_middle(row)
+        entries.append(_entry("walls", str(row["edit_id"]), str(row["name"]), _wall_subtitle(row),
+                              lat, lon, aliases=(str(row.get("kind_label") or ""), "wall")))
 
     # Author-made characters: their pages in codex/characters.
     try:
@@ -4296,6 +4306,79 @@ def bulk_world(world_dir: str) -> Iterator["_World"]:
         yield _World(world_dir, scope)
 
 
+def _wall_middle(row: Mapping[str, Any]) -> Tuple[Optional[float], Optional[float]]:
+    """Where a wall's name is pinned: the middle point of the line drawn."""
+    points = row.get("points") or []
+    if not points:
+        return None, None
+    middle = points[len(points) // 2]
+    return _num(middle[1]), _num(middle[0])
+
+
+def _wall_course(row: Mapping[str, Any]) -> str:
+    share = _num(row.get("land_share")) or 0.0
+    if row.get("crosses_coast"):
+        return (f"over land and sea, crossing the coast; {share * 100:.0f}% of it "
+                "stands on land")
+    return "on land all the way" if share >= 1.0 else "out over the water all the way"
+
+
+def _wall_subtitle(row: Mapping[str, Any]) -> str:
+    bits = [str(row.get("kind_label") or "Wall"), _km(row.get("length_km"))]
+    if row.get("crosses_coast"):
+        bits.append("over land and sea")
+    elif (_num(row.get("land_share")) or 0.0) < 1.0:
+        bits.append("over the sea")
+    return " · ".join(bits)
+
+
+def _wall_dossier(world: _World, fid: str) -> Dict[str, Any]:
+    """A wall the author drew: what it is, how long, over what, through whose land."""
+    import numpy as np
+    from .walls import saved_walls
+    row = next((row for row in saved_walls(world.dir) if str(row.get("edit_id")) == fid), None)
+    if row is None:
+        raise KeyError(f"No wall {fid!r} in this world")
+    lat, lon = _wall_middle(row)
+    dossier = _base("walls", fid, str(row["name"]), _wall_subtitle(row), lat, lon)
+    if row.get("name_say") or row.get("name_meaning"):
+        dossier["pronunciation"] = {"say": row.get("name_say"), "gloss": row.get("name_meaning"),
+                                    "language": row.get("name_language")}
+    facts = [
+        _fact("Kind", str(row.get("kind_label") or "Wall"), AUTHORED),
+        _fact("Length", _km(row.get("length_km")), DERIVED,
+              note="Along the line you drew, over the planet's curve."),
+        _fact("Runs", _wall_course(row), DERIVED),
+        _fact("Travel", "ships and travellers pass it: a wall does not change routes, sea "
+              "lanes or journeys in this version", AUTHORED),
+    ]
+    if row.get("name_meaning"):
+        facts.append(_fact("Its name means", str(row["name_meaning"]), SUGGESTION))
+    realms = []
+    try:
+        with np.load(os.path.join(world.dir, "world_data.npz"), allow_pickle=False) as saved:
+            field = np.asarray(saved["realm"]) if "realm" in saved.files else None
+    except (OSError, ValueError):
+        field = None
+    if field is not None:
+        cells = np.asarray(row.get("cells") or [], dtype=int).reshape(-1, 2)
+        cells = cells[(cells[:, 0] >= 0) & (cells[:, 0] < field.shape[0])]
+        owners = [int(value) for value in field[cells[:, 0], cells[:, 1] % field.shape[1]]]
+        realm_names = world.names.get("realms") or {}
+        for owner in dict.fromkeys(value for value in owners if value >= 0):
+            name = realm_names.get(f"C{owner + 1}")
+            if name:
+                realms.append(name)
+                dossier["related"].append({"id": f"realms:C{owner + 1}", "name": str(name),
+                                           "kind": "realms", "relation": "it runs through"})
+    if realms:
+        facts.append(_fact("Through", ", ".join(str(name) for name in realms), DERIVED))
+    dossier["sections"].append(_section("wall", "The wall", facts))
+    dossier["caveats"].append("A wall is drawn, not built into the ground: the land and sea "
+                              "under it are as the world made them.")
+    return _finish(world, dossier)
+
+
 def build_gazetteer_entry(world_dir: str, entry_id: str, *,
                           world: Optional["_World"] = None) -> Dict[str, Any]:
     """The dossier for one gazetteer id, or KeyError when nothing answers to it.
@@ -4350,6 +4433,8 @@ def build_gazetteer_entry(world_dir: str, entry_id: str, *,
         return _geosite_dossier(world, kind, fid)
     if kind == "characters":
         return _character_dossier(world, fid)
+    if kind == "walls":
+        return _wall_dossier(world, fid)
     raise KeyError(f"Unknown gazetteer kind {kind!r}")
 
 

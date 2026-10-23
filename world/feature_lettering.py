@@ -204,14 +204,16 @@ def _route_candidates(features: list[dict[str, Any]]) -> list[dict[str, Any]]:
         props = feature.get("properties", {}) if isinstance(feature, dict) else {}
         kind = _clean_name(props.get("type"))
         normalized = kind.casefold().replace("_", " ")
-        if "road" not in normalized and "sea lane" not in normalized:
+        # The author's walls are lettered along their length as roads are.
+        if "road" not in normalized and "sea lane" not in normalized and normalized != "wall":
             continue
         name = _clean_name(props.get("name"))
         geometry = feature.get("geometry", {})
         if not name or geometry.get("type") != "LineString":
             continue
         length = float(props.get("length_km", 0) or 0)
-        route_class = _clean_name(props.get("route_class")) or normalized
+        route_class = (_clean_name(props.get("route_class"))
+                       or _clean_name(props.get("kind_label")).casefold() or normalized)
         sea_lane = "sea lane" in normalized
         row = _path_candidate(
             f"route:{props.get('id', len(result))}", "routes", "road", name,

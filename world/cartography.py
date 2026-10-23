@@ -943,7 +943,7 @@ def authored_region_routes(source):
 
 def lore_records(source, layer):
     data = lore_overlay(source)
-    if layer in ("roads", "sea_lanes", "railways", "divisions"):
+    if layer in ("roads", "sea_lanes", "railways", "walls", "divisions"):
         categories = (layer,)
         records = []
         for record in data["routes"]:
@@ -1009,7 +1009,38 @@ def routes(window, cache, layer):
                 window, cache[rails], (36, 32, 28, 235),
                 stroke_weight(window.plan["resolution"]["width"])
                 * style(window.plan, layer).get("width", 1) * 0.8, centres=False))
+        image = _walls(window, cache, image, layer)
     return np.asarray(image)
+
+
+def _walls(window, cache, image, layer):
+    """The author's walls ride with the roads, each its stone line with its
+    teeth (world/route_kinds.py); a sheet without a wall is left as it was."""
+    from .render_studio import _draw_polylines, sheet_factors, stroke_weight
+    from .route_kinds import PIL_WALL_INK, wall_kind, wall_symbol, wall_ticks
+    key = ("saved_routes", "walls")
+    if key not in cache:
+        cache[key] = [(wall_kind(record.get("kind")), _cell_lines(window.source, record["segments"]))
+                      for record in lore_records(window.source, "walls")]
+    if not cache[key]:
+        return image
+    fx = sheet_factors(window.plan)[0]
+    unit_px = (stroke_weight(window.plan["resolution"]["width"])
+               * style(window.plan, layer).get("width", 1) * 1.2)
+    # The teeth are measured in cells, at the sheet's own scale, so they
+    # come out the same size in pixels as every other renderer's.
+    unit = unit_px / max(fx, 1e-9)
+    for kind, lines in cache[key]:
+        line, _length, tooth, _spacing = wall_symbol(kind)
+        ink = PIL_WALL_INK[kind]
+        teeth = [np.array([start, end]) for cells in lines
+                 for start, end in wall_ticks(cells, kind, unit)]
+        image = Image.alpha_composite(image, _draw_polylines(
+            window, lines, ink, unit_px * line, centres=False))
+        if teeth:
+            image = Image.alpha_composite(image, _draw_polylines(
+                window, teeth, ink, unit_px * tooth, centres=False))
+    return image
 
 
 #: The ink saved routes other than roads are drawn in, divisions among them.

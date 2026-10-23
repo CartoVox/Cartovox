@@ -1241,7 +1241,7 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
         PlateGeometry, PlateWindow, Resampler, StageTimer, prepare_fields,
         stage_base_paint, stage_coast_and_sea, stage_hydrography,
         stage_leylines, stage_realms, stage_roads, stage_subject,
-        stage_symbols, stage_terrain_wash)
+        stage_symbols, stage_terrain_wash, stage_walls)
 
     timer = StageTimer(progress=progress)
     with timer.stage("preflight"):
@@ -1320,6 +1320,9 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
         img, town_marks = stage_symbols(
             img, fields, geometry, resampler, cfg, seed, rng, tec, civ,
             settle, fantasy)
+        # The author's walls stand over the forests and hills the symbols
+        # stamped, over sea and land alike; a plate without one is unchanged.
+        stage_walls(img, geometry, resampler, settle, grid)
     with timer.stage("leylines"):
         stage_leylines(img, geometry, resampler, cfg, grid, fantasy)
 
@@ -2030,6 +2033,29 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
 
         if set_label("river", key, draw_river) and len(runs) > 1:
             again.append((label, key, runs[1:], set_at))
+
+    # --- 5a. the author's walls, named along their length --------------
+    # Author canon (world/walls.py), so not held to a class's share of the
+    # sheet; the placer still drops a name it cannot set clear of others.
+    wall_names = list(getattr(settle, "wall_names", None) or []) if settle is not None else []
+    if wall_names:
+        L_WALL = [(F(0.86, "body"), 1, None), (F(0.72, "body"), 0, None)]
+        for cells, name in zip(getattr(settle, "walls", None) or [], wall_names):
+            if not name:
+                continue
+            runs, cur = [], []
+            for y, x in np.asarray(cells, dtype=int).reshape(-1, 2):
+                if inside(y, x):
+                    cur.append(xy(y, x))
+                elif cur:
+                    runs.append(cur)
+                    cur = []
+            if cur:
+                runs.append(cur)
+            run = max(runs, key=len) if runs else []
+            if len(run) >= 3:
+                lp.curve(run, str(name), L_WALL, fill=(52, 44, 38), halo=(248, 242, 226),
+                         pad=4, key="wall " + str(name))
 
     # --- 5b. places of power -------------------------------------------
     # These are the most evocative names the world owns. They rank after the
