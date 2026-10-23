@@ -770,9 +770,17 @@
             Number(nearest.distance_km) > 0 ? unitText('distance-km', nearest.distance_km, 0) : t('here')]
             .filter(Boolean).join(' · ')
           : t('No settlement yet');
+        // A wall the author drew, on this cell or beside it (world/walls.py),
+        // named as a place is, and opened in the gazetteer like one.
+        const wall = (data.editable_features || []).find(row => row.type === 'wall');
+        const wallValue = wall && wall.applied_edit_id && typeof context.openGazetteer === 'function'
+          ? `<button type="button" class="cell-name-button" data-cell-wall
+                     data-cell-gazetteer="walls:${escapeHtml(wall.applied_edit_id)}">${escapeHtml(wall.name)}</button>`
+          : cellValue(wall?.name);
         const summaryHtml = `<section id="cell-section-summary" class="cell-summary" tabindex="-1">
             <h4 data-i18n="This place">This place</h4>${cellRows([
               ['Place', cellValue(civ.settlement?.name || s.built_island?.name || nr.name || nr.label || e.biome)],
+              ...(wall ? [['Wall', wallValue]] : []),
               [s.ice_thickness_m > 0 ? 'Ground under the ice' : elevationLabel, cellMeasurement('length-m', s.elevation_m, 0)],
               ['Climate', cellValue(climateBrief)],
               ['Biome', cellValue(e.biome)],

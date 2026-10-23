@@ -446,8 +446,52 @@
     return splitAtAntimeridian(sampled).filter(segment => segment.length > 1);
   }
 
+  /* A wall's symbol, in units of the width a map gives a wall: line width,
+     tooth length, tooth width, tooth spacing (world/route_kinds.py
+     WALL_SYMBOL, the same numbers every map draws with). */
+  const WALL_SYMBOL = Object.freeze({
+    great_wall: Object.freeze([1.0, 1.25, 1.25, 2.6]),
+    sea_wall: Object.freeze([1.0, 2.0, 0.45, 1.9]),
+    earthwork: Object.freeze([0.6, 1.0, 0.6, 1.4]),
+  });
+
+  /** A wall's teeth along a screen polyline ({x, y}, y downwards), as SVG
+      path data: one short stroke every few units, from the line's edge out
+      to the left of the way the wall was drawn (route_kinds.wall_ticks). */
+  function wallTeethPath(points, kind, unit) {
+    const [line, length, , spacing] = WALL_SYMBOL[kind] || WALL_SYMBOL.great_wall;
+    const step = spacing * unit;
+    if (!(step > 0) || !Array.isArray(points) || points.length < 2) return '';
+    const edge = line * unit * 0.5;
+    const reach = (line * 0.5 + length) * unit;
+    let carry = step * 0.5;
+    let d = '';
+    for (let index = 1; index < points.length; index += 1) {
+      const a = points[index - 1];
+      const b = points[index];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const run = Math.hypot(dx, dy);
+      if (!(run > 1e-9)) continue;
+      const ux = dx / run;
+      const uy = dy / run;
+      let at = carry;
+      while (at <= run) {
+        const x = a.x + ux * at;
+        const y = a.y + uy * at;
+        d += `M${(x + uy * edge).toFixed(2)},${(y - ux * edge).toFixed(2)}`
+          + `L${(x + uy * reach).toFixed(2)},${(y - ux * reach).toFixed(2)}`;
+        at += step;
+      }
+      carry = at - run;
+    }
+    return d;
+  }
+
   return {
     FULL_FRAME,
+    WALL_SYMBOL,
+    wallTeethPath,
     normaliseFrame,
     containedRect,
     frameCropRect,

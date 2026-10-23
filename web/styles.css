@@ -3565,6 +3565,12 @@ input[type=range]::-moz-range-thumb {
 .sculpt-road.is-kind-footpath .sculpt-road-line { stroke-width: 1.8; stroke-dasharray: 1 4; }
 .sculpt-road.is-kind-old .sculpt-road-line { stroke-dasharray: 9 6; opacity: .7; }
 .sculpt-road.is-kind-pass .sculpt-road-line { stroke-dasharray: 9 3 2 3; }
+/* A wall (the Wall tool): one solid line and its teeth on one side, as every
+   map draws it; a sea wall's teeth are thin, an earthwork's line is light. */
+.sculpt-road.is-wall .sculpt-road-line { stroke-dasharray: none; stroke-linecap: butt; stroke-width: 2.6; }
+.sculpt-road.is-wall .sculpt-road-teeth { stroke-width: 2.6; }
+.sculpt-road.is-kind-sea_wall .sculpt-road-teeth { stroke-width: 1.2; }
+.sculpt-road.is-kind-earthwork .sculpt-road-line { stroke-width: 1.6; }
 .sculpt-road-node {
   fill: rgba(12, 14, 18, .88); stroke: #e2b07a; stroke-width: 1.6;
   vector-effect: non-scaling-stroke;
@@ -10700,6 +10706,20 @@ body.world-map-focused #tab-studio #map-layer-legend { display: none; }
   font-family: 'Newsreader', Georgia, serif; font-style: italic; font-weight: 500;
 }
 .lore-route.is-drawn_rivers { stroke-dasharray: 5 3; stroke-width: 1.6; }
+/* A wall the author drew (world/walls.py): a dark casing, its stone line and
+   the teeth on one side, each kind as the other maps draw it. */
+.lore-route.is-walls { stroke-width: 2.2; stroke-linecap: butt; opacity: 1; }
+.lore-route.is-walls.is-casing { stroke: var(--map-scrim); stroke-width: 4.4; opacity: .7; }
+.lore-route.is-walls.is-teeth { stroke-width: 2.4; }
+.lore-route.is-walls.is-kind-sea_wall.is-teeth { stroke-width: 1; }
+.lore-route.is-walls.is-kind-earthwork { stroke-width: 1.4; }
+.lore-route.is-walls.is-kind-earthwork.is-teeth { stroke-width: 1.3; }
+.lore-wall-name {
+  fill: var(--marker-colour); font: italic 500 var(--text-2xs) 'Newsreader', Georgia, serif;
+  paint-order: stroke fill; stroke: var(--map-scrim); stroke-width: 3px; stroke-linejoin: round;
+  pointer-events: none;
+}
+.lore-map-overlay.hide-text .lore-wall-name { display: none; }
 /* Realms tinted by their stance toward a chosen one (world/realm_shapes.py). */
 .lore-realm-tint {
   fill: var(--tint); fill-opacity: .36; stroke: var(--tint); stroke-opacity: .75; stroke-width: 1;

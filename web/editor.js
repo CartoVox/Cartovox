@@ -73,20 +73,26 @@ const OUTLINE_MAX_CORNERS = 120;
 const ROAD_MAX_POINTS = 500;
 // A route's kind: the Kind select's railway lines are railways, its Sea lane
 // a sea lane, the rest roads (world/route_kinds.py).
-const ROUTE_TYPES = Object.freeze(['road', 'sea_lane', 'railway']);
+// A wall (the Wall tool, world/walls.py) is drawn and kept as a route is,
+// but it is not one: it joins no town and nothing travels it.
+const ROUTE_TYPES = Object.freeze(['road', 'sea_lane', 'railway', 'wall']);
 const ROUTE_KIND_LABELS = Object.freeze({
   royal: 'Royal road', trunk: 'Trunk road', spur: 'Road', cart: 'Cart road',
   pass: 'Pass road', causeway: 'Causeway', track: 'Track', footpath: 'Footpath',
   old: 'Old road', mainline: 'Main line', branch: 'Branch line', sea_lane: 'Sea lane',
+  great_wall: 'Great wall', sea_wall: 'Sea wall', earthwork: 'Earthwork',
 });
 const RAIL_KINDS = Object.freeze(['mainline', 'branch']);
+const WALL_KINDS = Object.freeze(['great_wall', 'sea_wall', 'earthwork']);
 /** The feature type a Kind select value draws. */
 function routeTypeOf(kind) {
-  return kind === 'sea_lane' ? 'sea_lane' : RAIL_KINDS.includes(kind) ? 'railway' : 'road';
+  return kind === 'sea_lane' ? 'sea_lane' : RAIL_KINDS.includes(kind) ? 'railway'
+    : WALL_KINDS.includes(kind) ? 'wall' : 'road';
 }
-/** What a route is called in the editor's words: "sea lane", "railway", "road". */
+/** What a route is called in the editor's words: "sea lane", "railway", "road", "wall". */
 function routeNoun(type) {
-  return type === 'sea_lane' ? 'sea lane' : type === 'railway' ? 'railway' : 'road';
+  return type === 'sea_lane' ? 'sea lane' : type === 'railway' ? 'railway'
+    : type === 'wall' ? 'wall' : 'road';
 }
 const ROAD_SNAP_CATEGORIES = Object.freeze(['capitals', 'settlements', 'ports', 'drawn_cities']);
 
@@ -2377,6 +2383,15 @@ class MapEditor {
       this.addRoadPoint(event, point);
       return;
     }
+    if (this.activeTool === 'wall') {
+      const point = this.mapCoordinate(event, true);
+      if (!point) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.capturePointer(event);
+      this.addWallPoint(event, point);
+      return;
+    }
     if (this.activeTool === 'river-line') {
       const point = this.mapCoordinate(event, true);
       if (!point) return;
@@ -2579,7 +2594,10 @@ class MapEditor {
     }
     if (gesture.phase === 'road') {
       const point = this.mapCoordinate(event, true);
-      if (point && gesture.tool === 'river-line' && this.moveRiverLinePress(event, point)) return;
+      // A river line and a wall take a held press: a point dragged, or a
+      // course sketched.
+      if (point && ['river-line', 'wall'].includes(gesture.tool)
+          && this.moveRiverLinePress(event, point)) return;
       if (point) {
         gesture.current = { lat: point.lat, lon: point.lon };
         this.pointerCoordinate = point;
@@ -2724,6 +2742,7 @@ class MapEditor {
       // Each corner is its own click; the shape stays open until it is closed.
       this.suppressNextMapClick();
       if (gesture.tool === 'river-line') this.endRiverLinePress();
+      else if (gesture.tool === 'wall') this.endWallPress();
       return;
     }
     if (gesture.phase === 'region') {
@@ -2837,7 +2856,9 @@ class MapEditor {
       }
       if (this.gesture.phase === 'road') {
         this.cancelGesture(this.gesture.tool === 'river-line'
-          ? editorText('Cancelled the river line') : editorText('Cancelled the road'));
+          ? editorText('Cancelled the river line')
+          : this.gesture.tool === 'wall' ? editorText('Cancelled the wall')
+            : editorText('Cancelled the road'));
         return;
       }
       if (this.gesture.phase === 'outline') {
@@ -2867,9 +2888,11 @@ class MapEditor {
     } else if (event.key === 'Backspace' && this.gesture.phase === 'road') {
       event.preventDefault();
       const river = this.gesture.tool === 'river-line';
+      const wall = this.gesture.tool === 'wall';
       this.gesture.points.pop();
       if (!this.gesture.points.length) {
-        this.cancelGesture(river ? editorText('Cancelled the river line') : editorText('Cancelled the road'));
+        this.cancelGesture(river ? editorText('Cancelled the river line')
+          : wall ? editorText('Cancelled the wall') : editorText('Cancelled the road'));
       } else {
         this.flashFeedback(this.gestureNarration());
         this.refreshImmediatePreview();
@@ -3098,6 +3121,19 @@ class MapEditor {
       ], count >= 2
         ? editorText('drag a point to move it; click the last point again or press Enter to save')
         : editorText('click the next point, or drag to sketch the course'));
+    }
+    if (gesture.phase === 'road' && gesture.tool === 'wall') {
+      const count = gesture.points.length;
+      const planet = this.currentPlanetRadiusKm() || 6371;
+      const length = count > 1
+        ? window.AtlasMapGeometry?.pathDistanceKm?.(gesture.points, planet) || 0 : 0;
+      const kind = document.getElementById('editor-wall-class')?.value || 'great_wall';
+      return said([
+        editorText(ROUTE_KIND_LABELS[kind] || 'Wall'), pointCount(count),
+        length >= 1 ? editorDisplayUnit('distance-km', length, 0) : '',
+      ], count >= 2
+        ? editorText('drag a point to move it; click the last point again or press Enter to finish')
+        : editorText('click the next point, or drag to sketch the wall'));
     }
     if (gesture.phase === 'road') {
       const count = gesture.points.length;
@@ -3982,9 +4018,10 @@ class MapEditor {
       // A road the author drew is reshaped by drawing it again.
       // The label names its message, so a later language change says it too.
       if (button.id === 'feature-selection-reroute') {
-        button.dataset.i18n = this.selectedFeature.drawn ? 'Redraw with the Road tool' : 'Reroute around here';
-        button.textContent = this.selectedFeature.drawn ? editorText('Redraw with the Road tool')
-          : editorText('Reroute around here');
+        const words = this.selectedFeature.type === 'wall' ? 'Redraw with the Wall tool'
+          : this.selectedFeature.drawn ? 'Redraw with the Road tool' : 'Reroute around here';
+        button.dataset.i18n = words;
+        button.textContent = editorText(words);
       }
     });
     civilizationButtons.forEach(button => {
@@ -4049,7 +4086,9 @@ class MapEditor {
         next.textContent = editorText('Remove clears this whole generated magical footprint. Expand or shrink moves its boundary one band; leylines, routes, names, lore and maps rebuild on {review}.', { review: editorText('Review & re-simulate') });
       } else if (this.selectedFeature.drawn) {
         const noun = routeNoun(this.selectedFeature.type);
-        next.textContent = noun === 'sea lane'
+        next.textContent = noun === 'wall'
+          ? editorText('A wall you drew is author canon. Remove takes it off on the next Apply; Redraw takes it off and lets you draw it again, or rename it, with the Wall tool. Only the peoples are rebuilt.')
+          : noun === 'sea lane'
           ? editorText('A sea lane you drew, or one your drawing or imported map brought, is author canon. Remove takes it off on the next Apply; Redraw takes it off and lets you draw it again with the Road tool. Only the peoples are rebuilt.')
           : noun === 'railway'
           ? editorText('A railway you drew, or one your drawing or imported map brought, is author canon. Remove takes it off on the next Apply; Redraw takes it off and lets you draw it again with the Road tool. Only the peoples are rebuilt.')
@@ -4115,7 +4154,8 @@ class MapEditor {
       // edit: withdraw it as the Applied edits list does, and it goes on Apply.
       const id = String(feature.applied_edit_id || '');
       if (!this.appliedEdits.some(operation => String(operation.id) === id)) {
-        this.flashProblem(feature.drawn ? editorText('This road is already marked for removal')
+        this.flashProblem(feature.type === 'wall' ? editorText('This wall is already marked for removal')
+          : feature.drawn ? editorText('This road is already marked for removal')
           : feature.type === 'built_island' ? editorText('This built island is already marked for removal')
             : editorText('This story pin is already marked for removal'));
         return;
@@ -6770,6 +6810,10 @@ class MapEditor {
       this.finishRiverLine();
       return;
     }
+    if (gesture.tool === 'wall') {
+      this.finishWall();
+      return;
+    }
     if (gesture.points.length < 2) {
       this.flashFeedback(editorText('A road needs at least two points'));
       return;
@@ -6808,6 +6852,105 @@ class MapEditor {
       : editorText('Staged {label}. Apply rebuilds only the peoples; the terrain stays as it is.', { label }));
   }
 
+  /* ----- drawing a wall: a built line over land and sea ---------------- */
+
+  /* A wall is drawn as a river line is -- click its points, or press and
+     drag to sketch it, a point dragged moves -- and kept as a drawn road is:
+     a pending edit (`feature_type: wall`) that the rebuild lays exactly as
+     drawn (world/walls.py). No end joins a town, and nothing travels it. */
+  addWallPoint(event, point) {
+    const focused = document.activeElement;
+    if (focused?.closest?.('input, textarea, select')) focused.blur();
+    if (!this.currentWorldId) {
+      this.flashFeedback(editorText('Open a saved world to draw its walls.'));
+      return;
+    }
+    const node = { lat: Number(point.lat.toFixed(4)), lon: Number(point.lon.toFixed(4)) };
+    let gesture = this.gesture;
+    const press = { x: event.clientX, y: event.clientY, lastX: event.clientX,
+      lastY: event.clientY, moved: false };
+    if (gesture?.phase === 'road' && gesture.tool === 'wall') {
+      // A point already down is picked up: dragged, it moves; the last one
+      // clicked again finishes the wall.
+      for (let index = gesture.points.length - 1; index >= 0; index -= 1) {
+        if (this.pointerNearCoordinate(event, gesture.points[index], GESTURE_FINISH_PX)) {
+          gesture.press = { ...press, mode: 'point', index, node };
+          return;
+        }
+      }
+      if (gesture.points.length >= ROAD_MAX_POINTS) {
+        this.flashFeedback(editorText('A wall holds at most {count} points — press Enter to finish it', { count: ROAD_MAX_POINTS }));
+        return;
+      }
+      gesture.points.push(node);
+    } else {
+      gesture = { tool: 'wall', phase: 'road', points: [node] };
+      this.gesture = gesture;
+    }
+    gesture.current = node;
+    gesture.press = { ...press, mode: 'sketch' };
+    this.pointerCoordinate = point;
+    this.flashFeedback(this.gestureNarration());
+    this.updateToolControls();
+    this.refreshImmediatePreview();
+  }
+
+  endWallPress() {
+    const gesture = this.gesture;
+    const press = gesture?.press;
+    if (!press) return;
+    gesture.press = null;
+    if (press.mode !== 'point' || press.moved) return;
+    if (press.index === gesture.points.length - 1 && gesture.points.length >= 2) {
+      this.finishWall();
+      return;
+    }
+    // A click beside an earlier point, not a drag, adds the next point there.
+    if (gesture.points.length < ROAD_MAX_POINTS) {
+      gesture.points.push(press.node);
+      gesture.current = press.node;
+      this.flashFeedback(this.gestureNarration());
+      this.refreshImmediatePreview();
+    }
+  }
+
+  /** A finished wall is a pending edit: listed, undoable, drawn on the sheet
+      and applied by a rebuild that starts at the peoples. Left unnamed, the
+      rebuild names it in the old tongue of the world. */
+  finishWall() {
+    const gesture = this.gesture;
+    if (gesture?.phase !== 'road' || gesture.tool !== 'wall') return;
+    if (gesture.points.length < 2) {
+      this.flashFeedback(editorText('A wall needs at least two points'));
+      return;
+    }
+    this.gesture = null;
+    const nameInput = document.getElementById('editor-wall-name');
+    const name = String(nameInput?.value || '').trim();
+    const select = document.getElementById('editor-wall-class')?.value;
+    const kind = WALL_KINDS.includes(select) ? select : 'great_wall';
+    const label = name || editorText(ROUTE_KIND_LABELS[kind]);
+    const middle = gesture.points[Math.floor((gesture.points.length - 1) / 2)];
+    this.recordOperation('feature_removals', {
+      domain: 'settlement', action: 'draw', feature_type: 'wall',
+      feature_name: label, feature_action_label: `Draw ${label}`,
+      ...(name ? { name } : {}),
+      // The wall's kind, kept where a road keeps its kind (world/route_kinds.py).
+      road_class: kind,
+      points: gesture.points.map(point => [point.lon, point.lat]),
+      lat: middle.lat, lon: middle.lon,
+    });
+    if (nameInput) nameInput.value = '';
+    this.updateCursor();
+    this.updateToolControls();
+    this.refreshImmediatePreview();
+    this.renderPendingList?.();
+    this.flashFeedback(name
+      ? editorText('Staged {label}. Apply rebuilds only the peoples; the terrain stays as it is.', { label })
+      : editorText('Staged {label}. Apply rebuilds only the peoples and names it in the old tongue of the world.',
+        { label }));
+  }
+
   /** A road on the sheet: its line, drawn as the rebuild lays it (straight in
       longitude and latitude, so it bends correctly on every projection). */
   roadMarkup(points, plate, options = {}) {
@@ -6829,13 +6972,29 @@ class MapEditor {
     if (options.disabled) classes.push('is-disabled');
     if (options.sea) classes.push('is-sea-lane');
     const rail = RAIL_KINDS.includes(options.kind);
+    const wall = WALL_KINDS.includes(options.kind);
     if (rail) classes.push('is-railway');
+    if (wall) classes.push('is-wall');
     if (options.kind && ROUTE_KIND_LABELS[options.kind]) classes.push(`is-kind-${options.kind}`);
     return `<g class="${classes.join(' ')}">`
       + this.pathMarkup(segments, plate, 'sculpt-road-casing')
       + this.pathMarkup(segments, plate, 'sculpt-road-line')
       + (rail ? this.pathMarkup(segments, plate, 'sculpt-road-line sculpt-road-ties') : '')
+      + (wall ? this.wallTeethMarkup(segments, plate, options.kind) : '')
       + `${nodes}${label}</g>`;
+  }
+
+  /** A wall's teeth on the sheet, to the left of the way it was drawn, as
+      every map draws them (AtlasMapGeometry.wallTeethPath). */
+  wallTeethMarkup(segments, plate, kind) {
+    const geometry = window.AtlasMapGeometry;
+    if (!geometry?.wallTeethPath) return '';
+    const local = { left: 0, top: 0, width: plate.width, height: plate.height };
+    const unit = Math.max(1.6, plate.width / 900);
+    const d = segments.map(segment => geometry.wallTeethPath(
+      segment.map(point => geometry.latLonToPoint(local, point.lat, point.lon)).filter(Boolean),
+      kind, unit)).join('');
+    return d ? `<path class="sculpt-road-line sculpt-road-teeth" d="${d}"></path>` : '';
   }
 
   /** A drawn line's points as {lat, lon}, from [lon, lat] pairs or points. */
@@ -6885,11 +7044,12 @@ class MapEditor {
         sea: selected.feature_type === 'sea_lane', kind: selected.road_class }) : '';
     const gesture = this.gesture?.phase === 'road' && this.gesture.tool !== 'river-line'
       ? this.gesture : null;
+    const drawingKind = gesture?.tool === 'wall'
+      ? document.getElementById('editor-wall-class')?.value
+      : document.getElementById('editor-road-class')?.value;
     const drawing = gesture
       ? this.roadMarkup([...gesture.points, ...(gesture.current ? [gesture.current] : [])],
-        plate, { prospective: true,
-          sea: document.getElementById('editor-road-class')?.value === 'sea_lane',
-          kind: document.getElementById('editor-road-class')?.value })
+        plate, { prospective: true, sea: drawingKind === 'sea_lane', kind: drawingKind })
         + this.gestureReadoutMarkup(plate)
       : '';
     return pending + applied + drawing + this.riverLinesMarkup(plate);
@@ -6901,10 +7061,26 @@ class MapEditor {
     const id = String(feature?.applied_edit_id || '');
     const applied = this.appliedEdits.find(operation => String(operation.id) === id);
     if (!applied) {
-      this.flashProblem(editorText('This road is already marked for removal'));
+      this.flashProblem(feature?.type === 'wall' ? editorText('This wall is already marked for removal')
+        : editorText('This road is already marked for removal'));
       return;
     }
     this.removeAppliedEdit(id);
+    if (applied.feature_type === 'wall') {
+      // A wall is drawn again with the Wall tool, under the same name (the
+      // one the rebuild gave it, if the author gave none) and kind: renaming
+      // it is drawing it again with a new name.
+      this.selectTool('wall');
+      const wallName = document.getElementById('editor-wall-name');
+      if (wallName) wallName.value = applied.name || feature.name || '';
+      const wallKind = document.getElementById('editor-wall-class');
+      if (wallKind) wallKind.value = WALL_KINDS.includes(applied.road_class) ? applied.road_class : 'great_wall';
+      const title = applied.name || feature.name;
+      this.flashFeedback(title
+        ? editorText('Draw {name} again: click its points, Enter finishes. The old line goes when you apply.', { name: title })
+        : editorText('Draw the wall again: click its points, Enter finishes. The old line goes when you apply.'));
+      return;
+    }
     this.selectTool('road');
     const nameInput = document.getElementById('editor-road-name');
     if (nameInput) nameInput.value = applied.name || '';

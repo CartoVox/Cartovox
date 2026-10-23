@@ -356,6 +356,10 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
         sweep.scan("sculptor-built-island-edits")
         page.evaluate("() => window.mapEditor.undo()")
         page.locator("#sculpt-open-settings").click()
+        # The Wall tool: its name, its kinds and what it does not change.
+        page.locator("#sculpt-tool-select").select_option("wall")
+        page.locator("#editor-wall-control").wait_for(state="visible")
+        sweep.scan("sculptor-wall")
 
     def render():
         sweep.world()

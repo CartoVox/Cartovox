@@ -92,7 +92,7 @@
     const isPoliticalMap = () => Boolean(politicalKey());
     const politicalDefaults = view => new Set(['realm_borders', 'provinces',
       ...(view === 'states' ? [] : ['divisions_2']),
-      'capitals', 'settlements', 'ports', 'roads', 'sea_lanes', 'railways', 'drawn_realms', 'drawn_cities']);
+      'capitals', 'settlements', 'ports', 'roads', 'sea_lanes', 'railways', 'walls', 'drawn_realms', 'drawn_cities']);
     const overlayEnabled = () => isPoliticalMap()
       ? state[`${politicalKey()}OverlayEnabled`] !== false : state.loreOverlayEnabled;
     const overlayCategories = () => isPoliticalMap()
@@ -299,16 +299,27 @@
         `<path class="lore-realm-tint${row.chosen ? ' is-chosen' : ''}" data-realm-shape="${row.index}"
                fill-rule="evenodd" style="--tint:${escapeHtml(row.colour)}"><title>${escapeHtml(row.title)}</title></path>`).join('');
       // A road's kind and a railway's ties are drawn by its class
-      // (world/route_kinds.py); a railway is its line and a path of ties.
+      // (world/route_kinds.py); a railway is its line and a path of ties,
+      // a wall a dark casing, its stone line and the teeth on one side.
+      const routeParts = route => (route.category === 'railways' ? ['', ' is-ties']
+        : route.category === 'walls' ? [' is-casing', '', ' is-teeth'] : ['']);
       const routeMarkup = visibleRoutes.flatMap(route =>
         (route.segments || []).flatMap((_segment, index) =>
-          ['', ...(route.category === 'railways' ? [' is-ties'] : [])].map(extra =>
+          routeParts(route).map(extra =>
           `<path class="lore-route is-${escapeHtml(route.category)} is-kind-${escapeHtml(route.kind || '')}${extra}"
                data-lore-route="${escapeHtml(route.id)}"
                data-route-segment="${index}"
                style="--marker-colour:${escapeHtml(colour.get(route.category) || '#c0956d')}">
              <title>${escapeHtml(route.name)}</title>
-           </path>`))).join('');
+           </path>`))).join('')
+        // A wall's name lies along the middle of its longest stretch, on the
+        // side away from its teeth (placed by syncLoreOverlay), and keeps
+        // its size as the map zooms, as the other names do.
+        + visibleRoutes.filter(route => route.category === 'walls')
+          .map(route => `<g class="lore-wall-label" data-lore-wall="${escapeHtml(route.id)}">
+              <g class="lore-marker-body"><text class="lore-wall-name" text-anchor="middle"
+                style="--marker-colour:${escapeHtml(colour.get('walls') || '#d8c7ad')}">${escapeHtml(route.name)}</text></g>
+            </g>`).join('');
       // Where an imported map's faiths and peoples are held, filled under
       // the routes; each area in its own colour when the file gave one.
       const areaFills = drawn ? (data.areas || []).filter(area =>
@@ -437,6 +448,37 @@
         .finally(() => { if (shapesLoading === worldId) shapesLoading = null; });
     }
 
+    /** Where a wall's name goes: the middle of its longest run on the sheet,
+        turned to read along it and upright; null for a wall too short to
+        hold a word. */
+    function wallLabelPlace(runs) {
+      let best = null;
+      for (const run of runs) {
+        let total = 0;
+        for (let index = 1; index < run.length; index += 1) {
+          total += Math.hypot(run[index].x - run[index - 1].x, run[index].y - run[index - 1].y);
+        }
+        if (!best || total > best.total) best = { run, total };
+      }
+      if (!best || best.total < 24) return null;
+      let left = best.total / 2;
+      for (let index = 1; index < best.run.length; index += 1) {
+        const a = best.run[index - 1];
+        const b = best.run[index];
+        const step = Math.hypot(b.x - a.x, b.y - a.y);
+        if (step <= 0 || left > step) {
+          left -= step;
+          continue;
+        }
+        let angle = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+        const flipped = angle > 90 || angle < -90;
+        if (flipped) angle += angle > 0 ? -180 : 180;
+        return { x: a.x + (b.x - a.x) * left / step, y: a.y + (b.y - a.y) * left / step,
+          angle, flipped };
+      }
+      return null;
+    }
+
     function syncLoreOverlay() {
       const svg = elements.loreMapOverlay;
       const image = elements.activeMapImg;
@@ -453,6 +495,8 @@
       svg.setAttribute('preserveAspectRatio', 'none');
       const routes = new Map(
         (state.loreMapData?.routes || []).map(route => [route.id, route]));
+      // Each wall's line on the sheet, run by run, for its name.
+      const wallRuns = new Map();
       svg.querySelectorAll('.lore-route').forEach(line => {
         const route = routes.get(line.dataset.loreRoute);
         const segment = route?.segments?.[Number(line.dataset.routeSegment)];
@@ -477,14 +521,39 @@
         }
         let d = '';
         let previous = null;
+        const runs = [];
         for (const point of walked) {
           const fraction = mapGeometry.latLonToFraction?.(Number(point[1]), ((Number(point[0]) + 540) % 360) - 180);
           if (!fraction || !Number.isFinite(fraction.x) || !Number.isFinite(fraction.y)) { previous = null; continue; }
           const broken = !previous || Math.abs(fraction.x - previous.x) > 0.25 || Math.abs(fraction.y - previous.y) > 0.25;
-          d += `${broken ? 'M' : 'L'}${(fraction.x * plate.width).toFixed(2)},${(fraction.y * plate.height).toFixed(2)}`;
+          const x = fraction.x * plate.width;
+          const y = fraction.y * plate.height;
+          d += `${broken ? 'M' : 'L'}${x.toFixed(2)},${y.toFixed(2)}`;
+          if (broken) runs.push([]);
+          runs[runs.length - 1].push({ x, y });
           previous = fraction;
         }
+        // A wall's teeth stand on the side to the left of the way it was
+        // drawn, as on every other map (world/route_kinds.py).
+        if (line.classList.contains('is-teeth')) {
+          const unit = Math.max(1.6, plate.width / 900);
+          d = runs.map(run => mapGeometry.wallTeethPath?.(run, route.kind, unit) || '').join('');
+        } else if (route.category === 'walls' && !line.classList.contains('is-casing')) {
+          wallRuns.set(route.id, [...(wallRuns.get(route.id) || []), ...runs]);
+        }
         line.setAttribute('d', d);
+      });
+      svg.querySelectorAll('.lore-wall-label').forEach(label => {
+        const placed = wallLabelPlace(wallRuns.get(label.dataset.loreWall) || []);
+        if (!placed) {
+          label.setAttribute('display', 'none');
+          return;
+        }
+        label.removeAttribute('display');
+        label.setAttribute('transform', `translate(${placed.x.toFixed(2)} ${placed.y.toFixed(2)}) `
+          + `rotate(${placed.angle.toFixed(1)})`);
+        // Read upright, the name sits on the side away from the teeth.
+        label.querySelector('text')?.setAttribute('dy', placed.flipped ? '-0.55em' : '1.2em');
       });
       const areas = new Map((state.loreMapData?.areas || []).map(area => [area.id, area]));
       svg.querySelectorAll('.lore-area').forEach(path => {

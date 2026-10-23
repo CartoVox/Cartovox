@@ -369,6 +369,8 @@
     "editor-target-auto": "MODE:sculpt",
     "editor-target-input": "MODE:sculpt",
     "editor-toolbar": "MODE:sculpt",
+    "editor-wall-class": "MODE:sculpt",
+    "editor-wall-name": "MODE:sculpt",
     "erosion-divisor": "NESTED:btn-erosion-lab",
     "feature-selection-clear": "MODE:sculpt",
     "feature-selection-clear-realms": "MODE:sculpt",

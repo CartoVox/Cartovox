@@ -370,6 +370,7 @@
     <symbol id="i-sc-realm" viewBox="0 0 24 24"><path d="M4 6l6-2 5 3 5-1v12l-5 2-5-3-6 2z" stroke-dasharray="3 2"/><path d="M11 9v6M11 9l3 1.2-3 1.2"/></symbol>
     <symbol id="i-sc-river-line" viewBox="0 0 24 24"><path d="M4 4c3 2 1 6 4 8s5 0 6 3-2 4 1 5"/><path d="M14 4c-1 3 2 5 0 8" opacity=".45"/><circle cx="4" cy="4" r="1.6"/><circle cx="15" cy="20" r="1.6"/></symbol>
     <symbol id="i-sc-road" viewBox="0 0 24 24"><path d="M3 19c4-1 5-6 9-7s6-5 9-7"/><circle cx="3.5" cy="19" r="1.6"/><circle cx="20.5" cy="5" r="1.6"/></symbol>
+    <symbol id="i-sc-wall" viewBox="0 0 24 24"><path d="M2 17h20"/><path d="M4 17v-4h3v4M10.5 17v-4h3v4M17 17v-4h3v4"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></symbol>
     <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5.5" y="10.5" width="13" height="9.5" rx="1.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></symbol>
     <symbol id="i-expand" viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></symbol>
@@ -2517,6 +2518,7 @@
                         <button class="editor-tool-btn" data-tool="region" title="Drag out an area and say what is there" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-region"/></svg><span data-i18n="Describe a region">Describe a region</span></button>
                         <button class="editor-tool-btn" data-tool="realm" title="Trace a realm's border, name it and place its capital. It is founded from the peoples onward; the terrain stays as it is." data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-realm"/></svg><span data-i18n="Realm">Realm</span></button>
                         <button class="editor-tool-btn" data-tool="road" title="Road, railway or sea lane (W): ends beside a town join it" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-road"/></svg><span data-i18n="Road">Road</span></button>
+                        <button class="editor-tool-btn" data-tool="wall" title="A built wall drawn as a line, over land or sea" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-wall"/></svg><span data-i18n="Wall">Wall</span></button>
                         <button class="editor-tool-btn" data-tool="river-line" title="Lay a river along a line you draw: every rebuild keeps it a river wherever the water can follow it" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-river-line"/></svg><span data-i18n="River line">River line</span></button>
                       </div>
                     </div>
@@ -2692,6 +2694,23 @@
                           </optgroup>
                         </select>
                         <small id="editor-road-hint" role="status" aria-live="polite"></small>
+                      </div>
+                      <div class="road-authoring-control wall-authoring-control" id="editor-wall-control"
+                           data-sculpt-control="wall" hidden>
+                        <!-- A wall the author draws (world/walls.py): kept in
+                             the record a drawn road is, laid exactly as drawn
+                             over sea and land, and never a route. -->
+                        <label for="editor-wall-name" data-i18n="Name">Name</label>
+                        <input id="editor-wall-name" type="text" maxlength="120"
+                               placeholder="Named in the old tongue of the world" data-i18n-attrs="placeholder">
+                        <label for="editor-wall-class" data-i18n="Kind">Kind</label>
+                        <select id="editor-wall-class" title="Sets its map symbol" data-i18n-attrs="title">
+                          <option value="great_wall" selected data-i18n="Great wall">Great wall</option>
+                          <option value="sea_wall" data-i18n="Sea wall">Sea wall</option>
+                          <option value="earthwork" data-i18n="Earthwork">Earthwork</option>
+                        </select>
+                        <p class="side-note" id="editor-wall-travel" data-i18n="Walls change no route yet: ships and travellers pass them.">Walls change no route yet: ships and travellers pass them.</p>
+                        <small id="editor-wall-hint" role="status" aria-live="polite"></small>
                       </div>
                       <div class="river-line-control" id="editor-river-line-control"
                            data-sculpt-control="river-line" hidden>

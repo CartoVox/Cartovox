@@ -338,6 +338,16 @@
       instruction: 'Click each point · an end by a town joins it · Enter finishes · '
         + 'Backspace takes one back',
     },
+    wall: {
+      name: 'Draw a wall', kind: 'wall', controls: ['wall'],
+      description: 'Draw a built wall where you want one: across a frontier, out into the sea, '
+        + 'or both. It runs exactly where you drew it, over land and water, and every map '
+        + 'draws it with its teeth to the left of the way you drew. It is not terrain and '
+        + 'changes no route: ships and travellers pass it. Applying it rebuilds only the '
+        + 'peoples, so the terrain stays exactly as it is.',
+      instruction: 'Click each point or drag to sketch · drag a point to move it · '
+        + 'Enter finishes · Backspace takes one back',
+    },
     'river-line': {
       name: 'Draw a river line', kind: 'river-line', controls: ['river-line'],
       description: 'Lay a river along a line: a new course, a tributary, or a river you want '
