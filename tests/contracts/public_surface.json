@@ -538,6 +538,7 @@
     "id:btn-gallery-refresh": "button",
     "id:btn-generate-full": "button",
     "id:btn-generation-adjust": "button",
+    "id:btn-generation-queue-show": "button",
     "id:btn-globe-background": "button",
     "id:btn-globe-mode": "button",
     "id:btn-group-collapse": "button",

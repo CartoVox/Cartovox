@@ -8462,3 +8462,23 @@ Continents are not solved yet.	Die Kontinente sind noch nicht berechnet.	Les con
 {count} island over {area}	{count} Insel über {area}	{count} île de plus de {area}	{count} isla de más de {area}	{count} ilha com mais de {area}	{count} wyspa powyżej {area}
 {count} islands over {area}	{count} Inseln über {area}	{count} îles de plus de {area}	{count} islas de más de {area}	{count} ilhas com mais de {area}	Wysp powyżej {area}: {count}
 {count} over {area}	{count} über {area}	{count} de plus de {area}	{count} de más de {area}	{count} com mais de {area}	{count} powyżej {area}
+other work	andere Arbeit	un autre travail	otro trabajo	outro trabalho	inną pracą
+the candidate search	die Kandidatensuche	la recherche de candidats	la búsqueda de candidatos	a pesquisa de candidatos	wyszukiwaniem kandydatów
+{done} of {total} seeds checked	{done} von {total} Seeds geprüft	{done} graines sur {total} vérifiées	{done} de {total} semillas comprobadas	{done} de {total} sementes verificadas	sprawdzono {done} z {total} ziaren
+another job	eine andere Aufgabe	une autre tâche	otra tarea	outra tarefa	innym zadaniem
+Queued behind: {job}	Wartet hinter: {job}	En attente derrière : {job}	En cola detrás de: {job}	Na fila atrás de: {job}	W kolejce za: {job}
+waiting {time}	wartet seit {time}	en attente depuis {time}	esperando desde hace {time}	aguardando há {time}	czeka od {time}
+starts by itself, without competing for memory	startet von selbst, ohne um Speicher zu konkurrieren	démarre tout seul, sans se disputer la mémoire	empieza solo, sin competir por la memoria	começa sozinho, sem disputar memória	uruchomi się samo, bez rywalizacji o pamięć
+Show it	Anzeigen	Afficher	Mostrar	Mostrar	Pokaż
+Not started yet: its own build time begins when it does.	Noch nicht gestartet: Die eigene Bauzeit beginnt erst mit dem Start.	Pas encore démarré : son propre temps de construction commence à son démarrage.	Aún no ha empezado: su propio tiempo de construcción cuenta desde que empiece.	Ainda não começou: o seu próprio tempo de construção conta a partir do início.	Jeszcze nie rozpoczęto: własny czas budowy liczy się od startu.
+Drawing city plans	Stadtpläne werden gezeichnet	Dessin des plans de ville	Dibujando los planos de ciudad	Desenhando as plantas das cidades	Rysowanie planów miast
+Re-simulating the world	Die Welt wird neu simuliert	Nouvelle simulation du monde	Volviendo a simular el mundo	Simulando o mundo de novo	Ponowna symulacja świata
+Restoring a revision	Eine Revision wird wiederhergestellt	Restauration d’une révision	Restaurando una revisión	Restaurando uma revisão	Przywracanie wersji
+Applying erosion	Erosion wird angewendet	Application de l’érosion	Aplicando la erosión	Aplicando a erosão	Stosowanie erozji
+Applying the climate change	Die Klimaänderung wird angewendet	Application du changement de climat	Aplicando el cambio de clima	Aplicando a mudança de clima	Stosowanie zmiany klimatu
+Building full resolution	Volle Auflösung wird gebaut	Construction en pleine résolution	Construyendo a resolución completa	Construindo em resolução completa	Budowanie w pełnej rozdzielczości
+Rendering a map	Eine Karte wird gerendert	Rendu d’une carte	Renderizando un mapa	Renderizando um mapa	Renderowanie mapy
+Running history	Die Geschichte läuft	Déroulement de l’histoire	Ejecutando la historia	Executando a história	Przebieg historii
+Binding the atlas PDF	Das Atlas-PDF wird gebunden	Reliure du PDF de l’atlas	Encuadernando el PDF del atlas	Encadernando o PDF do atlas	Składanie PDF atlasu
+Exporting saved frames	Gespeicherte Bilder werden exportiert	Export des images enregistrées	Exportando los fotogramas guardados	Exportando os quadros guardados	Eksportowanie zapisanych klatek
+Rendering the atlas	Der Atlas wird gerendert	Rendu de l’atlas	Renderizando el atlas	Renderizando o atlas	Renderowanie atlasu

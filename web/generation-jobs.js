@@ -83,6 +83,7 @@
         collapse: doc?.getElementById('btn-dock-collapse'),
         reassurance: doc?.getElementById('dock-reassurance'),
         workElsewhere: doc?.getElementById('btn-work-elsewhere'),
+        queueShow: doc?.getElementById('btn-generation-queue-show'),
       };
     }
 
@@ -136,7 +137,9 @@
 
       el.title.textContent = copy.title;
       el.open.textContent = copy.openLabel;
-      el.step.textContent = running
+      // A queued job says what it waits behind and how long, not "0%".
+      const waiting = presentation.queueText?.(job, formatting.duration) || null;
+      el.step.textContent = waiting ? waiting.step : running
         ? (job.current_step || 'Working…')
         : (job.status === 'failed'
             ? (job.error || 'Unknown error')
@@ -151,7 +154,7 @@
       const elapsed = Number(job.elapsed || 0);
       const left = presentation.timeLeft(
         job, formatting.duration, interactionState?.estimateConfidence);
-      el.clock.textContent = running
+      el.clock.textContent = waiting ? waiting.clock : running
         ? [`${Math.round(pct)}%`,
           ...(elapsed ? [formatting.duration(elapsed)] : []),
           ...left].join(' · ')
@@ -256,6 +259,19 @@
         hide();
       },
       workElsewhere: () => context.generationModal?.classList.add('hidden'),
+      // The work a queued run waits behind (job-presentation.js queueText):
+      // a candidate search is on Create's Candidates step; anything else is
+      // a world the Library shows being built.
+      queueShow: event => {
+        const target = event?.currentTarget?.dataset?.queueShow;
+        context.generationModal?.classList.add('hidden');
+        if (target === 'candidates') {
+          context.switchTab('explorer');
+          globalThis.AtlasCreateWorkspaceController?.go?.('candidates');
+        } else {
+          context.switchTab('archive');
+        }
+      },
       collapse: () => {
         const next = !collapsed();
         const sessionStorage = storage;
@@ -272,6 +288,7 @@
       el.open?.addEventListener('click', handlers.open);
       el.dismiss?.addEventListener('click', handlers.dismiss);
       el.workElsewhere?.addEventListener('click', handlers.workElsewhere);
+      el.queueShow?.addEventListener('click', handlers.queueShow);
       el.collapse?.addEventListener('click', handlers.collapse);
       const Observer = context.window?.ResizeObserver || globalThis.ResizeObserver;
       if (el.root && typeof Observer === 'function') {
@@ -291,6 +308,7 @@
       el.open?.removeEventListener('click', handlers.open);
       el.dismiss?.removeEventListener('click', handlers.dismiss);
       el.workElsewhere?.removeEventListener('click', handlers.workElsewhere);
+      el.queueShow?.removeEventListener('click', handlers.queueShow);
       el.collapse?.removeEventListener('click', handlers.collapse);
       heightObserver?.disconnect?.();
       heightObserver = null;

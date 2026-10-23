@@ -556,8 +556,13 @@
               publish(data, true);
               lastCompleted = data.completed;
             }
+            // Queued behind a build: which one, its phase and how long this
+            // search has waited (job-presentation.js queueText).
+            const waiting = data.status === 'queued'
+              ? globalThis.AtlasJobPresentation?.queueText?.(data, globalThis.AtlasFormatting?.duration || String)
+              : null;
             if (elements.scanStatusText) elements.scanStatusText.textContent =
-              data.status === 'queued' ? 'Waiting for the current build to finish…'
+              data.status === 'queued' ? (waiting ? `${waiting.step} · ${waiting.clock}` : 'Waiting for the current build to finish…')
                 : `Checked ${data.completed} of ${data.budget || budget} seeds · ${
                   data.pass_count || 0} passing. You can inspect the matches now.`;
             await pause(500);

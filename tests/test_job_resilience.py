@@ -225,11 +225,20 @@ def test_conflicting_high_memory_jobs_queue_instead_of_competing(tmp_path):
     assert queued["status"] == "queued" and queued["queued_behind"] == "world_a"
     job_b = registry.jobs["world_b"]
     assert job_b["status"] == "queued"
-    assert "Waiting for world_a" in job_b["current_step"]
+    # The step names no opaque id; the queue says what it waits behind.
+    assert "world_a" not in job_b["current_step"]
+    assert "Waiting for other work to finish" in job_b["current_step"]
     snapshot = registry.jobs_snapshot()
     assert [row["world_id"] for row in snapshot["running"]] == [
         "world_a", "world_b"]
     assert snapshot["running"][1]["queued_behind"] == "world_a"
+    behind = snapshot["running"][1]["queue"]["behind"]
+    assert behind["id"] == "world_a" and behind["kind"] == "generation"
+    assert behind["step"] == "Starting" and behind["world_id"] == "world_a"
+    status = registry.status_snapshot("world_b", "", 0)
+    assert status["queue"]["waited"] >= 0 and status["queue"]["behind"]["id"] == "world_a"
+    # Its processing time has not begun.
+    assert status["elapsed"] == 0.0
     # The queued job has not started, so it does not block closing the app.
     assert [row["world_id"] for row in registry.active_snapshot()] == [
         "world_a"]
@@ -246,6 +255,34 @@ def test_conflicting_high_memory_jobs_queue_instead_of_competing(tmp_path):
     assert _wait(lambda: registry.jobs["world_b"]["status"] == "completed")
     assert order == ["first-start", "first-end", "second-start"]
     assert "queued_behind" not in registry.jobs["world_b"]
+    # The wait is kept apart from the processing time it did not count.
+    assert registry.jobs["world_b"]["waited"] >= 0 and "queued_at" not in registry.jobs["world_b"]
+
+
+def test_a_build_queued_behind_a_candidate_search_names_it_and_its_progress():
+    """The audit: a build waited behind "an opaque job ID with elapsed 0s"."""
+    from world.search_jobs import SearchJobs
+    gate = MemoryGate()
+    searches = SearchJobs(gate=gate)
+    registry = JobRegistry("generation", gate=gate)
+    release = threading.Event()
+
+    def search(progress, cancelled):
+        progress({"completed": 482, "budget": 512})
+        release.wait(5)
+        return {"results": [], "budget": 512}
+
+    started, _ = searches.launch(search)
+    assert _wait(lambda: searches.describe(started["job_id"])["completed"] == 482)
+    queued, status = _launch(registry, "new_world", lambda handle: handle.complete("ok"))
+    assert status == 202
+    snapshot = registry.status_snapshot("new_world", "", 0)
+    behind = snapshot["queue"]["behind"]
+    assert behind["kind"] == "candidate_search" and behind["id"] == started["job_id"]
+    assert (behind["completed"], behind["budget"], behind["progress"]) == (482, 512, 94.1)
+    assert behind["started_at"]
+    release.set()
+    assert _wait(lambda: registry.jobs["new_world"]["status"] == "completed")
 
 
 def test_queued_job_can_be_cancelled_before_it_starts():

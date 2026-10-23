@@ -135,5 +135,49 @@
       ...(confidence ? [`${confidence}-confidence estimate`] : [])];
   }
 
-  return { describe, workerWarning, durationRange, timeLeft, WORKER_IDLE_WARNING_SECONDS };
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
+  /* What a queued job waits behind, from the occupant the server describes
+     (world/jobs.py MemoryGate.occupant_card): its kind and world, its phase,
+     how long this job has waited, and where to look at it. A build waiting
+     behind a candidate search used to show the search's opaque id and
+     "elapsed 0s". The wait is its own figure: processing time starts at
+     zero when the job does. Null for a job that is not queued. */
+  function queueText(job, duration) {
+    if (!job || job.status !== 'queued') return null;
+    const queue = job.queue || {};
+    const behind = queue.behind || null;
+    let what = t('other work');
+    let phase = '';
+    if (behind?.kind === 'candidate_search') {
+      what = t('the candidate search');
+      if (Number(behind.budget) > 0) {
+        phase = t('{done} of {total} seeds checked',
+          { done: Number(behind.completed) || 0, total: Number(behind.budget) });
+      }
+    } else if (behind) {
+      const labels = ATLAS_KINDS.has(behind.kind) ? ATLAS : OPERATIONS[behind.kind];
+      const label = labels ? t(labels[0]) : t('another job');
+      what = behind.name ? `${label} (${behind.name})` : label;
+      const progress = Number(behind.progress);
+      phase = [String(behind.step || '').trim(),
+        Number.isFinite(progress) && progress > 0 ? `${Math.round(progress)}%` : '']
+        .filter(Boolean).join(' · ');
+    }
+    const waited = Number(queue.waited);
+    return {
+      step: [t('Queued behind: {job}', { job: what }), phase].filter(Boolean).join(' · '),
+      clock: [t('waiting {time}', { time: duration(Number.isFinite(waited) ? waited : 0) }),
+        t('starts by itself, without competing for memory')].join(' · '),
+      waited: Number.isFinite(waited) ? waited : 0,
+      note: t('Not started yet: its own build time begins when it does.'),
+      // Where the work it waits behind can be seen: Create's candidates for
+      // a search, the Library (which shows a world being built) otherwise.
+      link: behind ? { label: t('Show it'),
+        target: behind.kind === 'candidate_search' ? 'candidates' : 'library' } : null,
+    };
+  }
+
+  return { describe, workerWarning, durationRange, timeLeft, queueText, WORKER_IDLE_WARNING_SECONDS };
 }));

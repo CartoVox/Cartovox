@@ -125,6 +125,8 @@ def job_card(world_id: str, job: Mapping[str, Any]) -> dict[str, Any]:
         card["atlas_deferred_count"] = len(atlas_render["deferred"] or [])
     if job.get("queued_behind"):
         card["queued_behind"] = job["queued_behind"]
+    if job.get("queued_at"):
+        card["queued_at"] = job["queued_at"]
     if job.get("failure"):
         card["failure"] = dict(job["failure"])
     return card
@@ -668,11 +670,41 @@ class MemoryGate:
         self.lock = threading.RLock()
         self._running: dict[tuple[str, str], str] = {}
         self._pending: list[tuple[str, str, Callable[[], None]]] = []
+        #: How each registry describes one of its jobs (``occupant_card``).
+        self._describers: dict[str, Callable[[str], dict[str, Any] | None]] = {}
 
     def occupant(self) -> str | None:
         with self.lock:
             for (_registry, world_id), _kind in self._running.items():
                 return world_id
+        return None
+
+    def describe_with(self, registry: str,
+                      describer: Callable[[str], dict[str, Any] | None]) -> None:
+        with self.lock:
+            self._describers[registry] = describer
+
+    def occupant_card(self) -> dict[str, Any] | None:
+        """The work a queued job waits behind, as its own registry describes
+        it: kind, world, phase, progress and when it started.
+
+        A waiting build used to show only the occupant's opaque id. Read with
+        no lock held: a describer takes its own registry's lock, and a
+        registry calls the gate while holding that lock.
+        """
+        with self.lock:
+            running = list(self._running.items())
+            describers = dict(self._describers)
+        for (registry, key), kind in running:
+            card: dict[str, Any] = {"id": key, "registry": registry,
+                                    "kind": registry if kind == "starting" else kind}
+            describer = describers.get(registry)
+            if describer is not None:
+                try:
+                    card.update(describer(key) or {})
+                except Exception:  # a description must never stop a status read
+                    pass
+            return card
         return None
 
     def acquire(self, registry: str, world_id: str, kind: str) -> None:
@@ -728,6 +760,7 @@ class JobRegistry:
         self.jobs: dict[str, dict[str, Any]] = {}
         self.lock = threading.Lock()
         self.gate = gate or MEMORY_GATE
+        self.gate.describe_with(name, self.describe)
         self._checkpoints: dict[str, Checkpoint] = {}
         #: The running build's own estimator (world/progress.py), asked again
         #: at every status read: a phase can run for minutes without a report,
@@ -764,6 +797,42 @@ class JobRegistry:
                 checkpoint.world_dir = world_dir
 
     # -- records ----------------------------------------------------------
+
+    def describe(self, key: str) -> dict[str, Any] | None:
+        """One job as a job waiting behind it shows it (MemoryGate.occupant_card)."""
+        with self.lock:
+            job = self.jobs.get(self._key(key))
+            if job is None:
+                return None
+            card = {"kind": job.get("kind") or "generation",
+                    "world_id": job.get("world_id") or key,
+                    "status": job.get("status"),
+                    "step": job.get("current_step") or "",
+                    "progress": job.get("progress"),
+                    "started_at": job.get("started_at")}
+            checkpoint = self._checkpoints.get(self._key(key))
+            world_dir = checkpoint.world_dir if checkpoint is not None else None
+        if world_dir:
+            from .manifest import load_manifest
+            try:
+                name = (load_manifest(world_dir) or {}).get("name")
+            except (OSError, ValueError):
+                name = None
+            if name:
+                card["name"] = str(name)
+        return card
+
+    def with_queue(self, card: dict[str, Any]) -> dict[str, Any]:
+        """A queued job's wait, kept apart from its processing time: how long
+        it has waited and what it waits behind. Call with no lock held."""
+        if card.get("status") == "queued":
+            queued_at = card.get("queued_at")
+            card["queue"] = {
+                "waited": (round(max(0.0, time.time() - float(queued_at)), 1)
+                           if queued_at else None),
+                "behind": self.gate.occupant_card(),
+            }
+        return card
 
     def retire_finished(self, keep: int = FINISHED_JOBS_TO_KEEP) -> None:
         """Drop the oldest finished jobs.  Callers must hold ``lock``."""
@@ -802,6 +871,7 @@ class JobRegistry:
                 card = job_card(world_id, job)
                 (running if job.get("status") in ("running", "queued")
                  else finished).append(card)
+        running = [self.with_queue(card) for card in running]
         finished.sort(key=lambda row: row.get("started_at") or 0.0,
                       reverse=True)
         return {
@@ -848,7 +918,7 @@ class JobRegistry:
                 snapshot["elapsed"] = round(
                     time.time() - snapshot["started_at"], 1)
                 snapshot["worker"] = worker_health(snapshot)
-        return snapshot
+        return self.with_queue(snapshot)
 
     def _refresh_estimate(self, world_id: str, job: dict[str, Any]) -> None:
         """The running build's time left as of now.  Callers hold ``lock``."""
@@ -1047,8 +1117,9 @@ class JobRegistry:
             if occupant is not None:
                 job["status"] = "queued"
                 job["queued_behind"] = occupant
+                job["queued_at"] = time.time()
                 job["current_step"] = (
-                    f"Waiting for {occupant} to finish; this job starts "
+                    "Waiting for other work to finish; this job starts "
                     "automatically and does not compete for memory")
                 job["logs"].append(
                     f"[queue] queued behind {occupant} ({job['memory']['note']})")
@@ -1076,6 +1147,7 @@ class JobRegistry:
             if job.get("status") == "queued":
                 job["status"] = "running"
                 job.pop("queued_behind", None)
+                job["waited"] = round(time.time() - float(job.pop("queued_at", time.time())), 1)
                 job["started_at"] = time.time()
                 job["current_step"] = spec.first_step
                 job["logs"].append("[queue] starting now")
@@ -1131,11 +1203,29 @@ class RenderJobRegistry:
         self.lock = threading.Lock()
         self.gate = gate or MEMORY_GATE
         self.name = "render_studio"
+        self.gate.describe_with(self.name, self.describe)
+
+    def describe(self, world_id: str) -> dict[str, Any] | None:
+        with self.lock:
+            job = self.jobs.get(world_id)
+            if job is None:
+                return None
+            return {"kind": "render_studio", "world_id": world_id,
+                    "status": job.get("status"), "name": job.get("name"),
+                    "step": job.get("current_step") or "",
+                    "progress": job.get("progress"),
+                    "started_at": job.get("started_at")}
 
     def snapshot(self, world_id: str) -> dict[str, Any]:
         with self.lock:
             job = self.jobs.get(world_id)
-            return dict(job) if job else {"status": "idle"}
+            snapshot = dict(job) if job else {"status": "idle"}
+        if snapshot.get("status") == "queued":
+            queued_at = snapshot.get("queued_at")
+            snapshot["queue"] = {
+                "waited": round(time.time() - queued_at, 1) if queued_at else None,
+                "behind": self.gate.occupant_card()}
+        return snapshot
 
     def launch(self, world_id: str, name: str, statement: str,
                runner: Callable[[Callable[[int, int, str], None]], dict[str, Any]],
@@ -1157,7 +1247,8 @@ class RenderJobRegistry:
                 job = self.jobs[world_id]
                 job["status"] = "queued"
                 job["queued_behind"] = occupant
-                job["current_step"] = f"Waiting for {occupant} to finish"
+                job["queued_at"] = time.time()
+                job["current_step"] = "Waiting for other work to finish"
             self.gate.enqueue(
                 self.name, world_id, lambda: self._start(world_id, name, runner))
             return {"status": "queued", "name": name,
@@ -1174,6 +1265,8 @@ class RenderJobRegistry:
                 return
             job["status"] = "running"
             job.pop("queued_behind", None)
+            job.pop("queued_at", None)
+            job["started_at"] = time.time()
         self.gate.acquire(self.name, world_id, "render_studio")
         started = time.time()
 

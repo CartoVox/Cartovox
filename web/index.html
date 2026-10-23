@@ -7296,6 +7296,12 @@
                memory, the machine's free memory, and how long since the run
                last said anything. A bar alone cannot tell those apart. -->
           <p id="generation-health" class="generation-health hidden" aria-live="polite"></p>
+          <!-- A queued run names what it waits behind and links to it
+               (job-presentation.js queueText); hidden once the run starts. -->
+          <p id="generation-queue" class="generation-queue hidden">
+            <span id="generation-queue-text"></span>
+            <button type="button" id="btn-generation-queue-show" class="btn btn-ghost btn-sm" data-queue-show data-i18n="Show it">Show it</button>
+          </p>
           <!-- The world as it is being made. Drawn from fields the pipeline
                has already computed, so it costs a fraction of a second and
                changes nothing about the run. It is a look at the work, not a

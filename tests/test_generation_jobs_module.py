@@ -335,3 +335,47 @@ def test_the_dock_folds_to_one_line_and_remembers_it_for_the_session():
                    "stored": "true", "height": "40px"},
         "unfolded": {"collapsed": False, "expanded": "true", "height": "118px"},
     }
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_queued_build_names_what_it_waits_behind_and_links_to_it():
+    """The audit: a waiting build showed only an opaque job id with "elapsed
+    0s". It names the work, its phase and its own wait, and links to it."""
+    result = _run_module("""
+        function classes() {
+          const values = new Set(['hidden']);
+          return {add: v => values.add(v), remove: v => values.delete(v),
+                  toggle(v, force) { force ? values.add(v) : values.delete(v); },
+                  contains: v => values.has(v)};
+        }
+        const listeners = {};
+        const node = id => ({classList: classes(), dataset: {}, style: {}, textContent: '',
+          addEventListener(type, handler) { listeners[id] = handler; }, removeEventListener() {}});
+        const ids = {};
+        for (const id of ['generation-dock', 'dock-title', 'dock-step', 'dock-clock',
+                          'dock-progress-bar', 'dock-spinner', 'btn-dock-open',
+                          'btn-dock-details', 'btn-dock-dismiss', 'dock-reassurance',
+                          'btn-generation-queue-show']) ids[id] = node(id);
+        const modal = node('modal'); modal.classList.remove('hidden');
+        const tabs = [];
+        const controller = jobs.create({document: {getElementById: id => ids[id] || null},
+          body: node('body'), state: {}, fetch: async () => ({ok: false}),
+          generationModal: modal, switchTab: tab => tabs.push(tab)});
+        controller.init();
+        controller.render({world_id: 'w', status: 'queued', progress: 0, elapsed: 0,
+          current_step: 'Waiting for other work to finish',
+          queue: {waited: 65, behind: {kind: 'candidate_search', id: '9f1c', completed: 482, budget: 512}}});
+        const searchStep = ids['dock-step'].textContent, searchClock = ids['dock-clock'].textContent;
+        controller.render({world_id: 'w', status: 'queued', progress: 0, elapsed: 0,
+          queue: {waited: 5, behind: {kind: 'generation', id: 'x', name: 'Vynatalan',
+                                      step: 'Climate', progress: 30}}});
+        const buildStep = ids['dock-step'].textContent;
+        ids['btn-generation-queue-show'].dataset.queueShow = 'candidates';
+        listeners['btn-generation-queue-show']({currentTarget: ids['btn-generation-queue-show']});
+        return {searchStep, searchClock, buildStep, tabs, modalHidden: modal.classList.contains('hidden')};
+    """)
+    assert result["searchStep"] == "Queued behind: the candidate search · 482 of 512 seeds checked"
+    assert result["searchClock"].startswith("waiting 1m 05s")
+    assert "9f1c" not in result["searchStep"] and "elapsed" not in result["searchClock"]
+    assert result["buildStep"] == "Queued behind: Simulating the world (Vynatalan) · Climate · 30%"
+    assert result["tabs"] == ["explorer"] and result["modalHidden"] is True

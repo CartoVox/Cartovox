@@ -166,6 +166,10 @@ from __future__ import annotations
 # No new API identity or control home.
 # C-01: Library percentages render outside the phase-only live announcer.
 # Existing actions and control homes remain unchanged.
+# Delta V11 audit: a queued build's window gains #btn-generation-queue-show
+# (Show it), inside #generation-queue, which takes the build window's home.
+# Generate status, generate active and candidate-search polls answer a
+# queued job's ``queue`` ({waited, behind}); no route is added or renamed.
 
 PERSISTENT = "PERSISTENT"
 

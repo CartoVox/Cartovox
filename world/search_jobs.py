@@ -27,6 +27,21 @@ class SearchJobs:
         self.gate = gate or MEMORY_GATE
         self.lock = threading.RLock()
         self.jobs = OrderedDict()
+        self.gate.describe_with("candidate_search", self.describe)
+
+    def describe(self, job_id):
+        """This search as a job waiting behind it shows it
+        (jobs.MemoryGate.occupant_card): seeds checked of the budget."""
+        with self.lock:
+            job = self.jobs.get(str(job_id))
+            if job is None:
+                return None
+            fields = {key: value for key, (value, _rev) in job["fields"].items()}
+            completed, budget = fields.get("completed") or 0, fields.get("budget") or 0
+            return {"kind": "candidate_search", "status": fields.get("status"),
+                    "completed": completed, "budget": budget,
+                    "progress": round(100.0 * completed / budget, 1) if budget else None,
+                    "started_at": job.get("started_at")}
 
     def poll(self, job_id, *, cancel=False, since=0):
         with self.lock:
@@ -37,7 +52,17 @@ class SearchJobs:
             if cancel and self._status(job) in ("running", "queued"):
                 self._update(job, {"status": "cancelled"})
                 self.gate.cancel_pending("candidate_search", job["job_id"])
-            return self._snapshot(job, since), 200
+            snapshot = self._snapshot(job, since)
+        return self._with_queue(job, snapshot), 200
+
+    def _with_queue(self, job, snapshot):
+        """A queued search says how long it has waited and what it waits
+        behind (jobs.MemoryGate.occupant_card). Called with no lock held."""
+        if snapshot.get("status") == "queued" and job.get("queued_at"):
+            snapshot["queue"] = {
+                "waited": round(max(0.0, time.time() - job["queued_at"]), 1),
+                "behind": self.gate.occupant_card()}
+        return snapshot
 
     @staticmethod
     def _status(job):
@@ -129,6 +154,7 @@ class SearchJobs:
                     if cancelled():
                         return
                     with self.lock:
+                        job["started_at"] = time.time()
                         self._update(job, {"status": "running"})
                     result = runner(progress, cancelled)
                     with self.lock:
@@ -151,12 +177,14 @@ class SearchJobs:
         # under its lock so simultaneous requests cannot both start work.
         with self.gate.lock:
             if self.gate.occupant() is not None:
+                job["queued_at"] = time.time()
                 self.gate.enqueue("candidate_search", job_id, start)
             else:
                 self.gate.acquire("candidate_search", job_id, "candidate_search")
                 start()
         with self.lock:
-            return self._snapshot(job), 202
+            snapshot = self._snapshot(job)
+        return self._with_queue(job, snapshot), 202
 
 
 SEARCH_JOBS = SearchJobs()
