@@ -76,21 +76,23 @@ def kept_era_ice_age(cfg: PlanetConfig, foundation_path: str,
     return (dataclasses.replace(cfg, **changes) if changes else cfg), changes
 
 
-def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
-    from generate import build_world
+def compose_config(spec: GenerationSpec, out_dir: str, log=lambda _line: None):
+    """The build's config before its tier and memory profile are applied.
+
+    The brief (or the land shape, planet and Advanced changes), a kept era,
+    the author's tectonic drawing (written beside the world) and an imported
+    map's settings, as the build reads them. The Import/Draw candidate cards
+    are drawn from this same config (world/import_candidates.py), so a card
+    and the build of its seed are given the same inputs.
+
+    Returns the config, the resolved brief, the brief's messages and the
+    preset's name.
+    """
     from .brief import compile_brief, refusal_for
     from .config import clamp_field
-    from .generation_quality import enforce_studio_quality
-    from .manager import delete_world, rebuild_index, register_world
-    from .manifest import ensure_manifest
-
-    world_id = spec.world_id
-    out_dir = spec.out_dir
     seed = spec.seed
-    atlas = spec.atlas
     atlas_options = dict(spec.atlas_options)
     user_overrides = dict(spec.user_overrides)
-    t0 = time.time()
     if spec.resolved_config:
         from .config import load_saved_config
         cfg, _migration = load_saved_config(dict(spec.resolved_config))
@@ -124,16 +126,11 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
         # A reseed already carries the kept era's levers in its config.
         cfg, glacial = kept_era_ice_age(cfg, spec.foundation_path, user_overrides)
         if glacial:
-            handle.log("[deep-time] the kept era is an ice age: " + ", ".join(
+            log("[deep-time] the kept era is an ice age: " + ", ".join(
                 f"{name} {value:g}" for name, value in glacial.items()))
     cfg = dataclasses.replace(cfg, out_dir=out_dir)
     if "city_maps" in atlas_options:
         cfg = dataclasses.replace(cfg, generate_city_maps=atlas_options["city_maps"])
-    if spec.nation_brief is not None:
-        from .nation_brief import ROSTER_FILE
-        os.makedirs(out_dir, exist_ok=True)
-        atomic_write_json(os.path.join(out_dir, ROSTER_FILE),
-                          dict(spec.nation_brief))
     if spec.tectonic_intent is not None:
         os.makedirs(out_dir, exist_ok=True)
         atomic_write_json(
@@ -171,6 +168,78 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
             cfg = dataclasses.replace(cfg, **{
                 key: value for key, value in road_fields(terrain_preparation["report"], cfg).items()
                 if key not in user_overrides})
+    return cfg, resolved_brief, brief_messages, preset_name
+
+
+def write_terrain_files(out_dir: str, spec: GenerationSpec) -> None:
+    """An imported map's files beside the world, as its build reads them.
+
+    The prepared foundation, its plate and class sidecars, the author's
+    guide layers and original file, and the import's recipe and report.
+    Nothing is written for a world without an imported map.
+    """
+    terrain_preparation = spec.terrain_preparation
+    if spec.terrain_bytes is None or terrain_preparation is None:
+        return
+    os.makedirs(out_dir, exist_ok=True)
+    terrain_path = os.path.join(out_dir, spec.terrain_filename)
+    atomic_write_bytes(terrain_path, spec.terrain_bytes)
+    if terrain_preparation.get("tectonic_guide") is not None:
+        from .tectonic_guide import sidecar_path as plate_sidecar, write_sidecar as write_plates
+        write_plates(plate_sidecar(terrain_path), terrain_preparation["tectonic_guide"])
+    else:
+        from .tectonic_guide import sidecar_path as plate_sidecar
+        try:
+            os.unlink(plate_sidecar(terrain_path))
+        except FileNotFoundError:
+            pass
+    snapshot = terrain_preparation.get("rebuild_snapshot")
+    if snapshot:
+        atomic_write_json(os.path.join(out_dir, "overrides.json"), snapshot["author_edits"])
+    class_raster = terrain_preparation.get("class_index")
+    if class_raster is not None:
+        # The map's classes ride beside the heightfield so the build can
+        # honour them; without this file the world is built as before.
+        from .map_intent import sidecar_path, write_sidecar
+        write_sidecar(sidecar_path(terrain_path), class_raster,
+                      class_ids=terrain_preparation.get("class_ids"),
+                      flags=terrain_preparation.get("class_flags"))
+    # Guide layers (a heightmap, a biome map) as the author supplied
+    # them: their effect is already in the foundation and the sidecar,
+    # and these copies let a recipe or backup carry them again.
+    for guide_name, guide_bytes in terrain_preparation.get("guide_files") or ():
+        guide_path = os.path.join(out_dir, os.path.basename(str(guide_name)))
+        atomic_write_bytes(guide_path, guide_bytes)
+    source_path = os.path.join(out_dir, spec.terrain_source_filename)
+    if os.path.normcase(os.path.abspath(source_path)) != os.path.normcase(os.path.abspath(terrain_path)) and spec.terrain_source_bytes:
+        atomic_write_bytes(source_path, spec.terrain_source_bytes)
+    atomic_write_json(
+        os.path.join(out_dir, "terrain_import_recipe.json"),
+        terrain_preparation["report"])
+    from .import_workshop import write_import_report
+    write_import_report(out_dir, terrain_preparation["report"])
+
+
+def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
+    from generate import build_world
+    from .generation_quality import enforce_studio_quality
+    from .manager import delete_world, rebuild_index, register_world
+    from .manifest import ensure_manifest
+
+    world_id = spec.world_id
+    out_dir = spec.out_dir
+    seed = spec.seed
+    atlas = spec.atlas
+    atlas_options = dict(spec.atlas_options)
+    user_overrides = dict(spec.user_overrides)
+    t0 = time.time()
+    cfg, resolved_brief, brief_messages, preset_name = compose_config(spec, out_dir, handle.log)
+    terrain_preparation = spec.terrain_preparation
+    if spec.nation_brief is not None:
+        from .nation_brief import ROSTER_FILE
+        os.makedirs(out_dir, exist_ok=True)
+        atomic_write_json(os.path.join(out_dir, ROSTER_FILE),
+                          dict(spec.nation_brief))
     # Reseeds already carry the effective grid and solver budgets. Applying
     # Quick again would shrink the saved grid a second time.
     quality_adjustments = {}
@@ -211,44 +280,7 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
             f"{field_name} {adjustment['requested']} -> "
             f"{adjustment['effective']} for the "
             f"{adjustment['tier']} tier")
-    if spec.terrain_bytes is not None and terrain_preparation is not None:
-        os.makedirs(out_dir, exist_ok=True)
-        terrain_path = os.path.join(out_dir, spec.terrain_filename)
-        atomic_write_bytes(terrain_path, spec.terrain_bytes)
-        if terrain_preparation.get("tectonic_guide") is not None:
-            from .tectonic_guide import sidecar_path as plate_sidecar, write_sidecar as write_plates
-            write_plates(plate_sidecar(terrain_path), terrain_preparation["tectonic_guide"])
-        else:
-            from .tectonic_guide import sidecar_path as plate_sidecar
-            try:
-                os.unlink(plate_sidecar(terrain_path))
-            except FileNotFoundError:
-                pass
-        snapshot = terrain_preparation.get("rebuild_snapshot")
-        if snapshot:
-            atomic_write_json(os.path.join(out_dir, "overrides.json"), snapshot["author_edits"])
-        class_raster = terrain_preparation.get("class_index")
-        if class_raster is not None:
-            # The map's classes ride beside the heightfield so the build can
-            # honour them; without this file the world is built as before.
-            from .map_intent import sidecar_path, write_sidecar
-            write_sidecar(sidecar_path(terrain_path), class_raster,
-                          class_ids=terrain_preparation.get("class_ids"),
-                          flags=terrain_preparation.get("class_flags"))
-        # Guide layers (a heightmap, a biome map) as the author supplied
-        # them: their effect is already in the foundation and the sidecar,
-        # and these copies let a recipe or backup carry them again.
-        for guide_name, guide_bytes in terrain_preparation.get("guide_files") or ():
-            guide_path = os.path.join(out_dir, os.path.basename(str(guide_name)))
-            atomic_write_bytes(guide_path, guide_bytes)
-        source_path = os.path.join(out_dir, spec.terrain_source_filename)
-        if os.path.normcase(os.path.abspath(source_path)) != os.path.normcase(os.path.abspath(terrain_path)) and spec.terrain_source_bytes:
-            atomic_write_bytes(source_path, spec.terrain_source_bytes)
-        atomic_write_json(
-            os.path.join(out_dir, "terrain_import_recipe.json"),
-            terrain_preparation["report"])
-        from .import_workshop import write_import_report
-        write_import_report(out_dir, terrain_preparation["report"])
+    write_terrain_files(out_dir, spec)
     if spec.lineage:
         os.makedirs(out_dir, exist_ok=True)
         atomic_write_json(os.path.join(out_dir, "lineage.json"),
