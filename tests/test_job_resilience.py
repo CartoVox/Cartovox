@@ -281,6 +281,9 @@ def test_a_build_queued_behind_a_candidate_search_names_it_and_its_progress():
     assert behind["kind"] == "candidate_search" and behind["id"] == started["job_id"]
     assert (behind["completed"], behind["budget"], behind["progress"]) == (482, 512, 94.1)
     assert behind["started_at"]
+    # The log names the work too, not only its opaque id.
+    line = next(row for row in registry.jobs["new_world"]["logs"] if row.startswith("[queue] queued"))
+    assert line.startswith(f"[queue] queued behind the candidate search ({started['job_id']})")
     release.set()
     assert _wait(lambda: registry.jobs["new_world"]["status"] == "completed")
 

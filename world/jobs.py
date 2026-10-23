@@ -663,6 +663,18 @@ class JobHandle:
 # Registry
 # ---------------------------------------------------------------------------
 
+#: How a queued job's log line names the work it waits behind.
+OCCUPANT_WORDS = {
+    "candidate_search": "the candidate search",
+    "generation": "another world build",
+    "render_studio": "a Render Studio export",
+    "resimulate": "a world re-simulation",
+    "world_recovery": "a world rebuild",
+    "version_update": "a world update",
+    "resolution_upgrade": "a full-resolution rebuild",
+}
+
+
 class MemoryGate:
     """Shared occupancy of high-memory work across job registries."""
 
@@ -678,6 +690,15 @@ class MemoryGate:
             for (_registry, world_id), _kind in self._running.items():
                 return world_id
         return None
+
+    def occupant_kind(self) -> str:
+        """The running high-memory work's kind in words, for a log line.
+        Reads no registry, so a registry may call it holding its own lock."""
+        with self.lock:
+            for (registry, _key), kind in self._running.items():
+                kind = registry if kind == "starting" else kind
+                return OCCUPANT_WORDS.get(kind, str(kind).replace("_", " "))
+        return "other work"
 
     def describe_with(self, registry: str,
                       describer: Callable[[str], dict[str, Any] | None]) -> None:
@@ -1115,6 +1136,9 @@ class JobRegistry:
             if spec.memory_class == HIGH_MEMORY:
                 occupant = self.gate.occupant()
             if occupant is not None:
+                # The log says what the occupant is, not only its id: a
+                # search id read as an opaque hash in the build window.
+                behind = self.gate.occupant_kind()
                 job["status"] = "queued"
                 job["queued_behind"] = occupant
                 job["queued_at"] = time.time()
@@ -1122,7 +1146,8 @@ class JobRegistry:
                     "Waiting for other work to finish; this job starts "
                     "automatically and does not compete for memory")
                 job["logs"].append(
-                    f"[queue] queued behind {occupant} ({job['memory']['note']})")
+                    f"[queue] queued behind {behind} ({occupant}); "
+                    f"{job['memory']['note']}")
                 self.gate.enqueue(
                     self.name, spec.world_id,
                     lambda: self._start(spec, checkpoint))

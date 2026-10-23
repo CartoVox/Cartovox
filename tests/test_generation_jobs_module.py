@@ -366,14 +366,17 @@ def test_a_queued_build_names_what_it_waits_behind_and_links_to_it():
           current_step: 'Waiting for other work to finish',
           queue: {waited: 65, behind: {kind: 'candidate_search', id: '9f1c', completed: 482, budget: 512}}});
         const searchStep = ids['dock-step'].textContent, searchClock = ids['dock-clock'].textContent;
+        const queuedTitle = ids['dock-title'].textContent;
         controller.render({world_id: 'w', status: 'queued', progress: 0, elapsed: 0,
           queue: {waited: 5, behind: {kind: 'generation', id: 'x', name: 'Vynatalan',
                                       step: 'Climate', progress: 30}}});
         const buildStep = ids['dock-step'].textContent;
         ids['btn-generation-queue-show'].dataset.queueShow = 'candidates';
         listeners['btn-generation-queue-show']({currentTarget: ids['btn-generation-queue-show']});
-        return {searchStep, searchClock, buildStep, tabs, modalHidden: modal.classList.contains('hidden')};
+        return {searchStep, searchClock, buildStep, queuedTitle, tabs, modalHidden: modal.classList.contains('hidden')};
     """)
+    # Queued, a build has not begun simulating: it is waiting to build.
+    assert result["queuedTitle"] == "Waiting to build"
     assert result["searchStep"] == "Queued behind: the candidate search · 482 of 512 seeds checked"
     assert result["searchClock"].startswith("waiting 1m 05s")
     assert "9f1c" not in result["searchStep"] and "elapsed" not in result["searchClock"]

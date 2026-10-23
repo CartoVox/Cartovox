@@ -382,6 +382,24 @@ def test_the_workbench_offers_staged_edits_only_to_the_world_they_were_staged_ov
 
 
 @needs_node
+def test_a_queued_build_offers_no_shaping_and_says_when_it_will():
+    """The audit's queued build said the plates were still moving and offered
+    "Shape the terrain now" before it had started."""
+    result = _node(_workbench_harness() + """
+      session();
+      say('world_q', 'queued');
+      const queued = { button: node('btn-build-workbench').hidden, line: node('generation-live-work').textContent };
+      say('world_q', 'running');
+      const started = { button: node('btn-build-workbench').hidden, line: node('generation-live-work').textContent };
+      console.log(JSON.stringify({ queued, started }));
+    """)
+    assert result["queued"] == {"button": True,
+                                "line": "Shaping opens once the build reaches the terrain."}
+    assert result["started"]["button"] is False
+    assert "plates are still moving" in result["started"]["line"]
+
+
+@needs_node
 def test_a_cancelled_build_hands_its_queue_to_the_next_build_even_across_a_reload():
     result = _node(_workbench_harness() + """
       let wb = session();

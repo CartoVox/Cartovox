@@ -23,6 +23,9 @@
     animation_export: ['Exporting saved frames', 'Animation ready', 'Animation export failed', 'Animation export stopped'],
   });
   const ATLAS = ['Rendering the atlas', 'Atlas ready', 'Atlas rendering failed', 'Atlas rendering stopped'];
+  /* Jobs that build a world. Queued, they have not begun simulating, so the
+     title says they are waiting to build rather than naming a phase. */
+  const BUILDS = new Set(['generation', 'resimulate', 'world_recovery', 'version_update', 'resolution_upgrade']);
 
   /* A campaign's player atlas is drawn like the author's but is not the
      author's atlas: it is downloaded from the campaign, not viewed in Atlas. */
@@ -60,7 +63,9 @@
     let title = status === 'completed' ? labels[1]
       : status === 'failed' ? labels[2]
       : status === 'cancelled' ? labels[3] : labels[0];
-    if (status === 'queued') title = `Waiting · ${labels[0].toLowerCase()}`;
+    if (status === 'queued') {
+      title = BUILDS.has(job.kind || 'generation') ? t('Waiting to build') : `Waiting · ${labels[0].toLowerCase()}`;
+    }
     if (status === 'completed' && atlas && deferred) title = 'Atlas partially ready';
     return {
       title, atlas, sheets,
