@@ -52,7 +52,7 @@
         coverage_fraction: 0.68,
         centre_latitude: 0,
         ocean_margin: 1,
-        import_rivers: 'author',
+        import_rivers: 'auto',
         // Set when the author picks what happens to the map's rivers, so an
         // accepted trace does not overrule them.
         rivers_chosen: false,
@@ -108,7 +108,7 @@
         cleanup.coverage_fraction = 0.68;
         cleanup.centre_latitude = 0;
         cleanup.ocean_margin = 1;
-        cleanup.import_rivers = 'author';
+        cleanup.import_rivers = 'auto';
         cleanup.rivers_chosen = false;
         cleanup.outcome = 'reconstruct';
         cleanup.preserve_world = false;
@@ -329,41 +329,90 @@
          happening quietly. */
 
       /* Whose rivers this map's world gets: the author's, the simulation's,
-         or neither because the blue was never a river. See RIVER_MODES. */
+         or neither because the blue was never a river. See RIVER_MODES.
+         Until the author answers, the reading's own recommendation stands
+         ('auto'), and on thin evidence that keeps the water as water. */
       const RIVER_MODES = ['author', 'generated', 'water'];
-      function riverMode() {
+      function requestedRivers() {
         const value = cleanup.import_rivers;
-        if (value === true || value == null) return 'author';
+        if (value === true) return 'author';
         if (value === false) return 'water';
-        return RIVER_MODES.includes(String(value)) ? String(value) : 'author';
+        return RIVER_MODES.includes(String(value)) ? String(value) : 'auto';
+      }
+
+      /* The answer in force: the author's, or the last reading's. */
+      function riverMode() {
+        const asked = requestedRivers();
+        if (asked !== 'auto') return asked;
+        const read = state.terrainImportUpload?.river_reading?.mode;
+        return RIVER_MODES.includes(read) ? read : 'water';
+      }
+
+      const RIVER_CONFIDENCE = {
+        high: ['Very likely drawn rivers',
+          'The lines are drawn in a colour of their own, apart from the sea’s.'],
+        medium: ['Probably drawn rivers',
+          'Long lines of one even width run inland, as a pen draws a river.'],
+        low: ['Unsure these are rivers',
+          'Nothing marks this narrow water as rivers someone drew, so it stays water unless you say otherwise.'],
+      };
+
+      /* What keeping the rivers would change, in the numbers the review
+         already shows: land share and separate landmasses. */
+      function riverChange(reading) {
+        const change = reading?.change;
+        if (!change) return '';
+        const share = Number(change.land_share_points || 0);
+        const before = Number(change.landmasses_as_drawn || 0);
+        const after = Number(change.landmasses_with_rivers || 0);
+        const values = { share: share < 0.01 && change.filled_cells ? '<0.01' : share.toFixed(2),
+          pixels: Number(change.filled_cells || 0).toLocaleString(), before, after };
+        return before === after
+          ? t('Keeping them turns {share}% of the sheet ({pixels} pixels) from water to land; the separate landmasses stay at {before}.', values)
+          : t('Keeping them turns {share}% of the sheet ({pixels} pixels) from water to land and changes the separate landmasses from {before} to {after}.', values);
       }
 
       function renderMapRivers(reading) {
         if (!reading) return '';
         const mode = riverMode();
-        const count = Number(reading.count || 0);
-        if (!count && mode !== 'water') {
-          return '<p class="side-note import-river-none" data-keep-note data-i18n="No rivers were found on this map.">No rivers were found on this map.</p>';
+        const found = Number(reading.found ?? reading.count ?? 0);
+        const channels = Number(reading.channels_left || 0);
+        const left = channels
+          ? ` ${channels === 1 ? t('1 narrow channel that does not read as a drawn line stays water either way.')
+            : t('{count} narrow channels that do not read as drawn lines stay water either way.', { count: channels })}`
+          : '';
+        if (!found) {
+          return `<p class="side-note import-river-none" data-keep-note>${t('No rivers were found on this map.')}${left}</p>`;
         }
-        const drawn = count === 1 ? t('1 river read from your sheet') : t('{count} rivers read from your sheet', { count });
+        const drawn = found === 1 ? t('1 river read from your sheet') : t('{count} rivers read from your sheet', { count: found });
+        const recommended = reading.recommended_mode === 'author' ? 'author' : 'water';
+        const confidence = RIVER_CONFIDENCE[reading.confidence] ? reading.confidence : 'low';
+        const [verdict, why] = RIVER_CONFIDENCE[confidence];
         const choice = (value, title, detail) =>
           `<label class="import-extent-choice ${mode === value ? 'is-selected' : ''}">
             <input type="radio" name="import-rivers" value="${value}"
                    data-import-rivers ${mode === value ? 'checked' : ''}>
-            <span class="import-extent-copy"><strong>${t(title)}</strong>
+            <span class="import-extent-copy"><strong>${t(title)}${value === recommended
+              ? ` <small class="import-river-recommended" data-import-river-recommended>${t('Recommended')}</small>` : ''}</strong>
               <em>${t(detail)}</em></span>
           </label>`;
         return `<fieldset class="import-world-extent import-river-field"
                           data-import-rivers-field>
           <legend data-i18n="The rivers on this map">The rivers on this map</legend>
+          <p class="import-river-confidence is-${confidence}"
+             data-import-river-confidence="${confidence}">
+            <strong>${t(verdict)}.</strong> ${t(why)}${left}</p>
+          <p class="side-note import-river-change" data-keep-note data-import-river-change>${riverChange(reading)}
+            ${t('On your map, blue lines are what was read as rivers and amber is the water keeping them turns to land.')}</p>
+          ${choice('water', 'Keep all water as water',
+            'Nothing is filled in: straits, fjords, inlets and channels stay exactly as drawn.')}
           ${choice('author', 'Keep the rivers I drew',
             t('{rivers}; each is cut in as a channel the water follows.', { rivers: drawn }))}
           ${choice('generated', 'Let CartoVox put the rivers',
             'Your lines are a record; the terrain decides where water runs.')}
-          ${choice('water', 'They are not rivers',
-            'Leave the blue as water: straits, fjords and inlets.')}
         </fieldset>`;
       }
+
 
       /* ---- names written on the map (world/map_text.py) -----------------
          The picture's lettering, read on this computer and reviewed name by
@@ -619,7 +668,7 @@
           operations: JSON.stringify(importOperations()),
           sea_level: chosenSeaLevel(),
           ocean_sensitivity: cleanup.ocean_sensitivity,
-          rivers: riverMode(),
+          rivers: requestedRivers(),
           // While a Köppen or biome guide is attached the legend is about
           // that guide, so a change to it leaves the coastline alone.
           legend: JSON.stringify(importLegend()),
@@ -715,7 +764,7 @@
               coverage_fraction: cleanup.coverage_fraction,
               centre_latitude: cleanup.centre_latitude,
               ocean_margin: cleanup.ocean_margin,
-              import_rivers: riverMode(),
+              import_rivers: requestedRivers(),
               target_land_fraction: cleanup.target_land_fraction,
               painted_classes: Array.isArray(upload.drawn?.cover?.classes)
                 ? upload.drawn.cover.classes.filter(c => typeof c === 'string') : [],
@@ -763,6 +812,9 @@
           upload.reading_label = data.reading_label || '';
           upload.reading_method = data.interpretation?.method || '';
           upload.interview = data.interview || null;
+          // Whose rivers the reading recommends, which stands until the
+          // author answers (riverMode).
+          upload.river_reading = data.map_rivers || null;
           upload.guide_errors = data.guides?.errors || {};
           const blocked = Object.keys(upload.guide_errors).length > 0;
           if (carry && blocked) {
@@ -1599,7 +1651,7 @@
           <div class="import-preview-pair">
             <figure><img data-import-original data-import-zoom alt="${
               upload?.drawn ? 'Your drawing' : 'The uploaded map'}" title="Zoom in" data-i18n-attrs="title">${
-              data.map_rivers?.overlay_data_url && riverMode() !== 'water'
+              data.map_rivers?.overlay_data_url
                 ? `<img class="import-river-overlay" data-import-river-overlay alt=""
                        aria-hidden="true" src="${data.map_rivers.overlay_data_url}">` : ''}<figcaption>${
               state.terrainImportTrace ? 'Uploaded map (under your trace)'
@@ -2107,7 +2159,7 @@
         // The accepted mask is coastline truth; narrow water is not a new
         // raster river guess -- unless the author chose what happens to the
         // map's rivers, which stands. Carried river geometry stays intact.
-        if (!cleanup.rivers_chosen && riverMode() === 'author') cleanup.import_rivers = 'water';
+        if (!cleanup.rivers_chosen) cleanup.import_rivers = 'water';
         cleanup.request_id += 1;
         const status = node('terrain-heightfield-status');
         if (status) status.textContent = `${upload.name} · reading your traced coastline…`;
@@ -2290,7 +2342,7 @@
           ? Number(interpretation.centre_latitude) : 0;
         cleanup.ocean_margin = Number.isFinite(Number(interpretation.ocean_margin))
           ? Math.min(1, Math.max(0, Number(interpretation.ocean_margin))) : 1;
-        cleanup.import_rivers = interpretation.import_rivers ?? 'author';
+        cleanup.import_rivers = interpretation.import_rivers ?? 'auto';
         cleanup.preserve_world = interpretation.preserve_world === true;
         cleanup.outcome = OUTCOME_IDS.includes(interpretation.outcome)
           ? interpretation.outcome : 'reconstruct';
@@ -2932,7 +2984,7 @@
             return;
           }
           if (event.target.dataset.importRivers !== undefined) {
-            cleanup.import_rivers = String(event.target.value || 'author');
+            cleanup.import_rivers = String(event.target.value || 'auto');
             cleanup.rivers_chosen = true;
             panel.querySelectorAll?.('[data-import-rivers-field] .import-extent-choice')
               ?.forEach?.(choice => choice.classList.toggle(

@@ -1311,17 +1311,22 @@ def mosaic_gaps_unknown(cleaned: Mapping[str, Any]) -> bool:
 #: `water`     -- they are not rivers. The blue stays water in the coastline,
 #:                which is right for a map whose narrow blue is straits and
 #:                fjords rather than a river system.
+#: `auto`      -- not answered yet: the reading's own recommendation, which
+#:                keeps the water as water unless the lines read as rivers
+#:                someone drew (map_rivers.read_rivers, ``confidence``).
 RIVER_MODES = ("author", "generated", "water")
-DEFAULT_RIVER_MODE = "author"
+DEFAULT_RIVER_MODE = "auto"
 
 
 def river_mode(value: Any) -> str:
-    """One of RIVER_MODES, from whatever the client or a recipe supplied."""
-    if value is True or value is None:
-        return DEFAULT_RIVER_MODE
+    """One of RIVER_MODES or "auto", from whatever the client or a recipe
+    supplied. Anything unreadable is "auto": the reading decides, and on thin
+    evidence it leaves the author's water alone."""
+    if value is True:
+        return "author"
     if value is False:
         return "water"
-    text = str(value).strip().lower()
+    text = str(value if value is not None else "").strip().lower()
     return text if text in RIVER_MODES else DEFAULT_RIVER_MODE
 
 
@@ -1334,24 +1339,66 @@ def read_map_rivers(cleaned: Mapping[str, Any], land: np.ndarray,
     later step depends on, and it is the part both river modes share: a river
     left in the coastline is a sea-level inlet through the middle of the
     author's continent whether or not they want that river simulated.
+
+    The sheet is read whatever the answer, so the review can show what
+    keeping the rivers would change before anyone keeps them; "water" then
+    leaves the coastline exactly as drawn. "auto" takes the reading's
+    ``recommended_mode``; the answer used is ``mode``, the one asked ``chosen``.
+    Keys starting with "_" are working rasters (see river_reading_public).
     """
     from . import map_rivers
-    mode = river_mode(mode)
-    if mode == "water":
-        return np.asarray(land, dtype=bool), {
-            "mode": "water", "enabled": False, "count": 0, "rivers": []}
+    chosen = river_mode(mode)
     if cleaned.get("vector"):
         # A GeoJSON or shapefile draws its water exactly: a narrow inlet
         # between two polygons is a fjord the author drew, not a river to
         # fill in as land. Its rivers arrive as lines (drawn_canvas).
         return np.asarray(land, dtype=bool), {
-            "mode": "water", "enabled": False, "count": 0, "rivers": [],
+            "mode": "water", "chosen": chosen, "enabled": False, "count": 0,
+            "rivers": [], "found": 0,
             "reason": "A vector file's water is kept exactly as drawn."}
     reading = map_rivers.read_from_map(
         land, cleaned.get("rgb"), preserve_separate_banks=categorical)
+    resolved = reading["recommended_mode"] if chosen == "auto" else chosen
+    found = {"found": int(reading.get("count") or 0),
+             "found_cells": int(reading.get("cells") or 0),
+             "_river_mask": reading.get("river_mask"),
+             "_found_rivers": reading.get("rivers") or []}
+    if resolved == "water":
+        measured = {key: value for key, value in map_rivers.json_safe(reading).items()
+                    if key not in ("rivers", "count", "cells")}
+        return np.asarray(land, dtype=bool), {
+            **measured, **found, "mode": "water", "chosen": chosen,
+            "enabled": False, "count": 0, "cells": 0, "rivers": []}
     return map_rivers.repaired_land(land, reading), {
-        "mode": mode, "enabled": True, "forced": mode == "author",
-        **map_rivers.json_safe(reading)}
+        **map_rivers.json_safe(reading), **found, "mode": resolved,
+        "chosen": chosen, "enabled": True, "forced": resolved == "author"}
+
+
+def river_reading_public(reading: Mapping[str, Any]) -> Dict[str, Any]:
+    """The river reading without its working rasters, for JSON and recipes."""
+    return {key: value for key, value in reading.items()
+            if not str(key).startswith("_")}
+
+
+def river_change(land_as_drawn: np.ndarray, reading: Mapping[str, Any],
+                 width: int, height: int) -> Optional[Dict[str, Any]]:
+    """What keeping the read rivers does to the coastline, at the size the
+    review counts landmasses at: the sheet share that turns from water to
+    land and the landmasses before and after. None when nothing was read."""
+    mask = reading.get("_river_mask")
+    if mask is None or not np.asarray(mask).any():
+        return None
+    from .outline_detection import _resize_mask
+    drawn = np.asarray(land_as_drawn, dtype=bool)
+    kept = drawn | np.asarray(mask, dtype=bool)
+    small_drawn, _ = _resize_mask(drawn, width, height)
+    small_kept, _ = _resize_mask(kept, width, height)
+    return {
+        "filled_cells": int((kept & ~drawn).sum()),
+        "land_share_points": round(float(kept.mean() - drawn.mean()) * 100.0, 2),
+        "landmasses_as_drawn": _landmass_count(small_drawn),
+        "landmasses_with_rivers": _landmass_count(small_kept),
+    }
 
 
 def _river_ambiguity_note(interpretation: Dict[str, Any],
@@ -1390,10 +1437,14 @@ def preview(source: Mapping[str, Any],
     trace_land, interpretation, despeckled = _confirmed_land(
         cleaned, resolved_kind, sea_level, ocean_sensitivity, operations,
         auto_mask=kind in ("", "auto"))
+    drawn_land = trace_land
     trace_land, river_reading = read_map_rivers(
         cleaned, trace_land, import_rivers,
         categorical=bool(interpretation.get("categorical_coastline")))
     _river_ambiguity_note(interpretation, river_reading)
+    # What keeping the rivers changes, counted as the review counts, so the
+    # choice can be judged before it is made.
+    river_reading["change"] = river_change(drawn_land, river_reading, width, height)
     before_land, _before_diagnostics = _land_for_kind(
         source, resolved_kind, sea_level, ocean_sensitivity, (),
         auto_mask=kind in ("", "auto"))
@@ -1985,9 +2036,10 @@ def inspect(data: bytes, filename: str = "",
             cleaned, resolved, result["sea_level"], ocean_sensitivity, operations)
     else:
         confirmed = land
-    if result["map_rivers"].get("count"):
+    if result["map_rivers"].get("found"):
         result["map_rivers"]["overlay_data_url"] = render_river_overlay(
             result["map_rivers"], trace_land.shape)
+    result["map_rivers"] = river_reading_public(result["map_rivers"])
     # The preview's mask may be read smaller than the cleaned sheet; the
     # guides are fitted to the sheet, as they are for generation.
     sheet_shape = np.asarray(cleaned["field"]).shape
@@ -2281,7 +2333,16 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
                + " the simulated rivers follow."
                if rivers.get("mode") != "generated" else
                ("is" if count == 1 else "are")
-               + " kept as a record; the simulation decides where water runs."))))
+               + " kept as a record; the simulation decides where water runs.")
+            + f" Read with {rivers.get('confidence') or 'low'} confidence.")))
+    elif int(rivers.get("found") or 0):
+        found = int(rivers["found"])
+        uncertain.append(row("Narrow water", (
+            f"{found} line{'' if found == 1 else 's'} could be "
+            f"{'a river' if found == 1 else 'rivers'} drawn on the sheet "
+            f"({rivers.get('confidence') or 'low'} confidence) and "
+            f"{'is' if found == 1 else 'are'} kept as water, as drawn. Choose "
+            "Keep the rivers I drew to cut them in as rivers instead.")))
     names = result.get("map_labels") or {}
     if names.get("label_count") or names.get("city_count"):
         towns, labels = int(names.get("city_count") or 0), int(names.get("label_count") or 0)
@@ -2613,14 +2674,24 @@ def render_river_overlay(reading: Mapping[str, Any], shape,
 
     A reading the author cannot see is a reading they cannot correct, and
     this one rewrites their coastline: every line here was water on their
-    sheet and is ground on the world.
+    sheet and is ground on the world. The water that keeping them would
+    turn to land is shaded amber under the lines, whichever answer is chosen,
+    so the change can be seen before it is made.
     """
     height, source_width = int(shape[0]), int(shape[1])
     scale = width / max(source_width, 1)
     plate = (width, max(1, int(round(height * scale))))
     image = Image.new("RGBA", plate, (0, 0, 0, 0))
+    mask = reading.get("_river_mask")
+    if mask is not None and np.asarray(mask).any():
+        filled = Image.fromarray(np.asarray(mask, dtype=np.uint8) * 255).resize(
+            plate, Image.Resampling.BOX)
+        shade = np.zeros((plate[1], plate[0], 4), dtype=np.uint8)
+        shade[..., :3] = (232, 170, 64)
+        shade[..., 3] = np.clip(np.asarray(filled, dtype=np.float32) * 1.6, 0, 210).astype(np.uint8)
+        image = Image.alpha_composite(image, Image.fromarray(shade, mode="RGBA"))
     pen = ImageDraw.Draw(image)
-    for river in reading.get("rivers") or []:
+    for river in reading.get("_found_rivers") or reading.get("rivers") or []:
         points = [(fx * plate[0], fy * plate[1]) for fx, fy in river["points"]]
         if len(points) >= 2:
             pen.line(points, fill=(96, 176, 255, 235), width=2, joint="curve")
@@ -3110,6 +3181,7 @@ def prepare_generation(data: bytes, filename: str = "",
         cleaned, land, import_rivers,
         categorical=bool(interpretation.get("categorical_coastline")))
     _river_ambiguity_note(interpretation, river_reading)
+    river_reading = river_reading_public(river_reading)
 
     land_share = float(land.mean())
     if land_share < 0.005 or land_share > 0.995:

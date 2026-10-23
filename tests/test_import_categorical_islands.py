@@ -206,7 +206,8 @@ def test_generation_adapter_and_saved_foundation_replay_keep_islands(tmp_path, m
     report = adapted["preparation"]["report"]
     assert report["source_sha256"] == hashlib.sha256(data).hexdigest()
     assert report["map_rivers"]["count"] == 0
-    assert report["map_rivers"]["mode"] == (mode or "author")
+    # Unanswered, a strait-only silhouette keeps its water as water.
+    assert report["map_rivers"]["mode"] == "water"
     assert not report["map_rivers"].get("placed")
     path = tmp_path / adapted["filename"]
     path.write_bytes(adapted["bytes"])

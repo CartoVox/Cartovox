@@ -8385,6 +8385,19 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
 }
 .import-river-field { margin: 10px 0 var(--space-1); }
 .import-river-none { margin: 10px 0 var(--space-1); }
+/* How sure the reading is, and what keeping the rivers changes: said before
+   the choice, so the choice is made knowing it. */
+.import-river-confidence {
+  margin: 0; padding: 6px var(--space-2); border-left: 2px solid var(--line-strong);
+  color: var(--ink-2); font-size: var(--text-xs); line-height: 1.4;
+}
+.import-river-confidence.is-low { border-left-color: var(--accent-line); }
+.import-river-confidence strong { color: var(--ink); }
+.import-river-change { margin: 0; font-size: var(--text-xs); }
+.import-river-recommended {
+  margin-left: 6px; color: var(--accent); font-size: var(--text-xs); font-weight: 600;
+  white-space: nowrap;
+}
 .import-preview-actions {
   display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px;
 }

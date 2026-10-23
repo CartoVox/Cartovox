@@ -289,6 +289,7 @@ services/delta-service/node_modules/
 !docs/scientific-evidence/coastal-deposits-2026-10-18/*.md
 !docs/scientific-evidence/coastal-landmarks-2026-10-18/*.md
 !docs/scientific-evidence/v11-review-science-fixes-2026-10-22/*.md
+!docs/scientific-evidence/import-river-confidence-2026-10-22/*.md
 # Delta V11 evidence write-ups (receipts stay in /tmp; see test_evidence_hygiene).
 !docs/scientific-evidence/coastal-wear-default-2026-10-18/*.md
 !docs/scientific-evidence/fjords-2026-10-18/*.md
