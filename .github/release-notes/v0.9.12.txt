@@ -668,6 +668,8 @@ This note grows as the work lands.
   now belong to that region instead of each becoming a region of its own.
 - Sky & planet reads back moon, planet and constellation names with
   accents correctly on Windows.
+- The Hack's-law reading in the world health report no longer credits a
+  small river with a neighbouring river's basin where the two share a mouth.
 
 ## Speed and memory
 
