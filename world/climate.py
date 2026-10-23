@@ -358,15 +358,76 @@ TROPICAL_CONVERGENCE_EDGE_DEG = (6.0, 16.0)
 #: At 50 m/s (9.4°) the low reached the monsoon belt and the ITCZ fell 17 mm.
 #: It reads the year's rain, the convective centres that stand all year. The
 #: season's own rain moved with the land's rain belt and pulled it off the
-#: equator at the solstices, where the land boost and the thermal term
-#: already place the monsoon.
+#: equator at the solstices; off the equator the season is the monsoon
+#: trough's (``MONSOON_LATENT_HPA_PER_MM_DAY``). Once that trough read the
+#: off-equatorial rain, 0.4 drew more of the ITCZ's sea rain onto equatorial
+#: land than it needs (the packet's lever table: ITCZ 2,050 mm at 0.4 and
+#: 2,053 at 0.3, equatorial land 1,811 and 1,797): at 0.3 the Maritime
+#: Continent's 5-6 mm a day above its latitude's mean is a low of about 1.5
+#: hPa before smoothing (packet
+#: docs/scientific-evidence/subtropical-monsoon-2026-10-23).
 #:
 #: With the land's heat lows in the pressure, the land boost
 #: (``itcz_land_boost``) carries less of the land's rain belt: 0.4, from
 #: 0.85, at which the trough over a continent stood 17° off the equator at
 #: the solstices and equatorial land rained some 290 mm a year then.
-LATENT_LOW_HPA_PER_MM_DAY = 0.4
+LATENT_LOW_HPA_PER_MM_DAY = 0.3
 LATENT_LOW_WAVE_SPEED_MS = 36.0
+
+#: The summer monsoon trough (packet
+#: docs/scientific-evidence/subtropical-monsoon-2026-10-23). With the land
+#: boost at 0.4 the trough over a continent no longer reached the summer
+#: subtropics, and their margins dried: land at 25-30° fell from 530 to 423
+#: mm and the zonal 15-25° by a ninth, most of it over the seas beside the
+#: land. A monsoon's trough is the latent heat of its own rain: off the
+#: equator a heat source draws in a low of its own (Gill 1980), and the
+#: summer monsoons' rain over South Asia, West Africa and North America is
+#: what holds the summer subtropical highs over the oceans to their west and
+#: the sinking air over the deserts there (Rodwell & Hoskins 1996, QJRMS
+#: 122:1385-1404; 2001, J. Climate 14:3192-3211). The rain sits where the air
+#: near the ground is warm and moist, not where it is hottest (Nie, Boos &
+#: Kuang 2010, J. Climate 23:4416-4428), and once the overturning reaches
+#: the summer subtropics it is the monsoon's heating, not the equator's, that
+#: sets it (Bordoni & Schneider 2008, Nature Geosci. 1:515-519).
+#:
+#: Each mm a day of an earlier solve's rain in the season, above its
+#: latitude's mean, lowers the pressure ``MONSOON_LATENT_HPA_PER_MM_DAY`` hPa.
+#: It reads the season, as the equatorial latent low reads the year, and
+#: only beyond the equatorial Rossby radius (c / beta)^1/2, full from twice
+#: it (11-23° on Earth at ``LATENT_LOW_WAVE_SPEED_MS``, 12-24° on the
+#: default planet), where heating draws in a local, off-equatorial low;
+#: within it the equatorial latent low's year stands. It fades out across
+#: the Hadley edge (``MONSOON_TROUGH_POLEWARD_DEG``). A desert does not rain,
+#: so it draws no monsoon trough, and the sinking air on the monsoon's
+#: western flank stays (Rodwell & Hoskins). Off the equator the planet's
+#: turning holds a heat source's low in balance, where near the equator
+#: gravity waves spread the heating out and the pressure barely moves (the
+#: weak temperature gradient; Sobel, Nilsson & Polvani 2001), so the same
+#: rain lowers the pressure more here than in the equatorial latent low:
+#: 0.7, at which the ITCZ and the 15-20° band both clear their marks. With the
+#: equatorial latent low at 0.4, the 15-20° rained 871 mm at 0.5 against
+#: main's 909, and at 0.8 the ITCZ fell to 2,047; read from 8° (beyond the
+#: equatorial trapping) at 0.5, the ITCZ fell to 2,014.
+#:
+#: A first solve has no rain yet. There the surface's heating above its
+#: annual level (the seasons' mean, before the sea's currents), outside the
+#: equatorial trapping, stands in for where the monsoon will rain:
+#: ``MONSOON_TROUGH_HPA_PER_C`` hPa per °C, the sea weighted as the thermal
+#: term weights it (``_thermal_pressure_weight``), spread at
+#: ``MONSOON_TROUGH_SMOOTHING_KM``. That is the land-sea contrast of the
+#: classical monsoon (Webster et al. 1998, J. Geophys. Res.
+#: 103:14451-14510), and the summer seas beside the land, where the western
+#: Pacific's and the Bay of Bengal's troughs lie. It is set so that a single
+#: solve, a candidate card's, rains on the subtropical margins as a built
+#: world does: on the Balanced worlds its dry land is 21.5% against the
+#: built 21.1% (without it 25.5% against 21.4%), and the rain-belt test
+#: world's single solve rains 732 mm at 15-20° (626 without it; 733 with the
+#: land boost at 0.85). Read from the land alone it had to be 1.5 to clear
+#: that world's 680 mm, and then its land rained more than 0.65 of its sea.
+MONSOON_LATENT_HPA_PER_MM_DAY = 0.7
+MONSOON_TROUGH_HPA_PER_C = 1.2
+MONSOON_TROUGH_SMOOTHING_KM = 1000.0
+MONSOON_TROUGH_POLEWARD_DEG = (-4.0, 4.0)
 
 #: Transient eddies (packet docs/scientific-evidence/earth-rain-2-2026-10-16).
 #: Travelling storms grow on the horizontal temperature gradient: the Eady
@@ -793,15 +854,18 @@ class Climate:
     # ------------------------------------------------------------------
 
     def pressure_field(self, temp, decl, *, _land_pull=None, _thermal_weight=None,
-                       _sea_decl=None, _sea_level_lift=None, _latent=None):
+                       _sea_decl=None, _sea_level_lift=None, _latent=None,
+                       _monsoon=None):
         """
         Modeled sea-level pressure anomaly in hPa, not absolute pressure.
 
-        Three ingredients: the fixed zonal cell structure (equatorial trough,
+        Four ingredients: the fixed zonal cell structure (equatorial trough,
         subtropical ridge, subpolar trough, polar high), thermal highs/lows
         driven by how far the surface departs from its own latitude's mean,
-        and ``_latent``, the heat lows of an earlier solve's rain
-        (``_latent_low``). The second term is what produces monsoons.
+        ``_latent``, the heat lows of an earlier solve's rain
+        (``_latent_low``), and the summer monsoon trough: ``_monsoon``, an
+        earlier solve's season of rain (``_monsoon_latent``), or without one
+        the surface's heating above its annual level (``_monsoon_trough``).
         """
         cfg, g = self.cfg, self.g
         lat = g.lat2d_deg
@@ -862,6 +926,9 @@ class Climate:
         p = p - cfg.thermal_pressure_gain * anom * weight
         if _latent is not None:
             p = p - _latent
+        if _monsoon is None:
+            _monsoon = self._monsoon_trough(temp - self._annual_level())
+        p = p - _monsoon
         if cfg.illumination_mode == "fixed":
             # Permanent thermal forcing replaces migrating terrestrial belts.
             # Retain the existing friction/Coriolis solver as an explicit proxy.
@@ -2065,6 +2132,65 @@ class Climate:
         ``LATENT_LOW_HPA_PER_MM_DAY``)."""
         return self.surface_km * self.cfg.lapse_rate_c_per_km * self._inner_tropics()
 
+    def _wave_length_deg(self):
+        """(c / beta)^1/2 at the equator, degrees, for
+        ``LATENT_LOW_WAVE_SPEED_MS``: the equatorial Rossby radius."""
+        g, cfg = self.g, self.cfg
+        omega = 2.0 * np.pi / (float(cfg.day_length_hours) * 3600.0)
+        beta = 2.0 * omega / (g.radius_km * 1000.0)
+        return float(np.rad2deg(np.sqrt(LATENT_LOW_WAVE_SPEED_MS / beta)
+                                / (g.radius_km * 1000.0)))
+
+    def _equatorial_trapping(self):
+        """1 within Gill's equatorial length (c / 2 beta)^1/2
+        (``LATENT_LOW_WAVE_SPEED_MS``), fading to 0 at twice it, never past
+        the convergence gain's fade."""
+        length = self._wave_length_deg() / np.sqrt(2.0)
+        reach = float(self.cfg.hadley_edge_deg) - TROPICAL_CONVERGENCE_EDGE_DEG[0]
+        return smoothstep(min(2.0 * length, reach), min(length, reach),
+                          np.abs(self.g.lat2d_deg))
+
+    def _monsoon_edge(self):
+        """1 inside the Hadley cells, fading out across their edge
+        (``MONSOON_TROUGH_POLEWARD_DEG``)."""
+        edge = float(self.cfg.hadley_edge_deg)
+        return smoothstep(edge + MONSOON_TROUGH_POLEWARD_DEG[1],
+                          edge + MONSOON_TROUGH_POLEWARD_DEG[0], np.abs(self.g.lat2d_deg))
+
+    def _annual_level(self):
+        """The surface temperature's annual level, the seasons' mean, at the
+        ground's height: ``base_temperature`` without its seasonal swing."""
+        return self._annual_mean_raw - self.surface_km * self.cfg.lapse_rate_c_per_km
+
+    def _monsoon_trough(self, heating):
+        """A first solve's monsoon trough, hPa (``MONSOON_TROUGH_HPA_PER_C``):
+        the surface heated above its annual level, the sea weighted as the
+        thermal term weights it, outside the equatorial trapping and inside
+        the Hadley cells, spread at the trough's scale."""
+        window = (1.0 - self._equatorial_trapping()) * self._monsoon_edge()
+        heat = np.maximum(heating, 0.0) * self._thermal_pressure_weight() * window
+        return MONSOON_TROUGH_HPA_PER_C * self.g.smooth_km(heat, MONSOON_TROUGH_SMOOTHING_KM)
+
+    def _monsoon_latent(self, season_rain_mm):
+        """The monsoon trough, hPa by season, of an earlier solve's rain in
+        each season (``MONSOON_LATENT_HPA_PER_MM_DAY``): its excess over its
+        latitude's mean beyond the equatorial Rossby radius, at the scale
+        sea-level pressure is resolved at. None without the rain."""
+        if not season_rain_mm:
+            return None
+        g, cfg = self.g, self.cfg
+        radius = self._wave_length_deg()
+        reach = float(cfg.hadley_edge_deg) - TROPICAL_CONVERGENCE_EDGE_DEG[0]
+        window = smoothstep(min(radius, reach), min(2.0 * radius, reach),
+                            np.abs(g.lat2d_deg)) * self._monsoon_edge()
+        lows = {}
+        for name, rain in season_rain_mm.items():
+            heat = np.asarray(rain, dtype=float) / 365.25 * window
+            excess = np.maximum(heat - heat.mean(axis=1, keepdims=True), 0.0)
+            lows[name] = MONSOON_LATENT_HPA_PER_MM_DAY * g.smooth_km(
+                excess, cfg.pressure_smoothing_km)
+        return lows
+
     def _latent_low(self, rain_mm):
         """The heat low, hPa, of an earlier solve's annual rain
         (``LATENT_LOW_HPA_PER_MM_DAY``): its excess over its latitude's mean,
@@ -2073,14 +2199,7 @@ class Climate:
         if rain_mm is None:
             return None
         g, cfg = self.g, self.cfg
-        omega = 2.0 * np.pi / (float(cfg.day_length_hours) * 3600.0)
-        beta = 2.0 * omega / (g.radius_km * 1000.0)
-        length = np.rad2deg(np.sqrt(LATENT_LOW_WAVE_SPEED_MS / (2.0 * beta))
-                            / (g.radius_km * 1000.0))
-        reach = float(cfg.hadley_edge_deg) - TROPICAL_CONVERGENCE_EDGE_DEG[0]
-        trapped = smoothstep(min(2.0 * length, reach), min(length, reach),
-                             np.abs(g.lat2d_deg))
-        heat = np.asarray(rain_mm, dtype=float) / 365.25 * trapped
+        heat = np.asarray(rain_mm, dtype=float) / 365.25 * self._equatorial_trapping()
         excess = np.maximum(heat - heat.mean(axis=1, keepdims=True), 0.0)
         return LATENT_LOW_HPA_PER_MM_DAY * g.smooth_km(excess, cfg.pressure_smoothing_km)
 
@@ -2187,7 +2306,8 @@ class Climate:
         seasons, instead of the demand's share of each season's rain. A
         build's final solve takes its first solve's soil, as it takes its air.
         Its ``rain_mm``, the earlier solve's annual rain, sets the latent heat
-        lows in this solve's pressure (``_latent_low``).
+        lows in this solve's pressure (``_latent_low``), and its
+        ``season_rain_mm`` the monsoon trough (``_monsoon_latent``).
 
         ``window`` (a ``climate_window.ClimateWindow``) re-solves the moisture
         only inside that rectangle, with ``boundary`` (a
@@ -2227,6 +2347,13 @@ class Climate:
         # The heat lows of the rain an earlier solve left (the soil year's
         # hand-over carries it); a first solve has none.
         latent = self._latent_low((land_evaporation or {}).get("rain_mm"))
+        # The monsoon trough of that solve's seasons of rain; a first solve
+        # reads the surface's heating above its annual level instead.
+        monsoon = self._monsoon_latent((land_evaporation or {}).get("season_rain_mm"))
+
+        def season_monsoon(index):
+            return None if monsoon is None else monsoon.get(cfg.seasons[index])
+
         wind_constants = self._wind_constants()
         surface_ratio = self._surface_wind_ratio()
         terrain_gradient = self._rain_terrain_gradient()
@@ -2246,7 +2373,8 @@ class Climate:
             p = self.pressure_field(
                 t, decl, _land_pull=land_pull, _thermal_weight=thermal_weight,
                 _sea_decl=self.declination(ph - ITCZ_SEA_LAG_YEARS),
-                _sea_level_lift=sea_level_lift, _latent=latent)
+                _sea_level_lift=sea_level_lift, _latent=latent,
+                _monsoon=season_monsoon(i))
             uu, vv = self.surface_wind(
                 *self.winds(p, _constants=wind_constants), _ratio=surface_ratio)
             prelim_u.append(uu)
@@ -2443,7 +2571,8 @@ class Climate:
                 p = worker.pressure_field(
                     t, decl, _land_pull=land_pull, _thermal_weight=thermal_weight,
                     _sea_decl=worker.declination(ph - ITCZ_SEA_LAG_YEARS),
-                    _sea_level_lift=sea_level_lift, _latent=latent)
+                    _sea_level_lift=sea_level_lift, _latent=latent,
+                    _monsoon=season_monsoon(si))
                 uu, vv = worker.winds(p, _constants=wind_constants)
                 su, sv = worker.surface_wind(uu, vv, _ratio=surface_ratio)
                 window_inputs = None

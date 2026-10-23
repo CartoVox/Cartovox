@@ -584,7 +584,9 @@ def land_evaporation(water: SoilWater, climate, wetter: SoilWater = None,
     solver units to mm a year (the climate's own unless given: a saved
     climate keeps it in its moisture provenance). ``rain_mm`` is the
     climate's annual rain, whose latent heat the later solve's pressure
-    reads (``Climate._latent_low``).
+    reads (``Climate._latent_low``), and ``season_rain_mm`` its rain by
+    season, whose latent heat sets the monsoon trough
+    (``Climate._monsoon_latent``).
     """
     weights = np.asarray(getattr(climate, "season_weights", None)
                          if getattr(climate, "season_weights", None) is not None
@@ -619,7 +621,10 @@ def land_evaporation(water: SoilWater, climate, wetter: SoilWater = None,
                                      / weight).astype(np.float32),
         }
     return {"seasons": seasons, "precip_scale": float(1.0 if scale is None else scale),
-            "rain_mm": np.asarray(climate.precip_annual, dtype=float)}
+            "rain_mm": np.asarray(climate.precip_annual, dtype=float),
+            "season_rain_mm": {name: np.asarray(climate.seasons[name]["precip_mm"],
+                                                dtype=np.float32)
+                               for name in water.season_names}}
 
 
 def _rained_on(climate, factor):
