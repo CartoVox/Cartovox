@@ -494,6 +494,48 @@ def test_the_update_list_names_each_release_once_and_counts_what_it_does_not_sho
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_update_dialog_shows_releases_as_headings_over_real_lists():
+    """In the app the confirmation is structure, not typed bullets: the lead
+    line is the description, the rest a block the dialog reads out with it.
+    Without a document it is the plain text."""
+    rows = _change_rows(0, 2, 7)
+    result = _run_library(f"""
+        const node = tag => ({{tag, className: '', id: '', textContent: '', children: [],
+          append(...items) {{ this.children.push(...items); }}}});
+        const doc = {{createElement: node}};
+        const plan = {{estimate: {{text: 'About 8 minutes'}}, changes: {json.dumps(rows)},
+                      keep: {{name: 'Old (Delta V1)'}}}};
+        const shape = item => [item.tag, item.className, item.textContent,
+                               item.children.map(shape)];
+        const dialog = library.versionUpdateDialog(plan, null, doc);
+        return {{description: dialog.description, wide: dialog.wide, id: dialog.content.id,
+                 block: shape(dialog.content),
+                 plain: library.versionUpdateDialog(plan, null, {{}})}};
+    """)
+    assert result["description"] == "About 8 minutes."
+    assert result["wide"] is True and result["id"] == "version-update-notes"
+    tag, cls, _text, children = result["block"]
+    assert (tag, cls) == ("div", "version-update-notes")
+    assert children[0][:3] == ["p", "version-update-intro",
+                               "Continents and coasts may come out differently:"]
+    sections = [child for child in children if child[0] == "section"]
+    assert [section[3][0][2] for section in sections] == ["Delta V2", "Delta V3"]
+    assert [section[3][0][0] for section in sections] == ["h3", "h3"]
+    lists = [section[3][1] for section in sections]
+    assert [item[0] for item in lists] == ["ul", "ul"]
+    assert [[li[2] for li in item[3]] for item in lists] == [
+        ["Change 2.1", "Change 2.2"], [f"Change 3.{n}" for n in range(1, 7)]]
+    assert children[3][:3] == ["p", "version-update-more",
+                               "…and 1 more change (see Settings › Release notes)"]
+    assert [child[2] for child in children[4:]] == [
+        "Your edits are replayed, and names and notes follow their places; any whose place is gone wait for your review.",
+        "The world as it is now stays in your Library as “Old (Delta V1)”."]
+    # No document: the whole plain text, typed bullets and all.
+    assert "content" not in result["plain"]
+    assert "\nDelta V2\n· Change 2.1\n" in result["plain"]["description"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_update_all_lists_every_change_the_oldest_world_lacks():
     """Each world's plan lists the changes since its own build; the batch's
     confirmation lists the oldest world's, every change of a release kept."""

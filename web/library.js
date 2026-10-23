@@ -66,54 +66,105 @@
      name is a name. */
   const SHOWN_CHANGES = 8;
 
-  /* The changes in the order they were made, each release's name once as a
-     heading over its own. A world several releases behind lacks dozens, so
-     the first SHOWN_CHANGES are listed and the rest counted; Settings ›
-     Release notes holds them all. */
-  function changeLines(changes) {
-    const lines = [];
-    let heading = null;
-    changes.slice(0, SHOWN_CHANGES).forEach(row => {
-      const release = String(row.release ?? '');
-      if (release && release !== heading) lines.push(release);
-      heading = release;
-      lines.push(`· ${t(String(row.text ?? ''))}`);
-    });
-    const more = changes.length - SHOWN_CHANGES;
-    if (more > 0) {
-      lines.push(more === 1
-        ? t('…and 1 more change (see Settings › Release notes)')
-        : t('…and {count} more changes (see Settings › Release notes)', { count: more }));
-    }
-    return lines;
-  }
-
-  function versionUpdateText(plan, batch = null) {
+  /* The confirmation's parts, already in the reader's language. The changes
+     keep the order they were made in, grouped under their release's name;
+     a world several releases behind lacks dozens, so the first
+     SHOWN_CHANGES are listed and the rest counted (Settings › Release notes
+     holds them all). */
+  function versionUpdateParts(plan, batch = null) {
     const estimate = plan.estimate?.text
       ? say(plan.estimate.i18n?.text, String(plan.estimate.text)) : t('As long as building it took');
-    const lines = [`${estimate.replace(/\.$/, '')}.`];
     const changes = plan.changes || [];
-    lines.push(changes.length
-      ? t('Continents and coasts may come out differently:')
-      : t('Continents and coasts may come out differently.'));
-    lines.push(...changeLines(changes));
+    const releases = [];
+    changes.slice(0, SHOWN_CHANGES).forEach(row => {
+      const name = String(row.release ?? '');
+      const last = releases[releases.length - 1];
+      const text = t(String(row.text ?? ''));
+      if (last && last.name === name) last.changes.push(text);
+      else releases.push({ name, changes: [text] });
+    });
+    const hidden = changes.length - SHOWN_CHANGES;
+    const more = hidden <= 0 ? ''
+      : hidden === 1 ? t('…and 1 more change (see Settings › Release notes)')
+        : t('…and {count} more changes (see Settings › Release notes)', { count: hidden });
+    const closing = [];
     if (plan.imported) {
-      lines.push(batch
+      closing.push(batch
         ? t('Imported and drawn maps are read again by this version, so their coastlines can change too.')
         : t('Your imported or drawn map is read again by this version, so its coastline can change too.'));
     }
-    lines.push(t('Your edits are replayed, and names and notes follow their places; any whose place is gone wait for your review.'));
+    closing.push(t('Your edits are replayed, and names and notes follow their places; any whose place is gone wait for your review.'));
     if (batch) {
-      lines.push(t('Each world is first kept as it is now, as a copy in your Library.'));
+      closing.push(t('Each world is first kept as it is now, as a copy in your Library.'));
       if (batch.skipped) {
-        lines.push(batch.skipped === 1
+        closing.push(batch.skipped === 1
           ? t('1 other needs attention first and stay as they are.')
           : t('{count} others need attention first and stay as they are.', { count: batch.skipped }));
       }
     } else if (plan.keep?.name) {
-      lines.push(t('The world as it is now stays in your Library as “{name}”.', { name: plan.keep.name }));
+      closing.push(t('The world as it is now stays in your Library as “{name}”.', { name: plan.keep.name }));
     }
+    return {
+      lead: `${estimate.replace(/\.$/, '')}.`,
+      intro: changes.length
+        ? t('Continents and coasts may come out differently:')
+        : t('Continents and coasts may come out differently.'),
+      releases, more, closing,
+    };
+  }
+
+  /* The confirmation as plain text, one line per part: a release's name on
+     its own line, each change after "· ". */
+  function versionUpdateText(plan, batch = null) {
+    const parts = versionUpdateParts(plan, batch);
+    const lines = [parts.lead, parts.intro];
+    parts.releases.forEach(release => {
+      if (release.name) lines.push(release.name);
+      release.changes.forEach(text => lines.push(`· ${text}`));
+    });
+    if (parts.more) lines.push(parts.more);
+    lines.push(...parts.closing);
     return lines.join('\n');
+  }
+
+  /* The same confirmation as a block for the dialog (web/dialogs.js
+     ``content``): each release's name a small heading over a real list, the
+     count of the rest a quiet line, the closing notes paragraphs. The lead
+     line stays the dialog's description. Null where there is no document
+     to build it in; the caller then says the plain text. */
+  function versionUpdateContent(plan, batch = null, doc = globalThis.document) {
+    if (typeof doc?.createElement !== 'function') return null;
+    const parts = versionUpdateParts(plan, batch);
+    const element = (tag, className, text) => {
+      const node = doc.createElement(tag);
+      if (className) node.className = className;
+      if (text != null) node.textContent = text;
+      return node;
+    };
+    const block = element('div', 'version-update-notes');
+    block.id = 'version-update-notes';
+    block.append(element('p', 'version-update-intro', parts.intro));
+    parts.releases.forEach(release => {
+      const section = element('section', 'version-update-release');
+      if (release.name) section.append(element('h3', 'version-update-release-name', release.name));
+      const list = element('ul', 'version-update-changes');
+      release.changes.forEach(text => list.append(element('li', '', text)));
+      section.append(list);
+      block.append(section);
+    });
+    if (parts.more) block.append(element('p', 'version-update-more', parts.more));
+    parts.closing.forEach(text => block.append(element('p', 'version-update-closing', text)));
+    return block;
+  }
+
+  /* The update confirmation's words: the lead line as the description and
+     the rest as structured content, or the whole plain text without a
+     document. */
+  function versionUpdateDialog(plan, batch = null, doc = globalThis.document) {
+    const content = versionUpdateContent(plan, batch, doc);
+    return content
+      ? { description: versionUpdateParts(plan, batch).lead, content, wide: true }
+      : { description: versionUpdateText(plan, batch), wide: true };
   }
 
   function create(context = {}) {
@@ -1623,7 +1674,7 @@
       if (!await context.requestConfirmation({
         eyebrow: t('Update to this version'),
         title: t('Update {name} to {version}?', { name: world.name || worldId, version: plan.running }),
-        description: versionUpdateText(plan), wide: true,
+        ...versionUpdateDialog(plan, null, doc),
         confirmLabel: t('Update'),
       })) return;
       await enqueue([{ id: worldId, name: world.name }], plan.running);
@@ -1662,13 +1713,13 @@
         title: ready.length === 1
           ? t('Update 1 world to {version}?', { version: usable[0].running })
           : t('Update {count} worlds to {version}?', { count: ready.length, version: usable[0].running }),
-        description: versionUpdateText({
+        ...versionUpdateDialog({
           estimate: { text: seconds ? t('One at a time, {duration} in all', { duration: durationText(seconds) })
             : t('One at a time') },
           changes,
           imported: usable.some(plan => plan.imported),
-        }, { skipped: worlds.length - ready.length }),
-        confirmLabel: t('Update {count}', { count: ready.length }), wide: true,
+        }, { skipped: worlds.length - ready.length }, doc),
+        confirmLabel: t('Update {count}', { count: ready.length }),
       })) return;
       await enqueue(ready.map(world => ({ id: world.id, name: world.name })), usable[0].running);
     }
@@ -1730,5 +1781,5 @@
     return controller;
   }
 
-  return { create, versionUpdateText, selectWorlds };
+  return { create, versionUpdateText, versionUpdateContent, versionUpdateDialog, selectWorlds };
 }));

@@ -45,6 +45,7 @@
           setGenerationCancellationAvailable: actions.setGenerationCancellationAvailable,
           pollGenerationLogs: actions.pollGenerationLogs,
           versionUpdateText: (...args) => window.AtlasLibrary.versionUpdateText(...args),
+          versionUpdateDialog: (...args) => window.AtlasLibrary.versionUpdateDialog(...args),
           openWorld: worldId => actions.loadWorldIntoStudio(worldId, { fresh: true }),
           pauseMapDrawing: () => services.mapDetailDomain.pause(),
           loadClimatePlausibility: actions.loadClimatePlausibility,

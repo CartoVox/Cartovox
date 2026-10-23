@@ -94,6 +94,11 @@ function showContent(content) {
   extraContent?.remove?.();
   extraContent = content || null;
   if (extraContent) elements.textInputDescription.after?.(extraContent);
+  // A caller's block with an id is part of what the dialog says (an
+  // update's list of changes), so a screen reader reads it with the
+  // description rather than only the lead line.
+  elements.textInputModal?.setAttribute?.('aria-describedby', extraContent?.id
+    ? `text-input-description ${extraContent.id}` : 'text-input-description');
 }
 
 function showSecond(second) {
