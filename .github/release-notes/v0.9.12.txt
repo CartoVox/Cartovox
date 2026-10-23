@@ -401,6 +401,13 @@ reshapes their coasts, so the rivers, towns and names along them can change.
   height change, and folds the measurements under "Technical details".
 - A rebuild that finishes in the background refreshes the open world without
   pulling you out of Travel, Write or wherever you had moved to.
+- A name you save while the atlas lettering is still being redrawn is now
+  redrawn too, instead of leaving the sheets showing the older name.
+- With the same world open in two windows, only the window where you renamed
+  something redraws the atlas; the other no longer repeats the work or warns
+  that the labels need refreshing.
+- Changing only what a name means no longer marks the drawn maps as out of
+  date.
 
 ## Render Studio
 
