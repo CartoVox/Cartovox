@@ -290,3 +290,52 @@ def test_biome_tiles_say_their_class_edges_are_drawn(world, monkeypatch):
     with Image.open(map_tiles.render_tile(str(world), "biomes", 3, 3, 3)) as image:
         assert "class_edges" in image.text["Description"] or any(
             "class_edges" in value for value in image.text.values())
+
+
+def test_tiles_draw_side_by_side_and_each_tile_once(world, monkeypatch):
+    """A cold deep view asks for about fifty tiles; drawn one at a time
+    they took 8 to 12 s. They are drawn RENDER_WORKERS at a time, and a
+    tile's picture and ink asked for together are still drawn once."""
+    import threading
+    import time
+    draw = map_tiles._draw
+    calls, active, peak = [], [0], [0]
+    guard = threading.Lock()
+
+    def counted(source, view, bounds, options):
+        with guard:
+            calls.append((bounds["x"], bounds["y"]))
+            active[0] += 1
+            peak[0] = max(peak[0], active[0])
+        time.sleep(0.05)
+        try:
+            return draw(source, view, bounds, options)
+        finally:
+            with guard:
+                active[0] -= 1
+
+    monkeypatch.setattr(map_tiles, "_draw", counted)
+    monkeypatch.setattr(map_tiles, "_WORKERS", threading.BoundedSemaphore(3))
+    jobs = [(x, y, geography) for x in range(4) for y in range(2) for geography in (False, True)]
+    errors = []
+
+    def ask(x, y, geography):
+        try:
+            map_tiles.render_tile(str(world), "relief", 1, x, y, geography=geography)
+        except Exception as error:  # noqa: BLE001 - collected for the assert
+            errors.append(error)
+
+    # Every tile at once, against a full cache, so each drawing trims the
+    # cache while others are still writing theirs.
+    monkeypatch.setattr(map_tiles, "CACHE_BYTES", 1)
+    threads = [threading.Thread(target=ask, args=job) for job in jobs]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert not errors, errors
+    assert sorted(calls) == sorted({(x * 512, y * 512) for x, y, _ in jobs})
+    assert 1 < peak[0] <= 3
+    assert not map_tiles._DRAWING
+    assert len(list((world / ".map-tiles").glob("*-relief-1-*.png"))) == 8
+    assert map_tiles.RENDER_WORKERS >= 1

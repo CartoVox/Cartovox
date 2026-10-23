@@ -45,6 +45,24 @@ _LOCK = threading.RLock()
 _SOURCES: OrderedDict = OrderedDict()
 
 
+def _render_workers() -> int:
+    """Tiles drawn at once: half the cores, at most four, and one per 4 GB
+    of memory (a tile peaks near 75 MB, but the machine may be building a
+    world beside it). Drawn one at a time, a cold deep view of 50 tiles
+    took 8 to 12 s."""
+    cores = max(1, (os.cpu_count() or 2) // 2)
+    try:
+        memory_gb = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") / 2 ** 30
+    except (AttributeError, OSError, ValueError):
+        memory_gb = 8.0
+    return max(1, min(4, cores, int(memory_gb // 4)))
+
+
+RENDER_WORKERS = _render_workers()
+_WORKERS = threading.BoundedSemaphore(RENDER_WORKERS)
+_DRAWING: dict = {}
+
+
 def revision(world_dir: str) -> str:
     from .freshness import input_stamp
     from .presentation import load_presentation
@@ -185,6 +203,11 @@ def _project_run(points, projection, bounds, source):
 
 def _projected_runs(source, projection):
     """Keep one set of projected courses while neighbouring tiles load."""
+    with _LOCK:
+        return _project_courses(source, projection)
+
+
+def _project_courses(source, projection):
     if getattr(source, 'course_projection', None) != projection:
         whole = {'width':1024, 'height':512, 'x':0, 'y':0, 'clip_width':1024, 'clip_height':512}
         courses = []
@@ -424,14 +447,25 @@ def _draw(source, view: str, bounds: dict, options: dict):
 
 
 def _trim(cache_dir: Path):
-    files = sorted(cache_dir.glob("*.*"), key=lambda p: p.stat().st_mtime_ns)
-    total = sum(p.stat().st_size for p in files)
-    for path in files:
+    # Tiles are written side by side: a file another drawing is still
+    # writing (its .tmp) or has just replaced may be gone by the time it is
+    # measured, which is not an error in this drawing.
+    files = []
+    for path in cache_dir.glob("*.*"):
+        if path.suffix == ".tmp":
+            continue
+        try:
+            files.append((path.stat(), path))
+        except FileNotFoundError:
+            continue
+    files.sort(key=lambda row: row[0].st_mtime_ns)
+    total = sum(stat.st_size for stat, _path in files)
+    for stat, path in files:
         if total <= CACHE_BYTES:
             break
         # Never evict a tile still being handed to another request.
-        if path.stat().st_mtime < time.time() - 60:
-            total -= path.stat().st_size
+        if stat.st_mtime < time.time() - 60:
+            total -= stat.st_size
             path.unlink(missing_ok=True)
 
 
@@ -471,18 +505,37 @@ def render_tile(world_dir: str, view: str, level: int, x: int, y: int,
         png_path, json_path = cache_dir / f"{name}.png", cache_dir / f"{name}.json"
         if png_path.is_symlink() or json_path.is_symlink():
             raise OSError('The tile cache must be inside the saved world.')
-        if not (png_path.exists() and json_path.exists()):
+        # One drawing per tile: its picture and its ink are asked for at
+        # once, and the second request waits for the first's files.
+        drawing = _DRAWING.setdefault(str(png_path), threading.Lock())
+    try:
+        with drawing:
+            if not (png_path.exists() and json_path.exists()):
+                _draw_into(world_dir, stamp, view, bounds, options, cache_dir,
+                           png_path, json_path)
+    finally:
+        with _LOCK:
+            if _DRAWING.get(str(png_path)) is drawing and not drawing.locked():
+                del _DRAWING[str(png_path)]
+    return json_path if geography else png_path
+
+
+def _draw_into(world_dir, stamp, view, bounds, options, cache_dir, png_path, json_path):
+    # Tiles are drawn side by side, as many as RENDER_WORKERS; loading the
+    # world's fields stays one at a time.
+    with _WORKERS:
+        with _LOCK:
             source = _source(world_dir, stamp)
-            png, vectors = _draw(source, view, bounds, options)
-            if revision(world_dir) != stamp:
-                raise OSError("The world changed while the tile was drawing.")
-            for path, body in ((png_path, png), (json_path, json.dumps(vectors).encode())):
-                with tempfile.NamedTemporaryFile(dir=cache_dir, suffix='.tmp', delete=False) as output:
-                    temporary = Path(output.name)
-                    output.write(body)
-                try:
-                    replace_file(temporary, path)
-                finally:
-                    temporary.unlink(missing_ok=True)
-            _trim(cache_dir)
-        return json_path if geography else png_path
+        png, vectors = _draw(source, view, bounds, options)
+    if revision(world_dir) != stamp:
+        raise OSError("The world changed while the tile was drawing.")
+    for path, body in ((png_path, png), (json_path, json.dumps(vectors).encode())):
+        with tempfile.NamedTemporaryFile(dir=cache_dir, suffix='.tmp', delete=False) as output:
+            temporary = Path(output.name)
+            output.write(body)
+        try:
+            replace_file(temporary, path)
+        finally:
+            temporary.unlink(missing_ok=True)
+    with _LOCK:
+        _trim(cache_dir)
