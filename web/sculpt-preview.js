@@ -279,6 +279,17 @@
       intensityLabel: 'Summit',
       defaults: { intensity: 1200 },
     },
+    // Manmade stone ground (world/built_islands.py). A paint-kind tool so it
+    // draws with the brushes' shapes -- a polygon dragged from its centre
+    // (a circle or a rectangle), clicked corners, or a freehand outline --
+    // but what it records is one built-island edit, not a stroke.
+    'built-island': {
+      name: 'Built island', kind: 'paint', stroke: 'flatten', built: true,
+      controls: ['built-island'],
+      description: 'Builds manmade stone ground in the shape you draw: a flat paved platform at the height you set, walled straight down to the sea floor with no beach. No river rises on it, no tree or marsh grows, the waves never wear it, and it is named and listed in the Compendium. Draw it in open sea, against a coast as reclaimed land or a harbour mole, or over shallows.',
+      instruction: 'Draw its outline: drag a polygon out from its centre (many sides make a circle; untick Equilateral for a rectangle), click its corners, or draw round it freehand.',
+      defaults: {},
+    },
     level: {
       name: 'Level all land', kind: 'world', controls: ['target', 'level'],
       description: 'Levels every piece of land to a low plain that rises from the shore to the Target height inland, so you can raise your own hills and ranges on it. The coastline and the sea stay, and a faint trace of the old relief keeps rivers draining.',
@@ -521,6 +532,8 @@
 
   function operationKind(operation) {
     const mode = String(operation?.mode || 'delta');
+    // A platform levelled to one height: drawn as a flatten is.
+    if (mode === 'built_island') return 'flatten';
     if (mode === 'footprint_target') return operation?.action === 'remove'
       ? 'lower' : 'flatten';
     if (mode === 'footprint_delta') return Number(operation?.delta_m || 0) >= 0
@@ -538,8 +551,117 @@
   }
 
   function operationGlyph(operation) {
+    if (operation?.mode === 'built_island') return 'B';
     return ({ raise: '+', lower: '−', coast: 'C', flatten: 'F',
       smooth: 'S', roughen: 'R', protect: 'P', level: 'L' })[operationKind(operation)];
+  }
+
+  /* ----- built islands (world/built_islands.py) -------------------------- */
+
+  const BUILT_ISLAND_DEFAULT_M = 4;
+  const BUILT_ISLAND_MIN_M = 1;
+  const BUILT_ISLAND_MAX_M = 120;
+
+  function builtIslandHeight(value) {
+    const number = Number(value);
+    if (value === '' || value === null || value === undefined || !Number.isFinite(number)) {
+      return BUILT_ISLAND_DEFAULT_M;
+    }
+    return Math.max(BUILT_ISLAND_MIN_M, Math.min(BUILT_ISLAND_MAX_M, Math.round(number * 10) / 10));
+  }
+
+  /** Corners with longitudes unwrapped from the first, as
+      world/terrain_protection.protection_polygon reads them. */
+  function unwrappedCorners(points) {
+    if (!Array.isArray(points)) return [];
+    const corners = [];
+    for (const point of points) {
+      const lat = Number(point?.lat);
+      let lon = Number(point?.lon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return [];
+      if (corners.length) {
+        const previous = corners[corners.length - 1].lon;
+        while (lon - previous > 180) lon -= 360;
+        while (lon - previous < -180) lon += 360;
+      }
+      corners.push({ lat, lon });
+    }
+    return corners;
+  }
+
+  /** The middle of a shape's bounding box (world/built_islands.centre). */
+  function shapeCentre(points) {
+    const ring = unwrappedCorners(points);
+    if (!ring.length) return null;
+    const lats = ring.map(point => point.lat);
+    const lons = ring.map(point => point.lon);
+    const lon = (Math.min(...lons) + Math.max(...lons)) / 2;
+    return { lat: (Math.min(...lats) + Math.max(...lats)) / 2,
+      lon: ((lon + 180) % 360 + 360) % 360 - 180, unwrapped: lon };
+  }
+
+  const roundCorner = point => ({
+    lat: Math.max(-89.9, Math.min(89.9, Math.round(point.lat * 10000) / 10000)),
+    lon: Math.round((((point.lon + 180) % 360 + 360) % 360 - 180) * 10000) / 10000,
+  });
+
+  /** One built-island record from the corners the author drew. */
+  function builtIslandRecord(corners, options = {}) {
+    const polygon = (corners || []).map(roundCorner);
+    const centre = shapeCentre(polygon);
+    if (!centre || polygon.length < 3) return null;
+    const record = {
+      mode: 'built_island', polygon,
+      height_m: builtIslandHeight(options.heightM),
+      lat: Math.round(centre.lat * 10000) / 10000,
+      lon: Math.round(centre.lon * 10000) / 10000,
+    };
+    const name = String(options.name || '').trim().replace(/\s+/g, ' ').slice(0, 80);
+    if (name) record.name = name;
+    return record;
+  }
+
+  function withPolygon(operation, polygon) {
+    const centre = shapeCentre(polygon);
+    return { ...operation, polygon,
+      lat: Math.round(centre.lat * 10000) / 10000,
+      lon: Math.round(centre.lon * 10000) / 10000 };
+  }
+
+  /** The same island with its middle at `target`: every corner keeps its
+      offset in latitude and longitude from the middle, so its shape on the
+      sheet is kept. Kept off the poles, round which a shape cannot go. */
+  function moveBuiltIsland(operation, target) {
+    const centre = shapeCentre(operation?.polygon);
+    const lat = Number(target?.lat);
+    const lon = Number(target?.lon);
+    if (!centre || !Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+    const ring = unwrappedCorners(operation.polygon);
+    let dLat = lat - centre.lat;
+    const lats = ring.map(point => point.lat + dLat);
+    const over = Math.max(...lats) - 89.5;
+    const under = -89.5 - Math.min(...lats);
+    if (over > 0) dLat -= over;
+    if (under > 0) dLat += under;
+    const dLon = lon - centre.lon;
+    return withPolygon(operation, ring.map(point =>
+      roundCorner({ lat: point.lat + dLat, lon: point.lon + dLon })));
+  }
+
+  /** The same island scaled about its middle by `factor`; null when that
+      would take it over a pole or all the way round the world. */
+  function scaleBuiltIsland(operation, factor) {
+    const centre = shapeCentre(operation?.polygon);
+    const scale = Number(factor);
+    if (!centre || !(scale > 0)) return null;
+    const ring = unwrappedCorners(operation.polygon).map(point => ({
+      lat: centre.lat + (point.lat - centre.lat) * scale,
+      lon: centre.unwrapped + (point.lon - centre.unwrapped) * scale,
+    }));
+    if (ring.some(point => Math.abs(point.lat) > 89.5)) return null;
+    const lons = ring.map(point => point.lon);
+    if (Math.max(...lons) - Math.min(...lons) >= 359) return null;
+    return withPolygon(operation, ring.map(roundCorner));
   }
 
   function derivedDetailSeed(operation) {
@@ -853,6 +975,14 @@
     operationForTool,
     operationKind,
     operationGlyph,
+    BUILT_ISLAND_DEFAULT_M,
+    BUILT_ISLAND_MIN_M,
+    BUILT_ISLAND_MAX_M,
+    builtIslandHeight,
+    builtIslandRecord,
+    moveBuiltIsland,
+    scaleBuiltIsland,
+    shapeCentre,
     derivedDetailSeed,
     irregularBoundaryFactor,
     ellipsePoints,

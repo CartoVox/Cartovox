@@ -63,6 +63,10 @@ const SELECT_REACH_PX = 12;     // a Select click reaches a marker this far away
 const REVIEW_TIMEOUT_MS = 180000;
 const REVIEW_NOTICE_AFTER_S = 8;
 const GESTURE_FINISH_PX = 13;   // clicking the last peak again ends the trail
+// A built island drawn freehand: a corner every few pixels of the outline,
+// and no more than a kept area holds (world/terrain_protection.py).
+const OUTLINE_STEP_PX = 8;
+const OUTLINE_MAX_CORNERS = 120;
 // The Road tool: an end joins a town by the rebuild's own rule
 // (AtlasSculptLandmarks.roadJoin), and a road holds as many points as a
 // blank-canvas road (world/drawn_rivers.py).
@@ -789,6 +793,11 @@ class MapEditor {
       });
     const pendingList = document.getElementById('sculpt-pending-list');
     this.listen(pendingList, 'click', event => {
+      const built = event.target.closest('[data-built-action]');
+      if (built) {
+        this.handleBuiltIslandButton(built);
+        return;
+      }
       const remove = event.target.closest('[data-sculpt-remove]');
       if (remove) {
         this.removePendingOperation(
@@ -873,6 +882,11 @@ class MapEditor {
       'change', event => this.setStoryPinPlayers(event.target.checked));
     this.listen(document.getElementById('applied-edits-list'),
       'click', event => {
+        const built = event.target.closest('[data-built-action]');
+        if (built) {
+          this.handleBuiltIslandButton(built);
+          return;
+        }
         const button = event.target.closest('[data-applied-action]');
         if (!button) return;
         const id = String(button.dataset.appliedId || '');
@@ -1037,6 +1051,8 @@ class MapEditor {
       no filled polygon. */
   brushShape(tool = this.activeTool) {
     if (['polygon', 'sided'].includes(this.strokeShape) && tool === 'cliff') return 'freehand';
+    // A built island is a shape: a straight line has no inside to build.
+    if (this.strokeShape === 'line' && tool === 'built-island') return 'polygon';
     return this.strokeShape;
   }
 
@@ -1123,13 +1139,17 @@ class MapEditor {
     if (strokeShape) {
       strokeShape.querySelectorAll('option[value="polygon"], option[value="sided"]')
         .forEach(option => { option.disabled = this.activeTool === 'cliff'; });
+      const lineOption = strokeShape.querySelector('option[value="line"]');
+      if (lineOption) lineOption.disabled = this.activeTool === 'built-island';
       strokeShape.value = this.brushShape();
       // The gesture line under the tool's name already says how each
       // stroke shape is drawn.
       const hint = document.getElementById('editor-stroke-shape-hint');
       const polygon = ['polygon', 'sided'].includes(this.brushShape());
-      if (hint) hint.textContent = polygon
-        ? 'New polygons feather inward. Size sets the maximum transition; Hardness narrows it. Saved older polygons keep their hard edge.' : '';
+      if (hint) hint.textContent = this.activeTool === 'built-island'
+        ? editorText('Freehand draws round its outline; the edge is a sheer wall either way.')
+        : polygon
+          ? 'New polygons feather inward. Size sets the maximum transition; Hardness narrows it. Saved older polygons keep their hard edge.' : '';
       const hardnessLabel = document.getElementById('editor-hardness-slider')?.closest('label')?.querySelector('span');
       if (hardnessLabel) hardnessLabel.title = polygon
         ? 'Softens only inside new polygons: 0% uses the full Size; 100% keeps a thin 5% inner rim. Saved older polygons keep their hard edge.'
@@ -1182,6 +1202,8 @@ class MapEditor {
     if (hint) {
       const narration = this.gestureNarration();
       const shaped = this.isBrushTool() ? ({
+        freehand: () => (this.activeTool === 'built-island'
+          ? editorText('Drag round the outline · release to close it · Esc cancels') : ''),
         line: () => editorText('Drag a straight line · Shift snaps bearing to 15° · Space-drag pans'),
         polygon: () => editorText('Click each corner · click the first or press Enter to fill it · Shift snaps bearing to 15° · Backspace takes one back'),
         sided: () => (this.polygonEquilateral()
@@ -1826,6 +1848,10 @@ class MapEditor {
       this.flashFeedback(editorText('A filled polygon cannot go all the way round a pole'));
       return;
     }
+    if (gesture.tool === 'built-island') {
+      this.addBuiltIsland(corners);
+      return;
+    }
     const template = this.brushStrokeTemplate(gesture.tool, corners[0]);
     if (!template) return;
     delete template.pressure;
@@ -1835,6 +1861,167 @@ class MapEditor {
     this.flashFeedback(editorText('{name} · filled polygon, {count} corners', { name: editorText(profile.name), count: corners.length }));
     this.updateToolControls();
     this.scheduleBrushCursor();
+  }
+
+  /* ----- built islands (world/built_islands.py) ------------------------
+
+     One record per island: the outline the author drew, its height and its
+     name. Freehand draws round the outline; the polygon shapes give circles,
+     rectangles and clicked corners. The Edits list moves and resizes one by
+     replacing the record, so Undo and the rebuild review see one change. */
+
+  /** The height and name typed in the Built island controls. */
+  builtIslandOptions() {
+    return {
+      heightM: document.getElementById('editor-built-height')?.value,
+      name: document.getElementById('editor-built-name')?.value || '',
+    };
+  }
+
+  addBuiltIsland(corners) {
+    const preview = window.AtlasSculptPreview;
+    const record = preview.builtIslandRecord(corners, this.builtIslandOptions());
+    if (!record) {
+      this.flashFeedback(editorText('A drawn polygon needs at least three corners'));
+      return;
+    }
+    const prepared = this.recordOperation('elevation_nudges', record);
+    this.live?.adoptId?.(prepared);
+    const name = document.getElementById('editor-built-name');
+    if (name) name.value = '';
+    this.flashFeedback(editorText('Built island · {count} corners · {height} above the sea', {
+      count: record.polygon.length,
+      height: editorDisplayUnit('length-m', record.height_m, 0),
+    }));
+    this.updateToolControls();
+    this.scheduleBrushCursor();
+  }
+
+  /** Draw round an island's outline: corners follow the pointer, a few
+      pixels apart, and releasing closes the shape. */
+  beginOutline(event, point) {
+    if (!this.liveReadyForBrush()) return;
+    const corner = { lat: Number(point.lat.toFixed(4)), lon: Number(point.lon.toFixed(4)) };
+    this.gesture = { tool: 'built-island', phase: 'outline', points: [corner],
+      current: corner, lastClient: { x: event.clientX, y: event.clientY } };
+    this.updateToolControls();
+    this.refreshImmediatePreview();
+  }
+
+  addOutlineCorner(event, point) {
+    const gesture = this.gesture;
+    if (gesture?.phase !== 'outline') return;
+    if (Math.hypot(event.clientX - gesture.lastClient.x,
+      event.clientY - gesture.lastClient.y) < OUTLINE_STEP_PX) return;
+    gesture.lastClient = { x: event.clientX, y: event.clientY };
+    gesture.points.push({ lat: Number(point.lat.toFixed(4)), lon: Number(point.lon.toFixed(4)) });
+    this.updateToolControls();
+  }
+
+  finishOutline() {
+    const gesture = this.gesture;
+    this.gesture = null;
+    this.suppressNextMapClick();
+    this.refreshImmediatePreview();
+    let points = gesture?.points || [];
+    if (points.length < 3) {
+      this.flashFeedback(editorText('Drag round the outline of the island to draw it'));
+      this.updateToolControls();
+      return;
+    }
+    // A kept area holds at most 200 corners (world/terrain_protection.py);
+    // a long outline keeps evenly spaced ones.
+    if (points.length > OUTLINE_MAX_CORNERS) {
+      const step = points.length / OUTLINE_MAX_CORNERS;
+      points = Array.from({ length: OUTLINE_MAX_CORNERS },
+        (_, k) => points[Math.floor(k * step)]);
+    }
+    this.fillPolygon({ tool: 'built-island', points });
+  }
+
+  /** Where the record lives: a pending edit, or an applied one. */
+  builtIslandAt(target) {
+    if (target?.bucket === 'pending') {
+      return (this.pendingEdits.elevation_nudges || []).find(row => row.id === target.id) || null;
+    }
+    return this.appliedEdits.find(row => String(row.id) === String(target?.id)) || null;
+  }
+
+  replaceBuiltIsland(target, next, message) {
+    if (!next) {
+      this.flashProblem(editorText('That would take the island over a pole'));
+      return;
+    }
+    if (target.bucket === 'pending') {
+      const rows = this.pendingEdits.elevation_nudges || [];
+      const index = rows.findIndex(row => row.id === target.id);
+      if (index < 0) return;
+      const before = structuredClone(rows[index]);
+      rows[index] = next;
+      this.history.push({ type: 'pending-replace', bucket: 'elevation_nudges',
+        id: target.id, before, after: structuredClone(next) });
+      this.redoStack = [];
+      this.updateEditsBadge();
+      this.syncLive();
+      this.flashFeedback(message);
+      return;
+    }
+    this.updateAppliedDraft(this.appliedEdits.map(row =>
+      (String(row.id) === String(target.id) ? next : row)), message);
+    this.refreshImmediatePreview();
+  }
+
+  /** Arm a move: the next click on the map is the island's new middle. */
+  beginBuiltIslandMove(target) {
+    if (!this.builtIslandAt(target)) return;
+    this.movingBuiltIsland = target;
+    this.flashFeedback(editorText('Click the map where the middle of the island should go (Esc cancels)'));
+    const container = document.getElementById('map-container');
+    if (container) container.style.cursor = 'move';
+  }
+
+  placeMovedBuiltIsland(point) {
+    const target = this.movingBuiltIsland;
+    this.movingBuiltIsland = null;
+    this.updateCursor();
+    const operation = this.builtIslandAt(target);
+    if (!operation) return;
+    this.replaceBuiltIsland(target,
+      window.AtlasSculptPreview.moveBuiltIsland(operation, point),
+      editorText('Moved the built island'));
+  }
+
+  resizeBuiltIsland(target, factor) {
+    const operation = this.builtIslandAt(target);
+    if (!operation) return;
+    this.replaceBuiltIsland(target,
+      window.AtlasSculptPreview.scaleBuiltIsland(operation, factor),
+      factor > 1 ? editorText('Made the built island larger')
+        : editorText('Made the built island smaller'));
+  }
+
+  /** Move, Larger and Smaller for one built-island row. */
+  builtIslandButtons(target) {
+    return [['move', 'Move', 'Click the map to move this island'],
+      ['grow', 'Larger', 'Make this island a quarter larger'],
+      ['shrink', 'Smaller', 'Make this island a fifth smaller']].map(([action, label, tip]) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'sculpt-pending-action';
+      button.dataset.builtAction = action;
+      button.dataset.builtBucket = target.bucket;
+      button.dataset.builtId = String(target.id);
+      button.textContent = editorText(label);
+      button.title = editorText(tip);
+      return button;
+    });
+  }
+
+  handleBuiltIslandButton(button) {
+    const target = { bucket: button.dataset.builtBucket, id: button.dataset.builtId };
+    const action = button.dataset.builtAction;
+    if (action === 'move') this.beginBuiltIslandMove(target);
+    else this.resizeBuiltIsland(target, action === 'grow' ? 1.25 : 0.8);
   }
 
   addPaintNodeForce(gesture, event, point) {
@@ -2081,6 +2268,9 @@ class MapEditor {
       return points.length >= 3
         ? { shape: 'polygon', points, ...this.polygonCentre(points) } : null;
     }
+    if (gesture.phase === 'outline') {
+      return { shape: 'polygon', points: gesture.points, ...this.polygonCentre(gesture.points) };
+    }
     const planet = this.currentPlanetRadiusKm() || 6371;
     if (!gesture.dragged) {
       const radiusKm = Math.max(10, Number(this.brushRadiusKm) || 250);
@@ -2120,6 +2310,15 @@ class MapEditor {
     // Middle and right drags pan the map; Space turns the left button into a
     // hand. Neither is the brush's business.
     if (event.button !== 0 || this.spaceHeld) return;
+    if (this.movingBuiltIsland) {
+      const point = this.mapCoordinate(event, true);
+      if (!point) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.suppressNextMapClick();
+      this.placeMovedBuiltIsland(point);
+      return;
+    }
     if (this.activeTool === 'view') return;
     if (editorAppBridge().state?.mapMeasureEnabled) return;
     // Drawing takes keyboard focus from a tool selector or brush field;
@@ -2163,6 +2362,7 @@ class MapEditor {
       // else it resizes.
       if (shape === 'polygon') this.addPolygonCorner(event, point);
       else if (shape === 'sided') this.beginShapeDrag(event, point);
+      else if (this.activeTool === 'built-island') this.beginOutline(event, point);
       else if (event.shiftKey) this.beginResize(event, point);
       else if (shape === 'line') this.beginStraightLine(event, point);
       else this.beginPaintStroke(event, point);
@@ -2363,6 +2563,15 @@ class MapEditor {
       this.schedulePaintSummary();
       return;
     }
+    if (gesture.phase === 'outline') {
+      const point = this.mapCoordinate(event, true);
+      if (point) {
+        this.pointerCoordinate = point;
+        this.addOutlineCorner(event, point);
+        this.refreshImmediatePreview();
+      }
+      return;
+    }
     if (gesture.phase === 'resize') {
       const dx = event.clientX - gesture.anchorClient.x;
       this.setBrushRadiusKm(gesture.baseRadiusKm * Math.pow(2, dx / 140));
@@ -2492,6 +2701,11 @@ class MapEditor {
       else this.finishStraightLine();
       return;
     }
+    if (gesture.phase === 'outline') {
+      if (event?.type === 'pointercancel') this.cancelGesture(editorText('Cancelled the outline'));
+      else this.finishOutline();
+      return;
+    }
     if (gesture.phase === 'resize') {
       this.gesture = null;
       this.suppressNextMapClick();
@@ -2578,6 +2792,13 @@ class MapEditor {
   }
 
   handleGestureKey(event) {
+    if (this.movingBuiltIsland && event.key === 'Escape') {
+      event.preventDefault();
+      this.movingBuiltIsland = null;
+      this.flashFeedback(editorText('Move cancelled'));
+      this.updateCursor();
+      return;
+    }
     if (this.markerDrag && event.key === 'Escape') {
       event.preventDefault();
       this.markerDrag = null;
@@ -2617,6 +2838,10 @@ class MapEditor {
       if (this.gesture.phase === 'road') {
         this.cancelGesture(this.gesture.tool === 'river-line'
           ? editorText('Cancelled the river line') : editorText('Cancelled the road'));
+        return;
+      }
+      if (this.gesture.phase === 'outline') {
+        this.cancelGesture(editorText('Cancelled the outline'));
         return;
       }
       const drawn = ['polygon', 'shape'].includes(this.gesture.phase)
@@ -2902,6 +3127,13 @@ class MapEditor {
           : editorText('click the next corner; Shift snaps bearing to 15°'))
         : (count >= 3 ? editorText('click the first corner or press Enter to close the shape')
           : editorText('click the next corner')));
+    }
+    if (gesture.phase === 'outline') {
+      const count = gesture.points.length;
+      return said([
+        editorText('Built island outline'),
+        count === 1 ? editorText('{count} corner', { count }) : editorText('{count} corners', { count }),
+      ], editorText('release to close it, Esc cancels'));
     }
     if (gesture.phase === 'shape') {
       const brush = gesture.tool !== 'region';
@@ -3650,7 +3882,7 @@ class MapEditor {
       && ['terrain', 'hydrology'].includes(this.selectedFeature.domain);
     const stagedRemoval = (this.pendingEdits.feature_removals || []).some(
       operation => operation.feature_id === this.selectedFeature.id)
-      || ((this.selectedFeature.type === 'story_pin' || this.selectedFeature.drawn)
+      || ((['story_pin', 'built_island'].includes(this.selectedFeature.type) || this.selectedFeature.drawn)
         && !this.appliedEdits.some(operation =>
           String(operation.id) === String(this.selectedFeature.applied_edit_id || '')));
     const stagedTerrain = (this.pendingEdits.elevation_nudges || []).some(
@@ -3878,13 +4110,14 @@ class MapEditor {
   removeSelectedFeature() {
     const feature = this.selectedFeature;
     if (!feature || !(feature.actions || []).includes('remove')) return;
-    if (feature.type === 'story_pin' || feature.drawn) {
-      // An author's pin, or a road they drew, is an applied edit: withdraw
-      // it as the Applied edits list does, and it goes on Apply.
+    if (feature.type === 'story_pin' || feature.type === 'built_island' || feature.drawn) {
+      // An author's pin, a built island, or a road they drew, is an applied
+      // edit: withdraw it as the Applied edits list does, and it goes on Apply.
       const id = String(feature.applied_edit_id || '');
       if (!this.appliedEdits.some(operation => String(operation.id) === id)) {
         this.flashProblem(feature.drawn ? editorText('This road is already marked for removal')
-          : editorText('This story pin is already marked for removal'));
+          : feature.type === 'built_island' ? editorText('This built island is already marked for removal')
+            : editorText('This story pin is already marked for removal'));
         return;
       }
       this.removeAppliedEdit(id);
@@ -4943,7 +5176,9 @@ class MapEditor {
           || (operation.mode === 'protect' ? (operation.protection_scope === 'terrain'
             ? 'Preserved terrain' : 'Protected sculpt area')
             : operation.mode === 'island' ? 'Island'
-              : operation.mode === 'level' ? 'Level all land' : 'Terrain edit'));
+              : operation.mode === 'built_island'
+                ? [editorText('Built island'), operation.name].filter(Boolean).join(' · ')
+                : operation.mode === 'level' ? 'Level all land' : 'Terrain edit'));
       const state = operation.enabled === false ? 'disabled' : 'active';
       const title = document.createElement('button');
       title.type = 'button';
@@ -4968,6 +5203,9 @@ class MapEditor {
       remove.dataset.appliedId = String(operation.id || '');
       remove.textContent = editorText('Remove');
       remove.title = 'Remove this edit on the next rebuild';
+      if (operation.mode === 'built_island') {
+        actions.append(...this.builtIslandButtons({ bucket: 'applied', id: operation.id }));
+      }
       actions.append(toggle, remove);
       title.textContent = label;
       description.textContent = `${operation.domain || 'world'} · ${state}${operation.baked_terrain ? ' · heights baked into saved terrain' : ''}`;
@@ -5116,6 +5354,10 @@ class MapEditor {
       const row = (this.pendingEdits[operation.bucket] || [])
         .find(item => item.id === operation.id);
       if (row) row.enabled = operation.before;
+    } else if (operation.type === 'pending-replace') {
+      const rows = this.pendingEdits[operation.bucket] || [];
+      const index = rows.findIndex(item => item.id === operation.id);
+      if (index >= 0) rows[index] = structuredClone(operation.before);
     } else {
       const bucket = this.pendingEdits[operation.bucket] || [];
       const id = operation.value?.id;
@@ -5144,6 +5386,10 @@ class MapEditor {
       const row = (this.pendingEdits[operation.bucket] || [])
         .find(item => item.id === operation.id);
       if (row) row.enabled = !operation.before;
+    } else if (operation.type === 'pending-replace') {
+      const rows = this.pendingEdits[operation.bucket] || [];
+      const index = rows.findIndex(item => item.id === operation.id);
+      if (index >= 0) rows[index] = structuredClone(operation.after);
     } else {
       this.pendingEdits[operation.bucket].push(structuredClone(operation.value));
     }
@@ -5267,6 +5513,13 @@ class MapEditor {
         button.textContent = `${index + 1} · ${operation.feature_action_label || editorText('Reshape feature')} · `
           + editorText('exact {type} footprint', { type: editorText(operation.feature_type || 'terrain') });
         button.title = editorText('Highlight this feature-shaped terrain edit');
+      } else if (operation.mode === 'built_island') {
+        button.textContent = `${index + 1} · ${editorText('Built island')}`
+          + (operation.name ? ` · ${operation.name}` : '')
+          + ` · ${editorText('{count} corners', { count: operation.polygon?.length || 0 })}`
+          + ` · ${editorText('{height} above the sea', {
+            height: editorDisplayUnit('length-m', Number(operation.height_m ?? 4), 0) })}`;
+        button.title = editorText('Show the built island');
       } else if (operation.mode === 'level') {
         button.textContent = `${index + 1} · `
           + editorText('Level all land · plain rising to {height}',
@@ -5346,6 +5599,10 @@ class MapEditor {
           + `${strength ? ` · ${editorText('{percent}% strength', { percent: Math.round(strength * 100) })}` : ''}`;
       }
       item.appendChild(button);
+      if (operation.mode === 'built_island') {
+        item.classList.add('is-built-island');
+        item.append(...this.builtIslandButtons({ bucket: 'pending', id: operation.id }));
+      }
       actions(item, index, 'elevation_nudges', enabled);
       list.appendChild(item);
     });
@@ -5592,7 +5849,8 @@ class MapEditor {
       ? this.pathMarkup(preview.footprintSegments({ ...operation,
         radius_km: Number(operation.radius_km) + Number(operation.blend_km) }, radius, 1),
       plate, 'sculpt-footprint is-affected') : '';
-    const affected = isExactFeature || operation.mode === 'protect' ? band : this.pathMarkup(
+    const affected = isExactFeature || operation.mode === 'protect'
+      || operation.mode === 'built_island' ? band : this.pathMarkup(
       preview.footprintSegments(operation, radius, 2), plate,
       'sculpt-footprint is-affected');
     const axis = !isExactFeature && Number(operation.aspect || 1) > 1
@@ -5602,6 +5860,7 @@ class MapEditor {
       { left: 0, top: 0, width: plate.width, height: plate.height },
       Number(operation.lat), Number(operation.lon));
     const label = options.prospective || operation.mode === 'protect'
+      || operation.mode === 'built_island'
       ? preview.operationGlyph(operation)
       : options.applied ? 'A' : String(index + 1);
     const classes = ['sculpt-operation', `is-${kind}`];
@@ -5729,7 +5988,7 @@ class MapEditor {
       ? (this.regionFromGesture()
         ? this.regionMarkup(this.regionFromGesture(), plate, { prospective: true }) : '')
         + this.gestureReadoutMarkup(plate)
-      : this.gesture?.phase === 'region' || this.gesture?.phase === 'polygon'
+      : ['region', 'polygon', 'outline'].includes(this.gesture?.phase)
       ? this.regionMarkup(this.regionFromGesture(), plate, { prospective: true, open: true })
         + this.gestureReadoutMarkup(plate)
       : this.pendingRegion

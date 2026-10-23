@@ -340,6 +340,22 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
         page.locator("#editor-river-line-list .river-line-item").first.wait_for(state="attached")
         sweep.scan("sculptor-river-line")
         page.evaluate("() => window.mapEditor.undo()")
+        # The Built island tool's height and name, and a staged island with
+        # a long name, with its Move / Larger / Smaller buttons in Edits.
+        page.locator("#sculpt-tool-select").select_option("built-island")
+        sweep.scan("sculptor-built-island")
+        page.evaluate("""() => {
+          window.mapEditor.recordOperation('elevation_nudges',
+            window.AtlasSculptPreview.builtIslandRecord(
+              [{lat: 10, lon: 10}, {lat: 10, lon: 14}, {lat: 13, lon: 14}, {lat: 13, lon: 10}],
+              {heightM: 6, name: 'The Great Harbour Mole of the Western Reach'}));
+          window.mapEditor.updateEditsBadge();
+        }""")
+        page.locator("#sculpt-open-edits").click()
+        page.locator('#sculpt-pending-list [data-built-action="move"]').first.wait_for(state="attached")
+        sweep.scan("sculptor-built-island-edits")
+        page.evaluate("() => window.mapEditor.undo()")
+        page.locator("#sculpt-open-settings").click()
 
     def render():
         sweep.world()

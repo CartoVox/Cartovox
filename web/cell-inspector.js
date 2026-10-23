@@ -772,7 +772,7 @@
           : t('No settlement yet');
         const summaryHtml = `<section id="cell-section-summary" class="cell-summary" tabindex="-1">
             <h4 data-i18n="This place">This place</h4>${cellRows([
-              ['Place', cellValue(civ.settlement?.name || nr.name || nr.label || e.biome)],
+              ['Place', cellValue(civ.settlement?.name || s.built_island?.name || nr.name || nr.label || e.biome)],
               [s.ice_thickness_m > 0 ? 'Ground under the ice' : elevationLabel, cellMeasurement('length-m', s.elevation_m, 0)],
               ['Climate', cellValue(climateBrief)],
               ['Biome', cellValue(e.biome)],
