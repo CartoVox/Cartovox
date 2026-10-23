@@ -91,6 +91,19 @@ def test_a_humid_basin_cuts_its_outlet_and_its_lake_drains():
                              and after.area_km2 < before.area_km2)
 
 
+def test_a_lake_whose_outlet_an_earlier_pass_cut_is_not_cut_again():
+    cfg, grid, z, land = basin_world()
+    settle = settle_with(cfg, grid, land, 1800, 15)
+    first = incise(grid, cfg, z, land, settle)
+    assert first.report["outcomes"].get("applied", 0) >= 1
+    # The saddle as an earlier pass left it uncut, but marked cut.
+    row, col = CENTRE
+    marked = np.zeros(land.shape, dtype=bool)
+    marked[row, col - 5:col - 3] = True
+    again = incise(grid, cfg, z, land, settle, already_cut=marked)
+    assert not np.any(again.change_m)
+
+
 def test_an_arid_basin_stays_closed_and_its_ground_is_not_cut():
     cfg, grid, z, land = basin_world()
     settle = settle_with(cfg, grid, land, 60, 28)

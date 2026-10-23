@@ -34,10 +34,13 @@ its saddle. This model gives those hollows their age:
   or not at all.
 
 Lakes are taken lowest first, so a lake upstream of a lowered lake can follow
-it down; a second pass settles the water again and cuts the pockets of old
-lake floor that now overflow on their own. The caller settles the water on
-the cut ground. Limits: one annual climate; no sediment infill of a drained
-floor, no isostatic rebound, no outburst flood; one channel per lake and pass.
+it down. The build runs two passes (world/override.py): one on the first
+climate, before the climate is solved again on the finished ground, and one
+on that final climate, for the basins its rain fills and the pockets of old
+lake floor that overflow on their own; a lake whose outlet the first pass cut
+is not cut again. Limits: one annual climate per pass; no sediment infill of a
+drained floor, no isostatic rebound, no outburst flood; one channel per lake
+and pass.
 See docs/scientific-evidence/humid-basin-outlets-2026-10-23/.
 """
 from __future__ import annotations
@@ -97,9 +100,6 @@ CHANNEL_FREEBOARD_M = 0.5
 #: Shares of the full lowering tried, deepest first, when a cut cannot be
 #: made (protected ground, the sea, a gorge too long).
 LOWERING_FRACTIONS = (1.0, 0.75, 0.5, 0.35, 0.2, 0.1)
-#: Passes of settle-then-cut. The second reads the pockets of a lowered
-#: lake's old bed, which overflow on their own once the level drops.
-ROUNDS = 2
 
 
 def lowering_m(outflow_m3s: float) -> float:
@@ -230,8 +230,8 @@ def _plan(level, inner, path, crest_end, z, land, blocked, steps, adjacent, floo
     return targets, "applied"
 
 
-def _cut_round(ctx, z, settled, cut_before, records, counts):
-    """One pass over the overflowing lakes of one settled water state."""
+def _cut(ctx, z, settled, cut_before, records, counts):
+    """Every overflowing lake of one settled water state, lowest first."""
     grid = ctx.grid
     routing = getattr(settled, "lake_routing", None) or {}
     seconds_year = float(routing.get("seconds_per_year") or 365.25 * 86400.0)
@@ -244,11 +244,10 @@ def _cut_round(ctx, z, settled, cut_before, records, counts):
             outlets[source] = transfer
     nodes = {int(node.id): node for node in getattr(settled, "lake_nodes", None) or []}
     new_level = {}
-    made = 0
 
     def note(node, status, **extra):
         counts[status] = counts.get(status, 0) + 1
-        records.append({"round": ctx.round, "lake": int(node.id), "status": status,
+        records.append({"lake": int(node.id), "status": status,
                         "level_m": round(float(node.level_m), 2),
                         "area_km2": round(float(node.area_km2), 1), "pit": int(node.pit),
                         **extra})
@@ -342,24 +341,24 @@ def _cut_round(ctx, z, settled, cut_before, records, counts):
             for cell, height in targets.items():
                 z[cell] = min(z[cell], height)
             new_level[int(node.id)] = attempt
-            made += 1
             note(node, "applied", new_level_m=round(attempt, 2), cut_cells=len(targets),
                  cut_m=round(level - attempt, 1), **details)
             break
         if int(node.id) not in new_level:
             note(node, status, **details)
-    return made
 
 
 def incise(grid, cfg, elevation, land, settle, *, protected=None,
-           glacial=None, rift=None):
-    """Lower the sills of overflowing humid basins on ``elevation``.
+           glacial=None, rift=None, already_cut=None):
+    """Lower the sills of overflowing humid basins on ``elevation``, one pass.
 
     ``settle(ground)`` returns a Hydrology whose lakes were settled on that
     ground (``lake_nodes`` and ``lake_routing``). ``glacial`` carries the
     ice's ``erosion_m`` and ``deposition_m``; ``rift`` marks continental rift
-    boundary cells. Returns the cut ground, the change (zero or negative,
-    exact at the archive's float32 precision) and a report.
+    boundary cells; a lake whose outlet runs over ``already_cut`` ground (an
+    earlier pass's channels) is not cut again. Returns the cut ground, the
+    change (zero or negative, exact at the archive's float32 precision) and a
+    report.
     """
     from .sphere import jump_flood_distance
     from .surface_topology import neighbours, step_lengths_m
@@ -376,7 +375,7 @@ def incise(grid, cfg, elevation, land, settle, *, protected=None,
                                                shape).ravel(),
                           sea_level=float(getattr(cfg, "sea_level_m", 0.0)),
                           erosion=None, deposition=None,
-                          graben=np.zeros(z.size, dtype=bool), round=0)
+                          graben=np.zeros(z.size, dtype=bool))
     ctx.adjacent = neighbours(grid)
     ctx.steps = step_lengths_m(grid, ctx.adjacent)
     if glacial is not None:
@@ -389,18 +388,9 @@ def incise(grid, cfg, elevation, land, settle, *, protected=None,
 
     records = []
     counts = {}
-    cut_before = np.zeros(z.size, dtype=bool)
-    for ctx.round in range(1, ROUNDS + 1):
-        # The first pass reads the lakes on the repaired ground; a later one
-        # the pockets of a lowered lake's old bed that now overflow on their
-        # own, and the lakes a lowered lake now sends its water to.
-        settled = settle(before if ctx.round == 1 else z.reshape(shape).copy())
-        start = z.copy()
-        made = _cut_round(ctx, z, settled, cut_before, records, counts)
-        settled = None
-        cut_before |= z < start
-        if not made:
-            break
+    cut_before = (np.zeros(z.size, dtype=bool) if already_cut is None
+                  else np.asarray(already_cut, dtype=bool).ravel())
+    _cut(ctx, z, settle(before), cut_before, records, counts)
 
     after = z.reshape(shape)
     # The change at the archive's precision: the saved ground minus this
@@ -415,7 +405,6 @@ def incise(grid, cfg, elevation, land, settle, *, protected=None,
         "method": ("Overflowing settled lakes lower their sills by stream-power bedrock incision "
                    "over the basin's age; closed lakes, glacial overdeepenings and rift grabens "
                    "are kept"),
-        "rounds": ctx.round,
         "lakes_considered": len(records),
         "outcomes": dict(sorted(counts.items())),
         "cut_cells": int(cut.sum()),
@@ -435,7 +424,6 @@ def incise(grid, cfg, elevation, land, settle, *, protected=None,
             "gorge_depth_m": GORGE_DEPTH_M,
             "maximum_gorge_km": MAXIMUM_GORGE_KM,
             "rift_graben_km": RIFT_GRABEN_KM,
-            "rounds": ROUNDS,
         },
         "limits": ("One annual climate on the repaired ground; no sediment infill of a drained "
                    "floor, isostatic rebound or outburst flood; one channel per lake and pass."),

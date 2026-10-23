@@ -1469,10 +1469,10 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     # A humid basin that overflows has cut down its outlet over the basin's
     # age; a dry one stays closed, and glacial and rift lakes keep their
     # young depth (world/basin_outlets.py). The lakes are settled on the
-    # repaired ground to say which overflow and by how much, and once more on
-    # the cut ground for the pockets of old lake floor. The cut is saved as
-    # its own ground (``outlet_incision_m``), so the repair's record still
-    # describes the repair.
+    # repaired ground to say which overflow and by how much; a second pass
+    # follows on the final climate. The cut is saved as its own ground
+    # (``outlet_incision_m``), so the repair's record still describes the
+    # repair.
     from .basin_outlets import incise as incise_outlets
     outlet_protected = repair_protected.copy()
     if author_ground is not None:
@@ -1606,6 +1606,34 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
             elev, warm_start=warm_start, land_evaporation=land_evaporation)
         warm_start = land_evaporation = None
         round_ground(grid, clim)
+        # The final climate returns the soil's evaporation as rain, so it can
+        # fill basins the first climate left dry; their overflow, and that of
+        # the pockets of a lowered lake's old floor, cuts its outlets too, in
+        # one pass on this climate. A lake the first pass cut is not cut
+        # again. The climate is not solved again for these channels
+        # (``climate_coupling.json`` lists them). Built deltas, drowned
+        # valleys and coastal deposits stand.
+        late_protected = outlet_protected.copy()
+        for fan in built_deltas:
+            late_protected.reshape(-1)[np.asarray(fan["cells"], dtype=np.int64)] = True
+        if coastal_forms_change is not None:
+            late_protected |= np.asarray(coastal_forms_change) != 0
+        if coastal_deposits is not None and coastal_deposits["change_m"] is not None:
+            late_protected |= np.asarray(coastal_deposits["change_m"]) != 0
+        late = incise_outlets(
+            grid, cfg, elev, land, lambda ground: make_hydrology(ground, clim).settle_lakes(),
+            protected=late_protected, glacial=glacial,
+            rift=None if boundary is None else (np.asarray(boundary) == RIFT),
+            already_cut=outlet_change < 0.0)
+        terrain_repair["outlet_incision_after_climate"] = late.report
+        if late.report["cut_cells"]:
+            step(f"  lake outlets on the final rainfall: "
+                 f"{late.report['outcomes'].get('applied', 0)} more cut")
+            # At the archive's precision, as the rest of the final ground.
+            elev = np.where(late.change_m < 0.0, late.elevation, elev).astype(
+                np.float32).astype(np.float64)
+            outlet_change = outlet_change + late.change_m
+        late = None
         step("hydrology: routing final rainfall without further terrain erosion")
         hyd = make_hydrology(elev, clim).run(erosion_passes=0)
         if not np.array_equal(elev, hyd.elev):
@@ -1622,6 +1650,13 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         round_ground(grid, clim)
     climate_coupling = coupling_report(
         grid, coupling_change, elev, land, clim, recomputed=recalculate_climate)
+    late_cuts = (terrain_repair.get("outlet_incision_after_climate") or {}).get("cut_cells", 0)
+    if late_cuts:
+        late_report = terrain_repair["outlet_incision_after_climate"]
+        climate_coupling["outlet_cuts_after_climate"] = {
+            "cells": late_cuts, "maximum_cut_m": late_report["maximum_cut_m"],
+            "scope": ("Lake outlets the final climate's water cut, one cell wide; the climate "
+                      "was solved on the ground before them (world/basin_outlets.py).")}
     if erosion_flow_model_version is not None:
         hyd.erosion_flow_model_version = erosion_flow_model_version
     if line_valley_cut is not None:

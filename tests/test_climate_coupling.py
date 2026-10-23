@@ -52,10 +52,23 @@ def final_reference(ctx, terrain, climates):
 
     The final pass starts where the first pass left each season's air, and
     its land returns what the first pass's soil evaporated
-    (world/override.py), so the same start reproduces it bit for bit."""
-    return Climate(ctx.grid, ctx.cfg, terrain.elev, terrain.land,
+    (world/override.py), so the same start reproduces it bit for bit. The
+    ground is the final ground before the lake outlets the final climate's
+    water cut (world/basin_outlets.py), which ``climate_coupling.json``
+    lists; :func:`climate_ground` checks that is all that differs."""
+    return Climate(ctx.grid, ctx.cfg, climate_ground(terrain), terrain.land,
                    orbital_state=terrain.clim.orbital_state).run(
                        **first_pass_start(ctx, climates))
+
+
+def climate_ground(terrain):
+    """The final ground with the second outlet pass's channels put back."""
+    ground = np.asarray(terrain.clim.elev, dtype=np.float64)
+    moved = np.asarray(terrain.elev, dtype=np.float64) != ground
+    listed = terrain.published['climate_coupling'].get('outlet_cuts_after_climate')
+    assert int(moved.sum()) == (listed["cells"] if listed else 0)
+    assert np.all(np.asarray(terrain.elev)[moved] < ground[moved])
+    return ground
 
 
 def first_pass_start(ctx, climates):
@@ -105,8 +118,12 @@ def test_final_climate_and_water_use_finished_ground_without_a_second_erosion(tm
     # After the drainage repair the water is routed once more on the finished
     # coast, where prograding deltas build land (world/delta_building.py).
     assert [passes for _water, passes in routing] == ([2, 0, 0] if changed else [0])
-    np.testing.assert_array_equal(terrain.elev, routing[0][0].elev)
-    np.testing.assert_array_equal(terrain.elev, terrain.clim.elev)
+    # The climate's ground is the finished ground, less the lake outlets the
+    # final climate's water cut (listed in climate_coupling.json); the final
+    # water is routed on the ground with them.
+    np.testing.assert_array_equal(climate_ground(terrain), routing[0][0].elev)
+    np.testing.assert_array_equal(climate_ground(terrain), terrain.clim.elev)
+    np.testing.assert_array_equal(terrain.elev, routing[-1][0].elev)
     np.testing.assert_array_equal(terrain.hyd.precip, terrain.clim.precip_annual)
     np.testing.assert_array_equal(terrain.hyd.temp, terrain.clim.temp_annual)
     assert terrain.hyd.climate is terrain.clim
@@ -122,10 +139,12 @@ def test_final_climate_and_water_use_finished_ground_without_a_second_erosion(tm
     # historical erosion basis rather than dropping it with the old object.
     assert getattr(terrain.hyd, 'erosion_flow_model_version', None) == (1 if changed else None)
     assert ('erosion_flow_model_version' in terrain.hyd.export_fields()) == changed
-    # An independent solve on the actual final terrain gives the published
+    # An independent solve on the final terrain (less the second outlet
+    # pass's channels, :func:`climate_ground`) gives the published
     # temperature and rainfall, without any lapse-only shortcut. It starts
     # from the first pass's air and soil, as the build's final pass does.
-    reference = as_saved(ctx, climate_run(Climate(ctx.grid, ctx.cfg, terrain.elev, terrain.land,
+    reference = as_saved(ctx, climate_run(Climate(ctx.grid, ctx.cfg, climate_ground(terrain),
+                                                  terrain.land,
                                                   orbital_state=terrain.clim.orbital_state),
                                            **first_pass_start(ctx, climates)))
     if changed:
@@ -166,7 +185,7 @@ def test_drainage_repair_alone_reconciles_climate_without_erosion(tmp_path, monk
     reference = as_saved(ctx, final_reference(ctx, terrain, climates))
     np.testing.assert_array_equal(reference.precip_annual, terrain.hyd.precip)
     np.testing.assert_array_equal(reference.temp_annual, terrain.hyd.temp)
-    np.testing.assert_array_equal(terrain.elev, terrain.clim.elev)
+    np.testing.assert_array_equal(climate_ground(terrain), terrain.clim.elev)
 
 
 def test_author_desert_zone_is_reapplied_once_to_the_final_solve(tmp_path, monkeypatch):

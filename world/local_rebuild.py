@@ -255,16 +255,14 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     deposit_reach = int(np.ceil(DEPOSIT_REACH_KM / (np.pi * float(grid.radius_km) / grid.h)))
 
     # The outlets humid basins cut (world/basin_outlets.py) are read off the
-    # water of whole basins. They stand as the last full rebuild cut them
-    # unless the edit moves ground on them; a basin whose water the edit
-    # changes is the next full rebuild's to measure again.
+    # water of whole basins. Each stands cut as deep as the last full rebuild
+    # cut it, into the ground as the edit leaves it; a basin whose water the
+    # edit changes is the next full rebuild's to measure again.
     incision = getattr(hyd_saved, "outlet_incision_m", None)
     incised = (np.zeros(land.shape, dtype=bool) if incision is None
                else np.asarray(incision, dtype=np.float64) != 0)
 
     def refuse_held_ground(moved_ground):
-        if np.any(moved_ground[incised]):
-            raise LocalUnavailable("the edit reshapes a lake outlet a river cut")
         if np.any(moved_ground[fan]):
             raise LocalUnavailable("the edit reshapes a delta the world built out into the sea")
         if formed.any() and (_dilate(moved_ground, reach) & formed).any():
