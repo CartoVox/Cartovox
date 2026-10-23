@@ -561,6 +561,8 @@ reshapes their coasts, so the rivers, towns and names along them can change.
 - VTT note pins default to Sparse, at most 128 spread over a map, with All
   and None to choose from. Hex sheets can have up to 100,000 hexes, and an
   Atlas VTT collection can be up to 512 MB.
+- Undoing a token's move right after renaming it now says the move was
+  undone, instead of only "Saved."
 
 ## The living world
 
