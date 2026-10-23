@@ -309,8 +309,12 @@ class LoreForge:
             return la, lo
 
         # A river is as near as its course, not its mouth: a capital on its
-        # upper reaches, above a lake it runs through, lies on it.
-        courses = self._river_course_points() if bucket == "rivers" else {}
+        # upper reaches, above a lake it runs through, lies on it. A desert is
+        # as near as its nearest ground, not its centre: a capital at its
+        # edge lies beside it, and an edit that moves the far side of a
+        # desert does not move how near it is to a realm on this side.
+        courses = (self._river_course_points() if bucket == "rivers" else
+                   self._desert_ground_points() if bucket == "deserts" else {})
         best = None
         # Every named record, wherever it stands in the list, and every named
         # river with a traced course whether or not it is among the measured
@@ -369,6 +373,35 @@ class LoreForge:
             if cells.size:
                 self._course_points[number] = (lat[cells], lon[cells])
         return self._course_points
+
+    def _desert_ground_points(self):
+        """Each named desert's ground by number, as (latitudes, longitudes):
+        the deserts the Worldbook measures (worldbook.py), numbered as it
+        numbers them. Empty without the civilisation's ground and biomes,
+        whose deserts are measured at their recorded centres."""
+        cached = getattr(self, "_desert_points", None)
+        if cached is not None:
+            return cached
+        self._desert_points = {}
+        grid = getattr(self.civ, "g", None)
+        land = getattr(self.civ, "land", None)
+        biome = getattr(self.civ, "biome", None)
+        numbers = {int(key[1:]) for key in (self.names.get("deserts") or {})
+                   if str(key)[1:].isdigit()}
+        if grid is None or land is None or biome is None or not numbers:
+            return self._desert_points
+        from .analysis import label_components, numbered
+        from .biomes import BIOME_INDEX
+        desert = np.asarray(land, dtype=bool) & np.isin(np.asarray(biome), [
+            BIOME_INDEX["hot_desert"], BIOME_INDEX["cold_desert"], BIOME_INDEX["polar_desert"]])
+        _, components = label_components(grid, desert, min_area_km2=60000.0)
+        order = (self.names.get("feature_order") or {}).get("deserts")
+        lat, lon = np.asarray(grid.lat2d_deg, dtype=float), np.asarray(grid.lon2d_deg, dtype=float)
+        for number, component in numbered(components, order, 12):
+            if number in numbers:
+                rows, cols = component["cells"].T
+                self._desert_points[number] = (lat[rows, cols], lon[rows, cols])
+        return self._desert_points
 
     @staticmethod
     def _nearest_point(lat, lon, course):
