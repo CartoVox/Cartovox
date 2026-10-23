@@ -229,7 +229,24 @@
         delete host.dataset.createPendingPath;
       }
 
+      /* Generate with a map still attached would keep building from the map
+         under a Generate label. The bridge asks first: keep the map (and
+         stay on Import/Draw) or start a clean generated world. */
       function chooseSegment(pathId) {
+        const bridge = win.AtlasEditorBridge;
+        if (pathId === 'generate' && bridge?.state?.terrainImportUpload
+            && DOOR_PATHS.includes(tab()?.dataset.createPath || '')
+            && typeof bridge.leaveImportDraft === 'function') {
+          Promise.resolve(bridge.leaveImportDraft()).then((leave) => {
+            if (leave) switchSegment(pathId);
+            else syncSegments();
+          });
+          return;
+        }
+        switchSegment(pathId);
+      }
+
+      function switchSegment(pathId) {
         const state = tab()?.dataset.createRouteState;
         const purpose = rememberedPurpose();
         if (tab()?.dataset.createPath === pathId && state !== 'asking') {

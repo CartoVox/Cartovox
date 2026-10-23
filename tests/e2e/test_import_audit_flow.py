@@ -148,3 +148,40 @@ def test_a_plate_map_fills_the_tectonic_director_and_its_motions_reach_the_build
     sent = request.value.post_data_json["tectonic_intent"]
     assert sorted(plate["guide_region"] for plate in sent["plates"]) == sorted([west["id"], middle["id"]])
     assert sent["cratons"] == []
+
+
+def test_choosing_generate_with_a_map_attached_asks_to_keep_it_or_start_clean(atlas_page):
+    """The audit chose Generate with an import draft still attached: the label
+    changed and everything else stayed the import's. Now the switch says the
+    map is kept, and offers a clean generated world instead."""
+    from playwright.sync_api import expect
+    from test_tectonic_import_guide import coast
+
+    page = open_create(atlas_page)
+    page.locator('.create-route-segment[data-create-segment="own"]').click()
+    _upload(page, "coast.png", coast()[1])
+    generate = page.locator('.create-route-segment[data-create-segment="generate"]')
+    dialog = page.locator("#text-input-modal")
+
+    generate.click()
+    expect(dialog).to_be_visible()
+    expect(page.locator("#text-input-title")).to_have_text("Your map is still in Create")
+    expect(page.locator("#text-input-description")).to_contain_text(
+        "coast.png is kept as your Import/Draw draft")
+    expect(page.locator("#text-input-description")).to_contain_text("Saved worlds")
+    page.locator("#text-input-alternative").click()
+    expect(dialog).to_be_hidden()
+    # Kept: the map, its route and its steps.
+    assert page.evaluate("Boolean(state.terrainImportUpload)")
+    expect(page.locator('.create-route-segment[data-create-segment="own"]')).to_have_attribute(
+        "aria-pressed", "true")
+    assert page.evaluate("document.getElementById('tab-explorer').dataset.createPath") == "import"
+
+    generate.click()
+    expect(dialog).to_be_visible()
+    page.locator("#text-input-submit").click()
+    expect(dialog).to_be_hidden()
+    page.wait_for_function("document.getElementById('tab-explorer').dataset.createPath === 'generate'")
+    assert page.evaluate("state.terrainImportUpload") is None
+    expect(generate).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#create-step-describe")).to_be_visible()

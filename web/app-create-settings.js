@@ -244,12 +244,34 @@
         return out;
       }
 
-      async function resetAllCreateInputs() {
+      /* Generate chosen while a map is still attached. Every build would be
+         made from the map, so Create stays on Import/Draw with the map kept
+         unless the author starts clean, which is Reset all without asking
+         twice. True when Generate may open. */
+      async function leaveImportForGenerate() {
+        const upload = state.terrainImportUpload;
+        if (!upload) return true;
+        const say = (key, values) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+          ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+        const answer = await actions.requestConfirmation({
+          eyebrow: 'Create',
+          title: upload.drawn ? 'Your drawing is still in Create' : 'Your map is still in Create',
+          description: say('{name} is kept as your Import/Draw draft, and while it is attached every world is built from it, so Create stays on Import/Draw. Start a clean generated world to return every Create input to its default, as Reset all does. Saved worlds and named recipes are not changed.',
+            { name: upload.name || (upload.drawn ? 'Your drawing' : 'Your map') }),
+          confirmLabel: 'Start a clean generated world',
+          alternativeLabel: upload.drawn ? 'Keep my drawing' : 'Keep my map',
+        });
+        if (answer !== true) return false;
+        return resetAllCreateInputs({ confirmed: true });
+      }
+
+      async function resetAllCreateInputs(options = {}) {
         const count = Object.keys(collectSettingsOverrides()).length;
         const hasImport = Boolean(state.terrainImportUpload);
         const nationCount = services.nationBriefDomain.payload()?.realms?.length || 0;
         const hasTectonicIntent = Boolean(services.tectonicDirectorDomain.payload());
-        const confirmed = await actions.requestConfirmation({
+        // Asked already (leaveImportForGenerate); a click passes its event.
+        const confirmed = options?.confirmed === true || await actions.requestConfirmation({
           eyebrow: 'Create',
           title: 'Return every Create input to default?',
           description: [
@@ -434,6 +456,7 @@
         applyRecipe,
         collectSettingsOverrides,
         resetAllCreateInputs,
+        leaveImportForGenerate,
         loadSettingsSchema,
         loadSettingsHelp,
         renderSettings,
