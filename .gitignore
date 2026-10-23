@@ -319,6 +319,7 @@ services/delta-service/node_modules/
 !docs/scientific-evidence/hadal-deeps-2026-10-23/*.md
 !docs/scientific-evidence/wet-lowlands-2026-10-23/*.md
 !docs/scientific-evidence/sculpt-shape-limit-2026-10-23/*.md
+!docs/scientific-evidence/humid-basin-outlets-2026-10-23/*.md
 !docs/ui-evidence/v11-*-2026-10-20/*.md
 !docs/testing/orogen-remaining-workflows-2026-10-19.md
 !docs/testing/orogen-workflow-batch-2026-10-19.md
