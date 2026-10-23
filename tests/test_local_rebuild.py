@@ -100,7 +100,7 @@ def worlds(tmp_path_factory):
             atlas_enabled=False)
         lat, lon = _ridge_site(built)
         edits = {"elevation_nudges": [{
-            "id": "edit_local_ridge", "lat": lat, "lon": lon, "radius_km": 150.0,
+            "id": "edit_local_ridge", "lat": lat, "lon": lon, "radius_km": 110.0,
             "mode": "delta", "delta_m": 1200.0, "strength": 1.0, "aspect": 2.0,
             "bearing_deg": 0.0}]}
 
