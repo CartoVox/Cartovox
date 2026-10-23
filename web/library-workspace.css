@@ -90,7 +90,10 @@
   min-width: 150px; min-height: 36px; border-radius: 5px;
   display: inline-flex; justify-content: space-between; gap: var(--space-5);
 }
-#app .library-continue-actions .btn::after { content: '↗'; font-size: var(--text-lg); }
+#app .library-continue-actions .btn-primary::after { content: '↗'; font-size: var(--text-lg); }
+/* Rename sits beside Resume, quieter than it. */
+#app .library-continue-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+#app .library-continue-actions .btn-ghost { min-width: 0; justify-content: center; }
 #app .library-continue-details {
   width: 100%; min-width: 0;
   border-top: 1px solid var(--rule);
@@ -178,6 +181,8 @@
   margin: 0;
   font-family: var(--mono); font-size: var(--text-xs); color: var(--ink-3);
 }
+/* A figure a first build has not measured yet: quieter than a measurement. */
+#app .world-card .card-details .card-unsolved { font-style: italic; }
 
 /* --- empty-library head ---------------------------------------------------- */
 /* The heading and its action bar each keep their full available width. */

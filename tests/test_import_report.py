@@ -56,6 +56,41 @@ def test_an_author_sea_level_is_not_reported_as_a_guess():
     assert "Sea level" not in _titles(report, "uncertain")
 
 
+def test_a_two_colour_coastline_has_no_sea_level_to_doubt():
+    """The audit's binary outline was warned that its "sea floor runs
+    continuously up onto its land": a ramp warning for a sheet with two
+    colours and no ramp, whose coast was read from those colours."""
+    result = inspect(_mask(), "mask.png")
+    assert result["using_kind"] == "land-water"
+    assert result["interpretation"]["method"] not in (
+        "explicit land and water mask", "brightness above sea level")
+    assert "Sea level" not in _titles(result["report"], "uncertain")
+    assert "continuously" not in result["report"]["markdown"]
+
+
+def test_the_build_record_tells_a_coastline_mask_from_supplied_heights():
+    """The audit's build record said "Built on an imported heightfield" for a
+    binary coastline with no height guide. The saved recipe now names the
+    source, whose elevations they are, and each guide by file and hash."""
+    from test_tectonic_import_guide import guide_input
+    from world.import_workshop import prepare_generation, terrain_provenance
+
+    mask = prepare_generation(_mask(), "outline.png", kind="land-water",
+                              guides=guide_input("plate-colors"))["report"]
+    record = terrain_provenance(mask)
+    assert record["source"] == "coastline mask" and record["relief"] == "generated"
+    assert record["filename"] == "outline.png"
+    (plates,) = record["guides"]
+    assert plates["label"] == "Tectonic plate map" and plates["filename"] == "plates.png"
+    assert plates["detail"] == "2 plate regions" and len(plates["sha256"]) == 64
+
+    heights = terrain_provenance(prepare_generation(_heightmap(), "hill.png",
+                                                    kind="heightfield")["report"])
+    assert heights["source"] == "heightmap" and heights["relief"] == "supplied"
+    assert heights["guides"] == []
+    assert terrain_provenance(None) is None
+
+
 def test_a_flat_mask_says_relief_is_generated_and_names_are_not_carried():
     report = inspect(_mask(), "mask.png", kind="land-water",
                      intents=["names", "borders", "coastline", "dragons"])["report"]

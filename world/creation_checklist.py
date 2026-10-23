@@ -479,7 +479,10 @@ def plan(*, path_id: str = "", purpose_id: str = "",
         if generation_inputs.get('overrides'):
             morphology += ' · custom settings'
         from .generation_inputs import tectonic_intent
-        if tectonic_intent(generation_inputs.get('tectonic_intent')) is not None:
+        # An imported map stays the source: motions given to its plate map's
+        # regions do not make it a drawn world.
+        if (tectonic_intent(generation_inputs.get('tectonic_intent')) is not None
+                and source_kind != 'imported'):
             source_kind = 'drawn'
 
     steps = []

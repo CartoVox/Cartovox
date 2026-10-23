@@ -50,9 +50,12 @@ def test_native_decision_maps_preserve_sources_and_disclose_proxy_costs(atlas_pa
         page.locator('[data-map-variant="travel_days"]').check()
         settled(view)
         expect(page.locator('.map-property-head')).to_contain_text(unit)
-        expect(page.locator('.map-reading-note')).to_contain_text("Travel's itinerary time")
-        page.locator('.map-reading-note').scroll_into_view_if_needed()
-        expect(page.locator('.map-reading-note')).to_be_visible()
+        # The view's own reading note; a seasonal map (Maritime, da9c7c2b)
+        # also shows the shared season's note above its key.
+        note=page.locator('.map-reading-note:not([data-map-season-note])')
+        expect(note).to_contain_text("Travel's itinerary time")
+        note.scroll_into_view_if_needed()
+        expect(note).to_be_visible()
         recipe=page.evaluate('view=>state.mapCatalog.find(v=>v.id===view).dynamic.derived_recipe',view)
         assert recipe['model_version'] == 2
         # Capture the real rendered map and controls, with optional vectors absent.

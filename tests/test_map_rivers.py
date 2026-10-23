@@ -114,6 +114,117 @@ def test_thinning_reduces_a_drawn_stroke_to_one_cell():
 
 OPERATIONS = [{"op": "despeckle", "min_cells": 8}]
 
+OCEAN = (68, 136, 184)
+
+
+def outline(*, ink=False, width=900, height=600):
+    """A river-free coastline with a pixel edge: inlets, straits and islands
+    one or two pixels of the coarse grid wide, the sea's colour throughout,
+    and optionally the coast drawn in dark ink, as the audited sheet was."""
+    from PIL import ImageFilter
+    rng = np.random.default_rng(5)
+    coarse = rng.random((height // 5, width // 5))
+    for _ in range(4):
+        coarse = (coarse + np.roll(coarse, 1, 0) + np.roll(coarse, -1, 0)
+                  + np.roll(coarse, 1, 1) + np.roll(coarse, -1, 1)) / 5.0
+    yy, xx = np.mgrid[0:coarse.shape[0], 0:coarse.shape[1]]
+    centre = np.hypot((yy - coarse.shape[0] / 2) / coarse.shape[0],
+                      (xx - coarse.shape[1] / 2) / coarse.shape[1])
+    field = coarse - centre * 0.6
+    land = field > np.quantile(field, 0.62)
+    land = np.asarray(Image.fromarray(land.astype(np.uint8) * 255).resize(
+        (width, height), Image.Resampling.NEAREST)) > 127
+    rgb = np.where(land[..., None], np.uint8(255), np.array(OCEAN, np.uint8)).astype(np.uint8)
+    if ink:
+        inner = np.asarray(Image.fromarray(land.astype(np.uint8) * 255).filter(
+            ImageFilter.MinFilter(5))) > 127
+        rgb[land & ~inner] = (30, 34, 40)
+    stream = io.BytesIO()
+    Image.fromarray(rgb).save(stream, format="PNG")
+    return stream.getvalue()
+
+
+@pytest.mark.parametrize("ink", [False, True])
+def test_a_river_free_outline_keeps_its_water_unless_asked(ink):
+    """The audited defect: a binary outline with no river on it was said to
+    hold rivers, "Keep the rivers I drew" was chosen for the author, and the
+    fill joined its straits and inlets into land. Nothing on such a sheet says
+    "river", so the reading says it is unsure and leaves the water alone."""
+    data = outline(ink=ink)
+    unanswered = iw.inspect(data, "outline.png", OPERATIONS, complete_world=False)
+    water = iw.inspect(data, "outline.png", OPERATIONS, import_rivers="water",
+                       complete_world=False)
+    rivers = unanswered["map_rivers"]
+    assert rivers["chosen"] == "auto" and rivers["mode"] == "water"
+    assert rivers["confidence"] == "low" and rivers["recommended_mode"] == "water"
+    assert rivers["enabled"] is False and rivers["count"] == 0
+    assert unanswered["after"] == water["after"]
+    assert unanswered["land_mask_data_url"] == water["land_mask_data_url"]
+    # Most narrow water does not read as a drawn line at all, and is said so.
+    assert rivers["candidates"] > 50 and rivers["channels_left"] >= rivers["candidates"] - 2
+    assert any("stay water either way" in line for line in rivers["evidence"])
+
+
+def test_a_river_free_outline_kept_as_rivers_changes_little_and_says_how_much():
+    """Asked to keep its "rivers" anyway, the outline fills only what reads as
+    a stroke -- not every inlet -- and the review says exactly what changed."""
+    data = outline()
+    author = iw.inspect(data, "outline.png", OPERATIONS, import_rivers="author",
+                        complete_world=False)
+    water = iw.inspect(data, "outline.png", OPERATIONS, import_rivers="water",
+                       complete_world=False)
+    change = author["map_rivers"]["change"]
+    assert change == water["map_rivers"]["change"], "the change is shown before it is made"
+    assert 0 < change["land_share_points"] < 0.2
+    assert change["landmasses_as_drawn"] == water["after"]["landmasses"]
+    assert change["landmasses_with_rivers"] == author["after"]["landmasses"]
+    assert author["after"]["land_share"] - water["after"]["land_share"] < 0.002
+
+
+def test_rivers_drawn_in_their_own_colour_are_kept_with_high_confidence():
+    data = sheet()
+    unanswered = iw.inspect(data, "map.png", OPERATIONS, kind="land-water")
+    rivers = unanswered["map_rivers"]
+    assert rivers["confidence"] == "high" and rivers["mode"] == "author"
+    assert rivers["chosen"] == "auto" and rivers["count"] >= 3
+    # One connected network, drawn in a blue that is neither sea nor land.
+    assert rivers["own_colour_strokes"] >= 1
+    # The answer the reading recommends is the one the build is given.
+    prepared = iw.prepare_generation(data, "map.png", OPERATIONS, kind="land-water")
+    assert prepared["report"]["map_rivers"]["mode"] == "author"
+    assert prepared["report"]["map_rivers"]["count"] == rivers["count"]
+    json.dumps(prepared["report"]["map_rivers"])
+
+
+def test_only_the_drawn_lines_are_filled():
+    """Precision, not just recall: every cell "Keep the rivers I drew" turns
+    to land lies on a line the author drew."""
+    _cleaned, land, reading = _read(sheet())
+    drawn = np.zeros(land.shape, dtype=bool)
+    image = Image.new("L", (land.shape[1], land.shape[0]), 0)
+    pen = ImageDraw.Draw(image)
+    for line, thickness in LINES:
+        pen.line([(fx * land.shape[1], fy * land.shape[0]) for fx, fy in line],
+                 fill=255, width=thickness + 4, joint="curve")
+    drawn |= np.asarray(image) > 0
+    filled = map_rivers.repaired_land(land, reading) & ~land
+    assert filled.any()
+    assert (filled & ~drawn).sum() <= 0.02 * filled.sum()
+
+
+def test_keeping_the_water_still_shows_the_candidate_channels():
+    """The candidates and what they would change are on the review whichever
+    answer is chosen, so "They are not rivers" can be checked too."""
+    water = iw.inspect(sheet(), "map.png", OPERATIONS, kind="land-water",
+                       import_rivers="water")
+    rivers = water["map_rivers"]
+    assert rivers["mode"] == "water" and rivers["count"] == 0
+    assert rivers["found"] >= 3
+    assert rivers["overlay_data_url"].startswith("data:image/png")
+    assert rivers["change"]["filled_cells"] > 0
+    assert not any(key.startswith("_") for key in rivers)
+    json.dumps(rivers)
+
 
 def test_the_author_chooses_whose_rivers_the_world_gets():
     """Three answers, and only one of them leaves the blue in the coastline.
@@ -160,9 +271,10 @@ def test_the_chosen_mode_is_what_generation_is_prepared_with():
                           import_rivers=mode)
         assert prepared["report"]["realized_land_fraction"] == pytest.approx(
             seen["after"]["land_share"], abs=0.01)
-    # An unknown answer is the safe one, not a crash.
-    assert iw.river_mode("nonsense") == "author"
-    assert iw.river_mode(None) == "author"
+    # An unknown answer is the reading's own, not a crash.
+    assert iw.river_mode("nonsense") == "auto"
+    assert iw.river_mode(None) == "auto"
+    assert iw.river_mode(True) == "author"
     assert iw.river_mode(False) == "water"
 
 

@@ -123,6 +123,8 @@ def inputs_hash(inputs: Mapping[str, Any]) -> str:
         # from before the field existed, under the same name.
         normalised.pop("region_briefs", None)
     if normalised is not None:
+        # A dismissed suggestion changes the reading, never the world.
+        normalised.pop("dismissed", None)
         # Fields added after a brief was named keep its name while they ask
         # for nothing: one world and connected peoples are what an older
         # brief already meant.

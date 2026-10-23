@@ -85,3 +85,23 @@ def test_the_scale_is_loaded_after_the_geometry_it_reads():
     # The scale hides through its hidden attribute, which the reset layer in
     # styles.css enforces over the readout line's own display.
     assert "[hidden] { display: none !important; }" in (WEB / "styles.css").read_text(encoding="utf-8")
+
+
+def test_a_change_of_language_redraws_the_scale():
+    # "at the equator" is written in the interface language; it used to stay
+    # in the old language until the map next moved or resized.
+    result = _run("""
+      const listeners = new Map();
+      const win = {
+        addEventListener: (type, fn) => listeners.set(type, fn),
+        removeEventListener: (type, fn) => { if (listeners.get(type) === fn) listeners.delete(type); },
+        requestAnimationFrame: () => 1,
+      };
+      const doc = { getElementById: id => (id === 'map-container' || id === 'map-viewport') ? {} : null };
+      const api = scale.create(doc, win);
+      api.init();
+      const listening = listeners.has('atlas:interface-language-changed');
+      api.dispose();
+      process.stdout.write(JSON.stringify([listening, listeners.has('atlas:interface-language-changed')]));
+    """)
+    assert result == [True, False]

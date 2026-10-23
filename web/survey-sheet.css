@@ -1359,6 +1359,8 @@ body {
 #app .interaction-progress-note { margin-top: var(--space-2); color: var(--ink-3); font-size: var(--text-sm); }
 #app .generation-health { margin: 6px 0 0; color: var(--ink-3); font-size: var(--text-sm); }
 #app .generation-health.is-warning { color: var(--warning); }
+/* A queued run: why its own clock has not started, and a link to the work it waits behind. */
+#app .generation-queue { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 6px 0 0; color: var(--ink-3); font-size: var(--text-sm); }
 #app .generation-recipe-note { display: flex; align-items: center; gap: 10px; padding: 10px 22px 14px; border-top: 1px solid var(--line); }
 #app .modal-foot .btn { height: var(--control-h); }
 

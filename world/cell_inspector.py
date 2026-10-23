@@ -345,13 +345,34 @@ def _oasis_site_name(world_dir: str, cell: tuple[int, int], width: int) -> Optio
     return None
 
 
+def _farmed(nearest_km: Optional[float]) -> bool:
+    """Whether a settlement farms this cell: one stands on it.
+
+    The generator gives a settlement's fields no reach of their own. The
+    irrigation reaches (decision_maps.irrigation_sources: 35 km from a
+    reliable river or fresh lake, 8 km from an oasis, 15 km from a flood)
+    run from the water to the cell, and a town is scored, and its dossier
+    says what waters its fields, at the town's own cell
+    (civilization._town_score, gazetteer). The inspector reads farming the
+    same way rather than inventing a field radius around towns.
+    """
+    return nearest_km is not None and nearest_km <= 0.0
+
+
 def _irrigation_reading(world_dir: str, summary: Mapping[str, Any], data: Any,
                         row: int, col: int, shape: tuple[int, int], radius_km: float,
-                        city_names: Mapping[str, Any]) -> Optional[dict[str, Any]]:
+                        city_names: Mapping[str, Any], *,
+                        farmed: bool = False) -> Optional[dict[str, Any]]:
     """What waters the fields at this land cell, as the Agricultural calendar
     reads it (decision_maps.irrigation_classes): the kind, the share of a
     canal's water it gives, the source and a sentence naming it. None where
-    nothing does."""
+    nothing does.
+
+    The calendar's reading is what the water *could* do. Only where a
+    settlement stands within reach of its fields (``farmed``) does the
+    sentence say fields are watered; elsewhere it says they could be. A
+    world with no towns read "Irrigated from the Rasiduat-Ahr: fields are
+    watered...", fields nobody had sown."""
     from .decision_maps import IRRIGATION_CREDITS, irrigation_source_at
     held = _irrigation_sources(data, shape)
     if held is None:
@@ -368,7 +389,10 @@ def _irrigation_reading(world_dir: str, summary: Mapping[str, Any], data: Any,
     if kind == "perennial":
         name = river_name
         what = name or ("a fresh lake" if bool(fields["lake"][cell]) else "a river that flows all year")
-        text = f"Irrigated from {what}{away}: fields are watered in any season short of rain."
+        text = (f"Irrigated from {what}{away}: fields are watered in any season short of rain."
+                if farmed else
+                f"Could be irrigated from {what}{away}: fields here would be watered in any "
+                "season short of rain. No settlement farms it yet.")
         credit = IRRIGATION_CREDITS[1]
     elif kind == "oasis":
         word = ("oasis" if "aridity" in fields and float(fields["aridity"][cell]) < 0.5
@@ -381,15 +405,22 @@ def _irrigation_reading(world_dir: str, summary: Mapping[str, Any], data: Any,
             source = f"{name}, an oasis" if word == "oasis" else f"{name}, a spring"
         else:
             source = "an oasis" if word == "oasis" else "a spring"
-        text = f"Irrigated from {source}{away}: groundwater waters its fields all year."
+        text = (f"Irrigated from {source}{away}: groundwater waters its fields all year."
+                if farmed else
+                f"Could be irrigated from {source}{away}: groundwater would water fields here "
+                "all year. No settlement farms it yet.")
         credit = IRRIGATION_CREDITS[2]
     else:
         name = river_name
         text = (f"Seasonal flood farming on {name or 'an unnamed river'}"
                 f"{away}: crops are sown on the falling flood, about half the water of a "
-                "river that flows all year.")
+                "river that flows all year."
+                if farmed else
+                f"Seasonal flood farming is possible on {name or 'an unnamed river'}"
+                f"{away}: crops could be sown on the falling flood, about half the water of "
+                "a river that flows all year. No settlement farms it yet.")
         credit = IRRIGATION_CREDITS[3]
-    return {"kind": kind, "credit": credit,
+    return {"kind": kind, "credit": credit, "farmed": bool(farmed),
             "source": {"row": cell[0], "col": cell[1], "distance_km": found["distance_km"],
                        "name": name, "river_id": river["river_id"] if river else None},
             "text": text}
@@ -947,6 +978,10 @@ def inspect_world_cell(world_dir: str, latitude: float,
             raise ValueError("pick_km must be a non-negative number")
         radius_km = _planet_radius_km(read, world_dir)
         nearby: list[tuple[float, dict[str, Any]]] = []
+        # The nearest settlement at any distance: the place summary names it,
+        # and whether it is near enough to farm here decides how the water
+        # reading is worded (``_farmed``).
+        nearest_settlement: Optional[dict[str, Any]] = None
         for prefix, group, tier in (
                 ("C", "cradles", "Capital"),
                 ("s", "secondary_centres", "Regional centre"),
@@ -967,6 +1002,13 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 # option". Within the pointer's reach it is offered too.
                 away_km = 0.0 if exact else _cell_distance_km(
                     (row, col), settlement_cell, shape, radius_km)
+                if nearest_settlement is None or away_km < nearest_settlement["distance_km"]:
+                    nearest_id = f"{prefix}{index}"
+                    nearest_settlement = {
+                        "id": nearest_id,
+                        "name": str(city_names.get(nearest_id)
+                                    or settlement.get("name") or nearest_id),
+                        "tier": tier, "distance_km": away_km}
                 if not exact and not away_km <= reach_km:
                     continue
                 place_id = f"{prefix}{index}"
@@ -1279,8 +1321,9 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "delta": _delta_reading(summary, row, col, width) if land else None,
                 # What waters the fields here: a reliable river or lake, an
                 # oasis or spring, or a river's yearly flood.
-                "irrigation": (_irrigation_reading(world_dir, summary, data, row, col, shape,
-                                                   radius_km, city_names)
+                "irrigation": (_irrigation_reading(
+                    world_dir, summary, data, row, col, shape, radius_km, city_names,
+                    farmed=_farmed(nearest_settlement and nearest_settlement["distance_km"]))
                                if land and not lake else None),
                 "river_regime_id": (
                     channel_regime_id if channel_regime_id > 0 else None),
@@ -1453,6 +1496,10 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "realm_entity_id": (
                     f"realms:{realm_key}" if realm_key else None),
                 "settlement": settlement_at_cell,
+                "nearest_settlement": (
+                    {**nearest_settlement,
+                     "distance_km": _round(nearest_settlement["distance_km"], 0)}
+                    if nearest_settlement else None),
             },
             "fantasy": {
                 "classification_id": fantasy_id if fantasy_id > 0 else None,

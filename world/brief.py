@@ -7,11 +7,12 @@ import math
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .config import PlanetConfig, apply_dict_overrides
 from .presets import PRESETS, get_preset_config
 from .names import FAMILY_ORDER, LEGACY_FAMILY_ORDER
+from .ui_text import Text, message as ui_message
 
 
 #: 3: the graded controls gained their neutral middle ("auto": as the land
@@ -310,7 +311,18 @@ BRIEF_SCHEMA: Tuple[BriefField, ...] = (
     BriefField("climate_zones", "zones", [], "Placed climates",
                "climates laid on the largest continent when the world is built "
                "(world/climate_zones.py)", control="brief-climate-zones"),
+    # Suggestions the author said are not what they meant: [{"field",
+    # "clause"}]. Kept with the clause they were read from, so editing that
+    # clause offers them again.
+    BriefField("dismissed", "dismissals", [], "Dismissed suggestions",
+               "nothing: the reading leaves these suggestions out of Apply "
+               "all and the search question until their clause changes",
+               control="brief-thesis-reading"),
 )
+
+#: The most dismissals a brief keeps, and the longest clause it keeps one by.
+MAX_DISMISSED = 64
+MAX_DISMISSED_CLAUSE = 600
 
 BRIEF_FIELDS: Dict[str, BriefField] = {field.path: field for field in BRIEF_SCHEMA}
 
@@ -466,7 +478,10 @@ THESIS_CUES = (
     # A plain "sea" is an inner one only where the words put it inside the
     # land: "a central sea", "a sea at its heart", "a sea in the middle";
     # "the sea in the middle of the world" is the ocean, and stays unread.
-    (r"\b(inner sea|inland sea|enclosed sea|great gulf|middle sea|"
+    # Plural too ("large inland seas"), except where the plural is the
+    # land coverage that has no world ocean ("inland seas only").
+    (r"\b(inner seas?|(?<!only )inland seas?(?!\s+only)|enclosed seas?|"
+     r"great gulf|middle sea|"
      r"ringed sea|land-?locked sea|central sea|a sea (?:at|in) (?:its|the) "
      r"(?:heart|centre|center|core|middle|midst))\b",
      "topology.archetype", "inland_sea", "an inner sea"),
@@ -1124,6 +1139,27 @@ THESIS_UNSUPPORTED = (
      r"levitating (rock|stone|land))\b",
      "CartoVox can't build floating land as terrain. It can be one of the "
      "world's places of power, and part of your own lore."),
+    # A habitable moon of a giant planet: the audit's Elaris. Its own day,
+    # year and light can be set; the giant beside it cannot.
+    (r"\b(gas giant|ice giant|giant host|host planet|moon of a giant|"
+     r"moon of the giant)\b",
+     Text("CartoVox builds a planet that orbits its star. A giant host "
+          "planet's tides, eclipses and place in the sky aren't modelled; the "
+          "world's own day, year and sunlight can be set in Planet. Keep the "
+          "host in your story.")),
+    (r"\b(pair is separating|pairs are separating|continents are separating|"
+     r"drifting apart|rifting apart|pulling apart|approaching collision|"
+     r"on a collision course|colliding continents|continents colliding|"
+     r"converging continents)\b",
+     Text("Which continents drift apart or close in isn't read from the "
+          "description. Tectonics → Tectonic Director draws plate motions by "
+          "hand.")),
+    (r"\b(temperate continents?|tropical continents?|warm continents?|"
+     r"cold continents?|frozen continents?|icy continents?|arid continents?|"
+     r"desert continents?|jungle continents?)\b",
+     Text("The climate of one particular continent isn't something CartoVox "
+          "can aim at yet: its latitude decides it. A placed climate (“a cold "
+          "north”) steers part of the land.")),
     # An exact count of polities is the one number authors most often ask
     # for and the one the pipeline cannot promise. Continents are counted on
     # the structural preview, before any people exist; realms are grown
@@ -1267,6 +1303,11 @@ THESIS_ADVICE = {
     "length": ("Two or three sentences work best: what the world is, what "
                "is scarce or contested, and what the map must show."),
 }
+
+#: Silhouettes that say how many continents there are. A count stated
+#: elsewhere in the description wins over them; an archipelago (None) beside
+#: one becomes islands among the continents.
+_COUNTED_SILHOUETTES = {"pangaea": 1, "twin_hemispheres": 2, "archipelago": None}
 
 #: Which brief control each cue field lives in, for the client's Apply.
 THESIS_FIELD_CONTROLS = {
@@ -1417,6 +1458,15 @@ def _zone_cue(grouping: Dict[str, Any], continent: Optional[Dict[str, Any]],
                      "open ocean around them and no sea lane in or out")
     notes = list(grouping["notes"])
     per = grouping.get("per_zone")
+    made = grouping.get("continents")
+    if made and continent and made != int(continent.get("target", 0)):
+        notes.append(f"“{grouping['evidence']}” makes {made} continents, not "
+                     f"{continent['target']}: the continent count comes from "
+                     "the count, and the zones share it out.")
+    elif made and not continent:
+        notes.append(f"“{grouping['evidence']}” makes {made} continents: add a "
+                     f"continent count ({made} continents) so the geography "
+                     "lays that many down.")
     if per and continent and per * zones != int(continent.get("target", 0)):
         notes.append(f"{zones} zones of {per} continents make {per * zones}, "
                      f"not {continent['target']}: the continent count comes "
@@ -1445,10 +1495,99 @@ def _zone_cue(grouping: Dict[str, Any], continent: Optional[Dict[str, Any]],
                            for name, value in values.items())}, notes)
 
 
+#: What a size ranking is measured as, said beside the check it becomes.
+GRADED_NOTE = Text("Measured as the larger half of the major continents at "
+                   "least twice the area of the smaller half; how many of "
+                   "each size is not checked.")
+
+
+def _shape_check_cues(text: str, brief: Dict[str, Any], counts: Dict[str, Any],
+                      archipelago_hits: List[tuple], echoes: List[Dict[str, Any]],
+                      skip: Sequence[Tuple[int, int]]) -> List[Dict[str, Any]]:
+    """Shape requests the search can measure, offered as Prefer checks.
+
+    The size ranks a description gives its continents, archipelagos beside a
+    stated continent count, and the phrases of world/thesis_checks.py. One
+    request per measure; a later phrase for the same measure is an echo.
+    """
+    from .thesis_checks import GRADED_RULE, ISLANDS_RULE, check_cue, read_checks
+    cues: List[Dict[str, Any]] = []
+    sizes = counts["sizes"]
+    if counts["graded"]:
+        first, last = sizes[0], sizes[-1]
+        cue = check_cue(GRADED_RULE, "large and small continents",
+                        at=first["start"], brief=brief,
+                        evidence=text[first["start"]:last["end"]],
+                        approximate=True, note=GRADED_NOTE)
+        if cue:
+            cue["span"] = [first["start"], last["end"]]
+            cues.append(cue)
+    if archipelago_hits:
+        start, evidence = archipelago_hits[0]
+        cue = check_cue(ISLANDS_RULE, "many islands among the continents",
+                        at=start, evidence=evidence, brief=brief)
+        if cue:
+            cues.append(cue)
+    found, _spans = read_checks(text, brief, skip=[*skip, *counts["spans"]])
+    held = {cue["field"]: cue for cue in cues}
+    for cue in found:
+        won = held.get(cue["field"])
+        if won is None:
+            held[cue["field"]] = cue
+            cues.append(cue)
+        elif cue["evidence"] != won["evidence"]:
+            echoes.append(_echo(cue["field"], "brief-prefer", cue["at"],
+                                cue["evidence"], cue["label"], won["evidence"],
+                                same=cue["value"] == won["value"]))
+    return cues
+
+
+def _setting_words(value: Any) -> str:
+    if isinstance(value, bool):
+        return "on" if value else "off"
+    if isinstance(value, (int, float)):
+        return f"{value:g}"
+    return str(value)
+
+
+def _mark_overrides(cues: List[Dict[str, Any]], settings: Any,
+                    touched: Optional[Sequence[str]]) -> None:
+    """Say which suggestions would replace something set by hand.
+
+    A Must have or Prefer the author wrote (Limits), an Advanced value they
+    changed, or a brief control they chose: applying the suggestion would
+    replace it, so it says so, and Apply all leaves it out.
+    """
+    advanced = settings if isinstance(settings, Mapping) else {}
+    chosen = {str(item) for item in touched or []}
+    for cue in cues:
+        if cue.get("agrees"):
+            continue
+        field = str(cue.get("field") or "")
+        if field.startswith(("must_have.", "prefer.")):
+            if cue.get("replace_rules"):
+                cue["overrides"] = {"by": "limits",
+                                    "current": "; ".join(cue["replace_rules"])}
+        elif cue.get("kind") == "setting" and isinstance(cue.get("value"), Mapping):
+            held = [f"{name.replace('_', ' ')} {_setting_words(advanced[name])}"
+                    for name, value in cue["value"].items()
+                    if name in advanced and not _same_setting(advanced[name], value)]
+            if held:
+                cue["overrides"] = {"by": "advanced", "current": ", ".join(held)}
+        elif (cue.get("kind") == "brief" and cue.get("control") in chosen
+              and field in BRIEF_FIELDS):
+            current = cue.get("current")
+            if field == "topology.land_fraction":
+                current = _land_band(current)
+            cue["overrides"] = {"by": "brief", "current": BRIEF_FIELDS[field]
+                                .option_label(current)}
+
+
 def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
                 settings: Optional[Dict[str, Any]] = None,
                 planet_profile: Optional[str] = None, placement_anchors=None,
-                output_options=None) -> Dict[str, Any]:
+                output_options=None,
+                touched: Optional[Sequence[str]] = None) -> Dict[str, Any]:
     """Say what a thesis implies, and where the controls disagree with it.
 
     A thesis used to be prose the generator never read. This reads it the
@@ -1462,6 +1601,11 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     names a planet, and an Advanced field where only the Advanced sheet can
     say it. What CartoVox cannot model at all is reported too, rather than
     passed over in a silence that reads as agreement.
+
+    ``touched`` names the brief controls the author set by hand, so a cue
+    that would change one says so. Every cue carries the clause it was read
+    from; the brief's ``dismissed`` list holds the (field, clause) pairs the
+    author said were not what they meant.
     """
     text = str(thesis or "").strip()
     brief = normalize_brief(raw_brief)
@@ -1471,6 +1615,13 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
 
     from .thesis_switches import matches as switch_matches
     switch_hits, switch_spans = switch_matches(text)
+    # How many continents, and how they rank by size, before any phrase
+    # family reads a count: "Two continents are large" after "five main
+    # continents" ranks five, it does not ask for a pair.
+    from .story_contract import continent_reading
+    counts = continent_reading(text)
+    ambiguities: List[Dict[str, Any]] = list(counts["notes"])
+    archipelago_hits: List[tuple] = []
 
     # --- cues that land in the brief's own controls ------------------------
     # Every phrase that matched, per control, so the ones that lose the
@@ -1497,14 +1648,39 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     rejected_wastes = negated_waste_spans(lowered)
     # Zones of continents: "the other two zones, frosty" is two cold zones,
     # not a cold planet, so the climate words inside them are theirs.
-    from .story_contract import zone_reading
-    grouping = zone_reading(text)
+    from .story_contract import pair_reading, zone_reading
+    grouping = zone_reading(text) or pair_reading(text)
     grouped = grouping["spans"] if grouping else []
     placed_inner_sea: List[tuple] = []
     refused_silhouettes: List[str] = []
     for match, (_pattern, field, value, label) in _matches(THESIS_CUES, lowered):
         if any(match.start() < end and start < match.end() for start,end in [*switch_spans,*numeric_spans]):
             continue
+        if field == "topology.archetype" and value in _COUNTED_SILHOUETTES:
+            if any(match.start() < end and start < match.end()
+                   for start, end in counts["size_spans"]):
+                # A size group of the continents, not a land shape.
+                continue
+            total = counts["total"]
+            if (total and not _negated(lowered, match)
+                    and not _denies_silhouette(lowered, match)):
+                low, high = total[0]
+                implied = _COUNTED_SILHOUETTES[value]
+                if implied is None:
+                    # Archipelagos beside a stated count of continents are
+                    # islands among them: measured, not a land shape.
+                    archipelago_hits.append((match.start(), match.group(0)))
+                    continue
+                if not low <= implied <= high:
+                    ambiguities.append({
+                        "at": match.start(), "evidence": match.group(0),
+                        "label": label,
+                        "note": Text("“{said}” asks for {label}, but “{total}” "
+                                     "says how many continents there are, so "
+                                     "the land shape was not suggested. Keep "
+                                     "the one you mean.", said=match.group(0),
+                                     label=label, total=total[2])})
+                    continue
         if field == "climate.temperature" and value == "cold" and any(
                 match.start() < end and start < match.end()
                 for start, end in rejected_wastes):
@@ -1534,6 +1710,11 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
         if field.startswith("climate.") and any(
                 start <= match.start() < end for start, end in grouped):
             continue
+        if field.startswith("climate.") and re.match(
+                r"\s+continents?\b", lowered[match.end():]):
+            # "A temperate continent" is one continent's climate, which is
+            # reported as not something to aim at, not the planet's.
+            continue
         evidence = match.group(0)
         # "Few deserts" asks for the opposite of "deserts". A negating word
         # just before the phrase flips the cue where an opposite exists, and
@@ -1559,9 +1740,13 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     silhouettes = brief_claims.get("topology.archetype") or []
     inner_sea = sorted([*placed_inner_sea, *(claim for claim in silhouettes
                                              if claim[1] == "inland_sea")])
-    if inner_sea and any(claim[1] != "inland_sea" for claim in silhouettes):
+    # A stated count of continents holds the geography the same way.
+    if inner_sea and (counts["total"] or any(claim[1] != "inland_sea"
+                                             for claim in silhouettes)):
         brief_claims["topology.archetype"] = [
             claim for claim in silhouettes if claim[1] != "inland_sea"]
+        if not brief_claims["topology.archetype"]:
+            del brief_claims["topology.archetype"]
     else:
         inner_sea = []
     brief_hits: Dict[str, Any] = {}
@@ -1820,18 +2005,29 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     land_km2 = float(sheet.target_land_fraction) * 4.0 * math.pi \
         * float(sheet.radius_km) ** 2
     continent = continent_suggestion(text, brief.get("must_have") or [],
-                                     land_km2)
+                                     land_km2, reading=counts)
     group_notes: List[str] = []
     if grouping:
         cue, group_notes = _zone_cue(grouping, continent, cfg, text)
         cues.append(cue)
+    cues.extend(_shape_check_cues(
+        text, brief, counts, archipelago_hits, echoes,
+        skip=[*switch_spans, *numeric_spans, *places["spans"]]))
     cues.sort(key=lambda cue: cue.get("at", 0))
     if continent:
-        cues.insert(0, {**continent, "kind": "brief", "at": -1})
+        start = continent.pop("start")
+        cues.insert(0, {**continent, "kind": "brief", "at": -1,
+                        "span": [start, start + len(continent["evidence"])]})
 
     # --- what CartoVox will not pretend to model -----------------------------
-    unsupported = [note for pattern, note in THESIS_UNSUPPORTED
-                   if re.search(pattern, lowered)]
+    unsupported: List[str] = []
+    unsupported_rows: List[Dict[str, Any]] = []
+    for pattern, note in THESIS_UNSUPPORTED:
+        found = re.search(pattern, lowered)
+        if found:
+            unsupported.append(note)
+            unsupported_rows.append({"at": found.start(), "evidence": found.group(0),
+                                     "label": "", "note": note})
     unsupported.extend(refused_silhouettes)
     unsupported.extend(group_notes)
     unsupported.extend(tilt_notes)
@@ -1844,7 +2040,23 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     if sand:
         unsupported.append(sand)
 
-    conflicts = [cue for cue in cues if not cue["agrees"]]
+    # --- what the author set by hand, and what they dismissed ---------------
+    _mark_overrides(cues, settings, touched)
+    from .thesis_ledger import build as build_ledger, clause_at
+    dismissed = {(row["field"], row["clause"]) for row in brief.get("dismissed") or []}
+    for cue in cues:
+        anchor = (cue.get("span") or [cue.get("at", -1)])[0]
+        cue["clause"] = (clause_at(text, anchor) if 0 <= anchor < len(text)
+                         else " ".join(str(cue.get("evidence") or "").split()))
+        if (cue["field"], cue["clause"]) in dismissed:
+            cue["dismissed"] = True
+    ledger = build_ledger(
+        text, [cue for cue in cues if cue.get("source") != "rules"],
+        echoes=echoes, ambiguities=ambiguities, unsupported=unsupported_rows,
+        places=places.get("proposals") or [],
+        placed_ids=[row.get("id") for row in brief.get("region_briefs") or []])
+
+    conflicts = [cue for cue in cues if not cue["agrees"] and not cue.get("dismissed")]
     # How well the description is written is judged on the description: a
     # suggestion the rules make is not a phrase the author wrote there.
     described = [cue for cue in cues if cue.get("source") != "rules"]
@@ -1866,6 +2078,7 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
                          lowered):
             advice.append(THESIS_ADVICE["map"])
         strength = ("strong" if len(described) >= 3 and not advice
+                    and not ambiguities
                     else "workable" if len(described) >= 2
                     or (described and len(words) >= 12)
                     else "thin")
@@ -1879,9 +2092,17 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
         "strength": strength,
         "cues": cues,
         "conflict_count": len(conflicts),
+        "dismissed_count": sum(1 for cue in cues if cue.get("dismissed")),
         "advice": advice,
         "unsupported": unsupported,
         "echoes": sorted(echoes, key=lambda echo: echo["at"]),
+        # Where two readings of the description cannot both hold, said
+        # rather than settled by whichever phrase came first.
+        "ambiguities": [{**row, "note_i18n": ui_message(row["note"])}
+                        for row in sorted(ambiguities, key=lambda row: row["at"])],
+        # What the description asked for, clause by clause, and what became
+        # of each request (world/thesis_ledger.py).
+        "ledger": ledger,
         # The planet chosen brings its own checks (an Ice age's ground for
         # its ice sheets): "What the search checks" lists the ones the
         # search makes, which used to leave them out.
@@ -2141,6 +2362,21 @@ def _read_field(field: BriefField, value: Any, out: Dict[str, Any],
         return list(dict.fromkeys(kept))
     if kind == "rules":
         return _read_rules(field, value, notes)
+    if kind == "dismissals":
+        kept, seen = [], set()
+        for row in value if isinstance(value, (list, tuple)) else []:
+            if not isinstance(row, Mapping):
+                continue
+            field_name, clause = row.get("field"), row.get("clause")
+            if not (isinstance(field_name, str) and isinstance(clause, str)
+                    and field_name and len(field_name) <= 200
+                    and len(clause) <= MAX_DISMISSED_CLAUSE):
+                continue
+            key = (field_name, " ".join(clause.split()))
+            if key not in seen and len(kept) < MAX_DISMISSED:
+                seen.add(key)
+                kept.append({"field": key[0], "clause": key[1]})
+        return kept
     if kind == "regions":
         from .thesis_places import normalise_places
         kept = normalise_places(value)
@@ -2987,11 +3223,12 @@ def _spans(body: str):
 
 
 def _drop_lookaheads(body: str) -> str:
-    """Remove (?!...) groups, which may themselves contain groups."""
+    """Remove (?!...) and (?<!...) groups, which may themselves contain groups."""
     while True:
-        start = body.find("(?!")
-        if start < 0:
+        starts = [index for index in (body.find("(?!"), body.find("(?<!")) if index >= 0]
+        if not starts:
             return body
+        start = min(starts)
         depth = 0
         for index, char, _ in _spans(body[start:]):
             if char == "(":

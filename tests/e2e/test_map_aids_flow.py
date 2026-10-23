@@ -33,6 +33,41 @@ def _boxes(page, selectors):
     }))""", selectors)
 
 
+def _hover_settled(locator):
+    """Point at a control once the popover around it has stopped moving.
+
+    A language change rewrites the key and the popover's words, and the dock
+    re-places its popover when they resize (map-dock.js); a scroll dismisses
+    a pending tip, its event a frame after the scroll (ui-hints.js, and the
+    same helper in tests/test_ui_hints_folding.py). Pointing before either
+    lands leaves the pointer off the control or the tip dismissed as it
+    arrived: about one run in six at laptop width with larger text.
+    """
+    locator.evaluate("""el => new Promise(done => {
+      el.scrollIntoView({block: 'nearest'});
+      const place = () => {
+        const box = el.getBoundingClientRect();
+        const out = [box.left, box.top, box.width, box.height, scrollX, scrollY];
+        for (let node = el.parentElement; node; node = node.parentElement) {
+          out.push(node.scrollLeft, node.scrollTop);
+        }
+        return out.join();
+      };
+      // Six frames (about 100 ms) in the same place, so a scroll event or a
+      // re-placed popover has had its frame to arrive.
+      let last = place(), still = 0;
+      const tick = () => {
+        const now = place();
+        still = now === last ? still + 1 : 0;
+        last = now;
+        if (still >= 6) done();
+        else requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    })""")
+    locator.hover()
+
+
 def _overlap(a, b):
     return not (a["right"] <= b["left"] or b["right"] <= a["left"]
                 or a["bottom"] <= b["top"] or b["bottom"] <= a["top"])
@@ -112,7 +147,7 @@ def test_lettering_aid_is_compact_and_preserves_map_choices(atlas_page, tmp_path
     expect(toggle).to_have_count(0)
     translated = page.locator('#btn-map-lettering')
     expect(translated).to_have_attribute('aria-label', 'Text und Symbole')
-    translated.hover()
+    _hover_settled(translated)
     expect(page.locator('#ui-tip > strong')).to_have_text('Text und Symbole')
     assert page.evaluate('state.mapLettering') == chosen
     # Also boot in that language, then switch back: tip names keep their key.
@@ -127,7 +162,7 @@ def test_lettering_aid_is_compact_and_preserves_map_choices(atlas_page, tmp_path
     expect(translated).to_have_attribute('aria-label', 'Text and symbols')
     # Enter the icon afresh after the language change reflows this popover.
     page.mouse.move(0, 0)
-    translated.hover()
+    _hover_settled(translated)
     expect(page.locator('#ui-tip')).to_be_visible()
     expect(page.locator('#ui-tip > strong')).to_have_text('Text and symbols')
     expect(page.locator('#map-lettering-text')).not_to_be_checked()

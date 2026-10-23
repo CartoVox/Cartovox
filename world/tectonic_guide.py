@@ -174,6 +174,7 @@ def read(data, filename, main_source, operations=(), *, format='boundary-lines',
         raise ValueError('The tectonic guide must be opaque; every sheet cell needs a plate region.')
     rgb = rgba[..., :3]
     notes = []
+    colours = None
     if format == 'boundary-lines':
         ids, notes = boundary_lines(rgb)
     else:
@@ -198,6 +199,9 @@ def read(data, filename, main_source, operations=(), *, format='boundary-lines',
         'fitted_to': list(ids.shape), 'operations_repeated': [step['op'] for step in moved],
         'source_sha256': hashlib.sha256(data).hexdigest(), 'summary': f'{count} supplied plate regions. {MOTION_NOTE}',
         'notes': ['Fitted to the main map and given the same geometric edits; longitude wraps.', *notes],
+        # Each region's own colour on the author's map, by id, so the
+        # Tectonic Director can show the regions as they drew them.
+        **({'colours': colours.astype(int).tolist()} if colours is not None else {}),
     }}
 
 
@@ -431,9 +435,124 @@ def _join_pieces(out, value, footprint):
                     break
 
 
+#: The colours a plate map read from lines is shown in, one per region.
+PALETTE = np.array([(64, 119, 166), (205, 136, 84), (110, 152, 95), (156, 104, 164),
+                    (188, 173, 77), (85, 155, 149), (175, 100, 108), (124, 133, 186)] * 2, np.uint8)
+#: Points along each shared edge sent to the Tectonic Director's preview.
+EDGE_SAMPLES = 40
+
+
+def world_regions(ids, colours=None):
+    """The regions as the world will hold them, for the Tectonic Director.
+
+    ``ids`` is the guide placed on the whole-planet canvas (rows from the
+    north pole, -1 where the guide does not reach). Each region comes with
+    its colour, its share of the planet, and its centre on the sphere -- the
+    seed the solver gives it, where a drift bearing is read. Each pair of
+    regions that touch comes with points along the edge they share and, at
+    each, the compass bearing from the lower id across to the higher, so a
+    motion given to either side can be read as closing, opening or sliding
+    along that edge before anything is built.
+    """
+    ids = np.asarray(ids)
+    height, width = ids.shape
+    lat = np.deg2rad(90.0 - (np.arange(height) + 0.5) * 180.0 / height)
+    lon = np.deg2rad((np.arange(width) + 0.5) * 360.0 / width - 180.0)
+    weights = np.repeat(np.cos(lat)[:, None], width, axis=1)
+    xyz = np.stack([np.cos(lat)[:, None] * np.cos(lon)[None, :],
+                    np.cos(lat)[:, None] * np.sin(lon)[None, :],
+                    np.repeat(np.sin(lat)[:, None], width, axis=1)], axis=-1)
+    count = int(ids.max()) + 1 if (ids >= 0).any() else 0
+    colours = np.asarray(colours if colours is not None else PALETTE[:max(count, 1)], dtype=int)
+    total = float(weights.sum())
+    regions = []
+    for region in range(count):
+        mask = ids == region
+        centre = (xyz[mask] * weights[mask, None]).sum(axis=0)
+        x, y, z = centre / max(float(np.linalg.norm(centre)), 1e-12)
+        regions.append({
+            "id": region, "colour": [int(v) for v in colours[region % len(colours)]],
+            "share": round(float(weights[mask].sum()) / total, 5),
+            "lat": round(float(np.degrees(np.arcsin(np.clip(z, -1, 1)))), 3),
+            "lon": round(float(np.degrees(np.arctan2(y, x))), 3)})
+    cell_lat, cell_lon = 180.0 / height, 360.0 / width
+    rows: dict = {}
+    # East neighbours (wrapping) and south neighbours: one entry per touching
+    # pair of cells, at the midpoint, with the bearing from the first across.
+    east = np.roll(ids, -1, axis=1)
+    for a, b, lat_mid, lon_mid, bearing, km in (
+            (ids, east, np.repeat(np.degrees(lat)[:, None], width, axis=1),
+             np.repeat(((np.degrees(lon) + cell_lon / 2 + 180.0) % 360.0 - 180.0)[None, :], height, axis=0),
+             90.0, cell_lat * 111.2 * np.ones((height, width))),
+            (ids[:-1], ids[1:], np.repeat((np.degrees(lat)[:-1] - cell_lat / 2)[:, None], width, axis=1),
+             np.repeat(np.degrees(lon)[None, :], height - 1, axis=0), 180.0,
+             cell_lon * 111.2 * np.repeat(np.cos(lat[:-1] - np.deg2rad(cell_lat / 2))[:, None], width, axis=1))):
+        touch = (a >= 0) & (b >= 0) & (a != b)
+        first, second = np.minimum(a[touch], b[touch]), np.maximum(a[touch], b[touch])
+        across = np.where(a[touch] == first, bearing, (bearing + 180.0) % 360.0)
+        for key in set(zip(first.tolist(), second.tolist())):
+            pick = (first == key[0]) & (second == key[1])
+            row = rows.setdefault(key, [[], [], [], 0.0])
+            row[0].append(lat_mid[touch][pick])
+            row[1].append(lon_mid[touch][pick])
+            row[2].append(across[pick])
+            row[3] += float(km[touch][pick].sum())
+    edges = []
+    for (first, second), (lats, lons, bearings, km) in sorted(rows.items()):
+        lats, lons, bearings = (np.concatenate(part) for part in (lats, lons, bearings))
+        if len(lats) < 3:
+            continue  # A corner, not an edge.
+        # A staircase edge is east and south steps; the way across it is
+        # their average over the steps nearby.
+        east_part, north_part = np.sin(np.deg2rad(bearings)), np.cos(np.deg2rad(bearings))
+        order = np.argsort(lons * 1000 + lats)
+        step = max(1, len(order) // EDGE_SAMPLES)
+        points = []
+        reach = 3.0 * max(cell_lat, cell_lon)
+        for index in order[::step][:EDGE_SAMPLES]:
+            near = (np.abs(lats - lats[index]) <= reach) & (
+                np.abs((lons - lons[index] + 180.0) % 360.0 - 180.0) <= reach)
+            angle = np.degrees(np.arctan2(east_part[near].sum(), north_part[near].sum())) % 360.0
+            points.append([round(float(lats[index]), 3), round(float(lons[index]), 3),
+                           round(float(angle), 1)])
+        edges.append({"between": [int(first), int(second)],
+                      "length_km": round(km), "points": points})
+    return {"regions": regions, "edges": edges}
+
+
+def world_picture(ids, colours=None):
+    """The placed regions in their own colours, softened, with their edges
+    in dark ink and nothing where the guide does not reach: the Tectonic
+    Director's backdrop, on the same longitude/latitude sheet as its map."""
+    ids = np.asarray(ids)
+    count = int(ids.max()) + 1 if (ids >= 0).any() else 1
+    palette = np.asarray(colours if colours is not None else PALETTE[:count], dtype=np.uint8)
+    picture = np.zeros((*ids.shape, 4), np.uint8)
+    covered = ids >= 0
+    picture[covered, :3] = palette[ids[covered] % len(palette)]
+    picture[covered, 3] = 150
+    boundary = covered & np.logical_or.reduce([n != ids for n in neighbours(ids)])
+    picture[boundary] = (25, 29, 33, 230)
+    stream = io.BytesIO()
+    Image.fromarray(picture, mode='RGBA').save(stream, format='PNG', optimize=True)
+    return 'data:image/png;base64,' + base64.b64encode(stream.getvalue()).decode()
+
+
+def place_on_canvas(ids, placement, trim=None, shape=(512, 1024)):
+    """The guide's ids where the main map is placed on the planet."""
+    from .import_workshop import _crop_to_box
+    bounds = (placement or {}).get("placed_bounds_pixels")
+    if not (placement or {}).get("enabled") or not bounds:
+        return resize(ids, shape[1], shape[0], whole_plates=True)
+    top, left, bottom, right = (int(value) for value in bounds)
+    canvas = np.full(tuple((placement.get("canvas_shape") or shape)), -1, np.int16)
+    canvas[top:bottom, left:right] = resize(_crop_to_box(ids, trim), right - left, bottom - top,
+                                            whole_plates=True)
+    return canvas
+
+
 def preview(ids, land):
-    palette = np.array([(64, 119, 166), (205, 136, 84), (110, 152, 95), (156, 104, 164),
-                        (188, 173, 77), (85, 155, 149), (175, 100, 108), (124, 133, 186)] * 2, np.uint8)
+    palette = PALETTE
     picture = palette[ids]
     picture[ids < 0] = (58, 62, 68)  # Outside a placed guide: simulated plates.
     coastline = np.asarray(land, bool) & np.logical_or.reduce([n != land for n in neighbours(land)])

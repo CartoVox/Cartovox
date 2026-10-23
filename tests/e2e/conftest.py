@@ -326,6 +326,44 @@ class AtlasBrowserPage:
         world_id = self.page.evaluate("() => state.activeWorldId")
         return self.server.data_root / "worlds" / str(world_id)
 
+    def finish_label_refresh(self, timeout: float = 60.0) -> None:
+        """Wait for the atlas lettering redraw that a name save starts.
+
+        A save that changes a name marks the saved maps stale, and the page
+        answers by redrawing the named sheets as a background job
+        (lore-editor.js, atlas-browser.js). The journey that saved owns that
+        job: one that ends while the redraw runs leaves it drawing over the
+        fixture the next journey has just rebuilt, and that journey's
+        library reset refuses to start (isolated_library). The saved
+        manifest is the record of an owed redraw -- stale from the save
+        until a redraw lands -- so this waits for it to clear and for the
+        job registry to go quiet. That also covers the moment between the
+        save's answer and the redraw's request. Then the page itself: a
+        finished redraw reloads the world into the open editors, and a
+        journey that carries on before that reload lands races it.
+        """
+        from world.jobs import REGISTRY
+        from world.manifest import load_manifest
+
+        deadline = time.monotonic() + timeout
+        while True:
+            world_dir = self.world_dir_now()
+            health = (load_manifest(str(world_dir)) or {}).get("health") or {}
+            with REGISTRY.lock:
+                active = [key for key, job in REGISTRY.jobs.items()
+                          if job.get("status") in ("running", "queued")]
+            if not health.get("maps_stale") and not active:
+                break
+            if time.monotonic() > deadline:
+                raise AssertionError(
+                    "The atlas labels were not redrawn after the name save: "
+                    f"maps_stale={health.get('maps_stale')!r}, "
+                    f"active jobs={active}")
+            time.sleep(0.05)
+        self.page.wait_for_function("""() => !state.isGenerating
+          && state.activeWorldData?.manifest?.health?.maps_stale !== true""",
+                                    timeout=timeout * 1000)
+
     def reload(self) -> None:
         """Reload deliberately without treating superseded fetches as faults."""
         self.failures.ignore_navigation_aborts = True
@@ -640,6 +678,11 @@ def atlas_page(
           localStorage.setItem('cartovox.untriedTools.v1',
                                JSON.stringify({ tried: [], dismissed: true }));
           localStorage.setItem('cartovox.tourSeenVersion.v1', %s);
+          // The cell inspector folds its readings into task groups; the
+          // journeys that read them open every group, and
+          // test_cell_inspector_groups_flow.py drives the folding itself.
+          localStorage.setItem('cartovox.cellInspectorGroups.v1',
+                               JSON.stringify(['why', 'terrain', 'climate', 'water', 'life', 'story']));
           sessionStorage.setItem('cartovox.e2eInitialized', 'true');
         }
     """ % json.dumps(atlas_server.version))
@@ -685,6 +728,11 @@ def atlas_page(
         detail = str(request_.failure)
         if "/map-tile?" in request_.url and "ERR_ABORTED" in detail:
             # Zoom, turn and layer changes cancel superseded viewport reads.
+            return
+        if "/coast-lab/image?" in request_.url and "ERR_ABORTED" in detail:
+            # The Coast Lab replaces its picture's src on every mode, zoom
+            # and overlay change (coast-lab.js refreshImage), which cancels
+            # the picture still loading.
             return
         if (request_.method == "GET" and request_.url.endswith("/geology")
                 and "ERR_ABORTED" in detail):

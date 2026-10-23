@@ -152,7 +152,8 @@ def test_saved_brief_round_trips_and_a_new_shape_preserves_creative_work():
     assert set(collected) == {
         "schema_version", "thesis", "story_frame", "topology", "geology",
         "climate", "hydrology", "civilisation", "magic", "naming",
-        "must_have", "prefer", "avoid", "climate_zones", "region_briefs"}
+        "must_have", "prefer", "avoid", "climate_zones", "region_briefs",
+        "dismissed"}
     assert switched['region_briefs'] == collected['region_briefs']
     assert switched['region_briefs'][0]['lat'] == 45
     assert switched["naming"]["family_count"] == [1, 1]
@@ -165,8 +166,9 @@ def test_saved_brief_round_trips_and_a_new_shape_preserves_creative_work():
     # again 25 change fields + all 4 live text inputs for the thesis reading.
     # Advanced settings is the brief's own section, opened from its index
     # (create-workspace.js), so the brief no longer switches tabs for it.
-    assert result["firstListeners"] == result["secondListeners"] == 60
-    assert result["removed"] == 60
+    # Prefer's typing also moves the Land step's shape checks that read it.
+    assert result["firstListeners"] == result["secondListeners"] == 61
+    assert result["removed"] == 61
     # An autosave from before the record was kept: what departs from its
     # geography's starter is the author's, and so is what they then set.
     touched = set(result["beforeDispose"]["touched"])

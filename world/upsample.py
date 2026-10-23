@@ -64,7 +64,9 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
     'tectonics': {'output':'__dynamic_tectonics.png','renderer':'dynamic',
         'required_fields':('elevation','land','plate_id'),'primary_field':'plate_id',
         'dynamic_filter':True,'recipe_version':1,
-        'optional_fields':('boundary_type','plate_velocity_east','plate_velocity_north')},
+        'optional_fields':('boundary_type','plate_velocity_east','plate_velocity_north'),
+        # The key names a plate map's regions as the author did.
+        'cache_dependencies':('tectonic_intent.json',)},
     **ENVIRONMENT_VIEWS,
     "natural_colour": {
         "output": "__dynamic_natural_colour.png", "renderer": "dynamic",

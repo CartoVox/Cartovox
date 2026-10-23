@@ -139,7 +139,7 @@ def verify(world_dir: str | Path, record: dict | None = None) -> dict:
 def begin(world_dir: str | Path) -> dict:
     """Persist the incomplete state before any generated file can change."""
     root = Path(world_dir)
-    previous = _read(root)
+    previous = prior = _read(root)
     # Only one prior completed snapshot is needed, not an ever-growing chain.
     if previous and previous.get("phase") != "complete":
         previous = previous.get("previous")
@@ -158,14 +158,73 @@ def begin(world_dir: str | Path) -> dict:
         "previous": previous, "status_before": before_status, "owns_status": owns_status,
     }
     atomic_write_json(str(root / FILENAME), begun)
+    if prior and prior.get("phase") == "complete":
+        # A finished world keeps a copy of what this build may replace, so a
+        # build that does not finish puts it back (world/publication_rollback.py).
+        # The journal as it was goes back with it, whether or not the files
+        # verified: the world is then exactly what it was before the build.
+        from .folder_access import moving
+        from . import publication_rollback
+        with moving(str(root)):
+            begun["rollback"] = publication_rollback.keep(root, begun["build_id"], prior)
+        atomic_write_json(str(root / FILENAME), begun)
     return begun
 
 
-def abandon(world_dir: str | Path, begun: dict | None, *, committed: bool) -> None:
-    """Restore only a status this wrapper owned; never overwrite author data."""
+def _roll_back(root: Path, record: dict) -> bool:
+    """Put the world back as it was before this build; True when done.
+
+    The failed build is remembered on the journal (``rolled_back``), with the
+    checks that failed, so the job and a later reader can say what happened.
+    Files the caller wrote before the build began are the caller's to put
+    back (world/world_update_job_runners.py).
+    """
+    from . import publication_rollback
+    if not record.get("rollback"):
+        return False
+    kept = publication_rollback.put_back(root, record["build_id"])
+    if kept is None:
+        return False
+    current = _read(root) or record
+    failed = {"build_id": record["build_id"], "at": time.time()}
+    if current.get("validation_failure"):
+        failed["validation_failure"] = current["validation_failure"]
+    atomic_write_json(str(root / FILENAME), {**kept["journal"], "rolled_back": failed})
+    return True
+
+
+def abandon(world_dir: str | Path, begun: dict | None, *, committed: bool) -> bool:
+    """Put back what a build that stopped had replaced; never author data.
+
+    Returns True when the world is as it was before the build. Restores only
+    a status this wrapper owned.
+    """
+    from .folder_access import moving
+    from . import publication_rollback
+    root = Path(world_dir)
+    restored = False
+    if begun and begun.get("rollback"):
+        if committed:
+            try:
+                with moving(str(root)):
+                    restored = _roll_back(root, begun)
+            except OSError:
+                # The copy stays; the next start finishes putting it back.
+                restored = False
+        else:
+            # Nothing was replaced; the pre-commit hold put back the rest.
+            publication_rollback.discard(root)
     if begun and begun.get("owns_status"):
-        update_manifest(str(world_dir), {"project_status": "incomplete" if committed
+        update_manifest(str(world_dir), {"project_status": "incomplete" if committed and not restored
                                        else begun.get("status_before") or "incomplete"})
+    return restored
+
+
+def rolled_back(world_dir: str | Path) -> dict | None:
+    """The failed build whose files were put back, while the journal says so."""
+    record = _read(Path(world_dir))
+    value = (record or {}).get("rolled_back")
+    return value if isinstance(value, dict) else None
 
 
 def writing(world_dir: str | Path) -> None:
@@ -312,6 +371,8 @@ def finish(world_dir: str | Path, *, numerical: bool = True, summary: bool = Tru
         if record.get("retired_outputs"):
             completed["retired_outputs"] = dict(record["retired_outputs"])
         atomic_write_json(str(root / FILENAME), completed)
+        from .publication_rollback import discard
+        discard(root)
         if record.get("owns_status"):
             update_manifest(str(root), {"project_status": "completed"})
         return completed
@@ -326,18 +387,29 @@ def last_completed_build_id(world_dir: str | Path) -> str | None:
 
 
 def recover(world_dir: str | Path) -> dict:
-    """Only promote matching finished outputs; preserve every current file."""
+    """Promote matching finished outputs, or put an unfinished build's files
+    back from the copy kept before it wrote; author files are never touched."""
+    from . import publication_rollback
     root = Path(world_dir)
     record = _read(root)
     result = verify(root, record)
     if result["verified"]:
+        publication_rollback.discard(root)
         return result
     if record and record.get("phase") in {"preparing", "writing"}:
+        # An exit while the build wrote, or while its files were being put
+        # back, leaves the kept copy: finish putting the world back as it was.
+        if _roll_back(root, record):
+            result = verify(root)
+            if result["verified"]:
+                result["reason"] = "The unfinished build's files were put back as they were before it began"
+            return result
         previous = record.get("previous")
         if isinstance(previous, dict):
             unchanged = verify(root, previous)
             if unchanged["verified"]:
                 atomic_write_json(str(root / FILENAME), previous)
+                publication_rollback.discard(root)
                 return {**unchanged, "reason": "The interrupted build left the previous completed outputs unchanged"}
             result = unchanged
         result["phase"] = record["phase"]

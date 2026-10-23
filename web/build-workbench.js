@@ -28,6 +28,9 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.AtlasBuildWorkbench = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function buildWorkbench(root) {
+  // The workbench's words in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   'use strict';
 
   const TYPED = Object.freeze({
@@ -495,6 +498,9 @@
         return 'The build was cancelled. Your staged edits are kept for the next build.';
       }
       if (state.error) return state.error;
+      if (state.status === 'queued') {
+        return t('Waiting to build. Shaping opens once the build reaches the terrain.');
+      }
       if (!state.stages.has('relief')) {
         return 'Nothing to work on yet: the plates are still moving. The tools open when the land appears.';
       }
@@ -629,7 +635,8 @@
       const count = queue.count();
       const button = node('btn-build-workbench');
       if (button) {
-        const show = engaged() && running();
+        // A queued build has no terrain to shape and no tools to open.
+        const show = engaged() && running() && state.status !== 'queued';
         button.classList.toggle('hidden', !show);
         button.hidden = !show;
       }
@@ -646,7 +653,11 @@
       const lines = [node('generation-live-work'), node('dock-live-work')];
       let text = '';
       if (engaged()) {
-        if (running()) {
+        if (state.status === 'queued') {
+          text = count
+            ? t('Shaping opens once the build reaches the terrain · {count} edits kept from an earlier build.', { count })
+            : t('Shaping opens once the build reaches the terrain.');
+        } else if (running()) {
           text = state.stages.has('relief')
             ? `Terrain is ready to shape while the rest builds${count ? ` · ${count} edit${count === 1 ? '' : 's'} staged, applied after the world is saved` : ''}.`
             : `Nothing to shape yet — the plates are still moving${count ? ` · ${count} edit${count === 1 ? '' : 's'} kept from an earlier build` : ''}.`;

@@ -34,7 +34,12 @@ def test_search_checks_use_the_world_panel_and_failed_readings_can_retry(atlas_p
     page.wait_for_function("document.getElementById('brief-must-have').value === 'exactly 3 major continents'")
     page.locator('.thesis-checklist').filter(has_text='exactly 3 major continents').wait_for()
     assert 'Major continent variety' not in checks.inner_text()
-    assert 'Author decisions:' in checks.inner_text()
+    # Since d8b8504b the author's share is said in the count ("0 left to
+    # you") and in the note folded behind "How each check is measured".
+    assert '0 left to you' in checks.locator('summary').inner_text()
+    assert 'How each check is measured' in checks.inner_text()
+    assert 'Unmeasured story details remain yours to judge.' in (
+        checks.locator('.thesis-checks-how + .side-note').text_content())
     # An unreadable reply clears the previous guidance and offers retry in
     # the same panel, rather than requiring a footer shortcut.
     page.route('**/api/brief/reading', lambda route: route.fulfill(

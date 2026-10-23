@@ -6,7 +6,7 @@ sizes and climate, but no names.
 
 import numpy as np
 
-from world.analysis import (CONTINENT_MIN_AREA_KM2, label_by_id, label_components, numbered, span_km, latitude_band_summary,
+from world.analysis import (CONTINENT_MIN_AREA_KM2, LANDMASS_LIST_MIN_AREA_KM2, label_by_id, label_components, numbered, span_km, latitude_band_summary,
                             biome_areas)
 from world.biomes import BIOME_NAMES, BIOME_INDEX
 from world.built_ground import DESIGN_STORM_MM_H, URBAN_LOSS_FRACTION, summary_records as built_records
@@ -127,7 +127,7 @@ def measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
         c = int(np.clip((lon + 180.0) / 360.0 * grid.w, 0, grid.w - 1))
         return r, c
 
-    _, comps = label_components(grid, land, min_area_km2=8000.0)
+    _, comps = label_components(grid, land, min_area_km2=LANDMASS_LIST_MIN_AREA_KM2)
     for c in comps:
         r, col = _rc(c["centroid_lat"], c["centroid_lon"])
         out["landmasses"].append({
@@ -509,7 +509,7 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
 
     # ---- continents ---------------------------------------------------
     s.append("## 3. Landmasses\n")
-    _, comps = label_components(grid, L, min_area_km2=8000.0)
+    _, comps = label_components(grid, L, min_area_km2=LANDMASS_LIST_MIN_AREA_KM2)
     cont_rows, island_rows = [], []
     stats["landmasses"] = []
     for i, c in numbered(comps, order.get("continents")):

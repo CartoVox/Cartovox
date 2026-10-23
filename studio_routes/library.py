@@ -86,6 +86,7 @@ def get_build_record(world_id: str | None, world_dir: str | None,
     from world.presets import get_preset_config
     from world.setting_help import provenance
     from world.build_history import world_builds
+    from world.import_workshop import terrain_provenance
 
     manifest = load_manifest(world_dir) or {}
     saved_raw = read_json(
@@ -177,6 +178,10 @@ def get_build_record(world_id: str | None, world_dir: str | None,
         "resolution": resolution,
         "field_count": len(dataclasses.fields(saved_cfg)) - skipped,
         "migration": migration,
+        # What the imported terrain was: a coastline mask with generated
+        # relief, or elevations from the file, and its guide layers.
+        "terrain_source": (terrain_provenance(import_report)
+                           if saved_raw.get("terrain_heightmap_path") else None),
         "sources": {
             "terrain_import": bool(saved_raw.get("terrain_heightmap_path")),
             "tectonic_intent": bool(saved_raw.get("tectonic_intent_path")),

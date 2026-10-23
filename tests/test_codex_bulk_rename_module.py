@@ -230,7 +230,7 @@ def test_partial_batches_chain_revisions_keep_conflicted_rows_and_scope_drafts_t
       (async()=>{{
         const records=Array.from({{length:121}},(_,i)=>({{id:`cities:C${{i}}`,type:'cities',canonical:`Town ${{i}}`}}));
         const state={{activeWorldId:'a',activeWorldData:{{names_revision:'a1',name_registry:{{records}}}}}};
-        const handlers={{}}, sent=[];
+        const handlers={{}}, sent=[], refreshes=[];
         const host={{innerHTML:'',querySelector:()=>null,addEventListener:(type,fn)=>handlers[type]=fn}};
         let conflict=true;
         const controller=sheet.create({{host:()=>host,state,
@@ -239,7 +239,8 @@ def test_partial_batches_chain_revisions_keep_conflicted_rows_and_scope_drafts_t
             if(sent.length===2 && conflict) return {{ok:false,status:409,json:async()=>({{error:'Names changed'}})}};
             return {{ok:true,json:async()=>({{revision:'a2',applied:body.selections}})}};
           }},
-          refreshWorldData:async()=>{{state.activeWorldData.names_revision='reviewed';}},
+          refreshWorldData:async options=>{{refreshes.push(options ?? null);
+            state.activeWorldData.names_revision='reviewed';}},
         }}).init();
         controller.render();
         function type(id,value){{
@@ -257,7 +258,7 @@ def test_partial_batches_chain_revisions_keep_conflicted_rows_and_scope_drafts_t
         const after=controller.pendingCount();
         state.activeWorldId='b';state.activeWorldData={{names_revision:'b1',name_registry:{{records}}}};
         controller.render();
-        process.stdout.write(JSON.stringify({{sent,pending,kept,other,after,bPending:controller.pendingCount(),bKept:host.innerHTML.includes('value="B draft"')}}));
+        process.stdout.write(JSON.stringify({{sent,pending,kept,other,after,refreshes,bPending:controller.pendingCount(),bKept:host.innerHTML.includes('value="B draft"')}}));
       }})();
     """)
     process = subprocess.run([NODE, '-e', source], capture_output=True, text=True, timeout=60)
@@ -268,3 +269,6 @@ def test_partial_batches_chain_revisions_keep_conflicted_rows_and_scope_drafts_t
     assert result['pending'] == 1 and result['kept']
     assert result['other'] == 0 and result['after'] == 0
     assert result['bPending'] == 1 and result['bKept']
+    # The refused batch reads the newer names without redrawing them; the
+    # saved retry is this window's own change and redraws.
+    assert result['refreshes'] == [{'redrawLabels': False}, None]

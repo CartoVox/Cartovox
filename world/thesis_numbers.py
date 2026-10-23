@@ -19,6 +19,7 @@ import re
 from functools import lru_cache
 
 from .brief_units import UNITS, NUMBER, ambiguous, convert, labels, pattern as unit_pattern, said, value
+from .story_contract import NUMBER as COUNT
 
 # field, qualified names, expected unit, readable example. Counts take no
 # unit. These are the numbers an author writes; every other setting stays in
@@ -510,6 +511,79 @@ def _report(text, match, field, names, unit, example, qualified):
     return _read(match, field, names, unit, example)
 
 
+# --- the number first ---------------------------------------------------------
+#
+# "With 70% ocean, 30% land, five main continents and nine major tectonic
+# plates" is how an author states a planet, and the reader only knew the
+# name-first form ("land coverage 30%"). Two shapes are read number-first:
+# a share of the surface that is land or water, and a count of tectonic
+# plates. Each needs words that make it the planet's: "30% of the people" and
+# "nine of the plates" are not, and a bare "nine plates" with nothing about
+# the world beside it is reported, not read.
+
+_SHARE = re.compile(
+    r"(?<![\w.,])(?P<raw>\d{1,3}(?:\.\d+)?)\s*(?:%|per\s*cent\b|percent\b)\s*"
+    r"(?:of\s+(?:the|its|their)\s+(?:surface|world|planet|moon|globe)\s+"
+    r"(?:is\s+|as\s+|under\s+|covered\s+by\s+)?)?"
+    r"(?P<what>land|dry\s+land|ocean|oceans|sea|seas|water)\b(?!\s+(?:of|on|in|at)\b)", re.I)
+_PLATE_WORDS = r"(?:(?:major|main|large|big|great|minor|small|tectonic|crustal|lithospheric)\s+){0,3}"
+_PLATES = re.compile(
+    r"\b(?P<raw>" + COUNT + r")\s+(?P<words>" + _PLATE_WORDS + r")plates\b(?!\s+of\b)", re.I)
+#: What makes a bare "nine plates" the planet's: the clause is about its
+#: crust, land or seas.
+_WORLD_WORDS = re.compile(
+    r"\b(?:tectonic|tectonics|crust|continents?|oceans?|land|planet|world|moon|"
+    r"drift(?:s|ing)?|rift(?:s|ing)?|subduct\w*|collid\w*|ridges?)\b", re.I)
+_RANGE_BEFORE = re.compile(r"\d\s*(?:%|percent|per\s*cent)?\s*(?:to|or|-|–|—)\s*$", re.I)
+
+
+def _clause(text, start, end):
+    left = max(text.rfind(mark, 0, start) for mark in ".;!?") + 1
+    stops = [index for index in (text.find(mark, end) for mark in ".;!?") if index >= 0]
+    return text[left:min(stops) if stops else len(text)]
+
+
+def _number_first(text):
+    """(match, field, number or None, note) for each number-first instruction."""
+    from .story_contract import number_value
+    rows = []
+    for match in _SHARE.finditer(text):
+        before = text[max(0, match.start() - 35):match.start()]
+        evidence = match.group(0)
+        if _UNCERTAIN.search(before) or _RANGE_BEFORE.search(before):
+            rows.append((match, "target_land_fraction", None,
+                         f"“{evidence}” was not read: the words before it make it a range, uncertain "
+                         "or negated. Write one share (“30% land”), or set a Land coverage range."))
+            continue
+        share = float(match["raw"]) / 100.0
+        land = share if match["what"].lower().endswith("land") else 1.0 - share
+        low, high = bounds("target_land_fraction")
+        if not 0.0 <= share <= 1.0 or not low <= land <= high:
+            rows.append((match, "target_land_fraction", None,
+                         f"“{evidence}” was not read: land coverage runs from "
+                         f"{_limits('target_land_fraction', '%', '%')}."))
+            continue
+        rows.append((match, "target_land_fraction", round(land, 4), ""))
+    for match in _PLATES.finditer(text):
+        evidence = match.group(0)
+        words = match["words"].lower()
+        if "tectonic" not in words and "crustal" not in words and "lithospheric" not in words \
+                and not _WORLD_WORDS.search(_clause(text, match.start(), match.end())):
+            rows.append((match, "n_plates", None,
+                         f"“{evidence}” was not read: it does not say they are the planet's "
+                         f"plates. Write “{match['raw']} tectonic plates” to set the plate count."))
+            continue
+        count = number_value(match["raw"])
+        low, high = bounds("n_plates")
+        if not low <= count <= high:
+            rows.append((match, "n_plates", None,
+                         f"“{evidence}” was not read: the plate count runs from "
+                         f"{_shown(low)} to {_shown(high)}."))
+            continue
+        rows.append((match, "n_plates", int(count), ""))
+    return rows
+
+
 def matches(text):
     """Explicit numbers as (match, table-row) hits, reports, and claimed spans.
 
@@ -541,6 +615,19 @@ def matches(text):
             continue
         shown = f"{number * 100:g}%" if unit == "%" else f"{number:g}" + (f" {unit}" if unit else "")
         hits.append((match, (match.re.pattern, {field: number}, f"{_label(names)}: {shown}")))
+    names = {field: names for field, names, _unit, _example in SPECS}
+    for match, field, number, why in _number_first(text):
+        if any(start < match.end() and match.start() < end for start, end in owned):
+            continue
+        owned.append(match.span())
+        claims.append((match, field))
+        if why:
+            notes.append((match.start(), why))
+            continue
+        shown = f"{number * 100:g}%" if field == "target_land_fraction" else f"{number:g}"
+        hits.append((match, (match.re.pattern, {field: number}, f"{_label(names[field])}: {shown}")))
+    hits.sort(key=lambda row: row[0].start())
+    notes.sort(key=lambda row: row[0])
     return hits, [note for _at, note in notes], claims
 
 
@@ -549,6 +636,14 @@ def vocabulary():
              "reads_as": f"Sets {names[0]} after review, from {_limits(field, unit, unit)}."
                          + (f" Accepted units: {', '.join(labels(unit))}." if unit else "")}
             for field, names, unit, example in SPECS]
+    rows.append({"phrases": ["30% land", "70% ocean", "30% of the surface is land"],
+                 "sets": "target_land_fraction", "control": "settings-body", "value": None,
+                 "reads_as": "Sets Land coverage after review; a share of ocean, sea or water sets "
+                             "the rest as land. “30% of the people” is not read."})
+    rows.append({"phrases": ["nine tectonic plates", "9 major tectonic plates"],
+                 "sets": "n_plates", "control": "settings-body", "value": None,
+                 "reads_as": "Sets the plate count after review. Plates with nothing about the "
+                             "world beside them (“nine plates on the table”) are reported, not read."})
     rows.append({"phrases": ["radius 1200 km", "year of 300 days", "gravity 2 g"],
                  "sets": "", "control": "", "value": None,
                  "reads_as": "Reported, not read: a bare name does not say whose number it is. "

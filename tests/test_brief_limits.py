@@ -16,7 +16,7 @@ from world.metrics import SCALAR_METRICS, author_rule_spec, describe_brief_contr
 
 def test_every_offered_feature_is_measured_in_its_available_intent_modes():
     choices = catalog()
-    assert len(choices['features']) == 18 and len(choices['metrics']) == 17
+    assert len(choices['features']) == 27 and len(choices['metrics']) == 21
     assert vocabulary()['limits'] == choices
     for feature in choices['features']:
         for field in feature['modes']:

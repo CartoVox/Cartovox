@@ -279,6 +279,37 @@
     canon: 'Your canon',
   });
 
+  /* Redraw without taking the author out of the box they are typing in.
+     A page that builds its boxes afresh (the Compendium after a refresh of
+     the saved world, say) keeps their drafts; this puts the focus back in
+     the same box, found by its id, label and data-* keys, at the same
+     place in its text, as Describe everything does for its own redraws. */
+  function keepTyping(doc, redraw) {
+    const box = doc?.activeElement;
+    const typing = box && /^(INPUT|TEXTAREA|SELECT)$/.test(box.tagName || '') ? box : null;
+    const marks = typing ? [...typing.attributes].filter(({ name }) =>
+      name === 'id' || name === 'aria-label' || name.startsWith('data-'))
+      .map(({ name, value }) => [name, value]) : [];
+    const caret = typing ? {
+      value: typing.value, start: typing.selectionStart, end: typing.selectionEnd,
+      direction: typing.selectionDirection, scroll: typing.scrollTop,
+    } : null;
+    const result = redraw();
+    if (!typing || typing.isConnected || !marks.length) return result;
+    const twin = [...doc.querySelectorAll(typing.tagName)].find(node =>
+      marks.every(([name, value]) => node.getAttribute(name) === value));
+    if (!twin) return result;
+    if (doc.activeElement !== twin) twin.focus({ preventScroll: true });
+    if (twin.value !== caret.value || caret.start == null) return result;
+    try {
+      twin.setSelectionRange(caret.start, caret.end, caret.direction || 'none');
+    } catch (_error) {
+      // Boxes such as checkboxes have no caret.
+    }
+    twin.scrollTop = caret.scroll;
+    return result;
+  }
+
   /* What made a world's recorded build (world/build_history.py's
      WORLD_BUILD_KINDS, kept in world.json), and the tier it was built at.
      The Library's card and details and the World tab's build record say
@@ -312,5 +343,6 @@
     saveLoreOverrides,
     updateLoreOverrides,
     adoptLoreOverrides,
+    keepTyping,
   };
 }));

@@ -50,7 +50,9 @@ def test_lake_inspection_and_return_to_land_keep_readings_in_their_domain(atlas_
     inspect(10, 10)
     assert page.locator("#cell-inspector-title").inner_text() == "Freshwater lake · lake"
     climate = page.locator("#cell-section-climate")
-    assert climate.get_by_text("Canopy", exact=True).count() == 0
+    # Canopy is read under Life, beside the biome.
+    life = page.locator("#cell-section-life")
+    assert life.get_by_text("Canopy", exact=True).count() == 0
     assert climate.get_by_text("Köppen climate", exact=True).count() == 0
     geology = page.locator("#cell-section-soil")
     assert geology.locator("h4").text_content() == "Underlying geology"
@@ -76,7 +78,7 @@ def test_lake_inspection_and_return_to_land_keep_readings_in_their_domain(atlas_
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
     inspect(10, 11)
-    assert climate.get_by_text("Canopy", exact=True).count() == 1
+    assert life.get_by_text("Canopy", exact=True).count() == 1
     assert "Profile depth" in geology.inner_text()
     assert "1.71" in geology.inner_text()
     assert "Not applicable inland" in water.inner_text()
@@ -90,7 +92,7 @@ def test_lake_inspection_and_return_to_land_keep_readings_in_their_domain(atlas_
     assert "4.11" in water.inner_text()
     assert "not a local tide table" in water.inner_text()
     assert geology.locator("h4").text_content() == "Underlying geology"
-    assert climate.get_by_text("Canopy", exact=True).count() == 0
+    assert life.get_by_text("Canopy", exact=True).count() == 0
 
     assert climate.get_by_text("Current strength", exact=True).count() == 1
     assert climate.get_by_text("0.50 relative", exact=True).count() == 1

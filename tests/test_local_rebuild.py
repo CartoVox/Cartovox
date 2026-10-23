@@ -100,7 +100,7 @@ def worlds(tmp_path_factory):
             atlas_enabled=False)
         lat, lon = _ridge_site(built)
         edits = {"elevation_nudges": [{
-            "id": "edit_local_ridge", "lat": lat, "lon": lon, "radius_km": 150.0,
+            "id": "edit_local_ridge", "lat": lat, "lon": lon, "radius_km": 110.0,
             "mode": "delta", "delta_m": 1200.0, "strength": 1.0, "aspect": 2.0,
             "bearing_deg": 0.0}]}
 
@@ -242,6 +242,42 @@ def test_a_new_river_line_rebuilds_locally_and_cuts_its_valley(worlds):
     assert float(np.mean((saved - local)[cells])) > 5.0
 
 
+def test_ground_the_erosion_passes_move_beside_a_drowned_valley_rebuilds_the_whole_world(
+        worlds, tmp_path, monkeypatch):
+    """A drowned valley keeps its saved heights in a local rebuild, so the
+    ground the edit moves must stay out of its reach. A river line's valley
+    is cut by the erosion passes and is in no sculpt: measured on the sculpt
+    alone, the valley it wore into a drowned one failed the saved-world
+    check on the drainage repair instead of rebuilding the whole world."""
+    from world import local_rebuild, override
+
+    class Full(Exception):
+        pass
+
+    def whole_world(ctx):
+        raise Full()
+
+    formed = _fields(worlds.built, "coastal_form_m")["coastal_form_m"] != 0
+    assert formed.any()
+    drowned = np.unravel_index(int(np.argmax(formed)), formed.shape)
+    real_wear = local_rebuild.wear
+
+    def worn_into_the_drowned_valley(*args, **kwargs):
+        before, record, cut = real_wear(*args, **kwargs)
+        before = before.copy()
+        before[drowned] -= 0.1
+        return before, record, cut
+
+    monkeypatch.setattr(override, "_simulate_world", whole_world)
+    monkeypatch.setattr(local_rebuild, "wear", worn_into_the_drowned_valley)
+    log = []
+    with pytest.raises(Full):
+        _rebuild(worlds.built, tmp_path / "drowned", worlds.edits, True, log=log)
+    said = "\n".join(log)
+    assert ("a local rebuild was not possible (the edit moves ground within reach of a "
+            "valley or estuary the sea drowned); simulating the whole world") in said, said
+
+
 def test_a_local_rebuild_publishes_and_passes_every_check(worlds):
     from world.scientific_validation import validate_saved_world
     saved = validate_saved_world(worlds.built)
@@ -258,6 +294,82 @@ def test_a_local_rebuild_keeps_the_ground_for_the_next_one(worlds):
     from world.stage_checkpoint import would_resume_terrain
     ready, reason = would_resume_terrain(str(worlds.local), get_world_overrides(str(worlds.local)))
     assert ready, reason
+
+
+def test_a_rebuild_that_fails_its_saved_world_checks_leaves_the_world_as_it_was(
+        worlds, monkeypatch):
+    """The checks run once every file is written. A failure used to leave the
+    failed build's archive, maps, lore and edit list in the folder: the cell
+    inspector and the river lines answered from them, and the Library called
+    the world incomplete, offering only a rebuild of the same failing edits."""
+    import hashlib
+    from studio_routes.world_reference_reads import get_cell, get_river_lines
+    from world import publication, scientific_validation
+    from world.manager import _entry_from_dir
+    from world.manifest import ensure_manifest, load_manifest, record_revision, read_json
+    from world.world_update_job_runners import ResimulateSpec, run_resimulate
+
+    world = Path(os.environ["CARTOVOX_DATA_DIR"]) / "worlds" / "checks-fail"
+    shutil.copytree(worlds.built, world)
+    ensure_manifest(str(world), world_id=world.name, seed=7, project_status="completed")
+    record_revision(str(world), kind="generation", label="Generated",
+                    resolved_config=read_json(str(world / "world_config.json"), {}))
+    # History and the manifest's clock are not the world: the failed run's
+    # continuity snapshot of the world as it was may stay.
+    elsewhere = ("world.json", publication.FILENAME, "revisions/", "snapshots/")
+
+    def files():
+        return {path.relative_to(world).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+                for path in sorted(world.rglob("*")) if path.is_file()
+                and not path.relative_to(world).as_posix().startswith(elsewhere)}
+
+    lat, lon = _ridge_site(worlds.built)
+    line = {"id": "edit_line_fails", "domain": "hydrology", "action": "draw",
+            "feature_type": "river", "points": _line_points(worlds.built)}
+    edits = {**worlds.edits, "feature_removals": [line]}
+
+    def reads():
+        cell = get_cell(world.name, str(world), {"lat": [str(lat)], "lon": [str(lon)]}, {})
+        river = get_river_lines(world.name, str(world), {}, {})
+        return (cell.status, cell.body), (river.status, river.body)
+
+    before, read_before = files(), reads()
+    real = scientific_validation.validate_saved_world
+
+    def failing(root):
+        report = dict(real(root))
+        report["checks"] = [*report["checks"], {
+            "id": "hydrology.terrain_repair", "status": "error", "location": None,
+            "message": "delta differs from its saved before/after heights", "evidence": {}}]
+        report["passed"] = report["integrity_passed"] = False
+        return report
+
+    monkeypatch.setattr(scientific_validation, "validate_saved_world", failing)
+    failed = []
+    handle = SimpleNamespace(
+        log=lambda line: None, progress=lambda *args, **kwargs: None, cancel=lambda: None,
+        protect=lambda note: None, append_logs=lambda lines: None,
+        complete=lambda *args, **kwargs: pytest.fail("the forced failure must fail the job"),
+        fail=lambda error, step=None, **kwargs: failed.append((str(error), step, kwargs)))
+    run_resimulate(handle, ResimulateSpec(world.name, str(world), 7, "balanced", edits,
+                                          "append", local=True))
+    monkeypatch.setattr(scientific_validation, "validate_saved_world", real)
+    (message, step, flags), = failed
+    assert message.startswith("World publication validation failed: hydrology.terrain_repair")
+    assert flags == {"world_unchanged": True} and "as it was" in step
+    after = files()
+    assert sorted(set(after) ^ set(before)) == []
+    assert [name for name in before if before[name] != after[name]] == []
+    assert reads() == read_before
+    assert publication.verify(world)["verified"]
+    assert publication.rolled_back(world)["validation_failure"]["failed_checks"][-1]["id"] == \
+        "hydrology.terrain_repair"
+    assert load_manifest(str(world))["project_status"] == "completed"
+    assert _entry_from_dir(world.name)["ready"]
+    # A restart finds nothing to recover: the world is its last finished build.
+    import studio
+    assert studio._reconcile_interrupted_generations(world.name) == []
+    assert files() == before
 
 
 def test_a_window_solved_on_unchanged_ground_is_the_saved_climate(worlds):

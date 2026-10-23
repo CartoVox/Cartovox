@@ -7,7 +7,10 @@ from .story_contract import MAX_CONTINENTS
 # Rule phrases already measured by world.metrics in all three intent modes.
 FEATURES = (
     ('islands', 'Many islands', 'many islands', 'Land & sea'),
+    ('some-islands', 'Some islands', 'some islands', 'Land & sea'),
     ('few-islands', 'Few islands', 'few islands', 'Land & sea'),
+    ('graded-sizes', 'Large and small continents', 'graded continent sizes', 'Land & sea'),
+    ('even-sizes', 'Continents of a similar size', 'even continent sizes', 'Land & sea'),
     ('inner-sea', 'Significant inland seas', 'inland sea', 'Land & sea'),
     ('twin-lands', 'Two comparable landmasses', 'matched continents', 'Land & sea'),
     ('dominant-land', 'One dominant landmass', 'great continent', 'Land & sea'),
@@ -24,6 +27,12 @@ FEATURES = (
     ('polar', 'Land near the poles', 'polar land', 'Latitude'),
     ('tropical', 'Land in the tropics', 'tropical', 'Latitude'),
     ('temperate', 'Less land in the tropics', 'temperate world', 'Latitude'),
+    ('north-majority', 'Most land in the north', 'northern land majority', 'Latitude'),
+    ('south-majority', 'Most land in the south', 'southern land majority', 'Latitude'),
+    ('north-pole-land', 'Land at the north pole', 'land at the north pole', 'Latitude'),
+    ('north-pole-sea', 'Open sea at the north pole', 'sea at the north pole', 'Latitude'),
+    ('south-pole-land', 'Land at the south pole', 'land at the south pole', 'Latitude'),
+    ('south-pole-sea', 'Open sea at the south pole', 'sea at the south pole', 'Latitude'),
 )
 
 
@@ -51,6 +60,9 @@ def metric_ranges():
         ('polar_land_share', 'Land near the poles', 'Share of land beyond 66° north or south.'),
         ('high_latitude_land_share', 'Land at high latitudes', 'Share of land beyond 55° north or south.'),
         ('tropical_land_share', 'Land in the tropics', 'Share of land between the tropics.'),
+        ('northern_land_share', 'Land in the north', 'Share of land north of the equator; 50% is an even split.'),
+        ('north_pole_land_share', 'Land at the north pole', 'Share of the cap beyond 80° north that is land.'),
+        ('south_pole_land_share', 'Land at the south pole', 'Share of the cap beyond 80° south that is land.'),
         ('inland_sea_share', 'Enclosed inland water', 'Share of the whole planet in enclosed water basins; excludes the main ocean.'),
     ):
         add(key, label, 0, 100, 1, '%', note, percent=True)
@@ -64,6 +76,8 @@ def metric_ranges():
         'Combined area of mapped enclosed water bodies in million km²; excludes the main ocean and depends on planet size.')
     add('land_area_mkm2', 'Total land area', 0, 2000, 1, 'M km²',
         'Total land area in million km²; depends on both coverage and planet size.')
+    add('continent_size_ratio', 'Continent size spread', 1, 20, .1, '×',
+        'Mean area of the larger half of the major continents divided by the smaller half; 1 is equal sizes.')
     add('primary_separation_deg', 'Main landmass separation', 0, 180, 1, '°',
         'Angular separation between the two main landmass centers, not the width of their nearest crossing.')
     return metrics

@@ -254,3 +254,27 @@ def test_a_desert_oasis_lifts_only_the_town_tier_score():
         civ = _oasis_civilization(aridity=aridity)
         assert civ._irrigation_classes()[OASIS] == 2
         assert civ._town_score()[oasis] == pytest.approx(0.3 + share * OASIS_TOWN_BONUS)
+
+
+@pytest.mark.parametrize("cell,kind", [(OASIS, "oasis"), (FLOOD, "seasonal")])
+def test_the_inspector_says_could_until_a_settlement_farms_the_ground(tmp_path, cell, kind):
+    """The audit: a world with no towns read "Irrigated from the Rasiduat-Ahr:
+    fields are watered in any season short of rain"; the reading is what the
+    water could do, and says so until a settlement stands within reach."""
+    from world.cell_inspector import _farmed, _irrigation_reading
+    f = dry_world()
+    data = SimpleNamespace(files=list(f), saved=f)
+    shape = f["land"].shape
+    read = lambda farmed: _irrigation_reading(  # noqa: E731
+        str(tmp_path), {}, data, *cell, shape, 6100.0, {}, farmed=farmed)
+    potential, worked = read(False), read(True)
+    assert potential["kind"] == worked["kind"] == kind
+    assert potential["farmed"] is False and worked["farmed"] is True
+    assert "No settlement farms it yet." in potential["text"]
+    assert "could be" in potential["text"].lower() or "possible" in potential["text"]
+    assert "No settlement" not in worked["text"]
+    assert not any(claim in potential["text"] for claim in (
+        "fields are watered", "waters its fields", "crops are sown"))
+    # A settlement farms its own cell, as the generator scores towns and the
+    # dossier reads their irrigation there; no field radius is invented.
+    assert _farmed(0.0) and not _farmed(None) and not _farmed(24.5)

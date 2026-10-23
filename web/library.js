@@ -64,32 +64,107 @@
      will be. ``batch`` is the shelf's "Update all". A generator change's
      note is said from the catalog when it has been translated; the release
      name is a name. */
-  function versionUpdateText(plan, batch = null) {
+  const SHOWN_CHANGES = 8;
+
+  /* The confirmation's parts, already in the reader's language. The changes
+     keep the order they were made in, grouped under their release's name;
+     a world several releases behind lacks dozens, so the first
+     SHOWN_CHANGES are listed and the rest counted (Settings › Release notes
+     holds them all). */
+  function versionUpdateParts(plan, batch = null) {
     const estimate = plan.estimate?.text
       ? say(plan.estimate.i18n?.text, String(plan.estimate.text)) : t('As long as building it took');
-    const lines = [`${estimate.replace(/\.$/, '')}.`];
     const changes = plan.changes || [];
-    lines.push(changes.length
-      ? t('Continents and coasts may come out differently:')
-      : t('Continents and coasts may come out differently.'));
-    changes.forEach(row => lines.push(`· ${row.release}: ${t(String(row.text ?? ''))}`));
+    const releases = [];
+    changes.slice(0, SHOWN_CHANGES).forEach(row => {
+      const name = String(row.release ?? '');
+      const last = releases[releases.length - 1];
+      const text = t(String(row.text ?? ''));
+      if (last && last.name === name) last.changes.push(text);
+      else releases.push({ name, changes: [text] });
+    });
+    const hidden = changes.length - SHOWN_CHANGES;
+    const more = hidden <= 0 ? ''
+      : hidden === 1 ? t('…and 1 more change (see Settings › Release notes)')
+        : t('…and {count} more changes (see Settings › Release notes)', { count: hidden });
+    const closing = [];
     if (plan.imported) {
-      lines.push(batch
+      closing.push(batch
         ? t('Imported and drawn maps are read again by this version, so their coastlines can change too.')
         : t('Your imported or drawn map is read again by this version, so its coastline can change too.'));
     }
-    lines.push(t('Your edits are replayed, and names and notes follow their places; any whose place is gone wait for your review.'));
+    closing.push(t('Your edits are replayed, and names and notes follow their places; any whose place is gone wait for your review.'));
     if (batch) {
-      lines.push(t('Each world is first kept as it is now, as a copy in your Library.'));
+      closing.push(t('Each world is first kept as it is now, as a copy in your Library.'));
       if (batch.skipped) {
-        lines.push(batch.skipped === 1
+        closing.push(batch.skipped === 1
           ? t('1 other needs attention first and stay as they are.')
           : t('{count} others need attention first and stay as they are.', { count: batch.skipped }));
       }
     } else if (plan.keep?.name) {
-      lines.push(t('The world as it is now stays in your Library as “{name}”.', { name: plan.keep.name }));
+      closing.push(t('The world as it is now stays in your Library as “{name}”.', { name: plan.keep.name }));
     }
+    return {
+      lead: `${estimate.replace(/\.$/, '')}.`,
+      intro: changes.length
+        ? t('Continents and coasts may come out differently:')
+        : t('Continents and coasts may come out differently.'),
+      releases, more, closing,
+    };
+  }
+
+  /* The confirmation as plain text, one line per part: a release's name on
+     its own line, each change after "· ". */
+  function versionUpdateText(plan, batch = null) {
+    const parts = versionUpdateParts(plan, batch);
+    const lines = [parts.lead, parts.intro];
+    parts.releases.forEach(release => {
+      if (release.name) lines.push(release.name);
+      release.changes.forEach(text => lines.push(`· ${text}`));
+    });
+    if (parts.more) lines.push(parts.more);
+    lines.push(...parts.closing);
     return lines.join('\n');
+  }
+
+  /* The same confirmation as a block for the dialog (web/dialogs.js
+     ``content``): each release's name a small heading over a real list, the
+     count of the rest a quiet line, the closing notes paragraphs. The lead
+     line stays the dialog's description. Null where there is no document
+     to build it in; the caller then says the plain text. */
+  function versionUpdateContent(plan, batch = null, doc = globalThis.document) {
+    if (typeof doc?.createElement !== 'function') return null;
+    const parts = versionUpdateParts(plan, batch);
+    const element = (tag, className, text) => {
+      const node = doc.createElement(tag);
+      if (className) node.className = className;
+      if (text != null) node.textContent = text;
+      return node;
+    };
+    const block = element('div', 'version-update-notes');
+    block.id = 'version-update-notes';
+    block.append(element('p', 'version-update-intro', parts.intro));
+    parts.releases.forEach(release => {
+      const section = element('section', 'version-update-release');
+      if (release.name) section.append(element('h3', 'version-update-release-name', release.name));
+      const list = element('ul', 'version-update-changes');
+      release.changes.forEach(text => list.append(element('li', '', text)));
+      section.append(list);
+      block.append(section);
+    });
+    if (parts.more) block.append(element('p', 'version-update-more', parts.more));
+    parts.closing.forEach(text => block.append(element('p', 'version-update-closing', text)));
+    return block;
+  }
+
+  /* The update confirmation's words: the lead line as the description and
+     the rest as structured content, or the whole plain text without a
+     document. */
+  function versionUpdateDialog(plan, batch = null, doc = globalThis.document) {
+    const content = versionUpdateContent(plan, batch, doc);
+    return content
+      ? { description: versionUpdateParts(plan, batch).lead, content, wide: true }
+      : { description: versionUpdateText(plan, batch), wide: true };
   }
 
   function create(context = {}) {
@@ -264,6 +339,26 @@
       return `<p class="card-details card-build"><span data-tip="${escapeHtml(t('Wall time of its last build, on the machine that built it'))}">${escapeHtml(t(BUILT_IN[last.kind], { time: formatting.duration(last.seconds) }))}</span>${tier ? `<span aria-hidden="true"> · </span><span>${escapeHtml(tier)}</span>` : ''}</p>`;
     }
 
+    /* What the island counts count, said beside them: "1 island over
+       40,000 km² · 13 over 8,000 km²". The Library once said "1 island" of
+       a world whose landmass table listed thirteen; both were right, at two
+       sizes nobody was told (world/analysis.py). */
+    function islandCounts(stats, number, unit) {
+      const finite = value => value !== null && value !== undefined && Number.isFinite(Number(value));
+      if (!finite(stats.island_count)) return '';
+      const islands = Number(stats.island_count);
+      const listed = finite(stats.listed_island_count) ? Number(stats.listed_island_count) : null;
+      if (!islands && !listed) return '';
+      const area = unit('area-km2', finite(stats.island_min_area_km2) ? stats.island_min_area_km2 : 40000, 0)
+        || '40,000 km²';
+      const counted = islands === 1 ? t('{count} island over {area}', { count: number(islands), area })
+        : t('{count} islands over {area}', { count: number(islands), area });
+      if (listed === null || listed <= islands) return counted;
+      const smallest = unit('area-km2', finite(stats.listed_min_area_km2) ? stats.listed_min_area_km2 : 8000, 0)
+        || '8,000 km²';
+      return `${counted} · ${t('{count} over {area}', { count: number(listed), area: smallest })}`;
+    }
+
     /* The Continue readout: the measured figures a card keeps in small
        print, given the room beside the name. A figure the summary lacks is
        left out rather than shown as a dash. */
@@ -282,10 +377,8 @@
         if (area) rows.push(['Land', `${area}${share}`]);
       }
       if (finite(stats.continent_count)) {
-        const continents = Number(stats.continent_count);
-        const islands = finite(stats.island_count) ? Number(stats.island_count) : null;
-        rows.push(['Continents', `${number(continents)}${islands ? ` · ${islands === 1 ? t('{count} island', { count: number(islands) })
-          : t('{count} islands', { count: number(islands) })}` : ''}`]);
+        rows.push(['Continents', [number(Number(stats.continent_count)), islandCounts(stats, number, unit)]
+          .filter(Boolean).join(' · ')]);
       }
       if (finite(stats.highest_peak_m)) {
         const peak = unit('length-m', stats.highest_peak_m, 0);
@@ -358,11 +451,16 @@
           </div>
           <div class="library-continue-actions">
             <button type="button" class="btn btn-primary" data-ui-action="open-world" data-world-id="${worldId}">${escapeHtml(t('Resume'))}</button>
+            ${world.legacy ? '' : `<button type="button" class="btn btn-ghost" data-ui-action="rename-world" data-world-id="${worldId}">${escapeHtml(t('Rename'))}</button>`}
           </div>
           ${thesis || facts ? `<section id="library-continue-details" class="library-continue-details" aria-labelledby="library-continue-details-heading">
             <h3 id="library-continue-details-heading">${escapeHtml(t('World details'))}</h3>
             <div class="library-continue-details-body">
-              ${thesis ? `<p class="library-continue-thesis">${escapeHtml(thesis)}</p>` : ''}
+              ${thesis ? `<div class="library-continue-brief">
+                <strong class="design-brief-title">${escapeHtml(t('Design brief'))}</strong>
+                <p class="library-continue-thesis">${escapeHtml(thesis)}</p>
+                <p class="design-brief-note" data-keep-note>${escapeHtml(t('What was asked for, not a description of the map: the facts beside it are measured. The world overview says which goals the build met.'))}</p>
+              </div>` : ''}
               ${facts ? `<dl class="library-continue-facts" aria-label="${escapeHtml(t('About {name}', { name: world.name || '' }))}">${facts}</dl>` : ''}
             </div>
           </section>` : ''}
@@ -437,7 +535,8 @@
         .filter(w => !isPending(w))
         .map(w => Number(w.created_at) || 0));
       elements.archiveGrid.innerHTML = worlds.map(w => {
-        const stats = w.stats || {};
+        // A first build has measured nothing yet, whatever a cache holds.
+        const stats = w.project_status === 'generating' ? {} : (w.stats || {});
         const isNewest = newestCreated > 0 && Number(w.created_at) === newestCreated;
         const worldId = escapeHtml(w.id);
         const cover = coverFor(w);
@@ -456,6 +555,13 @@
               : t('{count} continents', { count: context.value(stats.continent_count) }))}</span>` : '',
           stats.total_land_mkm2 != null
             ? `<span title="${escapeHtml(t('Land area'))}">${escapeHtml(context.displayUnit('million-area-km2', stats.total_land_mkm2, 2))}</span>` : '',
+          // A world still being built has no continents or land yet: say so,
+          // rather than "0 continents · 0 M km²", which reads as a solved,
+          // empty world.
+          stats.continent_count == null || stats.total_land_mkm2 == null
+            ? `<span class="card-unsolved">${escapeHtml(stats.continent_count == null && stats.total_land_mkm2 == null
+              ? t('Continents and land not solved yet')
+              : stats.continent_count == null ? t('Continents not solved yet') : t('Land not solved yet'))}</span>` : '',
           // Which build made it, when that is not this one; and whose
           // previous version a kept copy is (world/version_update.py).
           w.version_update && !pending
@@ -497,6 +603,11 @@
                   : `<button class="btn btn-ghost" data-ui-action="open-world" data-world-id="${worldId}" data-i18n="Open">Open</button>`}
                 ${w.legacy && !pending ? `<button class="btn btn-ghost" data-ui-action="migrate-world" data-world-id="${worldId}">${escapeHtml(t('Adopt safely'))}</button>` : ''}
                 ${updateOffered ? `<button class="btn btn-ghost" data-ui-action="update-world-version" data-world-id="${worldId}"${!w.version_update.available ? ` disabled data-disabled-reason="${escapeHtml(w.version_update.reason)}"` : updates.current ? ` disabled data-disabled-reason="${escapeHtml(t('Another world is updating.'))}"` : ''}>${escapeHtml(t('Update'))}</button>` : ''}
+                ${pending || w.legacy ? '' : `<button class="icon-btn" title="${escapeHtml(t('Rename {name}', { name: w.name }))}"
+                        aria-label="${escapeHtml(t('Rename {name}', { name: w.name }))}"
+                        data-ui-action="rename-world" data-world-id="${worldId}">
+                      <svg class="icon"><use href="#i-rename"/></svg>
+                    </button>`}
                 ${pending ? '' : `<button class="icon-btn" title="${escapeHtml(t('Show folder {folder}', { folder: w.id }))}"
                         aria-label="${escapeHtml(t('Show the folder of {name}', { name: w.name }))}"
                         data-ui-action="show-world-folder" data-world-id="${worldId}">
@@ -1210,6 +1321,49 @@
       }
     }
 
+    /* Rename a world from the Library or the World overview. A world's name
+       is canon (lore_overrides renames.world, as the Lore editor's "Rename
+       the whole world" saves it): the server reapplies it to the maps,
+       dossier and lore, the Library entry takes it, and the folder follows
+       when it can (world/world_move.py). The open world renames through the
+       Lore editor so its own copy of the canon stays current. */
+    async function renameWorld(worldId) {
+      const world = (state.savedWorlds || []).find(row => row.id === worldId)
+        || (state.activeWorldId === worldId ? state.activeWorldData : null);
+      const current = String(world?.name || '');
+      if (typeof context.requestTextInput !== 'function') return false;
+      const answer = await context.requestTextInput({
+        title: t('Rename this world'),
+        description: t('Its maps, dossier, lore and Library card take the new name; its folder follows when it can.'),
+        initial: current,
+        confirmLabel: t('Rename'),
+      });
+      if (answer === null || answer === undefined) return false;
+      const name = String(answer).split(/\s+/).filter(Boolean).join(' ').slice(0, 120);
+      if (!name || name === current) return false;
+      try {
+        await trackWork(async () => {
+          if (state.activeWorldId === worldId && typeof context.renameActiveWorld === 'function') {
+            if (!await context.renameActiveWorld(name)) throw new Error(t('The new name was not saved.'));
+          } else {
+            await Helpers.updateLoreOverrides({ fetch: request }, worldId, overrides => ({
+              ...overrides, renames: { ...(overrides.renames || {}), world: name },
+            }));
+          }
+          await loadArchive();
+        }, {
+          control: cardControl('rename-world', worldId),
+          working: t('Renaming…'),
+          notice: { title: t('Still renaming the world'), detail: t('Its maps, dossier and lore are taking the new name.') },
+        });
+        return true;
+      } catch (error) {
+        context.logError?.('Failed to rename world:', error);
+        context.announce?.('failed', t('The world was not renamed'), error.message, t('It keeps its name.'));
+        return false;
+      }
+    }
+
     async function deleteArchivedWorld(worldId) {
       const days = state.trashData?.retention?.completed_days || 30;
       if (!await context.requestConfirmation({
@@ -1520,7 +1674,7 @@
       if (!await context.requestConfirmation({
         eyebrow: t('Update to this version'),
         title: t('Update {name} to {version}?', { name: world.name || worldId, version: plan.running }),
-        description: versionUpdateText(plan),
+        ...versionUpdateDialog(plan, null, doc),
         confirmLabel: t('Update'),
       })) return;
       await enqueue([{ id: worldId, name: world.name }], plan.running);
@@ -1549,21 +1703,22 @@
         return;
       }
       const seconds = usable.reduce((sum, plan) => sum + (Number(plan.estimate?.seconds) || 0), 0);
-      const changes = [];
-      usable.forEach(plan => (plan.changes || []).forEach(row => {
-        if (!changes.some(other => other.release === row.release)) changes.push(row);
-      }));
+      // Each plan lists the changes since its own world's build, so they are
+      // all tails of one list and the oldest world's holds every other's.
+      // (Keeping one row per release dropped all but its first change.)
+      const changes = usable.reduce((longest, plan) => (
+        (plan.changes || []).length > longest.length ? plan.changes : longest), []);
       if (!await context.requestConfirmation({
         eyebrow: t('Update to this version'),
         title: ready.length === 1
           ? t('Update 1 world to {version}?', { version: usable[0].running })
           : t('Update {count} worlds to {version}?', { count: ready.length, version: usable[0].running }),
-        description: versionUpdateText({
+        ...versionUpdateDialog({
           estimate: { text: seconds ? t('One at a time, {duration} in all', { duration: durationText(seconds) })
             : t('One at a time') },
           changes,
           imported: usable.some(plan => plan.imported),
-        }, { skipped: worlds.length - ready.length }),
+        }, { skipped: worlds.length - ready.length }, doc),
         confirmLabel: t('Update {count}', { count: ready.length }),
       })) return;
       await enqueue(ready.map(world => ({ id: world.id, name: world.name })), usable[0].running);
@@ -1614,6 +1769,7 @@
       migrateLegacyWorld,
       toggleFavorite,
       deleteArchivedWorld,
+      renameWorld,
       showWorldFolder,
       updateWorldVersion,
       rebuildWorld,
@@ -1625,5 +1781,5 @@
     return controller;
   }
 
-  return { create, versionUpdateText, selectWorlds };
+  return { create, versionUpdateText, versionUpdateContent, versionUpdateDialog, selectWorlds };
 }));

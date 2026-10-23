@@ -1441,8 +1441,14 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         # no water from the delta its river builds there.
         repair_protected |= np.asarray(sealed_ground, dtype=bool) & land
     # Authored land remains land without an automatic channel cut through it.
+    # Relief borrowed into an author's coastline is not theirs: its hollows
+    # are repaired like any generated ground's, since no lake may stand on
+    # that land and a hollow left dry ends every river that reaches it
+    # (world/terrain_import.py). The repair never moves the coast.
     if terrain_import is not None:
-        repair_protected |= np.asarray(terrain_import.authored_land, dtype=bool)
+        mapping = (terrain_import.report or {}).get("mapping") or {}
+        if "borrowed_relief_drainage" not in mapping:
+            repair_protected |= np.asarray(terrain_import.authored_land, dtype=bool)
     # The repair reads the eroded ground as the archive keeps it, as a local
     # rebuild (world/local_rebuild.py) reads it back.
     elev, repair_delta, terrain_repair = repair_drainage_terrain(

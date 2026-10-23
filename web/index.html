@@ -322,6 +322,7 @@
     <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M3 7h4l3.5 5 3.5 5h4M3 17h4l3.5-5M14 7h4"/><path d="m18 4 3 3-3 3M18 14l3 3-3 3"/></symbol>
     <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7.5 10.5 12 15l4.5-4.5M4 20h16"/></symbol>
     <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2h8a1.5 1.5 0 0 1 1.5 1.5V18a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z"/></symbol>
+    <symbol id="i-rename" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 6.5h16M9 6.5V4.5h6v2M6.5 6.5 7.5 20h9l1-13.5M10.5 10v6M13.5 10v6"/></symbol>
     <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.5 2.7 5.6 6.1.8-4.4 4.3 1.1 6.1-5.5-2.9-5.5 2.9 1.1-6.1L3.2 9.9l6.1-.8L12 3.5z"/></symbol>
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 4.5 4.5"/></symbol>
@@ -823,6 +824,7 @@
                 <div class="create-land" id="create-land">
                   <div id="preset-pills" class="pill-group" role="group" aria-label="Shape of the land" data-i18n-attrs="aria-label"></div>
                 </div>
+                <div class="brief-section-column">
                 <details class="brief-group" id="brief-group-land" open>
                   <summary><strong data-i18n="Land &amp; sea">Land &amp; sea</strong>
                     <span class="side-note" data-brief-summary="land"></span>
@@ -849,6 +851,34 @@
                     </label>
                   </div>
                 </details>
+                <!-- Shapes no control lays down but every candidate can be
+                     measured for. Each choice is a Prefer rule
+                     (world-brief.js SHAPE_CHECKS), the same words the
+                     reading suggests. -->
+                <details class="brief-group" id="brief-group-shape-checks" data-depth="advanced">
+                  <summary><strong data-i18n="Shape checks">Shape checks</strong>
+                    <span class="side-note" data-brief-summary="shape-checks"></span>
+                  </summary>
+                  <p class="side-note" data-i18n="Measured on every candidate and preferred by the search; nothing here moves the land itself.">Measured on every candidate and preferred by the search; nothing here moves the land itself.</p>
+                  <div class="brief-grid">
+                    <label class="brief-field"><span data-i18n="Continent sizes">Continent sizes</span>
+                      <select id="brief-check-sizes"><option value="" selected data-i18n="Any">Any</option><option value="graded continent sizes" data-i18n="Large and small">Large and small</option><option value="even continent sizes" data-i18n="Similar sizes">Similar sizes</option></select>
+                    </label>
+                    <label class="brief-field"><span data-i18n="Land by hemisphere">Land by hemisphere</span>
+                      <select id="brief-check-hemisphere"><option value="" selected data-i18n="Any">Any</option><option value="northern land majority" data-i18n="Most land in the north">Most land in the north</option><option value="southern land majority" data-i18n="Most land in the south">Most land in the south</option><option value="land in both hemispheres" data-i18n="Shared evenly">Shared evenly</option></select>
+                    </label>
+                    <label class="brief-field"><span data-i18n="North pole">North pole</span>
+                      <select id="brief-check-north-pole"><option value="" selected data-i18n="Any">Any</option><option value="land at the north pole" data-i18n="Land">Land</option><option value="sea at the north pole" data-i18n="Open sea">Open sea</option></select>
+                    </label>
+                    <label class="brief-field"><span data-i18n="South pole">South pole</span>
+                      <select id="brief-check-south-pole"><option value="" selected data-i18n="Any">Any</option><option value="land at the south pole" data-i18n="Land">Land</option><option value="sea at the south pole" data-i18n="Open sea">Open sea</option></select>
+                    </label>
+                    <label class="brief-field"><span data-i18n="Islands">Islands</span>
+                      <select id="brief-check-islands"><option value="" selected data-i18n="Any">Any</option><option value="few islands" data-i18n="Few">Few</option><option value="some islands" data-i18n="Some">Some</option><option value="many islands" data-i18n="Many">Many</option></select>
+                    </label>
+                  </div>
+                </details>
+                </div>
               </div>
             </section>
 
@@ -994,6 +1024,9 @@
                   <span id="director-count" class="side-note" data-i18n="nothing pinned">nothing pinned</span>
                 </summary>
                 <p class="side-note" id="director-note"></p>
+                <!-- With an imported plate map: its regions are the plates,
+                     and what their motions do along each shared edge. -->
+                <div id="director-guide" class="director-guide" role="status" aria-live="polite" hidden></div>
                 <div class="director-layout">
                   <section class="director-map-editor" aria-label="Tectonic intent map editor" data-i18n-attrs="aria-label">
                     <div class="director-map-toolbar" role="toolbar"
@@ -1193,6 +1226,9 @@
                       id="brief-reading-planet-img" alt="" width="160" height="160" decoding="async"></button>
             </div>
             <p class="side-note brief-reading-preview-note" data-keep-note data-i18n="Land shape and planet examples. Search finds worlds for your settings.">Land shape and planet examples. Search finds worlds for your settings.</p>
+            <!-- On Import/Draw the map is the land: no example shape is built
+                 and nothing is searched for. -->
+            <p class="side-note brief-reading-own-note" data-keep-note data-i18n="Your map on the planet. It sets the land, so the land shape below is not built and there is no search to check; that shape still sets the starting values for relief, climate and life.">Your map on the planet. It sets the land, so the land shape below is not built and there is no search to check; that shape still sets the starting values for relief, climate and life.</p>
             <p class="brief-reading-shape">
               <button type="button" id="header-preset-open"
                       class="composer-button" data-i18n="Loading…">Loading…</button>
@@ -1600,6 +1636,14 @@
                       <span class="create-make-memory" data-make-memory="atlas"></span>
                     </label>
                   </fieldset>
+                  <!-- The world's name before it is built. Blank keeps the
+                       name the build gives it; an import asks its own way. -->
+                  <label class="field create-build-name">
+                    <span data-i18n="Name this world">Name this world</span>
+                    <input id="create-world-name" type="text" maxlength="120" autocomplete="off"
+                           placeholder="Leave blank for a generated name" data-i18n-attrs="placeholder">
+                    <small data-i18n="Optional. You can rename it later from the Library or the World overview.">Optional. You can rename it later from the Library or the World overview.</small>
+                  </label>
                   <!-- The atlas: which plates to draw, as the plates, and how
                        they are finished. Shown while the atlas is chosen. -->
                   <label class="field create-build-performance">
@@ -1710,6 +1754,10 @@
                   <small id="create-foundation-state" role="status" aria-live="polite"></small>
                   <button type="button" class="text-btn" id="btn-create-remove-map" data-i18n="Remove map">Remove map</button>
                 </div>
+                <!-- With a map attached, one summary of what is built from
+                     what: the map and its guide layers, what the recipe still
+                     sets, the planet, the world it makes and what waits. -->
+                <dl id="create-import-summary" class="create-import-summary" hidden></dl>
                 <p class="create-build-brief">
                   <span id="create-contract-inputs" role="status" aria-live="polite" data-i18n="Loading the brief…">Loading the brief…</span>
                   <button type="button" id="btn-create-edit-brief" class="text-btn"
@@ -7267,6 +7315,12 @@
                memory, the machine's free memory, and how long since the run
                last said anything. A bar alone cannot tell those apart. -->
           <p id="generation-health" class="generation-health hidden" aria-live="polite"></p>
+          <!-- A queued run names what it waits behind and links to it
+               (job-presentation.js queueText); hidden once the run starts. -->
+          <p id="generation-queue" class="generation-queue hidden">
+            <span id="generation-queue-text"></span>
+            <button type="button" id="btn-generation-queue-show" class="btn btn-ghost btn-sm" data-queue-show data-i18n="Show it">Show it</button>
+          </p>
           <!-- The world as it is being made. Drawn from fields the pipeline
                has already computed, so it costs a fraction of a second and
                changes nothing about the run. It is a look at the work, not a
@@ -8563,6 +8617,7 @@
   <script src="brief-sizing.js" defer></script>
   <script src="brief-area-effects.js" defer></script>
   <script src="brief-review-tools.js" defer></script>
+  <script src="brief-ledger.js" defer></script>
   <script src="world-brief.js" defer></script>
   <script src="search-suggestions.js" defer></script>
   <script src="candidate-seeds.js" defer></script>
@@ -8572,7 +8627,7 @@
   <script src="candidate-choice.js" defer></script>
   <script src="candidate-view.js" defer></script>
   <script src="candidate-preview.js" defer></script>
-  <script src="world-dashboard.js" defer></script>
+  <script src="world-dashboard.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="realms-control.js" defer></script>
   <script src="world-panel-manager.js" defer></script>
   <script src="units.js" defer></script>

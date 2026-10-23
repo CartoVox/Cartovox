@@ -35,6 +35,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
+from .analysis import CONTINENT_MIN_AREA_KM2, ISLAND_MIN_AREA_KM2, LANDMASS_LIST_MIN_AREA_KM2
 from .manifest import load_manifest, read_json
 
 SCHEMA_VERSION = 1
@@ -485,7 +486,12 @@ def _land_section(world: _World, timing: Dict[str, float]) -> Dict[str, Any]:
                 column("extent_km", "Greatest extent", "distance-km"),
                 column("highest_m", "Highest point", "length-m"),
                 column("mean_m", "Mean height", "length-m"),
-            ], landmasses, sort="area_km2"),
+            ], landmasses, sort="area_km2",
+                # The Library counts at two other sizes; say all three, so
+                # "1 island" there and thirteen rows here never disagree.
+                note=f"Every landmass from {measure_token('area-km2', LANDMASS_LIST_MIN_AREA_KM2)}. The Library "
+                     f"counts a continent from {measure_token('area-km2', CONTINENT_MIN_AREA_KM2)} and an island "
+                     f"from {measure_token('area-km2', ISLAND_MIN_AREA_KM2)}."),
         ],
         "notes": [],
     }

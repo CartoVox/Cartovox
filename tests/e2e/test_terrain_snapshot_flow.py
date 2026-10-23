@@ -234,7 +234,7 @@ def test_saved_plates_export_import_and_rebuild(atlas_page, tmp_path):
     confirm = page.get_by_role('dialog').filter(has=page.get_by_role('button', name='Archive world', exact=True))
     expect(confirm).to_be_visible(timeout=60_000)
     confirm.get_by_role('button', name='Archive world', exact=True).click()
-    expect(page.locator('#collection-status')).to_contain_text('World archived', timeout=60_000)
+    expect(page.locator('#collection-status')).to_contain_text('World moved to the Trash', timeout=60_000)
     assert not directory.exists() and rebuilt_dir.exists()
     card.locator('[data-collection-action="restore"]').click()
     page.wait_for_function('id => state.activeWorldId === id && state.activeWorldData?.id === id', arg=world_id)

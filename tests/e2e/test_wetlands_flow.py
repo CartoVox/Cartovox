@@ -56,9 +56,10 @@ def _biome_at(world_dir, where):
 def _inspect(page, where):
     page.evaluate("([lat, lon]) => inspectMapCell(lat, lon)", [where["lat"], where["lon"]])
     page.locator("#cell-inspector").wait_for(state="visible")
-    note = page.locator("#cell-section-climate [data-cell-wetland]")
+    # The biome and why it is a wetland are read under Life.
+    note = page.locator("#cell-section-life [data-cell-wetland]")
     note.wait_for()
-    return page.locator("#cell-section-climate").inner_text(), note.get_attribute("data-cell-wetland")
+    return page.locator("#cell-section-life").inner_text(), note.get_attribute("data-cell-wetland")
 
 
 @pytest.mark.viewports('desktop', reason='one real rebuild is the point; the dialogs are covered elsewhere')

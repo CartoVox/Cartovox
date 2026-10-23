@@ -57,6 +57,42 @@ MIN_LAKE_CELLS_FACTOR = 2.0
 MAX_RIVERS = 240
 MAX_POINTS_PER_RIVER = 400
 
+#: Narrow water is only a river when it looks like a stroke someone drew.
+#: Width alone also took the inlets of a pixel-edged coastline, the straits of
+#: an archipelago and a coast drawn in dark ink: on a river-free outline it
+#: filled 1.5% of the sheet as land and joined 67 landmasses into 38. A stroke
+#: is long for its width, keeps one width along its course and runs inland
+#: rather than along the open sea. Measured on 37 masks with and without drawn
+#: rivers (docs/scientific-evidence/import-river-confidence-2026-10-22).
+STROKE_ELONGATION = 8.0
+#: Spread of the half-width along the centreline, as std / mean.
+STROKE_WIDTH_SPREAD = 0.45
+#: Share of the centreline within a river's width of the open sea.
+STROKE_COAST_SHARE = 0.35
+
+#: A clear pen stroke: what a river drawn on purpose leaves, and what a
+#: coastline almost never makes by chance.
+CLEAR_STROKE_ELONGATION = 12.0
+CLEAR_STROKE_WIDTH_SPREAD = 0.2
+CLEAR_STROKE_COAST_SHARE = 0.2
+
+#: Drawn in a colour of its own: this far from the open sea's colour (summed
+#: over the three channels, 0-255 each) and coloured rather than grey, so a
+#: coast drawn in dark ink is not taken for a river drawn in blue.
+OWN_COLOUR_DISTANCE = 40.0
+#: A coast drawn in dark ink sits near 25 once its edges blend into the sea;
+#: a blue river line is well over 100.
+OWN_COLOUR_CHROMA = 40.0
+
+#: Clear strokes in the sea's own colour reaching this share of the sheet's
+#: short side between them are a river system someone drew; less is too
+#: little to tell from the channels of a pixel-edged coast.
+SAME_COLOUR_STROKE_SHARE = 0.5
+
+#: How sure the reader is that the narrow water is rivers, and what it
+#: suggests doing with it. Low confidence keeps the water as water.
+CONFIDENCE_LEVELS = ("low", "medium", "high")
+
 
 def _shift(mask: np.ndarray, dy: int, dx: int, wrap_x: bool) -> np.ndarray:
     """The mask moved by (dy, dx); off-sheet neighbours read as False."""
@@ -356,10 +392,70 @@ def wet_mask(land: np.ndarray, rgb: Optional[np.ndarray] = None) -> np.ndarray:
     return wet | (np.asarray(fine) == water_id)
 
 
+def _labels(mask: np.ndarray, wrap_x: bool) -> Tuple[np.ndarray, int]:
+    """8-connected component ids from 1, joined across the seam when the
+    sheet wraps; 0 is background."""
+    import cv2
+    mask = np.asarray(mask, dtype=bool)
+    count, labels = cv2.connectedComponents(mask.astype(np.uint8), connectivity=8)
+    if wrap_x and count > 2:
+        parent = np.arange(count)
+
+        def root(value):
+            while parent[value] != value:
+                parent[value] = parent[parent[value]]
+                value = parent[value]
+            return value
+
+        height = mask.shape[0]
+        for dy in (-1, 0, 1):
+            rows = np.arange(max(0, -dy), height - max(0, dy))
+            for a, b in zip(labels[rows, 0], labels[rows + dy, -1]):
+                if a and b:
+                    first, second = root(int(a)), root(int(b))
+                    parent[max(first, second)] = min(first, second)
+        roots = np.asarray([root(index) for index in range(count)])
+        kept = np.unique(roots[1:])
+        lookup = np.zeros(count, dtype=np.int32)
+        lookup[kept] = np.arange(1, len(kept) + 1)
+        return lookup[roots][labels], int(len(kept))
+    return labels.astype(np.int32), int(count - 1)
+
+
+def _border_pairs(labels: np.ndarray, wrap_x: bool) -> Tuple[np.ndarray, np.ndarray]:
+    """Every (cell, component) pair where the cell is outside the component
+    and touches it, once each: the ring of cells around each piece."""
+    height, width = labels.shape
+    flat = np.arange(labels.size, dtype=np.int64).reshape(labels.shape)
+    keys = []
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            if not (dy or dx):
+                continue
+            moved = np.roll(labels, (dy, dx), axis=(0, 1))
+            if dy > 0:
+                moved[:dy, :] = 0
+            elif dy < 0:
+                moved[dy:, :] = 0
+            if not wrap_x:
+                if dx > 0:
+                    moved[:, :dx] = 0
+                elif dx < 0:
+                    moved[:, dx:] = 0
+            touch = (moved > 0) & (moved != labels)
+            keys.append(flat[touch] * (int(labels.max()) + 1) + moved[touch])
+    if not keys:
+        return np.zeros(0, np.int64), np.zeros(0, np.int64)
+    unique = np.unique(np.concatenate(keys))
+    span = int(labels.max()) + 1
+    return unique // span, unique % span
+
+
 def read_rivers(water: np.ndarray, *, wrap_x: bool = False,
                 max_width_cells: Optional[int] = None,
                 min_length_cells: Optional[int] = None,
-                preserve_separate_banks: bool = False) -> Dict[str, Any]:
+                preserve_separate_banks: bool = False,
+                rgb: Optional[np.ndarray] = None) -> Dict[str, Any]:
     """Split an import's water into open water and the rivers drawn on it.
 
     ``water`` is everything the map reads as water at working size -- see
@@ -367,7 +463,16 @@ def read_rivers(water: np.ndarray, *, wrap_x: bool = False,
     are taken out of it, and the network as polylines in sheet fractions --
     (0, 0) top left, (1, 1) bottom right -- so it survives every later resize
     and placement.
+
+    Every narrow thread is measured as a stroke (`STROKE_ELONGATION` and the
+    two beside it) and only strokes are rivers; the rest stays water and is
+    counted as ``channels_left``. ``confidence`` says how sure the reading is
+    that the strokes are rivers, from how clearly they read as pen strokes and
+    whether they were drawn in a colour of their own (``rgb``, the sheet), and
+    ``recommended_mode`` is what to do about it: keep them as rivers, or, when
+    the evidence is thin, leave the water as the author drew it.
     """
+    import cv2
     water = np.asarray(water, dtype=bool)
     height, width = water.shape
     short_side = max(1, min(height, width))
@@ -383,7 +488,11 @@ def read_rivers(water: np.ndarray, *, wrap_x: bool = False,
         "rivers": [], "river_mask": np.zeros(water.shape, dtype=bool),
         "open_water": water, "max_width_cells": max_width_cells,
         "min_length_cells": int(min_length_cells),
+        "candidates": 0, "strokes": 0, "channels_left": 0,
+        "confidence": "low", "recommended_mode": "water", "evidence": [],
     }
+    if preserve_separate_banks:
+        empty.update(ambiguous_water_components=0, ambiguous_water_cells=0)
     if not water.any() or water.all():
         return empty
 
@@ -404,59 +513,119 @@ def read_rivers(water: np.ndarray, *, wrap_x: bool = False,
         return empty
 
     land = ~water
-    bank_labels = None
+    labels, count = _labels(narrow, wrap_x)
+    sizes = np.bincount(labels.ravel(), minlength=count + 1)
+    # A strait is narrow too. A river is narrow *and* enclosed: most of what
+    # it touches, other than more of itself, is the author's land.
+    cells, owners = _border_pairs(np.where(sizes[labels] >= min_length_cells,
+                                           labels, 0), wrap_x)
+    on_land = land.ravel()[cells]
+    touched = np.bincount(owners, minlength=count + 1)
+    landward = np.bincount(owners, weights=on_land, minlength=count + 1)
+    enclosed = ((sizes >= min_length_cells) & (touched > 0)
+                & (landward >= MIN_ENCLOSURE * np.maximum(touched, 1)))
+    enclosed[0] = False
+    if not enclosed.any():
+        return empty
+
     if preserve_separate_banks:
         # A categorical silhouette cannot distinguish an inter-island sea
         # channel from a drawn loop/delta. Preserve that ambiguous water
         # rather than merging its separate land bodies. Default river
         # inference is unchanged; the import's bounded flat-mask reader opts in.
-        import cv2
-        count, bank_labels = cv2.connectedComponents(
-            land.astype(np.uint8), connectivity=8)
-        if wrap_x:
-            parent = np.arange(count)
+        bank_labels, _banks = _labels(land, wrap_x)
+        banks = bank_labels.ravel()[cells[on_land]]
+        pairs = np.unique(owners[on_land].astype(np.int64) * (int(bank_labels.max()) + 1) + banks)
+        bank_count = np.bincount(pairs // (int(bank_labels.max()) + 1), minlength=count + 1)
+        ambiguous = enclosed & (bank_count > 1)
+        empty["ambiguous_water_components"] = int(ambiguous.sum())
+        empty["ambiguous_water_cells"] = int(sizes[ambiguous].sum())
+        enclosed &= ~ambiguous
+        if not enclosed.any():
+            return empty
 
-            def find(value):
-                while parent[value] != value:
-                    parent[value] = parent[parent[value]]
-                    value = parent[value]
-                return value
+    # Each enclosed thread measured as a stroke along its own centreline:
+    # how long it is for its width, how even that width is, and how much of
+    # it runs beside the open sea rather than inland.
+    candidates = enclosed[labels]
+    skeleton = thin(candidates, wrap_x)
+    half_width = cv2.distanceTransform(water.astype(np.uint8), cv2.DIST_L2, 3)
+    reach = 2 * max_width_cells + 1
+    beside_sea = cv2.dilate(sea.astype(np.uint8),
+                            np.ones((reach, reach), np.uint8)) > 0
+    spine = labels[skeleton]
+    length = np.bincount(spine, minlength=count + 1).astype(float)
+    hw_sum = np.bincount(spine, weights=half_width[skeleton], minlength=count + 1)
+    hw_square = np.bincount(spine, weights=half_width[skeleton] ** 2, minlength=count + 1)
+    coast = np.bincount(spine, weights=beside_sea[skeleton], minlength=count + 1)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        mean_hw = np.where(length > 0, hw_sum / np.maximum(length, 1), 0.0)
+        spread = np.where(mean_hw > 0, np.sqrt(np.maximum(
+            hw_square / np.maximum(length, 1) - mean_hw ** 2, 0.0)) / np.maximum(mean_hw, 1e-6), 9.0)
+        elongation = np.where(mean_hw > 0, length / np.maximum(2.0 * mean_hw, 1.0), 0.0)
+        coast_share = np.where(length > 0, coast / np.maximum(length, 1), 1.0)
+    stroke = (enclosed & (length >= 2) & (elongation >= STROKE_ELONGATION)
+              & (spread <= STROKE_WIDTH_SPREAD) & (coast_share <= STROKE_COAST_SHARE))
+    clear = (stroke & (elongation >= CLEAR_STROKE_ELONGATION)
+             & (spread <= CLEAR_STROKE_WIDTH_SPREAD)
+             & (coast_share <= CLEAR_STROKE_COAST_SHARE)
+             & (length >= 2 * min_length_cells))
+    own_colour = np.zeros(count + 1, dtype=bool)
+    if rgb is not None and sea.any() and land.any():
+        pixels = np.asarray(rgb, dtype=float)
+        if pixels.shape[:2] == water.shape:
+            pixels = pixels[..., :3] * (255.0 if pixels.max() <= 1.0 else 1.0)
+            # Pixel by pixel, so a thread whose edge pixels are the land's
+            # colour does not average into a colour of its own: most of it
+            # must be neither the sea's colour nor the land's, and coloured.
+            inside = candidates & stroke[labels]
+            sample = pixels[inside]
+            apart = ((np.abs(sample - pixels[sea].mean(axis=0)).sum(axis=1) >= OWN_COLOUR_DISTANCE)
+                     & (np.abs(sample - pixels[land].mean(axis=0)).sum(axis=1) >= OWN_COLOUR_DISTANCE)
+                     & (sample.max(axis=1) - sample.min(axis=1) >= OWN_COLOUR_CHROMA))
+            share = np.bincount(labels[inside], weights=apart, minlength=count + 1) \
+                / np.maximum(sizes, 1)
+            own_colour = stroke & (share >= 0.5)
 
-            for row in range(height):
-                for other in range(max(0, row - 1), min(height, row + 2)):
-                    left, right = bank_labels[row, 0], bank_labels[other, -1]
-                    if left and right:
-                        parent[find(int(left))] = find(int(right))
-            bank_labels = np.asarray([find(i) for i in range(count)])[bank_labels]
-        empty.update(ambiguous_water_components=0, ambiguous_water_cells=0)
-    rivers: List[Dict[str, Any]] = []
-    kept = np.zeros(water.shape, dtype=bool)
-    for rows, cols in _components(narrow, wrap_x):
-        if rows.size < min_length_cells:
-            continue
-        piece = np.zeros(water.shape, dtype=bool)
-        piece[rows, cols] = True
-        # A strait is narrow too. A river is narrow *and* enclosed: most of
-        # what it touches, other than more of itself, is the author's land.
-        border = _dilate(piece, 1, wrap_x) & ~piece
-        touched = int(border.sum())
-        if not touched:
-            continue
-        enclosure = float((border & land).sum()) / touched
-        if enclosure < MIN_ENCLOSURE:
-            continue
-        if bank_labels is not None and len(np.unique(bank_labels[border & land])) > 1:
-            empty["ambiguous_water_components"] += 1
-            empty["ambiguous_water_cells"] += int(rows.size)
-            continue
-        kept |= piece
-    if not kept.any():
+    candidate_count = int(enclosed.sum())
+    stroke_count = int(stroke.sum())
+    clear_length = float(length[clear].sum())
+    own_length = float(length[own_colour].sum())
+    evidence: List[str] = []
+    if own_length >= 2 * min_length_cells:
+        confidence = "high"
+        evidence.append("The lines are drawn in a colour of their own, apart from the sea's.")
+    elif clear_length >= SAME_COLOUR_STROKE_SHARE * short_side:
+        confidence = "medium"
+        evidence.append("Long lines of one even width run inland, as a pen draws a river.")
+    else:
+        confidence = "low"
+        evidence.append("Nothing marks the narrow water as rivers someone drew: no long "
+                        "line of one even width runs inland in a colour of its own, so it "
+                        "reads as inlets, straits and channels as easily.")
+    if candidate_count > stroke_count:
+        evidence.append(f"{candidate_count - stroke_count} narrow "
+                        f"{'channel' if candidate_count - stroke_count == 1 else 'channels'} "
+                        "that do not read as drawn lines stay water either way.")
+    measured = {
+        "candidates": candidate_count, "strokes": stroke_count,
+        "channels_left": candidate_count - stroke_count,
+        "clear_strokes": int(clear.sum()),
+        "own_colour_strokes": int((stroke & own_colour).sum()),
+        "confidence": confidence,
+        "recommended_mode": "author" if confidence != "low" else "water",
+        "evidence": evidence,
+    }
+    empty.update(measured)
+    if not stroke.any():
         return empty
 
-    skeleton = thin(kept, wrap_x)
+    # Rivers drawn in a colour of their own are those strokes; a thread in
+    # the sea's colour beside them is the coast's, not one of them.
+    kept = (own_colour if confidence == "high" else stroke)[labels]
     tolerance = max(0.75, short_side * 0.0015)
     if wrap_x:
-        traced = _trace_polylines(skeleton, wrap_x)
+        traced = _trace_polylines(skeleton & kept, wrap_x)
     else:
         # Thinning leaves every diagonal a stair whose corners have three
         # neighbours, and tracing split each at every one: a drawn tributary
@@ -464,7 +633,10 @@ def read_rivers(water: np.ndarray, *, wrap_x: bool = False,
         # lost. The stairs go first, a fork's cells are one node, and a river
         # runs on straight through a fork (world/river_guide.py).
         from .river_guide import _merge_at_junctions, _trace, _without_stairs
-        traced = _merge_at_junctions(_trace(_without_stairs(skeleton), spur=max_width_cells + 2))
+        traced = _merge_at_junctions(_trace(_without_stairs(skeleton & kept),
+                                            spur=max_width_cells + 2))
+    rivers: List[Dict[str, Any]] = []
+    carried = set()
     for line in traced:
         if len(line) < min_length_cells:
             continue
@@ -475,6 +647,7 @@ def read_rivers(water: np.ndarray, *, wrap_x: bool = False,
             step = len(simplified) / MAX_POINTS_PER_RIVER
             simplified = [simplified[min(len(simplified) - 1, int(i * step))]
                           for i in range(MAX_POINTS_PER_RIVER)]
+        carried.update(int(labels[y, x]) for y, x in line[::max(1, len(line) // 8)])
         rivers.append({
             "cells": len(line),
             "points": [[round((x + 0.5) / width, 6),
@@ -482,21 +655,30 @@ def read_rivers(water: np.ndarray, *, wrap_x: bool = False,
         })
     rivers.sort(key=lambda row: -row["cells"])
     del rivers[MAX_RIVERS:]
-    if not rivers:
+    carried.discard(0)
+    if not rivers or not carried:
+        # Nothing long enough to be a river traced out of the strokes, so
+        # there is nothing to be sure of and nothing keeping them would add.
+        empty.update(confidence="low", recommended_mode="water", evidence=[
+            "No line long enough to be a river runs through the narrow water."])
         return empty
+    # Only the strokes a river was traced along are filled: a piece that
+    # traced to nothing long enough is a nick in the coast, and stays water.
+    filled = np.isin(labels, np.fromiter(carried, dtype=np.int32))
     return {
         "schema_version": SCHEMA_VERSION,
         "count": len(rivers),
-        "cells": int(kept.sum()),
+        "cells": int(filled.sum()),
         "rivers": rivers,
-        "river_mask": kept,
+        "river_mask": filled,
         # The continent, whole again: what the author drew as a river is no
         # longer a sea-level inlet through the middle of their land.
-        "open_water": water & ~kept,
+        "open_water": water & ~filled,
         "max_width_cells": max_width_cells,
         "min_length_cells": int(min_length_cells),
         "water_share_before": round(float(water.mean()), 5),
-        "water_share_after": round(float((water & ~kept).mean()), 5),
+        "water_share_after": round(float((water & ~filled).mean()), 5),
+        **measured,
         **({key: empty[key] for key in (
             "ambiguous_water_components", "ambiguous_water_cells")}
            if preserve_separate_banks else {}),
@@ -510,7 +692,7 @@ def read_from_map(land: np.ndarray, rgb: Optional[np.ndarray] = None, *,
     The one call the import workshop makes. ``land`` is the confirmed
     coastline; ``rgb`` is the cleaned sheet, when there is one.
     """
-    return read_rivers(wet_mask(land, rgb), wrap_x=wrap_x, **options)
+    return read_rivers(wet_mask(land, rgb), wrap_x=wrap_x, rgb=rgb, **options)
 
 
 def repaired_land(land: np.ndarray, reading: Mapping[str, Any]) -> np.ndarray:

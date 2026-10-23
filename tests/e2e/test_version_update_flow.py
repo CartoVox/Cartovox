@@ -161,13 +161,33 @@ def test_a_world_an_older_build_made_is_updated_and_its_previous_version_kept(at
         from desktop.version import RELEASE_NAME
         assert page.locator("#text-input-title").inner_text() == (
             f"Update Ashvale Journey to {RELEASE_NAME}?")
-        description = page.locator("#text-input-description").inner_text()
+        # The time it takes leads; the rest is a block the dialog also reads
+        # out with its description.
+        lead = page.locator("#text-input-description").inner_text()
+        assert lead.endswith(".") and "\n" not in lead
+        notes = page.locator("#version-update-notes")
+        assert "version-update-notes" in page.locator("#text-input-modal").get_attribute(
+            "aria-describedby")
+        description = notes.inner_text()
         assert "Continents and coasts may come out differently:" in description
-        assert "· Delta V5: Inland basins keep their true shape" in description
-        # ...and every later change up to this build's, the newest included.
-        from world.build_stamp import GENERATOR_CHANGES
-        _, newest_release, newest_text = GENERATOR_CHANGES[-1]
-        assert f"· {newest_release}: {newest_text}" in description
+        # ...the oldest eight changes as lists under their releases' names,
+        # and the rest counted, pointing at the release notes.
+        headings = notes.locator("h3").all_inner_texts()
+        assert headings[0] == "Delta V5"
+        first = notes.locator("section").first.locator("li").first.inner_text()
+        assert first.startswith("Inland basins keep their true shape")
+        from world.build_stamp import GENERATOR_CHANGES, GENERATOR_EPOCH
+        lacking = [row for row in GENERATOR_CHANGES if 1 < row[0] <= GENERATOR_EPOCH]
+        assert notes.locator("li").count() == 8
+        assert notes.locator(".version-update-more").inner_text() == (
+            f"…and {len(lacking) - 8} more changes (see Settings › Release notes)")
+        # The dialog holds it all without a scrollbar.
+        body = page.locator("#text-input-modal .modal-body")
+        assert body.evaluate("node => node.scrollHeight <= node.clientHeight + 1")
+        box = page.locator("#text-input-form").bounding_box()
+        viewport = page.viewport_size
+        if box and viewport:
+            assert box["y"] >= 0 and box["y"] + box["height"] <= viewport["height"]
         assert "stays in your Library as “Ashvale Journey (Delta V4)”." in description
         page.locator("#text-input-modal .modal-foot").get_by_role(
             "button", name="Update", exact=True).click()
@@ -308,7 +328,8 @@ def test_update_all_runs_one_at_a_time_and_stopping_leaves_the_world_as_it_was(a
         assert page.locator("#text-input-title").inner_text().startswith("Update ")
         description = page.locator("#text-input-description").inner_text()
         assert description.startswith("One at a time")
-        assert "Each world is first kept as it is now, as a copy in your Library." in description
+        notes = page.locator("#version-update-notes").inner_text()
+        assert "Each world is first kept as it is now, as a copy in your Library." in notes
         page.locator("#text-input-modal .modal-foot .btn-primary").click()
 
         stop = strip.get_by_role("button", name="Stop", exact=True)

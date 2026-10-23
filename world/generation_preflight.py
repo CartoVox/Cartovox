@@ -331,9 +331,12 @@ def selected_shape(cfg: Any, *, tier: str, atlas: bool,
     supersample = int(getattr(cfg, "atlas_supersample", 1)) if atlas else 0
     return {
         "workload": workload(cfg, memory_profile=memory_profile, source_kind=source_kind),
-        "morphology": (morphology or _morphology_name(cfg)) + {
-            'imported': ' · imported map', 'drawn': ' · drawn tectonics',
-            'authored': ' · authored layout'}.get(source_kind, ''),
+        # An imported map is the land shape: naming the recipe's land shape
+        # beside it read as though both were built.
+        "morphology": "Your imported map" if source_kind == 'imported' else (
+            (morphology or _morphology_name(cfg)) + {
+                'drawn': ' · drawn tectonics',
+                'authored': ' · authored layout'}.get(source_kind, '')),
         "tier": tier,
         "grid": {
             "width": int(getattr(cfg, "width", 0)),

@@ -421,8 +421,28 @@ def test_resolution_upgrade_sends_explicit_selected_terrain_mode(mode):
     assert result['sent'] == [{'url': '/api/worlds/source/upgrade-resolution', 'body': {'terrain_mode': mode}}]
     assert result['polls'] == ['copy']
     notice = result['confirmations'][0]['description']
-    assert 'The Quick project remains untouched' in notice
+    assert 'This project remains untouched' in notice
     if mode == 'keep_ground':
         assert 'nearest neighbour' in notice and 'no new subcell terrain evidence' in notice
     else:
         assert 'same seed and saved recipe' in notice
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize('builds,reduced,expected', [
+    ([{'kind': 'new', 'tier': 'full', 'seconds': 290}], False, 'Full world complete'),
+    ([], False, 'Full world complete'),
+    ([{'kind': 'new', 'tier': 'quick', 'seconds': 90}], True, 'Quick world · choose'),
+])
+def test_the_output_heading_names_the_tier_the_world_was_built_at(builds, reduced, expected):
+    """The audit's Full build with deferred plates read "Quick world complete"."""
+    result = _run("""
+      const controller=worldDashboard.create({document,state:{activeWorldId:'w'},escapeHtml});
+      controller.init();controller.render({name:'W',seed:1,manifest:{builds:BUILDS},
+        summary:{atlas_render:{available_later:true,deferred:['world']}},stats:{},
+        resolution:{width:1440,height:720,full_width:2880,full_height:1440,reduced:REDUCED}});
+      process.stdout.write(JSON.stringify({html:dashboard.innerHTML}));
+    """.replace('BUILDS', json.dumps(builds)).replace('REDUCED', json.dumps(reduced)))
+    assert expected in result['html']
+    if 'Full' in expected:
+        assert 'Quick world' not in result['html']

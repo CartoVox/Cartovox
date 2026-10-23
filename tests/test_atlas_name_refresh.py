@@ -7,7 +7,7 @@ from PIL import Image
 
 from atlas_helpers import stamp_atlas
 from professionalization_world import build_professionalization_world
-from studio_routes.world_mutations import patch_lore_overrides, patch_names_batch
+from studio_routes.world_mutations import patch_lore_overrides, patch_name, patch_names_batch
 from world.lore_override import lore_overrides_revision
 from studio_routes.world_map_reads import get_plates
 from world import atlas
@@ -107,6 +107,28 @@ def test_world_and_language_renames_redraw_saved_ink_without_simulation(tmp_path
         {'overrides': {'renames': {'world': 'The Renamed World', 'cities': {'C1': 'Newhaven'}},
                        'notes': {'note': 'An ordinary prose edit'}},
          'revision': lore_overrides_revision(world)}, {})
+    assert not read_json(str(root / 'world.json'))['health']['maps_stale']
+
+
+def test_a_new_meaning_for_the_same_name_leaves_the_labels_current(tmp_path):
+    root = build_professionalization_world(tmp_path)
+    world = str(root)
+    stamp_atlas(world)
+    renamed = patch_name('world_professionalization', world, {
+        'entity_id': 'cities:C1', 'selected': 'Saltmere', 'meaning': 'the salt lake',
+        'revision': names_revision(world)}, {})
+    assert renamed.status == 200
+    assert read_json(str(root / 'world.json'))['health']['maps_stale']
+    handle = Handle()
+    run_atlas_variants(handle, AtlasVariantsSpec(world, 'named', False, True, 'draft'))
+    assert not read_json(str(root / 'world.json'))['health']['maps_stale']
+    # The meaning is not drawn on the map, so the redrawn labels stay current
+    # and no "Derived maps are stale" notice asks for another redraw.
+    meaning = patch_name('world_professionalization', world, {
+        'entity_id': 'cities:C1', 'selected': 'Saltmere', 'meaning': 'salt water',
+        'revision': names_revision(world)}, {})
+    assert meaning.status == 200
+    assert meaning.body['choice']['meaning'] == 'salt water'
     assert not read_json(str(root / 'world.json'))['health']['maps_stale']
 
 

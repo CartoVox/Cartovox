@@ -1235,7 +1235,9 @@ async function saveNames(worldId, revision, suffix, change) {
   });
   const result = await response.json();
   if (!response.ok) {
-    if (response.status === 409 && state.activeWorldId === worldId) await refreshWorldData();
+    if (response.status === 409 && state.activeWorldId === worldId) {
+      await refreshWorldData({ redrawLabels: false });
+    }
     throw new Error(result.error || 'Names were not saved');
   }
   return result;

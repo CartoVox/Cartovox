@@ -413,6 +413,9 @@
             case 'delete-world':
               actions.deleteArchivedWorld(control.dataset.worldId);
               break;
+            case 'rename-world':
+              actions.renameWorld(control.dataset.worldId);
+              break;
             case 'show-world-folder':
               services.libraryDomain.showWorldFolder(control.dataset.worldId);
               break;

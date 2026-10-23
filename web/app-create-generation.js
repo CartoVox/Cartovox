@@ -89,6 +89,8 @@
             fetch: (...args) => window.fetch(...args),
             // The other half of the world shape, for the contract line.
             planetProfileName: () => services.planetClassificationDomain.profileName(),
+            // How many of an imported plate map's regions the build moves.
+            platesGivenMotion: () => services.tectonicDirectorDomain.guideMotionCount(),
             // The inputs a search was made from, signed to tell when it is stale.
             generationInputs: options => generationInputs(options),
             previewSeed: actions.previewSeed,

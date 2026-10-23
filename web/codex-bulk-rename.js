@@ -364,7 +364,7 @@
             const result = await response.json();
             if (!response.ok) {
               if (response.status === 409 && state.activeWorldId === source.world) {
-                await context.refreshWorldData?.();
+                await context.refreshWorldData?.({ redrawLabels: false });
                 // Show the newer names alongside the retained inputs. Only a
                 // new Apply click may send them against this reviewed version.
                 source.revision = state.activeWorldData?.names_revision;

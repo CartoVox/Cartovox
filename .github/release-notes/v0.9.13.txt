@@ -1,0 +1,5 @@
+CartoVox Delta V12 — in development
+
+Delta V12 is the twelfth Delta release. Everything below is new or fixed
+since Delta V11, which was shared with invited testers on 23 October 2026.
+This note grows as the work lands.

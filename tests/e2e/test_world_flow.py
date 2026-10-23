@@ -219,6 +219,8 @@ def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
         ("btn-dl-vector-zip", "Vector bundle", "ZIP"),
         ("btn-dl-scientific-zip", "Scientific rasters and metadata", "ZIP"),
         ("btn-dl-project-backup", "Complete project backup", ".cartovox"),
+        ("btn-dl-terrain-kit", "Terrain kit", "ZIP"),
+        ("btn-dl-rebuild-map", "Rebuild map", "NPZ"),
     ):
         row = menu.locator(f"#{control}")
         assert row.locator(".export-item-title").inner_text() == title
@@ -226,10 +228,11 @@ def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
     # 30 with the two heightmaps and Universal VTT bundle, 32 since Save this
     # view and the Stretched chip (Delta V9), 31 since Save this view moved to
     # the View menu only, 32 with the heightmap's Under the ice chip
-    # (1d21e33d); the greyscale toggle is a checkbox item, the SVG chip
+    # (1d21e33d), 33 with Rebuild map (02f5763e) and Terrain kit (952d2476)
+    # in Delta V11; the greyscale toggle is a checkbox item, the SVG chip
     # shows only on a view that has a vector layer and Under the ice only
     # on a world with ice sheets, which the fixture's summary does not record.
-    assert menu.get_by_role("menuitem").count() == 31
+    assert menu.get_by_role("menuitem").count() == 33
     assert menu.get_by_role("menuitemcheckbox", name="Greyscale").get_attribute(
         "aria-checked") == "false"
     assert not page.locator("#btn-dl-view-svg").is_visible()

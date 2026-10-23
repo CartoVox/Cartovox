@@ -453,8 +453,117 @@ def test_a_world_an_older_build_made_offers_update_and_a_kept_copy_does_not():
     assert result["two"]["batchDisabled"] is False
     text = result["text"].split("\n")
     assert text[0] == "About 8 minutes."
-    assert "· Delta V5: Basins keep their shape." in text
+    assert text[2:4] == ["Delta V5", "· Basins keep their shape."]
     assert text[-1] == "The world as it is now stays in your Library as “Old (Delta V4)”."
+
+
+def _change_rows(*counts):
+    """``counts[i]`` changes of release ``Delta V<i+1>``, oldest first."""
+    return [{"release": f"Delta V{index + 1}", "text": f"Change {index + 1}.{number}"}
+            for index, count in enumerate(counts) for number in range(1, count + 1)]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_update_list_names_each_release_once_and_counts_what_it_does_not_show():
+    rows = {"few": _change_rows(0, 0, 2, 3), "nine": _change_rows(9),
+            "many": _change_rows(1, 2, 17)}
+    result = _run_library(f"""
+        const rows = {json.dumps(rows)};
+        const text = changes => library.versionUpdateText({{estimate: {{text: 'About 8 minutes'}},
+          changes}}).split('\\n');
+        return {{few: text(rows.few), nine: text(rows.nine), many: text(rows.many)}};
+    """)
+    # Chronological, the release once over its own changes, nothing counted.
+    assert result["few"][1:8] == [
+        "Continents and coasts may come out differently:",
+        "Delta V3", "· Change 3.1", "· Change 3.2",
+        "Delta V4", "· Change 4.1", "· Change 4.2"]
+    assert result["few"][8] == "· Change 4.3"
+    assert not any("more change" in line for line in result["few"])
+    # Eight shown, the ninth counted in the singular.
+    nine = result["nine"]
+    assert sum(line.startswith("· ") for line in nine) == 8
+    assert "· Change 1.8" in nine and "· Change 1.9" not in nine
+    assert "…and 1 more change (see Settings › Release notes)" in nine
+    # Several releases behind: the oldest eight, each heading once, the rest counted.
+    many = result["many"]
+    shown = many[2:many.index("…and 12 more changes (see Settings › Release notes)")]
+    assert shown == ["Delta V1", "· Change 1.1", "Delta V2", "· Change 2.1", "· Change 2.2",
+                     "Delta V3", "· Change 3.1", "· Change 3.2", "· Change 3.3",
+                     "· Change 3.4", "· Change 3.5"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_update_dialog_shows_releases_as_headings_over_real_lists():
+    """In the app the confirmation is structure, not typed bullets: the lead
+    line is the description, the rest a block the dialog reads out with it.
+    Without a document it is the plain text."""
+    rows = _change_rows(0, 2, 7)
+    result = _run_library(f"""
+        const node = tag => ({{tag, className: '', id: '', textContent: '', children: [],
+          append(...items) {{ this.children.push(...items); }}}});
+        const doc = {{createElement: node}};
+        const plan = {{estimate: {{text: 'About 8 minutes'}}, changes: {json.dumps(rows)},
+                      keep: {{name: 'Old (Delta V1)'}}}};
+        const shape = item => [item.tag, item.className, item.textContent,
+                               item.children.map(shape)];
+        const dialog = library.versionUpdateDialog(plan, null, doc);
+        return {{description: dialog.description, wide: dialog.wide, id: dialog.content.id,
+                 block: shape(dialog.content),
+                 plain: library.versionUpdateDialog(plan, null, {{}})}};
+    """)
+    assert result["description"] == "About 8 minutes."
+    assert result["wide"] is True and result["id"] == "version-update-notes"
+    tag, cls, _text, children = result["block"]
+    assert (tag, cls) == ("div", "version-update-notes")
+    assert children[0][:3] == ["p", "version-update-intro",
+                               "Continents and coasts may come out differently:"]
+    sections = [child for child in children if child[0] == "section"]
+    assert [section[3][0][2] for section in sections] == ["Delta V2", "Delta V3"]
+    assert [section[3][0][0] for section in sections] == ["h3", "h3"]
+    lists = [section[3][1] for section in sections]
+    assert [item[0] for item in lists] == ["ul", "ul"]
+    assert [[li[2] for li in item[3]] for item in lists] == [
+        ["Change 2.1", "Change 2.2"], [f"Change 3.{n}" for n in range(1, 7)]]
+    assert children[3][:3] == ["p", "version-update-more",
+                               "…and 1 more change (see Settings › Release notes)"]
+    assert [child[2] for child in children[4:]] == [
+        "Your edits are replayed, and names and notes follow their places; any whose place is gone wait for your review.",
+        "The world as it is now stays in your Library as “Old (Delta V1)”."]
+    # No document: the whole plain text, typed bullets and all.
+    assert "content" not in result["plain"]
+    assert "\nDelta V2\n· Change 2.1\n" in result["plain"]["description"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_update_all_lists_every_change_the_oldest_world_lacks():
+    """Each world's plan lists the changes since its own build; the batch's
+    confirmation lists the oldest world's, every change of a release kept."""
+    plans = {"world_a": _change_rows(0, 2, 3)[2:], "world_b": _change_rows(0, 2, 3)}
+    result = _run_library_async(f"""
+        const plans = {json.dumps(plans)}, confirmations = [];
+        const offer = {{made_with: 'Delta V1', running: 'Delta V3', available: true, reason: ''}};
+        const base = {{project_status: 'completed', active_revision: 'r0001', stats: {{}},
+                      version_update: offer}};
+        const worlds = [{{...base, id: 'world_a', name: 'A'}}, {{...base, id: 'world_b', name: 'B'}}];
+        const controller = library.create({{
+          document: {{getElementById: () => null}}, state: {{savedWorlds: worlds}},
+          elements: {{archiveGrid: {{innerHTML: '', querySelectorAll: () => []}}}},
+          value: String, displayUnit: () => '',
+          requestConfirmation: async value => {{ confirmations.push(value); return false; }},
+          fetch: async url => ({{ok: true, json: async () => {{
+            const id = decodeURIComponent(url.split('/')[3]);
+            return {{available: true, running: 'Delta V3', changes: plans[id],
+                     estimate: {{seconds: 60}}}};
+          }}}}),
+        }});
+        await controller.updateAllWorlds();
+        return confirmations.map(row => row.description.split('\\n'));
+    """)
+    assert len(result) == 1
+    lines = result[0]
+    assert lines[2:9] == ["Delta V2", "· Change 2.1", "· Change 2.2",
+                          "Delta V3", "· Change 3.1", "· Change 3.2", "· Change 3.3"]
 
 
 def test_workspace_boot_starts_the_library_before_create_requests():
@@ -559,3 +668,92 @@ def test_a_card_and_its_details_say_how_long_the_last_builds_took():
     assert "<dt>Last build</dt><dd>Local rebuild · Full · 3m 10s</dd>" in result["details"]
     assert "<dt>Earlier builds</dt><dd>Whole rebuild · 12m 04s\nNew build · 1m 15s</dd>" in result["details"]
     assert "a guess" not in result["details"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_world_still_being_built_says_its_figures_are_not_solved_yet():
+    """The audit's unfinished card read "0 continents · 0 M km²", which looks
+    like a solved, empty world. A first build has measured nothing yet."""
+    result = _run_library("""
+        const grid = { innerHTML: '', setAttribute() {}, removeAttribute() {}, querySelector: () => null, querySelectorAll: () => [] };
+        const controller = library.create({
+          document: { getElementById: () => null, dispatchEvent() {} },
+          state: {}, elements: { archiveGrid: grid },
+          value: String, figure: String, displayUnit: (unit, value) => `${value} M km²`,
+        });
+        controller.render([
+          { id: 'building', name: 'Building', project_status: 'generating', seed: 7,
+            stats: { continent_count: 0, total_land_mkm2: 0 } },
+          { id: 'bare', name: 'Bare', ready: true, updated_at: 5, stats: {} },
+          { id: 'done', name: 'Done', ready: true, updated_at: 9,
+            stats: { continent_count: 5, total_land_mkm2: 118.39 } },
+        ]);
+        const cards = grid.innerHTML.split('<article').slice(1);
+        const card = name => cards.find(row => row.includes(`>${name}`));
+        return { building: card('Building'), bare: card('Bare'), done: card('Done') };
+    """)
+    assert "Continents and land not solved yet" in result["building"]
+    assert "0 continents" not in result["building"] and "0 M km²" not in result["building"]
+    assert "Continents and land not solved yet" in result["bare"]
+    assert "5 continents" in result["done"] and "not solved yet" not in result["done"]
+
+
+def test_an_unwritten_summary_gives_no_figures_rather_than_zeros(tmp_path):
+    from world.manager import _summary_facts
+    folder = tmp_path / "w"
+    folder.mkdir()
+    assert "stats" not in _summary_facts(str(folder))
+    (folder / "world_summary.json").write_text(json.dumps({"names": {"world": "Djetuhotep"}}))
+    facts = _summary_facts(str(folder))
+    assert facts["name"] == "Djetuhotep" and "stats" not in facts
+    (folder / "world_summary.json").write_text(json.dumps({
+        "landmasses": [{"area_km2": 3e6}], "planet": {"land_area_km2": 3e6, "land_fraction": 0.3}}))
+    stats = _summary_facts(str(folder))["stats"]
+    assert stats["continent_count"] == 1 and stats["total_land_mkm2"] == 3.0
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize("active", [False, True])
+def test_a_world_is_renamed_from_its_card_as_canon(active):
+    """The audit found no obvious rename. The card and the Continue hero
+    offer one; the name is saved as canon (lore_overrides renames.world),
+    through the Lore editor when the world is the open one."""
+    result = _run_library_async("""
+        const requests = [], asked = [], renamedActive = [];
+        const hero = { innerHTML: '', hidden: true, querySelectorAll: () => [] };
+        const grid = { innerHTML: '', querySelector: () => null, querySelectorAll: () => [] };
+        const world = { id: 'djetuhotep-9a48', name: 'Djetuhotep', ready: true, updated_at: 5, stats: {} };
+        const controller = library.create({
+          document: { getElementById: id => (id === 'library-continue' ? hero : null), dispatchEvent() {} },
+          state: { savedWorlds: [world], activeWorldId: ACTIVE ? world.id : null },
+          elements: { archiveGrid: grid }, value: String, displayUnit: () => '',
+          requestTextInput: async options => { asked.push(options); return '  Elaris   prototype '; },
+          renameActiveWorld: async name => { renamedActive.push(name); return true; },
+          announce: () => {},
+          fetch: async (url, options = {}) => {
+            requests.push({ url, method: options.method || 'GET', body: options.body });
+            if (url.endsWith('/lore_overrides')) {
+              return { ok: true, json: async () => (options.method === 'PATCH'
+                ? { overrides: JSON.parse(options.body).overrides, revision: 'r2' }
+                : { overrides: { renames: { cities: { C1: 'Ankh' } } }, revision: 'r1' }) };
+            }
+            return { ok: true, json: async () => ({ worlds: [world], entries: [] }) };
+          },
+        });
+        controller.render([world]);
+        const card = grid.innerHTML, continueHtml = hero.innerHTML;
+        const renamed = await controller.renameWorld(world.id);
+        return { card, continueHtml, renamed, asked, requests, renamedActive };
+    """.replace("ACTIVE", json.dumps(active)))
+    assert 'data-ui-action="rename-world" data-world-id="djetuhotep-9a48"' in result["card"]
+    assert 'aria-label="Rename Djetuhotep"' in result["card"]
+    assert 'data-ui-action="rename-world"' in result["continueHtml"]
+    assert result["renamed"] is True and result["asked"][0]["initial"] == "Djetuhotep"
+    patches = [row for row in result["requests"] if row["method"] == "PATCH"]
+    if active:
+        assert result["renamedActive"] == ["Elaris prototype"] and not patches
+    else:
+        assert result["renamedActive"] == []
+        body = json.loads(patches[0]["body"])
+        assert body["revision"] == "r1"
+        assert body["overrides"]["renames"] == {"cities": {"C1": "Ankh"}, "world": "Elaris prototype"}

@@ -2864,7 +2864,7 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
   letter-spacing: -.005em;
 }
 
-:where(body.create-workspace-ready) #tab-explorer :is(.create-city-maps, .create-build-performance) {
+:where(body.create-workspace-ready) #tab-explorer :is(.create-city-maps, .create-build-performance, .create-build-name) {
   display: block;
   margin-block: var(--space-3);
 }
@@ -2873,7 +2873,10 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
   align-items: center;
   gap: var(--space-2);
 }
-:where(body.create-workspace-ready) #tab-explorer :is(.create-city-maps, .create-build-performance) > small {
+/* Name this world: the label above a full-width field, as Build performance reads. */
+:where(body.create-workspace-ready) #tab-explorer .create-build-name > span { display: block; margin-bottom: var(--space-1); }
+:where(body.create-workspace-ready) #tab-explorer .create-build-name > input { width: 100%; }
+:where(body.create-workspace-ready) #tab-explorer :is(.create-city-maps, .create-build-performance, .create-build-name) > small {
   display: block;
   margin-top: var(--space-1);
   line-height: 1.5;
@@ -3177,6 +3180,42 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
 
 :where(body.create-workspace-ready) #tab-explorer .create-build-facts :is(#create-build-time, #create-build-memory, #create-build-cost, #create-build-location) {
   font-family: var(--mono);
+}
+
+/* Your world so far on Import/Draw: the map is the land, so the example
+   shape's note and the search's checks give way to one that says so. */
+:where(body.create-workspace-ready) #tab-explorer .brief-reading-own-note { display: none; }
+:where(body.create-workspace-ready) #tab-explorer:is([data-create-path="import"], [data-create-path="draw"]) .brief-reading-own-note { display: block; }
+:where(body.create-workspace-ready) #tab-explorer:is([data-create-path="import"], [data-create-path="draw"]) :is(.brief-reading-preview-note, .thesis-search-contract) { display: none; }
+
+/* With a map attached: what the world is built from, one row each. The
+   terms wrap rather than clip in a narrow side column. */
+:where(body.create-workspace-ready) #tab-explorer .create-import-summary {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+}
+:where(body.create-workspace-ready) #tab-explorer .create-import-summary[hidden] { display: none; }
+:where(body.create-workspace-ready) #tab-explorer .create-import-summary > div {
+  display: grid;
+  grid-template-columns: minmax(64px, 7.5em) minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-2);
+}
+:where(body.create-workspace-ready) #tab-explorer .create-import-summary dt {
+  color: var(--ink-3);
+  font: 600 var(--text-xs)/1.4 var(--sans);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  font-stretch: 88%;
+  overflow-wrap: anywhere;
+}
+:where(body.create-workspace-ready) #tab-explorer .create-import-summary dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  font: 400 var(--text-sm)/1.4 var(--sans);
 }
 
 /* Run notices: one line each, the whole advice on hover. */
@@ -5205,7 +5244,7 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
     color: var(--ink-2);
     margin: var(--space-2) 0;
   }
-  :where(body.create-workspace-ready) #tab-explorer .thesis-search-contract > summary {
+  :where(body.create-workspace-ready) #tab-explorer :is(.thesis-search-contract, .thesis-ledger) > summary {
     display: block;
   }
   :where(body.create-workspace-ready) #tab-explorer[data-create-detour="true"] .create-search-submit {

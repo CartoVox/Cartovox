@@ -136,18 +136,31 @@ def _summary_facts(world_dir: str) -> Dict[str, Any]:
     lore = summary.get("lore") or {}
     planet = summary.get("planet") or {}
     landmasses = summary.get("landmasses") or []
-    from .analysis import CONTINENT_MIN_AREA_KM2, landmass_counts
-    continents = [item for item in landmasses
-                  if item.get("area_km2", 0) >= CONTINENT_MIN_AREA_KM2]
-    # The saved list runs down to 8,000 km² so small islands can be named;
-    # an island is counted from 40,000 km², as on the candidate card.
-    continent_count, island_count = landmass_counts(
-        item.get("area_km2", 0) for item in landmasses)
-    return {
-        "name": lore.get("world_name") or names.get("world"),
-        "stats": {
+    name = lore.get("world_name") or names.get("world")
+    # A figure is given only once the build has measured it. A world whose
+    # summary is not written yet (its first build is still running) used to
+    # read "0 continents · 0 M km²", a solved and empty world; without the
+    # figures the Library says "not solved yet".
+    stats: Dict[str, Any] = {}
+    if isinstance(summary.get("landmasses"), list):
+        from .analysis import (CONTINENT_MIN_AREA_KM2, ISLAND_MIN_AREA_KM2,
+                               LANDMASS_LIST_MIN_AREA_KM2, landmass_counts,
+                               listed_island_count)
+        continents = [item for item in landmasses
+                      if item.get("area_km2", 0) >= CONTINENT_MIN_AREA_KM2]
+        # The saved list runs down to 8,000 km² so small islands can be named;
+        # an island is counted from 40,000 km², as on the candidate card.
+        continent_count, island_count = landmass_counts(
+            item.get("area_km2", 0) for item in landmasses)
+        stats.update({
             "continent_count": continent_count,
             "island_count": island_count,
+            # What the two counts count, so a reader can say it beside them:
+            # "1 island over 40,000 km² · 13 over 8,000 km²".
+            "island_min_area_km2": ISLAND_MIN_AREA_KM2,
+            "listed_island_count": listed_island_count(
+                item.get("area_km2", 0) for item in landmasses),
+            "listed_min_area_km2": LANDMASS_LIST_MIN_AREA_KM2,
             "largest_continent_mkm2": (
                 round(landmasses[0].get("area_km2", 0) / 1e6, 2)
                 if landmasses else 0.0),
@@ -155,6 +168,9 @@ def _summary_facts(world_dir: str) -> Dict[str, Any]:
                 round(item.get("area_km2", 0) / 1e6, 2)
                 for item in continents[:4]
             ],
+        })
+    if planet:
+        stats.update({
             "total_land_mkm2": round(planet.get("land_area_km2", 0) / 1e6, 2),
             "land_fraction_pct": round(planet.get("land_fraction", 0) * 100, 1),
             "polar_land_pct": round(planet.get("polar_land_fraction", 0) * 100, 1),
@@ -163,7 +179,10 @@ def _summary_facts(world_dir: str) -> Dict[str, Any]:
                 planet.get("northern_land_fraction", 0) * 100, 1),
             "highest_peak_m": round(planet.get("highest_point_m", 0)),
             "deepest_trench_m": round(planet.get("deepest_point_m", 0)),
-        },
+        })
+    return {
+        "name": name,
+        **({"stats": stats} if stats else {}),
         "summary": summary,
     }
 
@@ -376,6 +395,15 @@ def get_world(world_id: str) -> Optional[Dict[str, Any]]:
     # browser contract narrow rather than sending the whole resolved recipe,
     # and cover legacy worlds whose manifest predates resolved_config.
     saved_config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    # The description is the author's design brief, not a description of
+    # the map: beside it, what each clause asked for and what the build
+    # measured (world/thesis_ledger.py).
+    from .thesis_ledger import saved_ledger
+    try:
+        world["brief_ledger"] = saved_ledger(world.get("brief"), checks,
+                                             saved_config if isinstance(saved_config, dict) else None)
+    except Exception:  # A reading that fails must not stop the world opening.
+        world["brief_ledger"] = None
     try:
         radius_km = float(saved_config.get("radius_km"))
     except (TypeError, ValueError):

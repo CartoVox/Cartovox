@@ -140,7 +140,9 @@ body.world-workspace-ready {
     height: auto;
     max-height: none;
   }
-  :where(body.world-workspace-ready) #tab-studio:has(#map-viewport.is-key-view) :is(#world-planet, .map-dock-resolution) {
+  /* #app outranks the folded Planet pill's display (map-dock.css), which
+     would otherwise stand over the key sheet. */
+  :where(body.world-workspace-ready) #app #tab-studio:has(#map-viewport.is-key-view) :is(#world-planet, .map-dock-resolution) {
     display: none;
   }
 }
@@ -1738,6 +1740,44 @@ body.world-map-focused.world-workspace-ready #app #tab-studio #map-viewport #map
     display: none;
   }
 
+  /* Outlining a hotspot area is worked on the plate too. Its card, even
+     folded to its drawing tools, ran from y=323 to y=583 at 390x844 over a
+     plate drawn from y=381 to y=568, so no click reached the map. While an
+     area is outlined the card keeps a short sheet above the readouts and the
+     plate takes the band above it, the way the Sculptor shares the height;
+     the card needs far less than the Sculptor's settings, so it has its own
+     measure rather than --world-sculpt-stage. */
+  body.world-workspace-ready { --hotspot-outline-sheet: 190px; }
+
+  :where(body.world-workspace-ready) #app #tab-studio
+    #map-viewport > #lore-feature-card:has(.hotspot-editor.is-outlining) {
+    top: auto;
+    height: auto;
+    max-height: var(--hotspot-outline-sheet);
+    overflow-y: auto;
+  }
+
+  :where(body.world-workspace-ready) #app #tab-studio
+    .studio-layout:has(.hotspot-editor.is-outlining) #map-container {
+    top: var(--world-drawer-top);
+    bottom: calc(var(--world-readout-clearance, var(--world-bar-clearance, 112px))
+      + var(--hotspot-outline-sheet) + 8px);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  :where(body.world-workspace-ready) #app #tab-studio
+    .studio-layout:has(.hotspot-editor.is-outlining) #active-map-img {
+    min-width: 0;
+    min-height: 0;
+  }
+
+  /* #app outranks the folded Planet pill's display (map-dock.css). */
+  :where(body.world-workspace-ready) #app #tab-studio
+    .studio-layout:has(.hotspot-editor.is-outlining) :is(#world-planet, .map-dock-resolution) {
+    display: none;
+  }
+
   :where(body.world-workspace-ready) #tab-studio #map-viewport > .map-dock-layout {
     right: 8px;
     bottom: 8px;
@@ -1805,15 +1845,25 @@ body.world-map-focused.world-workspace-ready #app #tab-studio #map-viewport #map
 
   /* `top: auto` because the phone shell's `top: 8px` (dashboard-shell.css)
      would otherwise hold the panel's other edge and stretch it over the
-     whole map, where no point could be clicked. */
+     whole map, where no point could be clicked. It stands on the readouts'
+     measured height, like the other sheets: since the coordinate line shows
+     at phone widths too, a fixed 124px left its list under the key. */
   :where(body.world-workspace-ready) #tab-studio #map-measure-panel {
     top: auto;
     right: 8px;
-    bottom: 124px;
+    bottom: var(--world-readout-clearance, var(--world-bar-clearance, 124px));
     left: 8px;
     max-width: none;
     max-height: 45%;
     overflow-y: auto;
+  }
+  /* Measuring is a mode (styles.css): the key and the readings step aside
+     while it is open. Said here too, because the readout's own rules in
+     this layer show them, and a phone has no room for the key, the readout
+     line, the measurement sheet and a map to click on all at once. The
+     sheet gives every distance and says where to click, so nothing is lost. */
+  :where(body.world-workspace-ready) #app #tab-studio:has(#map-measure-panel:not(.hidden)) #map-dock-readout > :is(#map-layer-legend, .world-readout-line) {
+    display: none;
   }
 }
 

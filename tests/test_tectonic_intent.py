@@ -216,9 +216,11 @@ class NeutralityTests(unittest.TestCase):
         # Upland band (neutral dissection, wider collision plateaus): 4,738
         # -> 4,766 cells of 16,200. Sea level holds the land *area*; this
         # counts cells, so land moving poleward moves it (was
-        # 0.292469135802).
+        # 0.292469135802). Andean belts on continental crust only, an island
+        # arc where the overriding plate is ocean: 4,766 -> 4,761 (was
+        # 0.294197530864).
         self.assertAlmostEqual(float(tectonics.land.mean()),
-                               0.294197530864, places=11)
+                               0.293888888889, places=11)
 
     def test_an_empty_intent_file_is_treated_as_no_intent_at_all(self):
         _grid, plain = build(None, seed=60613)

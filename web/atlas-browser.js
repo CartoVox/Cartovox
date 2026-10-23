@@ -844,7 +844,13 @@
         labelRefreshWorld = null;
         const pending = pendingLabelRefresh;
         pendingLabelRefresh = null;
-        if (retryPending && pending === state.activeWorldId) {
+        if (!retryPending || !pending) return;
+        // A finished job's onComplete runs while the runner still holds the
+        // drawing (generation-runner.js lets go straight after it), and a
+        // redraw asked for before then is refused. Ask once it has let go,
+        // or the names saved during this redraw stay stale on the sheets.
+        await new Promise(resolve => setTimeout(resolve, 0));
+        if (pending === state.activeWorldId) {
           await refreshAtlasLabels({ background: true });
         }
       }
@@ -885,7 +891,7 @@
           onComplete: async () => {
             await finishLabelRefresh();
             if (state.activeWorldId !== worldId) return;
-            await refreshWorldData();
+            await refreshWorldData({ redrawLabels: false });
             await loadMapCatalog();
             await loadAtlasPlates();
             if (atlasOptions?.include_world && atlasOptions.world_format !== 'projected') {

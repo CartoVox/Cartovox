@@ -19,6 +19,8 @@
       ? require('./brief-area-effects.js') : globalThis.AtlasBriefAreaEffects;
     const ReviewTools = typeof module !== 'undefined' && module.exports
       ? require('./brief-review-tools.js') : globalThis.AtlasBriefReviewTools;
+    const Ledger = typeof module !== 'undefined' && module.exports
+      ? require('./brief-ledger.js') : globalThis.AtlasBriefLedger;
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
       ?? key.replace(/\{(\w+)\}/g, (match, name) =>
         Object.hasOwn(values, name) ? String(values[name]) : match);
@@ -81,6 +83,25 @@
     const QUIET_MESSAGE_CODES = Object.freeze(['unknown_fields', 'unread_choice']);
     /* How many cues of one kind stand open before the rest fold away. */
     const VISIBLE_CUES = 4;
+    /* The Land step's shape checks: each select writes one of its rule
+       phrases into Prefer (world/metrics.py RULE_PHRASES measures them) and
+       reads its choice back from Prefer, so the reading's suggestion and
+       the select are the same rule. '' asks for nothing. */
+    const SHAPE_CHECKS = Object.freeze({
+      'brief-check-sizes': ['graded continent sizes', 'even continent sizes'],
+      'brief-check-hemisphere': ['northern land majority', 'southern land majority',
+        'land in both hemispheres'],
+      'brief-check-north-pole': ['land at the north pole', 'sea at the north pole'],
+      'brief-check-south-pole': ['land at the south pole', 'sea at the south pole'],
+      'brief-check-islands': ['few islands', 'some islands', 'many islands'],
+    });
+    /* What a suggestion that would replace the author's own value says. */
+    const OVERRIDE_NOTES = Object.freeze({
+      limits: 'You set {current} in Limits; this would replace it.',
+      advanced: 'You set {current} in Advanced; this would replace it.',
+      brief: 'You chose {current}; this would replace it.',
+    });
+    const squash = text => String(text || '').split(/\s+/).filter(Boolean).join(' ');
     function cueKey(cue) {
       const ordered = value => Array.isArray(value) ? value.map(ordered)
         : value && typeof value === 'object' ? Object.fromEntries(
@@ -909,6 +930,7 @@
         set('brief-must-have', (brief.must_have || []).map(ruleText).join(', '));
         set('brief-prefer', (brief.prefer || []).map(ruleText).join(', '));
         set('brief-avoid', (brief.avoid || []).map(ruleText).join(', '));
+        renderShapeChecks();
         limits.render();
         healed.forEach(([id, value]) => (CONTROL_FIELDS[id] || [])
           .forEach(path => setPath(brief, path, value)));
@@ -945,7 +967,7 @@
         // What the author wrote stays whatever the shape: the description,
         // the rules, the placed climates and the tongues.
         next.thesis = previous.thesis || '';
-        ['must_have', 'prefer', 'avoid', 'climate_zones', 'region_briefs'].forEach(key => {
+        ['must_have', 'prefer', 'avoid', 'climate_zones', 'region_briefs', 'dismissed'].forEach(key => {
           next[key] = copy(previous[key] || []);
         });
         setPath(next, 'naming.tongues', previous.naming?.tongues || []);
@@ -1066,7 +1088,12 @@
           avoid: rules('brief-avoid', base.avoid),
           climate_zones: base.climate_zones || [],
           region_briefs: base.region_briefs || [],
+          /* A dismissal lasts while its clause is still written: change the
+             clause and the suggestion is offered again. */
+          dismissed: keptDismissals(base.dismissed, val('brief-thesis'),
+            [val('brief-must-have'), val('brief-prefer'), val('brief-avoid')]),
         };
+        renderShapeChecks();
         save();
         renderLandCoverage();
         renderGroupSummaries();
@@ -1074,6 +1101,68 @@
         limits.render();
         context.onBriefChanged?.(state.activeBrief);
         return state.activeBrief;
+      }
+
+      function keptDismissals(rows, thesis, rules) {
+        const written = squash([thesis, ...rules].join(' '));
+        return (Array.isArray(rows) ? rows : []).filter(row => row && typeof row.field === 'string'
+          && typeof row.clause === 'string' && written.includes(row.clause)).slice(0, 64);
+      }
+
+      /* ---- the Land step's shape checks ------------------------------- */
+
+      function preferRules() {
+        return String(doc.getElementById?.('brief-prefer')?.value || '')
+          .split(',').map(rule => rule.trim()).filter(Boolean);
+      }
+
+      function renderShapeChecks() {
+        const held = new Set(preferRules().map(rule => squash(rule).toLowerCase()));
+        let chosen = 0;
+        for (const [id, phrases] of Object.entries(SHAPE_CHECKS)) {
+          const control = doc.getElementById?.(id);
+          if (!control) continue;
+          const value = phrases.find(phrase => held.has(phrase)) || '';
+          if (control.value !== value) control.value = value;
+          if (value) chosen += 1;
+        }
+        const note = doc.querySelector?.('[data-brief-summary="shape-checks"]');
+        if (note) note.textContent = chosen === 1 ? t('1 check in Prefer')
+          : chosen ? t('{count} checks in Prefer', { count: chosen }) : t('None asked for');
+      }
+
+      function onShapeCheck(event) {
+        const phrases = SHAPE_CHECKS[event?.target?.id];
+        const control = doc.getElementById?.('brief-prefer');
+        if (!phrases || !control) return;
+        const value = event.target.value;
+        const rules = preferRules().filter(rule => !phrases.includes(squash(rule).toLowerCase()));
+        control.value = [...rules, ...(value ? [value] : [])].join(', ');
+        collect('brief-prefer');
+        updateOverrideCount();
+        loadCreationChecklist();
+        scheduleReading();
+      }
+
+      /* ---- suggestions the author dismissed ----------------------------- */
+
+      function setDismissed(cue, dismissed) {
+        if (!cue?.field || typeof cue.clause !== 'string' || !state.activeBrief) return false;
+        const rows = (state.activeBrief.dismissed || []).filter(row =>
+          !(row.field === cue.field && row.clause === cue.clause));
+        if (dismissed) rows.push({ field: cue.field, clause: cue.clause });
+        state.activeBrief.dismissed = rows;
+        selectedCues.delete(cueKey(cue));
+        collect();
+        // Painted at once from the reading in hand, then read again.
+        if (lastReading) {
+          lastReading = { ...lastReading, cues: lastReading.cues.map(row => row === cue
+            ? { ...row, dismissed } : row) };
+          state.briefReading = lastReading;
+          renderReading(doc.getElementById?.('brief-thesis-reading'), lastReading);
+        }
+        scheduleReading();
+        return true;
       }
 
       async function load() {
@@ -1137,7 +1226,7 @@
       /* The reading's own words say what Apply writes, in a plain label
          and the author's value; the settings' internal names stay out. */
       function renderCue(cue) {
-        const label = t(String(cue.field).startsWith('must_have.')
+        const label = t(/^(must_have|prefer)\./.test(String(cue.field))
           ? (cue.replace_rules?.length ? 'Replace check' : 'Add check') : 'Apply');
         // An Advanced cue carries several fields, so the button addresses
         // the cue by the control it names rather than by a single value.
@@ -1149,6 +1238,7 @@
         // Counts and zones of continents are grammar, not a vocabulary row,
         // so there is no phrase-on-its-own build to open for them.
         const quote = index >= 0 && !field.startsWith('must_have.')
+          && !field.startsWith('prefer.')
           && !field.startsWith('climate_zones.')
           && !field.startsWith('settings.continent_')
           && cue.kind !== 'output'
@@ -1162,14 +1252,29 @@
           ? escapeHtml(t('{reading} (from {rules})', { reading: cue.label,
             rules: (cue.rules || [cue.evidence]).map(rule => `“${rule}”`).join(', ') }))
           : t('{phrase} reads as {reading}', { phrase: quote, reading: escapeHtml(cue.label) });
-        return `
-          <li class="thesis-cue ${cue.agrees ? 'agrees' : 'differs'}">
-            ${cue.agrees ? '' : `<input type="checkbox" class="thesis-cue-select" data-thesis-select="${index}" data-thesis-select-key="${escapeHtml(cueKey(cue))}" ${selectedCues.has(cueKey(cue))?'checked':''} ${applyingCues?'disabled':''} aria-label="${escapeHtml(t('Select suggestion: {suggestion}', { suggestion: cue.label }))}">`}
+        // A suggestion that would replace the author's own value says so,
+        // and is left out of Apply all; it can still be applied on its own.
+        const override = !cue.agrees && cue.overrides?.current
+          ? `<small class="thesis-cue-override">${escapeHtml(t(OVERRIDE_NOTES[cue.overrides.by]
+            || OVERRIDE_NOTES.limits, { current: cue.overrides.current }))}</small>` : '';
+        if (cue.dismissed) {
+          return `
+          <li class="thesis-cue dismissed">
             <span>${said}</span>
+            <em>${escapeHtml(t('Dismissed'))}</em>
+            <button type="button" class="btn btn-ghost btn-sm" data-thesis-restore="${index}">${
+              escapeHtml(t('Offer again'))}</button>
+          </li>`;
+        }
+        return `
+          <li class="thesis-cue ${cue.agrees ? 'agrees' : 'differs'}${override ? ' overrides' : ''}">
+            ${cue.agrees ? '' : `<input type="checkbox" class="thesis-cue-select" data-thesis-select="${index}" data-thesis-select-key="${escapeHtml(cueKey(cue))}" ${selectedCues.has(cueKey(cue))?'checked':''} ${applyingCues?'disabled':''} aria-label="${escapeHtml(t('Select suggestion: {suggestion}', { suggestion: cue.label }))}">`}
+            <span>${said}${override}</span>
             ${cue.agrees
               ? `<em>${escapeHtml(t('set'))}</em>`
-              : `<button type="button" class="btn btn-ghost btn-sm" data-thesis-apply="${
-                escapeHtml(cue.field)}"${value}>${escapeHtml(label)}</button>`}
+              : `<span class="thesis-cue-actions"><button type="button" class="btn btn-ghost btn-sm" data-thesis-apply="${
+                escapeHtml(cue.field)}"${value}>${escapeHtml(label)}</button><button type="button" class="btn btn-ghost btn-sm thesis-cue-dismiss" data-thesis-dismiss="${index}" aria-label="${
+                escapeHtml(t('Not what I meant: {suggestion}', { suggestion: cue.label }))}">${escapeHtml(t('Not what I meant'))}</button></span>`}
           </li>`;
       }
 
@@ -1259,7 +1364,7 @@
         // The reading has a column of its own beside the brief, so the
         // checks stand open as a checklist: what is measured is marked, what
         // is left to the author is not. Folding is still the author's call.
-        const pending = (data.cues || []).filter(cue => !cue.agrees);
+        const pending = (data.cues || []).filter(cue => !cue.agrees && !cue.dismissed);
         const keys = new Set(pending.map(cueKey));
         for (const key of selectedCues) if (!keys.has(key)) selectedCues.delete(key);
         /* Land coverage with no world ocean leaves out the land shape's
@@ -1305,6 +1410,14 @@
           ? `<ul class="thesis-echoes">${data.echoes.map(echo =>
             `<li class="${echo.same ? 'agrees' : 'differs'}">${
               escapeHtml(echo.note)}</li>`).join('')}</ul>` : '';
+        /* Two readings of the description that cannot both hold, said
+           rather than settled by whichever phrase came first. */
+        const ambiguities = (data.ambiguities || []).length
+          ? `<ul class="thesis-ambiguities" aria-label="${escapeHtml(t('To settle in your description'))}">${data.ambiguities.map(row =>
+            `<li>${escapeHtml(globalThis.AtlasInterfaceLanguage?.say?.(row.note_i18n, row.note) ?? row.note)}</li>`).join('')}</ul>` : '';
+        const ledger = Ledger.markup(data.ledger, {fold: 'ledger',
+          open: foldState.has('ledger') ? foldState.get('ledger') : false,
+          note: 'Built from the reading above: a clause it did not understand says so. Checked items are measured on every candidate.'});
         const composition = compositionMarkup(data);
         const all = data.cues || [];
         const empty = data.strength === 'empty';
@@ -1312,7 +1425,7 @@
         // the rules may still suggest something to apply, and its values
         // come from somewhere.
         if (empty && !all.length) {
-          paint(host, `${ReviewTools.setupMarkup(data.setup_checks)}${searchContract}${composition}${echoes}`.trim());
+          paint(host, `${ReviewTools.setupMarkup(data.setup_checks)}${searchContract}${ledger}${composition}${echoes}`.trim());
           return;
         }
         const strength = { thin: 'Thin description', workable: 'Good description',
@@ -1321,7 +1434,8 @@
         const filtering=ReviewTools.active(reviewFilter);
         const groups = CUE_GROUPS.map(group => {
           const rows = filtered.filter(cue => (cue.kind || 'brief') === group.kind)
-            .sort((a, b) => Number(a.agrees) - Number(b.agrees));
+            .sort((a, b) => Number(Boolean(a.dismissed)) - Number(Boolean(b.dismissed))
+              || Number(a.agrees) - Number(b.agrees));
           if (!rows.length) return '';
           // A thesis that says a great deal produces a reading that says a
           // great deal back, and the brief below it still has to be
@@ -1331,7 +1445,7 @@
           const limit=filtering?rows.length:VISIBLE_CUES;
           const rest = rows.slice(limit);
           return `<li class="thesis-cue-group"><strong data-i18n="${escapeHtml(group.title)}">${
-            escapeHtml(group.title)}</strong>${rows.some(cue=>!cue.agrees)?`<button type="button" class="btn btn-ghost btn-sm thesis-select-group" data-thesis-select-group="${group.kind}" data-i18n="Select this group">Select this group</button>`:''}<ul class="thesis-cues">${
+            escapeHtml(group.title)}</strong>${rows.some(cue=>!cue.agrees && !cue.dismissed && !cue.overrides)?`<button type="button" class="btn btn-ghost btn-sm thesis-select-group" data-thesis-select-group="${group.kind}" data-i18n="Select this group">Select this group</button>`:''}<ul class="thesis-cues">${
             rows.slice(0, limit).map(renderCue).join('')}</ul>${
             rest.length ? `<details class="thesis-cue-more"${
               foldAttr(`more-${group.kind}`, false)}><summary>${
@@ -1339,6 +1453,8 @@
               rest.map(renderCue).join('')}</ul></details>` : ''}</li>`;
         }).join('');
         const conflicts = Number(data.conflict_count) || 0;
+        const toSettle = (data.ambiguities || []).length
+          + (data.echoes || []).filter(echo => !echo.same).length;
         paint(host, `
           <div class="thesis-reading-head">
             <strong>${escapeHtml(t(empty ? 'From your rules' : strength))}</strong>
@@ -1346,6 +1462,7 @@
               empty ? '' : data.word_count === 1 ? t('1 word') : t('{count} words', { count: data.word_count }),
               all.length === 1 ? t('1 idea picked up') : t('{count} ideas picked up', { count: all.length }),
               conflicts ? t('{count} not applied yet', { count: conflicts }) : '',
+              toSettle ? t('{count} to settle', { count: toSettle }) : '',
             ].filter(Boolean).join(' · '))}</span>
             ${conflicts > 1 ? '<button type="button" class="btn btn-sm" data-thesis-apply-all data-i18n="Apply all">Apply all</button>' : ''}
           </div>
@@ -1372,7 +1489,9 @@
           ${ReviewTools.setupMarkup(data.setup_checks)}
           ${groups ? `<ul class="thesis-cue-groups">${groups}</ul>` : `<p data-i18n="No suggestions match these filters.">No suggestions match these filters.</p>`}
           ${searchContract}
+          ${ledger}
           ${composition}
+          ${ambiguities}
           ${echoes}
           ${unsupported}
           ${/* Which channel the author is talking to. The thesis proposes;
@@ -1395,7 +1514,7 @@
 
       function syncCueSelection() {
         const host=doc.getElementById?.('brief-thesis-reading');
-        const pending=unappliedCues();
+        const pending=actionableCues();
         const count=pending.filter(cue=>selectedCues.has(cueKey(cue))).length;
         const translate=(key,values)=>globalThis.AtlasInterfaceLanguage?.t(key,values)
           ?? key.replace(/\{(\w+)\}/g,(_match,name)=>String(values[name]));
@@ -1450,7 +1569,7 @@
         if(onReviewFilter(event))return;
         const node=event.target?.closest?.('[data-thesis-select]');
         const cue=lastReading?.cues?.[Number(node?.dataset.thesisSelect)];
-        if (!node || !cue || cue.agrees || applyingCues) return;
+        if (!node || !cue || cue.agrees || cue.dismissed || applyingCues) return;
         if (node.checked) selectedCues.add(cueKey(cue));else selectedCues.delete(cueKey(cue));
         cueApplyStatus='';syncCueSelection();
       }
@@ -1709,6 +1828,9 @@
               output_options: {city_maps: doc.getElementById?.('header-city-maps')?.checked !== false},
               nation_brief: context.placementAnchors?.() || null,
               planet_profile: context.planetProfile?.() || null,
+              // The controls set by hand, so a suggestion that would change
+              // one can say so.
+              touched: [...touched],
             }),
           });
           const data = await response.json();
@@ -1747,9 +1869,12 @@
           && (value === undefined || typeof row.value !== 'string'
             || row.value === value))
           || (value === undefined ? null : { field, value, kind: 'brief' });
+        // One suggestion applied on its own may replace a value set by
+        // hand, so the fresh reading is searched whole, not only the
+        // suggestions Apply all would take.
         if (cue && readingPending()) {
           const key=cueKey(cue);
-          cue=(await pendingSuggestions()).find(row=>cueKey(row)===key);
+          cue=(await pendingSuggestions({ all: true })).find(row=>cueKey(row)===key);
         }
         return cue ? (await applyCueBatch([cue]))===1 : false;
       }
@@ -1757,8 +1882,9 @@
       async function applyCueRow(cue) {
         if (!cue) return false;
         const field = cue.field;
-        if (String(field).startsWith('must_have.')) {
-          const control = doc.getElementById?.('brief-must-have');
+        if (/^(must_have|prefer)\./.test(String(field))) {
+          const control = doc.getElementById?.(String(field).startsWith('prefer.')
+            ? 'brief-prefer' : 'brief-must-have');
           if (!control) return false;
           const rules = control.value.split(',').map(rule => rule.trim()).filter(Boolean);
           const replaced = new Set(cue.replace_rules || []);
@@ -1816,17 +1942,24 @@
           && Boolean(doc.getElementById?.('brief-thesis')?.value));
       }
 
-      function unappliedCues() {
-        return (lastReading?.cues || []).filter(cue => !cue.agrees);
+      /* Every suggestion still open: not applied and not dismissed. */
+      function actionableCues() {
+        return (lastReading?.cues || []).filter(cue => !cue.agrees && !cue.dismissed);
       }
 
-      async function pendingSuggestions() {
+      /* What Apply all, Select all and the search question cover: open
+         suggestions that would not replace a value the author set by hand. */
+      function unappliedCues() {
+        return actionableCues().filter(cue => !cue.overrides);
+      }
+
+      async function pendingSuggestions({ all = false } = {}) {
         if (readingPending()) {
           if (readingTimer) cancel(readingTimer);
           readingTimer = null;
           if (!await readThesis()) return [];
         }
-        return unappliedCues();
+        return all ? actionableCues() : unappliedCues();
       }
 
       async function applyCueBatch(cues) {
@@ -1858,7 +1991,7 @@
       }
 
       async function applySelectedCues() {
-        const pending=await pendingSuggestions();
+        const pending=await pendingSuggestions({all:true});
         return applyCueBatch(pending.filter(cue=>selectedCues.has(cueKey(cue))));
       }
       async function applyMatchingCues(){
@@ -1929,6 +2062,10 @@
         const setup=target?.closest?.('[data-setup-review-setting]');
         if(setup){trackWork(()=>context.reviewSetting?.(setup.dataset.setupReviewSetting),{control:setup,notice:false});return;}
         if (target?.closest?.('[data-thesis-select-all]')) {selectCues();return;}
+        const dismiss=target?.closest?.('[data-thesis-dismiss]');
+        if (dismiss) {setDismissed(lastReading?.cues?.[Number(dismiss.dataset.thesisDismiss)],true);return;}
+        const restore=target?.closest?.('[data-thesis-restore]');
+        if (restore) {setDismissed(lastReading?.cues?.[Number(restore.dataset.thesisRestore)],false);return;}
         if (target?.closest?.('[data-thesis-clear-selection]')) {selectCues(null,false);return;}
         const group=target?.closest?.('[data-thesis-select-group]');
         if (group) {selectCues(group.dataset.thesisSelectGroup);return;}
@@ -2020,7 +2157,12 @@
           onDomesticationChange);
         listen(doc.getElementById?.('btn-generation-adjust'), 'click',
           adjustGeneratedRecipe);
+        Object.keys(SHAPE_CHECKS).forEach(id =>
+          listen(doc.getElementById?.(id), 'change', onShapeCheck));
+        // Typing in Prefer moves the selects that read it.
+        listen(doc.getElementById?.('brief-prefer'), 'input', renderShapeChecks);
         renderLandCoverage();
+        renderShapeChecks();
         return controller;
       }
 
@@ -2056,6 +2198,8 @@
         selectCues,
         readingPending,
         unappliedCues,
+        actionableCues,
+        dismissCue: (cue, dismissed = true) => setDismissed(cue, dismissed),
         pendingSuggestions,
         useExample,
         dispose,

@@ -191,6 +191,27 @@
         if (pinned) term.scrollTop = term.scrollHeight;
       }
 
+      /* A queued run says what it waits behind, how long it has waited and
+         where to see that work, in place of a clock frozen at "elapsed 0s".
+         ``queue`` is presentation.queueText's answer, or null once it runs. */
+      function setQueue(queue) {
+        const line = elements.generationQueue || doc.getElementById?.('generation-queue');
+        const text = elements.generationQueueText || doc.getElementById?.('generation-queue-text');
+        const show = elements.btnGenerationQueueShow || doc.getElementById?.('btn-generation-queue-show');
+        line?.classList?.toggle('hidden', !queue);
+        if (!queue) return;
+        if (elements.generationStepText) elements.generationStepText.textContent = queue.step;
+        if (elements.generationClock) {
+          elements.generationClock.textContent = presentation.queueText(
+            { status: 'queued', queue: { waited: queue.waited } }, formatDuration).clock;
+        }
+        if (text) text.textContent = queue.note;
+        if (show) {
+          show.hidden = !queue.link;
+          if (queue.link) show.dataset.queueShow = queue.link.target;
+        }
+      }
+
       // The time left as the job states it: ``estimate`` is {eta, range,
       // confidence}, the band and confidence as world/progress.py sends them.
       function setClock(percent, elapsed, eta, estimate = {}) {
@@ -392,6 +413,9 @@
         }
 
         const imported = state.terrainImportUpload;
+        // The Build step's "Name this world"; blank keeps the generated name.
+        const typedName = String(node('create-world-name')?.value || '')
+          .split(/\s+/).filter(Boolean).join(' ').slice(0, 120);
         if (imported && context.requestTextInput) {
           namingPending = true;
           let answer;
@@ -399,7 +423,7 @@
             answer = await context.requestTextInput({
               title: 'Name your world',
               description: 'Give your map a name. Leave it blank for a generated name.',
-              initial: imported.world_name || imported.drawn?.world_name || '',
+              initial: typedName || imported.world_name || imported.drawn?.world_name || '',
               confirmLabel: 'Build world',
             });
           } finally { namingPending = false; }
@@ -503,7 +527,8 @@
               tectonic_intent: inputs.tectonic_intent ?? null,
               foundation_history_id: options.foundationHistoryId || null,
               terrain_import: terrainGenerationUpload(state.terrainImportUpload),
-              ...(imported?.world_name ? { name: imported.world_name } : {}),
+              ...(imported?.world_name ? { name: imported.world_name }
+                : !imported && typedName ? { name: typedName } : {}),
               nation_brief: context.nationBriefPayload?.(),
               ...(candidate ? { candidate } : {}),
             }),
@@ -625,6 +650,8 @@
         // as the job last reported them (see setClock).
         let estimate = { range: null, confidence: null };
         let percent = 0;
+        // A queued run's wait, apart from its processing time (queueText).
+        let queued = null;
         let inFlight = false;
         let kind = options.kind || 'generation';
         // Where the build's world went when its folder took its name; told once.
@@ -643,6 +670,11 @@
         timers.tick = setIntervalFn(() => {
           if (!current()) return;
           releaseDrawingAfterWorldSwitch();
+          if (queued) {
+            queued.waited += 1;
+            setQueue(queued);
+            return;
+          }
           elapsed += 1;
           if (eta !== null && eta > 0) eta = Math.max(0, eta - 1);
           if (estimate.range) {
@@ -716,6 +748,8 @@
             if (data.current_step && elements.generationStepText) {
               elements.generationStepText.textContent = data.current_step;
             }
+            queued = presentation.queueText(data, formatDuration);
+            setQueue(queued);
             // A new world's folder takes its name when its first build ends
             // (world/world_move.py); the job then reports the new id. What
             // this page keeps by the build's id (edits staged while it built,
@@ -738,7 +772,7 @@
               range: Array.isArray(data.eta_range) ? data.eta_range.map(Number) : null,
               confidence: data.eta_confidence || null,
             };
-            setClock(percent, elapsed, eta, estimate);
+            if (!queued) setClock(percent, elapsed, eta, estimate);
             setHealth(data.worker, data.status === 'running');
             context.showDock?.({
               kind,
@@ -752,6 +786,7 @@
               eta_range: estimate.range,
               eta_confidence: estimate.confidence,
               error: data.error,
+              ...(data.queue ? { queue: data.queue } : {}),
             });
 
             if (data.status === 'completed') {

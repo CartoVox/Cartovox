@@ -177,6 +177,33 @@ def test_background_redraw_coalesces_further_name_saves_and_retries_latest_sourc
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_name_saved_during_a_redraw_is_redrawn_after_it_completes():
+    result = _run("""
+      return (async () => {
+        const node = () => ({style:{},dataset:{},classList:{add(){},remove(){}}});
+        const elements = Object.fromEntries(['generationModal','generationProgressBar',
+          'generationStepText','generationSubtitle','generationClock','generationLogTerminal',
+          'btnViewGeneratedWorld'].map(key=>[key,node()]));
+        let starts=0;
+        const polls=[];
+        const state={activeWorldId:'one',isGenerating:false};
+        const controller=atlas.create({document:{getElementById:()=>null},state,elements,
+          fetch:async()=>{starts++;return {ok:true,json:async()=>({world_id:'one'})};},
+          pollGenerationLogs:(id,options)=>polls.push(options)});
+        await controller.refreshLabels({background:true});
+        await controller.refreshLabels({background:true}); // saved during the first
+        // The runner calls onComplete while it still holds the drawing and
+        // lets go as soon as the hook yields (generation-runner.js).
+        const finished=polls[0].onComplete();
+        state.isGenerating=false;
+        await finished;
+        return {starts, polls: polls.length};
+      })();
+    """)
+    assert result == {'starts': 2, 'polls': 2}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_fit_fills_the_stage_and_enlarges_a_small_plate_up_to_the_zoom_cap():
     """Fit stopped at 100%, so a small plate floated as a stamp in a dark
     stage (DESIGN-REVIEW.md finding 5). It now fills the stage, enlarging up

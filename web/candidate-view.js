@@ -163,19 +163,31 @@
         const [xMin, xMax] = range(xKey);
         const [yMin, yMax] = range(yKey);
         const place = (value, low, high) => (high > low ? (value - low) / (high - low) : 0.5);
-        // Dots that would land on one another step aside along the row.
-        const taken = new Map();
+        /* Dots that would land on one another step aside along the row.
+           Closeness is judged on screen, not by grid cell: two worlds a
+           whisker apart either side of a cell edge still covered each other,
+           and the one drawn first could not be clicked. A dot's target is
+           twice its size, so centres keep a target's radius and a little
+           more apart. */
+        const width = plot.clientWidth || 320;
+        const height = plot.clientHeight || 92;
+        const apart = 12;
+        const placed = [];
+        const crowded = (left, top) => placed.some(other =>
+          Math.hypot((left - other.left) * width / 100, (top - other.top) * height / 100) < apart);
         const chosenSeed = Number(state.candidateSelected);
         const anyChosen = points.some(point => candidateKey(point.world) === chosenSeed);
         plot.innerHTML = points.map((point, index) => {
           const x = place(point.values[xKey], xMin, xMax);
           const y = place(point.values[yKey], yMin, yMax);
-          const cell = `${Math.round(x * 24)}:${Math.round(y * 8)}`;
-          const crowd = taken.get(cell) || 0;
-          taken.set(cell, crowd + 1);
-          const nudge = crowd ? (crowd % 2 ? 1 : -1) * Math.ceil(crowd / 2) * 2.2 : 0;
-          const left = Math.min(100, Math.max(0, 4 + x * 92 + nudge));
+          const home = 4 + x * 92;
           const top = 6 + (1 - y) * 86;
+          let left = home;
+          for (let step = 1; crowded(left, top) && step <= 2 * points.length; step += 1) {
+            const nudge = (step % 2 ? 1 : -1) * Math.ceil(step / 2) * apart * 100 / width;
+            left = Math.min(100, Math.max(0, home + nudge));
+          }
+          placed.push({ left, top });
           const seed = escapeHtml(candidateKey(point.world));
           const name = nameOf(point.world);
           const selected = candidateKey(point.world) === chosenSeed;

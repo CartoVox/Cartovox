@@ -208,7 +208,7 @@
           fetch: (...args) => window.fetch(...args),
           host: () => elements.dossierContent,
           announceInteraction: actions.announceInteraction,
-          refreshWorldData: () => refreshWorldData(),
+          refreshWorldData: options => refreshWorldData(options),
           suggestNames: (id, onSelect) => services.nameByMeaningDomain.show(id, {generated: true, onSelect}),
         });
       }
@@ -288,8 +288,8 @@
         return services.loreEditorDomain.load();
       }
 
-      async function refreshWorldData() {
-        return services.loreEditorDomain.refreshWorldData();
+      async function refreshWorldData(options) {
+        return services.loreEditorDomain.refreshWorldData(options);
       }
 
       function setupLoreEditor() {

@@ -519,7 +519,13 @@
       return box;
     }
 
+    /* The page is drawn again when the catalog arrives, which a refresh of
+       the saved world starts while the author may be writing a new entry. */
     function render() {
+      Helpers.keepTyping(doc, draw);
+    }
+
+    function draw() {
       if (!active()) return;
       const target = host();
       if (!target) return;

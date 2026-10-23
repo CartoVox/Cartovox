@@ -9,6 +9,8 @@
     'use strict';
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+    const Ledger = typeof module !== 'undefined' && module.exports
+      ? require('./brief-ledger.js') : globalThis.AtlasBriefLedger;
 
     // Interface text in the reader's language (web/interface-language.js).
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
@@ -212,16 +214,19 @@
       }
 
       function renderStats(stats = {}) {
+        /* A figure the world has not measured yet says so, not "—" or 0. */
+        const unsolved = t('Not solved yet');
+        const solved = (input, text) => (input === null || input === undefined ? unsolved : text);
         const chips = [
-          { label: 'Continents', val: value(stats.continent_count) },
-          { label: 'Largest landmass', val: displayUnit('million-area-km2', stats.largest_continent_mkm2, 2) },
-          { label: 'Total land', val: value(stats.land_fraction_pct, '%') },
-          { label: 'Usable belt', val: value(stats.usable_land_pct, '%') },
-          { label: 'Polar land', val: value(stats.polar_land_pct, '%') },
-          { label: 'North / south', val: value(stats.northern_hemisphere_pct, '% N') },
-          { label: 'Tallest peak', val: displayUnit('length-m', stats.highest_peak_m, 0),
+          { label: 'Continents', val: solved(stats.continent_count, value(stats.continent_count)) },
+          { label: 'Largest landmass', val: solved(stats.largest_continent_mkm2, displayUnit('million-area-km2', stats.largest_continent_mkm2, 2)) },
+          { label: 'Total land', val: solved(stats.land_fraction_pct, value(stats.land_fraction_pct, '%')) },
+          { label: 'Usable belt', val: solved(stats.usable_land_pct, value(stats.usable_land_pct, '%')) },
+          { label: 'Polar land', val: solved(stats.polar_land_pct, value(stats.polar_land_pct, '%')) },
+          { label: 'North / south', val: solved(stats.northern_hemisphere_pct, value(stats.northern_hemisphere_pct, '% N')) },
+          { label: 'Tallest peak', val: solved(stats.highest_peak_m, displayUnit('length-m', stats.highest_peak_m, 0)),
             locate: stats.highest_peak_m != null ? 'highest' : '' },
-          { label: 'Deepest trench', val: displayUnit('length-m', stats.deepest_trench_m, 0),
+          { label: 'Deepest trench', val: solved(stats.deepest_trench_m, displayUnit('length-m', stats.deepest_trench_m, 0)),
             locate: stats.deepest_trench_m != null ? 'deepest' : '' },
         ];
         if (!elements.worldStatsStrip) return;
@@ -280,8 +285,11 @@
         const simulationHealth = world.simulation_health
           || summary.simulation_health || null;
         const thesis = (world.brief || state.activeBrief || {}).thesis;
+        const continentCount = (world.stats || {}).continent_count;
         const facts = preview.story_affordances || [
-          `${value((world.stats || {}).continent_count)} major ${Number((world.stats || {}).continent_count) === 1 ? 'continent shapes' : 'continents shape'} the known world.`,
+          continentCount === null || continentCount === undefined
+            ? t('Continents are not solved yet.')
+            : `${value(continentCount)} major ${Number(continentCount) === 1 ? 'continent shapes' : 'continents shape'} the known world.`,
           lore.realms?.length
             ? `${lore.realms.length} named polities occupy the simulated frontiers.`
             : null,
@@ -304,6 +312,16 @@
           && world.seed != null);
         const bestDrawingEnabled = bestDrawingAvailable
           && context.bestMapDrawingsPreferred?.();
+        /* The tier the world was last built at, as its own build record
+           says (world/build_history.py), else as its grid says. A Full
+           build with its plates deferred used to read "Quick world
+           complete" here, whatever the author had chosen. */
+        const lastBuild = (Array.isArray(manifest.builds) ? manifest.builds : [])
+          .filter(row => Helpers?.BUILD_TIERS?.[row?.tier]).slice(-1)[0];
+        const builtTier = lastBuild?.tier || (savedResolution.reduced ? 'quick' : 'full');
+        const outputHeading = simulationUpgradeAvailable
+          ? t('{tier} world · choose drawing quality or simulation detail', { tier: t(Helpers?.BUILD_TIERS?.[builtTier] || 'Quick') })
+          : t('{tier} world complete · publication plates are optional', { tier: t(Helpers?.BUILD_TIERS?.[builtTier] || 'Full') });
         const bestDrawingWidth = Number(savedResolution.width || 0) * 4;
         const bestDrawingHeight = Number(savedResolution.height || 0) * 4;
         if (world.legacy) {
@@ -418,8 +436,12 @@
         }
         panel.innerHTML = `
           <span class="eyebrow">${world.active_revision ? `Active ${escapeHtml(world.active_revision)}` : 'Active world'}</span>
-          <h2>${escapeHtml(world.name || `World #${world.seed}`)}</h2>
-          <p>${escapeHtml(thesis || 'No description of this world yet. Add a few sentences in Create to guide future variations.')}</p>
+          <div class="dashboard-title-row">
+            <h2>${escapeHtml(world.name || `World #${world.seed}`)}</h2>
+            ${state.activeWorldId && !world.legacy ? `<button type="button" class="btn btn-ghost btn-sm" data-ui-action="rename-world" data-world-id="${escapeHtml(state.activeWorldId)}">${escapeHtml(t('Rename'))}</button>` : ''}
+          </div>
+          ${thesis ? renderDesignBrief(thesis, world.brief_ledger)
+            : `<p>${escapeHtml('No description of this world yet. Add a few sentences in Create to guide future variations.')}</p>`}
           ${(world.story_checks || []).length || world.candidate_promise?.review_checks?.length ? `<ul class="saved-story-checks">${renderPromise(world.candidate_promise)}${(world.story_checks || []).map(check => {
             // The card this world was chosen from, where it answered otherwise.
             const card = (world.candidate_promise?.checks || []).find(row => row.id && row.id === check.id);
@@ -447,12 +469,10 @@
             <span>${state.activeWorldId ? 'Saved project' : 'Preview only'}</span>
           </div>
           ${simulationUpgradeAvailable || bestDrawingAvailable || atlasLater ? `<div class="dashboard-atlas-action dashboard-output-action">
-            <strong>${simulationUpgradeAvailable
-              ? 'Quick world · choose drawing quality or simulation detail'
-              : 'Quick world complete · publication plates are optional'}</strong>
+            <strong>${escapeHtml(outputHeading)}</strong>
             ${bestDrawingAvailable ? `<span><b>Best-quality drawings</b> redraw eligible maps at 4×${bestDrawingWidth && bestDrawingHeight
               ? ` (${value(bestDrawingWidth)} × ${value(bestDrawingHeight)})` : ''} from this exact saved world. The simulation remains ${value(savedResolution.width)} × ${value(savedResolution.height)}; no geography or lore is changed.</span>` : ''}
-            ${simulationUpgradeAvailable ? `<span><b>Full simulation rebuild</b> uses the same seed and saved recipe in a separate ${value(savedResolution.full_width)} × ${value(savedResolution.full_height)} project, then rebuilds the complete Map Library. Broad geography should remain familiar, but finer coastlines, rivers, climate boundaries, settlements, names, and generated lore can change. This Quick project stays untouched.</span>` : ''}
+            ${simulationUpgradeAvailable ? `<span><b>Full simulation rebuild</b> uses the same seed and saved recipe in a separate ${value(savedResolution.full_width)} × ${value(savedResolution.full_height)} project, then rebuilds the complete Map Library. Broad geography should remain familiar, but finer coastlines, rivers, climate boundaries, settlements, names, and generated lore can change. This project stays untouched.</span>` : ''}
             ${atlasLater ? '<span data-i18n="The saved numerical fields and plate framing are ready. Creating the atlas later does not re-run terrain, climate, rivers, settlements, names, or lore.">The saved numerical fields and plate framing are ready. Creating the atlas later does not re-run terrain, climate, rivers, settlements, names, or lore.</span>' : ''}
             ${simulationUpgradeAvailable ? '<label>Terrain for the finer project <select id="resolution-upgrade-terrain-mode"><option value="recipe">Rebuild the saved recipe</option><option value="keep_ground">Keep current ground and coastline</option></select></label><span>Keep current ground resamples saved metre heights and the categorical coast. It adds cells without inventing finer terrain; climate, rivers, ice, settlements and lore can change.</span>' : ''}
             <div class="dashboard-output-actions">
@@ -484,6 +504,27 @@
            same control answers here, in the Sculptor and in the Lore editor. */
         context.renderRealms?.();
         loadMeaning(world);
+      }
+
+      /* The description the world was made from is what the author asked
+         for, not what the map holds. Shown as a world description, its
+         declarative sentences ("two continents are large") read as facts
+         the map may not have; so it is labelled, and paired with what each
+         clause became and what the build measured (world/thesis_ledger.py). */
+      function renderDesignBrief(thesis, ledger) {
+        const unmet = (ledger?.counts?.missed || 0) + (ledger?.counts?.not_built || 0)
+          + (ledger?.counts?.unsupported || 0);
+        return `<section class="design-brief" aria-labelledby="design-brief-title">
+            <h3 id="design-brief-title" class="design-brief-title" data-i18n="Design brief">Design brief</h3>
+            <p class="design-brief-text">${escapeHtml(thesis)}</p>
+            <p class="design-brief-note" data-keep-note>${escapeHtml(ledger?.rows?.length
+              ? (unmet === 1 ? t('What you asked for when the world was made. 1 goal is not met or not supported; the measured results are below.')
+                : unmet ? t('What you asked for when the world was made. {count} goals are not met or not supported; the measured results are below.', { count: unmet })
+                  : t('What you asked for when the world was made. The measured results are below.'))
+              : t('What you asked for when the world was made, not a description of the map.'))}</p>
+            ${Ledger?.markup(ledger, { title: 'What the brief asked for, and what was built',
+              fold: 'design-brief-ledger', open: false }) || ''}
+          </section>`;
       }
 
       /* A world built from a chosen candidate: how many of its card's
@@ -620,7 +661,8 @@
         if (!await context.requestConfirmation?.({
           eyebrow: t('Update to this version'),
           title: t('Update {name} to {version}?', { name, version: plan.running }),
-          description: context.versionUpdateText?.(plan) || '',
+          ...(context.versionUpdateDialog?.(plan)
+            || { description: context.versionUpdateText?.(plan) || '', wide: true }),
           confirmLabel: t('Update'),
         })) return;
         if (state.isGenerating || state.activeWorldId !== worldId) return;
@@ -699,14 +741,14 @@
               + 'Ground elevations are interpolated in metres within each coastline side and the categorical coastline is resampled by nearest neighbour. '
               + 'Existing terrain edits are baked once and kept areas follow the new grid. '
               + 'There is no new subcell terrain evidence. Climate, rivers, ice, biomes, settlements, names, lore '
-              + 'and the complete Map Library rebuild and can change. The Quick project remains untouched.'
+              + 'and the complete Map Library rebuild and can change. This project remains untouched.'
             : 'CartoVox will create a separate full-resolution project from '
             + 'the same seed and saved recipe, then re-run tectonics, climate, rivers, '
             + 'biomes, settlements, names, lore, and the complete Map Library. '
             + `Moving from ${source} to ${target} adds real simulated detail, so broad `
             + 'geography should remain familiar but exact coastlines and downstream '
             + 'canon can change. Names you gave follow each place that is still there; '
-            + 'the rest wait in the name review. The Quick project remains untouched.',
+            + 'the rest wait in the name review. This project remains untouched.',
           confirmLabel: 'Start full rebuild',
         })) return;
 
@@ -739,7 +781,7 @@
           if (!initialized || version !== commandVersion
               || state.activeWorldId !== sourceWorldId) return;
           showGenerationFailure(
-            `Could not start the full-resolution rebuild: ${clause(error.message)}. The Quick project remains untouched.`);
+            `Could not start the full-resolution rebuild: ${clause(error.message)}. This project remains untouched.`);
         }
       }
 
@@ -767,6 +809,36 @@
         }
       }
 
+      /* An imported world's terrain in the record: what the main map was,
+         whether its elevations are the file's or CartoVox's, and each guide
+         layer by name and content hash (studio_routes/library.py). */
+      const SOURCE_WORDS = Object.freeze({
+        'coastline mask': 'a coastline mask', 'colour map': 'a colour map',
+        'contour map': 'a contour map', heightmap: 'a heightmap',
+        'coloured relief map': 'a coloured relief map', 'elevations in metres': 'elevations in metres',
+        'traced coastline': 'a coastline you traced', map: 'a map',
+      });
+      function terrainSourceLines(source) {
+        const file = source.filename || t('your map');
+        const lines = [source.source === 'drawing'
+          ? (source.relief === 'supplied'
+            ? t('Built on a drawing from the blank canvas; its painted heights were used')
+            : t('Built on a drawing from the blank canvas; relief generated by CartoVox'))
+          : source.relief === 'supplied'
+            ? t('Built on {file}, {kind}; elevations from the file{kept}', { file,
+              kind: t(SOURCE_WORDS[source.source] || 'a map'),
+              kept: source.kept_as_supplied ? t(', kept as supplied') : '' })
+            : t('Built on {file}, {kind}: coastline from the file, relief generated by CartoVox', {
+              file, kind: t(SOURCE_WORDS[source.source] || 'a map') })];
+        for (const guide of source.guides || []) {
+          lines.push(t('Guide layer: {label}, {file}{detail}{hash}', {
+            label: t(guide.label || ''), file: guide.filename || '',
+            detail: guide.detail ? ` · ${guide.detail}` : '',
+            hash: guide.sha256 ? ` · sha256 ${String(guide.sha256).slice(0, 12)}` : '' }));
+        }
+        return lines;
+      }
+
       function renderBuildRecord(data) {
         if (!data.recorded) {
           return `<p class="side-note">${escapeHtml(data.note
@@ -784,11 +856,13 @@
           data.geologic_history_id, data.geologic_foundation_age_myr);
         const sources = Object.entries(data.sources || {})
           .filter(([, used]) => used)
-          .map(([name]) => ({
-            terrain_import: 'Built on an imported heightfield',
-            tectonic_intent: 'Built with a Tectonic Director intent',
-            geologic_foundation: 'Built on a saved geological history',
-          }[name] || name));
+          .flatMap(([name]) => (name === 'terrain_import' && data.terrain_source
+            ? terrainSourceLines(data.terrain_source)
+            : [{
+              terrain_import: 'Built on an imported heightfield',
+              tectonic_intent: 'Built with a Tectonic Director intent',
+              geologic_foundation: 'Built on a saved geological history',
+            }[name] || name]));
 
         return `
           <dl class="build-record">

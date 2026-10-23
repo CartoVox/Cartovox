@@ -23,6 +23,9 @@
     animation_export: ['Exporting saved frames', 'Animation ready', 'Animation export failed', 'Animation export stopped'],
   });
   const ATLAS = ['Rendering the atlas', 'Atlas ready', 'Atlas rendering failed', 'Atlas rendering stopped'];
+  /* Jobs that build a world. Queued, they have not begun simulating, so the
+     title says they are waiting to build rather than naming a phase. */
+  const BUILDS = new Set(['generation', 'resimulate', 'world_recovery', 'version_update', 'resolution_upgrade']);
 
   /* A campaign's player atlas is drawn like the author's but is not the
      author's atlas: it is downloaded from the campaign, not viewed in Atlas. */
@@ -60,7 +63,9 @@
     let title = status === 'completed' ? labels[1]
       : status === 'failed' ? labels[2]
       : status === 'cancelled' ? labels[3] : labels[0];
-    if (status === 'queued') title = `Waiting · ${labels[0].toLowerCase()}`;
+    if (status === 'queued') {
+      title = BUILDS.has(job.kind || 'generation') ? t('Waiting to build') : `Waiting · ${labels[0].toLowerCase()}`;
+    }
     if (status === 'completed' && atlas && deferred) title = 'Atlas partially ready';
     return {
       title, atlas, sheets,
@@ -73,7 +78,10 @@
           : job.kind === 'living_history'
             ? 'Scrub the Chronicle\'s years to watch the borders move.'
             : 'Saved.',
-      recovery: job.kind === 'animation_export' ? 'Previous animations are kept. Retry from the source’s Export animation controls.'
+      /* A rebuild that failed after it began writing puts its world back
+         (world/publication_rollback.py), so nothing needs recovering. */
+      recovery: job.failure?.kind === 'world_unchanged' ? 'The world is as it was before this rebuild; nothing was lost.'
+        : job.kind === 'animation_export' ? 'Previous animations are kept. Retry from the source’s Export animation controls.'
         : job.kind === 'atlas_pdf' ? 'The previous PDF is kept. Review freshness and retry from Export.' : sheets
         ? 'Completed sheets remain saved.'
         : 'Your recipe is kept.',
@@ -135,5 +143,50 @@
       ...(confidence ? [`${confidence}-confidence estimate`] : [])];
   }
 
-  return { describe, workerWarning, durationRange, timeLeft, WORKER_IDLE_WARNING_SECONDS };
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
+  /* What a queued job waits behind, from the occupant the server describes
+     (world/jobs.py MemoryGate.occupant_card): its kind and world, its phase,
+     how long this job has waited, and where to look at it. A build waiting
+     behind a candidate search used to show the search's opaque id and
+     "elapsed 0s". The wait is its own figure: processing time starts at
+     zero when the job does. Null for a job that is not queued, or whose
+     server sent no queue record: its own step is said then. */
+  function queueText(job, duration) {
+    if (!job || job.status !== 'queued' || !job.queue) return null;
+    const queue = job.queue || {};
+    const behind = queue.behind || null;
+    let what = t('other work');
+    let phase = '';
+    if (behind?.kind === 'candidate_search') {
+      what = t('the candidate search');
+      if (Number(behind.budget) > 0) {
+        phase = t('{done} of {total} seeds checked',
+          { done: Number(behind.completed) || 0, total: Number(behind.budget) });
+      }
+    } else if (behind) {
+      const labels = ATLAS_KINDS.has(behind.kind) ? ATLAS : OPERATIONS[behind.kind];
+      const label = labels ? t(labels[0]) : t('another job');
+      what = behind.name ? `${label} (${behind.name})` : label;
+      const progress = Number(behind.progress);
+      phase = [String(behind.step || '').trim(),
+        Number.isFinite(progress) && progress > 0 ? `${Math.round(progress)}%` : '']
+        .filter(Boolean).join(' · ');
+    }
+    const waited = Number(queue.waited);
+    return {
+      step: [t('Queued behind: {job}', { job: what }), phase].filter(Boolean).join(' · '),
+      clock: [t('waiting {time}', { time: duration(Number.isFinite(waited) ? waited : 0) }),
+        t('starts by itself, without competing for memory')].join(' · '),
+      waited: Number.isFinite(waited) ? waited : 0,
+      note: t('Not started yet: its own build time begins when it does.'),
+      // Where the work it waits behind can be seen: Create's candidates for
+      // a search, the Library (which shows a world being built) otherwise.
+      link: behind ? { label: t('Show it'),
+        target: behind.kind === 'candidate_search' ? 'candidates' : 'library' } : null,
+    };
+  }
+
+  return { describe, workerWarning, durationRange, timeLeft, queueText, WORKER_IDLE_WARNING_SECONDS };
 }));

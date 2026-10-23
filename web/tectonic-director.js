@@ -9,6 +9,9 @@
     'use strict';
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+    // The plate map's words in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+      ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
     const APPLIED_STORE = 'cartovox.tectonicIntent';
     const DRAFT_STORE = 'cartovox.tectonicIntentDraft';
@@ -31,7 +34,95 @@
         cratons: rows('cratons'),
         margins: rows('margins'),
         hotspots: rows('hotspots'),
+        // Which plate map the regions below came from (its file's hash),
+        // so a different map starts its regions afresh.
+        ...(source.guide_key ? { guide_key: String(source.guide_key) } : {}),
       };
+    }
+
+    /* A region of an imported plate map, as a plate of the plan: the map
+       draws it, the plan gives it a name and a motion. */
+    function isGuidePlate(plate) {
+      return Number.isInteger(plate?.guide_region);
+    }
+
+    function guidePlateId(region) {
+      return `plate-map-${region + 1}`;
+    }
+
+    /* The plate map's regions the build moves: a bearing, a speed or a
+       margin given; a name alone moves nothing. */
+    function movingGuidePlates(plates, margins) {
+      const numeric = value => value !== null && value !== undefined && value !== ''
+        && Number.isFinite(Number(value));
+      const named = new Set(margins.flatMap(margin => [margin.first, margin.second]));
+      return new Set(plates.filter(plate => isGuidePlate(plate) && (named.has(plate.id)
+        || numeric(plate.drift_bearing_deg)
+        || (numeric(plate.speed_scale) && Number(plate.speed_scale) !== 1))).map(plate => plate.id));
+    }
+
+    /* The plan with the plate map's regions as its plates. The same map
+       keeps the names and motions given to its regions; another map, or
+       none, drops them, with every margin that named them. */
+    function adoptGuide(document, guide) {
+      const regions = guide?.regions || [];
+      const same = Boolean(guide) && (!document.guide_key || document.guide_key === guide.key);
+      const kept = new Map(same ? document.plates.filter(isGuidePlate)
+        .map(plate => [plate.guide_region, plate]) : []);
+      const plates = regions.map(region => {
+        const before = kept.get(region.id) || {};
+        return { ...before, id: guidePlateId(region.id),
+          name: before.name || `Plate ${region.id + 1}`,
+          lat: region.lat, lon: region.lon, guide_region: region.id };
+      });
+      document.plates = [...plates, ...document.plates.filter(plate => !isGuidePlate(plate))];
+      const ids = new Set(document.plates.map(plate => plate.id));
+      document.margins = document.margins.filter(
+        margin => ids.has(margin.first) && ids.has(margin.second));
+      if (guide) document.guide_key = guide.key;
+      else delete document.guide_key;
+      return document;
+    }
+
+    /* What two regions' motions do along the edge they share, point by
+       point: the solver's own rule, a rigid rotation about the pole that
+       carries each region's seed along its bearing. */
+    const RADIANS = Math.PI / 180;
+    function unit(lat, lon) {
+      return [Math.cos(lat * RADIANS) * Math.cos(lon * RADIANS),
+        Math.cos(lat * RADIANS) * Math.sin(lon * RADIANS), Math.sin(lat * RADIANS)];
+    }
+    function cross(a, b) {
+      return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    }
+    function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+    function along(lat, lon, bearing) {
+      const east = [-Math.sin(lon * RADIANS), Math.cos(lon * RADIANS), 0];
+      const north = [-Math.sin(lat * RADIANS) * Math.cos(lon * RADIANS),
+        -Math.sin(lat * RADIANS) * Math.sin(lon * RADIANS), Math.cos(lat * RADIANS)];
+      const b = bearing * RADIANS;
+      return north.map((value, index) => value * Math.cos(b) + east[index] * Math.sin(b));
+    }
+    function rotation(plate, bearing, speed) {
+      const seed = unit(plate.lat, plate.lon);
+      const pole = cross(seed, along(plate.lat, plate.lon, bearing));
+      const size = Math.hypot(...pole) || 1;
+      return pole.map(value => value / size * speed);
+    }
+
+    /* 'converge', 'diverge', 'transform', or null where either side's
+       motion is still simulated. Within 45 degrees of straight across the
+       edge it closes or opens; otherwise the two slide past. */
+    function edgeMotion(first, second, point) {
+      if (!first || !second) return null;
+      const where = unit(point[0], point[1]);
+      const relative = cross(first, where).map((value, index) => value - cross(second, where)[index]);
+      const across = along(point[0], point[1], point[2]);
+      const normal = dot(relative, across);
+      const sideways = dot(relative, cross(where, across));
+      if (Math.hypot(normal, sideways) < 1e-9) return null;
+      if (Math.abs(normal) >= Math.abs(sideways)) return normal > 0 ? 'converge' : 'diverge';
+      return 'transform';
     }
 
     function finite(value) {
@@ -77,6 +168,9 @@
         suppressMapClick: false,
         preflight: null,
         activeStage: null,
+        // The imported plate map, when Import has one: its regions, the
+        // edges they share and its picture (setGuide).
+        guide: null,
       };
       let initialized = false;
       let catalogPromise = null;
@@ -203,20 +297,65 @@
       function documentForServer(source = director.doc) {
         const placed = rows => rows.filter(
           row => finite(row.lat) && finite(row.lon));
+        let plates = placed(source.plates);
+        let cratons = placed(source.cratons);
+        let margins = source.margins
+          .filter(margin => margin.first && margin.second && margin.kind);
+        if (director.guide) {
+          // The map draws its plates: only its regions go, and only those
+          // given a motion, a margin or a name of their own (the saved
+          // world's plate legend reads it). None given is no plan at all,
+          // so a map left to the simulation is built exactly as before.
+          const guided = new Set(plates.filter(isGuidePlate).map(plate => plate.id));
+          margins = margins.filter(margin => guided.has(margin.first) && guided.has(margin.second));
+          const moving = movingGuidePlates(plates, margins);
+          plates = plates.filter(plate => isGuidePlate(plate) && (moving.has(plate.id)
+            || (plate.name && plate.name !== `Plate ${plate.guide_region + 1}`)));
+          cratons = [];
+        } else {
+          // Regions of a map that is no longer attached are not seeds.
+          plates = plates.filter(plate => !isGuidePlate(plate));
+          const kept = new Set(plates.map(plate => plate.id));
+          margins = margins.filter(margin => kept.has(margin.first) && kept.has(margin.second));
+        }
         return {
           name: source.name || '',
-          cratons: placed(source.cratons),
-          plates: placed(source.plates),
+          cratons,
+          plates,
           hotspots: placed(source.hotspots),
-          margins: source.margins
-            .filter(margin => margin.first && margin.second && margin.kind)
-            .map(margin => ({
-              id: margin.id,
-              name: margin.name || '',
-              between: [margin.first, margin.second],
-              kind: margin.kind,
-            })),
+          margins: margins.map(margin => ({
+            id: margin.id,
+            name: margin.name || '',
+            between: [margin.first, margin.second],
+            kind: margin.kind,
+          })),
         };
+      }
+
+      /* Import reports its plate map here (or null when it has none). The
+         regions become the plan's plates at once, in the draft and the
+         applied plan alike: adopting the map is not an edit to apply, and
+         with no motion given the plan asks nothing of the build. */
+      function setGuide(guide) {
+        const next = guide && Array.isArray(guide.regions) && guide.regions.length
+          ? { key: String(guide.key || guide.filename || ''), filename: String(guide.filename || ''),
+            regions: guide.regions, edges: Array.isArray(guide.edges) ? guide.edges : [],
+            picture: String(guide.picture || '') }
+          : null;
+        const had = director.guide;
+        // Adopted into the stored plan, never over it.
+        if (!initialized) loadStoredDocument();
+        director.guide = next;
+        if (!next && !had && !director.doc.plates.some(isGuidePlate)
+            && !director.applied.plates.some(isGuidePlate)) return payload();
+        adoptGuide(director.doc, next);
+        adoptGuide(director.applied, next);
+        director.undo = [];
+        pruneSelection();
+        invalidateCheck();
+        saveApplied();
+        if (initialized && director.catalog) render();
+        return payload();
       }
 
       function payloadFor(source) {
@@ -457,6 +596,16 @@
           text.textContent = 'Select';
           label.appendChild(text);
           card.appendChild(label);
+          const region = isGuidePlate(entry)
+            ? director.guide?.regions?.find(row => row.id === entry.guide_region) : null;
+          if (region?.colour?.length === 3) {
+            // The region's own colour on the author's plate map.
+            const swatch = doc.createElement('span');
+            swatch.className = 'director-plate-swatch';
+            swatch.setAttribute('aria-hidden', 'true');
+            swatch.style?.setProperty?.('--plate-colour', `rgb(${region.colour.map(Number).join(', ')})`);
+            card.appendChild(swatch);
+          }
         }
         rowFields.forEach((field) => {
           let control;
@@ -479,6 +628,13 @@
             }
             control.placeholder = field.placeholder || field.key;
             control.value = entry[field.key] ?? '';
+            if (isGuidePlate(entry) && (field.key === 'lat' || field.key === 'lon')) {
+              // Where the region's own ground puts its seed.
+              control.disabled = true;
+            }
+            if (isGuidePlate(entry) && field.key === 'drift_bearing_deg') {
+              control.placeholder = t('simulated');
+            }
           }
           const fieldLabel = field.label || field.placeholder || field.key;
           control.title = fieldLabel;
@@ -493,6 +649,7 @@
           });
           card.appendChild(control);
         });
+        if (isGuidePlate(entry)) return card;
         const remove = doc.createElement('button');
         remove.type = 'button';
         remove.className = 'icon-btn';
@@ -623,16 +780,23 @@
           || (kind === 'plates' && director.selectedPlates.has(item.id));
         const marginStart = kind === 'plates' && director.marginStart === item.id;
         const conflict = problemSubjects(kind).has(item.id);
+        const region = kind === 'plates' && isGuidePlate(item)
+          ? director.guide?.regions?.find(row => row.id === item.guide_region) : null;
+        // With a plate map attached, a free seed or a shield is not used.
+        const setAside = Boolean(director.guide) && !region;
         const classes = [
           'director-seed', kind === 'cratons' ? 'is-craton' : 'is-plate',
+          region ? 'is-guide' : '', setAside ? 'is-set-aside' : '',
           selected ? 'is-selected' : '', marginStart ? 'is-margin-start' : '',
           conflict ? 'has-conflict' : '',
         ].filter(Boolean).join(' ');
         const label = item.name
           || (kind === 'plates' ? `Plate ${index + 1}` : `Shield ${index + 1}`);
+        const colour = region?.colour?.length === 3
+          ? ` style="--plate-colour: rgb(${region.colour.map(Number).join(', ')})"` : '';
         const shape = kind === 'cratons'
           ? '<path class="director-seed-shape" d="M0 -13 L13 0 L0 13 L-13 0 Z"></path>'
-          : '<circle class="director-seed-shape" r="13"></circle>';
+          : `<circle class="director-seed-shape" r="13"${colour}></circle>`;
         return `<g class="${classes}" data-director-kind="${kind}" `
           + `data-director-id="${escapeHtml(item.id)}" tabindex="0" role="button" `
           + `aria-pressed="${String(selected)}" `
@@ -663,14 +827,61 @@
         return 'Select plate checkboxes for batch edits. Shift-click a plate marker to add or remove it from the selection.';
       }
 
+      /* Each region's rotation as the build will hold it: its own bearing,
+         or the one Check resolved from its margins; null while simulated. */
+      function regionRotation(plate) {
+        if (!plate) return null;
+        const bearing = finite(plate.drift_bearing_deg) ? Number(plate.drift_bearing_deg)
+          : finite(resolvedPlate(plate.id)?.drift_bearing_deg)
+            ? Number(resolvedPlate(plate.id).drift_bearing_deg) : null;
+        if (bearing === null || !finite(plate.lat) || !finite(plate.lon)) return null;
+        const speed = finite(plate.speed_scale) ? Number(plate.speed_scale) : 1;
+        return rotation(plate, bearing, speed);
+      }
+
+      /* The edges the map's regions share, each point marked with what the
+         two motions do there; grey where either is still simulated. */
+      function guideEdges() {
+        if (!director.guide) return [];
+        const plates = new Map(director.doc.plates.filter(isGuidePlate)
+          .map(plate => [plate.guide_region, plate]));
+        return director.guide.edges.map((edge) => {
+          const [first, second] = edge.between.map(id => plates.get(id));
+          const motions = [regionRotation(first), regionRotation(second)];
+          const points = (edge.points || []).map(point => ({
+            point, motion: edgeMotion(motions[0], motions[1], point) }));
+          const counts = { converge: 0, diverge: 0, transform: 0 };
+          points.forEach(({ motion }) => { if (motion) counts[motion] += 1; });
+          const known = counts.converge + counts.diverge + counts.transform;
+          const main = known ? Object.keys(counts).reduce(
+            (best, key) => (counts[key] > counts[best] ? key : best), 'converge') : null;
+          return { edge, first, second, points, main,
+            share: known ? counts[main] / known : 0 };
+        });
+      }
+
+      function guideMarkup() {
+        if (!director.guide) return '';
+        const picture = director.guide.picture
+          ? `<image class="director-guide-picture" href="${escapeHtml(director.guide.picture)}" `
+            + 'x="0" y="0" width="1000" height="500" preserveAspectRatio="none"></image>' : '';
+        const marks = guideEdges().flatMap(({ points }) => points.map(({ point, motion }) => {
+          const target = projected({ lat: point[0], lon: point[1] });
+          return `<circle class="director-edge-mark is-${motion || 'simulated'}" `
+            + `cx="${target.x.toFixed(1)}" cy="${target.y.toFixed(1)}" r="4"></circle>`;
+        })).join('');
+        return picture + marks;
+      }
+
       function renderMap() {
+        renderGuide();
         const svg = doc.getElementById?.('director-map');
         if (!svg || !geometry) return;
         const plates = director.doc.plates.map(
           (item, index) => seedMarkup('plates', item, index)).join('');
         const cratons = director.doc.cratons.map(
           (item, index) => seedMarkup('cratons', item, index)).join('');
-        svg.innerHTML = graticuleMarkup() + marginMarkup() + motionMarkup()
+        svg.innerHTML = guideMarkup() + graticuleMarkup() + marginMarkup() + motionMarkup()
           + plates + cratons;
         const conflictCount = (director.preflight?.problems || []).length;
         svg.setAttribute('aria-label',
@@ -685,6 +896,50 @@
           : mapInstruction());
       }
 
+      const EDGE_WORDS = {
+        converge: '{first} and {second} converge along {share}% of their {km} km edge.',
+        diverge: '{first} and {second} pull apart along {share}% of their {km} km edge.',
+        transform: '{first} and {second} slide past each other along {share}% of their {km} km edge.',
+      };
+
+      /* The plate map, said in words beside the map: where its plates come
+         from, what is set aside, and what each shared edge does with the
+         motions given so far. */
+      function renderGuide() {
+        const host = doc.getElementById?.('director-guide');
+        if (!host) return;
+        const guide = director.guide;
+        host.hidden = !guide;
+        if (!guide) {
+          host.innerHTML = '';
+          return;
+        }
+        const aside = director.doc.plates.filter(plate => !isGuidePlate(plate)).length
+          + director.doc.cratons.length;
+        const edges = guideEdges();
+        const read = edges.filter(row => row.main);
+        const waiting = edges.length - read.length;
+        const unchecked = director.doc.margins.length && !director.preflight;
+        host.innerHTML = `
+          <p><strong>${escapeHtml(t('Plates from your plate map'))}</strong> ${escapeHtml(t(
+            '{file}: {count} regions. Each region is one plate. Give one a drift bearing and speed under Motion, or join two with a margin; a region with neither keeps a simulated motion.',
+            { file: guide.filename, count: guide.regions.length }))}</p>
+          ${aside ? `<p class="director-guide-aside">${escapeHtml(aside === 1
+            ? t('1 free plate seed or ancient shield is set aside while the plate map is in use.')
+            : t('{count} free plate seeds and ancient shields are set aside while the plate map is in use.', { count: aside }))}</p>` : ''}
+          <p class="director-edge-legend" aria-hidden="true">${['converge', 'diverge', 'transform', 'simulated']
+            .map(kind => `<span class="director-edge-key is-${kind}">${escapeHtml(t({
+              converge: 'Converging', diverge: 'Pulling apart', transform: 'Sliding past',
+              simulated: 'Simulated' }[kind]))}</span>`).join('')}</p>
+          ${read.length ? `<ul class="director-edge-list">${read.map(row => `<li class="is-${row.main}">${escapeHtml(t(
+            EDGE_WORDS[row.main], { first: row.first?.name || '', second: row.second?.name || '',
+              share: Math.round(row.share * 100), km: Number(row.edge.length_km || 0).toLocaleString() }))}</li>`).join('')}</ul>` : ''}
+          ${waiting ? `<p class="director-guide-waiting">${escapeHtml(waiting === 1
+            ? t('1 shared edge waits on a simulated motion.')
+            : t('{count} shared edges wait on a simulated motion.', { count: waiting }))}</p>` : ''}
+          ${unchecked ? `<p class="director-guide-waiting">${escapeHtml(t('Check before building to preview the margins you set.'))}</p>` : ''}`;
+      }
+
       function selectMapTool(tool) {
         if (!MAP_TOOLS.has(tool)) return;
         director.mapTool = tool;
@@ -697,6 +952,10 @@
 
       function removeMapEntry(kind, id) {
         if (!['plates', 'cratons', 'margins'].includes(kind)) return;
+        if (kind === 'plates' && isGuidePlate(entry('plates', id))) {
+          setMapStatus(t('A region of your plate map stays a plate. Clear its bearing to leave its motion simulated.'));
+          return;
+        }
         const before = snapshot();
         director.doc[kind] = director.doc[kind].filter(item => item.id !== id);
         if (kind === 'plates') {
@@ -773,6 +1032,10 @@
         const kind = target?.dataset.directorKind;
         const id = target?.dataset.directorId;
         if (director.mapTool === 'plate' || director.mapTool === 'craton') {
+          if (director.guide) {
+            setMapStatus(t('Your plate map draws the plates. Give its regions motions or margins instead.'));
+            return;
+          }
           const point = mapPoint(event);
           if (point) addMapSeed(director.mapTool, point);
           return;
@@ -813,6 +1076,11 @@
             kind: target.dataset.directorKind,
             id: target.dataset.directorId,
           };
+          // A region's seed is where its own ground puts it; it does not move.
+          if (isGuidePlate(entry('plates', target.dataset.directorId))) {
+            renderMap();
+            return;
+          }
           director.drag = {
             type: 'seed', kind: target.dataset.directorKind,
             id: target.dataset.directorId, before: snapshot(),
@@ -951,7 +1219,8 @@
         group.appendChild(actions);
         const controls = {};
         for (const [key, title, options] of [
-          ['continental', 'Crust', [['', 'Keep existing crust'], ['true', 'Continental'], ['false', 'Oceanic'], ['auto', 'Generated crust']]],
+          // A plate map's crust is its coastline's: land is continental.
+          ...(director.guide ? [] : [['continental', 'Crust', [['', 'Keep existing crust'], ['true', 'Continental'], ['false', 'Oceanic'], ['auto', 'Generated crust']]]]),
           ['drift_bearing_deg', 'Bearing (0–359°)', null],
           ['speed_scale', 'Speed (0.1–4×)', null],
         ]) {
@@ -993,7 +1262,7 @@
         apply.disabled = !director.selectedPlates.size;
         listenRendered(apply, 'click', () => {
           const values = Object.fromEntries(Object.entries(controls).map(([key, input]) => [key, input.value]));
-          if (values.continental === '') delete values.continental;
+          if (!values.continental) delete values.continental;
           else if (values.continental !== 'auto') values.continental = values.continental === 'true';
           const result = batchEditPlates(values);
           if (!result.ok) status.textContent = result.message;
@@ -1076,7 +1345,8 @@
               empty.textContent = 'Place a plate seed first.';
               block.appendChild(empty);
             }
-          } else {
+          } else if (!(director.guide && (kind === 'plates' || kind === 'cratons'))) {
+            // A plate map draws every plate; nothing is added beside it.
             const add = doc.createElement('button');
             add.type = 'button';
             add.className = 'btn btn-ghost btn-sm';
@@ -1105,10 +1375,16 @@
         const parts = [];
         const many = (number, one, more) =>
           `${number} ${number === 1 ? one : more}`;
-        if (director.doc.cratons.length) {
+        if (director.doc.cratons.length && !director.guide) {
           parts.push(many(director.doc.cratons.length, 'shield', 'shields'));
         }
-        if (director.doc.plates.length) {
+        if (director.guide) {
+          // Moved first: the brief index reads this line's first number.
+          parts.push(t('{moving} of {count} plate map regions given a motion', {
+            moving: movingGuidePlates(director.doc.plates, documentForServer().margins
+              .map(margin => ({ first: margin.between[0], second: margin.between[1] }))).size,
+            count: director.guide.regions.length }));
+        } else if (director.doc.plates.length) {
           parts.push(many(director.doc.plates.length, 'plate', 'plates'));
         }
         if (director.doc.margins.length) {
@@ -1139,7 +1415,8 @@
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 tectonic_intent: documentForServer(checkedDraft),
-                n_plates: Number(
+                // A plate map has as many plates as regions.
+                n_plates: director.guide ? director.guide.regions.length : Number(
                   doc.getElementById?.('cfg-n_plates')?.value) || 0,
                 n_cratons: Number(
                   doc.getElementById?.('cfg-n_cratons')?.value) || 0,
@@ -1166,9 +1443,10 @@
           render();
           host.innerHTML = '';
           if (data.empty) {
-            host.appendChild(renderNote(
-              'Nothing is pinned, so this world will be generated normally.',
-              'info'));
+            host.appendChild(renderNote(director.guide
+              ? 'No region of your plate map has a motion yet, so every plate keeps a simulated motion.'
+              : 'Nothing is pinned, so this world will be generated normally.',
+            'info'));
             return data;
           }
           const skipped = data.intent?.skipped_records || 0;
@@ -1233,7 +1511,7 @@
           document.name = String(source.name || '');
           document.plates = copyRows(source.plates, [
             'id', 'name', 'lat', 'lon', 'continental', 'drift_bearing_deg',
-            'speed_scale', 'locked']);
+            'speed_scale', 'locked', 'guide_region']);
           // A bearing the server derived from margins is not the author's;
           // keep only bearings that were set by hand.
           (Array.isArray(source.plates) ? source.plates : []).forEach((raw, index) => {
@@ -1254,6 +1532,9 @@
               kind: String(margin.kind),
             }));
         }
+        // A recipe's regions keep the motions it gave them on this map; with
+        // the map not read yet, they wait for it (setGuide).
+        if (director.guide) adoptGuide(document, director.guide);
         director.doc = cloneDocument(document);
         director.applied = cloneDocument(document);
         director.undo = [];
@@ -1467,6 +1748,11 @@
         selectPlate,
         batchEditPlates,
         pendingChanges,
+        setGuide,
+        guide: () => director.guide,
+        // How many of the plate map's regions the applied plan moves.
+        guideMotionCount: () => (director.guide
+          ? movingGuidePlates(director.applied.plates, director.applied.margins).size : 0),
         selectedPlateIds: () => [...director.selectedPlates],
         reset: resetDraft,
         clear: clearDraft,

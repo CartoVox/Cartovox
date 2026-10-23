@@ -3,14 +3,20 @@ import pytest
 
 from tests.e2e.test_story_contract_flow import whole_search
 from tests.e2e.test_v082_flow import open_create
+from world.brief_limits import catalog
 
 pytestmark = pytest.mark.e2e
+
+# Every measured range the studio serves is offered (17 until 4c790b84 added
+# the hemisphere, pole-cap and continent-size ranges on 22 October).
+ALL_METRICS = ("document.querySelector('#brief-limit-metric').options.length === "
+               f"{len(catalog()['metrics'])}")
 
 
 def open_limits(atlas_page):
     page = open_create(atlas_page)
     page.locator('#brief-tab-limits').click()
-    page.wait_for_function("document.querySelector('#brief-limit-metric').options.length === 17")
+    page.wait_for_function(ALL_METRICS)
     return page
 
 
@@ -101,7 +107,7 @@ def test_limits_catalog_and_check_readings_can_retry_without_losing_rules(atlas_
     page.locator('#brief-limit-retry').wait_for()
     page.unroute('**/api/brief/vocabulary')
     page.locator('#brief-limit-retry').click()
-    page.wait_for_function("document.querySelector('#brief-limit-metric').options.length === 17")
+    page.wait_for_function(ALL_METRICS)
     add_range(page, 'highest_peak_m', 1000, 9000, 'prefer')
     before = page.evaluate('collectBrief().prefer')
     page.route('**/api/brief/reading', lambda route: route.fulfill(

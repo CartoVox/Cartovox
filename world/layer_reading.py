@@ -84,7 +84,9 @@ def plate_reading(directory, fields, row, col, shape):
         return dict(line="No saved plate at this cell")
     provenance = read_json(os.path.join(directory, "tectonic_provenance.json"), {}) or {}
     plate = next((item for item in provenance.get("plates", []) if item.get("id") == identifier), {})
-    parts = [f"Plate {identifier + 1}"]
+    from .tectonic_intent import region_names
+    name = region_names(directory).get(identifier)
+    parts = [f"{name} (plate {identifier + 1})" if name else f"Plate {identifier + 1}"]
     for key, label, unit in [("area_mkm2", "Area", "million km²"),
                              ("oceanic_crust_reference_age_myr", "Oceanic reference age", "Myr"),
                              ("angular_speed_deg_per_myr", "Rotation", "°/Myr")]:

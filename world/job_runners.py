@@ -338,9 +338,13 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
         p = stats.get("planet", {})
         landmasses = stats.get("landmasses", [])
         conts = [lm for lm in landmasses if lm.get("area_km2", 0) >= 2.0e6]
+        # Counted as the Library counts them (world/manager.py): an island
+        # from 40,000 km², not every row of the 8,000 km² landmass list.
+        from .analysis import landmass_counts
         reg_stats = {
             "continent_count": len(conts),
-            "island_count": max(0, len(landmasses) - len(conts)),
+            "island_count": landmass_counts(
+                lm.get("area_km2", 0) for lm in landmasses)[1],
             "largest_continent_mkm2": round(
                 landmasses[0]["area_km2"] / 1e6, 2) if landmasses else 0.0,
             "top_continents_mkm2": [

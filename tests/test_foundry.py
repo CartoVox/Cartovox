@@ -137,9 +137,12 @@ class StudioQualityGuardTests(unittest.TestCase):
         switcher = javascript[start:end]
         # What the author wrote is kept whole; every choice they made is
         # kept by the touched record, and the rest takes the new geography's
-        # starter values. tests/test_world_brief_module.py runs it.
+        # starter values; so are the suggestions the author dismissed
+        # (d75820f2). tests/test_world_brief_module.py runs it.
         self.assertIn("next.thesis = previous.thesis", switcher)
-        self.assertIn("['must_have', 'prefer', 'avoid', 'climate_zones', 'region_briefs']", switcher)
+        self.assertIn(
+            "['must_have', 'prefer', 'avoid', 'climate_zones', 'region_briefs', 'dismissed']",
+            switcher)
         self.assertIn("touched.forEach", switcher)
         # author_notes was never read by anything and is no longer a field.
         self.assertNotIn("author_notes", switcher)

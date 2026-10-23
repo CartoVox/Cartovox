@@ -26,7 +26,9 @@ SCALAR_METRICS = frozenset((
     "primary_separation_deg inland_sea_area_mkm2 inland_sea_share "
     "shallow_sea_share "
     "coastline_thousand_km coast_complexity polar_land_share "
-    "high_latitude_land_share tropical_land_share highest_peak_m deepest_trench_m"
+    "high_latitude_land_share tropical_land_share highest_peak_m deepest_trench_m "
+    "northern_land_share north_pole_land_share south_pole_land_share "
+    "continent_size_ratio"
 ).split())
 SHARE_METRICS = frozenset(key for key in SCALAR_METRICS
                          if key.endswith('_share') or key in ('land_fraction', 'twin_mass_ratio'))
@@ -54,6 +56,23 @@ STRUCTURAL_METRIC_METHODS = {
         "round continents: half the land within the angle two discs of the "
         "same area would need of their centres. Land strung across the globe "
         "reads lower, whatever share of the planet is land."),
+    "northern_land_share": (
+        "Land area north of the equator divided by all land area, weighted "
+        "by latitude on the measured grid. 50% is land shared evenly "
+        "between the hemispheres."),
+    "north_pole_land_share": (
+        "How much of the cap beyond 80° north is land, by area. 0% is open "
+        "sea at the pole; 100% is a pole covered by land."),
+    "south_pole_land_share": (
+        "How much of the cap beyond 80° south is land, by area. 0% is open "
+        "sea at the pole; 100% is a pole covered by land."),
+    "continent_size_ratio": (
+        "The major continents (connected landmasses of at least "
+        f"{CONTINENT_MIN_AREA_KM2 / 1e6:g} million km²) ranked by area: the "
+        "mean area of the larger half divided by the mean area of the "
+        "smaller half (the middle one of an odd number is left out). Near 1 "
+        "is continents of a similar size; 2 is large ones twice the small "
+        "ones. Fewer than two major continents reads 1."),
     "rift_valley_depth_m": (
         "How far continental rifts (plates pulling apart under continental "
         "crust on both sides) sit below their flanks: the lower quarter of "
@@ -173,6 +192,18 @@ def _land_pair_compactness(grid, land: np.ndarray, largest: Dict[str, Any] | Non
     return round_pair / max(spread, 1e-9)
 
 
+def _size_ratio(major: List[Dict[str, Any]]) -> float:
+    """The larger half of the major continents over the smaller half, by
+    mean area: how far "two large and two small" sets them apart."""
+    areas = sorted((float(item["area_km2"]) for item in major), reverse=True)
+    half = len(areas) // 2
+    if half < 1:
+        return 1.0
+    top = sum(areas[:half]) / half
+    bottom = sum(areas[-half:]) / half
+    return top / max(bottom, 1.0)
+
+
 def structural_metrics(grid, land: np.ndarray, elev: np.ndarray,
                        boundary_type: np.ndarray | None = None) -> Dict[str, Any]:
     """Measure topology using only the cheap structural simulation stage.
@@ -200,6 +231,9 @@ def structural_metrics(grid, land: np.ndarray, elev: np.ndarray,
     polar = float(area[land & (np.abs(grid.lat2d_deg) > 66)].sum())
     high_latitude = float(area[land & (np.abs(grid.lat2d_deg) > 55)].sum())
     tropical = float(area[land & (np.abs(grid.lat2d_deg) < 23.5)].sum())
+    northern = float(area[land & (grid.lat2d_deg > 0)].sum())
+    north_cap = grid.lat2d_deg > 80
+    south_cap = grid.lat2d_deg < -80
     measured = {
         "major_continent_count": len(major),
         "land_component_count": len(land_comps),
@@ -218,6 +252,12 @@ def structural_metrics(grid, land: np.ndarray, elev: np.ndarray,
         "polar_land_share": polar / max(land_area, 1.0),
         "high_latitude_land_share": high_latitude / max(land_area, 1.0),
         "tropical_land_share": tropical / max(land_area, 1.0),
+        "northern_land_share": northern / max(land_area, 1.0),
+        "north_pole_land_share": float(area[land & north_cap].sum())
+        / max(float(area[north_cap].sum()), 1.0),
+        "south_pole_land_share": float(area[land & south_cap].sum())
+        / max(float(area[south_cap].sum()), 1.0),
+        "continent_size_ratio": _size_ratio(major),
         "highest_peak_m": float(elev[land].max()) if land.any() else 0.0,
         "deepest_trench_m": float(elev.min()),
         "land_pair_compactness": _land_pair_compactness(
@@ -963,6 +1003,38 @@ RULE_PHRASES = (
      ("inland_sea_area_mkm2", 3.0, None, "M km²"), False),
     (("many islands", "island chain", "archipelago", "scattered islands"),
      ("island_count", 12, None, ""), False),
+    # Between a few and many: what one candidate in three holds.
+    (("some islands", "a scattering of islands", "a moderate number of islands"),
+     ("island_count", 4, 12, ""), False),
+    # The size ranks of the major continents (``continent_size_ratio``).
+    (("graded continent sizes", "continents of different sizes",
+      "large and small continents", "unequal continents"),
+     ("continent_size_ratio", 2.0, None, "×"), False),
+    (("even continent sizes", "continents of similar size",
+      "evenly sized continents", "similar sized continents"),
+     ("continent_size_ratio", None, 1.5, "×"), False),
+    # Land by hemisphere, and what lies at each pole. Before "polar land",
+    # which "south polar land" also contains.
+    (("northern land majority", "most land in the north",
+      "land mostly in the north", "northern majority"),
+     ("northern_land_share", 0.55, None, ""), False),
+    (("southern land majority", "most land in the south",
+      "land mostly in the south", "southern majority"),
+     ("northern_land_share", None, 0.45, ""), False),
+    (("land in both hemispheres", "balanced hemispheres"),
+     ("northern_land_share", 0.42, 0.58, ""), False),
+    (("land at the north pole", "north polar land", "north polar continent",
+      "north pole is land"),
+     ("north_pole_land_share", 0.5, None, ""), False),
+    (("sea at the north pole", "north polar sea", "north polar ocean",
+      "north pole is ocean", "north pole is sea"),
+     ("north_pole_land_share", None, 0.1, ""), False),
+    (("land at the south pole", "south polar land", "south polar continent",
+      "south pole is land"),
+     ("south_pole_land_share", 0.5, None, ""), False),
+    (("sea at the south pole", "south polar sea", "south polar ocean",
+      "south pole is ocean", "south pole is sea"),
+     ("south_pole_land_share", None, 0.1, ""), False),
     (("few islands", "no islands", "without islands"),
      ("island_count", None, 4, ""), False),
     (SMOOTH_COAST, ("coast_complexity", None, 18, ""), False),

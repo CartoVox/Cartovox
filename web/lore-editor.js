@@ -33,6 +33,9 @@
     const trackWork = (task, options) => Helpers.trackWork(task, options, document);
     let initialized = false;
     let pendingNoteSave = null;
+    /* Counts saves, so a save's "saved" line is put back to the resting
+       line by its own timer only, not by an earlier save's. */
+    let saveCount = 0;
     const ownedListeners = [];
     /* Every canon edit is a whole-document save, so undo is the document the
        server last acknowledged before it. The stacks belong to one world and
@@ -126,6 +129,8 @@ async function loadLoreOverrides() {
       status.dataset.unreadable = '1';
     }
   }
+  // Read afresh, so every field shows the saved world again.
+  filled.clear();
   populateLoreEditor();
 }
 
@@ -183,6 +188,37 @@ function renameTargetMarkup(opts, option) {
     `<optgroup label="${escapeHtml(label)}">${rows.map(o => option(o.value, o.label)).join('')}</optgroup>`).join('');
 }
 
+/* What the editor last put in each field it fills from the saved world.
+   A field that has moved off that value holds the author's unsaved draft,
+   and a refresh of the saved world -- a label redraw finishing, a save made
+   in another section -- leaves it alone. Opening the world's lore afresh
+   (another world, Load the latest) and the field's own Apply hand the
+   field back to the saved world. */
+const filled = new Map();
+
+function fillField(field, value) {
+  if (!field) return;
+  const last = filled.get(field.id);
+  const draft = last && last.world === state.activeWorldId
+    && field.value !== last.value && field.value !== value;
+  if (draft) return;
+  if (field.value !== value) field.value = value;
+  filled.set(field.id, { world: state.activeWorldId, value });
+}
+
+/* Apply a field's draft. What it holds now is what is being saved, so the
+   saved world may fill it again; a save that fails leaves it the draft. */
+async function applyField(field, save) {
+  const before = filled.get(field.id);
+  const sent = { world: state.activeWorldId, value: field.value };
+  filled.set(field.id, sent);
+  const saved = await save();
+  if (!saved && filled.get(field.id) === sent) {
+    if (before) filled.set(field.id, before); else filled.delete(field.id);
+  }
+  return saved;
+}
+
 function populateLoreEditor() {
   const lore = leLore();
   const hasWorld = !!state.activeWorldId;
@@ -196,7 +232,7 @@ function populateLoreEditor() {
   if (hasWorld) renderHistory();
   if (!hasWorld || !lore) return;
 
-  document.getElementById('le-world-name').value = lore.world_name || '';
+  fillField(document.getElementById('le-world-name'), lore.world_name || '');
 
   // Realm, culture and era names are lore, and lore can arrive from an
   // imported project backup. Every one of these option lists put that text
@@ -208,7 +244,12 @@ function populateLoreEditor() {
 
   const kind = document.getElementById('le-rename-kind').value;
   const opts = leRenameOptions(kind);
-  document.getElementById('le-rename-target').innerHTML = renameTargetMarkup(opts, option);
+  // The place chosen for a rename stays chosen: falling back to the first
+  // in the list would send the typed name to another place.
+  const renameTarget = document.getElementById('le-rename-target');
+  const previousTarget = renameTarget.value;
+  renameTarget.innerHTML = renameTargetMarkup(opts, option);
+  if (opts.some(o => o.value === previousTarget)) renameTarget.value = previousTarget;
   if (kind === 'region' && !opts.length && typeof loadLandGazetteer === 'function') {
     // The gazetteer is loaded on demand; re-render once it has arrived,
     // and only then, so a world without regions does not loop.
@@ -227,10 +268,8 @@ function populateLoreEditor() {
       `${r.name} · ${r.presentation_tier === 'secondary' ? 'other polity' : 'full detail'}`)).join('');
   if (lore.realms.some(r => (r.id || r.name) === previousRealm)) realmSelect.value = previousRealm;
 
-  const politicalDetail = document.getElementById('le-political-detail');
-  if (politicalDetail) {
-    politicalDetail.value = state.loreOverrides?.presentation?.political_detail || '';
-  }
+  fillField(document.getElementById('le-political-detail'),
+    state.loreOverrides?.presentation?.political_detail || '');
 
   const eraSelect = document.getElementById('le-era-select');
   const previousEra = eraSelect.value;
@@ -240,7 +279,8 @@ function populateLoreEditor() {
   if ([...eraSelect.options].some(o => o.value === previousEra)) eraSelect.value = previousEra;
   renderLoreRecords();
 
-  document.getElementById('le-json').value = JSON.stringify(state.loreOverrides, null, 2);
+  fillField(document.getElementById('le-json'), JSON.stringify(state.loreOverrides, null, 2));
+  syncJsonApply();
   syncGeneratedLore();
   /* Realms & settlements is a line here and the control on the world
      dashboard (realms-control.js fills both). */
@@ -341,7 +381,10 @@ async function pullLore(worldId) {
   state.loreOverrides = working;
 }
 
-async function refreshWorldData() {
+/* `redrawLabels: false` reads the world without starting a redraw: a save
+   another window made (seen through a refused save) or a redraw's own
+   completion. The window that saved the names draws them. */
+async function refreshWorldData({ redrawLabels = true } = {}) {
   const worldId = state.activeWorldId;
   const previousNames = state.activeWorldData?.summary?.names;
   const res = await request(`/api/worlds/${worldId}`);
@@ -362,15 +405,20 @@ async function refreshWorldData() {
   // Region names live in the physiography report, so the Lands cache is
   // stale after any save.
   invalidateLands();
-  renderActiveCodexView();
-  renderWorldDashboard(world);
-  populateLoreEditor();
+  // A refresh can land while the author is typing (a label redraw finishes
+  // in the background); the pages it redraws keep their drafts, and this
+  // keeps the author in the box they were typing in.
+  Helpers.keepTyping(document, () => {
+    renderActiveCodexView();
+    renderWorldDashboard(world);
+    populateLoreEditor();
+  });
   await context.loadMapCatalog?.();
   if (state.activeWorldId !== worldId) return;
   // All naming tools return here after saving. Start the existing cancellable
   // drawing job once for changed ink, not for ordinary prose saves or its own
   // completion refresh. Worlds with no drawn named sheets need no redraw.
-  if (previousNames && world.manifest?.health?.maps_stale
+  if (redrawLabels && previousNames && world.manifest?.health?.maps_stale
       && JSON.stringify(previousNames) !== JSON.stringify(world.summary?.names)
       && (world.summary?.atlas_plates || []).some(plate =>
         String(plate.variant || 'named') !== 'unlabelled'
@@ -384,11 +432,53 @@ async function refreshWorldData() {
    the saved document (Helpers.rebaseLore) and saved again; when both changed
    the same entry, nothing is saved and the author is told, with a way to
    load the latest. Their edit stays in the editor. */
-function showConflict(message) {
+function showConflict(message, { translated = false } = {}) {
   const box = document.getElementById?.('le-conflict');
   const text = document.getElementById?.('le-conflict-text');
-  if (text) text.textContent = message || '';
+  if (text) {
+    // A fixed message is its own catalogue key; a conflict names sections.
+    if (translated) Helpers.setControlLabel(text, message);
+    else {
+      delete text.dataset?.i18n;
+      text.textContent = message || '';
+    }
+  }
   box?.classList?.toggle('hidden', !message);
+}
+
+/* A raw JSON draft is the whole document. Saved over lore that has changed
+   since the draft was started -- a rename saved in another section, say --
+   it would take that change back without a word. The draft began from what
+   the editor last filled the box with (`filled`); when the saved lore has
+   moved on from that, Save JSON says so and waits for a second, explicit
+   click, or for Reload the latest lore to start the draft again. */
+const STALE_JSON = 'Not saved: the lore has changed since this JSON was started, for example a rename was saved. '
+  + 'Saving it as it is would take that change back. Reload the latest lore to start again from it, '
+  + 'or press Save JSON anyway to save your JSON over it.';
+let staleJsonWarned = null;
+
+function savedLoreText() {
+  return JSON.stringify(state.loreOverrides || emptyOverrides());
+}
+
+function jsonDraftIsStale() {
+  const base = filled.get('le-json');
+  if (!base || base.world !== state.activeWorldId) return false;
+  try {
+    return !Helpers.sameJson(JSON.parse(base.value), state.loreOverrides || emptyOverrides());
+  } catch (_error) {
+    return false;
+  }
+}
+
+/* The button asks for the second click only while the warning it gave
+   still stands: for this saved lore, and this draft's start. */
+function syncJsonApply() {
+  const button = document.getElementById('le-apply-json');
+  if (!button) return;
+  const armed = staleJsonWarned === savedLoreText() && jsonDraftIsStale();
+  if (!armed) staleJsonWarned = null;
+  Helpers.setControlLabel(button, armed ? 'Save JSON anyway' : 'Save JSON');
 }
 
 async function reloadLatest() {
@@ -409,6 +499,7 @@ async function persist(control, saved = () => {}) {
   const worldId = state.activeWorldId;
   const status = document.getElementById('lore-editor-status');
   if (status) { status.textContent = 'Saving…'; status.style.color = ''; }
+  const ticket = ++saveCount;
   const resumeDrawing = context.pauseMapDrawing?.();
   const held = state.loreSaved?.world === worldId ? state.loreSaved : null;
   const mine = clone(state.loreOverrides || emptyOverrides());
@@ -431,9 +522,12 @@ async function persist(control, saved = () => {}) {
         : 'saved & reapplied';
       status.textContent = said;
       status.style.color = 'var(--ok)';
-      // Back to the resting line, unless a later save has said something since.
+      // Back to the resting line, unless a later save has said something
+      // since, even the same words.
       schedule(() => {
-        if (status.textContent === said) { status.textContent = 'survives regeneration'; status.style.color = ''; }
+        if (ticket === saveCount && status.textContent === said) {
+          status.textContent = 'survives regeneration'; status.style.color = '';
+        }
       }, 2500);
     }
     return result;
@@ -520,6 +614,20 @@ async function renameEntity(bucket, target, name, currentName = '') {
   return saveLoreOverrides(`renaming ${current || target} to ${value}`);
 }
 
+/* Rename the open world, as "Rename the whole world" does, for the Library
+   and the World overview's Rename (library.js renameWorld). */
+async function renameWorld(name) {
+  const value = String(name || '').trim();
+  if (!state.activeWorldId || !value) return false;
+  if (!state.loreOverrides) await loadLoreOverrides();
+  state.loreOverrides = state.loreOverrides || emptyOverrides();
+  state.loreOverrides.renames = state.loreOverrides.renames || {};
+  state.loreOverrides.renames.world = value;
+  const saved = await saveLoreOverrides(`renaming the world to ${value}`);
+  if (saved) populateLoreEditor();
+  return saved;
+}
+
 /* Put the canon back as it was before the last edit, or forward again. The
    restore is itself a save of the whole document, so it survives
    regeneration exactly as the edit did. */
@@ -577,7 +685,8 @@ function setupLoreEditor() {
     if (!v) return;
     state.loreOverrides.renames = state.loreOverrides.renames || {};
     state.loreOverrides.renames.world = v;
-    saveLoreOverrides(`renaming the world to ${v}`, { control: el('le-apply-world-name') });
+    applyField(el('le-world-name'), () =>
+      saveLoreOverrides(`renaming the world to ${v}`, { control: el('le-apply-world-name') }));
   });
 
   listen(el('le-apply-rename'), 'click', () => {
@@ -635,7 +744,8 @@ function setupLoreEditor() {
     if (!mode) return;
     state.loreOverrides.presentation = state.loreOverrides.presentation || {};
     state.loreOverrides.presentation.political_detail = mode;
-    saveLoreOverrides('the political detail', { control: el('le-apply-political-detail') });
+    applyField(el('le-political-detail'), () =>
+      saveLoreOverrides('the political detail', { control: el('le-apply-political-detail') }));
   });
 
   listen(el('le-era-select'), 'change', renderLoreRecords);
@@ -684,8 +794,20 @@ function setupLoreEditor() {
   listen(el('le-apply-json'), 'click', () => {
     try {
       const parsed = JSON.parse(el('le-json').value);
+      if (jsonDraftIsStale() && staleJsonWarned !== savedLoreText()) {
+        staleJsonWarned = savedLoreText();
+        showConflict(STALE_JSON, { translated: true });
+        syncJsonApply();
+        const status = el('lore-editor-status');
+        status.textContent = 'not saved: the lore changed since this JSON was started';
+        status.style.color = 'var(--danger)';
+        return;
+      }
+      staleJsonWarned = null;
+      syncJsonApply();
       state.loreOverrides = parsed;
-      saveLoreOverrides('the JSON edit', { control: el('le-apply-json') });
+      applyField(el('le-json'), () =>
+        saveLoreOverrides('the JSON edit', { control: el('le-apply-json') }));
     } catch (e) {
       const status = el('lore-editor-status');
       status.textContent = 'invalid JSON: ' + e.message;
@@ -733,6 +855,7 @@ function setupLoreEditor() {
       history: () => ({ undo: history.undo.map(row => row.label), redo: history.redo.map(row => row.label) }),
       saveNote,
       rename: renameEntity,
+      renameWorld,
       emptyOverrides,
       renameOptions: leRenameOptions,
       renameTargetMarkup,

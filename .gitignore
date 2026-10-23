@@ -289,6 +289,7 @@ services/delta-service/node_modules/
 !docs/scientific-evidence/coastal-deposits-2026-10-18/*.md
 !docs/scientific-evidence/coastal-landmarks-2026-10-18/*.md
 !docs/scientific-evidence/v11-review-science-fixes-2026-10-22/*.md
+!docs/scientific-evidence/import-river-confidence-2026-10-22/*.md
 # Delta V11 evidence write-ups (receipts stay in /tmp; see test_evidence_hygiene).
 !docs/scientific-evidence/coastal-wear-default-2026-10-18/*.md
 !docs/scientific-evidence/fjords-2026-10-18/*.md
@@ -307,6 +308,7 @@ services/delta-service/node_modules/
 !docs/scientific-evidence/topology-checkpoint-v11-2026-10-20/*.md
 !docs/scientific-evidence/v11-calibration-refresh-2026-10-20/*.md
 !docs/scientific-evidence/v11-calibration-refresh-2026-10-20/*/*.md
+!docs/scientific-evidence/v11-calibration-final-2026-10-23/*.md
 !docs/ui-evidence/v11-*-2026-10-20/*.md
 !docs/testing/orogen-remaining-workflows-2026-10-19.md
 !docs/testing/orogen-workflow-batch-2026-10-19.md

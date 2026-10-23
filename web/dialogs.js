@@ -94,6 +94,11 @@ function showContent(content) {
   extraContent?.remove?.();
   extraContent = content || null;
   if (extraContent) elements.textInputDescription.after?.(extraContent);
+  // A caller's block with an id is part of what the dialog says (an
+  // update's list of changes), so a screen reader reads it with the
+  // description rather than only the lead line.
+  elements.textInputModal?.setAttribute?.('aria-describedby', extraContent?.id
+    ? `text-input-description ${extraContent.id}` : 'text-input-description');
 }
 
 function showSecond(second) {
@@ -175,7 +180,8 @@ function setupTextInputModal() {
 }
 
 function requestConfirmation({ title, description, confirmLabel = 'Continue',
-                              eyebrow = 'Confirm', alternativeLabel = '', content = null }) {
+                              eyebrow = 'Confirm', alternativeLabel = '', content = null,
+                              wide = false }) {
   // The app styles every other surface itself; these were the last native
   // dialogs. A native confirm() also cannot be styled, cannot carry the
   // app's own copy formatting, and blocks assistive and automated use — a
@@ -204,6 +210,9 @@ function requestConfirmation({ title, description, confirmLabel = 'Continue',
   showAssist(null);
   showAlternative(alternativeLabel);
   showContent(content);
+  // A confirmation that lists things (an update's generator changes) is
+  // wider and taller, so the list reads without scrolling on a laptop.
+  elements.textInputModal.classList.toggle('text-input-wide', Boolean(wide));
   elements.textInputModal.classList.remove('hidden');
   elements.textInputModal.setAttribute('aria-hidden', 'false');
   focusWhenShown(elements.textInputSubmit);
@@ -247,6 +256,7 @@ function requestTextInput({ title, description, initial = '', confirmLabel = 'Sa
   showSecond(second);
   showAssist(assist);
   showAlternative('');
+  elements.textInputModal.classList.remove('text-input-wide');
   elements.textInputModal.classList.remove('hidden');
   elements.textInputModal.setAttribute('aria-hidden', 'false');
   focusWhenShown(control, true);

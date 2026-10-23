@@ -32,9 +32,14 @@ FAILED_NAME = "Failed Switcher Run"
 EXTRA_IDS = tuple(f"world_switch_extra_{index:02d}" for index in range(11))
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def switcher_worlds(atlas_server):
-    """A library fuller than one screen of the menu, with a failed run in it."""
+    """A library fuller than one screen of the menu, with a failed run in it.
+
+    Built for each journey: the harness empties the library before every
+    journey (conftest.isolated_library), so worlds built once per module
+    were gone from the second journey on.
+    """
     from world.manager import rebuild_index
     from world.manifest import update_manifest
 
@@ -42,7 +47,7 @@ def switcher_worlds(atlas_server):
     ids = (SECOND_ID, LONG_ID, FAILED_ID, *EXTRA_IDS)
 
     def remove():
-        # The browser context is closed at module teardown, but a previously
+        # The browser context is closed at teardown, but a previously
         # accepted read may still publish a lazy arms image. Drain it before
         # deleting the worlds and rebuilding the shared fixture index.
         with atlas_server.request_lifecycle.quiesce():

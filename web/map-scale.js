@@ -197,6 +197,9 @@
       }
       el('active-map-img')?.addEventListener('load', schedule);
       win.addEventListener('resize', schedule);
+      // The "at the equator" line is written in the interface language, so a
+      // change of language redraws it without waiting for the map to move.
+      win.addEventListener('atlas:interface-language-changed', schedule);
       schedule();
     }
 
@@ -207,6 +210,7 @@
       resizer?.disconnect();
       el('active-map-img')?.removeEventListener('load', schedule);
       win.removeEventListener('resize', schedule);
+      win.removeEventListener('atlas:interface-language-changed', schedule);
     }
 
     return Object.freeze({ init, dispose, reading, refresh: render, schedule });
