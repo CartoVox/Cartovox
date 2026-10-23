@@ -1385,6 +1385,37 @@ def test_the_spread_places_the_set_by_what_differs_and_a_dot_chooses(browser):
         page.close()
 
 
+def test_worlds_a_whisker_apart_on_the_spread_can_each_be_clicked(browser):
+    """Two worlds nearly alike landed on one another when they fell either
+    side of a grid cell's edge (the V11 gate's World A under World E): the
+    dot drawn first could not be clicked. Every dot's centre is its own."""
+    page = _open(browser, width=1440, height=900)
+    try:
+        _cards(page)
+        page.evaluate("""() => {
+          const worlds = window.candidateState.candidateWorlds;
+          // Islands run 12 to 120; the first and fourth (both three
+          // continents) have 59 and 60, either side of an old cell edge.
+          worlds[11].metrics.island_count = 120;
+          worlds[0].metrics.island_count = 59;
+          worlds[3].metrics.island_count = 60;
+          window.results.render();
+        }""")
+        dots = page.locator("#candidate-spread-plot .candidate-spread-dot")
+        assert dots.count() == 12
+        assert page.evaluate("""() => [...document.querySelectorAll(
+            '#candidate-spread-plot .candidate-spread-dot')].every(dot => {
+          const box = dot.getBoundingClientRect();
+          const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+          return hit === dot;
+        })""")
+        dots.first.click()
+        assert dots.first.get_attribute("aria-checked") == "true"
+        assert page.script_errors == []
+    finally:
+        page.close()
+
+
 def test_the_side_panel_is_the_chosen_world_or_what_the_set_spans(browser):
     page = _open(browser, width=1440, height=900)
     try:
