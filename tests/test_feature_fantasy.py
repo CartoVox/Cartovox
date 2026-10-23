@@ -173,6 +173,9 @@ def test_edit_capability_matrix_covers_every_generated_feature_family():
         # name; a story pin is withdrawn as an applied edit; a pass is shown.
         "place_of_power": ("select", "rename", "remove", "reshape"),
         "story_pin": ("select", "remove"),
+        # A built island (31c4fb1b): named, or withdrawn as the applied edit
+        # it is; it is moved and resized in Edits, not reshaped.
+        "built_island": ("select", "rename", "remove"),
         "pass": ("select",),
     }
 
