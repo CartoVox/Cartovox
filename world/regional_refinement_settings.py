@@ -35,7 +35,13 @@ SCHEMA_VERSION = 1
 #: across are drawn one fine cell wide from 8x, not only at 16x
 #: (world/regional_deposits.py DRAW_SHARE). A child map with no deposit
 #: fields is the same bytes.
-ALGORITHM = "cartovox-regional-refinement-v9"
+#: v10 (22 October 2026): every lagoon reaches the open sea in the finished
+#: map: lagoon water on a pool the generated coast closed is joined to the
+#: sea through a cell or two, or not called a lagoon, and the sea on its way
+#: out is held while the parent's means are put back, which had lifted it
+#: into dams (world/regional_deposits.py). A child map with no deposit
+#: fields is the same bytes.
+ALGORITHM = "cartovox-regional-refinement-v10"
 
 
 #: Refinement factors an author may choose. Sixteen is the county lens's:

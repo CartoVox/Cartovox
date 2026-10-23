@@ -57,7 +57,10 @@ import numpy as np
 #: barriers, lagoons, spits, reefs, cays and atolls.
 #: 3 (22 October 2026): spits, cays and narrow barriers are drawn one cell
 #: wide at 8x (world/regional_deposits.py DRAW_SHARE).
-SCHEMA_VERSION = 3
+#: 4 (22 October 2026): every lagoon reaches the open sea, as a child map's
+#: (world/regional_deposits.py), and the last of a coarse cell's mean is
+#: no longer put on the water and land the coast forms hold (_exact_means).
+SCHEMA_VERSION = 4
 
 #: Refinement factors an author may ask for. Beyond eight the generated
 #: component dominates what the simulation contributed.
@@ -529,17 +532,22 @@ def _window_slice(bounds, height, width, scale_deg_lat, scale_deg_lon,
 def _exact_means(fine, coarse, scale, sea_level, hold=None):
     """The last of each coarse cell's mean put back exactly, on the cells far
     enough from the sea level that it moves no coast: the guard has already
-    placed the coast, and this keeps it there. A cell with none so far takes
-    it on every cell."""
+    placed the coast, and this keeps it there. A cell with too few of them
+    takes it on every cell the coast forms do not hold (a lagoon lifted
+    with its block would be land), or on every cell if they hold them all."""
     residual = coarse - _block_mean(fine, scale)
     per_cell = _expand(np.abs(residual), scale)
     eligible = np.abs(fine - sea_level) > 4.0 * per_cell + 1e-6
-    if hold is not None:
-        eligible &= ~hold
+    free = np.ones(fine.shape, dtype=bool) if hold is None else ~hold
+    eligible &= free
     share = _block_mean(eligible.astype(float), scale)
+    free_share = _block_mean(free.astype(float), scale)
     usable = share >= 0.25
-    spread = np.where(usable, residual / np.maximum(share, 1e-9), residual)
-    weights = np.where(_expand(usable, scale).astype(bool), eligible, True)
+    some_free = free_share > 0.0
+    spread = np.where(usable, residual / np.maximum(share, 1e-9),
+                      np.where(some_free, residual / np.maximum(free_share, 1e-9), residual))
+    weights = np.where(_expand(usable, scale).astype(bool), eligible,
+                       np.where(_expand(some_free, scale).astype(bool), free, True))
     return fine + np.where(weights, _expand(spread, scale), 0.0)
 
 
