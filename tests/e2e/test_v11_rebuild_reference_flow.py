@@ -73,6 +73,10 @@ def test_completed_climate_rebuild_refreshes_the_lab_and_keeps_travel_open(atlas
     canonical = page.request.get(f'{atlas_page.server.url}/api/worlds/{world.name}/climate-seasons').json()
     expect(page.locator('#climate-lab-season-readout')).to_contain_text(
         f"global mean {canonical['frames'][0]['mean']:.2f}")
+    # The field starts again from the rebuilt world, where a temperature
+    # change starts empty (9c464e8e); the same +3 is then a step from 3.
+    expect(page.locator('#climate-lab-value')).to_have_value('')
+    page.locator('#climate-lab-value').fill('3')
     page.locator('#btn-climate-compare').click()
     expect(page.locator('#climate-lab-compare')).to_contain_text('greenhouse warming 3 → 6', timeout=120_000)
 
@@ -105,7 +109,12 @@ def test_coast_try_apply_rebuild_preserves_writing_and_reopens_saved_coast(atlas
     assert chapter.read_bytes() == before
     assert json.loads((world / 'world_config.json').read_text())['coastal_erosion'] == 1.2
     atlas_page.open_workspace('world', 'studio')
-    page.locator('#btn-close-coast-lab').click()
+    if atlas_page.viewport['name'] == 'compact':
+        # The compact layout closes World panels on leaving the map
+        # (world-panel-manager.js closeCompactWorldPanelsAfterNavigation).
+        expect(page.locator('#coast-lab-panel')).to_be_hidden()
+    else:
+        page.locator('#btn-close-coast-lab').click()
     atlas_page.open_world_tool('#btn-coast-lab')
     expect(page.locator('#coast-lab-status')).to_be_empty()
     page.locator('[data-coast-mode="try"]').click()

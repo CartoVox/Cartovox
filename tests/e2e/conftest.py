@@ -729,6 +729,11 @@ def atlas_page(
         if "/map-tile?" in request_.url and "ERR_ABORTED" in detail:
             # Zoom, turn and layer changes cancel superseded viewport reads.
             return
+        if "/coast-lab/image?" in request_.url and "ERR_ABORTED" in detail:
+            # The Coast Lab replaces its picture's src on every mode, zoom
+            # and overlay change (coast-lab.js refreshImage), which cancels
+            # the picture still loading.
+            return
         if (request_.method == "GET" and request_.url.endswith("/geology")
                 and "ERR_ABORTED" in detail):
             # Each inspected cell disposes the last one's rock editor, which

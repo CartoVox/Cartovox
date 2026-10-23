@@ -118,7 +118,8 @@ def test_existing_built_region_reopens_unchanged_and_explicit_update_accounts_ra
     update.get_by_role('button', name='Update to this version', exact=True).click()
     page = atlas_page.page
     page.locator('#text-input-modal:not(.hidden)').wait_for()
-    text = page.locator('#text-input-description').inner_text()
+    # The time it takes leads; the changes are the block under it (48550be0).
+    text = page.locator('#version-update-notes').inner_text()
     assert 'Built ground drains its rain and melt; hollows mostly under it stay dry.' in text
     assert 'Rebuilding may change rivers and lakes downstream.' in text
     page.screenshot(path=str(evidence / 'legacy-rebuild-disclosure.png'), full_page=True)

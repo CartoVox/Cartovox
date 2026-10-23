@@ -46,7 +46,9 @@ def test_a_selected_settlement_is_staged_to_stay_in_place(atlas_page):
         "() => document.getElementById('feature-selection-keep').textContent === 'Change staged'")
     assert keep.is_disabled()
     # Priced where it enters: after settlement suitability, not the whole planet
-    # being described as changed by it.
+    # being described as changed by it. The plan lives on Sculpt's Edits tab
+    # (e7030a45).
+    page.locator('#sculpt-open-edits').click()
     plan = page.locator('#editor-edit-plan')
     plan.get_by_text('Generated-feature change', exact=False).wait_for()
     assert 'Settlement suitability' in plan.inner_text()
