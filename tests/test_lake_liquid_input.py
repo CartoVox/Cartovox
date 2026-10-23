@@ -54,7 +54,9 @@ def test_warm_nonuniform_rain_is_integrated_over_the_actual_water_footprint():
     expected = np.sum(rain * weights * grid.cell_area_km2) * 1000.
     assert node.precipitation_m3yr == pytest.approx(expected, rel=1e-13)
     # A wetter world fills the whole hollow and passes the rest to the sea.
-    grid, wet = basin(20., 100., climate, evaporation=2., two_levels=True)
+    # (Open water evaporates by Penman's rule, about twice the old
+    # temperature rule over the dry 200 m cell, so half the scale.)
+    grid, wet = basin(20., 100., climate, evaporation=1., two_levels=True)
     (full,) = wet.lake_nodes
     assert full.hydrologically_open and full.cells.tolist() == [[3, 5], [3, 6]]
 
