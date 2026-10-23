@@ -143,9 +143,10 @@
      how long this job has waited, and where to look at it. A build waiting
      behind a candidate search used to show the search's opaque id and
      "elapsed 0s". The wait is its own figure: processing time starts at
-     zero when the job does. Null for a job that is not queued. */
+     zero when the job does. Null for a job that is not queued, or whose
+     server sent no queue record: its own step is said then. */
   function queueText(job, duration) {
-    if (!job || job.status !== 'queued') return null;
+    if (!job || job.status !== 'queued' || !job.queue) return null;
     const queue = job.queue || {};
     const behind = queue.behind || null;
     let what = t('other work');
