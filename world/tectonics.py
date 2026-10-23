@@ -411,8 +411,19 @@ class Tectonics:
         # from the jump flood so belt-segment properties can ride it inland.
         self._boundary_seed = {}
         self.plate_guide = plate_guide
-        if plate_guide is not None and (self.foundation is not None or self.intent is not None):
-            raise ValueError("A tectonic image guide cannot be combined with pinned tectonic intent or a deep-time foundation.")
+        if plate_guide is not None:
+            self._check_guide_intent()
+
+    def _check_guide_intent(self):
+        """An imported plate map draws its plates; an intent beside it may
+        only give the map's own regions their motions (and pin hotspots)."""
+        from .tectonic_intent import guide_compatible
+        if self.foundation is not None:
+            raise ValueError("A tectonic image guide cannot be combined with a deep-time foundation.")
+        if not guide_compatible(self.intent):
+            raise ValueError("A tectonic image guide draws its own plates: give its regions "
+                             "motions in the Tectonic Director, without free plate seeds or "
+                             "ancient shields.")
 
     def _report(self, fraction):
         """Report an internal tectonics boundary and check cancellation."""
@@ -479,8 +490,7 @@ class Tectonics:
                          and g.h >= MOTION_REFERENCE_SHAPE[1]
                          and (g.w, g.h) != MOTION_REFERENCE_SHAPE else None)
         if guide is not None:
-            if self.foundation is not None or self.intent is not None:
-                raise ValueError("A tectonic image guide cannot be combined with pinned tectonic intent or a deep-time foundation.")
+            self._check_guide_intent()
             saved_regions = guide.get("report", {}).get("rebuild_snapshot") is True
             if saved_regions:
                 from .terrain_snapshot import validate_saved_plates
@@ -510,7 +520,9 @@ class Tectonics:
         # An author's plate seeds take the low ids; the spiral fills the rest.
         # The jitter draw above happens either way, so a world with no intent
         # consumes exactly the random stream it always did.
-        pinned = self._pinned_plates(n)
+        # A plate map's regions are already the low ids, seeded on their own
+        # ground; an intent beside it moves them rather than placing seeds.
+        pinned = self._pinned_plates(n) if guide is None else []
         for index, plate in enumerate(pinned):
             seeds[index] = plate["seed_xyz"]
 
@@ -525,6 +537,8 @@ class Tectonics:
             self.plates.append(Plate(pid, seeds[pid], False, age, e, omega))
         for pid, plate in enumerate(pinned):
             self.plates[pid].intent = plate
+        if guide is not None:
+            self._guided_motions(guide_count)
 
         # Noise-warped Voronoi: warping the *query point* before the nearest
         # seed test turns straight polygon edges into ragged natural sutures.
@@ -581,7 +595,7 @@ class Tectonics:
             self.tectonic_guide_report = {**guide["report"], "effective_plate_count": n,
                 "constrained_cells": int(np.count_nonzero(guide["plate_id"] >= 0)),
                 "motion_model": self.motion_model,
-                "motion_source": "simulated Euler rotations; geometry only supplied"}
+                "motion_source": self._guided_motion_source()}
         self._report(0.40)
 
         # Velocity field of whichever plate owns each cell
@@ -633,6 +647,42 @@ class Tectonics:
         self._note_intent("plates_pinned", len(kept))
         self._note_intent("plates_dropped", len(rows) - len(kept))
         return kept
+
+    def _guided_motions(self, guide_count):
+        """Motions the author gave an imported plate map's regions.
+
+        Each record names its region by id. Its drift bearing (set by hand or
+        resolved from its margins in `tectonic_intent.normalise`) is read at
+        the region's own seed, so the record's latitude and longitude are
+        replaced by that seed's; its speed scales the drawn angular speed.
+        A region with no record keeps the simulated motion, and no draw is
+        added, so a map with no motions given is built exactly as before.
+        """
+        if self.intent is None:
+            return
+        rows = [row for row in self.intent.get("plates") or []
+                if row.get("guide_region") is not None]
+        kept = 0
+        for row in rows:
+            region = int(row["guide_region"])
+            if not 0 <= region < guide_count:
+                continue
+            plate = self.plates[region]
+            x, y, z = (float(value) for value in plate.seed_xyz)
+            plate.intent = {**row, "lat": float(np.degrees(np.arcsin(np.clip(z, -1.0, 1.0)))),
+                            "lon": float(np.degrees(np.arctan2(y, x)))}
+            plate.omega *= float(row.get("speed_scale") or 1.0)
+            kept += 1
+        self._note_intent("plates_pinned", kept)
+        self._note_intent("plates_dropped", len(rows) - kept)
+
+    def _guided_motion_source(self):
+        directed = sum(1 for plate in self.plates[:int(getattr(self, "guide_plate_count", 0))]
+                       if (getattr(plate, "intent", None) or {}).get("drift_bearing_deg") is not None)
+        if not directed:
+            return "simulated Euler rotations; geometry only supplied"
+        return (f"author motions for {directed} of {self.guide_plate_count} supplied "
+                "regions, read at each region's seed; the rest simulated")
 
     def _pinned_hotspots(self, slots):
         """Author hotspot roots, capped to the number of plumes this world has.

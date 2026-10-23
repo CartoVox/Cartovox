@@ -354,8 +354,11 @@ def _audit_plates(intent, plate_id, rows, columns):
     findings = []
     if plate_id is None:
         return findings
-    # Pinned plates take the low ids, in the order they were given.
+    # Pinned plates take the low ids, in the order they were given. A plate
+    # map's region was drawn, not seeded, so there is no seed to audit.
     for index, plate in enumerate(intent.get("plates") or []):
+        if plate.get("guide_region") is not None:
+            continue
         row, column = _cell_of(plate["lat"], plate["lon"], rows, columns)
         owner = int(plate_id[row, column])
         label = plate.get("name") or plate["id"]
@@ -389,7 +392,9 @@ def _audit_margins(intent, plate_id, boundary):
                 "Re-simulate with the numeric archive enabled."))
         return findings
 
-    index_of = {plate["id"]: index
+    # The solver's plate id: a plate map's region keeps its own.
+    index_of = {plate["id"]: (index if plate.get("guide_region") is None
+                              else int(plate["guide_region"]))
                 for index, plate in enumerate(intent.get("plates") or [])}
     for margin in margins:
         first_id, second_id = margin["between"]
@@ -538,7 +543,8 @@ def preflight(document: Any, *, n_plates: int = 0, n_cratons: int = 0,
 
     # Two seeds in the same cell is one plate, not two.
     seeds = [(plate["id"], plate["lat"], plate["lon"])
-             for plate in intent.get("plates") or []]
+             for plate in intent.get("plates") or []
+             if plate.get("guide_region") is None]
     for index, (first_id, lat_a, lon_a) in enumerate(seeds):
         for second_id, lat_b, lon_b in seeds[index + 1:]:
             separation = _degrees_apart(lat_a, lon_a, lat_b, lon_b)

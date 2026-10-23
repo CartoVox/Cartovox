@@ -816,6 +816,8 @@
           // author answers (riverMode).
           upload.river_reading = data.map_rivers || null;
           upload.guide_errors = data.guides?.errors || {};
+          // A plate map's regions become the Tectonic Director's plates.
+          context.onPlateGuide?.(plateGuide(data));
           const blocked = Object.keys(upload.guide_errors).length > 0;
           if (carry && blocked) {
             // A guide that cannot be read stops a build; say so where the
@@ -1169,7 +1171,7 @@
         } else {
           detail = escapeHtml(`${read.plate_count || 0} plate regions, read as ${
             { 'plate-colors': 'plate colours', 'painted-lines': 'painted lines' }[read.format]
-            || 'boundary lines'}. Speed, direction and boundary types remain simulated.`);
+            || 'boundary lines'}. ${t('Each region is a plate in the Tectonic Director, where you can give it a motion; until you do, speed, direction and boundary types are simulated.')}`);
         }
         const notes = (read.notes || []).map(note => `<li>${escapeHtml(note)}</li>`).join('');
         return `<div class="import-guide-status is-read" data-import-guide-status role="status">
@@ -1219,7 +1221,8 @@
                     <option value="plate-colors" ${guides.tectonic?.format === 'plate-colors' ? 'selected' : ''} data-i18n="Plate colours">Plate colours</option>
                     <option value="painted-lines" ${guides.tectonic?.format === 'painted-lines' ? 'selected' : ''} data-i18n="Painted lines">Painted lines</option>
                   </select></label>
-                  <button type="button" class="btn btn-ghost btn-sm" data-import-tectonic-example data-i18n="Download example PNG">Download example PNG</button>` : ''}
+                  <button type="button" class="btn btn-ghost btn-sm" data-import-tectonic-example data-i18n="Download example PNG">Download example PNG</button>
+                  ${read?.world?.regions?.length ? `<button type="button" class="btn btn-ghost btn-sm" data-import-plate-motions data-i18n="Give the plates motions">Give the plates motions</button>` : ''}` : ''}
                 <button type="button" class="text-btn" data-import-guide-explain="${kind}" data-i18n="How it is read">How it is read</button>
               </div>
             </div>
@@ -2842,8 +2845,18 @@
         return true;
       }
 
+      /* The plate map as the Tectonic Director takes it, or null. */
+      function plateGuide(data) {
+        const layer = data?.guides?.layers?.tectonic;
+        const world = layer?.world;
+        if (!world?.regions?.length) return null;
+        return { key: layer.source_sha256 || layer.filename || '', filename: layer.filename || '',
+          regions: world.regions, edges: world.edges || [], picture: world.picture_data_url || '' };
+      }
+
       function clearTerrainImport() {
         exampleVersion += 1;
+        context.onPlateGuide?.(null);
         state.terrainImportUpload = null;
         state.terrainImportOriginal = null;
         state.terrainImportTrace = null;
@@ -3140,6 +3153,10 @@
             else if (target.closest('[data-import-painted-fit]')) delete paintedEntry.placement;
             else paintedEntry.placement = { left: 0, top: 0, width: 1, height: 1 };
             inspectImportSource();
+            return;
+          }
+          if (target.closest?.('[data-import-plate-motions]')) {
+            context.openTectonicDirector?.();
             return;
           }
           if (target.closest?.('[data-import-tectonic-example]')) {

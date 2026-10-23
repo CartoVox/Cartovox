@@ -48,7 +48,7 @@ def _run(script):
           'director-map-margin-kind','btn-director-audit',
           'btn-close-director-audit','director-audit-panel',
           'director-audit-summary','director-audit-findings',
-          'cfg-n_plates','cfg-n_cratons','cfg-n_hotspots'];
+          'cfg-n_plates','cfg-n_cratons','cfg-n_hotspots','director-guide'];
         const controls = Object.fromEntries(ids.map(id => [id, node(id)]));
         controls['cfg-n_plates'].value = '7';
         controls['cfg-n_cratons'].value = '3';
@@ -189,3 +189,68 @@ def test_app_commands_use_injected_controllers():
         ('applyDirector', 'apply', []),
         ('loadDirectorAudit', 'audit', []),
     ])
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_an_imported_plate_map_becomes_the_plans_plates_and_asks_nothing_until_moved():
+    """The audit's nine-region map left the Director empty. Its regions are
+    the plates now, kept in their places; a plan that gives none of them a
+    motion is no plan, and a motion given reaches the server."""
+    result = _run("""
+      const stored = {'cartovox.tectonicIntent': JSON.stringify({name:'', plates:[
+        {id:'free', name:'Free', lat:10, lon:10}], cratons:[{id:'shield', lat:5, lon:5}],
+        margins:[], hotspots:[]})};
+      const storage = {getItem:key => stored[key] || null, setItem(key, value){stored[key] = value;}};
+      const sent = [];
+      async function fetch(url, options = {}) {
+        if (url === '/api/tectonic-director') return {ok:true,
+          async json(){return {stages:[],margin_kinds:[],note:''};}};
+        sent.push(JSON.parse(options.body));
+        return {ok:true, async json(){return {empty:false, problems:[], intent:{plates:[]}};}};
+      }
+      const controller = tectonicDirector.create({document, state:{}, storage, fetch,
+        escapeHtml:String});
+      controller.init();
+      const guide = {key:'sha-one', filename:'plates.png', picture:'',
+        regions:[{id:0, colour:[200,60,60], lat:0, lon:-120},
+                 {id:1, colour:[60,160,90], lat:0, lon:0},
+                 {id:2, colour:[70,90,200], lat:0, lon:120}],
+        edges:[{between:[0,1], length_km:5000, points:[[0,-60,90],[20,-60,90]]}]};
+      const adopted = controller.setGuide(guide);
+      const plates = controller.state().plates.map(p => [p.id, p.guide_region ?? null, p.lat, p.lon]);
+      controller.removeMapEntry('plates', 'plate-map-1');
+      const kept = controller.state().plates.length;
+      controller.selectPlate('plate-map-1');
+      controller.batchEditPlates({drift_bearing_deg: 90});
+      controller.selectPlate('plate-map-1', false);
+      controller.selectPlate('plate-map-2');
+      controller.batchEditPlates({drift_bearing_deg: 270});
+      controller.renderMap();
+      const words = controls['director-guide'].innerHTML;
+      Promise.resolve().then(() => controller.apply()).then(() => {
+        const moved = controller.payload();
+        controller.setGuide({...guide});
+        const same = controller.payload();
+        controller.setGuide({...guide, key:'sha-two'});
+        const other = controller.payload();
+        controller.setGuide(null);
+        const gone = controller.state().plates.map(p => p.id);
+        process.stdout.write(JSON.stringify({adopted, plates, kept, words, moved, same,
+          other, gone, sent}));
+      });
+    """)
+    assert result["adopted"] is None, "regions with no motion ask nothing"
+    assert result["plates"][:3] == [["plate-map-1", 0, 0, -120], ["plate-map-2", 1, 0, 0],
+                                    ["plate-map-3", 2, 0, 120]]
+    assert result["plates"][3][0] == "free"
+    assert result["kept"] == 4, "a region of the map cannot be deleted"
+    assert "converge along 100% of their 5,000 km edge" in result["words"]
+    assert "free plate seeds and ancient shields are set aside" in result["words"]
+    moved = result["moved"]
+    assert [plate["guide_region"] for plate in moved["plates"]] == [0, 1]
+    assert [plate["drift_bearing_deg"] for plate in moved["plates"]] == [90, 270]
+    assert moved["cratons"] == []
+    assert result["sent"][-1]["n_plates"] == 3
+    assert result["same"] == moved, "the same map keeps its motions"
+    assert result["other"] is None, "another map starts afresh"
+    assert result["gone"] == ["free"]

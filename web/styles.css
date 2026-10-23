@@ -8968,6 +8968,33 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
   stroke-linejoin: round;
   pointer-events: none;
 }
+/* An imported plate map: its regions under the canvas, each region's seed in
+   its own colour, and what the motions given do along the shared edges. */
+.director-guide-picture { pointer-events: none; }
+.director-seed.is-guide .director-seed-shape { fill: var(--plate-colour, var(--bg-raised)); stroke: var(--ink); }
+.director-seed.is-guide { cursor: default; }
+.director-seed.is-set-aside { opacity: .35; }
+.director-edge-mark { stroke: var(--bg); stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
+.director-edge-mark.is-converge { fill: var(--danger); }
+.director-edge-mark.is-diverge { fill: var(--info); }
+.director-edge-mark.is-transform { fill: var(--warning); }
+.director-edge-mark.is-simulated { fill: var(--ink-3); opacity: .55; }
+.director-guide { display: grid; gap: var(--space-1); margin: 0 0 var(--space-2); font-size: var(--text-xs); color: var(--ink-2); }
+.director-guide p { margin: 0; }
+.director-guide strong { color: var(--ink); }
+.director-edge-legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+.director-edge-key::before {
+  content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px;
+  border-radius: 50%; background: var(--ink-3); vertical-align: middle;
+}
+.director-edge-key.is-converge::before { background: var(--danger); }
+.director-edge-key.is-diverge::before { background: var(--info); }
+.director-edge-key.is-transform::before { background: var(--warning); }
+.director-edge-list { margin: 0; padding-left: var(--space-4); }
+.director-plate-swatch {
+  display: inline-block; flex: 0 0 12px; width: 12px; height: 12px; align-self: center;
+  border: 1px solid var(--line-strong); background: var(--plate-colour, transparent);
+}
 .director-motion-line { stroke: #f1cf7d; stroke-width: 3; stroke-dasharray: 7 5; }
 .director-motion-handle {
   fill: #f1cf7d;

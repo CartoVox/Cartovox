@@ -62,6 +62,13 @@
           showMapReview: options => openImportBench(options),
           // Confirming the coastline opens the review's next page.
           onCoastlineConfirmed: () => window.AtlasCreateWorkspaceController?.coastlineConfirmed?.(),
+          // A plate map's regions become the Tectonic Director's plates.
+          onPlateGuide: guide => services.tectonicDirectorDomain.setGuide(guide),
+          openTectonicDirector: () => {
+            const workspace = window.AtlasCreateWorkspaceController;
+            workspace?.go?.('describe');
+            workspace?.showBriefSection?.('tectonics', { focus: true, reveal: true });
+          },
           document,
           state,
           fetch: (...args) => window.fetch(...args),

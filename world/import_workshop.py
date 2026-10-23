@@ -2052,6 +2052,17 @@ def inspect(data: bytes, filename: str = "",
                else read_map_meaning(cleaned, confirmed, resolved, legend))
     reading.pop("_class_index", None)
     result["reading"] = reading
+    if guided.get("tectonic_guide") is not None and "tectonic" in guided["reports"]:
+        # The plate map's regions where the world will hold them, with the
+        # edges they share, for the Tectonic Director to give them motions.
+        from .tectonic_guide import place_on_canvas, world_picture, world_regions
+        tectonic = guided["tectonic_guide"]
+        placement = result.get("placement") or {}
+        canvas = place_on_canvas(tectonic["plate_id"], placement, placement.get("source_trim_box"))
+        colours = tectonic["report"].get("colours")
+        guided["reports"]["tectonic"]["world"] = {
+            **world_regions(canvas, colours),
+            "picture_data_url": world_picture(canvas, colours)}
     if guided["reports"] or guided["errors"]:
         follow = bool(follow_biomes) and _cover_guided(guided)
         result["guides"] = {"layers": guided["reports"], "errors": guided["errors"],
@@ -2250,7 +2261,8 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
     if "tectonic" in layers:
         preserved.append(row("Plate geometry", (
             f"{layers['tectonic'].get('plate_count', 0)} plate regions from the tectonic guide; "
-            "the main map keeps its coastline. Speed, direction and boundary types are simulated.")))
+            "the main map keeps its coastline. Speed, direction and boundary types are simulated "
+            "unless you give the regions motions in the Tectonic Director.")))
     if "height" in layers:
         preserved.append(row("Heights", (
             f"From the heightmap guide {layers['height'].get('filename') or ''}, read as "

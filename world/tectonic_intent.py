@@ -207,7 +207,26 @@ def _normalise_plate(value: Mapping[str, Any]) -> Dict[str, Any]:
         plate["speed_scale"] = round(
             anno.number(value["speed_scale"], MIN_SPEED_SCALE,
                         MAX_SPEED_SCALE, "speed scale"), 4)
+    if value.get("guide_region") is not None:
+        # One region of an imported plate map, by its id there: the map
+        # gives the plate its shape, this record only its motion.
+        plate["guide_region"] = int(anno.number(
+            value["guide_region"], 0, MAX_PLATES - 1, "plate map region"))
     return plate
+
+
+def guide_compatible(intent: Mapping[str, Any] | None) -> bool:
+    """Whether an intent can ride with an imported plate map.
+
+    The map draws every plate it covers, so the only plates an intent may
+    name beside it are the map's own regions, given a motion; a free seed or
+    an ancient shield would place what the map already placed.
+    """
+    if not intent:
+        return True
+    plates = intent.get("plates") or []
+    return (not intent.get("cratons")
+            and all(plate.get("guide_region") is not None for plate in plates))
 
 
 def resolve_margins(plates: Sequence[Mapping[str, Any]],
@@ -422,7 +441,9 @@ def describe(intent: Mapping[str, Any] | None) -> str:
         directed = sum(1 for row in plates
                        if row.get("drift_bearing_deg") is not None)
         detail = f" ({directed} with a set drift)" if directed else ""
-        parts.append(f"{len(plates)} plate seed"
+        noun = ("plate map region" if all(row.get("guide_region") is not None
+                                          for row in plates) else "plate seed")
+        parts.append(f"{len(plates)} {noun}"
                      f"{'' if len(plates) == 1 else 's'}{detail}")
     if cratons:
         parts.append(f"{len(cratons)} craton nucle"

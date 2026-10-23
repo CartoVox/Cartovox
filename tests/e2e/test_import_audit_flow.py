@@ -64,3 +64,78 @@ def test_rivers_drawn_in_their_own_colour_are_kept_by_default(atlas_page):
     field = page.locator("[data-import-rivers-field]")
     expect(field.locator('[data-import-river-confidence="high"]')).to_be_visible()
     expect(field.locator('[data-import-rivers][value="author"]')).to_be_checked()
+
+
+def _plate_map(page):
+    """Import a coastline with three plate regions read as plate colours."""
+    from test_plate_map_motions import three_sectors
+    from test_tectonic_import_guide import coast
+
+    page.locator('.create-route-segment[data-create-segment="own"]').click()
+    _upload(page, "coast.png", coast()[1])
+    page.locator("#create-step-guides").click()
+    row = page.locator('[data-import-guide-row="tectonic"]')
+    with page.expect_file_chooser() as chooser:
+        row.locator('[data-import-guide-choose="tectonic"]').click()
+    with page.expect_response("**/api/import-workshop/inspect"):
+        chooser.value.set_files({"name": "sectors.png", "mimeType": "image/png",
+                                 "buffer": three_sectors()["tectonic"]["data"]})
+    page.wait_for_function(
+        "document.getElementById('import-workshop').getAttribute('aria-busy') !== 'true'")
+    with page.expect_response("**/api/import-workshop/inspect") as read:
+        row.locator("[data-import-tectonic-format]").select_option("plate-colors")
+    page.wait_for_function(
+        "document.getElementById('import-workshop').getAttribute('aria-busy') !== 'true'")
+    return row, read.value.json()
+
+
+def test_a_plate_map_fills_the_tectonic_director_and_its_motions_reach_the_build(atlas_page):
+    """The audit's nine accepted plate regions left the Director at zero
+    plates. Its regions are the Director's plates now, and a motion given to
+    two of them is previewed along their edge and sent with the build."""
+    from playwright.sync_api import expect
+
+    page = open_create(atlas_page)
+    row, review = _plate_map(page)
+    # Placed where the map sits on the planet, west to east.
+    regions = sorted(review["guides"]["layers"]["tectonic"]["world"]["regions"],
+                     key=lambda region: region["lon"])
+    west, middle = regions[0], regions[1]
+
+    row.locator("[data-import-plate-motions]").click()
+    guide = page.locator("#director-guide")
+    expect(guide).to_contain_text("3 regions")
+    expect(page.locator("#director-map .director-seed.is-guide")).to_have_count(3)
+    expect(guide).to_contain_text("wait on a simulated motion")
+    # Nothing given yet: the plan asks nothing of the build.
+    assert page.evaluate("tectonicDirectorDomain.payload()") is None
+
+    page.locator("#director-stage-toggle-motion").click()
+    for region, bearing in ((west, 90), (middle, 270)):
+        plate = "plate-map-%d" % (region["id"] + 1)
+        bearing_input = page.locator(
+            '#director-stage-motion [data-director-id="%s"] input[type="number"]' % plate).first
+        bearing_input.fill(str(bearing))
+        bearing_input.dispatch_event("change")
+    with page.expect_response("**/api/tectonic-director/preflight"):
+        page.locator("#btn-director-apply").click()
+    expect(guide).to_contain_text("converge along 100%")
+    payload = page.evaluate("tectonicDirectorDomain.payload()")
+    assert sorted((plate["guide_region"], plate["drift_bearing_deg"]) for plate in payload["plates"]) \
+        == sorted([(west["id"], 90), (middle["id"], 270)])
+
+    atlas_page.open_create_step("review")
+    page.locator("[data-confirm-import]").click()
+    page.locator("[data-import-continue]").click()
+    expect(page.locator("#create-stage-build")).to_be_visible()
+    page.route("**/api/generate", lambda route: route.fulfill(json={"world_id": "plate-map-browser"}))
+    page.route("**/api/generate/status?*", lambda route: route.fulfill(json={
+        "kind": "generation", "world_id": "plate-map-browser", "status": "queued",
+        "progress": 0, "logs": [], "log_from": 0, "log_total": 0}))
+    with page.expect_request("**/api/generate") as request:
+        page.locator("#btn-generate-full").click()
+        page.locator("#text-input-value").fill("Three Plates")
+        page.get_by_role("button", name="Build world", exact=True).click()
+    sent = request.value.post_data_json["tectonic_intent"]
+    assert sorted(plate["guide_region"] for plate in sent["plates"]) == sorted([west["id"], middle["id"]])
+    assert sent["cratons"] == []
