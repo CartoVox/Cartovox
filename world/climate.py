@@ -293,6 +293,35 @@ TROPICAL_WAVE_LAT_DEG = (5.0, 10.0, 16.0, 22.0)
 #: Earth's (packet docs/scientific-evidence/earth-rain-5-2026-10-17).
 TROPICAL_WAVE_CONVERGENCE_LIMIT = 0.3
 
+#: Tropical land drew the ocean's moisture in too weakly once it evaporated
+#: what its soil does (packet
+#: docs/scientific-evidence/tropical-convergence-2026-10-22). Three terms:
+#:
+#: Convection reads the ground's warmth against the air above it. In the
+#: tropics that air is nearly the same temperature everywhere at a given
+#: height (Sobel, Nilsson & Polvani 2001, J. Atmos. Sci. 58:3650-3665), so
+#: a plateau 1.2 km up at 23 °C is as warm against it as a 30 °C coast. Read
+#: as a 23 °C surface, as it was, high ground convected like a cool sea and
+#: the equatorial uplands were the driest equatorial land. The ground's
+#: height is added back at the lapse rate.
+#:
+#: Over land convection follows the afternoon. Land rain peaks in the late
+#: afternoon, over the sea at night and much more weakly (Dai 2001, J. Climate
+#: 14:1112-1128; Yang & Slingo 2001, Mon. Weather Rev. 129:784-801), because
+#: the ground heats the air it convects from by day: humid tropical land
+#: runs some 8-10 °C between night and afternoon (New et al. 2002, Clim. Res.
+#: 21:1-25), the sea under 1 °C. Land's convective warmth is its mean plus
+#: half that range.
+#:
+#: Converging air inside the Hadley cells rises in deep convection and rains
+#: the moisture it gathers; outside them convergence lifts stable air and the
+#: fronts (``STORM_TRACK_LIFT``) do most of the raining. The convergence lift
+#: is ``TROPICAL_CONVERGENCE_GAIN`` times as strong inside the tropics, fading
+#: between 16° and 6° short of the Hadley edge (``hadley_edge_deg``).
+LAND_AFTERNOON_C = 4.5
+TROPICAL_CONVERGENCE_GAIN = 1.5
+TROPICAL_CONVERGENCE_EDGE_DEG = (6.0, 16.0)
+
 #: Transient eddies (packet docs/scientific-evidence/earth-rain-2-2026-10-16).
 #: Travelling storms grow on the horizontal temperature gradient: the Eady
 #: growth rate is 0.31 f |du/dz| / N, and with the thermal wind
@@ -1604,7 +1633,7 @@ class Climate:
         # does not act like a wall that wrings the air out on the beach.
         qsat_column = g.smooth(qsat_air, passes=10, weight=0.5)
         qsat_cap = qsat_column * 1.35
-        convective = np.clip((temp - 16.0) / 14.0, 0.0, 1.6)
+        convective = np.clip((self._convective_warmth(temp) - 16.0) / 14.0, 0.0, 1.6)
         # Sea colder than its latitude, under air the rest of the tropics
         # keeps warm, caps the boundary layer with an inversion (Klein &
         # Hartmann 1993, J. Climate 6:1587-1606): deep convection fades as the
@@ -1637,7 +1666,8 @@ class Climate:
         base_lift = (
             cfg.rainout_base
             + cfg.orographic_gain * upslope * 3.0e-3
-            + cfg.convergence_gain * conv_n * 0.02 * unstable
+            # Converging air in the Hadley cells rises in deep convection.
+            + cfg.convergence_gain * conv_n * 0.02 * unstable * self._deep_convergence()
             # Sinking air caps convection twice over: the trade-wind inversion
             # stops warm, humid air below it from rising into deep cloud.
             + cfg.convective_gain * convective * 0.012 * suppress * unstable
@@ -1954,6 +1984,22 @@ class Climate:
         }
 
         return precip
+
+    def _convective_warmth(self, temp):
+        """The warmth convection reads (``LAND_AFTERNOON_C``): the ground's
+        temperature at its sea-level equivalent, against the air above it,
+        and over land its afternoon's."""
+        return (temp + self.elev_km * self.cfg.lapse_rate_c_per_km
+                + np.where(self.land, LAND_AFTERNOON_C, 0.0))
+
+    def _deep_convergence(self):
+        """How much harder converging air rains inside the Hadley cells
+        (``TROPICAL_CONVERGENCE_GAIN``): the gain inside, 1 beyond."""
+        edge = float(self.cfg.hadley_edge_deg)
+        inner, outer = (edge - TROPICAL_CONVERGENCE_EDGE_DEG[1],
+                        edge - TROPICAL_CONVERGENCE_EDGE_DEG[0])
+        return 1.0 + (TROPICAL_CONVERGENCE_GAIN - 1.0) * smoothstep(
+            outer, inner, np.abs(self.g.lat2d_deg))
 
     def _subcloud_keep(self, domain, ground, rain, demand_mm, scale, steps, total):
         """The share of each step's rain that reaches the ground (all of it at

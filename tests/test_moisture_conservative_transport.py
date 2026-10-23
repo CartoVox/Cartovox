@@ -96,8 +96,11 @@ def test_registered_rain_shadow_follows_wind_and_ridge_causally(direction):
     ocean = reference.fields['moisture_source'] > .75
     h, w = ridge.shape
     grid = Grid(w, h, CONFIG.radius_km)
+    # The ridge's lift alone: no recycling, no wander, and no convection,
+    # which reads high ground's warmth against the air above it and this
+    # transect holds one temperature at every height.
     cfg = replace(CONFIG, width=w, height=h, moisture_iterations=260,
-                  storm_wander_ms=0, land_recycle=0)
+                  storm_wander_ms=0, land_recycle=0, convective_gain=0)
     rows = abs(grid.lat2d_deg[:, 0]) <= 30
     middle = w//2
     band = int(reference.tolerances['transect_band_cells'])
