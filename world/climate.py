@@ -519,6 +519,19 @@ UPWELLING_STABLE_C = 5.0
 #: not settled by then counts its last ``MOISTURE_AVERAGE_STEPS``.
 MOISTURE_SETTLE_TOLERANCE = 3.0e-4
 MOISTURE_AVERAGE_STEPS = 36
+#: A warm-started solve (a build's final pass, a quick look's second, a local
+#: rebuild's window) starts from air that settled under an earlier forcing,
+#: and it relaxes to its own along one slow mode: handed the soil's
+#: evaporation, a build's final pass changed its air each cycle by about two
+#: thirds of the cycle before, all one way, and took 82 steps to settle.
+#: When two cycles' drifts are this aligned (their cosine, area-weighted) and
+#: shrink at a rate inside ``MOISTURE_EXTRAPOLATION_RATE``, the solve adds
+#: the rest of that geometric series at once (``Climate._settle_ahead``) and
+#: settles in 64. The air must still pass ``MOISTURE_SETTLE_TOLERANCE``
+#: over a whole unaltered cycle before any rain is counted
+#: (docs/scientific-evidence/climate-settle-ahead-2026-10-23).
+MOISTURE_EXTRAPOLATION_ALIGNMENT = 0.85
+MOISTURE_EXTRAPOLATION_RATE = (0.3, 0.85)
 #: The storm wander's twelve noise fields are drawn by the season workers
 #: at once from this many cells (a 256 x 128 grid) on: a run's serial
 #: preamble spent 0.7 s of a 720 x 360 climate drawing them one by one.
@@ -1932,6 +1945,13 @@ class Climate:
         change = None
         steps = 0
         cycle_air, cycle_steps = {}, 0
+        # A warm start's air settled under an earlier solve's forcing and
+        # relaxes to this one's at its slowest mode's pace, so a solve from
+        # one steps ahead along that mode (``MOISTURE_EXTRAPOLATION_ALIGNMENT``).
+        # A window's held edge does not drift, so a step leaves it held.
+        extrapolate = _initial is not None
+        reference_tracers = None
+        last_drift = None
         for it in range(max(0, int(cfg.moisture_iterations))):
             if counting_from is None and (settled_at is not None
                                           or it >= settle_by):
@@ -2046,7 +2066,17 @@ class Climate:
                               / max(total(q), 1e-30))
                     if change < MOISTURE_SETTLE_TOLERANCE:
                         settled_at = steps
+                    elif extrapolate:
+                        ahead, last_drift = self._settle_ahead(
+                            source_q, reference_tracers, q - reference,
+                            last_drift, total)
+                        if ahead is not None:
+                            source_q = ahead
+                            q = sum(source_q.values())
                 reference = q.copy()
+                if extrapolate:
+                    reference_tracers = {key: value.copy()
+                                         for key, value in source_q.items()}
             elif counting_from is not None:
                 if steps - counting_from > average_steps - cycle:
                     # The last whole cycle's air, averaged: what a window
@@ -2252,6 +2282,33 @@ class Climate:
             dry = exchange_mix(domain, dry, 0.55)
         return (1.0 - SUBCLOUD_EVAPORATION_MAX * np.where(ground, dry, 0.0),
                 float(scale))
+
+    @staticmethod
+    def _settle_ahead(tracers, before, drift, last_drift, total):
+        """Step a warm-started solve's air ahead along its slowest mode
+        (``MOISTURE_EXTRAPOLATION_ALIGNMENT``).
+
+        ``drift`` is the air's change over the cycle just run and
+        ``last_drift`` the cycle's before; ``before`` is each tracer at the
+        start of this cycle. When the two drifts point the same way and
+        shrink at a steady rate, the air is moving along one mode, and the
+        mode's remaining change, ``rate / (1 - rate)`` of this cycle's, is
+        added at once: Aitken's extrapolation of a geometric series. Returns
+        the tracers moved ahead, or None, and the drift the next cycle's is
+        to be read against (none after a step: the step's own change is not
+        the mode's).
+        """
+        if last_drift is None:
+            return None, drift
+        square = total(last_drift * last_drift)
+        rate = total(drift * last_drift) / max(square, 1e-300)
+        aligned = rate * np.sqrt(square / max(total(drift * drift), 1e-300))
+        low, high = MOISTURE_EXTRAPOLATION_RATE
+        if aligned < MOISTURE_EXTRAPOLATION_ALIGNMENT or not low <= rate <= high:
+            return None, drift
+        gain = rate / (1.0 - rate)
+        return {key: np.maximum(value + gain * (value - before[key]), 0.0)
+                for key, value in tracers.items()}, None
 
     def _storm_drift(self, storm, length_km=None, equatorward=False):
         """The storms' frontal lift carried poleward over their lives
