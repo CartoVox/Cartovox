@@ -140,7 +140,9 @@ body.world-workspace-ready {
     height: auto;
     max-height: none;
   }
-  :where(body.world-workspace-ready) #tab-studio:has(#map-viewport.is-key-view) :is(#world-planet, .map-dock-resolution) {
+  /* #app outranks the folded Planet pill's display (map-dock.css), which
+     would otherwise stand over the key sheet. */
+  :where(body.world-workspace-ready) #app #tab-studio:has(#map-viewport.is-key-view) :is(#world-planet, .map-dock-resolution) {
     display: none;
   }
 }
