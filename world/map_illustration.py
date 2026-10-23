@@ -104,6 +104,7 @@ _PAINT = {
     "sand_dunes": (224, 193, 123),
     "tall_grass_prairie": (136, 176, 76), "short_grass_prairie": (182, 182, 112),
     "flooded_grassland": (114, 160, 128), "montane_grassland": (144, 166, 118),
+    "built_ground": (160, 152, 140),
 }
 PAINT_COLORS = np.array([_PAINT[key] for key, _, _ in BIOMES], dtype=np.float64)
 
@@ -137,7 +138,7 @@ for _key in ("temperate_forest", "temperate_rain", "marsh", "swamp", "mediterran
     _MIXED[BIOME_INDEX[_key]] = True
 #: Biomes that never carry trees regardless of a stray canopy value.
 _TREELESS = np.zeros(len(BIOMES), dtype=bool)
-for _key in ("ocean", "shelf", "reef", "ice_cap", "salt_marsh", "sand_dunes"):
+for _key in ("ocean", "shelf", "reef", "ice_cap", "salt_marsh", "sand_dunes", "built_ground"):
     _TREELESS[BIOME_INDEX[_key]] = True
 
 

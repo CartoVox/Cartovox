@@ -30,6 +30,7 @@ from .terrain_protection import (TerrainProtection, validate_sculpt_protection,
                                  sculpt_protection_mask)
 from .range_brush import range_delta, validate_range_path
 from .sculpt_stroke import PortableNoise, apply_stroke
+from .built_islands import ground_stroke as built_ground_stroke
 from .flat_land import level_height, level_land
 from .hydrology import Hydrology
 from .tides import Tides
@@ -334,6 +335,17 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
             # A painted stroke: one record for one movement of the hand,
             # evaluated as the capsule its path sweeps (world/sculpt_stroke).
             apply_stroke(grid, out, nudge)
+            if protected is not None:
+                out[protected] = protected_values[protected]
+            if terrain_protection is not None:
+                terrain_protection.restore(out)
+            continue
+
+        if mode == "built_island":
+            # A built island's platform, as the filled polygon it compiles to
+            # (world/built_islands). The terrain protection holds it at its
+            # height from here on, so later edits cannot move it.
+            apply_stroke(grid, out, built_ground_stroke(nudge))
             if protected is not None:
                 out[protected] = protected_values[protected]
             if terrain_protection is not None:
@@ -1300,11 +1312,12 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
             "orbital_state")
     from .climate_zones import apply_zones, load_zones
     from .region_briefs import climate_masks as _region_climates
-    from .region_briefs import sealed_mask as _region_sealed
     from .desert_ground import apply_air_temperature as _sand_air
     _masks, _mask_climates = _region_climates(grid, region_briefs)
     authored_climate_zones = load_zones(cfg.out_dir)
-    sealed_ground = _region_sealed(grid, region_briefs)
+    # Built ground: described "manmade city" regions and built islands.
+    from .built_islands import sealed_ground as _sealed_ground
+    sealed_ground = _sealed_ground(grid, region_briefs, nudges)
     # Where each placed climate sits: resolved on the structure its card was
     # drawn from and turned into this world's frame, so a card and its build
     # lay the zone in one place (world/climate_zones.py). Imported and
@@ -1628,6 +1641,8 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
                  f"({drawn_rivers['followed_share']:.0%} of drawn cells)")
     hyd.tides = Tides(
         grid, cfg, elev, land, orbital_state=clim.orbital_state).run()
+    from .built_islands import built_mask, clear_tidal_shore
+    clear_tidal_shore(hyd.tides, built_mask(grid, nudges))
     return _finish_ground(ctx, SimpleNamespace(
         tec=tec, clim=clim, glacial=glacial, hyd=hyd, elev=elev, land=land,
         region_briefs=region_briefs, nudges=nudges, terrain_import=terrain_import,
@@ -1717,6 +1732,10 @@ def _finish_ground(ctx: SimpleNamespace, ground: SimpleNamespace) -> SimpleNames
         from .biomes import BIOME_INDEX
         biome_id = dune_biomes(grid, land, biome_id, ground_surface, region_briefs)
         canopy = np.where(biome_id == BIOME_INDEX["sand_dunes"], 0.0, canopy)
+    # A built island is paved stone: its own class, no canopy, nothing the
+    # climate or the soil would grow there (world/built_islands.py).
+    from .built_islands import apply_biome as _built_biome, built_mask as _built_mask
+    biome_id, canopy = _built_biome(biome_id, canopy, land, _built_mask(grid, nudges))
     emit_preview("biomes", biome_id=biome_id, land=land, grid=grid,
                  temperature=clim.temp_annual, precipitation=clim.precip_annual)
 
@@ -2406,6 +2425,17 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
                 if realm_names_read["unplaced"] else "")
              + (f"; a realm already named: {', '.join(realm_names_read['taken'])}"
                 if realm_names_read["taken"] else ""))
+    # Built islands are named after everything else, so adding one never
+    # moves another place's name (world/built_islands.py).
+    from . import built_islands as _built
+    built_places = _built.places(grid, overrides_data.get("elevation_nudges", []), land=land)
+    if built_places:
+        named["built"] = forge.name_built(built_places)
+        # Where each stands, as the seas carry their sites, so a plate can
+        # letter it without reading the edit list.
+        named["built_sites"] = [{"id": place["id"], "row": place["row"], "col": place["col"],
+                                 "name": named["built"][place["id"]]}
+                                for place in built_places]
     _continuity.write_sites(out_dir, name_sites, story_seed, grid_rows=int(grid.h))
     from .naming import (write_name_registry, load_name_choices,
                          apply_name_choices)
@@ -2456,6 +2486,8 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
                             fantasy=fant, settle=settle, names=book_names,
                             dunes=sim.dunes)
     stats["region_briefs"] = region_report
+    if built_places:
+        stats["built_islands"] = _built.summary_rows(built_places, named.get("built") or {})
     stats["climate_coupling"] = published["climate_coupling"]
     if published["climate_zones"]:
         stats["climate_zones"] = published["climate_zones"]

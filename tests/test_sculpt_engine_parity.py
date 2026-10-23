@@ -536,3 +536,69 @@ def test_a_soft_edge_is_checked(bad):
     from world.terrain_protection import validate_sculpt_protection
     with pytest.raises(ValueError):
         validate_sculpt_protection(bad)
+
+
+# ---------------------------------------------------------------------------
+# Built islands (world/built_islands.py): one record, a hard-edged platform
+# at its height, held there over every brush before and after it.
+
+BUILT = {"mode": "built_island", "id": "edit_builtparity1", "height_m": 4.0,
+         "polygon": [{"lat": 10, "lon": -60}, {"lat": 10, "lon": -40},
+                     {"lat": -5, "lon": -40}, {"lat": -2, "lon": -52},
+                     {"lat": -8, "lon": -62}]}
+
+
+@pytest.mark.parametrize("name", ["concave", "over the date line", "near a pole"])
+def test_a_built_island_is_the_same_platform_in_both_engines(name):
+    island = dict(BUILT, polygon=POLYGONS[name], height_m=6.0)
+    _assert_same([
+        {"mode": "delta", "lat": 5, "lon": -10, "radius_km": 1500, "delta_m": -900},
+        island,
+        dict(STROKE, tool="raise", delta_m=1500),
+        {"mode": "delta", "lat": 5, "lon": -10, "radius_km": 1500, "delta_m": 2000},
+    ])
+
+
+def test_a_built_island_holds_over_a_preserve_in_both_engines():
+    preserve = {"mode": "protect", "protection_scope": "terrain",
+                "polygon": POLYGONS["concave"], "lat": 2.5, "lon": -12.5}
+    _assert_same([preserve, dict(BUILT, polygon=POLYGONS["concave"]),
+                  dict(STROKE, tool="lower", delta_m=800)])
+
+
+def test_appending_a_built_island_reaches_back_in_the_live_layer():
+    """A built island appended after a brush holds its platform over it, as
+    the rebuild does: the live layer has to replay, not just append."""
+    grid, elevation = _world()
+    peak = {"mode": "mountain", "lat": 0, "lon": -50, "radius_km": 900,
+            "delta_m": 2500, "id": "edit_peakbefore"}
+    island = dict(BUILT)
+    payload = json.dumps({
+        "w": grid.w, "h": grid.h, "radius": grid.radius_km,
+        "elevation": elevation.ravel().tolist(), "first": [peak],
+        "then": [peak, island],
+    })
+    source = textwrap.dedent(f"""
+        const engine = require({json.dumps(ENGINE.as_posix())});
+        globalThis.AtlasSculptEngine = engine;
+        const {{ LiveSculpt }} = require({json.dumps(LIVE.as_posix())});
+        let raw = '';
+        process.stdin.on('data', chunk => raw += chunk);
+        process.stdin.on('end', () => {{
+          const data = JSON.parse(raw);
+          const live = new LiveSculpt({{ engine }});
+          live.adopt({{ width: data.w, height: data.h, radius_km: data.radius,
+                       protections: [] }}, Float64Array.from(data.elevation));
+          live.setOperations(data.first);
+          live.setOperations(data.then);
+          process.stdout.write(JSON.stringify(Array.from(live.current())));
+        }});
+    """)
+    process = subprocess.run([NODE, "-e", source], input=payload,
+                             capture_output=True, text=True, timeout=120)
+    assert not process.returncode, process.stderr
+    live = np.array(json.loads(process.stdout)).reshape(grid.h, grid.w)
+    expected = _python(grid, elevation, [peak, island])
+    assert float(np.abs(expected - live).max()) < TOLERANCE_M
+    from world.built_islands import island_mask
+    assert np.allclose(expected[island_mask(grid, island)], 4.0)

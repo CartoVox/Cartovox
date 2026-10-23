@@ -254,7 +254,7 @@ def build_world_records(world_dir: str, world_id: str,
     # Named natural features from the world's own measurements.
     for key, kind in (("mountain_ranges", "region"), ("deserts", "region"),
                       ("water_bodies", "place"), ("landmasses", "region"),
-                      ("places_of_power", "place")):
+                      ("places_of_power", "place"), ("built_islands", "place")):
         for feature in _rows(summary.get(key)):
             add(kind, feature.get("name"),
                 " ".join(filter(None, [

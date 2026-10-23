@@ -243,6 +243,12 @@ def sculpt_protection_mask(grid: Grid, operation: Mapping[str, Any]) -> np.ndarr
     return distance * grid.radius_km <= radius
 
 
+def _built_heights(grid, operations):
+    """Built islands' cells and heights (world/built_islands), or None."""
+    from .built_islands import held_heights
+    return held_heights(grid, operations)
+
+
 @dataclass
 class TerrainProtection:
     mask: np.ndarray
@@ -253,21 +259,38 @@ class TerrainProtection:
         selected = [op for op in enabled_operations(operations)
                     if op.get("mode") == "protect"
                     and op.get("protection_scope") == "terrain"]
-        if not selected:
+        built = _built_heights(grid, operations)
+        if not selected and built is None:
             return None
         if elevation.shape != (grid.h, grid.w) or not np.isfinite(elevation).all():
             raise ValueError("Preserved terrain needs a finite saved elevation grid at the current resolution")
         mask = np.zeros(elevation.shape, dtype=bool)
         for op in selected:
             mask |= sculpt_protection_mask(grid, op)
-        return cls(mask, np.asarray(elevation[mask], dtype=np.float64).copy())
+        return cls._with_built(mask, np.asarray(elevation, dtype=np.float64), built)
+
+    @classmethod
+    def _with_built(cls, mask, elevation, built):
+        """Kept cells hold ``elevation``; a built island's hold its height."""
+        if built is None:
+            return cls(mask, np.asarray(elevation[mask], dtype=np.float64).copy())
+        cells, heights = built
+        held = np.where(cells, heights, elevation)
+        mask = mask | cells
+        return cls(mask, np.asarray(held[mask], dtype=np.float64).copy())
 
     @classmethod
     def from_world(cls, grid, world_dir, operations):
         selected = [op for op in enabled_operations(operations)
                     if op.get("mode") == "protect" and op.get("protection_scope") == "terrain"]
-        if not selected:
+        built = _built_heights(grid, operations)
+        if not selected and built is None:
             return None
+        if not selected:
+            # Only built islands: they hold their own height, not the saved
+            # ground, so no snapshot or saved world is read.
+            return cls._with_built(np.zeros((grid.h, grid.w), dtype=bool),
+                                   np.zeros((grid.h, grid.w), dtype=np.float64), built)
         mask = np.zeros((grid.h, grid.w), dtype=bool)
         for operation in selected:
             mask |= sculpt_protection_mask(grid, operation)
@@ -295,7 +318,7 @@ class TerrainProtection:
                 if current.shape != mask.shape or not np.isfinite(current).all():
                     raise ValueError("Preserved terrain needs a finite saved elevation grid at the current resolution")
                 elevation[missing] = current[missing]
-        return cls(mask, elevation[mask].copy())
+        return cls._with_built(mask, elevation, built)
 
     def save(self, world_dir, grid):
         """An authoritative, portable snapshot, captured with each revision."""

@@ -129,8 +129,10 @@ def test_old_ids_and_model_migration_keep_legacy_archives_readable():
         'temperate_forest', 'temperate_rain', 'temperate_grass', 'mediterranean',
         'hot_desert', 'semi_arid', 'savanna', 'monsoon_forest', 'tropical_rain',
         'marsh', 'mangrove', 'swamp', 'bog', 'salt_marsh', 'sand_dunes']
-    assert [row[0] for row in biomes.BIOMES[27:]] == [
+    assert [row[0] for row in biomes.BIOMES[27:31]] == [
         'tall_grass_prairie', 'short_grass_prairie', 'flooded_grassland', 'montane_grassland']
+    # Appended after them, never inserted: a built island's paved ground.
+    assert [row[0] for row in biomes.BIOMES[31:]] == ['built_ground']
     assert I['temperate_grass'] == 14 and I['savanna'] == 18 and I['sand_dunes'] == 26
     cfg, report = load_saved_config({'biome_model_version': 3})
     assert cfg.biome_model_version == 4 and 'biome_model_version' in report['clamped']
@@ -143,7 +145,7 @@ def test_old_ids_and_model_migration_keep_legacy_archives_readable():
 def test_every_new_class_has_paint_traits_hex_and_saved_vegetation():
     from world import map_illustration, hex_map, vegetation_types
     from world.biome_traits import terran_vocabulary
-    keys = tuple(row[0] for row in biomes.BIOMES[27:])
+    keys = tuple(row[0] for row in biomes.BIOMES[27:31])
     shape = (1, 4)
     biome = np.array([[I[key] for key in keys]])
     for key in keys:

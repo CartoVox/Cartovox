@@ -26,7 +26,7 @@ CHOICES_FILE = "name_choices.json"
 REGISTRY_FILE = "name_registry.json"
 NAME_BUCKETS = (
     "continents", "oceans", "waters", "ranges", "rivers", "lakes",
-    "deserts", "cities", "realms", "powers", "cultures",
+    "deserts", "cities", "realms", "powers", "cultures", "built",
 )
 
 

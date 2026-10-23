@@ -98,6 +98,8 @@ TERRAN_TRAITS: Dict[str, Dict[str, float]] = {
     "short_grass_prairie": {},
     "montane_grassland": {},
     "flooded_grassland": {"waterlogged": 0.6, "fevered": 0.3},
+    # Paved stone: dry underfoot, nothing grows, nothing to cross but streets.
+    "built_ground": {},
 }
 
 #: What a road out of each biome carries to market. Prose rather than physics,

@@ -125,6 +125,7 @@ _PARCHMENT_PAINT = {
     "Salt marsh":                 (160, 178, 158),
     "Salt pan":                   (234, 228, 212),
     "Lake":                       (122, 158, 172),
+    "Built ground":               (176, 168, 156),
 }
 
 _ATLAS_PAINT = {
@@ -158,6 +159,8 @@ _ATLAS_PAINT = {
     "Temperate rainforest":       ( 74, 116,  86),   # 100
     "Tropical rainforest":        ( 56, 106,  62),   # 86, darkest
     "Lake":                       (104, 148, 172),
+    # paved stone an author built: a cool grey no ground grows
+    "Built ground":               (158, 152, 144),
 }
 
 PALETTES = {
@@ -2047,6 +2050,19 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                               [xy(ry, rx)], nm, L_POWER,
                               fill=(88, 48, 88), halo=(246, 236, 246),
                               halo_w=2, pad=6, key=key))
+
+    # --- 5c. built islands ----------------------------------------------
+    # The author's manmade islands (world/built_islands.py), named as places
+    # are; they share the places of power's budget, ranking beside them.
+    for site in names.get("built_sites") or []:
+        nm = (names.get("built") or {}).get(site.get("id")) or site.get("name")
+        if not nm or not inside(site["row"], site["col"]):
+            continue
+        key = "built " + nm
+        set_label("power", key,
+                  lambda site=site, nm=nm, key=key: lp.area(
+                      [xy(site["row"], site["col"])], nm, L_POWER,
+                      fill=INK, halo=(246, 240, 228), halo_w=2, pad=6, key=key))
 
     # --- 6. settlements ------------------------------------------------
     if civ is not None:

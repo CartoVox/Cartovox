@@ -2165,12 +2165,17 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
                     float(saved.get("radius_km", cfg.radius_km)))
                 elevation = land = hydro = biome_id = canopy = None
             else:
-                wants_landcover = renderer == "relief" and map_style == "graphical"
                 has_landcover = False
-                if wants_landcover:
+                if renderer == "relief":
+                    # The graphical style blends the land cover in, and any
+                    # style paints a built island's ground in its own colour
+                    # (world/built_islands.py), so the biomes are read for those.
+                    from .biomes import BIOME_INDEX
                     with np.load(os.path.join(world_dir, "world_data.npz"),
                                  allow_pickle=False) as data:
-                        has_landcover = "biome_id" in data.files
+                        if "biome_id" in data.files:
+                            has_landcover = (map_style == "graphical" or bool(np.any(
+                                data["biome_id"] == BIOME_INDEX["built_ground"])))
                 grid, cfg, elevation, land, hydro, biome_id, canopy = load_scaled_world(
                     world_dir, scale,
                     need_biomes=(renderer == "biomes" or has_landcover))

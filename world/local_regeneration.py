@@ -157,6 +157,11 @@ def _mask_for_operation(world_dir: str, grid, operation: Mapping[str, Any]
         with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as saved:
             return (land_mask(saved["elevation"]), "all land", True)
 
+    if str(operation.get("mode") or "") == "built_island":
+        # A built island is exactly the cells inside its outline.
+        from .built_islands import island_mask
+        return (island_mask(grid, operation), "built island", True)
+
     if str(operation.get("mode") or "") == "stroke":
         # A painted stroke touches exactly the capsule its path swept.
         from .sculpt_stroke import stroke_mask

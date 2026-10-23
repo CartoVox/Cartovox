@@ -1265,11 +1265,30 @@ def _layer_land(window: _Window) -> np.ndarray:
             from .ice_sheets import wash_ice_sheets
             rgb = wash_ice_sheets(rgb, window.land,
                                   np.maximum(window.surface - window.elevation, 0.0))
+        if _has_built_ground(window.source):
+            # A built island's paved ground in its own colour over the
+            # height tint (world/built_islands.py), as the relief sheet has.
+            from .biomes import BIOME_COLORS, BIOME_INDEX
+            from .map_appearance import grade_colors
+            built = (window.biome == BIOME_INDEX["built_ground"]) & window.land
+            colour = grade_colors(BIOME_COLORS, window.plan.get("map_style"))[
+                BIOME_INDEX["built_ground"]]
+            rgb = np.where(built[..., None], colour, rgb)
         if window.noise is not None:
             grain = 1.0 + 0.16 * window.plan["detail"] * window.noise[..., None]
             rgb = rgb * grain
         rgb = window.paint_texture(rgb, "land")
     return _rgba(rgb, window.land.astype(np.float64))
+
+
+def _has_built_ground(source) -> bool:
+    """Whether the saved world has a built island's ground, read once."""
+    known = getattr(source, "_has_built_ground", None)
+    if known is None:
+        from .biomes import BIOME_INDEX
+        known = bool(np.any(np.asarray(source.biome_id) == BIOME_INDEX["built_ground"]))
+        source._has_built_ground = known
+    return known
 
 
 def _layer_biomes(window: _Window) -> np.ndarray:

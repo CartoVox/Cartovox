@@ -1278,18 +1278,56 @@
   function enabled(op) { return op && op.enabled !== false; }
 
   /* ---------------------------------------------------------------------
+     world/built_islands.py: a built island is a hard-edged filled polygon
+     set to its height, held there by the preserved terrain from then on. */
+  const BUILT_DEFAULT_M = 4.0;
+  const BUILT_MIN_M = 1.0;
+  const BUILT_MAX_M = 120.0;
+
+  function isBuiltIsland(op) {
+    return Boolean(op) && op.mode === 'built_island';
+  }
+
+  function builtIslandHeight(op) {
+    const raw = op?.height_m;
+    const value = Number(raw === undefined || raw === null ? BUILT_DEFAULT_M : raw);
+    if (!Number.isFinite(value) || value < BUILT_MIN_M || value > BUILT_MAX_M) {
+      throw new Error(`A built island stands ${BUILT_MIN_M} to ${BUILT_MAX_M} m above the sea`);
+    }
+    return value;
+  }
+
+  /** The stroke a built island compiles to (built_islands.ground_stroke). */
+  function builtIslandStroke(op) {
+    return {
+      mode: 'stroke', tool: 'flatten', fill: 'polygon', polygon_falloff: 'hard',
+      affect: 'all', path: (op.polygon || []).map(point => ({ lat: point.lat, lon: point.lon })),
+      target_m: builtIslandHeight(op), strength: 1, hardness: 1, radius_km: 5,
+    };
+  }
+
+  /* ---------------------------------------------------------------------
      A sequence of operations, as apply_elevation_nudges runs it. */
   function createSequence(grid, elevation, operations) {
     // Preserved terrain is captured from the elevation the sequence starts
-    // from and restored after every operation.
+    // from and restored after every operation; a built island's cells hold
+    // its height instead (the later island's where two overlap).
     const preserveCells = new Set();
+    const built = new Map();
     for (const op of operations) {
       if (enabled(op) && op.mode === 'protect' && op.protection_scope === 'terrain') {
         for (const i of capCells(grid, op)) preserveCells.add(i);
+      } else if (enabled(op) && isBuiltIsland(op)) {
+        const height = builtIslandHeight(op);
+        for (const i of polygonCells(grid, op.polygon)) {
+          preserveCells.add(i);
+          built.set(i, height);
+        }
       }
     }
     const preserveIndex = Int32Array.from([...preserveCells].sort((a, b) => a - b));
-    const preserveValues = Float64Array.from(preserveIndex, i => elevation[i]);
+    const preserveValues = Float64Array.from(preserveIndex,
+      i => (built.has(i) ? built.get(i) : elevation[i]));
     return {
       grid,
       preserveIndex,
@@ -1331,6 +1369,8 @@
       span = levelLand(grid, out, op);
     } else if (mode === 'stroke') {
       span = applyStroke(grid, out, op);
+    } else if (mode === 'built_island') {
+      span = applyStroke(grid, out, builtIslandStroke(op));
     } else if (mode === 'range') {
       const result = rangeChange(grid, op);
       if (result && result.cells.length) {
@@ -1501,6 +1541,9 @@
     levelLand,
     levelHeight,
     capCells,
+    isBuiltIsland,
+    builtIslandHeight,
+    builtIslandStroke,
     polygonCorners,
     polygonCells,
     hasSoftEdge,

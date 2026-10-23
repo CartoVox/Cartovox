@@ -155,7 +155,8 @@ def native_rgb(data, season="annual", *, radius_km, spec=None):
         temperature = season_temperature_grid(data, season)
         dormancy = np.clip((10.0 - temperature) / 22.0, 0.0, 1.0)
         vegetated = ~np.isin(biomes, [BIOME_INDEX[key] for key in (
-            "ice_cap", "polar_desert", "alpine", "cold_desert", "hot_desert", "sand_dunes", "salt_pan")])
+            "ice_cap", "polar_desert", "alpine", "cold_desert", "hot_desert", "sand_dunes", "salt_pan",
+            "built_ground")])
         dormant = (dormancy * vegetated * land * .58)[..., None]
         rgb = rgb * (1.0 - dormant) + np.array((131., 119., 83.)) * dormant
     else:

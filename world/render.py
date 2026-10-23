@@ -554,8 +554,27 @@ def _sand_tint(rgb, grid, land, ground_surface, strength):
     return rgb * (1.0 - weight) + mixed * weight
 
 
+def _built_ground_tint(rgb, land, biome_id, map_style):
+    """A built island's paved ground in its own colour (world/built_islands.py).
+
+    The relief sheets colour the ground by its height, so a platform four
+    metres above the sea read as the greenest lowland. Built ground is one
+    biome class, the class every biome-coloured map already paints; here it
+    is painted over the height tint as well. A world without it is untouched.
+    """
+    if biome_id is None or np.shape(biome_id) != np.shape(land):
+        return rgb
+    from .biomes import BIOME_INDEX
+    built = (np.asarray(biome_id) == BIOME_INDEX["built_ground"]) & np.asarray(land, dtype=bool)
+    if not built.any():
+        return rgb
+    colour = grade_colors(BIOME_COLORS, map_style)[BIOME_INDEX["built_ground"]]
+    return np.where(built[..., None], np.asarray(colour, dtype=float), rgb)
+
+
 def _render_layer_tints(grid, cfg, elev, land, hydro, out_path, title, names, *,
-                        pnginfo, map_style, draw_geography=True, draw_rivers=True):
+                        pnginfo, map_style, draw_geography=True, draw_rivers=True,
+                        biome_id=None):
     """A classic atlas sheet: stepped height and depth bands, flat.
 
     No hillshade, no shelf glow and no ground texture; the bands are the
@@ -566,6 +585,7 @@ def _render_layer_tints(grid, cfg, elev, land, hydro, out_path, title, names, *,
     land_stops, sea_stops = band_ramp_stops(map_style)
     rgb = np.where(land[..., None], land_band_fill(elev, land_stops),
                    band_fill(np.minimum(elev, -1e-6), sea_stops))
+    rgb = _built_ground_tint(rgb, land, biome_id, map_style)
     from .lake_display import select_lakes_for_display
     displayed = getattr(hydro, "displayed_lakes", None) or select_lakes_for_display(
         grid, hydro, names=names,
@@ -615,7 +635,7 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
         return _render_layer_tints(grid, cfg, elev, land, hydro, out_path, title, names,
                                    pnginfo=pnginfo, map_style=map_style,
                                    draw_geography=draw_geography,
-                                   draw_rivers=draw_rivers)
+                                   draw_rivers=draw_rivers, biome_id=biome_id)
     sh = hillshade(grid, elev, cfg.hillshade_exaggeration, cfg.hillshade_azimuth_deg)
     shallows = normalise_shallows(shallows)
     # 1 shows the seafloor's relief through the sea colour; a flat sea is flat.
@@ -627,6 +647,7 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
         rgb = _graphical_landcover(
             rgb, grid, elev, land, biome_id=biome_id, canopy=canopy)
     rgb = _sand_tint(rgb, grid, land, ground_surface, 0.72)
+    rgb = _built_ground_tint(rgb, land, biome_id, map_style)
     from .ice_sheets import wash_ice_sheets
     rgb = wash_ice_sheets(rgb, land, ice_thickness)
     if map_style == "classic":

@@ -86,7 +86,9 @@ def prepare(cfg, overrides, world_dir, *, capture_inputs=True):
                 # actually used, not an out-of-range raw request.
                 op['target_m'] = original_params['target_m']
                 absolute.append('target_m')
-        elif mode not in ('delta', 'basin', 'smooth', 'roughen', 'range', 'protect', 'footprint_smooth'):
+        # A built island's height is above the sea, whatever the datum.
+        elif mode not in ('delta', 'basin', 'smooth', 'roughen', 'range', 'protect', 'footprint_smooth',
+                          'built_island'):
             raise ValueError(f'Legacy datum migration needs review of sculpt edit {index+1}: {mode}')
         for key in absolute:
             before = float(op[key]); after = before-level

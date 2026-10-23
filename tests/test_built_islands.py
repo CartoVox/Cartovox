@@ -1,0 +1,320 @@
+"""Built islands: one Sculpt record for manmade stone ground.
+
+A tester asked how to "sculpt a manmade stone island instead of land". The
+Built island tool writes one record (``mode: "built_island"``) that compiles
+to pieces the pipeline already has (world/built_islands.py): a hard-edged
+filled polygon at the platform's height, held by the terrain protection,
+sealed for the hydrology, and its own biome class. These tests hold each
+piece and then the whole of it through a real rebuild.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+import os
+import shutil
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from world import built_islands as bi
+from world.config import CONFIG
+from world.override import apply_elevation_nudges
+from world.sphere import Grid
+from world.terrain_protection import TerrainProtection
+
+SQUARE = [{"lat": -4.0, "lon": -24.0}, {"lat": -4.0, "lon": -16.0},
+          {"lat": 4.0, "lon": -16.0}, {"lat": 4.0, "lon": -24.0}]
+
+
+def _island(**extra):
+    return dict({"id": "edit_builtunit01", "mode": "built_island",
+                 "polygon": [dict(point) for point in SQUARE]}, **extra)
+
+
+def _sea(grid, depth=-3200.0):
+    return np.full((grid.h, grid.w), depth, dtype=np.float64)
+
+
+# ---------------------------------------------------------------------------
+# The record
+# ---------------------------------------------------------------------------
+
+def test_the_platform_stands_at_its_height_behind_a_sheer_wall():
+    grid = Grid(360, 180, 6371.0)
+    sea = _sea(grid)
+    out = apply_elevation_nudges(grid, sea.copy(), [_island()])
+    inside = bi.island_mask(grid, _island())
+    assert inside.sum() == 64                      # 8 x 8 one-degree cells
+    assert bi.DEFAULT_HEIGHT_M == 4.0
+    assert np.all(out[inside] == 4.0)
+    # The sea floor around it is left alone: the drop is one cell, no beach.
+    assert np.array_equal(out[~inside], sea[~inside])
+    ring = np.roll(inside, 1, axis=1) | np.roll(inside, -1, axis=1)
+    ring[1:] |= inside[:-1]
+    ring[:-1] |= inside[1:]
+    ring &= ~inside
+    assert ring.any() and np.all(out[ring] == -3200.0)
+
+
+def test_a_height_can_be_set_and_is_checked():
+    grid = Grid(180, 90, 6371.0)
+    out = apply_elevation_nudges(grid, _sea(grid), [_island(height_m=12.0)])
+    assert np.all(out[bi.island_mask(grid, _island())] == 12.0)
+    for bad in (0.0, 0.5, 121.0, float("nan"), "high"):
+        with pytest.raises(ValueError):
+            bi.validate(_island(height_m=bad))
+    with pytest.raises(ValueError):
+        bi.validate(_island(polygon=SQUARE[:2]))
+
+
+def test_it_compiles_to_an_ordinary_filled_polygon_stroke():
+    stroke = bi.ground_stroke(_island(height_m=7.0))
+    assert stroke["mode"] == "stroke" and stroke["tool"] == "flatten"
+    assert stroke["fill"] == "polygon" and stroke["polygon_falloff"] == "hard"
+    assert stroke["target_m"] == 7.0 and stroke["strength"] == 1.0
+    from world.sculpt_stroke import validate_stroke
+    validate_stroke(stroke)
+
+
+def test_later_and_earlier_brushes_cannot_move_it():
+    grid = Grid(180, 90, 6371.0)
+    sea = _sea(grid)
+    peak = {"mode": "delta", "lat": 0.0, "lon": -20.0, "radius_km": 1500.0, "delta_m": 2500.0}
+    out = apply_elevation_nudges(grid, sea.copy(), [peak, _island(), dict(peak, delta_m=-4000.0)])
+    inside = bi.island_mask(grid, _island())
+    assert np.all(out[inside] == 4.0)
+    assert not np.allclose(out[~inside], sea[~inside])
+
+
+def test_it_joins_the_terrain_protection_at_its_own_height(tmp_path):
+    grid = Grid(180, 90, 6371.0)
+    sea = _sea(grid)
+    held = TerrainProtection.from_elevation(grid, sea, [_island(height_m=5.0)])
+    inside = bi.island_mask(grid, _island())
+    assert np.array_equal(held.mask, inside) and np.all(held.values == 5.0)
+    # A rebuild reads it without a saved world or snapshot to hold it by.
+    rebuilt = TerrainProtection.from_world(grid, str(tmp_path), [_island(height_m=5.0)])
+    assert np.array_equal(rebuilt.mask, inside) and np.all(rebuilt.values == 5.0)
+    # A disabled island holds nothing, and a world without one is untouched.
+    assert TerrainProtection.from_elevation(grid, sea, [_island(enabled=False)]) is None
+    assert TerrainProtection.from_world(grid, str(tmp_path), []) is None
+
+
+def test_coastal_erosion_never_wears_it():
+    from world import coastal_erosion as ce
+    grid = Grid(720, 360, CONFIG.radius_km)
+    elev = _sea(grid)
+    island = _island(polygon=[{"lat": 40.0, "lon": -10.0}, {"lat": 40.0, "lon": 10.0},
+                              {"lat": 50.0, "lon": 10.0}, {"lat": 50.0, "lon": -10.0}])
+    inside = bi.island_mask(grid, island)
+    elev[inside] = 4.0
+    cfg = dataclasses.replace(CONFIG, seed=4242, width=720, height=360, coastal_erosion=2.0)
+
+    def tec(e):
+        return SimpleNamespace(elevation=e, land=e > 0.0, btype=np.zeros(e.shape, dtype=np.int8),
+                               b_intensity=np.zeros(e.shape),
+                               active_margin_km=np.full(e.shape, 5000.0),
+                               igneous_province_intensity=np.zeros(e.shape))
+
+    worn, report = ce.apply_coastal_erosion(cfg, grid, elev.copy(), tec(elev.copy()))
+    assert report and not np.array_equal(worn[inside], elev[inside]), \
+        "without its protection the waves would cut the platform back"
+    held = TerrainProtection.from_elevation(grid, elev, [island])
+    kept, _report = ce.apply_coastal_erosion(
+        cfg, grid, elev.copy(), tec(elev.copy()),
+        terrain_protection=ce.held_ground(cfg, elev, None, held))
+    assert np.array_equal(kept[inside], elev[inside])
+
+
+def test_built_ground_is_sealed_paved_and_treeless():
+    grid = Grid(180, 90, 6371.0)
+    assert bi.sealed_ground(grid, [], []) is None
+    assert bi.built_mask(grid, [{"mode": "delta"}]) is None
+    sealed = bi.sealed_ground(grid, [], [_island()])
+    assert np.array_equal(sealed, bi.island_mask(grid, _island()))
+    from world.biomes import BIOME_INDEX
+    land = np.ones((grid.h, grid.w), dtype=bool)
+    biome = np.full(land.shape, BIOME_INDEX["temperate_forest"], dtype=np.int16)
+    canopy = np.full(land.shape, 0.8)
+    biome2, canopy2 = bi.apply_biome(biome, canopy, land, sealed)
+    assert np.all(biome2[sealed] == BIOME_INDEX["built_ground"])
+    assert np.all(canopy2[sealed] == 0.0)
+    assert np.array_equal(biome2[~sealed], biome[~sealed])
+    assert bi.apply_biome(biome, canopy, land, None) == (biome, canopy)
+
+
+def test_the_new_class_is_appended_and_painted_everywhere():
+    from world.biomes import BIOMES, BIOME_INDEX
+    from world.atlas import _ATLAS_PAINT, _PARCHMENT_PAINT
+    from world.vegetation_types import VEGETATION_BY_KEY
+    assert BIOMES[-1][0] == "built_ground" and BIOMES[-1][1] == "Built ground"
+    assert BIOME_INDEX["montane_grassland"] == len(BIOMES) - 2   # nothing renumbered
+    assert "Built ground" in _ATLAS_PAINT and "Built ground" in _PARCHMENT_PAINT
+    assert VEGETATION_BY_KEY["built"][1] == "Built ground"
+
+
+# ---------------------------------------------------------------------------
+# Through a real rebuild
+# ---------------------------------------------------------------------------
+
+@pytest.fixture(scope="module")
+def rebuilt(tmp_path_factory):
+    root = tmp_path_factory.mktemp("built-islands")
+    previous = os.environ.get("CARTOVOX_DATA_DIR")
+    os.environ["CARTOVOX_DATA_DIR"] = str(root / "data")
+    try:
+        from generate import build_world
+        from world.override import resimulate_with_overrides
+        base = root / "base"
+        build_world(dataclasses.replace(
+            CONFIG, seed=7, width=192, height=96, out_dir=str(base), moisture_iterations=40,
+            current_iterations=60, erosion_passes=1, n_cradles=4, n_secondary=6, n_towns=40),
+            atlas_enabled=False)
+        with np.load(base / "world_data.npz") as saved:
+            land = saved["land"].astype(bool)
+        h, w = land.shape
+        # Open sea: the cell farthest from land, away from the poles.
+        far = np.zeros(land.shape)
+        grow = land.copy()
+        for step in range(1, 30):
+            wider = grow | np.roll(grow, 1, 1) | np.roll(grow, -1, 1)
+            wider[1:] |= grow[:-1]
+            wider[:-1] |= grow[1:]
+            far[~wider] = step
+            grow = wider
+        lat_rows = 90.0 - (np.arange(h) + 0.5) * 180.0 / h
+        score = np.where((np.abs(lat_rows)[:, None] < 45) & ~land, far, -1)
+        row, col = np.unravel_index(int(np.argmax(score)), score.shape)
+        lat, lon = float(lat_rows[row]), -180.0 + (col + 0.5) * 360.0 / w
+        half = 4.0
+        island = {"id": "edit_builtrebuild1", "mode": "built_island", "height_m": 4.0,
+                  "polygon": [{"lat": lat - half, "lon": lon - half},
+                              {"lat": lat - half, "lon": lon + half},
+                              {"lat": lat + half, "lon": lon + half},
+                              {"lat": lat + half, "lon": lon - half}],
+                  "lat": lat, "lon": lon}
+        named = dict(island, id="edit_builtrebuild2", name="Harbour Mole", height_m=6.0,
+                     polygon=[{"lat": p["lat"] + 2 * half + 6, "lon": p["lon"]}
+                              for p in island["polygon"]])
+        edits = {"elevation_nudges": [island, named]}
+        world = root / "isle"
+        shutil.copytree(base, world)
+        seed = int(json.loads((world / "world_config.json").read_text())["seed"])
+        resimulate_with_overrides("probe", seed, "balanced", edits, output_dir=str(world),
+                                  register=False, name_continuity=True,
+                                  log_callback=lambda *_: None, local=False)
+        yield SimpleNamespace(base=base, world=world, islands=[island, named])
+    finally:
+        if previous is None:
+            os.environ.pop("CARTOVOX_DATA_DIR", None)
+        else:
+            os.environ["CARTOVOX_DATA_DIR"] = previous
+
+
+def test_a_rebuild_keeps_the_platform_dry_sealed_and_built(rebuilt):
+    from world.biomes import BIOME_INDEX
+    with np.load(rebuilt.world / "world_data.npz") as saved:
+        fields = {name: np.asarray(saved[name]) for name in saved.files}
+    h, w = fields["elevation"].shape
+    radius = float(json.loads((rebuilt.world / "world_config.json").read_text())["radius_km"])
+    grid = Grid(w, h, radius)
+    for island in rebuilt.islands:
+        inside = bi.island_mask(grid, island)
+        assert inside.sum() >= 9
+        assert np.all(fields["elevation"][inside] == island["height_m"])
+        assert np.all(fields["land"][inside])
+        assert np.all(fields["biome_id"][inside] == BIOME_INDEX["built_ground"])
+        assert np.all(fields["canopy"][inside] == 0.0)
+        assert not fields["is_river"][inside].any()
+        assert not (fields["lake"][inside] > 0).any()
+        assert np.all(fields["intertidal_fraction"][inside] == 0.0)
+        assert np.all(fields["sealed_runoff_mask"][inside])
+
+
+def test_a_rebuild_names_it_and_lists_it_for_the_gazetteer(rebuilt):
+    summary = json.loads((rebuilt.world / "world_summary.json").read_text())
+    rows = {row["id"]: row for row in summary["built_islands"]}
+    generated, authored = rows["edit_builtrebuild1"], rows["edit_builtrebuild2"]
+    assert authored["name"] == "Harbour Mole" and authored["author_named"]
+    assert generated["name"] and generated["name"] != "Built island"
+    assert not generated["author_named"]
+    assert summary["names"]["built"]["edit_builtrebuild1"] == generated["name"]
+    assert "edit_builtrebuild1" in summary["names"]["etymology"]["built"]
+    from world.gazetteer import build_gazetteer_entry, build_gazetteer_index
+    entries = {row["id"]: row for row in build_gazetteer_index(str(rebuilt.world))["entries"]}
+    assert entries["built:edit_builtrebuild2"]["name"] == "Harbour Mole"
+    assert entries["built:edit_builtrebuild1"]["kind_label"] == "Built island"
+    dossier = build_gazetteer_entry(str(rebuilt.world), "built:edit_builtrebuild1")
+    assert dossier["name"] == generated["name"]
+    from world.cell_inspector import inspect_world_cell
+    island = rebuilt.islands[0]
+    cell = inspect_world_cell(str(rebuilt.world), island["lat"], island["lon"])
+    assert cell["ecology"]["biome"] == "Built ground"
+    feature = next(row for row in cell["editable_features"] if row["type"] == "built_island")
+    assert feature["name"] == generated["name"] and feature["applied_edit_id"] == island["id"]
+    from world.lore_map import build_lore_overlay
+    overlay = build_lore_overlay(str(rebuilt.world))
+    assert {"Harbour Mole", generated["name"]} <= {
+        row["name"] for row in overlay["features"] if row["category"] == "built_islands"}
+
+
+def test_a_second_rebuild_keeps_its_generated_name(rebuilt, tmp_path):
+    from world.override import resimulate_with_overrides
+    again = tmp_path / "again"
+    shutil.copytree(rebuilt.world, again)
+    seed = int(json.loads((again / "world_config.json").read_text())["seed"])
+    resimulate_with_overrides("probe", seed, "balanced", {"elevation_nudges": []},
+                              output_dir=str(again), register=False, name_continuity=True,
+                              log_callback=lambda *_: None, local=False)
+    before = json.loads((rebuilt.world / "world_summary.json").read_text())["names"]["built"]
+    after = json.loads((again / "world_summary.json").read_text())["names"]["built"]
+    assert after == before
+
+
+# ---------------------------------------------------------------------------
+# The Sculptor's record, and the Edits list's Move / Larger / Smaller
+# ---------------------------------------------------------------------------
+
+def _preview(script):
+    import shutil as _shutil
+    import subprocess
+    from pathlib import Path
+    node = _shutil.which("node")
+    if not node:
+        pytest.skip("node is required to exercise browser modules")
+    module = Path(__file__).resolve().parents[1] / "web" / "sculpt-preview.js"
+    source = f"const p = require({json.dumps(module.as_posix())});\n{script}"
+    done = subprocess.run([node, "-e", source], capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout)
+
+
+def test_the_sculptor_writes_the_record_the_rebuild_reads():
+    out = _preview("""
+      const r = p.builtIslandRecord([{lat: 0, lon: 178}, {lat: 0, lon: -178},
+        {lat: 4, lon: -178}, {lat: 4, lon: 178}], {heightM: '', name: '  Harbour   Mole '});
+      process.stdout.write(JSON.stringify({
+        record: r,
+        moved: p.moveBuiltIsland(r, {lat: 10, lon: 20}),
+        larger: p.scaleBuiltIsland(r, 2),
+        overPole: p.scaleBuiltIsland(p.moveBuiltIsland(r, {lat: 87, lon: 0}), 3),
+        kind: p.operationKind(r), glyph: p.operationGlyph(r),
+        tool: p.toolProfile('built-island').kind,
+      }));""")
+    record = out["record"]
+    assert record["mode"] == "built_island" and record["height_m"] == 4
+    assert record["name"] == "Harbour Mole"
+    params = bi.validate(record)                  # the rebuild accepts it as drawn
+    assert len(params["corners"]) == 4 and params["height_m"] == 4.0
+    lat, lon = bi.centre(record)
+    assert abs(lat - 2.0) < 1e-9 and abs(abs(lon) - 180.0) < 1e-9
+    moved = out["moved"]
+    assert (moved["lat"], moved["lon"]) == (10, 20)
+    assert bi.centre(moved) == pytest.approx((10.0, 20.0))
+    larger = bi.validate(out["larger"])["corners"]
+    assert max(c[0] for c in larger) - min(c[0] for c in larger) == pytest.approx(8.0)
+    assert out["overPole"] is None
+    assert (out["kind"], out["glyph"], out["tool"]) == ("flatten", "B", "paint")

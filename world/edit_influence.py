@@ -390,6 +390,13 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
                            "the whole world's river mouths")
         if reading.get("vegetation") or reading.get("wetland"):
             ground_cover |= mask
+    for op in pending_nudges:
+        if str(op.get("mode") or "") == "built_island":
+            # Paved and sealed: the water and the ground cover change under it.
+            from .built_islands import island_mask
+            cells = island_mask(grid, op)
+            built |= cells
+            ground_cover |= cells
     if built.any():
         water_seeds |= built
         reasons["water"].append("built ground")

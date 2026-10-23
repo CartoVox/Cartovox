@@ -78,6 +78,9 @@ KINDS: Tuple[Tuple[str, str, str], ...] = (
     ("oceans", "Ocean", "waters"),
     ("waters", "Sea or bay", "waters"),
     ("powers", "Place of power", "places"),
+    # Manmade stone ground an author built with the Sculptor's Built island
+    # tool (world/built_islands.py), named by them or in the local tongue.
+    ("built", "Built island", "places"),
     # Volcanoes, caves and coastal landforms read out of the saved fields
     # (world/geosites.py): named, but not entries of the name registry.
     ("volcanoes", "Volcano", "lands"),
@@ -92,7 +95,7 @@ KIND_LABELS = {kind: label for kind, label, _group in KINDS}
 # Search order when scores tie: the things a writer names most often first.
 KIND_RANK = {
     "characters": 0, "cities": 0, "world": 1, "extremes": 1, "realms": 1, "continents": 2, "ranges": 2, "rivers": 2,
-    "powers": 2, "divisions": 3, "cultures": 3, "religions": 3, "tongues": 3, "deserts": 3, "lakes": 3, "oceans": 3,
+    "powers": 2, "built": 2, "divisions": 3, "cultures": 3, "religions": 3, "tongues": 3, "deserts": 3, "lakes": 3, "oceans": 3,
     "waters": 3, "biomes": 4, "lands": 5, "volcanoes": 3, "coasts": 3, "caves": 4,
     "springs": 4, "vents": 4,
 }
@@ -979,6 +982,14 @@ def build_gazetteer_index(world_dir: str) -> Dict[str, Any]:
             "deserts", f"D{index}", str(name),
             f"{_km2(row.get('area_km2'))} · {str(row.get('cause') or 'desert').split(' — ')[0]}",
             lat, lon))
+
+    for row in summary.get("built_islands") or []:
+        if not isinstance(row, Mapping) or not row.get("id"):
+            continue
+        entries.append(_entry(
+            "built", str(row["id"]), str(row.get("name") or "Built island"),
+            f"built island · {_km2(row.get('area_km2'))} · {_m(row.get('height_m'))} above the sea",
+            row.get("lat"), row.get("lon"), aliases=["built island", "built ground"]))
 
     biome_areas = {str(row.get("biome")): _num(row.get("area_km2"))
                    for row in (summary.get("biome_areas") or []) if isinstance(row, Mapping)}
@@ -3711,6 +3722,30 @@ def _power_dossier(world: _World, fid: str) -> Dict[str, Any]:
     return _finish(world, dossier)
 
 
+def _built_dossier(world: _World, fid: str) -> Dict[str, Any]:
+    row = next((row for row in world.summary.get("built_islands") or []
+                if isinstance(row, Mapping) and str(row.get("id")) == fid), None)
+    if row is None:
+        raise KeyError(f"No built island {fid!r} in this world")
+    name = str((world.names.get("built") or {}).get(fid) or row.get("name") or "Built island")
+    lat, lon = row.get("lat"), row.get("lon")
+    dossier = _base("built", fid, name, "built island", lat, lon)
+    named_by = (_fact("Name", "named by the author", AUTHORED) if row.get("author_named")
+                else _fact("Name", "drawn in the tongue spoken nearest it", DERIVED))
+    facts = [
+        _fact("Kind", "Built island: manmade stone ground", AUTHORED),
+        _fact("Area", _km2(row.get("area_km2"))),
+        _fact("Height", f"{_m(row.get('height_m'))} above the sea, behind a sheer sea wall", AUTHORED),
+        _fact("Ground", "paved stone: no trees, no wetland, no soil-grown cover; rain runs "
+              "to drains and a river reaching it runs on in culverts", DERIVED),
+        named_by,
+    ]
+    dossier["sections"].append(_section("built", "The built island", facts))
+    radius = max(60.0, math.sqrt((_num(row.get("area_km2")) or 0.0) / math.pi) * 1.5)
+    _landmark_common(world, dossier, lat, lon, name=name, radius_km=radius, bucket="built", fid=fid)
+    return _finish(world, dossier)
+
+
 #: gazetteer kind -> geosite family (world/geosites.py)
 GEOSITE_KINDS = {"volcanoes": "volcano", "caves": "cave", "coasts": "coast",
                  "springs": "spring", "vents": "vent", "landmarks": "landmark"}
@@ -4309,6 +4344,8 @@ def build_gazetteer_entry(world_dir: str, entry_id: str, *,
         return _sea_dossier(world, kind, fid)
     if kind == "powers":
         return _power_dossier(world, fid)
+    if kind == "built":
+        return _built_dossier(world, fid)
     if kind in GEOSITE_KINDS:
         return _geosite_dossier(world, kind, fid)
     if kind == "characters":

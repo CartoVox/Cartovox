@@ -59,6 +59,9 @@ FEATURE_EDIT_ACTIONS = {
     "place_of_power": ("select", "rename", "remove", "reshape"),
     # An author's story pin: withdrawn as the applied edit it is.
     "story_pin": ("select", "remove"),
+    # A built island (world/built_islands.py): named in the naming studio,
+    # withdrawn as the applied edit it is; moved and resized in Edits.
+    "built_island": ("select", "rename", "remove"),
     # A held pass follows its range and road; it is shown, not edited.
     "pass": ("select",),
 }
@@ -588,6 +591,38 @@ def _landmarks_near(world_dir: str, read: Any, summary: Mapping[str, Any], data:
             "actions": _feature_actions("story_pin"),
             "applied_edit_id": str(pin["id"]),
         }))
+
+    # A built island under the pointer is the place meant, wherever on it the
+    # click falls: it is found by its own outline, not its middle.
+    built_rows = {str(row.get("id")): row for row in summary.get("built_islands") or []
+                  if isinstance(row, Mapping)}
+    if built_rows:
+        from .built_islands import built_islands, island_mask
+        from .sphere import Grid
+        grid = Grid(shape[1], shape[0], radius_km)
+        for operation in built_islands(overrides.get("elevation_nudges") or []):
+            row = built_rows.get(str(operation.get("id")))
+            if row is None:
+                continue
+            try:
+                inside = bool(island_mask(grid, operation)[cell])
+            except ValueError:
+                continue
+            at = _point_cell(row, shape)
+            km = 0.0 if inside else (distance(at) if at else None)
+            if km is None:
+                continue
+            found.append((km, {
+                "id": f"terrain:built_island:{row['id']}", "domain": "terrain",
+                "type": "built_island", "name": str(row.get("name") or "Built island"),
+                "detail": (f"Built island · {float(row.get('height_m') or 0):g} m above the sea"
+                           + away_text(km)),
+                "anchor": _cell_anchor(at, shape) if at else None,
+                "actions": _feature_actions("built_island"),
+                "applied_edit_id": str(row["id"]),
+                "name_entity_id": f"built:{row['id']}",
+                "here": inside,
+            }))
 
     for index, row in enumerate(summary.get("passes") or [], 1):
         if not isinstance(row, Mapping):
@@ -1508,6 +1543,12 @@ def inspect_world_cell(world_dir: str, latitude: float,
             },
             "editable_features": editable_features,
         }
+        # The built island this cell is part of, named in the place summary.
+        built_here = next((row for row in editable_features
+                           if row.get("type") == "built_island" and row.get("here")), None)
+        if built_here is not None:
+            result["surface"]["built_island"] = {
+                "id": built_here["applied_edit_id"], "name": built_here["name"]}
         # These arrays also describe the terrain under standing water. They
         # are not observations of soil or vegetation at the water surface.
         # Mask the query response only; preserve all canonical saved fields.

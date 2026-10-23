@@ -54,6 +54,9 @@ CATEGORIES = (
      "default": True, "geometry": "point"},
     {"id": "story_pins", "label": "Author landmarks", "colour": "#e57b6f",
      "default": True, "geometry": "point"},
+    # Manmade stone islands the author built (world/built_islands.py).
+    {"id": "built_islands", "label": "Built islands", "colour": "#b9b0a3",
+     "default": True, "geometry": "point"},
     {"id": "passes", "label": "Held passes", "colour": "#a6c86d",
      "default": False, "geometry": "point"},
     {"id": "author_labels", "label": "Hand-written labels", "colour": "#f3d58a",
@@ -339,6 +342,12 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
                 item.get("id") or f"power_{index}", name, "wonders", *point,
                 source="world_summary", properties=item,
                 lore=lore_index.get(name.lower())))
+    for item in _summary_rows(summary, "built_islands"):
+        point = _point(item)
+        if point and item.get("name"):
+            add(_feature(f"built:{item.get('id')}", str(item["name"]), "built_islands",
+                         *point, source="world_summary", properties=item,
+                         lore={"canon_status": "author_canon"}))
     # Held passes are saved by their cell, not by latitude and longitude, so
     # read through _point alone the overlay showed none of them.
     from .held_passes import pass_position
@@ -764,9 +773,9 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
         # so are a realm's and a division's.
         if row["category"] != "provinces" and row["source"] not in ("realms", "divisions"):
             counts[row["category"]] = counts.get(row["category"], 0) + 1
-    # Railways are offered only by a world that has one.
+    # Railways and built islands are offered only by a world that has one.
     categories = [{**row, "count": counts.get(row["id"], 0)} for row in CATEGORIES
-                  if row["id"] != "railways" or counts.get("railways")]
+                  if row["id"] not in ("railways", "built_islands") or counts.get(row["id"])]
     from .provinces import hierarchy_names
     from .divisions import _level_words
     lore_overrides = _json(os.path.join(world_dir, "lore_overrides.json"), {})

@@ -75,6 +75,7 @@ VEGETATION_CLASSES = (
     ("salt_pan", "Salt pan", (214, 208, 194), 23),
     ("flooded_grassland", "Seasonally flooded grassland potential", (112, 160, 128), 24),
     ("montane_grassland", "Montane grassland", (144, 166, 118), 25),
+    ("built", "Built ground", (148, 140, 130), 26),
 )
 VEGETATION_BY_KEY = {row[0]: row for row in VEGETATION_CLASSES}
 VEGETATION_BY_VALUE = {row[3]: row for row in VEGETATION_CLASSES}
@@ -151,6 +152,7 @@ def classify_arrays(*, land, elevation, biome_id, temp_coldest, temp_warmest, pr
     put(biome_is("short_grass_prairie"), "short_grass")
     put(biome_is("flooded_grassland"), "flooded_grassland")
     put(biome_is("montane_grassland"), "montane_grassland")
+    put(biome_is("built_ground"), "built")
     put(biome_is("ice_cap", "polar_desert"), "ice")
     put(biome_is("salt_pan"), "salt_pan")
     put(biome_is("hot_desert", "cold_desert", "sand_dunes"), "desert")

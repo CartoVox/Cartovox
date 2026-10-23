@@ -206,7 +206,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     from .hydrology import Hydrology
     from .local_climate import solve
     from .override import _finish_ground
-    from .region_briefs import delta_requests, sealed_mask, terrain_operations
+    from .region_briefs import delta_requests, terrain_operations
     from .climate_coupling import report as coupling_report
     from .edit_influence import LOCAL_LAND_SHARE, captured_courses
     from .stage_checkpoint import round_ground
@@ -268,7 +268,8 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     refuse_held_ground(delta != 0)
     # Raised out of the sea after the repair, as the fans were.
     built_up = deposited & land
-    sealed = sealed_mask(grid, region_briefs)
+    from .built_islands import sealed_ground
+    sealed = sealed_ground(grid, region_briefs, nudges)
     wear_protection = ctx.terrain_protection
     # The edit worn by the erosion passes inside its footprint, as a full
     # rebuild wears it, on the land the erosion of a full rebuild reads (the

@@ -1891,6 +1891,9 @@ def post_resimulate(world_id: str, world_dir: str, body: Body,
                 validate_range_path(operation)
             elif operation.get("mode") == "stroke":
                 validate_stroke(operation)
+            elif operation.get("mode") == "built_island":
+                from world.built_islands import validate as validate_built_island
+                validate_built_island(operation)
     except (TypeError, ValueError) as exc:
         return JsonResponse({"error": str(exc)}, status=400)
     from world.world_reproduction import check_submission

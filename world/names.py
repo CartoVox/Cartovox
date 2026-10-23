@@ -2569,6 +2569,27 @@ class NameForge:
             self._record(bucket, key, rec)
         return rec["name"]
 
+    def name_built(self, places):
+        """Names for built islands (world/built_islands.places), by record id.
+
+        An author's own name stands. Otherwise one is drawn in the tongue
+        spoken nearest the island, as a town's is, seeded by the record's id
+        so it holds from rebuild to rebuild. Called after every other name is
+        drawn, so a world's other names do not move when an island is added.
+        """
+        from .built_islands import NAME_KIND
+        out = {}
+        for place in places:
+            key = place["id"]
+            if place.get("name"):
+                out[key] = place["name"]
+                continue
+            lang = self.lang_at(place["row"], place["col"])
+            rec = self._fresh(lang, ("built", key), NAME_KIND)
+            out[key] = rec["name"]
+            self._record("built", key, rec)
+        return out
+
     # ------------------------------------------------------------------
 
     def name_world(self, stats, hydro, fantasy=None, settle=None):

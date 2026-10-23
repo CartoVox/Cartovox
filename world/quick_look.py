@@ -97,7 +97,7 @@ def _saved_air(world_dir: str, cfg, height: int, width: int):
 
 
 def _cascade(grid, cfg, elevation: np.ndarray, woodland=None,
-             wetland_wish=None, warm_start=None) -> Dict[str, Any]:
+             wetland_wish=None, warm_start=None, built=None) -> Dict[str, Any]:
     from .biomes import classify
     from .climate import Climate
     from .hydrology import Hydrology
@@ -105,11 +105,14 @@ def _cascade(grid, cfg, elevation: np.ndarray, woodland=None,
     land = elevation > float(cfg.sea_level_m)
     climate = Climate(grid, cfg, elevation, land).run(warm_start=warm_start)
     hydrology = Hydrology(grid, cfg, elevation, land, climate.precip_annual,
-                          climate.temp_annual, climate=climate)
+                          climate.temp_annual, climate=climate, sealed=built)
     hydrology.run(erosion_passes=0)
     biome_id, _canopy, aridity = classify(
         grid, cfg, hydrology.elev, land, climate, hydrology, woodland=woodland,
         wetland_wish=wetland_wish)
+    # Built islands are paved stone here as in the rebuild.
+    from .built_islands import apply_biome
+    biome_id, _canopy = apply_biome(biome_id, _canopy, land, built)
     return {"land": land, "elevation": np.asarray(hydrology.elev),
             "precip": np.asarray(climate.precip_annual, dtype=np.float64),
             "temp": np.asarray(climate.temp_annual, dtype=np.float64),
@@ -210,6 +213,12 @@ def quick_look(world_dir: str, world_id: str, operations: Any, *,
     cfg = _quick_config(world_dir, height, width)
     grid = Grid(width, height, full_grid.radius_km)
 
+    # Built islands, applied and pending, on the coarse grid.
+    from .built_islands import built_mask
+    from .override import get_world_overrides
+    applied = list(get_world_overrides(world_dir).get("elevation_nudges") or [])
+    saved_built = built_mask(grid, applied)
+    edited_built = built_mask(grid, applied + edits)
     key = (os.path.realpath(world_dir), revision, width)
     with _CACHE_LOCK:
         before = _BEFORE_CACHE.get(key)
@@ -217,7 +226,7 @@ def quick_look(world_dir: str, world_id: str, operations: Any, *,
         saved_air = _saved_air(world_dir, cfg, height, width)
         ground = _downsample(elevation, height, width)
         with saved_worker_policy(world_dir):
-            before = _cascade(grid, cfg, ground, warm_start=saved_air)
+            before = _cascade(grid, cfg, ground, warm_start=saved_air, built=saved_built)
         before["picture"] = _picture(before)
         before["ground"] = ground
         before["warm_start"] = saved_air
@@ -247,7 +256,8 @@ def quick_look(world_dir: str, world_id: str, operations: Any, *,
         after = _cascade(grid, cfg, ground, woodland=woodland,
                          wetland_wish=region_wetland,
                          warm_start=(before["warm_start"] if unmoved
-                                     else before["moisture_states"]))
+                                     else before["moisture_states"]),
+                         built=edited_built)
     statement = Text("A quick look at {width} x {height}: climate, rivers and biomes "
                      "solved coarsely from the edited ground, without erosion or ice. "
                      "Nothing is saved; re-simulate for the real thing.", width=width, height=height)

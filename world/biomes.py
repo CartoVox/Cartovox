@@ -49,6 +49,9 @@ BIOMES = [
     ("short_grass_prairie", "Short-grass prairie",      (182, 178, 114)),
     ("flooded_grassland",   "Flooded grassland",        (112, 160, 128)),
     ("montane_grassland",   "Montane grassland",        (144, 166, 118)),
+    # Paved stone an author built (world/built_islands.py): never classified
+    # from the climate, only set where a built island stands.
+    ("built_ground",        "Built ground",             (148, 140, 130)),
 ]
 
 BIOME_INDEX = {b[0]: i for i, b in enumerate(BIOMES)}

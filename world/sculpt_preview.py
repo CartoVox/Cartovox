@@ -90,6 +90,12 @@ def _validated_operations(raw: Any) -> List[Dict[str, Any]]:
                 validate_stroke(operation)
             except ValueError as exc:
                 raise ValueError(f"Terrain edit {index + 1}: {exc}") from exc
+        elif operation.get("mode") == "built_island":
+            from .built_islands import validate as validate_built_island
+            try:
+                validate_built_island(operation)
+            except ValueError as exc:
+                raise ValueError(f"Terrain edit {index + 1}: {exc}") from exc
         elif operation.get("mode") == "level":
             from .flat_land import level_height
             try:
@@ -121,6 +127,14 @@ def _world_radius_km(world_dir: str, manifest: Mapping[str, Any]) -> float:
         "This world has no saved planet radius, so kilometre brushes cannot be previewed")
 
 
+def _saved_holds(overrides: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    """The applied records a pending batch must respect: kept areas, and
+    built islands, which hold their platform's height (world/built_islands)."""
+    return [item for item in overrides.get("elevation_nudges", [])
+            if isinstance(item, dict) and item.get("mode") in ("protect", "built_island")
+            and item.get("enabled", True)]
+
+
 def calculate_delta(
         world_dir: str,
         operations: Sequence[Mapping[str, Any]],
@@ -143,9 +157,7 @@ def calculate_delta(
     # Saved brushes have already contributed to the committed elevation.
     # Replay only their protection boundaries before this new pending batch.
     overrides = read_json(os.path.join(world_dir, "overrides.json"), {}) or {}
-    protections = [item for item in overrides.get("elevation_nudges", [])
-                   if isinstance(item, dict) and item.get("mode") == "protect"
-                   and item.get("enabled", True)]
+    protections = _saved_holds(overrides)
     sculpted = apply_elevation_nudges(grid, elevation, protections + operations)
     return grid, elevation, np.asarray(sculpted - elevation, dtype=np.float64)
 
@@ -338,9 +350,7 @@ def field_payload(world_dir: str) -> bytes:
     if elevation.ndim != 2 or not elevation.size:
         raise ValueError("The saved elevation field is not a world grid")
     overrides = read_json(os.path.join(world_dir, "overrides.json"), {}) or {}
-    protections = [item for item in overrides.get("elevation_nudges", [])
-                   if isinstance(item, dict) and item.get("mode") == "protect"
-                   and item.get("enabled", True)]
+    protections = _saved_holds(overrides)
     header = json.dumps({
         "schema_version": 1,
         "width": int(elevation.shape[1]),

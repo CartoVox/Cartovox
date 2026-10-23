@@ -784,6 +784,8 @@ class _Builder:
             layer.items.append(Area(self.ids("land"), "Land", rings, base))
             if mode == "biomes":
                 layer.sublayers.append(self.biomes())
+            else:
+                layer.items.extend(self.built_ground())
             return layer
         for low, _high, colour in bands:
             if low >= top:
@@ -796,7 +798,26 @@ class _Builder:
             layer.items.append(Area(self.ids(name), name, rings, colour))
             if low <= 0:
                 layer.items.extend(self.below_sea_land())
+        layer.items.extend(self.built_ground())
         return layer
+
+    def built_ground(self) -> List[Area]:
+        """A built island's paved ground in its own colour over the land
+        (world/built_islands.py); nothing on a world without one."""
+        from .biomes import BIOME_COLORS, BIOME_INDEX
+        biome = getattr(self.source, "biome_id", None)
+        if biome is None:
+            return []
+        built = ((np.asarray(biome) == BIOME_INDEX["built_ground"])
+                 & (land_heights(self.source) > 0.0))
+        if not built.any():
+            return []
+        rings = self.polygon_rings(self.mask_polygons(built))
+        if not rings:
+            return []
+        name = "Built ground"
+        return [Area(self.ids(name), name, rings,
+                     _hex(BIOME_COLORS[BIOME_INDEX["built_ground"]]))]
 
     def below_sea_land(self) -> List[Area]:
         """Dry ground below the sea's level, in its own band over the land."""
@@ -1569,6 +1590,23 @@ class _Builder:
                                           spot[1], size, INK, anchor=spot[2]))
         self._water_labels(waters, ("lake_sites",))
         layer.sublayers.extend([title, realms, waters, ranges, rivers, places, powers])
+        # Built islands are named like other places (world/built_islands.py);
+        # the layer is there only when the world has one.
+        built_rows = [row for row in self.source.summary.get("built_islands") or []
+                      if isinstance(row, Mapping) and row.get("name")]
+        if built_rows:
+            built = Layer(self.ids("Built-island-names"), "Built island names")
+            for row in built_rows:
+                where = self._place_degrees(row)
+                if where is None or not self.lens.visible(where[1]):
+                    continue
+                x, y = self.lens.point(*where)
+                size = self.size(5.5)
+                spot = self._place(str(row["name"]), x, y, size, 3.0 * self.scale)
+                if spot:
+                    built.items.append(Label(self.ids(f"name {row['name']}"), str(row["name"]),
+                                             spot[0], spot[1], size, INK, anchor=spot[2]))
+            layer.sublayers.append(built)
         return layer
 
     def _realm_labels(self, target: Layer) -> None:
