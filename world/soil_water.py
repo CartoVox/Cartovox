@@ -649,9 +649,22 @@ def climate_evaporation(grid, cfg, climate, land, precip_scale=None) -> Dict[str
     hydrology's and are left out (they change what runs off far more than
     what evaporates)."""
     interception = canopy_interception(cfg, climate.precip_annual, climate.temp_annual)
-    water = solve(grid, cfg, climate, land, interception=interception)
-    wetter = solve(grid, cfg, _rained_on(climate, 1.0 + RAIN_RESPONSE_STEP), land,
-                   interception=interception)
+    wetter_climate = _rained_on(climate, 1.0 + RAIN_RESPONSE_STEP)
+    # The two years share nothing but their inputs, and each is a few dozen
+    # whole-land array steps that release the interpreter, so the wetter one
+    # runs beside the other: the hand-over sits between a build's two
+    # climate solves, where nothing else runs.
+    from concurrent.futures import ThreadPoolExecutor
+    from .allocator import allocation_scope
+
+    def wetter_year():
+        with allocation_scope():
+            return solve(grid, cfg, wetter_climate, land, interception=interception)
+
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="soil-year") as pool:
+        wetter = pool.submit(wetter_year)
+        water = solve(grid, cfg, climate, land, interception=interception)
+        wetter = wetter.result()
     return land_evaporation(water, climate, wetter, precip_scale)
 
 
