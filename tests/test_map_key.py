@@ -188,8 +188,10 @@ def test_saved_biome_key_refresh_preserves_original_and_uses_display_order(tmp_p
     from studio_routes.world_map_reads import get_world_file
     source = tmp_path / '05_biome_key.png'
     source.write_bytes(png())
-    # All classes present, preserving their persisted numeric IDs.
-    ids = np.array([list(range(31))] * 4)
+    from world.biomes import BIOMES
+    # All classes present, preserving their persisted numeric IDs (Built
+    # ground joined as class 31 in 31c4fb1b).
+    ids = np.array([list(range(len(BIOMES)))] * 4)
     np.savez(tmp_path / 'world_data.npz', land=np.ones_like(ids, dtype=bool), biome_id=ids)
     original_legend = matplotlib.axes.Axes.legend
     observed = []
