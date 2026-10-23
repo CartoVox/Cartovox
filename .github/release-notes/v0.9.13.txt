@@ -14,6 +14,13 @@ This note grows as the work lands.
   entry, is named and listed in the Compendium, search and map labels, can
   hold a settlement, and can be moved, resized or removed from the Edits
   list.
+- Sculpt has a new Wall tool: draw a great wall, sea wall or earthwork
+  across land, out over the sea, or both. Name it or let the world name it;
+  it has its own symbol and name on every map, atlas plate and export, and
+  in the Compendium and the cell inspector. Walls don't change travel yet:
+  ships and travellers pass them.
+- Applying an edit refreshes the map's Landmarks overlay straight away, so a
+  road, railway or wall you just added shows without reopening the world.
 
 ## Writing, lore and history
 
