@@ -129,6 +129,8 @@ async function loadLoreOverrides() {
       status.dataset.unreadable = '1';
     }
   }
+  // Read afresh, so every field shows the saved world again.
+  filled.clear();
   populateLoreEditor();
 }
 
@@ -186,6 +188,37 @@ function renameTargetMarkup(opts, option) {
     `<optgroup label="${escapeHtml(label)}">${rows.map(o => option(o.value, o.label)).join('')}</optgroup>`).join('');
 }
 
+/* What the editor last put in each field it fills from the saved world.
+   A field that has moved off that value holds the author's unsaved draft,
+   and a refresh of the saved world -- a label redraw finishing, a save made
+   in another section -- leaves it alone. Opening the world's lore afresh
+   (another world, Load the latest) and the field's own Apply hand the
+   field back to the saved world. */
+const filled = new Map();
+
+function fillField(field, value) {
+  if (!field) return;
+  const last = filled.get(field.id);
+  const draft = last && last.world === state.activeWorldId
+    && field.value !== last.value && field.value !== value;
+  if (draft) return;
+  if (field.value !== value) field.value = value;
+  filled.set(field.id, { world: state.activeWorldId, value });
+}
+
+/* Apply a field's draft. What it holds now is what is being saved, so the
+   saved world may fill it again; a save that fails leaves it the draft. */
+async function applyField(field, save) {
+  const before = filled.get(field.id);
+  const sent = { world: state.activeWorldId, value: field.value };
+  filled.set(field.id, sent);
+  const saved = await save();
+  if (!saved && filled.get(field.id) === sent) {
+    if (before) filled.set(field.id, before); else filled.delete(field.id);
+  }
+  return saved;
+}
+
 function populateLoreEditor() {
   const lore = leLore();
   const hasWorld = !!state.activeWorldId;
@@ -199,7 +232,7 @@ function populateLoreEditor() {
   if (hasWorld) renderHistory();
   if (!hasWorld || !lore) return;
 
-  document.getElementById('le-world-name').value = lore.world_name || '';
+  fillField(document.getElementById('le-world-name'), lore.world_name || '');
 
   // Realm, culture and era names are lore, and lore can arrive from an
   // imported project backup. Every one of these option lists put that text
@@ -211,7 +244,12 @@ function populateLoreEditor() {
 
   const kind = document.getElementById('le-rename-kind').value;
   const opts = leRenameOptions(kind);
-  document.getElementById('le-rename-target').innerHTML = renameTargetMarkup(opts, option);
+  // The place chosen for a rename stays chosen: falling back to the first
+  // in the list would send the typed name to another place.
+  const renameTarget = document.getElementById('le-rename-target');
+  const previousTarget = renameTarget.value;
+  renameTarget.innerHTML = renameTargetMarkup(opts, option);
+  if (opts.some(o => o.value === previousTarget)) renameTarget.value = previousTarget;
   if (kind === 'region' && !opts.length && typeof loadLandGazetteer === 'function') {
     // The gazetteer is loaded on demand; re-render once it has arrived,
     // and only then, so a world without regions does not loop.
@@ -230,10 +268,8 @@ function populateLoreEditor() {
       `${r.name} · ${r.presentation_tier === 'secondary' ? 'other polity' : 'full detail'}`)).join('');
   if (lore.realms.some(r => (r.id || r.name) === previousRealm)) realmSelect.value = previousRealm;
 
-  const politicalDetail = document.getElementById('le-political-detail');
-  if (politicalDetail) {
-    politicalDetail.value = state.loreOverrides?.presentation?.political_detail || '';
-  }
+  fillField(document.getElementById('le-political-detail'),
+    state.loreOverrides?.presentation?.political_detail || '');
 
   const eraSelect = document.getElementById('le-era-select');
   const previousEra = eraSelect.value;
@@ -243,7 +279,7 @@ function populateLoreEditor() {
   if ([...eraSelect.options].some(o => o.value === previousEra)) eraSelect.value = previousEra;
   renderLoreRecords();
 
-  document.getElementById('le-json').value = JSON.stringify(state.loreOverrides, null, 2);
+  fillField(document.getElementById('le-json'), JSON.stringify(state.loreOverrides, null, 2));
   syncGeneratedLore();
   /* Realms & settlements is a line here and the control on the world
      dashboard (realms-control.js fills both). */
@@ -368,9 +404,14 @@ async function refreshWorldData({ redrawLabels = true } = {}) {
   // Region names live in the physiography report, so the Lands cache is
   // stale after any save.
   invalidateLands();
-  renderActiveCodexView();
-  renderWorldDashboard(world);
-  populateLoreEditor();
+  // A refresh can land while the author is typing (a label redraw finishes
+  // in the background); the pages it redraws keep their drafts, and this
+  // keeps the author in the box they were typing in.
+  Helpers.keepTyping(document, () => {
+    renderActiveCodexView();
+    renderWorldDashboard(world);
+    populateLoreEditor();
+  });
   await context.loadMapCatalog?.();
   if (state.activeWorldId !== worldId) return;
   // All naming tools return here after saving. Start the existing cancellable
@@ -601,7 +642,8 @@ function setupLoreEditor() {
     if (!v) return;
     state.loreOverrides.renames = state.loreOverrides.renames || {};
     state.loreOverrides.renames.world = v;
-    saveLoreOverrides(`renaming the world to ${v}`, { control: el('le-apply-world-name') });
+    applyField(el('le-world-name'), () =>
+      saveLoreOverrides(`renaming the world to ${v}`, { control: el('le-apply-world-name') }));
   });
 
   listen(el('le-apply-rename'), 'click', () => {
@@ -659,7 +701,8 @@ function setupLoreEditor() {
     if (!mode) return;
     state.loreOverrides.presentation = state.loreOverrides.presentation || {};
     state.loreOverrides.presentation.political_detail = mode;
-    saveLoreOverrides('the political detail', { control: el('le-apply-political-detail') });
+    applyField(el('le-political-detail'), () =>
+      saveLoreOverrides('the political detail', { control: el('le-apply-political-detail') }));
   });
 
   listen(el('le-era-select'), 'change', renderLoreRecords);
@@ -709,7 +752,8 @@ function setupLoreEditor() {
     try {
       const parsed = JSON.parse(el('le-json').value);
       state.loreOverrides = parsed;
-      saveLoreOverrides('the JSON edit', { control: el('le-apply-json') });
+      applyField(el('le-json'), () =>
+        saveLoreOverrides('the JSON edit', { control: el('le-apply-json') }));
     } catch (e) {
       const status = el('lore-editor-status');
       status.textContent = 'invalid JSON: ' + e.message;
