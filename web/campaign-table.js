@@ -77,14 +77,25 @@
 
     // ``busy`` names the button that asked, so it shows the work until the
     // answer is back (interaction-state.js track, through campaign.command).
-    async function command(body, done, busy = null) {
+    // The table's changes reach the server one at a time, in the order they
+    // were made: two in flight can be answered the other way round. Pressing
+    // Undo straight after typing a token's name saves the name as the field
+    // loses focus, and that save's "Saved." could land over what Undo said.
+    let queue = Promise.resolve();
+    function command(body, done, busy = null) {
       const current = active();
-      if (!current) return null;
-      try {
-        const result = await campaign.command({campaign_id: current.id, ...body}, busy ? {busy} : {});
-        if (done) status(done);
-        return result;
-      } catch (error) { status(error.message); return null; }
+      if (!current) return Promise.resolve(null);
+      const send = async () => {
+        try {
+          const result = await campaign.command({campaign_id: current.id, ...body}, busy ? {busy} : {});
+          if (done) status(done);
+          return result;
+        } catch (error) { status(error.message); return null; }
+      };
+      // ``send`` answers null rather than failing, so the queue never stalls.
+      const sent = queue.then(send);
+      queue = sent;
+      return sent;
     }
 
     function mount() {
