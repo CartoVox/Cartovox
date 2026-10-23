@@ -194,6 +194,10 @@
             }
             actions.cancelCandidatePreview({ hide: true });
             const changedWorld = state.activeWorldId !== world.id;
+            // The same world rebuilt: its landmarks, routes and walls are
+            // read again, or the overlay goes on showing the world before it.
+            const rebuilt = !changedWorld
+              && state.activeWorldData?.active_revision !== world.active_revision;
             // An author opening a world (the Library, Resume, the switcher, the
             // gallery, app start) gets it as it is: its home map, no tool panel,
             // no overlay. A reload of the open world (an adopted rebuild draft)
@@ -258,7 +262,7 @@
             await actions.loadMapCatalog();
             await services.climateLabDomain?.worldChanged?.(world.id);
             await actions.loadTravelLab({ force: true });
-            await actions.loadWorldExploration({ force: changedWorld });
+            await actions.loadWorldExploration({ force: changedWorld || rebuilt });
             // A rebuilt world places its deposits again from the new rock.
             services.depositsDomain.reset();
             await actions.loadCampaigns({ force: true });
