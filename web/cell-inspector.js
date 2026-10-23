@@ -169,8 +169,8 @@
       }
 
       // The soil's water through the year: how full it is each season, what
-      // the plants could take of what the warmth asked for, and the year's
-      // shortfall and overflow (Thornthwaite's water balance).
+      // the plants could take of what the sunlight asked for, and the year's
+      // shortfall and overflow (Thornthwaite and Mather's water balance).
       function soilWaterRows(soil) {
         const seasons = ['midwinter', 'spring', 'midsummer', 'autumn'].map(name => soil.seasons?.[name]);
         const mm = currentUnits() === 'imperial' ? 1 : 0;

@@ -42,7 +42,7 @@ FIELD_CONTRACTS = {
     "snowpack_initial_mm": {"units": "mm water equivalent", "minimum": 0.0},
     "snow_accumulation_mm_yr": {"units": "mm water equivalent/year", "minimum": 0.0},
     "snow_model_version": {"units": "version", "minimum": 1, "maximum": 2},
-    "soil_water_model_version": {"units": "version", "minimum": 2, "maximum": 2},
+    "soil_water_model_version": {"units": "version", "minimum": 3, "maximum": 3},
     "soil_water_capacity_mm": {"units": "mm", "minimum": 1.0, "maximum": 2000.0},
     **{f"soil_water_{key}_mm": {"units": "mm/year", "minimum": 0.0}
        for key in ("pet", "aet", "deficit", "surplus")},

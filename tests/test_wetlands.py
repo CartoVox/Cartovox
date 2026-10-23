@@ -22,10 +22,21 @@ W, H = 48, 24
 
 
 def _world(*, t_ann, t_hot, t_cold, precip, slope, dry_share=0.3,
-           river=False, floodplain_share=0.0, tides=None, lake=None):
-    """One climate everywhere, on land at 200 m."""
+           river=False, floodplain_share=0.0, tides=None, lake=None, latitudes=None):
+    """One climate everywhere, on land at 200 m.
+
+    ``latitudes`` (degrees from the equator, both hemispheres) keeps the land
+    to the latitudes the climate belongs to, sea elsewhere. The soil's summer
+    demand reads each latitude's sunlight (Priestley and Taylor's, from net
+    radiation, world/soil_water.py), so a boreal climate spread over the
+    tropics would be a boreal summer under a tropical sun.
+    """
     grid = Grid(W, H, 6371.0)
     shape = (H, W)
+    land = np.ones(shape, bool)
+    if latitudes is not None:
+        lat = np.abs(np.broadcast_to(grid.lat2d_deg, shape))
+        land = (lat >= latitudes[0]) & (lat < latitudes[1])
     full = lambda value: np.full(shape, float(value))
     precip = full(precip)
     climate = SimpleNamespace(
@@ -40,7 +51,7 @@ def _world(*, t_ann, t_hot, t_cold, precip, slope, dry_share=0.3,
         salt_pan=np.zeros(shape, bool), tides=tides,
         is_river=np.full(shape, bool(river)),
         floodplain_width_km=cell_km * floodplain_share)
-    return grid, np.full(shape, 200.0), np.ones(shape, bool), climate, hydro
+    return grid, np.where(land, 200.0, -200.0), land, climate, hydro
 
 
 def _classify(world, **overrides):
@@ -49,11 +60,19 @@ def _classify(world, **overrides):
     return classify(grid, cfg, elev, land, climate, hydro)
 
 
+_SEA = [BIOME_INDEX[k] for k in ("ocean", "shelf", "reef")]
+
+
 def _share(biome, key):
-    return float(np.mean(biome == BIOME_INDEX[key]))
+    """The share of the land's cells that are ``key``."""
+    land = ~np.isin(biome, _SEA)
+    return float(np.mean(biome[land] == BIOME_INDEX[key]))
 
 
-BOREAL = dict(t_ann=0.0, t_hot=15.0, t_cold=-15.0)
+#: A boreal climate at boreal latitudes: Earth's boreal peatlands lie mostly
+#: at 50-70°N (Hugelius et al. 2020, *PNAS* 117:20438), and the clay-belt and
+#: Hudson Bay lowland mires reach south to about 48°N.
+BOREAL = dict(t_ann=0.0, t_hot=15.0, t_cold=-15.0, latitudes=(45.0, 70.0))
 WARM_TEMPERATE = dict(t_ann=17.0, t_hot=27.0, t_cold=6.0)
 TROPICAL = dict(t_ann=25.0, t_hot=28.0, t_cold=22.0)
 
@@ -121,9 +140,10 @@ def test_no_bog_where_the_rain_does_not_outrun_evaporation_or_summers_are_hot():
 def test_a_bog_thins_the_forest_the_climate_would_grow():
     bog_world = _world(**BOREAL, precip=450.0, slope=0.001)
     forest_world = _world(**BOREAL, precip=450.0, slope=0.01)
+    land = bog_world[2]
     _b, bog_canopy, _a = _classify(bog_world)
     _b, forest_canopy, _a = _classify(forest_world)
-    assert bog_canopy.mean() < 0.7 * forest_canopy.mean()
+    assert bog_canopy[land].mean() < 0.7 * forest_canopy[land].mean()
 
 
 # ---- rivers: marsh and swamp ------------------------------------------------
@@ -277,8 +297,8 @@ def test_a_written_wetland_holds_on_any_slope_but_never_over_a_desert():
     grid, elev, land, clim, hydro = _world(**BOREAL, precip=450.0, slope=0.02)
     cfg = apply_dict_overrides(CONFIG, {"desert_min_area_km2": 0.0})
     biome, _c, _a = classify(grid, cfg, elev, land, clim, hydro, wetland_wish=wish)
-    assert np.all(biome[:, :24] == BIOME_INDEX["bog"])
-    assert np.all(biome[:, 24:] == BIOME_INDEX["taiga"])
+    assert np.all(biome[:, :24][land[:, :24]] == BIOME_INDEX["bog"])
+    assert np.all(biome[:, 24:][land[:, 24:]] == BIOME_INDEX["taiga"])
 
     grid, elev, land, clim, hydro = _world(t_ann=22.0, t_hot=32.0, t_cold=12.0,
                                            precip=90.0, slope=0.0)

@@ -47,13 +47,25 @@ def simulate(ctx, monkeypatch):
 
 
 def final_reference(ctx, terrain, climates):
-    """An independent solve on the final terrain, from the first pass's air.
+    """An independent solve on the final terrain, from the first pass's air
+    and soil.
 
-    The final pass starts where the first pass left each season's air
+    The final pass starts where the first pass left each season's air, and
+    its land returns what the first pass's soil evaporated
     (world/override.py), so the same start reproduces it bit for bit."""
-    warm = climates[0].moisture_states() if len(climates) > 1 else None
     return Climate(ctx.grid, ctx.cfg, terrain.elev, terrain.land,
-                   orbital_state=terrain.clim.orbital_state).run(warm_start=warm)
+                   orbital_state=terrain.clim.orbital_state).run(
+                       **first_pass_start(ctx, climates))
+
+
+def first_pass_start(ctx, climates):
+    """What a build's final climate pass is handed from its first."""
+    if len(climates) < 2:
+        return {}
+    from world.soil_water import climate_evaporation
+    first = climates[0]
+    return {"warm_start": first.moisture_states(),
+            "land_evaporation": climate_evaporation(ctx.grid, ctx.cfg, first, first.land)}
 
 
 def as_saved(ctx, climate):
@@ -112,11 +124,10 @@ def test_final_climate_and_water_use_finished_ground_without_a_second_erosion(tm
     assert ('erosion_flow_model_version' in terrain.hyd.export_fields()) == changed
     # An independent solve on the actual final terrain gives the published
     # temperature and rainfall, without any lapse-only shortcut. It starts
-    # from the first pass's air, as the build's final pass does.
-    warm = climates[0].moisture_states() if changed else None
+    # from the first pass's air and soil, as the build's final pass does.
     reference = as_saved(ctx, climate_run(Climate(ctx.grid, ctx.cfg, terrain.elev, terrain.land,
                                                   orbital_state=terrain.clim.orbital_state),
-                                           warm_start=warm))
+                                           **first_pass_start(ctx, climates)))
     if changed:
         np.testing.assert_array_equal(reference.temp_annual, terrain.clim.temp_annual)
         np.testing.assert_array_equal(reference.precip_annual, terrain.clim.precip_annual)

@@ -102,7 +102,31 @@ SUBTROPICAL_RIDGE_SHIFT_DEG = 4.0
 #: ridge as strong in summer as in winter held the summer subtropics under
 #: winter's sinking air: 25-35° got its rain only in winter and two thirds
 #: of Earth's over the year (packet docs/scientific-evidence/earth-rain-5-2026-10-17).
-RIDGE_SUMMER_WEAKENING = 0.4
+#: At 0.4 the summer ridge stood 9.9 hPa over the trough, more than Earth's,
+#: and once the land boost no longer carried the monsoon to 25° its sinking
+#: air held the summer 30-35° drier than before; at 0.6 it is 8.6 (packet
+#: docs/scientific-evidence/tropical-heat-lows-2026-10-23).
+RIDGE_SUMMER_WEAKENING = 0.6
+#: The equatorial trough's width, degrees of latitude (the e-folding of its
+#: Gaussian), and how much wider it runs over land. Over the oceans the ITCZ
+#: is a narrow line of converging trades; over the tropical continents the
+#: rain belt is broad and lies apart from the surface convergence, over Africa
+#: some 15-20° of latitude in every season (Nicholson 2018, Bull. Amer. Meteor.
+#: Soc. 99:337-348). At the ocean's width over land, the trough's convergence
+#: reached a continent's interior only as it crossed it: equatorial lowlands
+#: 800 km or more from the sea got 1,617 mm against 1,874 on Delta V11, whose
+#: uplands' standing highs (packet
+#: docs/scientific-evidence/tropical-heat-lows-2026-10-23) had pushed the
+#: trades' convergence onto them. The width over land is
+#: ``EQUATORIAL_TROUGH_WIDTH_DEG`` times 1 plus ``LAND_RAIN_BELT_WIDENING``
+#: times the smoothed land share (``land_pull``): 1.135 under a continent.
+#: Wider, the land took more of the planet's held rain from the seas beside
+#: it and the zonal 15-20° fell under 881 mm (1.15 alone: 876), and a
+#: continent's wettest equatorial core, under the trough's axis, lost some of
+#: its convergence to the belt's flanks (packet
+#: docs/scientific-evidence/wet-lowlands-2026-10-23).
+EQUATORIAL_TROUGH_WIDTH_DEG = 11.0
+LAND_RAIN_BELT_WIDENING = 0.135
 
 #: How far behind the sun the belts over the sea run, as a share of the year.
 #: The ITCZ follows the warmest surface, and the sea's mixed layer warms a
@@ -170,17 +194,52 @@ SEA_ICE_RAMP_C = 14.0
 #: much as the tropics and land poleward of 55° evaporated 0.18-0.2 of its rain,
 #: against Earth's 0.4-0.6 (prognostic-evaporation packet, Oki & Kanae 2006,
 #: Science 313:1068-1072); the cold interiors could not pass rain inland.
-RECYCLE_THAW_C = 5.0
 RECYCLE_REFERENCE_C = 24.0
+#: ``land_recycle`` at which the land returns the soil's own evaporation
+#: (``Climate.run(land_evaporation=...)``); a world set wetter or drier
+#: returns that much more or less of it.
+LAND_RECYCLE_REFERENCE = 0.68
 
 #: Rain-out per 30000 s transport step, as a multiple of the lift terms. At 1
 #: the column's moisture lasted about 17 days between evaporation and rain,
 #: twice Earth's 8.9 ± 0.4 days (van der Ent & Tuinenburg 2017, HESS
 #: 21:779-790), so vapour from land travelled twice as far and most of it
-#: rained over the sea. At 2 it lasts about 9 days and the share of land rain
-#: that land evaporated rises toward Earth's (packet
-#: docs/scientific-evidence/moisture-recycling-2026-10-15).
-RAINOUT_EFFICIENCY = 2.0
+#: rained over the sea. At 2 it lasted about 9 days and the share of land rain
+#: that land evaporated rose toward Earth's (packet
+#: docs/scientific-evidence/moisture-recycling-2026-10-15). Since then the
+#: rain-out over dry ground, the land's afternoon convection and the tropical
+#: convergence gain shortened it to 7.6 days; at 1.9 it is about 8.2 (packet
+#: docs/scientific-evidence/tropical-heat-lows-2026-10-23).
+RAINOUT_EFFICIENCY = 1.9
+
+#: Rain falling on dry ground partly evaporates on the way down. Over dry land
+#: the boundary layer is deep and dry and the cloud base high, and a share of
+#: the rain evaporates before it reaches the ground: about 30% below cloud
+#: bases 1.6 km up over the semi-arid South African plateau (Rosenfeld & Mintz
+#: 1988, J. Appl. Meteor. 27:209-215), all of it as virga under the high bases
+#: of the deserts. That water stays in the passing air and travels on. Without
+#: it a column over dry ground rained the same share of its water as over a
+#: forest, and dry interiors stayed dry only because the land gave back less
+#: than it does: land that evaporated what its soil does (Budyko's share, the
+#: land-evaporation packet) rained its vapour out again on them and lost them
+#: (packet docs/scientific-evidence/rain-out-over-dry-ground-2026-10-22). The
+#: share evaporated rises from none on humid ground to
+#: ``SUBCLOUD_EVAPORATION_MAX`` on arid ground, read by the aridity index
+#: (the season's rain over its demand): humid from 0.65, arid under 0.2, the
+#: UNEP classes (Middleton & Thomas 1997, World Atlas of Desertification).
+#: The demand is Priestley and Taylor's (1972) for wet ground, 1.26 s/(s +
+#: gamma) Rn / lambda: about 1,780 mm a year at 24 °C under the 150 W/m2 of
+#: net radiation the equatorial forests take in under Earth's 418 W/m2 of
+#: annual-mean equatorial sunlight, scaled by the climate's own evaporative
+#: demand (``_evaporative_demand``) and the planet's sunlight. The ground's
+#: rain is the solve's own over the last whole cycle of the storm wander, in
+#: millimetres by the calibration of the air it started from (a warm start's,
+#: or a window's saved world's) or, from dry air, by the planet's mean rain
+#: (``global_mean_precip_mm``).
+SUBCLOUD_EVAPORATION_MAX = 0.5
+SUBCLOUD_ARIDITY = (0.2, 0.65)
+WET_GROUND_DEMAND_MM = 1780.0
+EARTH_EQUATOR_SUNLIGHT_WM2 = 418.0
 
 #: Sinking air is measured against the subsidence that a quarter of the
 #: planet's area exceeds. Measured against the strongest 3% of grid cells, as
@@ -260,6 +319,170 @@ TROPICAL_WAVE_LAT_DEG = (5.0, 10.0, 16.0, 22.0)
 #: poleward edge, and the ITCZ and equatorial land fell a tenth under
 #: Earth's (packet docs/scientific-evidence/earth-rain-5-2026-10-17).
 TROPICAL_WAVE_CONVERGENCE_LIMIT = 0.3
+
+#: Tropical land drew the ocean's moisture in too weakly once it evaporated
+#: what its soil does (packet
+#: docs/scientific-evidence/tropical-convergence-2026-10-22). Three terms:
+#:
+#: Convection reads the ground's warmth against the air above it. In the
+#: tropics that air is nearly the same temperature everywhere at a given
+#: height (Sobel, Nilsson & Polvani 2001, J. Atmos. Sci. 58:3650-3665), so
+#: a plateau 1.2 km up at 23 °C is as warm against it as a 30 °C coast. Read
+#: as a 23 °C surface, as it was, high ground convected like a cool sea and
+#: the equatorial uplands were the driest equatorial land. The ground's
+#: height is added back at the lapse rate.
+#:
+#: Over land convection follows the afternoon. Land rain peaks in the late
+#: afternoon, over the sea at night and much more weakly (Dai 2001, J. Climate
+#: 14:1112-1128; Yang & Slingo 2001, Mon. Weather Rev. 129:784-801), because
+#: the ground heats the air it convects from by day: humid tropical land
+#: runs some 8-10 °C between night and afternoon (New et al. 2002, Clim. Res.
+#: 21:1-25), the sea under 1 °C. Land's convective warmth is its mean plus
+#: half that range.
+#:
+#: Converging air inside the Hadley cells rises in deep convection and rains
+#: the moisture it gathers; outside them convergence lifts stable air and the
+#: fronts (``STORM_TRACK_LIFT``) do most of the raining. The convergence lift
+#: is ``TROPICAL_CONVERGENCE_GAIN`` times as strong inside the tropics, fading
+#: between 16° and 6° short of the Hadley edge (``hadley_edge_deg``).
+LAND_AFTERNOON_C = 4.5
+TROPICAL_CONVERGENCE_GAIN = 1.5
+TROPICAL_CONVERGENCE_EDGE_DEG = (6.0, 16.0)
+
+#: Rain over high ground falls from the vapour above it. The carried moisture
+#: is the whole column's, and most of it lies low: specific humidity falls
+#: off with a scale height of about 2-2.5 km, so the tropics' 45-50 mm of
+#: precipitable water over the sea is a third of that over a 3 km plateau
+#: (Reitan 1963, J. Appl. Meteor. 2:776-779). By day upslope winds lift the
+#: valleys' moist air onto high ground, so the scale is set a little above
+#: the vapour's own, at 3 km. Inside the Hadley cells
+#: (``_inner_tropics``) the convergence and convection terms over land rain
+#: exp(-height / ``VAPOUR_SCALE_HEIGHT_KM``) of what they would over the
+#: coast; the orographic term is the low air forced up the slope and keeps
+#: its strength, and the rest of the column stays in the air and travels on.
+#: Without it, once tropical uplands became heat lows
+#: (``LATENT_LOW_HPA_PER_MM_DAY``), the uplands rained the trades' moisture
+#: as if it lay at sea level: land above 1,000 m within 10° of the equator
+#: went from 707 to 1,682 mm, against the 1,000-2,000 of Earth's East African
+#: and Ethiopian highlands, and the lowland interiors beside them dried.
+#: Applied beyond the tropics too, at 2.5 km, it took 30-35° land under its
+#: mark (444 mm; packet docs/scientific-evidence/wet-lowlands-2026-10-23).
+VAPOUR_SCALE_HEIGHT_KM = 3.0
+
+#: Tropical uplands are heat lows, not standing highs (packet
+#: docs/scientific-evidence/tropical-heat-lows-2026-10-23). Two terms in the
+#: sea-level pressure:
+#:
+#: Inside the Hadley cells (the convergence gain's fade above) the thermal
+#: term reads the sea-level-equivalent warmth, as convection does: under the
+#: tropics' nearly level free air a plateau is as warm against it as the
+#: coast. Read from the raw surface temperature, as it was, every tropical
+#: upland stood under a high of some 2.8 hPa per kilometre of height, the
+#: carrier diverged over equatorial land above 800 m, and the fifth of
+#: equatorial land above 1,500 m got about 670 mm. Outside the tropics the free air is not level
+#: and the raw reading stands; read there too, the subtropical uplands drew
+#: the rain off the lowlands around them (25-35° lowlands lost two fifths).
+#:
+#: Where it rains, the latent heat its rain releases is a heat low (Gill
+#: 1980, QJRMS 106:447-462): the Amazon's, the Congo's and the Maritime
+#: Continent's lows. The surface temperature misses it over land, because
+#: wet ground is cooler than dry. Each mm a day of an earlier solve's rain
+#: above its latitude's mean lowers the pressure ``LATENT_LOW_HPA_PER_MM_DAY``
+#: hPa. Rain under the mean raises nothing: those places' pressure is their
+#: warmth's. The response is equatorially trapped: full within Gill's
+#: equatorial length (c / 2 beta)^1/2 and gone beyond twice it; a slower or
+#: smaller planet's reaches further, never past the convergence gain's fade.
+#: ``LATENT_LOW_WAVE_SPEED_MS`` lies between the dry first baroclinic mode's
+#: 45-50 m/s and the 15-20 m/s of convectively coupled Kelvin waves (Wheeler
+#: & Kiladis 1999, J. Atmos. Sci. 56:374-399): about 890 km (8°) on Earth.
+#: At 50 m/s (9.4°) the low reached the monsoon belt and the ITCZ fell 17 mm.
+#: It reads the year's rain, the convective centres that stand all year. The
+#: season's own rain moved with the land's rain belt and pulled it off the
+#: equator at the solstices; off the equator the season is the monsoon
+#: trough's (``MONSOON_LATENT_HPA_PER_MM_DAY``). Once that trough read the
+#: off-equatorial rain, 0.4 drew more of the ITCZ's sea rain onto equatorial
+#: land than it needs (the packet's lever table: ITCZ 2,050 mm at 0.4 and
+#: 2,053 at 0.3, equatorial land 1,811 and 1,797): at 0.3 the Maritime
+#: Continent's 5-6 mm a day above its latitude's mean is a low of about 1.5
+#: hPa before smoothing (packet
+#: docs/scientific-evidence/subtropical-monsoon-2026-10-23).
+#:
+#: The low spreads over the equatorial Rossby radius (c / beta)^1/2, about
+#: 1,280 km on the default planet, the scale at which a tropical heat
+#: source's pressure response is balanced (Gill 1980), not over the 550 km
+#: at which sea-level pressure is resolved. Spread at 550 km, each wet coast
+#: and each wet range drew a low the size of itself, and the convergence of
+#: a continent's lowland interior went to its edges; spread at the radius,
+#: a broad wet basin is one low (packet
+#: docs/scientific-evidence/wet-lowlands-2026-10-23).
+#:
+#: With the land's heat lows in the pressure, the land boost
+#: (``itcz_land_boost``) carries less of the land's rain belt: 0.4, from
+#: 0.85, at which the trough over a continent stood 17° off the equator at
+#: the solstices and equatorial land rained some 290 mm a year then.
+LATENT_LOW_HPA_PER_MM_DAY = 0.3
+LATENT_LOW_WAVE_SPEED_MS = 36.0
+
+#: The summer monsoon trough (packet
+#: docs/scientific-evidence/subtropical-monsoon-2026-10-23). With the land
+#: boost at 0.4 the trough over a continent no longer reached the summer
+#: subtropics, and their margins dried: land at 25-30° fell from 530 to 423
+#: mm and the zonal 15-25° by a ninth, most of it over the seas beside the
+#: land. A monsoon's trough is the latent heat of its own rain: off the
+#: equator a heat source draws in a low of its own (Gill 1980), and the
+#: summer monsoons' rain over South Asia, West Africa and North America is
+#: what holds the summer subtropical highs over the oceans to their west and
+#: the sinking air over the deserts there (Rodwell & Hoskins 1996, QJRMS
+#: 122:1385-1404; 2001, J. Climate 14:3192-3211). The rain sits where the air
+#: near the ground is warm and moist, not where it is hottest (Nie, Boos &
+#: Kuang 2010, J. Climate 23:4416-4428), and once the overturning reaches
+#: the summer subtropics it is the monsoon's heating, not the equator's, that
+#: sets it (Bordoni & Schneider 2008, Nature Geosci. 1:515-519).
+#:
+#: Each mm a day of an earlier solve's rain in the season, above its
+#: latitude's mean, lowers the pressure ``MONSOON_LATENT_HPA_PER_MM_DAY`` hPa.
+#: It reads the season, as the equatorial latent low reads the year, and
+#: only beyond the equatorial Rossby radius (c / beta)^1/2, full from twice
+#: it (11-23° on Earth at ``LATENT_LOW_WAVE_SPEED_MS``, 12-24° on the
+#: default planet), where heating draws in a local, off-equatorial low;
+#: within it the equatorial latent low's year stands. It fades out across
+#: the Hadley edge (``MONSOON_TROUGH_POLEWARD_DEG``). A desert does not rain,
+#: so it draws no monsoon trough, and the sinking air on the monsoon's
+#: western flank stays (Rodwell & Hoskins). Off the equator the planet's
+#: turning holds a heat source's low in balance, where near the equator
+#: gravity waves spread the heating out and the pressure barely moves (the
+#: weak temperature gradient; Sobel, Nilsson & Polvani 2001), so the same
+#: rain lowers the pressure more here than in the equatorial latent low:
+#: 0.7, at which the ITCZ and the 15-20° band both clear their marks. With the
+#: equatorial latent low at 0.4, the 15-20° rained 871 mm at 0.5 against
+#: main's 909, and at 0.8 the ITCZ fell to 2,047; read from 8° (beyond the
+#: equatorial trapping) at 0.5, the ITCZ fell to 2,014. Once the land's rain
+#: belt ran wider (``LAND_RAIN_BELT_WIDENING``) and rain over high ground read
+#: the vapour above it (``VAPOUR_SCALE_HEIGHT_KM``), the tropical land took
+#: more of the planet's held rain and the 15-20° fell under its mark at 0.7
+#: (867 mm). At 0.93 it clears it (883); at 1.1 (891) the trough drew the
+#: rain off the subtropical coasts' swamp forests (packet
+#: docs/scientific-evidence/wet-lowlands-2026-10-23).
+#:
+#: A first solve has no rain yet. There the surface's heating above its
+#: annual level (the seasons' mean, before the sea's currents), outside the
+#: equatorial trapping, stands in for where the monsoon will rain:
+#: ``MONSOON_TROUGH_HPA_PER_C`` hPa per °C, the sea weighted as the thermal
+#: term weights it (``_thermal_pressure_weight``), spread at
+#: ``MONSOON_TROUGH_SMOOTHING_KM``. That is the land-sea contrast of the
+#: classical monsoon (Webster et al. 1998, J. Geophys. Res.
+#: 103:14451-14510), and the summer seas beside the land, where the western
+#: Pacific's and the Bay of Bengal's troughs lie. It is set so that a single
+#: solve, a candidate card's, rains on the subtropical margins as a built
+#: world does: on the Balanced worlds its dry land is 21.5% against the
+#: built 21.1% (without it 25.5% against 21.4%), and the rain-belt test
+#: world's single solve rains 732 mm at 15-20° (626 without it; 733 with the
+#: land boost at 0.85). Read from the land alone it had to be 1.5 to clear
+#: that world's 680 mm, and then its land rained more than 0.65 of its sea.
+MONSOON_LATENT_HPA_PER_MM_DAY = 0.93
+MONSOON_TROUGH_HPA_PER_C = 1.2
+MONSOON_TROUGH_SMOOTHING_KM = 1000.0
+MONSOON_TROUGH_POLEWARD_DEG = (-4.0, 4.0)
 
 #: Transient eddies (packet docs/scientific-evidence/earth-rain-2-2026-10-16).
 #: Travelling storms grow on the horizontal temperature gradient: the Eady
@@ -351,6 +574,23 @@ UPWELLING_STABLE_C = 5.0
 #: not settled by then counts its last ``MOISTURE_AVERAGE_STEPS``.
 MOISTURE_SETTLE_TOLERANCE = 3.0e-4
 MOISTURE_AVERAGE_STEPS = 36
+#: A warm-started solve (a build's final pass, a quick look's second, a local
+#: rebuild's window) starts from air that settled under an earlier forcing,
+#: and it relaxes to its own along one slow mode: handed the soil's
+#: evaporation, a build's final pass changed its air each cycle by about two
+#: thirds of the cycle before, all one way, and took 82 steps to settle.
+#: When two cycles' drifts are this aligned (their cosine, area-weighted) and
+#: shrink at a rate inside ``MOISTURE_EXTRAPOLATION_RATE``, the solve adds
+#: the rest of that geometric series at once (``Climate._settle_ahead``) and
+#: settles in 64. The air must still pass ``MOISTURE_SETTLE_TOLERANCE``
+#: over a whole unaltered cycle before any rain is counted
+#: (docs/scientific-evidence/climate-settle-ahead-2026-10-23).
+MOISTURE_EXTRAPOLATION_ALIGNMENT = 0.85
+MOISTURE_EXTRAPOLATION_RATE = (0.3, 0.85)
+#: The storm wander's twelve noise fields are drawn by the season workers
+#: at once from this many cells (a 256 x 128 grid) on: a run's serial
+#: preamble spent 0.7 s of a 720 x 360 climate drawing them one by one.
+STORM_WANDER_THREAD_CELLS = 256 * 128
 #: A short solve (a preview's few steps) still lets this share of its steps
 #: fill the air before counting.
 MOISTURE_SPIN_UP_SHARE = 0.25
@@ -686,14 +926,18 @@ class Climate:
     # ------------------------------------------------------------------
 
     def pressure_field(self, temp, decl, *, _land_pull=None, _thermal_weight=None,
-                       _sea_decl=None):
+                       _sea_decl=None, _sea_level_lift=None, _latent=None,
+                       _monsoon=None):
         """
         Modeled sea-level pressure anomaly in hPa, not absolute pressure.
 
-        Two ingredients: the fixed zonal cell structure (equatorial trough,
-        subtropical ridge, subpolar trough, polar high) and thermal highs/lows
-        driven by how far the surface departs from its own latitude's mean.
-        The second term is what produces monsoons.
+        Four ingredients: the fixed zonal cell structure (equatorial trough,
+        subtropical ridge, subpolar trough, polar high), thermal highs/lows
+        driven by how far the surface departs from its own latitude's mean,
+        ``_latent``, the heat lows of an earlier solve's rain
+        (``_latent_low``), and the summer monsoon trough: ``_monsoon``, an
+        earlier solve's season of rain (``_monsoon_latent``), or without one
+        the surface's heating above its annual level (``_monsoon_trough``).
         """
         cfg, g = self.cfg, self.g
         lat = g.lat2d_deg
@@ -727,8 +971,11 @@ class Climate:
         slow = smoothstep(48.0, 480.0, float(cfg.day_length_hours))
         subpolar = (SUBPOLAR_TROUGH_HPA * (1.0 - 0.5 * slow)
                     * self._westerly_season_strength(temp))
+        # The trough runs wider over land (``LAND_RAIN_BELT_WIDENING``).
+        trough_width = EQUATORIAL_TROUGH_WIDTH_DEG * (
+            1.0 + LAND_RAIN_BELT_WIDENING * land_pull)
         p = (
-            -EQUATORIAL_TROUGH_HPA * np.exp(-((y / 11.0) ** 2))
+            -EQUATORIAL_TROUGH_HPA * np.exp(-((y / trough_width) ** 2))
             + SUBTROPICAL_RIDGE_HPA * np.exp(-(((np.abs(y_ridge) - he) / 13.0) ** 2))
             * (1.0 - RIDGE_SUMMER_WEAKENING * np.clip(sun * np.sign(lat), 0.0, 1.0))
             - subpolar * np.exp(-(((np.abs(lat) - fe) / np.where(
@@ -743,11 +990,20 @@ class Climate:
         # temperature (from advected SST anomalies, say) has no business
         # steering the wind, and the divergence of the wind it produces would
         # swamp the real circulation.
-        zonal_mean = temp.mean(axis=1, keepdims=True)
-        anom = g.smooth_km(temp - zonal_mean, cfg.pressure_smoothing_km)
+        # Inside the tropics the surface reads at its sea-level equivalent
+        # (the heat-low notes at ``LATENT_LOW_HPA_PER_MM_DAY``).
+        warmth = temp + (_sea_level_lift if _sea_level_lift is not None
+                         else self._sea_level_lift())
+        zonal_mean = warmth.mean(axis=1, keepdims=True)
+        anom = g.smooth_km(warmth - zonal_mean, cfg.pressure_smoothing_km)
         weight = (_thermal_weight if _thermal_weight is not None else
                   self._thermal_pressure_weight())
         p = p - cfg.thermal_pressure_gain * anom * weight
+        if _latent is not None:
+            p = p - _latent
+        if _monsoon is None:
+            _monsoon = self._monsoon_trough(temp - self._annual_level())
+        p = p - _monsoon
         if cfg.illumination_mode == "fixed":
             # Permanent thermal forcing replaces migrating terrestrial belts.
             # Retain the existing friction/Coriolis solver as an explicit proxy.
@@ -1214,13 +1470,17 @@ class Climate:
     # Transport helper
     # ------------------------------------------------------------------
 
-    def _noise_field(self, offset):
-        """Smooth large-scale random field on the sphere, for storm wander."""
+    def _noise_source(self):
+        """The seeded noise the storm wander is drawn from."""
         if getattr(self, "_noise_seed", None) != self.cfg.seed:
             from .sphere import Noise3D
             self._noise = Noise3D(self.cfg.seed + 5077)
             self._noise_seed = self.cfg.seed
-        return self._noise.fbm(self.g.xyz, 3, 5.0, 2.0, 0.5, offset=offset)
+        return self._noise
+
+    def _noise_field(self, offset):
+        """Smooth large-scale random field on the sphere, for storm wander."""
+        return self._noise_source().fbm(self.g.xyz, 3, 5.0, 2.0, 0.5, offset=offset)
 
     def _eddy_mix(self, field, strength, length_km):
         """
@@ -1367,16 +1627,37 @@ class Climate:
     # Precipitation
     # ------------------------------------------------------------------
 
-    def _storm_wander(self):
-        """Build this run's seeded perturbations; no seasonal state is reused."""
+    def _storm_wander(self, workers=1):
+        """Build this run's seeded perturbations; no seasonal state is reused.
+
+        ``workers`` draws the twelve noise fields that many at a time on a
+        large grid: each is whole-planet array work that releases the
+        interpreter, and they share only the seeded noise, read-only, so
+        every field is the one a serial draw makes."""
         cfg = self.cfg
         wander = []
         if cfg.storm_wander_ms > 0:
+            offsets = [base + 13.0 * k for k in range(6) for base in (41.0, 97.0)]
+
+            def drawn(offset):
+                return self.g.smooth(self._noise_field(offset), passes=6, weight=0.5)
+
+            if workers > 1 and self.elev.size >= STORM_WANDER_THREAD_CELLS:
+                from concurrent.futures import ThreadPoolExecutor
+                from .allocator import allocation_scope
+
+                def scoped(offset):
+                    with allocation_scope():
+                        return drawn(offset)
+
+                self._noise_source()
+                with ThreadPoolExecutor(max_workers=int(workers),
+                                        thread_name_prefix="storm-wander") as pool:
+                    fields = list(pool.map(scoped, offsets))
+            else:
+                fields = [drawn(offset) for offset in offsets]
             for k in range(6):
-                pe = self.g.smooth(
-                    self._noise_field(41.0 + 13.0 * k), passes=6, weight=0.5)
-                pn = self.g.smooth(
-                    self._noise_field(97.0 + 13.0 * k), passes=6, weight=0.5)
+                pe, pn = fields[2 * k], fields[2 * k + 1]
                 s = max(np.percentile(np.abs(pn), 90), 1e-9)
                 wander.append((pe / s * cfg.storm_wander_ms,
                                pn / s * cfg.storm_wander_ms))
@@ -1385,7 +1666,8 @@ class Climate:
 
     def precipitation(self, u, v, temp, sst, *, sst_anomaly=None, _wander=None,
                       _terrain_gradient=None, _pace=None, _cancel=None,
-                      _initial=None, _window=None, sunlight=None):
+                      _initial=None, _window=None, sunlight=None,
+                      _land_evaporation=None):
         """
         Moisture is picked up over warm water, carried by the wind, and
         dropped where the air is forced to rise: over mountains (orographic),
@@ -1410,6 +1692,11 @@ class Climate:
         ``sunlight`` is this sample's daily-mean sunlight, W/m2, which sets
         how much of its rain the land can evaporate (``_evaporative_demand``);
         without it the equinox's is read.
+
+        ``_land_evaporation`` is this season's soil evaporation from an
+        earlier solve (``soil_water.land_evaporation``): the land then
+        returns the soil's share of each step's rain and the water its store
+        gives, not the demand's share.
 
         ``_window`` solves only part of the planet (world/climate_window.py):
         ``{"crop": MoistureCrop, "boundary": full-grid tracers of the saved
@@ -1566,7 +1853,7 @@ class Climate:
         # does not act like a wall that wrings the air out on the beach.
         qsat_column = g.smooth(qsat_air, passes=10, weight=0.5)
         qsat_cap = qsat_column * 1.35
-        convective = np.clip((temp - 16.0) / 14.0, 0.0, 1.6)
+        convective = np.clip((self._convective_warmth(temp) - 16.0) / 14.0, 0.0, 1.6)
         # Sea colder than its latitude, under air the rest of the tropics
         # keeps warm, caps the boundary layer with an inversion (Klein &
         # Hartmann 1993, J. Climate 6:1587-1606): deep convection fades as the
@@ -1599,10 +1886,15 @@ class Climate:
         base_lift = (
             cfg.rainout_base
             + cfg.orographic_gain * upslope * 3.0e-3
-            + cfg.convergence_gain * conv_n * 0.02 * unstable
-            # Sinking air caps convection twice over: the trade-wind inversion
-            # stops warm, humid air below it from rising into deep cloud.
-            + cfg.convective_gain * convective * 0.012 * suppress * unstable
+            # Converging air in the Hadley cells rises in deep convection.
+            + (cfg.convergence_gain * conv_n * 0.02 * unstable * self._deep_convergence()
+               # Sinking air caps convection twice over: the trade-wind
+               # inversion stops warm, humid air below it from rising into
+               # deep cloud.
+               + cfg.convective_gain * convective * 0.012 * suppress * unstable)
+            # Over tropical high ground both rain from the vapour above it
+            # (``VAPOUR_SCALE_HEIGHT_KM``).
+            * self._vapour_above_ground()
         ) * suppress * RAINOUT_EFFICIENCY
         # Frontal lift, held back by sinking air like the rest. How much of it
         # rains depends on the air the front lifts, so it is applied below.
@@ -1613,6 +1905,21 @@ class Climate:
             STORM_TRACK_SATURATION * qsat_column, 1e-6)
         recycle = cfg.land_recycle * np.clip(
             self._evaporative_demand(temp, sunlight), 0.0, 1.0)
+        iterations = max(1, int(cfg.moisture_iterations))
+        average_steps = (moisture_average_steps(iterations) if self.counted_steps is None
+                         else max(1, min(int(self.counted_steps), iterations)))
+        land_store = None
+        if _land_evaporation is not None:
+            # The soil's year, from the solve before this one: the share of
+            # the rain it gave back while the rain lasted, and what its store
+            # gave beyond the rain, a steady flux in this solve's units.
+            gain = cfg.land_recycle / LAND_RECYCLE_REFERENCE
+            share = np.asarray(_land_evaporation["share"], dtype=float)
+            recycle = np.where(np.isnan(share), recycle, gain * np.nan_to_num(share))
+            land_store = np.where(self.land, gain * np.asarray(
+                _land_evaporation["flux_mm"], dtype=float) / (
+                    max(float(_land_evaporation["precip_scale"]), 1e-30)
+                    * average_steps), 0.0)
         land_recycle = np.where(self.land, recycle, 0.0)
         mixing_offsets = eddy_offsets(g, cfg.eddy_length_km)
         sea_uptake = np.where(self.ocean, sea_uptake, 0.0)
@@ -1630,6 +1937,8 @@ class Climate:
                     for x in (base_lift, storm_lift, front_capacity, qsat_sea,
                               qsat_cap, land_recycle, sea_uptake, eddy_weight,
                               qsat_ice, ice_uptake))
+            if land_store is not None:
+                land_store = take(land_store)
             domain = crop.grid
             total = crop.total
             boundary_tracers = _window["boundary"]
@@ -1642,6 +1951,26 @@ class Climate:
             evaporation_source = np.zeros(crop.shape)
             evapotranspiration_source = np.zeros(crop.shape)
             budget["initial_storage"] = total(q)
+
+        # Rain over dry ground (``SUBCLOUD_EVAPORATION_MAX``): the ground's
+        # demand in mm a year, and the calibration its rain is read in.
+        ground = self.land
+        ground_demand = (WET_GROUND_DEMAND_MM
+                         * (getattr(self, "_insol_ref", None) or EARTH_EQUATOR_SUNLIGHT_WM2)
+                         / EARTH_EQUATOR_SUNLIGHT_WM2
+                         * self._evaporative_demand(temp, sunlight))
+        if crop is not None:
+            ground, ground_demand = crop.take(ground), crop.take(ground_demand)
+        # The air an earlier solve left carries the calibration that solve read
+        # its ground in, so a solve from it (a build's final pass, a window)
+        # reads the same; a window on a saved world that kept none reads the
+        # world's own calibration.
+        ground_scale = None if _initial is None else _initial.get("ground_scale")
+        if ground_scale is None and _window is not None:
+            ground_scale = _window.get("precip_scale")
+        fixed_scale = ground_scale is not None
+        ground_rain, ground_steps = 0.0, 0
+        ground_keep = 1.0
 
         # The ice's own uptake, on the iced cells only: they are a few
         # tenths of the planet at most, and this runs on every step.
@@ -1656,7 +1985,6 @@ class Climate:
         prepared_flows = {}  # At most the six seeded wander states per call.
         report_step = _guarded_pace(_pace)
         stop_check = _cancel
-        iterations = max(1, int(cfg.moisture_iterations))
 
         def pace_transport(fraction):
             """Report this iteration's transport and stay stoppable inside it."""
@@ -1672,8 +2000,6 @@ class Climate:
                           else {'pace': pace_transport})
 
         cycle = len(wander) if wander else 1
-        average_steps = (moisture_average_steps(iterations) if self.counted_steps is None
-                         else max(1, min(int(self.counted_steps), iterations)))
         settle_by = iterations - average_steps
         counting_from = None
         settled_at = None
@@ -1681,6 +2007,13 @@ class Climate:
         change = None
         steps = 0
         cycle_air, cycle_steps = {}, 0
+        # A warm start's air settled under an earlier solve's forcing and
+        # relaxes to this one's at its slowest mode's pace, so a solve from
+        # one steps ahead along that mode (``MOISTURE_EXTRAPOLATION_ALIGNMENT``).
+        # A window's held edge does not drift, so a step leaves it held.
+        extrapolate = _initial is not None
+        reference_tracers = None
+        last_drift = None
         for it in range(max(0, int(cfg.moisture_iterations))):
             if counting_from is None and (settled_at is not None
                                           or it >= settle_by):
@@ -1731,6 +2064,9 @@ class Climate:
             # the westerlies have already wrung out, barely, so a storm track
             # keeps its rain shadows.
             lift = lift + storm_lift * np.clip(q / front_capacity, 0.0, 1.0)
+            # Over dry ground part of it evaporates on the way down and stays
+            # in the passing air.
+            lift = lift * ground_keep
 
             p = np.minimum(q, q * np.clip(lift, 0.0, 0.9))
             rain_fraction = np.divide(p, q, out=np.zeros_like(q), where=q > 0)
@@ -1741,6 +2077,17 @@ class Climate:
             q = q - p
             precip += p
             budget["precipitation"] += total(p)
+            # The ground's rain over the last whole wander cycle (the first
+            # step's until one has passed), and how dry that leaves it.
+            ground_rain = ground_rain + p
+            ground_steps += 1
+            if it == 0 or (phase + it + 1) % cycle == 0:
+                ground_keep, scale_read = self._subcloud_keep(
+                    domain, ground, ground_rain / ground_steps, ground_demand,
+                    ground_scale if fixed_scale else None, average_steps, total)
+                if not fixed_scale:
+                    ground_scale = scale_read
+                ground_rain, ground_steps = 0.0, 0
 
             # Continental moisture recycling. A large share of what falls on
             # vegetated land transpires straight back into the passing air and
@@ -1754,6 +2101,8 @@ class Climate:
             # advection produces Turing-style banding right across every
             # continent at the scale of the mixing length.
             returned = p * land_recycle
+            if land_store is not None:
+                returned = returned + land_store
             # Record the land source before boundary-layer mixing spreads it
             # across cell boundaries. Mixing conserves the declared source mass.
             evapotranspiration_source += returned
@@ -1779,7 +2128,17 @@ class Climate:
                               / max(total(q), 1e-30))
                     if change < MOISTURE_SETTLE_TOLERANCE:
                         settled_at = steps
+                    elif extrapolate:
+                        ahead, last_drift = self._settle_ahead(
+                            source_q, reference_tracers, q - reference,
+                            last_drift, total)
+                        if ahead is not None:
+                            source_q = ahead
+                            q = sum(source_q.values())
                 reference = q.copy()
+                if extrapolate:
+                    reference_tracers = {key: value.copy()
+                                         for key, value in source_q.items()}
             elif counting_from is not None:
                 if steps - counting_from > average_steps - cycle:
                     # The last whole cycle's air, averaged: what a window
@@ -1842,6 +2201,7 @@ class Climate:
                 "last_cycle_change": change,
                 "warm_start": _initial is not None,
                 "end_phase": (phase + steps) % cycle,
+                "ground_scale": ground_scale,
                 "window": None if crop is None else {
                     "rows": [int(x) for x in crop.window.rows],
                     "cols": [int(x) for x in crop.window.cols],
@@ -1861,9 +2221,166 @@ class Climate:
             "tracers": {key: value for key, value in settled_air.items()
                         if np.any(value)},
             "phase": (phase + steps) % cycle,
+            "ground_scale": ground_scale,
         }
 
         return precip
+
+    def _convective_warmth(self, temp):
+        """The warmth convection reads (``LAND_AFTERNOON_C``): the ground's
+        temperature at its sea-level equivalent, against the air above it,
+        and over land its afternoon's."""
+        return (temp + self.elev_km * self.cfg.lapse_rate_c_per_km
+                + np.where(self.land, LAND_AFTERNOON_C, 0.0))
+
+    def _inner_tropics(self):
+        """1 inside the Hadley cells, fading to 0 between 16° and 6° short of
+        their edge (``TROPICAL_CONVERGENCE_EDGE_DEG``)."""
+        edge = float(self.cfg.hadley_edge_deg)
+        inner, outer = (edge - TROPICAL_CONVERGENCE_EDGE_DEG[1],
+                        edge - TROPICAL_CONVERGENCE_EDGE_DEG[0])
+        return smoothstep(outer, inner, np.abs(self.g.lat2d_deg))
+
+    def _deep_convergence(self):
+        """How much harder converging air rains inside the Hadley cells
+        (``TROPICAL_CONVERGENCE_GAIN``): the gain inside, 1 beyond."""
+        return 1.0 + (TROPICAL_CONVERGENCE_GAIN - 1.0) * self._inner_tropics()
+
+    def _vapour_above_ground(self):
+        """The share of the column's vapour above the ground that tropical
+        convection and convergence rain from (``VAPOUR_SCALE_HEIGHT_KM``): 1
+        over the sea and beyond the tropics."""
+        above = np.exp(-self.elev_km / VAPOUR_SCALE_HEIGHT_KM)
+        return np.where(self.land, 1.0 + (above - 1.0) * self._inner_tropics(), 1.0)
+
+    def _sea_level_lift(self):
+        """What the thermal pressure term adds back to the surface
+        temperature: the ground's height at the lapse rate inside the
+        tropics, nothing beyond them (the heat-low notes at
+        ``LATENT_LOW_HPA_PER_MM_DAY``)."""
+        return self.surface_km * self.cfg.lapse_rate_c_per_km * self._inner_tropics()
+
+    def _wave_length_deg(self):
+        """(c / beta)^1/2 at the equator, degrees, for
+        ``LATENT_LOW_WAVE_SPEED_MS``: the equatorial Rossby radius."""
+        g, cfg = self.g, self.cfg
+        omega = 2.0 * np.pi / (float(cfg.day_length_hours) * 3600.0)
+        beta = 2.0 * omega / (g.radius_km * 1000.0)
+        return float(np.rad2deg(np.sqrt(LATENT_LOW_WAVE_SPEED_MS / beta)
+                                / (g.radius_km * 1000.0)))
+
+    def _equatorial_trapping(self):
+        """1 within Gill's equatorial length (c / 2 beta)^1/2
+        (``LATENT_LOW_WAVE_SPEED_MS``), fading to 0 at twice it, never past
+        the convergence gain's fade."""
+        length = self._wave_length_deg() / np.sqrt(2.0)
+        reach = float(self.cfg.hadley_edge_deg) - TROPICAL_CONVERGENCE_EDGE_DEG[0]
+        return smoothstep(min(2.0 * length, reach), min(length, reach),
+                          np.abs(self.g.lat2d_deg))
+
+    def _monsoon_edge(self):
+        """1 inside the Hadley cells, fading out across their edge
+        (``MONSOON_TROUGH_POLEWARD_DEG``)."""
+        edge = float(self.cfg.hadley_edge_deg)
+        return smoothstep(edge + MONSOON_TROUGH_POLEWARD_DEG[1],
+                          edge + MONSOON_TROUGH_POLEWARD_DEG[0], np.abs(self.g.lat2d_deg))
+
+    def _annual_level(self):
+        """The surface temperature's annual level, the seasons' mean, at the
+        ground's height: ``base_temperature`` without its seasonal swing."""
+        return self._annual_mean_raw - self.surface_km * self.cfg.lapse_rate_c_per_km
+
+    def _monsoon_trough(self, heating):
+        """A first solve's monsoon trough, hPa (``MONSOON_TROUGH_HPA_PER_C``):
+        the surface heated above its annual level, the sea weighted as the
+        thermal term weights it, outside the equatorial trapping and inside
+        the Hadley cells, spread at the trough's scale."""
+        window = (1.0 - self._equatorial_trapping()) * self._monsoon_edge()
+        heat = np.maximum(heating, 0.0) * self._thermal_pressure_weight() * window
+        return MONSOON_TROUGH_HPA_PER_C * self.g.smooth_km(heat, MONSOON_TROUGH_SMOOTHING_KM)
+
+    def _monsoon_latent(self, season_rain_mm):
+        """The monsoon trough, hPa by season, of an earlier solve's rain in
+        each season (``MONSOON_LATENT_HPA_PER_MM_DAY``): its excess over its
+        latitude's mean beyond the equatorial Rossby radius, at the scale
+        sea-level pressure is resolved at. None without the rain."""
+        if not season_rain_mm:
+            return None
+        g, cfg = self.g, self.cfg
+        radius = self._wave_length_deg()
+        reach = float(cfg.hadley_edge_deg) - TROPICAL_CONVERGENCE_EDGE_DEG[0]
+        window = smoothstep(min(radius, reach), min(2.0 * radius, reach),
+                            np.abs(g.lat2d_deg)) * self._monsoon_edge()
+        lows = {}
+        for name, rain in season_rain_mm.items():
+            heat = np.asarray(rain, dtype=float) / 365.25 * window
+            excess = np.maximum(heat - heat.mean(axis=1, keepdims=True), 0.0)
+            lows[name] = MONSOON_LATENT_HPA_PER_MM_DAY * g.smooth_km(
+                excess, cfg.pressure_smoothing_km)
+        return lows
+
+    def _latent_low(self, rain_mm):
+        """The heat low, hPa, of an earlier solve's annual rain
+        (``LATENT_LOW_HPA_PER_MM_DAY``): its excess over its latitude's mean,
+        trapped within twice Gill's equatorial length, spread over the
+        equatorial Rossby radius (never under the scale sea-level pressure is
+        resolved at). None without the rain."""
+        if rain_mm is None:
+            return None
+        g, cfg = self.g, self.cfg
+        heat = np.asarray(rain_mm, dtype=float) / 365.25 * self._equatorial_trapping()
+        excess = np.maximum(heat - heat.mean(axis=1, keepdims=True), 0.0)
+        radius_km = np.deg2rad(self._wave_length_deg()) * g.radius_km
+        return LATENT_LOW_HPA_PER_MM_DAY * g.smooth_km(
+            excess, max(radius_km, float(cfg.pressure_smoothing_km)))
+
+    def _subcloud_keep(self, domain, ground, rain, demand_mm, scale, steps, total):
+        """The share of each step's rain that reaches the ground (all of it at
+        sea and on humid ground, ``1 - SUBCLOUD_EVAPORATION_MAX`` on arid
+        ground) and the calibration it was read in. ``rain`` is one step's raw
+        rain, averaged over a wander cycle; ``scale`` turns the rain of
+        ``steps`` counted steps into mm a year, and without one the domain's
+        mean rain stands for ``global_mean_precip_mm``. The dryness is spread
+        as the land's returned water is, so a single cell's rain does not set
+        its own."""
+        if scale is None:
+            mean = total(rain) / max(total(np.ones_like(rain)), 1e-30)
+            scale = float(self.cfg.global_mean_precip_mm) / max(mean * steps, 1e-30)
+        aridity = np.divide(rain * (steps * float(scale)), demand_mm,
+                            out=np.full_like(rain, np.inf), where=demand_mm > 1e-9)
+        arid, humid = SUBCLOUD_ARIDITY
+        dry = np.where(ground, np.clip((humid - aridity) / (humid - arid), 0.0, 1.0), 0.0)
+        for _ in range(3):
+            dry = exchange_mix(domain, dry, 0.55)
+        return (1.0 - SUBCLOUD_EVAPORATION_MAX * np.where(ground, dry, 0.0),
+                float(scale))
+
+    @staticmethod
+    def _settle_ahead(tracers, before, drift, last_drift, total):
+        """Step a warm-started solve's air ahead along its slowest mode
+        (``MOISTURE_EXTRAPOLATION_ALIGNMENT``).
+
+        ``drift`` is the air's change over the cycle just run and
+        ``last_drift`` the cycle's before; ``before`` is each tracer at the
+        start of this cycle. When the two drifts point the same way and
+        shrink at a steady rate, the air is moving along one mode, and the
+        mode's remaining change, ``rate / (1 - rate)`` of this cycle's, is
+        added at once: Aitken's extrapolation of a geometric series. Returns
+        the tracers moved ahead, or None, and the drift the next cycle's is
+        to be read against (none after a step: the step's own change is not
+        the mode's).
+        """
+        if last_drift is None:
+            return None, drift
+        square = total(last_drift * last_drift)
+        rate = total(drift * last_drift) / max(square, 1e-300)
+        aligned = rate * np.sqrt(square / max(total(drift * drift), 1e-300))
+        low, high = MOISTURE_EXTRAPOLATION_RATE
+        if aligned < MOISTURE_EXTRAPOLATION_ALIGNMENT or not low <= rate <= high:
+            return None, drift
+        gain = rate / (1.0 - rate)
+        return {key: np.maximum(value + gain * (value - before[key]), 0.0)
+                for key, value in tracers.items()}, None
 
     def _storm_drift(self, storm, length_km=None, equatorward=False):
         """The storms' frontal lift carried poleward over their lives
@@ -1898,19 +2415,14 @@ class Climate:
         surface temperature times this sample's daily-mean sunlight over the
         planet's strongest annual sunlight, once the ground has thawed. Ice,
         snow and cloud are not read: the share it sets is of the rain."""
+        from .soil_water import equilibrium_share, thaw
         if sunlight is None:
             sunlight = self.insolation(self.declination(0.25), 0.25)
         reference = getattr(self, "_insol_ref", None) or float(np.max(sunlight))
-        gamma = 0.0665 * float(self.cfg.surface_pressure_bar)
-
-        def share(t):
-            es = 0.6108 * np.exp(17.27 * t / (t + 237.3))
-            slope = 4098.0 * es / (t + 237.3) ** 2
-            return slope / (slope + gamma)
-
+        pressure = float(self.cfg.surface_pressure_bar)
         t = np.clip(temp, -30.0, 45.0)
-        return (smoothstep(0.0, RECYCLE_THAW_C, t) * share(t)
-                / share(RECYCLE_REFERENCE_C)
+        return (thaw(t) * equilibrium_share(t, pressure)
+                / equilibrium_share(RECYCLE_REFERENCE_C, pressure)
                 * np.asarray(sunlight, dtype=float) / max(reference, 1e-9))
 
     def _eddy_activity(self, temp, smoothing_km):
@@ -1933,7 +2445,8 @@ class Climate:
     # Driver
     # ------------------------------------------------------------------
 
-    def run(self, progress=None, *, warm_start=None, window=None, boundary=None):
+    def run(self, progress=None, *, warm_start=None, window=None, boundary=None,
+            land_evaporation=None):
         """
         `progress(f)`, if given, is called with a 0..1 fraction as the run
         proceeds. Moisture transport is minutes of work on a full-resolution
@@ -1944,6 +2457,15 @@ class Climate:
         same world (the build's second pass on its finished terrain): each
         season's air starts where that run left it rather than dry, and the
         solve stops once it has settled again.
+
+        ``land_evaporation`` is the soil's evaporation by season from an
+        earlier solve's climate (``soil_water.land_evaporation``): the land
+        returns what the soil evaporated, its store carried between the
+        seasons, instead of the demand's share of each season's rain. A
+        build's final solve takes its first solve's soil, as it takes its air.
+        Its ``rain_mm``, the earlier solve's annual rain, sets the latent heat
+        lows in this solve's pressure (``_latent_low``), and its
+        ``season_rain_mm`` the monsoon trough (``_monsoon_latent``).
 
         ``window`` (a ``climate_window.ClimateWindow``) re-solves the moisture
         only inside that rectangle, with ``boundary`` (a
@@ -1979,6 +2501,17 @@ class Climate:
         damping = self._thermal_damping()
         land_pull = g.smooth(self.land.astype(float), passes=10, weight=0.6)
         thermal_weight = self._thermal_pressure_weight()
+        sea_level_lift = self._sea_level_lift()
+        # The heat lows of the rain an earlier solve left (the soil year's
+        # hand-over carries it); a first solve has none.
+        latent = self._latent_low((land_evaporation or {}).get("rain_mm"))
+        # The monsoon trough of that solve's seasons of rain; a first solve
+        # reads the surface's heating above its annual level instead.
+        monsoon = self._monsoon_latent((land_evaporation or {}).get("season_rain_mm"))
+
+        def season_monsoon(index):
+            return None if monsoon is None else monsoon.get(cfg.seasons[index])
+
         wind_constants = self._wind_constants()
         surface_ratio = self._surface_wind_ratio()
         terrain_gradient = self._rain_terrain_gradient()
@@ -1997,7 +2530,9 @@ class Climate:
             t = self.base_temperature(decl, ph, _damping=damping)
             p = self.pressure_field(
                 t, decl, _land_pull=land_pull, _thermal_weight=thermal_weight,
-                _sea_decl=self.declination(ph - ITCZ_SEA_LAG_YEARS))
+                _sea_decl=self.declination(ph - ITCZ_SEA_LAG_YEARS),
+                _sea_level_lift=sea_level_lift, _latent=latent,
+                _monsoon=season_monsoon(i))
             uu, vv = self.surface_wind(
                 *self.winds(p, _constants=wind_constants), _ratio=surface_ratio)
             prelim_u.append(uu)
@@ -2033,11 +2568,6 @@ class Climate:
         sst_reach = np.where(self.ocean, 1.0, coastal_reach * 0.75)
         circulation_sst = self.sst_anomaly * sst_reach
 
-        # Local to this invocation, rebuilt for every run/configuration. Only
-        # seeded spatial perturbations are shared; each season retains its
-        # own winds, temperature, rainfall and moisture accounting.
-        wander = self._storm_wander()
-
         # Pass 2: the real seasons.
         #
         # Rainfall may be solved at more points around the orbit than there are
@@ -2061,6 +2591,11 @@ class Climate:
         from .generation_performance import workers_for
         workers = workers_for(cfg, backend=getattr(g, 'gpu_backend', 'cpu'))
         self.execution_workers = workers
+        # Local to this invocation, rebuilt for every run/configuration. Only
+        # seeded spatial perturbations are shared; each season retains its
+        # own winds, temperature, rainfall and moisture accounting. Drawn by
+        # as many workers as the seasons will be solved by.
+        wander = self._storm_wander(workers)
         # Say this before the solve, not after it: the season loop is minutes
         # of silence, and a build that reports only once it is finished reads
         # as a build that has stopped.
@@ -2157,6 +2692,18 @@ class Climate:
                 return None
             return states[offset]
 
+        def season_evaporation(si):
+            """This season's soil evaporation, if one is given."""
+            seasons = (land_evaporation or {}).get("seasons") or {}
+            soil = seasons.get(cfg.seasons[si])
+            if soil is None or np.shape(soil["share"]) != self.elev.shape:
+                return None
+            # The store's flux turns into this solve's units by its own rain
+            # calibration: a window's is the saved world's; a whole solve's
+            # is not known until it ends, and the earlier solve's stands in.
+            return dict(soil, precip_scale=(boundary.precip_scale if crop is not None
+                                            else land_evaporation["precip_scale"]))
+
         def solve_season(si):
             # Annual terrain, currents and seeded perturbations are read-only.
             # Each worker owns its diagnostic and interpolation caches.
@@ -2181,7 +2728,9 @@ class Climate:
                 t = g.smooth(t, passes=2, weight=0.4)
                 p = worker.pressure_field(
                     t, decl, _land_pull=land_pull, _thermal_weight=thermal_weight,
-                    _sea_decl=worker.declination(ph - ITCZ_SEA_LAG_YEARS))
+                    _sea_decl=worker.declination(ph - ITCZ_SEA_LAG_YEARS),
+                    _sea_level_lift=sea_level_lift, _latent=latent,
+                    _monsoon=season_monsoon(si))
                 uu, vv = worker.winds(p, _constants=wind_constants)
                 su, sv = worker.surface_wind(uu, vv, _ratio=surface_ratio)
                 window_inputs = None
@@ -2201,6 +2750,7 @@ class Climate:
                         vv = np.where(outside, saved_v / surface_ratio, vv)
                     window_inputs = {
                         "crop": crop,
+                        "precip_scale": float(boundary.precip_scale),
                         "boundary": initial_state(si, offset)["tracers"],
                         "fill": {name: boundary_planes(held, name, t.shape)
                                  for name in ("precip_raw", "evaporation_raw",
@@ -2220,7 +2770,8 @@ class Climate:
                                           _cancel=probe_cancel,
                                           _initial=initial_state(si, offset),
                                           sunlight=worker.insolation(decl, ph),
-                                          _window=window_inputs)
+                                          _window=window_inputs,
+                                          _land_evaporation=season_evaporation(si))
                 rainfall = (pr * weights[offset] if rainfall is None
                             else rainfall + pr * weights[offset])
                 diagnostic = worker._last_moisture_diagnostic
@@ -2403,6 +2954,9 @@ class Climate:
             "transport_execution": {name: season["transport_execution"]
                                     for name, season in self.seasons.items()},
             "precip_calibration_scale": scale,
+            # What the land evaporated: the soil-water year an earlier solve
+            # left (``land_evaporation``), or the demand's share of the rain.
+            "land_evaporation": "soil_water" if land_evaporation is not None else "demand",
             "window": None if crop is None else {
                 "rows": [int(x) for x in window.rows],
                 "cols": [int(x) for x in window.cols],

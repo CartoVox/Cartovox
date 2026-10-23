@@ -97,13 +97,29 @@ def _saved_air(world_dir: str, cfg, height: int, width: int):
 
 
 def _cascade(grid, cfg, elevation: np.ndarray, woodland=None,
-             wetland_wish=None, warm_start=None, built=None) -> Dict[str, Any]:
+             wetland_wish=None, warm_start=None, land_evaporation=None,
+             first_solve=False, built=None) -> Dict[str, Any]:
+    """Climate, rivers and biomes on ``elevation``.
+
+    ``first_solve`` solves the climate twice, as a build does: the first
+    solve's soil year (world/soil_water.py) is what the land evaporates in
+    the second, which starts from the first's air. Otherwise the land
+    evaporates ``land_evaporation``, an earlier look's soil.
+    """
     from .biomes import classify
     from .climate import Climate
     from .hydrology import Hydrology
 
     land = elevation > float(cfg.sea_level_m)
-    climate = Climate(grid, cfg, elevation, land).run(warm_start=warm_start)
+    climate = Climate(grid, cfg, elevation, land).run(
+        warm_start=warm_start, land_evaporation=land_evaporation)
+    first_air = None
+    if first_solve:
+        from .soil_water import climate_evaporation
+        first_air = climate.moisture_states()
+        land_evaporation = climate_evaporation(grid, cfg, climate, land)
+        climate = Climate(grid, cfg, elevation, land).run(
+            warm_start=first_air, land_evaporation=land_evaporation)
     hydrology = Hydrology(grid, cfg, elevation, land, climate.precip_annual,
                           climate.temp_annual, climate=climate, sealed=built)
     hydrology.run(erosion_passes=0)
@@ -120,7 +136,8 @@ def _cascade(grid, cfg, elevation: np.ndarray, woodland=None,
             "lake": np.asarray(getattr(hydrology, "lake",
                                        np.zeros_like(land)), dtype=bool),
             "biome": np.asarray(biome_id), "aridity": np.asarray(aridity),
-            "moisture_states": climate.moisture_states()}
+            "moisture_states": climate.moisture_states(),
+            "land_evaporation": land_evaporation, "first_air": first_air}
 
 
 def _picture(look: Mapping[str, Any]) -> str:
@@ -226,10 +243,13 @@ def quick_look(world_dir: str, world_id: str, operations: Any, *,
         saved_air = _saved_air(world_dir, cfg, height, width)
         ground = _downsample(elevation, height, width)
         with saved_worker_policy(world_dir):
-            before = _cascade(grid, cfg, ground, warm_start=saved_air, built=saved_built)
+            before = _cascade(grid, cfg, ground, warm_start=saved_air,
+                              first_solve=True, built=saved_built)
         before["picture"] = _picture(before)
         before["ground"] = ground
-        before["warm_start"] = saved_air
+        # Where the saved ground's final solve started: unmoved ground
+        # starts there too, with the same soil.
+        before["warm_start"] = before["first_air"]
         with _CACHE_LOCK:
             # One world open at a time is the normal case; keep the cache
             # from growing with every revision an author steps through.
@@ -257,6 +277,7 @@ def quick_look(world_dir: str, world_id: str, operations: Any, *,
                          wetland_wish=region_wetland,
                          warm_start=(before["warm_start"] if unmoved
                                      else before["moisture_states"]),
+                         land_evaporation=before["land_evaporation"],
                          built=edited_built)
     statement = Text("A quick look at {width} x {height}: climate, rivers and biomes "
                      "solved coarsely from the edited ground, without erosion or ice. "

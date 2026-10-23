@@ -528,11 +528,18 @@ def test_places_of_power_away_from_the_edit_stand_as_they_were(worlds):
     region = _region(worlds)
     summary = json.loads((worlds.local / "world_summary.json").read_text())
     assert json.loads((worlds.built / "world_summary.json").read_text())["impossible_layer"]["places"]
-    assert summary["local_rebuild"]["solves"][-1]["peoples"]["places_of_power_sited_again"] is not None
+    resited = summary["local_rebuild"]["solves"][-1]["peoples"]["places_of_power_sited_again"]
+    assert resited is not None
     saved = _fields(worlds.built, "fantasy_id", "fantasy_intensity")
     local = _fields(worlds.local, "fantasy_id", "fantasy_intensity")
+    # A place sited inside the area is sited again whole (world/fantasy.py),
+    # though its old shape may reach past the area's edge; every other place
+    # stands cell for cell.
+    from world.fantasy import FANTASY_INDEX
+    kinds = [FANTASY_INDEX[key] for key in resited]
+    held = ~region & ~np.isin(saved["fantasy_id"], kinds) & ~np.isin(local["fantasy_id"], kinds)
     for name in saved:
-        assert np.array_equal(saved[name][~region], local[name][~region]), name
+        assert np.array_equal(saved[name][held], local[name][held]), name
     assert "places of power outside the area" in worlds.local_log
 
 
@@ -600,13 +607,22 @@ def test_natural_regions_away_from_the_edit_keep_their_ground_numbers_and_names(
     regions = {name: {row["id"]: row for row in json.loads(
         (world / "physiography.json").read_text())["regions"]}
         for name, world in (("saved", worlds.built), ("local", worlds.local))}
+    # A dune's drift reads the winds of the country around it, out to the
+    # outermost ring of the weather's wander (world/dune_fields.py).
+    from world.dune_fields import WANDER_KM, WANDER_RINGS
+    from world.edit_influence import _dilate
+    cell_km = np.pi * 6371.0 / saved.shape[0]
+    winds = _dilate(worlds.influence.masks["climate"], max(1, int(round(
+        max(ring[0] for ring in WANDER_RINGS) * WANDER_KM / cell_km))))
     for index in away:
         ident = f"phys_{index:04d}"
         before, after = regions["saved"][ident], regions["local"][ident]
         # Every measure of the region, and its name; only a neighbour divided
-        # again beside it can change its list of neighbours.
-        assert ({key: value for key, value in before.items() if key != "neighbours"}
-                == {key: value for key, value in after.items() if key != "neighbours"}), ident
+        # again beside it can change its list of neighbours, and a sand sea
+        # that reads the winds the edit solved again drifts with them.
+        skip = {"neighbours"} | ({"erg"} if winds[saved == index].any() else set())
+        assert ({key: value for key, value in before.items() if key not in skip}
+                == {key: value for key, value in after.items() if key not in skip}), ident
     record = json.loads((worlds.local / "world_summary.json").read_text())["physiography"]
     assert record["local_rebuild"]["regions_kept"] > 0
     assert record["local_rebuild"]["regions_divided_again"] > 0
