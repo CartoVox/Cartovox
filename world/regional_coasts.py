@@ -74,6 +74,7 @@ from .coastal_forms import (
 from .glaciation import FJORD_NOTCH_M, FJORD_REACH_KM, FJORD_SILL_MIN_M, FJORD_SILL_SHARE
 from .regional_deposits import FIELDS as DEPOSIT_FIELDS
 from .regional_deposits import KINDS as DEPOSIT_KINDS
+from .regional_deposits import MAX_SEA_BLOCK_LAND
 from .regional_deposits import SEED_SALT as DEPOSIT_SEED_SALT
 from .regional_refinement_geometry import _neighbourhood, _take
 
@@ -110,6 +111,9 @@ WEAR_SHARPNESS = 2.5
 WEAR_SEED_SALT = 0xC0A57_B4F
 #: Fine cells out from a worn shore the wave-cut platform reaches.
 PLATFORM_CELLS = 2
+#: Most rounds of tidying the finished coast (:func:`settle`); each ends
+#: with every parent cell's mean exact.
+SETTLE_ROUNDS = 8
 
 #: What each drawn cell is: drowned land, and what the sea built
 #: (world/regional_deposits.py).
@@ -186,17 +190,145 @@ def guard(values, *, keep_land, keep_sea, held, sea_level, shaped=None):
     except what the coast forms drowned (held at its floor) and what the sea
     built (held at its top). A hollow below the datum the parent holds as
     land (``held``) keeps its own depth."""
-    if shaped is None:
-        values = np.where(keep_land & ~held, np.maximum(values, sea_level + 1.0), values)
-        return np.where(keep_sea, np.minimum(values, sea_level - 1.0), values)
-    values = np.where(keep_land & ~held & ~shaped.water,
-                      np.maximum(values, sea_level + 1.0), values)
-    if shaped.raised is not None:
-        values = np.where(keep_sea & ~shaped.raised, np.minimum(values, sea_level - 1.0), values)
-        values = np.where(shaped.raised, np.maximum(values, shaped.top), values)
-    else:
-        values = np.where(keep_sea, np.minimum(values, sea_level - 1.0), values)
-    return np.where(shaped.water, np.minimum(values, shaped.floor), values)
+    low, high = bounds(keep_land=keep_land, keep_sea=keep_sea, held=held,
+                       sea_level=sea_level, shaped=shaped)
+    return np.minimum(np.maximum(values, low), high)
+
+
+def bounds(*, keep_land, keep_sea, held, sea_level, shaped=None):
+    """The coast guard as each cell's least and greatest height (minus and
+    plus infinity where it sets none): ``guard`` is the values clipped to them."""
+    low = np.full(keep_land.shape, -np.inf)
+    high = np.full(keep_land.shape, np.inf)
+    water = np.zeros(keep_land.shape, dtype=bool) if shaped is None else shaped.water
+    raised = None if shaped is None else shaped.raised
+    low = np.where(keep_land & ~held & ~water, sea_level + 1.0, low)
+    high = np.where(keep_sea if raised is None else keep_sea & ~raised, sea_level - 1.0, high)
+    if raised is not None:
+        low = np.where(raised, np.maximum(low, shaped.top), low)
+    if shaped is not None:
+        high = np.where(water, np.minimum(high, shaped.floor), high)
+    return low, high
+
+
+def settle(z, target, factor, *, keep_land, keep_sea, held, sea_level, shaped, coarse_land):
+    """The finished ground: each parent cell's mean put back exactly
+    (``target``) with the coast guard kept, and the coast tidied at the
+    parent's scale. Rounds, each ending exact
+    (:func:`world.regional_refinement_geometry.conserve_within`); between
+    them, water the generated coast closed off from the open sea is dealt
+    with. Water mostly over the parent's sea is the parent's, and is joined
+    to the open sea again by its cheapest way, as a lagoon is
+    (:func:`world.regional_deposits._open_lagoons`), the way held a metre
+    under; a pool mostly over the parent's land is lifted a metre above the
+    sea (it is not sea; the parent's lakes are drawn on the land later),
+    unless the coast forms hold it. A parent sea cell more than
+    :data:`MAX_SEA_BLOCK_LAND` land sinks its land nearest the open sea,
+    lowest first, a metre under. Returns the ground and what was done.
+
+    The cells the coast forms hold (``shaped.hold``) keep their heights,
+    unless every cell of their parent cell is held."""
+    import cv2
+    from .regional_deposits import _open_lagoons
+    from .regional_refinement_geometry import conserve_within
+    low, high = bounds(keep_land=keep_land, keep_sea=keep_sea, held=held,
+                       sea_level=sea_level, shaped=shaped)
+    fixed = None if shaped is None else shaped.hold
+    edge = np.zeros(z.shape, dtype=bool)
+    edge[0, :] = edge[-1, :] = edge[:, 0] = edge[:, -1] = True
+    rows, cols = coarse_land.shape
+    ceiling = int(MAX_SEA_BLOCK_LAND * factor * factor)
+    parent_sea = ds._expand(~coarse_land, factor).astype(bool)
+    block_of = ((np.arange(z.shape[0])[:, None] // factor) * cols
+                + (np.arange(z.shape[1])[None, :] // factor))
+    free = np.ones(z.shape, dtype=bool) if fixed is None else ~fixed
+    near_held = _neighbourhood(held, np.max)
+    raised = (np.zeros(z.shape, dtype=bool) if shaped is None or shaped.raised is None
+              else shaped.raised)
+    # The parent's sea that its open sea or the window's edge reaches, corner
+    # to corner as the world's sea is joined; what it does not reach, and
+    # what no way reaches here, is the parent's own closed water: left be.
+    _count, parent_labels = cv2.connectedComponents((~coarse_land).astype(np.uint8),
+                                                    connectivity=8)
+    rim = np.zeros(coarse_land.shape, dtype=bool)
+    rim[0, :] = rim[-1, :] = rim[:, 0] = rim[:, -1] = True
+    reached = np.unique(parent_labels[~coarse_land & (rim | ~_neighbourhood(coarse_land, np.max))])
+    parent_open = ds._expand(~coarse_land & np.isin(parent_labels, reached), factor).astype(bool)
+    kept = np.zeros(z.shape, dtype=bool)
+    report = {"rounds": 0, "pool_cells_lifted": 0, "sea_cells_joined": 0,
+              "channel_cells_opened": 0, "sea_cells_sunk": 0}
+
+    def loose():
+        # A parent cell the coast forms hold whole, whose mean their own
+        # heights cannot make: its water stays the least depth any is drawn
+        # at, and what the sea raised a metre up.
+        if shaped is None:
+            return None
+        lifted = np.zeros(z.shape, dtype=bool) if shaped.raised is None else shaped.raised
+        return (np.where(lifted, sea_level + 1.0, low),
+                np.where(shaped.water, sea_level - MIN_DEPTH_M, high))
+
+    z = conserve_within(z, target, factor, low, high, fixed=fixed, loose=loose())
+    for _ in range(SETTLE_ROUNDS):
+        land = (z > sea_level) | held
+        wet = ~land
+        # Water joined side to side to the open sea or the map's edge.
+        count, labels = cv2.connectedComponents(wet.astype(np.uint8), connectivity=4)
+        open_labels = np.unique(labels[wet & (keep_sea | edge | kept)])
+        closed = wet & ~np.isin(labels, open_labels)
+        size = np.bincount(labels[closed], minlength=count)
+        on_open = np.bincount(labels[closed & parent_open], minlength=count)
+        on_sea = np.bincount(labels[closed & parent_sea], minlength=count)
+        # Water the coast forms drew or hold was joined to the sea when it
+        # was drawn, and is joined again where the means closed it; a fjord
+        # or drowned valley joined at a corner is joined by its own rule.
+        drawn = np.bincount(labels[closed & ~free], minlength=count) > 0
+        if drawn.any():
+            _count8, corners = cv2.connectedComponents(wet.astype(np.uint8), connectivity=8)
+            touching = np.isin(corners, np.unique(corners[wet & (keep_sea | edge | kept)]))
+            kept |= closed & drawn[labels] & touching
+            closed &= ~kept
+        theirs = closed & ((2 * on_sea[labels] >= size[labels]) | drawn[labels])
+        kept |= theirs & (on_open[labels] == 0) & ~drawn[labels]
+        theirs &= ~kept
+        pools = closed & ~theirs & ~kept & free & ~np.isfinite(high) & ~parent_sea
+        cut = np.zeros(z.shape, dtype=bool)
+        if theirs.any():
+            # Through what the sea raised (a new inlet) before the coast's
+            # own ground; never through the parent's interior or what the
+            # coast forms otherwise hold.
+            opened, channel, stranded = _open_lagoons(
+                raised, land, theirs, keep_sea, keep_land | (land & ~free & ~raised),
+                parent_sea, near_held, theirs)
+            kept |= stranded
+            cut = opened | channel
+            if (opened & raised).any():
+                shaped.kind[opened & raised] = KINDS["inlet"]
+            report["sea_cells_joined"] += int((theirs & ~stranded).sum())
+            report["channel_cells_opened"] += int(opened.sum())
+        # Land over a parent sea cell's ceiling, nearest the open sea first.
+        counts = np.bincount(block_of[land], minlength=rows * cols)
+        over = (parent_sea & (counts[block_of] > ceiling) & land & free & ~held
+                & ~np.isfinite(low) & ~cut)
+        sink = np.zeros(z.shape, dtype=bool)
+        if over.any():
+            reach = cv2.distanceTransform((closed | land).astype(np.uint8), cv2.DIST_L1, 3)
+            cells = np.flatnonzero(over)
+            owner = block_of.ravel()[cells]
+            cells = cells[np.lexsort((z.ravel()[cells], reach.ravel()[cells], owner))]
+            owner = block_of.ravel()[cells]
+            rank = np.arange(cells.size) - np.searchsorted(owner, owner, side="left")
+            sink.flat[cells[rank < (counts - ceiling)[owner]]] = True
+        if not pools.any() and not cut.any() and not sink.any():
+            break
+        report["rounds"] += 1
+        report["pool_cells_lifted"] += int(pools.sum())
+        report["sea_cells_sunk"] += int(sink.sum())
+        low = np.where(pools, sea_level + 1.0, np.where(cut, -np.inf, low))
+        high = np.where(cut | sink, np.minimum(high, sea_level - 1.0), high)
+        z = conserve_within(z, target, factor, low, high, fixed=fixed, loose=loose())
+    report["closed_sea_left"] = int((kept & (z <= sea_level) & ~held).sum())
+    return z, report
 
 
 def coarse_fields(fields, window) -> Optional[Dict[str, np.ndarray]]:

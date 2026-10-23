@@ -183,6 +183,8 @@ def measure(result: Mapping[str, Any], fields: Mapping[str, np.ndarray]) -> Dict
     out["coast"] = {"parent_cells_agreeing_share": _round(agree.mean(), 4)}
     if result.get("coast_forms"):
         out["coast"]["forms"] = dict(result["coast_forms"])
+    if result.get("coast_settled"):
+        out["coast"]["settled"] = dict(result["coast_settled"])
     distance = _coast_distance_km(result, coarse_land_all, window, fine, dy_km)
     if distance is not None:
         out["coast"].update(distance)

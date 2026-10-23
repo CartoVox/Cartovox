@@ -187,6 +187,77 @@ def _conserve_free(fine, coarse, factor, free, iterations):
     return out
 
 
+def conserve_within(fine: np.ndarray, coarse: np.ndarray, factor: int, low: np.ndarray,
+                    high: np.ndarray, *, fixed: np.ndarray = None, loose=None,
+                    passes: int = 2) -> np.ndarray:
+    """`conserve`, with every cell kept between `low` and `high` (the coast
+    guard's bounds), and every block still exact.
+
+    The smooth passes are `conserve`'s, each clipped to the bounds; clipping
+    moves the means again, so the last of each block's residual is taken out
+    by the one shift of its free cells that, clipped, makes the block exact.
+    A block with no free cell shifts all its cells, within their bounds. A
+    block whose bounds cannot hold its mean is shifted within `loose`
+    (looser bounds, as a pair) when given, and what is left still goes on its
+    free cells regardless, so every block is exact. Where no bound binds,
+    this is `conserve`."""
+    def clip(values):
+        return np.minimum(np.maximum(values, low), high)
+
+    coarse = np.asarray(coarse, dtype=float)
+    out = conserve(fine, coarse, factor, fixed=fixed)
+    for done in range(int(passes) + 1):
+        clipped = clip(out)
+        if np.array_equal(clipped, out):
+            return out
+        out = clipped if done == passes else conserve(clipped, coarse, factor, fixed=fixed)
+    rows, cols = coarse.shape
+
+    def blocks(values):
+        return np.broadcast_to(values, out.shape).reshape(rows, factor, cols, factor)
+
+    free = np.ones(out.shape, dtype=bool) if fixed is None else ~np.asarray(fixed, dtype=bool)
+    free = blocks(free) | ~blocks(free).any(axis=(1, 3), keepdims=True)
+    z, target = blocks(out), coarse[:, None, :, None]
+    lo, hi = blocks(low), blocks(high)
+    shift = _bounded_shift(z, target, free, lo, hi)
+    if loose is not None:
+        mean = _clipped(z, shift, free, lo, hi).mean(axis=(1, 3), keepdims=True)
+        off = np.abs(target - mean) > 1e-6
+        if off.any():
+            lo, hi = np.where(off, blocks(loose[0]), lo), np.where(off, blocks(loose[1]), hi)
+            shift = np.where(off, _bounded_shift(z, target, free, lo, hi), shift)
+    result = _clipped(z, shift, free, lo, hi)
+    # The hair the bisection leaves, or what the bounds could not take, on
+    # the free cells the bounds leave room in (all free cells if none have).
+    residual = target - result.mean(axis=(1, 3), keepdims=True)
+    room = free & (z + shift > lo) & (z + shift < hi)
+    room = np.where(room.any(axis=(1, 3), keepdims=True), room, free)
+    share = room.mean(axis=(1, 3), keepdims=True)
+    result = result + np.where(room, residual / share, 0.0)
+    return result.reshape(out.shape)
+
+
+def _clipped(z, shift, free, lo, hi):
+    return np.where(free, np.minimum(np.maximum(z + shift, lo), hi), z)
+
+
+def _bounded_shift(z, target, free, lo, hi, steps: int = 60):
+    """Per block, the shift of its free cells that, clipped to their bounds,
+    brings its mean to `target`, by bisection (the clipped mean only grows
+    with the shift); the nearest it can get where the bounds stop it."""
+    residual = target - z.mean(axis=(1, 3), keepdims=True)
+    span = (z.max(axis=(1, 3), keepdims=True) - z.min(axis=(1, 3), keepdims=True)
+            + np.abs(residual) * z.shape[1] * z.shape[3] + 1.0)
+    below, above = -span, span
+    for _ in range(int(steps)):
+        middle = 0.5 * (below + above)
+        short = _clipped(z, middle, free, lo, hi).mean(axis=(1, 3), keepdims=True) < target
+        below = np.where(short, middle, below)
+        above = np.where(short, above, middle)
+    return 0.5 * (below + above)
+
+
 def _neighbourhood(field: np.ndarray, reducer) -> np.ndarray:
     """3 x 3 reduction with the window's edges repeated outward."""
     padded = np.pad(field, 1, mode="edge")
