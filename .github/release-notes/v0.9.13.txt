@@ -22,6 +22,18 @@ This note grows as the work lands.
 - Applying an edit refreshes the map's Landmarks overlay straight away, so a
   road, railway or wall you just added shows without reopening the world.
 
+## Maps and exports
+
+- Zooming into the relief or biome map says how far the saved cells are
+  magnified, and once you're close it offers Show real detail: the whole
+  view, land and sea, is re-simulated in place at finer detail, with room to
+  pan. Tick Automatically to have it happen whenever the map comes to rest.
+- The relief and biome maps zoom to 16× and draw faster when you jump in
+  deep. Biome edges follow natural, irregular lines between cells instead of
+  squares, and every cell keeps its saved class.
+- HD region pictures are kept in the map's rebuildable cache instead of the
+  world folder, and a window you've seen before reopens instantly.
+
 ## Writing, lore and history
 
 - The Compendium's place list finds places a rebuild has just added, without
