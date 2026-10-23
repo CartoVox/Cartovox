@@ -5,7 +5,8 @@
 
      search  1 Describe  2 Candidates  3 Build
      own     1 Import or draw  2 Coastline  3 On the planet
-             4 Guide layers (optional)  5 Details (optional)  6 Build
+             4 Guide layers (optional)  5 Details (optional)
+             6 Candidates (optional)  7 Build
 
    The Import/Draw bar waits on step 1, the choice between the two, and
    shows once a map is being reviewed.
@@ -70,7 +71,7 @@
        steps: Build opens directly with the seed field. */
     const STEPS = Object.freeze({
       search: Object.freeze(['describe', 'candidates', 'build']),
-      own: Object.freeze(['map', 'review', 'placement', 'guides', 'details', 'build']),
+      own: Object.freeze(['map', 'review', 'placement', 'guides', 'details', 'choices', 'build']),
     });
     // The map review's pages, in order: steps of the Import/Draw path that
     // one stage shows, a page at a time (import-workshop.js data-import-page).
@@ -82,11 +83,15 @@
       describe: 'describe', candidates: 'candidates',
       build: 'build', map: 'candidates', review: 'candidates',
       placement: 'candidates', guides: 'candidates', details: 'candidates',
+      // The versions of the world the map could become have a stage of
+      // their own (import-candidates.js).
+      choices: 'choices',
     });
     const STEP_NAMES = Object.freeze({
       describe: 'Describe', candidates: 'Candidates',
       build: 'Build', map: 'Import or draw', review: 'Coastline',
       placement: 'On the planet', guides: 'Guide layers', details: "Your map's details",
+      choices: 'Candidates',
     });
     // Why a step ahead of the work cannot be opened yet, on hover.
     const NOT_YET = Object.freeze({
@@ -99,6 +104,7 @@
         placement: 'Bring in a map first',
         guides: 'Bring in a map first',
         details: 'Bring in a map first',
+        choices: 'Confirm the coastline first',
         build: 'Confirm the coastline first',
       }),
     });
@@ -572,27 +578,21 @@
 
       /* The map review's action bar, for the page on screen: Next names the
          page after this one, shown on the coastline once it is confirmed and
-         on every later page but the last; on the last, the way to Build is
-         the brass button. The review draws itself again after each reading,
-         so this runs after it does too. */
+         on every later page; after the last it is the Candidates step, and
+         Continue to Build stays the quiet way past it. The review draws
+         itself again after each reading, so this runs after it does too. */
       function labelMapPages(family, current, reachable) {
         const page = family === 'own' && !detour ? current : '';
         const index = MAP_PAGES.indexOf(page);
-        const target = index >= 0 ? MAP_PAGES[index + 1] || '' : '';
+        const target = index >= 0 ? MAP_PAGES[index + 1] || 'choices' : '';
         const confirmed = reachable.has('build');
         for (const next of doc.querySelectorAll?.('#create-foundry [data-import-next]') || []) {
-          next.hidden = !target || (page === 'review' && !confirmed);
+          next.hidden = !target || (!confirmed && (page === 'review' || target === 'choices'));
           if (target) {
             next.dataset.createGo = target;
             const label = t('Next: {step} →', { step: t(STEP_NAMES[target]) });
             if (next.textContent !== label) next.textContent = label;
           }
-        }
-        const last = page === 'details';
-        for (const button of doc.querySelectorAll?.('#create-foundry [data-import-continue]') || []) {
-          button.classList.toggle('btn', last);
-          button.classList.toggle('btn-primary', last);
-          button.classList.toggle('text-btn', !last);
         }
       }
 

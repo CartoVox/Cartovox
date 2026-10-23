@@ -5565,3 +5565,130 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   }
 }
 }
+
+@layer workspaces {
+
+/* Import/Draw · Candidates ---------------------------------------------------
+   The versions of the world a confirmed map could become. The grid (or the
+   comparison) takes the main area as Generate's does; the side panel holds
+   the chosen world whole, what it promises, and what stays the author's on
+   every card and what changes between them. The cards are Generate's own. */
+:where(body.create-workspace-ready) #tab-explorer .import-choices-head > h2 {
+  flex: 0 1 auto;
+}
+
+:where(body.create-workspace-ready) #tab-explorer .import-choices-summary {
+  flex: 1 1 12rem;
+  min-width: 0;
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+
+:where(body.create-workspace-ready) #tab-explorer .import-choices-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-left: auto;
+}
+
+:where(body.create-workspace-ready) #tab-explorer .import-choices-tools .btn small {
+  margin-left: var(--space-2);
+  color: inherit;
+  opacity: .8;
+  font-size: var(--text-xs);
+}
+
+:where(body.create-workspace-ready) #tab-explorer .import-choices-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+:where(body.create-workspace-ready) #tab-explorer .import-choices-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+:where(body.create-workspace-ready) #tab-explorer .import-choices-detail {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+:where(body.create-workspace-ready) #tab-explorer .import-choices-detail-image {
+  width: 100%;
+  aspect-ratio: 2 / 1;
+  object-fit: cover;
+  border-radius: 4px;
+}
+
+:where(body.create-workspace-ready) #tab-explorer .import-choices-detail-name {
+  color: var(--ink);
+  font-size: var(--text-md);
+}
+
+:where(body.create-workspace-ready) #tab-explorer .import-choices-promises {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+
+:where(body.create-workspace-ready) #tab-explorer .import-choices-promises > li > span {
+  margin-right: var(--space-2);
+  color: var(--ok);
+}
+
+:where(body.create-workspace-ready) #tab-explorer .import-choices-plan h3 {
+  margin: var(--space-3) 0 var(--space-2);
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+:where(body.create-workspace-ready) #tab-explorer .import-choices-list {
+  margin: 0;
+  padding-left: var(--space-4);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+:where(body.create-workspace-ready) #tab-explorer .import-choices-list small {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+/* A version's three figures wrap rather than cut where a card is narrow;
+   each figure keeps its number and its word together. */
+:where(body.create-workspace-ready) #tab-explorer .import-choices-grid .candidate-numbers {
+  flex-wrap: wrap;
+  white-space: normal;
+}
+
+:where(body.create-workspace-ready) #tab-explorer .import-choices-grid .candidate-numbers > span {
+  white-space: nowrap;
+}
+
+:where(body.create-workspace-ready) #tab-explorer .import-choices-fixed-all {
+  max-width: 36rem;
+  margin: var(--space-5) auto;
+}
+
+:where(body.create-workspace-ready) #tab-explorer .import-choices-stage .create-stage-foot > .import-choices-skip {
+  margin-left: auto;
+}
+
+:where(body.create-workspace-ready) #tab-explorer .import-choices-stage [hidden] {
+  display: none !important;
+}
+}

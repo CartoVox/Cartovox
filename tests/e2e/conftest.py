@@ -287,6 +287,7 @@ class AtlasBrowserPage:
         "placement": '#import-workshop .import-page[data-import-page="placement"]',
         "guides": '#import-workshop .import-page[data-import-page="guides"]',
         "details": '#import-workshop .import-page[data-import-page="details"]',
+        "choices": "#create-stage-choices",
         "own-build": "#create-stage-build",
     }
 

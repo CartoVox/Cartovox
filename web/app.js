@@ -180,6 +180,7 @@ Object.defineProperties(appServices, {
   importViewerDomain: { get: () => importViewerDomain },
   worldCanvasDomain: { get: () => worldCanvasDomain },
   importWorkshopDomain: { get: () => importWorkshopDomain },
+  importCandidatesDomain: { get: () => importCandidatesDomain },
   importMosaicDomain: { get: () => importMosaicDomain },
   tracingDraftsDomain: { get: () => tracingDraftsDomain },
   createRoutingDomain: { get: () => createRoutingDomain },
@@ -492,6 +493,8 @@ document.querySelectorAll('[data-open-drawing-drafts]').forEach(button => {
 });
 
 const importWorkshopDomain = appActions.composeImportWorkshopDomain();
+
+const importCandidatesDomain = appActions.composeImportCandidatesDomain();
 
 const importMosaicDomain = workspaceAssets.defer('create', () => appActions.composeImportMosaicDomain());
 importMosaicDomain.init();

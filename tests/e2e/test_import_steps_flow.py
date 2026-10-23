@@ -31,7 +31,7 @@ pytestmark = pytest.mark.e2e
 RELIEF = Path(__file__).resolve().parents[2] / "docs" / "screenshots" / "world-relief.png"
 SIZES = {"desktop": (1440, 900), "laptop": (1280, 720)}
 STEP_NAMES = ["Import or draw", "Coastline", "On the planet", "Guide layers optional",
-              "Details optional", "Build"]
+              "Details optional", "Candidates optional", "Build"]
 
 
 def _png(array) -> bytes:
@@ -220,12 +220,13 @@ def test_the_review_is_named_pages_and_guides_say_what_they_read(atlas_page, tmp
         == "Guide layers optional"
     _choose_guide(page, "koppen", "zones.png", _koppen_map())
 
-    # Details is the last page: its way on is Build itself.
+    # Details is the map's last page: its way on is the Candidates, and
+    # Continue to Build the quiet way past them.
     page.locator("[data-import-next]").click()
     page.locator('#create-steps [data-create-step="details"][data-step-state="current"]').wait_for()
     assert page.locator("[data-import-outcome-field]").is_visible()
-    assert not page.locator("[data-import-next]").is_visible()
-    assert "btn-primary" in (page.locator("[data-import-continue]").get_attribute("class") or "")
+    assert page.locator("[data-import-next]").inner_text() == "Next: Candidates →"
+    assert "btn-primary" not in (page.locator("[data-import-continue]").get_attribute("class") or "")
     if viewport != "compact":
         _fits(page, "details")
     page.screenshot(path=str(tmp_path / "4-details.png"))
@@ -235,7 +236,7 @@ def test_the_review_is_named_pages_and_guides_say_what_they_read(atlas_page, tmp
         "logs": [], "log_from": 0, "log_total": 0, "progress": 0}))
     page.locator("[data-import-continue]").click()
     page.locator("#create-stage-build").wait_for(state="visible")
-    assert page.locator("#btn-create-back-build").inner_text() == "← Your map's details"
+    assert page.locator("#btn-create-back-build").inner_text() == "← Candidates"
     with page.expect_request("**/api/generate") as request:
         page.locator("#btn-generate-full").click()
         page.locator("#text-input-value").fill("Zoned World")

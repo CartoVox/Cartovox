@@ -405,14 +405,14 @@
          exists. Build also opens directly to enter a seed. Its seed field
          stays reachable while invalid. On the Import/Draw path the map's
          pages -- its coastline, where it sits on the planet, its guide
-         layers and its details -- open once a map is attached, and Build
-         once that coastline is confirmed. */
+         layers and its details -- open once a map is attached, and the
+         Candidates and Build once that coastline is confirmed. */
       const MAP_PAGES = Object.freeze(['review', 'placement', 'guides', 'details']);
       function reachableSteps(model = primaryActionModel()) {
         if (model.path === 'own') {
           const map = foundationMapModel();
           if (!map) return ['map'];
-          return ['map', ...MAP_PAGES, ...(map.confirmed ? ['build'] : [])];
+          return ['map', ...MAP_PAGES, ...(map.confirmed ? ['choices', 'build'] : [])];
         }
         // Candidates owns depth and search, including before the first run
         // and after the current settings stop matching an earlier set.
@@ -499,7 +499,12 @@
          on step 2 by name, the author's own seed, or their map -- and the
          seed shown beside the preview. */
       function buildLead(seed, foundation) {
-        if (foundation) return foundation.drawn ? 'Your drawing' : 'Your map';
+        if (foundation) {
+          const own = foundation.drawn ? 'Your drawing' : 'Your map';
+          // A version chosen on the Candidates step is named beside it.
+          const card = seed === null || seed === undefined ? '' : context.chosenImportName?.(seed);
+          return card ? `${own} · ${card}` : own;
+        }
         const chosen = chosenSeed();
         if (chosen !== null) return context.chosenName?.(chosen) || 'This world';
         return state.createSeedShortcut ? 'Your world' : 'This world';

@@ -87,6 +87,7 @@
         actions.setupWorldDashboard();
         actions.setupActions();
         actions.setupImportWorkshop();
+        services.importCandidatesDomain.init();
         services.worldRecipeDomain.init();
         actions.setupLoreEditor();
         actions.setupAtlasViewer();

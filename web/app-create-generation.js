@@ -109,6 +109,8 @@
             openExternal: actions.openAppFile,
             onSelectionDropped: () => services.candidateChoiceDomain.selectionDropped(),
             // The Build sheet names the world it builds by the name Choose gave it.
+            // The Import/Draw card chosen for this seed, by its name.
+            chosenImportName: seed => services.importCandidatesDomain?.chosenName?.(seed) || '',
             chosenName: seed => {
               const world = services.candidateResultsDomain.findCandidate(state.candidateSelected);
               return world ? services.candidateResultsDomain.candidateName(world) : '';
@@ -202,6 +204,9 @@
          search that found it, the inputs it was drawn from and what its card
          promised. The world keeps it (world/candidate_promise.py). */
       function chosenCandidate(seed) {
+        // A card of an imported or drawn map (import-candidates.js).
+        const imported = services.importCandidatesDomain?.chosenCandidate?.(seed);
+        if (imported) return imported;
         const chosen = services.createGenerationControlsDomain.chosenSeed();
         if (chosen === null || Number(chosen) !== Number(seed)) return null;
         const world = services.candidateResultsDomain.findCandidate(state.candidateSelected);

@@ -328,7 +328,7 @@ def test_the_brief_opened_off_import_returns_to_it(page):
     names = [" ".join(name.split()) for name in page.locator(
         '#create-steps [data-steps-for="own"] .create-step-name').all_inner_texts()]
     assert names == ["Import or draw", "Coastline", "On the planet",
-                     "Guide layers optional", "Details optional", "Build"]
+                     "Guide layers optional", "Details optional", "Candidates optional", "Build"]
     page.locator("#create-step-own-build").click()
     assert _shown_stage(page) == ["build"]
     page.locator("#btn-create-edit-brief").click()
@@ -602,10 +602,11 @@ def test_build_is_one_sheet_with_generate_at_its_foot(page):
 
 
 def test_import_or_draw_then_its_map_pages_then_build(page):
-    """Import/Draw's six steps. A map arriving opens its coastline; step 1
+    """Import/Draw's seven steps. A map arriving opens its coastline; step 1
     shows the doors again with the map kept; confirming the coastline opens
-    the next page, every page names the one after it, and Build opens from
-    any page once the coastline is confirmed -- and only then."""
+    the next page, every page names the one after it -- the last names the
+    Candidates -- and Build opens from any page once the coastline is
+    confirmed -- and only then."""
     page.locator('.create-route-segment[data-create-segment="own"]').click()
     _frames(page)
     page.evaluate("""() => {
@@ -631,7 +632,7 @@ def test_import_or_draw_then_its_map_pages_then_build(page):
     names = [" ".join(name.split()) for name in page.locator(
         '#create-steps [data-steps-for="own"] .create-step-name').all_inner_texts()]
     assert names == ["Import or draw", "Coastline", "On the planet",
-                     "Guide layers optional", "Details optional", "Build"]
+                     "Guide layers optional", "Details optional", "Candidates optional", "Build"]
     build = page.locator("#create-step-own-build")
     assert build.get_attribute("aria-disabled") == "true"
     assert build.get_attribute("data-tip") == "Confirm the coastline first"
@@ -657,7 +658,7 @@ def test_import_or_draw_then_its_map_pages_then_build(page):
     _frames(page)
     assert page.locator("#create-steps").is_visible()
     # Confirming opens the next page, not Build.
-    _publish(page, unconfirmed + " build", path="own", progress="build")
+    _publish(page, unconfirmed + " choices build", path="own", progress="build")
     page.evaluate("AtlasCreateWorkspaceController.coastlineConfirmed()")
     _frames(page)
     assert _current(page) == ["placement"]
@@ -675,20 +676,26 @@ def test_import_or_draw_then_its_map_pages_then_build(page):
     following.click()
     _frames(page)
     assert _current(page) == ["details"]
-    # The last page's way on is Build itself, in brass.
-    assert not following.is_visible()
-    assert "btn-primary" in (page.locator("[data-import-continue]").get_attribute("class") or "")
+    # The last page's way on is the Candidates; Build stays the quiet way past.
+    assert following.inner_text() == "Next: Candidates →"
+    assert "btn-primary" not in (page.locator("[data-import-continue]").get_attribute("class") or "")
+    following.click()
+    _frames(page)
+    assert _current(page) == ["choices"]
+    assert _shown_stage(page) == ["choices"]
+    page.locator("#create-step-details").click()
+    _frames(page)
     page.locator("[data-import-continue]").click()
     _frames(page)
     assert _current(page) == ["build"]
     assert _shown_stage(page) == ["build"]
-    assert page.locator("#btn-create-back-build").inner_text() == "← Your map's details"
+    assert page.locator("#btn-create-back-build").inner_text() == "← Candidates"
     # A confirmed coastline read again (a placement or a guide changed)
     # leaves the author where they are.
     page.locator("#create-step-placement").click()
     _frames(page)
     _publish(page, unconfirmed, path="own", progress="review")
-    _publish(page, unconfirmed + " build", path="own", progress="build")
+    _publish(page, unconfirmed + " choices build", path="own", progress="build")
     assert _current(page) == ["placement"]
     # The review asks for its own page; a new map asks for the coastline.
     page.evaluate("AtlasCreateWorkspaceController.revealStageOf(document.getElementById('import-workshop'))")

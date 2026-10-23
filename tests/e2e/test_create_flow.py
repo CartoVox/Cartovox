@@ -538,12 +538,13 @@ def test_an_attached_map_is_named_in_create_and_leaves_from_there(atlas_page):
     assert page.locator('#create-foundation-state').inner_text() == 'coastline confirmed'
     assert not page.locator('#create-world-seed').is_visible()
     assert 'world-relief' not in page.locator('#create-contract-inputs').inner_text()
-    assert page.locator('#btn-create-back-build').inner_text() == "← Your map's details"
+    assert page.locator('#btn-create-back-build').inner_text() == "← Candidates"
 
-    # Back on the map's last page, the way on is Build itself.
+    # Back is the step before Build: the versions of the world the map
+    # could become, which the author may pass by.
     page.locator('#btn-create-back-build').click()
-    page.locator('[data-import-continue]').wait_for(state='visible')
-    assert _own_step(page) == "Details optional"
+    page.locator('#create-stage-choices').wait_for(state='visible')
+    assert _own_step(page) == "Candidates optional"
     atlas_page.open_create_step('review')
     assert page.locator('[data-confirm-import]').is_disabled()
     page.locator('[data-import-continue]').click()

@@ -86,6 +86,30 @@
         });
       }
 
+      /* The Import/Draw path's Candidates step (import-candidates.js): the
+         same request Build sends, without a seed, and the chosen card's
+         seed written where Build reads it. */
+      function composeImportCandidatesDomain() {
+        return window.AtlasImportCandidates.create({
+          document,
+          state,
+          fetch: (...args) => window.fetch(...args),
+          escapeHtml: actions.escapeHtml,
+          generationInputs: () => actions.generationInputs(),
+          formatDuration: seconds => window.AtlasFormatting?.duration?.(seconds) ?? `${seconds}s`,
+          logError: (...args) => console.error(...args),
+          onChoose: card => {
+            const input = document.getElementById('header-seed-input');
+            if (card && input) {
+              input.value = String(card.seed);
+              state.activeSeed = Number(card.seed);
+              input.dispatchEvent(new window.Event('input', { bubbles: true }));
+            }
+            services.createGenerationControlsDomain?.syncPrimaryAction?.();
+          },
+        });
+      }
+
       function composeImportMosaicDomain() {
         return window.AtlasImportMosaic.create({
           document,
@@ -136,6 +160,7 @@
         composeImportViewerDomain,
         composeWorldCanvasDomain,
         composeImportWorkshopDomain,
+        composeImportCandidatesDomain,
         composeImportMosaicDomain,
         composeTracingDraftsDomain,
         resetImportCleanup,

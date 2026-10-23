@@ -394,6 +394,11 @@ CREATE = {
         # variations may change, opened over the grid from the rail like
         # Compare. Its rows are built from GET /api/variation-controls.
         "#candidate-variation-panel": "NESTED:btn-variation-controls",
+        # Import/Draw's Candidates (Delta V12): the versions of the world a
+        # confirmed map could become, step 6 of that path, opened from its
+        # step bar; its comparison opens over the grid like Generate's.
+        "#create-stage-choices": "MODE:choices",
+        "#import-choices-compare": "NESTED:btn-import-choices-compare",
         # --- Deep Time --------------------------------------------------------
         ".history-controls": PERSISTENT,
         "#history-editor-closed": PERSISTENT,
@@ -416,6 +421,7 @@ CREATE = {
         # The strip's Import/Draw segment (built by create-workspace.js) and
         # the route chooser behind Change both open the doors.
         "MODE:own": "create-route-change",
+        "MODE:choices": "create-step-choices",
     },
 }
 
