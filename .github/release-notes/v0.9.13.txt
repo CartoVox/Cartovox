@@ -4,6 +4,22 @@ Delta V12 is the twelfth Delta release. Everything below is new or fixed
 since Delta V11, which was shared with invited testers on 23 October 2026.
 This note grows as the work lands.
 
+## Editing a built world
+
+- Sculpt has a new Built island tool. Draw a shape in the sea or against a
+  coast and it becomes a paved stone platform behind a sheer sea wall, at
+  the height you choose (4 m by default). No river rises on it, nothing
+  grows on it, and the waves never wear it away.
+- A built island has its own stone colour on every map and its own key
+  entry, is named and listed in the Compendium, search and map labels, can
+  hold a settlement, and can be moved, resized or removed from the Edits
+  list.
+
+## Writing, lore and history
+
+- The Compendium's place list finds places a rebuild has just added, without
+  reopening the app.
+
 ## The living world
 
 - Ocean trenches are narrow troughs along the plate edge, with their
