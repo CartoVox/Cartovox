@@ -95,7 +95,9 @@ def test_hover_reading_lines_say_what_and_why():
 
 def test_the_hover_module_and_grid_are_wired_into_the_page():
     index = (WEB / "index.html").read_text(encoding="utf-8")
-    assert '<script src="map-hover-reading.js" defer></script>' in index
+    # Loaded with the World workspace, not by the Library.
+    assert ('<script src="map-hover-reading.js" defer type="application/x-cartovox-workspace" '
+            'data-workspace-asset="world"></script>') in index
     assert index.index('map-extras.js') < index.index('map-hover-reading.js'), \
         "the reading module borrows the plate box from map extras"
     extras = (WEB / "map-extras.js").read_text(encoding="utf-8")

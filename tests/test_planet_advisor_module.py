@@ -67,7 +67,9 @@ def test_the_advisor_is_placed_in_the_world_surface_and_managed_as_a_panel():
     index = (WEB / "index.html").read_text(encoding="utf-8")
     assert 'id="btn-planet-advisor"' in index and 'aria-controls="planet-advisor-panel"' in index
     assert 'id="planet-advisor-panel"' in index and 'id="btn-close-planet-advisor"' in index
-    assert '<script src="planet-advisor.js" defer></script>' in index
+    # Loaded with the World workspace, not by the Library.
+    assert ('<script src="planet-advisor.js" defer type="application/x-cartovox-workspace" '
+            'data-workspace-asset="world"></script>') in index
     focus = re.search(r'id="btn-focus-map"[^>]*aria-controls="([^"]+)"', index, re.S)
     assert focus and "planet-advisor-panel" in focus.group(1).split()
     manager = (WEB / "world-panel-manager.js").read_text(encoding="utf-8")

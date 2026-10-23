@@ -8684,7 +8684,7 @@
   <script src="climate-lab.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="sky-observatory.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="weather-year.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
-  <script src="planet-advisor.js" defer></script>
+  <script src="planet-advisor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="world-facts.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="erosion-lab.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="coast-lab.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
@@ -8966,10 +8966,12 @@
   <script src="atlas-command.js" defer></script>
   <!-- Map extras: minimap, split view, time strip. Drawn inside the map stage
        so they pan and zoom with it; they only read the transform back. -->
-  <!-- Map panels move by their headers and fold to them. -->
-  <script src="map-panel-move.js" defer></script>
+  <!-- Map panels move by their headers and fold to them. It and the hover
+       readings bind to the World map's static markup, so they load with the
+       World workspace; the HD region card is attached when it is built. -->
+  <script src="map-panel-move.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-extras.js" defer></script>
-  <script src="map-hover-reading.js" defer></script>
+  <script src="map-hover-reading.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-scale.js" defer></script>
   <script src="map-dock.js" defer></script>
   <script src="world-workspace.js" defer></script>
