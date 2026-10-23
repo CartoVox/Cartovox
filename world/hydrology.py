@@ -2087,6 +2087,11 @@ class Hydrology:
             for fan in getattr(self, "built_deltas", None) or []:
                 built[np.asarray(fan["cells"], dtype=np.int64)] = True
             fields["delta_built_ground"] = built.reshape(self.land.shape)
+            # Outlets humid basins cut after the repair (world/basin_outlets.py):
+            # their own ground, exact, zero or negative.
+            incised = getattr(self, "outlet_incision_m", None)
+            if incised is not None:
+                fields["outlet_incision_m"] = np.asarray(incised, dtype=np.float64)
             # Valleys the sea drowned and funnels the tide opened after the
             # repair (world/coastal_forms.py): their own ground too, exact.
             formed = getattr(self, "coastal_form_m", None)
@@ -2138,8 +2143,17 @@ class Hydrology:
     def settle_water(self):
         """Lakes, discharge and rivers on the current terrain."""
         self.fill_depressions()
+        self.settle_lakes()
+        self.trace_rivers()
+        return self
+
+    def settle_lakes(self):
+        """Lakes and their water budgets on the current terrain, no rivers.
+
+        Without the depression inventory, the lake records carry no
+        ``basin_id``; ``settle_water`` takes the inventory first.
+        """
         self.flow_directions()
         self._prepare_sources()
         self.classify_water()
-        self.trace_rivers()
         return self

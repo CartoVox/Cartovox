@@ -1466,7 +1466,39 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     # rebuild (world/local_rebuild.py) reads it back.
     elev, repair_delta, terrain_repair = repair_drainage_terrain(
         grid, cfg, repair_before.astype(np.float64), land, protected=repair_protected)
-    if not np.any(repair_delta):
+    # A humid basin that overflows has cut down its outlet over the basin's
+    # age; a dry one stays closed, and glacial and rift lakes keep their
+    # young depth (world/basin_outlets.py). The lakes are settled on the
+    # repaired ground to say which overflow and by how much, and once more on
+    # the cut ground for the pockets of old lake floor. The cut is saved as
+    # its own ground (``outlet_incision_m``), so the repair's record still
+    # describes the repair.
+    from .basin_outlets import incise as incise_outlets
+    outlet_protected = repair_protected.copy()
+    if author_ground is not None:
+        # The author's drawn lakes, their shores and their river lines.
+        from . import river_guide
+        drawn = np.asarray(author_ground.lakes, dtype=bool)
+        outlet_protected |= drawn | (grid.neighbors8(drawn).any(axis=0) & land)
+        outlet_protected |= river_guide.line_mask(author_ground.lines, grid.w, grid.h) & land
+    lines = getattr(make_hydrology(elev, clim), "channel_inclusion_mask", None)
+    if lines is not None:
+        # A river the author drew keeps the ground it was drawn on.
+        outlet_protected |= np.asarray(lines, dtype=bool) & land
+    from .tectonics import RIFT
+    boundary = getattr(tec, "btype", None)
+    outlets = incise_outlets(
+        grid, cfg, elev, land, lambda ground: make_hydrology(ground, clim).settle_lakes(),
+        protected=outlet_protected, glacial=glacial,
+        rift=None if boundary is None else (np.asarray(boundary) == RIFT))
+    outlet_change = outlets.change_m
+    elev = outlets.elevation
+    terrain_repair["outlet_incision"] = outlets.report
+    if outlets.report["cut_cells"]:
+        step(f"  lake outlets: {outlets.report['outcomes'].get('applied', 0)} humid basins "
+             f"cut their outlets down by up to {outlets.report['maximum_cut_m']:,.0f} m")
+    ground_moved = bool(np.any(repair_delta) or np.any(outlet_change))
+    if not ground_moved:
         hyd.settle_water()
     hyd.elev = elev
     # Big rivers build their deltas out into the sea: new low ground at the
@@ -1484,7 +1516,7 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     coastal_deposits = None
     if terrain_import is None:
         from .delta_building import build_deltas
-        mouths = (hyd if not np.any(repair_delta)
+        mouths = (hyd if not ground_moved
                   else make_hydrology(elev, clim).run(erosion_passes=0))
         request_outcomes = dict(getattr(mouths, "delta_request_outcomes", None) or {})
         if getattr(mouths, "deltas", None):
@@ -1600,6 +1632,7 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     hyd.terrain_repair_delta_m = repair_delta
     hyd.terrain_repair_before_m = repair_before
     hyd.terrain_repair_protected = repair_protected
+    hyd.outlet_incision_m = outlet_change
     if coastal_forms_change is not None:
         hyd.coastal_form_m = coastal_forms_change
     if coastal_deposits is not None:

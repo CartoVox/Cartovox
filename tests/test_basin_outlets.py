@@ -1,0 +1,152 @@
+"""Humid basins cut their outlets; dry, glacial, rift and author basins keep theirs.
+
+One small planet with a sea to the west and a walled basin inland whose
+lowest saddle faces the sea. Wet, the basin fills and overflows, and its
+outflow cuts the saddle down; dry, its lake stays below the saddle as a
+closed lake. Ice that scoured the basin floor, a rift through it, or an
+author's ground on its rim keep the lake where it stands.
+"""
+from dataclasses import replace
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from world import basin_outlets
+from world.basin_outlets import incise, lowering_m
+from world.config import CONFIG
+from world.hydrology import Hydrology
+from world.sphere import Grid
+
+H, W = 20, 40
+CENTRE = (10, 14)
+
+
+def basin_world():
+    cfg = replace(CONFIG, width=W, height=H, radius_km=300., erosion_passes=0)
+    grid = Grid(W, H, cfg.radius_km)
+    yy, xx = np.mgrid[:H, :W]
+    radius = np.hypot(yy - CENTRE[0], xx - CENTRE[1])
+    # A plain falling west to the sea, a basin floor at 100 m inside a rim
+    # 900 m high, broken by one saddle at 500 m on its west side.
+    z = 40.0 + 25.0 * xx
+    z = np.where(radius <= 3.5, 100.0 + 20.0 * radius, z)
+    rim = (radius > 3.5) & (radius <= 5.0)
+    z = np.where(rim, 900.0, z)
+    z[CENTRE[0], CENTRE[1] - 4] = 500.0
+    z[CENTRE[0], CENTRE[1] - 5] = 500.0
+    z[:, :3] = -400.0
+    land = z > 0
+    return cfg, grid, z, land
+
+
+def settle_with(cfg, grid, land, rain_mm, temperature_c):
+    def settle(ground):
+        return Hydrology(grid, cfg, np.asarray(ground, dtype=float), land,
+                         np.full(land.shape, float(rain_mm)),
+                         np.full(land.shape, float(temperature_c))).settle_lakes()
+    return settle
+
+
+def basin_lake(model):
+    row, col = CENTRE
+    for node in model.lake_nodes:
+        if (np.asarray(node.cells) == [row, col]).all(axis=1).any():
+            return node
+    return None
+
+
+def test_the_cut_grows_with_the_outflow_and_is_capped_at_a_fast_rivers_rate():
+    assert lowering_m(0.0) == 0.0
+    assert 0.0 < lowering_m(10.0) < lowering_m(100.0) < lowering_m(1000.0)
+    assert lowering_m(1000.0) == pytest.approx(
+        basin_outlets.INCISION_RATE_M_YR * basin_outlets.BASIN_AGE_YR)
+    assert lowering_m(1e9) == pytest.approx(
+        basin_outlets.MAXIMUM_INCISION_RATE_M_YR * basin_outlets.BASIN_AGE_YR)
+
+
+def test_a_humid_basin_cuts_its_outlet_and_its_lake_drains():
+    cfg, grid, z, land = basin_world()
+    settle = settle_with(cfg, grid, land, 1800, 15)
+    before = basin_lake(settle(z))
+    assert before is not None and before.hydrologically_open and before.outflow_m3yr > 0
+    result = incise(grid, cfg, z, land, settle)
+    change = result.change_m
+    assert result.report["outcomes"].get("applied", 0) >= 1
+    # Only land is cut, only downward, and the saddle is lowered.
+    assert np.all(change <= 0) and not np.any(change[~land])
+    row, col = CENTRE
+    assert result.elevation[row, col - 4] < 500.0 and result.elevation[row, col - 5] < 500.0
+    # The saved change gives back the ground before it, at archive precision.
+    np.testing.assert_array_equal(
+        result.elevation.astype(np.float32).astype(float) - change,
+        z.astype(np.float32).astype(float))
+    # Nothing moves outside the basin and its outlet channel down to the west.
+    yy, xx = np.mgrid[:H, :W]
+    radius = np.hypot(yy - row, xx - col)
+    channel = (np.abs(yy - row) <= 1) & (xx < col - 3)
+    assert not np.any(change[(radius > 5.0) & ~channel])
+    after = basin_lake(settle(result.elevation))
+    assert after is None or (after.level_m < before.level_m - 50.0
+                             and after.area_km2 < before.area_km2)
+
+
+def test_an_arid_basin_stays_closed_and_its_ground_is_not_cut():
+    cfg, grid, z, land = basin_world()
+    settle = settle_with(cfg, grid, land, 60, 28)
+    model = settle(z)
+    lake = basin_lake(model)
+    # Dry: the basin holds a closed lake below its saddle, or a pan.
+    assert lake is None or not lake.hydrologically_open
+    result = incise(grid, cfg, z, land, settle)
+    assert not np.any(result.change_m)
+    np.testing.assert_array_equal(result.elevation, z)
+    assert result.report["outcomes"].get("applied", 0) == 0
+
+
+def test_a_glacially_scoured_basin_keeps_its_lake():
+    cfg, grid, z, land = basin_world()
+    settle = settle_with(cfg, grid, land, 1800, 15)
+    radius = np.hypot(*np.mgrid[:H, :W] - np.array(CENTRE)[:, None, None])
+    # The ice dug the whole floor out below an unscoured bedrock lip.
+    glacial = SimpleNamespace(erosion_m=np.where(radius <= 3.5, 450.0, 0.0),
+                              deposition_m=np.zeros(land.shape))
+    result = incise(grid, cfg, z, land, settle, glacial=glacial)
+    assert not np.any(result.change_m)
+    kept = [row for row in result.report["lakes"] if row["held_by"] == "glacial"]
+    assert kept and kept[0]["status"] == "kept"
+
+
+def test_a_rift_lake_keeps_its_graben():
+    cfg, grid, z, land = basin_world()
+    settle = settle_with(cfg, grid, land, 1800, 15)
+    row, col = CENTRE
+    rift = np.zeros(land.shape, dtype=bool)
+    # A rift along the basin: all of the lake lies within its graben.
+    rift[row - 4:row + 5, col - 1:col + 2] = True
+    result = incise(grid, cfg, z, land, settle, rift=rift)
+    assert not np.any(result.change_m)
+    assert any(item["held_by"] == "rift" for item in result.report["lakes"])
+    # A rift past one end of the lake: the lake drains back into its graben
+    # and keeps it, its level held at the graben's edge.
+    rift[:] = False
+    rift[row - 1:row + 2, col + 2] = True
+    narrowed = incise(grid, cfg, z, land, settle, rift=rift)
+    (cut,) = [item for item in narrowed.report["lakes"] if item["status"] == "applied"]
+    assert cut["held_by"] == "rift" and 105.0 < cut["new_level_m"] < 500.0
+
+
+def test_author_and_protected_ground_is_never_cut():
+    cfg, grid, z, land = basin_world()
+    settle = settle_with(cfg, grid, land, 1800, 15)
+    row, col = CENTRE
+    protected = np.zeros(land.shape, dtype=bool)
+    # The author's ground is the saddle and the plain beyond it.
+    protected[row - 1:row + 2, :col - 3] = True
+    result = incise(grid, cfg, z, land, settle, protected=protected & land)
+    assert not np.any(result.change_m[protected])
+    # Their lake itself: nothing in it is touched.
+    lake_cells = np.hypot(*np.mgrid[:H, :W] - np.array(CENTRE)[:, None, None]) <= 3.5
+    held = incise(grid, cfg, z, land, settle, protected=lake_cells)
+    assert not np.any(held.change_m)
+    assert held.report["outcomes"].get("protected", 0) >= 1

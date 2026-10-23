@@ -73,6 +73,7 @@ FIELD_METADATA: Dict[str, Dict[str, str]] = {
     "coastal_wear_m": {"title": "Change the waves made to the ground: negative where a coast was cut back, positive where a cliff was raised", "units": "metres",
                        "note": "Saved only when coastal erosion ran; imported and drawn coasts are held at 0."},
     "coastal_form_m": {"title": "Ground the sea drowned after drainage repair: valleys cut toward the glacial lowstand and tidal funnels", "units": "metres, negative lowered"},
+    "outlet_incision_m": {"title": "Outlets overflowing humid basins cut through their rims after drainage repair", "units": "metres, negative lowered"},
     "hydrology_runoff_source": {"title": "Land contributing local runoff before lake interception", "units": "boolean, 1 contributes",
                                 "note": "Sealed runoff model 1 includes built-ground drains; unmarked legacy worlds exclude sealed ground."},
     "sealed_runoff_mask": {"title": "Built land using prompt-drain runoff convention", "units": "boolean",
@@ -338,7 +339,7 @@ DUNE_FIELDS = frozenset({"dune_type_id", "dune_drift_deg"})
 #: Sand thickness and dune height, saved with the dune fields since dune model 2.
 DUNE_SIZE_FIELDS = frozenset({"dune_sand_thickness_m", "dune_height_m"})
 OPTIONAL_FIELDS = GEOLOGIC_FIELDS | DUNE_FIELDS | DUNE_SIZE_FIELDS | set(MOISTURE_STATE_FIELDS) | {
-    "ground_surface", "lithology_authored", "delta_built_ground", "coastal_form_m", "bio_realm",
+    "ground_surface", "lithology_authored", "delta_built_ground", "coastal_form_m", "outlet_incision_m", "bio_realm",
     "ice_thickness_m", "coastal_wear_m", "coastal_deposit_m", "coastal_deposit_kind",
     "barrier_density", "spit_density", "reef_kind", "reef_density", "cay_density"}
 # Frozen for v1. Adding a new optional export must not invalidate older v1

@@ -278,6 +278,47 @@ def test_ground_the_erosion_passes_move_beside_a_drowned_valley_rebuilds_the_who
             "valley or estuary the sea drowned); simulating the whole world") in said, said
 
 
+def test_a_local_rebuild_holds_the_outlets_humid_basins_cut(worlds):
+    """The outlets a full rebuild cut (world/basin_outlets.py) are read off
+    whole basins' water: a local rebuild keeps them as saved."""
+    built = _fields(worlds.built, "outlet_incision_m", "elevation")
+    local = _fields(worlds.local, "outlet_incision_m", "elevation")
+    cut = built["outlet_incision_m"] != 0
+    assert cut.any(), "the test world cuts no lake outlet"
+    np.testing.assert_array_equal(local["outlet_incision_m"], built["outlet_incision_m"])
+    outside = cut & ~worlds.influence.masks["water"]
+    np.testing.assert_array_equal(local["elevation"][outside], built["elevation"][outside])
+
+
+def test_an_edit_that_moves_a_cut_outlet_rebuilds_the_whole_world(worlds, tmp_path, monkeypatch):
+    from world import local_rebuild, override
+
+    class Full(Exception):
+        pass
+
+    def whole_world(ctx):
+        raise Full()
+
+    cut = _fields(worlds.built, "outlet_incision_m")["outlet_incision_m"] != 0
+    outlet = np.unravel_index(int(np.argmax(cut)), cut.shape)
+    real_wear = local_rebuild.wear
+
+    def worn_into_the_outlet(*args, **kwargs):
+        before, record, line_cut = real_wear(*args, **kwargs)
+        before = before.copy()
+        before[outlet] -= 0.1
+        return before, record, line_cut
+
+    monkeypatch.setattr(override, "_simulate_world", whole_world)
+    monkeypatch.setattr(local_rebuild, "wear", worn_into_the_outlet)
+    log = []
+    with pytest.raises(Full):
+        _rebuild(worlds.built, tmp_path / "outlet", worlds.edits, True, log=log)
+    said = "\n".join(log)
+    assert ("a local rebuild was not possible (the edit reshapes a lake outlet a river cut); "
+            "simulating the whole world") in said, said
+
+
 def test_a_local_rebuild_publishes_and_passes_every_check(worlds):
     from world.scientific_validation import validate_saved_world
     saved = validate_saved_world(worlds.built)

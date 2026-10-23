@@ -128,6 +128,8 @@ READ: Dict[str, frozenset] = {
         # world/coastal_deposits.py).
         "coastal_form_m", "coastal_deposit_m", "coastal_deposit_kind", "barrier_density",
         "spit_density", "reef_kind", "reef_density", "cay_density",
+        # The lake outlets humid basins cut (world/basin_outlets.py).
+        "outlet_incision_m",
         'groundwater_recharge_mm_yr', 'groundwater_baseflow_mm_yr',
         'surface_liquid_season_names', 'surface_liquid_seasonal_mm', 'surface_liquid_annual_mm',
         "terrain_slope_m_m"}),
@@ -196,7 +198,7 @@ TERRAIN_READ: Optional[Dict[str, frozenset]] = {
         "land", "sealed", "sealed_runoff_schema", "sealed_glacier_melt_mm_yr", "sealed_urban_loss_mm_yr", "built_ground_drains", "lake_routing", "terrain_repair_delta_m", "terrain_repair_before_m", "terrain_repair_protected",
         # A local rebuild wears an edit from the ground before erosion, and
         # adds a new river line's valley to the saved ones.
-        "erosion_before_m", "line_valley_cut_m", "coastal_form_m",
+        "erosion_before_m", "line_valley_cut_m", "coastal_form_m", "outlet_incision_m",
         "coastal_deposit_m", "coastal_deposit_kind", "barrier_density", "spit_density",
         "reef_kind", "reef_density", "cay_density",
         "snowmelt_fraction", "snowpack_mm", "snowpack_initial_mm", "snow_accumulation_mm_yr",
@@ -793,6 +795,7 @@ def round_ground(grid: Any, *objects: Any) -> None:
 # heights need not itself be exactly representable in float32.
 EXACT_ARCHIVE_FIELDS = frozenset({('Hydrology', 'terrain_repair_delta_m'),
                                    ('Hydrology', 'coastal_form_m'),
+                                   ('Hydrology', 'outlet_incision_m'),
                                    ('Hydrology', 'coastal_deposit_m')})
 
 

@@ -120,6 +120,18 @@ def saved_checks(root, archive):
                     raise ValueError('Coastal-form ground was not lowered into the sea')
                 z = np.where(drowned, z - form, z)
                 land = land | drowned
+        if 'outlet_incision_m' in names:
+            # Outlets humid basins cut right after the repair
+            # (world/basin_outlets.py): land lowered, never protected ground;
+            # the saved change gives back the repaired heights.
+            incised = np.asarray(archive['outlet_incision_m'])
+            if incised.shape != z.shape or incised.dtype != np.float64 or not np.isfinite(incised).all():
+                raise ValueError('Lake-outlet ground has an invalid shape, type or values')
+            cut = incised != 0
+            if cut.any():
+                if np.any(incised > 0) or not land[cut].all() or np.any(protected[cut]):
+                    raise ValueError('Lake-outlet ground was not cut into unprotected land')
+                z = np.where(cut, z - incised, z)
         # Two rounded float32 heights may differ by many orders of magnitude.
         # Subtracting their delta can lose a tiny original height even in
         # float64. Keep both surfaces instead of weakening fingerprint checks.

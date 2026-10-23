@@ -254,7 +254,17 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     from .coastal_deposits import REACH_KM as DEPOSIT_REACH_KM
     deposit_reach = int(np.ceil(DEPOSIT_REACH_KM / (np.pi * float(grid.radius_km) / grid.h)))
 
+    # The outlets humid basins cut (world/basin_outlets.py) are read off the
+    # water of whole basins. They stand as the last full rebuild cut them
+    # unless the edit moves ground on them; a basin whose water the edit
+    # changes is the next full rebuild's to measure again.
+    incision = getattr(hyd_saved, "outlet_incision_m", None)
+    incised = (np.zeros(land.shape, dtype=bool) if incision is None
+               else np.asarray(incision, dtype=np.float64) != 0)
+
     def refuse_held_ground(moved_ground):
+        if np.any(moved_ground[incised]):
+            raise LocalUnavailable("the edit reshapes a lake outlet a river cut")
         if np.any(moved_ground[fan]):
             raise LocalUnavailable("the edit reshapes a delta the world built out into the sea")
         if formed.any() and (_dilate(moved_ground, reach) & formed).any():
@@ -303,6 +313,8 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         protected |= np.asarray(sealed, dtype=bool) & read_land
     repaired, repair_delta, terrain_repair = repair(
         grid, cfg, before, read_land, protected=protected)
+    if incised.any():
+        repaired = np.where(incised, repaired + np.asarray(incision, dtype=np.float64), repaired)
     # At the archive's precision, as a full rebuild routes its final ground.
     elev = np.where(fan | formed | deposited, old_elev,
                     repaired).astype(np.float32).astype(np.float64)
@@ -347,6 +359,8 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     hyd.tides = hyd_saved.tides
     if form is not None:
         hyd.coastal_form_m = form
+    if incision is not None:
+        hyd.outlet_incision_m = incision
     if deposit is not None:
         hyd.coastal_deposit_m = deposit
     from .coastal_deposits import FIELDS as DEPOSIT_FIELDS
@@ -383,6 +397,10 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         grid, (published.get("climate_coupling") or {}).get("terrain_change") or {},
         elev, land, clim, recomputed=True)
     coupling["terrain_repair"] = terrain_repair
+    held_outlets = (((published.get("climate_coupling") or {}).get("terrain_repair") or {})
+                    .get("outlet_incision"))
+    if held_outlets is not None:
+        terrain_repair["outlet_incision"] = held_outlets
 
     record.update({
         "decision": influence.report.get("decision"),
