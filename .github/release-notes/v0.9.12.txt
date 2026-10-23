@@ -721,6 +721,8 @@ reshapes their coasts, so the rivers, towns and names along them can change.
 - On Windows, removing a folder (old rebuild drafts, emptied Trash entries,
   finished imports) no longer stops half way when a file in it is read-only
   or briefly in use.
+- The map scale's "at the equator" line changes language as soon as you
+  switch the interface language, instead of when the map next moves.
 
 ## Known limits
 
