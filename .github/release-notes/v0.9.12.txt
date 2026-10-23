@@ -245,6 +245,17 @@ This note grows as the work lands.
   highlighted. Steps you cannot open yet are simply fainter instead of
   sitting in boxes, and Guide layers and Details say "optional" in small
   grey type beside their names, on the same line.
+- Deserts now have oases. Water left under a desert by the wetter ages of
+  the world's ice-age past comes to the surface in its lowest ground:
+  depression floors, dry basins below sea level, the feet of escarpments and
+  now and then a fault. Only sandstone and limestone basins hold enough of
+  it to feed wells, so a large desert on such rock gets a handful to a few
+  dozen oases, while a desert on old shield rock or high ranges gets few or
+  none. A world with its ice-age history turned off had no wetter past and
+  gets none. Away from the oases the water under a desert now lies deep,
+  often hundreds of metres down, where before it sat just under the surface.
+- Dry ground beside the sea is not an oasis: water that shallow at the shore
+  is salty.
 
 ## Imported and drawn worlds
 
@@ -580,6 +591,10 @@ This note grows as the work lands.
   under the toolbar's grip. The Export and Tools menus clear the grip too.
 - On larger screens the Map aids in Map appearance show their names under
   their icons; on smaller ones the names are in their tooltips.
+- The oases named on the landmarks map and in the gazetteer are now the same
+  oases that water fields and towns. Before, a world named up to eighty
+  "oases" on dry ground with no well-feeding water under it, and they
+  watered nothing.
 
 ## Writing, lore and history
 
@@ -672,6 +687,9 @@ This note grows as the work lands.
   accents correctly on Windows.
 - The Hack's-law reading in the world health report no longer credits a
   small river with a neighbouring river's basin where the two share a mouth.
+- Desert towns gather at the oases: fields within reach of one are watered
+  all year, towns stop beside them, and a town at an oasis gets a spring in
+  its town plan. The irrigation map and the Agricultural calendar show them.
 
 ## Speed and memory
 
@@ -825,3 +843,6 @@ This note grows as the work lands.
   says where that is likely, not what will happen.
 - The new interface text is translated into every interface language but
   has not yet been read by native speakers.
+- An oasis is one cell of the world's grid, a few thousand square kilometres
+  on a Quick world. Whether its water is fresh or brackish is not modelled
+  away from the shore.
