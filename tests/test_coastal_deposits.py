@@ -255,8 +255,10 @@ def world(tmp_path_factory):
     try:
         from generate import build_world
         built = root / "built"
+        # Seed 57 builds deposits with inland ground beside them on this
+        # coarse grid; epoch 85's narrower trenches moved seed 31's two cells.
         build_world(dataclasses.replace(
-            CONFIG, seed=31, width=360, height=180, out_dir=str(built), moisture_iterations=40,
+            CONFIG, seed=57, width=360, height=180, out_dir=str(built), moisture_iterations=40,
             current_iterations=60, erosion_passes=1, n_cradles=4, n_secondary=6, n_towns=40),
             atlas_enabled=False)
         yield SimpleNamespace(root=root, built=built)

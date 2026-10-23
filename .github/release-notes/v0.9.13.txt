@@ -3,3 +3,14 @@ CartoVox Delta V12 — in development
 Delta V12 is the twelfth Delta release. Everything below is new or fixed
 since Delta V11, which was shared with invited testers on 23 October 2026.
 This note grows as the work lands.
+
+## The living world
+
+- Ocean trenches are narrow troughs along the plate edge, with their
+  volcanic islands on one side, instead of now and then opening into broad,
+  deep basins in the open sea. The deepest still sound to about 11 km, as
+  Earth's do.
+- Trench depth in Advanced sets how deep the deepest trenches go and nothing
+  else; 0 gives an ocean with no trenches, the rest of the sea floor
+  unchanged.
+
