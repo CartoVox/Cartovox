@@ -137,6 +137,7 @@
     'region:region-project-heading': 'Regional project heading',
     // Create: the brief, the strip and the stops on the way.
     'region:brief-group-land': 'Brief: land and sea',
+    'region:brief-group-shape-checks': 'Brief: shape checks',
     'region:brief-group-climate': 'Brief: climate and water',
     'region:brief-group-peoples': 'Brief: peoples and magic',
     'region:brief-group-languages': 'Brief: language families',
