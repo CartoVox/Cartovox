@@ -1740,6 +1740,44 @@ body.world-map-focused.world-workspace-ready #app #tab-studio #map-viewport #map
     display: none;
   }
 
+  /* Outlining a hotspot area is worked on the plate too. Its card, even
+     folded to its drawing tools, ran from y=323 to y=583 at 390x844 over a
+     plate drawn from y=381 to y=568, so no click reached the map. While an
+     area is outlined the card keeps a short sheet above the readouts and the
+     plate takes the band above it, the way the Sculptor shares the height;
+     the card needs far less than the Sculptor's settings, so it has its own
+     measure rather than --world-sculpt-stage. */
+  body.world-workspace-ready { --hotspot-outline-sheet: 190px; }
+
+  :where(body.world-workspace-ready) #app #tab-studio
+    #map-viewport > #lore-feature-card:has(.hotspot-editor.is-outlining) {
+    top: auto;
+    height: auto;
+    max-height: var(--hotspot-outline-sheet);
+    overflow-y: auto;
+  }
+
+  :where(body.world-workspace-ready) #app #tab-studio
+    .studio-layout:has(.hotspot-editor.is-outlining) #map-container {
+    top: var(--world-drawer-top);
+    bottom: calc(var(--world-readout-clearance, var(--world-bar-clearance, 112px))
+      + var(--hotspot-outline-sheet) + 8px);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  :where(body.world-workspace-ready) #app #tab-studio
+    .studio-layout:has(.hotspot-editor.is-outlining) #active-map-img {
+    min-width: 0;
+    min-height: 0;
+  }
+
+  /* #app outranks the folded Planet pill's display (map-dock.css). */
+  :where(body.world-workspace-ready) #app #tab-studio
+    .studio-layout:has(.hotspot-editor.is-outlining) :is(#world-planet, .map-dock-resolution) {
+    display: none;
+  }
+
   :where(body.world-workspace-ready) #tab-studio #map-viewport > .map-dock-layout {
     right: 8px;
     bottom: 8px;
