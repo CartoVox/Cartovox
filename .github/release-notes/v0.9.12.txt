@@ -256,6 +256,36 @@ This note grows as the work lands.
   often hundreds of metres down, where before it sat just under the surface.
 - Dry ground beside the sea is not an oasis: water that shallow at the shore
   is salty.
+- Counts are read in context: a description that says "five main continents"
+  and later "Two continents are large, one medium and two smaller" now
+  suggests exactly five continents with large and small ones among them,
+  instead of exactly two and a twin-continent land shape. Where two counts
+  or a count and a land shape disagree, the reading says so rather than
+  quietly taking the first.
+- Every suggestion has "Not what I meant". A dismissed suggestion stays
+  dismissed with the brief, through a reload and in saved, exported and
+  imported recipes, until you change the words it was read from; it is left
+  out of Apply all and out of the question Search asks.
+- A suggestion that would replace a value you set yourself, in Limits,
+  Advanced or a brief control, says so ("You set exactly 4 major continents
+  in Limits; this would replace it.") and is no longer part of Apply all or
+  Apply and search; you can still apply it on its own.
+- "What your description asked for" sits beside What the search checks:
+  every clause of your description with what became of it (checked by the
+  search, set, approximate, not applied yet, set by hand, in conflict,
+  dismissed, not supported yet, or not understood), folded to a one-line
+  count.
+- The Land step has Shape checks for continent sizes (large and small, or
+  similar), land by hemisphere, land or open sea at each pole, and few, some
+  or many islands. Each is measured on every candidate and preferred by the
+  search, and the description's own words for them ("a modest northern
+  majority", "the south pole is land", "the north pole is ocean",
+  "continents of a similar size") suggest the same checks.
+- "Inland seas" in the plural is read, and archipelagos written beside a
+  count of continents become a check for many islands among them rather than
+  the Shattered Archipelago land shape. A giant host planet, continents
+  drifting apart or colliding, and the climate of one particular continent
+  are said to be not supported yet rather than passed over.
 
 ## Imported and drawn worlds
 
@@ -801,6 +831,11 @@ This note grows as the work lands.
 - The Library's sections (Start something new, World Library, World
   collection, Trash) share one heading style, and the four ways to start a
   world look alike until you point at one.
+- The description a world was made from is labelled Design brief in the
+  World overview and the Library, so its sentences are not read as facts
+  about the map; the World overview pairs it with each clause's outcome,
+  including what the build measured for every checked request and which
+  goals were not met or never built.
 
 ## Settings and the app
 
