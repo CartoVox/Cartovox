@@ -520,6 +520,8 @@ reshapes their coasts, so the rivers, towns and names along them can change.
   faiths to map; the layer list says why. The Realm territories and States
   maps show a rebuilt world's new nations and provinces straight away,
   instead of after a restart.
+- In a narrow window, outlining a hotspot area works: the hotspot card moves
+  below the map while you click its points, instead of covering the map.
 
 ## Writing, lore and history
 
@@ -545,6 +547,9 @@ reshapes their coasts, so the rivers, towns and names along them can change.
   a realm's new name another way that is no longer read, so such a world may
   show the realm's generated name after its next save or rebuild; rename it
   again to keep yours.
+- Removing one of a mapped note's pins just after opening the note from the
+  map is no longer silently ignored; its buttons wait until the note has
+  opened.
 
 ## Campaigns and the tabletop
 
