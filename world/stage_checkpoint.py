@@ -136,7 +136,10 @@ READ: Dict[str, frozenset] = {
     "SurfaceGeology": frozenset({"fertility", "soil_depth_m", "drainage", "rockiness"}),
     "GeologicalResources": frozenset({"development_potential"}),
     "Tides": frozenset({"stats"}),
-    "Civilization": frozenset({"suitability", "towns", "secondary", "cradles", "contact"}),
+    "Civilization": frozenset({"suitability", "towns", "secondary", "cradles", "contact",
+                               # The lore measures a realm's nearest desert
+                               # to the desert's ground (LoreForge._desert_ground_points).
+                               "land", "biome"}),
     "Fantasy": frozenset({"id_map", "intensity", "leylines", "regions"}),
     "Settlements": frozenset({"land", "realm", "realm_seats", "roads", "road_ends",
                               "road_class", "road_kind", "railways", "walls", "sea_lanes",
