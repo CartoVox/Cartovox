@@ -65,6 +65,7 @@ def test_a_name_is_found_by_what_it_means_and_kept_with_that_meaning(atlas_page,
     renamed = page.locator("article.name-record:visible").filter(
         has=page.locator("h3", has_text=chosen)).first
     expect(renamed).to_contain_text("(your meaning)")
+    atlas_page.finish_label_refresh()
 
     choice = json.loads((world / "name_choices.json").read_text())["entities"]["cities:C1"]
     assert choice["selected"] == chosen and choice["locked"] is True
@@ -116,6 +117,7 @@ def test_suggestions_fill_the_canonical_rename_form_before_saving(atlas_page):
     expect(page.locator("article.name-record:visible").filter(has=page.locator("h3", has_text=chosen)).first).to_be_visible()
     choice = json.loads(choices.read_text())["entities"]["cities:C1"]
     assert choice["selected"] == chosen and choice["meaning"] == body["candidates"][0]["meaning"]
+    atlas_page.finish_label_refresh()
 
 
 def test_suggestions_fill_bulk_edits_without_saving_other_rows(atlas_page):
@@ -142,6 +144,7 @@ def test_suggestions_fill_bulk_edits_without_saving_other_rows(atlas_page):
     kept = json.loads(choices.read_text())["entities"]
     assert kept["cities:C1"]["selected"] == chosen and kept["cities:C1"]["meaning"]
     assert kept["cities:s1"]["selected"] == "Author Town"
+    atlas_page.finish_label_refresh()
 
 
 def test_inline_rename_saves_the_suggestion_meaning_on_the_same_page(atlas_page):
@@ -165,6 +168,7 @@ def test_inline_rename_saves_the_suggestion_meaning_on_the_same_page(atlas_page)
     expect(page.get_by_role("heading", name="Realms and geopolitics", exact=True)).to_be_visible()
     kept = json.loads((world / "name_choices.json").read_text())["entities"]["realms:C1"]
     assert kept["selected"] == chosen and kept["meaning"]
+    atlas_page.finish_label_refresh()
 
 
 def test_world_and_lore_names_are_optional_drafts_with_preferences(atlas_page):
@@ -202,6 +206,7 @@ def test_world_and_lore_names_are_optional_drafts_with_preferences(atlas_page):
     page.wait_for_function("old => state.activeWorldId !== old", arg=WORLD_ID)
     world = atlas_page.world_dir_now()
     assert json.loads((world / "world_lore.json").read_text())["world_name"] == chosen
+    atlas_page.finish_label_refresh()
 
     _open_lore_section(page, "Author notes")
     note = page.locator("#le-note-text")
@@ -256,6 +261,7 @@ def test_world_and_lore_names_are_optional_drafts_with_preferences(atlas_page):
     composer.get_by_role("button", name="Save entry", exact=True).click()
     expect(page.locator(".lore-entry", has_text=chosen)).to_contain_text(f"My {inserted} draft stays intact.")
     assert any(chosen in row for row in json.loads((world / "lore_overrides.json").read_text())["notes"].values())
+    atlas_page.finish_label_refresh()
 
 
 def test_lore_description_name_insertion_keeps_other_draft_edits(atlas_page):

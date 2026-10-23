@@ -63,6 +63,7 @@ def test_a_stale_rename_dialog_keeps_its_name_and_meaning_for_review(atlas_page)
             has=first.locator('h3', has_text='My Draft Haven')).first).to_contain_text('a sheltered ford')
         assert (world / 'world_data.npz').read_bytes() == fields
         _expected_conflict(atlas_page)
+        atlas_page.finish_label_refresh()
         assert other.failures.messages() == []
     finally:
         other.page.close()
@@ -91,6 +92,7 @@ def test_bulk_conflict_keeps_pending_rows_and_a_reviewed_retry_survives_reopen(a
         _apply(first, 200)
         expect(first.locator('.bulk-rename-count')).to_have_text('No changes yet')
         _expected_conflict(atlas_page)
+        atlas_page.finish_label_refresh()
         atlas_page.reload()
         atlas_page.open_workspace('write', 'dossier')
         open_compendium_section(first, 'renames')
