@@ -6,6 +6,7 @@ import re
 from typing import Any
 
 from .analysis import CONTINENT_MIN_AREA_KM2, ISLAND_MIN_AREA_KM2
+from .ui_text import Text
 
 CONTINENT_METHOD = (
     f"Count connected landmasses of at least {CONTINENT_MIN_AREA_KM2 / 1e6:g} "
@@ -169,18 +170,202 @@ def _thesis_band(match: re.Match) -> tuple[int, int]:
     return count, count
 
 
+# --- counts in context --------------------------------------------------------
+#
+# "Five main continents. Two continents are large, one medium and two
+# smaller" is a total and then a sorting of it by size. Read first-match, the
+# second sentence opens with "Two continents" and became the whole count. A
+# count is a total only where the author states one about the world; a count
+# with a size on it is a share of that total, and sizes listed together say
+# how the continents rank against each other.
+
+_LARGE = r"large|larger|largest|big|bigger|biggest|huge|vast|giant"
+_MEDIUM = r"medium(?:[\s-]sized)?|mid[\s-]?sized|middling|moderate(?:ly[\s-]sized)?|average[\s-]sized"
+_SMALL = r"small|smaller|smallest|little|tiny|minor"
+_SIZE = (r"(?P<size>" + _LARGE + "|" + _MEDIUM + "|" + _SMALL + r")")
+_DEGREE = r"(?:(?:very|quite|fairly|rather|much|relatively)\s+)?"
+_SIZE_WORDS = {**{word: "large" for word in _LARGE.split("|")},
+               **{word: "small" for word in _SMALL.split("|")}}
+#: "Two continents are large", "two of them are small".
+_SIZE_PREDICATE = re.compile(
+    r"\b" + _COUNT + r"\s+(?:of\s+(?:them|these|those|the\s+continents)|"
+    r"(?:(?:main|major)\s+)?continents?)\s+(?:are|is)\s+" + _DEGREE + _SIZE + r"\b",
+    re.I)
+#: "Three are small", read only once continents have been mentioned.
+_SIZE_BARE = re.compile(r"\b" + _COUNT + r"\s+(?:are|is)\s+" + _DEGREE + _SIZE + r"\b", re.I)
+#: "Two large continents", "three smaller ones".
+_SIZE_ADJECTIVE = re.compile(
+    r"\b" + _COUNT + r"\s+" + _DEGREE + _SIZE
+    + r"(?:[\s-]sized)?\s+(?:continents?|ones|landmasses)\b", re.I)
+#: The rest of a list of sizes: ", one medium and two smaller".
+_SIZE_MORE = re.compile(
+    r"\s*(?:[,:]\s*(?:and\s+|while\s+|with\s+)?|;\s*|\s+and\s+)" + _COUNT
+    + r"\s+(?:(?:are|is)\s+)?" + _DEGREE + _SIZE
+    + r"(?:[\s-]sized)?(?:\s+(?:continents?|ones))?\b", re.I)
+#: Any count of continents, with one word of description in front of it.
+_MENTION = re.compile(
+    r"\b(?:(?P<exact>exactly\s+|only\s+)|(?P<approx>" + _APPROX + r"))?"
+    r"(?:" + _COUNT + r"|" + _SPAN + r")\s+(?:(?P<adj>[a-z-]+)\s+)?continents?\b",
+    re.I)
+#: The words that make a count the world's total wherever it stands.
+_TOTAL_WORDS = frozenset(("main", "major", "principal", "great"))
+
+
+def _size_class(word: str) -> str:
+    word = re.sub(r"[\s-]+", "-", word.lower())
+    return _SIZE_WORDS.get(word, "medium")
+
+
+def _clause_before(text: str, at: int) -> str:
+    start = max(text.rfind(mark, 0, at) for mark in ".;:!?") + 1
+    return text[start:at]
+
+
+def continent_reading(thesis: str) -> dict:
+    """The continent total a description states, and the sizes it gives.
+
+    ``total`` is ``(band, start, evidence)`` or None; ``sizes`` lists each
+    ``{count, size, start, end, evidence}``; ``spans`` covers every count
+    the reading used, so no other phrase family reads them again; ``notes``
+    (``{at, evidence, label, note}``) says where the counts disagree or leave
+    the total unsaid, instead of the first count silently winning.
+    """
+    text = str(thesis or "")
+    sizes: list[dict] = []
+    taken: list[tuple[int, int]] = []
+
+    def overlaps(start: int, end: int) -> bool:
+        return any(start < stop and begin < end for begin, stop in taken)
+
+    def add(match: re.Match, form: str) -> None:
+        begin = match.start("count")
+        if overlaps(begin, match.end()):
+            return
+        taken.append((begin, match.end()))
+        sizes.append({"count": number_value(match["count"]),
+                      "size": _size_class(match["size"]), "form": form,
+                      "start": begin, "end": match.end(),
+                      "evidence": text[begin:match.end()]})
+        rest = match.end()
+        while True:
+            more = _SIZE_MORE.match(text, rest)
+            if not more:
+                return
+            begin = more.start("count")
+            taken.append((begin, more.end()))
+            sizes.append({"count": number_value(more["count"]),
+                          "size": _size_class(more["size"]), "form": form,
+                          "start": begin, "end": more.end(),
+                          "evidence": text[begin:more.end()]})
+            rest = more.end()
+
+    for match in _SIZE_PREDICATE.finditer(text):
+        add(match, "predicate")
+    for match in _SIZE_ADJECTIVE.finditer(text):
+        add(match, "adjective")
+    first_mention = next(iter(_MENTION.finditer(text)), None)
+    for match in _MENTION.finditer(text):
+        # "Four continents, three large and one small": the sizes follow
+        # the count they divide, with no noun of their own.
+        more = _SIZE_MORE.match(text, match.end())
+        if more and not overlaps(more.start("count"), more.end()):
+            add(more, "list")
+    if first_mention is not None:
+        for match in _SIZE_BARE.finditer(text, first_mention.end()):
+            add(match, "predicate")
+    sizes.sort(key=lambda row: row["start"])
+
+    in_context = {match.end() for match in _THESIS.finditer(text)}
+    totals: list[tuple[tuple[int, int], int, str]] = []
+    sized_mentions = []
+    for match in _MENTION.finditer(text):
+        if overlaps(match.start(), match.end()):
+            sized_mentions.append(match)
+            continue
+        adj = (match["adj"] or "").lower()
+        if adj and adj not in _TOTAL_WORDS and adj not in (
+                "separate", "distinct", "large", "small"):
+            # "three icy continents" is a description; it counts as the
+            # total only where the sentence states one ("The world has ...").
+            if match.end() not in in_context:
+                continue
+        before = _clause_before(text, match.start())
+        if re.search(r"\b(?:not|no|never)\s+$", before, re.I):
+            continue
+        if not (match.end() in in_context or adj in _TOTAL_WORDS
+                or re.search(r"\b(?:with|there\s+are)\b", before, re.I)):
+            continue
+        totals.append((_thesis_band(match), match.start(),
+                       match.group(0).strip()))
+
+    notes: list[dict] = []
+    total = None
+    bands = {band for band, _start, _evidence in totals}
+    if len(bands) > 1:
+        said = " and ".join(f"“{evidence}”" for _band, _start, evidence in totals[:3])
+        notes.append({"at": totals[0][1], "evidence": totals[0][2],
+                      "label": "different continent totals",
+                      "note": Text("{said} give different totals, so no continent "
+                                   "count was suggested. Keep the one you mean.",
+                                   said=said)})
+    elif totals:
+        total = totals[0]
+    elif sizes:
+        adjective = [row for row in sizes if row["form"] == "adjective"]
+        if len(adjective) >= 2 and len(adjective) == len(sizes):
+            # "Two large continents and three small ones" lists them all.
+            count = sum(row["count"] for row in sizes)
+            first, last = sizes[0], sizes[-1]
+            total = ((count, count), first["start"], text[first["start"]:last["end"]])
+        elif len(sizes) == 1 and adjective:
+            # "Two large continents." on its own is the world's count, as it
+            # always read, where the sentence states one; there is no other
+            # size for it to rank against. Elsewhere ("one vast continent")
+            # it is a description, left to the phrases that read those.
+            row = sizes[0]
+            if any(match.start() == row["start"] and match.end() in in_context
+                   for match in sized_mentions):
+                total = ((row["count"], row["count"]), row["start"], row["evidence"])
+            sizes = []
+            taken = [span for span in taken if span != (row["start"], row["end"])]
+        else:
+            notes.append({"at": sizes[0]["start"], "evidence": sizes[0]["evidence"],
+                          "label": "continents by size, with no total",
+                          "note": Text("“{said}” describes some of the "
+                                       "continents, not how many there are, so "
+                                       "no count was suggested. Say how many in "
+                                       "all (“five continents”) to have it "
+                                       "checked.", said=sizes[0]["evidence"])})
+    if total and sizes:
+        listed = sum(row["count"] for row in sizes)
+        if listed > total[0][1]:
+            notes.append({"at": sizes[0]["start"], "evidence": sizes[0]["evidence"],
+                          "label": "sizes that add up to more than the total",
+                          "note": Text("The sizes you list add up to {listed} "
+                                       "continents, more than the {total} in "
+                                       "“{said}”; the total of {total} is the "
+                                       "one suggested.", listed=listed,
+                                       total=total[0][1], said=total[2])})
+    classes = {row["size"] for row in sizes}
+    return {"total": total, "sizes": sizes, "notes": notes,
+            "graded": len(classes) >= 2,
+            "size_spans": [(row["start"], row["end"]) for row in sizes],
+            "spans": sorted([*taken, *((start, start + len(evidence))
+                                       for _band, start, evidence in totals)])}
+
+
 def continent_suggestion(thesis: str, must_have: list,
-                         land_km2: float | None = None) -> dict | None:
+                         land_km2: float | None = None,
+                         reading: dict | None = None) -> dict | None:
     thesis = thesis.strip()
-    matches = list(_THESIS.finditer(thesis))
-    # A choice or conflicting declarations needs the author, not first-match wins.
-    if not matches or len({_thesis_band(match) for match in matches}) != 1:
+    reading = reading if reading is not None else continent_reading(thesis)
+    if reading["total"] is None:
         return None
-    match = matches[0]
-    remainder = thesis[match.end():].split(".", 1)[0]
+    band, start, evidence = reading["total"]
+    # A choice ("three continents or four") needs the author.
+    remainder = thesis[start + len(evidence):].split(".", 1)[0]
     if re.search(r"\b(or|perhaps|maybe|formerly|once|used to)\b", remainder, re.I):
         return None
-    band = _thesis_band(match)
     rule = continent_rule(band)
     count = band_target(band)
     note = continent_size_note(count, land_km2) if count > 6 else ""
@@ -190,7 +375,7 @@ def continent_suggestion(thesis: str, must_have: list,
         "field": "must_have.continent_count", "control": "brief-must-have",
         "value": str(count), "rule": rule,
         "label": rule + (f": {note}" if note else ""),
-        "evidence": match.group().lstrip(".!? "),
+        "evidence": evidence, "start": start,
         "agrees": {continent_band(rule) for rule in must_have
                    if continent_band(rule) is not None} == {band},
         "current": existing, "replace_rules": existing,

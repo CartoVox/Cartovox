@@ -105,7 +105,10 @@ def post_brief_reading(body: Mapping[str, Any]) -> JsonResponse:
     settings = body.get("settings") if isinstance(body.get("settings"), dict) else None
     profile = body.get("planet_profile")
     profile = str(profile) if isinstance(profile, str) else None
-    reading = read_thesis(thesis or "", brief, settings=settings,
+    touched = body.get("touched")
+    touched = ([str(item) for item in touched[:64] if isinstance(item, str)]
+               if isinstance(touched, list) else None)
+    reading = read_thesis(thesis or "", brief, settings=settings, touched=touched,
                           output_options=body.get('output_options'),
                           planet_profile=profile, placement_anchors=(body.get('nation_brief') or {}).get('realms',[])
                           if isinstance(body.get('nation_brief'),dict) else None)
