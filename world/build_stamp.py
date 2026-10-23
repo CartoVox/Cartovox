@@ -74,7 +74,7 @@ from typing import Any, Dict, Mapping, Optional
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 83
+GENERATOR_EPOCH = 84
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -333,6 +333,9 @@ GENERATOR_CHANGES = (
      "Andean belts stand on continental crust, oceanic margins raise island "
      "arcs, overlapping trenches stop doubling; imported coastline relief "
      "drains."),
+    (84, "Delta V11",
+     "Imported coastlines keep narrow water as water unless the lines read as "
+     "drawn rivers."),
 )
 
 
