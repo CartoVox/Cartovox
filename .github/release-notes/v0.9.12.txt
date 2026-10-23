@@ -595,6 +595,15 @@ This note grows as the work lands.
   oases that water fields and towns. Before, a world named up to eighty
   "oases" on dry ground with no well-feeding water under it, and they
   watered nothing.
+- Refined child maps keep their promise to the world on every coast. Each
+  world cell's average height now comes back exactly from the child map's
+  finer cells, where along some coasts it had been off by up to 250 m. Sea
+  the finer coast had shut inside the land is open to the sea again, and
+  small closed pools on land are dry ground. Every world sea cell is mostly
+  sea on the child map. Inland child maps are unchanged. Press Refine again
+  to see it on a child map refined before this update.
+- The HD region tidies its coast the same way: no more pools of sea shut
+  inside the land, and every world sea cell stays mostly sea there too.
 
 ## Writing, lore and history
 
