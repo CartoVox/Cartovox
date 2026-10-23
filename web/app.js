@@ -539,7 +539,9 @@ const generationRunnerDomain = appActions.composeGenerationRunnerDomain();
 
 const worldRecipeDomain = appActions.composeWorldRecipeDomain();
 
-const worldDashboardDomain = appActions.composeWorldDashboardDomain();
+// The open world's summary, build record and health: loaded with the world,
+// so the Library does not fetch it at startup.
+const worldDashboardDomain = workspaceAssets.defer('world', () => appActions.composeWorldDashboardDomain());
 
 /* Realms & settlements on a saved world (realms-control.js): one control,
    filled into the dashboard row, the Sculptor's Realm tool and the Lore
