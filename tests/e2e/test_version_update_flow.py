@@ -163,11 +163,21 @@ def test_a_world_an_older_build_made_is_updated_and_its_previous_version_kept(at
             f"Update Ashvale Journey to {RELEASE_NAME}?")
         description = page.locator("#text-input-description").inner_text()
         assert "Continents and coasts may come out differently:" in description
-        assert "· Delta V5: Inland basins keep their true shape" in description
-        # ...and every later change up to this build's, the newest included.
-        from world.build_stamp import GENERATOR_CHANGES
-        _, newest_release, newest_text = GENERATOR_CHANGES[-1]
-        assert f"· {newest_release}: {newest_text}" in description
+        lines = description.split("\n")
+        assert lines[lines.index("Delta V5") + 1].startswith("· Inland basins keep their true shape")
+        # ...the oldest eight changes under their releases, and the rest
+        # counted, pointing at the release notes.
+        from world.build_stamp import GENERATOR_CHANGES, GENERATOR_EPOCH
+        lacking = [row for row in GENERATOR_CHANGES if 1 < row[0] <= GENERATOR_EPOCH]
+        assert sum(line.startswith("· ") for line in lines) == 8
+        assert (f"…and {len(lacking) - 8} more changes (see Settings › Release notes)"
+                in lines)
+        # The dialog holds the whole text without a scrollbar at laptop size.
+        dialog = page.locator("#text-input-form")
+        box = dialog.bounding_box()
+        viewport = page.viewport_size
+        if box and viewport:
+            assert box["y"] >= 0 and box["y"] + box["height"] <= viewport["height"]
         assert "stays in your Library as “Ashvale Journey (Delta V4)”." in description
         page.locator("#text-input-modal .modal-foot").get_by_role(
             "button", name="Update", exact=True).click()

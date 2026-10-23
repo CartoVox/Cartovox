@@ -453,8 +453,75 @@ def test_a_world_an_older_build_made_offers_update_and_a_kept_copy_does_not():
     assert result["two"]["batchDisabled"] is False
     text = result["text"].split("\n")
     assert text[0] == "About 8 minutes."
-    assert "· Delta V5: Basins keep their shape." in text
+    assert text[2:4] == ["Delta V5", "· Basins keep their shape."]
     assert text[-1] == "The world as it is now stays in your Library as “Old (Delta V4)”."
+
+
+def _change_rows(*counts):
+    """``counts[i]`` changes of release ``Delta V<i+1>``, oldest first."""
+    return [{"release": f"Delta V{index + 1}", "text": f"Change {index + 1}.{number}"}
+            for index, count in enumerate(counts) for number in range(1, count + 1)]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_update_list_names_each_release_once_and_counts_what_it_does_not_show():
+    rows = {"few": _change_rows(0, 0, 2, 3), "nine": _change_rows(9),
+            "many": _change_rows(1, 2, 17)}
+    result = _run_library(f"""
+        const rows = {json.dumps(rows)};
+        const text = changes => library.versionUpdateText({{estimate: {{text: 'About 8 minutes'}},
+          changes}}).split('\\n');
+        return {{few: text(rows.few), nine: text(rows.nine), many: text(rows.many)}};
+    """)
+    # Chronological, the release once over its own changes, nothing counted.
+    assert result["few"][1:8] == [
+        "Continents and coasts may come out differently:",
+        "Delta V3", "· Change 3.1", "· Change 3.2",
+        "Delta V4", "· Change 4.1", "· Change 4.2"]
+    assert result["few"][8] == "· Change 4.3"
+    assert not any("more change" in line for line in result["few"])
+    # Eight shown, the ninth counted in the singular.
+    nine = result["nine"]
+    assert sum(line.startswith("· ") for line in nine) == 8
+    assert "· Change 1.8" in nine and "· Change 1.9" not in nine
+    assert "…and 1 more change (see Settings › Release notes)" in nine
+    # Several releases behind: the oldest eight, each heading once, the rest counted.
+    many = result["many"]
+    shown = many[2:many.index("…and 12 more changes (see Settings › Release notes)")]
+    assert shown == ["Delta V1", "· Change 1.1", "Delta V2", "· Change 2.1", "· Change 2.2",
+                     "Delta V3", "· Change 3.1", "· Change 3.2", "· Change 3.3",
+                     "· Change 3.4", "· Change 3.5"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_update_all_lists_every_change_the_oldest_world_lacks():
+    """Each world's plan lists the changes since its own build; the batch's
+    confirmation lists the oldest world's, every change of a release kept."""
+    plans = {"world_a": _change_rows(0, 2, 3)[2:], "world_b": _change_rows(0, 2, 3)}
+    result = _run_library_async(f"""
+        const plans = {json.dumps(plans)}, confirmations = [];
+        const offer = {{made_with: 'Delta V1', running: 'Delta V3', available: true, reason: ''}};
+        const base = {{project_status: 'completed', active_revision: 'r0001', stats: {{}},
+                      version_update: offer}};
+        const worlds = [{{...base, id: 'world_a', name: 'A'}}, {{...base, id: 'world_b', name: 'B'}}];
+        const controller = library.create({{
+          document: {{getElementById: () => null}}, state: {{savedWorlds: worlds}},
+          elements: {{archiveGrid: {{innerHTML: '', querySelectorAll: () => []}}}},
+          value: String, displayUnit: () => '',
+          requestConfirmation: async value => {{ confirmations.push(value); return false; }},
+          fetch: async url => ({{ok: true, json: async () => {{
+            const id = decodeURIComponent(url.split('/')[3]);
+            return {{available: true, running: 'Delta V3', changes: plans[id],
+                     estimate: {{seconds: 60}}}};
+          }}}}),
+        }});
+        await controller.updateAllWorlds();
+        return confirmations.map(row => row.description.split('\\n'));
+    """)
+    assert len(result) == 1
+    lines = result[0]
+    assert lines[2:9] == ["Delta V2", "· Change 2.1", "· Change 2.2",
+                          "Delta V3", "· Change 3.1", "· Change 3.2", "· Change 3.3"]
 
 
 def test_workspace_boot_starts_the_library_before_create_requests():

@@ -64,6 +64,30 @@
      will be. ``batch`` is the shelf's "Update all". A generator change's
      note is said from the catalog when it has been translated; the release
      name is a name. */
+  const SHOWN_CHANGES = 8;
+
+  /* The changes in the order they were made, each release's name once as a
+     heading over its own. A world several releases behind lacks dozens, so
+     the first SHOWN_CHANGES are listed and the rest counted; Settings ›
+     Release notes holds them all. */
+  function changeLines(changes) {
+    const lines = [];
+    let heading = null;
+    changes.slice(0, SHOWN_CHANGES).forEach(row => {
+      const release = String(row.release ?? '');
+      if (release && release !== heading) lines.push(release);
+      heading = release;
+      lines.push(`· ${t(String(row.text ?? ''))}`);
+    });
+    const more = changes.length - SHOWN_CHANGES;
+    if (more > 0) {
+      lines.push(more === 1
+        ? t('…and 1 more change (see Settings › Release notes)')
+        : t('…and {count} more changes (see Settings › Release notes)', { count: more }));
+    }
+    return lines;
+  }
+
   function versionUpdateText(plan, batch = null) {
     const estimate = plan.estimate?.text
       ? say(plan.estimate.i18n?.text, String(plan.estimate.text)) : t('As long as building it took');
@@ -72,7 +96,7 @@
     lines.push(changes.length
       ? t('Continents and coasts may come out differently:')
       : t('Continents and coasts may come out differently.'));
-    changes.forEach(row => lines.push(`· ${row.release}: ${t(String(row.text ?? ''))}`));
+    lines.push(...changeLines(changes));
     if (plan.imported) {
       lines.push(batch
         ? t('Imported and drawn maps are read again by this version, so their coastlines can change too.')
@@ -1599,7 +1623,7 @@
       if (!await context.requestConfirmation({
         eyebrow: t('Update to this version'),
         title: t('Update {name} to {version}?', { name: world.name || worldId, version: plan.running }),
-        description: versionUpdateText(plan),
+        description: versionUpdateText(plan), wide: true,
         confirmLabel: t('Update'),
       })) return;
       await enqueue([{ id: worldId, name: world.name }], plan.running);
@@ -1628,10 +1652,11 @@
         return;
       }
       const seconds = usable.reduce((sum, plan) => sum + (Number(plan.estimate?.seconds) || 0), 0);
-      const changes = [];
-      usable.forEach(plan => (plan.changes || []).forEach(row => {
-        if (!changes.some(other => other.release === row.release)) changes.push(row);
-      }));
+      // Each plan lists the changes since its own world's build, so they are
+      // all tails of one list and the oldest world's holds every other's.
+      // (Keeping one row per release dropped all but its first change.)
+      const changes = usable.reduce((longest, plan) => (
+        (plan.changes || []).length > longest.length ? plan.changes : longest), []);
       if (!await context.requestConfirmation({
         eyebrow: t('Update to this version'),
         title: ready.length === 1
@@ -1643,7 +1668,7 @@
           changes,
           imported: usable.some(plan => plan.imported),
         }, { skipped: worlds.length - ready.length }),
-        confirmLabel: t('Update {count}', { count: ready.length }),
+        confirmLabel: t('Update {count}', { count: ready.length }), wide: true,
       })) return;
       await enqueue(ready.map(world => ({ id: world.id, name: world.name })), usable[0].running);
     }

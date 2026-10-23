@@ -282,60 +282,59 @@ GENERATOR_CHANGES = (
      "Ocean gyres run poleward in western boundary currents; summer subtropical "
      "highs weaken; easterly waves stay outside the ITCZ."),
     (67, "Delta V11",
-     "New worlds take their own name from the whole recipe and never share "
-     "another world's name."),
+     "New worlds take their name from their whole recipe, and two worlds never "
+     "share a name."),
     (68, "Delta V11",
-     "Outlet glaciers cut fjords below the sea where their ice reached a "
-     "coast."),
+     "Glaciers that reached the sea cut fjords, so cold mountain coasts come "
+     "out notched by deep inlets."),
     (69, "Delta V11",
-     "Pull-apart basins sink where continental transforms open; enclosed "
-     "sea-floor pockets fill with sediment to about -450 m."),
+     "Long sunken basins form where continents slide apart; hollows below sea "
+     "level cut off from the ocean are shallower."),
     (70, "Delta V11",
-     "Sea carves coasts by default: soft ground between hard headlands "
-     "becomes bays; imported and drawn coasts stay as drawn."),
+     "Waves now wear coasts into bays between rocky headlands; imported and "
+     "drawn coasts stay as drawn."),
     (71, "Delta V11",
-     "The sea's rise since the last ice age drowns big rivers' valleys into "
-     "rias; macrotidal mouths open estuaries."),
+     "Big rivers' valleys drown into long sea inlets, and river mouths with "
+     "big tides open into wide estuaries."),
     (72, "Delta V11",
-     "The sea builds barrier islands, lagoons, spits, reefs, cays and atolls; "
-     "imported and drawn coasts stay as drawn."),
+     "The sea builds barrier islands and lagoons, sand spits, coral reefs and "
+     "atolls; imported and drawn coasts stay as drawn."),
     (73, "Delta V11",
-     "Spreading systems now agree across preview and build grids. "
-     "Regeneration may move mountain belts, coasts and downstream features."),
+     "A world keeps the mountain ranges and land bridges its candidate card "
+     "showed; ranges, coasts and rivers may move."),
     (74, "Delta V11",
-     "Tiny islands join a nearby natural region, so regenerated names change; "
-     "metal-rich mountains follow converging plates, not height."),
+     "Tiny islands join a nearby region instead of forming their own; "
+     "“metal-rich mountains” in a brief follow colliding plates."),
     (75, "Delta V11",
-     "Rivers an import brings are graded to the coast they reach; river "
-     "guides add drawn lakes and basins."),
+     "Rivers on an imported map run down to the coast in their own valleys; "
+     "river guides add lakes and basins."),
     (76, "Delta V11",
-     "Small islands off a nation's coast now join that nation; roster nations "
-     "take strength, naval reach and natural borders."),
+     "Small islands off a nation's coast join it; nations you add get sliders "
+     "for strength, sea reach and natural borders."),
     (77, "Delta V11",
-     "Worlds with a continent count lose ghost coastlines at sea; a cut-off "
-     "arm sinks with its shelf."),
+     "Worlds with a set number of continents no longer show pale ghost "
+     "coastlines out at sea."),
     (78, "Delta V11",
-     "Natural regions are named last, so region changes rename nothing else; "
-     "every river whose valley drowned is named."),
+     "Changing a natural region no longer renames other places; every river "
+     "with a drowned mouth now has a name."),
     (79, "Delta V11",
-     "Placed deserts vary inside: steppe and grassland on their uplands and "
-     "wetter side, about nine tenths desert."),
+     "A desert you place is no longer all sand: its hills and wetter edge "
+     "carry steppe and grassland."),
     (80, "Delta V11",
-     "Hack's law in the health report gives rivers sharing one sea mouth their "
-     "own basin areas."),
+     "The world health report reads river shapes correctly where rivers share "
+     "a mouth."),
     (81, "Delta V11",
-     "Natural regions are named from their own ground, not their size rank, "
-     "so other regions keep names."),
+     "Each natural region's name comes from its own ground, so a changed "
+     "region leaves the others' names alone."),
     (82, "Delta V11",
-     "Desert oases from fossil groundwater in low ground and at escarpment "
-     "feet; deep desert water tables; oasis landmarks are real."),
+     "Deserts gain oases fed by water from wetter ages, in low ground and "
+     "below steep slopes; desert towns gather there."),
     (83, "Delta V11",
-     "Andean belts stand on continental crust, oceanic margins raise island "
-     "arcs, overlapping trenches stop doubling; imported coastline relief "
-     "drains."),
+     "Mountains beside deep-sea trenches rise only on continents, volcanic "
+     "islands at sea; rivers on imported coastlines reach the sea."),
     (84, "Delta V11",
-     "Imported coastlines keep narrow water as water unless the lines read as "
-     "drawn rivers."),
+     "Straits, fjords and inlets on an imported coastline map stay water "
+     "unless they read as drawn rivers."),
 )
 
 

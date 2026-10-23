@@ -65,6 +65,21 @@ def test_every_epoch_says_what_it_changed():
     assert set(range(1, GENERATOR_EPOCH + 1)) <= epochs
 
 
+def test_every_change_is_said_in_the_readers_language():
+    """The Library says each change through the catalogue (t(row.text));
+    one without a row is shown in English to every reader."""
+    import csv
+    source = Path(__file__).resolve().parents[1] / "tools/localisation/messages.tsv"
+    with source.open(encoding="utf-8", newline="") as handle:
+        rows = {row[0]: row for row in csv.reader(handle, delimiter="\t")}
+    untranslated = [text for _epoch, _release, text in build_stamp.GENERATOR_CHANGES
+                    if text not in rows]
+    assert untranslated == []
+    for text in ("…and 1 more change (see Settings › Release notes)",
+                 "…and {count} more changes (see Settings › Release notes)"):
+        assert text in rows
+
+
 def test_the_build_that_made_it_is_named():
     assert made_with_label({}) == "an earlier build"
     assert made_with_label(_stamped(1)) == "Delta V4"

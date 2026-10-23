@@ -661,7 +661,7 @@
         if (!await context.requestConfirmation?.({
           eyebrow: t('Update to this version'),
           title: t('Update {name} to {version}?', { name, version: plan.running }),
-          description: context.versionUpdateText?.(plan) || '',
+          description: context.versionUpdateText?.(plan) || '', wide: true,
           confirmLabel: t('Update'),
         })) return;
         if (state.isGenerating || state.activeWorldId !== worldId) return;
