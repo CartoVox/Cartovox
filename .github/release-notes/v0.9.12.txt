@@ -668,6 +668,14 @@ reshapes their coasts, so the rivers, towns and names along them can change.
   looks like an interrupted build.
 - A terrain-only rebuild of a world whose plates have broken into pieces no
   longer refuses its saved plate map as a bad drawing.
+- The "Update to this version" confirmation is easier to read. Each
+  release's name appears once as a heading over its own changes, the changes
+  are written in plain words (and in your interface language), and a world
+  several releases behind shows its first eight changes followed by "…and N
+  more changes (see Settings › Release notes)", so the dialog fits on a
+  laptop screen without scrolling.
+- "Update all" in the Library lists every change the oldest of your worlds
+  lacks. Before, it showed only the first change of each release.
 
 ## Settings and the app
 
