@@ -640,6 +640,11 @@ def atlas_page(
           localStorage.setItem('cartovox.untriedTools.v1',
                                JSON.stringify({ tried: [], dismissed: true }));
           localStorage.setItem('cartovox.tourSeenVersion.v1', %s);
+          // The cell inspector folds its readings into task groups; the
+          // journeys that read them open every group, and
+          // test_cell_inspector_groups_flow.py drives the folding itself.
+          localStorage.setItem('cartovox.cellInspectorGroups.v1',
+                               JSON.stringify(['why', 'terrain', 'climate', 'water', 'life', 'story']));
           sessionStorage.setItem('cartovox.e2eInitialized', 'true');
         }
     """ % json.dumps(atlas_server.version))

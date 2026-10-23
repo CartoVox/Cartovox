@@ -41,6 +41,40 @@
          scrolled to, so the heading does not sit flush against the rule. */
       const SECTION_GAP_PX = 6;
 
+      /* The inspector reads as a short place summary, then task disclosures
+         (Why here?, Terrain, Climate, Water, Life, Story) holding the full
+         readings. Which are open is the author's, kept between cells and
+         sessions; Why here? starts open. A tester's cell ran to 4,400 px of
+         sections before this. */
+      const GROUPS_KEY = 'cartovox.cellInspectorGroups.v1';
+      const GROUPS_OPEN_BY_DEFAULT = Object.freeze(['why']);
+      function groupStore() {
+        try { return context.storage || globalThis.localStorage || null; } catch (_error) { return null; }
+      }
+      function openGroups() {
+        try {
+          const saved = JSON.parse(groupStore()?.getItem?.(GROUPS_KEY) || 'null');
+          if (Array.isArray(saved)) return new Set(saved.map(String));
+        } catch (_error) {
+          // A damaged or refused store opens the defaults.
+        }
+        return new Set(GROUPS_OPEN_BY_DEFAULT);
+      }
+      function rememberGroup(key, open) {
+        const groups = openGroups();
+        if (open) groups.add(key); else groups.delete(key);
+        try { groupStore()?.setItem?.(GROUPS_KEY, JSON.stringify([...groups])); } catch (_error) {
+          // Private browsing: the group stays as it is for this cell.
+        }
+      }
+      function cellGroup(key, label, hint, inner, open) {
+        if (!String(inner || '').trim()) return '';
+        return `<details class="cell-group" data-cell-group="${key}"${open.has(key) ? ' open' : ''}>
+            <summary><span class="cell-group-label">${escapeHtml(t(label))}</span><span class="cell-group-hint">${escapeHtml(t(hint))}</span></summary>
+            <div class="cell-group-body">${inner}</div>
+          </details>`;
+      }
+
       /* Scroll a reading into view inside the inspector, and move nothing
          else. `scrollIntoView` walks every scrollable ancestor, and the panel
          shell is one of them: it is `overflow: hidden`, so the browser
@@ -49,6 +83,10 @@
          to see. Only the body scrolls here, and the shell is put back. */
       function revealSection(section) {
         if (!section) return;
+        // A reading inside a closed group opens it to land there; that is
+        // not the author's choice, so it is not remembered.
+        const group = section.closest?.('details.cell-group');
+        if (group && !group.open) group.open = true;
         const body = elements.cellInspectorBody
           || doc.getElementById?.('cell-inspector-body');
         const shell = doc.getElementById?.('cell-inspector');
@@ -264,6 +302,13 @@
       }
 
       async function handleDocumentClick(event) {
+        const groupSummary = event.target?.closest?.('#cell-inspector details.cell-group > summary');
+        if (groupSummary) {
+          const details = groupSummary.parentElement;
+          // The click toggles it after this listener: remember where it goes.
+          if (details?.dataset?.cellGroup) rememberGroup(details.dataset.cellGroup, !details.open);
+          return;
+        }
         const retry = event.target?.closest?.('[data-cell-retry]');
         if (retry && activeCoordinates?.worldId === state.activeWorldId) {
           await inspect(activeCoordinates.latitude, activeCoordinates.longitude);
@@ -702,11 +747,45 @@
             lon: data.coordinates?.cell_center_longitude,
           }, { omit: ['inspect'], worldId: state.activeWorldId })
           : '';
+        // The place in brief, read before any group is opened: its name, height,
+        // climate class, biome, water and the nearest settlement.
+        const groups = openGroups();
+        const unitText = (kind, value, digits) => (value == null || value === ''
+          ? null : displayUnit(kind, value, digits, { fixed: digits != null }));
+        const climateBrief = [
+          isWater ? c.sea_ice?.name : (c.koppen?.code ? `${c.koppen.code} · ${c.koppen.name}` : null),
+          unitText('temperature-c', c.temperature_annual_c, 1),
+          unitText('precipitation-mm', c.precipitation_annual_mm, currentUnits() === 'imperial' ? 1 : 0),
+        ].filter(Boolean).join(' · ');
+        const waterBrief = h.river
+          ? [h.named_river?.name || t('River'), h.river_regime && h.river_regime !== 'none' ? t(h.river_regime) : null,
+            unitText('flow-m3s', h.mean_discharge_m3s, 0)].filter(Boolean).join(' · ')
+          : h.lake ? t('Lake') : h.salt_pan ? t('Salt pan')
+            : s.water_body === 'ocean' ? t('Open sea')
+              : h.irrigation ? (h.irrigation.farmed ? t('Irrigated from water nearby') : t('Could be irrigated from water nearby'))
+                : t('No river or lake');
+        const nearest = civ.nearest_settlement;
+        const nearestBrief = nearest
+          ? [nearest.name, t(nearest.tier || 'Settlement'),
+            Number(nearest.distance_km) > 0 ? unitText('distance-km', nearest.distance_km, 0) : t('here')]
+            .filter(Boolean).join(' · ')
+          : t('No settlement yet');
+        const summaryHtml = `<section id="cell-section-summary" class="cell-summary" tabindex="-1">
+            <h4 data-i18n="This place">This place</h4>${cellRows([
+              ['Place', cellValue(civ.settlement?.name || nr.name || nr.label || e.biome)],
+              [s.ice_thickness_m > 0 ? 'Ground under the ice' : elevationLabel, cellMeasurement('length-m', s.elevation_m, 0)],
+              ['Climate', cellValue(climateBrief)],
+              ['Biome', cellValue(e.biome)],
+              ['Water', cellValue(waterBrief)],
+              ['Nearest place', cellValue(nearestBrief)],
+            ])}</section>`;
         elements.cellInspectorBody.innerHTML = `
           ${placeRow ? `<section class="cell-place" id="cell-section-place" tabindex="-1">
             <h4>${escapeHtml(civ.settlement.tier || 'Settlement')} · ${escapeHtml(civ.settlement.name || '')}</h4>
             ${placeRow}</section>` : ''}
-          ${renderWhyHere(data)}
+          ${summaryHtml}
+          ${cellGroup('why', 'Why here?', 'The evidence for what is here', renderWhyHere(data), groups)}
+          ${cellGroup('terrain', 'Terrain', 'Ground, plate, soil, ice history and resources', `
           <section id="cell-section-ground" tabindex="-1"><h4 data-i18n="Ground &amp; plate">Ground &amp; plate</h4>${cellRows([
             ...(nr.name || nr.label ? [
               ['Natural region', naturalRegionValue],
@@ -728,27 +807,7 @@
             ['Plate', cellValue(s.plate_id == null ? null : `#${s.plate_id + 1}`)],
             ['Boundary', cellValue(s.boundary?.name)],
             ['Crust', s.continental_crust ? 'Continental' : 'Oceanic'],
-          ])}${typeof context.geositesNear === 'function' ? '<div class="cell-deposits" data-cell-geosites></div>' : ''}</section>
-          <section id="cell-section-climate" tabindex="-1"><h4 data-i18n="Climate &amp; ecology">Climate &amp; ecology</h4>${cellRows([
-            ['Biome', cellValue(e.biome)],
-            ...(!isWater ? [['Köppen climate', cellValue(c.koppen?.code ? `${c.koppen.code} · ${c.koppen.name}` : null)]] : []),
-            ...(s.water_body === 'ocean' ? [['Sea ice', cellValue(c.sea_ice?.name)],
-              ['Marine zone', cellValue(c.marine_zone?.name)],
-              ['Current strength', cellValue(c.current_speed, ' relative', 2)]] : []),
-            ['Annual temperature', cellMeasurement('temperature-c', c.temperature_annual_c, 1)],
-            ['Warmest / coldest', cellMeasurementRange('temperature-c', [c.temperature_warmest_c, c.temperature_coldest_c], 1)],
-            ['Annual rain', cellMeasurement('precipitation-mm', c.precipitation_annual_mm, currentUnits() === 'imperial' ? 1 : 0)],
-            ['Ice cover', cellValue(c.ice_fraction == null ? null : c.ice_fraction * 100, '%', 1)],
-            ...(!isWater ? [['Canopy', cellValue(e.canopy_fraction == null ? null : e.canopy_fraction * 100, '%', 0)]] : []),
-            ...(!isWater && e.biogeographic_realm?.name ? [
-              ['Realm of wild life', cellValue(e.biogeographic_realm.name)],
-              ['Found nowhere else', cellValue(e.biogeographic_realm.endemism == null ? null : e.biogeographic_realm.endemism * 100, '%', 0)],
-            ] : []),
-            ...(c.fixed_light ? fixedLightRows(c.fixed_light, !isWater && Boolean(c.ground)) : []),
-            ...(!isWater && c.ground ? groundRows(c.ground) : []),
-            ...(!isWater && c.ground_status?.status === 'unavailable' ? [['Ground underfoot', cellValue(c.ground_status.note)]] : []),
-          ])}${isWater ? '<p class="cell-grid-note" data-i18n="This is a water surface. Land climate classes and forest canopy do not apply.">This is a water surface. Land climate classes and forest canopy do not apply.</p>' : ''}${!isWater && c.ground?.note ? `<p class="cell-grid-note">${escapeHtml(c.ground.note)}</p>` : ''}${!isWater && e.grassland?.why ? `<p class="cell-grid-note" data-cell-grassland="${escapeHtml(e.grassland.kind)}">${escapeHtml(e.grassland.why)}</p>` : ''}${!isWater && e.dunes?.text ? `<p class="cell-grid-note" data-cell-dunes="${escapeHtml(e.dunes.type)}">${escapeHtml(e.dunes.text)}</p>` : ''}${!isWater && e.wetland?.why ? `<p class="cell-grid-note" data-cell-wetland="${escapeHtml(e.wetland.kind)}">${escapeHtml(e.wetland.why)}</p>` : ''}${!isWater && e.biogeographic_realm?.text ? `<p class="cell-grid-note" data-cell-bio-realm="${escapeHtml(String(e.biogeographic_realm.id))}">${escapeHtml(e.biogeographic_realm.text)}</p>` : ''}</section>
-          ${hazards.length ? `<section id="cell-section-hazards" tabindex="-1"><h4 data-i18n="Hazards &amp; weather">Hazards &amp; weather</h4>${cellRows(hazards)}</section>` : ''}
+          ])}${typeof context.geositesNear === 'function' ? '<div class="cell-deposits" data-cell-geosites></div>' : ''}${!isWater && e.dunes?.text ? `<p class="cell-grid-note" data-cell-dunes="${escapeHtml(e.dunes.type)}">${escapeHtml(e.dunes.text)}</p>` : ''}</section>
           <section id="cell-section-soil" tabindex="-1"><h4>${isWater ? 'Underlying geology' : 'Soil &amp; substrate'}</h4>${cellRows([
             ...(!isWater ? [['Soil', cellValue(sg.soil)]] : []),
             ['Bedrock', cellValue(sg.bedrock)],
@@ -777,7 +836,22 @@
             ['Copper / base metals', cellValue(gr.potentials?.copper == null ? null : gr.potentials.copper * 100, '%', 0)],
             ['Precious metals', cellValue(gr.potentials?.precious_metals == null ? null : gr.potentials.precious_metals * 100, '%', 0)],
             ['Salt / evaporites', cellValue(gr.potentials?.evaporites == null ? null : gr.potentials.evaporites * 100, '%', 0)],
-          ])}<p class="cell-grid-note" data-i18n="Prospectivity estimates favourable geology; it is not a proven reserve.">Prospectivity estimates favourable geology; it is not a proven reserve.</p>${typeof context.depositsNear === 'function' ? '<div class="cell-deposits" data-cell-deposits><p class="cell-grid-note" data-i18n="Looking for named deposits nearby…">Looking for named deposits nearby…</p></div>' : ''}</section>
+          ])}<p class="cell-grid-note" data-i18n="Prospectivity estimates favourable geology; it is not a proven reserve.">Prospectivity estimates favourable geology; it is not a proven reserve.</p>${typeof context.depositsNear === 'function' ? '<div class="cell-deposits" data-cell-deposits><p class="cell-grid-note" data-i18n="Looking for named deposits nearby…">Looking for named deposits nearby…</p></div>' : ''}</section>`, groups)}
+          ${cellGroup('climate', 'Climate', 'Temperature, rain, light and hazards', `
+          <section id="cell-section-climate" tabindex="-1"><h4 data-i18n="Climate">Climate</h4>${cellRows([
+            ...(!isWater ? [['Köppen climate', cellValue(c.koppen?.code ? `${c.koppen.code} · ${c.koppen.name}` : null)]] : []),
+            ...(s.water_body === 'ocean' ? [['Sea ice', cellValue(c.sea_ice?.name)],
+              ['Current strength', cellValue(c.current_speed, ' relative', 2)]] : []),
+            ['Annual temperature', cellMeasurement('temperature-c', c.temperature_annual_c, 1)],
+            ['Warmest / coldest', cellMeasurementRange('temperature-c', [c.temperature_warmest_c, c.temperature_coldest_c], 1)],
+            ['Annual rain', cellMeasurement('precipitation-mm', c.precipitation_annual_mm, currentUnits() === 'imperial' ? 1 : 0)],
+            ['Ice cover', cellValue(c.ice_fraction == null ? null : c.ice_fraction * 100, '%', 1)],
+            ...(c.fixed_light ? fixedLightRows(c.fixed_light, !isWater && Boolean(c.ground)) : []),
+            ...(!isWater && c.ground ? groundRows(c.ground) : []),
+            ...(!isWater && c.ground_status?.status === 'unavailable' ? [['Ground underfoot', cellValue(c.ground_status.note)]] : []),
+          ])}${isWater ? '<p class="cell-grid-note" data-i18n="This is a water surface. Land climate classes and forest canopy do not apply.">This is a water surface. Land climate classes and forest canopy do not apply.</p>' : ''}${!isWater && c.ground?.note ? `<p class="cell-grid-note">${escapeHtml(c.ground.note)}</p>` : ''}</section>
+          ${hazards.length ? `<section id="cell-section-hazards" tabindex="-1"><h4 data-i18n="Hazards &amp; weather">Hazards &amp; weather</h4>${cellRows(hazards)}</section>` : ''}`, groups)}
+          ${cellGroup('water', 'Water', 'Rivers, lakes, groundwater and runoff', `
           <section id="cell-section-water" tabindex="-1"><h4 data-i18n="Water">Water</h4>${cellRows([
             ['Drainage area', cellMeasurement('area-km2', h.drainage_km2, 0)],
             ['Watershed', cellValue(h.drainage_basin_id == null ? null : `#${h.drainage_basin_id}`)],
@@ -822,7 +896,18 @@
             ['Groundwater storage', cellMeasurement('precipitation-mm', h.groundwater_storage_mm, currentUnits() === 'imperial' ? 1 : 0)],
             ['Substrate permeability', cellValue(h.substrate_permeability == null ? null : h.substrate_permeability * 100, '%', 0)],
             ['Permafrost', cellValue(h.permafrost_fraction == null ? null : h.permafrost_fraction * 100, '%', 0)],
-          ])}<p class="cell-grid-note" data-i18n="Seasonal values are midwinter / spring / midsummer / autumn. Positive snow accumulation remains in storage; it is not a repeating annual snowpack or a glacier-age estimate.">Seasonal values are midwinter / spring / midsummer / autumn. Positive snow accumulation remains in storage; it is not a repeating annual snowpack or a glacier-age estimate.</p></section>
+          ])}<p class="cell-grid-note" data-i18n="Seasonal values are midwinter / spring / midsummer / autumn. Positive snow accumulation remains in storage; it is not a repeating annual snowpack or a glacier-age estimate.">Seasonal values are midwinter / spring / midsummer / autumn. Positive snow accumulation remains in storage; it is not a repeating annual snowpack or a glacier-age estimate.</p></section>`, groups)}
+          ${cellGroup('life', 'Life', 'Biome, canopy and wild life', `
+          <section id="cell-section-life" tabindex="-1"><h4 data-i18n="Life">Life</h4>${cellRows([
+            ['Biome', cellValue(e.biome)],
+            ...(s.water_body === 'ocean' ? [['Marine zone', cellValue(c.marine_zone?.name)]] : []),
+            ...(!isWater ? [['Canopy', cellValue(e.canopy_fraction == null ? null : e.canopy_fraction * 100, '%', 0)]] : []),
+            ...(!isWater && e.biogeographic_realm?.name ? [
+              ['Realm of wild life', cellValue(e.biogeographic_realm.name)],
+              ['Found nowhere else', cellValue(e.biogeographic_realm.endemism == null ? null : e.biogeographic_realm.endemism * 100, '%', 0)],
+            ] : []),
+          ])}${!isWater && e.grassland?.why ? `<p class="cell-grid-note" data-cell-grassland="${escapeHtml(e.grassland.kind)}">${escapeHtml(e.grassland.why)}</p>` : ''}${!isWater && e.wetland?.why ? `<p class="cell-grid-note" data-cell-wetland="${escapeHtml(e.wetland.kind)}">${escapeHtml(e.wetland.why)}</p>` : ''}${!isWater && e.biogeographic_realm?.text ? `<p class="cell-grid-note" data-cell-bio-realm="${escapeHtml(String(e.biogeographic_realm.id))}">${escapeHtml(e.biogeographic_realm.text)}</p>` : ''}</section>`, groups)}
+          ${cellGroup('story', 'Story', 'Realm, settlements, farming and the dossier', `
           <section id="cell-section-story" tabindex="-1"><h4 data-i18n="Story layer">Story layer</h4>${cellRows([
             ...(civ.settlement ? [[
               civ.settlement.tier || 'Settlement',
@@ -843,7 +928,7 @@
             ] : []),
             ['Fantasy intensity', cellValue(f.intensity == null ? null : f.intensity * 100, '%', 0)],
             ...(gazetteerLinks.length ? [['Read the dossier', gazetteerLinks.join(' ')]] : []),
-          ])}${d ? '<p class="cell-grid-note" data-i18n="First farming source is spread ancestry; numbered cradle cells are the modelled origins.">First farming source is spread ancestry; numbered cradle cells are the modelled origins.</p>' : ''}${gazetteerLinks.length ? '<p class="cell-grid-note" data-i18n="The gazetteer gathers everything the world knows about a name: seasons, people, roads, and story material.">The gazetteer gathers everything the world knows about a name: seasons, people, roads, and story material.</p>' : ''}</section>
+          ])}${d ? '<p class="cell-grid-note" data-i18n="First farming source is spread ancestry; numbered cradle cells are the modelled origins.">First farming source is spread ancestry; numbered cradle cells are the modelled origins.</p>' : ''}${gazetteerLinks.length ? '<p class="cell-grid-note" data-i18n="The gazetteer gathers everything the world knows about a name: seasons, people, roads, and story material.">The gazetteer gathers everything the world knows about a name: seasons, people, roads, and story material.</p>' : ''}</section>`, groups)}
           <section id="cell-why" class="cell-why" tabindex="-1">
             <h4 data-i18n="Why is the climate here?">Why is the climate here?</h4>
             <button type="button" id="cell-why-run" class="btn btn-ghost btn-sm" data-i18n="Explain this cell">Explain this cell</button>

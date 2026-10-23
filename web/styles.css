@@ -4237,6 +4237,24 @@ input[type=range]::-moz-range-thumb {
   letter-spacing: .1em;
   text-transform: uppercase;
 }
+/* The place in brief, then one disclosure per task (cell-inspector.js). */
+.cell-inspector-body .cell-summary .cell-reading > strong { font-weight: 600; }
+.cell-group { border-bottom: 1px solid var(--line); }
+.cell-group > summary {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--space-2);
+  padding: 10px 0; cursor: pointer; list-style: none;
+}
+.cell-group > summary::-webkit-details-marker { display: none; }
+.cell-group > summary::before { content: '▸'; color: var(--ink-3); font-size: var(--text-xs); }
+.cell-group[open] > summary::before { content: '▾'; }
+.cell-group > summary:focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: var(--focus-offset); }
+.cell-group-label { color: var(--ink); font-size: var(--text-sm); font-weight: 600; }
+.cell-group-hint { flex: 1 1 12rem; min-width: 0; color: var(--ink-3); font-size: var(--text-xs); }
+.cell-group-body > section:last-child { border-bottom: 0; }
+/* The disclosure names the group; a lone section's own heading would repeat it. */
+.cell-group[data-cell-group="why"] .cell-why-here > h4,
+.cell-group[data-cell-group="life"] #cell-section-life > h4,
+.cell-group[data-cell-group="story"] #cell-section-story > h4 { display: none; }
 .cell-reading { display: flex; justify-content: space-between; gap: 14px; padding: 2px 0; font-size: var(--text-sm); }
 .cell-reading > span { color: var(--ink-3); }
 .cell-reading > strong { color: var(--ink); font-weight: 500; text-align: right; }

@@ -121,6 +121,41 @@ def test_grassland_interpretation_is_visible_and_kept_distinct_from_wetlands():
     assert 'data-cell-wetland=' not in result['body']
 
 
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize('farmed,nearest', [
+    (False, None), (True, {'name': 'Ankhara', 'tier': 'Town', 'distance_km': 18})])
+def test_the_place_summary_leads_and_the_readings_fold_into_task_groups(farmed, nearest):
+    """The audit: the inspector ran to many long sections. A short summary
+    leads (name, height, climate class, biome, water, nearest place); the
+    readings sit in Terrain, Climate, Water, Life and Story groups."""
+    cell = _cell()
+    cell['hydrology'] = {**cell.get('hydrology', {}), 'irrigation': {
+        'kind': 'perennial', 'farmed': farmed, 'text': 'x'}}
+    cell['civilization'] = {'nearest_settlement': nearest}
+    result = _run(f"""
+      const controller=cellInspector.create({{...baseContext,
+        fetch:async()=>({{ok:true,json:async()=>({json.dumps(cell)})}})}});
+      await controller.inspect(0,0);
+      process.stdout.write(JSON.stringify({{body:body.innerHTML}}));
+    """)
+    html = result['body']
+    summary = html[html.index('id="cell-section-summary"'):html.index('</section>', html.index('id="cell-section-summary"'))]
+    for label in ('Place', 'Climate', 'Biome', 'Water', 'Nearest place'):
+        assert f'<span>{label}</span>' in summary
+    assert ('Irrigated from water nearby' if farmed else 'Could be irrigated from water nearby') in summary
+    assert ('Ankhara · Town · distance-km:18' if nearest else 'No settlement yet') in summary
+    assert html.index('id="cell-section-summary"') < html.index('data-cell-group="terrain"')
+    order = [html.index(f'data-cell-group="{key}"') for key in ('terrain', 'climate', 'water', 'life', 'story')]
+    assert order == sorted(order)
+    for key, section in (('terrain', 'cell-section-ground'), ('climate', 'cell-section-climate'),
+                         ('water', 'cell-section-water'), ('life', 'cell-section-life'),
+                         ('story', 'cell-section-story')):
+        group = html[html.index(f'data-cell-group="{key}"'):]
+        assert group.index(f'id="{section}"') < group.index('</details>')
+    # Explain this cell is outside every group.
+    assert html.rindex('</details>') < html.index('id="cell-why-run"')
+
+
 def _why_here():
     return {
         "schema_version": 1,
