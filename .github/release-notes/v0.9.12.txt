@@ -286,6 +286,13 @@ This note grows as the work lands.
   the Shattered Archipelago land shape. A giant host planet, continents
   drifting apart or colliding, and the climate of one particular continent
   are said to be not supported yet rather than passed over.
+- The description now reads the numbers authors write first: "70% ocean" or
+  "30% land" sets Land coverage and "nine major tectonic plates" sets the
+  plate count, while story numbers ("30% of the people", "nine plates on the
+  table") are left alone or reported. "Two continental pairs and an isolated
+  continent" suggests continent zones, and "leave settlements and realms for
+  us to place later" suggests the Civilisation choice that keeps only the
+  places and realms you make.
 
 ## Imported and drawn worlds
 
