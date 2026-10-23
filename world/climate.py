@@ -107,6 +107,26 @@ SUBTROPICAL_RIDGE_SHIFT_DEG = 4.0
 #: air held the summer 30-35° drier than before; at 0.6 it is 8.6 (packet
 #: docs/scientific-evidence/tropical-heat-lows-2026-10-23).
 RIDGE_SUMMER_WEAKENING = 0.6
+#: The equatorial trough's width, degrees of latitude (the e-folding of its
+#: Gaussian), and how much wider it runs over land. Over the oceans the ITCZ
+#: is a narrow line of converging trades; over the tropical continents the
+#: rain belt is broad and lies apart from the surface convergence, over Africa
+#: some 15-20° of latitude in every season (Nicholson 2018, Bull. Amer. Meteor.
+#: Soc. 99:337-348). At the ocean's width over land, the trough's convergence
+#: reached a continent's interior only as it crossed it: equatorial lowlands
+#: 800 km or more from the sea got 1,617 mm against 1,874 on Delta V11, whose
+#: uplands' standing highs (packet
+#: docs/scientific-evidence/tropical-heat-lows-2026-10-23) had pushed the
+#: trades' convergence onto them. The width over land is
+#: ``EQUATORIAL_TROUGH_WIDTH_DEG`` times 1 plus ``LAND_RAIN_BELT_WIDENING``
+#: times the smoothed land share (``land_pull``): 1.135 under a continent.
+#: Wider, the land took more of the planet's held rain from the seas beside
+#: it and the zonal 15-20° fell under 881 mm (1.15 alone: 876), and a
+#: continent's wettest equatorial core, under the trough's axis, lost some of
+#: its convergence to the belt's flanks (packet
+#: docs/scientific-evidence/wet-lowlands-2026-10-23).
+EQUATORIAL_TROUGH_WIDTH_DEG = 11.0
+LAND_RAIN_BELT_WIDENING = 0.135
 
 #: How far behind the sun the belts over the sea run, as a share of the year.
 #: The ITCZ follows the warmest surface, and the sea's mixed layer warms a
@@ -329,6 +349,26 @@ LAND_AFTERNOON_C = 4.5
 TROPICAL_CONVERGENCE_GAIN = 1.5
 TROPICAL_CONVERGENCE_EDGE_DEG = (6.0, 16.0)
 
+#: Rain over high ground falls from the vapour above it. The carried moisture
+#: is the whole column's, and most of it lies low: specific humidity falls
+#: off with a scale height of about 2-2.5 km, so the tropics' 45-50 mm of
+#: precipitable water over the sea is a third of that over a 3 km plateau
+#: (Reitan 1963, J. Appl. Meteor. 2:776-779). By day upslope winds lift the
+#: valleys' moist air onto high ground, so the scale is set a little above
+#: the vapour's own, at 3 km. Inside the Hadley cells
+#: (``_inner_tropics``) the convergence and convection terms over land rain
+#: exp(-height / ``VAPOUR_SCALE_HEIGHT_KM``) of what they would over the
+#: coast; the orographic term is the low air forced up the slope and keeps
+#: its strength, and the rest of the column stays in the air and travels on.
+#: Without it, once tropical uplands became heat lows
+#: (``LATENT_LOW_HPA_PER_MM_DAY``), the uplands rained the trades' moisture
+#: as if it lay at sea level: land above 1,000 m within 10° of the equator
+#: went from 707 to 1,682 mm, against the 1,000-2,000 of Earth's East African
+#: and Ethiopian highlands, and the lowland interiors beside them dried.
+#: Applied beyond the tropics too, at 2.5 km, it took 30-35° land under its
+#: mark (444 mm; packet docs/scientific-evidence/wet-lowlands-2026-10-23).
+VAPOUR_SCALE_HEIGHT_KM = 3.0
+
 #: Tropical uplands are heat lows, not standing highs (packet
 #: docs/scientific-evidence/tropical-heat-lows-2026-10-23). Two terms in the
 #: sea-level pressure:
@@ -366,6 +406,15 @@ TROPICAL_CONVERGENCE_EDGE_DEG = (6.0, 16.0)
 #: Continent's 5-6 mm a day above its latitude's mean is a low of about 1.5
 #: hPa before smoothing (packet
 #: docs/scientific-evidence/subtropical-monsoon-2026-10-23).
+#:
+#: The low spreads over the equatorial Rossby radius (c / beta)^1/2, about
+#: 1,280 km on the default planet, the scale at which a tropical heat
+#: source's pressure response is balanced (Gill 1980), not over the 550 km
+#: at which sea-level pressure is resolved. Spread at 550 km, each wet coast
+#: and each wet range drew a low the size of itself, and the convergence of
+#: a continent's lowland interior went to its edges; spread at the radius,
+#: a broad wet basin is one low (packet
+#: docs/scientific-evidence/wet-lowlands-2026-10-23).
 #:
 #: With the land's heat lows in the pressure, the land boost
 #: (``itcz_land_boost``) carries less of the land's rain belt: 0.4, from
@@ -407,7 +456,13 @@ LATENT_LOW_WAVE_SPEED_MS = 36.0
 #: 0.7, at which the ITCZ and the 15-20° band both clear their marks. With the
 #: equatorial latent low at 0.4, the 15-20° rained 871 mm at 0.5 against
 #: main's 909, and at 0.8 the ITCZ fell to 2,047; read from 8° (beyond the
-#: equatorial trapping) at 0.5, the ITCZ fell to 2,014.
+#: equatorial trapping) at 0.5, the ITCZ fell to 2,014. Once the land's rain
+#: belt ran wider (``LAND_RAIN_BELT_WIDENING``) and rain over high ground read
+#: the vapour above it (``VAPOUR_SCALE_HEIGHT_KM``), the tropical land took
+#: more of the planet's held rain and the 15-20° fell under its mark at 0.7
+#: (867 mm). At 0.93 it clears it (883); at 1.1 (891) the trough drew the
+#: rain off the subtropical coasts' swamp forests (packet
+#: docs/scientific-evidence/wet-lowlands-2026-10-23).
 #:
 #: A first solve has no rain yet. There the surface's heating above its
 #: annual level (the seasons' mean, before the sea's currents), outside the
@@ -424,7 +479,7 @@ LATENT_LOW_WAVE_SPEED_MS = 36.0
 #: world's single solve rains 732 mm at 15-20° (626 without it; 733 with the
 #: land boost at 0.85). Read from the land alone it had to be 1.5 to clear
 #: that world's 680 mm, and then its land rained more than 0.65 of its sea.
-MONSOON_LATENT_HPA_PER_MM_DAY = 0.7
+MONSOON_LATENT_HPA_PER_MM_DAY = 0.93
 MONSOON_TROUGH_HPA_PER_C = 1.2
 MONSOON_TROUGH_SMOOTHING_KM = 1000.0
 MONSOON_TROUGH_POLEWARD_DEG = (-4.0, 4.0)
@@ -916,8 +971,11 @@ class Climate:
         slow = smoothstep(48.0, 480.0, float(cfg.day_length_hours))
         subpolar = (SUBPOLAR_TROUGH_HPA * (1.0 - 0.5 * slow)
                     * self._westerly_season_strength(temp))
+        # The trough runs wider over land (``LAND_RAIN_BELT_WIDENING``).
+        trough_width = EQUATORIAL_TROUGH_WIDTH_DEG * (
+            1.0 + LAND_RAIN_BELT_WIDENING * land_pull)
         p = (
-            -EQUATORIAL_TROUGH_HPA * np.exp(-((y / 11.0) ** 2))
+            -EQUATORIAL_TROUGH_HPA * np.exp(-((y / trough_width) ** 2))
             + SUBTROPICAL_RIDGE_HPA * np.exp(-(((np.abs(y_ridge) - he) / 13.0) ** 2))
             * (1.0 - RIDGE_SUMMER_WEAKENING * np.clip(sun * np.sign(lat), 0.0, 1.0))
             - subpolar * np.exp(-(((np.abs(lat) - fe) / np.where(
@@ -1829,10 +1887,14 @@ class Climate:
             cfg.rainout_base
             + cfg.orographic_gain * upslope * 3.0e-3
             # Converging air in the Hadley cells rises in deep convection.
-            + cfg.convergence_gain * conv_n * 0.02 * unstable * self._deep_convergence()
-            # Sinking air caps convection twice over: the trade-wind inversion
-            # stops warm, humid air below it from rising into deep cloud.
-            + cfg.convective_gain * convective * 0.012 * suppress * unstable
+            + (cfg.convergence_gain * conv_n * 0.02 * unstable * self._deep_convergence()
+               # Sinking air caps convection twice over: the trade-wind
+               # inversion stops warm, humid air below it from rising into
+               # deep cloud.
+               + cfg.convective_gain * convective * 0.012 * suppress * unstable)
+            # Over tropical high ground both rain from the vapour above it
+            # (``VAPOUR_SCALE_HEIGHT_KM``).
+            * self._vapour_above_ground()
         ) * suppress * RAINOUT_EFFICIENCY
         # Frontal lift, held back by sinking air like the rest. How much of it
         # rains depends on the air the front lifts, so it is applied below.
@@ -2184,6 +2246,13 @@ class Climate:
         (``TROPICAL_CONVERGENCE_GAIN``): the gain inside, 1 beyond."""
         return 1.0 + (TROPICAL_CONVERGENCE_GAIN - 1.0) * self._inner_tropics()
 
+    def _vapour_above_ground(self):
+        """The share of the column's vapour above the ground that tropical
+        convection and convergence rain from (``VAPOUR_SCALE_HEIGHT_KM``): 1
+        over the sea and beyond the tropics."""
+        above = np.exp(-self.elev_km / VAPOUR_SCALE_HEIGHT_KM)
+        return np.where(self.land, 1.0 + (above - 1.0) * self._inner_tropics(), 1.0)
+
     def _sea_level_lift(self):
         """What the thermal pressure term adds back to the surface
         temperature: the ground's height at the lapse rate inside the
@@ -2253,14 +2322,17 @@ class Climate:
     def _latent_low(self, rain_mm):
         """The heat low, hPa, of an earlier solve's annual rain
         (``LATENT_LOW_HPA_PER_MM_DAY``): its excess over its latitude's mean,
-        trapped within twice Gill's equatorial length, at the scale sea-level
-        pressure is resolved at. None without the rain."""
+        trapped within twice Gill's equatorial length, spread over the
+        equatorial Rossby radius (never under the scale sea-level pressure is
+        resolved at). None without the rain."""
         if rain_mm is None:
             return None
         g, cfg = self.g, self.cfg
         heat = np.asarray(rain_mm, dtype=float) / 365.25 * self._equatorial_trapping()
         excess = np.maximum(heat - heat.mean(axis=1, keepdims=True), 0.0)
-        return LATENT_LOW_HPA_PER_MM_DAY * g.smooth_km(excess, cfg.pressure_smoothing_km)
+        radius_km = np.deg2rad(self._wave_length_deg()) * g.radius_km
+        return LATENT_LOW_HPA_PER_MM_DAY * g.smooth_km(
+            excess, max(radius_km, float(cfg.pressure_smoothing_km)))
 
     def _subcloud_keep(self, domain, ground, rain, demand_mm, scale, steps, total):
         """The share of each step's rain that reaches the ground (all of it at
