@@ -362,6 +362,17 @@ This note grows as the work lands.
 - Tributaries drawn on an imported coastline map are read as rivers again.
   Before, most rivers that ran diagonally were broken into pieces and
   dropped.
+- Oceans on worlds built from a coastline and a plate map with long straight
+  plate edges no longer show broad, square-cut panels of raised sea floor. A
+  mountain belt behind a trench now stands only on continental crust; where
+  the plate behind the trench is ocean it raises a chain of volcanic islands
+  instead. The ridges, trenches and island arcs along the plate edges you
+  drew stay.
+- Rivers on a world built from a coastline mask join into proper river
+  systems and reach the sea, instead of breaking into short, disconnected
+  strokes: the relief CartoVox raises inside your coastline no longer leaves
+  thousands of dry hollows for rivers to stop in. Your coastline is
+  unchanged.
 
 ## Editing a built world
 
@@ -753,6 +764,10 @@ This note grows as the work lands.
   climate class, biome, water and the nearest settlement); the full readings
   sit in Why here?, Terrain, Climate, Water, Life and Story sections you
   open, and the ones you leave open stay open from cell to cell.
+- Generated worlds lose the occasional submarine mountain plateau far
+  offshore (now a trench with an island arc behind it), and where a trench
+  changes kind along a plate edge the sea floor no longer gets one twice as
+  deep and wide.
 
 ## Speed and memory
 
