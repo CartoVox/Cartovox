@@ -422,6 +422,18 @@ def load_intent(path: str, base_dir: str = None) -> Dict[str, Any] | None:
     return intent
 
 
+def region_names(world_dir: str) -> Dict[int, str]:
+    """The names an author gave an imported plate map's regions, by plate id.
+
+    A plate map's region keeps its id as the world's plate id, so the plate
+    legend and the cell reading can say "Western" where they said "Plate 8".
+    """
+    intent = load_intent(os.path.join(str(world_dir), "tectonic_intent.json"))
+    return {int(plate["guide_region"]): plate["name"]
+            for plate in (intent or {}).get("plates") or []
+            if plate.get("guide_region") is not None and plate.get("name")}
+
+
 def is_empty(intent: Mapping[str, Any] | None) -> bool:
     """True when an intent asks for nothing and generation is unaffected."""
     if not intent:

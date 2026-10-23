@@ -105,6 +105,24 @@ def test_a_drift_given_to_a_region_moves_it_that_way_at_its_seed():
     np.testing.assert_array_equal(tec.plate_id, plain.plate_id)
 
 
+def test_a_saved_world_names_its_plates_as_the_author_named_the_regions(tmp_path):
+    """The audit's finished plate layer said Plate 1-9 for regions the
+    author had names for; the names given in the Director are kept."""
+    import json
+    from world.layer_reading import plate_reading
+    from world.tectonic_intent import region_names
+    (tmp_path / 'tectonic_intent.json').write_text(json.dumps({'plates': [
+        {'id': 'plate-map-8', 'name': 'Western', 'lat': 9, 'lon': -138, 'guide_region': 7},
+        {'id': 'free', 'name': 'Free seed', 'lat': 0, 'lon': 0}]}))
+    assert region_names(str(tmp_path)) == {7: 'Western'}
+    ids = np.full((4, 8), 7, np.int16)
+    ids[:, 4:] = 2
+    reading = plate_reading(str(tmp_path), {'plate_id': ids}, 1, 1, ids.shape)
+    assert reading['line'].startswith('Western (plate 8)')
+    assert plate_reading(str(tmp_path), {'plate_id': ids}, 1, 6, ids.shape)['line'].startswith('Plate 3')
+    assert region_names(str(tmp_path / 'missing')) == {}
+
+
 def three_sectors():
     """Three plates side by side, a third of the way round each."""
     from test_tectonic_import_guide import png

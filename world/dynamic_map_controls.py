@@ -258,7 +258,11 @@ def _view_categories(world_dir: str, view_id: str,
     if view_id=='tectonics':
         from matplotlib import colormaps
         from matplotlib.colors import to_hex
-        return [_category(str(int(value)),f'Plate {int(value)+1}',to_hex(colormaps['tab20'](int(value)%20)),int(value))
+        from .tectonic_intent import region_names
+        # A plate map's regions under the names the author gave them.
+        names = region_names(world_dir)
+        return [_category(str(int(value)),names.get(int(value)) or f'Plate {int(value)+1}',
+                          to_hex(colormaps['tab20'](int(value)%20)),int(value))
                 for value in np.unique(data['plate_id']) if value>=0]
     if SCALED_VIEW_REGISTRY[view_id].get("dynamic_mode") in {
             "scalar", "variants", "natural"}:

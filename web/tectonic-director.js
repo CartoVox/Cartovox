@@ -50,6 +50,17 @@
       return `plate-map-${region + 1}`;
     }
 
+    /* The plate map's regions the build moves: a bearing, a speed or a
+       margin given; a name alone moves nothing. */
+    function movingGuidePlates(plates, margins) {
+      const numeric = value => value !== null && value !== undefined && value !== ''
+        && Number.isFinite(Number(value));
+      const named = new Set(margins.flatMap(margin => [margin.first, margin.second]));
+      return new Set(plates.filter(plate => isGuidePlate(plate) && (named.has(plate.id)
+        || numeric(plate.drift_bearing_deg)
+        || (numeric(plate.speed_scale) && Number(plate.speed_scale) !== 1))).map(plate => plate.id));
+    }
+
     /* The plan with the plate map's regions as its plates. The same map
        keeps the names and motions given to its regions; another map, or
        none, drops them, with every margin that named them. */
@@ -292,14 +303,14 @@
           .filter(margin => margin.first && margin.second && margin.kind);
         if (director.guide) {
           // The map draws its plates: only its regions go, and only those
-          // given a motion or a margin. None given is no plan at all, so a
-          // map left to the simulation is built exactly as it always was.
+          // given a motion, a margin or a name of their own (the saved
+          // world's plate legend reads it). None given is no plan at all,
+          // so a map left to the simulation is built exactly as before.
           const guided = new Set(plates.filter(isGuidePlate).map(plate => plate.id));
           margins = margins.filter(margin => guided.has(margin.first) && guided.has(margin.second));
-          const named = new Set(margins.flatMap(margin => [margin.first, margin.second]));
-          plates = plates.filter(plate => isGuidePlate(plate) && (named.has(plate.id)
-            || finite(plate.drift_bearing_deg)
-            || (finite(plate.speed_scale) && Number(plate.speed_scale) !== 1)));
+          const moving = movingGuidePlates(plates, margins);
+          plates = plates.filter(plate => isGuidePlate(plate) && (moving.has(plate.id)
+            || (plate.name && plate.name !== `Plate ${plate.guide_region + 1}`)));
           cratons = [];
         } else {
           // Regions of a map that is no longer attached are not seeds.
@@ -1370,7 +1381,9 @@
         if (director.guide) {
           // Moved first: the brief index reads this line's first number.
           parts.push(t('{moving} of {count} plate map regions given a motion', {
-            moving: documentForServer().plates.length, count: director.guide.regions.length }));
+            moving: movingGuidePlates(director.doc.plates, documentForServer().margins
+              .map(margin => ({ first: margin.between[0], second: margin.between[1] }))).size,
+            count: director.guide.regions.length }));
         } else if (director.doc.plates.length) {
           parts.push(many(director.doc.plates.length, 'plate', 'plates'));
         }
@@ -1737,6 +1750,9 @@
         pendingChanges,
         setGuide,
         guide: () => director.guide,
+        // How many of the plate map's regions the applied plan moves.
+        guideMotionCount: () => (director.guide
+          ? movingGuidePlates(director.applied.plates, director.applied.margins).size : 0),
         selectedPlateIds: () => [...director.selectedPlates],
         reset: resetDraft,
         clear: clearDraft,

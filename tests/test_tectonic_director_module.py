@@ -233,10 +233,15 @@ def test_an_imported_plate_map_becomes_the_plans_plates_and_asks_nothing_until_m
         const same = controller.payload();
         controller.setGuide({...guide, key:'sha-two'});
         const other = controller.payload();
+        // A name alone is carried, for the saved world's plate legend, but
+        // moves nothing.
+        controller.replace({plates:[{id:'plate-map-3', name:'Eastern', lat:0, lon:0, guide_region:2}]});
+        const named = controller.payload();
+        const namedMoving = controller.guideMotionCount();
         controller.setGuide(null);
         const gone = controller.state().plates.map(p => p.id);
         process.stdout.write(JSON.stringify({adopted, plates, kept, words, moved, same,
-          other, gone, sent}));
+          other, gone, sent, named, namedMoving}));
       });
     """)
     assert result["adopted"] is None, "regions with no motion ask nothing"
@@ -253,4 +258,9 @@ def test_an_imported_plate_map_becomes_the_plans_plates_and_asks_nothing_until_m
     assert result["sent"][-1]["n_plates"] == 3
     assert result["same"] == moved, "the same map keeps its motions"
     assert result["other"] is None, "another map starts afresh"
-    assert result["gone"] == ["free"]
+    assert [(plate["guide_region"], plate["name"]) for plate in result["named"]["plates"]] \
+        == [(2, "Eastern")]
+    assert "drift_bearing_deg" not in result["named"]["plates"][0]
+    assert result["namedMoving"] == 0
+    # The map's regions leave with the map (the recipe above held no free seed).
+    assert result["gone"] == []
