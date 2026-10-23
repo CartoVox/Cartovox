@@ -270,9 +270,11 @@
       return()=>{opened={...data,trash:false};pageView={id:pageId,report:data.report};const row=batches.find(b=>b.id===id);if(row)row.revision=data.revision;message='Note locations saved.';};
     });}
     async function openMappedNote(batchId,pageId){
-      context.openImportView?.();render();
       // Supersede any initial history request so it cannot replace the mapped note.
+      // Busy before the first render: its buttons stay off while the note loads,
+      // instead of taking a click that run() would quietly drop.
       const world=state.activeWorldId,ticket=++sequence;busy=true;
+      context.openImportView?.();render();
       try{const data=await api({action:'read',id:batchId,trash:false},world);if(ticket!==sequence||state.activeWorldId!==world)return;opened={...data,trash:false};pageView={id:pageId,report:data.report};message='Opened mapped lore note.';}
       catch(error){if(ticket===sequence)message=error.message;}
       finally{if(ticket===sequence){busy=false;render();}}
