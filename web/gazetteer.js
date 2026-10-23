@@ -55,7 +55,7 @@
   }
 
   const GAZETTEER_RANK = Object.freeze({
-    cities: 0, realms: 1, continents: 2, ranges: 2, rivers: 2, powers: 2,
+    cities: 0, realms: 1, continents: 2, ranges: 2, rivers: 2, powers: 2, built: 2,
     cultures: 3, tongues: 3, deserts: 3, lakes: 3, oceans: 3, waters: 3,
     biomes: 4, lands: 5, world: 1,
   });
@@ -507,10 +507,23 @@
       return { ok: Boolean(response.ok), status: Number(response.status || 0), body };
     }
 
+    /* The index is the world's as of one revision: a rebuild adds and
+       renames places (a built island, a story pin), so a new revision reads
+       the index again rather than searching the one from before it. */
+    function currentRevision() {
+      return String(state.activeWorldData?.active_revision || '');
+    }
+
+    function indexStale(worldId) {
+      return !view.index || view.indexWorld !== worldId
+        || view.indexRevision !== currentRevision();
+    }
+
     async function loadIndex({ force = false } = {}) {
       const worldId = forWorld();
       if (!worldId || typeof request !== 'function') return null;
-      if (!force && view.index && view.indexWorld === worldId) return view.index;
+      const revision = currentRevision();
+      if (!force && !indexStale(worldId)) return view.index;
       if (indexPromise && !force) return indexPromise;
       indexPromise = (async () => {
         let result;
@@ -524,6 +537,7 @@
         }
         view.index = result.body;
         view.indexWorld = worldId;
+        view.indexRevision = revision;
         return view.index;
       })();
       try {
@@ -542,7 +556,7 @@
 
     function prime() {
       const worldId = forWorld();
-      if (worldId && !(view.index && view.indexWorld === worldId)) loadIndex();
+      if (worldId && indexStale(worldId)) loadIndex();
     }
 
     async function open(entryId) {
@@ -759,7 +773,7 @@
       target.innerHTML = parts.join('');
       renderResults();
       renderPage();
-      if (!view.index) loadIndex().then(() => { if (active() && state.activeWorldId === worldId) render(); });
+      if (indexStale(worldId)) loadIndex().then(() => { if (active() && state.activeWorldId === worldId) render(); });
     }
 
     function onClick(event) {
