@@ -472,7 +472,7 @@
             <strong>${escapeHtml(outputHeading)}</strong>
             ${bestDrawingAvailable ? `<span><b>Best-quality drawings</b> redraw eligible maps at 4×${bestDrawingWidth && bestDrawingHeight
               ? ` (${value(bestDrawingWidth)} × ${value(bestDrawingHeight)})` : ''} from this exact saved world. The simulation remains ${value(savedResolution.width)} × ${value(savedResolution.height)}; no geography or lore is changed.</span>` : ''}
-            ${simulationUpgradeAvailable ? `<span><b>Full simulation rebuild</b> uses the same seed and saved recipe in a separate ${value(savedResolution.full_width)} × ${value(savedResolution.full_height)} project, then rebuilds the complete Map Library. Broad geography should remain familiar, but finer coastlines, rivers, climate boundaries, settlements, names, and generated lore can change. This Quick project stays untouched.</span>` : ''}
+            ${simulationUpgradeAvailable ? `<span><b>Full simulation rebuild</b> uses the same seed and saved recipe in a separate ${value(savedResolution.full_width)} × ${value(savedResolution.full_height)} project, then rebuilds the complete Map Library. Broad geography should remain familiar, but finer coastlines, rivers, climate boundaries, settlements, names, and generated lore can change. This project stays untouched.</span>` : ''}
             ${atlasLater ? '<span data-i18n="The saved numerical fields and plate framing are ready. Creating the atlas later does not re-run terrain, climate, rivers, settlements, names, or lore.">The saved numerical fields and plate framing are ready. Creating the atlas later does not re-run terrain, climate, rivers, settlements, names, or lore.</span>' : ''}
             ${simulationUpgradeAvailable ? '<label>Terrain for the finer project <select id="resolution-upgrade-terrain-mode"><option value="recipe">Rebuild the saved recipe</option><option value="keep_ground">Keep current ground and coastline</option></select></label><span>Keep current ground resamples saved metre heights and the categorical coast. It adds cells without inventing finer terrain; climate, rivers, ice, settlements and lore can change.</span>' : ''}
             <div class="dashboard-output-actions">
@@ -740,14 +740,14 @@
               + 'Ground elevations are interpolated in metres within each coastline side and the categorical coastline is resampled by nearest neighbour. '
               + 'Existing terrain edits are baked once and kept areas follow the new grid. '
               + 'There is no new subcell terrain evidence. Climate, rivers, ice, biomes, settlements, names, lore '
-              + 'and the complete Map Library rebuild and can change. The Quick project remains untouched.'
+              + 'and the complete Map Library rebuild and can change. This project remains untouched.'
             : 'CartoVox will create a separate full-resolution project from '
             + 'the same seed and saved recipe, then re-run tectonics, climate, rivers, '
             + 'biomes, settlements, names, lore, and the complete Map Library. '
             + `Moving from ${source} to ${target} adds real simulated detail, so broad `
             + 'geography should remain familiar but exact coastlines and downstream '
             + 'canon can change. Names you gave follow each place that is still there; '
-            + 'the rest wait in the name review. The Quick project remains untouched.',
+            + 'the rest wait in the name review. This project remains untouched.',
           confirmLabel: 'Start full rebuild',
         })) return;
 
@@ -780,7 +780,7 @@
           if (!initialized || version !== commandVersion
               || state.activeWorldId !== sourceWorldId) return;
           showGenerationFailure(
-            `Could not start the full-resolution rebuild: ${clause(error.message)}. The Quick project remains untouched.`);
+            `Could not start the full-resolution rebuild: ${clause(error.message)}. This project remains untouched.`);
         }
       }
 

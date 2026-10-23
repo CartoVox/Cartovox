@@ -421,7 +421,7 @@ def test_resolution_upgrade_sends_explicit_selected_terrain_mode(mode):
     assert result['sent'] == [{'url': '/api/worlds/source/upgrade-resolution', 'body': {'terrain_mode': mode}}]
     assert result['polls'] == ['copy']
     notice = result['confirmations'][0]['description']
-    assert 'The Quick project remains untouched' in notice
+    assert 'This project remains untouched' in notice
     if mode == 'keep_ground':
         assert 'nearest neighbour' in notice and 'no new subcell terrain evidence' in notice
     else:

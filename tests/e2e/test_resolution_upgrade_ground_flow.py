@@ -40,7 +40,7 @@ def test_keep_ground_resolution_choice_review_and_request(atlas_page, tmp_path):
     dialog = page.locator('#text-input-modal:not(.hidden)')
     expect(dialog).to_contain_text('nearest neighbour')
     expect(dialog).to_contain_text('Existing terrain edits are baked once')
-    expect(dialog).to_contain_text('The Quick project remains untouched')
+    expect(dialog).to_contain_text('This project remains untouched')
     page.screenshot(path=str(tmp_path / 'keep-ground-upgrade-review.png'))
     dialog.locator('#text-input-submit').click()
     expect(page.locator('#generation-step-text')).to_contain_text('Browser fixture: computation covered by integration test')
