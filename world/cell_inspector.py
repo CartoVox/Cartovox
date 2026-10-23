@@ -345,18 +345,18 @@ def _oasis_site_name(world_dir: str, cell: tuple[int, int], width: int) -> Optio
     return None
 
 
-#: How far from a settlement its fields reach: a few hours' walk out and
-#: back, the arable ring around a pre-modern town. On a grid coarser than
-#: that, the settlement's own and neighbouring cells (``_farmed``).
-FIELDS_REACH_KM = 25.0
+def _farmed(nearest_km: Optional[float]) -> bool:
+    """Whether a settlement farms this cell: one stands on it.
 
-
-def _farmed(nearest_km: Optional[float], shape: tuple[int, int], radius_km: float) -> bool:
-    """Whether a settlement stands near enough to this cell to farm it."""
-    if nearest_km is None:
-        return False
-    row_km = math.pi * radius_km / max(1, shape[0])
-    return nearest_km <= max(FIELDS_REACH_KM, 1.5 * row_km)
+    The generator gives a settlement's fields no reach of their own. The
+    irrigation reaches (decision_maps.irrigation_sources: 35 km from a
+    reliable river or fresh lake, 8 km from an oasis, 15 km from a flood)
+    run from the water to the cell, and a town is scored, and its dossier
+    says what waters its fields, at the town's own cell
+    (civilization._town_score, gazetteer). The inspector reads farming the
+    same way rather than inventing a field radius around towns.
+    """
+    return nearest_km is not None and nearest_km <= 0.0
 
 
 def _irrigation_reading(world_dir: str, summary: Mapping[str, Any], data: Any,
@@ -1323,8 +1323,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 # oasis or spring, or a river's yearly flood.
                 "irrigation": (_irrigation_reading(
                     world_dir, summary, data, row, col, shape, radius_km, city_names,
-                    farmed=_farmed(nearest_settlement and nearest_settlement["distance_km"],
-                                   shape, radius_km))
+                    farmed=_farmed(nearest_settlement and nearest_settlement["distance_km"]))
                                if land and not lake else None),
                 "river_regime_id": (
                     channel_regime_id if channel_regime_id > 0 else None),

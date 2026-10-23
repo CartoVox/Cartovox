@@ -261,7 +261,7 @@ def test_the_inspector_says_could_until_a_settlement_farms_the_ground(tmp_path, 
     """The audit: a world with no towns read "Irrigated from the Rasiduat-Ahr:
     fields are watered in any season short of rain"; the reading is what the
     water could do, and says so until a settlement stands within reach."""
-    from world.cell_inspector import FIELDS_REACH_KM, _farmed, _irrigation_reading
+    from world.cell_inspector import _farmed, _irrigation_reading
     f = dry_world()
     data = SimpleNamespace(files=list(f), saved=f)
     shape = f["land"].shape
@@ -275,7 +275,6 @@ def test_the_inspector_says_could_until_a_settlement_farms_the_ground(tmp_path, 
     assert "No settlement" not in worked["text"]
     assert not any(claim in potential["text"] for claim in (
         "fields are watered", "waters its fields", "crops are sown"))
-    # Fields reach a few hours' walk, or a neighbouring cell on a coarse grid.
-    assert _farmed(FIELDS_REACH_KM, (720, 1440), 5606.0) and not _farmed(None, shape, 6100.0)
-    assert not _farmed(FIELDS_REACH_KM * 3, (720, 1440), 5606.0)
-    assert _farmed(1000.0, (18, 36), 6100.0)
+    # A settlement farms its own cell, as the generator scores towns and the
+    # dossier reads their irrigation there; no field radius is invented.
+    assert _farmed(0.0) and not _farmed(None) and not _farmed(24.5)
