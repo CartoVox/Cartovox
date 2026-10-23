@@ -891,7 +891,7 @@
           onComplete: async () => {
             await finishLabelRefresh();
             if (state.activeWorldId !== worldId) return;
-            await refreshWorldData();
+            await refreshWorldData({ redrawLabels: false });
             await loadMapCatalog();
             await loadAtlasPlates();
             if (atlasOptions?.include_world && atlasOptions.world_format !== 'projected') {

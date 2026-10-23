@@ -341,7 +341,10 @@ async function pullLore(worldId) {
   state.loreOverrides = working;
 }
 
-async function refreshWorldData() {
+/* `redrawLabels: false` reads the world without starting a redraw: a save
+   another window made (seen through a refused save) or a redraw's own
+   completion. The window that saved the names draws them. */
+async function refreshWorldData({ redrawLabels = true } = {}) {
   const worldId = state.activeWorldId;
   const previousNames = state.activeWorldData?.summary?.names;
   const res = await request(`/api/worlds/${worldId}`);
@@ -370,7 +373,7 @@ async function refreshWorldData() {
   // All naming tools return here after saving. Start the existing cancellable
   // drawing job once for changed ink, not for ordinary prose saves or its own
   // completion refresh. Worlds with no drawn named sheets need no redraw.
-  if (previousNames && world.manifest?.health?.maps_stale
+  if (redrawLabels && previousNames && world.manifest?.health?.maps_stale
       && JSON.stringify(previousNames) !== JSON.stringify(world.summary?.names)
       && (world.summary?.atlas_plates || []).some(plate =>
         String(plate.variant || 'named') !== 'unlabelled'

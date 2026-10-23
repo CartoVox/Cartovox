@@ -93,7 +93,7 @@ def test_app_commands_use_injected_controllers():
     from app_composition_probe import assert_app_commands
     assert_app_commands('compendium-editing', 'loreEditorDomain', [
         ('loadLoreOverrides', 'load', []),
-        ('refreshWorldData', 'refreshWorldData', []),
+        ('refreshWorldData', 'refreshWorldData', [{'redrawLabels': False}]),
         ('setupLoreEditor', 'init', []),
     ])
 
@@ -137,6 +137,24 @@ def test_saved_names_automatically_redraw_once_and_completion_does_not_loop(buck
     """)
     assert result['redraws'] == 1
     assert result['names'][bucket] == ('After' if bucket == 'world' else {'C1': 'After'})
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_read_of_names_another_window_saved_leaves_the_redraw_to_that_window():
+    result = _run("""
+      return (async () => {
+        const state = {activeWorldId:'one',activeWorldData:{summary:{names:{world:'Before'}}}};
+        let redraws = 0;
+        const controller = lore.create({document:{getElementById:()=>null}, state,
+          elements:{activeWorldTitle:{}},
+          fetch:async()=>({ok:true,json:async()=>({name:'After',manifest:{health:{maps_stale:true}},
+            summary:{names:{world:'After'},atlas_plates:[{kind:'world',variant:'named'}]}})}),
+          refreshAtlasLabels:async()=>{redraws++;}});
+        await controller.refreshWorldData({redrawLabels:false});
+        return {redraws,name:state.activeWorldData.summary.names.world};
+      })();
+    """)
+    assert result == {'redraws': 0, 'name': 'After'}
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

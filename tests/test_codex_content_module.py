@@ -218,19 +218,20 @@ def test_a_stale_name_keeps_the_draft_and_requires_an_explicit_retry():
     result = _run("""
       return (async () => {
         const state = {activeWorldId:'a',activeWorldData:{names_revision:'read-1'}};
-        const sent=[], forms=[], notices=[];
+        const sent=[], forms=[], notices=[], refreshes=[];
         const controller=content.create({document:{},state,
           requestTextInput:async options=>{forms.push(options);return {value:'My Haven',second:'my meaning'};},
           fetch:async (url,options)=>{sent.push(JSON.parse(options.body));return sent.length===1
             ? {ok:false,status:409,json:async()=>({error:'Names changed'})}
             : {ok:true,json:async()=>({revision:'saved-3'})};},
-          refreshWorldData:async()=>{state.activeWorldData.names_revision='read-2';},
+          refreshWorldData:async options=>{refreshes.push(options ?? null);
+            state.activeWorldData.names_revision='read-2';},
           announceInteraction:(...args)=>notices.push(args)});
         const first=await controller.lockName('cities:C1');
         const held=JSON.parse(JSON.stringify(state.nameEditDrafts));
         const count=sent.length;
         await controller.lockName('cities:C1');
-        return {first,held,count,sent,forms,remaining:state.nameEditDrafts,notices};
+        return {first,held,count,sent,forms,remaining:state.nameEditDrafts,notices,refreshes};
       })();
     """)
     assert result['first'] is None and result['count'] == 1
@@ -239,6 +240,9 @@ def test_a_stale_name_keeps_the_draft_and_requires_an_explicit_retry():
     assert result['forms'][1]['initial'] == 'My Haven'
     assert result['forms'][1]['second']['initial'] == 'my meaning'
     assert result['remaining'] == {}
+    # The refused save reads the newer names; the window that saved them
+    # redraws the atlas lettering, not this one.
+    assert result['refreshes'][0] == {'redrawLabels': False}
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
