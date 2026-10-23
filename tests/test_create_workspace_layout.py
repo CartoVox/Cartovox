@@ -643,14 +643,19 @@ def test_import_or_draw_then_its_map_pages_then_build(page):
     assert page.locator("[data-confirm-import]").is_visible()
     assert not page.locator("[data-import-next]").is_visible(), "the coastline's answer is confirming it"
     assert not page.locator("#heightfield-drop").is_visible()
-    # Back to step 1: the doors, with the review and its answers kept.
+    # Back to step 1: the doors, with the review and its answers kept. The
+    # choice has no steps yet, so the bar goes and its heading has the focus;
+    # the way on is the doors' own Continue.
     page.locator("#create-step-map").click()
     _frames(page)
     assert _current(page) == ["map"]
     assert page.locator("#heightfield-drop").is_visible()
     assert not page.locator("[data-confirm-import]").is_visible()
-    page.locator("#create-step-review").click()
+    assert page.locator("#create-steps").is_hidden()
+    assert page.evaluate("document.activeElement.id") == "create-doors-title"
+    page.locator("#btn-create-doors-next").click()
     _frames(page)
+    assert page.locator("#create-steps").is_visible()
     # Confirming opens the next page, not Build.
     _publish(page, unconfirmed + " build", path="own", progress="build")
     page.evaluate("AtlasCreateWorkspaceController.coastlineConfirmed()")
@@ -1025,8 +1030,9 @@ def test_import_and_draw_keep_their_doors_on_this_sheet(page):
     assert page.locator("#heightfield-drop").is_visible()
     assert page.locator("#btn-draw-world").is_visible()
     assert not page.locator("#create-candidates-title").is_visible()
-    # The Import/Draw bar shows while the doors are up.
-    assert page.locator('#create-steps [data-steps-for="own"]').is_visible()
+    # The doors are the choice between Import and Draw: no flow is open
+    # yet, so no step bar either.
+    assert page.locator("#create-steps").is_hidden()
     assert _current(page) == ["map"]
     # The Generate segment takes the stage back from doors summoned over it:
     # the search path's own step, the brief.

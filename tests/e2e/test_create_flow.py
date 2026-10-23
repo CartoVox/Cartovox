@@ -512,13 +512,16 @@ def test_an_attached_map_is_named_in_create_and_leaves_from_there(atlas_page):
     assert page.locator('#btn-import-generate').count() == 0
     assert not page.locator('[data-import-continue]').is_visible()
 
-    # Step 1 again: the doors, with the map and its reading kept.
+    # Step 1 again: the doors, with the map and its reading kept. The choice
+    # has no step bar; its own Continue goes back to the coastline.
     atlas_page.open_create_step('map')
     assert page.locator('#heightfield-drop').is_visible()
     assert not page.locator('[data-confirm-import]').is_visible()
     assert page.evaluate('state.terrainImportUpload.name') == 'world-relief.png'
-    atlas_page.open_create_step('review')
+    assert page.locator('#create-steps').is_hidden()
+    page.locator('#btn-create-doors-next').click()
     page.locator('[data-confirm-import]').wait_for(state='visible')
+    assert page.locator('#create-steps').is_visible()
 
     # Confirming is the step's answer: the next page opens, and from there
     # (or any page after it) Build, which names the map.
@@ -552,6 +555,7 @@ def test_an_attached_map_is_named_in_create_and_leaves_from_there(atlas_page):
     page.locator('#heightfield-drop').wait_for(state='visible')
     assert page.evaluate('state.terrainImportUpload') is None
     assert _own_step(page) == 'Import or draw'
+    assert page.locator('#create-steps').is_hidden()
     assert build.get_attribute('aria-disabled') == 'true'
     assert page.locator('#create-step-review').get_attribute('aria-disabled') == 'true'
 

@@ -161,6 +161,9 @@ body.create-workspace-ready {
   min-width: 0;
 }
 
+/* Import/Draw's choosing page has no steps yet: the bar waits for a flow. */
+:where(body.create-workspace-ready) #tab-explorer .create-steps[hidden] { display: none; }
+
 :where(body.create-workspace-ready) #tab-explorer .create-steps-list {
   display: flex;
   flex-wrap: wrap;
