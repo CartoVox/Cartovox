@@ -488,13 +488,22 @@ def test_natural_regions_away_from_the_edit_keep_their_ground_numbers_and_names(
     regions = {name: {row["id"]: row for row in json.loads(
         (world / "physiography.json").read_text())["regions"]}
         for name, world in (("saved", worlds.built), ("local", worlds.local))}
+    # A dune's drift reads the winds of the country around it, out to the
+    # outermost ring of the weather's wander (world/dune_fields.py).
+    from world.dune_fields import WANDER_KM, WANDER_RINGS
+    from world.edit_influence import _dilate
+    cell_km = np.pi * 6371.0 / saved.shape[0]
+    winds = _dilate(worlds.influence.masks["climate"], max(1, int(round(
+        max(ring[0] for ring in WANDER_RINGS) * WANDER_KM / cell_km))))
     for index in away:
         ident = f"phys_{index:04d}"
         before, after = regions["saved"][ident], regions["local"][ident]
         # Every measure of the region, and its name; only a neighbour divided
-        # again beside it can change its list of neighbours.
-        assert ({key: value for key, value in before.items() if key != "neighbours"}
-                == {key: value for key, value in after.items() if key != "neighbours"}), ident
+        # again beside it can change its list of neighbours, and a sand sea
+        # that reads the winds the edit solved again drifts with them.
+        skip = {"neighbours"} | ({"erg"} if winds[saved == index].any() else set())
+        assert ({key: value for key, value in before.items() if key not in skip}
+                == {key: value for key, value in after.items() if key not in skip}), ident
     record = json.loads((worlds.local / "world_summary.json").read_text())["physiography"]
     assert record["local_rebuild"]["regions_kept"] > 0
     assert record["local_rebuild"]["regions_divided_again"] > 0

@@ -182,6 +182,35 @@ RECYCLE_REFERENCE_C = 24.0
 #: docs/scientific-evidence/moisture-recycling-2026-10-15).
 RAINOUT_EFFICIENCY = 2.0
 
+#: Rain falling on dry ground partly evaporates on the way down. Over dry land
+#: the boundary layer is deep and dry and the cloud base high, and a share of
+#: the rain evaporates before it reaches the ground: about 30% below cloud
+#: bases 1.6 km up over the semi-arid South African plateau (Rosenfeld & Mintz
+#: 1988, J. Appl. Meteor. 27:209-215), all of it as virga under the high bases
+#: of the deserts. That water stays in the passing air and travels on. Without
+#: it a column over dry ground rained the same share of its water as over a
+#: forest, and dry interiors stayed dry only because the land gave back less
+#: than it does: land that evaporated what its soil does (Budyko's share, the
+#: land-evaporation packet) rained its vapour out again on them and lost them
+#: (packet docs/scientific-evidence/rain-out-over-dry-ground-2026-10-22). The
+#: share evaporated rises from none on humid ground to
+#: ``SUBCLOUD_EVAPORATION_MAX`` on arid ground, read by the aridity index
+#: (the season's rain over its demand): humid from 0.65, arid under 0.2, the
+#: UNEP classes (Middleton & Thomas 1997, World Atlas of Desertification).
+#: The demand is Priestley and Taylor's (1972) for wet ground, 1.26 s/(s +
+#: gamma) Rn / lambda: about 1,780 mm a year at 24 °C under the 150 W/m2 of
+#: net radiation the equatorial forests take in under Earth's 418 W/m2 of
+#: annual-mean equatorial sunlight, scaled by the climate's own evaporative
+#: demand (``_evaporative_demand``) and the planet's sunlight. The ground's
+#: rain is the solve's own over the last whole cycle of the storm wander, in
+#: millimetres by the calibration of the air it started from (a warm start's,
+#: or a window's saved world's) or, from dry air, by the planet's mean rain
+#: (``global_mean_precip_mm``).
+SUBCLOUD_EVAPORATION_MAX = 0.5
+SUBCLOUD_ARIDITY = (0.2, 0.65)
+WET_GROUND_DEMAND_MM = 1780.0
+EARTH_EQUATOR_SUNLIGHT_WM2 = 418.0
+
 #: Sinking air is measured against the subsidence that a quarter of the
 #: planet's area exceeds. Measured against the strongest 3% of grid cells, as
 #: it was, the broad and gentle descent of the Hadley cell read as a quarter
@@ -1643,6 +1672,26 @@ class Climate:
             evapotranspiration_source = np.zeros(crop.shape)
             budget["initial_storage"] = total(q)
 
+        # Rain over dry ground (``SUBCLOUD_EVAPORATION_MAX``): the ground's
+        # demand in mm a year, and the calibration its rain is read in.
+        ground = self.land
+        ground_demand = (WET_GROUND_DEMAND_MM
+                         * (getattr(self, "_insol_ref", None) or EARTH_EQUATOR_SUNLIGHT_WM2)
+                         / EARTH_EQUATOR_SUNLIGHT_WM2
+                         * self._evaporative_demand(temp, sunlight))
+        if crop is not None:
+            ground, ground_demand = crop.take(ground), crop.take(ground_demand)
+        # The air an earlier solve left carries the calibration that solve read
+        # its ground in, so a solve from it (a build's final pass, a window)
+        # reads the same; a window on a saved world that kept none reads the
+        # world's own calibration.
+        ground_scale = None if _initial is None else _initial.get("ground_scale")
+        if ground_scale is None and _window is not None:
+            ground_scale = _window.get("precip_scale")
+        fixed_scale = ground_scale is not None
+        ground_rain, ground_steps = 0.0, 0
+        ground_keep = 1.0
+
         # The ice's own uptake, on the iced cells only: they are a few
         # tenths of the planet at most, and this runs on every step.
         iced = np.flatnonzero(ice_uptake > 0.0)
@@ -1731,6 +1780,9 @@ class Climate:
             # the westerlies have already wrung out, barely, so a storm track
             # keeps its rain shadows.
             lift = lift + storm_lift * np.clip(q / front_capacity, 0.0, 1.0)
+            # Over dry ground part of it evaporates on the way down and stays
+            # in the passing air.
+            lift = lift * ground_keep
 
             p = np.minimum(q, q * np.clip(lift, 0.0, 0.9))
             rain_fraction = np.divide(p, q, out=np.zeros_like(q), where=q > 0)
@@ -1741,6 +1793,17 @@ class Climate:
             q = q - p
             precip += p
             budget["precipitation"] += total(p)
+            # The ground's rain over the last whole wander cycle (the first
+            # step's until one has passed), and how dry that leaves it.
+            ground_rain = ground_rain + p
+            ground_steps += 1
+            if it == 0 or (phase + it + 1) % cycle == 0:
+                ground_keep, scale_read = self._subcloud_keep(
+                    domain, ground, ground_rain / ground_steps, ground_demand,
+                    ground_scale if fixed_scale else None, average_steps, total)
+                if not fixed_scale:
+                    ground_scale = scale_read
+                ground_rain, ground_steps = 0.0, 0
 
             # Continental moisture recycling. A large share of what falls on
             # vegetated land transpires straight back into the passing air and
@@ -1842,6 +1905,7 @@ class Climate:
                 "last_cycle_change": change,
                 "warm_start": _initial is not None,
                 "end_phase": (phase + steps) % cycle,
+                "ground_scale": ground_scale,
                 "window": None if crop is None else {
                     "rows": [int(x) for x in crop.window.rows],
                     "cols": [int(x) for x in crop.window.cols],
@@ -1861,9 +1925,31 @@ class Climate:
             "tracers": {key: value for key, value in settled_air.items()
                         if np.any(value)},
             "phase": (phase + steps) % cycle,
+            "ground_scale": ground_scale,
         }
 
         return precip
+
+    def _subcloud_keep(self, domain, ground, rain, demand_mm, scale, steps, total):
+        """The share of each step's rain that reaches the ground (all of it at
+        sea and on humid ground, ``1 - SUBCLOUD_EVAPORATION_MAX`` on arid
+        ground) and the calibration it was read in. ``rain`` is one step's raw
+        rain, averaged over a wander cycle; ``scale`` turns the rain of
+        ``steps`` counted steps into mm a year, and without one the domain's
+        mean rain stands for ``global_mean_precip_mm``. The dryness is spread
+        as the land's returned water is, so a single cell's rain does not set
+        its own."""
+        if scale is None:
+            mean = total(rain) / max(total(np.ones_like(rain)), 1e-30)
+            scale = float(self.cfg.global_mean_precip_mm) / max(mean * steps, 1e-30)
+        aridity = np.divide(rain * (steps * float(scale)), demand_mm,
+                            out=np.full_like(rain, np.inf), where=demand_mm > 1e-9)
+        arid, humid = SUBCLOUD_ARIDITY
+        dry = np.where(ground, np.clip((humid - aridity) / (humid - arid), 0.0, 1.0), 0.0)
+        for _ in range(3):
+            dry = exchange_mix(domain, dry, 0.55)
+        return (1.0 - SUBCLOUD_EVAPORATION_MAX * np.where(ground, dry, 0.0),
+                float(scale))
 
     def _storm_drift(self, storm, length_km=None, equatorward=False):
         """The storms' frontal lift carried poleward over their lives
@@ -2201,6 +2287,7 @@ class Climate:
                         vv = np.where(outside, saved_v / surface_ratio, vv)
                     window_inputs = {
                         "crop": crop,
+                        "precip_scale": float(boundary.precip_scale),
                         "boundary": initial_state(si, offset)["tracers"],
                         "fill": {name: boundary_planes(held, name, t.shape)
                                  for name in ("precip_raw", "evaporation_raw",

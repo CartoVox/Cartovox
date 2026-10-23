@@ -135,6 +135,12 @@ def saved_boundary(clim, shape):
     states = moisture_states_from_frames(fields, shape, list(seasons), phases)
     if set(states) != set(seasons):
         raise ValueError("the saved climate kept no settled air for every season")
+    # The calibration each season read its dry ground in, so the window reads
+    # the same (Climate._subcloud_keep).
+    for name, samples in solver.items():
+        ground = (samples[0] or {}).get("ground_scale") if samples else None
+        if ground is not None and name in states:
+            states[name] = [dict(state, ground_scale=float(ground)) for state in states[name]]
     return ClimateBoundary(
         seasons={name: {"moisture_state": states[name], **held[name]} for name in seasons},
         precip_scale=float(scale), sst_anomaly=clim.sst_anomaly,
