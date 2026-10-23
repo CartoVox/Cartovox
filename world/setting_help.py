@@ -1284,7 +1284,12 @@ DEFINITIONS: Dict[str, str] = {
                         "cells render as speckle rather than as ground.",
     "ridge_reach_km": "How far a mid-ocean ridge's swell spreads either side "
                       "of its axis.",
-    "trench_reach_km": "How wide a trench is across.",
+    "trench_reach_km": "How far a trench's trough spreads from the plate "
+                       "boundary into the plate going down. At the default "
+                       "it is about 100 km across where it is more than half "
+                       "its full depth; Earth's trenches are 60-70 km across. "
+                       "Wider values turn trenches into broad deep basins, "
+                       "and a small sea beside one can fill with it.",
     "n_interior_basins": "How many broad shallow sags sit well inside "
                          "landmasses — the Hudson Bay and Baltic effect. A "
                          "few do more for a continent's silhouette than any "
@@ -1651,6 +1656,7 @@ HINTS: Dict[str, str] = {
     "max_orogeny_m": "Height of the tallest collision belt.",
     "summit_soft_ceiling_m": "Peaks above this are compressed rather than clipped.",
     "ridge_height_m": "Mid-ocean ridge swell above the abyssal plain.",
+    "trench_reach_km": "Wider spreads trenches into broad deep basins; Earth's are 60-70 km across.",
     "range_spacing_km": "Distance between parallel ranges in a belt; wider gives fewer, greater ranges.",
     "range_relief_share": "How deep the valleys between ranges cut; 0 is one smooth swell.",
     "dissection_m": "Ridge-to-valley depth carved into high ground; stops mountains reading as domes.",

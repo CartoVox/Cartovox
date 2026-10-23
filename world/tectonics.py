@@ -206,6 +206,16 @@ CONTINENTAL_SWELL_INLAND_KM = (60.0, 520.0)
 #: overriding plate ended. Evidence: docs/scientific-evidence/ocean-seams-2026-10-22.
 ANDEAN_CRUST_KM = (-520.0, -220.0)
 
+#: An island arc's trench reach as a share of ``trench_reach_km``: the 150 km
+#: it was beside an Andean trench's 190, when only the Andean one followed
+#: the setting.
+ARC_TRENCH_REACH_SHARE = 150.0 / 190.0
+
+#: How evenly a stretch of trench may split its vote on which plate goes down
+#: (Tectonics._one_slab), as a share of a unanimous vote, before it has no
+#: majority and the older plate goes down instead.
+TRENCH_POLARITY_SPLIT = 0.2
+
 #: Points tried for each interior basin before it is left out: enough that a
 #: deep interior covering a thousandth of the planet still finds one 98 times
 #: in 100.
@@ -1954,6 +1964,8 @@ class Tectonics:
         over = np.where(
             (btype == ARC), np.where(older_is_self, other, pid), over
         )
+        over = self._one_slab(over, btype, other, fixed=co,
+                              older_is_self=older_is_self)
         overriding = np.where(btype != NONE, over, -1).astype(np.int32)
 
         # -- divergent --
@@ -1982,6 +1994,73 @@ class Tectonics:
         self.b_overriding = overriding
         self.other_plate = other
         self.rel_speed = rel_mag
+
+    def _one_slab(self, over, btype, other, fixed, older_is_self):
+        """One plate goes down along a stretch of trench, not cell by cell.
+
+        A boundary is two rows of cells, one on each plate, and each row
+        chose its overriding plate by itself: an island arc's row by which
+        plate is younger, an Andean row by which side a continent lies
+        nearer, and the probe behind that flickers where the continent is
+        about as far as it reaches. Where facing rows chose differently both
+        plates were cut -- a deep twice a trench's width with no landward
+        wall, the broad hole a tester found in open ocean -- and where the
+        choice flickered along the strike the trench changed sides every
+        few cells and came apart into a string of short lens-shaped pits.
+        On Earth a subduction zone keeps its dip along its length and turns
+        over only where the boundary itself is broken.
+
+        So a stretch of trench -- the connected trench cells between one
+        pair of plates, both rows -- votes, and every cell in it takes the
+        majority. Cells with continental crust at the boundary, where the
+        ocean side must go down, count four times, so a continental margin
+        keeps its dip; they follow the vote too, because a cell reads its
+        crust from one neighbour, and a stray continental cell in an island
+        arc is that reading, not a continent. A stretch split nearly evenly
+        has no majority to follow, and the older, colder plate goes down,
+        as it does under an island arc.
+        """
+        trench = np.isin(btype, (SUBDUCT, ARC))
+        if not trench.any():
+            return over
+        pid = self.plate_id
+        h, w = pid.shape
+        n_plates = int(pid.max()) + 1
+        low = np.minimum(pid, other)
+        pair = np.where(trench, low * n_plates + np.maximum(pid, other), -1)
+        # +1 where the stretch's lower-numbered plate goes down, -1 where
+        # the other one does, weighted.
+        goes_down = np.where(over == pid, other, pid)
+        vote = np.where(goes_down == low, 1.0, -1.0) * np.where(fixed, 4.0, 1.0)
+        weight = np.where(fixed, 4.0, 1.0)
+        verdict = np.zeros(pid.shape)
+        seen = np.zeros(pid.shape, dtype=bool)
+        for y0, x0 in np.argwhere(trench):
+            if seen[y0, x0]:
+                continue
+            key = pair[y0, x0]
+            seen[y0, x0] = True
+            stack, stretch = [(int(y0), int(x0))], []
+            while stack:
+                y, x = stack.pop()
+                stretch.append((y, x))
+                for dy in (-1, 0, 1):
+                    ny = y + dy
+                    if ny < 0 or ny >= h:
+                        continue
+                    for dx in (-1, 0, 1):
+                        nx = (x + dx) % w
+                        if not seen[ny, nx] and pair[ny, nx] == key:
+                            seen[ny, nx] = True
+                            stack.append((ny, nx))
+            ys, xs = np.array(stretch).T
+            verdict[ys, xs] = vote[ys, xs].sum() / weight[ys, xs].sum()
+        # The plate that stays up: the higher-numbered one where the lower
+        # goes down.
+        held = np.where(verdict > 0.0, np.maximum(pid, other), low)
+        split = np.abs(verdict) <= TRENCH_POLARITY_SPLIT
+        held = np.where(split, np.where(older_is_self, other, pid), held)
+        return np.where(trench, held, over)
 
     # -- 3. relief --------------------------------------------------------
 
@@ -2390,9 +2469,12 @@ class Tectonics:
         # island arc along its length, both classes' trenches reach the same
         # cells, and added together they cut a trench twice as deep -- a
         # gash, straight wherever the plate edge is. The deeper one stands.
+        # An arc's trench is a little narrower than an Andean one, and the
+        # trench reach setting widens or narrows both.
+        arc_reach = cfg.trench_reach_km * ARC_TRENCH_REACH_SHARE
         arc_trench = np.where(
             ~arc_over_mask & ocean,
-            cfg.trench_depth_m * 0.82 * arc_int * np.exp(-((d_arc / 150.0) ** 2)),
+            cfg.trench_depth_m * 0.82 * arc_int * np.exp(-((d_arc / arc_reach) ** 2)),
             0.0,
         )
         elev += np.minimum(arc_trench - sub_trench, 0.0)

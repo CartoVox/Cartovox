@@ -309,6 +309,7 @@ services/delta-service/node_modules/
 !docs/scientific-evidence/v11-calibration-refresh-2026-10-20/*.md
 !docs/scientific-evidence/v11-calibration-refresh-2026-10-20/*/*.md
 !docs/scientific-evidence/v11-calibration-final-2026-10-23/*.md
+!docs/scientific-evidence/hadal-deeps-2026-10-23/*.md
 !docs/ui-evidence/v11-*-2026-10-20/*.md
 !docs/testing/orogen-remaining-workflows-2026-10-19.md
 !docs/testing/orogen-workflow-batch-2026-10-19.md
