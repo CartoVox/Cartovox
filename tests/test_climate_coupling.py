@@ -171,7 +171,7 @@ def test_author_desert_zone_is_reapplied_once_to_the_final_solve(tmp_path, monke
     anchors = rotate_anchors(reference_anchors(ctx.cfg, zones, seed=ctx.cfg.seed),
                              terrain.seam_shift * 360.0 / ctx.grid.w)
     apply_zones(reference, ctx.grid, terrain.land, zones, cfg=ctx.cfg, seed=ctx.cfg.seed,
-                anchors=anchors)
+                anchors=anchors, elevation=terrain.elev)
     assert np.max(np.abs(unsteered - reference.precip_annual)) > 100
     as_saved(ctx, reference)
     np.testing.assert_array_equal(reference.precip_annual, terrain.clim.precip_annual)
@@ -237,7 +237,7 @@ def test_described_sand_temperature_is_reapplied_without_accumulating_twice(tmp_
     reference = final_reference(ctx, terrain, climates)
     masks, climates = region_briefs.climate_masks(ctx.grid, regions)
     climate_zones.apply_zones(reference, ctx.grid, terrain.land, [], cfg=ctx.cfg, masks=masks,
-                              mask_climates=climates, seed=ctx.seed)
+                              mask_climates=climates, seed=ctx.seed, elevation=terrain.elev)
     response = desert_ground.apply_air_temperature(reference, ctx.grid, ctx.cfg, terrain.land, regions)
     assert response["applied"]
     as_saved(ctx, reference)

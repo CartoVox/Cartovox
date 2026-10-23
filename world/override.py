@@ -1343,7 +1343,7 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         climate_zone_report = apply_zones(
             clim, grid, land, authored_climate_zones, cfg=cfg, masks=_masks,
             mask_climates=_mask_climates, seed=cfg.seed,
-            anchors=authored_zone_anchors)
+            anchors=authored_zone_anchors, elevation=height)
         if climate_zone_report:
             step(f"  climate placed by the author on "
                  f"{climate_zone_report['steered_land_share']:.0%} of land")
