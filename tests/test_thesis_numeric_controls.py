@@ -110,6 +110,8 @@ def test_a_dotted_thousand_is_unclear_only_when_the_thousand_could_be_meant(word
     ('hydrology depression epsilon 0.5 m', 'Hydrology depression epsilon, under Hydrology'),
     ('drainage flat relief 0.5 m', 'Hydrology depression epsilon, under Hydrology'),
     ('Hadley cell edge 30 degrees', 'Hadley edge, under Climate — circulation'),
+    ('treeline latitude falloff 200 feet per degree', 'Treeline fall, under Biomes'),
+    ('lapse rate 2 degrees fahrenheit per kilometre', 'Lapse rate, under Climate'),
 ])
 def test_advanced_settings_written_with_a_number_are_reported_with_where_they_live(words, where):
     result = read_thesis(words)

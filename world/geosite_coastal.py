@@ -295,6 +295,12 @@ def landmarks(g: _Ground, fields: Mapping[str, Any], seed: int) -> List[Dict[str
         dry = np.asarray(fields["aridity"], dtype=float) < .5
         pan = np.asarray(fields["salt_pan"], dtype=bool)
         oasis = g.ground & dry & ~pan & np.isfinite(depth) & (depth >= 0) & (depth < 12)
+        if {"land", "is_river", "lake", "aquifer_thickness_m"} <= set(fields):
+            # The oases towns and fields use: where the water comes out, over
+            # rock that yields a well (decision_maps.groundwater_sources), so
+            # the landmark, the irrigation and the settlements agree.
+            from .decision_maps import groundwater_sources
+            oasis &= groundwater_sources(fields)
         for r, c, _ in _pick(g, 12 - depth, oasis, 80, 140, _rng(seed, "landmark-oases")):
             rows.append(_record(g, "oasis", r, c, depth_to_water_m=round(float(depth[r, c]), 1),
                                 reason="dry ground over shallow groundwater; water salinity and potability are not modelled"))

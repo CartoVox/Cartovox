@@ -133,6 +133,123 @@ def test_barrier_islands_stand_offshore_with_lagoons_that_reach_the_sea(tropic):
     assert result["coast_forms"]["deposits"]["barrier_islands"] >= 1
 
 
+def _cut_off(land, kind, coarse_land, factor):
+    """Lagoon and inlet cells of a finished map whose water is not joined
+    side to side to the open sea (the sea under the parent's open sea, or
+    the map's edge): the stricter reading, which implies the corner one."""
+    wet = ~land
+    _count, labels = cv2.connectedComponents(wet.astype(np.uint8), connectivity=4)
+    keep_sea = ds._expand(~_neighbourhood(coarse_land, np.max), factor).astype(bool)
+    edge = np.zeros(wet.shape, bool)
+    edge[0, :] = edge[-1, :] = edge[:, 0] = edge[:, -1] = True
+    open_labels = np.unique(labels[(keep_sea | edge) & wet])
+    laid = np.isin(kind, (KINDS["lagoon"], KINDS["inlet"]))
+    return int((laid & ~np.isin(labels, open_labels)).sum())
+
+
+@pytest.mark.parametrize("bounds, factor", [((-6.0, 6.0, 22.0, 34.0), 8),
+                                            ((-8.0, 4.0, 24.0, 36.0), 16),
+                                            ((-3.0, 3.0, 26.0, 32.0), 16)])
+def test_no_lagoon_water_is_cut_off_in_the_finished_child_map(tropic, bounds, factor):
+    # The last two windows left 11 and 9 lagoon cells cut off before the fix:
+    # pools the generated coast closed, and shallow sea that putting the
+    # parent's means back lifted into a dam.
+    world, fields, _lagoon = tropic
+    result = rr.run(str(world), bounds, factor)
+    kind = result["coast_kind"]
+    assert (kind == KINDS["lagoon"]).sum() > 50
+    coarse_land = _coarse(result, fields, "land")
+    assert _cut_off(result["land"], kind, coarse_land, result["factor"]) == 0
+    # The parent's coast at its scale, as before the lagoons were joined.
+    assert result["measurements"]["coast"]["parent_cells_agreeing_share"] >= 0.97
+
+
+def test_no_lagoon_water_is_cut_off_in_the_hd_region():
+    fields, _lagoon = _deposit_fields()
+    north, south, west, east = 6.0, -6.0, 22.0, 34.0
+    result = _hd(fields, (north, south, west, east), 8)
+    factor = result["scale"]
+    h, w = np.shape(fields["elevation"])
+    row0 = int(np.floor((90.0 - north) / (180.0 / h)))
+    col0 = int(np.floor((west + 180.0) / (360.0 / w)))
+    rows, cols = (n // factor for n in result["land"].shape)
+    coarse_land = np.asarray(fields["land"])[row0:row0 + rows, col0:col0 + cols]
+    assert (result["coast_kind"] == KINDS["lagoon"]).sum() > 50
+    assert _cut_off(result["land"], result["coast_kind"], coarse_land, factor) == 0
+    assert result["conservation"]["max_block_mean_error_m"] == 0.0
+
+
+def _join(**masks):
+    """``_open_lagoons`` on a 12 x 24 coast: mainland in the first four
+    columns, open sea from column 18, every cell under the parent's sea."""
+    shape = (12, 24)
+    land = np.zeros(shape, bool)
+    land[:, :4] = True
+    keep_sea = np.zeros(shape, bool)
+    keep_sea[:, 18:] = True
+    interior = np.zeros(shape, bool)
+    interior[:, :2] = True
+    given = {"raised": np.zeros(shape, bool), "water": np.zeros(shape, bool),
+             "built": np.zeros(shape, bool)}
+    given.update(masks.pop("masks", {}))
+    land |= masks.pop("ground", np.zeros(shape, bool))
+    return regional_deposits._open_lagoons(
+        given["raised"], land & ~given["water"], given["water"], keep_sea, interior,
+        np.ones(shape, bool), np.zeros(shape, bool), given["built"]), land
+
+
+def _ring(shape, rows, cols, thickness):
+    """Ground ``thickness`` cells round the box rows x cols, and the box."""
+    box = np.zeros(shape, bool)
+    box[rows, cols] = True
+    ground = box.copy()
+    for _ in range(thickness):
+        ground = _neighbourhood(ground, np.max)
+    return ground & ~box, box
+
+
+def test_a_lagoon_on_a_pool_the_coast_pinched_off_is_joined_to_the_sea():
+    ground, pool = _ring((12, 24), slice(3, 6), slice(7, 10), 1)
+    (opened, channel, stranded), land = _join(ground=ground, masks={"water": pool})
+    # One cell of ground opened, and the sea beyond it held as far as the
+    # open sea (here the map's edge), so putting the means back cannot close
+    # it again: the held cells alone join the pool to it, side to side.
+    assert opened.sum() == 1 and land[opened].all()
+    assert not stranded.any()
+    assert channel.any() and not (channel & land).any() and not (channel & pool).any()
+    held = pool | opened | channel
+    _count, labels = cv2.connectedComponents(held.astype(np.uint8), connectivity=4)
+    way = labels == labels[pool][0]
+    assert way[pool].all() and way[opened].all() and way[channel].all()
+    beside = way.copy()
+    beside[1:] |= way[:-1]
+    beside[:-1] |= way[1:]
+    beside[:, 1:] |= way[:, :-1]
+    beside[:, :-1] |= way[:, 1:]
+    open_sea = ~land & ~held
+    open_sea[1:-1, 1:18] = False
+    assert (beside & open_sea).any()
+
+
+def test_a_barrier_is_opened_before_the_ground():
+    shape = (12, 24)
+    ground, pool = _ring(shape, slice(3, 6), slice(7, 10), 1)
+    raised = ground & (np.arange(shape[1]) >= 10)[None, :]
+    (opened, _channel, stranded), _land = _join(ground=ground & ~raised,
+                                                masks={"water": pool, "raised": raised})
+    assert opened.sum() == 1 and raised[opened].all() and not stranded.any()
+
+
+def test_a_canal_is_not_cut_to_a_pool_inside_the_land_unless_the_world_built_its_lagoon():
+    ground, pool = _ring((12, 24), slice(4, 7), slice(9, 11), 3)
+    (opened, channel, stranded), _land = _join(ground=ground, masks={"water": pool})
+    assert stranded[pool].all() and not opened.any() and not channel.any()
+    # The world's own lagoon reaches the sea whatever it takes.
+    (opened, channel, stranded), land = _join(ground=ground,
+                                              masks={"water": pool, "built": pool})
+    assert not stranded.any() and opened.sum() == 3 and land[opened].all()
+
+
 def test_the_barrier_the_world_built_stays_as_built(tropic):
     world, fields, (row, col) = tropic
     lat, lon = 90.0 - (row + 0.5), -180.0 + (col + 0.5)
@@ -296,4 +413,4 @@ def test_the_hd_region_keeps_interior_land_and_open_sea():
 
 
 def test_the_hd_version_moved():
-    assert ds.SCHEMA_VERSION == 3
+    assert ds.SCHEMA_VERSION == 5

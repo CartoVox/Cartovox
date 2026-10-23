@@ -57,7 +57,13 @@ import numpy as np
 #: barriers, lagoons, spits, reefs, cays and atolls.
 #: 3 (22 October 2026): spits, cays and narrow barriers are drawn one cell
 #: wide at 8x (world/regional_deposits.py DRAW_SHARE).
-SCHEMA_VERSION = 3
+#: 4 (22 October 2026): every lagoon reaches the open sea, as a child map's
+#: (world/regional_deposits.py), and the last of a coarse cell's mean is
+#: no longer put on the water and land the coast forms hold (_exact_means).
+#: 5 (22 October 2026): the means are put back within the coast guard as a
+#: child map's are (world/regional_coasts.py settle): sea the generated coast
+#: closed off is opened or made land, and a coarse sea cell stays mostly sea.
+SCHEMA_VERSION = 5
 
 #: Refinement factors an author may ask for. Beyond eight the generated
 #: component dominates what the simulation contributed.
@@ -100,9 +106,6 @@ EROSION_PASSES = 5
 
 #: Most a channel cuts in one pass, as a multiple of the 99th-percentile cut.
 INCISION_CEILING = 3.0
-
-#: Rounds of putting the coarse means back with the coast guard between.
-GUARD_PASSES = 2
 
 #: Stream-power incision, dz = -K * A^m * S^n. The exponents are the standard
 #: detachment-limited pair; K is set per window from the relief so that total
@@ -526,23 +529,6 @@ def _window_slice(bounds, height, width, scale_deg_lat, scale_deg_lon,
     return row0, row1, col0, col1
 
 
-def _exact_means(fine, coarse, scale, sea_level, hold=None):
-    """The last of each coarse cell's mean put back exactly, on the cells far
-    enough from the sea level that it moves no coast: the guard has already
-    placed the coast, and this keeps it there. A cell with none so far takes
-    it on every cell."""
-    residual = coarse - _block_mean(fine, scale)
-    per_cell = _expand(np.abs(residual), scale)
-    eligible = np.abs(fine - sea_level) > 4.0 * per_cell + 1e-6
-    if hold is not None:
-        eligible &= ~hold
-    share = _block_mean(eligible.astype(float), scale)
-    usable = share >= 0.25
-    spread = np.where(usable, residual / np.maximum(share, 1e-9), residual)
-    weights = np.where(_expand(usable, scale).astype(bool), eligible, True)
-    return fine + np.where(weights, _expand(spread, scale), 0.0)
-
-
 def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
                      scale: int, seed: int, planet_radius_km: float = 6100.0,
                      lapse_c_per_km: float = 6.2,
@@ -586,7 +572,7 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
     # are all sea stays sea; the coast band between is free, and draws the
     # sub-cell coast the world saved there.
     from . import regional_coasts as coasts
-    from .regional_refinement_geometry import _neighbourhood, conserve
+    from .regional_refinement_geometry import _neighbourhood
     saved_land = take("land")
     coarse_land = (coarse_elevation > sea) if saved_land is None else saved_land > 0.5
     keep_land = _expand(_neighbourhood(coarse_land, np.min), scale).astype(bool)
@@ -658,16 +644,15 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
             rng=_rng(seed ^ coasts.DEPOSIT_SEED_SALT, bounds[0], bounds[2], scale))
         if shaped is not None:
             fine_elevation = shaped.elevation
-    # Put the coarse means back, smoothly, with the guard between, then
-    # exactly: water reorganises the landscape inside a coarse cell without
-    # changing the elevation that cell reports. What the coast forms drew
-    # holds its ground; the rest of its coarse cell carries the mean.
-    hold = None if shaped is None else shaped.hold
-    for _ in range(GUARD_PASSES):
-        fine_elevation = coasts.guard(
-            conserve(fine_elevation, coarse_elevation, scale, fixed=hold),
-            keep_land=keep_land, keep_sea=keep_sea, held=held, sea_level=sea, shaped=shaped)
-    fine_elevation = _exact_means(fine_elevation, coarse_elevation, scale, sea, hold)
+    # Put the coarse means back exactly within the coast guard, as a child
+    # map does (world/regional_coasts.py settle): water reorganises the
+    # landscape inside a coarse cell without changing the elevation that
+    # cell reports. What the coast forms drew holds its ground; the rest of
+    # its coarse cell carries the mean. Sea the generated coast closed off
+    # is opened again or made land, and a coarse sea cell stays mostly sea.
+    fine_elevation, _settled = coasts.settle(
+        fine_elevation, coarse_elevation, scale, keep_land=keep_land, keep_sea=keep_sea,
+        held=held, sea_level=sea, shaped=shaped, coarse_land=coarse_land)
     fine_land = (fine_elevation > sea) | held
     coasts.settle_seabed(shaped, fine_land)
     drains = (~fine_land) | rim

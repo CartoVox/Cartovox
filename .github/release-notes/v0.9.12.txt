@@ -222,10 +222,11 @@ This note grows as the work lands.
   Worlds without a continent count are unchanged.
 - Create's scrolling panels, such as "Your world so far", fade at the edge
   that has more beyond it, so a list that scrolls no longer looks cut off.
-- Natural regions are now named after every other place on the map, so a
+- Natural regions are now named after every other place on the map, and each
+  region's name comes from its own ground rather than its size rank, so a
   change that merges or splits a region no longer renames towns, realms,
-  rivers or the world itself. If a region's name ever matches another
-  place's, the region is the one that gets a new name.
+  rivers, the world itself or the other regions. If a region's name ever
+  matches another place's, the region is the one that gets a new name.
 - Every river whose valley the sea drowned now has a name, not just the
   largest rivers, so rias, firths and estuaries are called after their
   rivers (on a test world, every one of the drowned river mouths shown on
@@ -244,6 +245,17 @@ This note grows as the work lands.
   highlighted. Steps you cannot open yet are simply fainter instead of
   sitting in boxes, and Guide layers and Details say "optional" in small
   grey type beside their names, on the same line.
+- Deserts now have oases. Water left under a desert by the wetter ages of
+  the world's ice-age past comes to the surface in its lowest ground:
+  depression floors, dry basins below sea level, the feet of escarpments and
+  now and then a fault. Only sandstone and limestone basins hold enough of
+  it to feed wells, so a large desert on such rock gets a handful to a few
+  dozen oases, while a desert on old shield rock or high ranges gets few or
+  none. A world with its ice-age history turned off had no wetter past and
+  gets none. Away from the oases the water under a desert now lies deep,
+  often hundreds of metres down, where before it sat just under the surface.
+- Dry ground beside the sea is not an oasis: water that shallow at the shore
+  is salty.
 
 ## Imported and drawn worlds
 
@@ -503,13 +515,14 @@ This note grows as the work lands.
   that used to show in its seas is gone. It is as quick as before.
 - Child maps and the HD region draw the coasts the sea built. Barrier
   islands stand offshore with shallow lagoons behind them and inlets every
-  50–100 km, and spits run on past the corners of a coast. Reefs fringe warm
-  coasts, run along the shelf edge with a lagoon behind, and spread over
-  shallow banks. Small sand cays stand on the shallowest reefs, and atolls
-  are rings round a lagoon. Barriers and lagoons the world itself built stay
-  where they are. Reefs show as their own colour on the relief and
-  illustrated sheets and as reef on the biome sheet. Spits, cays and the smallest barriers appear from 8x, drawn
-  a little larger than life.
+  50–100 km (every lagoon reaches the open sea), and spits run on past the
+  corners of a coast. Reefs fringe warm coasts, run along the shelf edge
+  with a lagoon behind, and spread over shallow banks. Small sand cays stand
+  on the shallowest reefs, and atolls are rings round a lagoon. Barriers and
+  lagoons the world itself built stay where they are. Reefs show as their
+  own colour on the relief and illustrated sheets and as reef on the biome
+  sheet. Spits, cays and the smallest barriers appear from 8x, drawn a
+  little larger than life.
 - In the HD region the air over the sea is now as warm as the sea's surface,
   where before deep water read warmer than the coast beside it. Its rivers
   no longer cut channels far below the sea in steep ground.
@@ -578,6 +591,19 @@ This note grows as the work lands.
   under the toolbar's grip. The Export and Tools menus clear the grip too.
 - On larger screens the Map aids in Map appearance show their names under
   their icons; on smaller ones the names are in their tooltips.
+- The oases named on the landmarks map and in the gazetteer are now the same
+  oases that water fields and towns. Before, a world named up to eighty
+  "oases" on dry ground with no well-feeding water under it, and they
+  watered nothing.
+- Refined child maps keep their promise to the world on every coast. Each
+  world cell's average height now comes back exactly from the child map's
+  finer cells, where along some coasts it had been off by up to 250 m. Sea
+  the finer coast had shut inside the land is open to the sea again, and
+  small closed pools on land are dry ground. Every world sea cell is mostly
+  sea on the child map. Inland child maps are unchanged. Press Refine again
+  to see it on a child map refined before this update.
+- The HD region tidies its coast the same way: no more pools of sea shut
+  inside the land, and every world sea cell stays mostly sea there too.
 
 ## Writing, lore and history
 
@@ -670,6 +696,9 @@ This note grows as the work lands.
   accents correctly on Windows.
 - The Hack's-law reading in the world health report no longer credits a
   small river with a neighbouring river's basin where the two share a mouth.
+- Desert towns gather at the oases: fields within reach of one are watered
+  all year, towns stop beside them, and a town at an oasis gets a spring in
+  its town plan. The irrigation map and the Agricultural calendar show them.
 
 ## Speed and memory
 
@@ -823,3 +852,6 @@ This note grows as the work lands.
   says where that is likely, not what will happen.
 - The new interface text is translated into every interface language but
   has not yet been read by native speakers.
+- An oasis is one cell of the world's grid, a few thousand square kilometres
+  on a Quick world. Whether its water is fresh or brackish is not modelled
+  away from the shore.

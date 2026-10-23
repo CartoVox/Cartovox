@@ -510,11 +510,64 @@ class NamingTests(unittest.TestCase):
 
         grid, elevation, land = flat_world()
         result = phys.build_physiography(grid, elevation, land)
-        named = phys.name_regions(Refusing(), result["regions"], grid)
+        named = phys.name_regions(Refusing(), result["regions"],
+                                  phys.region_anchors(result["regions"], result["region_map"]))
         self.assertEqual(named, 0)
         for row in result["regions"]:
             self.assertIsNone(row["name"])
             self.assertTrue(row["label"])
+
+
+class RegionAnchorTests(unittest.TestCase):
+    """A region's name is drawn from its own ground, not from its number."""
+
+    def test_the_anchor_is_the_cell_deepest_inside_the_region(self):
+        raster = np.full((9, 12), -1, dtype=np.int32)
+        raster[1:8, 1:8] = 0      # a 7 x 7 block: its centre survives longest
+        raster[2:4, 9:11] = 1     # a 2 x 2 block: first in raster order
+        anchors = phys.region_anchors([{"id": "phys_0000"}, {"id": "phys_0001"}], raster)
+        self.assertEqual(anchors, {"phys_0000": (4, 4), "phys_0001": (2, 9)})
+
+    def test_the_anchor_follows_the_regions_own_cells_only(self):
+        raster = np.full((10, 16), -1, dtype=np.int32)
+        raster[1:9, 1:7] = 0
+        raster[1:9, 7:12] = 1
+        raster[2:5, 13:15] = 2
+        regions = [{"id": f"phys_{i:04d}"} for i in range(3)]
+        anchors = phys.region_anchors(regions, raster)
+        # The island joins the neighbour's region, or every number moves:
+        # the region whose cells stayed keeps its anchor.
+        merged = np.where(raster == 2, 1, raster)
+        renumbered = np.where(raster == 0, 1, np.where(raster >= 1, 0, -1))
+        again = phys.region_anchors([{"id": "phys_0000"}, {"id": "phys_0001"}], renumbered)
+        self.assertEqual(again["phys_0001"], anchors["phys_0000"])
+        self.assertEqual(phys.region_anchors(regions[:2], merged)["phys_0000"], anchors["phys_0000"])
+
+    def test_a_region_with_no_edge_still_has_an_anchor(self):
+        anchors = phys.region_anchors([{"id": "phys_0000"}], np.zeros((4, 8), dtype=np.int32))
+        self.assertEqual(anchors, {"phys_0000": (0, 0)})
+
+    def test_the_same_ground_under_another_number_draws_the_same_name(self):
+        from world.config import CONFIG
+        from world.names import NameForge
+        grid = Grid(48, 24, 6100.0)
+        civ = SimpleNamespace(cradles=[{"row": 8, "col": 4}, {"row": 12, "col": 20}],
+                              secondary=[], towns=[])
+        raster = np.full((24, 48), -1, dtype=np.int32)
+        raster[4:12, 2:14] = 0
+        raster[14:20, 20:30] = 1
+        raster[4:10, 30:40] = 2
+
+        def named(region_map, count):
+            regions = [{"id": f"phys_{i:04d}", "naming_kind": "range"} for i in range(count)]
+            phys.name_regions(NameForge(grid, CONFIG, civ, 4040), regions,
+                              phys.region_anchors(regions, region_map))
+            return [region["name"] for region in regions]
+
+        first = named(raster, 3)
+        # Region 1 is gone, so the last region is phys_0001 now: same name.
+        without = named(np.where(raster == 1, -1, np.where(raster == 2, 1, raster)), 2)
+        self.assertEqual(without, [first[0], first[2]])
 
 
 if __name__ == "__main__":

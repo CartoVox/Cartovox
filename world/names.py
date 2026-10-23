@@ -2551,9 +2551,14 @@ class NameForge:
     def _record(self, bucket, key, rec):
         self.etymology.setdefault(bucket, {})[key] = rec
 
-    def name(self, kind, key, row=None, col=None, lang=None, bucket=None):
-        """Deterministic name for a feature. `key` must be stable across runs."""
-        ck = (kind, key)
+    def name(self, kind, key, row=None, col=None, lang=None, bucket=None, draw=None):
+        """Deterministic name for a feature. `key` must be stable across runs.
+
+        ``draw``, when given, seeds the name instead of ``key``, which is then
+        only where it is recorded: a natural region is recorded by its number
+        and drawn from its own ground (world/physiography.name_regions).
+        """
+        ck = (kind, key if draw is None else draw)
         if ck in self._cache:
             return self._cache[ck]
         if lang is None:

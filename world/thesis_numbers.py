@@ -344,8 +344,11 @@ _CONNECT = r"(?:\s+(?:of|is|at|equals|to))*\s*[:=]?\s*"
 #: Anything an author might mean as a number, so a malformed one is still
 #: reported: "3e2", "1,5", "1.000.000".
 _WRITTEN = r"(?P<raw>[+-]?\.?\d[\d.,]*+(?:[ \u00a0\u202f]\d{3}(?!\d))*(?:e[+-]?\d+)?)"
-#: Any unit after a number, so a report quotes the whole request.
-_ANY_UNIT = r"(?:\s*(?P<unit>" + "|".join(unit_pattern(unit) for unit in UNITS) + r")(?![\w/^]))?"
+#: Any unit after a number, so a report quotes the whole request. Compound
+#: units go first: "200 feet per degree" is quoted whole, not as "200 feet".
+_ANY_UNIT = (r"(?:\s*(?P<unit>"
+             + "|".join(unit_pattern(unit) for unit in sorted(UNITS, key=lambda unit: "/" not in unit))
+             + r")(?![\w/^]))?")
 _UNCERTAIN = re.compile(r"\b(?:no|not|without|avoid|maybe|perhaps|at least|at most)\s*$", re.I)
 _RANGE = re.compile(r"\s*(?:to|through|or|[-–—]|±|\+/-|and)\s*[+-]?\d", re.I)
 

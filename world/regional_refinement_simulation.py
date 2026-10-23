@@ -204,10 +204,14 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
             z = shaped.elevation
     lap("coast")
 
-    # Put the parent's cell means back, then the coast guard again. The
-    # drowned cells keep their floor, and the sea beside them its depth: the
-    # land of their parent cells carries the mean.
-    z = guard(conserve(z, target_z, factor, fixed=None if shaped is None else shaped.hold))
+    # Put the parent's cell means back within the coast guard, exactly: the
+    # drowned cells keep their floor, and the sea beside them its depth; the
+    # land of their parent cells carries the mean. Sea the generated coast
+    # closed off is opened to the sea again or, on the parent's land, made
+    # land, and a parent sea cell stays mostly sea.
+    z, settled = coasts.settle(z, target_z, factor, keep_land=keep_land, keep_sea=keep_sea,
+                               held=held, sea_level=sea_level, shaped=shaped,
+                               coarse_land=coarse_land)
     land = land_of(z)
     coasts.settle_seabed(shaped, land)
     lap("conservation")
@@ -406,6 +410,7 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
         "elevation_target": target_z if edits else None, "edit_count": len(edits or ()),
         "coast_kind": None if shaped is None else shaped.kind,
         "coast_forms": None if shaped is None else shaped.report,
+        "coast_settled": settled,
         "thresholds": {"area_km2": area_threshold, "discharge_m3s": flow_threshold},
         "lapse_c_per_km": lapse,
         "parent_thresholds": {"area_km2": parent_area, "mean_m3s": mean_minimum,

@@ -767,7 +767,50 @@ def build_physiography(grid, elevation, land, *, moisture=None,
     }
 
 
-def name_regions(forge, regions, grid) -> int:
+def region_anchors(regions, region_map) -> Dict[str, tuple]:
+    """Each region's anchor: the cell deepest inside it, as (row, column).
+
+    A region's name is drawn from its anchor, not from its number. The
+    number is its rank by area, so a regeneration that adds or removes one
+    region (an island grouped with its coast, a small region merged away)
+    renumbers, and so renamed, most regions whose ground did not change. The
+    anchor depends on the region's own cells and nothing else: the cells
+    that survive the most four-neighbour erosions of the region (longitude
+    wraps, latitude does not, as in :func:`_neighbour_pairs`), the first of
+    them in raster order. Deepest rather than first in raster order because
+    the first cell lies on the region's edge, where a merged neighbour, a
+    grouped island or a split moves it; the deepest cell moves only when
+    the region's core does. ``region_map`` holds each region's index in
+    ``regions``, as build_physiography and keep_regions leave it.
+    """
+    labels = np.asarray(region_map)
+    current = np.where(labels >= 0, labels, -1).astype(np.int64)
+    depth = np.zeros(labels.shape, dtype=np.int32)
+    alive = current >= 0
+    while alive.any():
+        depth[alive] += 1
+        interior = alive.copy()
+        for neighbour in (np.roll(current, 1, axis=1), np.roll(current, -1, axis=1),
+                          np.concatenate([current[:1], current[:-1]], axis=0),
+                          np.concatenate([current[1:], current[-1:]], axis=0)):
+            interior &= neighbour == current
+        if np.array_equal(interior, alive):
+            break  # a region with no edge (one region over the whole globe)
+        current = np.where(interior, current, -1)
+        alive = interior
+    flat_labels = labels.reshape(-1)
+    inside = np.flatnonzero(flat_labels >= 0)
+    # Deepest first within each region, then raster order.
+    order = inside[np.lexsort((inside, -depth.reshape(-1)[inside], flat_labels[inside]))]
+    ranked = flat_labels[order]
+    first = np.flatnonzero(np.r_[True, ranked[1:] != ranked[:-1]])
+    width = labels.shape[1]
+    cell_of = {int(ranked[at]): int(order[at]) for at in first}
+    return {region["id"]: divmod(cell_of[index], width)
+            for index, region in enumerate(regions) if index in cell_of}
+
+
+def name_regions(forge, regions, anchors) -> int:
     """Give each region a generated name, using the world's own languages.
 
     Named natural regions are the point of the exercise: an author writes
@@ -776,43 +819,43 @@ def name_regions(forge, regions, grid) -> int:
     where the feature sits, so each region simply asks for the vocabulary
     that suits its landform.
 
-    Keys are stable across runs, so re-simulating a world keeps its region
-    names — the same contract every other named feature honours.
+    Each name is drawn from the region's anchor (:func:`region_anchors`) and
+    in the tongue spoken there, so a region on the same ground draws the
+    same name whatever its number. They are drawn in number order, largest
+    first: a region gained or lost changes only the draws after it, the
+    smaller regions, and only where its name stood in the way of theirs.
     """
     named = 0
     for region in regions:
-        row = int(round(np.clip(
-            (90.0 - region["centroid"]["latitude_deg"]) / 180.0 * grid.h,
-            0, grid.h - 1)))
-        column = int(round(np.clip(
-            (region["centroid"]["longitude_deg"] + 180.0) / 360.0 * grid.w,
-            0, grid.w - 1)))
+        row, column = anchors[region["id"]]
         try:
             region["name"] = forge.name(region["naming_kind"], region["id"],
-                                        row, column, bucket="physiography")
+                                        row, column, bucket="physiography",
+                                        draw=("region", row, column))
             named += 1
         except (KeyError, ValueError, IndexError):
             # A world whose name forge cannot serve this vocabulary keeps the
             # descriptive label rather than losing the region.
             region["name"] = None
         if region.get("sand_sea") and region["name"]:
-            _name_sand_sea(forge, region)
+            _name_sand_sea(forge, region, (row, column))
     return named
 
 
-def _name_sand_sea(forge, region) -> None:
+def _name_sand_sea(forge, region, anchor) -> None:
     """Name a sand-sea region from the stem of the name the forge gave it.
 
     Built from the same stem rather than drawn afresh, so the forge's record
     of the names it has used, and every name drawn after this one, is
     exactly what it would have been: the regions named after it keep theirs.
+    The form is chosen by the region's anchor, as its name was drawn.
     """
     etymology = getattr(forge, "etymology", {}).get("physiography", {})
     record = etymology.get(region["id"])
     stem = str((record or {}).get("stem") or "").strip()
     if not stem:
         return
-    form = SAND_SEA_FORMS[zlib.crc32(str(region["id"]).encode()) % len(SAND_SEA_FORMS)]
+    form = SAND_SEA_FORMS[zlib.crc32(f"{anchor[0]},{anchor[1]}".encode()) % len(SAND_SEA_FORMS)]
     region["name"] = form.format(stem=stem)
     etymology[region["id"]] = dict(record, name=region["name"])
 

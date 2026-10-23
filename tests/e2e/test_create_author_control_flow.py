@@ -60,10 +60,14 @@ def test_local_features_and_vocabulary_search_work_together(atlas_page,tmp_path)
     saved=page.evaluate('structuredClone(state.activeBrief.region_briefs)')
     page.locator('#btn-brief-vocabulary').click()
     query=page.locator('#brief-vocabulary-search')
-    query.fill('canopy interception')
+    query.fill('ice coverage')
     page.locator('#brief-vocabulary-kind').select_option('numbers')
     assert page.locator('[data-vocabulary-row]:visible').count()==1
-    assert 'canopy interception 20%' in page.locator('[data-vocabulary-row]:visible').inner_text()
+    assert 'ice coverage 20%' in page.locator('[data-vocabulary-row]:visible').inner_text()
+    # An engine setting is not a phrase family: the one row that mentions
+    # one says such numbers are reported with where they live in Advanced.
+    query.fill('hadley cell edge')
+    assert 'Reported, not read' in page.locator('[data-vocabulary-row]:visible').inner_text()
     query.fill('tidal marsh')
     page.locator('#brief-vocabulary-kind').select_option('places')
     assert page.locator('[data-vocabulary-row]:visible').count()==1

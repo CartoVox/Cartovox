@@ -17,9 +17,17 @@ from those fields (world/regional_coasts.py calls :func:`build`):
   cell of lagoon), in water no deeper than the world's
   :data:`world.coastal_deposits.BARRIER_SEAWARD_DEPTH_M`, +1 to +3 m; the
   water behind it is the lagoon (-2 to -5 m). Each strip is cut by an inlet
-  every 50-100 km along it, and any lagoon still closed off from the open
-  sea is opened where it is nearest. Distances off the coast are taken in
-  cells of the map's mean cell size (east-west and north-south alike).
+  every 50-100 km along it. Distances off the coast are taken in cells of
+  the map's mean cell size (east-west and north-south alike).
+* **Every lagoon reaches the open sea.** All the water laid here (lagoons,
+  inlets, an atoll's) is joined to the sea under the parent's open sea, or
+  the map's edge, by its cheapest way: through the sea, else through a
+  barrier (a new inlet), else through a cell or two of the generated coast
+  where it pinched the water off. The sea on that way is held at its depth
+  with the lagoon, so putting the parent's means back cannot lift a dam
+  across it. Water whose only way out is a canal through the land (a pool
+  the generated coast closed) or past a lake is not called a lagoon; a
+  lagoon the world built takes any way there is.
 * **Spits.** The world does not save its drift, only where a spit belongs
   (``spit_density`` at a corner of the coast the drift runs off). A spit
   starts at the finer coast's land nearest that corner and runs on away
@@ -106,6 +114,14 @@ MAX_SEA_BLOCK_LAND = 0.49
 #: a reef coast drew none; at a quarter an 8x map draws them, still one cell
 #: across, and a 4x map does not.
 DRAW_SHARE = 0.25
+#: A way from a lagoon to the open sea pays one per cell of sea it crosses
+#: and, per cell it opens, a raised cell (a new inlet) one :data:`_CUT`, the
+#: coast's generated ground two (four under the parent's land). A way that
+#: would open more than :data:`MAX_CUT` of them (a canal through the land
+#: to a pool the generated coast closed) is not taken: that water is not a
+#: lagoon.
+_CUT = 100_000
+MAX_CUT = 4
 #: Own noise stream, so a world's deposits move nothing else.
 SEED_SALT = 0xDE9_051F
 
@@ -194,6 +210,7 @@ def build(z, land, coarse, coarse_z, coarse_land, factor, *, sea_level, dy_km, d
                                        sea_level, shape, z, lift, sink)
             kind[outer_reef & ~land & ~raised & ~water & (kind == 0)] = KINDS["atoll_reef"]
         built_zone = ds._expand(_neighbourhood(built > 0, np.max), factor).astype(bool)
+    built_water = water.copy()
 
     # -- spits past the corners ----------------------------------------------
     density = coarse.get("spit_density")
@@ -280,11 +297,20 @@ def build(z, land, coarse, coarse_z, coarse_land, factor, *, sea_level, dy_km, d
     raised = _keep_parent_sea(raised, land, coarse_land, factor, priority)
     kind = np.where(np.isin(kind, (KINDS["barrier"], KINDS["spit"], KINDS["cay"],
                                    KINDS["atoll_island"])) & ~raised, 0, kind).astype(np.int8)
-    opened = _open_lagoons(raised, land, keep_sea)
+    interior = ds._expand(_neighbourhood(coarse_land, np.min), factor).astype(bool)
+    opened, channel, stranded = _open_lagoons(raised, land, water, keep_sea, interior,
+                                              parent_sea, near_protected, built_water)
+    # Water with no short way to the sea is not a lagoon: ground sunk here
+    # goes back, and a pool the generated coast closed stays as laid.
+    kind[stranded] = 0
+    water &= ~(stranded & land)
     raised &= ~opened
     kind[opened] = KINDS["inlet"]
     water |= opened
     floor = np.where(opened, sea_level - LAGOON_DEPTH_M[1], floor)
+    # The sea on each way out is held at its own depth.
+    water |= channel
+    floor = np.where(channel, np.minimum(z, sea_level), floor)
     if not raised.any() and not water.any() and not kind.any():
         return None
     for name, code in KINDS.items():
@@ -503,39 +529,81 @@ def _keep_parent_sea(raised, land, coarse_land, factor, priority):
     return out.reshape(raised.shape)
 
 
-def _open_lagoons(raised, land, keep_sea):
-    """Raised cells to leave open so no water the deposits enclose is cut off
-    from the open sea (the sea under the parent's open sea, or the map's
-    edge): one cell at a time, where closed water meets open."""
+def _open_lagoons(raised, land, water, keep_sea, interior, parent_sea, near_protected, built):
+    """Join every stretch of water the deposits laid to the open sea (the sea
+    under the parent's open sea, or the map's edge) by its cheapest way
+    there: through the sea, else through a raised cell, else through the
+    coast's generated ground (dearer under the parent's land), never across
+    the parent's interior land or beside a lake.
+
+    Returns the raised and ground cells to open as inlets, the sea cells on
+    each way (held at their own depth, so putting the parent's means back
+    cannot lift them into a dam), and the deposit water with no way out
+    short of :data:`MAX_CUT` (a stretch with ``built`` water, the world's own
+    lagoon, takes any way there is).
+    A stretch is a run of ``water`` joined side to side, and a way runs side
+    to side, so a lagoon reaches the sea whether water meeting only at a
+    corner is read as joined or not.
+    """
     import cv2
-    opened = np.zeros(raised.shape, dtype=bool)
-    if not raised.any():
-        return opened
-    edge = np.zeros(raised.shape, dtype=bool)
+    import heapq
+    shape = raised.shape
+    empty = np.zeros(shape, dtype=bool)
+    if not water.any():
+        return empty, empty, empty
+    blocked = (land & ~water) | raised
+    edge = np.zeros(shape, dtype=bool)
     edge[0, :] = edge[-1, :] = edge[:, 0] = edge[:, -1] = True
-
-    def closed_water(wet):
-        count, labels = cv2.connectedComponents(wet.astype(np.uint8), connectivity=8)
-        open_labels = np.unique(labels[(keep_sea | edge) & wet])
-        return wet & ~np.isin(labels, open_labels), labels, open_labels
-
-    # Water already closed off before the deposits was never the open sea's.
-    before, _labels, _open = closed_water(~land)
-    for _ in range(64):
-        wet = ~(land | (raised & ~opened))
-        closed, labels, open_labels = closed_water(wet)
-        closed &= ~before
-        if not closed.any():
-            return opened
-        label = int(labels[closed][0])
-        mine = labels == label
-        candidates = raised & ~opened & _neighbourhood(mine, np.max) \
-            & _neighbourhood(wet & np.isin(labels, open_labels), np.max)
-        if not candidates.any():
-            candidates = raised & ~opened & _neighbourhood(mine, np.max)
-            if not candidates.any():
-                return opened
-            opened |= candidates
+    seed = ~blocked & (keep_sea | edge)
+    step = np.where(~blocked, 1, _CUT * np.where(raised, 1, np.where(parent_sea, 2, 4)))
+    step = np.where(interior | (blocked & near_protected) | seed, 0, step).ravel().tolist()
+    # Cheapest cost to the open sea, and the next cell on the way there.
+    height, width = shape
+    unreached = np.iinfo(np.int64).max
+    best = np.where(seed.ravel(), 0, unreached).tolist()
+    toward = [-1] * (height * width)
+    border = seed & _neighbourhood(~seed & ~interior, np.max)
+    heap = [(0, int(cell)) for cell in np.flatnonzero(border)]
+    # Past the dearest way a laid lagoon may take, only the world's own
+    # lagoons need the search to go on.
+    ceiling = unreached - 1 if (water & built).any() else (MAX_CUT + 1) * _CUT
+    while heap:
+        cost, cell = heapq.heappop(heap)
+        if cost > best[cell]:
             continue
-        opened.flat[int(np.flatnonzero(candidates)[0])] = True
-    return opened
+        row, col = divmod(cell, width)
+        for r, c in ((row - 1, col), (row + 1, col), (row, col - 1), (row, col + 1)):
+            if not (0 <= r < height and 0 <= c < width):
+                continue
+            other = r * width + c
+            price = step[other]
+            if price and cost + price < min(best[other], ceiling):
+                best[other] = cost + price
+                toward[other] = cell
+                heapq.heappush(heap, (cost + price, other))
+    best = np.asarray(best, dtype=np.int64)
+    opened = empty.copy().ravel()
+    channel = empty.copy().ravel()
+    stranded = empty.copy().ravel()
+    count, labels = cv2.connectedComponents(water.astype(np.uint8), connectivity=4)
+    flat = labels.ravel()
+    order = np.argsort(flat, kind="stable")
+    starts = np.searchsorted(flat[order], np.arange(count + 1))
+    blocked_flat = blocked.ravel()
+    seed_flat = seed.ravel()
+    built_flat = built.ravel()
+    for label in range(1, count):
+        cells = order[starts[label]:starts[label + 1]]
+        cell = int(cells[np.argmin(best[cells])])
+        if best[cell] == unreached or (best[cell] >= (MAX_CUT + 1) * _CUT
+                                       and not built_flat[cells].any()):
+            stranded[cells] = True
+            continue
+        while not seed_flat[cell]:
+            if blocked_flat[cell]:
+                opened[cell] = True
+            else:
+                channel[cell] = True
+            cell = toward[cell]
+    channel &= ~water.ravel()
+    return opened.reshape(shape), channel.reshape(shape), stranded.reshape(shape)

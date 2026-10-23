@@ -29,7 +29,9 @@ What is modelled, and what is asserted
 * **Confinement** is asserted where a permeable body sits beneath low-
   permeability cover. Confined bodies are the artesian ones.
 * **Fossil water** is storage without meaningful modern recharge — the
-  aquifer under a desert that filled in a wetter age.
+  aquifer under a desert that filled in a wetter age. Dry ground holds it
+  (:func:`desert_water`), scaled by the world's own ice-age history, and its
+  flat, deep table comes to the surface only in the lowest ground.
 
 Nothing here re-runs the hydrology. Every input is a field the pipeline had
 already solved, and a world missing one of them still gets an answer from
@@ -46,10 +48,10 @@ groundwater down to two kilometres. An Earth-like world here lands near
 figure and 154,000 for the total. Aquifer bodies covering something near a
 third of the land also matches Earth.
 
-This layer is **reported, not fed back**. Wiring aquifer extent into
-settlement suitability would change where every existing world put its
-cities, so whether a desert aquifer should attract a hearth is left as a
-decision rather than made silently.
+The bodies are reported, not fed back. The per-cell table depth and
+saturated thickness are: where the table comes out over rock that yields a
+well is an oasis or spring (decision_maps.groundwater_sources), which waters
+fields and draws towns.
 """
 
 from __future__ import annotations
@@ -110,6 +112,146 @@ ARID_MOISTURE = 1.0
 ARID_SHARE_FOR_VERDICT = 0.35
 USEFUL_YIELD_M3_PER_DAY = 250.0
 
+# Fossil water and the desert water table
+# ---------------------------------------
+#
+# Under dry ground the present recharge is near zero, so storage sized from
+# it alone left every desert without a well (seed 20260914's placed core:
+# 3,390 of 10,170 cells within 12 m of water, none yielding 250 m3/day). Real
+# deserts hold water from wetter ages: the Nubian sandstone under the eastern
+# Sahara and the Arabian basins were filled in the pluvials, last in the
+# African Humid Period, 14,500 to 5,000 years ago.
+#
+# Two things change on dry ground (moisture under ARID_MOISTURE, in full at
+# DESERT_TABLE_MOISTURE and below):
+#
+# * **Storage** gains a past-climate term, scaled by the world's own ice-age
+#   history (:func:`pluvial_strength`) and largest in lowland, so a thick,
+#   porous host (a sedimentary basin, a carbonate platform) holds fossil water
+#   while shield and young ranges still do not.
+# * **The water table** stops following the ground. A table that is a subdued
+#   replica of the topography describes humid ground, where recharge keeps it
+#   up; where recharge is too small to do that the table is flat and deep,
+#   near the region's base level (Haitjema and Mitchell-Bruker 2005,
+#   "recharge-controlled" tables). It stands at the lowest ground within
+#   FOSSIL_REACH_KM, raised by what the wetter past left of its mound and,
+#   where a fault cuts the aquifer, by the confined head the fault lets rise.
+#   Water reaches the surface only where the ground falls to that level: the
+#   depressions (Siwa, Kharga, Qattara's edge), escarpment feet and faults,
+#   the oases of decision_maps.groundwater_sources.
+
+#: Moisture at and under which the desert table and fossil storage apply in
+#: full; between it and ARID_MOISTURE they fade out, so wet ground keeps its
+#: table to the bit.
+DESERT_TABLE_MOISTURE = 0.5
+
+#: The pluvial storage of a lowland desert cell, as a share of a fully wet
+#: cell's (the ``wet`` term of :func:`productivity`), on an Earth-like ice-age
+#: history. Ground this wet fills a porous sedimentary host (permeability
+#: near 0.27, the deserts' median) to some 350 m, which is about Nubian
+#: sandstone's drainable store: near 50 m of water over its footprint. A host
+#: that holds less (continental crust, basalt) stays under a useful well.
+FOSSIL_WETNESS = 0.35
+
+#: How far the desert table reaches for its base level, and over what
+#: distance it is smoothed. Large basins drain to outlets some hundreds of
+#: kilometres away; the Nubian system's spring depressions lie 200-600 km
+#: apart.
+FOSSIL_REACH_KM = 300.0
+
+#: Height above the regional mean over which fossil storage falls to its
+#: floor share: water drained off the uplands into the basins.
+FOSSIL_LOWLAND_RELIEF_M = 600.0
+FOSSIL_UPLAND_SHARE = 0.25
+
+#: The share of the way from the regional low to the regional mean ground
+#: that the table still stands at, on an Earth-like ice-age history: the
+#: remnant of the mound the wetter past built. Without a wetter past it is 0.
+FOSSIL_MOUND_SHARE = 0.6
+
+#: Where the table reaches a broad floor, the water comes out at its lowest
+#: ground and drains the rest: under ground standing above its lowest land
+#: neighbour the table lies at least this share of that height down. Without
+#: it a basin floor at the table was a spring along its whole width, up to
+#: eleven cells together on a Quick world.
+SEEPAGE_SHARE = 0.5
+
+#: How far a fault lets the confined head rise, at boundary intensity 1:
+#: Kharga's and Dakhla's springs rise along faults through the cap rock.
+FAULT_HEAD_RISE_M = 200.0
+
+#: The ice-age cooling an Earth-like history has (config.glacial_max_cooling_c
+#: at its default), which the pluvial strength is measured against.
+EARTH_GLACIAL_COOLING_C = 7.0
+
+
+def pluvial_strength(cfg) -> float:
+    """How strong the world's wetter past was, 0 to 2 (Earth 1).
+
+    The pluvials that filled the desert aquifers came with the ice-age cycles,
+    so this is the world's own ice-age history: ``glacial_history_strength``
+    times how deep its ice ages cooled (``glacial_max_cooling_c``) against
+    Earth's. A world with its glacial history off had no wetter past.
+    Deep Time records plates, not rainfall, so it does not enter.
+    """
+    if cfg is None or not bool(getattr(cfg, "glaciation_enabled", True)):
+        return 0.0
+    strength = float(np.clip(float(getattr(cfg, "glacial_history_strength", 1.0)), 0.0, 2.0))
+    cooling = max(float(getattr(cfg, "glacial_max_cooling_c", EARTH_GLACIAL_COOLING_C)), 0.0)
+    return float(np.clip(strength * cooling / EARTH_GLACIAL_COOLING_C, 0.0, 2.0))
+
+
+def arid_weight(land, moisture) -> np.ndarray:
+    """How fully a cell's water is the desert's, 0 to 1: 1 at and under
+    DESERT_TABLE_MOISTURE, 0 at ARID_MOISTURE and wetter."""
+    moisture = np.asarray(moisture, dtype=float)
+    weight = np.clip((ARID_MOISTURE - moisture)
+                     / (ARID_MOISTURE - DESERT_TABLE_MOISTURE), 0.0, 1.0)
+    return np.where(np.asarray(land, dtype=bool), weight, 0.0)
+
+
+def _regional_levels(grid, elevation, land, reach_km=FOSSIL_REACH_KM):
+    """The regional mean ground and the lowest ground within ``reach_km``,
+    both smoothed over land, so they do not step at a cell edge."""
+    land_f = land.astype(float)
+    weight = np.maximum(grid.smooth_km(land_f, reach_km), 1e-6)
+    mean = grid.smooth_km(np.where(land, elevation, 0.0), reach_km) / weight
+    low = np.where(land, elevation, np.inf)
+    cell_km = np.pi * float(grid.radius_km) / float(grid.h)
+    for _ in range(max(1, int(round(reach_km / cell_km)))):
+        np.minimum(low, np.min(grid.neighbors8(low), axis=0), out=low)
+    low = np.where(np.isfinite(low), low, elevation)
+    half = reach_km / 2.0
+    low = (grid.smooth_km(np.where(land, low, 0.0), half)
+           / np.maximum(grid.smooth_km(land_f, half), 1e-6))
+    return mean, low
+
+
+def desert_water(grid, elevation, land, moisture, *, pluvial=0.0,
+                 fault_intensity=None) -> Dict[str, np.ndarray]:
+    """The desert's water table and fossil storage (see the notes above).
+
+    Returns ``weight`` (:func:`arid_weight`), ``depth_m`` (depth to the
+    desert table) and ``fossil_wet`` (the past-climate storage term, 0 to 1,
+    for :func:`productivity`). Each is zero, or the table unused, where the
+    weight is zero.
+    """
+    elevation = np.asarray(elevation, dtype=float)
+    land = np.asarray(land, dtype=bool)
+    weight = arid_weight(land, moisture)
+    mean, low = _regional_levels(grid, elevation, land)
+    head = low + FOSSIL_MOUND_SHARE * float(pluvial) * np.maximum(mean - low, 0.0)
+    if fault_intensity is not None:
+        head = head + FAULT_HEAD_RISE_M * np.clip(
+            np.nan_to_num(np.asarray(fault_intensity, dtype=float)), 0.0, 1.0)
+    lowest_beside = np.min(grid.neighbors8(np.where(land, elevation, np.inf)), axis=0)
+    depth = np.where(land, np.maximum(np.maximum(elevation - head, 0.0),
+                                      SEEPAGE_SHARE * (elevation - lowest_beside)), 0.0)
+    lowland = np.clip(1.0 - (elevation - mean) / FOSSIL_LOWLAND_RELIEF_M,
+                      FOSSIL_UPLAND_SHARE, 1.0)
+    fossil_wet = FOSSIL_WETNESS * float(pluvial) * weight * lowland
+    return {"weight": weight, "depth_m": depth, "fossil_wet": fossil_wet}
+
 
 def _bedrock_yield_map(bedrock_id, bedrock_index) -> Optional[np.ndarray]:
     """Per-cell host-rock yield from the bedrock classification."""
@@ -169,7 +311,7 @@ def storage_scale(land, storage_mm) -> float:
 
 
 def productivity(land, permeability=None, host_yield=None,
-                 storage_mm=None, scale=None) -> np.ndarray:
+                 storage_mm=None, scale=None, fossil_wet=None) -> np.ndarray:
     """How much water-bearing rock each cell has, 0 to 1.
 
     Three factors, each of which can veto: rock that admits water, rock that
@@ -177,7 +319,9 @@ def productivity(land, permeability=None, host_yield=None,
     back to a neutral value for that term rather than reporting no aquifers
     at all. ``scale`` is the storage that counts as fully wet
     (:func:`storage_scale`); a local rebuild passes the saved world's, so an
-    edit does not rescale every aquifer on the planet.
+    edit does not rescale every aquifer on the planet. ``fossil_wet`` is the
+    water a wetter past left (:func:`desert_water`): a cell holds whichever
+    is more, so ground the present already fills is unchanged.
     """
     land = np.asarray(land, dtype=bool)
     admits = (np.clip(np.asarray(permeability, dtype=float) / 0.82, 0.0, 1.0)
@@ -191,6 +335,8 @@ def productivity(land, permeability=None, host_yield=None,
         if scale is None:
             scale = storage_scale(land, storage)
         wet = np.clip(storage / max(scale, 1e-6), 0.0, 1.0)
+    if fossil_wet is not None:
+        wet = np.maximum(wet, np.asarray(fossil_wet, dtype=float))
     # Geometric-ish mean: a body needs all three, so one near-zero term ends
     # the matter. Arithmetic averaging let intact shield with heavy rainfall
     # read as a productive aquifer.
@@ -203,12 +349,23 @@ def build_aquifers(grid, elevation, land, *, permeability=None,
                    recharge_mm=None, recharge_field=None, moisture=None, surface_water=None,
                    minimum_km2: float = MIN_AQUIFER_KM2,
                    storage_scale_mm: Optional[float] = None,
-                   held_ids: Optional[np.ndarray] = None) -> Dict[str, Any]:
+                   held_ids: Optional[np.ndarray] = None,
+                   pluvial: float = 0.0,
+                   fault_intensity=None,
+                   held_water: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """Find aquifer bodies and describe each one.
 
     ``storage_scale_mm`` holds the storage scale (:func:`productivity`); by
     default it is measured on this world's land. ``held_ids`` (a local
     rebuild) is the saved ``aquifer_id``, whose numbers the same bodies keep.
+    ``pluvial`` is the world's wetter past (:func:`pluvial_strength`) and
+    ``fault_intensity`` the plate-boundary intensity where faults cut the
+    ground; with ``moisture`` they give dry ground its own table and fossil
+    water (:func:`desert_water`). Ground no drier than ARID_MOISTURE keeps
+    the replica table and present storage exactly. ``held_water`` (a local
+    rebuild: the saved ``thickness_m``, ``depth_m`` and the edit's
+    ``footprint``) keeps the saved thickness and table outside the edit,
+    which the desert's regional reading would otherwise reach past.
     """
     elevation = np.asarray(elevation, dtype=float)
     land = np.asarray(land, dtype=bool)
@@ -226,12 +383,34 @@ def build_aquifers(grid, elevation, land, *, permeability=None,
     host_yield = _bedrock_yield_map(bedrock_id, bedrock_index)
     if storage_mm is not None and storage_scale_mm is None:
         storage_scale_mm = storage_scale(land, storage_mm)
-    field = productivity(land, permeability, host_yield, storage_mm, storage_scale_mm)
     table = water_table(grid, elevation, land, permeability, surface_water)
+    dry_water = None
+    if moisture is not None and arid_weight(land, moisture).any():
+        dry_water = desert_water(grid, elevation, land, moisture, pluvial=pluvial,
+                                 fault_intensity=fault_intensity)
+        dry = dry_water["weight"] > 0.0
+        table["depth_to_water_m"] = np.where(
+            dry, dry_water["weight"] * dry_water["depth_m"]
+            + (1.0 - dry_water["weight"]) * table["depth_to_water_m"],
+            table["depth_to_water_m"])
+        table["water_table_elevation_m"] = np.where(
+            land, elevation - table["depth_to_water_m"], elevation)
+    present = productivity(land, permeability, host_yield, storage_mm, storage_scale_mm)
+    field = (present if dry_water is None else
+             productivity(land, permeability, host_yield, storage_mm, storage_scale_mm,
+                          fossil_wet=dry_water["fossil_wet"]))
 
     # Saturated thickness scales with how good the host is and how much head
     # there is above the local base level to hold water against.
     thickness = np.where(land, field * MAX_SATURATED_THICKNESS_M, 0.0)
+    if held_water is not None and all(
+            np.shape(held_water.get(key)) == land.shape
+            for key in ("thickness_m", "depth_m", "footprint")):
+        keep = land & ~np.asarray(held_water["footprint"], dtype=bool)
+        thickness = np.where(keep, np.asarray(held_water["thickness_m"], dtype=float), thickness)
+        field = np.where(keep, thickness / MAX_SATURATED_THICKNESS_M, field)
+        table["depth_to_water_m"] = np.where(
+            keep, np.asarray(held_water["depth_m"], dtype=float), table["depth_to_water_m"])
 
     # Confined where permeable rock lies beneath cover that is not.
     confined = np.zeros(land.shape, dtype=bool)
@@ -256,6 +435,12 @@ def build_aquifers(grid, elevation, land, *, permeability=None,
         # body's footprint. Metres times square kilometres gives 1e-3 km3.
         volume_km3 = float(np.sum(thickness[body] * SPECIFIC_YIELD
                                   * cell_area) / 1000.0)
+        # The share of it a wetter past left: what the present alone would
+        # not hold.
+        modern_km3 = float(np.sum(present[body] * MAX_SATURATED_THICKNESS_M
+                                  * SPECIFIC_YIELD * cell_area) / 1000.0)
+        fossil_share = (0.0 if volume_km3 <= 0.0
+                        else max(0.0, 1.0 - modern_km3 / volume_km3))
         if recharge_mm is None:
             recharge_km3 = None
             renewable = None
@@ -299,6 +484,7 @@ def build_aquifers(grid, elevation, land, *, permeability=None,
             },
             "saturated_thickness_m": round(float(np.median(thickness[body])), 1),
             "stored_water_km3": round(volume_km3, 2),
+            "fossil_water_share": round(fossil_share, 4),
             "annual_recharge_km3": (None if recharge_km3 is None
                                     else round(recharge_km3, 3)),
             "renewable": renewable,
@@ -348,6 +534,14 @@ def build_aquifers(grid, elevation, land, *, permeability=None,
                       if recharge_field is not None else
                       'Recharge source is unrecorded.' if recharge_mm is not None else
                       'Recharge is unavailable; renewal is unknown.'),
+        },
+        # The wetter past the fossil water came from (desert_water).
+        "past_climate": {
+            "pluvial_strength": round(float(pluvial), 4),
+            "source": "glacial_history_strength x glacial_max_cooling_c / 7 C (0 with glaciation off)",
+            "desert_table": dry_water is not None,
+            "fossil_stored_water_km3": round(sum(
+                row["stored_water_km3"] * row["fossil_water_share"] for row in bodies), 1),
         },
         "aquifer_count": len(bodies),
         "fossil_aquifer_count": len(fossil),

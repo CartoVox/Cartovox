@@ -1801,7 +1801,7 @@ def _finish_ground(ctx: SimpleNamespace, ground: SimpleNamespace) -> SimpleNames
              f"kept as they were: {physiography['local_rebuild']['regions_kept']}")
 
     step("aquifers: water-bearing bodies and their geometry")
-    from world.aquifers import build_aquifers
+    from world.aquifers import build_aquifers, pluvial_strength
     from world.surface import BEDROCK_INDEX
     aquifers = build_aquifers(
         grid, elev, land,
@@ -1816,7 +1816,12 @@ def _finish_ground(ctx: SimpleNamespace, ground: SimpleNamespace) -> SimpleNames
                        | np.asarray(hyd.lake, dtype=bool)),
         # A local rebuild holds the saved world's storage scale (world/local_rebuild.py).
         storage_scale_mm=getattr(ground, "aquifer_storage_scale_mm", None),
-        held_ids=getattr(ground, "held_aquifer_ids", None))
+        held_ids=getattr(ground, "held_aquifer_ids", None),
+        held_water=getattr(ground, "held_aquifer_water", None),
+        # Fossil water under dry ground, from the world's wetter past, and
+        # the faults it rises along.
+        pluvial=pluvial_strength(cfg),
+        fault_intensity=getattr(tec, "b_intensity", None))
 
     # What the rebuild reports about the simulated ground. None of it reads a
     # story pin, a name, the peoples or the written world, so it is measured
@@ -2284,7 +2289,7 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
                       world_key=creation_key,
                       held_languages=(held_peoples.languages()
                                       if held_peoples is not None else None))
-    from world.physiography import name_regions
+    from world.physiography import name_regions, region_anchors
     # A natural region that is still the same ground keeps its number and its
     # name, as a settlement does (world/name_continuity.keep_regions). It is
     # renumbered here, before anything reads the regions; it is named last.
@@ -2355,12 +2360,15 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     # merged or split by a rebuild or a model change, named any earlier,
     # renamed hundreds of unrelated places. A region whose name another
     # feature holds is named again; the other feature keeps its own.
-    name_regions(forge, physiography["regions"], grid)
+    # Each is drawn from its own ground, not its number, so a region gained
+    # or lost does not rename the regions whose ground stayed.
+    anchors = region_anchors(physiography["regions"], physiography["region_map"])
+    name_regions(forge, physiography["regions"], anchors)
     paired = bool(region_order and region_order["pairs"])
     _continuity.carry_region_names(names_before if paired else None, physiography["regions"],
                                    region_order["pairs"] if paired else {}, forge,
                                    retongued=paired and _continuity.families_changed(names_before, forge),
-                                   taken=_continuity.names_in_use(named))
+                                   taken=_continuity.names_in_use(named), anchors=anchors)
     # The author's region renames, read after the carry above has moved each
     # one to its region's number (or released it with the region).
     rename_regions(physiography["regions"],

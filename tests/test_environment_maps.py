@@ -271,6 +271,22 @@ def test_dune_and_oasis_candidates_exclude_steppe(world):
     assert oases and all(row["kind"] == "oasis" and row["col"] < 12 for row in oases)
 
 
+def test_oasis_landmarks_are_the_oases_towns_use(world):
+    from world.decision_maps import groundwater_sources
+    directory, f = world
+    f["aridity"][:] = .3
+    f["depth_to_water_m"][:] = 30
+    f["depth_to_water_m"][8, 40] = 3
+    f["depth_to_water_m"][14, 30] = 4
+    f["aquifer_thickness_m"] = np.full(f["land"].shape, 100.)
+    f["aquifer_thickness_m"][8, 40] = 400.
+    g = geosite_ground._Ground(f, radius_km=6100)
+    oases = [row for row in geosite_coastal.landmarks(g, f, 42) if row["kind"] == "oasis"]
+    # Shallow water over thin rock is not one; the one over a yielding well is.
+    assert [(row["row"], row["col"]) for row in oases] == [(8, 40)]
+    assert groundwater_sources(f)[8, 40] and not groundwater_sources(f)[14, 30]
+
+
 def test_waterfall_gradient_uses_receiver_distance(world):
     directory, f = world
     f["elevation"][:] = 1000
