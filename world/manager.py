@@ -143,7 +143,9 @@ def _summary_facts(world_dir: str) -> Dict[str, Any]:
     # figures the Library says "not solved yet".
     stats: Dict[str, Any] = {}
     if isinstance(summary.get("landmasses"), list):
-        from .analysis import CONTINENT_MIN_AREA_KM2, landmass_counts
+        from .analysis import (CONTINENT_MIN_AREA_KM2, ISLAND_MIN_AREA_KM2,
+                               LANDMASS_LIST_MIN_AREA_KM2, landmass_counts,
+                               listed_island_count)
         continents = [item for item in landmasses
                       if item.get("area_km2", 0) >= CONTINENT_MIN_AREA_KM2]
         # The saved list runs down to 8,000 km² so small islands can be named;
@@ -153,6 +155,12 @@ def _summary_facts(world_dir: str) -> Dict[str, Any]:
         stats.update({
             "continent_count": continent_count,
             "island_count": island_count,
+            # What the two counts count, so a reader can say it beside them:
+            # "1 island over 40,000 km² · 13 over 8,000 km²".
+            "island_min_area_km2": ISLAND_MIN_AREA_KM2,
+            "listed_island_count": listed_island_count(
+                item.get("area_km2", 0) for item in landmasses),
+            "listed_min_area_km2": LANDMASS_LIST_MIN_AREA_KM2,
             "largest_continent_mkm2": (
                 round(landmasses[0].get("area_km2", 0) / 1e6, 2)
                 if landmasses else 0.0),

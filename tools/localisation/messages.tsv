@@ -8459,3 +8459,6 @@ Continents not solved yet	Kontinente noch nicht berechnet	Continents pas encore 
 Land not solved yet	Land noch nicht berechnet	Terres pas encore calculées	Tierra aún sin calcular	Terra ainda não calculada	Ląd jeszcze nieobliczony
 Not solved yet	Noch nicht berechnet	Pas encore calculé	Aún sin calcular	Ainda não calculado	Jeszcze nieobliczone
 Continents are not solved yet.	Die Kontinente sind noch nicht berechnet.	Les continents ne sont pas encore calculés.	Los continentes aún no están calculados.	Os continentes ainda não foram calculados.	Kontynenty nie są jeszcze obliczone.
+{count} island over {area}	{count} Insel über {area}	{count} île de plus de {area}	{count} isla de más de {area}	{count} ilha com mais de {area}	{count} wyspa powyżej {area}
+{count} islands over {area}	{count} Inseln über {area}	{count} îles de plus de {area}	{count} islas de más de {area}	{count} ilhas com mais de {area}	Wysp powyżej {area}: {count}
+{count} over {area}	{count} über {area}	{count} de plus de {area}	{count} de más de {area}	{count} com mais de {area}	{count} powyżej {area}

@@ -302,6 +302,39 @@ def test_islands_are_counted_from_the_size_the_author_is_told(tmp_path):
     with patch("world.paths.worlds_root", return_value=tmp_path):
         stats = get_world(folder.name)["stats"]
     assert (stats["continent_count"], stats["island_count"]) == (2, 3)
+    # ...and says what each count counts, beside the list's own rows.
+    assert stats["listed_island_count"] == 5
+    assert (stats["island_min_area_km2"], stats["listed_min_area_km2"]) == (4e4, 8e3)
+
+
+def test_the_library_says_what_its_island_counts_count():
+    """The audit: the Library said "1 island" while the landmass table listed
+    thirteen; both were right, at sizes nobody was told."""
+    import json
+    import shutil
+    import subprocess
+    from pathlib import Path
+    module = (Path(__file__).resolve().parents[1] / "web" / "library.js").as_posix()
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is required to exercise browser modules")
+    script = """
+      const library = require(MODULE);
+      const hero = { innerHTML: '', hidden: true, querySelectorAll: () => [] };
+      const controller = library.create({
+        document: { getElementById: id => (id === 'library-continue' ? hero : null), dispatchEvent() {} },
+        state: {}, elements: { archiveGrid: { innerHTML: '', querySelectorAll: () => [] } },
+        value: v => Number(v).toLocaleString('en-GB'), displayUnit: (kind, v) => `${Number(v).toLocaleString('en-GB')} km²`,
+      });
+      controller.render([{ id: 'd', name: 'D', ready: true, updated_at: 1, stats: {
+        continent_count: 5, island_count: 1, listed_island_count: 13,
+        island_min_area_km2: 40000, listed_min_area_km2: 8000 } }]);
+      process.stdout.write(JSON.stringify(hero.innerHTML));
+    """.replace("MODULE", json.dumps(module))
+    out = subprocess.run([node, "-e", script], capture_output=True, text=True, timeout=60)
+    assert out.returncode == 0, out.stderr
+    html = json.loads(out.stdout)
+    assert "<dt>Continents</dt><dd>5 · 1 island over 40,000 km² · 13 over 8,000 km²</dd>" in html
 
 
 def test_the_search_counts_islands_with_the_same_definition():

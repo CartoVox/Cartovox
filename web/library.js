@@ -264,6 +264,26 @@
       return `<p class="card-details card-build"><span data-tip="${escapeHtml(t('Wall time of its last build, on the machine that built it'))}">${escapeHtml(t(BUILT_IN[last.kind], { time: formatting.duration(last.seconds) }))}</span>${tier ? `<span aria-hidden="true"> · </span><span>${escapeHtml(tier)}</span>` : ''}</p>`;
     }
 
+    /* What the island counts count, said beside them: "1 island over
+       40,000 km² · 13 over 8,000 km²". The Library once said "1 island" of
+       a world whose landmass table listed thirteen; both were right, at two
+       sizes nobody was told (world/analysis.py). */
+    function islandCounts(stats, number, unit) {
+      const finite = value => value !== null && value !== undefined && Number.isFinite(Number(value));
+      if (!finite(stats.island_count)) return '';
+      const islands = Number(stats.island_count);
+      const listed = finite(stats.listed_island_count) ? Number(stats.listed_island_count) : null;
+      if (!islands && !listed) return '';
+      const area = unit('area-km2', finite(stats.island_min_area_km2) ? stats.island_min_area_km2 : 40000, 0)
+        || '40,000 km²';
+      const counted = islands === 1 ? t('{count} island over {area}', { count: number(islands), area })
+        : t('{count} islands over {area}', { count: number(islands), area });
+      if (listed === null || listed <= islands) return counted;
+      const smallest = unit('area-km2', finite(stats.listed_min_area_km2) ? stats.listed_min_area_km2 : 8000, 0)
+        || '8,000 km²';
+      return `${counted} · ${t('{count} over {area}', { count: number(listed), area: smallest })}`;
+    }
+
     /* The Continue readout: the measured figures a card keeps in small
        print, given the room beside the name. A figure the summary lacks is
        left out rather than shown as a dash. */
@@ -282,10 +302,8 @@
         if (area) rows.push(['Land', `${area}${share}`]);
       }
       if (finite(stats.continent_count)) {
-        const continents = Number(stats.continent_count);
-        const islands = finite(stats.island_count) ? Number(stats.island_count) : null;
-        rows.push(['Continents', `${number(continents)}${islands ? ` · ${islands === 1 ? t('{count} island', { count: number(islands) })
-          : t('{count} islands', { count: number(islands) })}` : ''}`]);
+        rows.push(['Continents', [number(Number(stats.continent_count)), islandCounts(stats, number, unit)]
+          .filter(Boolean).join(' · ')]);
       }
       if (finite(stats.highest_peak_m)) {
         const peak = unit('length-m', stats.highest_peak_m, 0);

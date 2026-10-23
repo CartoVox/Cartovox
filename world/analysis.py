@@ -28,6 +28,11 @@ CONTINENT_MIN_AREA_KM2 = 2.0e6
 #: read 63 islands on its candidate card and 135 in the library.
 ISLAND_MIN_AREA_KM2 = 4.0e4
 
+#: The saved landmass list (world_summary.json ``landmasses``, the World
+#: facts landmass table) runs down to this area, so that small islands can be
+#: named. Counts drawn from that list say so beside the 40,000 km² count.
+LANDMASS_LIST_MIN_AREA_KM2 = 8.0e3
+
 #: How the two thresholds are said to an author, wherever a count is shown.
 ISLAND_DEFINITION = (f"landmasses of {ISLAND_MIN_AREA_KM2:,.0f} km² up to "
                      f"{CONTINENT_MIN_AREA_KM2 / 1e6:g} million km²")
@@ -86,6 +91,15 @@ def landmass_counts(areas_km2):
     islands = sum(ISLAND_MIN_AREA_KM2 <= area < CONTINENT_MIN_AREA_KM2
                   for area in areas)
     return continents, islands
+
+
+def listed_island_count(areas_km2):
+    """Islands in the saved landmass list: every landmass from
+    ``LANDMASS_LIST_MIN_AREA_KM2`` up to a continent, the rows the landmass
+    table shows. The Library says it beside the 40,000 km² count, so "1
+    island" never contradicts a table of thirteen."""
+    return sum(LANDMASS_LIST_MIN_AREA_KM2 <= float(area or 0.0) < CONTINENT_MIN_AREA_KM2
+               for area in areas_km2)
 
 
 def label_components(grid, mask, min_area_km2=0.0):
