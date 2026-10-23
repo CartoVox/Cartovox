@@ -132,13 +132,20 @@ def test_analytical_terrain_accounts_close_and_no_dry_channel_climbs(terrain):
 
 
 def bowl_with_side_pit(rain_mm, temperature_c, evaporation_scale=1.):
-    """A 40x20 island: a broad main hollow and a smaller pit on its rim slope."""
-    cfg = replace(CONFIG, width=40, height=20, radius_km=600., erosion_passes=0,
+    """An island with a broad main hollow and a smaller pit on its rim slope.
+
+    The island fills the northern half of a 40x40 globe, from 79 to 11 N,
+    with its hollow at 43 N, the Great Basin's latitude; the southern half
+    is sea. The soil's demand is read from each latitude's sunlight
+    (Priestley and Taylor's, world/soil_water.py), so a Great Basin year
+    needs the Great Basin's sun: on a 40x20 globe the hollow sat at 4.5 S.
+    """
+    cfg = replace(CONFIG, width=40, height=40, radius_km=600., erosion_passes=0,
                   lake_evaporation_scale=evaporation_scale, river_threshold_km2=1.,
                   river_convergence_min=0.)
     grid = Grid(cfg.width, cfg.height, cfg.radius_km)
-    yy, xx = np.mgrid[:20, :40]
-    z = np.full((20, 40), -50.)
+    yy, xx = np.mgrid[:40, :40]
+    z = np.full((40, 40), -50.)
     land = (yy > 1) & (yy < 18) & (xx > 1) & (xx < 38)
     distance = np.hypot((xx - 20) / 9., (yy - 10) / 5.)
     z[land] = 400. + 300. * np.clip(distance[land], 0, 2)
@@ -156,12 +163,21 @@ def winter_wet(cfg, land, rain_mm, temperature_c):
     the same rain spread evenly through a hot year runs nothing off and no
     hollow holds water. A cool wet season fills the hollows; the hot rest
     of the year evaporates them.
+
+    Each season has its own sun (the planet's declination; midwinter is the
+    northern winter), so the wet season is a winter at the hollow's 43 N: a
+    low sun whose demand leaves the winter rain to the soil, as the Great
+    Basin's does, where an equinox sun all year would take it.
     """
+    from world.orbit import solar_declination
     rates = (rain_mm / .25, 0., 0., 0.)
     temperatures = (8., temperature_c, temperature_c, temperature_c)
+    declinations = [float(np.rad2deg(solar_declination(cfg.axial_tilt_deg, phase)))
+                    for phase in (0., .25, .5, .75)]
     return SimpleNamespace(season_weights=np.full(4, .25), seasons={
-        name: {'precip_mm': np.full(land.shape, rate), 'temperature': np.full(land.shape, t)}
-        for name, rate, t in zip(cfg.seasons, rates, temperatures)})
+        name: {'precip_mm': np.full(land.shape, rate), 'temperature': np.full(land.shape, t),
+               'declination_deg': declination}
+        for name, rate, t, declination in zip(cfg.seasons, rates, temperatures, declinations)})
 
 
 def test_dry_rim_of_a_closed_lake_drains_down_to_it_never_over_the_saddle():

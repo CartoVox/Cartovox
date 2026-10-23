@@ -103,9 +103,15 @@ def test_channel_graph_has_one_downstream_reach_and_no_loops():
     cfg = replace(
         CONFIG, width=grid.w, height=grid.h, erosion_passes=0,
         river_threshold_km2=1.0, river_convergence_min=0.0)
+    # The island straddles the equator (47 N to 50 S): an equatorial
+    # lowland's year, Borneo's, 3,000 mm at 26 C. The soil's demand reads
+    # each latitude's sun (world/soil_water.py): 1,600 mm at 12 C, a
+    # mid-latitude coast's year, ran off 143 mm at the equator and 660 at
+    # 47 N, where the network below was drawn when the demand ignored the
+    # sun and that year ran off 845 mm everywhere.
     hydro = Hydrology(
         grid, cfg, elevation, land,
-        np.full(elevation.shape, 1600.0), np.full(elevation.shape, 12.0)).run()
+        np.full(elevation.shape, 3000.0), np.full(elevation.shape, 26.0)).run()
     assert hydro.river_reaches
     down = hydro.channel_downstream.reshape(hydro.land.shape)
     spill_steps = {(cells[i], cells[i + 1])

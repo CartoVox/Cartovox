@@ -5,6 +5,9 @@ A 36x18 world of one valley draining west along row 9 to the sea. A line
 leaves the river at column 25, runs four rows south of it and rejoins it at
 column 8; ``replaces`` holds the old course between, as the River line tool
 reads it off the saved world.
+
+The valley lies at 5 S and has an equatorial rainforest's year
+(:data:`RAIN_MM` at :data:`TEMPERATURE_C`).
 """
 from dataclasses import replace
 
@@ -24,6 +27,16 @@ from world.sphere import Grid
 W, H = 36, 18
 CFG = replace(CONFIG, width=W, height=H, radius_km=400., erosion_passes=0)
 GRID = Grid(W, H, CFG.radius_km)
+#: The valley's year: Colombia's Choco lowlands, at 4 to 8 N, get 5,000 to
+#: over 10,000 mm a year at about 26 C (Poveda and Mesa 2000, GRL 27:1675).
+#: The soil's demand reads each latitude's sun (Priestley and Taylor's,
+#: world/soil_water.py), and every row of this grid drains to the valley, so
+#: the rain must outrun the demand on every row for the slopes to shed water
+#: as evenly as the course moves below are read: here 4,300 mm a year on the
+#: valley's own rows and 6,000 at the poles. 900 mm at 15 C, the climate
+#: these tests were written on when the demand ignored the sun, runs off
+#: nothing at 5 S and 900 mm at 75 N, and no river forms in the valley.
+RAIN_MM, TEMPERATURE_C = 6000., 26.
 
 
 def _lon(column):
@@ -63,7 +76,8 @@ def _terrain(tributary=False, bump=False):
 
 
 def _run(z, operations):
-    hyd = Hydrology(GRID, CFG, z, z > 0., np.full(z.shape, 900.), np.full(z.shape, 15.))
+    hyd = Hydrology(GRID, CFG, z, z > 0., np.full(z.shape, RAIN_MM),
+                    np.full(z.shape, TEMPERATURE_C))
     configure_hydrology_feature_removals(GRID, hyd, operations)
     hyd.run()
     return hyd, apply_hydrology_feature_removals(GRID, hyd, operations)
@@ -215,9 +229,7 @@ def test_the_tool_reads_the_old_course_off_the_saved_reaches(tmp_path):
 def test_a_river_one_cell_off_its_line_is_no_course_to_replace(tmp_path):
     """A line stepping diagonally around one river cell leaves the river for
     that one cell only: grid rounding, not a course. Two cells off is one."""
-    z = _terrain()
-    # Wet enough that the valley carries a river under the soil's demand.
-    hyd = Hydrology(GRID, CFG, z, z > 0., np.full(z.shape, 2500.), np.full(z.shape, 15.)).run()
+    hyd, _ = _run(_terrain(), [])
     graph = build_hydrology_graph(hyd)
     land = np.asarray(hyd.land, dtype=bool)
     flow = np.asarray(hyd.discharge_mean_m3s, dtype=float)

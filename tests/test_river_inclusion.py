@@ -1,4 +1,8 @@
-"""Rivers laid along a line: the channel inclusion mask (world/river_inclusion.py)."""
+"""Rivers laid along a line: the channel inclusion mask (world/river_inclusion.py).
+
+The 36x18 world of tests/test_river_course_move.py, under that file's
+equatorial rainforest year (its ``RAIN_MM`` at ``TEMPERATURE_C``).
+"""
 from dataclasses import replace
 
 import numpy as np
@@ -14,6 +18,7 @@ from world.lake_validation import check_lake_routing
 from world.river_inclusion import line_cells, route_lines
 from world.sphere import Grid
 from world.surface_flow import forest_layers, split_drainage
+from test_river_course_move import RAIN_MM, TEMPERATURE_C
 
 W, H = 36, 18
 CFG = replace(CONFIG, width=W, height=H, radius_km=400., erosion_passes=0)
@@ -46,8 +51,8 @@ def _terrain(bump=False, hollow=False):
     return z
 
 
-def _run(z, operations, rain=900.):
-    hyd = Hydrology(GRID, CFG, z, z > 0., np.full(z.shape, rain), np.full(z.shape, 15.))
+def _run(z, operations, rain=RAIN_MM):
+    hyd = Hydrology(GRID, CFG, z, z > 0., np.full(z.shape, rain), np.full(z.shape, TEMPERATURE_C))
     configure_hydrology_feature_removals(GRID, hyd, operations)
     hyd.run()
     return hyd, apply_hydrology_feature_removals(GRID, hyd, operations)
@@ -144,7 +149,7 @@ def test_a_drawn_line_is_not_a_river_removal():
 
 def test_no_line_leaves_every_hydrology_field_as_it_was():
     plain = Hydrology(GRID, CFG, _terrain(hollow=True), _terrain(hollow=True) > 0.,
-                      np.full((H, W), 900.), np.full((H, W), 15.)).run()
+                      np.full((H, W), RAIN_MM), np.full((H, W), TEMPERATURE_C)).run()
     configured, _ = _run(_terrain(hollow=True), [{"domain": "hydrology", "feature_type": "lake",
                                                   "lat": 80., "lon": 170.}])
     assert not hasattr(configured, "channel_inclusion_mask")
@@ -271,7 +276,8 @@ def test_the_erosion_passes_wear_a_hill_on_the_line_away_so_the_water_follows_it
     """The climb the routing alone reports is cut through by two passes."""
     eroding = replace(CFG, erosion_passes=2)
     z = _terrain(bump=True)
-    hyd = Hydrology(GRID, eroding, z, z > 0., np.full(z.shape, 900.), np.full(z.shape, 15.))
+    hyd = Hydrology(GRID, eroding, z, z > 0., np.full(z.shape, RAIN_MM),
+                    np.full(z.shape, TEMPERATURE_C))
     configure_hydrology_feature_removals(GRID, hyd, [LINE])
     hyd.run()
     (row,) = apply_hydrology_feature_removals(GRID, hyd, [LINE])
@@ -283,7 +289,8 @@ def test_the_erosion_passes_wear_a_hill_on_the_line_away_so_the_water_follows_it
     assert hyd.is_river.reshape(-1)[_cells()].all()
     assert _audit(hyd).status == "pass"
     # Without the line the same passes leave the hill standing.
-    plain = Hydrology(GRID, eroding, z, z > 0., np.full(z.shape, 900.), np.full(z.shape, 15.))
+    plain = Hydrology(GRID, eroding, z, z > 0., np.full(z.shape, RAIN_MM),
+                      np.full(z.shape, TEMPERATURE_C))
     configure_hydrology_feature_removals(GRID, plain, [])
     plain.run()
     assert plain.elev[8, 11] > plain.elev[7, 12]
@@ -296,7 +303,8 @@ def test_kept_ground_on_a_line_is_not_cut():
     z = _terrain(bump=True)
     kept = np.zeros((H, W), dtype=bool)
     kept[8, 11] = True
-    hyd = Hydrology(GRID, eroding, z, z > 0., np.full(z.shape, 900.), np.full(z.shape, 15.),
+    hyd = Hydrology(GRID, eroding, z, z > 0., np.full(z.shape, RAIN_MM),
+                    np.full(z.shape, TEMPERATURE_C),
                     terrain_protection=TerrainProtection(kept, z[kept].copy()))
     configure_hydrology_feature_removals(GRID, hyd, [LINE])
     hyd.run()

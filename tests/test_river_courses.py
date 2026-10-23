@@ -23,6 +23,16 @@ from world.river_courses import (course_number, course_numbers, courses_from_rec
 from world.sphere import Grid
 
 W, H = 96, 24
+#: An equatorial lowland's year, Borneo's: the first valley lies at 4 S and
+#: the second fixture's rival river rises at 3 S. Both grids run from pole
+#: to pole and every row drains to a valley, and the soil's demand reads
+#: each latitude's sun (Priestley and Taylor's, world/soil_water.py), so the
+#: rain must outrun the demand on every row for the slopes to shed water as
+#: evenly as these courses are read: here 1,290 mm a year at the equator and
+#: 3,000 at the poles. 1,600 mm at 15 C, the year these tests were written
+#: on when the demand ignored the sun, runs off 28 mm at 3 S and 1,600 at the
+#: poles, and the rival river does not rise.
+RAIN_MM, TEMPERATURE_C = 3000.0, 26.0
 
 
 def _valley(*, lake=True):
@@ -41,8 +51,8 @@ def _valley(*, lake=True):
         elev = np.where(hollow, elev - 600.0 + 30.0 * np.abs(cols - 44), elev)
     elev[:, :3] = -200.0
     land = elev > 0
-    return Hydrology(grid, cfg, elev, land, np.full(land.shape, 1600.0),
-                     np.full(land.shape, 15.0)).run()
+    return Hydrology(grid, cfg, elev, land, np.full(land.shape, RAIN_MM),
+                     np.full(land.shape, TEMPERATURE_C)).run()
 
 
 @lru_cache(maxsize=None)
@@ -177,8 +187,8 @@ def coastal_lake():
     elev = np.where(rows >= 14, np.where(cols <= 68, west, east), elev)
     elev[:, :3] = -200.0
     land = elev > 0
-    return Hydrology(grid, cfg, elev, land, np.full(land.shape, 1600.0),
-                     np.full(land.shape, 15.0)).run()
+    return Hydrology(grid, cfg, elev, land, np.full(land.shape, RAIN_MM),
+                     np.full(land.shape, TEMPERATURE_C)).run()
 
 
 def test_a_river_through_a_lake_to_the_sea_is_ranked_by_its_whole_basin():

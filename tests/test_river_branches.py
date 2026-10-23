@@ -2,7 +2,8 @@
 
 The 36x18 world of tests/test_river_course_move.py: one valley draining west
 along row 9 to the sea, with a side valley from the north-east joining it at
-column 15.
+column 15, under that file's equatorial rainforest year (its
+``RAIN_MM`` at ``TEMPERATURE_C``).
 """
 from dataclasses import replace
 
@@ -16,6 +17,7 @@ from world.hydrology import Hydrology
 from world.hydrology_export import build_hydrology_graph
 from world.lake_validation import check_lake_routing
 from world.sphere import Grid
+from test_river_course_move import RAIN_MM, TEMPERATURE_C
 
 W, H = 36, 18
 CFG = replace(CONFIG, width=W, height=H, radius_km=400., erosion_passes=0)
@@ -43,7 +45,8 @@ def _terrain():
 
 def _run(operations):
     z = _terrain()
-    hyd = Hydrology(GRID, CFG, z, z > 0., np.full(z.shape, 900.), np.full(z.shape, 15.))
+    hyd = Hydrology(GRID, CFG, z, z > 0., np.full(z.shape, RAIN_MM),
+                    np.full(z.shape, TEMPERATURE_C))
     configure_hydrology_feature_removals(GRID, hyd, operations)
     hyd.run()
     return hyd, apply_hydrology_feature_removals(GRID, hyd, operations)
