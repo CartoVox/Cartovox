@@ -1226,6 +1226,9 @@
                       id="brief-reading-planet-img" alt="" width="160" height="160" decoding="async"></button>
             </div>
             <p class="side-note brief-reading-preview-note" data-keep-note data-i18n="Land shape and planet examples. Search finds worlds for your settings.">Land shape and planet examples. Search finds worlds for your settings.</p>
+            <!-- On Import/Draw the map is the land: no example shape is built
+                 and nothing is searched for. -->
+            <p class="side-note brief-reading-own-note" data-keep-note data-i18n="Your map on the planet. It sets the land, so the land shape below is not built and there is no search to check; that shape still sets the starting values for relief, climate and life.">Your map on the planet. It sets the land, so the land shape below is not built and there is no search to check; that shape still sets the starting values for relief, climate and life.</p>
             <p class="brief-reading-shape">
               <button type="button" id="header-preset-open"
                       class="composer-button" data-i18n="Loading…">Loading…</button>
@@ -1751,6 +1754,10 @@
                   <small id="create-foundation-state" role="status" aria-live="polite"></small>
                   <button type="button" class="text-btn" id="btn-create-remove-map" data-i18n="Remove map">Remove map</button>
                 </div>
+                <!-- With a map attached, one summary of what is built from
+                     what: the map and its guide layers, what the recipe still
+                     sets, the planet, the world it makes and what waits. -->
+                <dl id="create-import-summary" class="create-import-summary" hidden></dl>
                 <p class="create-build-brief">
                   <span id="create-contract-inputs" role="status" aria-live="polite" data-i18n="Loading the brief…">Loading the brief…</span>
                   <button type="button" id="btn-create-edit-brief" class="text-btn"

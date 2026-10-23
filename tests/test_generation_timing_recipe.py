@@ -136,6 +136,15 @@ def test_worksheet_composes_chosen_variation_and_planet_inputs_without_reapplyin
     imported = post_creation_checklist({**request, 'terrain_import': True}).body['preflight']
     assert imported['shape']['workload']['eligible'] is False
     assert imported['shape']['workload']['source_kind'] == 'imported'
+    # The map is the land shape: the recipe's land shape is not named as
+    # though it were built (the 22 October audit's "Shattered Archipelago").
+    assert imported['shape']['morphology'] == 'Your imported map'
+    # Motions given to an imported plate map's regions keep it an import.
+    moved = post_creation_checklist({**request, 'terrain_import': True, 'generation_inputs': {
+        **base, 'tectonic_intent': {'plates': [{'id': 'plate-map-1', 'lat': 0, 'lon': 0,
+                                                'guide_region': 0, 'drift_bearing_deg': 90}]}}}).body['preflight']
+    assert moved['shape']['workload']['source_kind'] == 'imported'
+    assert moved['shape']['morphology'] == 'Your imported map'
 
 
 @pytest.mark.parametrize('overrides', ['bad', [], 4, True])

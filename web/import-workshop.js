@@ -816,6 +816,8 @@
           // author answers (riverMode).
           upload.river_reading = data.map_rivers || null;
           upload.guide_errors = data.guides?.errors || {};
+          // What each guide layer read, for the Build sheet's summary.
+          upload.guide_layers = data.guides?.layers || {};
           // A plate map's regions become the Tectonic Director's plates.
           context.onPlateGuide?.(plateGuide(data));
           const blocked = Object.keys(upload.guide_errors).length > 0;

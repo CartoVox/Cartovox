@@ -1306,8 +1306,12 @@
         };
         const name = (id, key, value) => String(node(id)?.querySelector?.(
           `.pill-btn[data-${key}="${value}"]`)?.textContent || '').replace(/\s+/g, ' ').trim();
-        picture('brief-reading-land-img', land ? `shapes/${land}.jpg` : '',
-          land ? name('preset-pills', 'preset', land) : '');
+        // On Import/Draw the land is the author's map, as placed on the planet.
+        const placed = DOOR_PATHS.includes(tab()?.dataset.createPath || '')
+          ? doc.querySelector?.('#import-workshop img[data-world-placement]')?.getAttribute?.('src') || ''
+          : '';
+        picture('brief-reading-land-img', placed || (land ? `shapes/${land}.jpg` : ''),
+          placed ? t('Your map on the planet') : land ? name('preset-pills', 'preset', land) : '');
         picture('brief-reading-planet-img',
           planet ? `assets/create/planets/${planet}.webp` : '',
           planet ? name('planet-pills', 'profile', planet) : '');
