@@ -1,941 +1,655 @@
 CartoVox Delta V11 — in development
 
-Delta V11 is the eleventh Delta release. Everything below is new or fixed
+Delta V11 is the eleventh Delta release. Everything below is new or changed
 since Delta V10, which was shared with invited testers on 18 October 2026.
-This note grows as the work lands.
+The sea now shapes every new world's coasts: glaciers carve fjords, the
+sea's rise since the last ice age drowns river valleys into long inlets and
+estuaries, waves cut bays and capes, and the sea builds barrier islands,
+lagoons and reefs, all of which a new Coast Lab shows you. Land can lie
+below sea level, deserts have oases, and every nation can be given a
+strength, a naval reach and natural borders. A river guide brings your own
+rivers and lakes into an imported map, Create's reading of your description
+says what became of every clause, Sculpt stands docked beside the map, and
+Sky & planet shows the sky over any place. Worlds made with Delta V10 open
+as they are, and Library offers Update to this version for them; updating
+reshapes their coasts, so the rivers, towns and names along them can change.
 
 ## Create
 
-- A new world's own name is now drawn from everything you chose for it, not
-  the seed alone, and a new world never takes the name of one already in
-  your Library: a second world built from the same settings becomes
-  "Nimadolen 2". This was meant to arrive in Delta V7 but never took effect.
-  Worlds you already have keep their names; Library › Update to this version
-  is offered for them, and updating keeps their names too.
-- The Advanced setting that makes the whole planet warmer or colder is now
-  called "Global temperature (greenhouse)" (it was "Atmospheric
-  greenhouse"), and its help says so in plain words.
-- Fjords are carved now. Where a great outlet glacier of the last cold age
-  carried its ice to the sea, it cut its trough below sea level, and where
-  that ice has since melted the sea fills it: high-latitude mountain coasts
-  come out notched by fjords a few hundred metres deep, shallower at the
-  mouth. At this scale only the largest fjord systems show as notches in the
-  coast; the smaller fjords are drawn in the HD region and in refined child
-  maps.
-- The "Fjorded" choice for coasts (and the word "fjords" in a brief) now
-  cuts those glacial troughs deeper, so more of a glaciated coast is
-  notched, instead of only roughening the coastline. It still does not give
-  a world an ice age it does not have.
-- New Advanced setting under glacial history, "Glacial fjord depth": how far
-  below the sea outlet glaciers cut their troughs (600 m by default; 0 cuts
-  no fjords).
-- Where two continents slide past each other and pull slightly apart, the
-  ground between the fault's strands now sinks, as at the Dead Sea and Death
-  Valley. A world gets a handful of these long, narrow basins at most. In a
-  dry climate they sink below sea level as salt flats or salty lakes that
-  rivers run into and never leave; in a wet climate they fill to the brim as
-  deep lakes.
-- A small pocket of sea floor that the coast has closed off is no longer
-  kilometres deep: it has filled with sediment and salt to a floor near 450
-  m below sea level, as Earth's enclosed basins do. In a desert it is a salt
-  flat or a salty lake there; in a wet climate it is still a lake to its
-  brim, only shallower. Ground you imported or protected is never changed.
-- The sea now carves every new world's coasts by default (Coastal erosion
-  0.6 in Advanced). The rock along a coast alternates between hard and soft:
-  where soft ground lies between hard headlands facing the open sea, the
-  waves hollow it into bays, and the hard rock stands out as capes, cliffs
-  and sea stacks. Small islands of hard or high rock stay; only low, soft
-  islets wear away. Coasts come out longer and more indented than before,
-  with more bays and islets, for under 1% of the land. Set it to 0 for
-  coasts exactly as the plates drew them.
-- A narrow neck of land joining two sizeable landmasses is no longer cut
-  through by accident. Only a short neck of soft ground that the swell
-  reaches from both sides can be breached into a strait, and only a few in
-  any world; a neck of hard rock is never severed.
-- Coasts now show the sea's rise since the last ice age: the valleys of big
-  rivers without a delta drown into long inlets of the sea (rias), and river
-  mouths with big tides open into funnel-shaped estuaries and firths. Worlds
-  with a stronger glacial history drown deeper; a world with no glacial
-  history (or an Ice age planet, already at its low sea) keeps its coast
-  exactly as before. Imported and drawn maps, kept areas and built ground
-  are never changed.
-- The sea now builds coasts as well as wearing them. Where waves drive sand
-  along a shallow coast with small tides, and rivers or worn cliffs supply
-  it, barrier islands rise offshore with lagoons behind them, cut by tidal
-  inlets, and spits run on past the corners, as at Venice or the Outer
-  Banks. In warm, clear, shallow seas away from muddy river mouths, reefs
-  fringe the coasts and islands, line the shelf edges and cover the shallow
-  banks, with sand cays on the shallowest, and sunken volcanoes become
-  atolls.
-- A new Advanced setting, Coastal deposition, sets how much the sea builds:
-  1 by default, 2 for twice the sand and reef growth, 0 for none (the coasts
-  are then exactly as before). Imported and drawn maps keep the coasts they
-  were drawn with.
-- A world built from a candidate card now keeps the mountain belts and land
-  bridges the card showed. The search and the Sketch, Quick and Full builds
-  lay out the planet's spreading ridges the same way, where before a build
-  could swing whole mountain belts away from its card. Updating or
-  rebuilding an older world from its recipe can move its belts and coasts,
-  and the rivers, towns and names that follow them.
-- The detailed map in Build and in Preview this seed is now drawn at the
-  tier you chose (Sketch, Quick or Full) rather than always at Quick, and
-  its facts and checks come from that map. Switching tier, or turning on
-  Low memory, redraws it. A detailed preview also says when moving the coast
-  by a single cell would split or join large landmasses, a warning that a
-  narrow strait or land bridge may come out differently in the finished
-  world.
-- Comparing candidates keeps what you inspected at each tier (how well the
-  shape fits, the number of major continents and the largest landmass's
-  share) beside the quick search facts; Inspect at that detail opens Choose.
-- Candidate search can go deeper, and each depth says how long it takes
-  (from about 25 seconds up to about 5 minutes for 512 seeds). Search
-  controls, which wait until you ask for them in Essentials, set the
-  shortlist (twelve by default, or 6 or 24), how far shape diversity
-  explores, and which seeds to try: repeat a fixed search, step from a start
-  number, or rank a pasted list of up to 512 seeds you already like. These
-  choices are remembered, and each result keeps where its seed came from.
-  Recent searches sit on the search's own row.
-- Variation controls choose exactly which of 16 terrain traits may change,
-  from coast detail, continental outline, mountains and shelves to rift
-  depth, coastal plains, volcanic islands and sea-floor roughness, and show
-  6 to 48 results ranked by likeness or by fit to the brief. Each trait has
-  its own strength and can be told to only increase, only decrease or go
-  either way (deeper trenches count as an increase). Variation amount basis
-  can vary each setting by a
-  share of its own value instead; Variation sampling sets how many trials
-  to run and which sequence to draw them from. The seed and plate count
-  stay fixed, and every card keeps its exact settings through comparing,
-  choosing and building. Traits smaller than a grid cell do not show on the
-  coarser grids.
-- Variation controls open over the candidate grid, so the world you picked
-  stays in view, and wait until you ask for them in Essentials. The
-  Candidates step remembers your last variation choices, and a saved,
-  exported or imported recipe carries them with the rest of the sheet.
-- The description reads the 25 numbers an author writes about a world:
-  its size, gravity, day and year, air pressure, star, orbit and moon, sea
-  temperatures, rainfall, ice, land coverage, salinity, plates, hotspots,
-  mountain height and its peoples ("planet radius 7000 km", "day length 30
-  hours", "a great moon"), and 46 plain switches and modes such as "tides
-  off" or "rotation direction retrograde". Familiar units are converted
-  (miles, feet, °F, inches of rain a year, mph, knots, psi and more), and
-  thousands can be written as 1,000 or 1 000. A number is read only after
-  its full name, so "an island of radius 1200 km" never changes the planet;
-  every number it does not use is explained (the full name to write, out of
-  range in your own unit, not a whole number, unclear like "1.000 km", or
-  belonging in Must have), and a deeper engine setting written by name says
-  where it lives in Advanced. Which words does it know? can be filtered by
-  wording and category and lists the units each number accepts.
-- The brief reading has a checkbox on every suggestion, Select this group,
-  Select all suggestions and Apply selected, so you can take a few ideas
-  from a long description without applying them all or one at a time. The
-  suggestions can be searched by words and filtered by status or group.
-  Setup checks above them explain settings that contradict each other (a
-  plate-motion minimum above its maximum, ocean depths out of order, a guide
-  setting with no guide), say which suggestions would fix them and open
-  Advanced at the setting; they never change a value themselves.
-- The description knows more kinds of place: caves, salt marshes,
+- **The sea wears the coasts.** Coastal erosion is on for every new world
+  (0.6 in Advanced; 0 keeps the coasts as the plates drew them). Where soft
+  rock lies between hard headlands facing the open sea, the waves hollow it
+  into bays and leave capes, cliffs and sea stacks standing; only low, soft
+  islets wear away. Coasts come out longer and more indented, for under 1%
+  of the land. A narrow neck joining two large landmasses is breached into a
+  strait only where it is short, soft and reached by the swell from both
+  sides, and only a few times in any world; a neck of hard rock never is.
+- **Glaciers carve fjords.** Where a great outlet glacier of the last cold
+  age reached the sea, it cut its trough below sea level and the sea now
+  fills it, so high-latitude mountain coasts are notched by fjords a few
+  hundred metres deep, shallower at the mouth. At world scale only the
+  largest fjord systems show; the smaller ones are drawn in the HD region
+  and in refined child maps. The "Fjorded" coast choice, and "fjords" in a
+  description, cut the troughs deeper (they do not give a world an ice age
+  it lacks), and the new Advanced setting Glacial fjord depth sets how deep
+  (600 m by default; 0 cuts none).
+- **Drowned valleys and estuaries.** The sea's rise since the last ice age
+  drowns the valleys of big rivers without a delta into long inlets of the
+  sea (rias), and river mouths with big tides open into funnel-shaped
+  estuaries and firths. A stronger glacial history drowns them deeper; a
+  world with no glacial history, or an Ice age planet already at its low
+  sea, keeps its coast as built.
+- **The sea builds coasts too.** Where waves drive sand along a shallow
+  coast with small tides, barrier islands rise offshore with lagoons behind
+  them, cut by tidal inlets, and spits run on past the corners, as at Venice
+  or the Outer Banks. In warm, clear, shallow seas away from muddy river
+  mouths, reefs fringe the coasts, line the shelf edges and cover shallow
+  banks, sand cays stand on the shallowest, and sunken volcanoes become
+  atolls. The new Advanced setting Coastal deposition sets how much the sea
+  builds: 1 by default, 2 for twice as much, 0 for none.
+- **Land below sea level.** Where two continents slide past each other and
+  pull slightly apart, the ground between the fault's strands sinks, as at
+  the Dead Sea and Death Valley: a handful of long, narrow basins at most,
+  holding salt flats or salty lakes that rivers enter and never leave in a
+  dry climate, and deep lakes filled to the brim in a wet one. A small
+  pocket of sea floor that the coast has closed off has filled with sediment
+  and salt to a floor near 450 m below sea level, as Earth's enclosed basins
+  have, instead of staying kilometres deep. Ground you imported or protected
+  is never changed.
+- **Names hold steadier.** A new world's own name is drawn from everything
+  you chose for it, not the seed alone, and never repeats a world already in
+  your Library (a second world from the same settings becomes "Nimadolen
+  2"); or type one in the Build step's optional Name this world field.
+  Natural regions are named last, after every other place, and from their
+  own ground rather than their size rank, so a change that merges or splits
+  a region renames no town, realm, river, other region or the world itself.
+  Tiny islands near a larger region of the same ground and climate join it
+  instead of each becoming a region of its own, and every river whose valley
+  the sea drowned has a name, so rias, firths and estuaries are called after
+  their rivers. Worlds you already have keep their own name when updated;
+  updating can rename their natural regions and some other places, and the
+  update notice says so.
+- **The world you build is the card you chose.** A world built from a
+  candidate card keeps the mountain belts and land bridges the card showed:
+  the search and the Sketch, Quick and Full builds now lay out the planet's
+  spreading ridges the same way. The detailed map in Build and in Preview
+  this seed is drawn at the tier you chose, with its facts and checks taken
+  from that map; switching tier or turning on Low memory redraws it, and it
+  warns where moving the coast by a single cell would split or join large
+  landmasses. Comparing candidates keeps what you inspected at each tier
+  beside the search facts. On worlds with a set number of continents, an arm
+  cut off to keep the count sinks with its shelf, so no pale ghost
+  coastlines ring the open ocean.
+- **Search deeper, your own way.** Each search depth says how long it takes,
+  from about 20 seconds up to about 5 minutes for 512 seeds. Search controls
+  set the shortlist (6, 12 or 24), how far shape diversity explores and
+  which seeds to try: repeat a fixed search, step from a start number, or
+  rank a pasted list of up to 512 seeds you already like. These choices are
+  remembered, each result keeps where its seed came from, and Recent
+  searches sit on the search's own row.
+- **Variation controls** open over the candidate grid, so the world you
+  picked stays in view. Choose which of 16 terrain traits may change, from
+  coast detail, continental outline, mountains and shelves to rift depth,
+  coastal plains, volcanic islands and sea-floor roughness, each with its
+  own strength and direction (only increase, only decrease or either way),
+  and show 6 to 48 results ranked by likeness or by fit to the brief.
+  Variation amount basis can vary each setting by a share of its own value
+  instead, and Variation sampling sets how many trials to run. The seed and
+  plate count stay fixed, every card keeps its exact settings through
+  choosing and building, and cards are checked against the settings they
+  actually vary. Your last choices are remembered and travel with saved,
+  exported and imported recipes. In Essentials, Search controls and
+  Variation controls wait until you ask for them.
+- **The description reads the numbers you write.** Planet size, gravity, day
+  and year, air pressure, star, orbit and moon, sea temperatures, rainfall,
+  ice, land coverage ("70% ocean", "30% land"), salinity, plates ("nine
+  major tectonic plates"), hotspots, mountain height and peoples, in
+  familiar units (miles, feet, °F, inches of rain a year, mph, knots, psi
+  and more), with thousands written as 1,000 or 1 000; and plain switches
+  such as "tides off" or "rotation direction retrograde". A number counts
+  only after its full name, so "an island of radius 1200 km" never changes
+  the planet, and story numbers ("30% of the people", "nine plates on the
+  table") are left alone. Every number it does not use is explained: the
+  full name to write, out of range in your own unit, unclear like "1.000
+  km", or belonging in Must have. Which words does it know? can be filtered
+  and lists the units each number accepts.
+- **Counts and shapes are read in context.** "Five main continents" followed
+  by "two are large, one medium and two smaller" suggests five continents
+  with large and small ones among them; counts or land shapes that disagree
+  are pointed out. "Inland seas" in the plural is read, archipelagos beside
+  a continent count become a check for many islands, "two continental pairs
+  and an isolated continent" suggests continent zones, and "leave
+  settlements and realms for us to place later" suggests the Civilisation
+  choice that keeps only the places and realms you make. A refused shape
+  ("no inland sea", "without an archipelago") sets nothing and points you to
+  Avoid. A giant host planet, continents drifting apart or colliding, and
+  the climate of one particular continent are reported as not supported yet.
+- **More kinds of place, placed where you say.** Caves, salt marshes,
   mangroves, bogs and fens, lakes, straits, ruins, holy sites, strongholds,
   impossible regions, barrier islands and lagoons, sea cliffs and stacks,
-  alluvial plains, and gypsum, quartz, golden, red and volcanic sands, salt
-  flats and stony deserts. Each can be placed by direction, near or between
-  your named areas and realm homelands ("forests 500 km north of Ember"), at
-  coordinates ("hills at 25 N, 60 W"), on a bearing, or part of the way
-  along a route, with its own radius, size or area ("forests at Ember with
-  area 0.2% of planet"). A local request no longer also proposes changes to
-  the whole world's climate or geology.
-- Limits accept exact requirements: "20 to 40 islands", "land coverage
-  25–40%", "highest peak 6 ± 1 km", in mixed units if you like ("16000 ft to
-  6 km"); a single number such as "highest peak 8000 m" means about that
-  (within a tenth either way), and "exactly 8000 m" keeps an exact bound.
-  A check can be switched between Must have, Prefer and Avoid,
-  preferences can matter up to ten times as much as normal, and Edit check
-  changes a range or its wording without losing either.
-- Story › Place your key features draws circles and rectangles directly, up
-  to 32 of them: name and describe each, duplicate, move, resize or switch
-  it off, and set which comes first where they overlap. Pick on map places
-  an area; its exact latitude, longitude and size (across the date line
-  too) wait under Exact position. Each area can:
-  - Shape the ground: how strongly, how high or deep (up to 5,000 m), how
-    hard its edges are, which way a channel runs, and how wide a soft edge
-    kept ground has. A zero strength keeps its climate, plants and
-    landmarks and only leaves the ground alone.
-  - Choose area effects: follow the description, or choose, or switch off
-    each of ground shape, climate, tree cover, wetlands, river flow, surface,
-    fantasy colouring and river deltas on its own.
-  - Position from reference places: at, a distance and bearing from, or part
-    of the way between your named areas, realm homelands or the area's own
-    centre. A rectangle can keep its size in kilometres when it moves.
-  - Size in distance units: radius or diameter, height and width in km or
-    miles, a scale of 10–1,000%, or Set surface area in km², square miles,
-    hectares or a share of the planet. The area counts any sea inside it.
-  Calculate always shows the result first; Apply changes only the position
-  or size. With Tools shown set to Essentials, Shape the ground, Position
-  and Size wait until you ask for them.
-- Create › Import › Try Earth elevations brings a built-in sample of Earth's
-  land and sea floor (NOAA ETOPO 2022, one degree) into the usual coastline
-  and height review, ready to build on. It is coarse, so small islands and
-  peaks can be missed, and the climate comes from your planet settings, not
-  Earth's weather.
-- Advanced › Recipes can turn a Create sheet into a short sharing code and
-  load one back. The code carries the seed, settings, brief, plate plans and
-  build options; loading it shows the usual review before the sheet is
-  replaced, and says when it was made with a different generator. Imported
-  and drawn maps, Deep Time starts and large recipes still travel as files.
-- In the plate director, tick several plates in the list or Shift-, Ctrl- or
-  Cmd-click them on the map, then set crust, bearing or speed for all of
-  them in one undoable change.
-- Deep Time › Continue history (+100 Myr) carries a history on from where it
-  ended, plates, plumes, collisions and climate included, as a new history
-  beside the original. Find a stage in this history looks through the saved
-  eras for a supercontinent, its breakup or scattered continents and shows
-  the latest match; it never keeps an era or builds a world by itself.
-- "Metal-rich mountains" in a description puts extra iron, copper, gold,
-  silver and tin in fold belts and beside colliding or subducting plates,
-  where real ore belts lie, not on any high ground; coal and oil are left
-  alone.
-- Variation cards are checked against the settings they actually vary, so
-  fewer surprising variations pass the checks.
-- Small islands just off a nation's coast now belong to that nation instead
-  of being left outside its border. An island joins the nation holding the
-  nearest shore when the sea between is narrow (about 150 km); a nation with
-  a long naval reach takes islands further out, and one with none takes no
-  islands at all. Borders you traced yourself still hold exactly what you
-  drew.
-- Suggestions in the description's reading read as a plain sentence and
-  value, "What the search checks" puts how each check is measured behind an
-  (i), and Create's actions follow one button hierarchy: the step's main
-  action is filled, the rest are quiet buttons.
-- The Build step's strip of other matches shows whole cards beside a map
-  sized to fit.
-- Opening a saved realm roster in Create and using it again no longer loses
-  what the roster editor does not show: each realm keeps its colour, its
-  traced border, its cities and every other detail, and a roster longer than
-  24 realms keeps them all.
-- A description that refuses a land shape ("no inland sea", "without an
-  archipelago") no longer asks for that shape. The reading says nothing was
-  set and points you to Avoid.
-- Worlds with a set number of continents no longer show ghost coastlines out
-  at sea. When a continent's arm was cut off to keep the count, its land
-  went under but its shelf did not, so the relief map drew pale rings in the
-  open ocean, like the outline of a sunken continent with nothing inside.
-  The whole cut-off arm now sinks with its shelf, and those rings are gone.
-  Worlds without a continent count are unchanged.
-- Create's scrolling panels, such as "Your world so far", fade at the edge
-  that has more beyond it, so a list that scrolls no longer looks cut off.
-- Natural regions are now named after every other place on the map, and each
-  region's name comes from its own ground rather than its size rank, so a
-  change that merges or splits a region no longer renames towns, realms,
-  rivers, the world itself or the other regions. If a region's name ever
-  matches another place's, the region is the one that gets a new name.
-- Every river whose valley the sea drowned now has a name, not just the
-  largest rivers, so rias, firths and estuaries are called after their
-  rivers (on a test world, every one of the drowned river mouths shown on
-  the map now carries its river's name). Because names are drawn in a new
-  order, worlds built or rebuilt with this version have new names for many
-  places; a rebuild of a world keeps its names as before.
-- A desert you place in the World Brief is no longer one even sheet of sand:
-  its higher ground and wetter side now carry patches of steppe and upland
-  grassland, while the zone still reads clearly as desert (about nine tenths
-  of it).
-- Import/Draw no longer shows its six steps while you are still choosing
-  between importing a map and drawing one. The step bar appears once your
-  map is open for review, and goes again if you step back to the choice.
-- Import/Draw's step bar now looks like Generate's: a small number and a
-  plain name joined by short lines, with the current step's number
-  highlighted. Steps you cannot open yet are simply fainter instead of
-  sitting in boxes, and Guide layers and Details say "optional" in small
-  grey type beside their names, on the same line.
-- Deserts now have oases. Water left under a desert by the wetter ages of
-  the world's ice-age past comes to the surface in its lowest ground:
-  depression floors, dry basins below sea level, the feet of escarpments and
-  now and then a fault. Only sandstone and limestone basins hold enough of
-  it to feed wells, so a large desert on such rock gets a handful to a few
-  dozen oases, while a desert on old shield rock or high ranges gets few or
-  none. A world with its ice-age history turned off had no wetter past and
-  gets none. Away from the oases the water under a desert now lies deep,
-  often hundreds of metres down, where before it sat just under the surface.
-- Dry ground beside the sea is not an oasis: water that shallow at the shore
-  is salty.
-- Counts are read in context: a description that says "five main continents"
-  and later "Two continents are large, one medium and two smaller" now
-  suggests exactly five continents with large and small ones among them,
-  instead of exactly two and a twin-continent land shape. Where two counts
-  or a count and a land shape disagree, the reading says so rather than
-  quietly taking the first.
-- Every suggestion has "Not what I meant". A dismissed suggestion stays
-  dismissed with the brief, through a reload and in saved, exported and
-  imported recipes, until you change the words it was read from; it is left
-  out of Apply all and out of the question Search asks.
-- A suggestion that would replace a value you set yourself, in Limits,
-  Advanced or a brief control, says so ("You set exactly 4 major continents
-  in Limits; this would replace it.") and is no longer part of Apply all or
-  Apply and search; you can still apply it on its own.
-- "What your description asked for" sits beside What the search checks:
+  alluvial plains, coloured and volcanic sands, salt flats and stony deserts
+  can each be placed by direction, near or between your named areas and
+  realm homelands ("forests 500 km north of Ember"), at coordinates ("hills
+  at 25 N, 60 W"), on a bearing or part of the way along a route, with its
+  own radius or area ("area 0.2% of planet"). A request about one place
+  proposes no change to the whole world's climate or geology.
+- **Choose which suggestions to take.** Every suggestion reads as a plain
+  sentence and value and has a checkbox, so Select this group, Select all
+  suggestions and Apply selected take a few ideas from a long description;
+  the list can be searched and filtered by status or group. "Not what I
+  meant" dismisses one, and it stays dismissed with the brief, through a
+  reload and in recipes, until you change the words it was read from. A
+  suggestion that would replace a value you set yourself says so ("You set
+  exactly 4 major continents in Limits; this would replace it.") and is
+  applied only on its own, never by Apply all. Setup checks above the list
+  explain settings that contradict each other and open Advanced at the
+  setting; they never change a value themselves.
+- **"What your description asked for"** sits beside What the search checks:
   every clause of your description with what became of it (checked by the
   search, set, approximate, not applied yet, set by hand, in conflict,
-  dismissed, not supported yet, or not understood), folded to a one-line
-  count.
-- The Land step has Shape checks for continent sizes (large and small, or
-  similar), land by hemisphere, land or open sea at each pole, and few, some
-  or many islands. Each is measured on every candidate and preferred by the
-  search, and the description's own words for them ("a modest northern
-  majority", "the south pole is land", "the north pole is ocean",
+  dismissed, not supported yet or not understood), folded to a one-line
+  count, and What the search checks puts how each check is measured behind
+  an (i).
+- **Limits take exact requirements:** "20 to 40 islands", "land coverage
+  25–40%", "highest peak 6 ± 1 km", in mixed units if you like ("16000 ft to
+  6 km"). A single number such as "highest peak 8000 m" means about that
+  (within a tenth either way); "exactly 8000 m" keeps an exact bound. A
+  check can be moved between Must have, Prefer and Avoid, a preference can
+  count up to ten times as much as normal, and Edit check changes a range or
+  its wording. The Land step adds Shape checks for continent sizes, land by
+  hemisphere, land or open sea at each pole, and few, some or many islands,
+  and the description's own words for them ("the south pole is land",
   "continents of a similar size") suggest the same checks.
-- "Inland seas" in the plural is read, and archipelagos written beside a
-  count of continents become a check for many islands among them rather than
-  the Shattered Archipelago land shape. A giant host planet, continents
-  drifting apart or colliding, and the climate of one particular continent
-  are said to be not supported yet rather than passed over.
-- The description now reads the numbers authors write first: "70% ocean" or
-  "30% land" sets Land coverage and "nine major tectonic plates" sets the
-  plate count, while story numbers ("30% of the people", "nine plates on the
-  table") are left alone or reported. "Two continental pairs and an isolated
-  continent" suggests continent zones, and "leave settlements and realms for
-  us to place later" suggests the Civilisation choice that keeps only the
-  places and realms you make.
-- A build that has to wait says what it is waiting behind ("Queued behind:
-  the candidate search · 482 of 512 seeds checked"), how long it has waited,
-  and offers Show it to see that work; its own build time starts only when
-  it does.
-- Name your world before you build it: the Build step has an optional "Name
-  this world" field; leave it blank for a generated name.
-- While it waits, a build's window says "Waiting to build" and that shaping
-  the terrain opens once the build reaches it, instead of offering "Shape
-  the terrain now" before anything has started.
+- **Draw your key features.** Story › Place your key features draws up to 32
+  circles and rectangles straight on the map: name and describe each,
+  duplicate, move, resize or switch it off, and choose which comes first
+  where they overlap. Pick on map places an area, with its exact latitude,
+  longitude and size (across the date line too) under Exact position. Each
+  area can shape the ground (how strongly, up to 5,000 m high or deep, how
+  hard its edges are, which way a channel runs), follow the description or
+  set each effect on its own (ground, climate, tree cover, wetlands, river
+  flow, surface, fantasy colouring, deltas), sit at a distance and bearing
+  from your named areas or realm homelands, and be sized by radius,
+  diameter, width and height in km or miles, a scale, or a surface area in
+  km², square miles, hectares or a share of the planet. Calculate shows the
+  result before Apply changes anything.
+- **Share a recipe as a code.** Advanced › Recipes turns a Create sheet into
+  a short sharing code and loads one back, with the usual review before the
+  sheet is replaced; it says when the code was made with a different
+  generator. Imported and drawn maps, Deep Time starts and large recipes
+  still travel as files.
+- In the plate director, tick several plates in the list or Shift-, Ctrl- or
+  Cmd-click them on the map and set crust, bearing or speed for all of them
+  in one undoable change.
+- Deep Time › Continue history (+100 Myr) carries a history on from where it
+  ended, as a new history beside the original. Find a stage in this history
+  looks through the saved eras for a supercontinent, its breakup or
+  scattered continents and shows the latest match.
+- "Metal-rich mountains" puts extra iron, copper, gold, silver and tin in
+  fold belts and beside colliding or sinking plates, where real ore belts
+  lie, rather than on any high ground.
+- A desert you place in the World Brief carries patches of steppe and upland
+  grassland on its higher ground and wetter side, while still reading
+  clearly as desert (about nine tenths of it).
+- The Advanced setting that warms or cools the whole planet is called
+  "Global temperature (greenhouse)", and its help says so in plain words.
+- A build that has to wait says "Waiting to build", what it waits behind
+  ("Queued behind: the candidate search · 482 of 512 seeds checked") and for
+  how long, and Show it opens that work; shaping the terrain opens once the
+  build reaches it, and its build time starts only when it does.
+- Opening a saved realm roster and using it again keeps everything the
+  roster editor does not show (colour, traced border, cities), and a roster
+  of more than 24 realms keeps them all.
+- Create's actions follow one button hierarchy, with the step's main action
+  filled and the rest quiet; scrolling panels such as "Your world so far"
+  fade at the edge that has more beyond it; and the Build step's strip of
+  other matches shows whole cards beside a map sized to fit.
 
 ## Imported and drawn worlds
 
-- A tectonic plate map read as Boundary lines no longer has to be a perfect
-  drawing: stray dots and lettering are left out, small gaps are bridged, a
-  line that overshoots a junction is let be, a line that stops at the left
-  or right edge stops there, and plates smaller than 1% join their
-  neighbour. Grey antialiased edges and JPEG files are fine. The guide's
-  notes say what was forgiven.
-- When a plate map still has open ends, the import page rings each one in
-  red on a picture of your lines, says how many there are and where (in
-  pixels), and suggests reading the map as Painted lines instead.
-- Painted lines now find black lines on a light picture by themselves, so a
-  black-on-white plate map reads without picking a colour.
-- Fjords are never cut into an imported or drawn coast, kept areas or built
-  ground; those coasts stay as drawn.
-- An imported map or a world you drew keeps its coastline exactly as drawn,
-  whether you asked for its ground rebuilt or kept as supplied. Only the
-  generated ground around a map that covers part of the world is worn by the
-  sea.
-- Export › Rebuild map saves a whole world to build again: its ground and sea
-  floor to the metre, coastline, plates, Sculpt edits and placed deposits,
-  and also its rivers, seasonal water, settlements with their names, realm
-  borders, roads, lore, canon and saved map views. Choose the file in
-  Create › Import and new rivers, settlements and lore are simulated on the
-  saved ground; tick "Keep rivers, settlements, names and lore" on its
-  details page to redraw the maps and handbooks from the saved world
-  instead, on its own grid and seed. A world kept that way refuses Sculpt
-  edits and settings changes straight away, saying what to do, and is still
-  offered each version update, which simulates its features afresh while
-  the copy the update keeps holds the originals. Rebuild maps can be up to
-  1 GB, and sending a large one no longer crashes the window.
+- **Your coasts stay as drawn.** An imported map, a world you drew, kept
+  areas and built ground keep their coastline exactly, whether you asked for
+  their ground rebuilt or kept as supplied: no fjords, drowned valleys,
+  wave-cut bays or barrier islands are added to them. Only the generated
+  ground around a map that covers part of the world is shaped by the sea.
+- **Bring your own rivers and lakes.** The new Rivers and lakes guide layer
+  reads a picture of your rivers beside your coastline map (a transparent
+  PNG, or lines on white, of the same area). CartoVox finds the river colour
+  itself (or you pick it), reads lakes as areas in a second colour or drawn
+  wide, and drainage-basin outlines in a third. The import page shows what
+  it read over your coastline, joins rivers that stop just short of another
+  river, a lake or the coast, and rings in red any river that reaches
+  neither. Your rivers become the world's rivers where you drew them, each
+  drawn lake becomes a lake at its drawn size overflowing down its outlet,
+  and you choose Only my rivers or Mine plus generated tributaries.
+- **Rivers on imported and drawn maps flow the way you drew them,** each in
+  a valley of its own down to the coast it reaches, instead of running
+  backwards toward a hollow or stopping where the ground rose across them.
+  Tributaries running diagonally on a coastline map are read whole, and on a
+  world built from a coastline mask the rivers join into river systems that
+  reach the sea instead of breaking into short strokes.
+- **Plate maps need not be perfect.** Boundary lines leave out stray dots
+  and lettering, bridge small gaps, let a line overshoot a junction, stop a
+  line at the map's left or right edge, and join plates smaller than 1% to
+  their neighbour; grey antialiased edges and JPEGs are fine, and the
+  guide's notes say what was forgiven. Lines that still have open ends are
+  ringed in red on a picture of your lines, counted and located, with a
+  suggestion to read the map as Painted lines, which now finds black lines
+  on a light picture by itself.
+- On worlds built from a coastline and a plate map with long straight plate
+  edges, the oceans no longer show broad, square-cut panels of raised sea
+  floor: a mountain belt behind a trench stands only on continental crust,
+  and where the plate behind it is ocean a chain of volcanic islands rises
+  instead.
+- **Export › Rebuild map saves a whole world to build again:** its ground
+  and sea floor to the metre, coastline, plates, Sculpt edits and placed
+  deposits, and also its rivers, seasonal water, settlements and their
+  names, realm borders, roads, lore, canon and saved map views, in a file of
+  up to 1 GB. Choose it in Create › Import and new rivers, settlements and
+  lore are simulated on the saved ground, or tick "Keep rivers, settlements,
+  names and lore" to redraw the maps and handbooks from the saved world. A
+  world kept that way refuses Sculpt edits and settings changes, saying what
+  to do, and is still offered version updates, which simulate its features
+  afresh while the copy the update keeps holds the originals.
 - A CartoVox heightmap PNG imports at its own metre scale, 8-bit or 16-bit,
-  and keeps its heights by default. A PNG only holds its grey steps, so use
+  and keeps its heights by default. A PNG holds only its grey steps, so use
   Rebuild map for exact ground, coastline and authored features.
+- Create › Import › Try Earth elevations brings a built-in, one-degree
+  sample of Earth's land and sea floor (NOAA ETOPO 2022) into the usual
+  coastline and height review. It is coarse, so small islands and peaks can
+  be missed, and the climate comes from your planet settings, not Earth's
+  weather.
 - Sculpt › Terrain adjustments › Apply a plate map gives a built world a
-  hand-drawn plate map, a world first made from a heightmap included: review
-  the lines on its saved coast, then apply and rebuild. Its heights and
-  coastline stay; plate motion and boundary types are simulated. A restore
-  point is kept first.
-- A new guide layer, Rivers and lakes: add a picture of your rivers beside
-  your coastline map (a transparent PNG, or lines on white, showing the same
-  area). CartoVox finds the river colour by itself (or you pick it), reads
-  lakes as areas filled in a second colour or drawn wide, and reads
-  drainage-basin outlines in a third colour if you have them. The import
-  page shows what it read over your coastline, joins rivers that stop just
-  short of another river, a lake or the coast, and rings in red any river
-  that reaches neither.
-- Your guide's rivers become the world's rivers, kept where you drew them,
-  and each drawn lake becomes a lake at the size you drew it, overflowing
-  down the river that leaves it. Choose Only my rivers (no generated river
-  is drawn where water reaches yours) or Mine plus generated tributaries;
-  either way CartoVox adds its own rivers where yours do not reach.
-- Rivers on imported and drawn maps now flow the way you drew them. They
-  used to run backwards toward a hollow halfway along, or stop where the
-  generated ground rose across them. Now the ground is shaped so each river
-  runs down to the coast it reaches, in a valley of its own.
-- Tributaries drawn on an imported coastline map are read as rivers again.
-  Before, most rivers that ran diagonally were broken into pieces and
-  dropped.
-- Oceans on worlds built from a coastline and a plate map with long straight
-  plate edges no longer show broad, square-cut panels of raised sea floor. A
-  mountain belt behind a trench now stands only on continental crust; where
-  the plate behind the trench is ocean it raises a chain of volcanic islands
-  instead. The ridges, trenches and island arcs along the plate edges you
-  drew stay.
-- Rivers on a world built from a coastline mask join into proper river
-  systems and reach the sea, instead of breaking into short, disconnected
-  strokes: the relief CartoVox raises inside your coastline no longer leaves
-  thousands of dry hollows for rivers to stop in. Your coastline is
-  unchanged.
+  hand-drawn plate map, one first made from a heightmap included: review the
+  lines on its saved coast, then apply and rebuild. Heights and coastline
+  stay, plate motion is simulated, and a restore point is kept first.
+- Import/Draw shows its step bar only once your map is open for review, in
+  the same style as Generate's: a small number and a plain name per step,
+  with steps you cannot open yet fainter and the optional ones marked so.
 
 ## Editing a built world
 
-- The Climate Lab can now apply a change to the world, not just preview it.
-  After you compare a change, "Apply to this world" asks first, saying what
-  is rebuilt and roughly how long it will take, then rebuilds the whole
-  world with the new setting. Places keep their names where they still
-  exist, your edits are kept, and the world as it was stays in its history
-  as a restore point named for the change. When the rebuild finishes the
-  Lab reads the rebuilt world's seasons, so the next comparison starts from
-  the new settings.
-- The Climate Lab's list of changes starts with "Global temperature change
-  (± °C)": enter 5 for a planet about 5 °C warmer or -5 for a colder one,
-  measured from the world as built. Every other setting shows this world's
-  own value beside its field and starts from it, so you type the new value
-  you want; comparing a value the world already has says so.
-- An edit whose rivers run into a drowned valley or estuary now rebuilds the
-  whole world rather than just the area around it, so the drowned coast is
-  worked out again with the edit.
-- A quick (local) rebuild after an edit no longer reroutes roads or redraws
-  realm borders outside the area it rebuilds: towns outside keep the roads
-  they had, and realms beside the area keep their borders, neighbours and
-  lore.
-- A new Coast Lab (Tools, beside the Erosion Lab) shows what the sea did to
-  a world's coasts: a depth view with shelf contours, the shore before the
-  waves and ice dashed beside the shore after, what was cut away and raised,
-  and the bays, capes, cliffs, wave-cut platforms, fjords and lagoons each
-  in their own colour. Click any coast for a cross-section of its ground
-  before and after, with the sea and its tides; lower the sea by up to 120 m
-  to see the shelf a glacial lowstand would bare. The ground before also
-  takes away what the sea built, so new barriers, spits and atolls do not
-  look as if they were already there.
-- In the Coast Lab, Try settings wears the coasts again at another strength
-  or cuts the fjords deeper, counted beside the world as built and marked
-  approximate; nothing changes until you choose Apply to this world, which
-  asks first, says roughly how long the rebuild takes and keeps the world as
-  it is now as a restore point. Try settings leaves what the sea built and
-  the drowned valleys as they are; a whole rebuild works them out again.
-- A quick (local) rebuild no longer renames a realm far from the edit when
-  the town it is ruled from is moved by the rebuild: the realm keeps its
-  name and language.
-- Climate Lab comparisons show maps of temperature and yearly rain for the
-  world now, for the change, and the difference between them, on one shared
-  scale.
-- World overview › Rebuild settings chooses what future rebuilds start from,
-  and shows it even when folded: the original recipe, Keep terrain only
-  (the saved ground with your applied Sculpt work, baked in once) or Keep
-  world features (the whole saved world, Sculpt and lore edits included, so
-  rebuilds redraw it rather than simulate it again). A restore point is
-  kept first. While world features are kept, new settings, Sculpt work and
-  plate changes ask you to switch back to Keep terrain only, so nothing is
-  re-rolled by surprise; names and lore can still be edited.
-- Upgrading a world to a finer grid can Keep current ground and coastline:
-  a separate world on the finer grid with the same heights and coast, your
-  terrain edits baked in and kept areas carried across. The finer grid adds
-  no new small-scale terrain, and rivers, climate, settlements and lore are
-  worked out again.
-- On desktop, Sculpt has a side palette with every tool's icon and its name
-  beneath it, and a larger inspector with Shape, Preview and Edits tabs and
-  Help beside them. Opening, folding or closing Sculpt leaves the map's view
-  where it was, and switching tools keeps your brush settings. Terrain
-  adjustments links to Tune erosion and Tune coasts, and both labs come
-  back to your pending Sculpt strokes.
-- Sculpt › Describe a region understands minerals: "amethyst deposit" or
-  "tin and silver deposits" places them at the region's centre on land, and
-  rich metal or gem country spreads rich deposits through it, while
-  mountains and hills still shape the ground. After the rebuild they show
-  under Deposits marked "Author placed", in GeoJSON exports too, and keep
+- **The Coast Lab** (World › Tools, beside the Erosion Lab) shows what the
+  sea did to a world's coasts: a depth view with shelf contours, the shore
+  before the waves and ice dashed beside the shore after, what was cut away
+  and raised, and the bays, capes, cliffs, wave-cut platforms, fjords and
+  lagoons in their own colours. Click any coast for a cross-section of its
+  ground before and after, with the sea and its tides, and lower the sea by
+  up to 120 m to see the shelf an ice age would bare. Try settings wears the
+  coasts again at another strength or cuts the fjords deeper, counted beside
+  the world as built and marked approximate; nothing changes until Apply to
+  this world, which asks first, says roughly how long the rebuild takes and
+  keeps the world as it was as a restore point.
+- **The Climate Lab applies its changes.** After you compare a change, Apply
+  to this world asks first, saying what is rebuilt and roughly how long it
+  takes, then rebuilds the whole world with the new setting: places keep
+  their names where they still exist, your edits are kept, and the world as
+  it was stays in its history as a restore point. The list of changes starts
+  with "Global temperature change (± °C)" (5 for a planet about 5 °C warmer,
+  -5 for a colder one); every other setting shows this world's own value and
+  starts from it, so you type the value you want. Comparisons show maps of
+  temperature and yearly rain now, with the change and the difference, on
+  one shared scale.
+- **Give a nation strength, a naval reach and natural borders.** Every
+  nation in the Nations panel, and each realm on Create's roster, has three
+  sliders: strength decides how much ground it takes from its neighbours (at
+  2 its rule reaches twice as far), naval reach how far across the sea it
+  claims islands and coasts (at 0, nothing overseas), and natural borders
+  how firmly high mountains, great rivers and deserts stop it. The ground it
+  would claim is previewed on the map as you move them, with its share of
+  the land; the preview is approximate, since the rebuild places the towns
+  and other nations again. A changed nation waits in the panel until you
+  apply the rebuild, Undo puts its old settings back, and its capital, name,
+  number and settings follow it through later rebuilds.
+- Small islands just off a nation's coast belong to that nation when the sea
+  between is narrow (about 150 km), further with a long naval reach and none
+  with no reach; borders you traced yourself still hold exactly what you
+  drew. Adding a nation in the Nations panel, or tracing one with the Realm
+  tool, gives the world one more nation instead of replacing the weakest.
+- **Sculpt is docked beside the map.** It stands in a column the map fits
+  beside, so nothing covers the ground you are shaping; Hide controls folds
+  it to a slim rail of tool icons and Sculpt remembers how you left it. The
+  side palette names every tool under its icon, the inspector has Shape,
+  Preview and Edits tabs with Help beside them, switching tools keeps your
+  brush settings, and opening or closing Sculpt leaves the map's view where
+  it was. The planet card steps aside while the column is open, panels you
+  dragged keep clear of it, and on narrow windows Sculpt keeps its sheet
+  below the map. Terrain adjustments links to Tune erosion and Tune coasts,
+  and both labs come back to your pending strokes. A hollow you dig below
+  sea level where the ocean cannot reach shows as land a moment after the
+  brush rests, and a cut you open from the sea shows as sea.
+- **World overview › Rebuild settings** chooses what future rebuilds start
+  from: the original recipe, Keep terrain only (the saved ground with your
+  applied Sculpt work) or Keep world features (the whole saved world, so
+  rebuilds redraw it rather than simulate it again). A restore point is kept
+  first, and while world features are kept, new settings, Sculpt work and
+  plate changes ask you to switch back first; names and lore can still be
+  edited. Keeping the terrain is saved as one change, so stopping CartoVox
+  part way cannot leave settings and edits that disagree.
+- Upgrading a world to a finer grid can Keep current ground and coastline: a
+  separate world with the same heights and coast, your terrain edits baked
+  in and kept areas carried across. The finer grid adds no new small
+  terrain; rivers, climate, settlements and lore are worked out again.
+- A quick rebuild of the area around an edit leaves roads, realm borders and
+  realm names outside that area as they were, even when it moves the town a
+  far realm is ruled from. An edit whose rivers run into a drowned valley or
+  estuary rebuilds the whole world, so the drowned coast is worked out again
+  with it.
+- Sculpt › Describe a region understands minerals when the words ask for
+  them ("amethyst deposit", "silver veins", "hills rich in gold"; "a kingdom
+  of salt traders" is not a salt mine). They are placed in the region, show
+  under Deposits marked "Author placed", GeoJSON exports included, and keep
   their names through later rebuilds.
+- The "Review and re-simulate" dialog says in one sentence what the rebuild
+  does and roughly how long it takes, lists the edits, the area and the
+  height change, and folds the measurements under "Technical details".
 - A rebuild that finishes in the background refreshes the open world without
   pulling you out of Travel, Write or wherever you had moved to.
-- A described region asks for a mineral only when the words say so ("silver
-  veins", "deposits of salt", "hills rich in gold"): "a rich kingdom of salt
-  traders" no longer places a salt mine.
-- Keeping the current terrain is saved as one change: stopping CartoVox part
-  way can no longer leave a world with terrain settings and edits that
-  disagree.
-- Adding a nation in the Nations panel (or tracing one with the Realm tool)
-  now gives the world one more nation. Before, the rebuild gave the new
-  nation the place of the weakest existing one, which disappeared with its
-  smaller realms and any name you had given it.
-- The "Review and re-simulate" dialog is rewritten for authors: one sentence
-  says what the rebuild does and roughly how long it takes, a short list
-  gives the edits, the area and the height change, and the measurements,
-  bounds and evidence file are folded under "Technical details".
-- Every nation in the Nations panel, whether the world founded it or you
-  added it, and each realm on Create's roster can be given a strength, a
-  naval reach and natural borders. Strength decides how much ground it takes
-  from its neighbours (at 2 its rule reaches twice as far), naval reach how
-  far across the sea it claims islands and coasts (at 0 it claims nothing
-  overseas), and natural borders how firmly high mountains, great rivers and
-  deserts stop it.
-- The ground a nation would claim is previewed on the map as you move its
-  sliders, before anything is rebuilt, with its share of the land. The
-  preview is an approximation: the rebuild of the peoples also places the
-  towns and the other nations again. A changed nation waits in the panel's
-  list until you apply the rebuild, and Undo puts its old settings back. A
-  nation keeps its own capital, name and number, and its settings follow it
-  through later rebuilds; if a rebuild no longer founds it, they are listed
-  in the released-names review.
-- Sculpt now stands in a column beside the map instead of floating over it:
-  the map starts at the column's edge and fits the room that is left, so
-  nothing covers the ground you are shaping. Hide controls folds the column
-  to a slim rail of the tool icons (hover one for its name) and gives the
-  map its room back; Sculpt remembers which way you left it. On narrow
-  windows Sculpt keeps its sheet below the map.
-- While the full Sculpt column is open the planet card steps aside; it comes
-  back when you fold the column or close Sculpt. Panels you have dragged
-  elsewhere on the map keep clear of the column and go back where you left
-  them when it closes.
-- While sculpting, a hollow you dig below sea level where the ocean cannot
-  reach now shows as land in the below-sea-level colour a moment after the
-  brush rests, and a cut you open from the sea shows as sea, the way the
-  rebuild will draw them.
 
 ## Render Studio
 
 - Preview composition and Create render bundle stay in view below the
   options instead of scrolling away, and on small screens editing uses the
   map-reading strip, which comes back when you close the panel.
-- In scene maps, pressing Escape in the inspector (or its close button) now
-  puts away just the inspector. The scene's other settings stay open in the
-  sidebar; the Inspector button brings it back.
+- In scene maps, Escape or the inspector's close button puts away just the
+  inspector; the scene's other settings stay open, and the Inspector button
+  brings it back.
 
 ## Maps and exports
 
-- The HD region card no longer sits on top of the map cell inspector: it now
-  opens at the top right, above the planet, while the inspector and every
-  tool panel keep the left column. When Compare is on, both start below its
-  labels instead of under them.
-- The map cell inspector, the HD region card and the other map tool panels
-  can be moved: drag a panel by its header (mouse, pen or touch) and it
-  stays inside the map. The small grip button in each header does the same
-  from the keyboard with the arrow keys (Shift for longer steps); Home or a
-  double-click puts the panel back.
-- Each of those panels has a fold button that shrinks it to its header; the
-  HD region card folds away its explanation but keeps its controls. Where
-  panels were moved and which are folded is remembered, and resetting
-  preferences puts them all back.
-- With an HD region up and the minimap open, the minimap no longer
-  disappears under the planet.
-- Land below sea level now has a colour of its own on every map: a deeper
-  green than the lowest lowland, as atlases draw Death Valley or the Dead
-  Sea shore. Before, such ground was painted like a beach, the vector map
-  showed it as a hole to the sea and a coastline was drawn round it. The
-  relief key lists "Land below sea level" when the world has any, and lakes
-  and salt flats in these hollows are drawn as lakes and salt flats.
-- The HD region and the detailed window now keep a dry hollow below sea
-  level as land at its own depth, instead of raising it to just above sea
-  level or drawing it as sea.
-- The Create previews and the live Sculpt map draw land below sea level in
-  the same colour as the finished maps, with no coastline round it.
-- Refined child maps now draw the coast the world could only hint at. On a
-  glaciated coast, a 4x to 16x child map cuts narrow, deep fjords up its own
-  valleys, branching inland and opening to the sea over a shallower sill at
-  the mouth. Where the sea drowned the coast, its rivers' lower valleys are
-  drowned arms of the sea, with tidal funnels where big rivers meet big
-  tides, and a wave-worn coast gets headlands, bays, cliffs and a shallow
-  platform instead of plain noise. The child map still matches its world's
-  coast at the world's scale, and a coast with none of these is drawn
-  exactly as before. Child maps refined before this update show the world's
-  own cells until you press Refine again.
-- Fjords on the Coastal landforms map are now the ones the glaciers actually
-  cut, not guesses from the coast's shape. Each stretch of fjorded coast
-  gets one name, such as "The Uldonkai Fjords", and lists how many of its
-  fjords are cut below the sea. A glaciated world that showed 2 fjords now
-  shows about 14 fjord coasts.
-- The Coastal landforms map adds six landmarks: drowned river valleys and
-  estuaries (firths) where the sea rose over river mouths, bold headlands
-  and sea cliffs the waves left, isthmuses (the narrow necks joining two
-  large landmasses) and island arcs (a chain of volcanic islands named as
-  one). Each kind keeps a few of its most striking places, and headland and
-  cliff names appear once you zoom in.
-- Lagoons, barrier islands, cays and atolls on the map are now the ones the
-  sea built, and spits, barrier reefs and the coasts where fringing reefs
-  thrive are new landmarks. A lagoon is named once, behind its barrier, with
-  its tidal inlets. On Quick worlds, whose lagoons are smaller than the
-  map's cells, the barrier coast carries the name instead.
-- A drowned valley or estuary is named after its river where the river has a
-  name, in that river's language: "The Firth of Varn", "Varn Water", "The
-  Ryugawa Estuary". Some tongues use their own words, such as "Ness" and
-  "Firth" in the northern tongue, "Ras" for a cape in the desert tongue, and
-  "Maw" and "Horn" in the old tongue.
-- Adding or losing a fjord no longer renames every other coastal landmark.
-  Coastal names now follow the place, so existing sounds, lagoons and cays
-  get new names once with this update and then keep them.
-- More drowned valleys and estuaries on the Coastal landforms map carry the
-  name of their river. Each is now traced to the river that cut it, and the
-  mouths of the world's named rivers are picked first. A river the world
-  leaves unnamed still gives its drowned valley a name in the local
-  language.
-- The HD region now draws the same coast as a refined child map: fjords up
-  the valleys of a glaciated coast, drowned valleys and tidal funnels, worn
-  headlands and bays, and what the sea built. It also keeps the world's
-  coast where the world has it. Inland land no longer opens into small pools
-  of sea, open sea no longer grows islands of noise, and the grid of squares
-  that used to show in its seas is gone. It is as quick as before.
-- Child maps and the HD region draw the coasts the sea built. Barrier
-  islands stand offshore with shallow lagoons behind them and inlets every
-  50–100 km (every lagoon reaches the open sea), and spits run on past the
-  corners of a coast. Reefs fringe warm coasts, run along the shelf edge
-  with a lagoon behind, and spread over shallow banks. Small sand cays stand
-  on the shallowest reefs, and atolls are rings round a lagoon. Barriers and
-  lagoons the world itself built stay where they are. Reefs show as their
-  own colour on the relief and illustrated sheets and as reef on the biome
-  sheet. Spits, cays and the smallest barriers appear from 8x, drawn a
-  little larger than life.
-- In the HD region the air over the sea is now as warm as the sea's surface,
-  where before deep water read warmer than the coast beside it. Its rivers
-  no longer cut channels far below the sea in steep ground.
+- **Land below sea level has a colour of its own** on every map, the Create
+  previews and the live Sculpt map: a deeper green than the lowest lowland,
+  as atlases draw Death Valley or the Dead Sea shore, with no coastline
+  round it. The relief key lists it when the world has any, its lakes and
+  salt flats are drawn as lakes and salt flats, and the HD region keeps such
+  a hollow as land at its own depth.
+- **The Coastal landforms map shows what the sea did.** Its fjords are the
+  ones the glaciers cut, each stretch of fjorded coast named once ("The
+  Uldonkai Fjords") with a count of its fjords. New landmarks mark drowned
+  river valleys and estuaries, bold headlands and sea cliffs, isthmuses,
+  island arcs, spits, barrier reefs and reef coasts, and lagoons, barriers,
+  cays and atolls are the ones the sea built; a lagoon is named once, behind
+  its barrier, or on Quick worlds the barrier coast carries the name. A
+  drowned valley or estuary is traced to the river that cut it and named
+  after it in that river's language ("The Firth of Varn", "The Ryugawa
+  Estuary"), with words of the tongue's own such as "Ness", "Ras", "Maw" and
+  "Horn". Coastal names follow the place, so adding or losing a fjord
+  renames nothing else; existing sounds, lagoons and cays get new names once
+  with this update and then keep them.
+- **Child maps and the HD region draw the coast the world can only hint
+  at.** On a glaciated coast a 4x to 16x child map cuts narrow, deep fjords
+  up its valleys over a shallower sill at the mouth; drowned coasts get
+  drowned river arms and tidal funnels, and wave-worn coasts headlands,
+  bays, cliffs and a shallow platform. Barrier islands stand offshore with
+  lagoons behind them and inlets every 50–100 km, spits run past the
+  corners, reefs fringe warm coasts, line the shelf edge and cover shallow
+  banks, and atolls ring their lagoons; spits, cays and the smallest
+  barriers appear from 8x, drawn a little larger than life. Reefs have their
+  own colour on the relief and illustrated sheets. Every lagoon reaches the
+  open sea, each world cell's average height comes back exactly from the
+  finer cells, no pool of sea is shut inside the land, and every world sea
+  cell stays mostly sea. The HD region also loses its pools of sea inland,
+  its noise islands at sea and the grid of squares in its seas, its air over
+  the sea is as warm as the sea's surface, and its rivers no longer cut far
+  below the sea. Press Refine again to see this on a child map refined
+  before this update.
+- **Map panels move and fold.** Drag the cell inspector, the HD region card
+  or any map tool panel by its header (mouse, pen or touch), or use its grip
+  button with the arrow keys; Home or a double-click puts it back. Each has
+  a fold button, and where panels sit and which are folded is remembered
+  until you reset preferences. The HD region card opens at the top right,
+  clear of the cell inspector and the minimap, and both start below the
+  Compare labels. A folded planet card is a small "Planet" button on the
+  map's top row.
 - Map keys fold right down to a small arrow, scales and filters included,
-  and stay folded between maps and after a restart. Hide toolbar now hides
-  the key and the readout along the bottom too, instead of leaving a dark
-  strip behind.
+  and stay folded between maps and restarts. Hiding the toolbar hides the
+  key and the readout along the bottom too. Map appearance fits above the
+  toolbar on laptop screens, scrolling inside itself, and on larger screens
+  its Map aids show their names under their icons.
 - Map appearance › Map aids › Text and symbols sizes place names and map
-  symbols separately and can keep them the same size on screen as you
-  zoom. The choice is remembered for each world, realm and subdivision maps
-  included, and saved map views carry it. Illustrated plates keep their own
-  named and unlabelled versions.
+  symbols separately and can keep them the same size on screen as you zoom,
+  remembered for each world and carried by saved map views.
 - Changing to another map layer keeps your zoom and position when the
   projection is the same (Keep position between matching projections, on by
-  default); saved views and places you jump to still take you there.
-- Continuous map layers have a Colour gradient choice: Viridis, Cividis,
-  Magma, Blue or Blue to red. Each layer remembers its gradient on this
-  device, and its key, downloads and saved views use it; the values do not
-  change.
+  default). Continuous layers have a Colour gradient choice (Viridis,
+  Cividis, Magma, Blue or Blue to red), remembered per layer and used by its
+  key, downloads and saved views.
 - The Tectonic plates map is drawn from the saved plates, with a Land fill
-  slider, clear coasts, coloured boundaries and motion arrows. Hovering a
-  plate gives its area, the age of its ocean floor, its pole and rate of
-  rotation and how fast the ground moves there.
+  slider, coloured boundaries and motion arrows; hover a plate for its area,
+  the age of its ocean floor and how fast the ground moves there.
 - The reading in the lower-left corner covers more maps, UV exposure and
   vegetation types among them, with units, and says when there is no value
-  rather than showing zero. A rebuilt world's readings replace the old ones.
+  rather than showing zero.
 - World › Natural colour draws the saved ground, plants, rivers, lakes, snow
-  and ice as the land would look, in any season the world has saved
-  temperatures for. Maps that change with the seasons share one season
-  choice per world, and picture downloads use it. Winter browns and frozen
-  colours are illustrations, as the key says.
-- The map catalogue adds Waterways (grey land with blue rivers and lakes)
-  and Settlement distribution (towns without names).
+  and ice as the land would look, in any season the world has saved; maps
+  that change with the seasons share one season choice per world. The map
+  catalogue adds Waterways (grey land with blue rivers and lakes) and
+  Settlement distribution (towns without names). Every map shades its
+  relief, and draws its river courses when enlarged, for your planet's own
+  size rather than Earth's.
 - Atlas › Generate selected sheets can draw a plate for every realm, up to
-  256, including those beyond the suggested regional plates, or for a
-  Selected rectangle typed in or marked with two clicks using Tools › Atlas
-  rectangle (a crosshair and short prompts guide each corner, and the
-  rectangle may cross the date line). All-sea and all-land rectangles draw
-  without false coasts. Cancelling and resuming keeps exactly the plates
-  you chose, rebuilding the world keeps the realm and rectangle plates you
-  added, and Resume no longer stops responding after a cancelled render.
-- The open regional lens has Move regional lens: choose it, then click the
-  new centre. Escape puts it back.
-- Export › 3D and printing › Terrain kit downloads the world's ground for
-  3D software and printing: elevations in metres, a 16-bit heightmap, the
+  256, or for a rectangle typed in or marked with two clicks using Tools ›
+  Atlas rectangle (it may cross the date line). Cancelling and resuming
+  keeps exactly the plates you chose, and rebuilding the world keeps the
+  realm and rectangle plates you added. The open regional lens has Move
+  regional lens: choose it, then click the new centre.
+- Export › 3D and printing › Terrain kit downloads the world's ground for 3D
+  software and printing: elevations in metres, a 16-bit heightmap, the
   coastline, river and lake masks, natural colour and climate pictures and
   the water features, with a README giving the scale and sea level. Heights
-  are the rock under the ice, and land below sea level stays land in the
-  coastline mask. Rebuild map is still the way to carry everything you made.
-- Languages and Faiths are no longer offered on a world that has no
-  languages or faiths to map; the layer list says why.
-- The natural-colour map, and its copy in the Terrain kit, shades the relief
-  for your planet's own size rather than Earth's.
-- Every map in the map browser shades its relief, and draws its river
-  courses when enlarged, for your planet's own size rather than Earth's;
-  saved pictures are drawn again once.
-- The Realm territories and States maps show a rebuilt world's nations and
-  provinces straight away. After adding or editing nations and rebuilding, a
-  new nation or redrawn province was left off these maps until the app
-  restarted.
-- A folded planet card is now a small "Planet" button on the map's top row,
-  beside the resolution line, instead of an empty header box over the map.
-  Click it to open the globe and its measurements again.
-- Map appearance fits above the toolbar on laptop screens: it scrolls inside
-  itself, keeps its name and a close button at the top, and no longer runs
-  under the toolbar's grip. The Export and Tools menus clear the grip too.
-- On larger screens the Map aids in Map appearance show their names under
-  their icons; on smaller ones the names are in their tooltips.
-- The oases named on the landmarks map and in the gazetteer are now the same
-  oases that water fields and towns. Before, a world named up to eighty
-  "oases" on dry ground with no well-feeding water under it, and they
-  watered nothing.
-- Refined child maps keep their promise to the world on every coast. Each
-  world cell's average height now comes back exactly from the child map's
-  finer cells, where along some coasts it had been off by up to 250 m. Sea
-  the finer coast had shut inside the land is open to the sea again, and
-  small closed pools on land are dry ground. Every world sea cell is mostly
-  sea on the child map. Inland child maps are unchanged. Press Refine again
-  to see it on a child map refined before this update.
-- The HD region tidies its coast the same way: no more pools of sea shut
-  inside the land, and every world sea cell stays mostly sea there too.
+  are the rock under the ice. Rebuild map is still the way to carry
+  everything you made.
+- Languages and Faiths are offered only on a world that has languages or
+  faiths to map; the layer list says why. The Realm territories and States
+  maps show a rebuilt world's new nations and provinces straight away,
+  instead of after a restart.
 
 ## Writing, lore and history
 
-- Dry ground below sea level is named as a landmark, "the ... Depression" or
+- Dry ground below sea level is a named landmark, "the ... Depression" or
   "the ... Sink", in the local language, with its lowest point, how much
-  ground lies below sea level and whether it holds a salt flat or a lake's
-  shore. Click a cell there and the inspector says how far below sea level
-  it is.
-- The World panel's dossier for each new coastal landmark lists what it is:
-  the river and its tide for an estuary, the river basin and depth for a
-  drowned valley, the fjords and length of fjorded coast for a fjord coast,
-  cliff heights and sea stacks for headlands and cliffs, the narrowest width
-  and the two landmasses an isthmus joins, the islands and volcanoes of an
-  island arc, a lagoon's barrier and inlets, and the living reef of a reef
-  coast. Find places and the gazetteer search find them by everyday words:
-  firth, cape, ness, land bridge, island chain, sandbar, coral reef.
-- Insert link in the Manuscript's World panel now works for landmarks that
-  have a dossier but no page of their own, fjords included: the link opens
-  the dossier after a reload and passes Checks while the place exists.
-  Opening Write before the World tab has finished loading no longer leaves
-  reference search and links unavailable.
-- Searching the World panel or the gazetteer for a kind of place, such as
-  "fjord", "reef", "estuary" or "capital", lists those places ahead of
-  others that merely have the word in their name. An exact name still comes
-  first.
+  ground lies below the sea and whether it holds a salt flat or a lake; the
+  cell inspector says how far below sea level a cell is.
+- The World panel's dossier for each new coastal landmark says what it is:
+  an estuary's river and tide, a drowned valley's basin and depth, a fjord
+  coast's fjords and length, cliff heights and sea stacks, the narrowest
+  width of an isthmus and the landmasses it joins, an island arc's islands
+  and volcanoes, a lagoon's barrier and inlets, a reef coast's living reef.
+  Searching the World panel or the gazetteer for a kind of place ("fjord",
+  "reef", "capital", or everyday words such as firth, cape, land bridge,
+  sandbar or coral reef) lists those places first, after an exact name.
+- Insert link in the Manuscript's World panel works for landmarks that have
+  a dossier but no page of their own, fjords included, and opening Write
+  before the World tab has loaded no longer leaves links unavailable.
 - Locking a name, editing its meaning or renaming in a batch no longer saves
-  over a change made meanwhile in another window, a lore edit or a rebuild.
-  Your draft is kept for you to review and apply again, and a large batch
-  that stops partway does not repeat the names it had already saved.
+  over a change made meanwhile in another window, a lore edit or a rebuild;
+  your draft is kept to review and apply again.
 - A realm is renamed only through the rename tool. Some older worlds stored
-  a realm's new name a different way; those renames are no longer read, so
-  such a world may show the realm's generated name again after its next save
-  or rebuild. Rename the realm again to keep it.
+  a realm's new name another way that is no longer read, so such a world may
+  show the realm's generated name after its next save or rebuild; rename it
+  again to keep yours.
 
 ## Campaigns and the tabletop
 
-- Campaign › Invite players shares a live, read-only map with your players
-  over your local network: copy the link or let them scan its QR code, and
-  they press Open the map. Saved reveals, places, routes, tokens, board
-  cards and battle summaries the players may see update by themselves; fog
-  is cut out of the picture itself, and the handout can never fall back to
-  the GM's view. Players cannot edit anything, and they see "The game
+- **Campaign › Invite players shares a live, read-only map** over your local
+  network: copy the link or let players scan its QR code, and they press
+  Open the map. Reveals, places, routes, tokens, board cards and battle
+  summaries players may see update by themselves, fog is cut out of the
+  picture itself, and players cannot edit anything; they see "The game
   master stopped sharing this map" when you stop. Your computer may ask to
   allow incoming connections: allow it for private networks only. Invite
-  players and Player exports are separate menus.
-- With Tools shown set to Everything, Campaign handouts and scene tables
-  can also invite players through your own HTTPS web server, which needs a
-  domain with a certificate and port forwarding on your router; the setup
-  steps are folded into the menu. CartoVox sets up no relay, certificate
-  or public address for you, and the Studio itself stays out of reach.
-- Someone guessing at an invitation link cannot lock invited players out,
-  a full table of twelve can join at once, and a device holding
-  connections open on your network cannot stop other players joining.
+  players and Player exports are separate menus. A full table of twelve can
+  join at once, and neither someone guessing at links nor a device holding
+  connections open can lock players out.
+- With Tools shown set to Everything, Campaign handouts and scene tables can
+  also invite players through your own HTTPS web server, which needs a
+  domain with a certificate and port forwarding; the setup steps are folded
+  into the menu. CartoVox sets up no relay or public address for you, and
+  the Studio itself stays out of reach.
 - Atlas VTT collections can include the world's maps, places and lore for
-  the GM (on by default): numbered maps, atlas plates and city plans as
-  their own maps, settlements and landmarks at their coordinates with their
-  notes, every realm however small, prose, chronicle, cultures, religions,
-  markets, regiments, diplomacy and trade, and roads and sea lanes as
-  drawings. The GM collection also holds the original CartoVox project, so
-  Import project backup can restore it; players' copies leave it and the GM
-  material out.
+  the GM (on by default): numbered maps, atlas plates and city plans,
+  settlements and landmarks at their coordinates with their notes, every
+  realm however small, prose, chronicle, cultures, religions, markets,
+  regiments, diplomacy and trade, and roads and sea lanes as drawings. The
+  GM collection holds the original CartoVox project, so Import project
+  backup can restore it; players' copies leave it and the GM material out.
 - VTT note pins default to Sparse, at most 128 spread over a map, with All
   and None to choose from. Hex sheets can have up to 100,000 hexes, and an
   Atlas VTT collection can be up to 512 MB.
 
 ## The living world
 
-- Each world now keeps a record of what the waves did to every cell, where a
-  coast was cut back and where a cliff was raised, in its saved data and in
-  the scientific data export.
+- **Deserts have oases.** Water left under a desert by the wetter ages of
+  the world's ice-age past comes to the surface in its lowest ground:
+  depression floors, dry basins below sea level, the feet of escarpments and
+  now and then a fault. Only sandstone and limestone basins hold enough to
+  feed wells, so a large desert on such rock has a handful to a few dozen
+  oases and one on old shield rock or high ranges few or none; a world with
+  its ice-age history turned off has none, and dry ground by the sea is not
+  an oasis, as water that shallow at the shore is salty. Elsewhere the water
+  under a desert lies deep, often hundreds of metres down.
+- Desert towns gather at the oases: fields within reach of one are watered
+  all year, towns stop beside them, and a town at an oasis has a spring in
+  its town plan. The irrigation map and the Agricultural calendar show them,
+  and the oases named on the landmarks map and in the gazetteer are the same
+  ones.
+- The cell inspector opens on a short summary of the place (name, height,
+  climate class, biome, water and the nearest settlement), with its full
+  readings in Why here?, Terrain, Climate, Water, Life and Story sections
+  that stay open from cell to cell. On ground no settlement farms, it says
+  the ground "could be irrigated" rather than describing irrigated fields.
+- **Weather Year › Sky & planet** shows a place's sky: day and night, polar
+  day and night, auroras, the paths of solar eclipses, moon phases, a night
+  sky and impact zones, with Play running the local clock. The date reads in
+  the world's own calendar, the clock as local solar time, and clicking the
+  picture moves the observer. Sky setup adds up to four more moons, six
+  companion planets, 64 named impact zones and twelve constellation names,
+  saved with the world; they change only the sky, not the tides, climate or
+  ground.
 - Weather Year adds readings of the saved year: pressure belts and winds,
   windward and leeward slopes, onshore and offshore winds, the hot season,
   strong winds, ice cooling the air, waters that favour algal blooms and a
   clean waterways view, with clouds that follow the rain and sea ice that
   drifts with the wind. They describe the saved seasons; they are not
   forecasts.
-- Weather Year › Sky & planet shows a place's sky: day and night, polar day
-  and night, auroras, the paths of solar eclipses, moon phases, a night sky
-  and impact zones, with Play running the local clock. A Date slider reads
-  in the world's own calendar with its season, a clock slider reads as local
-  solar time, clicking the picture moves the observer, and each layer has a
-  key. Sky setup adds up to
-  four more moons, six companion planets, 64 named impact zones and twelve
-  constellation names; it is saved with the world and travels with backups
-  and rebuilds. Extra bodies and impacts change only the sky, not the tides,
-  climate or ground.
-- Tiny islands near a larger natural region of the same terrain and climate
-  now belong to that region instead of each becoming a region of its own.
-- Sky & planet reads back moon, planet and constellation names with
-  accents correctly on Windows.
-- The Hack's-law reading in the world health report no longer credits a
-  small river with a neighbouring river's basin where the two share a mouth.
-- Desert towns gather at the oases: fields within reach of one are watered
-  all year, towns stop beside them, and a town at an oasis gets a spring in
-  its town plan. The irrigation map and the Agricultural calendar show them.
-- The cell inspector no longer describes irrigated fields where nobody
-  farms: on ground no settlement stands on, its water reading says the ground
-  "could be irrigated" from a river, oasis or flood, and that no settlement
-  farms it yet.
-- The cell inspector opens on a short summary of the place (name, height,
-  climate class, biome, water and the nearest settlement); the full readings
-  sit in Why here?, Terrain, Climate, Water, Life and Story sections you
-  open, and the ones you leave open stay open from cell to cell.
-- Generated worlds lose the occasional submarine mountain plateau far
-  offshore (now a trench with an island arc behind it), and where a trench
-  changes kind along a plate edge the sea floor no longer gets one twice as
-  deep and wide.
+- The occasional submarine mountain plateau far offshore is now a trench
+  with an island arc behind it, and where a trench changes kind along a
+  plate edge the sea floor no longer gets one twice as deep and wide.
+- Each world keeps a record of where the waves cut a coast back and where
+  they raised a cliff, in its saved data and the scientific data export.
+- The world health report's reading of river length against basin area no
+  longer credits a small river with a neighbour's basin where the two share
+  a mouth.
 
 ## Speed and memory
 
-- Dragging and zooming the World map is smooth again: a drag that ran at 7
-  to 12 frames a second now keeps up with the screen, on Quick and Full
-  worlds alike, and the map no longer asks for cell readings or sharper
-  tiles while it is being dragged.
-- Two-finger scrolling and pinching on a trackpad zoom the map smoothly, in
-  proportion to the gesture, instead of jumping a fixed step for every tiny
-  scroll event. A mouse wheel still zooms one familiar step per notch, about
-  the pointer.
-- The app does less work while the map just sits there: the spinning
-  planet's coordinates update four times a second, and the help hints no
-  longer rescan the whole page several times a second.
-- The time left on a build or rebuild is now worked out from each stage of
-  the build and how fast this machine has done it so far, instead of a
-  straight line through the progress bar. A rebuild that used to say about
-  40 minutes and finish in 10 now says close to what it takes, and the
-  figure keeps updating during long quiet stages instead of counting down to
-  nothing.
-- A rebuild of a world without atlas plates no longer sits under a third of
-  the bar for most of the run and then jumps to the end.
-- Until the first stage has finished, the build window and the progress dock
-  give a range ("about 2–5 min left") rather than one exact-looking figure;
-  then one figure and how sure it is.
-- The rebuild review now says roughly how long the rebuild will take, for
-  whole, local and partial rebuilds, using the same range the rebuild then
-  starts with. Rebuilds are timed and remembered on this machine, so later
-  estimates use its own speed.
-- The build window's memory line now shows the whole app, as the system's
-  monitor counts it, with the build's and the window's shares beside it
-  ("CartoVox using 24 GB (build 11 GB, window 13 GB)"). It used to show only
-  the build's part.
-- A build no longer keeps the data the app had read for open worlds sitting
-  beside it (about 200 MB per Full world opened), and on Windows it hands
-  back the memory it was keeping for reuse when the machine runs short.
-- On macOS, zooming World › Map with the wheel, a trackpad or a pinch no
-  longer stutters for a moment as the zoom starts, most noticeably on Full
-  worlds.
-- New worlds build a little faster (on our test machine about 11% for
-  Sketch and 4% for Quick and Full), mostly because coats of arms are drawn
-  side by side when memory allows; Low memory still draws them one at a
-  time. Rebuilds and name edits finish 5–10% sooner, and city plans need
-  less memory while their paper is drawn.
-- Reinstalling the app no longer throws away the build stages a world has
-  saved, so the next quick rebuild can still start partway through.
-- The Library opens with less to load: the export tools wait until you open
-  a world or choose a backup to import.
-- Renaming a story pin or making other edits that place no deposits no
-  longer makes the mineral deposits layer work everything out again.
+- **Panning and zooming the World map is smooth:** a drag that ran at 7 to
+  12 frames a second keeps up with the screen on Quick and Full worlds, and
+  the map asks for no readings or sharper tiles while it moves. Trackpad
+  scrolling and pinching zoom in proportion to the gesture, a mouse wheel
+  zooms one step per notch about the pointer, and on macOS a zoom no longer
+  stutters as it starts.
+- **The time left is close to the truth.** It is worked out from each stage
+  of the build and how fast this machine has done it, so a rebuild that said
+  about 40 minutes and took 10 now says close to what it takes, and the
+  figure keeps moving through long quiet stages. Until the first stage
+  finishes it is a range ("about 2–5 min left"). The rebuild review gives
+  the same estimate before you start, and rebuilds are timed on this machine
+  so later estimates use its own speed.
+- The build window's memory line shows the whole app as the system's monitor
+  counts it, with the build's and the window's shares ("CartoVox using 24 GB
+  (build 11 GB, window 13 GB)").
+- A build no longer keeps the data read for open worlds beside it (about 200
+  MB per Full world opened), and on Windows it hands back reserved memory
+  when the machine runs short.
+- New worlds build a little faster (about 11% for Sketch and 4% for Quick
+  and Full on the reference Mac), mostly because coats of arms are drawn
+  side by side when memory allows; rebuilds and name edits finish 5–10%
+  sooner, and city plans need less memory.
+- The app does less while the map sits idle, the Library opens with less to
+  load, reinstalling keeps the build stages a world has saved so a quick
+  rebuild can still start partway, and edits that place no deposits leave
+  the mineral deposits alone.
 
 ## Saving, updating and the Library
 
-- Each world in the Library now shows how long its last build took on your
-  computer, what kind of build it was (a new world, a whole rebuild, a local
-  rebuild, a version update or a resolution upgrade) and at which tier. The
-  world's details list its earlier builds too, and the World tab's "How this
-  world was built" panel gives the full short history with dates. Copies and
-  backups keep these times. Worlds last built before this version show no
-  time until they are next rebuilt.
-- Start something new shows its four routes (Generate a world, Import a map,
-  Draw a world, Begin with Deep Time) as compact named buttons in one row on
-  desktop, two columns on smaller windows and full rows on phones. The time,
-  memory and disk estimate is shown in Build, beside the button it is for.
-- The Library has a World collection: an illustrated card for each world,
-  with its measured traits, favourites, search, and filters for available,
-  archived and rarer editions. Clicking a card's art opens a larger view;
-  Share uses your device's share sheet or downloads a PNG. More info shows
-  the world's state and backups. A world gets its card when it finishes
-  building or importing (an older world, the first time you change it);
-  opening the Library never writes into your worlds. Cards stay on this
-  device, follow a renamed world folder, move with your save folder and are
-  included in Download backup.
-- Discover a world opens Create ready to build from a fresh random seed,
-  and the finished world draws its card's edition: Common (78.89%),
-  Uncommon (20%), Rare (1%), Legendary (0.1%) or Mythic (0.01%), each with
-  its own frame. Editions are only for show: every feature is available at
-  every edition, and copying, updating or restoring a world never draws
-  again. Typing a seed, applying a recipe, or choosing an imported map, a
-  Deep Time era or a candidate instead turns Discover off.
+- **The World collection.** The Library shows an illustrated card for each
+  world, with its measured traits, favourites, search and filters for
+  available, archived and rarer editions. Click a card's art for a larger
+  view; Share uses your device's share sheet or downloads a PNG. A world
+  gets its card when it finishes building or importing (an older world, the
+  first time you change it); cards stay on this device, follow a renamed
+  world and are included in Download backup.
+- Discover a world opens Create ready to build from a fresh random seed, and
+  the finished world draws its card's edition: Common, Uncommon (20%), Rare
+  (1%), Legendary (0.1%) or Mythic (0.01%), each with its own frame.
+  Editions are only for show, every feature is available at every edition,
+  and copying, updating or restoring a world never draws again.
 - Archive to save space saves a verified project backup beside the world's
   card and moves the world to the Trash, showing first how much space it
-  will free; the space comes back when the Trash is emptied or after 30
-  days. Restore world brings it back under its own name and folder, with
-  its card, without building it again, and scenes linked to it stay as they
-  are. If the app closes partway, the world that is still there wins and
-  nothing is lost.
-- Download backup no longer saves an error message as a backup when saving
-  fails. Backups now include saved projections, display sheets, reference
-  pages and Render Studio exports, and a restore can hold up to 100,000
-  files and 40 GB.
-- A terrain-only rebuild of a world whose plates have broken into pieces no
-  longer refuses its saved plate map as a bad drawing.
-- Regenerating a world made with an earlier build renames its natural
-  regions and many of its places, because tiny islands now share a region
-  with the matching coast beside them; the update notice says so.
-- A world restored from a compact backup no longer looks like an interrupted
-  build just because its generated Compendium pages were left out of the
-  backup.
-- The Library's sections (Start something new, World Library, World
-  collection, Trash) share one heading style, and the four ways to start a
-  world look alike until you point at one.
-- The description a world was made from is labelled Design brief in the
-  World overview and the Library, so its sentences are not read as facts
-  about the map; the World overview pairs it with each clause's outcome,
-  including what the build measured for every checked request and which
-  goals were not met or never built.
-- The World overview says "Full world complete" after a Full build; it used
-  to say "Quick world complete" whatever tier you built at.
-- A world still being built no longer shows "0 continents · 0 M km²" on its
-  Library card; it says its continents and land are not solved yet, and the
-  World overview says the same for any figure not measured.
-- Island counts say what they count: the Library reads "1 island over 40,000
-  km² · 13 over 8,000 km²" rather than "1 island" beside a landmass table of
-  thirteen, and the landmass table names the sizes too.
+  frees. Restore world brings it back under its own name and folder without
+  building it again.
+- Each world in the Library shows how long its last build took on your
+  computer, what kind of build it was and at which tier; its details and the
+  World tab's "How this world was built" list the earlier builds. Worlds
+  last built before this version show no time until they are next rebuilt.
 - Rename a world straight from its Library card, the Continue panel or the
   World overview; its maps, dossier, lore and folder follow the new name.
+- Start something new shows its four routes as compact named buttons, and
+  the Library's sections share one heading style. The time, memory and disk
+  estimate sits in Build, beside its button.
+- The description a world was made from is labelled Design brief in the
+  World overview and the Library, paired with what became of each clause and
+  what the build measured for every checked request.
+- The World overview names the tier a world was built at, a world still
+  being built says its continents and land are not solved yet instead of "0
+  continents", and island counts say what they count ("1 island over 40,000
+  km² · 13 over 8,000 km²").
+- Saving a project backup no longer saves an error message as the backup
+  when it fails. Backups include saved projections, display sheets,
+  reference pages and Render Studio exports, and a restore can hold up to
+  100,000 files and 40 GB. A world restored from a compact backup no longer
+  looks like an interrupted build.
+- A terrain-only rebuild of a world whose plates have broken into pieces no
+  longer refuses its saved plate map as a bad drawing.
 
 ## Settings and the app
 
-- World › Tools keeps each tool under its own heading (Report with Inspect,
-  Coast Lab with Geography, Political hierarchy with Peoples, Advisor with
-  Simulation) in two columns that scroll, so larger text no longer pushes
-  tools out of sight.
-- Hover help no longer disappears now and then as you move between controls
-  or after a menu rearranges itself.
-- The World dock and Map aids keep following the interface language when it
-  is set before start-up or changed later.
-- Panels across the app were tidied: short World tools are only as tall as
-  their content, open map menus stay above the task rail, the phone header
-  shows the app mark beside Search, Manuscript's phone panel bar gives its
-  seven places the full row, Compendium's lists match each other, Atlas
-  tabs stay on one row on phones, travel route choices wrap instead of
-  scrolling sideways, battle setup leaves out empty columns, and Campaign,
-  scene map and Create controls line up with their labels at every size.
+- World › Tools keeps each tool under its own heading (Inspect, Geography,
+  Peoples, Simulation) in two columns that scroll, so larger text no longer
+  pushes tools out of sight.
+- Hover help no longer disappears as you move between controls, and a
+  control you reach with the Tab key keeps its explanation on screen.
+- Unavailable buttons and fields show a plain, muted outline instead of a
+  dashed one; dashed outlines are kept for drop zones and empty places.
+- In Advanced, Sky & planet keeps the moon settings in use with tides off,
+  and the Nations preview keeps realm reach, wilderness share and the realm
+  grid in use with realms or roads off; each setting's help says so.
+- More of the app follows your interface language: the World dock and Map
+  aids when the language is set before start-up or changed later, and
+  Create's area notes, counts, setup checks and the reasons it refuses an
+  area's size or position or a pasted list of seeds.
+- Panels across the app were tidied for every screen size, phones included.
 - On Windows, removing a folder (old rebuild drafts, emptied Trash entries,
   finished imports) no longer stops half way when a file in it is read-only
   or briefly in use.
-- Unavailable buttons and fields now show a plain, muted outline instead of
-  a dashed one, everywhere in the app; dashed outlines are kept for drop
-  zones and empty places. The map-layer buttons that make a map on request
-  no longer use a dashed edge either.
-- A control you reach with the Tab key keeps its explanation on screen when
-  the panel scrolls to show it.
-- Advanced settings no longer says the moon settings do nothing with tides
-  off, or that realm reach, wilderness share and the realm grid do nothing
-  with realms or roads off. Sky & planet and the Nations preview still use
-  them, and each setting's help now says so.
-- The rebuild review, and the other short questions the app asks in the same
-  dialog, start their first line clear of the header's rule.
 
 ## Known limits
 
-- On Windows the memory line has not yet been checked against Task Manager
-  on a real machine; it counts each part the way Task Manager does.
-- The Coast Lab draws one colour per simulation cell: a single fjord or cay
-  narrower than a cell does not show at this scale, and the panel says how
-  large a cell is.
-- A simulation cell on the Full grid is about 27 km across, so only the
-  largest barrier, lagoon, spit and atoll systems are built as ground there.
-  Smaller ones, and every one on Quick and Sketch, are recorded for closer
-  regional maps to draw and are not yet drawn on the world map.
-- The description is read in English whatever the interface language.
-- A narrow strait or land bridge can still come out differently between a
-  candidate card and the finished world; the detailed preview's warning
-  says where that is likely, not what will happen.
-- The new interface text is translated into every interface language but
-  has not yet been read by native speakers.
+- The Coast Lab draws one colour per simulation cell, so a fjord or cay
+  narrower than a cell does not show there; the panel says how large a cell
+  is. A Full-grid cell is about 27 km across, so only the largest barrier,
+  lagoon, spit and atoll systems are built as ground on the world map;
+  smaller ones, and every one on Quick and Sketch, are drawn only in child
+  maps and the HD region.
 - An oasis is one cell of the world's grid, a few thousand square kilometres
   on a Quick world. Whether its water is fresh or brackish is not modelled
   away from the shore.
+- A narrow strait or land bridge can still come out differently between a
+  candidate card and the finished world; the detailed preview's warning says
+  where that is likely, not what will happen.
+- The description is read in English whatever the interface language.
+- The new interface text is translated into every interface language but has
+  not yet been read by native speakers.
+- On Windows the memory line has not yet been checked against Task Manager
+  on a real machine; it counts each part the way Task Manager does.
