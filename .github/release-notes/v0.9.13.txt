@@ -32,6 +32,12 @@ This note grows as the work lands.
   ships and travellers pass them.
 - Applying an edit refreshes the map's Landmarks overlay straight away, so a
   road, railway or wall you just added shows without reopening the world.
+- The live Sculpt preview sharpens as you zoom in, matching the base map
+  instead of turning into blurry squares.
+- When a shape or brush is finer than your world's cells can hold, Sculpt
+  says so in plain words and offers to refine a child map of that spot to
+  sculpt on. On polygons, the Size control is labelled as the edge fade it
+  is.
 
 ## Maps and exports
 
