@@ -387,10 +387,17 @@ def get_world(world_id: str) -> Optional[Dict[str, Any]]:
     if checks is None:
         checks = (saved_continent_checks(world.get("brief") or {}, count)
                   if count is not None else [])
+    # A world built from a chosen Import/Draw card answers that card's own
+    # promises, measured on its saved ground as the card was.
+    promise = read_promise(world_dir)
+    from .import_candidates import saved_checks as saved_card_checks
+    card_checks = saved_card_checks(world_dir, promise)
+    if card_checks:
+        checks = [*checks, *card_checks]
     world["story_checks"] = checks
     # A world built from a chosen candidate says which of the card's
     # promises the saved world kept.
-    world["candidate_promise"] = promise_report(read_promise(world_dir), checks)
+    world["candidate_promise"] = promise_report(promise, checks)
     # Distance tools need the radius of this exact saved planet. Keep the
     # browser contract narrow rather than sending the whole resolved recipe,
     # and cover legacy worlds whose manifest predates resolved_config.

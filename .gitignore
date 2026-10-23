@@ -325,3 +325,4 @@ services/delta-service/node_modules/
 !docs/testing/create-generation-expansion-2026-10-21.md
 # How a translator reviews a language catalogue (the review packets link here).
 !/docs/interface-language-review.md
+!docs/scientific-evidence/import-candidates-2026-10-23/*.md

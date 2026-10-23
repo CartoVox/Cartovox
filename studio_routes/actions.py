@@ -187,6 +187,51 @@ def post_variations(body: Body, _params: Mapping[str, str],
     )))
 
 
+def post_import_candidates(body: Body, _params: Mapping[str, str],
+                           context: Context) -> JsonResponse:
+    """Candidates for an imported or drawn map (world/import_candidates.py).
+
+    The request is the build's own: the map upload and the structural
+    inputs, without a seed. ``plan_only`` draws two seeds and says what the
+    map leaves to choose; otherwise ``count`` cards of a seed stream. Both
+    run as progressive searches behind the memory gate, like Generate's.
+    """
+    if body.get("job_id"):
+        return progressive_search(body, lambda *_args: None)
+    from studio_routes.jobs import _terrain_upload
+    from world.import_candidates import COUNTS, search
+    from world.generation_inputs import structural_inputs
+    plan_only = body.get("plan_only") is True
+    count = body.get("count", 12)
+    if isinstance(count, bool) or count not in COUNTS:
+        return JsonResponse(error_body(Text("Choose 6, 9 or 12 candidates.")), 400)
+    search_seed, error = number_field(body, "search_seed", 60613)
+    if error is not None:
+        return error
+    if not 0 <= search_seed <= 2_147_483_647:
+        return JsonResponse({"error": "search_seed must be between 0 and 2147483647"}, 400)
+    try:
+        terrain = _terrain_upload(body.get("terrain_import"),
+                                  str(_context(context, "worlds_root")()))
+    except (ValueError, TypeError, binascii.Error, OSError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    inputs = structural_inputs(body)
+    if inputs["brief"]:
+        from world.brief import build_refusal
+        refusal = build_refusal(inputs["brief"])
+        if refusal:
+            return JsonResponse({"error": refusal}, 400)
+
+    def run(progress, cancelled):
+        return search(inputs, terrain, count=count, search_seed=search_seed,
+                      plan_only=plan_only, on_progress=progress, cancelled=cancelled)
+
+    progressive = progressive_search(body, run)
+    if progressive is not None:
+        return progressive
+    return JsonResponse(run(None, None))
+
+
 def post_preview(body: Body, _params: Mapping[str, str],
                  _context: Context) -> JsonResponse:
     from world.brief import normalize_brief, validate_brief
@@ -845,6 +890,7 @@ ACTION_ROUTES = (
     _exact("/api/import-workshop/labels", post_import_workshop_labels),
     _exact("/api/import-workshop/mosaic", post_import_workshop_mosaic),
     _exact("/api/import-workshop/merge-vectors", post_import_workshop_merge_vectors),
+    _exact("/api/import-workshop/candidates", post_import_candidates),
     _exact("/api/tracing-drafts", post_tracing_drafts),
     _exact("/api/drawing-drafts", post_drawing_drafts),
     _exact("/api/world-canvas/export", post_world_canvas_export),

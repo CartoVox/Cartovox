@@ -854,8 +854,17 @@ def _drawn_cover(cover: Any, preparation: dict) -> dict:
             "classes": {k: v for k, v in shares.items() if v > 0}}
 
 
-def _run_generation(handle, spec, promise: Mapping[str, Any] | None) -> None:
-    """Generate, with the chosen candidate's promise written beside the world first."""
+def _run_generation(handle, spec, promise: Mapping[str, Any] | None,
+                    promise_extra: Callable[[], Mapping[str, Any] | None] | None = None) -> None:
+    """Generate, with the chosen candidate's promise written beside the world first.
+
+    ``promise_extra`` measures a chosen Import/Draw card again from the
+    build's own request (world/import_candidates.py), on the job's thread.
+    """
+    if promise is not None and promise_extra is not None:
+        extra = promise_extra()
+        if extra:
+            promise = {**promise, **extra}
     if promise is not None:
         from world.candidate_promise import write as write_promise
         write_promise(spec.out_dir, promise)
@@ -969,8 +978,19 @@ def post_generate(body: Body, context: Context,
     # Built from a chosen candidate: the card's promise is kept with the
     # world, beside whether this build was given the inputs it was drawn from.
     from world.candidate_promise import promise_record
-    promise = promise_record(body.get("candidate"), seed=seed,
-                             build_inputs_hash=inputs_hash(inputs))
+    candidate = body.get("candidate")
+    promise_extra = None
+    if terrain is not None and isinstance(candidate, Mapping) \
+            and candidate.get("variation_kind") == "import":
+        # A card of an imported or drawn map names the map with its inputs.
+        from world import import_candidates
+        promise = promise_record(candidate, seed=seed,
+                                 build_inputs_hash=import_candidates.inputs_hash(inputs, terrain))
+        promise_extra = (lambda: import_candidates.promise_extra(inputs, terrain, candidate)) \
+            if promise is not None else None
+    else:
+        promise = promise_record(candidate, seed=seed,
+                                 build_inputs_hash=inputs_hash(inputs))
 
     foundation_path = ""
     if foundation_history_id:
@@ -1035,7 +1055,7 @@ def post_generate(body: Body, context: Context,
     return _launch(context, JobLaunch(
         world_id=world_id, seed=seed, preset=preset, first_line=opening,
         first_step="Preparing the simulation…",
-        runner=lambda handle: _run_generation(handle, spec, promise),
+        runner=lambda handle: _run_generation(handle, spec, promise, promise_extra),
         kind="generation", cancellable=True, world_dir=out_dir,
         exclusive=True, exclusive_conflict=_generation_conflict,
         memory_estimate_bytes=memory_bytes,
