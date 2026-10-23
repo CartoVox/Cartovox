@@ -136,6 +136,15 @@ def job_card(world_id: str, job: Mapping[str, Any]) -> dict[str, Any]:
 # Failure classification and output state
 # ---------------------------------------------------------------------------
 
+#: A rebuild that failed and put its world back: nothing is lost, and the
+#: same request can be made again.
+UNCHANGED_FAILURE = {
+    "kind": "world_unchanged", "retryable": True,
+    "advice": ("The world is as it was before this rebuild, and nothing was "
+               "lost. Try again, or rebuild the whole world instead."),
+}
+
+
 def classify_failure(error: BaseException, *, kind: str = "generation",
                      atlas_phase: bool = False) -> dict[str, Any]:
     """Explain a failed job in terms of what an author can do next.
@@ -633,7 +642,9 @@ class JobHandle:
 
     def fail(self, error: BaseException, current_step: str | None = None, *,
              log_traceback: bool = True, eta: int | None = None,
-             clear_atlas_phase: bool = False) -> None:
+             clear_atlas_phase: bool = False, world_unchanged: bool = False) -> None:
+        """``world_unchanged``: the rebuild failed after it began writing, and
+        its world's files were put back as they were (world/publication.py)."""
         with self.lock:
             job = self.job()
             if job is None:
@@ -645,9 +656,9 @@ class JobHandle:
                 job["current_step"] = current_step
             if log_traceback:
                 job["logs"].append(f"[ERROR] {traceback.format_exc()}")
-            job["failure"] = classify_failure(
+            job["failure"] = (dict(UNCHANGED_FAILURE) if world_unchanged else classify_failure(
                 error, kind=str(job.get("kind") or ""),
-                atlas_phase=bool(job.get("atlas_phase")))
+                atlas_phase=bool(job.get("atlas_phase"))))
             if clear_atlas_phase:
                 job["atlas_phase"] = False
             job["outputs"] = dict(job.get("outputs") or {})

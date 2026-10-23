@@ -99,6 +99,10 @@ def test_interrupted_world_rebuilds_from_library_with_writing_kept(atlas_page):
         note = world / "codex/Author_Notes.md"
         note.write_text("Keep the harbour's founding story exactly as I wrote it.")
         begin(world)
+        # A kept copy of the finished world would put it back on the next
+        # Library read (world/publication_rollback.py); without one, as when
+        # the disk had no room for it, the author rebuilds from the Library.
+        shutil.rmtree(world / ".publication-rollback")
         writing(world)
         (world / "WORLDBOOK.md").write_text("An interrupted output, not a complete world")
         assert not verify(world)["verified"]

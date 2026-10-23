@@ -29,6 +29,24 @@ from .windows_safe import rename_path, replace_file
 # Revision restore, erosion acceptance, resolution upgrade, re-simulation
 # ---------------------------------------------------------------------------
 
+def _left_as_it_was(world_dir: str, committed: bool, put_back=None) -> bool:
+    """Whether a failed rebuild left the world it started from.
+
+    Before the commit nothing was replaced. After it, the publication puts
+    the files back as they were when the build began
+    (world/publication_rollback.py); ``put_back`` undoes what the job itself
+    wrote before that.
+    """
+    if not committed:
+        return True
+    from . import publication
+    if publication.rolled_back(world_dir) is None:
+        return False
+    if put_back is not None:
+        put_back()
+    return True
+
+
 @dataclass(frozen=True)
 class RestoreSpec:
     world_id: str
@@ -83,6 +101,18 @@ def run_restore(handle: JobHandle, spec: RestoreSpec) -> None:
     except Exception as exc:
         _set_project_status(world_dir, "incomplete")
         handle.fail(exc)
+
+
+#: What the job card says when a rebuild failed after it began writing and
+#: the world's files were put back as they were.
+_UNCHANGED_STEP = "Rebuild failed; the world is as it was before it started"
+
+
+def _fail(handle: JobHandle, error: BaseException, unchanged: bool) -> None:
+    if unchanged:
+        handle.fail(error, _UNCHANGED_STEP, world_unchanged=True)
+    else:
+        handle.fail(error)
 
 
 @dataclass(frozen=True)
@@ -146,7 +176,7 @@ def run_erosion_accept(handle: JobHandle, spec: ErosionAcceptSpec) -> None:
             "offered so the maps and the archive cannot disagree.")
 
     def _put_back_previous_settings() -> None:
-        if committed or previous_config is None:
+        if previous_config is None:
             return
         fd, temporary = tempfile.mkstemp(prefix=".erosion-", dir=world_dir)
         with os.fdopen(fd, "wb") as out:
@@ -172,7 +202,8 @@ def run_erosion_accept(handle: JobHandle, spec: ErosionAcceptSpec) -> None:
         handle.complete(f"Finished in {time.time() - started:.1f}s",
                         eta=None, clear_atlas_phase=False)
     except GenerationCancelled as exc:
-        _put_back_previous_settings()
+        if not committed:
+            _put_back_previous_settings()
         _set_project_status(world_dir, "incomplete" if committed else before_status)
         subject = spec.subject.replace("_", " ")
         handle.cancelled(exc, f"{subject.capitalize()} run cancelled",
@@ -180,10 +211,11 @@ def run_erosion_accept(handle: JobHandle, spec: ErosionAcceptSpec) -> None:
                          f"safe boundary; the previous {subject} settings are "
                          "back in place.")
     except Exception as exc:
-        _put_back_previous_settings()
-        _set_project_status(
-            world_dir, "incomplete" if committed else before_status)
-        handle.fail(exc)
+        if not committed:
+            _put_back_previous_settings()
+        unchanged = _left_as_it_was(world_dir, committed, _put_back_previous_settings)
+        _set_project_status(world_dir, before_status if unchanged else "incomplete")
+        _fail(handle, exc, committed and unchanged)
 
 
 @dataclass(frozen=True)
@@ -401,12 +433,14 @@ def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
     except Exception as exc:
         if previous_foundation is not None and not committed:
             terrain_snapshot.restore_files(world_dir, previous_foundation)
-        # Before the commit the saved world is untouched.  After it, the
-        # archive holds the rebuilt fields while the active revision still
-        # describes the previous ones, and no revision records the new state.
-        _set_project_status(
-            world_dir, "incomplete" if committed else before_status)
-        handle.fail(exc)
+        # Before the commit the saved world is untouched. After it, the last
+        # completed build's files are put back; only when that could not be
+        # done does the archive hold the failed build's fields.
+        unchanged = _left_as_it_was(
+            world_dir, committed, None if previous_foundation is None
+            else lambda: terrain_snapshot.restore_files(world_dir, previous_foundation))
+        _set_project_status(world_dir, before_status if unchanged else "incomplete")
+        _fail(handle, exc, committed and unchanged)
 
 
 # ---------------------------------------------------------------------------
@@ -568,14 +602,22 @@ def run_version_update(handle: JobHandle, spec: VersionUpdateSpec) -> None:
             "[cancelled] The update stopped before the world was rewritten.")
     except Exception as exc:
         _hold_again()
-        _set_project_status(
-            world_dir, "incomplete" if committed else "completed")
+        unchanged = _left_as_it_was(
+            world_dir, committed,
+            None if held is None else lambda: atomic_write_json(held_path, held))
+        _set_project_status(world_dir, "completed" if unchanged else "incomplete")
         if kept and not committed:
             update.discard_kept(kept_staging)
         try:
             rebuild_index()
         except OSError:
             pass
-        handle.fail(exc, (
-            f"Update failed: {exc}. The previous version is in the Library "
-            f"as {spec.keep_name}.") if committed else None)
+        if committed and unchanged:
+            handle.fail(exc, (
+                f"Update failed: {exc}. The world is as it was before the update, "
+                f"and a copy of it is in the Library as {spec.keep_name}."),
+                world_unchanged=True)
+        else:
+            handle.fail(exc, (
+                f"Update failed: {exc}. The previous version is in the Library "
+                f"as {spec.keep_name}.") if committed else None)

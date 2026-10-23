@@ -78,7 +78,10 @@
           : job.kind === 'living_history'
             ? 'Scrub the Chronicle\'s years to watch the borders move.'
             : 'Saved.',
-      recovery: job.kind === 'animation_export' ? 'Previous animations are kept. Retry from the source’s Export animation controls.'
+      /* A rebuild that failed after it began writing puts its world back
+         (world/publication_rollback.py), so nothing needs recovering. */
+      recovery: job.failure?.kind === 'world_unchanged' ? 'The world is as it was before this rebuild; nothing was lost.'
+        : job.kind === 'animation_export' ? 'Previous animations are kept. Retry from the source’s Export animation controls.'
         : job.kind === 'atlas_pdf' ? 'The previous PDF is kept. Review freshness and retry from Export.' : sheets
         ? 'Completed sheets remain saved.'
         : 'Your recipe is kept.',

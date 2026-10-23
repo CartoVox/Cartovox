@@ -597,6 +597,20 @@ def test_duration_ranges_read_as_the_preflight_rounds_them():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_failed_rebuild_that_put_its_world_back_says_nothing_was_lost():
+    module = (WEB / "job-presentation.js").as_posix()
+    source = f"""
+      const p=require({json.dumps(module)});
+      console.log(JSON.stringify([
+        p.describe({{kind:'resimulate',status:'failed',failure:{{kind:'world_unchanged'}}}}).recovery,
+        p.describe({{kind:'resimulate',status:'failed',failure:{{kind:'simulation'}}}}).recovery]));
+    """
+    out = subprocess.run([NODE, "-e", source], capture_output=True, text=True, timeout=60)
+    assert json.loads(out.stdout) == [
+        "The world is as it was before this rebuild; nothing was lost.", "Your recipe is kept."]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_the_progress_track_reports_the_width_the_bar_shows():
     result = _run("""
       const track=node('track');track.removeAttribute=name=>track.setAttribute(name,'');

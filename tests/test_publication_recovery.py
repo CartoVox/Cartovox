@@ -95,9 +95,22 @@ def test_retirement_does_not_follow_recovery_directory_symlinks(tmp_path):
     assert not list(outside.iterdir())
 
 
-def test_interrupt_after_retirement_keeps_recoverable_files_and_incomplete_state(tmp_path):
+def test_interrupt_after_retirement_puts_the_retired_outputs_back(tmp_path):
     world = saved_world(tmp_path)
-    seal(world)
+    original = seal(world)
+    before = (world/'world_data.npz').read_bytes()
+    publication.begin(world)
+    publication.writing(world)
+    publication.retire_disabled_outputs(world, numerical=False, summary=False)
+    assert not (world/'world_data.npz').exists()
+    result = publication.recover(world)
+    assert result['verified'] and result['build_id'] == original['build_id']
+    assert (world/'world_data.npz').read_bytes() == before
+    assert len(list(world.glob('.retired-generated/*/*'))) == 2
+
+
+def test_interrupt_after_retirement_without_a_finished_build_stays_incomplete(tmp_path):
+    world = saved_world(tmp_path)
     publication.begin(world)
     publication.writing(world)
     publication.retire_disabled_outputs(world, numerical=False, summary=False)
@@ -132,14 +145,18 @@ def test_old_revision_alone_cannot_certify_mixed_numerical_fields(tmp_path, monk
 ])
 def test_every_delivered_surface_participates_in_completion_evidence(tmp_path, relative):
     world = saved_world(tmp_path)
-    seal(world)
+    original = seal(world)
+    before = (world / relative).read_bytes()
     publication.begin(world)
     publication.writing(world)
     (world / relative).write_bytes(b"partially replaced")
-    result = publication.recover(world)
+    result = publication.verify(world, original)
     assert not result["verified"]
     assert relative in result["changed"]
     assert (world / relative).read_bytes() == b"partially replaced"
+    # The copy kept before the build wrote puts it back as the finished build left it.
+    assert publication.recover(world)["verified"]
+    assert (world / relative).read_bytes() == before
 
 
 def test_derived_cache_is_outside_the_completion_seal(tmp_path):
@@ -189,12 +206,18 @@ os._exit(73)
     writing.parent.mkdir(parents=True)
     writing.write_text('{"text":"Keep the sentence I just wrote"}')
     monkeypatch.setattr("world.paths.worlds_root", lambda: tmp_path)
-    expected = "completed" if boundary in (0, 4) else "incomplete"
+    # A finished build is promoted; any other exit puts the last finished
+    # build's files back from the copy kept before the build wrote anything.
+    expected = "completed"
     assert studio._reconcile_interrupted_generations() == [{"world_id": world.name, "status": expected}]
     assert writing.read_text() == '{"text":"Keep the sentence I just wrote"}'
     assert studio._reconcile_interrupted_generations() == []
-    if boundary == 0:
+    assert not (world / ".publication-rollback").exists()
+    if boundary < 4:
         assert json.loads((world / publication.FILENAME).read_text())["build_id"] == original["build_id"]
+        assert publication.verify(world)["verified"]
+        assert json.loads((world / "world_summary.json").read_text())["planet"]["highest_point_m"] == 100
+        assert (world / "01_relief.png").read_bytes() == b"old delivered output"
     if boundary == 4:
         assert publication.verify(world)["verified"]
     if expected == "completed":
@@ -291,11 +314,131 @@ def test_failed_geographic_check_retains_its_evidence_without_sealing_or_repairi
     assert diagnostic["failed_checks"] == [expected]
     assert diagnostic["counts"]["error"] == 1
     assert {path: (world / path).read_bytes() for path in before} == before
-    assert not publication.recover(world)["verified"]
-    assert json.loads((world / publication.FILENAME).read_text())["validation_failure"] == diagnostic
-    publication.abandon(world, begun, committed=True)
-    assert load_manifest(str(world))["project_status"] == "incomplete"
+    # Abandoning the unsealed build puts the last finished one back and
+    # keeps the failed checks beside it; the author's new writing stays.
+    assert publication.abandon(world, begun, committed=True)
+    assert publication.verify(world)["verified"]
+    assert json.loads((world / "world_lore.json").read_text()) == {"world_name": "Old world"}
+    journal = json.loads((world / publication.FILENAME).read_text())
+    assert journal["build_id"] == previous["build_id"]
+    assert journal["rolled_back"]["build_id"] == begun["build_id"]
+    assert publication.rolled_back(world)["validation_failure"] == diagnostic
+    assert load_manifest(str(world))["project_status"] == "completed"
     assert writing.read_text() == '{"text":"Keep this new sentence"}'
+
+
+def _failing_checks(monkeypatch):
+    check = {"id": "hydrology.terrain_repair", "status": "error", "location": None,
+             "message": "delta differs from its saved before/after heights", "evidence": {}}
+    monkeypatch.setattr("world.scientific_validation.validate_saved_world", lambda _world: {
+        "schema_version": 1, "counts": {"pass": 0, "warning": 0, "error": 1},
+        "passed": False, "integrity_passed": False, "checks": [check]})
+
+
+def _tree(world):
+    return {path.relative_to(world).as_posix(): path.read_bytes()
+            for path in world.rglob("*") if path.is_file()
+            and path.name not in (publication.FILENAME, "world.json")}
+
+
+def test_a_failed_build_puts_back_every_file_it_replaced_added_or_removed(tmp_path, monkeypatch):
+    world = saved_world(tmp_path)
+    previous = seal(world)
+    before = _tree(world)
+    begun = publication.begin(world)
+    assert begun["rollback"]
+    publication.writing(world)
+    with np.load(world / "world_data.npz") as archive:
+        fields = dict(archive)
+    fields["elevation"][:] = 900
+    np.savez(world / "world_data.npz", **fields)  # written in place, as maps are
+    (world / "22_new_map.png").write_bytes(b"new map")
+    (world / "plates/new_region").mkdir()
+    (world / "plates/new_region/sheet.png").write_bytes(b"new plate")
+    (world / "01_relief.png").unlink()
+    (world / "overrides.json").write_text('{"elevation_nudges":[{"id":"failing"}]}')
+    (world / "lore_overrides.json").write_text('{"links":"followed"}')
+    # The author's own writing while the build ran is theirs, not the build's.
+    manuscript = world / "codex/novels/my-book/manuscript.json"
+    manuscript.parent.mkdir(parents=True)
+    manuscript.write_text('{"text":"Keep this new sentence"}')
+    (world / "campaigns.json").write_text('{"campaigns":[]}')
+    (world / "world_brief.json").write_text('{"premise":"typed while it rebuilt"}')
+    _failing_checks(monkeypatch)
+    with pytest.raises(ValueError, match="hydrology.terrain_repair"):
+        publication.finish(world)
+    assert publication.abandon(world, begun, committed=True)
+    after = _tree(world)
+    assert after.pop("codex/novels/my-book/manuscript.json") == b'{"text":"Keep this new sentence"}'
+    assert after.pop("campaigns.json") == b'{"campaigns":[]}'
+    assert after.pop("world_brief.json") == b'{"premise":"typed while it rebuilt"}'
+    assert after == before
+    assert not (world / "plates/new_region").exists()
+    assert not (world / ".publication-rollback").exists()
+    assert publication.verify(world)["build_id"] == previous["build_id"]
+    assert publication.rolled_back(world)["build_id"] == begun["build_id"]
+    assert load_manifest(str(world))["project_status"] == "completed"
+
+
+def test_a_world_that_no_longer_matched_its_record_is_put_back_as_it_was(tmp_path, monkeypatch):
+    world = saved_world(tmp_path)
+    seal(world)
+    (world / "01_relief.png").write_bytes(b"redrawn after the build was sealed")
+    before, journal = _tree(world), json.loads((world / publication.FILENAME).read_text())
+    begun = publication.begin(world)
+    publication.writing(world)
+    (world / "01_relief.png").write_bytes(b"failed build's map")
+    _failing_checks(monkeypatch)
+    with pytest.raises(ValueError):
+        publication.finish(world)
+    assert publication.abandon(world, begun, committed=True)
+    assert _tree(world) == before
+    restored = json.loads((world / publication.FILENAME).read_text())
+    assert restored.pop("rolled_back")["build_id"] == begun["build_id"]
+    assert restored == journal
+
+
+def test_a_cancel_before_the_commit_drops_the_kept_copy(tmp_path):
+    world = saved_world(tmp_path)
+    seal(world)
+    begun = publication.begin(world)
+    assert (world / ".publication-rollback").is_dir()
+    assert not publication.abandon(world, begun, committed=False)
+    assert not (world / ".publication-rollback").exists()
+    assert publication.recover(world)["verified"]
+
+
+def test_a_finished_build_drops_the_kept_copy(tmp_path):
+    world = saved_world(tmp_path)
+    seal(world)
+    publication.begin(world)
+    publication.writing(world)
+    (world / "01_relief.png").write_bytes(b"new map")
+    publication.finish(world)
+    assert not (world / ".publication-rollback").exists()
+    assert (world / "01_relief.png").read_bytes() == b"new map"
+    assert publication.rolled_back(world) is None
+
+
+def test_without_room_for_a_copy_a_failed_build_is_left_incomplete_as_before(tmp_path, monkeypatch):
+    world = saved_world(tmp_path)
+    seal(world)
+
+    def full_disk(*_args, **_kwargs):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr("world.publication_rollback._copy", full_disk)
+    begun = publication.begin(world)
+    assert begun["rollback"] is False and not (world / ".publication-rollback").exists()
+    publication.writing(world)
+    (world / "world_lore.json").write_text('{"world_name":"Failed world"}')
+    _failing_checks(monkeypatch)
+    with pytest.raises(ValueError, match="publication validation failed"):
+        publication.finish(world)
+    assert not publication.abandon(world, begun, committed=True)
+    assert json.loads((world / "world_lore.json").read_text()) == {"world_name": "Failed world"}
+    assert json.loads((world / publication.FILENAME).read_text())["phase"] == "writing"
+    assert load_manifest(str(world))["project_status"] == "incomplete"
 
 
 def test_failure_log_is_bounded_but_journal_keeps_all_checker_issues(tmp_path, monkeypatch):
@@ -317,6 +460,42 @@ def test_failure_log_is_bounded_but_journal_keeps_all_checker_issues(tmp_path, m
     journal = json.loads((world / publication.FILENAME).read_text())
     assert journal["validation_failure"]["failed_checks"] == [check]
     assert journal["phase"] == "writing" and not publication.verify(world)["verified"]
+
+
+def test_a_settings_rebuild_that_fails_its_checks_keeps_the_previous_settings(tmp_path, monkeypatch):
+    """The Erosion Lab writes the new settings before the rebuild begins, so
+    the kept copy holds them; the job puts the old ones back itself."""
+    from types import SimpleNamespace
+    from world import world_update_job_runners as runners
+
+    world = saved_world(tmp_path)
+    seal(world)
+    before = _tree(world)
+
+    def rebuild(*_args, commit_callback, **_kwargs):
+        begun = publication.begin(world)
+        try:
+            commit_callback()
+            publication.writing(world)
+            (world / "world_summary.json").write_text('{"planet":{"highest_point_m":900}}')
+            publication.finish(world)
+        except BaseException:
+            publication.abandon(world, begun, committed=True)
+            raise
+
+    monkeypatch.setattr("world.override.resimulate_with_overrides", rebuild)
+    _failing_checks(monkeypatch)
+    failed = []
+    handle = SimpleNamespace(log=lambda *_: None, progress=lambda *_: None, cancel=lambda: None,
+                             protect=lambda *_: None,
+                             fail=lambda error, step=None, **kwargs: failed.append((step, kwargs)))
+    updated = {**json.loads((world / "world_config.json").read_text()), "erosion_passes": 9}
+    runners.run_erosion_accept(handle, runners.ErosionAcceptSpec(
+        world.name, str(world), 5, "balanced", "More erosion", {"passes": 9}, updated))
+    assert failed == [(runners._UNCHANGED_STEP, {"world_unchanged": True})]
+    assert _tree(world) == before
+    assert publication.verify(world)["verified"]
+    assert load_manifest(str(world))["project_status"] == "completed"
 
 
 def test_unwritable_diagnostic_does_not_mask_the_original_validation_error(tmp_path, monkeypatch):

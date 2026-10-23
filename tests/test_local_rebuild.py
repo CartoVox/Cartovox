@@ -296,6 +296,82 @@ def test_a_local_rebuild_keeps_the_ground_for_the_next_one(worlds):
     assert ready, reason
 
 
+def test_a_rebuild_that_fails_its_saved_world_checks_leaves_the_world_as_it_was(
+        worlds, monkeypatch):
+    """The checks run once every file is written. A failure used to leave the
+    failed build's archive, maps, lore and edit list in the folder: the cell
+    inspector and the river lines answered from them, and the Library called
+    the world incomplete, offering only a rebuild of the same failing edits."""
+    import hashlib
+    from studio_routes.world_reference_reads import get_cell, get_river_lines
+    from world import publication, scientific_validation
+    from world.manager import _entry_from_dir
+    from world.manifest import ensure_manifest, load_manifest, record_revision, read_json
+    from world.world_update_job_runners import ResimulateSpec, run_resimulate
+
+    world = Path(os.environ["CARTOVOX_DATA_DIR"]) / "worlds" / "checks-fail"
+    shutil.copytree(worlds.built, world)
+    ensure_manifest(str(world), world_id=world.name, seed=7, project_status="completed")
+    record_revision(str(world), kind="generation", label="Generated",
+                    resolved_config=read_json(str(world / "world_config.json"), {}))
+    # History and the manifest's clock are not the world: the failed run's
+    # continuity snapshot of the world as it was may stay.
+    elsewhere = ("world.json", publication.FILENAME, "revisions/", "snapshots/")
+
+    def files():
+        return {path.relative_to(world).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+                for path in sorted(world.rglob("*")) if path.is_file()
+                and not path.relative_to(world).as_posix().startswith(elsewhere)}
+
+    lat, lon = _ridge_site(worlds.built)
+    line = {"id": "edit_line_fails", "domain": "hydrology", "action": "draw",
+            "feature_type": "river", "points": _line_points(worlds.built)}
+    edits = {**worlds.edits, "feature_removals": [line]}
+
+    def reads():
+        cell = get_cell(world.name, str(world), {"lat": [str(lat)], "lon": [str(lon)]}, {})
+        river = get_river_lines(world.name, str(world), {}, {})
+        return (cell.status, cell.body), (river.status, river.body)
+
+    before, read_before = files(), reads()
+    real = scientific_validation.validate_saved_world
+
+    def failing(root):
+        report = dict(real(root))
+        report["checks"] = [*report["checks"], {
+            "id": "hydrology.terrain_repair", "status": "error", "location": None,
+            "message": "delta differs from its saved before/after heights", "evidence": {}}]
+        report["passed"] = report["integrity_passed"] = False
+        return report
+
+    monkeypatch.setattr(scientific_validation, "validate_saved_world", failing)
+    failed = []
+    handle = SimpleNamespace(
+        log=lambda line: None, progress=lambda *args, **kwargs: None, cancel=lambda: None,
+        protect=lambda note: None, append_logs=lambda lines: None,
+        complete=lambda *args, **kwargs: pytest.fail("the forced failure must fail the job"),
+        fail=lambda error, step=None, **kwargs: failed.append((str(error), step, kwargs)))
+    run_resimulate(handle, ResimulateSpec(world.name, str(world), 7, "balanced", edits,
+                                          "append", local=True))
+    monkeypatch.setattr(scientific_validation, "validate_saved_world", real)
+    (message, step, flags), = failed
+    assert message.startswith("World publication validation failed: hydrology.terrain_repair")
+    assert flags == {"world_unchanged": True} and "as it was" in step
+    after = files()
+    assert sorted(set(after) ^ set(before)) == []
+    assert [name for name in before if before[name] != after[name]] == []
+    assert reads() == read_before
+    assert publication.verify(world)["verified"]
+    assert publication.rolled_back(world)["validation_failure"]["failed_checks"][-1]["id"] == \
+        "hydrology.terrain_repair"
+    assert load_manifest(str(world))["project_status"] == "completed"
+    assert _entry_from_dir(world.name)["ready"]
+    # A restart finds nothing to recover: the world is its last finished build.
+    import studio
+    assert studio._reconcile_interrupted_generations(world.name) == []
+    assert files() == before
+
+
 def test_a_window_solved_on_unchanged_ground_is_the_saved_climate(worlds):
     from world.generation_policy import story_config
     from world.local_climate import solve
