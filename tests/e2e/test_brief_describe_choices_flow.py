@@ -105,6 +105,6 @@ def test_planet_selection_applies_only_unset_starters_and_rebases_advanced(atlas
     page.locator('#brief-tab-planet').click()
     page.locator('#planet-pills [data-profile="glaciated"]').click()
     page.locator('#btn-reset-create-defaults').click()
-    page.get_by_role('button', name='Reset Create inputs', exact=True).click()
+    page.locator('#text-input-modal').get_by_role('button', name='Start a new brief', exact=True).click()
     page.wait_for_function("planetClassificationDomain.currentProfile() === 'earthlike' && state.activeBrief.geology.coasts === 'auto'")
     page.wait_for_function("state.settingsBaseline.equator_sst_c === 29.5")
