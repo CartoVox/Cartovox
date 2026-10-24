@@ -22,6 +22,12 @@ This note grows as the work lands.
   giant planet under Star, orbit & moon and set the giant and the orbit. The
   giant then sets the day, year and tilt and takes the place of the world's
   own moon, and Create warns when such an orbit could not exist.
+- Before you build, the Build step shows how your brief resolves: what will
+  be used, which earlier choices beat your description or the land shape,
+  and what will not be applied and why, each with its fix such as Apply or
+  Drop the override.
+- A finished world's design brief reports a planet type you chose from your
+  description as built, rather than Not built.
 
 ## Imported and drawn worlds
 
@@ -157,6 +163,8 @@ This note grows as the work lands.
 - Show and hide GM controls stays where you clicked it, and the Campaign
   overview no longer draws place names on top of each other: the journey,
   party and quest places come first, and +N opens the rest.
+- A sea journey in Travel also gives a door-to-door figure: the walk to and
+  from the harbours and the voyage, added up as separate legs.
 
 ## The living world
 
