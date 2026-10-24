@@ -106,7 +106,7 @@ def test_focus_hides_the_panels_and_dimming_is_its_own_remembered_choice(atlas_p
 
     # Focus alone: the panels go, every paragraph stays readable.
     page.locator('#manuscript-focus-toggle').click()
-    page.wait_for_timeout(400)
+    expect(page.locator('#manuscript-side')).to_be_hidden()
     expect(page.locator('#manuscript-editor-pane .ms-dim')).to_have_count(0)
     page.locator('#manuscript-focus-toggle').click()
 
@@ -115,16 +115,18 @@ def test_focus_hides_the_panels_and_dimming_is_its_own_remembered_choice(atlas_p
           .map(node => Number(getComputedStyle(node).opacity))""")
 
     readings = {}
-    for level in ('soft', 'strong'):
+    for level, target in (('soft', .62), ('strong', .32)):
         page.evaluate("document.getElementById('manuscript-lens-menu').open = true")
         page.locator(f'input[name="manuscript-dim"][value="{level}"]').check()
         page.evaluate("document.getElementById('manuscript-lens-menu').open = false")
         # Nothing is dimmed before the caret is in the page.
-        page.wait_for_timeout(300)
         expect(page.locator('#manuscript-editor-pane .ms-dim')).to_have_count(0)
         prose.locator('p').first.click()
-        page.wait_for_function("document.querySelectorAll('#manuscript-editor-pane .ms-dim').length >= 1")
-        page.wait_for_timeout(350)
+        # Settled once every other paragraph has eased to the chosen level.
+        page.wait_for_function('''(target) => {
+          const dim = [...document.querySelectorAll('#manuscript-editor-pane .ms-dim')];
+          return dim.length >= 1 && dim.every(node => Math.abs(Number(getComputedStyle(node).opacity) - target) < .01);
+        }''', arg=target)
         readings[level] = opacity_of_others()
     assert readings['soft'] and readings['strong']
     assert max(readings['strong']) < min(readings['soft']) < 1
