@@ -50,7 +50,7 @@
        (world-facts.js), so it sits with the other readings in Inspect. */
     const TOOL_GROUPS = Object.freeze([
       { title: 'Inspect', ids: [
-        'btn-map-measure', 'btn-lore-overlay', 'btn-climate-explain', 'btn-world-facts',
+        'btn-map-measure', 'btn-lore-overlay', 'btn-climate-explain', 'btn-world-facts', 'btn-day-night',
         'btn-region-lens', 'btn-atlas-rectangle', 'btn-saved-child-maps', 'btn-turn-world',
         'btn-open-voxels', 'btn-report-map',
       ] },

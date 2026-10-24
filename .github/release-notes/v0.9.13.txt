@@ -56,6 +56,9 @@ This note grows as the work lands.
 - Zoomed-in real detail draws coasts cleanly: the shallows shade smoothly
   out from the shore instead of a speckled pale ring, stray one-pixel islets
   are gone, and reefs show as whole rims and patches.
+- Day & night has its own button in World › Tools: it opens Sky & planet
+  straight on day and night, twilight and polar day, without going through
+  the Weather drawer.
 
 ## Writing, lore and history
 

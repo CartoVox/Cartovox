@@ -186,7 +186,11 @@
   }
   function togglePlay(){if(playing){pause();return;}if(!data)return;playing=true;node('sky-play').textContent=t('Pause');node('sky-play').setAttribute('aria-pressed','true');timer=win.setTimeout(playTick,500);}
   function close(){pause();version++;if(timer!==null){win?.clearTimeout(timer);timer=null;}if(settle!==null){win?.clearTimeout(settle);settle=null;}host?.close?.();returnFocus?.focus?.();}
-  function open(){if(!initialized||!state.activeWorldId)return;for(const key of ['sky-save','sky-play','sky-export'])node(key).disabled=true;returnFocus=doc.activeElement;host.showModal();
+  /* `layer` opens on one picture: World › Tools › Day & night opens on the
+     daylight layer, as the Weather drawer's Sky & planet keeps the last. */
+  function open(options={}){if(!initialized||!state.activeWorldId)return;
+   if(options.layer&&LAYERS.some(([k])=>k===options.layer)){node('sky-layer').value=options.layer;key();}
+  for(const key of ['sky-save','sky-play','sky-export'])node(key).disabled=true;returnFocus=doc.activeElement;host.showModal();
    node('sky-map').removeAttribute('src');node('sky-stars').getContext?.('2d')?.clearRect(0,0,720,400);
    // The year's length arrives with the first view; until then the slider
    // must not clamp a late day of a long year.

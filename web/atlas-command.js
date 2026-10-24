@@ -61,6 +61,8 @@
     ['btn-region-lens', 'Regional lens', 'r'],
     ['btn-climate-lab', 'Climate Lab', 'k'],
     ['btn-weather-year', 'Weather year', 'y'],
+    ['btn-day-night', 'Day and night', null,
+      'day night daylight sunrise sunset twilight terminator polar day polar night midnight sun sky'],
     ['btn-director-audit', 'Tectonics audit', 't'],
     ['btn-erosion-lab', 'Erosion Lab', 'e'],
     ['btn-coast-lab', 'Coast Lab: what the sea did to the coasts', null,

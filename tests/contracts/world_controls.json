@@ -88,6 +88,7 @@
     "btn-curve-smooth": "MODE:render",
     "btn-curve-split": "MODE:render",
     "btn-curve-straight": "MODE:render",
+    "btn-day-night": "MODE:tools",
     "btn-deposits": "MODE:view",
     "btn-deposits-only-all": "NESTED:btn-deposits",
     "btn-director-audit": "MODE:tools",

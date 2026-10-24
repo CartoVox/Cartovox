@@ -10953,6 +10953,7 @@ details > summary .side-note { margin-left: auto; color: var(--ink-3); font-size
 #btn-saved-child-maps { --icn: var(--icn-layers); }
 #btn-climate-lab { --icn: var(--icn-lab); }
 #btn-weather-year { --icn: var(--icn-climate); }
+#btn-day-night { --icn: var(--icn-daynight); }
 #btn-director-audit { --icn: var(--icn-layers); }
 #btn-erosion-lab { --icn: var(--icn-erosion); }
 #btn-report-map { --icn: var(--icn-flag); }

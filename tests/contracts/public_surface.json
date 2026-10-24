@@ -461,6 +461,7 @@
     "id:btn-curve-smooth": "button",
     "id:btn-curve-split": "button",
     "id:btn-curve-straight": "button",
+    "id:btn-day-night": "button",
     "id:btn-define-tongue": "button",
     "id:btn-deposits": "button",
     "id:btn-deposits-only-all": "button",

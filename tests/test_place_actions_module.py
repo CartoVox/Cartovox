@@ -181,7 +181,8 @@ def test_every_tool_says_what_it_operates_on():
     # Every tool the dock adopts sits in exactly one task group.
     # Includes saved child maps, the Nations panel and World facts, and
     # Political hierarchy, which joined Peoples when it left Map appearance
-    # (0ded011b, the owner on 16 October 2026).
+    # (0ded011b, the owner on 16 October 2026), and Day & night, which joined
+    # Inspect on the owner's word on 24 October 2026.
     assert result["grouped"] == result["toolIds"]
-    assert len(set(result["grouped"])) == result["tools"] == 20
+    assert len(set(result["grouped"])) == result["tools"] == 21
     assert result["groups"] == ["Inspect", "Geography", "Peoples", "Simulation", "Artwork"]
