@@ -101,3 +101,9 @@ This note grows as the work lands.
   holds a string of long, narrow lakes the size of Tanganyika or Malawi
   rather than one lake as big as a small sea. Rift seas that reach the ocean
   are unchanged.
+
+## Settings and the app
+
+- A button no longer leaves an empty tooltip box behind when its text clears
+  while the pointer is over it.
+
