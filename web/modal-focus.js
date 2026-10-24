@@ -79,8 +79,17 @@
         !element.closest('[hidden], .hidden') && element.getClientRects().length > 0);
     }
 
+    /* The dialog the rest of the app is inert behind: the newest managed
+       modal, or else an open modal that manages its own focus. The shared
+       question dialog (text-input-modal: a story pin's name, kind and lore,
+       the rebuild review) declared itself a modal and left the app behind it
+       reachable, so the accessibility tree offered both at once. */
+    function inertTop() {
+      return active() || modals().find(modal => !managed(modal) && isOpen(modal)) || null;
+    }
+
     function applyInert() {
-      const top = active();
+      const top = inertTop();
       for (const element of [...madeInert]) {
         if (!top || element === top || (element.classList.contains('modal') && isOpen(element))) {
           element.inert = false;
