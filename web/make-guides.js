@@ -6,13 +6,38 @@
   if (root) root.AtlasMakeGuides = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  const t = (key, values) => globalThis.AtlasInterfaceLanguage?.t?.(key, values) ?? key;
+  const REGION_STEPS = [
+    {title:'Find your patch of ground', text:'Pick a centre on the world map. Set the lens radius, then choose Open as child map.', action:'region-pick', label:'Choose on the map'},
+    {title:'Give the adventure a shape', text:'Keep local pins, routes and notes in a child map. Refine or sculpt its ground, then save.', action:'region-edit', label:'Open child maps'},
+    {title:'Bring it to the table', text:'Make an illustrated hex map, or choose a saved child-map reference for a VTT bundle. Review the region and scale before downloading.', action:'region-export', label:'Prepare a play map'},
+  ];
+  /* For the table was one route, a playable region, so a town, a furnished
+     room or tonight's session had no way in from Make (hands-on report,
+     2026-10-24). Each is a route of its own, numbered like the region's, and
+     each step opens its usual studio. "Open" opens a studio, "Play on
+     tabletop" opens a scene at the table, as on the scene cards. */
+  const TABLE_ROUTES = [
+    {id:'region', title:'A playable region', note:'Take one corner of the world from a place to explore to a map you can play.', steps:REGION_STEPS},
+    {id:'town', title:'Make a town', note:'Grow a town from its own ground, then play it as a scene.', steps:[
+      {title:'Plan the town', text:'Settlement Studio grows streets, lots and buildings from the town’s terrain, water and roads. Choose the town, then generate.', action:'town-plan', label:'Open Settlement Studio'},
+      {title:'Make it a scene', text:'Save the plan as a scene to add labels, interiors and hotspots in Scene Studio.', action:'scene-library', label:'Open Scene Studio'},
+      {title:'Play it', text:'Choose the saved scene at the table for tokens, dice and fog.', action:'table-open', label:'Open tabletop'},
+    ]},
+    {id:'room', title:'Furnish a room or draw an encounter', note:'Draw one room, cave or battlefield at the scale you play it.', steps:[
+      {title:'Start the scene', text:'Set up a blank scene in feet or metres, or bring a map image of your own.', action:'scene-new', label:'Set up a blank scene'},
+      {title:'Furnish it', text:'Add walls, doors and named furniture. The isometric view raises them.', action:'scene-library', label:'Open Scene Studio'},
+      {title:'Play it', text:'Choose the scene at the table for tokens, dice and fog.', action:'table-open', label:'Open tabletop'},
+    ]},
+    {id:'session', title:'Run tonight’s session', note:'Keep the party’s journey in Campaign and run each scene at the table.', steps:[
+      {title:'Plan the session', text:'Campaign keeps the party, journeys, hooks and the player-safe map.', action:'campaign-open', label:'Open Campaign'},
+      {title:'Set the table', text:'Choose a saved scene, place tokens and reveal only what the players should see.', action:'table-open', label:'Open tabletop'},
+    ]},
+  ];
   const GUIDES = [
-    {id:'region', title:'For the table', subtitle:'A playable region', icon:'i-dice',
-      note:'Take one corner of the world from a place to explore to a map you can play.', steps:[
-        {title:'Find your patch of ground', text:'Pick a centre on the world map. Set the lens radius, then choose Open as child map.', action:'region-pick', label:'Choose on the map'},
-        {title:'Give the adventure a shape', text:'Keep local pins, routes and notes in a child map. Refine or sculpt its ground, then save.', action:'region-edit', label:'Open child maps'},
-        {title:'Bring it to the table', text:'Make an illustrated hex map, or choose a saved child-map reference for a VTT bundle. Review the region and scale before downloading.', action:'region-export', label:'Prepare a play map'},
-      ]},
+    {id:'region', title:'For the table', subtitle:'Regions, towns, rooms and sessions', icon:'i-dice',
+      note:'Take one corner of the world from a place to explore to a map you can play.', steps:REGION_STEPS,
+      routes:TABLE_ROUTES},
     {id:'chapter', title:'For the book', subtitle:'Maps inside a chapter', icon:'i-book',
       note:'Let a map sit beside the words, with its own caption and a place on the page.', steps:[
         {title:'Open the chapter', text:'Choose or create a book and chapter in the writing desk. Your existing draft stays with its chapter.', action:'chapter-open', label:'Open writing desk'},
@@ -26,7 +51,8 @@
         {title:'Preview, then export', text:'Check the composition and output sizes. Create a render bundle, then download its finished files.', action:'artwork-export', label:'Preview & export', secondary:{action:'atlas-export',label:'Or bind an atlas PDF'}},
       ]},
   ];
-  const actions = new Set(['library','create', ...GUIDES.flatMap(guide => guide.steps.flatMap(step => [step.action, step.secondary?.action].filter(Boolean)))]);
+  const stepsOf = guide => [guide.steps, ...(guide.routes || []).map(route => route.steps)].flat();
+  const actions = new Set(['library','create', ...GUIDES.flatMap(guide => stepsOf(guide).flatMap(step => [step.action, step.secondary?.action].filter(Boolean)))]);
 
   function illustration(id) {
     const ground = '<path d="M8 47 31 35 52 43 78 29 103 37 126 23 152 30" fill="none" stroke="currentColor" opacity=".35"/><path d="m28 31 8-14 9 14m33-9 8-13 10 14" fill="none" stroke="currentColor"/>';
@@ -41,22 +67,29 @@
     const node = id => doc.getElementById(`make-${id}`);
     const surface = () => doc.getElementById('make-guides');
     const visible = () => doc.getElementById('tab-make').classList.contains('active');
-    let selected = 'region', world = null, generation = 0, busy = false, initialized = false;
+    let selected = 'region', route = 'region', world = null, generation = 0, busy = false, initialized = false;
     const listeners = [];
     function listen(target, type, handler) { target?.addEventListener(type, handler); if (target) listeners.push([target,type,handler]); }
     function render() {
       const guide = GUIDES.find(row => row.id === selected);
+      const chosen = guide.routes?.find(row => row.id === route) || guide.routes?.[0] || null;
       node('world').textContent = state.activeWorldData?.name || 'Start with a saved world';
       node('prerequisite').hidden = Boolean(world);
-      node('intro').textContent = guide.note;
+      node('intro').textContent = t(chosen ? chosen.note : guide.note);
       for (const button of node('choices').querySelectorAll('[data-make-guide]')) {
         button.setAttribute('aria-pressed', String(button.dataset.makeGuide === selected));
       }
-      node('steps').innerHTML = guide.steps.map((step, index) => `<li>
+      const routes = node('routes');
+      if (routes) {
+        routes.hidden = !chosen;
+        routes.innerHTML = (guide.routes || []).map(row => `<button type="button" class="make-route" data-make-route="${row.id}"
+          aria-pressed="${row.id === chosen.id}">${esc(t(row.title))}</button>`).join('');
+      }
+      node('steps').innerHTML = (chosen ? chosen.steps : guide.steps).map((step, index) => `<li>
         <span class="make-step-number" aria-hidden="true">0${index + 1}</span>
-        <div><h3>${esc(step.title)}</h3><p>${esc(step.text)}</p><div class="make-step-actions">
-        <button type="button" class="btn btn-ghost btn-sm" data-make-action="${step.action}" ${!world || busy ? 'disabled' : ''}>${esc(step.label)} <span aria-hidden="true">↗</span></button>
-        ${step.secondary ? `<button type="button" class="text-btn" data-make-action="${step.secondary.action}" ${!world || busy ? 'disabled' : ''}>${esc(step.secondary.label)}</button>` : ''}
+        <div><h3>${esc(t(step.title))}</h3><p>${esc(t(step.text))}</p><div class="make-step-actions">
+        <button type="button" class="btn btn-ghost btn-sm" data-make-action="${step.action}" ${!world || busy ? 'disabled' : ''}>${esc(t(step.label))} <span aria-hidden="true">↗</span></button>
+        ${step.secondary ? `<button type="button" class="text-btn" data-make-action="${step.secondary.action}" ${!world || busy ? 'disabled' : ''}>${esc(t(step.secondary.label))}</button>` : ''}
         </div></div></li>`).join('');
       surface().dataset.guide = selected;
     }
@@ -103,6 +136,8 @@
       listen(surface(), 'click', event => {
         const choice = event.target.closest('[data-make-guide]');
         if (choice && !busy) { selected = choice.dataset.makeGuide; node('notice').textContent = ''; render(); }
+        const chosen = event.target.closest('[data-make-route]');
+        if (chosen && !busy) { route = chosen.dataset.makeRoute; node('notice').textContent = ''; render(); }
         const action = event.target.closest('[data-make-action]');
         if (action) return follow(action.dataset.makeAction);
       });

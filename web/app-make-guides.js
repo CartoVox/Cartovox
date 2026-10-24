@@ -39,6 +39,22 @@
         }
         try {
           current();
+          // For the table's town, room and session routes open the studio
+          // tabs, at this world.
+          const studio = {'town-plan':'/settlement-import.html', 'scene-library':'/scene-studio.html',
+            'scene-new':'/scene-studio.html', 'table-open':'/tabletop.html'}[action];
+          if (studio) {
+            const query = new URLSearchParams({world_id:worldId});
+            if (action === 'scene-new') query.set('start', 'blank');
+            if (!await services.embeddedPagesDomain.open(`${studio}?${query}`)) {
+              throw Error('Save or finish the open studio, then follow this step again.');
+            }
+            return;
+          }
+          if (action === 'campaign-open') {
+            await services.workspaceAssets.ensure('world'); current();
+            await move('campaign'); return;
+          }
           if (action.startsWith('chapter-')) {
             await services.workspaceAssets.ensure('manuscript'); current();
             const manuscript = services.manuscriptDomain;

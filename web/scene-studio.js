@@ -688,6 +688,8 @@ let renderStudioDomain;
     // regional context from the URL.
     await refresh();
     node('scene-create-submit').disabled = false;
+    // Make's "Set up a blank scene" arrives at the form, ready to name.
+    if (scope.get('start') === 'blank') node('scene-blank-start').click();
     if (scope.get('import') === 'image') {
       const button = node('scene-image-import').closest('label');
       button.scrollIntoView({block: 'center'}); button.focus();

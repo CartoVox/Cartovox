@@ -15,6 +15,12 @@
   #make-guides .make-body { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: var(--space-3); }
   #make-guides .make-choice:hover { background-color: var(--sheet-3); }
   #make-intro { font: italic var(--text-base)/1.5 var(--serif); color: var(--ink-2); margin: 0; max-width: 75ch; }
+  /* For the table's routes: a region, a town, a room, tonight's session. */
+  #make-guides .make-context { display: grid; gap: var(--space-3); }
+  #make-routes { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  #make-guides .make-route { min-height: var(--control-h-sm); padding: var(--space-1) var(--space-3); border: 1px solid var(--rule); border-radius: 2px; background: var(--sheet-2); color: var(--ink-2); font: 550 var(--text-xs)/1.3 var(--sans); text-align: left; cursor: pointer; }
+  #make-guides .make-route:hover { background: var(--sheet-3); color: var(--ink); }
+  #make-guides .make-route[aria-pressed="true"] { border-color: var(--success); color: var(--ink); box-shadow: inset 0 -2px var(--success); }
   #make-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); list-style: none; margin: 0; padding: 0; }
   #make-steps li { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; padding: var(--space-4); border: 1px solid var(--rule); background: var(--sheet-2); }
   #make-steps li > div { display: flex; flex: 1; flex-direction: column; align-items: start; gap: var(--space-2); }
