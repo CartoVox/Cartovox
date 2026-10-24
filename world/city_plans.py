@@ -4,10 +4,13 @@ City plans: a drawn plan of every capital and seat, from the ground it sits on.
 The atlas shows where a city is; this shows what it is. Each plan is a
 parchment sheet of one settlement -- its walls, gates and streets, the
 quarters inside them, the fields and roads outside, the water it was built
-against -- drawn at a few kilometres across rather than a few thousand.
+against -- drawn at its true size, two kilometres to a sheet, so its houses
+are the size of houses and the town is the one the World map draws when
+zoomed in (world/town_plans.py).
 
 Regional terrain comes from the simulated fields. A shore appears only
-within the measured extent of the plan; rivers require the city's own cell.
+within the measured extent of the plan; a river is the one the world's maps
+draw, on the line they draw it, where it passes through the town.
 Sub-cell placement is schematic, not surveyed geography. The street-level
 detail below the cell is procedural and seeded from the world, so the same
 world always draws the same city and a re-simulation that keeps the city keeps
@@ -33,6 +36,7 @@ from __future__ import annotations
 
 import math
 import os
+from types import SimpleNamespace
 from typing import Any, Callable, Dict, List, Optional
 
 import numpy as np
@@ -46,9 +50,19 @@ from .sheet_files import SHEET_SUFFIX, is_sheet, save_sheet, sheet_name
 from .windows_safe import replace_file
 
 CITY_PLANS_DIR = "city_plans"
-CITY_PLANS_SCHEMA_VERSION = 4
+# 5: drawn at true size (KM_PER_PLAN_UNIT), on the river the maps draw.
+CITY_PLANS_SCHEMA_VERSION = 5
 DEFAULT_WIDTH_PX = 1400
 MAX_PLANS = 24
+#: Kilometres on the ground to one unit of a plan's square, so a sheet is
+#: two kilometres across. A plan's houses are houses: a capital's 1,200 to
+#: 2,400 of them, five to twenty metres long, make a town of about a
+#: kilometre, as Settlement Studio's are and as a market town of ten to
+#: twenty thousand people was. At 14 km a unit, as the sheets used to be
+#: drawn, every house was 50 to 150 m long and a capital was 6 to 9 km
+#: across, up to twelve times Paris inside its walls of 1300
+#: (docs/scientific-evidence/city-plan-scale-2026-10-24/README.md).
+KM_PER_PLAN_UNIT = 2.0
 
 PAPER = (233, 221, 192)
 PAPER_DARK = (214, 199, 166)
@@ -251,6 +265,138 @@ def _direction_to(mask: np.ndarray) -> Optional[float]:
     return math.atan2(vy, vx)
 
 
+# ---------------------------------------------------------------------------
+# The world's river, where its maps draw it
+# ---------------------------------------------------------------------------
+
+#: A town stands on the world's river when the course its maps draw passes
+#: this close to the site (km): the walls of the widest town, and a little.
+RIVER_TOWN_KM = 0.75
+#: How much of that course a plan is given either side of the site (km):
+#: past the corners of its sheet, so the river crosses the whole sheet.
+RIVER_WINDOW_KM = 4.0
+#: The cells about a site within which a saved world's drawn reaches are
+#: worked out again for its plan. A course swings less than a cell from the
+#: cells it was routed through (world/river_course.py MAX_SWING_CELLS).
+RIVER_SEARCH_CELLS = 2
+
+
+def _routed(reach: dict) -> bool:
+    """Whether a reach has a course to draw: two different end cells, which
+    is what world/upsample.py saved_river_reaches keeps of a saved graph."""
+    start, end = reach.get("start"), reach.get("end")
+    try:
+        if isinstance(start, dict) and isinstance(end, dict):
+            return ((int(start["column"]), int(start["row"]))
+                    != (int(end["column"]), int(end["row"])))
+        return int(start) != int(end)
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def drawn_reach_ids(reaches: List[dict], width: int) -> set:
+    """The ids of the reaches a world's maps draw: the stream hierarchy the
+    sheets and the World map's tiles apply (world/render.py), over every
+    reach with a course, as the tiles hold them."""
+    from .render import _visible_river_reaches
+    routed = [reach for reach in reaches or [] if _routed(reach)]
+    return {int(reach["id"]) for reach in _visible_river_reaches(routed, width)
+            if reach.get("id") is not None}
+
+
+def drawn_river_rows(reaches: List[dict], drawn: set) -> List[dict]:
+    """Reaches with their drawn course (``geometry_xy``, sheet cell units),
+    as a plan reads them."""
+    rows = []
+    for reach in reaches or []:
+        geometry = reach.get("geometry_xy")
+        if reach.get("id") is None or geometry is None or len(geometry) < 2:
+            continue
+        points = np.asarray(geometry, float)
+        rows.append({
+            "id": int(reach["id"]), "points": points, "drawn": int(reach["id"]) in drawn,
+            "downstream": int(reach.get("downstream_reach", -1)),
+            "upstream": [int(value) for value in reach.get("upstream_reaches") or []],
+            "discharge": float(reach.get("mean_discharge_m3s") or 0.0),
+            "box": (float(points[:, 0].min()), float(points[:, 0].max()),
+                    float(points[:, 1].min()), float(points[:, 1].max())),
+        })
+    return rows
+
+
+def _nearest_on_line(xy: np.ndarray) -> tuple:
+    """(distance, segment) of the point of a polyline nearest the origin."""
+    a, b = xy[:-1], xy[1:]
+    ab = b - a
+    t = np.clip(-(a * ab).sum(axis=1) / np.maximum((ab * ab).sum(axis=1), 1e-12), 0.0, 1.0)
+    distance = np.hypot(*(a + ab * t[:, None]).T)
+    index = int(np.argmin(distance))
+    return float(distance[index]), index
+
+
+def _drawn_river_near(site: dict, fields: Dict[str, Any], cell_ns_km: float,
+                      cell_ew_km: float) -> Optional[dict]:
+    """The world's drawn river nearest a site, in (east, south) km about it.
+
+    The reach nearest the site, continued into the reach it flows on into
+    and back up its largest feeder where the town stands at a confluence,
+    so one river runs through the town rather than half of one; then cut
+    to RIVER_WINDOW_KM about the site. None where no drawn river is near.
+    """
+    rows = fields.get("river_reaches") or []
+    height, width = np.shape(fields["land"])[:2]
+    # The site where the map has it, in the sheet's cell units (cell i
+    # across [i, i + 1)), which is how a drawn course is measured.
+    x0 = (float(site.get("lon") or 0.0) + 180.0) / 360.0 * width
+    y0 = (90.0 - float(site.get("lat") or 0.0)) / 180.0 * height
+    margin_x = RIVER_WINDOW_KM / max(cell_ew_km, 1e-6) + 1.0
+    margin_y = RIVER_WINDOW_KM / max(cell_ns_km, 1e-6) + 1.0
+
+    def local(points: np.ndarray) -> np.ndarray:
+        dx = (points[:, 0] - x0 + width / 2.0) % width - width / 2.0
+        return np.column_stack((dx * cell_ew_km, (points[:, 1] - y0) * cell_ns_km))
+
+    by_id = {row["id"]: row for row in rows}
+    best = None
+    for row in rows:
+        if not row["drawn"]:
+            continue
+        left, right, top, bottom = row["box"]
+        if not top - margin_y <= y0 <= bottom + margin_y:
+            continue
+        middle, half = (left + right) / 2.0, (right - left) / 2.0
+        if abs((x0 - middle + width / 2.0) % width - width / 2.0) > half + margin_x:
+            continue
+        xy = local(row["points"])
+        distance, _segment = _nearest_on_line(xy)
+        if best is None or distance < best[0]:
+            best = (distance, row, xy)
+    if best is None or best[0] > RIVER_WINDOW_KM:
+        return None
+    _distance, row, line = best
+    downstream = by_id.get(row["downstream"])
+    if downstream is not None and downstream["drawn"] and math.hypot(*line[-1]) <= RIVER_WINDOW_KM:
+        line = np.vstack((line, local(downstream["points"])[1:]))
+    feeders = [by_id[value] for value in row["upstream"] if value in by_id and by_id[value]["drawn"]]
+    if feeders and math.hypot(*line[0]) <= RIVER_WINDOW_KM:
+        main = max(feeders, key=lambda item: item["discharge"])
+        line = np.vstack((local(main["points"])[:-1], line))
+    # Every leg that comes within the window, and the legs between them.
+    a, b = line[:-1], line[1:]
+    ab = b - a
+    t = np.clip(-(a * ab).sum(axis=1) / np.maximum((ab * ab).sum(axis=1), 1e-12), 0.0, 1.0)
+    inside = np.nonzero(np.hypot(*(a + ab * t[:, None]).T) <= RIVER_WINDOW_KM)[0]
+    line = line[int(inside[0]):int(inside[-1]) + 2]
+    distance, segment = _nearest_on_line(line)
+    dx, dy = line[segment + 1] - line[segment]
+    return {
+        "distance_km": round(distance, 4),
+        # To the metre: a rebuild that moves the course by less keeps the plan.
+        "course_km": [[round(float(x), 3), round(float(y), 3)] for x, y in line],
+        "angle": math.atan2(float(dy), float(dx)),
+    }
+
+
 def terrain_context(site: dict, fields: Dict[str, np.ndarray]) -> dict:
     """Read the ground a city stands on from the saved fields around it."""
     row, col = int(site["row"]), int(site["col"])
@@ -284,7 +430,18 @@ def terrain_context(site: dict, fields: Dict[str, np.ndarray]) -> dict:
     river = fields.get("is_river")
     river_here = False
     river_angle = None
-    if river is not None:
+    course = None
+    if fields.get("river_reaches") is not None:
+        # The river the World map draws, where it draws it: a plan seen over
+        # that map at its true size has to carry the same river on the same
+        # line, not one of its own beside it (world/town_plans.py).
+        drawn = _drawn_river_near(site, fields, cell_ns_km, cell_ew_km)
+        if drawn is not None:
+            river_here = drawn["distance_km"] <= RIVER_TOWN_KM
+            if river_here:
+                course = drawn["course_km"]
+                river_angle = drawn["angle"]
+    elif river is not None:
         river_here = bool(np.asarray(river, bool)[row, col])
         if river_here:
             flow = fields.get("flow_angle")
@@ -320,6 +477,9 @@ def terrain_context(site: dict, fields: Dict[str, np.ndarray]) -> dict:
         "cell_ns_km": cell_ns_km,
         "river": river_here,
         "river_angle": river_angle,
+        # (east, south) km about the site; None where the map draws no river
+        # through the town, or for ground that has no drawn rivers to read.
+        "river_course_km": course,
         "uphill": uphill,
         "relief_m": relief,
         "forest": forest,
@@ -368,6 +528,42 @@ def _meander(rng: np.random.Generator, start: tuple, end: tuple, amplitude: floa
         sway = amplitude * math.sin(phase + t * math.tau * 1.4) * math.sin(t * math.pi)
         points.append((x0 + dx * t + nx * sway, y0 + dy * t + ny * sway))
     return points
+
+
+def _along_course(rng: np.random.Generator, course: List[tuple], centre: tuple,
+                  radius: float, step: float = 0.012) -> Optional[List[tuple]]:
+    """A river on a drawn course across the sheet, wandering inside the town.
+
+    The world's course is a few kilometres between samples, so through a
+    town it is nearly straight. Inside the walls the river bends about it;
+    from the town's edge outward it lies on the course exactly, so where the
+    World map's own river line meets the plan the two are one line.
+    """
+    phase = rng.random() * math.tau
+    cx, cy = centre
+    dense: List[tuple] = []
+    for (x0, y0), (x1, y1) in zip(course, course[1:]):
+        count = max(1, int(math.ceil(math.hypot(x1 - x0, y1 - y0) / step)))
+        dense.extend((x0 + (x1 - x0) * k / count, y0 + (y1 - y0) * k / count) for k in range(count))
+    dense.append(tuple(course[-1]))
+    # The sheet, and a little past its edges.
+    near = [index for index, (x, y) in enumerate(dense) if math.hypot(x - cx, y - cy) <= 0.95]
+    if len(near) < 2:
+        return None
+    dense = dense[near[0]:near[-1] + 1]
+    points = np.asarray(dense, float)
+    tangent = np.gradient(points, axis=0)
+    tangent /= np.maximum(np.hypot(*tangent.T), 1e-12)[:, None]
+    along = np.concatenate(([0.0], np.cumsum(np.hypot(*np.diff(points, axis=0).T))))
+    reach = np.hypot(points[:, 0] - cx, points[:, 1] - cy)
+    # Full wander in the middle of the town, none from its walls outward,
+    # nor where the course itself ends (a mouth, or a source) in the town.
+    ends = np.minimum(along, along[-1] - along)
+    taper = np.clip(np.minimum(radius - reach, ends) / (radius * 0.5), 0.0, 1.0)
+    taper = taper * taper * (3.0 - 2.0 * taper)
+    sway = radius * 0.12 * np.sin(phase + along * math.tau / (radius * 2.5)) * taper
+    moved = points + np.column_stack((-tangent[:, 1], tangent[:, 0])) * sway[:, None]
+    return [(float(x), float(y)) for x, y in moved]
 
 
 def _street_style(site: dict) -> str:
@@ -486,8 +682,8 @@ def plan_city(site: dict, context: dict, seed: int) -> dict:
     # cartouche claims a street the plan does not show.
     stretch = {"strip": 1.42 + 0.55 * float(rng.random()),
                "organic": 1.0 + 0.24 * float(rng.random())}.get(archetype, 1.0)
-    radius_km = 3.4 * radius / 0.24
-    km_per_unit = radius_km / radius
+    radius_km = KM_PER_PLAN_UNIT * radius
+    km_per_unit = KM_PER_PLAN_UNIT
     coast = context.get("coast")
     lakeside = context.get("lakeside")
     coast_distance = context.get("coast_distance_km")
@@ -582,10 +778,20 @@ def plan_city(site: dict, context: dict, seed: int) -> dict:
     if context.get("river"):
         angle = float(context.get("river_angle") or 0.0)
         offset = radius * (rng.random() * 0.5 - 0.25)
-        ox, oy = -math.sin(angle) * offset, math.cos(angle) * offset
-        river = _meander(rng, (cx + ox - math.cos(angle) * 0.9, cy + oy - math.sin(angle) * 0.9),
-                         (cx + ox + math.cos(angle) * 0.9, cy + oy + math.sin(angle) * 0.9),
-                         amplitude=0.05, steps=48)
+        course = context.get("river_course_km")
+        if course:
+            # The world's own river, on the line its maps draw it: zoomed in
+            # on the World map, the plan's river is that river (the same
+            # random draws as the schematic one, so the rest of the plan is
+            # the plan it would be).
+            river = _along_course(
+                rng, [(cx + east / km_per_unit, cy + south / km_per_unit) for east, south in course],
+                (cx, cy), radius)
+        else:
+            ox, oy = -math.sin(angle) * offset, math.cos(angle) * offset
+            river = _meander(rng, (cx + ox - math.cos(angle) * 0.9, cy + oy - math.sin(angle) * 0.9),
+                             (cx + ox + math.cos(angle) * 0.9, cy + oy + math.sin(angle) * 0.9),
+                             amplitude=0.05, steps=48)
 
     # Gates face the land. Three for a seat, four or five for a capital.
     gate_count = 4 + (1 if rank >= 1.0 and rng.random() > 0.4 else 0) - (1 if rank < 1.0 else 0)
@@ -1126,14 +1332,18 @@ def render_city_plan(plan: dict, out_path: str, width_px: int = DEFAULT_WIDTH_PX
         y += int(Wp * 0.018)
     # Scale bar: the walled radius is a known number of kilometres.
     px_per_km = field * radius / plan["radius_km"]
-    bar_km = 1.0 if plan["radius_km"] < 2.6 else 2.0
+    # A round length about a seventh of the sheet, in the units a reader
+    # would pace it in.
+    km_per_unit = plan["radius_km"] / radius
+    bar_km = max([step for step in (0.1, 0.2, 0.25, 0.5, 1.0, 2.0) if step <= km_per_unit / 7.0] or [0.1])
+    bar_label = f"{bar_km:g} km" if bar_km >= 1.0 else f"{round(bar_km * 1000):d} m"
     bar_px = px_per_km * bar_km
     bx0 = col_x
     by0 = Hp - int(Hp * 0.07)
     d.rectangle([bx0, by0, bx0 + bar_px, by0 + int(Hp * 0.008)], fill=INK)
     d.rectangle([bx0 + bar_px / 2, by0, bx0 + bar_px, by0 + int(Hp * 0.008)], fill=PAPER, outline=INK, width=SS)
     d.text((bx0, by0 - int(Hp * 0.006)), "0", font=body_font, fill=INK, anchor="lb")
-    d.text((bx0 + bar_px, by0 - int(Hp * 0.006)), f"{bar_km:g} km", font=body_font, fill=INK, anchor="rb")
+    d.text((bx0 + bar_px, by0 - int(Hp * 0.006)), bar_label, font=body_font, fill=INK, anchor="rb")
     d.text((col_x, by0 + int(Hp * 0.025)), "Local detail is schematic",
            font=body_font, fill=INK_SOFT, anchor="lt")
     # Frame.
@@ -1349,8 +1559,11 @@ def _why(site: dict, plan: dict) -> str:
     return ", ".join(parts)
 
 
-def saved_city_fields(world_dir: str) -> Dict[str, np.ndarray]:
-    """The few saved fields a plan reads, tolerant of older worlds."""
+def saved_city_fields(world_dir: str, *, rivers: bool = True) -> Dict[str, np.ndarray]:
+    """The few saved fields a plan reads, tolerant of older worlds.
+
+    ``rivers`` adds every drawn river (:func:`saved_drawn_rivers`); a caller
+    planning one town adds only the reaches near it instead."""
     path = os.path.join(world_dir, "world_data.npz")
     if not os.path.isfile(path):
         raise FileNotFoundError("This world has no saved numerical fields")
@@ -1361,7 +1574,7 @@ def saved_city_fields(world_dir: str) -> Dict[str, np.ndarray]:
         def take(key: str, dtype, default):
             return np.asarray(saved[key], dtype=dtype) if key in saved.files else default
         config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
-        return {
+        fields = {
             "radius_km": float(config.get("radius_km", 6371.0)),
             "land": land,
             "elevation": take("elevation", float, zeros.astype(float)),
@@ -1371,6 +1584,67 @@ def saved_city_fields(world_dir: str) -> Dict[str, np.ndarray]:
             "canopy": take("canopy", float, zeros),
             "realm": take("realm", np.int32, None),
         }
+    if rivers:
+        fields["river_reaches"] = saved_drawn_rivers(world_dir, fields)
+    return fields
+
+
+def saved_drawn_rivers(world_dir: str, fields: Dict[str, Any],
+                       near: Optional[List[tuple]] = None) -> Optional[List[dict]]:
+    """A saved world's rivers as the World map's tiles draw them, or None.
+
+    The tiles rebuild every reach's course from the saved graph
+    (world/map_tiles.py, world/upsample.py saved_river_reaches); this does
+    the same, for the reaches within RIVER_SEARCH_CELLS of the ``near``
+    (row, col) cells only when it is given, with the reaches about them
+    whose legs set their courses' tangents. None for a world whose graph
+    keeps no reaches, which the plans read the river cells of instead.
+    """
+    from .upsample import saved_river_reaches
+    graph = read_json(os.path.join(world_dir, "hydrology_graph.json"), {}) or {}
+    raw = [reach for reach in graph.get("river_reaches") or [] if isinstance(reach, dict)]
+    if not raw:
+        return None
+    height, width = np.shape(fields["land"])[:2]
+    drawn = drawn_reach_ids(raw, width)
+    select = None
+    if near is not None:
+        wanted = set()
+        for reach in raw:
+            if reach.get("id") is None or int(reach["id"]) not in drawn:
+                continue
+            cells = np.asarray(reach.get("cells") or [], dtype=np.int64)
+            if not cells.size:
+                continue
+            rows, cols = np.divmod(cells, width)
+            for row, col in near:
+                if np.any((np.abs(rows - int(row)) <= RIVER_SEARCH_CELLS)
+                          & (np.abs((cols - int(col) + width // 2) % width - width // 2)
+                             <= RIVER_SEARCH_CELLS)):
+                    wanted.add(int(reach["id"]))
+                    break
+        by_id = {int(reach["id"]): reach for reach in raw if reach.get("id") is not None}
+        # Two reaches out: the ones a near reach continues into, and theirs,
+        # whose first and last legs bend the near reach's ends.
+        for _ring in range(2):
+            for key in list(wanted):
+                reach = by_id.get(key) or {}
+                wanted.add(int(reach.get("downstream_reach", -1)))
+                wanted.update(int(value) for value in reach.get("upstream_reaches") or [])
+        wanted.discard(-1)
+
+        def select(reaches):
+            return [reach for reach in reaches
+                    if reach.get("id") is not None and int(reach["id"]) in wanted]
+    radius_km = float(fields.get("radius_km", 6371.0))
+    latitude = np.radians(90.0 - (np.arange(height) + 0.5) * (180.0 / height))
+    # The grid saved_river_reaches works on, without the sphere a full
+    # world.sphere.Grid would build for it.
+    grid = SimpleNamespace(
+        w=width, h=height, dlat_km=math.pi * radius_km / height,
+        dlon_km=np.broadcast_to(np.maximum(2.0 * math.pi * radius_km / width * np.cos(latitude),
+                                           1e-6)[:, None], (height, width)))
+    return drawn_river_rows(saved_river_reaches(world_dir, grid, select=select), drawn)
 
 
 def fields_from_objects(land, elev, hydro, canopy, settle, *, radius_km: float) -> dict:
@@ -1378,6 +1652,7 @@ def fields_from_objects(land, elev, hydro, canopy, settle, *, radius_km: float) 
     flow = getattr(hydro, "flow_angle_rad", None)
     if flow is None and getattr(hydro, "flow_dir", None) is not None:
         flow = np.asarray(hydro.flow_dir, float) * (math.pi / 4.0)
+    reaches = list(getattr(hydro, "river_reaches", None) or [])
     return {
         "radius_km": float(radius_km),
         "land": np.asarray(land, bool),
@@ -1387,6 +1662,8 @@ def fields_from_objects(land, elev, hydro, canopy, settle, *, radius_km: float) 
         "flow_angle": None if flow is None else np.asarray(flow, float),
         "canopy": np.asarray(canopy, float) if canopy is not None else np.zeros(np.shape(land), np.float32),
         "realm": None if settle is None else np.asarray(getattr(settle, "realm", None)),
+        # The rivers the maps draw, from the routed reaches and their courses.
+        "river_reaches": drawn_river_rows(reaches, drawn_reach_ids(reaches, np.shape(land)[1])),
     }
 
 

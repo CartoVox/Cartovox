@@ -84,6 +84,9 @@ def _drawing(identifier: str, name: str, source: str, anchor: dict,
     """The drawing record: layers, what they cover and what the town spans."""
     rings = [layers[key] for key in ("fields", "woods", "water", "outline", "walls")]
     rings.append([row["line"] for row in layers["streets"]])
+    # The river runs on past the walls to meet the map's own river line, so
+    # the drawing covers it there too.
+    rings.append([row["line"] for row in layers["river"]])
     rings.append([row["ring"] for row in layers["ground"]])
     rings.append([row["ring"] for row in layers["buildings"]])
     built = [[row["ring"] for row in layers["buildings"]], layers["walls"], layers["outline"]]
@@ -128,6 +131,42 @@ def _finite(value: Any) -> bool:
         return False
 
 
+def _inside_ring(line: List[tuple], centre: tuple, radius: float) -> List[tuple]:
+    """The run of a line inside a circle, cut exactly where it crosses it.
+
+    The ends land on the circle rather than at the last sample inside it,
+    so the plan's river meets the map's own river line at the edge of the
+    drawing and not a street short of it."""
+    cx, cy = centre
+
+    def inside(point) -> bool:
+        return math.hypot(point[0] - cx, point[1] - cy) <= radius
+
+    def crossing(a, b) -> tuple:
+        # The root of |a + t (b - a) - c| = radius with t in [0, 1].
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        fx, fy = a[0] - cx, a[1] - cy
+        qa = dx * dx + dy * dy
+        qb = 2.0 * (fx * dx + fy * dy)
+        qc = fx * fx + fy * fy - radius * radius
+        root = math.sqrt(max(0.0, qb * qb - 4.0 * qa * qc))
+        for t in ((-qb - root) / (2.0 * qa), (-qb + root) / (2.0 * qa)):
+            if 0.0 <= t <= 1.0:
+                return (a[0] + dx * t, a[1] + dy * t)
+        return b
+
+    marks = [index for index, point in enumerate(line) if inside(point)]
+    if not marks:
+        return []
+    first, last = marks[0], marks[-1]
+    kept = list(line[first:last + 1])
+    if first > 0:
+        kept.insert(0, crossing(line[first], line[first - 1]))
+    if last < len(line) - 1:
+        kept.append(crossing(line[last], line[last + 1]))
+    return kept
+
+
 def city_plan(world_dir: str, key: str) -> dict:
     """The plan of one capital or seat, worked out as its sheet was drawn."""
     from . import city_plans
@@ -137,7 +176,7 @@ def city_plan(world_dir: str, key: str) -> dict:
     summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     seed = int((load_manifest(world_dir) or {}).get("seed") or config.get("seed") or 0)
-    fields = city_plans.saved_city_fields(world_dir)
+    fields = city_plans.saved_city_fields(world_dir, rivers=False)
     lore = summary.get("lore") or {}
     sites = city_plans.city_sites(
         summary.get("names") or {}, list(summary.get("cradles") or []),
@@ -146,6 +185,10 @@ def city_plan(world_dir: str, key: str) -> dict:
     site = next((row for row in sites if row["key"] == key), None)
     if site is None:
         raise FileNotFoundError("The saved world no longer has the site this plan was drawn for")
+    # The rivers the map draws about this town, worked out as its tiles
+    # work them out, so the plan's river is on the map's line.
+    fields["river_reaches"] = city_plans.saved_drawn_rivers(
+        world_dir, fields, near=[(site["row"], site["col"])])
     # The same rounding build_city_plans plans from, so the drawing is the
     # sheet's town and not a near neighbour of it.
     site = city_plans._settled(site)
@@ -169,13 +212,13 @@ def city_plan_drawing(plan: dict, record: dict) -> dict:
     radius = float(plan["radius"])
     layers = _empty_layers()
     # The town and not its sheet: the fields, woods and roads the sheet draws
-    # around it are a picture's setting, kilometres out, and the World map
+    # around it are a picture's setting, beyond the town, and the World map
     # has its own country, roads and rivers there. The plan's river is kept
-    # where it runs through the town, in the gap the streets leave for it.
-    reach = radius * 1.2
-
-    def near(point) -> bool:
-        return math.hypot(point[0] - cx, point[1] - cy) <= reach
+    # where it runs through the town, in the gap the streets leave for it,
+    # out to a ring just past the walls: from there the map's own river
+    # line goes on, on the line the plan's river ends on (city_plans
+    # _along_course).
+    reach = max(radius * 1.2, 1.1 * max(math.hypot(x - cx, y - cy) for x, y in plan["walls"]))
 
     layers["outline"].append(_flat(plan["walls"], at))
     for block in plan.get("blocks") or []:
@@ -183,11 +226,11 @@ def city_plan_drawing(plan: dict, record: dict) -> dict:
         if len(polygon) >= 3:
             layers["ground"].append({"ward": block.get("ward") or "", "ring": _flat(polygon, at)})
     for avenue in plan.get("avenues") or []:
-        layers["streets"].append({"width_m": round(0.014 * metres, 1), "kind": "avenue",
+        layers["streets"].append({"width_m": round(0.008 * metres, 1), "kind": "avenue",
                                   "line": _flat(avenue, at)})
     if plan.get("river"):
         width = 0.028 if plan.get("role") == "capital" else 0.022
-        kept = [point for point in plan["river"] if near(point)]
+        kept = _inside_ring(plan["river"], (cx, cy), reach)
         if len(kept) >= 2:
             layers["river"].append({"width_m": round(width * metres, 1), "line": _flat(kept, at)})
     for building in plan.get("buildings") or []:
@@ -215,7 +258,7 @@ def city_plan_drawing(plan: dict, record: dict) -> dict:
     return _drawing(
         str(record["key"]), str(record.get("name") or plan.get("name") or record["key"]),
         "city_plan", {"lat": float(record["lat"]), "lon": float(record["lon"])}, layers,
-        wall_width_m=round(0.011 * metres, 1), gate_size_m=round(0.024 * metres, 1),
+        wall_width_m=round(0.005 * metres, 1), gate_size_m=round(0.012 * metres, 1),
         sheet=record.get("path"))
 
 

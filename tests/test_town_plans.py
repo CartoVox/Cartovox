@@ -11,6 +11,7 @@ import json
 import math
 from uuid import uuid4
 
+import numpy as np
 import pytest
 
 from professionalization_world import build_professionalization_world
@@ -64,6 +65,49 @@ def test_a_city_plan_is_the_sheets_town_in_metres_about_its_site(world):
     assert drawing["footprint_m"] >= span - 1
     # Only the town, not the sheet's square of countryside around it.
     assert drawing["extent"]["width"] < 1.5 * drawing["footprint_m"]
+
+
+def test_a_city_plans_river_meets_the_maps_river_line_at_the_edge_of_the_town(tmp_path, monkeypatch):
+    """The map draws its rivers from the saved graph (world/map_tiles.py);
+    the plan drawn over it carries the same river, ending on that line at
+    the ring past its walls, where the map's line takes over."""
+    from professionalization_world import add_river_through_capital
+    from world.sphere import Grid
+    from world.upsample import saved_river_reaches
+    monkeypatch.setattr(scene_projects, "data_root", lambda: tmp_path)
+    folder = build_professionalization_world(tmp_path / "worlds")
+    add_river_through_capital(folder)
+    city_plans.render_saved_city_plans(str(folder), width_px=360)
+    record = next(row for row in _saved(folder) if row["key"] == "C1")
+    assert record["river"] is True
+    drawing = town_plans.plan_drawing(str(folder), "C1")
+    assert len(drawing["layers"]["buildings"]) == record["buildings"], "the sheet's own town"
+    line = drawing["layers"]["river"][0]["line"]
+    ends = [(line[0], line[1]), (line[-2], line[-1])]
+    walls = drawing["layers"]["outline"][0]
+    widest = max(math.hypot(x, y) for x, y in zip(walls[0::2], walls[1::2]))
+    assert all(math.hypot(x, y) > widest for x, y in ends), "the river runs past the walls"
+    # The map's own line, as its tiles rebuild it from the whole graph.
+    grid = Grid(48, 24, 6100.0)
+    courses = [np.asarray(reach["geometry_xy"], float) for reach in saved_river_reaches(str(folder), grid)]
+    lat, lon = drawing["anchor"]["lat"], drawing["anchor"]["lon"]
+    x0, y0 = (lon + 180) / 360 * grid.w, (90 - lat) / 180 * grid.h
+    ew = 2 * math.pi * 6100.0 / grid.w * math.cos(math.radians(lat))
+    ns = math.pi * 6100.0 / grid.h
+
+    def offset_m(east, south):
+        best = math.inf
+        for course in courses:
+            local = np.column_stack(((course[:, 0] - x0) * ew * 1000, (course[:, 1] - y0) * ns * 1000))
+            a, b = local[:-1], local[1:]
+            ab = b - a
+            t = np.clip(((east - a[:, 0]) * ab[:, 0] + (south - a[:, 1]) * ab[:, 1])
+                        / np.maximum((ab ** 2).sum(axis=1), 1e-12), 0, 1)
+            best = min(best, float(np.min(np.hypot(a[:, 0] + ab[:, 0] * t - east,
+                                                   a[:, 1] + ab[:, 1] * t - south))))
+        return best
+
+    assert max(offset_m(*end) for end in ends) < 0.5
 
 
 def test_a_city_plans_metres_are_its_plans_units_at_the_sheet_scale():

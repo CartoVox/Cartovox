@@ -183,3 +183,77 @@ def test_a_town_plan_fades_in_at_its_true_size_and_place_and_out_again(atlas_pag
     after = _hashes(world_dir)
     changed = {name for name in before if after.get(name) != before[name]} | (after.keys() - before.keys())
     assert all(name == 'presentation.json' or name.startswith('projection_sources/') for name in changed), changed
+
+
+# Screen pixels from a screen point to the nearest river the map's own tiles
+# draw (their SVG ink), searched along each path and refined by halving.
+TO_MAP_RIVER = """([x, y]) => {
+  let best = Infinity;
+  for (const path of document.querySelectorAll('.map-sharp-layer path[data-geography="rivers"]')) {
+    const ctm = path.getScreenCTM();
+    if (!ctm) continue;
+    const local = new DOMPoint(x, y).matrixTransform(ctm.inverse());
+    const length = path.getTotalLength();
+    const away = at => { const q = path.getPointAtLength(Math.max(0, Math.min(length, at)));
+      return Math.hypot(q.x - local.x, q.y - local.y); };
+    let along = 0;
+    for (let i = 0; i <= 400; i++) if (away(length * i / 400) < away(along)) along = length * i / 400;
+    for (let span = length / 400; span > 1e-6; span /= 2) {
+      for (const at of [along - span, along + span]) if (away(at) < away(along)) along = at;
+    }
+    const q = path.getPointAtLength(along).matrixTransform(ctm);
+    best = Math.min(best, Math.hypot(q.x - x, q.y - y));
+  }
+  return best;
+}"""
+
+
+def test_a_town_plans_river_is_the_maps_river_and_joins_it_at_the_towns_edge(atlas_page, tmp_path):
+    """A town plan drew a river of its own beside the World map's coarser
+    river line. The plan's river now follows the map's course through the
+    town and ends on that line at the edge of its drawing, where the map's
+    own line goes on."""
+    from professionalization_world import add_river_through_capital
+    page = atlas_page.page
+    atlas_page.failures.ignore_navigation_aborts = True
+    world_dir = atlas_page.server.world_dir
+    add_river_through_capital(world_dir)
+    capital = _plans(world_dir)
+    assert capital['river'] is True
+    atlas_page.open_fixture_world()
+    page.locator('#map-view-menu > summary').click()
+    page.locator('#map-projection-select').select_option('equirectangular')
+    page.wait_for_function("""() => AtlasMapProjection.activeId() === 'equirectangular'
+      && !document.querySelector('#map-projection-select').disabled""", timeout=90_000)
+    page.locator('#map-view-menu > summary').click()
+    page.wait_for_function(READY, timeout=90_000)
+    page.wait_for_function('() => AtlasTownPlans.instance.debug().indexed', timeout=30_000)
+    lat, lon = capital['lat'], capital['lon']
+    drawing = page.evaluate("""async () => (await (await fetch(
+      `/api/worlds/${state.activeWorldId}/town-plans/drawing?plan=C1`)).json())""")
+    zoom = page.evaluate(ZOOM_FOR, [lat, lon, drawing['footprint_m'], 300])
+    page.evaluate(CENTRE, [lat, lon, zoom])
+    page.wait_for_function("""() => document.querySelector('.map-town-plan[data-town-plan="C1"].is-shown canvas')""",
+                           timeout=30_000)
+    page.wait_for_function(READY, timeout=90_000)
+    page.wait_for_function("() => document.querySelector('.map-sharp-layer path[data-geography=\"rivers\"]')",
+                           timeout=30_000)
+    measured = page.evaluate(MEASURED, ['C1', lat, lon])
+    left, top, width, _height = measured['rect']
+    extent = drawing['extent']
+    per_metre = width / extent['width']
+    line = drawing['layers']['river'][0]['line']
+    on_screen = [(left + (x - extent['x']) * per_metre, top + (y - extent['y']) * per_metre)
+                 for x, y in zip(line[0::2], line[1::2])]
+    # Both ends of the plan's river, at the edge of its drawing, lie on the
+    # map's river line: under a couple of metres, the precision the tiles
+    # write their ink to at this world's size.
+    ends = [page.evaluate(TO_MAP_RIVER, list(point)) / per_metre for point in (on_screen[0], on_screen[-1])]
+    assert max(ends) < 4.0, ends
+    # Inside the walls it bends about that line, as a river through a town does.
+    middle = max(page.evaluate(TO_MAP_RIVER, list(point)) / per_metre for point in on_screen[1:-1])
+    assert 5.0 < middle < drawing['footprint_m'] / 4, middle
+    shot = tmp_path / f"town-plan-river-{atlas_page.viewport['name']}.png"
+    page.locator('#map-viewport').screenshot(path=str(shot))
+    print(f"town plan river: ends {ends[0]:.2f} m and {ends[1]:.2f} m from the map's river line; "
+          f"widest bend {middle:.0f} m; screenshot {shot}")

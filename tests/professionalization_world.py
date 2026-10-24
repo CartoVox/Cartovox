@@ -357,3 +357,28 @@ def build_professionalization_world(root: Path,
     health = build_saved_simulation_health(str(world))
     atomic_write_json(str(world / "simulation_health.json"), health)
     return world
+
+
+def add_river_through_capital(world: Path) -> None:
+    """Give the fixture a river its maps draw, north to south through
+    Westhaven (C1, row 12, column 8): two routed reaches that meet at the
+    capital's cell, as a saved hydrology graph keeps them."""
+    def location(row: int, column: int) -> dict:
+        return {"cell": row * WIDTH + column, "row": row, "column": column,
+                "latitude": _lat(row), "longitude": _lon(column)}
+
+    reaches = []
+    for index, (first, last) in enumerate(((6, 12), (12, 18))):
+        reaches.append({
+            "id": index, "start": location(first, 8), "end": location(last, 8),
+            "cell_count": last - first + 1,
+            "cells": [row * WIDTH + 8 for row in range(first, last + 1)],
+            "upstream_reaches": [0] if index == 1 else [],
+            "downstream_reach": 1 if index == 0 else -1,
+            "stream_order": 2 + index, "morphology": "meandering",
+            "length_km": 4000.0, "mean_discharge_m3s": 900.0 + 600.0 * index,
+            "minimum_discharge_m3s": 300.0, "peak_discharge_m3s": 2400.0,
+            "bankfull_width_m": 180.0, "bankfull_depth_m": 6.0,
+            "floodplain_width_km": 4.0, "sinuosity_target": 1.6, "confinement": 0.2,
+        })
+    _write_json(world / "hydrology_graph.json", {"schema_version": 1, "river_reaches": reaches})

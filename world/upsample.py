@@ -2270,7 +2270,7 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
     raise OSError("scaled map rendering did not produce an output")
 
 
-def saved_river_reaches(world_dir: str, grid, *, scale: int = 1) -> list:
+def saved_river_reaches(world_dir: str, grid, *, scale: int = 1, select=None) -> list:
     """Rebuild drawable river reaches from the persisted hydrology graph.
 
     `hydrology_graph.json` keeps the directed network and, since the graph
@@ -2280,6 +2280,11 @@ def saved_river_reaches(world_dir: str, grid, *, scale: int = 1) -> list:
     sheet and the density redraws all carry rivers rather than straight
     legs between endpoints. A graph without cells walks the saved receiver
     field from start to end instead.
+
+    ``select``, given the saved reaches, returns the ones to rebuild (a
+    town plan needs only the few about its town). A reach's course reads
+    its neighbours' first and last legs, so a selection that keeps them
+    rebuilds each course exactly as the whole graph does.
     """
     from .manifest import read_json
     from .river_course import courses_for_reaches, walk_receivers
@@ -2288,6 +2293,8 @@ def saved_river_reaches(world_dir: str, grid, *, scale: int = 1) -> list:
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     graph = read_json(os.path.join(world_dir, "hydrology_graph.json"), {}) or {}
     reaches = graph.get("river_reaches") or []
+    if select is not None:
+        reaches = select(reaches)
     width, height = int(grid.w), int(grid.h)
     fields = _saved_routing_fields(world_dir, width, height)
     rebuilt = []

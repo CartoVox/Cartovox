@@ -43,7 +43,7 @@ def _site(role="capital", **extra):
     base = {"key": "C1", "role": role, "name": "Harbourhold", "row": 12, "col": 29,
             "lat": 0.0, "lon": 0.0, "port": True, "harbour": 0.8, "kind": "port",
             "biome": "Temperate broadleaf forest", "elevation_m": 300.0,
-            "suitability": 0.9, "coast_distance_km": 3.0, "realm": "Westmark",
+            "suitability": 0.9, "coast_distance_km": 0.42, "realm": "Westmark",
             "government": "Merchant League", "culture": "The Westfolk"}
     base.update(extra)
     return base
@@ -432,9 +432,9 @@ def test_regional_water_cannot_be_pulled_into_a_city_sheet():
 
 def test_visible_shore_uses_measured_distance_and_planet_size():
     fields, at = _fields(coast=True, river=False)
-    site = _site(**at, coast_distance_km=4.5)
+    site = _site(**at, coast_distance_km=0.45)
     plan = city_plans.plan_city(site, city_plans.terrain_context(site, fields), seed=7)
-    assert plan["shore_distance_km"] == 4.5
+    assert plan["shore_distance_km"] == 0.45
     # Both endpoints are on the measured shore normal; no random displacement
     # there. Measured from the town's own centre, which is no longer the
     # middle of the sheet -- a port is pushed back from its water so the plan
@@ -442,7 +442,7 @@ def test_visible_shore_uses_measured_distance_and_planet_size():
     cx, cy = plan["centre"]
     for x, y in (plan["shore"][0], plan["shore"][-1]):
         distance = (x - cx) * math.cos(plan["shore_angle"]) + (y - cy) * math.sin(plan["shore_angle"])
-        assert abs(distance * plan["radius_km"] / plan["radius"] - 4.5) < 1e-9
+        assert abs(distance * plan["radius_km"] / plan["radius"] - 0.45) < 1e-9
     fields["radius_km"] = 1000.0
     small = city_plans.terrain_context(site, fields)
     fields["radius_km"] = 2000.0
@@ -462,3 +462,99 @@ def test_city_foundation_does_not_paint_over_its_river(tmp_path):
     y = int(image.height * (.03 + .94 * .45))
     red, green, blue = image.getpixel((x,y))
     assert blue > red + 20 and green > red + 15, 'water remains visible inside the walls'
+
+
+# ---------------------------------------------------------------------------
+# The world's river, and the true size
+# ---------------------------------------------------------------------------
+
+def _drawn_course(fields, site, offset_km):
+    """A river the maps draw, running north to south ``offset_km`` east of
+    the site, as one routed reach (sheet cell units), with the site's
+    lat/lon set to its cell centre."""
+    height, width = fields["land"].shape
+    lat = 90.0 - (site["row"] + 0.5) * 180.0 / height
+    lon = -180.0 + (site["col"] + 0.5) * 360.0 / width
+    radius = fields.get("radius_km", 6371.0)
+    cell_ew_km = 2 * math.pi * radius / width * math.cos(math.radians(lat))
+    x = site["col"] + 0.5 + offset_km / cell_ew_km
+    points = [[x, site["row"] + 0.5 + dy] for dy in (-3.0, -1.0, -0.2, 0.3, 1.0, 3.0)]
+    reach = {"id": 0, "start": 0, "end": 1, "stream_order": 3, "mean_discharge_m3s": 400.0,
+             "downstream_reach": -1, "upstream_reaches": [], "geometry_xy": points}
+    fields["river_reaches"] = city_plans.drawn_river_rows(
+        [reach], city_plans.drawn_reach_ids([reach], width))
+    return {**site, "lat": lat, "lon": lon}
+
+
+def _metres_from_course(plan, point, offset_km):
+    """How far a plan point lies from the drawn course, in metres."""
+    cx, _cy = plan["centre"]
+    east_km = (point[0] - cx) * plan["radius_km"] / plan["radius"]
+    return abs(east_km - offset_km) * 1000.0
+
+
+def test_a_plans_river_is_the_river_the_maps_draw_and_meets_it_at_the_town_edge():
+    """Zoomed in on the World map a town plan drew a river of its own beside
+    the map's: a random line across the town from the river cell's flow,
+    kilometres off the line the map draws. The plan's river now is the map's
+    course through the sheet; it bends about it inside the walls and lies on
+    it exactly from the walls outward."""
+    fields, at = _fields(coast=False, river=False)
+    site = _drawn_course(fields, _site(port=False, government="High Kingdom", **at), 0.12)
+    context = city_plans.terrain_context(site, fields)
+    assert context["river"] is True and context["river_course_km"]
+    plan = city_plans.plan_city(site, context, seed=7)
+    assert plan["river"], "the town is on the map's river"
+    cx, cy = plan["centre"]
+    outside = [point for point in plan["river"]
+               if math.hypot(point[0] - cx, point[1] - cy) >= plan["radius"]]
+    inside = [point for point in plan["river"]
+              if math.hypot(point[0] - cx, point[1] - cy) < plan["radius"] * 0.6]
+    assert outside and inside
+    assert max(_metres_from_course(plan, point, 0.12) for point in outside) < 0.01
+    # It is still a river through a town, not a ruled line.
+    assert max(_metres_from_course(plan, point, 0.12) for point in inside) > 5.0
+    # The sheet's river runs edge to edge, as the map's does.
+    ys = [point[1] for point in plan["river"]]
+    assert min(ys) < 0.06 and max(ys) > 0.94
+    assert any(city_plans._crossing(avenue, plan["river"]) for avenue in plan["avenues"])
+
+
+def test_a_river_cell_the_maps_draw_no_river_through_has_no_river_on_its_plan():
+    """The flagged river cell is tens of kilometres wide; a town in it whose
+    map shows the river far away, or none, has no river of its own."""
+    fields, at = _fields(coast=False, river=True)
+    site = _drawn_course(fields, _site(port=False, **at), 25.0)
+    context = city_plans.terrain_context(site, fields)
+    assert context["river"] is False and context["river_course_km"] is None
+    plan = city_plans.plan_city(site, context, seed=7)
+    assert plan["river"] is None
+    # Ground without drawn rivers at all (a refined child map) still reads
+    # its river cells, as it always did.
+    del fields["river_reaches"]
+    assert city_plans.terrain_context(site, fields)["river"] is True
+
+
+def test_a_plan_is_drawn_at_true_size_with_houses_the_size_of_houses():
+    """The sheets were drawn at 14 km a unit: a capital 6 to 9 km across and
+    every house 50 to 150 m long. A capital is now about a kilometre across,
+    its houses five to twenty metres, as Settlement Studio's are."""
+    fields, at = _fields(coast=False, river=False)
+    sizes = []
+    for role, seed in (("capital", 7), ("capital", 11), ("seat", 7)):
+        site = _site(port=False, role=role, **at)
+        plan = city_plans.plan_city(site, city_plans.terrain_context(site, fields), seed=seed)
+        metres = plan["radius_km"] / plan["radius"] * 1000.0
+        assert metres == city_plans.KM_PER_PLAN_UNIT * 1000.0
+        xs = [point[0] for point in plan["walls"]]
+        ys = [point[1] for point in plan["walls"]]
+        across = max(max(xs) - min(xs), max(ys) - min(ys)) * metres
+        assert 450.0 < across < 1600.0, (role, across)
+        for building in plan["buildings"]:
+            polygon = building["polygon"]
+            sizes.append(max(math.hypot(polygon[i][0] - polygon[i - 1][0],
+                                        polygon[i][1] - polygon[i - 1][1])
+                             for i in range(len(polygon))) * metres)
+    median = float(np.median(sizes))
+    assert 8.0 < median < 18.0, median
+    assert float(np.percentile(sizes, 95)) < 35.0
