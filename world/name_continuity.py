@@ -334,7 +334,7 @@ def carry_region_names(before: Optional[Mapping[str, Any]], regions: List[Dict[s
     region's own ground, as its first draw was.
     """
     old = (((before or {}).get("names") or {}).get("etymology") or {}).get("physiography") or {}
-    speaks = spoken_by(forge) if forge is not None else None
+    speaks = carried_tongues(before, forge)
     others = {str(name).casefold() for name in taken if isinstance(name, str) and name}
     carried, held, kept = [], set(), set()
     for region in regions:
@@ -1126,6 +1126,8 @@ def carry(before: Mapping[str, Any], named: Dict[str, Any], sites: Mapping[str, 
     it no longer speaks is not carried: an author who forbade Motu, or
     allowed only their own tongue, asked for those names to go, and carrying
     them kept every one (620 of 620 on a Sketch world, all still Motu).
+    The rebuild passes it only when the author changed what they asked of
+    the tongues (:func:`carried_tongues`); None carries a name in any tongue.
     ``retongued`` says the families the world may name in changed since the
     last build (:func:`families_changed`): then a place whose own tongue
     changed is named again in its new one too, so a realm that now speaks the
@@ -1303,6 +1305,46 @@ def families_changed(before: Optional[Mapping[str, Any]], forge: Any) -> bool:
     if previous is None or current is None:
         return False
     return set(previous) != set(current)
+
+
+def _language_request(intent: Mapping[str, Any]) -> Tuple[Any, ...]:
+    """What the author asked of the world's tongues, out of a language intent:
+    the family pool, how the families relate, how many, and each realm's ask."""
+    asks = sorted((str(row.get("requested_family")), str(row.get("request_mode")))
+                  for row in intent.get("assignments") or []
+                  if isinstance(row, Mapping) and row.get("requested_family"))
+    return (sorted(intent.get("available_families") or []), intent.get("relation"),
+            list(intent.get("requested_range") or []), asks)
+
+
+def language_request_changed(before: Optional[Mapping[str, Any]], forge: Any) -> bool:
+    """Whether the author changed what they asked of the tongues since the
+    names were drawn: a family allowed or forbidden, the families' relation
+    or range, or a realm's own family."""
+    previous = ((before or {}).get("names") or {}).get("language_intent")
+    current = getattr(forge, "language_intent", None)
+    if not isinstance(previous, Mapping) or not isinstance(current, Mapping):
+        return False
+    return _language_request(previous) != _language_request(current)
+
+
+def carried_tongues(before: Optional[Mapping[str, Any]], forge: Any) -> Optional[set]:
+    """The tongues a carried name may be in, or None for any.
+
+    A name in a tongue the world no longer speaks is not carried when the
+    author asked for that (:func:`language_request_changed`): one who forbade
+    Motu wants the Motu names gone. When they asked for nothing new, a family
+    can still fall silent on its own: the family count follows the hearths'
+    geography, so an island raised in the open sea that moved one capital
+    3,500 km away took a Quick world from five language regions to four, and
+    every name in the silent family -- towns, rivers, lakes, deserts and
+    regions on every continent -- was drawn again: 121 names moved, 13 once
+    they are held. They stay, as a place's name stays when a sculpt tips its
+    hearth into a neighbour's speech.
+    """
+    if forge is None or not language_request_changed(before, forge):
+        return None
+    return spoken_by(forge)
 
 
 def spoken_by(forge: Any) -> set:

@@ -161,6 +161,71 @@ def test_families_changed_reads_the_available_pools():
     assert not continuity.families_changed({"names": {}}, forge)
 
 
+def _intent(**changes):
+    intent = {"relation": "related_cluster", "requested_range": [2, 6],
+              "available_families": list(FAMILIES),
+              "selected_families": ["motu", "shen", "aeloria"],
+              "assignments": [{"hearth_id": "C1", "family": "motu", "requested_family": None}]}
+    intent.update(changes)
+    return intent
+
+
+def test_a_family_that_falls_silent_on_its_own_keeps_its_names():
+    # An island raised in the open sea moved one capital; the land now asks
+    # for one family fewer and Motu is spoken nowhere. The author asked for
+    # nothing new, so every Motu name stays.
+    before = _before("motu")
+    before["names"]["language_intent"] = _intent()
+    forge = SimpleNamespace(language_intent=_intent(selected_families=["shen", "aeloria"]),
+                            hearth_lang=[SimpleNamespace(key="shen")], ancient=None)
+    assert not continuity.language_request_changed(before, forge)
+    assert continuity.carried_tongues(before, forge) is None
+    named = _named()
+    kept = _carry(before, named, spoken=continuity.carried_tongues(before, forge))
+    assert named["cities"] == {"C1": "Manupara", "t1": "Kohone"}
+    assert named["world"] == "Taputa"
+    assert sum(kept["carried"].values()) == 4
+
+
+@pytest.mark.parametrize("asked", [
+    {"available_families": ["shen", "aeloria"]},
+    {"relation": "one_family"},
+    {"requested_range": [1, 1]},
+    {"assignments": [{"hearth_id": "C1", "family": "shen", "requested_family": "shen",
+                      "request_mode": "lock"}]},
+])
+def test_a_family_the_author_turned_away_is_drawn_again(asked):
+    before = _before("motu")
+    before["names"]["language_intent"] = _intent()
+    forge = SimpleNamespace(language_intent=_intent(**asked),
+                            hearth_lang=[SimpleNamespace(key="shen")], ancient=None)
+    assert continuity.language_request_changed(before, forge)
+    assert continuity.carried_tongues(before, forge) == {"shen"}
+    named = _named()
+    _carry(before, named, spoken=continuity.carried_tongues(before, forge))
+    assert named["cities"] == {"C1": "Kurahara", "t1": "Yamato"}
+
+
+def test_a_region_in_a_silent_tongue_keeps_its_name_unless_the_author_asked():
+    from world.names import NameForge
+    from world.sphere import Grid
+    civ = SimpleNamespace(cradles=[{"row": 8, "col": 4}, {"row": 12, "col": 20}],
+                          secondary=[], towns=[])
+    forge = NameForge(Grid(48, 24, 6100.0), CONFIG, civ, 4040)
+    silent = next(key for key in FAMILIES if key not in continuity.spoken_by(forge))
+    record = {"name": "Old Wold", "kind": "range", "lang": silent}
+
+    def carried(intent):
+        regions = [{"id": "phys_0000", "name": "Fresh Draw"}]
+        before = {"names": {"language_intent": intent,
+                            "etymology": {"physiography": {"phys_0000": dict(record)}}}}
+        continuity.carry_region_names(before, regions, {"phys_0000": "phys_0000"}, forge)
+        return regions[0]["name"]
+
+    assert carried(dict(forge.language_intent)) == "Old Wold"
+    assert carried(dict(forge.language_intent, relation="one_family")) != "Old Wold"
+
+
 # ---------------------------------------------------------------------------
 # Real worlds: a new one from a brief, then the saved one changed
 # ---------------------------------------------------------------------------
