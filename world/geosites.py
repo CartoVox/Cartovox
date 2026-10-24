@@ -203,14 +203,25 @@ def build(world_dir: str) -> Dict[str, Any]:
     path = os.path.join(world_dir, "world_data.npz")
     if not os.path.isfile(path):
         raise FileNotFoundError("This world has no saved data to read volcanoes, caves or coasts from.")
-    config = _read_json(os.path.join(world_dir, "world_config.json")) or {}
-    summary = _read_json(os.path.join(world_dir, "world_summary.json")) or {}
+    from .field_source import WorldFieldSource
+    return build_from_source(WorldFieldSource(world_dir))
+
+
+def build_from_source(source) -> Dict[str, Any]:
+    """Find, place and name every geosite on a field source's frame.
+
+    Names, settlements, plumes and named waters are the source's world's;
+    the ground they are read from is the source's own.
+    """
+    world_dir = source.world_dir
+    config = _read_json(source.path("world_config.json")) or {}
+    summary = _read_json(source.path("world_summary.json")) or {}
     seed = int(config.get("seed", 0) or 0)
     radius_km = float(config.get("radius_km", 6100.0) or 6100.0)
-    with np.load(path, allow_pickle=False) as data:
-        if "land" not in data.files or "elevation" not in data.files:
-            raise ValueError("This world's saved data has no land or elevation.")
-        fields = {name: data[name] for name in FIELDS if name in data.files}
+    data = source.fields(FIELDS)
+    if "land" not in data.files or "elevation" not in data.files:
+        raise ValueError("This world's saved data has no land or elevation.")
+    fields = {name: data[name] for name in FIELDS if name in data.files}
     plumes = summary.get("mantle_plumes") or []
     named = [(int(site["row"]), int(site["col"]))
              for site in ((summary.get("names") or {}).get("water_sites") or [])

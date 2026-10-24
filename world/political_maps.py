@@ -271,25 +271,33 @@ def regions(world_dir: str, view_id: str, land: np.ndarray) -> dict | None:
     Raster indices refer to the geometry's row order, not the order of names
     in applied lore. Keep that pairing when an author renames a division.
     """
+    from .field_source import WorldFieldSource
+    return regions_from(WorldFieldSource(world_dir), view_id, land)
+
+
+def regions_from(source, view_id: str, land: np.ndarray) -> dict | None:
+    """``regions`` for any field source: the division rasters are its own
+    fields (``province``, ``county``); the divisions' records and names are
+    its world's documents."""
     if view_id not in {"states", "counties"}:
         raise ValueError("political view must be states or counties")
-    geometry = provinces.read(world_dir)
+    geometry = provinces.read(source.world_dir)
     if not geometry:
         return None
-    summary = provinces._read(os.path.join(world_dir, "world_summary.json"), {}) or {}
-    lore = provinces._read(os.path.join(world_dir, "world_lore.json"), {}) or {}
-    settings = (provinces._read(os.path.join(world_dir, "lore_overrides.json"), {}) or {}).get("provinces") or {}
+    summary = provinces._read(source.path("world_summary.json"), {}) or {}
+    lore = provinces._read(source.path("world_lore.json"), {}) or {}
+    settings = (provinces._read(source.path("lore_overrides.json"), {}) or {}).get("provinces") or {}
     lore["provinces"] = [dict(row) for row in geometry.get("provinces") or []]
     named = provinces.apply(lore, settings, summary.get("names") or {})
     rows = geometry.get("provinces") or []
     if view_id == "counties":
-        deeper = divisions.read(world_dir)
+        deeper = divisions.read(source.world_dir)
         rows = next((entry.get("divisions") or [] for entry in (deeper or {}).get("levels") or []
                      if entry.get("level") == 2), [])
         named = divisions.apply(rows, settings, summary.get("names") or {}, lore)
-        grid = divisions.read_rasters(world_dir).get("level2")
+        grid = source.fields(("county",)).get("county")
     else:
-        grid = provinces.read_raster(world_dir)
+        grid = source.fields(("province",)).get("province")
     if grid is None:
         return None
     land = np.asarray(land, dtype=bool)

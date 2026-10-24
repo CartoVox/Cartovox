@@ -176,8 +176,12 @@ class WorldFieldSource(FieldSource):
 
     def _archive_files(self) -> tuple:
         if self._files is None:
-            with np.load(self.data_path, allow_pickle=False) as data:
-                self._files = tuple(data.files)
+            try:
+                with np.load(self.data_path, allow_pickle=False) as data:
+                    self._files = tuple(data.files)
+            except FileNotFoundError:
+                # A world with no saved arrays still has its side rasters.
+                self._files = ()
         return self._files
 
     def _side_field(self, name: str) -> Optional[np.ndarray]:

@@ -95,17 +95,24 @@ def _resize_continuous(field: np.ndarray,
 
 
 def _season_weights(world_dir: str) -> np.ndarray:
+    from .field_source import WorldFieldSource
+    return season_weights_from(WorldFieldSource(world_dir))
+
+
+def season_weights_from(source) -> np.ndarray:
+    """The four seasons' weights in the year of the orbit the climate ran
+    under, from a field source's world config and orbital forcing."""
     try:
         from .config import load_saved_config
         from .manifest import read_json
         from .orbit import fixed_orbital_state, orbital_time_weights
         cfg, _report = load_saved_config(
-            read_json(os.path.join(world_dir, "world_config.json"), {}) or {})
+            read_json(source.path("world_config.json"), {}) or {})
         # The orbit the climate ran under. A deep-time era brings its own
         # (eccentricity, precession), which the config does not carry; read
         # from the config alone, a world built on one disagreed with its own
         # population reference and failed publication validation.
-        forcing = read_json(os.path.join(world_dir, "orbital_forcing.json"), {})
+        forcing = read_json(source.path("orbital_forcing.json"), {})
         saved = forcing.get("orbital_state") if isinstance(forcing, dict) else None
         orbit = fixed_orbital_state(cfg, saved if isinstance(saved, dict) else None)
         phases = np.linspace(0.0, 1.0, len(SEASONS), endpoint=False)
@@ -232,37 +239,42 @@ def classify_arrays(*, land: np.ndarray, temp_annual: np.ndarray,
     return out
 
 
+def classify_source(source) -> np.ndarray:
+    """Köppen codes for every cell of a field source's frame."""
+    data = source.fields(REQUIRED_FIELDS)
+    if not REQUIRED_FIELDS.issubset(data.files):
+        missing = sorted(REQUIRED_FIELDS - set(data.files))
+        raise ValueError("saved Köppen fields missing: " + ", ".join(missing))
+    from .seasonal_inputs import validate_seasonal_fields
+    validate_seasonal_fields(data, REQUIRED_FIELDS)
+    shape = np.asarray(data["elevation"]).shape
+    from .decision_maps import growing_season_temperatures
+    seasonal_t = np.stack(growing_season_temperatures(
+        {name: data[name] for name in ("temp_annual", *SEASONAL_TEMPERATURE_FIELDS)},
+        shape))
+    from .grid_sampling import linear_grid
+    seasonal_p = np.stack([
+        linear_grid(data[name], shape)
+        for name in SEASONAL_PRECIPITATION_FIELDS
+    ])
+    return classify_arrays(
+        land=np.asarray(data["land"], dtype=bool),
+        temp_annual=np.asarray(data["temp_annual"], dtype=float),
+        temp_warmest=np.asarray(data["temp_warmest"], dtype=float),
+        temp_coldest=np.asarray(data["temp_coldest"], dtype=float),
+        precip_annual=np.asarray(data["precip_annual"], dtype=float),
+        aridity=np.asarray(data["aridity"], dtype=float),
+        seasonal_temperature=seasonal_t,
+        seasonal_precip_raw=seasonal_p,
+        season_weights=season_weights_from(source),
+    )
+
+
 @lru_cache(maxsize=8)
 def _classify_saved_cached(world_dir: str, stamp: tuple) -> np.ndarray:
     del stamp
-    data_path = os.path.join(world_dir, "world_data.npz")
-    with np.load(data_path, allow_pickle=False) as data:
-        if not REQUIRED_FIELDS.issubset(data.files):
-            missing = sorted(REQUIRED_FIELDS - set(data.files))
-            raise ValueError("saved Köppen fields missing: " + ", ".join(missing))
-        from .seasonal_inputs import validate_seasonal_fields
-        validate_seasonal_fields(data, REQUIRED_FIELDS)
-        shape = np.asarray(data["elevation"]).shape
-        from .decision_maps import growing_season_temperatures
-        seasonal_t = np.stack(growing_season_temperatures(
-            {name: data[name] for name in ("temp_annual", *SEASONAL_TEMPERATURE_FIELDS)},
-            shape))
-        from .grid_sampling import linear_grid
-        seasonal_p = np.stack([
-            linear_grid(data[name], shape)
-            for name in SEASONAL_PRECIPITATION_FIELDS
-        ])
-        return classify_arrays(
-            land=np.asarray(data["land"], dtype=bool),
-            temp_annual=np.asarray(data["temp_annual"], dtype=float),
-            temp_warmest=np.asarray(data["temp_warmest"], dtype=float),
-            temp_coldest=np.asarray(data["temp_coldest"], dtype=float),
-            precip_annual=np.asarray(data["precip_annual"], dtype=float),
-            aridity=np.asarray(data["aridity"], dtype=float),
-            seasonal_temperature=seasonal_t,
-            seasonal_precip_raw=seasonal_p,
-            season_weights=_season_weights(world_dir),
-        )
+    from .field_source import WorldFieldSource
+    return classify_source(WorldFieldSource(world_dir))
 
 
 def classify_saved_world(world_dir: str) -> np.ndarray:

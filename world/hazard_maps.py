@@ -208,39 +208,71 @@ def storm_word(value):
     return next((word for floor, word in STORM_WORDS if value >= floor), "")
 
 
-def _radius_km(world_dir: str) -> float:
+def _document(where, name: str) -> str:
+    """A side document of a saved world folder or of a field source."""
+    from .field_source import FieldSource
+    if isinstance(where, FieldSource):
+        return where.path(name)
+    return os.path.join(where, name)
+
+
+def _radius_km(where) -> float:
     try:
-        with open(os.path.join(world_dir, "world_config.json"),
+        with open(_document(where, "world_config.json"),
                   encoding="utf-8") as handle:
             return float((json.load(handle) or {}).get("radius_km") or 6371.0)
     except (OSError, TypeError, ValueError):
         return 6371.0
 
 
-def _config(world_dir: str):
+def _config(where):
     from .config import load_saved_config
     from .manifest import read_json
     cfg, _report = load_saved_config(
-        read_json(os.path.join(world_dir, "world_config.json"), {}) or {})
+        read_json(_document(where, "world_config.json"), {}) or {})
     return cfg
+
+
+_INPUTS = _BASE_FIELDS + SEASONAL_FIELDS + tuple(f"season_{s}_pressure" for s in SEASONS)
+
+
+def _read_fields(source) -> Dict[str, np.ndarray]:
+    """The hazard inputs a field source has."""
+    data = source.fields(_INPUTS)
+    out: Dict[str, np.ndarray] = {}
+    for name in _INPUTS:
+        if name in data.files:
+            out[name] = np.asarray(data[name])
+    return out
 
 
 @lru_cache(maxsize=2)
 def _fields_cached(world_dir: str, stamp: tuple) -> Dict[str, np.ndarray]:
     del stamp
-    out: Dict[str, np.ndarray] = {}
-    with np.load(os.path.join(world_dir, "world_data.npz"),
-                 allow_pickle=False) as data:
-        for name in _BASE_FIELDS + SEASONAL_FIELDS + tuple(
-                f"season_{s}_pressure" for s in SEASONS):
-            if name in data.files:
-                out[name] = np.asarray(data[name])
-    return out
+    from .field_source import WorldFieldSource
+    return _read_fields(WorldFieldSource(world_dir))
 
 
 def _fields(world_dir: str) -> Dict[str, np.ndarray]:
     real = os.path.realpath(world_dir)
     return _fields_cached(real, saved_world_stamp(real))
+
+
+def _source_fields(source) -> Dict[str, np.ndarray]:
+    """A field source's hazard inputs; a saved world's are read once."""
+    from .field_source import WorldFieldSource
+    if isinstance(source, WorldFieldSource):
+        return _fields(source.world_dir)
+    return _read_fields(source)
+
+
+def _world_or_source(source, product, compute):
+    """A hazard product of a field source: a saved world's through its
+    cached reader (``product``), any other source computed directly."""
+    from .field_source import WorldFieldSource
+    if isinstance(source, WorldFieldSource):
+        return product(source.world_dir)
+    return compute(source)
 
 
 def available(fields: Iterable[str], view_id: str) -> bool:
@@ -307,7 +339,7 @@ def _coast_ring(mask: np.ndarray) -> np.ndarray:
     return mask & (_neighbours(mask.astype(np.int8)).min(axis=0) == 0)
 
 
-def _season_rates(fields: Dict[str, np.ndarray], world_dir: str,
+def _season_rates(fields: Dict[str, np.ndarray], where,
                   shape: Tuple[int, int]) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Seasonal temperature and rainfall (mm/year rate) on `shape`.
 
@@ -319,11 +351,16 @@ def _season_rates(fields: Dict[str, np.ndarray], world_dir: str,
     (decision_maps.growing_season_temperatures), as the Agricultural calendar
     and Köppen read them; on the frames' own grid they are read as they are.
     """
-    from .koppen import _season_weights
+    from . import koppen
+    from .field_source import FieldSource, WorldFieldSource
     from .seasonal_rainfall import precip_rates, season_weights
     from .grid_sampling import linear_grid
     from .decision_maps import growing_season_temperatures
-    weights = season_weights(_season_weights(world_dir))
+    if isinstance(where, FieldSource) and not isinstance(where, WorldFieldSource):
+        orbit_weights = koppen.season_weights_from(where)
+    else:
+        orbit_weights = koppen._season_weights(getattr(where, "world_dir", where))
+    weights = season_weights(orbit_weights)
     temperature = np.stack(growing_season_temperatures(fields, shape))
     raw = np.stack([
         linear_grid(fields[f"season_{s}_precip_raw"], shape)
@@ -362,7 +399,13 @@ def _offset_cells(rows: np.ndarray, cols: np.ndarray, east_km, north_km,
 @lru_cache(maxsize=4)
 def _seismic_cached(world_dir: str, stamp: tuple) -> Dict[str, Any]:
     del stamp
-    fields = _fields(world_dir)
+    from .field_source import WorldFieldSource
+    return seismic_from(WorldFieldSource(world_dir))
+
+
+def seismic_from(source) -> Dict[str, Any]:
+    """Seismic hazard classes and focal zones on a field source's frame."""
+    fields = _source_fields(source)
     elevation_full = np.asarray(fields["elevation"], dtype=float)
     full_shape = elevation_full.shape
     factor = 2 if full_shape[0] % 2 == 0 and full_shape[1] % 2 == 0 else 1
@@ -385,7 +428,7 @@ def _seismic_cached(world_dir: str, stamp: tuple) -> Dict[str, Any]:
         kind, intensity = kind_full, intensity_full
         plate = np.asarray(fields["plate_id"])
         elevation = elevation_full
-    geo = _Geo(kind.shape[0], kind.shape[1], _radius_km(world_dir))
+    geo = _Geo(kind.shape[0], kind.shape[1], _radius_km(source))
     rate = 0.4 + 0.6 * np.clip(intensity, 0.0, 1.0)
 
     # Which side of a subduction or arc seam overrides: the side that stands
@@ -508,22 +551,28 @@ def seismic(world_dir: str) -> Dict[str, Any]:
 @lru_cache(maxsize=4)
 def _tsunami_cached(world_dir: str, stamp: tuple) -> Dict[str, Any]:
     del stamp
-    fields = _fields(world_dir)
+    from .field_source import WorldFieldSource
+    return tsunami_from(WorldFieldSource(world_dir))
+
+
+def tsunami_from(source) -> Dict[str, Any]:
+    """Tsunami exposure classes on a field source's frame."""
+    fields = _source_fields(source)
     elevation = np.asarray(fields["elevation"], dtype=float)
     land = np.asarray(fields["land"], dtype=bool)
     shape = land.shape
     kind = np.asarray(fields["boundary_type"], dtype=np.int16)
     intensity = np.clip(np.asarray(fields["boundary_intensity"], dtype=float),
                         0.0, 1.0)
-    geo_full = _Geo(shape[0], shape[1], _radius_km(world_dir))
+    geo_full = _Geo(shape[0], shape[1], _radius_km(source))
     sea_share = _box((~land).astype(float), 90.0, geo_full, passes=1)
-    source = ((kind == SUBDUCT) | (kind == ARC)) & (sea_share > 0.3)
+    seeds = ((kind == SUBDUCT) | (kind == ARC)) & (sea_share > 0.3)
 
     # Spread the source strength over open water at quarter resolution:
     # strength falls by e every 1,600 km of sea and land blocks it.
     factor = 4 if shape[0] % 4 == 0 and shape[1] % 4 == 0 else 1
     sea = _block((~land).astype(float), factor) > 0.5
-    strength = _block(np.where(source, 0.45 + 0.55 * intensity, 0.0),
+    strength = _block(np.where(seeds, 0.45 + 0.55 * intensity, 0.0),
                       factor, "max")
     geo = _Geo(sea.shape[0], sea.shape[1], geo_full.radius_km)
     potential = np.where(sea | (strength > 0), strength, 0.0)
@@ -570,7 +619,7 @@ def _tsunami_cached(world_dir: str, stamp: tuple) -> Dict[str, Any]:
     classes = np.zeros(shape, dtype=np.int16)
     for threshold, value in ((0.15, 1), (0.32, 2), (0.55, 3)):
         classes[exposure >= threshold] = value
-    seam = source & ~land
+    seam = seeds & ~land
     seam = seam | ((_neighbours(seam.astype(np.int8)).max(axis=0) > 0)
                    & ~land)
     classes[seam] = 9
@@ -634,7 +683,13 @@ def snow_cycle(temperature: np.ndarray, precip_rate: np.ndarray,
 @lru_cache(maxsize=4)
 def _snow_cached(world_dir: str, stamp: tuple) -> Dict[str, Any]:
     del stamp
-    fields = _fields(world_dir)
+    from .field_source import WorldFieldSource
+    return snow_from(WorldFieldSource(world_dir))
+
+
+def snow_from(source) -> Dict[str, Any]:
+    """Snow depth and season classes on a field source's frame."""
+    fields = _source_fields(source)
     from .seasonal_inputs import validate_seasonal_fields
     validate_seasonal_fields(fields, REQUIRED_FIELDS["snow_depth"])
     land = np.asarray(fields["land"], dtype=bool)
@@ -644,8 +699,8 @@ def _snow_cached(world_dir: str, stamp: tuple) -> Dict[str, Any]:
     # fine detail from the annual mean, saved on the land grid with every
     # ridge in it. The snow map read them so first; it is now the one reading
     # every season reader makes (seasonal_temperature.py).
-    temperature, precip, weights = _season_rates(fields, world_dir, shape)
-    cfg = _config(world_dir)
+    temperature, precip, weights = _season_rates(fields, source, shape)
+    cfg = _config(source)
     # Step the store month by month: the four solved seasons are centred on
     # their quarters of the year, and each month between two of them takes
     # the straight line between their temperature and rainfall (the way the
@@ -691,12 +746,18 @@ def snow(world_dir: str) -> Dict[str, Any]:
 @lru_cache(maxsize=4)
 def _monsoon_cached(world_dir: str, stamp: tuple) -> Dict[str, Any]:
     del stamp
-    fields = _fields(world_dir)
+    from .field_source import WorldFieldSource
+    return monsoon_from(WorldFieldSource(world_dir))
+
+
+def monsoon_from(source) -> Dict[str, Any]:
+    """Monsoon classes and wet-season winds on a field source's frame."""
+    fields = _source_fields(source)
     from .seasonal_inputs import validate_seasonal_fields
     validate_seasonal_fields(fields, REQUIRED_FIELDS["monsoon"])
     from .grid_sampling import linear_grid, overlapping_mask
     seasonal_shape = np.asarray(fields["season_midwinter_temperature"]).shape
-    temperature, precip, weights = _season_rates(fields, world_dir, seasonal_shape)
+    temperature, precip, weights = _season_rates(fields, source, seasonal_shape)
     u = np.stack([np.asarray(fields[f"season_{s}_wind_u"], dtype=float)
                   for s in SEASONS])
     v = np.stack([np.asarray(fields[f"season_{s}_wind_v"], dtype=float)
@@ -708,7 +769,7 @@ def _monsoon_cached(world_dir: str, stamp: tuple) -> Dict[str, Any]:
     winter = 2 - summer
     take = lambda stack, index: np.take_along_axis(stack, index[None], 0)[0]
     p_summer, p_winter = take(precip, summer), take(precip, winter)
-    year_days = float(_config(world_dir).year_length_days)
+    year_days = float(_config(source).year_length_days)
     swing = (p_summer - p_winter) / year_days        # mm per local day
     annual_mm = np.maximum(np.tensordot(weights, precip, axes=(0, 0)), 1e-9)
     # The summer half: the two warmest of the four seasons.
@@ -736,7 +797,7 @@ def _monsoon_cached(world_dir: str, stamp: tuple) -> Dict[str, Any]:
     classes[wet & reversal & land & (swing >= 5.0)] = 3
     # The wet-season wind is drawn over monsoon land and the seas that feed
     # it, up to 500 km out.
-    geo = _Geo(seasonal_shape[0], seasonal_shape[1], _radius_km(world_dir))
+    geo = _Geo(seasonal_shape[0], seasonal_shape[1], _radius_km(source))
     arrow_zone = _box((classes >= 2).astype(float), 250.0, geo) > 0.02
     # The painted classes are read from the same measures resampled smoothly
     # to the saved grid, so their edges follow the coast rather than blocks.
@@ -776,14 +837,20 @@ STORM_NAMES = {"thunderstorms": "Thunderstorms", "tornadoes": "Tornadoes",
 @lru_cache(maxsize=4)
 def _storms_cached(world_dir: str, stamp: tuple) -> Dict[str, np.ndarray]:
     del stamp
-    fields = _fields(world_dir)
+    from .field_source import WorldFieldSource
+    return storms_from(WorldFieldSource(world_dir))
+
+
+def storms_from(source) -> Dict[str, np.ndarray]:
+    """Storm and fog likelihoods on a field source's frame."""
+    fields = _source_fields(source)
     from .seasonal_inputs import validate_seasonal_fields
     validate_seasonal_fields(fields, REQUIRED_FIELDS["storm_climate"])
     land = np.asarray(fields["land"], dtype=bool)
     shape = land.shape
     elevation = np.asarray(fields["elevation"], dtype=float)
-    geo = _Geo(shape[0], shape[1], _radius_km(world_dir))
-    temperature, precip, weights = _season_rates(fields, world_dir, shape)
+    geo = _Geo(shape[0], shape[1], _radius_km(source))
+    temperature, precip, weights = _season_rates(fields, source, shape)
     wind = np.stack([np.hypot(
         _resize(fields[f"season_{s}_wind_u"], shape),
         _resize(fields[f"season_{s}_wind_v"], shape)) for s in SEASONS])
@@ -848,15 +915,15 @@ def _storms_cached(world_dir: str, stamp: tuple) -> Dict[str, np.ndarray]:
     if "lake_regime_id" in fields:
         standing_lake = standing_lake | np.isin(fields["lake_regime_id"], (1, 2, 3, 4))
     pans &= ~standing_lake
-    source = _box(pans.astype(float), 150.0, geo, 1)
+    pan_source = _box(pans.astype(float), 150.0, geo, 1)
     dust = np.where(land & ~standing_lake, dry * bare * (0.25 + 0.75 * windy)
-                    * (1.0 + 1.5 * np.clip(source * 4.0, 0.0, 1.0)), 0.0)
+                    * (1.0 + 1.5 * np.clip(pan_source * 4.0, 0.0, 1.0)), 0.0)
     dust = np.clip(dust, 0.0, 1.0)
 
     # Blizzards: strong cold-season wind over open ground with snow to carry,
     # falling or already lying (the replayed snow season).
     snow_rate = p_cold * np.clip((2.0 - t_cold) / 6.0, 0.0, 1.0)
-    lying = np.clip(snow(world_dir)["months"] / 5.0, 0.0, 1.0)
+    lying = np.clip(_world_or_source(source, snow, snow_from)["months"] / 5.0, 0.0, 1.0)
     snow_supply = np.maximum(np.clip(snow_rate / 500.0, 0.0, 1.0) ** 0.7,
                              lying * 0.8)
     blizzard = np.where(

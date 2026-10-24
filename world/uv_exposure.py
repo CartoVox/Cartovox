@@ -166,46 +166,49 @@ def uv_index_arrays(*, land, elevation, precip_annual, obliquity_deg=23.44, ecce
     return {"uv_index_open": total.astype(np.float32), "uv_index_canopy": under.astype(np.float32)}
 
 
-def _load(world_dir: str) -> dict:
+def _load(source) -> dict:
+    """``source`` is a field source or a saved world folder."""
     from .grid_sampling import linear_grid
-    with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
-        missing = sorted(REQUIRED_FIELDS - set(data.files))
-        if missing:
-            raise ValueError("saved UV fields missing: " + ", ".join(missing))
-        shape = np.asarray(data["land"]).shape
-        names = [f"season_{season}_precip_raw" for season in SEASONS]
-        if set(names).issubset(data.files):
-            from .seasonal_inputs import validate_seasonal_fields
-            validate_seasonal_fields(data, names)
-        seasonal = (np.stack([linear_grid(np.asarray(data[name], dtype=float), shape)
-                              for name in names])
-                    if set(names).issubset(data.files) else None)
+    from .field_source import source_for
+    source = source_for(source)
+    data = source.fields()
+    missing = sorted(REQUIRED_FIELDS - set(data.files))
+    if missing:
+        raise ValueError("saved UV fields missing: " + ", ".join(missing))
+    shape = np.asarray(data["land"]).shape
+    names = [f"season_{season}_precip_raw" for season in SEASONS]
+    if set(names).issubset(data.files):
+        from .seasonal_inputs import validate_seasonal_fields
+        validate_seasonal_fields(data, names)
+    seasonal = (np.stack([linear_grid(np.asarray(data[name], dtype=float), shape)
+                          for name in names])
+                if set(names).issubset(data.files) else None)
 
-        def optional(name):
-            return np.asarray(data[name]) if name in data.files else None
-        orbit = {
-            "obliquity_deg": _scalar(optional("orbital_obliquity_deg"), np.nan),
-            "eccentricity": _scalar(optional("orbital_eccentricity"), np.nan),
-            "precession_deg": _scalar(optional("orbital_precession_deg"), np.nan),
-            "mean_flux_wm2": _scalar(optional("annual_mean_stellar_flux_wm2"), np.nan),
-        }
-        fields = {
-            "land": np.asarray(data["land"]), "elevation": np.asarray(data["elevation"]),
-            "precip_annual": np.asarray(data["precip_annual"]),
-            "ice_fraction": optional("ice_fraction"), "snowpack_mm": optional("snowpack_mm"),
-            "canopy": optional("canopy"), "seasonal_precip": seasonal,
-        }
-        from .snow_reflection import saved_reflection
-        fields['seasonal_snow_reflection'] = saved_reflection(data, shape)
-        from .orbit import saved_illumination
-        light = saved_illumination(data)
-        if light["illumination_mode"] == "fixed":
-            fields["substellar"] = (light["substellar_lat_deg"], light["substellar_lon_deg"])
+    def optional(name):
+        return np.asarray(data[name]) if name in data.files else None
+    orbit = {
+        "obliquity_deg": _scalar(optional("orbital_obliquity_deg"), np.nan),
+        "eccentricity": _scalar(optional("orbital_eccentricity"), np.nan),
+        "precession_deg": _scalar(optional("orbital_precession_deg"), np.nan),
+        "mean_flux_wm2": _scalar(optional("annual_mean_stellar_flux_wm2"), np.nan),
+    }
+    fields = {
+        "land": np.asarray(data["land"]), "elevation": np.asarray(data["elevation"]),
+        "precip_annual": np.asarray(data["precip_annual"]),
+        "ice_fraction": optional("ice_fraction"), "snowpack_mm": optional("snowpack_mm"),
+        "canopy": optional("canopy"), "seasonal_precip": seasonal,
+    }
+    from .snow_reflection import saved_reflection
+    fields['seasonal_snow_reflection'] = saved_reflection(data, shape)
+    from .orbit import saved_illumination
+    light = saved_illumination(data)
+    if light["illumination_mode"] == "fixed":
+        fields["substellar"] = (light["substellar_lat_deg"], light["substellar_lon_deg"])
     # Worlds that did not save their orbit read it from their config.
     if not all(np.isfinite(value) for value in orbit.values()):
         from .orbit import annual_mean_stellar_flux, fixed_orbital_state
         from .upsample import load_saved_config
-        state = fixed_orbital_state(load_saved_config(world_dir)[0])
+        state = fixed_orbital_state(load_saved_config(source.world_dir)[0])
         fallback = {"obliquity_deg": state.obliquity_deg, "eccentricity": state.eccentricity,
                     "precession_deg": state.precession_deg,
                     "mean_flux_wm2": annual_mean_stellar_flux(state)}
@@ -215,10 +218,16 @@ def _load(world_dir: str) -> dict:
     return fields
 
 
+def uv_source(source) -> dict:
+    """The open-sky and under-canopy UV index for a field source's frame."""
+    return uv_index_arrays(**_load(source))
+
+
 @lru_cache(maxsize=4)
 def _cached(world_dir: str, stamp: tuple) -> dict:
     del stamp
-    return uv_index_arrays(**_load(world_dir))
+    from .field_source import WorldFieldSource
+    return uv_source(WorldFieldSource(world_dir))
 
 
 def uv_saved_world(world_dir: str) -> dict:

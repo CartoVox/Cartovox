@@ -77,8 +77,8 @@ def family_flavour(key: str, spec: Mapping[str, Any]) -> str:
     return first[:1].lower() + first[1:] if first else ""
 
 
-def _realm_families(world_dir: str) -> Dict[int, str]:
-    summary = _json(os.path.join(world_dir, "world_summary.json")) or {}
+def _realm_families(source) -> Dict[int, str]:
+    summary = _json(source.path("world_summary.json")) or {}
     languages = (summary.get("names") or {}).get("languages") or {}
     out = {}
     for key, family in languages.items():
@@ -88,12 +88,12 @@ def _realm_families(world_dir: str) -> Dict[int, str]:
     return out
 
 
-def _blur(field: np.ndarray, radius: int) -> np.ndarray:
-    """Box mean over (2r+1) cells, wrapping east-west."""
+def _blur(field: np.ndarray, radius: int, frame) -> np.ndarray:
+    """Box mean over (2r+1) cells, wrapping east-west where the frame does."""
     import cv2
     if radius < 1:
         return field.astype(np.float32)
-    padded = np.concatenate([field[:, -radius:], field, field[:, :radius]], axis=1)
+    padded = frame.pad_x(field, radius)
     out = cv2.blur(padded.astype(np.float32), (2 * radius + 1, 2 * radius + 1),
                    borderType=cv2.BORDER_REPLICATE)
     return out[:, radius:-radius]
@@ -110,20 +110,27 @@ def language_regions(world_dir: str) -> Optional[Dict[str, Any]]:
 @lru_cache(maxsize=4)
 def _languages_cached(world_dir: str, stamp: tuple):
     del stamp
-    families = _realm_families(world_dir)
+    from .field_source import WorldFieldSource
+    return language_regions_from(WorldFieldSource(world_dir))
+
+
+def language_regions_from(source) -> Optional[Dict[str, Any]]:
+    """``language_regions`` for any field source; tongues, names and realm
+    families are the source's world's."""
+    families = _realm_families(source)
     if not families:
         return None
-    with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
-        if "realm" not in data.files:
-            return None
-        realm = np.asarray(data["realm"], dtype=np.int32)
-        land = np.asarray(data["land"], dtype=bool)
-        growth = (np.asarray(data["realm_growth_km"], dtype=np.float32)
-                  if "realm_growth_km" in data.files else None)
+    data = source.fields(("realm", "land", "realm_growth_km"))
+    if "realm" not in data.files:
+        return None
+    realm = np.asarray(data["realm"], dtype=np.int32)
+    land = np.asarray(data["land"], dtype=bool)
+    growth = (np.asarray(data["realm_growth_km"], dtype=np.float32)
+              if "realm_growth_km" in data.files else None)
     from .names import family_label, family_order, family_specs, installed_tongues
     try:
         from .tongues import specs_from_world_dir
-        specs = specs_from_world_dir(world_dir)
+        specs = specs_from_world_dir(source.world_dir)
     except (OSError, ValueError, TypeError, ImportError):
         specs = {}
     held = land & (realm >= 0)
@@ -154,7 +161,7 @@ def _languages_cached(world_dir: str, stamp: tuple):
         # A realm's hold thins over the far part of its reach (its own 95th
         # percentile of growth, so a small realm is judged by its own size).
         rows = land.shape[0]
-        radius_km = float((_json(os.path.join(world_dir, "world_config.json")) or {})
+        radius_km = float((_json(source.path("world_config.json")) or {})
                           .get("radius_km") or 6371.0)
         cell_km = np.pi * radius_km / rows
         reach = np.zeros(lookup.size, dtype=np.float32)
@@ -167,7 +174,7 @@ def _languages_cached(world_dir: str, stamp: tuple):
         t = np.clip((share - HOLD_FROM) / (1.0 - HOLD_FROM), 0.0, 1.0)
         hold = np.where(held, 1.0 - (1.0 - HOLD_EDGE) * t * t * (3.0 - 2.0 * t), 1.0)
         radius = max(1, int(round(FRONTIER_KM / cell_km)))
-        spread = np.stack([_blur(layer, radius) for layer in weights])
+        spread = np.stack([_blur(layer, radius, data.frame) for layer in weights])
         total = spread.sum(axis=0)
         spread = np.where(total > 0, spread / np.maximum(total, 1e-6), 0.0)
         weights = np.where(held, hold * weights + (1.0 - hold) * spread, 0.0).astype(np.float32)
@@ -206,19 +213,25 @@ def faith_regions(world_dir: str) -> Optional[Dict[str, Any]]:
 @lru_cache(maxsize=4)
 def _faiths_cached(world_dir: str, stamp: tuple):
     del stamp
-    lore = _json(os.path.join(world_dir, "world_lore.json")) or {}
+    from .field_source import WorldFieldSource
+    return faith_regions_from(WorldFieldSource(world_dir))
+
+
+def faith_regions_from(source) -> Optional[Dict[str, Any]]:
+    """``faith_regions`` for any field source; the lore is its world's."""
+    lore = _json(source.path("world_lore.json")) or {}
     religions = [row for row in lore.get("religions") or [] if isinstance(row, Mapping)]
     if not religions:
         return None
-    with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
-        if "realm" not in data.files:
-            return None
-        realm = np.asarray(data["realm"], dtype=np.int32)
-        land = np.asarray(data["land"], dtype=bool)
+    data = source.fields(("realm", "land"))
+    if "realm" not in data.files:
+        return None
+    realm = np.asarray(data["realm"], dtype=np.int32)
+    land = np.asarray(data["land"], dtype=bool)
     held = land & (realm >= 0)
     if not held.any():
         return None
-    summary = _json(os.path.join(world_dir, "world_summary.json")) or {}
+    summary = _json(source.path("world_summary.json")) or {}
     names = (summary.get("names") or {}).get("realms") or {}
     by_name, by_id = {}, {}
     for key, name in names.items():

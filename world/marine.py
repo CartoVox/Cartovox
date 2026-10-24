@@ -210,22 +210,22 @@ def productivity_arrays(*, elevation, land, temp_annual, temp_coldest,
     return np.where(land, np.nan, value)
 
 
-def _load(world_dir: str):
-    with np.load(os.path.join(world_dir, "world_data.npz"),
-                 allow_pickle=False) as data:
-        if not REQUIRED_FIELDS.issubset(data.files):
-            missing = sorted(REQUIRED_FIELDS - set(data.files))
-            raise ValueError("saved marine fields missing: " + ", ".join(missing))
-        fields = {name: np.asarray(data[name]) for name in REQUIRED_FIELDS}
-        for name in OPTIONAL_FIELDS:
-            fields[name] = np.asarray(data[name]) if name in data.files else None
+def _load(source):
+    from .field_source import source_for
+    source = source_for(source)
+    data = source.fields(REQUIRED_FIELDS | set(OPTIONAL_FIELDS))
+    if not REQUIRED_FIELDS.issubset(data.files):
+        missing = sorted(REQUIRED_FIELDS - set(data.files))
+        raise ValueError("saved marine fields missing: " + ", ".join(missing))
+    fields = {name: np.asarray(data[name]) for name in REQUIRED_FIELDS}
+    for name in OPTIONAL_FIELDS:
+        fields[name] = np.asarray(data[name]) if name in data.files else None
     return fields
 
 
-@lru_cache(maxsize=8)
-def _classify_cached(world_dir: str, stamp: tuple) -> np.ndarray:
-    del stamp
-    fields = _load(world_dir)
+def classify_source(source) -> np.ndarray:
+    """Marine zones for every sea cell of a field source's frame."""
+    fields = _load(source)
     return classify_arrays(
         elevation=fields["elevation"], land=fields["land"],
         temp_annual=fields["temp_annual"], temp_coldest=fields["temp_coldest"],
@@ -234,16 +234,29 @@ def _classify_cached(world_dir: str, stamp: tuple) -> np.ndarray:
         current_v=fields["current_v"])
 
 
-@lru_cache(maxsize=8)
-def _productivity_cached(world_dir: str, stamp: tuple) -> np.ndarray:
-    del stamp
-    fields = _load(world_dir)
+def productivity_source(source) -> np.ndarray:
+    """The fisheries index for every sea cell of a field source's frame."""
+    fields = _load(source)
     return productivity_arrays(
         elevation=fields["elevation"], land=fields["land"],
         temp_annual=fields["temp_annual"], temp_coldest=fields["temp_coldest"],
         ice_fraction=fields["ice_fraction"], sst_anomaly=fields["sst_anomaly"],
         discharge_mean_m3s=fields["discharge_mean_m3s"],
         is_river=fields["is_river"], current_v=fields["current_v"])
+
+
+@lru_cache(maxsize=8)
+def _classify_cached(world_dir: str, stamp: tuple) -> np.ndarray:
+    del stamp
+    from .field_source import WorldFieldSource
+    return classify_source(WorldFieldSource(world_dir))
+
+
+@lru_cache(maxsize=8)
+def _productivity_cached(world_dir: str, stamp: tuple) -> np.ndarray:
+    del stamp
+    from .field_source import WorldFieldSource
+    return productivity_source(WorldFieldSource(world_dir))
 
 
 def classify_saved_world(world_dir: str) -> np.ndarray:

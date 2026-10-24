@@ -130,14 +130,18 @@ def biodiversity_from_data(data, *, radius_km: float = DEFAULT_RADIUS_KM, realms
     return {"habitat_richness": richness, "island_endemism": endemism}
 
 
+def biodiversity_source(source) -> dict:
+    """Habitat richness and island endemism for a field source's frame."""
+    from .biogeography import read_table
+    return biodiversity_from_data(source.fields(), radius_km=source.radius_km,
+                                  realms=read_table(source.world_dir))
+
+
 @lru_cache(maxsize=4)
 def _cached(world_dir: str, stamp: tuple) -> dict:
     del stamp
-    from .biogeography import read_table
-    from .species_ranges import saved_radius_km
-    radius_km = saved_radius_km(world_dir)
-    with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
-        return biodiversity_from_data(data, radius_km=radius_km, realms=read_table(world_dir))
+    from .field_source import WorldFieldSource
+    return biodiversity_source(WorldFieldSource(world_dir))
 
 
 def biodiversity_saved_world(world_dir: str) -> dict:

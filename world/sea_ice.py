@@ -79,10 +79,16 @@ def classify_arrays(*, land: np.ndarray, ice_fraction: np.ndarray,
 
 
 def _freezing_onset(world_dir: str) -> float:
+    from .field_source import WorldFieldSource
+    return freezing_onset_from(WorldFieldSource(world_dir))
+
+
+def freezing_onset_from(source) -> float:
+    """The sea's freezing point, from the salinity in a source's world config."""
     try:
         from .config import load_saved_config
         from .manifest import read_json
-        saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+        saved = read_json(source.path("world_config.json"), {}) or {}
         cfg, _report = load_saved_config(saved)
         return ocean_freezing_onset_c(cfg.ocean_salinity_ppt)
     except (OSError, TypeError, ValueError):
@@ -91,21 +97,26 @@ def _freezing_onset(world_dir: str) -> float:
         return 0.0
 
 
+def classify_source(source) -> np.ndarray:
+    """Sea-ice display classes for every cell of a field source's frame."""
+    data = source.fields(REQUIRED_FIELDS)
+    if not REQUIRED_FIELDS.issubset(data.files):
+        missing = sorted(REQUIRED_FIELDS - set(data.files))
+        raise ValueError(
+            "saved sea-ice fields missing: " + ", ".join(missing))
+    return classify_arrays(
+        land=np.asarray(data["land"], dtype=bool),
+        ice_fraction=np.asarray(data["ice_fraction"], dtype=float),
+        temp_coldest=np.asarray(data["temp_coldest"], dtype=float),
+        freezing_onset_c=freezing_onset_from(source),
+    )
+
+
 @lru_cache(maxsize=8)
 def _classify_saved_cached(world_dir: str, stamp: tuple) -> np.ndarray:
     del stamp
-    with np.load(os.path.join(world_dir, "world_data.npz"),
-                 allow_pickle=False) as data:
-        if not REQUIRED_FIELDS.issubset(data.files):
-            missing = sorted(REQUIRED_FIELDS - set(data.files))
-            raise ValueError(
-                "saved sea-ice fields missing: " + ", ".join(missing))
-        return classify_arrays(
-            land=np.asarray(data["land"], dtype=bool),
-            ice_fraction=np.asarray(data["ice_fraction"], dtype=float),
-            temp_coldest=np.asarray(data["temp_coldest"], dtype=float),
-            freezing_onset_c=_freezing_onset(world_dir),
-        )
+    from .field_source import WorldFieldSource
+    return classify_source(WorldFieldSource(world_dir))
 
 
 def classify_saved_world(world_dir: str) -> np.ndarray:

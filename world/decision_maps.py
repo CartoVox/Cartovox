@@ -1358,9 +1358,9 @@ def reachable_maritime_ports(world_dir: str, fields=None) -> list[dict]:
     Passing the already-open archive avoids another terrain read in controls.
     """
     if fields is None:
-        with np.load(os.path.join(world_dir, "world_data.npz"),
-                     allow_pickle=False) as archive:
-            return reachable_maritime_ports(world_dir, archive)
+        from .field_source import WorldFieldSource
+        return reachable_maritime_ports(
+            world_dir, WorldFieldSource(world_dir).fields(("land", "lake")))
     ports = maritime_ports(world_dir)
     if not ports:
         return []

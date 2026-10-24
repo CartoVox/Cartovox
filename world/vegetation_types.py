@@ -207,7 +207,7 @@ def classify_arrays(*, land, elevation, biome_id, temp_coldest, temp_warmest, pr
     return out
 
 
-def _load(world_dir: str) -> dict:
+def _load(source) -> dict:
     """The saved fields the classes read.
 
     The temperatures are the coldest and warmest month, saved on the land
@@ -221,34 +221,42 @@ def _load(world_dir: str) -> dict:
     the rain-evenness line.
     """
     from .grid_sampling import linear_grid
-    with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
-        missing = sorted(REQUIRED_FIELDS - set(data.files))
-        if missing:
-            raise ValueError("saved vegetation fields missing: " + ", ".join(missing))
-        fields = {name: np.asarray(data[name]) for name in REQUIRED_FIELDS}
-        for name in OPTIONAL_FIELDS:
-            fields[name] = np.asarray(data[name]) if name in data.files else None
-        shape = fields["land"].shape
-        if set(SEASONAL_FIELDS).issubset(data.files):
-            from .seasonal_inputs import validate_seasonal_fields
-            validate_seasonal_fields(data, SEASONAL_FIELDS)
-            fields["seasonal_precip"] = np.stack([
-                linear_grid(np.asarray(data[name], dtype=float), shape)
-                for name in SEASONAL_FIELDS])
-        else:
-            fields["seasonal_precip"] = None
+    from .field_source import source_for
+    source = source_for(source)
+    data = source.fields(REQUIRED_FIELDS | set(OPTIONAL_FIELDS) | set(SEASONAL_FIELDS))
+    missing = sorted(REQUIRED_FIELDS - set(data.files))
+    if missing:
+        raise ValueError("saved vegetation fields missing: " + ", ".join(missing))
+    fields = {name: np.asarray(data[name]) for name in REQUIRED_FIELDS}
+    for name in OPTIONAL_FIELDS:
+        fields[name] = np.asarray(data[name]) if name in data.files else None
+    shape = fields["land"].shape
+    if set(SEASONAL_FIELDS).issubset(data.files):
+        from .seasonal_inputs import validate_seasonal_fields
+        validate_seasonal_fields(data, SEASONAL_FIELDS)
+        fields["seasonal_precip"] = np.stack([
+            linear_grid(np.asarray(data[name], dtype=float), shape)
+            for name in SEASONAL_FIELDS])
+    else:
+        fields["seasonal_precip"] = None
     return fields
 
 
-@lru_cache(maxsize=8)
-def _classify_cached(world_dir: str, stamp: tuple) -> np.ndarray:
-    del stamp
-    fields = _load(world_dir)
+def classify_source(source) -> np.ndarray:
+    """Vegetation types for every land cell of a field source's frame."""
+    fields = _load(source)
     return classify_arrays(
         land=fields["land"], elevation=fields["elevation"], biome_id=fields["biome_id"],
         temp_coldest=fields["temp_coldest"], temp_warmest=fields["temp_warmest"],
         precip_annual=fields["precip_annual"], canopy=fields["canopy"],
         seasonal_precip=fields["seasonal_precip"])
+
+
+@lru_cache(maxsize=8)
+def _classify_cached(world_dir: str, stamp: tuple) -> np.ndarray:
+    del stamp
+    from .field_source import WorldFieldSource
+    return classify_source(WorldFieldSource(world_dir))
 
 
 def classify_saved_world(world_dir: str) -> np.ndarray:
