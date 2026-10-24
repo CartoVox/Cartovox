@@ -71,7 +71,8 @@ from .upsample import (SCALED_RENDER_VERSION, SCALED_SOURCE_DEPENDENCIES,
 # Schema 38 adds the presentation's `rivers` switch (shown unless the author
 # hides them) and the look token's `-norivers` ending.
 # Schema 39 adds the Sand seas & dunes view (saved dune fields, crest strokes).
-MAP_CATALOG_SCHEMA_VERSION = 39
+# Schema 40 adds `tasks`, the library's question shortlist (MAP_TASKS).
+MAP_CATALOG_SCHEMA_VERSION = 40
 MAP_CONTRACT_SCHEMA_VERSION = 2
 DASHBOARD_RESOLUTION_NOTICE = dashboard_resolution_contract()["notice"]
 VECTOR_RESOLUTION_NOTICE = (
@@ -119,6 +120,71 @@ MAP_GROUPS = (
         "description": "Additional projection products already rendered for this world.",
     },
 )
+
+#: The questions an author brings to the map library, each answered by a
+#: handful of views. The groups above say what a map is made of; these say
+#: what it is for, so "where can I farm" does not mean reading 93 titles.
+#:
+#: A view joins a task by carrying ``"tasks": {task_id: line}`` in its own
+#: definition, the line saying in plain words what the view shows. Keeping the
+#: membership on the view means a view that is renamed or removed takes its
+#: shortlist place with it; tests/test_map_tasks.py holds every task to four
+#: to eight views and rejects a tag naming a task that is not here.
+MAP_TASKS = (
+    {
+        "id": "terrain_water",
+        "title": "Terrain & water",
+        "description": "The shape of the land and where its water runs.",
+    },
+    {
+        "id": "climate",
+        "title": "Climate & seasons",
+        "description": "How warm and wet each place is, and how the year turns.",
+    },
+    {
+        "id": "life_land",
+        "title": "Life & land use",
+        "description": "What grows, and where to farm, fish and dig.",
+    },
+    {
+        "id": "peoples",
+        "title": "Peoples & borders",
+        "description": "Who holds the land, and what they speak and believe.",
+    },
+    {
+        "id": "hazards",
+        "title": "Hazards",
+        "description": "Where the ground shakes, the water rises or the weather turns dangerous.",
+    },
+    {
+        "id": "travel",
+        "title": "Travel & trade",
+        "description": "How people and goods would cross land and sea.",
+    },
+    {
+        "id": "story",
+        "title": "Story & lore",
+        "description": "Named places and scenarios to build a story on.",
+    },
+)
+
+
+def map_tasks(views) -> list[dict]:
+    """The question shortlist for one catalogue, in task and catalogue order.
+
+    Only views the catalogue actually lists are named, so the shortlist can
+    never offer a map the full list does not also hold.
+    """
+    listed = {view.get("id") for view in views}
+    tasks = []
+    for task in MAP_TASKS:
+        rows = [{"id": view["id"], "line": view["tasks"][task["id"]]}
+                for view in STATIC_MAP_VIEWS
+                if task["id"] in (view.get("tasks") or {})
+                and view["id"] in listed]
+        tasks.append({**task, "views": rows})
+    return tasks
+
 
 #: The map groups whose sheets may have their central meridian moved.
 #:
@@ -363,11 +429,17 @@ STATIC_MAP_VIEWS = (
         "id": "natural_colour", "group": "terrain", "title": "Natural colour",
         "filename": "__dynamic_natural_colour.png", "inspectable": True,
         "description": "A natural-colour terrain view with saved vegetation, rivers, lakes, snow and ice. Choose annual or an available saved season.",
+        "tasks": {
+            "terrain_water": "The land as it would look from above, forests and snow included",
+        },
     },
     {
         "id": "relief", "group": "terrain", "title": "Physical relief",
         "filename": "01_relief.png", "inspectable": True,
         "description": "Hypsometric elevation, shaded relief, rivers, lakes, and coastlines.",
+        "tasks": {
+            "terrain_water": "How high the land stands, with its rivers, lakes and coasts",
+        },
     },
     {
         "id": "globes", "group": "terrain", "title": "Four globe views",
@@ -395,6 +467,9 @@ STATIC_MAP_VIEWS = (
         "title": "Soil properties",
         "filename": "__dynamic_soil_properties.png", "inspectable": True,
         "description": "Switch between fertility, profile depth, free drainage, rockiness, and organic carbon without replacing the categorical soil map.",
+        "tasks": {
+            "life_land": "Fertile, deep and well-drained ground for farming",
+        },
     },
     {
         "id": "bedrock", "group": "terrain", "title": "Bedrock",
@@ -427,6 +502,9 @@ STATIC_MAP_VIEWS = (
         "id": "resources", "group": "terrain", "title": "Resource prospectivity",
         "filename": "19_resources.png", "inspectable": True, "legend": "resources",
         "description": "The strongest geological resource province, shaded by relative prospectivity.",
+        "tasks": {
+            "life_land": "Where metals, stone and other resources are likely",
+        },
     },
     {
         "id": "volcanoes", "group": "terrain", "title": "Volcanoes & hot springs",
@@ -434,11 +512,17 @@ STATIC_MAP_VIEWS = (
         "description": "Volcanoes by state, geysers, hot springs and sea-floor vents.",
         "keywords": "volcano active eruption geyser hot spring thermal baths "
                     "hydrothermal vent black smoker cold seep seamount caldera",
+        "tasks": {
+            "hazards": "Active and dormant volcanoes, geysers and hot springs",
+        },
     },
     {
         "id": "karst", "group": "terrain", "title": "Karst & caves",
         "filename": "__dynamic_karst.png", "inspectable": True,
         "description": "Where limestone dissolves into sinkholes and caves, with named cave systems.",
+        "tasks": {
+            "story": "Sinkholes and named cave systems",
+        },
     },
     {
         "id": "coastal_landforms", "group": "terrain", "title": "Coastal landforms",
@@ -446,39 +530,60 @@ STATIC_MAP_VIEWS = (
         "description": "Named fjords, estuaries, headlands, cliffs, isthmuses, island arcs and other coastal landforms.",
         "keywords": "fjord sound lagoon barrier cay atoll ria drowned valley estuary firth "
                     "headland cape sea cliffs stacks isthmus island arc spit reef coral",
+        "tasks": {
+            "terrain_water": "Named fjords, estuaries, cliffs and other coasts",
+        },
     },
     {
         "id": "natural_regions", "group": "terrain",
         "title": "Natural regions",
         "filename": "__dynamic_natural_regions.png", "inspectable": True,
         "description": "Named contiguous landscapes derived from landform and climate character, with regional boundaries and river corridors.",
+        "tasks": {
+            "story": "Named landscapes and the borders between them",
+        },
     },
     {
         "id": "seismic_hazard", "group": "terrain", "title": "Seismic hazard",
         "filename": "__dynamic_seismic_hazard.png", "inspectable": True,
         "description": "Earthquake hazard from plate seams, with shallow, intermediate and deep focal zones.",
+        "tasks": {
+            "hazards": "Where earthquakes strike along the plate seams",
+        },
     },
     {
         "id": "tsunami_exposure", "group": "terrain",
         "title": "Tsunami exposure",
         "filename": "__dynamic_tsunami_exposure.png", "inspectable": True,
         "description": "Low coasts that open sea links to subduction and island-arc seams.",
+        "tasks": {
+            "hazards": "Low coasts open to tsunamis",
+        },
     },
     {
         "id": "temperature", "group": "climate", "title": "Annual temperature",
         "filename": "06_temperature_annual.png", "inspectable": True, "framed": True,
         "description": "Mean annual surface temperature in degrees Celsius.",
+        "tasks": {
+            "climate": "How warm each place is, averaged over the year",
+        },
     },
     {
         "id": "precipitation", "group": "climate", "title": "Annual rainfall",
         "filenames": ("07_precipitation_bands_v1.png", "07_precipitation_annual.png"),
         "inspectable": True, "legend": "precipitation", "framed": True,
         "description": "Fixed physical rainfall bands that make wet zones and rain shadows easy to compare.",
+        "tasks": {
+            "climate": "How much rain falls in a year, and where the rain shadows lie",
+        },
     },
     {
         "id": "seasonal_range", "group": "climate", "title": "Seasonal range",
         "filename": "08_seasonal_range.png", "inspectable": True, "framed": True,
         "description": "Temperature difference between the locally coldest and warmest seasons.",
+        "tasks": {
+            "climate": "How far summer and winter temperatures differ",
+        },
     },
     {
         "id": "aridity", "group": "climate", "title": "Aridity",
@@ -490,6 +595,9 @@ STATIC_MAP_VIEWS = (
         "title": "Köppen climate classification",
         "filename": "__dynamic_koppen.png", "inspectable": True,
         "description": "Conventional Köppen-Geiger codes using saved annual and extreme temperatures, the exact dry threshold, and CartoVox's four solved rainfall seasons.",
+        "tasks": {
+            "climate": "Climate types by the standard Köppen codes",
+        },
     },
     {
         "id": "marine_zones", "group": "water_air",
@@ -503,6 +611,9 @@ STATIC_MAP_VIEWS = (
         "title": "Fisheries & ocean food",
         "filename": "__dynamic_fisheries.png", "inspectable": True,
         "description": "Where the sea is rich enough to fish: shallow shelves that keep nutrients in the light, coasts where cold water wells up, and the plumes of great rivers. Warm, deep open ocean is a blue desert.",
+        "tasks": {
+            "life_land": "Where the sea is rich enough to fish",
+        },
     },
     {
         "id": "sea_ice", "group": "climate",
@@ -524,23 +635,35 @@ STATIC_MAP_VIEWS = (
         "id": "monsoon", "group": "climate", "title": "Monsoons",
         "filename": "__dynamic_monsoon.png", "inspectable": True,
         "description": "Seasonal rain swing and wind reversal, with the wet-season wind.",
+        "tasks": {
+            "climate": "Where the rains and winds swing with the seasons",
+        },
     },
     {
         "id": "seasonal_temperature", "group": "climate",
         "title": "Seasonal temperature", "filename": "13_seasonal_temperature.png",
         "layout": "seasonal-panel",
         "description": "Midwinter, spring, midsummer, and autumn temperature shown together.",
+        "tasks": {
+            "climate": "Temperature in each of the four seasons",
+        },
     },
     {
         "id": "seasonal_precipitation", "group": "climate",
         "title": "Seasonal precipitation", "filename": "14_seasonal_precipitation.png",
         "layout": "seasonal-panel",
         "description": "Midwinter, spring, midsummer, and autumn precipitation shown together.",
+        "tasks": {
+            "climate": "Rain in each of the four seasons",
+        },
     },
     {
         "id": "drainage", "group": "water_air", "title": "Drainage area",
         "filename": "10_drainage.png", "inspectable": True, "framed": True,
         "description": "Log-scaled upstream catchment area revealing basins and river hierarchy.",
+        "tasks": {
+            "terrain_water": "How much land drains through each place, so the great rivers stand out",
+        },
     },
     {
         "id": "sea_level_scenario", "group": "water_air",
@@ -558,6 +681,9 @@ STATIC_MAP_VIEWS = (
         "title": "Watersheds", "filename": "__dynamic_watersheds.png",
         "inspectable": True,
         "description": "Filter the 32 largest outlet-defined drainage basins; open lakes remain part of their downstream watershed. Dark lines are the divides between the watersheds shown.",
+        "tasks": {
+            "terrain_water": "Which land drains to which river mouth",
+        },
     },
     {
         "id": "groundwater", "group": "water_air",
@@ -570,6 +696,9 @@ STATIC_MAP_VIEWS = (
         "title": "Water security & drought resilience",
         "filename": "__dynamic_water_security.png", "inspectable": True,
         "description": "A transparent comparative authoring proxy composed from moisture adequacy, dry-season runoff, shallow groundwater, surface-water access, rainfall seasonality, and settlement attraction. Components are individually viewable; this is not literal reserves or a drought forecast.",
+        "tasks": {
+            "hazards": "Where water runs short in a drought",
+        },
     },
     {
         "id": "ridge_systems", "group": "terrain",
@@ -582,6 +711,9 @@ STATIC_MAP_VIEWS = (
         "title": "Moisture provenance",
         "filename": "__dynamic_moisture_provenance.png", "inspectable": True,
         "description": "Where each cell's annual rain comes from: the ocean-evaporated share, the share recycled from land evapotranspiration, and the unresolved share that no tracer explains. Worlds saved before moisture provenance need one re-simulation.",
+        "tasks": {
+            "climate": "Whether the rain comes from the sea or from the land upwind",
+        },
     },
     {
         "id": "stream_order", "group": "water_air",
@@ -595,23 +727,35 @@ STATIC_MAP_VIEWS = (
         "filename": "__dynamic_floodplain_exposure.png",
         "inspectable": True,
         "description": "Composes solved floodplain width, channel magnitude, local relief, runoff seasonality, and water adjacency with proximity to saved settlements, roads, and author landmarks. This is an exposure authoring layer, not an engineering flood-frequency model.",
+        "tasks": {
+            "hazards": "Floodplains, and the towns and roads on them",
+        },
     },
     {
         "id": "river_regimes", "group": "water_air",
         "title": "River permanence", "filename": "__dynamic_river_regimes.png",
         "inspectable": True,
         "description": "Perennial, seasonal, and ephemeral channels derived from seasonal discharge and baseflow.",
+        "tasks": {
+            "terrain_water": "Rivers that always flow, and those that run dry in some seasons",
+        },
     },
     {
         "id": "lake_regimes", "group": "water_air",
         "title": "Lake regimes", "filename": "__dynamic_lake_regimes.png",
         "inspectable": True,
         "description": "Open, closed fresh, saline, small freshwater lakes and evaporative pans from scenario water balances; not a measured drying schedule.",
+        "tasks": {
+            "terrain_water": "Fresh, salt and seasonal lakes",
+        },
     },
     {
         "id": "currents", "group": "water_air", "title": "Ocean currents",
         "filename": "11_ocean_currents.png", "inspectable": True, "framed": True,
         "description": "Ocean gyres, current direction, and sea-surface temperature anomalies.",
+        "tasks": {
+            "travel": "Ocean currents and which way they run",
+        },
     },
     {
         "id": "tides", "group": "water_air", "title": "Coastal tides",
@@ -624,17 +768,26 @@ STATIC_MAP_VIEWS = (
         "filename": "__dynamic_maritime_accessibility.png",
         "inspectable": True,
         "description": "Select a port, season, and outbound or inbound passage to compare sailing time, wind/current assistance, sea-ice constraints, shelf/coast connection, and reachable settlement/resource opportunity. This is an authoring aid, not a navigation chart or population model.",
+        "tasks": {
+            "travel": "Sailing time from a chosen port, season by season",
+        },
     },
     {
         "id": "tropical_cyclones", "group": "water_air",
         "title": "Tropical cyclones",
         "filename": "__dynamic_tropical_cyclones.png", "inspectable": True,
         "description": "Cyclone passages a decade, from many seeded years of the weather model.",
+        "tasks": {
+            "hazards": "Where tropical cyclones pass",
+        },
     },
     {
         "id": "storm_climate", "group": "water_air", "title": "Storms & fog",
         "filename": "__dynamic_storm_climate.png", "inspectable": True,
         "description": "Thunderstorms, tornado plains, dust storms, blizzards and fog, each a stated rule.",
+        "tasks": {
+            "hazards": "Thunderstorms, tornadoes, dust storms, blizzards and fog",
+        },
     },
     {
         "id": "wind_midwinter", "group": "water_air", "title": "Midwinter winds",
@@ -660,27 +813,42 @@ STATIC_MAP_VIEWS = (
         "id": "biomes", "group": "life_society", "title": "Biomes",
         "filename": "02_biomes.png", "inspectable": True,
         "description": "Climate and terrain-derived biomes, including tall and short prairie, montane grassland and seasonal flooded-grassland potential; vegetation density, rivers, lakes and ice. Fire, grazing and flood duration are not simulated.",
+        "tasks": {
+            "life_land": "Forests, grasslands, deserts and the rest",
+        },
     },
     {
         "id": "realms", "group": "life_society", "title": "Realm territories",
         "filename": "styles/style_realms.png", "inspectable": True,
         "description": "Filter simulated territories by named realm or unclaimed wilderness.",
+        "tasks": {
+            "peoples": "Each realm's territory, and the unclaimed wilds",
+        },
     },
     {
         "id": "states", "group": "life_society", "title": "States",
         "filename": "__dynamic_states.png", "inspectable": True,
         "description": "First-level territories within each realm: states, provinces or your own titles. Generated automatically from saved realms; edit them in Political hierarchy under Realms & settlements or Borders and places.",
+        "tasks": {
+            "peoples": "States and provinces inside each realm",
+        },
     },
     {
         "id": "counties", "group": "life_society", "title": "Counties",
         "filename": "__dynamic_counties.png", "inspectable": True,
         "description": "Second-level territories within states or provinces: counties, districts or your own titles. Generated automatically by default; a world deliberately set to provinces only, or with too little ground to subdivide, has none.",
+        "tasks": {
+            "peoples": "Counties and districts inside each state",
+        },
     },
     {
         "id": "border_trade", "group": "life_society",
         "title": "Border friction & trade dependence",
         "filename": "__dynamic_border_trade.png", "inspectable": True,
         "description": "Compares caravan access, border crossings, roads/ports, resource contrasts, terrain/climate barriers, and authored frontier state. This is an authoring aid, not a prediction of conflict, trade volume, or prosperity.",
+        "tasks": {
+            "travel": "Where borders and resources make trade matter",
+        },
     },
     {
         "id": "biome_key", "group": "life_society", "title": "Biome key",
@@ -691,6 +859,9 @@ STATIC_MAP_VIEWS = (
         "id": "civilization", "group": "life_society", "title": "Settlement",
         "filename": "12_civilisation.png", "inspectable": True, "framed": True,
         "description": "Settlement suitability, named cities and towns, roads, sea lanes, and cultural centres.",
+        "tasks": {
+            "peoples": "Cities, towns, roads and the ground people would settle",
+        },
     },
     {
         "id": "landmarks_routes", "group": "life_society",
@@ -698,12 +869,19 @@ STATIC_MAP_VIEWS = (
         "filename": "20_landmarks_routes.png", "inspectable": True,
         "framed": True,
         "description": "A story-planning sheet of named centres, roads, sea lanes, held passes, places of power, and author landmarks.",
+        "tasks": {
+            "travel": "Named centres, roads, sea lanes and held passes",
+            "story": "Places of power and your own landmarks, for planning a story",
+        },
     },
     {
         "id": "domestication", "group": "life_society",
         "title": "Domestication & farming",
         "filename": "__dynamic_domestication.png", "inspectable": True,
         "description": "Wild-crop package strength, actual agricultural cradles, and first-origin reach; settlement influence remains an explicit world choice.",
+        "tasks": {
+            "life_land": "Where wild crops grew and farming began",
+        },
     },
     {
         "id": "agricultural_calendar", "group": "life_society",
@@ -711,6 +889,9 @@ STATIC_MAP_VIEWS = (
         "filename": "__dynamic_agricultural_calendar.png",
         "inspectable": True,
         "description": "Counts viable windows across four solved seasonal samples, then exposes each season plus cold, heat, moisture, soil/terrain, and domestication constraints. This is not a monthly planting calendar or crop-yield forecast.",
+        "tasks": {
+            "life_land": "How many growing seasons each place has",
+        },
     },
     {
         "id": "species_ranges", "group": "life_society",
@@ -718,6 +899,9 @@ STATIC_MAP_VIEWS = (
         "filename": "__dynamic_species_ranges.png",
         "inspectable": True,
         "description": "Where each crop, spice, herd animal, wild animal, plant and sea creature would thrive — coffee, saffron, cattle, honeybees, oak, pearl oysters and more — from this world's temperature, rain, altitude, forest, slope, soil, rivers and seas. Search by name or use (wine, dye, wool) and filter by group. Habitat, not history: whether anyone brought it here is yours to decide.",
+        "tasks": {
+            "life_land": "Where each crop, herd animal and wild creature would thrive",
+        },
     },
     # Life, culture and resources (tester round 2026-10-02).
     {
@@ -725,6 +909,9 @@ STATIC_MAP_VIEWS = (
         "title": "Vegetation types",
         "filename": "__dynamic_vegetation_types.png", "inspectable": True,
         "description": "Forest and grassland kinds, read from each biome's climate, canopy and height.",
+        "tasks": {
+            "life_land": "Which kinds of forest and grassland grow where",
+        },
     },
     {
         "id": "biodiversity", "group": "life_society",
@@ -737,12 +924,19 @@ STATIC_MAP_VIEWS = (
         "title": "Languages",
         "filename": "__dynamic_languages.png", "inspectable": True,
         "description": "Each realm's tongue family, with mixed speech where frontiers meet.",
+        "tasks": {
+            "peoples": "Which tongues are spoken where",
+        },
     },
     {
         "id": "faiths", "group": "life_society",
         "title": "Faiths",
         "filename": "__dynamic_faiths.png", "inspectable": True,
         "description": "The faiths the lore records, over the realms that hold them.",
+        "tasks": {
+            "peoples": "Which faiths hold which realms",
+            "story": "The faiths the lore records, and where they hold sway",
+        },
     },
     {
         "id": "uv_exposure", "group": "climate",
@@ -754,10 +948,12 @@ STATIC_MAP_VIEWS = (
 STATIC_MAP_VIEWS += ENVIRONMENT_VIEWS + (
     {"id": "sailing_chart", "group": "water_air", "title": "Sailing directions",
      "filename": "__sailing_chart.png", "layout": "seasonal-panel",
-     "description": "One sailing chart combines the four saved seasonal winds, annual relative currents, saved sea lanes and named straits. Read arrows in your direction of travel; this is a worldbuilding guide, not verified navigation."},
+     "description": "One sailing chart combines the four saved seasonal winds, annual relative currents, saved sea lanes and named straits. Read arrows in your direction of travel; this is a worldbuilding guide, not verified navigation.",
+     "tasks": {"travel": "Winds, currents and sea lanes on one sailing chart"}},
     {"id": "landmark_sites", "title": "Peaks, waterfalls & oases", "group": "terrain",
      "filename": "__dynamic_landmark_sites.png", "inspectable": True,
-     "description": "Named prominent peaks, steep river reaches that may contain waterfalls, and dry ground over shallow groundwater."},
+     "description": "Named prominent peaks, steep river reaches that may contain waterfalls, and dry ground over shallow groundwater.",
+     "tasks": {"story": "Named peaks, waterfalls and oases"}},
 )
 
 
@@ -1543,8 +1739,9 @@ def _relief_scale(world_dir: str) -> dict | None:
 
 
 def _view_row(world_id: str, world_dir: str, definition: dict) -> dict:
+    # Task membership is published once, as the catalogue's `tasks`.
     row = {key: value for key, value in definition.items()
-           if key not in {"filename", "filenames", "framed"}}
+           if key not in {"filename", "filenames", "framed", "tasks"}}
     row["_framed"] = bool(definition.get("framed"))
     candidates = definition.get("filenames") or (definition["filename"],)
     filename = _first_existing(world_dir, candidates)
@@ -2624,6 +2821,7 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
         "resolution_contract": dashboard_resolution_contract(),
         "evidence_classes": [dict(row) for row in MAP_EVIDENCE_CLASSES],
         "groups": [dict(group) for group in MAP_GROUPS],
+        "tasks": map_tasks(views),
         "views": views,
         "available_count": available_count,
         "total_count": len(views),

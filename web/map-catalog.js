@@ -204,6 +204,11 @@
         state, storage: context.storage, document: doc, window: win,
         onChange: () => renderMapCatalog({reveal: false}),
       });
+      const tasks = (context.mapTasks || win.AtlasMapTasks)?.create({
+        state, document: doc, escapeHtml,
+        surfaceDepth: () => context.surfaceDepth,
+        selectMapView: viewId => selectMapView(viewId, {revealIn: 'shortlist'}),
+      });
 
       function releasePresentationDrawing(owner = presentationPause) {
         if (!owner || owner.released) return;
@@ -297,6 +302,7 @@
         if (initialized) return controller;
         initialized = true;
         discovery?.init();
+        tasks?.init();
         elements.layerBar?.addEventListener?.('click', handleLayerClick);
         node('map-key-toggle')?.addEventListener?.('click', handleKeyViewClick);
         elements.mapCategoryBar?.addEventListener?.('click', handleCategoryClick);
@@ -339,6 +345,7 @@
         if (!initialized) return;
         initialized = false;
         discovery?.dispose();
+        tasks?.dispose();
         catalogVersion += 1;
         creationVersion += 1;
         elements.mapProjectionSelect?.removeEventListener?.('change', handleProjectionChange);
@@ -613,11 +620,13 @@
         context.cancelMapDetailRequest?.();
         state.mapCatalog = [];
         state.mapCatalogGroups = [];
+        state.mapCatalogTasks = [];
         state.mapEvidenceClasses = [];
         state.mapEvidenceFilter = 'all';
         state.activeMapGroup = 'terrain';
         state.activeLayer = 'relief';
         discovery?.render(0);
+        tasks?.render();
         if (elements.mapCategoryBar) {
           elements.mapCategoryBar.innerHTML = '';
           elements.mapCategoryBar.hidden = false;
@@ -787,14 +796,26 @@
         tabs[next].click();
       }
 
+      /* Which row "the map just chosen" is: a choice made in the question
+         shortlist stays in view there, where the author is reading, rather
+         than the library scrolling away to the same map in the full list. */
+      let revealIn = 'list';
+
       function revealActiveLayerButton() {
-        const active = elements.layerBar?.querySelector?.('.layer-btn.active');
+        const active = (revealIn === 'shortlist'
+          && node('map-task-views')?.querySelector?.('.map-task-view.active'))
+          || elements.layerBar?.querySelector?.('.layer-btn.active');
         if (!active) {
           updateLayerScrollControls();
           return;
         }
+        // The shortlist row is a short step from where the author pressed
+        // it, and the list is drawn again as the map arrives: a smooth
+        // scroll toward it was cut short there, leaving the row under the
+        // legend, so it moves at once.
         active.scrollIntoView({
-          behavior: 'smooth', block: 'nearest', inline: 'nearest',
+          behavior: revealIn === 'shortlist' ? 'auto' : 'smooth',
+          block: 'nearest', inline: 'nearest',
         });
         setTimeoutFn(updateLayerScrollControls, 220);
       }
@@ -1003,6 +1024,8 @@
           group => mapLibraryEntriesForGroup(group.id, matches)))
           : mapLibraryEntriesForGroup(state.activeMapGroup);
         if (elements.mapCategoryBar) elements.mapCategoryBar.hidden = searching;
+        // A search is already a narrower way in; the shortlist waits for it.
+        tasks?.render({hidden: searching});
         if (elements.layerBar) {
           elements.layerBar.innerHTML = groupEntries.map(
             entry => renderMapLibraryEntry(entry)).join('');
@@ -1419,6 +1442,7 @@
         state.activeMapGroup = view.group;
         rememberView(state.activeWorldId, view.id);
         discovery?.record(view);
+        revealIn = options.revealIn === 'shortlist' ? 'shortlist' : 'list';
         renderMapCatalog();
         const viewName = node('map-view-name');
         if (viewName) viewName.textContent = view.title || view.id;
@@ -1757,6 +1781,7 @@
             if (!initialized || version !== catalogVersion
                 || state.activeWorldId !== worldId) return false;
             state.mapEvidenceClasses = catalog.evidence_classes || [];
+            state.mapCatalogTasks = Array.isArray(catalog.tasks) ? catalog.tasks : [];
             state.mapPresentation = catalog.presentation || null;
             syncProjectionControl();
             if (state.mapEvidenceFilter !== 'all'

@@ -2412,6 +2412,17 @@
                 </div>
                 <p id="map-discovery-status" role="status" hidden></p>
               </div>
+              <!-- The question shortlist (map-tasks.js): a way in by what the
+                   author wants to know, above the full list it never narrows. -->
+              <details id="map-tasks" class="map-tasks" hidden data-layout-label="Map layers: Maps by question">
+                <summary class="map-tasks-summary">
+                  <span class="map-tasks-kicker" data-i18n="Maps by question">Maps by question</span>
+                  <span class="map-tasks-hint" data-i18n="A short list for each thing you might ask">A short list for each thing you might ask</span>
+                </summary>
+                <div id="map-task-row" class="map-task-row" role="group"
+                     aria-label="Map questions" data-i18n-attrs="aria-label"></div>
+                <div id="map-task-views" class="map-task-views" hidden></div>
+              </details>
               <div class="map-evidence-toolbar">
                 <details id="active-map-evidence" class="active-map-evidence">
                   <summary>
@@ -8839,6 +8850,7 @@
   <script src="map-detail.js" defer></script>
   <script src="map-legend.js" defer></script>
   <script src="map-discovery.js" defer></script>
+  <script src="map-tasks.js" defer></script>
   <script src="map-saved-state.js" defer></script>
   <script src="map-saved-views.js" defer></script>
   <script src="place-finder-model.js" defer></script>

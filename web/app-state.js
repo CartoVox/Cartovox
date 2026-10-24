@@ -16,6 +16,7 @@
       activeMapGroup: 'terrain',
       mapCatalog: [],
       mapCatalogGroups: [],
+      mapCatalogTasks: [],
       mapEvidenceClasses: [],
       mapEvidenceFilter: 'all',
       dynamicMapFilters: {},

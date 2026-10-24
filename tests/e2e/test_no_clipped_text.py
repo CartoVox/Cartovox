@@ -228,6 +228,12 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
             button = page.locator(f'.world-task-button[data-world-task="{task}"]').first
             button.click()
             sweep.scan(f"world-rail-{task}")
+            if task == "maps":
+                # Maps by question, open on its longest question.
+                if not page.locator("#map-tasks").evaluate("el => el.open"):
+                    page.locator("#map-tasks > summary").click()
+                page.locator('[data-map-task="climate"]').click()
+                sweep.scan("world-maps-by-question")
             button.click()
 
     def exports():

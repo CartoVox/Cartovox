@@ -38,7 +38,7 @@ def _variant(key, label, field, unit, lo, hi, cmap, **mask):
 
 
 def _view(key, title, group, fields, description, evidence, limitation,
-          variants=(), categories=(), required_files=()):
+          variants=(), categories=(), required_files=(), tasks=None):
     primary = variants[0]["field"] if variants else key + "_class"
     spec = dict(output=f"__scaled_{key}.png", renderer="dynamic",
                 required_fields=BASE + tuple(fields), primary_field=primary,
@@ -47,10 +47,14 @@ def _view(key, title, group, fields, description, evidence, limitation,
         spec.update(dynamic_mode="variants", variants=variants)
     if required_files:
         spec.update(required_files=required_files, cache_dependencies=required_files)
-    return dict(id=key, title=title, group=group, description=description,
-                filename=f"__dynamic_{key}.png", inspectable=True,
-                evidence=evidence, limitation=limitation, spec=spec,
-                categories=categories)
+    row = dict(id=key, title=title, group=group, description=description,
+               filename=f"__dynamic_{key}.png", inspectable=True,
+               evidence=evidence, limitation=limitation, spec=spec,
+               categories=categories)
+    # The map library's question shortlist (world/map_catalog.py MAP_TASKS).
+    if tasks:
+        row["tasks"] = dict(tasks)
+    return row
 
 
 SEAFLOOR_CLASSES = (
@@ -77,7 +81,8 @@ VIEWS = (
     _view("bathymetry", "Ocean-only bathymetry", "water_air", (),
           "Seabed depth below sea level, with continents left blank.", "deterministic_derivative",
           "Saved elevation below sea level; lakes and continental relief are excluded.",
-          (_variant("depth", "Seabed depth", "ocean_depth_m", "m below sea level", 0, 11000, "Blues", mask_land=True),)),
+          (_variant("depth", "Seabed depth", "ocean_depth_m", "m below sea level", 0, 11000, "Blues", mask_land=True),),
+          tasks={"terrain_water": "How deep the seas are"}),
     _view("seafloor", "Seafloor landforms", "water_air", ("continental_crust", "boundary_type"),
           "Shelf, slope, rise, abyssal floor, ridges, trenches and interpreted submarine canyons and fans.", "heuristic",
           "Shelf ≤ 200 m, intermediate floor 200–3000 m, abyssal floor ≥ 3000 m; margin relief and plate "
@@ -219,7 +224,8 @@ VIEWS += (
               "viridis",
               mask_ocean=True,
           ),),
-          required_files=("world_summary.json", "world_config.json")),
+          required_files=("world_summary.json", "world_config.json"),
+          tasks={"story": "How people could have spread from a chosen origin"}),
     _view("stone_age", "Stone Age settlement scenario", "life_society", SCENARIO_FIELDS,
           "Land reach and agricultural environment from a selected starting settlement.", "scenario",
           "Assumes an agrarian Stone Age scenario, using soil fertility, aridity, thermal comfort and "
@@ -287,7 +293,8 @@ VIEWS += (
               "YlGnBu",
               mask_ocean=True,
           ),),
-          required_files=("world_summary.json", "world_config.json")),
+          required_files=("world_summary.json", "world_config.json"),
+          tasks={"peoples": "How far a realm could reach beyond its borders"}),
     _view("bird_migration", "Bird migration candidates", "life_society", ("temp_annual", "canopy"),
           "Candidate wooded-habitat flyways between warm winter and cooler breeding areas.", "heuristic",
           "A migratory woodland-bird analogue: warm and cool wooded endpoints, with penalties for ocean "
