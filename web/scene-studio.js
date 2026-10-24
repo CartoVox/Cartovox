@@ -292,7 +292,18 @@ let renderStudioDomain;
       node('scene-output').hidden = true;
       node('scene-transfer-status').textContent='';
       node('render-studio').open = true;
-      await renderStudioDomain.open(); hideWorldControls(); workspace.refresh(); isometric?.refresh();
+      // Until the scene's own map is read the editor still holds the last
+      // one's settings, or the catalogue's: an empty canvas, "Open a world",
+      // a Wide 2:1 sheet (hands-on report). It says it is opening instead,
+      // and shows nothing that does not describe this scene.
+      const editor = node('scene-editor'), loading = node('scene-loading');
+      editor.classList.add('is-loading'); editor.setAttribute('aria-busy', 'true');
+      loading.textContent = said('Opening {name}…', {name: scene.name}); loading.hidden = false;
+      try {
+        await renderStudioDomain.open(); hideWorldControls(); workspace.refresh(); isometric?.refresh();
+      } finally {
+        editor.classList.remove('is-loading'); editor.removeAttribute('aria-busy'); loading.hidden = true;
+      }
       await Promise.all([loadLink(),loadHierarchy(),hotspots.load(),fog.load(),sceneViews.load()]);
       if (scene.atlas_vtt_source) {
         const data = await json(`/api/scenes/${scene.id}/atlas-source`);
@@ -304,7 +315,7 @@ let renderStudioDomain;
           panel.append(summary, text); node('scene-atlas-notes').append(panel);
         }
       }
-      status('');
+      status(said('{name} is ready to edit.', {name: scene.name}));
     } finally {navigationBusy=false;syncSceneTransferControls();}
   }
   /* A returning author's scenes come first, newest first, each with a
@@ -516,11 +527,48 @@ let renderStudioDomain;
       if (await renderStudioDomain.flush() && !node('scene-link-open').hidden) CartoVoxPage.go(node('scene-link-open').href);
     });
     window.addEventListener('beforeunload', event => { if (linkDirty) { event.preventDefault(); event.returnValue = ''; } });
+    /* A new scene is sized in its own units, not left at 40 columns of five
+       feet: a 60 ft chamber on a 5 ft grid is twelve cells across (hands-on
+       report). The grid is what every distance in the scene is read from:
+       the tabletop's ruler, sight, shadows and exports. */
+    const UNIT_WORDS = {ft: 'ft', m: 'm'};
+    function sceneGrid() {
+      const width = Number(node('scene-width').value), cell = Number(node('scene-cell').value);
+      const unit = node('scene-unit').value, word = UNIT_WORDS[unit] || unit;
+      if (!(width > 0) || !(cell > 0)) return {error: said('Give the scene a width and a grid cell.')};
+      const columns = Math.round(width / cell);
+      if (columns < 10) return {error: said('A scene needs at least 10 cells across: make it {width} {unit} wide or use a smaller cell.', {width: +(cell * 10).toFixed(2), unit: word})};
+      if (columns > 100) return {error: said('A scene has at most 100 cells across: use a cell of at least {cell} {unit}.', {cell: +(width / 100).toFixed(2), unit: word})};
+      return {grid: {columns, cell_size: cell, unit},
+        note: said('{columns} cells of {cell} {unit} · {width} {unit} across', {columns, cell: +cell.toFixed(2), unit: word, width: +(columns * cell).toFixed(2)})};
+    }
+    function showSceneGrid() {
+      const {error, note} = sceneGrid();
+      node('scene-size-note').textContent = error || note;
+      node('scene-size-note').classList.toggle('is-error', Boolean(error));
+      node('scene-width').setCustomValidity(error || '');
+    }
+    for (const id of ['scene-width', 'scene-unit', 'scene-cell']) node(id).addEventListener('input', showSceneGrid);
+    // A unit change keeps the scene's size: 200 ft becomes 61 m, on 1.5 m cells.
+    let lastUnit = node('scene-unit').value;
+    node('scene-unit').addEventListener('change', () => {
+      const unit = node('scene-unit').value;
+      if (unit !== lastUnit) {
+        const metres = {ft: 0.3048, m: 1}, factor = metres[lastUnit] / metres[unit];
+        node('scene-width').value = String(+(Number(node('scene-width').value) * factor).toFixed(unit === 'm' ? 1 : 0));
+        node('scene-cell').value = unit === 'm' ? '1.5' : '5';
+        lastUnit = unit;
+      }
+      showSceneGrid();
+    });
+    showSceneGrid();
     node('scene-create').addEventListener('submit', async event => {
       event.preventDefault(); if(transferBusy)return; const button = event.submitter || node('scene-create').querySelector('button');
+      const {grid, error} = sceneGrid();
+      if (error) { node('scene-width').reportValidity(); status(error); return; }
       try {
         await trackWork(async () => {
-          const result = await json('/api/scenes', {name: node('scene-name').value, canvas: node('scene-canvas').value}); await openScene(result.scene);
+          const result = await json('/api/scenes', {name: node('scene-name').value, canvas: node('scene-canvas').value, grid}); await openScene(result.scene);
         }, {control: button, working: 'Creating…'});
       } catch (e) { status(e.message); }
     });

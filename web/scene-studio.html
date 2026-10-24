@@ -122,9 +122,14 @@
 </div>
 <section id="scene-atlas-choices" hidden><label>Scene in this Atlas collection<select id="scene-atlas-choice"></select></label><div class="btn-row"><button id="scene-atlas-import-selected" type="button" class="btn btn-secondary">Import selected scene</button><button id="scene-atlas-cancel" type="button" class="btn btn-ghost">Cancel import</button></div><p class="side-note">Creates a new scene; the original collection travels with its backup.</p></section>
 <section class="scene-blank-setup" id="scene-blank-setup" tabindex="-1" aria-labelledby="scene-blank-setup-title">
-<header class="scene-setup-head"><h2 id="scene-blank-setup-title">New blank scene</h2><p>Give it a name. Choose its proportions.</p></header>
+<header class="scene-setup-head"><h2 id="scene-blank-setup-title">New blank scene</h2><p data-i18n="Give it a name, its proportions and its size in feet or metres.">Give it a name, its proportions and its size in feet or metres.</p></header>
 <form id="scene-create" class="scene-create"><label data-i18n="Scene name">Scene name<input id="scene-name" maxlength="80" value="My scene" required></label>
 <label data-i18n="Canvas">Canvas<select id="scene-canvas"><option value="square" data-i18n="Square 1:1">Square 1:1</option><option value="wide" data-i18n="Wide 2:1">Wide 2:1</option><option value="landscape" data-i18n="Landscape 3:2">Landscape 3:2</option><option value="portrait" data-i18n="Portrait 2:3">Portrait 2:3</option><option value="tall" data-i18n="Tall 1:2">Tall 1:2</option></select></label>
+<fieldset class="scene-create-size"><legend data-i18n="Size">Size</legend>
+<label data-i18n="Width, left to right">Width, left to right<input id="scene-width" type="number" min="1" step="any" value="200" required aria-describedby="scene-size-note"></label>
+<label data-i18n="Unit">Unit<select id="scene-unit"><option value="ft" data-i18n="Feet">Feet</option><option value="m" data-i18n="Metres">Metres</option></select></label>
+<label data-i18n="Grid cell">Grid cell<input id="scene-cell" type="number" min="1" step="any" value="5" required aria-describedby="scene-size-note"></label>
+<p id="scene-size-note" class="scene-size-note" role="status"></p></fieldset>
 <button type="submit" id="scene-create-submit" class="btn btn-primary" disabled data-i18n="Create scene">Create scene</button></form>
 </section>
 </section>
@@ -134,7 +139,7 @@
 </section>
 <details class="scene-trash-section"><summary><span>Scene trash</span><span id="scene-trash-count" class="scene-count">0</span></summary><div id="scene-trash" class="scene-list"></div></details>
 </section>
-<section id="scene-editor" hidden><header class="scene-header"><h2 id="scene-title"></h2><div class="btn-row"><button id="scene-open-tabletop" class="btn btn-primary" data-i18n="Play on tabletop">Play on tabletop</button><button id="scene-back" class="btn btn-ghost" data-i18n="Scene library">Scene library</button><button id="scene-backup" class="btn btn-ghost" data-i18n="Export scene backup">Export scene backup</button><button id="scene-tree-backup" class="btn btn-ghost" data-i18n="Export scene tree">Export scene tree</button></div></header>
+<section id="scene-editor" hidden><p id="scene-loading" class="scene-loading" role="status" hidden></p><header class="scene-header"><h2 id="scene-title"></h2><div class="btn-row"><button id="scene-open-tabletop" class="btn btn-primary" data-i18n="Play on tabletop">Play on tabletop</button><button id="scene-back" class="btn btn-ghost" data-i18n="Scene library">Scene library</button><button id="scene-backup" class="btn btn-ghost" data-i18n="Export scene backup">Export scene backup</button><button id="scene-tree-backup" class="btn btn-ghost" data-i18n="Export scene tree">Export scene tree</button></div></header>
 <p><a id="scene-settlement-source" class="btn btn-ghost" hidden>Original settlement SVG and geometry</a></p>
 <p id="scene-transfer-status" role="status"></p>
 <details id="scene-atlas-source" hidden><summary>Imported Atlas notes and original collection</summary><p id="scene-atlas-source-status" class="side-note"></p><button id="scene-atlas-original" type="button" class="btn btn-ghost">Download original Atlas collection</button><div id="scene-atlas-notes"></div></details>
