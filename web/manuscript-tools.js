@@ -187,11 +187,17 @@
       const selected = editor.surface.selectionText();
       pattern.lastIndex = 0;
       const match = selected ? pattern.exec(selected) : null;
-      if (match && match.index === 0 && match[0].length === selected.length) {
-        pattern.lastIndex = 0;
-        editor.surface.replaceSelection(selected.replace(pattern, findOptions().regex ? replacement : replacement.replace(/\$/g, '$$$$')));
-      }
-      return findNext();
+      if (!(match && match.index === 0 && match[0].length === selected.length)) return findNext();
+      pattern.lastIndex = 0;
+      editor.surface.replaceSelection(selected.replace(pattern, findOptions().regex ? replacement : replacement.replace(/\$/g, '$$$$')));
+      // The replacement is done, and says so; whether another match follows
+      // is a second, separate answer. A last replacement used to end on
+      // "Unavailable: not in this chapter", which read as if it had failed.
+      const next = findPattern(findQuery());
+      const hit = next && editor.surface.findNext ? editor.surface.findNext(next) : null;
+      announceInteraction('completed', 'Replaced 1',
+        hit ? 'The next match is selected.' : 'No more matches in this chapter.');
+      return hit;
     }
 
     function replaceAllInChapterWithOptions() {
