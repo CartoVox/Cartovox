@@ -85,3 +85,6 @@ This note grows as the work lands.
   outlets and shrink or drain, so worlds have far fewer giant lakes. Dry
   basins keep their salt lakes and salt pans, and rift valleys and ice-
   scoured hollows keep big lakes.
+- Ocean winds keep more of their strength in summer: only the continents
+  lose their summer high pressure, so the trade winds and summer westerlies
+  over the seas blow closer to Earth's.
