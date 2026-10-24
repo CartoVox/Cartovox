@@ -563,6 +563,11 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
         evidence['channel_morphology'] = CHANNEL_FORMS.get(int(evidence['channel_morphology_id'] or 0), 'none')
         evidence['lake_regime'] = LAKE_REGIME_NAMES.get(int(evidence['lake_regime_id'] or 0), 'none')
         evidence['grid_cell_km'] = {'north_south':round(north_km,3),'east_west':round(east_km,3)}
+        # The coast the dossier, Find places and Travel give this town, on the
+        # world's cells. The plan reads the world's coastline more finely and
+        # may draw the shore some way off: the same coast, seen closer.
+        from .coast_reading import coast_reading
+        evidence['world_coast'] = coast_reading(site, north_km)
         # Built ground the author described: its drains, and what they cannot carry
         # (web/cartovox-settlement-overflow.js routes that along the streets).
         drains = _drains(summary, row, col, height, width, sample('channel_receiver'), north_km, east_km)

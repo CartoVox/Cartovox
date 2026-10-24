@@ -71,6 +71,42 @@ def places(world_dir):
     return result
 
 
+def _settlement_facts(rows, settlements, summary, path):
+    """A settlement's saved population, distance to the sea and harbour.
+
+    The distance to the sea is the one reading the dossier, Travel and
+    Settlement Studio state (world/coast_reading.py): to the sea's edge,
+    0 on a cell that touches it. This view used to read the distance
+    between cell centres instead, so a town the dossier put on the coast
+    was "106.5 km from the sea" here.
+    """
+    from .coast_reading import cell_km, coast_reading
+    height = None
+    if path.exists():
+        with pinned_cell_data(str(path)) as data:
+            if 'elevation' in data.files and data['elevation'].ndim == 2:
+                height = data['elevation'].shape[0]
+    config = read_json(str(path.parent / 'world_config.json'), {}) or {}
+    cell = cell_km(height, (summary.get('planet') or {}).get('radius_km')
+                   or config.get('radius_km') or 6371.0)
+    for row in rows:
+        if row['kind'] != 'cities':
+            continue
+        site = settlements.get(row['id'].split(':', 1)[1], {})
+        value = number(site.get('population'))
+        if value is not None and value >= 0:
+            row['facts']['population'] = value
+            row['sources']['population'] = 'Saved settlement summary'
+        reading = coast_reading(site, cell)
+        if reading:
+            row['facts']['coast'] = reading['distance_km']
+            row['readings']['coast'] = reading['text']
+            row['sources']['coast'] = f"Saved settlement summary, to the sea's edge; {reading['basis']}"
+        if type(site.get('port')) is bool:
+            row['facts']['port'] = site['port']
+            row['sources']['port'] = 'Saved settlement summary'
+
+
 def catalog(world_dir):
     rows = places(world_dir)
     summary = read_json(str(Path(world_dir) / 'world_summary.json'), {}) or {}
@@ -81,18 +117,10 @@ def catalog(world_dir):
     for row in rows:
         row['facts'] = {key: None for key in (*NUMERIC, 'realm', 'biome', 'port')}
         row['sources'] = {}
-        if row['kind'] == 'cities':
-            site = settlements.get(row['id'].split(':', 1)[1], {})
-            for key, saved in (('population', 'population'), ('coast', 'coast_distance_km')):
-                value = number(site.get(saved))
-                if value is not None and value >= 0:
-                    row['facts'][key] = value
-                    row['sources'][key] = 'Saved settlement summary'
-            if type(site.get('port')) is bool:
-                row['facts']['port'] = site['port']
-                row['sources']['port'] = 'Saved settlement summary'
+        row['readings'] = {}
     warnings = []
     path = Path(world_dir) / 'world_data.npz'
+    _settlement_facts(rows, settlements, summary, path)
     if not path.exists():
         warnings.append('No saved field archive: geographic readings are unavailable.')
     else:

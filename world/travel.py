@@ -210,8 +210,11 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
             raise ValueError("No route connects these ports through reachable marine shore access")
         basin = min(shared, key=lambda key: (first[key][0] + last[key][0], key))
         for place, access in ((start_place, first[basin]), (end_place, last[basin])):
+            # Overland from the town's cell to where the lane begins, between
+            # cell centres; beside it, the coast the town is said to have.
             endpoint_access.append({"id": place["id"], "name": place["name"],
                 "distance_km": round(access[0], 1), "included_in_travel_days": False,
+                "coast": place.get("coast"),
                 "route": {"type": "LineString", "coordinates": _display_coordinates(grid, access[1])}})
         start, goal = first[basin][1][-1], last[basin][1][-1]
         from .measurements import nearest_mask_distance_km

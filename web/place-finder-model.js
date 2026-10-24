@@ -46,8 +46,11 @@
     if (facts.realm) result.push(['Realm at pin', facts.realm.name, row.sources.realm]);
     if (facts.biome) result.push(['Biome at pin', facts.biome, row.sources.biome]);
     for (const [key, label, unit] of METRICS) {
-      if (Number.isFinite(facts[key])) result.push([label,
-        `${facts[key].toLocaleString(undefined, {maximumFractionDigits: 1})} ${unit}`, row.sources[key]]);
+      // A reading in words ("on the coast") is what every other view says;
+      // the number beside it is what the range filters compare.
+      const said = row.readings?.[key];
+      if (Number.isFinite(facts[key])) result.push([label, said
+        || `${facts[key].toLocaleString(undefined, {maximumFractionDigits: 1})} ${unit}`, row.sources[key]]);
     }
     if (facts.port != null) result.push(['Port', facts.port ? 'Yes' : 'No', row.sources.port]);
     return result;

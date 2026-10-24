@@ -604,8 +604,10 @@
 
     function endpointLine(place) {
       if (!place) return '';
-      const flags = [place.tier, place.kind, place.port ? 'port' : null].filter(Boolean).join(' · ');
-      return flags ? `<span>${escapeHtml(flags)}</span>` : '';
+      // Its coast as the dossier and Find places say it (world/coast_reading.py).
+      const flags = [place.tier, place.kind, place.coast?.summary || (place.port ? 'port' : null)]
+        .filter(Boolean).join(' · ');
+      return flags ? `<span${place.coast?.basis ? ` title="${escapeHtml(place.coast.basis)}"` : ''}>${escapeHtml(flags)}</span>` : '';
     }
 
     function syncEndpointNames() {
@@ -1174,7 +1176,7 @@
           ? `${Number(nautical.longest_open_water_leg_days || 0)} days on the longest open-water leg · ${Number(nautical.port_calls?.length || 0)} plausible port calls`
           : `${Math.round(Number(result.road_share || 0) * 100)}% ${dated ? 'recorded' : 'established'} road · ${Number(result.river_crossings || 0)} river crossings · ${Number(result.border_crossings || 0)} ${dated ? 'known' : 'mapped'} realm borders`}</p>
         <p class="travel-estimate-note">${isShip ? 'Sailing time covers the water passage. ' : 'Saved-world estimate. '}Explore departure weather for conditions along this journey.</p>
-        ${isShip && result.endpoint_access?.length ? `<p class="travel-estimate-note">Harbour approaches, excluded from sailing time: ${result.endpoint_access.map(row => `${escapeHtml(row.name)} ${escapeHtml(displayUnit('distance-km', row.distance_km, 1))}`).join(' · ')}.</p>` : ''}
+        ${isShip && result.endpoint_access?.length ? `<p class="travel-estimate-note">Harbour approaches, overland from each town's map cell to where the sea lane begins and measured between cell centres, excluded from sailing time: ${result.endpoint_access.map(row => `${escapeHtml(row.name)} ${escapeHtml(displayUnit('distance-km', row.distance_km, 1))}${row.coast?.summary ? ` (${escapeHtml(row.coast.summary)})` : ''}`).join(' · ')}.</p>` : ''}
         ${supplies.resupply_warning ? `<p class="travel-summary-warning">${escapeHtml(supplies.resupply_warning)}</p>` : ''}
         ${dated && result.history ? `<article class="travel-history-summary" data-travel-history><strong>Year ${escapeHtml(result.history.year)} · ${escapeHtml(result.history.branch_title)} · ${escapeHtml(result.history.status)}</strong><p>${escapeHtml(result.history.note)}</p><p>${escapeHtml(result.history.physical_basis)}</p></article>` : ''}`;
       if (el.overview) el.overview.hidden = false;

@@ -1075,7 +1075,9 @@ def _peoples_section(world: _World) -> Dict[str, Any]:
             "elevation_m": _round(data.get("elevation_m"), 0),
             "annual_c": _round(data.get("temp_annual_c"), 1),
             "rain_mm": _round(data.get("precip_mm"), 0),
-            "coast_km": _round(data.get("coast_distance_km"), 0),
+            # To the sea's edge, 0 where the sea touches the town's cell: the
+            # reading every other view gives (world/coast_reading.py).
+            "coast_km": _round(data.get("shore_distance_km"), 0),
             **_place(place["lat"], place["lon"], place["name"]),
         })
     settlement_rows.sort(key=lambda row: (row["rank"], row["name"]))
@@ -1152,7 +1154,9 @@ def _peoples_section(world: _World) -> Dict[str, Any]:
                 column("rain_mm", "Rain and snow", "precipitation-mm-year"),
                 column("coast_km", "From the coast", "distance-km"),
             ], settlement_rows, sort="rank", descending=False,
-                note="Listed by role, capitals first. Settlement populations are not modelled.",
+                note=("Listed by role, capitals first. Settlement populations are not modelled. "
+                      "From the coast is to the sea's edge on the world map's cells: 0 means the "
+                      "sea touches the town's cell."),
                 empty="This world has no settlements."),
             table("cultures", "Cultures", [
                 column("name", "Culture"), column("way", "Way of life"),

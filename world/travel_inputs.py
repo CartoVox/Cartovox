@@ -55,6 +55,11 @@ def travel_places(world_dir: str, town_limit: int = 90,
                 realm_map = np.asarray(data["realm"])
     except (OSError, ValueError):
         realm_map = None
+    # The coast and harbour each endpoint is said to have, as the dossier
+    # and Find places say them (world/coast_reading.py).
+    from .coast_reading import cell_km, coast_reading
+    cell = cell_km(realm_map.shape[0] if realm_map is not None and realm_map.ndim == 2 else None,
+                   (summary.get("planet") or {}).get("radius_km") or config.get("radius_km"))
     fixed = [item for item in rows if not item[0].startswith("t")]
     towns = sorted(
         (item for item in rows if item[0].startswith("t")),
@@ -95,6 +100,7 @@ def travel_places(world_dir: str, town_limit: int = 90,
             "col": int(row.get("col") or 0),
             "port": port,
             "coast_distance_km": round(coast, 1) if coast < 1.0e8 else None,
+            "coast": coast_reading(row, cell),
             "realm": realm,
             "modes": modes,
         })

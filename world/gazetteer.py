@@ -517,6 +517,12 @@ class _World:
             or _num(self.config.get("radius_km")) or 6371.0
 
     @cached_property
+    def cell_km(self) -> Optional[float]:
+        """How far apart the map's cells are, north to south."""
+        from .coast_reading import cell_km
+        return cell_km(self.grid_shape[0], self.radius_km)
+
+    @cached_property
     def etymology(self) -> dict:
         return self.names.get("etymology") or {}
 
@@ -1757,13 +1763,21 @@ def _senses(world: _World, cell: Optional[dict], fallback: Mapping[str, Any],
         out["touch"].append(f"{strength} from the {wind_from}; smoke, washing and weathercocks all point away from it")
     coast = _num(fallback.get("shore_distance_km"))
     tide = _num(hydrology.get("tidal_range_m"))
-    if coast is not None and coast <= 15:
+    # Quays and rigging belong to a port. A town the map puts on the coast
+    # without a harbour of its own (coast_reading) has the sea near, not a
+    # waterfront: it used to be given quays, surf and halyards all the same.
+    port = bool(fallback.get("port"))
+    if coast is not None and coast <= 15 and port:
         out["smell"].append("salt, weed and fish on the wind")
         out["sound"].append("gulls, surf, halyards")
         if tide is not None and tide >= 4:
             out["sight"].append(f"a {_fmt(tide, 0)} m tide that leaves boats sitting on mud twice a day and sends the sea back at a walking pace")
         elif tide is not None and tide < 1:
             out["sight"].append("a sea that barely rises or falls; quays that never dry")
+    elif coast is not None and coast <= 15:
+        out["smell"].append("salt on the wind when it blows off the sea")
+        out["sound"].append("gulls inland ahead of bad weather")
+        out["sight"].append("no quay of its own; boats are hauled up on the nearest shore, and cargo goes by the nearest port")
     elif coast is not None and coast <= 80:
         out["sight"].append("sea weather arriving before the sea is seen; a day's walk to the shore")
     if hydrology.get("river"):
@@ -2490,12 +2504,21 @@ def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
             + (f" about {_km(away)} away" if away else ""), DERIVED))
     # From the town's centre to the sea's edge, 0 on a cell that touches it
     # (civilization.shore_distance_km); cell centres read a port 33-69 km
-    # from the sea.
+    # from the sea. The one reading Find places, Travel and Settlement
+    # Studio state too (world/coast_reading.py), with what it was read on.
+    from .coast_reading import coast_reading
     shore = _num(data.get("shore_distance_km"))
-    if shore is not None:
-        facts.append(_fact("To the sea", "on the coast" if shore <= 0 else _km(shore)))
+    reading = coast_reading(data, world.cell_km)
+    if reading:
+        if reading["on_coast"] and not data.get("port") and not lanes_here:
+            facts.append(_fact("Harbour", "no sheltered harbour of its own; not a port", DERIVED))
+        facts.append(_fact("To the sea", reading["text"], MEASURED, reading["basis"]))
     if _num(data.get("river_distance_to_ocean_km")) is not None and _num(data.get("drainage_km2")):
-        facts.append(_fact("By river to the sea", f"{_km(data.get('river_distance_to_ocean_km'))} downstream", DERIVED))
+        # Cell to cell along the river, so a coast town's river is a whole
+        # cell long even where the sea touches its cell: say so.
+        facts.append(_fact("By river to the sea", f"{_km(data.get('river_distance_to_ocean_km'))} downstream", DERIVED,
+                           f"along the river between map-cell centres, about {reading['cell_km']:,} km apart"
+                           if reading and reading.get("cell_km") else ""))
     built = _built_area_at(world, settlement["row"], settlement["col"])
     if built is not None:
         place = "the town" if settlement["tier"] == "Town" else "the city"

@@ -20,7 +20,10 @@ def test_finder_samples_pins_without_mutating_files_or_cached_gazetteer(tmp_path
     result = place_finder.catalog(str(folder))
     city = next(row for row in result['entries'] if row['id'] == 'cities:C1')
     assert city['facts']['elevation'] == 300  # grid, not summary's 120 m
-    assert city['facts']['coast'] == 12
+    # To the sea's edge (0 on a cell that touches it), as the dossier says,
+    # not the 12 km between cell centres the ports are placed by.
+    assert city['facts']['coast'] == 0 and city['readings']['coast'] == 'on the coast'
+    assert 'cells are about' in city['sources']['coast']
     assert city['facts']['port'] is True
     assert city['facts']['population'] is None  # no planner estimate
     assert city['facts']['realm']['id'] == 'C1'
