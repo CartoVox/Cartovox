@@ -113,8 +113,16 @@ class Frame:
         """
         if source is None or self.same_grid(source):
             return cols + 0.5, rows + 0.5
-        lat, lon = source.lonlat_at((np.asarray(cols, dtype=float) + 0.5) / source.w,
-                                    (np.asarray(rows, dtype=float) + 0.5) / source.h)
+        return self.from_frame_xy(np.asarray(cols, dtype=float) + 0.5,
+                                  np.asarray(rows, dtype=float) + 0.5, source)
+
+    def from_frame_xy(self, x, y, source: "Frame | None"):
+        """Positions in ``source``'s cell units (a line's points, a cell's
+        centre) in this frame's cell units; unchanged on the same grid."""
+        if source is None or self.same_grid(source):
+            return x, y
+        lat, lon = source.lonlat_at(np.asarray(x, dtype=float) / source.w,
+                                    np.asarray(y, dtype=float) / source.h)
         fx, fy = self.fractions(lat, lon)
         return fx * self.w, fy * self.h
 
@@ -122,6 +130,12 @@ class Frame:
         """Horizontal distance in cells, the short way round where it wraps."""
         width = self.w if width is None else width
         return np.minimum(dx, width - dx) if self.wraps else dx
+
+    def copies(self, width: int) -> tuple:
+        """Horizontal offsets to draw a mark at on a picture ``width`` wide:
+        once more each side where the frame wraps, so a mark on the date line
+        shows on both edges; once where it does not."""
+        return (-width, 0, width) if self.wraps else (0,)
 
     # -- neighbourhoods ---------------------------------------------------
 
@@ -189,6 +203,12 @@ class Frame:
     def window(self, rows: slice, cols: slice) -> "Frame":
         """The cells ``[rows, cols]`` as a frame of their own (no wrap)."""
         return WindowFrame(self, rows, cols)
+
+
+def shift_x(values, n: int, frame: Frame | None = None):
+    """``values`` moved ``n`` columns east on ``frame``. None is the saved
+    world's own grid, which wraps: the painters' default."""
+    return np.roll(values, n, axis=1) if frame is None else frame.shift_x(values, n)
 
 
 def _clamped_shift(a: np.ndarray, n: int, axis: int) -> np.ndarray:

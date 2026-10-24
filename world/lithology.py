@@ -440,7 +440,7 @@ def preview_image(world_dir, region):
 
 
 def paint(shade, data, rows, selected, families=False, *, marine_sediments=True,
-          land_deposits=True, ice_cover=True, scale=1):
+          land_deposits=True, ice_cover=True, scale=1, frame=None):
     """Categorical bedrock with sparse, independent deposit and ice patterns."""
     from .geological_survey import contact_mask
     values = np.asarray(data['rock_family_id' if families else 'lithology_id'])
@@ -451,7 +451,7 @@ def paint(shade, data, rows, selected, families=False, *, marine_sediments=True,
         color = [int(row['color'][i:i+2],16) for i in (1,3,5)]
         rgb[mask] = np.asarray(color) * (.96 + .06 * shade[mask, None])
         visible |= mask
-    rgb[contact_mask(values, visible)] *= .72
+    rgb[contact_mask(values, visible, frame)] *= .72
     yy, xx = np.indices(values.shape)
     # Pattern spacing follows drawing density, not a new classification.
     x, y = xx // scale, yy // scale

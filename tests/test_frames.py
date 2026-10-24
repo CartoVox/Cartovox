@@ -218,6 +218,19 @@ class LAEAFrameTests(unittest.TestCase):
         np.testing.assert_allclose(lat, world.row_lat_deg[rows], atol=1e-9)
         np.testing.assert_allclose(lon, world.col_lon_deg[cols], atol=1e-9)
 
+    def test_a_world_line_drawn_on_a_continent(self):
+        world = GlobalFrame(360, 180, 6371.0)
+        continent = LAEAFrame(0.0, 180.0, 30.0, 120, 120, 6371.0)
+        # A course across the date line on the world is a straight run on
+        # the continent, with no jump.
+        xs, ys = np.array([358.5, 359.5, 0.5, 1.5]), np.array([90.5, 90.5, 90.5, 90.5])
+        x, y = continent.from_frame_xy(xs, ys, world)
+        self.assertTrue(np.all(np.diff(x) > 0))
+        np.testing.assert_allclose(np.diff(x), np.diff(x)[0], rtol=1e-3)
+        self.assertEqual(world.from_frame_xy(xs, ys, world), (xs, ys))
+        self.assertEqual(world.copies(360), (-360, 0, 360))
+        self.assertEqual(continent.copies(120), (0,))
+
     def test_scaled_frames_cover_the_same_ground(self):
         frame = LAEAFrame(-60.0, 120.0, 40.0, 30, 20, 6371.0)
         fine = frame.scaled(4)

@@ -1225,12 +1225,20 @@ def paint(rgb: np.ndarray, shade: np.ndarray, values: np.ndarray,
 
 
 def draw_marks(image, world_dir: str, view_id: str, selected: set,
-               scale: int) -> None:
-    """Focal zones on the seismic map; wet-season wind arrows on the monsoon."""
+               scale: int, frame=None) -> None:
+    """Focal zones on the seismic map; wet-season wind arrows on the monsoon.
+
+    Both are cells of the world's hazard grid (its own grid coarsened),
+    placed through ``frame``, the map's (world/frames.py; the world's own
+    grid when None, where a mark sits on its cell as it always has). A mark
+    near the edge is drawn again on the far edge only where the frame wraps.
+    """
     from PIL import ImageDraw
-    from world.dynamic_map_paint import ImageColor_getrgb
+    from world.dynamic_map_paint import ImageColor_getrgb, _world_placer
     draw = ImageDraw.Draw(image)
     width, height = image.size
+    frame, place = _world_placer(world_dir, image.size, (scale, scale), frame)
+    copies = frame.copies(width)
     if view_id == "seismic_hazard":
         data = seismic(world_dir)
         factor = data["factor"] * scale
@@ -1239,10 +1247,9 @@ def draw_marks(image, world_dir: str, view_id: str, selected: set,
                             reverse=True):
             if focus["depth"] not in selected:
                 continue
-            x = (focus["col"] + 0.5) * factor
-            y = (focus["row"] + 0.5) * factor
+            x, y = place((focus["col"] + 0.5) * factor, (focus["row"] + 0.5) * factor)
             radius = (2.2 + 2.6 * focus["strength"]) * scale
-            for shift in (-width, 0, width):
+            for shift in copies:
                 cx = x + shift
                 if cx + radius + 2 < 0 or cx - radius - 2 > width:
                     continue
@@ -1274,10 +1281,11 @@ def draw_marks(image, world_dir: str, view_id: str, selected: set,
                 length = min(1.0, 0.5 + size / 14.0) * min(width / 36, height / 18) * 0.7
                 line = min(1.6 * scale, length * 0.16)
                 dx, dy = u / size * length, -v / size * length
-                x0 = (col + 0.5) * factor_x - dx / 2
-                y0 = (row + 0.5) * factor_y - dy / 2
+                cx, cy = place((col + 0.5) * factor_x, (row + 0.5) * factor_y)
+                x0 = cx - dx / 2
+                y0 = cy - dy / 2
                 x1, y1 = x0 + dx, y0 + dy
-                for shift in (-width, 0, width):
+                for shift in copies:
                     if max(x0, x1) + shift < -8 or min(x0, x1) + shift > width + 8:
                         continue
                     outline = _arrow_outline(

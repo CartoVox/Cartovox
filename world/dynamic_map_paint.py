@@ -7,6 +7,7 @@ from functools import lru_cache
 from PIL import Image, ImageDraw, ImageFont
 import numpy as np
 
+from .frames import GlobalFrame, shift_x as _shift_x
 from .paths import resource_path
 from .render import PRECIPITATION_BOUNDS_MM, PRECIPITATION_OCEAN_COLOR, hillshade
 from .sphere import Grid
@@ -22,6 +23,61 @@ from world.dynamic_map_controls import (
     _variant_spec,
 )
 from world.dynamic_map_types import _FieldBundle
+
+
+# Every painter below draws a picture of some frame's grid at ``scale``
+# pixels per cell (world/frames.py). ``frame=None`` is the saved world's own
+# equirectangular grid, which wraps east-west: the only frame maps are drawn
+# on until continent maps arrive. Records saved against the world's grid
+# (ports, cradles, river reaches) are placed through the frame, so on
+# another frame they land where they are on the ground; on the world's own
+# grid the frame hands back the cell arithmetic unchanged.
+
+def _copies(width: int, frame=None) -> tuple:
+    """Horizontal offsets a mark is drawn at (both edges where it wraps)."""
+    return (-width, 0, width) if frame is None else frame.copies(width)
+
+
+def _map_frames(world_dir, width: int, height: int, frame=None):
+    """(the map's frame, the saved world's frame) for a picture drawn on
+    ``frame`` (the world's own grid, ``width`` x ``height`` cells, when None).
+    Saved records are cells of the second; they are drawn on the first.
+    """
+    if frame is not None:
+        if world_dir is None:
+            return frame, frame
+        from .field_source import WorldFieldSource
+        return frame, WorldFieldSource(world_dir).frame
+    from .species_ranges import saved_radius_km
+    world = GlobalFrame(width, height, saved_radius_km(world_dir))
+    return world, world
+
+
+def _world_placer(world_dir, size: tuple[int, int], world_px: tuple[float, float],
+                  frame=None):
+    """(the map's frame, ``place``) for marks saved against the world's grid.
+
+    ``place(x, y)`` takes a position in pixels of the world's own grid
+    drawn at ``world_px`` pixels per cell (across, down) and gives the pixel
+    on a picture of ``size`` drawn on ``frame``. On the world's own grid it
+    is the position itself, unchanged.
+    """
+    width, height = size
+    sx, sy = world_px
+    if frame is None:
+        frame, world = _map_frames(world_dir, int(round(width / sx)),
+                                   int(round(height / sy)), None)
+    else:
+        frame, world = _map_frames(world_dir, frame.w, frame.h, frame)
+    if frame.same_grid(world):
+        return frame, lambda x, y: (x, y)
+    to_x, to_y = width / frame.w, height / frame.h
+
+    def place(x, y):
+        fx, fy = frame.from_frame_xy(np.asarray(x, dtype=float) / sx,
+                                     np.asarray(y, dtype=float) / sy, world)
+        return fx * to_x, fy * to_y
+    return frame, place
 
 
 def _neutral_geography(grid: Grid, elevation: np.ndarray,
@@ -154,11 +210,12 @@ def _paint_precipitation(rgb: np.ndarray, data: np.lib.npyio.NpzFile,
     return rgb
 
 
-def _inner_boundary(mask: np.ndarray) -> np.ndarray:
-    """Cells inside a mask that touch its edge; longitude wraps."""
+def _inner_boundary(mask: np.ndarray, frame=None) -> np.ndarray:
+    """Cells inside a mask that touch its edge; longitude wraps where the
+    frame does."""
     mask = np.asarray(mask, dtype=bool)
-    boundary = mask & ~np.roll(mask, 1, axis=1)
-    boundary |= mask & ~np.roll(mask, -1, axis=1)
+    boundary = mask & ~_shift_x(mask, 1, frame)
+    boundary |= mask & ~_shift_x(mask, -1, frame)
     boundary[1:] |= mask[1:] & ~mask[:-1]
     boundary[:-1] |= mask[:-1] & ~mask[1:]
     boundary[0] |= mask[0]
@@ -169,7 +226,7 @@ def _inner_boundary(mask: np.ndarray) -> np.ndarray:
 def _paint_domestication(rgb: np.ndarray, shade: np.ndarray,
                          data: _FieldBundle, categories: list[dict],
                          selected: set[str], land: np.ndarray,
-                         *, spread: bool, wild_crops: bool) -> np.ndarray:
+                         *, spread: bool, wild_crops: bool, frame=None) -> np.ndarray:
     """Draw package strength first, then evidence about origins and reach."""
     potential = np.asarray(data["farming_potential"], dtype=float)
     band = np.digitize(
@@ -189,11 +246,11 @@ def _paint_domestication(rgb: np.ndarray, shade: np.ndarray,
             mask = land & (origin == origin_id)
             color = np.asarray(_realm_color(origin_id + 71), dtype=float)
             rgb[mask] = rgb[mask] * 0.78 + color * 0.22
-            rgb[_inner_boundary(mask)] *= 0.62
+            rgb[_inner_boundary(mask, frame)] *= 0.62
 
     if wild_crops:
         crop_count = np.asarray(data["wild_crop_count"], dtype=np.int32)
-        outline = _inner_boundary(land & (crop_count >= 4))
+        outline = _inner_boundary(land & (crop_count >= 4), frame)
         rgb[outline] = (
             rgb[outline] * 0.25 + np.asarray((245, 209, 96)) * 0.75)
     return rgb
@@ -202,7 +259,7 @@ def _paint_domestication(rgb: np.ndarray, shade: np.ndarray,
 def _paint_groundwater(rgb: np.ndarray, shade: np.ndarray,
                        data: _FieldBundle, categories: list[dict],
                        selected: set[str], land: np.ndarray,
-                       world_dir: str, *, arid_support: bool) -> np.ndarray:
+                       world_dir: str, *, arid_support: bool, frame=None) -> np.ndarray:
     """Draw aquifer bodies while preserving depth and thickness evidence."""
     aquifer_ids = np.asarray(data["aquifer_id"], dtype=np.int32)
     depth = np.maximum(
@@ -238,9 +295,9 @@ def _paint_groundwater(rgb: np.ndarray, shade: np.ndarray,
         painted = np.clip(color * light[mask, None], 0.0, 255.0)
         rgb[mask] = rgb[mask] * (1.0 - local_alpha) \
             + painted * local_alpha
-        rgb[_inner_boundary(mask)] *= 0.58
+        rgb[_inner_boundary(mask, frame)] *= 0.58
         if arid_support and body.get("supports_arid_settlement"):
-            outlined |= _inner_boundary(mask)
+            outlined |= _inner_boundary(mask, frame)
 
     if outlined.any():
         accent = np.asarray((191, 91, 205), dtype=float)
@@ -249,25 +306,32 @@ def _paint_groundwater(rgb: np.ndarray, shade: np.ndarray,
 
 
 def _draw_domestication_cradles(image: Image.Image, world_dir: str,
-                                 scale: int) -> None:
+                                 scale: int, frame=None) -> None:
     centres = _read_domestication(world_dir).get("centres") or []
     if not centres:
         return
     draw = ImageDraw.Draw(image)
     width, height = image.size
+    frame, world = _map_frames(world_dir, width // max(scale, 1),
+                               height // max(scale, 1), frame)
     radius = max(6, 6 * scale)
     font = _region_label_font(max(9, 9 * scale))
     for index, centre in enumerate(centres):
         if not isinstance(centre, dict):
             continue
         try:
-            x = int(round((float(centre["column"]) + 0.5) * scale)) % width
-            y = int(round((float(centre["row"]) + 0.5) * scale))
+            cx, cy = frame.cell_xy(float(centre["row"]), float(centre["column"]), world)
+            x = int(round(cx * scale))
+            y = int(round(cy * scale))
         except (KeyError, TypeError, ValueError):
+            continue
+        if frame.wraps:
+            x %= width
+        elif not 0 <= x < width:
             continue
         y = min(height - 1, max(0, y))
         fill = _realm_color(index + 71)
-        for shift in (-width, 0, width):
+        for shift in frame.copies(width):
             cx = x + shift
             if cx + radius < 0 or cx - radius >= width:
                 continue
@@ -287,7 +351,7 @@ def _draw_domestication_cradles(image: Image.Image, world_dir: str,
 def _paint_natural_regions(rgb: np.ndarray, shade: np.ndarray,
                            region_ids: np.ndarray, categories: list[dict],
                            selected: set[str], land: np.ndarray,
-                           world_dir: str) -> np.ndarray:
+                           world_dir: str, frame=None) -> np.ndarray:
     """Colour named regions by their landform/character family.
 
     The filter intentionally has a few meaningful physiographic families,
@@ -339,10 +403,10 @@ def _paint_natural_regions(rgb: np.ndarray, shade: np.ndarray,
     # every internal edge so narrow river-corridor regions are not lost.
     valid = land & (region_ids >= 0)
     boundary = np.zeros(valid.shape, dtype=bool)
-    east = np.roll(region_ids, -1, axis=1)
-    east_valid = valid & np.roll(valid, -1, axis=1)
+    east = _shift_x(region_ids, -1, frame)
+    east_valid = valid & _shift_x(valid, -1, frame)
     changed = east_valid & (region_ids != east)
-    boundary |= changed | np.roll(changed, 1, axis=1)
+    boundary |= changed | _shift_x(changed, 1, frame)
     changed = (valid[:-1] & valid[1:]
                & (region_ids[:-1] != region_ids[1:]))
     boundary[:-1] |= changed
@@ -363,8 +427,8 @@ def _region_label_font(size: int) -> ImageFont.ImageFont:
 
 def _boxes_overlap_wrapped(a: tuple[float, float, float, float],
                            b: tuple[float, float, float, float],
-                           width: int, padding: float = 2.0) -> bool:
-    for shift in (-width, 0, width):
+                           width: int, padding: float = 2.0, frame=None) -> bool:
+    for shift in _copies(width, frame):
         if (a[0] - padding < b[2] + shift
                 and a[2] + padding > b[0] + shift
                 and a[1] - padding < b[3]
@@ -373,8 +437,25 @@ def _boxes_overlap_wrapped(a: tuple[float, float, float, float],
     return False
 
 
+def _label_target(frame, latitude: float, longitude: float,
+                  width: int, height: int) -> tuple[int, int] | None:
+    """The pixel a label at this latitude and longitude aims for: rows from
+    the top row's centre to the bottom row's, columns over the whole width.
+    None when it falls outside a frame that does not wrap."""
+    fx, fy = frame.fractions(latitude, longitude)
+    if not (np.isfinite(fx) and np.isfinite(fy)):
+        return None
+    target_y = int(round(fy * (height - 1)))
+    target_x = int(round(fx * width))
+    if frame.wraps:
+        return target_x % width, target_y
+    if not (0 <= target_x < width and 0 <= target_y < height):
+        return None
+    return target_x, target_y
+
+
 def _region_label_anchor(region_ids: np.ndarray, region_index: int,
-                         region: dict, scale: int) -> tuple[int, int] | None:
+                         region: dict, scale: int, frame=None) -> tuple[int, int] | None:
     """Return a centroid anchored inside the region, including seam regions."""
     height, width = region_ids.shape
     centroid = region.get("centroid") or {}
@@ -383,10 +464,12 @@ def _region_label_anchor(region_ids: np.ndarray, region_index: int,
         longitude = float(centroid["longitude_deg"])
     except (KeyError, TypeError, ValueError):
         return None
-    target_y = int(round((90.0 - latitude) / 180.0 * (height - 1)))
-    target_x = int(round((longitude + 180.0) / 360.0 * width)) % width
-    if region_ids[target_y, target_x] == region_index:
-        return target_x, target_y
+    if frame is None:
+        # The world's grid; its positions need no planet size.
+        frame = GlobalFrame(width, height, 1.0)
+    target = _label_target(frame, latitude, longitude, width, height)
+    if target is not None and region_ids[target[1], target[0]] == region_index:
+        return target
 
     row_span = region.get("row_span") or (0, max(height // scale - 1, 0))
     try:
@@ -398,8 +481,10 @@ def _region_label_anchor(region_ids: np.ndarray, region_index: int,
     if not rows.size:
         return None
     rows = rows + first
-    dx = np.abs(columns - target_x)
-    dx = np.minimum(dx, width - dx)
+    if target is None:
+        return int(columns[0]), int(rows[0])
+    target_x, target_y = target
+    dx = frame.wrapped_dx(np.abs(columns - target_x), width)
     best = int(np.argmin((rows - target_y) ** 2 + dx ** 2))
     return int(columns[best]), int(rows[best])
 
@@ -407,7 +492,7 @@ def _region_label_anchor(region_ids: np.ndarray, region_index: int,
 def _draw_natural_region_labels(image: Image.Image,
                                 region_ids: np.ndarray,
                                 selected: set[str], world_dir: str,
-                                scale: int) -> None:
+                                scale: int, frame=None) -> None:
     report = _read_physiography(world_dir)
     regions = report.get("regions") or []
     minimum_area = float(report.get("minimum_region_km2") or 0.0)
@@ -427,7 +512,7 @@ def _draw_natural_region_labels(image: Image.Image,
     width, height = image.size
     placed: list[tuple[float, float, float, float]] = []
     for rank, (region_index, region) in enumerate(ranked):
-        anchor = _region_label_anchor(region_ids, region_index, region, scale)
+        anchor = _region_label_anchor(region_ids, region_index, region, scale, frame)
         if anchor is None:
             continue
         label = str(region.get("name") or region.get("label")).strip()
@@ -441,10 +526,10 @@ def _draw_natural_region_labels(image: Image.Image,
         left = anchor[0] - text_width / 2
         top = anchor[1] - text_height / 2
         box = (left, top, left + text_width, top + text_height)
-        if any(_boxes_overlap_wrapped(box, other, width) for other in placed):
+        if any(_boxes_overlap_wrapped(box, other, width, frame=frame) for other in placed):
             continue
         placed.append(box)
-        for shift in (-width, 0, width):
+        for shift in _copies(width, frame):
             shifted_left = left + shift
             if shifted_left >= width or shifted_left + text_width < 0:
                 continue
@@ -456,7 +541,7 @@ def _draw_natural_region_labels(image: Image.Image,
 
 
 def _aquifer_label_anchor(aquifer_ids: np.ndarray, aquifer_index: int,
-                          body: dict) -> tuple[int, int] | None:
+                          body: dict, frame=None) -> tuple[int, int] | None:
     height, width = aquifer_ids.shape
     centroid = body.get("centroid") or {}
     try:
@@ -464,24 +549,28 @@ def _aquifer_label_anchor(aquifer_ids: np.ndarray, aquifer_index: int,
         longitude = float(centroid["longitude_deg"])
     except (KeyError, TypeError, ValueError):
         return None
-    target_y = min(height - 1, max(
-        0, int(round((90.0 - latitude) / 180.0 * (height - 1)))))
-    target_x = int(round((longitude + 180.0) / 360.0 * width)) % width
-    if aquifer_ids[target_y, target_x] == aquifer_index:
-        return target_x, target_y
+    if frame is None:
+        frame = GlobalFrame(width, height, 1.0)
+    target = _label_target(frame, latitude, longitude, width, height)
+    if target is not None:
+        target = (target[0], min(height - 1, max(0, target[1])))
+        if aquifer_ids[target[1], target[0]] == aquifer_index:
+            return target
 
     rows, columns = np.nonzero(aquifer_ids == aquifer_index)
     if not rows.size:
         return None
-    dx = np.abs(columns - target_x)
-    dx = np.minimum(dx, width - dx)
+    if target is None:
+        return int(columns[0]), int(rows[0])
+    target_x, target_y = target
+    dx = frame.wrapped_dx(np.abs(columns - target_x), width)
     best = int(np.argmin((rows - target_y) ** 2 + dx ** 2))
     return int(columns[best]), int(rows[best])
 
 
 def _draw_groundwater_labels(image: Image.Image, aquifer_ids: np.ndarray,
                              selected: set[str], world_dir: str,
-                             scale: int) -> None:
+                             scale: int, frame=None) -> None:
     bodies = _read_aquifers(world_dir).get("aquifers") or []
     ranked = sorted(
         ((index, body) for index, body in enumerate(bodies)
@@ -502,7 +591,7 @@ def _draw_groundwater_labels(image: Image.Image, aquifer_ids: np.ndarray,
     placed: list[tuple[float, float, float, float]] = []
     font = _region_label_font(max(8, 9 * scale))
     for aquifer_index, body in ranked[:32]:
-        anchor = _aquifer_label_anchor(aquifer_ids, aquifer_index, body)
+        anchor = _aquifer_label_anchor(aquifer_ids, aquifer_index, body, frame)
         if anchor is None:
             continue
         label = str(body.get("id") or f"aq_{aquifer_index:04d}") \
@@ -513,11 +602,11 @@ def _draw_groundwater_labels(image: Image.Image, aquifer_ids: np.ndarray,
         left = anchor[0] - text_width / 2
         top = anchor[1] - text_height / 2
         box = (left, top, left + text_width, top + text_height)
-        if any(_boxes_overlap_wrapped(box, other, width, padding=4.0)
+        if any(_boxes_overlap_wrapped(box, other, width, padding=4.0, frame=frame)
                for other in placed):
             continue
         placed.append(box)
-        for shift in (-width, 0, width):
+        for shift in _copies(width, frame):
             shifted_left = left + shift
             if shifted_left >= width or shifted_left + text_width < 0:
                 continue
@@ -529,7 +618,7 @@ def _draw_groundwater_labels(image: Image.Image, aquifer_ids: np.ndarray,
 
 
 def _draw_maritime_ports(image: Image.Image, world_dir: str,
-                         origin_key: str, scale: int) -> None:
+                         origin_key: str, scale: int, frame=None) -> None:
     """Mark every sailing endpoint and name the selected catchment origin."""
     from .decision_maps import reachable_maritime_ports
     ports = reachable_maritime_ports(world_dir)
@@ -538,10 +627,15 @@ def _draw_maritime_ports(image: Image.Image, world_dir: str,
     draw = ImageDraw.Draw(image)
     font = _region_label_font(max(10, 11 * scale))
     width, height = image.size
+    frame, world = _map_frames(world_dir, width // max(scale, 1),
+                               height // max(scale, 1), frame)
     for port in ports:
-        x = (float(port.get("col") or 0) + 0.5) * scale
-        y = (float(port.get("row") or 0) + 0.5) * scale
-        x %= width
+        x, y = frame.cell_xy(float(port.get("row") or 0), float(port.get("col") or 0), world)
+        x, y = x * scale, y * scale
+        if frame.wraps:
+            x %= width
+        elif not 0 <= x < width:
+            continue
         y = float(np.clip(y, 0, height - 1))
         selected = str(port.get("id")) == str(origin_key)
         radius = (4.5 if selected else 2.4) * scale
@@ -662,7 +756,7 @@ def _paint_rivers(rgb: np.ndarray, grid: Grid,
 
 
 def _draw_river_reaches(image: Image.Image, world_dir: str | None,
-                        scale: int) -> Image.Image | None:
+                        scale: int, frame=None) -> Image.Image | None:
     """Draw the saved reach graph as lines whose weight follows discharge.
 
     At Original scale the historical mask painter stays; at 2x and beyond a
@@ -676,8 +770,15 @@ def _draw_river_reaches(image: Image.Image, world_dir: str | None,
     if not world_dir:
         return None
     # The courses bend by kilometres of ground, so at the planet's own size.
-    grid = Grid(image.width // max(scale, 1), image.height // max(scale, 1),
-                saved_radius_km(world_dir))
+    # The reach graph is the world's: its courses are cells of the world's
+    # grid, drawn through the map's frame.
+    if frame is None:
+        grid = Grid(image.width // max(scale, 1), image.height // max(scale, 1),
+                    saved_radius_km(world_dir))
+        world = frame = GlobalFrame.of(grid)
+    else:
+        world = _map_frames(world_dir, frame.w, frame.h, frame)[1]
+        grid = world.grid
     reaches = saved_river_reaches(world_dir, grid, scale=scale)
     if not reaches:
         return None
@@ -696,10 +797,18 @@ def _draw_river_reaches(image: Image.Image, world_dir: str | None,
         points = [(float(x), float(y)) for x, y in row["geometry_xy"]]
         if len(points) < 2:
             continue
+        if not frame.same_grid(world):
+            xs, ys = frame.from_frame_xy(np.array([p[0] for p in points]) / scale,
+                                         np.array([p[1] for p in points]) / scale, world)
+            points = [(float(x) * scale, float(y) * scale) for x, y in zip(xs, ys)
+                      if np.isfinite(x) and np.isfinite(y)]
+            if len(points) < 2:
+                continue
         # Seam and polar transfers use the same projected course parts as
         # native raster, vector and GeoJSON output.
         from .river_course import projected_parts
-        runs = projected_parts(points, image.width, image.height)
+        runs = projected_parts(points, image.width, image.height,
+                               split_seam=frame.wraps, wrap=frame.wraps)
         for run in runs:
             if len(run) >= 2:
                 draw.line(run, fill=(40, 111, 174, alpha), width=width, joint="curve")
@@ -712,15 +821,30 @@ def _paint_coast(rgb: np.ndarray, grid: Grid, land: np.ndarray) -> np.ndarray:
     return rgb
 
 
-def _paint_graticule(rgb: np.ndarray, enabled: bool) -> np.ndarray:
+def _paint_graticule(rgb: np.ndarray, enabled: bool, frame=None) -> np.ndarray:
+    """Every 30 degrees of latitude and longitude, lightly.
+
+    On the world's grid a parallel is a row and a meridian a column. On a
+    frame where they curve (a continent's), each line is the cells where the
+    30-degree band changes from one neighbour to the next.
+    """
     if not enabled:
         return rgb
     height, width = rgb.shape[:2]
-    rows = [int(round((90 - latitude) / 180 * (height - 1)))
-            for latitude in range(-60, 61, 30)]
-    cols = [int(round((longitude + 180) / 360 * (width - 1)))
-            for longitude in range(-150, 181, 30)]
     grid_color = np.array([238.0, 241.0, 242.0])
-    rgb[rows, :, :] = rgb[rows, :, :] * 0.72 + grid_color * 0.28
-    rgb[:, cols, :] = rgb[:, cols, :] * 0.72 + grid_color * 0.28
+    if frame is None or isinstance(frame, GlobalFrame):
+        rows = [int(round((90 - latitude) / 180 * (height - 1)))
+                for latitude in range(-60, 61, 30)]
+        cols = [int(round((longitude + 180) / 360 * (width - 1)))
+                for longitude in range(-150, 181, 30)]
+        rgb[rows, :, :] = rgb[rows, :, :] * 0.72 + grid_color * 0.28
+        rgb[:, cols, :] = rgb[:, cols, :] * 0.72 + grid_color * 0.28
+        return rgb
+    raster = frame if frame.shape == (height, width) else frame.scaled(height // frame.h)
+    lines = np.zeros((height, width), dtype=bool)
+    for degrees in (raster.lat_deg, raster.lon_deg):
+        band = np.floor(np.nan_to_num(degrees, nan=-999.0) / 30.0)
+        lines[:, 1:] |= band[:, 1:] != band[:, :-1]
+        lines[1:] |= band[1:] != band[:-1]
+    rgb[lines] = rgb[lines] * 0.72 + grid_color * 0.28
     return rgb

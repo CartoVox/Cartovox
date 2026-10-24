@@ -298,23 +298,36 @@ def _font(size: int):
 
 def draw_sites(image: Image.Image, world_dir: str, view_id: str, selected: Iterable[str],
                scale: int, *, labels: bool = True, tracks: bool = False,
-               active_only: bool = False) -> None:
+               active_only: bool = False, frame=None) -> None:
     """Symbols (and, with ``labels``, names) for the chosen kinds, and the
     plumes' hotspot tracks with ``tracks``. ``active_only`` leaves out the
-    dormant and the extinct; sites with no state (springs, vents) stay."""
+    dormant and the extinct; sites with no state (springs, vents) stay.
+
+    Sites are cells of the world's grid and a hotspot track a line of
+    latitudes and longitudes; both are placed through ``frame``, the map's
+    (world/frames.py; the world's own grid when None, where a site sits on
+    its cell as it always has). Only on a frame that wraps does a leg across
+    the date line break.
+    """
+    from world.dynamic_map_paint import _world_placer
     result = geosites.world_geosites(world_dir)
     rows, cols = result["shape"]
     width, height = image.size
     sx, sy = width / float(cols), height / float(rows)
+    frame, place = _world_placer(world_dir, image.size, (sx, sy), frame)
     draw = ImageDraw.Draw(image)
     chosen = set(selected)
     unit = max(1.0, sx)
     if tracks and view_id == "volcanoes":
         for track in result.get("tracks") or []:
-            pts = [((lon + 180.0) / 360.0 * width, (90.0 - lat) / 180.0 * height)
-                   for lon, lat in track.get("points") or []]
+            pts = []
+            for lon, lat in track.get("points") or []:
+                fx, fy = frame.fractions(lat, lon)
+                pts.append((fx * width, fy * height))
             for (x0, y0), (x1, y1) in zip(pts[:-1], pts[1:]):
-                if abs(x1 - x0) > width / 2:
+                if not all(np.isfinite((x0, y0, x1, y1))):
+                    continue
+                if frame.wraps and abs(x1 - x0) > width / 2:
                     continue
                 steps = max(2, int(math.hypot(x1 - x0, y1 - y0) / (4.0 * unit)))
                 for k in range(0, steps, 2):
@@ -332,8 +345,7 @@ def draw_sites(image: Image.Image, world_dir: str, view_id: str, selected: Itera
     sites.sort(key=lambda row: (-order.get(row.get("status"), 1), row["id"]))
     r = max(3.2, 3.6 * unit)
     for row in sites:
-        x = (row["col"] + 0.5) * sx
-        y = (row["row"] + 0.5) * sy
+        x, y = place((row["col"] + 0.5) * sx, (row["row"] + 0.5) * sy)
         _symbol(draw, row["kind"], row.get("status"), x, y, r, max(1, int(round(unit))),
                 temperature_class=row.get("temperature_class"), vent_type=row.get("vent_type"))
     if not labels:
@@ -344,8 +356,9 @@ def draw_sites(image: Image.Image, world_dir: str, view_id: str, selected: Itera
         text = row.get("name")
         if not text or (row["kind"] in CLOSE_KINDS and scale < CLOSE_SCALE):
             continue
-        x = (row["col"] + 0.5) * sx + r + 2 * unit
-        y = (row["row"] + 0.5) * sy - 6 * unit
+        x, y = place((row["col"] + 0.5) * sx, (row["row"] + 0.5) * sy)
+        x = x + r + 2 * unit
+        y = y - 6 * unit
         box = draw.textbbox((x, y), text, font=font)
         if box[2] > width:   # no room to the right of the symbol: set it left
             x -= (box[2] - box[0]) + 2 * r + 4 * unit

@@ -21,10 +21,11 @@ import numpy as np
 
 
 def divide_cells(basin_id: np.ndarray, land: np.ndarray, *,
-                 basins: Optional[Iterable[int]] = None) -> np.ndarray:
+                 basins: Optional[Iterable[int]] = None, frame=None) -> np.ndarray:
     """Land cells on a divide: both sides of every edge between two basins.
 
-    Edges are the four sides of a cell; longitude wraps. ``basins`` limits
+    Edges are the four sides of a cell; longitude wraps where the map's
+    ``frame`` does (the world's own grid when None). ``basins`` limits
     the divides to edges whose two sides are both in that set, which is how
     a map showing only some watersheds draws only their divides.
     """
@@ -33,8 +34,9 @@ def divide_cells(basin_id: np.ndarray, land: np.ndarray, *,
     if basins is not None:
         valid &= np.isin(basin, np.fromiter(basins, dtype=np.int64))
     divide = np.zeros(basin.shape, dtype=bool)
-    east = valid & np.roll(valid, -1, axis=1) & (basin != np.roll(basin, -1, axis=1))
-    divide |= east | np.roll(east, 1, axis=1)
+    from .frames import shift_x
+    east = valid & shift_x(valid, -1, frame) & (basin != shift_x(basin, -1, frame))
+    divide |= east | shift_x(east, 1, frame)
     south = valid[:-1] & valid[1:] & (basin[:-1] != basin[1:])
     divide[:-1] |= south
     divide[1:] |= south

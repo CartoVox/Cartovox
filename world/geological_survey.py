@@ -54,17 +54,19 @@ def categories(has_boundaries):
     return rows
 
 
-def contact_mask(values, visible):
-    """One-cell contacts, wrapping longitude but never north to south."""
+def contact_mask(values, visible, frame=None):
+    """One-cell contacts, wrapping longitude where the map's frame does
+    (the world's own grid when None) but never north to south."""
+    from .frames import shift_x
     contact = np.zeros(values.shape, dtype=bool)
-    contact |= (visible & np.roll(visible, 1, axis=1)
-                & (values != np.roll(values, 1, axis=1)))
+    contact |= (visible & shift_x(visible, 1, frame)
+                & (values != shift_x(values, 1, frame)))
     contact[1:] |= (visible[1:] & visible[:-1]
                     & (values[1:] != values[:-1]))
     return contact
 
 
-def paint(shade, data, rows, selected, land):
+def paint(shade, data, rows, selected, land, frame=None):
     values = np.asarray(data["bedrock_id"])
     if values.shape != land.shape:
         raise ValueError("saved bedrock field does not match the world grid")
@@ -79,7 +81,7 @@ def paint(shade, data, rows, selected, land):
         color = tuple(int(row["color"][i:i + 2], 16) for i in (1, 3, 5))
         rgb[mask] = np.asarray(color) * (0.94 + 0.08 * shade[mask, None])
         visible |= mask
-    rgb[contact_mask(values, visible)] *= 0.68
+    rgb[contact_mask(values, visible, frame)] *= 0.68
     if "boundary_type" in data.files:
         boundary = np.asarray(data["boundary_type"])
         if boundary.shape != land.shape:

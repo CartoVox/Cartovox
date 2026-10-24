@@ -307,17 +307,19 @@ def _native_chords(centres, samples, width, height):
     return np.vstack(parts)
 
 
-def projected_parts(points, width, height, *, split_seam=True):
+def projected_parts(points, width, height, *, split_seam=True, wrap=True):
     """Flat-map parts of one complete course, split at seam and polar frame.
 
     Two distinct longitudes at the pole identify the same spherical point;
     their boundary connector must never paint a horizontal map-frame river.
+    ``wrap=False`` is a map frame with no seam and no poles on its edge (a
+    continent's, world/frames.py): points are kept where they are.
     """
     parts, current = [], []
     previous = None
     for x, y in np.asarray(points, float):
-        point = (float(x) % width, float(y))
-        boundary = (previous is not None and previous[1] == point[1]
+        point = (float(x) % width if wrap else float(x), float(y))
+        boundary = (wrap and previous is not None and previous[1] == point[1]
                     and point[1] in (0., float(height)) and previous[0] != point[0])
         seam = split_seam and previous is not None and abs(point[0]-previous[0]) > width/2
         if boundary or seam:

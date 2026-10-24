@@ -9,6 +9,7 @@ from typing import Iterable
 from PIL import Image
 import numpy as np
 
+from .frames import GlobalFrame
 from .sphere import Grid
 from .upsample import validate_scale, validate_view_variant
 from world.dynamic_map_controls import (
@@ -82,6 +83,9 @@ def _render(data_path: str, view_id: str, variant_key: str,
         # Relief is shaded on the planet's own size: slopes are metres of
         # height over kilometres of ground.
         grid = Grid(elevation.shape[1], elevation.shape[0], radius_km)
+        # The frame the map is drawn on: the saved world's own grid, of
+        # which the picture is ``scale`` pixels per cell.
+        frame = GlobalFrame(elevation.shape[1] // scale, elevation.shape[0] // scale, radius_km)
         rgb, shade = _neutral_geography(grid, elevation, land, spec["map_style"],
                                         spec.get("shallows", "glow"))
         if view_id in {"bathymetry", "ocean_crust_age"}:
@@ -93,7 +97,7 @@ def _render(data_path: str, view_id: str, variant_key: str,
 
         if view_id=='tectonics':
             from .tectonic_map import paint
-            rgb=paint(rgb,render_data,categories,selected,land,float(land_fill_key)/100)
+            rgb=paint(rgb,render_data,categories,selected,land,float(land_fill_key)/100,frame)
         elif spec.get("mode") in {"scalar", "variants"}:
             rgb = _paint_scalar(
                 rgb, render_data, view_id, land, variant_key or None, spec["map_style"],
@@ -108,10 +112,11 @@ def _render(data_path: str, view_id: str, variant_key: str,
             from .lithology import paint
             rgb = paint(shade, render_data, categories, selected,
                         view_id == "rock_families", marine_sediments=marine_sediments,
-                        land_deposits=land_deposits, ice_cover=ice_cover, scale=scale)
+                        land_deposits=land_deposits, ice_cover=ice_cover, scale=scale,
+                        frame=frame)
         elif view_id == "geological_survey":
             from .geological_survey import paint
-            rgb = paint(shade, render_data, categories, selected, land)
+            rgb = paint(shade, render_data, categories, selected, land, frame)
         elif view_id == "languages":
             rgb = _paint_languages(rgb, shade, render_data, categories,
                                    selected, land)
@@ -123,7 +128,7 @@ def _render(data_path: str, view_id: str, variant_key: str,
         elif view_id == "domestication":
             rgb = _paint_domestication(
                 rgb, shade, render_data, categories, selected, land,
-                spread=spread_enabled, wild_crops=wild_crops_enabled)
+                spread=spread_enabled, wild_crops=wild_crops_enabled, frame=frame)
         elif view_id == "groundwater":
             values = np.asarray(
                 render_data[_VIEW_ARRAY[view_id]], dtype=np.int32)
@@ -132,7 +137,7 @@ def _render(data_path: str, view_id: str, variant_key: str,
                     "saved aquifer field does not match the world grid")
             rgb = _paint_groundwater(
                 rgb, shade, render_data, categories, selected, land,
-                world_dir, arid_support=arid_support_enabled)
+                world_dir, arid_support=arid_support_enabled, frame=frame)
         elif view_id in _HAZARD_CATEGORY_VIEWS:
             from .hazard_maps import paint as paint_hazard
             values = np.asarray(
@@ -146,7 +151,7 @@ def _render(data_path: str, view_id: str, variant_key: str,
                 raise ValueError(
                     "saved natural-regions field does not match the world grid")
             rgb = _paint_natural_regions(
-                rgb, shade, values, categories, selected, land, world_dir)
+                rgb, shade, values, categories, selected, land, world_dir, frame=frame)
         else:
             values = np.asarray(
                 render_data[_VIEW_ARRAY[view_id]], dtype=np.int32)
@@ -158,7 +163,7 @@ def _render(data_path: str, view_id: str, variant_key: str,
                 # The divides between the watersheds shown (world/catchments.py).
                 from .catchments import divide_cells
                 shown = [int(row["value"]) for row in categories if row["key"] in selected]
-                rgb[divide_cells(values, land, basins=shown)] *= 0.58
+                rgb[divide_cells(values, land, basins=shown, frame=frame)] *= 0.58
 
         rgb = _paint_lakes(rgb, render_data, lake_enabled)
         rgb = _paint_coast(rgb, grid, land)
@@ -166,21 +171,21 @@ def _render(data_path: str, view_id: str, variant_key: str,
         drawn = None
         if vector_rivers:
             probe = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB")
-            drawn = _draw_river_reaches(probe, world_dir, scale)
+            drawn = _draw_river_reaches(probe, world_dir, scale, frame=frame)
         if drawn is None:
             # Original scale, or a world without a saved reach graph: the
             # historical mask painter.
             rgb = _paint_rivers(
                 rgb, grid, render_data, river_enabled, land)
-            rgb = _paint_graticule(rgb, graticule_enabled)
+            rgb = _paint_graticule(rgb, graticule_enabled, frame)
             image = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB")
         else:
             image = Image.fromarray(np.clip(_paint_graticule(
-                np.asarray(drawn, dtype=float), graticule_enabled),
+                np.asarray(drawn, dtype=float), graticule_enabled, frame),
                 0, 255).astype(np.uint8), "RGB")
         if view_id == "natural_regions" and label_enabled:
             _draw_natural_region_labels(
-                image, values, selected, world_dir, scale)
+                image, values, selected, world_dir, scale, frame=frame)
         if view_id == "geological_survey" and label_enabled:
             from .geological_survey import draw_unit_labels
             exposed = land.copy()
@@ -196,21 +201,21 @@ def _render(data_path: str, view_id: str, variant_key: str,
                              _region_label_font(max(10, 9 * scale)))
         if view_id == "groundwater" and label_enabled:
             _draw_groundwater_labels(
-                image, values, selected, world_dir, scale)
+                image, values, selected, world_dir, scale, frame=frame)
         if view_id == "domestication" and cradles_enabled:
-            _draw_domestication_cradles(image, world_dir, scale)
+            _draw_domestication_cradles(image, world_dir, scale, frame=frame)
         if view_id == "maritime_accessibility":
-            _draw_maritime_ports(image, world_dir, origin_key, scale)
+            _draw_maritime_ports(image, world_dir, origin_key, scale, frame=frame)
         if view_id in _HAZARD_CATEGORY_VIEWS:
             from .hazard_maps import draw_marks
-            draw_marks(image, world_dir, view_id, selected, scale)
+            draw_marks(image, world_dir, view_id, selected, scale, frame=frame)
         if view_id in {"volcanoes", "coastal_landforms", "landmark_sites", "karst"}:
             from .geosite_maps import VIEW_KINDS, draw_sites
             chosen = (selected if view_id != "karst"
                       else set(VIEW_KINDS["karst"]))
             draw_sites(image, world_dir, view_id, chosen, scale,
                        labels=label_enabled or view_id == "karst",
-                       tracks=tracks_enabled, active_only=active_only)
+                       tracks=tracks_enabled, active_only=active_only, frame=frame)
         if view_id == "marine_zones":
             # The vent fields and seeps marked as habitats carry their
             # symbol, so a site one cell wide reads at world scale.
@@ -219,7 +224,8 @@ def _render(data_path: str, view_id: str, variant_key: str,
             keys = {"vent_field": "vents", "cold_seep": "seeps"}
             chosen = {kind for kind in VENT_HABITAT if keys[kind] in selected}
             if chosen:
-                draw_sites(image, world_dir, view_id, chosen, scale, labels=False)
+                draw_sites(image, world_dir, view_id, chosen, scale, labels=False,
+                           frame=frame)
 
         if view_id == "isotherms":
             from .environment_maps import draw_isotherms

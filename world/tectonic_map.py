@@ -2,6 +2,7 @@
 import numpy as np
 from matplotlib.colors import to_rgb
 
+from .frames import shift_x
 from .render import BOUNDARY_STYLES
 
 #: Plate edges, and the motion marks drawn over the selected plates.
@@ -9,9 +10,10 @@ EDGE_RGB = (62, 65, 72)
 ARROW_COLOUR = "#161616"
 
 
-def paint(geography, data, categories, selected, land, fill):
+def paint(geography, data, categories, selected, land, fill, frame=None):
     """Selected plates tinted over ``geography``; ``fill`` (0 to 1) is how much
-    of the geography shows through on their land."""
+    of the geography shows through on their land. Plate edges wrap east-west
+    where the map's ``frame`` does (the world's own grid when None)."""
     ids = np.asarray(data["plate_id"])
     rgb = np.full_like(geography, 235.)
     for category in categories:
@@ -21,7 +23,7 @@ def paint(geography, data, categories, selected, land, fill):
         colour = np.asarray(to_rgb(category["color"])) * 255
         rgb[mask] = colour * .7 + 255 * .3
         rgb[mask & land] = rgb[mask & land] * (1 - fill) + geography[mask & land] * fill
-    edge = ids != np.roll(ids, 1, axis=1)
+    edge = ids != shift_x(ids, 1, frame)
     edge[1:] |= ids[1:] != ids[:-1]
     rgb[edge] = EDGE_RGB
     if "boundary_type" in data.files:
