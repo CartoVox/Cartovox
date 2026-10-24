@@ -59,6 +59,9 @@ This note grows as the work lands.
 - Day & night has its own button in World › Tools: it opens Sky & planet
   straight on day and night, twilight and polar day, without going through
   the Weather drawer.
+- The map layer browser opens with Maps by question: pick Climate & seasons,
+  Hazards, Travel & trade or another question to see the handful of maps
+  that answer it, each with a line on what it shows.
 
 ## Writing, lore and history
 
@@ -101,6 +104,9 @@ This note grows as the work lands.
   holds a string of long, narrow lakes the size of Tanganyika or Malawi
   rather than one lake as big as a small sea. Rift seas that reach the ocean
   are unchanged.
+- Explain this cell says when a place's unexplained rain comes from moisture
+  recycled over land, or not traced at all, and opens the moisture map on
+  that share.
 
 ## Settings and the app
 
