@@ -1,8 +1,16 @@
-CartoVox Delta V12 — in development
+CartoVox Delta V12 — 24 October 2026
 
 Delta V12 is the twelfth Delta release. Everything below is new or fixed
 since Delta V11, which was shared with invited testers on 23 October 2026.
-This note grows as the work lands.
+The climate behaves more like Earth's: rainforests fill the equatorial
+lowlands again, summer monsoons reach the edges of the subtropics, and
+lakes lose water as real lakes do, so wet basins drain their giant lakes
+and rift valleys hold strings of long, narrow ones. Ocean trenches are
+narrow troughs. Sculpt gains a Built island tool and a Wall tool,
+imported and drawn maps get their own Candidates step, and zooming in on
+the World map shows real detail, down to each town's plan at its true size.
+Settlement Studio, Scene Studio and Travel put their map first, and an edit
+in one corner of the world no longer renames towns on the far side of it.
 
 ## Create
 
@@ -103,6 +111,11 @@ This note grows as the work lands.
 - Sculpt tools that only need a click on the map, such as Story pin, Explore
   and Select, use a narrow column, so the map stays large; tools with
   settings keep the full column.
+- A small sculpt near a lake outlet the world cut no longer fails with "Re-
+  simulation failed": the area rebuild keeps the outlet exactly as saved,
+  and when the edit would sink an outlet below the sea, or the rebuilt area
+  does not verify, the whole world is rebuilt instead so the edit always
+  lands.
 
 ## Render Studio
 
@@ -260,3 +273,5 @@ This note grows as the work lands.
 - Selected tabs, modes and cards look the same in every workspace, buttons
   you can use no longer look greyed out, and removal actions such as Move to
   trash and Delete share one quieter red style set apart from Open and Play.
+- Closing the rebuild review or a story pin's questions with Escape puts the
+  keyboard back on the button that opened it, instead of on nothing.
