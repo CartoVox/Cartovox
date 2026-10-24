@@ -393,4 +393,22 @@
   fill: none; stroke: var(--warning); stroke-width: 3; stroke-dasharray: 5 4;
   stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke;
 }
+
+/* The Built island tool reads as Road and Wall do (index.html): its height
+   is a number with the unit beside it, as Target's is. */
+#editor-toolbar .built-island-height { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+#editor-toolbar .built-island-height > input { flex: 1 1 auto; }
+#editor-toolbar .built-island-height > .sculpt-target-unit { color: var(--ink-3); font-size: var(--text-sm); }
+/* The stroke's hint is a sentence, so it is set as the gesture hint above
+   it is, not in the mono of the readings beside the sliders. */
+#editor-toolbar #editor-stroke-shape-hint {
+  font: var(--text-xs)/1.45 var(--sans); letter-spacing: normal; color: var(--dock-ink-2);
+}
+/* A built island's applied row carries Move, Larger and Smaller as well as
+   Disable and Remove: its actions take a line of their own under the name,
+   so the edit's id is not cut short beside five buttons. */
+#editor-toolbar .applied-edits-panel li.is-built-island { grid-template-columns: minmax(0, 1fr); }
+#editor-toolbar .applied-edits-panel li.is-built-island .applied-edit-actions {
+  grid-column: 1; grid-row: auto; flex-wrap: wrap;
+}
 }

@@ -3856,6 +3856,12 @@ input[type=range]::-moz-range-thumb {
   font-size: var(--text-base); line-height: 1.4;
   white-space: normal; overflow-wrap: anywhere;
 }
+/* In a narrow window the World task rail (z 19) lies over the map's top
+   edge, and it hid the start of every message ("Built island · 3 corners").
+   The message stands over the rail for its few seconds; it has its close. */
+@media (max-width: 899px) {
+  .map-editor-feedback { z-index: 20; }
+}
 .map-editor-feedback.is-problem { border-color: var(--warning); }
 .map-editor-feedback-text { flex: 1 1 auto; }
 .map-editor-feedback-close {

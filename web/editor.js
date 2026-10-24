@@ -58,6 +58,10 @@ const GESTURE_MOVE_PX = 4;      // a click is not a drag until it travels
 const GESTURE_HOLD_MS = 180;    // ...or is held still for this long
 const GESTURE_METRES_PER_PX = 10;
 const SELECT_REACH_PX = 12;     // a Select click reaches a marker this far away
+// The pointer's readout sets its facts at most this many characters to a
+// line, the lines this far apart.
+const GESTURE_READOUT_LINE_CHARS = 40;
+const GESTURE_READOUT_LINE_EM = 1.3;
 // A rebuild review measures the pending batch before anything starts: it says
 // it is still working after REVIEW_NOTICE_AFTER_S and gives up after this.
 const REVIEW_TIMEOUT_MS = 180000;
@@ -3606,12 +3610,15 @@ class MapEditor {
     if (!host) return;
     const limit = this.groundLimit();
     host.hidden = !limit;
-    this._groundLimitPlace = limit?.place || null;
+    // A brush's spot is where the pointer last was on the map: the panel
+    // redrawn while the pointer is over it (reaching for this button, or
+    // restoring the Sculptor) kept the line and lost its button.
+    this._groundLimitPlace = limit ? limit.place || this._groundLimitPlace || null : null;
     if (!limit) return;
     const text = host.querySelector('.sculpt-ground-limit-text');
     if (text) text.textContent = `${limit.text} ${limit.advice}`;
     const button = document.getElementById('btn-sculpt-refine-here');
-    if (button) button.hidden = !limit.place || !editorAppBridge().refineChildMapAt;
+    if (button) button.hidden = !this._groundLimitPlace || !editorAppBridge().refineChildMapAt;
   }
 
   refineChildMapHere() {
@@ -5495,6 +5502,7 @@ class MapEditor {
       remove.textContent = editorText('Remove');
       remove.title = 'Remove this edit on the next rebuild';
       if (operation.mode === 'built_island') {
+        item.classList.add('is-built-island');
         actions.append(...this.builtIslandButtons({ bucket: 'applied', id: operation.id }));
       }
       actions.append(toggle, remove);
@@ -6180,9 +6188,42 @@ class MapEditor {
       this.pointerCoordinate.lat, this.pointerCoordinate.lon);
     const x = Math.min(Math.max(14, point.x + 14), plate.width - 14);
     const y = Math.min(Math.max(16, point.y - 14), plate.height - 8);
-    const escaped = text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    // A polygon states its tool, its sides, its reach and its edge fade: on
+    // one line that ran off the map and under the Planet card. The facts
+    // are set a few to a line, the lines rising from the pointer.
+    const lines = [];
+    text.split(' · ').forEach(fact => {
+      const last = lines.length - 1;
+      if (last >= 0 && `${lines[last]} · ${fact}`.length <= GESTURE_READOUT_LINE_CHARS) {
+        lines[last] += ` · ${fact}`;
+      } else {
+        lines.push(fact);
+      }
+    });
+    const escape = value => value.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    const spans = lines.map((line, index) => `<tspan x="${x.toFixed(2)}" dy="${index
+      ? GESTURE_READOUT_LINE_EM : -(lines.length - 1) * GESTURE_READOUT_LINE_EM}em">${escape(line)}</tspan>`).join('');
     return `<text class="sculpt-gesture-readout" x="${x.toFixed(2)}" `
-      + `y="${y.toFixed(2)}">${escaped}</text>`;
+      + `y="${y.toFixed(2)}" data-pointer-x="${point.x.toFixed(2)}">${spans}</text>`;
+  }
+
+  /* The readout is written on the pointer's right. Where that runs past the
+     map's edge or under a card standing on the map, it goes on the left. */
+  fitGestureReadout(svg) {
+    const readout = svg.querySelector(':scope > .sculpt-gesture-readout');
+    const view = document.getElementById('map-viewport')?.getBoundingClientRect();
+    if (!readout || !view) return;
+    const drawn = readout.getBoundingClientRect();
+    const covers = rect => rect.width > 0 && rect.left < drawn.right && rect.right > drawn.left
+      && rect.top < drawn.bottom && rect.bottom > drawn.top;
+    const cards = [...document.querySelectorAll('#world-planet, .map-hd-card, .map-real-detail')]
+      .filter(card => !card.hidden && card.offsetParent)
+      .map(card => card.getBoundingClientRect());
+    if (drawn.right <= view.right && !cards.some(covers)) return;
+    const x = Math.max(14, Number(readout.dataset.pointerX) - 14).toFixed(2);
+    readout.setAttribute('text-anchor', 'end');
+    readout.setAttribute('x', x);
+    readout.querySelectorAll('tspan').forEach(span => span.setAttribute('x', x));
   }
 
   featureSelectionMarkup(plate) {
@@ -6292,6 +6333,7 @@ class MapEditor {
     svg.innerHTML = placed + regions + roads + prospective + dragging + applied + selectedFeature;
     svg.classList.toggle('hidden',
       !(placed || regions || roads || prospective || dragging || applied || selectedFeature));
+    this.fitGestureReadout(svg);
     // The live layer replaces the server's pictures; they remain only as the
     // fallback for a world whose saved terrain could not be loaded.
     const live = Boolean(this.live?.ready);

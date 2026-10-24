@@ -2814,14 +2814,20 @@
                             aria-labelledby="editor-river-line-list-title"></ul>
                         <small class="river-line-empty" id="editor-river-line-empty" data-i18n="None drawn yet. Click or drag on the map to draw one.">None drawn yet. Click or drag on the map to draw one.</small>
                       </div>
-                      <div class="settlement-authoring-control"
+                      <!-- Laid out as the Road and Wall tools are: its name
+                           first, then its one measure with the unit Target
+                           shows, then what it is in a side note. -->
+                      <div class="road-authoring-control built-island-authoring-control"
                            data-sculpt-control="built-island" hidden>
-                        <label for="editor-built-height" title="How far the paved top stands above the sea. A few metres keeps it dry above the tides." data-i18n="Height above the sea" data-i18n-attrs="title">Height above the sea</label>
-                        <input id="editor-built-height" type="number" min="1" max="120" step="1" value="4">
                         <label for="editor-built-name" data-i18n="Name">Name</label>
                         <input id="editor-built-name" type="text"
                                maxlength="80" placeholder="Named in the local tongue" data-i18n-attrs="placeholder">
-                        <small data-i18n="Its edge is a sheer sea wall with no beach. No river rises on it and nothing grows; a settlement can stand on it.">Its edge is a sheer sea wall with no beach. No river rises on it and nothing grows; a settlement can stand on it.</small>
+                        <label for="editor-built-height" title="How far the paved top stands above the sea. A few metres keeps it dry above the tides." data-i18n="Height above the sea" data-i18n-attrs="title">Height above the sea</label>
+                        <span class="built-island-height">
+                          <input id="editor-built-height" type="number" min="1" max="120" step="1" value="4">
+                          <span class="sculpt-target-unit">m</span>
+                        </span>
+                        <p class="side-note" id="editor-built-note" data-i18n="Its edge is a sheer sea wall with no beach. No river rises on it and nothing grows; a settlement can stand on it.">Its edge is a sheer sea wall with no beach. No river rises on it and nothing grows; a settlement can stand on it.</p>
                       </div>
                       <div class="settlement-authoring-control"
                            data-sculpt-control="settlement" hidden>
