@@ -578,6 +578,55 @@
         </div>`;
     }
 
+    /* The report leads with what to do next: what needs the author's
+       attention, what the checks could not do (and Retry), and the context
+       the book has not established yet (and where to establish it). The
+       detailed coverage stays below, folded. */
+    function nextActionsHtml(report, shown, low) {
+      const totals = report.totals || {};
+      const chapters = report.chapters || [];
+      const rows = [];
+      const attention = [
+        shown ? plural(shown, 'finding') : '',
+        totals.unresolved_links ? plural(totals.unresolved_links, 'unresolved reference') : '',
+        totals.below_target ? `${plural(totals.below_target, 'chapter')} below target` : '',
+      ].filter(Boolean);
+      const first = chapters.find(chapter => (chapter.scene_issues || []).some(issue => low.show || issue.confidence !== 'low')
+        || (chapter.unresolved_links || []).length || chapter.below_target);
+      if (attention.length) {
+        rows.push(`<div class="ms-next-row" data-next="attention"><p><strong data-i18n="Needs attention">Needs attention</strong> ${escapeHtml(attention.join(' · '))}</p>${first
+          ? `<button type="button" class="ms-check-action" data-open-chapter="${escapeHtml(first.file)}">Open “${escapeHtml(first.title)}”</button>` : ''}</div>`);
+      }
+      const checks = report.coverage?.checks || [];
+      const failed = checks.filter(row => ['unavailable', 'failed'].includes(row.status) && row.id !== 'historical_state');
+      if (failed.length || low.count) {
+        const said = [
+          ...failed.map(row => `${row.label}: ${row.reason || 'could not run'}`),
+          low.count && !low.show ? `${plural(low.count, 'low-confidence finding')} hidden` : '',
+        ].filter(Boolean);
+        rows.push(`<div class="ms-next-row" data-next="limits"><p><strong data-i18n="Known limits">Known limits</strong> ${escapeHtml(said.join(' · '))}</p>${failed.length
+          ? '<button type="button" class="ms-check-action" data-check-retry data-i18n="Retry checks">Retry checks</button>' : ''}</div>`);
+      }
+      const history = checks.find(row => row.id === 'historical_state' && row.status === 'unavailable');
+      const journeys = chapters.flatMap(chapter => (chapter.journeys || [])
+        .filter(journey => journey.status !== 'available').map(journey => ({ chapter, journey })));
+      if (history || journeys.length) {
+        const year = history?.context?.year;
+        const said = [
+          history ? `${history.label}: ${history.reason || 'not established'}` : '',
+          journeys.length ? `${plural(journeys.length, 'scene journey')} needs context` : '',
+        ].filter(Boolean);
+        const action = history && Number.isFinite(Number(year)) && typeof deps.openChronicleYear === 'function'
+          ? `<button type="button" class="ms-check-action" data-check-history-year="${escapeHtml(String(year))}" data-check-history-branch="${escapeHtml(history.context.branch || 'canon')}">Establish the map for ${escapeHtml(String(year))}</button>`
+          : journeys.length ? `<button type="button" class="ms-check-action" data-open-chapter="${escapeHtml(journeys[0].chapter.file)}">Open “${escapeHtml(journeys[0].chapter.title)}”</button>` : '';
+        rows.push(`<div class="ms-next-row" data-next="context"><p><strong data-i18n="Context missing">Context missing</strong> ${escapeHtml(said.join(' · '))}</p>${action}</div>`);
+      }
+      if (!rows.length) {
+        rows.push('<div class="ms-next-row" data-next="clear"><p><strong data-i18n="Nothing needs attention">Nothing needs attention</strong></p></div>');
+      }
+      return `<section class="manuscript-checks-next" aria-label="What to do next" data-i18n-attrs="aria-label">${rows.join('')}</section>`;
+    }
+
     function renderChecks() {
       const body = el(ids.checksBody);
       const run = el(ids.checksRun);
@@ -601,12 +650,13 @@
       if (report.fresh === false) {
         parts.push(`<p class="manuscript-checks-status" role="status"><strong data-i18n="Checks are out of date.">Checks are out of date.</strong> ${escapeHtml(report.stale_reason || 'The inputs changed while these checks ran.')} <button type="button" class="ms-check-action" data-check-retry data-i18n="Run checks again">Run checks again</button></p>`);
       }
+      parts.push(nextActionsHtml(report, shown, { count: low, show: showLow }));
       const coverage = report.coverage;
       if (coverage) {
         const missing = (coverage.checks || []).filter(row => ['unavailable', 'failed'].includes(row.status));
-        parts.push(`<p class="manuscript-checks-status" role="status"><strong>${coverage.complete ? 'Checks completed' : 'Checks are incomplete'}</strong>${missing.length ? ` · ${plural(missing.length, 'check')} could not run. <button type="button" class="ms-check-action" data-check-retry data-i18n="Retry checks">Retry checks</button>` : ''}</p>`);
+        parts.push(`<p class="manuscript-checks-status" role="status"><strong>${coverage.complete ? 'Checks completed' : 'Checks are incomplete'}</strong>${missing.length ? ` · ${plural(missing.length, 'check')} could not run.` : ''}</p>`);
         const status = { checked: 'Checked', not_applicable: 'Nothing eligible', unavailable: 'Not checked', failed: 'Failed' };
-        parts.push(`<details class="manuscript-checks-kept"${missing.length ? ' open' : ''}><summary data-i18n="Check coverage">Check coverage</summary>${(coverage.checks || []).map(row => `<p class="manuscript-checks-item"><strong>${escapeHtml(row.label)}</strong> · ${escapeHtml(status[row.status] || row.status)}${row.checked ? ` · ${Number(row.checked).toLocaleString()} examined` : ''}${row.reason ? `<br>${escapeHtml(row.reason)}` : ''}</p>`).join('')}</details>`);
+        parts.push(`<details class="manuscript-checks-kept"><summary data-i18n="Check coverage">Check coverage</summary>${(coverage.checks || []).map(row => `<p class="manuscript-checks-item"><strong>${escapeHtml(row.label)}</strong> · ${escapeHtml(status[row.status] || row.status)}${row.checked ? ` · ${Number(row.checked).toLocaleString()} examined` : ''}${row.reason ? `<br>${escapeHtml(row.reason)}` : ''}</p>`).join('')}</details>`);
       }
       parts.push(`<p class="manuscript-checks-summary">${plural(shown, 'finding')} · `
         + `${plural(totals.unresolved_links || 0, 'unresolved reference')} · `
@@ -724,6 +774,13 @@
     async function onChecksClick(event) {
       const target = event?.target;
       if (target?.closest?.('[data-check-retry]')) { await runChecks(); return; }
+      const history = target?.closest?.('[data-check-history-year]');
+      if (history) {
+        if (!await flush() || typeof deps.openChronicleYear !== 'function') return;
+        try { await deps.openChronicleYear(Number(history.dataset.checkHistoryYear), history.dataset.checkHistoryBranch || 'canon'); }
+        catch (error) { announceInteraction('unavailable', 'The dated map could not open', error.message); }
+        return;
+      }
       const route = target?.closest?.('[data-check-route]');
       if (route) {
         if (!await flush()) return;

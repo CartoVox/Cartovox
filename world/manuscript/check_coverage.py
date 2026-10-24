@@ -110,10 +110,16 @@ class Coverage:
     def __init__(self):
         self.rows: list[dict[str, Any]] = []
 
-    def add(self, key: str, status: str, eligible: int, reason: str = "") -> None:
-        self.rows.append({"id": key, "label": LABELS[key], "status": status,
-                          "eligible": eligible, "checked": eligible if status == "checked" else 0,
-                          "reason": reason})
+    def add(self, key: str, status: str, eligible: int, reason: str = "",
+            context: dict | None = None) -> None:
+        row = {"id": key, "label": LABELS[key], "status": status,
+               "eligible": eligible, "checked": eligible if status == "checked" else 0,
+               "reason": reason}
+        # What the author would have to supply for the check to run (the
+        # year a dated map state is missing for), so the report can offer it.
+        if context:
+            row["context"] = context
+        self.rows.append(row)
 
     def run(self, key: str, eligible: int, task: Callable, *, blocked: str = "", default=None):
         if not eligible:

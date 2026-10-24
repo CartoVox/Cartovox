@@ -10369,6 +10369,17 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
 
 .manuscript-side-checks { padding: 14px var(--space-4) var(--space-5); }
 .manuscript-checks-body { margin-top: var(--space-3); font-size: var(--text-sm); line-height: 1.5; }
+/* What to do next, before the detail: each row says what kind of thing it
+   is, in the status-note edge the rest of the app uses, with its action. */
+.manuscript-checks-next { display: grid; gap: var(--space-2); margin: 0 0 var(--space-3); }
+.ms-next-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-2);
+  padding: var(--space-2) var(--space-3); background: var(--bg-raised); border-inline-start: 2px solid var(--line-strong); }
+.ms-next-row p { flex: 1 1 180px; min-width: 0; margin: 0; color: var(--ink-2); overflow-wrap: anywhere; }
+.ms-next-row strong { display: block; color: var(--ink); }
+.ms-next-row[data-next="attention"] { border-inline-start-color: var(--warning); }
+.ms-next-row[data-next="limits"] { border-inline-start-color: var(--danger); }
+.ms-next-row[data-next="context"] { border-inline-start-color: var(--info); }
+.ms-next-row[data-next="clear"] { border-inline-start-color: var(--ok); }
 .manuscript-checks-summary, .manuscript-checks-note { color: var(--ink-3); margin: 0 0 10px; }
 .manuscript-checks-chapter { border-top: 1px solid var(--line); padding: 10px 0; }
 .manuscript-checks-chapter h4 { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 6px; font-size: var(--text-sm); }

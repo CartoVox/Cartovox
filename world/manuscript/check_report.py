@@ -218,11 +218,15 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
         dated = sum(scene.get("day") is not None for scene in scenes)
         located = sum(bool(scene.get("location_id")) and scene.get("day") is not None for scene in scenes)
         historical = sum(scene.get("year") is not None for scene in scenes)
-        historical_context = [{"scene": scene['id'], **history_states[scene['year'], scene.get('history_branch', 'canon')].metadata}
+        historical_context = [{"scene": scene['id'], "scene_year": scene['year'],
+                               "scene_branch": scene.get('history_branch', 'canon'),
+                               **history_states[scene['year'], scene.get('history_branch', 'canon')].metadata}
                               for scene in scenes if scene.get('year') is not None]
         unknown_history = [item for item in historical_context if item['status'] in ('unknown', 'unavailable', 'partial')]
         coverage.add('historical_state', 'unavailable' if unknown_history else 'checked' if historical else 'not_applicable',
-                     historical, unknown_history[0]['note'] if unknown_history else '')
+                     historical, unknown_history[0]['note'] if unknown_history else '',
+                     context={"year": unknown_history[0]['scene_year'], "branch": unknown_history[0]['scene_branch']}
+                     if unknown_history else None)
         characters = sum(bool(scene.get("pov")) or "[[" in segment["text"]
                          for scene, segment in zip(scenes, segments))
         issues = []
