@@ -173,6 +173,9 @@ WIND_FRICTION_SEA = 0.14
 WIND_FRICTION_LAND = 0.28
 WIND_FRICTION_TROPICS = 0.63
 TROPICAL_FRICTION_EDGE_DEG = 21.0
+#: The surface layer's friction rate, s-1: the down-gradient wind is the
+#: pressure gradient's push over the air's density times this.
+WIND_FRICTION_RATE_S = 6.0e-5
 #: The solved wind is the wind 10 m above the sea. Over land the rougher
 #: ground slows the 10 m wind: measured at stations to about half the sea's
 #: (Archer & Jacobson 2005, J. Geophys. Res. 110:D12110: 3.3 m/s on land
@@ -192,6 +195,46 @@ MOISTURE_CARRIER_GAIN = 1.4
 #: fastest cell needs, so those few cells set the cost of every step (packet
 #: docs/scientific-evidence/earth-rain-4-2026-10-16).
 MOISTURE_CARRIER_MAX_MS = 25.0
+
+#: Mountain blocking and barrier jets (packet
+#: docs/scientific-evidence/mountain-blocking-2026-10-23). Low-level air that
+#: meets a range it has too little energy to climb, at a mountain number
+#: N h / U over about one, slows and lifts upstream and turns along the range
+#: (Smith 1979, Adv. Geophys. 21:87-230; Pierrehumbert & Wyman 1985, J.
+#: Atmos. Sci. 42:977-1003). Air near the ground can climb a crest h above it
+#: only if U > N h, so the air below h - U / N is blocked (Sheppard 1956,
+#: QJRMS 82:528-529), and the share of the column's vapour it holds is
+#: 1 - exp(-(h - U / N) / ``VAPOUR_SCALE_HEIGHT_KM``). Each cell reads the
+#: crest ahead of its own air, so on the upper slope, nearer the crest, more
+#: of the air climbs. The flow feels the barrier upstream over the radius of
+#: deformation N h / (f^2 + r^2)^1/2, rotation and the surface friction
+#: ``WIND_FRICTION_RATE_S`` together: some 150-300 km before a mid-latitude
+#: coastal range, 400-700 km before a tropical cordillera, where f alone
+#: would reach across the continent. The blocked air's flow into the range
+#: stops, and along the range it runs as the pressure gradient along it
+#: drives it (the barrier jet, held against the range by the windward ridge
+#: it raises: Parish 1982, J. Appl. Meteor. 21:925-930), at most as fast as
+#: it came. That is the South American low-level jet carrying the Amazon's
+#: water south along the Andes (Marengo et al. 2004, J. Climate
+#: 17:2261-2280; Vera et al. 2006, BAMS 87:63-77) and the Sierra Nevada's
+#: barrier jet.
+#:
+#: The term changes the wind and nothing else, so it is counted once. The
+#: slowing air's convergence lifts it upstream through the convergence term;
+#: the orographic term lifts only the air that still climbs; the moisture the
+#: blocked air carries stays upstream or rides the jet, so less crosses into
+#: the lee. The pressure the wind is solved from, with its sea-level reading
+#: inside the tropics and its latent and monsoon lows, is not touched, and
+#: those lows read this solve's rain in the next.
+#: ``BLOCKING_LOOKAHEAD_KM`` are the distances along the wind at which the
+#: range ahead is read, ``BLOCKING_NORMAL_SMOOTHING_KM`` the scale of the
+#: high ground whose slope sets which way is into the range.
+BLOCKING_LOOKAHEAD_KM = (150.0, 300.0, 450.0, 600.0, 750.0, 900.0, 1050.0, 1200.0)
+BLOCKING_NORMAL_SMOOTHING_KM = 500.0
+#: Air near the ground, K, at which the dry static stability N is read from
+#: the planet's gravity and lapse rate: N^2 = g / T (g / c_p - lapse).
+BLOCKING_REFERENCE_K = 288.0
+DRY_AIR_CP = 1004.0
 
 #: Land ice cover by warmest-season temperature, °C: none at the first value,
 #: complete at the second. The ramp starts just above a glacier's equilibrium
@@ -1122,9 +1165,10 @@ class Climate:
         return np.where(self.land, 1.0, 0.28) * smoothstep(
             78.0, 45.0, np.abs(self.belt_lat_deg))
 
-    def winds(self, pressure, *, _constants=None):
+    def winds(self, pressure, *, _constants=None, _barrier=None):
         """Balance of pressure gradient, Coriolis and surface friction: the
-        wind 10 m above the sea. ``surface_wind`` slows it over land."""
+        wind 10 m above the sea, blocked and turned by the ranges it meets
+        (``_mountain_blocking``). ``surface_wind`` slows it over land."""
         g = self.g
         # Pressure in Pa per km -> per m
         dpe, dpn = g.gradient(pressure * 100.0)
@@ -1147,8 +1191,8 @@ class Climate:
         vg = dpe / (self.air_density * f_eff)
 
         # Ageostrophic (frictional) component points straight down-gradient.
-        ua = -dpe / (self.air_density * 6.0e-5)
-        va = -dpn / (self.air_density * 6.0e-5)
+        ua = -dpe / (self.air_density * WIND_FRICTION_RATE_S)
+        va = -dpn / (self.air_density * WIND_FRICTION_RATE_S)
 
         u = ug * (1.0 - k) + ua * k
         v = vg * (1.0 - k) + va * k
@@ -1161,10 +1205,94 @@ class Climate:
         cap = self.cfg.max_wind_ms
         scale = np.where(speed > cap, cap / np.maximum(speed, 1e-9), 1.0)
         u, v = u * scale, v * scale
+        u, v = self._mountain_blocking(u, v, dpe, dpn, _barrier=_barrier)
 
         u = g.smooth(u, passes=3, weight=0.5)
         v = g.smooth(v, passes=3, weight=0.5)
         return u, v
+
+    def _blocking_barrier(self):
+        """The terrain planes ``_mountain_blocking`` reads, once per run: the
+        high ground in metres (ice sheets included), the unit normal into it,
+        the dry static stability and the rotation the reach is read with."""
+        g, cfg = self.g, self.cfg
+        ground = np.where(self.land, getattr(self, "surface_km", self.elev_km), 0.0)
+        envelope = g.smooth(ground * 1000.0, passes=3, weight=0.5)
+        east, north = g.gradient(g.smooth_km(envelope, BLOCKING_NORMAL_SMOOTHING_KM))
+        # Over the open sea and the flattest plains the slope says nothing;
+        # nothing is blocked there, and any unit normal reads the wind back.
+        size = np.hypot(east, north)
+        flat = size < 1e-9
+        east = np.where(flat, 1.0, east)
+        size = np.where(flat, 1.0, size)
+        gravity = float(cfg.gravity)
+        stability = gravity / BLOCKING_REFERENCE_K * max(
+            gravity / DRY_AIR_CP - float(cfg.lapse_rate_c_per_km) / 1000.0, 1e-6)
+        # The deformation radius of a rotating, damped flow: rotation and
+        # the surface friction together hold the response near the range.
+        return {"envelope": envelope, "normal": (east / size, north / size),
+                "buoyancy": float(np.sqrt(stability)),
+                "rotation": np.hypot(self.f, WIND_FRICTION_RATE_S)}
+
+    def _along_wind(self, field, heading_e, heading_n, step_km):
+        """``field`` read ``step_km`` along each cell's heading, as a straight
+        line on the ground, between the four cells around that point."""
+        g = self.g
+        step = step_km / g.radius_km
+        lat = g.lat2d + step * heading_n
+        lon = g.lon2d + step * heading_e / np.maximum(np.cos(g.lat2d), 0.1)
+        y = np.clip((0.5 * np.pi - lat) / np.pi * g.h - 0.5, 0.0, g.h - 1.0)
+        x = (lon + np.pi) / (2.0 * np.pi) * g.w - 0.5
+        row, col = np.floor(y), np.floor(x)
+        fy, fx = y - row, x - col
+        row = row.astype(np.int64)
+        below = np.minimum(row + 1, g.h - 1)
+        col = col.astype(np.int64) % g.w
+        right = (col + 1) % g.w
+        return ((field[row, col] * (1.0 - fx) + field[row, right] * fx) * (1.0 - fy)
+                + (field[below, col] * (1.0 - fx) + field[below, right] * fx) * fy)
+
+    @staticmethod
+    def _heading(u, v):
+        speed = np.hypot(u, v)
+        return (speed,
+                np.divide(u, speed, out=np.zeros_like(u), where=speed > 1e-9),
+                np.divide(v, speed, out=np.zeros_like(v), where=speed > 1e-9))
+
+    def _mountain_blocking(self, u, v, dpe, dpn, *, _barrier=None):
+        """The wind with its blocked air turned along the ranges ahead
+        (``BLOCKING_LOOKAHEAD_KM``). ``dpe``/``dpn`` are the pressure
+        gradient, Pa per m, whose push along a range drives its barrier jet."""
+        g = self.g
+        barrier = _barrier if _barrier is not None else self._blocking_barrier()
+        envelope, buoyancy = barrier["envelope"], barrier["buoyancy"]
+        speed, heading_e, heading_n = self._heading(u, v)
+        # The low-level flow's speed is the moisture carrier's.
+        climb = speed * MOISTURE_CARRIER_GAIN / buoyancy
+        vapour_m = VAPOUR_SCALE_HEIGHT_KM * 1000.0
+        blocked = np.zeros(u.shape)
+        for step_km in BLOCKING_LOOKAHEAD_KM:
+            rise = self._along_wind(envelope, heading_e, heading_n, step_km) - envelope
+            # The air below the dividing streamline cannot climb the crest,
+            # and the flow feels it over the Rossby radius N h / f.
+            share = 1.0 - np.exp(-np.maximum(rise - climb, 0.0) / vapour_m)
+            reach = buoyancy * np.maximum(rise, 0.0) / barrier["rotation"]
+            felt = np.exp(-step_km * 1000.0 / np.maximum(reach, 1.0))
+            np.maximum(blocked, share * felt, out=blocked)
+        blocked = g.smooth(blocked, passes=3, weight=0.5)
+        normal_e, normal_n = barrier["normal"]
+        into = u * normal_e + v * normal_n
+        blocked = np.where(into > 0.0, blocked, 0.0)
+        along = v * normal_e - u * normal_n
+        # The jet runs the way the pressure pushes along the range, at most as
+        # fast as the air it turns.
+        push = np.hypot(dpe, dpn)
+        push_along = np.divide(-dpn * normal_e + dpe * normal_n, push,
+                               out=np.zeros_like(push), where=push > 1e-12)
+        along = along + blocked * (speed * push_along - along)
+        into = into * (1.0 - blocked)
+        return (into * normal_e - along * normal_n,
+                into * normal_n + along * normal_e)
 
     def surface_wind(self, u, v, *, _ratio=None):
         """The 10 m wind over the ground: ``winds`` solves it over the sea,
@@ -2590,6 +2718,7 @@ class Climate:
             return None if monsoon is None else monsoon.get(cfg.seasons[index])
 
         wind_constants = self._wind_constants()
+        barrier = self._blocking_barrier()
         surface_ratio = self._surface_wind_ratio()
         terrain_gradient = self._rain_terrain_gradient()
 
@@ -2611,7 +2740,8 @@ class Climate:
                 _sea_level_lift=sea_level_lift, _latent=latent,
                 _monsoon=season_monsoon(i), _ridge_weakening=ridge_weakening)
             uu, vv = self.surface_wind(
-                *self.winds(p, _constants=wind_constants), _ratio=surface_ratio)
+                *self.winds(p, _constants=wind_constants, _barrier=barrier),
+                _ratio=surface_ratio)
             prelim_u.append(uu)
             prelim_v.append(vv)
             beat(i + 1)
@@ -2808,7 +2938,7 @@ class Climate:
                     _sea_decl=worker.declination(ph - ITCZ_SEA_LAG_YEARS),
                     _sea_level_lift=sea_level_lift, _latent=latent,
                     _monsoon=season_monsoon(si), _ridge_weakening=ridge_weakening)
-                uu, vv = worker.winds(p, _constants=wind_constants)
+                uu, vv = worker.winds(p, _constants=wind_constants, _barrier=barrier)
                 su, sv = worker.surface_wind(uu, vv, _ratio=surface_ratio)
                 window_inputs = None
                 if crop is not None:
