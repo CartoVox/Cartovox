@@ -50,6 +50,9 @@ This note grows as the work lands.
   squares, and every cell keeps its saved class.
 - HD region pictures are kept in the map's rebuildable cache instead of the
   world folder, and a window you've seen before reopens instantly.
+- Zoomed-in real detail draws coasts cleanly: the shallows shade smoothly
+  out from the shore instead of a speckled pale ring, stray one-pixel islets
+  are gone, and reefs show as whole rims and patches.
 
 ## Writing, lore and history
 
