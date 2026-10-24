@@ -1340,7 +1340,9 @@ def maritime_ports(world_dir: str | None) -> list[dict]:
         return []
     try:
         from world.travel_inputs import travel_places
-        places = travel_places(world_dir).get("places") or []
+        # The marine catchment's origins stay the 90 most suitable towns
+        # (and every capital and centre); Travel's pickers list them all.
+        places = travel_places(world_dir, town_limit=90).get("places") or []
     except (FileNotFoundError, TypeError, ValueError):
         return []
     return [dict(place) for place in places

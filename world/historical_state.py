@@ -203,7 +203,7 @@ def feature_id(row, index=0):
 
 def _base_places(world_dir):
     from world.travel_inputs import travel_places
-    return travel_places(world_dir, town_limit=1_000_000)["places"]
+    return travel_places(world_dir)["places"]
 
 
 def _parcel_labels(value):

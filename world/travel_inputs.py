@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from typing import Any, Dict, Iterable, Mapping, Tuple
+from typing import Any, Dict, Iterable, Mapping, Optional, Tuple
 
 from world.manifest import load_json
 from world.travel_settings import LAND_COSTS, MODES, PROFILES, SEASONS
@@ -28,13 +28,17 @@ def _place_rows(summary: Mapping[str, Any]) -> Iterable[Tuple[str, str, dict]]:
                 yield f"{prefix}{index}", tier, dict(row)
 
 
-def travel_places(world_dir: str, town_limit: int = 90,
+def travel_places(world_dir: str, town_limit: Optional[int] = None,
                   include: Iterable[str] = (), *, year=None, history_branch="canon", _history=None) -> Dict[str, Any]:
     """List named route endpoints and the modes each can support.
 
-    Towns beyond the ``town_limit`` most suitable are listed only when
-    ``include`` names them: a journey a book makes to a small town can
-    still be shown without every town crowding the pickers."""
+    Every settlement a journey can be planned between is listed: the
+    pickers filter as the author types, and a town the dossier's "Journey
+    from here" accepts must be one Travel's own pickers offer. They used to
+    keep only the 90 most suitable towns, so most of a world's towns could
+    be reached only by a detour through another workspace. ``town_limit``
+    still trims the towns for a caller that wants fewer, keeping any that
+    ``include`` names."""
     summary = _load_json(os.path.join(world_dir, "world_summary.json"), {})
     if not summary:
         raise FileNotFoundError("This world has no saved summary")
@@ -66,8 +70,9 @@ def travel_places(world_dir: str, town_limit: int = 90,
         key=lambda item: float(item[2].get("suitability") or 0.0),
         reverse=True)
     wanted = {str(place_id) for place_id in include or ()}
-    towns = towns[:max(0, int(town_limit))] + [
-        item for item in towns[max(0, int(town_limit)):] if item[0] in wanted]
+    if town_limit is not None:
+        towns = towns[:max(0, int(town_limit))] + [
+            item for item in towns[max(0, int(town_limit)):] if item[0] in wanted]
 
     places = []
     for place_id, tier, row in fixed + towns:
