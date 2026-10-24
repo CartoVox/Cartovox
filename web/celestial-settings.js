@@ -29,6 +29,22 @@
           Object.freeze({name: 'orbital_eccentricity', label: 'Eccentricity', unit: ''}),
         ]),
       }),
+      /* The world as the moon of a giant planet (world/exomoon.py). The
+         switch comes first; the host's own settings show once it is on. */
+      Object.freeze({
+        id: 'host',
+        title: 'Giant host',
+        fields: Object.freeze([
+          Object.freeze({name: 'exomoon_enabled', label: 'This world orbits a giant planet', unit: ''}),
+          Object.freeze({name: 'host_mass_jupiter', label: 'Host mass', unit: 'Jupiters'}),
+          Object.freeze({name: 'host_radius_jupiter', label: 'Host radius', unit: 'Jupiters'}),
+          Object.freeze({name: 'host_internal_temperature_k', label: 'Host glow', unit: 'K'}),
+          Object.freeze({name: 'host_obliquity_deg', label: 'Host tilt', unit: '°'}),
+          Object.freeze({name: 'exomoon_distance_km', label: 'Orbit around the host', unit: 'km'}),
+          Object.freeze({name: 'exomoon_inclination_deg', label: 'Tilt to the host equator', unit: '°'}),
+          Object.freeze({name: 'exomoon_eccentricity', label: 'Orbit eccentricity', unit: ''}),
+        ]),
+      }),
       Object.freeze({
         id: 'satellite',
         title: 'Dominant moon',
@@ -41,6 +57,15 @@
         ]),
       }),
     ]);
+
+    /* What the host decides for a moon, so the panel shows them as set by
+       it rather than as something to type (world/exomoon.py derived). */
+    const HOST_SET = Object.freeze([
+      'day_length_hours', 'rotation_direction', 'year_length_days', 'axial_tilt_deg',
+      'moon_mass_lunar', 'moon_distance_km', 'moon_orbital_period_days', 'moon_inclination_deg',
+    ]);
+    const HOST_FIELDS = Object.freeze(GROUPS.find(group => group.id === 'host').fields
+      .map(field => field.name).filter(name => name !== 'exomoon_enabled'));
 
     function create(context = {}) {
       const doc = context.document || {};
@@ -87,12 +112,12 @@
           return `<label class="celestial-switch">
             <input type="checkbox" data-celestial-setting="${spec.name}"
                    data-type="bool" ${value ? 'checked' : ''}>
-            <span><strong>${escapeHtml(spec.label)}</strong></span>
+            <span><strong data-i18n="${escapeHtml(spec.label)}">${escapeHtml(spec.label)}</strong></span>
           </label>`;
         }
         if (type === 'str' && schema?.choices?.length) {
           return `<label class="celestial-field">
-            <span>${escapeHtml(spec.label)}</span>
+            <span data-i18n="${escapeHtml(spec.label)}">${escapeHtml(spec.label)}</span>
             <span class="celestial-input-wrap">
               <select data-celestial-setting="${spec.name}" data-type="str">${
                 schema.choices.map(choice => {
@@ -112,7 +137,7 @@
           ? '' : ` max="${schema.max}"`;
         const step = type === 'int' ? '1' : 'any';
         return `<label class="celestial-field">
-          <span>${escapeHtml(spec.label)}</span>
+          <span data-i18n="${escapeHtml(spec.label)}">${escapeHtml(spec.label)}</span>
           <span class="celestial-input-wrap">
             <input type="number" data-celestial-setting="${spec.name}"
                    data-type="${type}" value="${escapeHtml(numberText(value))}"
@@ -129,24 +154,44 @@
           host.innerHTML = '<p class="side-note" data-i18n="Loading celestial settings…">Loading celestial settings…</p>';
           return false;
         }
+        /* The host's settings are specialist: Essentials keeps them back
+           (web/surface-depth.js). */
         host.innerHTML = GROUPS.map(group => `
-          <fieldset class="celestial-group" data-celestial-group="${group.id}">
-            <legend>${escapeHtml(group.title)}</legend>
+          <fieldset class="celestial-group" data-celestial-group="${group.id}"${
+            group.id === 'host' ? ' data-depth="advanced"' : ''}>
+            <legend data-i18n="${escapeHtml(group.title)}">${escapeHtml(group.title)}</legend>
             <div class="celestial-field-grid">${group.fields.map(spec =>
-              controlMarkup(spec, fields.get(spec.name))).join('')}</div>
+              controlMarkup(spec, fields.get(spec.name))).join('')}</div>${
+            group.id === 'host' ? `
+            <p class="side-note" data-celestial-host-note hidden data-i18n="One face always toward the host: it sets the day, year and tilt, eclipses the near side's noon and takes the place of the world's own moon.">One face always toward the host: it sets the day, year and tilt, eclipses the near side's noon and takes the place of the world's own moon.</p>` : ''}
           </fieldset>`).join('');
         return true;
       }
 
+      function isMoon() {
+        return state.settingsValues?.exomoon_enabled === true;
+      }
+
       function syncControls() {
         if (!host) return;
+        const moon = isMoon();
+        const derived = moon ? lastSummary?.exomoon?.derived || {} : {};
         host.querySelectorAll?.('[data-celestial-setting]').forEach(control => {
-          const value = state.settingsValues?.[control.dataset.celestialSetting];
+          const name = control.dataset.celestialSetting;
+          // A moon's host sets these; they show its numbers, locked.
+          if (HOST_SET.includes(name)) control.disabled = moon;
+          if (HOST_FIELDS.includes(name)) {
+            const field = control.closest?.('.celestial-field');
+            if (field) field.hidden = !moon;
+          }
+          const value = name in derived ? derived[name] : state.settingsValues?.[name];
           if (value === undefined) return;
           if (control.dataset.type === 'bool') control.checked = !!value;
           else if (control.dataset.type === 'str') control.value = String(value);
           else if (doc.activeElement !== control) control.value = numberText(value);
         });
+        const note = host.querySelector?.('[data-celestial-host-note]');
+        if (note) note.hidden = !moon;
         renderLighting();
       }
 
@@ -154,9 +199,10 @@
         if (!lighting) return;
         const values = state.settingsValues || {};
         const toggle = doc.getElementById('permanent-light-toggle');
-        const fixed = values.illumination_mode === 'fixed';
+        // A moon turns under its star once a synodic day: no fixed light.
+        const fixed = values.illumination_mode === 'fixed' && !isMoon();
         toggle.checked = fixed;
-        toggle.disabled = state.settingsBaseline?.illumination_mode === undefined;
+        toggle.disabled = state.settingsBaseline?.illumination_mode === undefined || isMoon();
         doc.getElementById('permanent-light-placement').hidden = !fixed;
         const latitude = Number(values.substellar_lat_deg) || 0;
         const longitude = Number(values.substellar_lon_deg) || 0;
@@ -241,18 +287,41 @@
           ? `${numberText(summary.satellite.lunar_tide_ratio_to_earth)}× lunar tide`
           : 'tides off';
         const spin = summary.rotation.direction === 'retrograde' ? ' retrograde' : '';
-        return `${state.settingsValues?.illumination_mode === 'fixed' ? 'Permanent day/night' : `${numberText(summary.rotation.day_length_hours)} h${spin} day`} · ${
+        const moon = summary.exomoon ? `Moon of a ${summary.exomoon.host.kind} · ` : '';
+        return `${moon}${state.settingsValues?.illumination_mode === 'fixed' && !summary.exomoon ? 'Permanent day/night' : `${numberText(summary.rotation.day_length_hours)} h${spin} day`} · ${
           numberText(summary.orbit.authored_year_local_days)} d year · ${
           numberText(summary.star.flux_ratio_to_atlas_reference)}× flux · ${tide}`;
+      }
+
+      /* The giant host's own reading: the day it makes, its eclipses, the
+         near side's sunlight against the far side's, and whether the orbit
+         can exist at all. */
+      function hostConsequence(moon) {
+        if (!moon) return '';
+        const warn = moon.plausibility.plausible ? '' : ' celestial-consequence-warn';
+        const change = Math.round(moon.insolation.near_side_change * 1000) / 10;
+        const eclipses = moon.eclipses.every_orbit
+          ? 'every orbit'
+          : `${numberText(moon.eclipses.season_length_local_days)}-day seasons at the equinoxes`;
+        return `
+          <article class="celestial-consequence${warn}" data-celestial-host>
+            <span data-i18n="Giant host">Giant host</span>
+            <strong>${numberText(moon.derived.day_length_hours)} h day · eclipses ${
+              eclipses}, up to ${numberText(moon.eclipses.longest_hours)} h · near side ${
+              change > 0 ? '+' : ''}${numberText(change)}% sunlight</strong>
+            <p${warn ? '' : ' class="side-note"'}>${escapeHtml(moon.plausibility.note)}</p>
+            <p class="side-note">${escapeHtml(moon.tidal_heating.note)}</p>
+          </article>`;
       }
 
       function renderConsequences(summary) {
         lastSummary = summary;
         if (chip) chip.textContent = summaryChip(summary);
+        syncControls();
         if (!consequences) return;
         const orbitClass = summary.orbit.consistency === 'review'
           ? ' celestial-consequence-warn' : '';
-        consequences.innerHTML = `
+        consequences.innerHTML = `${hostConsequence(summary.exomoon)}
           <article class="celestial-consequence">
             <span data-i18n="Rotation">Rotation</span>
             <strong>${numberText(summary.rotation.equatorial_speed_m_s)} m/s at the equator</strong>
@@ -345,6 +414,8 @@
         context.noteSettingChange?.(name);
         context.renderAdvanced?.();
         context.updateOverrideCount?.();
+        // The host's settings show, and what it sets locks, at once.
+        if (name === 'exomoon_enabled') syncControls();
         scheduleRefresh();
         return true;
       }

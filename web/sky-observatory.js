@@ -116,6 +116,17 @@
      occupied.push(rect);ctx.fillStyle=colour;ctx.fillText(name,left,bottom);return;
     }
    }
+   /* A moon's giant host: a disc as wide as it looks, lit to its phase, fixed
+      where it hangs (world/sky_observatory.py _host_body). */
+   const giant=data.host;
+   if(giant&&giant.geometry_available!==false&&giant.altitude_deg>=0){
+    const[x,y]=point({altitude:giant.altitude_deg*Math.PI/180,azimuth:giant.azimuth});
+    const size=Math.max(6,Math.min(r*.3,giant.angular_diameter_deg/180*r)),lit=giant.illuminated_fraction;
+    ctx.fillStyle='#3a3226';ctx.beginPath();ctx.arc(x,y,size,0,2*Math.PI);ctx.fill();
+    ctx.fillStyle='#e8c98f';ctx.beginPath();ctx.arc(x,y,size,-Math.PI/2,Math.PI/2);
+    ctx.ellipse(x,y,size*Math.abs(1-2*lit),size,0,Math.PI/2,-Math.PI/2,lit<.5);ctx.fill();
+    label(t('Giant host'),x+size-7,y,'#e8c98f',Math.min(160,width*.4));
+   }
    for(const moon of data.moons){if(moon.geometry_available===false||moon.altitude_deg<0)continue;
     const[x,y]=point({altitude:moon.altitude_deg*Math.PI/180,azimuth:moon.azimuth});
     ctx.fillStyle='#f0d9a1';ctx.beginPath();ctx.arc(x,y,4,0,2*Math.PI);ctx.fill();label(moon.name,x,y,'#f0d9a1',Math.min(160,width*.4));
@@ -137,7 +148,11 @@
    const expanded=new Set([...report.querySelectorAll('details[open]')].map(el=>el.dataset.skyReading));
    const focus=doc.activeElement.closest?.('#sky-report details')?.dataset.skyReading;
    const reading=(id,name,summary,rows)=>`<article class="sky-body-reading"><div class="sky-body-summary"><strong>${escape(name)}</strong><span>${escape(summary)}</span></div><details data-sky-reading="${id}" ${expanded.has(id)?'open':''}><summary>${escape(t('Details'))}</summary>${metrics(rows)}</details></article>`;
-   report.innerHTML=metrics([['Daylight',`${data.local_daylight_hours} h`],['Sun altitude',`${data.local_sun_altitude_deg}°`]])+
+   const giant=data.host,seasons=giant?.eclipses;
+   const hostReading=!giant?'':giant.geometry_available===false?`<article class="sky-body-reading"><strong>${escape(t('Giant host'))}</strong><p>${escape(giant.note)}</p></article>`:
+    reading('host',t('Giant host'),giant.visible?`${Math.round(giant.illuminated_fraction*100)}% ${t('illuminated')} · ${t('fixed in the sky')}`:t('Never rises here, on the far side'),[['Altitude',`${giant.altitude_deg}°`],['Angular diameter',`${giant.angular_diameter_deg}°`],['Phases repeat',t('Once a local day')],['Solar eclipse',giant.local_solar_eclipse],
+     ['Eclipses',seasons.every_orbit?t('Every orbit, all year'):t('Around each equinox, {days} days',{days:seasons.season_length_local_days})],['Longest eclipse',`${seasons.longest_hours} h`]])+`<p class="side-note" data-sky-host-notes>${giant.notes.map(escape).join(' ')}</p>`;
+   report.innerHTML=metrics([['Daylight',`${data.local_daylight_hours} h`],['Sun altitude',`${data.local_sun_altitude_deg}°`]])+hostReading+
     data.moons.map((moon,index)=>moon.geometry_available===false?`<article class="sky-body-reading"><strong>${escape(moon.name)}</strong><p>${escape(moon.note)}</p></article>`:
      reading(`moon-${index}`,moon.name,`${Math.round(moon.illuminated_fraction*100)}% ${t('illuminated')}`,[['Altitude',`${moon.altitude_deg}°`],['Angular diameter',`${moon.angular_diameter_deg}°`],['Orbital period',`${moon.period_local_days} ${t('local days')}`],['Apparent magnitude',moon.apparent_magnitude],['Solar eclipse',moon.local_solar_eclipse],['Lunar eclipse',moon.lunar_eclipse]])).join('')+
     data.planets.map((planet,index)=>planet.warning?`<article class="sky-body-reading"><strong>${escape(planet.name)}</strong><p>${escape(planet.warning)}</p></article>`:

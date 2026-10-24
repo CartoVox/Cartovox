@@ -1161,14 +1161,15 @@ THESIS_UNSUPPORTED = (
      r"levitating (rock|stone|land))\b",
      "CartoVox can't build floating land as terrain. It can be one of the "
      "world's places of power, and part of your own lore."),
-    # A habitable moon of a giant planet: the audit's Elaris. Its own day,
-    # year and light can be set; the giant beside it cannot.
+    # A habitable moon of a giant planet: the audit's Elaris. Exomoon mode
+    # builds it (world/exomoon.py); the reading points at the switch rather
+    # than turning it on, since "gas giant" in a brief is as often scenery.
     (r"\b(gas giant|ice giant|giant host|host planet|moon of a giant|"
      r"moon of the giant)\b",
-     Text("CartoVox builds a planet that orbits its star. A giant host "
-          "planet's tides, eclipses and place in the sky aren't modelled; the "
-          "world's own day, year and sunlight can be set in Planet. Keep the "
-          "host in your story.")),
+     Text("A moon of a giant planet is set in Planet & climate: turn on This "
+          "world orbits a giant planet under Star, orbit & moon. The host then "
+          "sets the day, year and tilt, eclipses the near side and raises the "
+          "tides.")),
     (r"\b(pair is separating|pairs are separating|continents are separating|"
      r"drifting apart|rifting apart|pulling apart|approaching collision|"
      r"on a collision course|colliding continents|continents colliding|"
