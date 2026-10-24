@@ -125,7 +125,7 @@ def test_paint_with_pressure_scatter_trees_undo_save_reload_and_export(atlas_pag
     assert sum(1 for value in before if value) > 20
 
     # Saved with the map document and back after a reload with no local copy.
-    page.evaluate("document.getElementById('btn-map-document-save').click()")
+    page.evaluate("(() => { const b = document.getElementById('btn-map-document-save'); if (!b.disabled) { b.click(); return; } const s = document.getElementById('map-document-status')?.dataset.saveState; if (s !== 'saved') throw new Error('Save now is off but the document is ' + s); })()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     page.evaluate("localStorage.removeItem('atlas.renderRecipes.v1');localStorage.removeItem('atlas.renderArt.v1')")
     atlas_page.reload()

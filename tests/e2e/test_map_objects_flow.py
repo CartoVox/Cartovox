@@ -82,7 +82,7 @@ def test_object_editing_roundtrip_and_vector_export(atlas_page,tmp_path):
     assert objects[0]['id']==selected
     assert objects[0]['angle']==30 and objects[0]['opacity']==.65
     reveal(page, '#btn-map-document-save')
-    page.evaluate("document.getElementById('btn-map-document-save').click()")
+    page.evaluate("(() => { const b = document.getElementById('btn-map-document-save'); if (!b.disabled) { b.click(); return; } const s = document.getElementById('map-document-status')?.dataset.saveState; if (s !== 'saved') throw new Error('Save now is off but the document is ' + s); })()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     atlas_page.reload()
     page=_open_render(atlas_page)
@@ -249,7 +249,7 @@ def test_custom_art_drawings_grouping_and_scene_roundtrip(atlas_page,tmp_path):
     page.locator('#render-recipe').select_option('physical')
     page.locator('#render-import-recipe').set_input_files(target)
     page.get_by_text('Recipe loaded. Save it to keep a named copy on this device.',exact=True).wait_for()
-    page.evaluate("document.getElementById('btn-map-document-save').click()")
+    page.evaluate("(() => { const b = document.getElementById('btn-map-document-save'); if (!b.disabled) { b.click(); return; } const s = document.getElementById('map-document-status')?.dataset.saveState; if (s !== 'saved') throw new Error('Save now is off but the document is ' + s); })()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     atlas_page.reload();page=_open_render(atlas_page)
     assert page.locator('#render-object-list option').count()==len(named)

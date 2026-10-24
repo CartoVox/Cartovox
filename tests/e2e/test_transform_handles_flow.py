@@ -100,7 +100,7 @@ def test_resize_rotate_group_undo_reload_and_portable_recipe(atlas_page,tmp_path
     rotated=read_recipe(page,tmp_path,'rotated.json')
     assert rotated['objects'][0]['angle']==pytest.approx(50) and rotated['objects'][1]['angle']==pytest.approx(30)
     assert rotated['assets']==scaled['assets']
-    page.evaluate("document.getElementById('btn-map-document-save').click()")
+    page.evaluate("(() => { const b = document.getElementById('btn-map-document-save'); if (!b.disabled) { b.click(); return; } const s = document.getElementById('map-document-status')?.dataset.saveState; if (s !== 'saved') throw new Error('Save now is off but the document is ' + s); })()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     with navigating(atlas_page):page.reload(wait_until='domcontentloaded')
     page.get_by_role('button',name='Open My scene',exact=True).click()
@@ -158,7 +158,7 @@ def test_locked_hidden_members_and_other_canvas_modes_hide_handles(atlas_page,tm
 
 def test_unreleased_preview_does_not_autosave_and_selection_change_cancels(atlas_page,tmp_path):
     page,original=setup(atlas_page,tmp_path,[item(id='one',kind='rectangle',x=40,y=40,size=8),item(id='two',kind='rectangle',x=65,y=65,size=6)],'square')
-    page.evaluate("document.getElementById('btn-map-document-save').click()")
+    page.evaluate("(() => { const b = document.getElementById('btn-map-document-save'); if (!b.disabled) { b.click(); return; } const s = document.getElementById('map-document-status')?.dataset.saveState; if (s !== 'saved') throw new Error('Save now is off but the document is ' + s); })()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     from world import map_documents as docs
     folder=next((atlas_page.server.data_root/'scenes').glob('scene_*'))

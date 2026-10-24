@@ -71,7 +71,7 @@ def test_boolean_mask_object_group_undo_document_recipe_exports(atlas_page,tmp_p
     path=tmp_path/'bad-mask.json';path.write_text(json.dumps(bad));page.locator('#render-import-recipe').set_input_files(path)
     page.get_by_text('Recipe was not loaded:',exact=False).wait_for()
     assert export('refused.json')[1]['settings']['appearance']==appearance
-    page.evaluate("document.getElementById('btn-map-document-save').click()")
+    page.evaluate("(() => { const b = document.getElementById('btn-map-document-save'); if (!b.disabled) { b.click(); return; } const s = document.getElementById('map-document-status')?.dataset.saveState; if (s !== 'saved') throw new Error('Save now is off but the document is ' + s); })()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     atlas_page.reload();page=_open_render(atlas_page)
     assert export('reloaded.json')[1]['settings']['appearance']==appearance

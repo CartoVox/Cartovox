@@ -58,7 +58,7 @@ def test_equal_gaps_reload_and_export_preserve_art(atlas_page,tmp_path):
     assert result['objects'][0]==objects[0] and result['objects'][2]==objects[2]
     parts=bounds(result['objects'],1500);assert parts[1]['left']-parts[0]['right']==pytest.approx(parts[2]['left']-parts[1]['right'])
     assert result['objects'][1]['y']==55
-    page.evaluate("document.getElementById('btn-map-document-save').click()")
+    page.evaluate("(() => { const b = document.getElementById('btn-map-document-save'); if (!b.disabled) { b.click(); return; } const s = document.getElementById('map-document-status')?.dataset.saveState; if (s !== 'saved') throw new Error('Save now is off but the document is ' + s); })()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     with navigating(atlas_page):page.reload(wait_until='domcontentloaded')
     page.get_by_role('button',name='Open My scene',exact=True).click()

@@ -91,7 +91,7 @@ def test_world_showcase_compares_looks_and_retains_manifest(atlas_page, tmp_path
     download.value.save_as(recipe_path)
     assert json.loads(recipe_path.read_text(encoding="utf-8"))[
         "settings"]["appearance"]["showcase_review"] == review
-    page.evaluate("document.getElementById('btn-map-document-save').click()")
+    page.evaluate("(() => { const b = document.getElementById('btn-map-document-save'); if (!b.disabled) { b.click(); return; } const s = document.getElementById('map-document-status')?.dataset.saveState; if (s !== 'saved') throw new Error('Save now is off but the document is ' + s); })()")
     page.wait_for_function(
         "document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     atlas_page.reload()

@@ -81,7 +81,7 @@ def test_standalone_scene_library_and_backup(atlas_page,tmp_path):
     page.get_by_role('tab', name='Look', exact=True).click()
     page.locator('#render-object-y').fill('75')
     page.locator('#btn-object-apply').click()
-    page.evaluate("document.getElementById('btn-map-document-save').click()")
+    page.evaluate("(() => { const b = document.getElementById('btn-map-document-save'); if (!b.disabled) { b.click(); return; } const s = document.getElementById('map-document-status')?.dataset.saveState; if (s !== 'saved') throw new Error('Save now is off but the document is ' + s); })()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     with page.expect_download() as downloaded:page.locator('#scene-backup').click()
     backup=tmp_path/'tower.atlas-scene';downloaded.value.save_as(backup)

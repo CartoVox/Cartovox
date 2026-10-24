@@ -100,7 +100,7 @@ def test_scene_settings_inspector_and_export_keep_the_canvas_usable(atlas_page, 
     page.locator('#render-scene-grid').select_option('hex')
     page.locator('#btn-scene-apply').click()
     expect(page.locator('#render-scene-status')).to_contain_text('32 columns')
-    page.evaluate("document.getElementById('btn-map-document-save').click()")
+    page.evaluate("(() => { const b = document.getElementById('btn-map-document-save'); if (!b.disabled) { b.click(); return; } const s = document.getElementById('map-document-status')?.dataset.saveState; if (s !== 'saved') throw new Error('Save now is off but the document is ' + s); })()")
     expect(page.locator('#map-document-status')).to_contain_text('Saved with')
     page.get_by_role('button', name='Export', exact=True).click()
     expect(page.locator('#scene-export .render-scope')).to_be_hidden()

@@ -76,7 +76,7 @@ def test_label_hierarchy_density_direct_position_history_and_reopen(atlas_page, 
     assert edit['force'] and edit['leader']
     assert edit['x'] == pytest.approx(62, abs=1) and edit['y'] == pytest.approx(35, abs=1)
 
-    page.evaluate("document.getElementById('btn-map-document-save').click()")
+    page.evaluate("(() => { const b = document.getElementById('btn-map-document-save'); if (!b.disabled) { b.click(); return; } const s = document.getElementById('map-document-status')?.dataset.saveState; if (s !== 'saved') throw new Error('Save now is off but the document is ' + s); })()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
     page.screenshot(path=str(tmp_path / 'place-label-hierarchy.png'), full_page=True)

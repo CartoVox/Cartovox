@@ -66,7 +66,7 @@ def test_world_direction_preview_apply_undo_export_and_reopen(atlas_page, tmp_pa
     assert recipe["settings"]["detail"] == .2
 
     reveal(page, "#btn-map-document-save")
-    page.evaluate("document.getElementById('btn-map-document-save').click()")
+    page.evaluate("(() => { const b = document.getElementById('btn-map-document-save'); if (!b.disabled) { b.click(); return; } const s = document.getElementById('map-document-status')?.dataset.saveState; if (s !== 'saved') throw new Error('Save now is off but the document is ' + s); })()")
     page.wait_for_function(
         "document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     atlas_page.reload()
@@ -124,7 +124,7 @@ def test_local_direction_keeps_canvas_and_restyles_vectors(atlas_page, tmp_path)
     assert appearance["objects"][0]["stroke"] == "#4b3927"
     assert appearance["objects"][0]["width"] == pytest.approx(1.08)
 
-    page.evaluate("document.getElementById('btn-map-document-save').click()")
+    page.evaluate("(() => { const b = document.getElementById('btn-map-document-save'); if (!b.disabled) { b.click(); return; } const s = document.getElementById('map-document-status')?.dataset.saveState; if (s !== 'saved') throw new Error('Save now is off but the document is ' + s); })()")
     page.wait_for_function(
         "document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     page.reload(wait_until="domcontentloaded")

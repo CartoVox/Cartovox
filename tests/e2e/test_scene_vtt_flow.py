@@ -15,7 +15,7 @@ def test_scene_exports_walls_objects_and_a_picture_for_a_tabletop(atlas_page, tm
                item(id='table', kind='rectangle', x=25, y=30, size=4, height=3),
                item(id='rug', kind='rectangle', x=75, y=70, size=6)]
     page, _ = setup(atlas_page, tmp_path, objects, 'wide')
-    page.evaluate("document.getElementById('btn-map-document-save').click()")
+    page.evaluate("(() => { const b = document.getElementById('btn-map-document-save'); if (!b.disabled) { b.click(); return; } const s = document.getElementById('map-document-status')?.dataset.saveState; if (s !== 'saved') throw new Error('Save now is off but the document is ' + s); })()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     reveal(page, '#scene-vtt')
     if not page.locator('#scene-vtt').evaluate('el => el.open'):

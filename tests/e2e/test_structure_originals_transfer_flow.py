@@ -63,7 +63,7 @@ def test_single_structure_originals_export_direct_load_and_clean_library_import(
     reveal(page, '#btn-structure-center'); page.locator('#btn-structure-center').click()
     placed = read_recipe(page, tmp_path, 'direct-placement.json')
     assert len(placed['objects']) == 1 and placed['assets'][0]['original']['file'] == source.name
-    page.evaluate("document.getElementById('btn-map-document-save').click()")
+    page.evaluate("(() => { const b = document.getElementById('btn-map-document-save'); if (!b.disabled) { b.click(); return; } const s = document.getElementById('map-document-status')?.dataset.saveState; if (s !== 'saved') throw new Error('Save now is off but the document is ' + s); })()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
 
     # A corrupt source is refused before adoption or replacement of the loaded piece.

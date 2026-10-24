@@ -83,6 +83,8 @@ This note grows as the work lands.
 
 - Scene objects accept heights such as 0.2, and a value Apply refuses is
   named beside the button with its range.
+- In the scene editor, Undo and Redo keep one short label; the step they
+  take back is in their tooltip.
 
 ## Maps and exports
 
@@ -127,6 +129,9 @@ This note grows as the work lands.
   matches are left.
 - A scene's Day and Hour follow your world's own calendar, for example 1–402
   and 0–25 on a 402-day world with 26-hour days.
+- Focus only hides the panels; dimming other paragraphs is its own Off, Soft
+  or Strong choice in Lenses, and Continuity opens with what needs attention
+  and what to do about it.
 
 ## Campaigns and the tabletop
 
@@ -145,6 +150,9 @@ This note grows as the work lands.
   shapes show their width, depth and height in the scene's units, the whole
   sheet and anything just added stay in view, and the scene's own search
   gives distinct results that land on the whole field.
+- Show and hide GM controls stays where you clicked it, and the Campaign
+  overview no longer draws place names on top of each other: the journey,
+  party and quest places come first, and +N opens the rest.
 
 ## The living world
 
@@ -190,6 +198,10 @@ This note grows as the work lands.
 
 - On a laptop, the world to continue is a shorter band beside its map, so
   your other worlds show without scrolling.
+- Every workspace's save line says the same things: what is saved and where,
+  what is not saved yet, and whether a save makes a copy; Save now is off
+  while everything is saved.
+- A long world name fits on one line in the Library at laptop width.
 
 ## Settings and the app
 
@@ -201,3 +213,6 @@ This note grows as the work lands.
 - Find places, Write a scene here, the story pin's questions, the rebuild
   review and Search are complete dialogs for screen readers: every field
   named, focus inside, and the rest of the app out of reach.
+- Selected tabs, modes and cards look the same in every workspace, buttons
+  you can use no longer look greyed out, and removal actions such as Move to
+  trash and Delete share one quieter red style set apart from Open and Play.

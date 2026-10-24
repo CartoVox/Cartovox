@@ -45,7 +45,7 @@ def test_collection_filter_palette_loaded_snapshot_and_library(atlas_page,tmp_pa
     second=read_recipe(page,tmp_path,'two.json')
     assert len(second['objects'])==parts*2 and second['objects'][:parts]==first['objects']
     assert second['objects'][0]['group']!=second['objects'][-1]['group']
-    page.evaluate("document.getElementById('btn-map-document-save').click()")
+    page.evaluate("(() => { const b = document.getElementById('btn-map-document-save'); if (!b.disabled) { b.click(); return; } const s = document.getElementById('map-document-status')?.dataset.saveState; if (s !== 'saved') throw new Error('Save now is off but the document is ' + s); })()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     with navigating(atlas_page):page.reload(wait_until='domcontentloaded')
     page.get_by_role('button',name='Open My scene',exact=True).click()
@@ -75,7 +75,7 @@ def test_kit_keyboard_placement_backup_and_preview_gallery(atlas_page,tmp_path,c
     reveal(page,'#render-layer-locked');page.locator('#render-layer-locked').check();reveal(page,'#btn-structure-center');page.locator('#btn-structure-center').click()
     assert read_recipe(page,tmp_path,'locked.json')['objects']==original['objects']
     reveal(page,'#render-layer-locked');page.locator('#render-layer-locked').uncheck()
-    page.evaluate("document.getElementById('btn-map-document-save').click()")
+    page.evaluate("(() => { const b = document.getElementById('btn-map-document-save'); if (!b.disabled) { b.click(); return; } const s = document.getElementById('map-document-status')?.dataset.saveState; if (s !== 'saved') throw new Error('Save now is off but the document is ' + s); })()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     with page.expect_download() as download:page.locator('#scene-backup').click()
     backup=tmp_path/'interior.atlas-scene';download.value.save_as(backup)

@@ -49,7 +49,7 @@ def test_preview_apply_undo_save_backup_reload(atlas_page,tmp_path):
     page.locator('#btn-object-undo').click()
     assert read_recipe(page,tmp_path,'no-op.json')['objects']==original
     page.locator('#btn-object-redo').click()
-    page.evaluate("document.getElementById('btn-map-document-save').click()")
+    page.evaluate("(() => { const b = document.getElementById('btn-map-document-save'); if (!b.disabled) { b.click(); return; } const s = document.getElementById('map-document-status')?.dataset.saveState; if (s !== 'saved') throw new Error('Save now is off but the document is ' + s); })()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     with page.expect_download() as download:page.locator('#scene-backup').click()
     backup=tmp_path/'styles.atlas-scene';download.value.save_as(backup)
@@ -65,7 +65,7 @@ def test_preview_apply_undo_save_backup_reload(atlas_page,tmp_path):
 
 def test_property_scope_cancel_and_preview_stays_unsaved(atlas_page,tmp_path):
     page,original=start(atlas_page,tmp_path)
-    page.evaluate("document.getElementById('btn-map-document-save').click()")
+    page.evaluate("(() => { const b = document.getElementById('btn-map-document-save'); if (!b.disabled) { b.click(); return; } const s = document.getElementById('map-document-status')?.dataset.saveState; if (s !== 'saved') throw new Error('Save now is off but the document is ' + s); })()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     from world import map_documents as docs
     folder=next((atlas_page.server.data_root/'scenes').glob('scene_*'))
@@ -132,7 +132,7 @@ def test_a_saved_style_survives_a_reload_and_restyles_through_the_same_preview(a
 
     # The library outlives the editor: reopen the scene, and the copied style is gone
     # but the saved one is still there to use.
-    page.evaluate("document.getElementById('btn-map-document-save').click()")
+    page.evaluate("(() => { const b = document.getElementById('btn-map-document-save'); if (!b.disabled) { b.click(); return; } const s = document.getElementById('map-document-status')?.dataset.saveState; if (s !== 'saved') throw new Error('Save now is off but the document is ' + s); })()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     with navigating(atlas_page):page.reload(wait_until='domcontentloaded')
     page.get_by_role('button',name='Open My scene',exact=True).click()
@@ -155,5 +155,5 @@ def test_a_saved_style_survives_a_reload_and_restyles_through_the_same_preview(a
     # One Undo, like any other paste.
     page.locator('#btn-object-undo').click()
     assert read_recipe(page,tmp_path,'undone-saved.json')['objects']==original
-    page.evaluate("document.getElementById('btn-map-document-save').click()")
+    page.evaluate("(() => { const b = document.getElementById('btn-map-document-save'); if (!b.disabled) { b.click(); return; } const s = document.getElementById('map-document-status')?.dataset.saveState; if (s !== 'saved') throw new Error('Save now is off but the document is ' + s); })()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")

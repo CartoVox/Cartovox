@@ -171,7 +171,7 @@ def test_five_thousand_objects_stay_under_fifty_milliseconds(atlas_page, tmp_pat
         atlas_page.context.tracing.start(screenshots=True, snapshots=True, sources=False)
     heap = page.evaluate('() => performance.memory ? performance.memory.usedJSHeapSize : 0')
     started = page.evaluate('() => performance.now()')
-    page.evaluate("document.getElementById('btn-map-document-save').click()")
+    page.evaluate("(() => { const b = document.getElementById('btn-map-document-save'); if (!b.disabled) { b.click(); return; } const s = document.getElementById('map-document-status')?.dataset.saveState; if (s !== 'saved') throw new Error('Save now is off but the document is ' + s); })()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')", timeout=120000)
     rows['save'] = {'ms': round(page.evaluate('() => performance.now()') - started)}
     report = {'objects': 5000, 'assets': 1000, 'recipe_bytes': size, 'heap_bytes': heap, 'slack': SLACK, 'interactions': rows}

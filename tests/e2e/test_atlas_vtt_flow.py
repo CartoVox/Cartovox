@@ -19,7 +19,7 @@ def test_scene_download_and_atlas_import_keep_editable_data_and_original(atlas_p
         item(id='wall', kind='path', points=[[-1, 0], [1, 0]], x=50, y=50, size=30, height=10),
         item(id='door', kind='door', x=30, y=40, size=5, door_state='locked'),
     ], 'wide')
-    page.evaluate("document.getElementById('btn-map-document-save').click()")
+    page.evaluate("(() => { const b = document.getElementById('btn-map-document-save'); if (!b.disabled) { b.click(); return; } const s = document.getElementById('map-document-status')?.dataset.saveState; if (s !== 'saved') throw new Error('Save now is off but the document is ' + s); })()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     reveal(page, '#scene-vtt'); page.locator('#scene-vtt').evaluate('el => el.open = true')
     with page.expect_download(timeout=60000) as event:

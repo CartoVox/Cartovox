@@ -25,7 +25,7 @@ def test_individual_landmark_style_and_divisions_recipe(atlas_page, atlas_server
         visible = reach(page, page.locator(selector + '[data-style-key="visible"]'))
         visible.uncheck()
         reach(page, '[data-render-layer="divisions"]').check()
-        page.evaluate("document.getElementById('btn-map-document-save').click()")
+        page.evaluate("(() => { const b = document.getElementById('btn-map-document-save'); if (!b.disabled) { b.click(); return; } const s = document.getElementById('map-document-status')?.dataset.saveState; if (s !== 'saved') throw new Error('Save now is off but the document is ' + s); })()")
         page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
         atlas_page.reload()
         page = _open_render(atlas_page)

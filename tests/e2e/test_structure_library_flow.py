@@ -44,7 +44,7 @@ def test_saved_structure_cross_scene_reload_and_portable_export(atlas_page,tmp_p
     reveal(page,'#btn-structure-center');page.locator('#btn-structure-center').click()
     before=read_recipe(page,tmp_path)
     assert len(before['objects'])==2 and len(before['assets'])==1
-    page.evaluate("document.getElementById('btn-map-document-save').click()")
+    page.evaluate("(() => { const b = document.getElementById('btn-map-document-save'); if (!b.disabled) { b.click(); return; } const s = document.getElementById('map-document-status')?.dataset.saveState; if (s !== 'saved') throw new Error('Save now is off but the document is ' + s); })()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     with navigating(atlas_page):page.reload(wait_until='domcontentloaded')
     page.get_by_role('button',name='Open Library destination',exact=True).click()

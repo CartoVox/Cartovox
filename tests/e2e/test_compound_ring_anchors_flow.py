@@ -136,7 +136,7 @@ def test_ring_numeric_drag_atomic_refusal_cancel_document_and_recipe(atlas_page,
     reveal(page,'#render-curve-ring');page.locator('#render-curve-ring-label').screenshot(path=str(reports/'ring-selector.png'))
     saved=read_recipe(page,tmp_path,'saved-recipe.json')['objects'];assert saved==dragged
     shutil.copyfile(tmp_path/'saved-recipe.json',reports/'recipe.json')
-    page.evaluate("document.getElementById('btn-map-document-save').click()")
+    page.evaluate("(() => { const b = document.getElementById('btn-map-document-save'); if (!b.disabled) { b.click(); return; } const s = document.getElementById('map-document-status')?.dataset.saveState; if (s !== 'saved') throw new Error('Save now is off but the document is ' + s); })()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     with navigating(atlas_page):page.reload(wait_until='domcontentloaded')
     page.get_by_role('button',name='Open My scene',exact=True).click()
