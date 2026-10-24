@@ -31,10 +31,14 @@ BANDS = ((0, 20), (20, 35), (35, 55), (55, 75), (75, 90))
 
 
 def _small_world():
-    """A strip continent with a north-south range across an ocean world."""
+    """A strip continent with a north-south range across an ocean world,
+    symmetric east to west about the range's middle column (31), so the
+    retrograde world is the prograde one's mirror image. The winds read the
+    range ahead of them, so a strip half a cell off its range does not
+    mirror exactly."""
     grid = Grid(64, 32, CONFIG.radius_km)
     xx = np.indices((grid.h, grid.w))[1]
-    land = (xx >= 20) & (xx < 44)
+    land = (xx >= 19) & (xx < 44)
     elevation = np.where(land, 300.0, -3200.0)
     elevation[:, 30:33] = np.where(land[:, 30:33], 1800.0, elevation[:, 30:33])
     return grid, elevation, land
