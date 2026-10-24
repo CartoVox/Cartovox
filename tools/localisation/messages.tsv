@@ -8977,3 +8977,12 @@ Campaign keeps the party, journeys, hooks and the player-safe map.	Die Kampagne 
 Open Campaign	Kampagne öffnen	Ouvrir Campagne	Abrir Campaña	Abrir Campanha	Otwórz Kampanię
 Set the table	Den Tisch vorbereiten	Préparer la table	Preparar la mesa	Preparar a mesa	Przygotuj stół
 Choose a saved scene, place tokens and reveal only what the players should see.	Wähle eine gespeicherte Szene, setze Spielfiguren und zeige nur, was die Spieler sehen sollen.	Choisissez une scène enregistrée, placez les pions et ne révélez que ce que les joueurs doivent voir.	Elige una escena guardada, coloca fichas y revela solo lo que deben ver los jugadores.	Escolha uma cena guardada, coloque fichas e revele só o que os jogadores devem ver.	Wybierz zapisaną scenę, rozstaw żetony i odsłoń tylko to, co gracze mają zobaczyć.
+Your scenes	Deine Szenen	Vos scènes	Tus escenas	As suas cenas	Twoje sceny
+Start another scene	Eine weitere Szene beginnen	Commencer une autre scène	Empezar otra escena	Começar outra cena	Zacznij kolejną scenę
+Play on tabletop	Am Tabletop spielen	Jouer sur la table virtuelle	Jugar en la mesa virtual	Jogar na mesa de jogo	Graj na stole gry
+Play on tabletop: {name}	Am Tabletop spielen: {name}	Jouer sur la table virtuelle : {name}	Jugar en la mesa virtual: {name}	Jogar na mesa de jogo: {name}	Graj na stole gry: {name}
+Edited	Bearbeitet	Modifiée	Editada	Editada	Edytowano
+Linked world	Verknüpfte Welt	Monde lié	Mundo vinculado	Mundo associado	Powiązany świat
+From {name} and independent scenes	Aus {name} und unabhängige Szenen	De {name} et scènes indépendantes	De {name} y escenas independientes	De {name} e cenas independentes	Z {name} oraz niezależne sceny
+From {count} worlds: {names}	Aus {count} Welten: {names}	De {count} mondes : {names}	De {count} mundos: {names}	De {count} mundos: {names}	Z {count} światów: {names}
+and independent scenes	und unabhängige Szenen	et scènes indépendantes	y escenas independientes	e cenas independentes	oraz niezależne sceny

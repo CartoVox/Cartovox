@@ -93,6 +93,8 @@
 <p id="scene-status" role="status" class="side-note scene-page-status">Opening scene library…</p>
 <p id="scene-filter" hidden><span></span> <a href="/scene-studio.html">Show all scenes</a> <a id="scene-filter-back" href="/">Back to where you were</a></p>
 <section id="scene-library" aria-label="Scene library" data-i18n-attrs="aria-label">
+<section id="scene-start" class="scene-start" aria-labelledby="scene-start-title">
+<h2 id="scene-start-title" class="scene-start-title" data-i18n="Start another scene">Start another scene</h2>
 <div class="scene-starters" aria-label="Start a scene">
 <article class="scene-starter" aria-labelledby="scene-blank-title">
 <img src="assets/studio/scene-canvas.svg" alt="" width="420" height="180">
@@ -125,10 +127,14 @@
 <label data-i18n="Canvas">Canvas<select id="scene-canvas"><option value="square" data-i18n="Square 1:1">Square 1:1</option><option value="wide" data-i18n="Wide 2:1">Wide 2:1</option><option value="landscape" data-i18n="Landscape 3:2">Landscape 3:2</option><option value="portrait" data-i18n="Portrait 2:3">Portrait 2:3</option><option value="tall" data-i18n="Tall 1:2">Tall 1:2</option></select></label>
 <button type="submit" id="scene-create-submit" class="btn btn-primary" disabled data-i18n="Create scene">Create scene</button></form>
 </section>
-<header class="scene-library-head"><h2>Your scenes</h2><span id="scene-library-count" class="scene-count" aria-label="Scene count">0</span></header>
-<div id="scene-list" class="scene-list"></div><details class="scene-trash-section"><summary><span>Scene trash</span><span id="scene-trash-count" class="scene-count">0</span></summary><div id="scene-trash" class="scene-list"></div></details>
 </section>
-<section id="scene-editor" hidden><header class="scene-header"><h2 id="scene-title"></h2><div class="btn-row"><button id="scene-open-tabletop" class="btn btn-primary" data-i18n="Open tabletop">Open tabletop</button><button id="scene-back" class="btn btn-ghost" data-i18n="Scene library">Scene library</button><button id="scene-backup" class="btn btn-ghost" data-i18n="Export scene backup">Export scene backup</button><button id="scene-tree-backup" class="btn btn-ghost" data-i18n="Export scene tree">Export scene tree</button></div></header>
+<section id="scene-saved" class="scene-saved" aria-labelledby="scene-library-title">
+<header class="scene-library-head"><h2 id="scene-library-title" data-i18n="Your scenes">Your scenes</h2><span id="scene-library-count" class="scene-count" aria-label="Scene count">0</span><p id="scene-library-scope" class="scene-library-scope" hidden></p></header>
+<div id="scene-list" class="scene-list"></div>
+</section>
+<details class="scene-trash-section"><summary><span>Scene trash</span><span id="scene-trash-count" class="scene-count">0</span></summary><div id="scene-trash" class="scene-list"></div></details>
+</section>
+<section id="scene-editor" hidden><header class="scene-header"><h2 id="scene-title"></h2><div class="btn-row"><button id="scene-open-tabletop" class="btn btn-primary" data-i18n="Play on tabletop">Play on tabletop</button><button id="scene-back" class="btn btn-ghost" data-i18n="Scene library">Scene library</button><button id="scene-backup" class="btn btn-ghost" data-i18n="Export scene backup">Export scene backup</button><button id="scene-tree-backup" class="btn btn-ghost" data-i18n="Export scene tree">Export scene tree</button></div></header>
 <p><a id="scene-settlement-source" class="btn btn-ghost" hidden>Original settlement SVG and geometry</a></p>
 <p id="scene-transfer-status" role="status"></p>
 <details id="scene-atlas-source" hidden><summary>Imported Atlas notes and original collection</summary><p id="scene-atlas-source-status" class="side-note"></p><button id="scene-atlas-original" type="button" class="btn btn-ghost">Download original Atlas collection</button><div id="scene-atlas-notes"></div></details>

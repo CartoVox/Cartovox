@@ -1,6 +1,8 @@
 """Scene library and shared authoring routes, rooted outside simulated worlds."""
+from collections import OrderedDict
 from collections.abc import Mapping
 import re
+import threading
 from typing import Any
 import zipfile
 from .parsers import BinaryResponse, JsonResponse, QueryParams, RouteResponse
@@ -21,7 +23,47 @@ POST = {'map-documents': world_actions.post_map_document,
         'render-studio/render': jobs.post_render_studio_render}
 SCENE_ROUTES = [('GET', '/api/scenes'), ('POST', '/api/scenes'), ('POST', '/api/scenes/import'), ('POST', '/api/scenes/import-tree'), ('POST', '/api/scenes/import-atlas'), ('GET', '/api/scenes/targets')]
 SCENE_ROUTES += [(method, '/api/scenes/{scene_id}/' + suffix) for method, suffixes in
-    [('GET', [*GET, 'backup', 'tree-backup', 'link', 'hierarchy', 'hotspots', 'settlement-source', 'atlas-source', 'fog', 'views', 'tabletop', 'tabletop/player', 'tabletop/context', 'tabletop/invite']), ('POST', [*POST, 'trash', 'restore', 'link', 'hierarchy', 'hotspots', 'interior', 'fog', 'views', 'tabletop', 'tabletop/render', 'tabletop/invite'])] for suffix in suffixes]
+    [('GET', [*GET, 'backup', 'tree-backup', 'link', 'hierarchy', 'hotspots', 'settlement-source', 'atlas-source', 'fog', 'views', 'thumbnail', 'tabletop', 'tabletop/player', 'tabletop/context', 'tabletop/invite']), ('POST', [*POST, 'trash', 'restore', 'link', 'hierarchy', 'hotspots', 'interior', 'fog', 'views', 'tabletop', 'tabletop/render', 'tabletop/invite'])] for suffix in suffixes]
+
+#: Thumbnails drawn this session, by (scene, map, saved version). A version
+#: never changes once saved, so a picture of it never goes stale.
+THUMBNAIL_WIDTH = 320
+_THUMBNAILS: OrderedDict[tuple[str, str, int], bytes] = OrderedDict()
+_THUMBNAILS_KEPT = 64
+_THUMBNAIL_LOCK = threading.Lock()
+
+
+def scene_thumbnail(identifier: str, document: str) -> RouteResponse:
+    """A small picture of a scene's saved map, for its card in the library.
+
+    Drawn by the same renderer as the scene's own preview, at card size, so
+    two scenes with the same name ("My scene") are told apart by what they
+    show rather than by opening each.
+    """
+    import os
+    import tempfile
+    from world import render_studio
+    from world.map_documents import read_document
+    folder = scenes.resolve(identifier)
+    saved = read_document(folder, document)
+    key = (identifier, saved['id'], saved['revision'])
+    with _THUMBNAIL_LOCK:
+        image = _THUMBNAILS.get(key)
+        if image is not None:
+            _THUMBNAILS.move_to_end(key)
+    if image is None:
+        with tempfile.TemporaryDirectory(prefix='atlas-scene-thumbnail-') as scratch:
+            target = os.path.join(scratch, 'thumbnail.png')
+            render_studio.preview(str(folder), target, width=THUMBNAIL_WIDTH,
+                                  **world_actions.render_studio_options(saved['settings']))
+            with open(target, 'rb') as handle:
+                image = handle.read()
+        with _THUMBNAIL_LOCK:
+            _THUMBNAILS[key] = image
+            while len(_THUMBNAILS) > _THUMBNAILS_KEPT:
+                _THUMBNAILS.popitem(last=False)
+    # The address names the saved version, so the browser may keep it.
+    return BinaryResponse(image, content_type='image/png', cache_control='private, max-age=86400')
 
 
 def tabletop_picture(identifier: str, document: str, floor: int | None,
@@ -48,8 +90,13 @@ def dispatch_scene_route(
     body, query, context = body or {}, query or {}, context or {}
     try:
         if path == '/api/scenes':
-            if method == 'GET': return JsonResponse(scenes.listing(**{
-                key: (query.get(key) or [None])[0] for key in ('world_id', 'region_id', 'feature_id', 'article_id')}))
+            if method == 'GET':
+                listed = scenes.listing(**{
+                    key: (query.get(key) or [None])[0] for key in ('world_id', 'region_id', 'feature_id', 'article_id')})
+                # Each card says when its map was saved and draws that version.
+                for row in listed['scenes']:
+                    row.update(scenes.saved_state(scenes.root() / row['id']))
+                return JsonResponse(listed)
             if method == 'POST': return JsonResponse({'scene': scenes.create(body.get('name'), body.get('canvas', 'square'), body.get('parent_id', ''), settlement_source=body.get('settlement_source'), image=body.get('image'), request_id=body.get('request_id'), link=body.get('link'))}, 201)
         if path == '/api/scenes/import-tree' and method == 'POST':
             return JsonResponse(scene_tree.import_backup(body.get('archive')), 201)
@@ -82,6 +129,8 @@ def dispatch_scene_route(
                 from . import tabletop_lan
                 if method == 'GET': return JsonResponse(tabletop_lan.status(identifier))
                 if method == 'POST': return JsonResponse(tabletop_lan.command(identifier, body))
+        if suffix == 'thumbnail' and method == 'GET':
+            return scene_thumbnail(identifier, (query.get('document') or ['composition'])[0])
         if suffix == 'atlas-source' and method == 'GET':
             from world.atlas_vtt_import import read
             return JsonResponse({'source': read(scenes.resolve(identifier))})

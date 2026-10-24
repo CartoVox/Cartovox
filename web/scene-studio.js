@@ -307,31 +307,92 @@ let renderStudioDomain;
       status('');
     } finally {navigationBusy=false;syncSceneTransferControls();}
   }
+  /* A returning author's scenes come first, newest first, each with a
+     picture of its map, the world it belongs to and when it was last
+     edited; the ways to start another follow, smaller. Two scenes both
+     called "My scene" in the same world used to be two identical text rows
+     (hands-on report, 2026-10-24). With no scenes yet, the starting points
+     lead as they always have. */
+  const said = (key, values) => window.AtlasInterfaceLanguage?.t?.(key, values) ?? key;
+  function edited(seconds) {
+    if (!Number.isFinite(seconds)) return '';
+    try { return new Date(seconds * 1000).toLocaleString(undefined, {dateStyle: 'medium', timeStyle: 'short'}); }
+    catch (_error) { return ''; }
+  }
+  function arrange(count) {
+    const library = node('scene-library'), saved = node('scene-saved'), start = node('scene-start');
+    library.classList.toggle('has-scenes', count > 0);
+    if (count > 0 && saved.nextElementSibling !== start) library.insertBefore(saved, start);
+    if (!count && start.nextElementSibling !== saved) library.insertBefore(start, saved);
+  }
+  /* Which worlds the list spans, when it is not already filtered to one. */
+  function showScope(scenes) {
+    const scopeNote = node('scene-library-scope');
+    const names = [...new Set(scenes.map(scene => scene.link?.world_name).filter(Boolean))];
+    const independent = scenes.some(scene => !scene.link);
+    scopeNote.hidden = Boolean(scope.get('world_id')) || names.length + (independent ? 1 : 0) < 2;
+    if (scopeNote.hidden) return;
+    scopeNote.textContent = names.length === 1
+      ? said('From {name} and independent scenes', {name: names[0]})
+      : said('From {count} worlds: {names}', {count: names.length, names: names.join(', ')})
+        + (independent ? ' · ' + said('and independent scenes') : '');
+  }
   async function refresh() {
     const data = await json(`/api/scenes?world_id=${encodeURIComponent(scope.get('world_id') || '')}&region_id=${encodeURIComponent(scope.get('region_id') || '')}&feature_id=${encodeURIComponent(scope.get('feature_id') || '')}&article_id=${encodeURIComponent(scope.get('article_id') || '')}`);
     node('scene-filter').hidden = !scope.get('world_id');
     node('scene-filter').querySelector('span').textContent = 'Showing scenes linked to this ' + (scope.get('article_id') ? 'Compendium article.' : scope.get('feature_id') ? 'place.' : scope.get('region_id') ? 'regional map.' : 'world.');
+    arrange(data.scenes.length);
+    showScope(data.scenes);
+    const recent = (a, b) => (b.modified_at || b.created_at || 0) - (a.modified_at || a.created_at || 0);
     for (const [key, hostId] of [['scenes', 'scene-list'], ['trash', 'scene-trash']]) {
       const host = node(hostId); host.replaceChildren();
       const count = node(key === 'scenes' ? 'scene-library-count' : 'scene-trash-count');
       count.textContent = String(data[key].length);
       count.setAttribute('aria-label', `${data[key].length} scene${data[key].length === 1 ? '' : 's'}`);
-      const rows=new Map(data[key].map(scene=>[scene.id,scene])), ordered=[], visited=new Set();
+      const listed = [...data[key]].sort(recent);
+      const rows=new Map(listed.map(scene=>[scene.id,scene])), ordered=[], visited=new Set();
       function parentInView(scene){const parent=rows.get(scene.parent?.id);return parent&&parent.created_at===scene.parent.created_at?parent:null;}
       function visit(scene,depth){if(visited.has(scene.id))return;visited.add(scene.id);ordered.push({...scene,depth});
-        for(const child of data[key])if(parentInView(child)?.id===scene.id)visit(child,depth+1);}
-      for(const scene of data[key])if(!parentInView(scene))visit(scene,0);
-      for(const scene of data[key])visit(scene,0);
+        for(const child of listed)if(parentInView(child)?.id===scene.id)visit(child,depth+1);}
+      for(const scene of listed)if(!parentInView(scene))visit(scene,0);
+      for(const scene of listed)visit(scene,0);
       for (const scene of ordered) {
         const row = document.createElement('article'); row.className = 'scene-card';
-        row.style.marginInlineStart=`${Math.min(scene.depth,3)*12}px`;
+        row.dataset.depth = String(Math.min(scene.depth, 3));
+        // The scene's own map, drawn small: what tells two "My scene"s apart.
+        if (key === 'scenes') {
+          const media = document.createElement('button'); media.type = 'button'; media.className = 'scene-card-media';
+          media.tabIndex = -1; media.setAttribute('aria-hidden', 'true');
+          const picture = document.createElement('img'); picture.alt = ''; picture.loading = 'lazy'; picture.decoding = 'async';
+          picture.src = `/api/scenes/${scene.id}/thumbnail?${new URLSearchParams({v: String(scene.map_revision || 0)})}`;
+          picture.addEventListener('error', () => { media.classList.add('is-unavailable'); picture.remove(); }, {once: true});
+          media.append(picture);
+          media.addEventListener('click', () => row.querySelector('.scene-card-open')?.click());
+          row.append(media);
+        }
         const identity = document.createElement('div'); identity.className = 'scene-card-identity'; row.append(identity);
         const name = document.createElement('h3'); name.textContent = scene.name; identity.append(name);
+        const world = document.createElement('p'); world.className = 'scene-card-world';
+        if (scene.link) {
+          const home = document.createElement('strong'); home.textContent = scene.link.world_name || said('Linked world');
+          world.append(home);
+          const within = [scene.link.region_name, scene.link.feature_name].filter(Boolean);
+          if (within.length) world.append(' → ' + within.join(' → '));
+        } else world.textContent = said('Independent scene');
+        identity.append(world);
+        const when = key === 'scenes' ? edited(scene.modified_at || scene.created_at) : '';
+        if (when) {
+          const line = document.createElement('p'); line.className = 'scene-card-when';
+          const time = document.createElement('time');
+          time.dateTime = new Date((scene.modified_at || scene.created_at) * 1000).toISOString();
+          time.textContent = when;
+          line.append(said('Edited') + ' ', time);
+          identity.append(line);
+        }
         const context = document.createElement('p'); context.className = 'side-note';
-        context.textContent = scene.link ? [scene.link.world_name, scene.link.region_name, scene.link.feature_name].filter(Boolean).join(' → ') : 'Independent scene';
-        if(scene.parent)context.textContent+=' · Inside '+scene.parent.name+(parentInView(scene)?'':' (outside this view or unavailable)');
-        if(scene.source_parent&&!scene.parent)context.textContent+=' · Original parent: '+scene.source_parent.name;
-        identity.append(context);
+        if(scene.parent)context.textContent='Inside '+scene.parent.name+(parentInView(scene)?'':' (outside this view or unavailable)');
+        if(scene.source_parent&&!scene.parent)context.textContent='Original parent: '+scene.source_parent.name;
+        if (context.textContent) identity.append(context);
         const actions = document.createElement('div'); actions.className = 'btn-row'; row.append(actions);
         // The question comes first; the button only says it is working once
         // the author has answered it.
@@ -344,11 +405,14 @@ let renderStudioDomain;
           return control;
         }
         if (key === 'scenes') {
+          // Open edits a scene here; Play on tabletop runs it at the table,
+          // as the editor's own button and Make's routes say.
           const open = button('Open', 'Opening…', () => openScene(scene));
           open.setAttribute('aria-label', 'Open ' + scene.name);
           open.classList.replace('btn-ghost', 'btn-secondary');
-          const play = button('Play', 'Opening table…', () => CartoVoxTabletop.open({scene: scene.id}));
-          play.setAttribute('aria-label', 'Play ' + scene.name);
+          open.classList.add('scene-card-open');
+          const play = button(said('Play on tabletop'), 'Opening table…', () => CartoVoxTabletop.open({scene: scene.id}));
+          play.setAttribute('aria-label', said('Play on tabletop: {name}', {name: scene.name}));
           button('Move to trash', 'Moving…', async () => { await json(`/api/scenes/${scene.id}/trash`, {}); await refresh(); },
             () => confirmation({title: 'Move scene to trash?', description: `${scene.name} and its documents can be restored later. Child scenes stay in the library and keep their parent reference.`, confirmLabel: 'Move to trash'}));
         } else button('Restore ' + scene.name, 'Restoring…', async () => { await json(`/api/scenes/${scene.id}/restore`, {}); await refresh(); });

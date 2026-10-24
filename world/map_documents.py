@@ -264,6 +264,12 @@ def portable_originals(world_dir, body):
 
 
 @synchronized
+def saved_version(world_dir, identifier):
+    """The newest saved version of one map: its revision and when it was saved."""
+    raw = _manifest(world_dir, identifier)
+    return {"revision": raw["revision"], "saved_at": raw["history"][-1]["saved_at"]}
+
+
 def list_documents(world_dir):
     rows, damaged = [], []
     for path in _folder(world_dir).glob("map-*.json"):

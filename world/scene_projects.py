@@ -90,6 +90,17 @@ def require_capacity():
 
 @library_transaction
 @documents.synchronized
+def saved_state(folder):
+    """When the scene's map was last saved, and which version that is, so
+    the library can date a card and draw its thumbnail of that version."""
+    from .map_documents import saved_version
+    try:
+        version = saved_version(folder, 'composition')
+    except (OSError, ValueError, TypeError, KeyError):
+        return {}
+    return {'modified_at': version['saved_at'], 'map_revision': version['revision']}
+
+
 def listing(world_id=None, region_id=None, feature_id=None, article_id=None):
     from .scene_tree import recover
     recover(root())

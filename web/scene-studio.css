@@ -337,6 +337,52 @@ html.embedded-page .scene-page main { box-shadow: none; }
   color: var(--ink-3); background: var(--sheet-2);
 }
 .scene-trash-section { border-top: 1px solid var(--rule); padding-top: var(--space-2); }
+
+/* --- a returning author's library ---------------------------------------- */
+/* Saved scenes lead, as cards with a picture of their map, their world and
+   when they were last edited; the ways to start another follow, compact. */
+.scene-start-title { display: none; }
+.scene-saved .scene-library-head { flex-wrap: wrap; }
+.scene-library-scope { flex: 1 1 100%; margin: 0; color: var(--ink-2); font-size: var(--text-sm); overflow-wrap: anywhere; }
+#scene-library.has-scenes .scene-saved .scene-library-head { margin-top: 0; }
+#scene-library.has-scenes .scene-list#scene-list {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+  gap: var(--space-3);
+}
+.scene-page #scene-list .scene-card {
+  display: grid; grid-template-rows: auto 1fr auto; align-items: start; align-content: start;
+  gap: var(--space-2); padding: 0 0 var(--space-3); overflow: hidden;
+}
+.scene-page #scene-list .scene-card > :not(.scene-card-media) { margin-inline: var(--space-3); }
+.scene-page #scene-list .scene-card .btn-row { width: auto; }
+.scene-card-media {
+  display: block; width: 100%; aspect-ratio: 16 / 10; padding: 0; border: 0;
+  border-bottom: 1px solid var(--rule); background: var(--well); cursor: pointer;
+}
+.scene-card-media img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.scene-card-media.is-unavailable { background: repeating-linear-gradient(135deg, var(--well), var(--well) 8px, var(--sheet-3) 8px, var(--sheet-3) 16px); }
+.scene-card-identity h3 { font-size: var(--text-lg); }
+.scene-card-world, .scene-card-when { margin: 0; font-size: var(--text-sm); color: var(--ink-2); }
+.scene-card-world strong { color: var(--ink); font-weight: 600; }
+.scene-card-when { color: var(--ink-3); font-size: var(--text-xs); }
+.scene-card-when time { font-family: var(--mono); }
+.scene-card[data-depth="1"] .scene-card-identity h3::before,
+.scene-card[data-depth="2"] .scene-card-identity h3::before,
+.scene-card[data-depth="3"] .scene-card-identity h3::before { content: '↳ '; color: var(--ink-3); }
+.scene-card .btn-row .btn { height: auto; min-height: var(--control-h-sm); white-space: normal; }
+
+#scene-library.has-scenes .scene-start { margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--rule); }
+#scene-library.has-scenes .scene-start-title { display: block; margin: 0 0 var(--space-3); font-size: var(--text-xl); }
+#scene-library.has-scenes .scene-starters { gap: var(--space-3); margin-bottom: var(--space-3); }
+#scene-library.has-scenes .scene-starter { display: flex; }
+#scene-library.has-scenes .scene-starter > img {
+  height: 64px; aspect-ratio: auto; object-fit: cover; object-position: center;
+  border-inline-end: 0; border-bottom: 1px solid var(--rule);
+}
+#scene-library.has-scenes .scene-starter-body { padding: var(--space-3); }
+#scene-library.has-scenes .scene-starter h2 { margin-bottom: var(--space-1); font-size: var(--text-lg); }
+#scene-library.has-scenes .scene-starter p { margin-bottom: var(--space-2); font-size: var(--text-sm); }
+#scene-library.has-scenes .scene-blank-setup { padding: var(--space-3); }
 .scene-page :is(a, label.btn):focus-visible {
   outline: var(--focus-width) solid var(--focus-ring); outline-offset: var(--focus-offset);
 }
@@ -371,6 +417,14 @@ html.embedded-page .scene-page main { box-shadow: none; }
   .scene-page .scene-card { padding: var(--space-3); }
   .scene-card .btn-row { width: 100%; }
   .scene-card .btn-row .btn { flex: 1 1 auto; }
+  /* On a phone a saved scene is a row: its picture beside its name. */
+  .scene-page #scene-list .scene-card {
+    grid-template-columns: 88px minmax(0, 1fr); grid-template-rows: auto auto;
+    column-gap: var(--space-3); padding: var(--space-2);
+  }
+  .scene-page #scene-list .scene-card > :not(.scene-card-media) { margin-inline: 0; }
+  .scene-page #scene-list .scene-card-media { aspect-ratio: 1; border: 1px solid var(--rule); }
+  .scene-page #scene-list .scene-card .btn-row { grid-column: 1 / -1; width: auto; }
 }
 }
 
