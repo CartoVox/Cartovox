@@ -2,6 +2,7 @@
 'use strict';
 window.AtlasSceneWorkspace = {init() {
   const node = id => document.getElementById(id);
+  const said = key => window.AtlasInterfaceLanguage?.t?.(key) ?? key;
   const editor = node('scene-editor');
   const composition = node('render-composition-controls');
   const objects = editor.querySelector('.render-object-editor');
@@ -222,7 +223,11 @@ window.AtlasSceneWorkspace = {init() {
     tabs.append(button); inspector.append(panel);
     inspectorTabs.set(key, button); inspectorPanels.set(key, panel);
   }
-  inspector.prepend(inspectorHead.element, tabs);
+  // The selection's name and the tabs stay in view while the panel below
+  // them scrolls, so a field reached by search is read with what it edits.
+  const inspectorTop = document.createElement('div'); inspectorTop.className = 'scene-inspector-top';
+  inspectorTop.append(inspectorHead.element, tabs);
+  inspector.prepend(inspectorTop);
   let activeInspector = 'selection';
   function activateInspector(key, {focus = false} = {}) {
     if (!inspectorPanels.has(key)) return;
@@ -333,7 +338,12 @@ window.AtlasSceneWorkspace = {init() {
     }
     if (focus.matches(':disabled')) focus = focus.parentElement;
     if (!focus.matches('input,select,button,a,summary')) focus.tabIndex = -1;
-    focus.focus(); focus.scrollIntoView({block: target.closest('.scene-task-sidebar') ? 'start' : 'center'});
+    // A field lands with its label and value together in view (the label
+    // used to sit above the visible edge), and in the inspector under the
+    // selection's name and tabs, which stay put above it.
+    const landing = inspectorPanel && focus.closest('label') ? focus.closest('label') : focus;
+    focus.focus({preventScroll: true});
+    landing.scrollIntoView({block: inspectorPanel ? 'center' : target.closest('.scene-task-sidebar') ? 'start' : 'center'});
     if (target === inspector && matchMedia('(max-width: 899px)').matches) {
       canvasColumn.scrollIntoView({block: 'start'});
     }
@@ -345,17 +355,51 @@ window.AtlasSceneWorkspace = {init() {
   function search() {
     const query = node('scene-tool-search').value.trim().toLowerCase(); const results = node('scene-search-results'); results.replaceChildren();
     node('scene-search-status').textContent = ''; if (!query) return;
-    const entries = [];
+    const entries = [], listed = new Map(), reached = new Set();
+    const text = element => {
+      const clone = element.cloneNode(true); clone.querySelectorAll('input,select,textarea,option,.sr-only').forEach(child => child.remove());
+      return clone.textContent.trim().replace(/\s+/g,' ');
+    };
     for (const element of editor.querySelectorAll('summary,label,button')) {
       if (finder.contains(element) || element.closest('[hidden],.hidden') || (element.closest('summary') !== null && element.tagName !== 'SUMMARY')) continue;
-      const clone = element.cloneNode(true); clone.querySelectorAll('input,select,textarea,option,.sr-only').forEach(child => child.remove());
-      const name = clone.textContent.trim().replace(/\s+/g,' ');
-      const task = element.closest('.scene-task')?.querySelector(':scope > summary')?.textContent || 'Saved maps';
-      if (name && query.split(/\s+/).every(word => (name + ' ' + task).toLowerCase().includes(word))) entries.push({element, name, task});
+      const name = text(element);
+      // A control in the inspector is under its tab there, not under a task.
+      const panel = element.closest('[data-scene-inspector-panel]')?.dataset.sceneInspectorPanel;
+      const task = panel ? `Inspector · ${panelSpecs.find(row => row[0] === panel)?.[1] || panel}`
+        : element.closest('.scene-task')?.querySelector(':scope > summary')?.textContent || 'Saved maps';
+      if (!name || !query.split(/\s+/).every(word => (name + ' ' + task).toLowerCase().includes(word))) continue;
+      // One control is listed once, however many labels lead to it.
+      const control = element.tagName === 'LABEL' ? element.control || element.querySelector('input,select,textarea') : null;
+      if (control && reached.has(control)) continue;
+      if (control) reached.add(control);
+      const entry = {element, name, task, where: ''};
+      const same = listed.get(task + '\n' + name);
+      if (same) {
+        // Two different things that read alike ("Height and shadow", the
+        // section and its switch, were two identical results) say what each
+        // is, or else which section each sits in.
+        const kind = row => row.element.tagName === 'SUMMARY' ? said('section')
+          : row.element.querySelector?.('input[type="checkbox"]') ? said('switch')
+            : row.element.tagName === 'BUTTON' ? said('button') : said('setting');
+        const section = row => {
+          const holder = row.element.tagName === 'SUMMARY' ? row.element.parentElement?.parentElement : row.element.parentElement;
+          const summary = holder?.closest('details')?.querySelector(':scope > summary');
+          const words = summary ? text(summary) : '';
+          return words === row.task ? '' : words;
+        };
+        if (kind(same) !== kind(entry)) {
+          same.kind = kind(same); entry.kind = kind(entry);
+        } else {
+          same.where = same.where || section(same);
+          entry.where = section(entry);
+          if (entry.where === same.where) continue;
+        }
+      } else listed.set(task + '\n' + name, entry);
+      entries.push(entry);
     }
     node('scene-search-status').textContent = entries.length ? `${entries.length} matches${entries.length > 12 ? '; showing 12.' : '.'}` : 'No matching tool.';
-    for (const {element, name, task} of entries.slice(0,12)) {
-      const button = document.createElement('button'); button.type = 'button'; button.className = 'btn btn-ghost'; button.textContent = task + ' → ' + name;
+    for (const {element, name, task, where, kind} of entries.slice(0,12)) {
+      const button = document.createElement('button'); button.type = 'button'; button.className = 'btn btn-ghost'; button.textContent = [task, where && where !== name ? where : '', kind ? `${name} (${kind})` : name].filter(Boolean).join(' → ');
       button.addEventListener('click', () => reveal(element.tagName === 'SUMMARY' ? element.parentElement : element)); results.append(button);
     }
   }

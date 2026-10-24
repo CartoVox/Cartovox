@@ -136,6 +136,9 @@ html:has(body.scene-desk-open), .scene-desk-open { overflow: clip; }
   position: static; max-height: none; overflow: visible;
 }
 .scene-desk-open .scene-contextual-inspector[hidden] { display: none; }
+/* The selection's name and tabs stay at the top of the sidebar while its
+   fields scroll under them (scene-workspace.js). */
+.scene-desk-open .scene-inspector-top { position: sticky; top: 0; z-index: 3; background: var(--bg-raised); }
 .scene-desk-open .scene-inspector-panel { overflow: visible; max-height: none; scrollbar-gutter: auto; }
 .scene-desk-open .scene-inspector-head { padding: var(--space-2); }
 .scene-desk-open .scene-inspector-tabs { display: flex; flex-wrap: wrap; padding: 0 var(--space-2) var(--space-2); }

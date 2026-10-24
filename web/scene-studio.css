@@ -188,7 +188,7 @@ html.embedded-page .scene-page main { box-shadow: none; }
 .scene-canvas-status { min-height:1.25rem; }
 .scene-canvas-status > :empty { display:none; }
 /* Head, groups and the action row are the shared object panel's (object-panel.css). */
-.scene-contextual-inspector { position:sticky; top:12px; max-height:calc(100vh - 24px); overflow:hidden; overflow:clip; display:grid; grid-template-rows:auto auto minmax(0,1fr); gap:0; min-width:0; background:var(--bg-raised); }
+.scene-contextual-inspector { position:sticky; top:12px; max-height:calc(100vh - 24px); overflow:hidden; overflow:clip; display:grid; grid-template-rows:auto minmax(0,1fr); gap:0; min-width:0; background:var(--bg-raised); }
 .scene-inspector-head { padding:var(--space-3) var(--space-3) var(--space-2); }
 .scene-inspector-tabs { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:var(--space-1); min-width:0; padding:0 var(--space-3) var(--space-2); }
 .scene-inspector-tab { min-height:var(--control-h-sm); padding:var(--space-1) var(--space-1); font-size:var(--text-sm); }
