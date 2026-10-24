@@ -204,11 +204,21 @@
         state, storage: context.storage, document: doc, window: win,
         onChange: () => renderMapCatalog({reveal: false}),
       });
-      const tasks = (context.mapTasks || win.AtlasMapTasks)?.create({
-        state, document: doc, escapeHtml,
-        surfaceDepth: () => context.surfaceDepth,
-        selectMapView: viewId => selectMapView(viewId, {revealIn: 'shortlist'}),
-      });
+      /* Maps by question (map-tasks.js) is a World workspace asset, so it
+         arrives after this controller is made: it is created on first use,
+         by when opening a world has loaded it. */
+      let tasks = null;
+      function mapTasks() {
+        if (!tasks) {
+          tasks = (context.mapTasks || win.AtlasMapTasks)?.create({
+            state, document: doc, escapeHtml,
+            surfaceDepth: () => context.surfaceDepth,
+            selectMapView: viewId => selectMapView(viewId, {revealIn: 'shortlist'}),
+          }) || null;
+          if (tasks && initialized) tasks.init();
+        }
+        return tasks;
+      }
 
       function releasePresentationDrawing(owner = presentationPause) {
         if (!owner || owner.released) return;
@@ -302,7 +312,7 @@
         if (initialized) return controller;
         initialized = true;
         discovery?.init();
-        tasks?.init();
+        mapTasks()?.init();
         elements.layerBar?.addEventListener?.('click', handleLayerClick);
         node('map-key-toggle')?.addEventListener?.('click', handleKeyViewClick);
         elements.mapCategoryBar?.addEventListener?.('click', handleCategoryClick);
@@ -626,7 +636,7 @@
         state.activeMapGroup = 'terrain';
         state.activeLayer = 'relief';
         discovery?.render(0);
-        tasks?.render();
+        mapTasks()?.render();
         if (elements.mapCategoryBar) {
           elements.mapCategoryBar.innerHTML = '';
           elements.mapCategoryBar.hidden = false;
@@ -1025,7 +1035,7 @@
           : mapLibraryEntriesForGroup(state.activeMapGroup);
         if (elements.mapCategoryBar) elements.mapCategoryBar.hidden = searching;
         // A search is already a narrower way in; the shortlist waits for it.
-        tasks?.render({hidden: searching});
+        mapTasks()?.render({hidden: searching});
         if (elements.layerBar) {
           elements.layerBar.innerHTML = groupEntries.map(
             entry => renderMapLibraryEntry(entry)).join('');
