@@ -224,8 +224,7 @@ in one corner of the world no longer renames towns on the far side of it.
   tropical rain belt is broader than over the sea, so basins far from the
   coast stay wet instead of drying into savanna.
 - Summer monsoons reach the edges of the subtropics and the seas beside
-  them, while the deserts' dry cores stay dry. The new climate adds only a
-  few percent to a world's build time.
+  them, while the deserts' dry cores stay dry.
 - Lakes lose water as real lakes do, more in hot, dry, windy places, so
   desert lakes are smaller and some basins that used to overflow stay
   closed.
@@ -248,6 +247,12 @@ in one corner of the world no longer renames towns on the far side of it.
   not quite circular. Sky & planet shows it fixed overhead on the near side
   with its phases and eclipse seasons, and the world's reports say which
   parts are still approximations.
+
+## Speed and memory
+
+- The new climate, lakes and rifts add to a Full build: on the reference Mac
+  a new world takes Sketch 30 s, Quick 57 s and Full about 3 minutes 15
+  seconds, against 30 s, 53 s and 2 minutes 54 seconds in Delta V11.
 
 ## Saving, updating and the Library
 
