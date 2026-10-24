@@ -66,7 +66,10 @@ import numpy as np
 #: 6 (23 October 2026): the sub-grid relief's means are put back smoothly
 #: (regional_refinement_geometry.conserve), not per block, so no cell edges
 #: show as squares on a steep shelf.
-SCHEMA_VERSION = 6
+#: 7 (23 October 2026): a lone fine cell of land in a parent sea cell is
+#: sunk (sink_islets), and the plate draws the sea floor smoothed and the
+#: reefs as shapes, so a coast no longer wears a speckled pale fringe.
+SCHEMA_VERSION = 7
 
 #: Refinement factors an author may ask for. Beyond eight the generated
 #: component dominates what the simulation contributed.
@@ -522,6 +525,59 @@ def _steepest_descent(field: np.ndarray, km_per_cell: float) -> np.ndarray:
     return best
 
 
+def _neighbours(mask: np.ndarray, corners: bool = True) -> np.ndarray:
+    """How many of each cell's eight neighbours (four with `corners` off)
+    are set; the window's edge counts as unset."""
+    padded = np.pad(np.asarray(mask, dtype=bool), 1)
+    rows, cols = padded.shape
+    return sum(padded[1 + dy:rows - 1 + dy, 1 + dx:cols - 1 + dx].astype(np.int8)
+               for dy in (-1, 0, 1) for dx in (-1, 0, 1)
+               if (dy or dx) and (corners or not (dy and dx)))
+
+
+def sink_islets(elevation: np.ndarray, scale: int, *, sea_level: float,
+                coarse_land: np.ndarray, held: np.ndarray, shaped=None):
+    """Sink the land cells that stand alone in a parent sea cell.
+
+    A fine cell of land with no land among its eight neighbours, over a cell
+    the world holds as sea, is the generated relief's finest octave poking
+    through the water, not an island the world has; drawn, every one is a
+    dark dot along the coast. Each is put a metre under the sea and its
+    height given to the sea cells of its own parent cell, in proportion to
+    the depth each has to spare, so every parent cell's mean stays exact and
+    no new land rises. The coast forms' own islands (barriers, spits, cays
+    and motus) and what they hold are left alone, as is a parent cell whose
+    sea has too little depth to take the height. Returns the ground and the
+    number of cells sunk.
+    """
+    from .regional_coasts import drawn_land
+
+    z = np.asarray(elevation, dtype=float)
+    land = (z > sea_level) | held
+    alone = (land & (_neighbours(land) == 0) & ~held
+             & _expand(~coarse_land, scale).astype(bool))
+    fixed = np.zeros(z.shape, dtype=bool)
+    if shaped is not None:
+        alone &= ~drawn_land(shaped.kind)
+        if shaped.hold is not None:
+            fixed |= shaped.hold
+        fixed |= shaped.water
+    alone &= ~fixed
+    if not alone.any():
+        return z, 0
+    floor = sea_level - 1.0
+    excess = np.where(alone, z - floor, 0.0)
+    room = np.where(~land & ~fixed, np.maximum(floor - z, 0.0), 0.0)
+    owed = _block_mean(excess, scale)
+    spare = _block_mean(room, scale)
+    # A parent cell that cannot take its islets' height keeps them.
+    able = _expand((owed > 0.0) & (spare >= owed), scale).astype(bool)
+    share = _expand(np.where(spare > 0.0, owed / np.maximum(spare, 1e-12), 0.0), scale)
+    out = np.where(able & alone, floor, z)
+    out = np.where(able & (room > 0.0), z + room * share, out)
+    return out, int((able & alone).sum())
+
+
 def _window_slice(bounds, height, width, scale_deg_lat, scale_deg_lon,
                   margin):
     """Coarse index bounds for a lat/lon window, plus its margin."""
@@ -658,6 +714,10 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
     fine_elevation, _settled = coasts.settle(
         fine_elevation, coarse_elevation, scale, keep_land=keep_land, keep_sea=keep_sea,
         held=held, sea_level=sea, shaped=shaped, coarse_land=coarse_land)
+    # A lone fine cell of land in the parent's sea is noise, not an island.
+    fine_elevation, _sunk = sink_islets(
+        fine_elevation, scale, sea_level=sea, coarse_land=coarse_land, held=held,
+        shaped=shaped)
     fine_land = (fine_elevation > sea) | held
     coasts.settle_seabed(shaped, fine_land)
     drains = (~fine_land) | rim
@@ -940,6 +1000,48 @@ def _ramp(values: np.ndarray, stops) -> np.ndarray:
     return np.stack(channels, axis=-1).reshape(values.shape + (3,))
 
 
+#: How far the sea floor is smoothed before a plate colours and lights it,
+#: in parent cells (the Gaussian's standard deviation).
+SEABED_DRAWN_CELLS = 0.5
+
+
+def drawn_seabed(elevation: np.ndarray, land: np.ndarray, scale: int,
+                 kept=None) -> np.ndarray:
+    """The ground a plate colours and lights: the land as it is, the sea
+    floor smoothed over half a parent cell, the shore at 0 m.
+
+    The sub-grid relief is generated on the sea floor as on land, so a
+    floor a few tens of metres deep flickers by about as much from one fine
+    cell to the next. On land that reads as hills; in the sea colour, which
+    changes fastest near 0 m, it drew a speckled pale ring along every
+    coast. Smoothed with the land counted at sea level, the water still
+    shallows toward the shore, as the world map's shelf does, and the coast
+    itself stays the fine land's. Water the coast forms drew (``kept``:
+    fjords, drowned valleys, lagoons) keeps its own floor.
+    """
+    import cv2
+
+    elevation = np.asarray(elevation, dtype=float)
+    sea = ~np.asarray(land, dtype=bool)
+    if not sea.any():
+        return elevation
+    sigma = max(SEABED_DRAWN_CELLS * float(scale), 0.5)
+    depth = np.where(sea, np.minimum(elevation, 0.0), 0.0)
+    smooth = cv2.GaussianBlur(depth, (0, 0), sigma, borderType=cv2.BORDER_REFLECT)
+    drawn = sea if kept is None else sea & ~np.asarray(kept, dtype=bool)
+    return np.where(drawn, np.minimum(smooth, -1.0), elevation)
+
+
+def as_shapes(values: np.ndarray) -> np.ndarray:
+    """A seabed class on a plate as shapes, not speckle: a cell with none of
+    its class among its eight neighbours is not drawn, and a cell with its
+    class on all four sides is. A reef rim one cell wide along the shore is
+    kept; its stray single cells, left where the coast turned, are not."""
+    mask = np.asarray(values, dtype=float) > 0.5
+    kept = (mask & (_neighbours(mask) > 0)) | (~mask & (_neighbours(mask, corners=False) == 4))
+    return kept.astype(float)
+
+
 def render_window(result: Mapping[str, Any], out_path: str,
                   max_width: int = 1600, style: str = "relief") -> str:
     """A shaded plate of a re-simulated window, with its own rivers.
@@ -952,8 +1054,13 @@ def render_window(result: Mapping[str, Any], out_path: str,
     if style not in WINDOW_STYLES:
         raise ValueError(
             f"style must be one of {WINDOW_STYLES}, not {style!r}")
-    elevation = np.asarray(result["elevation"], dtype=float)
+    from .regional_coasts import drawn_water
+
     land = np.asarray(result["land"], dtype=bool)
+    kind = result.get("coast_kind")
+    elevation = drawn_seabed(np.asarray(result["elevation"], dtype=float), land,
+                             int(result.get("scale") or 1),
+                             kept=None if kind is None else drawn_water(kind))
     rivers = result.get("is_river")
 
     # The same lighting as the world's relief sheet (render.hillshade),
@@ -1017,11 +1124,11 @@ def render_window(result: Mapping[str, Any], out_path: str,
         shelf = (~land) & (elevation > -260.0)
         rgb = np.where(shelf[..., None],
                        rgb * 0.85 + np.array([110.0, 168.0, 190.0]) * 0.15, rgb)
-        kind = result.get("coast_kind")
         if kind is not None and np.any(kind):
-            # Reefs and lagoons, a seabed class (world/regional_deposits.py).
+            # Reefs and lagoons, a seabed class (world/regional_deposits.py),
+            # drawn as shapes.
             from .regional_coasts import seabed_masks, tint_seabed
-            reef, shallow = seabed_masks(kind, lambda values: values)
+            reef, shallow = seabed_masks(kind, as_shapes)
             rgb = np.where(land[..., None], rgb, tint_seabed(rgb, reef, shallow))
         coast = land & ~(
             np.roll(land, 1, 0) & np.roll(land, -1, 0)

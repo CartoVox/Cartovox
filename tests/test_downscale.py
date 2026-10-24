@@ -405,3 +405,96 @@ def test_the_maps_real_detail_offer_knows_the_widest_window():
     source = (Path(__file__).parents[1] / "web" / "map-extras.js").read_text(encoding="utf-8")
     shown = re.search(r"REAL_DETAIL_MAX_SPAN_DEG = (\d+(?:\.\d+)?);", source)
     assert shown and float(shown.group(1)) == ds.MAX_SPAN_DEG
+
+
+def wobbly_coast_fields():
+    """A coarse continent with a crinkled coast and a steep shelf."""
+    rows, cols = np.indices((90, 180))
+    reach = (22 + 2.5 * np.sin(cols / 2.0) + 1.5 * np.cos(rows / 1.7)
+             - np.hypot(rows - 45, (cols - 90) / 1.6))
+    elevation = np.where(reach > 0, 60 + 30 * np.minimum(reach, 8),
+                         np.maximum(-3000.0, -40.0 + 400.0 * reach))
+    return {"elevation": elevation, "land": (elevation > 0).astype(float)}
+
+
+def _alone(mask):
+    """Cells of `mask` with none of their eight neighbours in it."""
+    return mask & (ds._neighbours(mask) == 0)
+
+
+def test_a_refined_coast_draws_a_clean_shelf_not_speckle(tmp_path):
+    """The pale fringe: the generated floor flickers by tens of metres from
+    one fine cell to the next, and the sea colour, steepest near 0 m, drew it
+    as salt and pepper along every coast. The plate's shallows are shapes."""
+    import cv2
+    from PIL import Image
+
+    fields = wobbly_coast_fields()
+    for scale in (4, 8):
+        result = ds.downscale_window(fields, bounds=(10.0, -10.0, -86.0, -50.0),
+                                     scale=scale, seed=11)
+        land, elevation = result["land"], result["elevation"]
+        sea = ~land
+        distance = cv2.distanceTransform(sea.astype(np.uint8), cv2.DIST_L2, 3)
+        fringe = sea & (distance > 1) & (distance <= 2 * scale)
+        fringe[:2] = fringe[-2:] = False
+        fringe[:, :2] = fringe[:, -2:] = False
+        assert fringe.sum() > 200
+
+        def lone_in_fringe(depth):
+            # The shallows classes the plate draws: the palest water, the
+            # shelf's tint, the slope and the deep.
+            bands = np.digitize(np.minimum(depth, 0.0), [-600.0, -260.0, -60.0])
+            return sum(int((_alone(sea & (bands == band)) & fringe).sum()) for band in range(4))
+
+        assert lone_in_fringe(elevation) > 0, "the generated floor itself is rough"
+        drawn = ds.drawn_seabed(elevation, land, scale)
+        assert lone_in_fringe(drawn) == 0
+        assert np.array_equal(drawn[land], elevation[land]), "the land is drawn as it is"
+        assert drawn[sea].max() < 0.0
+        # And on the plate itself: no sea pixel stands out from its 3 x 3.
+        path = ds.render_window(result, str(tmp_path / f"coast-{scale}.png"), max_width=10_000)
+        with Image.open(path) as image:
+            pixels = np.asarray(image.convert("RGB"))
+        median = cv2.medianBlur(pixels, 3).astype(float)
+        speckle = np.abs(pixels.astype(float) - median).sum(axis=-1)
+        assert speckle[fringe].mean() < 3.0
+        assert result["conservation"]["max_block_mean_error_m"] == 0.0
+
+
+def test_a_lone_islet_in_the_sea_is_sunk_and_its_cell_keeps_its_mean():
+    from types import SimpleNamespace
+
+    from world.regional_coasts import KINDS
+
+    scale = 4
+    coarse_land = np.array([[False, False], [False, True]])
+    z = np.full((8, 8), -40.0)
+    z[4:, 4:] = 30.0
+    z[1, 1] = 12.0      # alone in a parent sea cell: sunk
+    z[1, 6] = 9.0       # a cay the coast forms raised: kept
+    # Alone too, but its parent cell's sea has no depth to spare: kept.
+    z[4:8, 0:4] = -0.5
+    z[6, 1] = 5.0
+    kind = np.zeros(z.shape, dtype=np.int8)
+    kind[1, 6] = KINDS["cay"]
+    shaped = SimpleNamespace(kind=kind, hold=None, water=np.zeros(z.shape, dtype=bool))
+    out, sunk = ds.sink_islets(z, scale, sea_level=0.0, coarse_land=coarse_land,
+                               held=np.zeros(z.shape, dtype=bool), shaped=shaped)
+    assert sunk == 1
+    assert out[1, 1] == -1.0 and out[1, 6] == 9.0 and out[6, 1] == 5.0
+    np.testing.assert_allclose(ds._block_mean(out, scale), ds._block_mean(z, scale), atol=1e-9)
+    assert not ((out > 0.0) & (z <= 0.0)).any(), "no new land rises"
+    assert np.array_equal(out[4:, 4:], z[4:, 4:]), "the parent's land is left alone"
+
+
+def test_reefs_are_drawn_as_shapes_not_single_cells():
+    mask = np.zeros((9, 9))
+    mask[1, 1] = 1.0                    # a stray cell
+    mask[4, :] = 1.0                    # a rim one cell wide
+    mask[6:9, 5:8] = 1.0
+    mask[7, 6] = 0.0                    # a hole in a patch
+    drawn = ds.as_shapes(mask) > 0.5
+    assert not drawn[1, 1]
+    assert drawn[4, :].all()
+    assert drawn[6:9, 5:8].all()
