@@ -55,6 +55,7 @@
         actions.setupTesterReports();
         actions.setupTectonicDirector();
         actions.setupNationBrief();
+        services.createRememberedDomain.init();
         actions.setupTravelLab();
         actions.setupCampaignStudio();
         actions.setupRegionalProjects();
@@ -173,6 +174,9 @@
         const btnSaveRecipe = document.getElementById('btn-settings-save-recipe');
         document.getElementById('btn-reset-create-defaults')
           ?.addEventListener('click', actions.resetAllCreateInputs);
+        window.addEventListener?.('atlas:preferences-changed', (event) => {
+          if (event.detail?.resetAll) actions.resetAllCreateInputs({ confirmed: true, undo: false });
+        });
         if (btnReset) {
           btnReset.addEventListener('click', async () => {
             // Tuning 288 inputs is half an hour of work and this throws all of it

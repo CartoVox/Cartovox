@@ -9,6 +9,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
+CREATE_KEYS = [
+    'fantasymap.worldBrief', 'fantasymap.worldBriefTouched', 'cartovox.nationBrief',
+    'cartovox.generationOptions', 'fantasymap.planetProfile', 'cartovox.settingsDraft.v1',
+    'cartovox.tectonicIntent', 'cartovox.tectonicIntentDraft', 'fantasymap.candidateWorkspace',
+    'cartovox.worldCanvasDraft']
+
+
 def test_reset_is_visible_outside_advanced_and_covers_every_pending_input():
     html = (ROOT / 'web' / 'index.html').read_text(encoding='utf-8')
     assert html.index('id="btn-reset-create-defaults"') < html.index('id="brief-section-advanced"')
@@ -34,14 +41,17 @@ def test_reset_is_visible_outside_advanced_and_covers_every_pending_input():
     assert result['seed'] == '60613' and result['saved'] == [{'id': 'keep'}]
     assert result['calls'] == [
         ['worldCanvasDomain', 'flushDraft'],
+        # What Undo needs, then nothing written while resetting counts as new work.
+        ['createRememberedDomain', 'snapshot', CREATE_KEYS], ['createRememberedDomain', 'pause'],
         ['createGenerationControlsDomain', 'resetPreferences'], ['syncPresetUI', 'balanced'],
         ['planetClassificationDomain', 'reset'], ['applyStarterBrief', 'balanced', True],
         ['advancedSettingsDomain', 'loadSettingsSchema', {'reset': True}], ['celestialSettingsDomain', 'syncFromState'],
         ['nations'], ['intent'],
         ['clearTerrainImport'], ['worldCanvasDomain', 'clearDraft'], ['clearDomesticationIntent'],
         ['generationRecipesDomain', 'forgetSettingsDraft'],
+        ['restoreCandidateWorkspace'], ['renderSeedGrid', []],
         ['generationRecipesDomain', 'setRecipeStatus', 'All pending Create inputs returned to built-in defaults.'],
-        ['renderCreateContractInputs'], ['loadCreationChecklist']]
+        ['renderCreateContractInputs'], ['loadCreationChecklist'], ['createRememberedDomain', 'resume']]
     for prompt in result['prompts']:
         assert 'Saved worlds and named recipes are not deleted' in prompt['description']
         assert '1 Advanced change' in prompt['description'] and '1 realm on the roster' in prompt['description']

@@ -59,6 +59,12 @@ def _run_settings(script):
 CLEAR = "clear on reset"
 RETAIN = "retain on reset"
 
+#: Why a key Create remembers for the next world is cleared by a reset.
+CREATE_REMEMBERED = (
+    "Create's remembered input for the next world. The owner chose "
+    "(2026-10-24) that a reset clears it: an earlier session's text must not "
+    "ride into later worlds unseen, and Start a new brief clears the same list")
+
 #: Every fixed key the web client persists, with its owner and disposition.
 #: `reason` is filled in only where retaining is the surprising answer.
 STATE_OWNERSHIP = {
@@ -120,9 +126,11 @@ STATE_OWNERSHIP = {
         "diagnostics.js", CLEAR, "explicit opt-in for local diagnostics"),
     "cartovox.localDiagnostics.v1": (
         "diagnostics.js", CLEAR, "bounded local diagnostic events"),
-    # --- authored work and live selection: never cleared by a preference reset
+    # --- what Create remembers for the next world: cleared by a reset too,
+    # by the owner's choice, and by Create's own Start a new brief
     "cartovox.nationBrief": (
-        "nation-brief.js", RETAIN, "an authored draft, not a preference"),
+        "nation-brief.js", CLEAR, CREATE_REMEMBERED),
+    # --- authored work and live selection: never cleared by a preference reset
     "cartovox.stagedEdits.v1": (
         "staged-edits.js", RETAIN,
         "terrain edits and story pins staged while a world built — authored "
@@ -144,11 +152,9 @@ STATE_OWNERSHIP = {
         "icons at desktop widths. A layout preference; pending edits live "
         "elsewhere, and a reset opens Sculpt with its controls again"),
     "cartovox.settingsDraft.v1": (
-        "generation-recipes.js", RETAIN,
+        "generation-recipes.js", CLEAR,
         "the Advanced Settings sheet as it stood, so a reload does not put an "
-        "author back at preset defaults. Unnamed work is still work: it is a "
-        "recipe that has not been saved yet, and a theme change is not a "
-        "reason to discard it"),
+        "author back at preset defaults. " + CREATE_REMEMBERED),
     "cartovox.renderRecipes.v1": (
         "render-recipes.js", RETAIN,
         "named cartography recipes and each world's last composition. "
@@ -165,9 +171,9 @@ STATE_OWNERSHIP = {
         "because someone reset their theme is exactly what this table exists "
         "to prevent"),
     "cartovox.tectonicIntent": (
-        "tectonic-director.js", RETAIN, "authored tectonic intent"),
+        "tectonic-director.js", CLEAR, "authored tectonic intent. " + CREATE_REMEMBERED),
     "cartovox.tectonicIntentDraft": (
-        "tectonic-director.js", RETAIN, "unsaved authored intent"),
+        "tectonic-director.js", CLEAR, "unsaved authored intent. " + CREATE_REMEMBERED),
     "cartovox.createStep.v1": (
         "create-workspace.js", RETAIN, "current place in the authored creation draft"),
     "cartovox.createBriefSection.v1": (
@@ -177,20 +183,20 @@ STATE_OWNERSHIP = {
     "cartovox.travelMapView": (
         "travel.js", RETAIN, "chosen map for an authored travel draft"),
     "fantasymap.planetProfile": (
-        "planet-classification.js", RETAIN, "planet selected for the authored brief"),
+        "planet-classification.js", CLEAR,
+        "planet selected for the authored brief. " + CREATE_REMEMBERED),
     "fantasymap.worldBrief": (
-        "world-brief.js", RETAIN, "the author's brief text"),
+        "world-brief.js", CLEAR, "the author's brief text. " + CREATE_REMEMBERED),
     "fantasymap.worldBriefTouched": (
-        "world-brief.js", RETAIN,
+        "world-brief.js", CLEAR,
         "which choices on that brief the author made, so a new land shape "
         "brings its own values to the rest and never overwrites theirs. It "
         "travels with the brief: clearing one without the other would hand "
-        "the author's choices to the next geography"),
+        "the author's choices to the next geography, so it is cleared with it"),
     "cartovox.worldCanvasDraft": (
-        "world-canvas-history.js", RETAIN,
-        "the blank-canvas drawing in progress: continents an author raised "
-        "by hand are authored work, and Create's own reset clears them "
-        "explicitly"),
+        "world-canvas-history.js", CLEAR,
+        "the blank-canvas drawing in progress. Create saves it to Drawings & "
+        "drafts before clearing it. " + CREATE_REMEMBERED),
     "cartovox.worldCanvasDraft.identity": (
         "world-canvas-drafts.js", RETAIN,
         "which disk draft the open drawing saves into, at which revision: "
@@ -204,8 +210,9 @@ STATE_OWNERSHIP = {
         "old id still holds is carried to the world; clearing it could strand "
         "unsaved work under an id no world has any more"),
     "fantasymap.candidateWorkspace": (
-        "candidate-workspace.js", RETAIN,
-        "an in-progress shortlist, not a preference"),
+        "candidate-workspace.js", CLEAR,
+        "an in-progress shortlist, which holds the brief it was searched for. "
+        + CREATE_REMEMBERED),
     "cartovox.playerMode": (
         "campaign.js", RETAIN,
         "presentation safety state; clearing it mid-session could reveal "
@@ -261,6 +268,9 @@ SESSION_STATE_OWNERSHIP = {
                                   "unsaved author tables recover in this tab"),
     "cartovox.lastJob": ("generation-runner.js", "session only", ""),
     "cartovox.jobDockCollapsed": ("generation-jobs.js", "session only", ""),
+    "cartovox.createSession.v1": ("create-remembered.js", "session only",
+                                  "which remembered Create inputs this window has "
+                                  "answered for, so a reload does not ask again"),
     "cartovox.mapView": ("map-catalog.js", "session only",
                          "the map each world was left on, kept across a "
                          "return from Scenes and the other separate pages"),
@@ -356,17 +366,28 @@ class StateOwnershipTests(unittest.TestCase):
 
     def test_authored_work_is_never_scheduled_for_a_preference_reset(self):
         # The point of the table: a reset that promises "restore defaults" must
-        # not be able to delete a brief, an intent draft, or unsaved edits.
+        # not be able to delete named recipes, unsaved edits or the open world.
         protected = {
-            "cartovox.nationBrief", "cartovox.tectonicIntent",
-            "cartovox.tectonicIntentDraft", "fantasymap.worldBrief", "fantasymap.planetProfile",
-            "fantasymap.candidateWorkspace",
+            "cartovox.recipes.v1", "cartovox.renderRecipes.v1",
+            "cartovox.stagedEdits.v1", "fantasymap.activeWorldId",
         }
         for key in protected:
             self.assertEqual(STATE_OWNERSHIP[key][1], RETAIN, key)
             self.assertTrue(STATE_OWNERSHIP[key][2], f"{key} needs a reason")
         self.assertEqual(
             PREFIXED_STATE_OWNERSHIP["fantasymap.pendingEdits."][1], RETAIN)
+
+    def test_the_reset_clears_everything_create_remembers(self):
+        # Owner decision 2026-10-24: nothing typed in an earlier session may
+        # ride into a later world unseen, so the reset clears the very list
+        # Start a new brief clears (web/app-create-settings.js).
+        create = (WEB / "app-create-settings.js").read_text(encoding="utf-8")
+        block = code_between(create, "const CREATE_STORAGE_KEYS = Object.freeze([", "]")
+        remembered = set(re.findall(r"'([^']+)'", block))
+        self.assertIn("cartovox.nationBrief", remembered)
+        self.assertIn("fantasymap.worldBrief", remembered)
+        for key in remembered:
+            self.assertEqual(STATE_OWNERSHIP[key][1], CLEAR, key)
 
     def test_the_new_preference_record_is_classified_like_everything_else(self):
         # Phase 1 added it, so it has to appear in the table like any other key
@@ -650,10 +671,15 @@ class FirstPaintBootstrapTests(unittest.TestCase):
         module = (WEB / "app-settings.js").read_text(encoding="utf-8")
         block = module[module.index("const RESET_KEYS = ["):]
         block = block[:block.index("]")]
-        for protected in ("cartovox.nationBrief", "cartovox.tectonicIntent",
-                          "fantasymap.worldBrief", "fantasymap.planetProfile", "fantasymap.pendingEdits",
+        # Create's remembered inputs are cleared on purpose (owner, 2026-10-24);
+        # named recipes, pending sculpt edits and live state never are.
+        for protected in ("cartovox.recipes.v1", "cartovox.renderRecipes.v1",
+                          "cartovox.stagedEdits.v1", "fantasymap.pendingEdits",
                           "fantasymap.activeWorldId", "cartovox.playerMode"):
             self.assertNotIn(protected, block)
+        for remembered in ("cartovox.nationBrief", "fantasymap.worldBrief",
+                           "fantasymap.worldBriefTouched", "cartovox.tectonicIntent"):
+            self.assertIn(remembered, block)
 
     def test_the_module_is_loaded_before_the_controllers_that_use_it(self):
         self.assertLess(self.index.index('src="app-settings.js"'),

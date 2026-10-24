@@ -8532,6 +8532,9 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
 .nation-realm {
   border: 1px solid var(--line); border-radius: 0; padding: 10px var(--space-3);
 }
+.nation-earlier-tag {
+  margin: 0 0 var(--space-2); color: var(--ink-3); font-size: var(--text-xs);
+}
 .nation-realm-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .nation-realm-row input, .nation-realm-row select {
   /* Two fields per line in the ~320px Create sidebar; more when there is room. */

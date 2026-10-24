@@ -148,6 +148,7 @@
           setGenerationRecipeNote: actions.setGenerationRecipeNote,
           collectAtlasOptions,
           nationBriefPayload: actions.nationBriefPayload,
+          confirmRemembered: () => services.createRememberedDomain?.confirmBuild?.() ?? true,
           resetDockDismissal: () => services.generationJobsDomain.resetDismissal(),
           showDock: job => services.generationJobsDomain.render(job),
           // A run blocked by an unchecked foundation map offers to drop it rather

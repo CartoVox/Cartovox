@@ -567,9 +567,12 @@
        and left unclassified fails that test rather than quietly surviving a
        reset the author was told would restore defaults.
 
-       What is absent matters more: briefs, tectonic intent, pending sculpt
-       edits, the open world and player-safe presentation state are authored
-       work or live state, and a preference reset must not touch them. */
+       What is absent matters more: pending sculpt edits, named recipes,
+       the open world and player-safe presentation state are authored work
+       or live state, and a preference reset must not touch them.
+
+       Create's remembered inputs go too, by the owner's choice: the list
+       Start a new brief clears (app-create-settings.js CREATE_STORAGE_KEYS). */
     const RESET_KEYS = [
       STORAGE_KEY,
       CUSTOM_THEME_KEY,
@@ -603,6 +606,15 @@
       'cartovox.desktopWelcomeVersion',
       'cartovox.localDiagnosticsEnabled.v1',
       'cartovox.localDiagnostics.v1',
+      'fantasymap.worldBrief',
+      'fantasymap.worldBriefTouched',
+      'cartovox.nationBrief',
+      'fantasymap.planetProfile',
+      'cartovox.settingsDraft.v1',
+      'cartovox.tectonicIntent',
+      'cartovox.tectonicIntentDraft',
+      'fantasymap.candidateWorkspace',
+      'cartovox.worldCanvasDraft',
     ];
 
     const controller = {
@@ -1506,8 +1518,9 @@
               description: 'This restores the theme, display units, text size, '
                 + 'density, motion, layout, collapsed panels, remembered tabs, '
                 + 'generation defaults, and the optional diagnostics choice. '
+                + 'What Create remembers for the next world is cleared. '
                 + 'Any recorded local diagnostics are deleted. Your '
-                + 'worlds, maps, lore, saved history and project backups will not be deleted.',
+                + 'worlds, maps, lore, saved history, named recipes and project backups will not be deleted.',
               confirmLabel: 'Reset app settings',
             })
           : typeof context.confirm !== 'function' || context.confirm(

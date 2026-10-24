@@ -713,6 +713,16 @@
         areaEffects.sync(host);
       }
 
+      function removePlaces(ids) {
+        if (!state.activeBrief) return 0;
+        const gone = new Set(ids || []);
+        const before = (state.activeBrief.region_briefs || []).length;
+        state.activeBrief.region_briefs = (state.activeBrief.region_briefs || [])
+          .filter(row => !gone.has(row.id));
+        placePicking = null;collect();renderPlaces();updateOverrideCount();loadCreationChecklist();scheduleReading();
+        return before - state.activeBrief.region_briefs.length;
+      }
+
       function storePlace(region, applied) {
         if (applied) {
           state.activeBrief.region_briefs = (state.activeBrief.region_briefs || [])
@@ -798,9 +808,8 @@
         }
         const remove = event.target?.closest?.('[data-place-remove]');
         if (remove && state.activeBrief) {
-          state.activeBrief.region_briefs = (state.activeBrief.region_briefs || [])
-            .filter(row => row.id !== remove.dataset.placeRemove);
-          placePicking = null;collect();renderPlaces();updateOverrideCount();loadCreationChecklist();scheduleReading();return;
+          removePlaces([remove.dataset.placeRemove]);
+          return;
         }
         const pick = event.target?.closest?.('[data-place-pick]');
         if (pick) { placePicking = pick.dataset.placePick;renderPlaces();return; }
@@ -1196,6 +1205,7 @@
             fillForm(state.activeBrief);
             setTouched(remembered);
           } else fill(state.activeBrief);
+          context.onRestored?.(state.activeBrief);
           scheduleReading();
           return state.activeBrief;
         } catch (error) {
@@ -2211,6 +2221,7 @@
         syncFamilyRange,
         collect,
         save,
+        removePlaces,
         renderGroupSummaries,
         state: () => ({
           activeBrief: copy(state.activeBrief),

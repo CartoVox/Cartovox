@@ -86,7 +86,15 @@
           fetch: (...args) => window.fetch(...args),
           escapeHtml: actions.escapeHtml,
           requestConfirmation: actions.requestConfirmation,
+          isEarlier: key => services.createRememberedDomain.isEarlier('nations', key),
+          onEdited: key => services.createRememberedDomain.markEdited('nations', key),
+          onRosterChange: () => services.createRememberedDomain.render(),
         });
+      }
+
+      // What Create remembers from an earlier session (create-remembered.js).
+      function composeCreateRememberedDomain() {
+        return window.AtlasCreateRemembered.create({ document, state, services, actions });
       }
 
       function composeBriefFamilyRulesDomain() {
@@ -116,6 +124,7 @@
           onChange: () => {
             if (typeof saveBrief === 'function') saveBrief();
             if (services.nationBriefDomain.isInitialized()) services.nationBriefDomain.render();
+            services.createRememberedDomain.render();
           },
         });
       }
@@ -127,13 +136,22 @@
           storage: localStorage,
           fetch: (...args) => window.fetch(...args),
           prepareOptions: () => services.tonguesDomain.render(),
+          // What came back from storage is what an earlier session left.
+          onRestored: () => {
+            state.briefRestored = true;
+            services.createRememberedDomain.render();
+          },
           onFilled: () => {
             if (services.nationBriefDomain.isInitialized()) services.nationBriefDomain.render();
             renderBriefFamilyRules();
           },
           renderContract: actions.renderCreateContractInputs,
           // A brief choice moves the Advanced sheet's starting values.
-          onBriefChanged: () => services.advancedSettingsDomain?.rebase?.(),
+          onBriefChanged: () => {
+            services.advancedSettingsDomain?.rebase?.();
+            // A tongue or area added here is this session's (create-remembered.js).
+            services.createRememberedDomain.render();
+          },
           reconcileDomestication: actions.reconcileDomesticationIntent,
           updateOverrideCount: actions.updateOverrideCount,
           loadCreationChecklist: () => {
@@ -390,6 +408,7 @@
         composePlanetClassificationDomain,
         composeCreatePresetsDomain,
         composeNationBriefDomain,
+        composeCreateRememberedDomain,
         composeBriefFamilyRulesDomain,
         renderBriefFamilyRules,
         composeTonguesDomain,

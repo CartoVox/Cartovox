@@ -517,6 +517,13 @@
         return true;
       }
 
+      function reload() {
+        loadStoredDocument();
+        invalidateCheck();
+        if (initialized) render();
+        return payload();
+      }
+
       function plateOptions() {
         return [{ value: '', label: '—' }].concat(
           director.doc.plates.map(plate => ({
@@ -1757,6 +1764,7 @@
         reset: resetDraft,
         clear: clearDraft,
         clearAll,
+        reload,
         renderMap,
         selectMapTool,
         removeMapEntry,

@@ -623,12 +623,22 @@
                       data-create-back hidden data-i18n="← Back">← Back</button>
               <button type="button" id="btn-reset-create-defaults"
                       class="btn btn-ghost btn-sm"
-                      title="Return every Create input to its default"
-               data-i18n-attrs="title"><svg class="icon" aria-hidden="true"><use href="#i-rotate"/></svg><span data-i18n="Reset all">Reset all</span></button>
+                      title="Clear every Create input, including what Create remembers from earlier sessions"
+                      aria-label="Start a new brief"
+               data-i18n-attrs="title aria-label"><svg class="icon" aria-hidden="true"><use href="#i-rotate"/></svg><span data-i18n="New brief">New brief</span></button>
               <button type="button" id="btn-create-to-candidates" class="btn btn-primary btn-sm create-stage-next"
                       data-create-go="candidates"><svg class="icon" aria-hidden="true"><use href="#i-dice"/></svg>Search candidates</button>
             </div>
           </header>
+          <!-- What an earlier session left in Create, shown before it is
+               built (create-remembered.js); hidden when there is nothing. -->
+          <section id="create-remembered" class="create-remembered"
+                   aria-label="Remembered from an earlier session" data-i18n-attrs="aria-label" hidden></section>
+          <!-- Start a new brief can be taken back while the page is open. -->
+          <div id="create-new-brief-undo" class="create-remembered create-new-brief-undo" hidden>
+            <p id="create-new-brief-status" role="status"></p>
+            <button type="button" id="btn-create-new-brief-undo" class="btn btn-ghost btn-sm" data-i18n="Undo">Undo</button>
+          </div>
           <div class="create-frame create-describe-grid">
           <!-- The brief's sections. Each says in a word what it holds;
                create-workspace.js shows one section at a time and keeps the
@@ -1770,6 +1780,10 @@
                   <button type="button" id="btn-create-edit-brief" class="text-btn"
                           data-create-go="describe" data-i18n="Edit brief">Edit brief</button>
                 </p>
+                <!-- Every nation the author named goes into the build, and
+                     anything an earlier session left is asked about once
+                     (create-remembered.js). -->
+                <div id="create-build-nations" class="create-build-nations" aria-live="polite" hidden></div>
                 <dl class="create-build-facts">
                   <div><dt>Takes</dt><dd id="create-build-time"></dd></div>
                   <div><dt>Memory</dt><dd id="create-build-memory"></dd></div>
@@ -8868,6 +8882,7 @@
   <script src="advanced-preview.js" defer></script>
   <script src="celestial-settings.js" defer></script>
   <script src="import-viewer.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
+  <script src="create-remembered.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="tracing-drafts.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="coastline-detection.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="geography-checks.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>

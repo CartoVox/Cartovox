@@ -256,7 +256,7 @@
         const answer = await actions.requestConfirmation({
           eyebrow: 'Create',
           title: upload.drawn ? 'Your drawing is still in Create' : 'Your map is still in Create',
-          description: say('{name} is kept as your Import/Draw draft, and while it is attached every world is built from it, so Create stays on Import/Draw. Start a clean generated world to return every Create input to its default, as Reset all does. Saved worlds and named recipes are not changed.',
+          description: say('{name} is kept as your Import/Draw draft, and while it is attached every world is built from it, so Create stays on Import/Draw. Start a clean generated world to return every Create input to its default, as Start a new brief does. Saved worlds and named recipes are not changed.',
             { name: upload.name || (upload.drawn ? 'Your drawing' : 'Your map') }),
           confirmLabel: 'Start a clean generated world',
           alternativeLabel: upload.drawn ? 'Keep my drawing' : 'Keep my map',
@@ -265,6 +265,29 @@
         return resetAllCreateInputs({ confirmed: true });
       }
 
+      /* What Create keeps for the next world; Start a new brief and the app
+         settings reset (RESET_KEYS) clear it. Named recipes stay. */
+      const CREATE_STORAGE_KEYS = Object.freeze([
+        'fantasymap.worldBrief',
+        'fantasymap.worldBriefTouched',
+        'cartovox.nationBrief',
+        'cartovox.generationOptions',
+        'fantasymap.planetProfile',
+        'cartovox.settingsDraft.v1',
+        'cartovox.tectonicIntent',
+        'cartovox.tectonicIntentDraft',
+        'fantasymap.candidateWorkspace',
+        'cartovox.worldCanvasDraft',
+      ]);
+
+      function forgetCreateStorage() {
+        CREATE_STORAGE_KEYS.forEach((key) => {
+          try { globalThis.localStorage?.removeItem(key); } catch (_error) { /* nothing kept */ }
+        });
+      }
+
+      /* Start a new brief: every input to its default and nothing remembered
+         left; one Undo. The settings reset runs it without asking or Undo. */
       async function resetAllCreateInputs(options = {}) {
         const count = Object.keys(collectSettingsOverrides()).length;
         const hasImport = Boolean(state.terrainImportUpload);
@@ -273,12 +296,13 @@
         // Asked already (leaveImportForGenerate); a click passes its event.
         const confirmed = options?.confirmed === true || await actions.requestConfirmation({
           eyebrow: 'Create',
-          title: 'Return every Create input to default?',
+          title: 'Start a new brief?',
           description: [
-            'This resets world shape, seed, Quick/atlas output choices, World Brief,',
-            'Advanced changes, imported or drawn terrain, the realm roster, and applied',
-            'tectonic intent. Saved worlds and named recipes are not deleted.',
+            'This clears every Create input, including what it remembers from earlier',
+            'sessions: shape, seed, outputs, World Brief, Advanced changes, terrain,',
+            'realm roster, tectonic plan and shortlist. Saved worlds and named recipes are not deleted.',
             'Saved drawing drafts remain in Drawings & drafts.',
+            'You can undo this while the page is open.',
             (count || hasImport || nationCount || hasTectonicIntent)
               ? ` Pending work found: ${count} Advanced change${count === 1 ? '' : 's'}`
                 + `${hasImport ? ', imported terrain' : ''}`
@@ -286,7 +310,7 @@
                 + `${hasTectonicIntent ? ', tectonic intent' : ''}.`
               : '',
           ].filter(Boolean).join(' '),
-          confirmLabel: 'Reset Create inputs',
+          confirmLabel: 'Start a new brief',
         });
         if (!confirmed) return false;
 
@@ -295,30 +319,41 @@
           return false;
         }
 
-        // The preset's schema and the planet's composition come back from the
-        // server, so the button says so rather than sitting still under the
-        // closed dialog. Quick by nature; no held notice.
-        await actions.trackWork(async () => {
-          if (elements.headerSeedInput) elements.headerSeedInput.value = '60613';
-          services.createGenerationControlsDomain.resetPreferences();
-          actions.syncPresetUI('balanced');
-          await services.planetClassificationDomain.reset();
-          actions.applyStarterBrief('balanced', true);
-          await loadSettingsSchema({ reset: true });
-          services.nationBriefDomain.clear();
-          services.tectonicDirectorDomain.clearAll();
-          actions.clearTerrainImport();
-          await services.worldCanvasDomain.clearDraft();
-          actions.clearDomesticationIntent();
-          forgetSettingsDraft();
-          setRecipeStatus('All pending Create inputs returned to built-in defaults.');
-          actions.renderCreateContractInputs();
-          actions.loadCreationChecklist();
-        }, {
-          control: document.getElementById('btn-reset-create-defaults'),
-          working: 'Resetting…',
-          notice: false,
-        });
+        const undo = options?.undo === false ? null
+          : await services.createRememberedDomain.snapshot(CREATE_STORAGE_KEYS);
+        services.createRememberedDomain?.pause?.();
+        try {
+          // The preset's schema and the planet's composition come back from the
+          // server, so the button says so rather than sitting still under the
+          // closed dialog. Quick by nature; no held notice.
+          await actions.trackWork(async () => {
+            if (elements.headerSeedInput) elements.headerSeedInput.value = '60613';
+            services.createGenerationControlsDomain.resetPreferences();
+            actions.syncPresetUI('balanced');
+            await services.planetClassificationDomain.reset();
+            actions.applyStarterBrief('balanced', true);
+            await loadSettingsSchema({ reset: true });
+            services.nationBriefDomain.clear();
+            services.tectonicDirectorDomain.clearAll();
+            actions.clearTerrainImport();
+            await services.worldCanvasDomain.clearDraft();
+            actions.clearDomesticationIntent();
+            forgetSettingsDraft();
+            forgetCreateStorage();
+            actions.restoreCandidateWorkspace();
+            actions.renderSeedGrid(state.candidateWorlds || []);
+            setRecipeStatus('All pending Create inputs returned to built-in defaults.');
+            actions.renderCreateContractInputs();
+            actions.loadCreationChecklist();
+          }, {
+            control: document.getElementById('btn-reset-create-defaults'),
+            working: 'Resetting…',
+            notice: false,
+          });
+        } finally {
+          services.createRememberedDomain?.resume?.();
+        }
+        if (undo) services.createRememberedDomain.offerUndo(undo);
         return true;
       }
 

@@ -93,6 +93,11 @@
       return Array.isArray(rows) ? JSON.parse(JSON.stringify(rows)) : [];
     }
 
+    // A row's browser-only key (create-remembered.js); never sent.
+    function rowKey() {
+      return `realm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    }
+
     function create(context = {}) {
       const doc = context.document || {};
       const state = context.state || {};
@@ -235,6 +240,7 @@
         realm.government = input;
         delete realm.government_error;
         touch(realm, 'government', 'government_error');
+        edited(realm);
         row?.querySelector?.('[data-government-error]')?.remove?.();
         const summary = row?.querySelector?.('.nation-government > summary .side-note');
         if (summary) summary.textContent = governmentInput(input) ? 'Your choices' : 'Optional';
@@ -255,7 +261,8 @@
           const saved = JSON.parse(storage.getItem(STORE) || '{}');
           rosterDocument = saved.document && typeof saved.document === 'object'
             && !Array.isArray(saved.document) ? saved.document : {};
-          return copyRows(saved.realms);
+          return copyRows(saved.realms).map(row => (row && typeof row === 'object'
+            && !row.key ? { ...row, key: rowKey() } : row));
         } catch (error) {
           return [];
         }
@@ -266,6 +273,15 @@
           storage.setItem(STORE, JSON.stringify(Object.keys(rosterDocument).length
             ? { realms: roster.realms, document: rosterDocument } : { realms: roster.realms }));
         } catch (error) { /* private mode retains the in-memory roster */ }
+        context.onRosterChange?.();
+      }
+
+      // Changed in this session: no longer a remembered realm.
+      function edited(realm) {
+        if (!realm?.key) return;
+        context.onEdited?.(realm.key);
+        const index = roster.realms.indexOf(realm);
+        if (index >= 0) doc.querySelector?.(`[data-realm-index="${index}"] .nation-earlier-tag`)?.remove?.();
       }
 
       /* A realm read from a saved roster carries the record it was read
@@ -335,6 +351,7 @@
         }
         host.innerHTML = roster.realms.map((realm, index) => `
           <div class="nation-realm" data-realm-index="${index}">
+            ${context.isEarlier?.(realm.key) ? '<p class="nation-earlier-tag" data-i18n="Named in an earlier session">Named in an earlier session</p>' : ''}
             <div class="nation-realm-row">
               <input data-realm-field="name" placeholder="Realm name"
                      value="${escapeHtml(realm.name || '')}" maxlength="120" data-i18n-attrs="placeholder">
@@ -482,6 +499,7 @@
           ? (value === '' ? undefined : Number(value))
           : value;
         touch(roster.realms[index], FIELD_KEYS[field] || field);
+        edited(roster.realms[index]);
         if (field === 'language_family') touch(roster.realms[index], 'language_family_mode');
         if (field === 'language_family' && !value) {
           roster.realms[index].language_family_mode = 'prefer';
@@ -523,7 +541,7 @@
 
       function addRealm() {
         roster.realms.push({
-          name: '', capital: '', identity: '', language_family: '',
+          key: rowKey(), name: '', capital: '', identity: '', language_family: '',
           language_family_mode: 'prefer',
         });
         invalidateCheck();
@@ -538,6 +556,33 @@
         save();
         render();
         return true;
+      }
+
+      function named() {
+        return roster.realms.filter(realm => String(realm.name || '').trim())
+          .map(realm => ({ key: realm.key, name: String(realm.name).trim(),
+            capital: String(realm.capital || '').trim() }));
+      }
+
+      // Chosen by name from Create's remembered list, so it does not ask.
+      function removeKeys(keys) {
+        const gone = new Set(keys || []);
+        const before = roster.realms.length;
+        roster.realms = roster.realms.filter(realm => !gone.has(realm.key));
+        if (roster.realms.length === before) return 0;
+        if (!roster.realms.length) rosterDocument = {};
+        invalidateCheck();
+        save();
+        if (initialized) render();
+        return before - roster.realms.length;
+      }
+
+      function reload() {
+        roster.realms = read();
+        invalidateCheck();
+        if (initialized) render();
+        context.onRosterChange?.();
+        return roster.realms.length;
       }
 
       /* A normalised realm roster (from a world recipe or a saved world)
@@ -555,6 +600,7 @@
           .slice(0, MAX_REALMS)
           .map((realm) => {
             const row = {
+              key: rowKey(),
               name: String(realm.name || ''),
               capital: String(realm.capital || ''),
               identity: String(realm.identity || ''),
@@ -693,7 +739,7 @@
         if (event.target.closest?.('[data-government-clear], [data-government-preview-retry]')) {
           const realm = roster.realms[Number(event.target.closest('[data-realm-index]').dataset.realmIndex)];
           if (!realm) return;
-          if (event.target.closest('[data-government-clear]')) { delete realm.government; delete realm.government_error; touch(realm, 'government', 'government_error'); invalidateCheck(); save(); render(); }
+          if (event.target.closest('[data-government-clear]')) { delete realm.government; delete realm.government_error; touch(realm, 'government', 'government_error'); edited(realm); invalidateCheck(); save(); render(); }
           else { governmentView(realm).stamp = ''; previewGovernment(realm); }
           return;
         }
@@ -702,7 +748,7 @@
         }
         if (event.target.closest?.('[data-realm-unpin]')) {
           const row = roster.realms[Number(event.target.closest('[data-realm-index]').dataset.realmIndex)];
-          if (row) { delete row.lat; delete row.lon; touch(row, 'homeland'); invalidateCheck(); save(); render(); }
+          if (row) { delete row.lat; delete row.lon; touch(row, 'homeland'); edited(row); invalidateCheck(); save(); render(); }
           return;
         }
         if (!event.target.closest?.('[data-realm-remove]')) return;
@@ -768,6 +814,7 @@
         if (!roster.realms.includes(pin.realm) || state.activeWorldId !== pin.worldId) { closePin(); return false; }
         Object.assign(pin.realm, { lat: pin.lat, lon: pin.lon, radius_km: pin.radius_km });
         touch(pin.realm, 'homeland');
+        edited(pin.realm);
         invalidateCheck(); save(); render(); closePin();
         return true;
       }
@@ -778,6 +825,7 @@
         if (!host) return controller;
         initialized = true;
         roster.realms = read();
+        if (roster.realms.length) save();
         listen(doc.getElementById?.('btn-add-realm'), 'click', addRealm);
         listen(doc.getElementById?.('btn-check-realms'), 'click', check);
         listen(host, 'input', handleInput);
@@ -845,6 +893,9 @@
         renderVerdicts,
         addRealm,
         clear,
+        named,
+        removeKeys,
+        reload,
         openPin,
         applyPin,
         state: () => ({

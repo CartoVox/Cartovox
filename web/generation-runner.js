@@ -411,6 +411,9 @@
             && !await resolveUncheckedImport()) {
           return false;
         }
+        // Remembered inputs from an earlier session are asked about once.
+        if (context.confirmRemembered && !await context.confirmRemembered()) return false;
+        if (!initialized || state.isGenerating) return false;
 
         const imported = state.terrainImportUpload;
         // The Build step's "Name this world"; blank keeps the generated name.

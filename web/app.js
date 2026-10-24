@@ -195,6 +195,7 @@ Object.defineProperties(appServices, {
   testerReportsDomain: { get: () => testerReportsDomain },
   tectonicDirectorDomain: { get: () => tectonicDirectorDomain },
   nationBriefDomain: { get: () => nationBriefDomain },
+  createRememberedDomain: { get: () => createRememberedDomain },
   briefFamilyRulesDomain: { get: () => briefFamilyRulesDomain },
   tonguesDomain: { get: () => tonguesDomain },
   worldBriefDomain: { get: () => worldBriefDomain },
@@ -524,6 +525,9 @@ const renderStudioDomain = appActions.composeRenderStudioDomain();
 const testerReportsDomain = workspaceAssets.defer('world', () => appActions.composeTesterReportsDomain());
 
 const tectonicDirectorDomain = appActions.composeTectonicDirectorDomain();
+
+const createRememberedDomain = workspaceAssets.defer('create', () => appActions.composeCreateRememberedDomain(),
+  { render: () => [], isEarlier: () => false, markEdited: () => {}, pause: () => {}, resume: () => {} });
 
 const nationBriefDomain = appActions.composeNationBriefDomain();
 
