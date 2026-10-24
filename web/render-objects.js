@@ -254,6 +254,31 @@
     }).sort((a, b) => a.i - b.i).map(value => value.item);
   }
 
+  const say = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => Object.hasOwn(values, name) ? String(values[name]) : match);
+
+  /* Why one object field cannot be applied, in words, or '' when it can.
+     The browser's own refusal is a bubble the desktop window may never
+     show, so Apply used to do nothing at all: a height of 0.2 stayed in
+     the field, looked accepted, and was never saved. */
+  function fieldRefusal(input) {
+    const validity = input?.validity;
+    if (!validity || validity.valid) return '';
+    const label = input.closest?.('label');
+    const named = [...(label?.childNodes || [])].filter(child => child.nodeType === 3)
+      .map(child => child.textContent).join(' ').replace(/\s+/g, ' ').trim();
+    const field = named || input.getAttribute?.('aria-label') || input.id || 'This field';
+    if (input.type !== 'number') return say('{field} needs a value.', {field});
+    const min = input.getAttribute('min'), max = input.getAttribute('max');
+    const step = input.getAttribute('step');
+    const range = min !== null && max !== null ? {field, min, max} : null;
+    if (validity.stepMismatch && step && step !== 'any' && range) {
+      return say('{field} takes steps of {step}, from {min} to {max}. Nothing was applied.', {...range, step});
+    }
+    if (range) return say('{field} must be a number from {min} to {max}. Nothing was applied.', range);
+    return say('{field} must be a number. Nothing was applied.', {field});
+  }
+
   function create({document: doc, studio, state, changed, renderLayers, message,
                    request, requestConfirmation, settings, history, selectionChanged, URL: urls}) {
     const structureTools = isNode ? require('./render-structures.js') : globalThis.AtlasRenderStructures;
@@ -3427,7 +3452,19 @@
     function applyFields() {
       const item = current();
       if (!item || locked(item)) return;
-      if (![...node('render-object-fields').querySelectorAll('input')].every(el => el.reportValidity())) return;
+      const status = node('render-object-status');
+      const refused = [...node('render-object-fields').querySelectorAll('input')]
+        .find(el => !el.checkValidity());
+      if (refused) {
+        const why = fieldRefusal(refused);
+        if (status) status.textContent = why;
+        message(why);
+        refused.setAttribute('aria-invalid', 'true');
+        refused.focus?.();
+        return;
+      }
+      for (const el of node('render-object-fields').querySelectorAll('[aria-invalid]')) el.removeAttribute('aria-invalid');
+      if (status) status.textContent = '';
       const value = {...item};
       for (const key of numericKeys) value[key] = node(`render-object-${key}`).value;
       for (const key of ['dash', 'cap', 'join', 'door_state', 'texture', 'blend']) value[key] = node(`render-object-${key}`).value;
@@ -4141,5 +4178,5 @@
       resetHistory() { undo.length = redo.length = 0; signature = ''; }, dispose};
   }
 
-  return {validate, validateLayers, validateGroups, compositeChain, groupState, layeredObjects, DEFAULT_LAYERS, MAX_LAYERS, create, CAPTION_PATH_KINDS, MAX_OBJECTS, PAGE_SIZE};
+  return {validate, validateLayers, validateGroups, compositeChain, groupState, layeredObjects, fieldRefusal, DEFAULT_LAYERS, MAX_LAYERS, create, CAPTION_PATH_KINDS, MAX_OBJECTS, PAGE_SIZE};
 }));
