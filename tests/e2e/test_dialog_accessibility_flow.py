@@ -135,13 +135,20 @@ def test_story_pin_questions_and_the_rebuild_review_are_reachable_dialogs(atlas_
     # The Story pin tool asks these three questions where the map is clicked.
     page.evaluate('void window.mapEditor.promptStoryPin(12.5, -40)')
     dialog = page.locator('#text-input-modal:not(.hidden)')
-    for title, answer, action in [('Name this story pin', 'The Lantern', 'Continue'),
-                                  ('Choose a landmark kind', 'Observatory', 'Continue'),
-                                  ('Add story-pin lore', 'A dome above the harbour.', 'Add story pin')]:
+    # The landmark-or-magic question (c21de08b) asks with two buttons and no
+    # field; the others take a typed answer.
+    for title, answer, action, buttons in [
+            ('Name this story pin', 'The Lantern', 'Continue', ['Cancel', 'Continue']),
+            ('Choose a landmark kind', 'Observatory', 'Continue', ['Cancel', 'Continue']),
+            ('Is The Lantern a place of magic?', None, 'A landmark',
+             ['Cancel', 'A place of magic', 'A landmark']),
+            ('Add story-pin lore', 'A dome above the harbour.', 'Add story pin',
+             ['Cancel', 'Add story pin'])]:
         expect(page.locator('#text-input-title')).to_have_text(title)
-        assert_dialog_is_exposed(atlas_page, dialog, title, ['Cancel', action])
-        field = dialog.locator('#text-input-value:visible, #text-input-textarea:visible')
-        field.fill(answer)
+        assert_dialog_is_exposed(atlas_page, dialog, title, buttons)
+        if answer is not None:
+            field = dialog.locator('#text-input-value:visible, #text-input-textarea:visible')
+            field.fill(answer)
         dialog.get_by_role('button', name=action, exact=True).click()
     expect(dialog).to_be_hidden()
     page.wait_for_function('window.mapEditor.pendingEdits.custom_pois.length === 1')

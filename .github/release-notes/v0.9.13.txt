@@ -133,6 +133,14 @@ This note grows as the work lands.
   town again from Settlement Studio.
 - Travel's From and To lists offer every settlement in the world, not only
   the larger ones.
+- Make › For the table also starts a town, a furnished room or encounter, or
+  tonight's session, each in numbered steps.
+- The scene library opens on your saved scenes, newest first, each with a
+  picture of its map, its world and when it was last edited.
+- A new scene is sized in feet or metres and says when it is ready to edit;
+  shapes show their width, depth and height in the scene's units, the whole
+  sheet and anything just added stay in view, and the scene's own search
+  gives distinct results that land on the whole field.
 
 ## The living world
 
@@ -174,8 +182,18 @@ This note grows as the work lands.
   recycled over land, or not traced at all, and opens the moisture map on
   that share.
 
+## Saving, updating and the Library
+
+- On a laptop, the world to continue is a shorter band beside its map, so
+  your other worlds show without scrolling.
+
 ## Settings and the app
 
 - A button no longer leaves an empty tooltip box behind when its text clears
   while the pointer is over it.
-
+- Search finds tools by the names people use for them (Tabletop or VTT,
+  Settlement Studio or town generator, Scene Studio or battle map, every
+  Sculpt tool) first, and says where each opens and what it is for.
+- Find places, Write a scene here, the story pin's questions, the rebuild
+  review and Search are complete dialogs for screen readers: every field
+  named, focus inside, and the rest of the app out of reach.
