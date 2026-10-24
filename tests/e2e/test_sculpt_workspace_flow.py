@@ -88,7 +88,9 @@ def test_sculpt_docks_beside_the_map_and_keeps_the_camera_and_tiles_registered(a
         # author's zoom, pan and projection stay as they were.
         raise_sculptor(page)
         _drawing, panel = assert_map_beside_sculpt(page)
-        assert panel['width'] > 400
+        # Explore opens the narrow column (a one-line pane, R02); a column,
+        # not the rail.
+        assert panel['width'] >= 300
         assert camera_of(map_camera_and_box(page)) == camera_of(before)
         assert_map_layers_registered(page)
         # Folded to its rail the column is one icon wide and the map takes
