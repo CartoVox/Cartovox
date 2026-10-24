@@ -217,13 +217,65 @@ def _first(clauses: Sequence[Tuple[int, int]], span: Tuple[int, int]) -> int:
     return 0
 
 
+#: Where the Build step's account files each state: in place, beaten by a
+#: value the author set by hand, or not part of the build. A saved world's
+#: report says "Not built" of exactly the second and the pending third.
+ACCOUNT_PARTS = {"set": "used", "checked": "used", "approximate": "used",
+                 "manual": "yours",
+                 "pending": "unresolved", "conflict": "unresolved",
+                 "dismissed": "unresolved", "unsupported": "unresolved",
+                 "unread": "unresolved"}
+
+
+def account(ledger: Mapping[str, Any]) -> Dict[str, List[Dict[str, Any]]]:
+    """The ledger as one account of what a build will make of the words.
+
+    ``used`` is what the description has in place, ``yours`` what it asks
+    for that a value set by hand beats, and ``unresolved`` what will not be
+    applied: not applied yet, in conflict, set aside, not modelled, or not
+    understood. Each item keeps its clause, so the account reads as the
+    author's own words.
+    """
+    parts: Dict[str, List[Dict[str, Any]]] = {"used": [], "yours": [], "unresolved": []}
+    for row in ledger.get("rows") or []:
+        for item in row.get("items") or []:
+            state = item.get("state") or "unread"
+            parts[ACCOUNT_PARTS.get(state, "unresolved")].append(
+                {**item, "state": state, "clause": row.get("text") or ""})
+    return parts
+
+
+def saved_planet_profile(world_dir: str) -> Optional[str]:
+    """The planet type a saved world was built as, or None for Earth-like.
+
+    A chosen card records the planet it was searched under; a build records
+    the one it composed in its revision (world/job_runners.py).
+    """
+    import os
+    from .candidate_promise import read as read_promise
+    from .manifest import load_manifest
+    card = ((read_promise(world_dir) or {}).get("contract") or {})
+    if isinstance(card.get("planet_profile"), str) and card["planet_profile"]:
+        return card["planet_profile"]
+    manifest = load_manifest(world_dir) if os.path.isdir(world_dir) else None
+    for revision in reversed((manifest or {}).get("revisions") or []):
+        metadata = revision.get("metadata") if isinstance(revision, Mapping) else None
+        if isinstance(metadata, Mapping) and "planet_profile" in metadata:
+            profile = metadata["planet_profile"]
+            return profile if isinstance(profile, str) and profile else None
+    return None
+
+
 def saved_ledger(brief: Any, checks: Sequence[Mapping[str, Any]],
-                 config: Optional[Mapping[str, Any]] = None) -> Optional[Dict[str, Any]]:
+                 config: Optional[Mapping[str, Any]] = None,
+                 planet_profile: Optional[str] = None) -> Optional[Dict[str, Any]]:
     """The ledger of a saved world's own description, with what it measured.
 
-    Read against the saved brief and the saved world's settings (``config``,
-    world_config.json), so a setting suggestion reads as set exactly where
-    the build used it. None for a world built without a description.
+    Read against the saved brief, the saved world's settings (``config``,
+    world_config.json) and the planet type it was built as, so a suggestion
+    reads as set exactly where the build used it: a planet cue Create showed
+    as set once read "Not built" on the world it built. None for a world
+    built without a description.
     """
     if not isinstance(brief, Mapping) or not str(brief.get("thesis") or "").strip():
         return None
@@ -232,7 +284,8 @@ def saved_ledger(brief: Any, checks: Sequence[Mapping[str, Any]],
     known = {field for field in PlanetConfig.__dataclass_fields__}
     settings = {key: value for key, value in (config or {}).items()
                 if key in known and isinstance(value, (bool, int, float, str))}
-    reading = read_thesis(brief["thesis"], dict(brief), settings=settings)
+    reading = read_thesis(brief["thesis"], dict(brief), settings=settings,
+                          planet_profile=planet_profile)
     return with_outcomes(reading["ledger"], checks)
 
 

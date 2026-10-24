@@ -186,6 +186,10 @@
           // Both are applied through the control that owns them, so the override
           // count, the recipe and Reset all see them like any other change.
           settingsOverrides: () => actions.collectSettingsOverrides(),
+          // The Build step's account lists each Advanced change and can
+          // drop one back to the land shape's value.
+          advancedChanges: () => services.advancedSettingsDomain?.changes?.() || [],
+          revertSetting: name => services.advancedSettingsDomain?.revertSetting?.(name),
           reviewSetting: setting => actions.openAdvancedSettings({setting}),
           placementAnchors: () => services.nationBriefDomain?.payload?.() || null,
           prepareRestore: () => services.planetClassificationDomain.ready(),

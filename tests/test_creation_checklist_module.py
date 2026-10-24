@@ -209,7 +209,8 @@ def test_build_review_and_costs_refresh_without_a_setup_window():
     assert result["initialized"] is True
     assert result["stored"] is True
     assert result["costs"]["quick"]["time"] == "1–2 min"
-    assert "1 changed · 1 affecting the physical simulation" in result["review"]
+    # Which settings changed is the Build step's account of the brief now.
+    assert "Changed settings" not in result["review"]
     assert "Maps &lt;script&gt;" in result["review"]
     assert "Saved &amp; portable" in result["review"]
     assert "Clashing &lt;choices&gt;" in result["review"]

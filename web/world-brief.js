@@ -289,6 +289,10 @@
       let touched = new Set();
       /* What the last change of geography did to the sheet, said beside it. */
       let lastSwitch = null;
+      /* The Build step's account as last painted, and the author's own
+         answer to whether it stands open (null until they toggle it). */
+      let lastAccountMarkup = null;
+      let accountOpen = null;
       const limits = BriefLimits.create({document: doc,
         read: () => state.activeBrief || {},
         loadCatalog: async () => (await loadVocabulary()).limits,
@@ -1861,6 +1865,7 @@
           lastReading = data;
           state.briefReading = data;
           renderReading(host, data);
+          renderAccount();
           renderPlaces({background:true});
           renderMessages(data.messages || []);
           limits.reading(data.search_contract);
@@ -1869,6 +1874,7 @@
           if (initialized && version === readingVersion) {
             lastReading = null;
             state.briefReading = null;
+            renderAccount();
             limits.reading(null, 'Could not refresh the latest checks. Retry checks before relying on this reading.');
             paint(host, '<p class="brief-message error" role="status">Could not refresh the search checks. <button type="button" class="text-btn" data-reading-retry data-i18n="Retry search checks">Retry search checks</button> before relying on this reading.</p>');
           }
@@ -1876,6 +1882,81 @@
         } finally {
           if (version === readingVersion) readingInFlight = false;
         }
+      }
+
+      /* ---- the Build step's account -------------------------------------- */
+
+      /* The sheet's own values that beat the land shape's starting ones:
+         every control the author set that holds something other than what
+         the shape would have put there. A new shape keeps them (see
+         applyStarter); the account says so before the build, not after. */
+      function keptChoices() {
+        const starter = starterFor(state.activePreset || state.activeBrief?.topology?.archetype);
+        if (!starter?.brief || !state.activeBrief) return [];
+        // A control the reading already reports -- beating a phrase of the
+        // description, or holding what one asks for -- is said once, there.
+        const account = lastReading?.account || {};
+        const reported = new Set([...(account.yours || []), ...(account.used || [])]
+          .flatMap(item => Object.keys(CONTROL_FIELDS)
+            .filter(id => CONTROL_FIELDS[id].includes(item.field))));
+        return [...touched].filter(id => doc.getElementById?.(id) && !reported.has(id)
+          && (CONTROL_FIELDS[id] || []).some(path => comparable(path, getPath(state.activeBrief, path))
+            !== comparable(path, getPath(starter.brief, path))))
+          .map(id => ({ kind: 'brief', control: id, label: controlLabel(id),
+            value: controlState(id).text, shape: starter.name || state.activePreset }));
+      }
+
+      /* The Advanced values changed from the land shape's own, less those a
+         suggestion of the reading already reports. */
+      function advancedChoices() {
+        const reported = new Set((lastReading?.account?.yours || []).flatMap(item =>
+          String(item.field || '').startsWith('settings.') ? item.field.slice(9).split('+') : []));
+        const shape = starterFor(state.activePreset)?.name || state.activePreset || '';
+        const unit = row => (row.unit ? ` ${row.unit}` : '');
+        return (context.advancedChanges?.() || []).filter(row => !reported.has(row.name))
+          .map(row => ({ kind: 'advanced', name: row.name, label: row.label, shape,
+            value: `${row.value}${unit(row)}`, preset: `${row.preset}${unit(row)}` }));
+      }
+
+      function renderAccount() {
+        const host = doc.getElementById?.('create-build-account');
+        if (!host) return;
+        const markup = lastReading?.account
+          ? Ledger.accountMarkup(lastReading.account, [...keptChoices(), ...advancedChoices()],
+            { open: accountOpen ?? undefined }) : '';
+        if (markup === lastAccountMarkup) return;
+        host.innerHTML = markup;
+        lastAccountMarkup = markup;
+      }
+
+      /* A choice back to what the land shape starts with: the sheet takes
+         the shape's value and the control is no longer the author's. */
+      function useStarterValue(id) {
+        const starter = starterFor(state.activePreset);
+        if (!starter?.brief || !state.activeBrief || !CONTROL_FIELDS[id]) return false;
+        CONTROL_FIELDS[id].forEach(path => setPath(state.activeBrief, path, getPath(starter.brief, path)));
+        touched.delete(id);
+        saveTouched();
+        fillForm(state.activeBrief);
+        save();
+        return true;
+      }
+
+      async function onAccountClick(event) {
+        const button = event.target?.closest?.('[data-account-apply], [data-account-starter], [data-account-revert]');
+        if (!button) return;
+        if (button.dataset.accountApply) {
+          const cue = actionableCues().find(row => row.field === button.dataset.accountApply);
+          if (cue) await applyCueBatch([cue]);
+        } else if (button.dataset.accountStarter) {
+          useStarterValue(button.dataset.accountStarter);
+        } else if (context.revertSetting?.(button.dataset.accountRevert)) {
+          scheduleReading();
+        }
+      }
+
+      function onAccountToggle(event) {
+        if (event?.target?.matches?.('[data-account-fold]')) accountOpen = Boolean(event.target.open);
       }
 
       /* Applying a cue means writing it into the control that owns it —
@@ -2152,6 +2233,8 @@
         LIVE_TEXT_FIELDS.forEach(id =>
           listen(doc.getElementById?.(id), 'input', scheduleReading));
         listen(doc.getElementById?.('brief-thesis-reading'), 'click', onReadingClick);
+        listen(doc.getElementById?.('create-build-account'), 'click', onAccountClick);
+        listen(doc.getElementById?.('create-build-account'), 'toggle', onAccountToggle, true);
         listen(doc.getElementById?.('brief-thesis-reading'), 'change', onCueSelection);
         listen(doc.getElementById?.('brief-thesis-reading'), 'input', onReviewFilter);
         listen(doc.getElementById?.('settings-body'), 'input', scheduleReading);
@@ -2170,6 +2253,8 @@
         listen(doc.defaultView, 'atlas:interface-language-changed', () => {
           if(lastReading)renderReading(doc.getElementById?.('brief-thesis-reading'),lastReading);
           else syncCueSelection();
+          lastAccountMarkup = null;
+          renderAccount();
         });
         listen(doc.defaultView, 'atlas:interface-language-changed', () => positioning.sync(doc.getElementById?.('brief-placed-features')));
         listen(doc.defaultView, 'atlas:interface-language-changed', () => sizing.sync(doc.getElementById?.('brief-placed-features')));
@@ -2200,6 +2285,7 @@
         readingInFlight = false;
         // The next controller paints into a panel it has never painted into.
         lastMarkup = null;
+        lastAccountMarkup = null;
         initialized = false;
         selectedCues.clear();
         limits.dispose();
@@ -2226,6 +2312,9 @@
         unappliedCues,
         actionableCues,
         dismissCue: (cue, dismissed = true) => setDismissed(cue, dismissed),
+        renderAccount,
+        keptChoices,
+        useStarterValue,
         pendingSuggestions,
         useExample,
         dispose,

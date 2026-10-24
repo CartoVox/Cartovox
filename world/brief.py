@@ -2072,7 +2072,7 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
 
     # --- what the author set by hand, and what they dismissed ---------------
     _mark_overrides(cues, settings, touched)
-    from .thesis_ledger import build as build_ledger, clause_at
+    from .thesis_ledger import account as ledger_account, build as build_ledger, clause_at
     dismissed = {(row["field"], row["clause"]) for row in brief.get("dismissed") or []
                  if not row.get("phrase")}
     settled = {(row["field"], row["clause"], row["phrase"])
@@ -2148,6 +2148,9 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
         # What the description asked for, clause by clause, and what became
         # of each request (world/thesis_ledger.py).
         "ledger": ledger,
+        # The same, as the Build step's account: what will be used, what a
+        # value set by hand beats, and what will not be applied.
+        "account": ledger_account(ledger),
         # The planet chosen brings its own checks (an Ice age's ground for
         # its ice sheets): "What the search checks" lists the ones the
         # search makes, which used to leave them out.

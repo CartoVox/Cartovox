@@ -620,13 +620,10 @@
           host.textContent = 'Loading run details…';
           return;
         }
-        const names = Object.keys(collectSettingsOverrides());
-        const deep = names.filter(name => state.settingsHelp?.[name]?.cost?.id === 'deep');
+        // Which settings changed, and what each one beats, is the Build
+        // step's account of the brief (world-brief.js renderAccount).
         const plan = checklist.plan;
-        host.innerHTML = `<section><h4 data-i18n="Changed settings">Changed settings</h4><p>${names.length
-          ? `${names.length} changed · ${deep.length} affecting the physical simulation.`
-          : 'The preset settings are unchanged.'}</p></section>
-          <section><h4 data-i18n="Expected outputs">Expected outputs</h4><ul>${(plan.outputs || []).map(output =>
+        host.innerHTML = `<section><h4 data-i18n="Expected outputs">Expected outputs</h4><ul>${(plan.outputs || []).map(output =>
             `<li><strong>${escapeHtml(output.name)}</strong> · ${escapeHtml(output.detail)}</li>`
           ).join('')}</ul></section>${(plan.exclusions || []).length
           ? `<section><h4 data-i18n="Incompatible choices">Incompatible choices</h4><ul>${plan.exclusions.map(row =>

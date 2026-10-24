@@ -3157,6 +3157,35 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
 
 :where(body.create-workspace-ready) #tab-explorer #create-contract-inputs { min-width: 0; }
 
+/* How the brief resolves (brief-ledger.js accountMarkup): three parts, each
+   row the request, why it stands where it does, and its fix. The rows keep
+   the requirement ledger's state edges. */
+:where(body.create-workspace-ready) #tab-explorer .create-build-account:empty { display: none; }
+
+:where(body.create-workspace-ready) #tab-explorer .create-build-account-fold {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--rule-2);
+  background: var(--sheet-2);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+
+:where(body.create-workspace-ready) #tab-explorer .create-build-account-fold > summary { cursor: pointer; }
+:where(body.create-workspace-ready) #tab-explorer .create-build-account-fold > summary strong { color: var(--ink); font-weight: 500; }
+:where(body.create-workspace-ready) #tab-explorer .account-part { margin-top: var(--space-3); }
+
+:where(body.create-workspace-ready) #tab-explorer .account-part h4 {
+  margin: 0;
+  color: var(--ink);
+  font: 600 var(--text-sm)/1.3 var(--sans);
+}
+
+:where(body.create-workspace-ready) #tab-explorer .account-items { margin: var(--space-1) 0 0; padding: 0; list-style: none; }
+:where(body.create-workspace-ready) #tab-explorer .account-item { overflow-wrap: anywhere; }
+:where(body.create-workspace-ready) #tab-explorer .account-item strong { color: var(--ink); font-weight: 500; }
+:where(body.create-workspace-ready) #tab-explorer .account-more > summary { margin-top: var(--space-1); color: var(--ink-3); cursor: pointer; }
+
 /* What an earlier session left in Create (create-remembered.js): a quiet
    band under Describe's head that names each thing with its own Remove,
    and on Build the nations going in and the one question. */

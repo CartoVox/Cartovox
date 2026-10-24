@@ -792,3 +792,69 @@ def test_comma_labels_and_repeated_labels_preserve_their_separate_measurements()
     assert result['collected'][:3]==result['old']
     assert result['collected'][3]=={'rule':'high mountains'}
     assert result['unchanged']
+
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_build_account_names_the_choices_that_beat_the_shape_and_drops_one_back():
+    from world.brief import list_starter_briefs, starter_brief
+    starters = list_starter_briefs()
+    shape = next(row["id"] for row in starters if not row["planet_profile"]
+                 and row["id"] != "balanced"
+                 and starter_brief(row["id"])["climate"]["wetness"] != "lush"
+                 and starter_brief(row["id"])["geology"]["coasts"] != "broken")
+    result = _run_verbatim(f"""
+      const rows={{}};
+      const storage={{getItem:key=>rows[key]??null,setItem(key,value){{rows[key]=value;}}}};
+      for (const id of ['brief-geography-note','brief-thesis-reading','create-build-account'])
+        controls[id]=node(id);
+      const state={{activePreset:'balanced',activeBrief:null,briefStarters:[]}};
+      // The reading reports the coasts as beating a phrase of the description.
+      const ACCOUNT={{used:[{{state:'set',field:'geology.age',label:'young geology',clause:'young land'}}],
+        yours:[{{state:'manual',field:'geology.coasts',label:'drowned coasts',
+          clause:'drowned shores',overrides:{{by:'brief',current:'Broken'}}}}],
+        unresolved:[{{state:'pending',field:'civilisation.maritime',label:'a sea-dominant civilisation',
+          clause:'seafaring cities'}}]}};
+      const fetch=async url=>({{ok:true,json:async()=>(String(url).includes('/reading')
+        ? {{account:ACCOUNT,cues:[],ledger:{{rows:[]}}}} : {{briefs:STARTERS}})}});
+      const controller=worldBrief.create({{document,state,storage,fetch,
+        advancedChanges:()=>[{{name:'sea_level',label:'Sea level',value:0.6,preset:0.5,unit:''}}]}});
+      controller.init();
+      (async()=>{{
+        await controller.load();
+        controls['brief-wetness'].value='lush';controls['brief-wetness'].emit('change');
+        controls['brief-coasts'].value='broken';controls['brief-coasts'].emit('change');
+        state.activePreset='{shape}';
+        controller.applyStarter('{shape}',false);
+        const before=controller.keptChoices();
+        await controller.readThesis();
+        const reported=controller.keptChoices();
+        const markup=controls['create-build-account'].innerHTML;
+        const dropped=controller.useStarterValue('brief-wetness');
+        process.stdout.write(JSON.stringify({{before,reported,markup,dropped,
+          wetness:state.activeBrief.climate.wetness,touched:controller.state().touched,
+          after:controller.keptChoices()}}));
+        controller.dispose();
+      }})();
+    """, STARTERS=starters)
+    own = starter_brief(shape)
+    name = next(row["name"] for row in starters if row["id"] == shape)
+    assert {row["control"] for row in result["before"]} == {"brief-wetness", "brief-coasts"}
+    assert all(row["kind"] == "brief" and row["shape"] == name for row in result["before"])
+    # Said once: the coasts beat a phrase, so the reading's row carries them.
+    assert [row["control"] for row in result["reported"]] == ["brief-wetness"]
+    markup = result["markup"]
+    for title in ("Will be used", "Your earlier choices that win",
+                  "Will not be applied or unresolved"):
+        assert title in markup
+    assert 'data-account-starter="brief-wetness"' in markup
+    assert 'data-account-apply="geology.coasts"' in markup
+    assert 'data-account-apply="civilisation.maritime"' in markup
+    assert 'data-account-revert="sea_level"' in markup
+    assert "3 of your choices win" in markup
+    # Dropping the override puts the shape's value back, and the control is
+    # no longer the author's.
+    assert result["dropped"] is True
+    assert result["wetness"] == own["climate"]["wetness"]
+    assert "brief-wetness" not in result["touched"]
+    assert result["after"] == []

@@ -95,5 +95,84 @@
       </details>`;
     }
 
-    return { STATES, LABELS, counts, summary, markup, stateOf };
+    /* The Build step's one account of the brief, read before a world is
+       made: what will be used, which of the author's earlier choices win,
+       and what will not be applied, each with why and, where there is one,
+       the fix. ``account`` is the reading's (world/thesis_ledger.py
+       account); ``choices`` are the sheet's own values that beat the land
+       shape's starting ones (world-brief.js keptChoices). A saved world's
+       report says "Not built" of exactly the second part and of what the
+       third part leaves "Not applied yet". */
+    const ACCOUNT_SHOWN = 5;
+    const ACCOUNT_USED = new Set(['set', 'checked', 'approximate']);
+    const WHY = Object.freeze({
+      pending: 'Not applied yet.',
+      dismissed: 'You said this is not what you meant.',
+      unsupported: 'CartoVox does not make this yet.',
+      unread: 'Not understood, so nothing is set from it.',
+    });
+
+    function accountRow(item) {
+      const fix = (label, attribute, value) =>
+        ` <button type="button" class="text-btn" ${attribute}="${escape(value)}">${escape(t(label))}</button>`;
+      // What CartoVox does not model has no reading of its own: its words.
+      let head = item.label || `“${item.clause}”`;
+      let why = '';
+      let action = '';
+      if (item.kind === 'brief' || item.kind === 'advanced') {
+        // A value on the sheet that beats the land shape's own.
+        head = `${item.label}: ${item.value}`;
+        why = item.kind === 'brief'
+          ? t('Your own choice, kept over {shape}.', { shape: item.shape })
+          : t('Set in Advanced, in place of {preset}.', { preset: item.preset });
+        action = fix('Drop the override', item.kind === 'brief' ? 'data-account-starter'
+          : 'data-account-revert', item.control || item.name);
+      } else if (item.state === 'manual') {
+        why = t('“{clause}” asks for this, but your own {current} wins.',
+          { clause: item.clause, current: item.overrides?.current || '' });
+        action = item.field ? fix('Drop the override', 'data-account-apply', item.field) : '';
+      } else if (item.state === 'unread') {
+        head = `“${item.clause}”`;
+        why = t(WHY.unread);
+      } else if (ACCOUNT_USED.has(item.state)) {
+        why = t(LABELS[item.state]);
+      } else {
+        why = item.note ? say(item.note_i18n, item.note) : t(WHY[item.state] || LABELS[item.state] || '');
+        action = item.state === 'pending' && item.field && item.field !== 'region_briefs'
+          ? fix('Apply', 'data-account-apply', item.field) : '';
+      }
+      const tip = item.clause && item.state !== 'unread' ? ` data-tip="${escape(item.clause)}"` : '';
+      return `<li class="account-item ledger-item is-${escape(item.state || 'manual')}"><strong${tip}>${
+        escape(head)}</strong> <span class="account-why">${escape(why)}</span>${action}</li>`;
+    }
+    function accountPart(key, title, rows) {
+      if (!rows.length) return '';
+      const rest = rows.slice(ACCOUNT_SHOWN);
+      return `<section class="account-part" data-account-part="${key}"><h4>${escape(t(title))}</h4>
+        <ul class="account-items">${rows.slice(0, ACCOUNT_SHOWN).map(accountRow).join('')}</ul>${
+        rest.length ? `<details class="account-more"><summary>${escape(t('{count} more', { count: rest.length }))}</summary>
+          <ul class="account-items">${rest.map(accountRow).join('')}</ul></details>` : ''}</section>`;
+    }
+
+    function accountMarkup(account, choices = [], options = {}) {
+      const used = account?.used || [];
+      const yours = [...(account?.yours || []), ...choices];
+      const unresolved = account?.unresolved || [];
+      if (!used.length && !yours.length && !unresolved.length) return '';
+      const counts = [
+        used.length ? t('{count} will be used', { count: used.length }) : '',
+        yours.length === 1 ? t('1 of your choices wins')
+          : yours.length ? t('{count} of your choices win', { count: yours.length }) : '',
+        unresolved.length ? t('{count} will not be applied', { count: unresolved.length }) : '',
+      ].filter(Boolean).join(' · ');
+      const open = options.open ?? Boolean(yours.length || unresolved.length);
+      return `<details class="create-build-account-fold" data-account-fold${open ? ' open' : ''}>
+        <summary><span class="ledger-head"><strong data-i18n="How your brief resolves">${escape(t('How your brief resolves'))}</strong> · <span data-account-counts>${escape(counts)}</span></span></summary>
+        ${accountPart('used', 'Will be used', used)}
+        ${accountPart('yours', 'Your earlier choices that win', yours)}
+        ${accountPart('unresolved', 'Will not be applied or unresolved', unresolved)}
+      </details>`;
+    }
+
+    return { STATES, LABELS, counts, summary, markup, stateOf, accountMarkup };
   }));

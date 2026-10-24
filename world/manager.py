@@ -405,10 +405,11 @@ def get_world(world_id: str) -> Optional[Dict[str, Any]]:
     # The description is the author's design brief, not a description of
     # the map: beside it, what each clause asked for and what the build
     # measured (world/thesis_ledger.py).
-    from .thesis_ledger import saved_ledger
+    from .thesis_ledger import saved_ledger, saved_planet_profile
     try:
         world["brief_ledger"] = saved_ledger(world.get("brief"), checks,
-                                             saved_config if isinstance(saved_config, dict) else None)
+                                             saved_config if isinstance(saved_config, dict) else None,
+                                             saved_planet_profile(world_dir))
     except Exception:  # A reading that fails must not stop the world opening.
         world["brief_ledger"] = None
     try:
