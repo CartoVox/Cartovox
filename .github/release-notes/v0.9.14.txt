@@ -1,0 +1,5 @@
+CartoVox Delta V13 — in development
+
+Delta V13 is the thirteenth Delta release. Everything below is new or fixed
+since Delta V12, which was shared with invited testers on 24 October 2026.
+This note grows as the work lands.
