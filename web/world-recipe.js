@@ -60,6 +60,7 @@
           summary.override_count === 1 ? '' : 's'}`);
       }
       if (summary.has_brief) parts.push(summary.has_thesis ? 'the World Brief and thesis' : 'the World Brief');
+      else parts.push('an empty World Brief, as the recipe has none');
       if (summary.realm_count) {
         parts.push(`a realm roster of ${summary.realm_count} realm${summary.realm_count === 1 ? '' : 's'}`);
       }
@@ -182,7 +183,11 @@
         if (!options.stay) hooks.switchTab?.('explorer');
         hooks.syncPresetUI?.(recipe.preset);
         await hooks.applyPlanetProfile?.(recipe.planet_profile || 'earthlike');
-        if (recipe.brief) hooks.fillBrief?.(recipe.brief);
+        // The confirmation says the brief is replaced, so a recipe without
+        // one replaces it with an empty one: every control at its default,
+        // no thesis, tongues, placed climates or areas. Skipping the fill
+        // left the last session's brief on the sheet to build with.
+        hooks.fillBrief?.(recipe.brief || {});
         await hooks.loadSettingsSchema?.({ reset: true, values: recipe.overrides || {} });
         applied.push(`${recipe.preset} preset`);
         const count = Object.keys(recipe.overrides || {}).length;
@@ -191,7 +196,7 @@
           hooks.setSeed?.(recipe.seed);
           applied.push(`seed ${recipe.seed}`);
         }
-        if (recipe.brief) applied.push('World Brief');
+        applied.push(recipe.brief ? 'World Brief' : 'empty World Brief');
         if (recipe.planet_profile) applied.push('planet type');
         const realms = hooks.applyNationBrief?.(recipe.nation_brief || null);
         if (realms) applied.push(`realm roster (${realms} realm${realms === 1 ? '' : 's'})`);

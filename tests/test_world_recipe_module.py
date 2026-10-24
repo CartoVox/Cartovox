@@ -197,6 +197,32 @@ def test_replicating_a_world_applies_every_input_in_dependency_order():
     assert result["announcements"][-1][0] == "success"
 
 
+def test_a_recipe_without_a_brief_replaces_the_sheets_brief_with_an_empty_one():
+    """The confirmation says the World Brief is replaced. A recipe with no
+    brief used to skip the fill, so the last session's brief stayed on the
+    sheet and went into the next build."""
+    result = _run(f"""
+      const filled=[];const statuses=[];
+      const hooks={{fillBrief:brief=>filled.push(brief)}};
+      const controller=recipeModule.create({{document,state,Blob,URL,hooks,
+        fetch:async()=>({{}}),requestConfirmation:async options=>{{globalThis.dialog=options;return true;}},
+        setStatus:message=>statuses.push(message)}});
+      const recipe={{...{json.dumps(RECIPE)},brief:null,terrain_import:null}};
+      const applied=await controller.confirmAndApply({{recipe,problems:[],notes:[],
+        summary:{{seed:4471,preset:'inland_sea',override_count:1,has_brief:false,tier:'quick'}}}});
+      const withBrief=await controller.apply({{...{json.dumps(RECIPE)},terrain_import:null}});
+      process.stdout.write(JSON.stringify({{filled,applied,withBrief,statuses,
+        description:globalThis.dialog.description}}));
+    """)
+    assert result["filled"][0] == {}, "an empty brief, not the one already on the sheet"
+    assert result["filled"][1]["thesis"] == "A warm inner sea."
+    assert "empty World Brief" in result["applied"]
+    assert "World Brief" in result["withBrief"] and "empty World Brief" not in result["withBrief"]
+    assert "an empty World Brief, as the recipe has none" in result["description"]
+    assert "This replaces the World Brief" in result["description"]
+    assert "empty World Brief" in result["statuses"][-1]
+
+
 def test_variation_choices_are_applied_only_when_a_recipe_carries_them():
     choices = {"axes": ["mountains"], "strength": 2, "ranking": "fit",
                "keep_disabled": True, "count": 6}

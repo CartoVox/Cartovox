@@ -81,3 +81,42 @@ def test_local_sharing_code_restores_sheet_after_confirmation(atlas_page, tmp_pa
     assert len(expected) == 1
     atlas_page.failures.console_errors.remove(expected[0])
     assert launches == []
+
+
+def test_a_recipe_without_a_brief_loads_an_empty_brief(atlas_page, tmp_path):
+    """The confirmation says the World Brief is replaced; a recipe that has no
+    brief replaces it with an empty one instead of keeping the sheet's."""
+    page = _open_advanced(atlas_page)
+    launches = []
+    page.on('request', lambda request: launches.append(request.url)
+            if request.method == 'POST' and request.url.endswith('/api/generate') else None)
+    page.locator('#brief-tab-story').click()
+    page.locator('#brief-thesis').fill('A brief from an earlier session.')
+    page.locator('#brief-tab-planet').click()
+    page.locator('#brief-temperature').select_option('cold')
+    page.wait_for_function("state.activeBrief?.climate?.temperature === 'cold'")
+    code = page.evaluate("""async () => {
+      const response = await fetch('/api/recipe/code/encode', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({recipe: {kind: 'cartovox-world-recipe', schema_version: 1,
+          seed: 77, preset: 'balanced', overrides: {}, brief: null, tier: 'full'}})});
+      return (await response.json()).code;
+    }""")
+    assert code.startswith('CVX1.')
+    _recipes(page)
+    page.locator('#settings-recipe-code').fill(code)
+    page.locator('#btn-settings-load-code').click()
+    modal = page.locator('#text-input-modal')
+    expect(modal).to_be_visible()
+    expect(modal).to_contain_text('an empty World Brief, as the recipe has none')
+    expect(modal).to_contain_text('This replaces the World Brief')
+    page.screenshot(path=str(tmp_path / 'recipe-without-brief.png'))
+    page.locator('#text-input-submit').click()
+    expect(modal).to_be_hidden()
+    expect(page.locator('#header-seed-input')).to_have_value('77')
+    expect(page.locator('#brief-thesis')).to_have_value('')
+    expect(page.locator('#brief-temperature')).to_have_value('auto')
+    brief = page.evaluate('state.activeBrief')
+    assert brief['thesis'] == '' and brief['climate']['temperature'] == 'auto'
+    expect(page.locator('#settings-recipe-status')).to_contain_text('empty World Brief')
+    assert launches == []
