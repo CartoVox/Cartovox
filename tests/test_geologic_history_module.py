@@ -102,8 +102,10 @@ def test_deep_time_lifecycle_registers_each_owned_listener_once_and_disposes():
     assert result["initialized"] is False
     # Deep Time opens on an empty canvas for the author to draw (7e88f250).
     assert result["startingLabel"] == "No drawing yet"
-    assert len(result["added"]) == 29
-    assert len(result["removed"]) == 29
+    # The run's own line follows its seed and timeline detail as they are
+    # set (one listener on each of the two this stub has).
+    assert len(result["added"]) == 31
+    assert len(result["removed"]) == 31
     assert all(row[3] is True for row in result["removed"])
 
 

@@ -559,6 +559,8 @@
     "id:btn-hexcrawl-cancel": "button",
     "id:btn-hexcrawl-close": "button",
     "id:btn-hexcrawl-export": "button",
+    "id:btn-history-run-draw": "button",
+    "id:btn-history-run-generated": "button",
     "id:btn-import-choices-build": "button",
     "id:btn-import-choices-close": "button",
     "id:btn-import-choices-compare": "button",

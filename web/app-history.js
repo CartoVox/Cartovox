@@ -169,6 +169,7 @@
           requestConfirmation: actions.requestConfirmation,
           fixed: Formatting.fixed,
           triggerFullGeneration: actions.triggerFullGeneration,
+          generationInputs: () => actions.generationInputs?.(),
           Image: window.Image,
           setInterval: (...args) => window.setInterval(...args),
           clearInterval: timer => window.clearInterval(timer),

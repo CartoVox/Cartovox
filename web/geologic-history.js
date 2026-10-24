@@ -98,6 +98,29 @@
       const warn = context.warn || (() => {});
       let stopJobPolling = () => {};
       let restoreHistoryJob = async () => false;
+      let refreshRunState = () => {};
+      // Words this module writes itself, in the reader's language
+      // (web/interface-language.js), or the English they are keyed by.
+      const say = (key, values = {}) => win.AtlasInterfaceLanguage?.t?.(key, values)
+        ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
+      /* Deep Time shows three things at once, each named for what it is:
+         the run the controls set up, the history the viewer shows, and the
+         world an era would make. A history's own identity, as its config
+         says it: the duration without the look-ahead, as the controls set it. */
+      function detailName(height) {
+        return Number(height) >= 180 ? say('Detailed') : say('Standard');
+      }
+      function viewedIdentity(history) {
+        const cfg = history?.config || {};
+        const ahead = Math.round(Number(cfg.lookahead_myr || 0));
+        return {
+          seed: cfg.seed ?? '?',
+          duration: Math.round(Number(cfg.duration_myr || 0)) - ahead,
+          ahead,
+          detail: detailName(cfg.height),
+        };
+      }
       const ownedListeners = [];
       const Animations = typeof module !== 'undefined' && module.exports
         ? require('./animation-exports.js') : globalThis.AtlasAnimationExports;
@@ -372,9 +395,19 @@
 
       function setHistoryStageMode(authoring) {
         doc.getElementById('history-stage-eyebrow').textContent = authoring
-          ? 'Crust workshop' : 'Time machine';
+          ? say('Crust workshop') : say('The history you’re viewing');
         doc.getElementById('history-stage-title').textContent = authoring
-          ? 'Shape the starting world' : 'Inspect the consequences';
+          ? say('Shape the starting world') : say('Inspect the consequences');
+        // The saved-history list is the history on show, so its label says
+        // so: never to be read as the run the controls beside it set up.
+        const listLabel = doc.getElementById('history-saved-label');
+        if (listLabel) {
+          const key = state.activeGeologicHistory && !authoring
+            ? 'The history you’re viewing' : 'Saved histories';
+          listLabel.dataset.i18n = key;
+          listLabel.textContent = say(key);
+        }
+        refreshRunState();
         // The title names the mode; the stage needs no sentence under it.
         const copy = doc.getElementById('history-stage-copy');
         if (copy) {
@@ -820,14 +853,74 @@
           const setDisabled = win.AtlasInteractionState?.setDisabled || null;
           if (setDisabled) {
             setDisabled(button, Boolean(reason), reason);
-            return;
+          } else {
+            if (button.dataset) {
+              if (reason) button.dataset.disabledReason = reason;
+              else delete button.dataset.disabledReason;
+            }
+            button.disabled = Boolean(reason);
           }
-          if (button.dataset) {
-            if (reason) button.dataset.disabledReason = reason;
-            else delete button.dataset.disabledReason;
-          }
-          button.disabled = Boolean(reason);
+          renderRunState(reason);
         };
+
+        /* The run the controls set up, said above Simulate, and why it
+           cannot start, said under it with the way to fix it. The reason
+           used to live only in the disabled button's tooltip: with a saved
+           history on show and nothing drawn, Simulate did nothing on a
+           click and said nothing (R11, 24 October). */
+        const runIdentity = doc.getElementById('history-run-identity');
+        const runSummary = doc.getElementById('history-run-summary');
+        const runVersus = doc.getElementById('history-run-versus');
+        const runBlocked = doc.getElementById('history-run-blocked');
+        const runBlockedText = doc.getElementById('history-run-blocked-reason');
+        const runFixes = doc.getElementById('history-run-fixes');
+        const configuredRun = () => {
+          const ahead = Math.round(Number(doc.getElementById('history-lookahead')?.value || 0));
+          return {
+            seed: String(doc.getElementById('history-seed')?.value || '60613'),
+            duration: Math.round(Number(doc.getElementById('history-duration')?.value || 420)),
+            ahead,
+            detail: detailName(doc.getElementById('history-resolution')?.value || 180),
+          };
+        };
+        const renderRunState = (reason = runBlockedReason()) => {
+          // Create's shell moves Simulate and its status under the title;
+          // these follow them there wherever they were when it did.
+          const button = elements.btnRunHistory;
+          if (runIdentity && button?.before && button.previousElementSibling !== runIdentity) {
+            button.before(runIdentity);
+          }
+          const status = elements.historyRunStatus;
+          if (runBlocked && status?.after && status.nextElementSibling !== runBlocked) {
+            status.after(runBlocked);
+          }
+          const run = configuredRun();
+          if (runSummary) {
+            runSummary.textContent = run.ahead
+              ? say('Seed {seed} · {duration} Myr and {ahead} ahead · {detail} timeline', run)
+              : say('Seed {seed} · {duration} Myr · {detail} timeline', run);
+          }
+          const viewed = state.activeGeologicHistory;
+          if (runVersus) {
+            const shown = viewed ? viewedIdentity(viewed) : null;
+            const same = shown && String(shown.seed) === run.seed && shown.duration === run.duration
+              && shown.ahead === run.ahead && shown.detail === run.detail;
+            runVersus.textContent = !shown || historyRunning ? ''
+              : same
+                ? say('The same settings as the history you’re viewing. Simulating makes a new history beside it.')
+                : say('Not the history you’re viewing, which is seed {seed} · {duration} Myr · {detail} timeline. Simulating makes a new history; that one stays saved.', shown);
+            runVersus.hidden = !runVersus.textContent;
+          }
+          const blocked = Boolean(reason) && !historyRunning;
+          if (runBlocked) runBlocked.hidden = !blocked;
+          if (runBlockedText) {
+            runBlockedText.textContent = blocked
+              ? say('Simulate the cycle can’t start yet: {reason}', { reason: say(reason) }) : '';
+          }
+          // Nothing drawn is the one reason with two ways out, both one click.
+          if (runFixes) runFixes.hidden = !(blocked && maskSource === 'empty' && !state.historyMaskDirty);
+        };
+        refreshRunState = () => renderRunState();
         const runLabel = elements.btnRunHistory.textContent;
         const setRunBusy = busy => {
           const button = elements.btnRunHistory;
@@ -1581,6 +1674,17 @@
           }
         };
 
+        // The two ways out of "nothing drawn yet", beside Simulate.
+        listen(doc.getElementById('btn-history-run-generated'), 'click', () => {
+          loadGeneratedMask({ recordUndo: true });
+        });
+        listen(doc.getElementById('btn-history-run-draw'), 'click', openHistoryEditor);
+        // The run's line follows its controls as they are set (a select's
+        // choice fires input too).
+        for (const id of ['history-seed', 'history-duration', 'history-resolution', 'history-lookahead']) {
+          listen(doc.getElementById(id), 'input', () => renderRunState());
+        }
+        lookaheadButtons.forEach(button => listen(button, 'click', () => renderRunState()));
         listen(doc.getElementById('btn-open-history-editor'),
           'click', openHistoryEditor);
         listen(doc.getElementById('btn-open-history-editor-stage'),
@@ -1732,16 +1836,86 @@
           }
         });
 
-        listen(elements.btnPromoteEra, 'click', () => {
+        listen(elements.btnPromoteEra, 'click', async () => {
           const history = state.activeGeologicHistory;
           if (!history) return;
           const seed = Number(history.config?.seed || 60613);
+          const review = await reviewWorldFromEra(history, seed);
+          if (!review || state.activeGeologicHistory !== history) return;
           elements.headerSeedInput.value = String(seed);
           triggerFullGeneration(
             seed, elements.headerPresetSelect.value || 'balanced', {
               foundationHistoryId: history.id,
+              worldName: review.name,
             });
         });
+
+        /* The world an era would make, reviewed before it is built, as
+           Create's Build step shows a world before it builds: its name --
+           blank for a generated one, never the last world's -- and what it
+           takes from this history and from Create. */
+        const reviewWorldFromEra = async (history, seed) => {
+          const confirm = context.requestConfirmation;
+          if (typeof confirm !== 'function' || !doc.createElement) return { name: '' };
+          const age = Math.round(Number(history.selected_foundation?.selected_age_myr || 0));
+          const inputs = context.generationInputs?.() || {};
+          const tierChoice = doc.querySelector?.('input[name="header-tier"]:checked')?.value;
+          const tier = { sketch: 'Sketch', quick: 'Quick', full: 'Full' }[tierChoice] || 'Full';
+          const atlas = doc.getElementById('header-atlas');
+          const thesis = String(inputs.brief?.thesis || '').trim();
+          // The brief's first sentence, whole: enough to know which brief it is.
+          const opening = thesis.split(/(?<=[.!?])\s+/)[0];
+          const changed = Object.keys(inputs.overrides || {}).length;
+
+          const box = doc.createElement('div');
+          box.id = 'history-world-review';
+          box.className = 'history-world-review';
+          const field = doc.createElement('label');
+          field.className = 'field history-world-name';
+          const caption = doc.createElement('span');
+          caption.textContent = say('Name this world');
+          const name = doc.createElement('input');
+          name.id = 'history-world-name';
+          name.type = 'text';
+          name.maxLength = 120;
+          name.autocomplete = 'off';
+          name.placeholder = say('Leave blank for a generated name');
+          field.append(caption, name);
+          const heading = doc.createElement('strong');
+          heading.textContent = say('What it takes with it');
+          const list = doc.createElement('ul');
+          list.className = 'history-world-inherits';
+          const rows = [
+            say('From this history: seed {seed} and the era at {age} Myr, with its land, plates and climate cycle.', { seed, age }),
+            say('World detail: {tier}', { tier: say(tier) }),
+            atlas && !atlas.checked ? say('Without an illustrated atlas') : say('With an illustrated atlas'),
+            opening ? say('Your brief: “{words}”', { words: opening })
+              : say('No brief words: the era’s land and the preset settings decide the rest.'),
+            changed ? say('Advanced settings you changed: {count}', { count: changed })
+              : say('Advanced settings at their defaults'),
+          ];
+          for (const text of rows) {
+            const item = doc.createElement('li');
+            item.textContent = text;
+            list.append(item);
+          }
+          const note = doc.createElement('small');
+          note.textContent = say('All but the era come from Create. To change them, cancel and set them in Create’s Build step; this history stays as it is.');
+          box.append(field, heading, list, note);
+          const pending = confirm({
+            eyebrow: say('Deep Time'),
+            title: say('The world you’re about to make'),
+            description: say('A new world in the Library, made from the {age} Myr era of seed {seed}. This history and your other worlds stay as they are.', { age, seed }),
+            confirmLabel: say('Build this world'),
+            content: box,
+            wide: true,
+          });
+          // The name is what this dialog asks for first.
+          name.focus?.();
+          const answer = await pending;
+          if (!answer) return null;
+          return { name: name.value.split(/\s+/).filter(Boolean).join(' ').slice(0, 120) };
+        };
 
         keepSoon = () => {
           if (!keptHistory || !undoTools || restoringDrawing) return;

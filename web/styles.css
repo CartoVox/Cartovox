@@ -1424,6 +1424,30 @@ a { color: inherit; text-decoration: none; }
   animation: spin .8s linear infinite;
 }
 #history-run-status { display: block; margin-top: var(--space-2); min-height: 18px; }
+/* The run the controls set up, named apart from the history on show. */
+.history-run-identity { display: grid; gap: 2px; min-width: 0; }
+.history-run-identity-label {
+  color: var(--ink-3); font-size: var(--text-2xs); font-weight: 600;
+  letter-spacing: .08em; text-transform: uppercase;
+}
+.history-run-identity strong { color: var(--ink); font-size: var(--text-sm); font-weight: 600; overflow-wrap: anywhere; }
+.history-run-identity small { color: var(--ink-3); font-size: var(--text-xs); line-height: 1.45; }
+.history-run-identity small[hidden], .history-run-blocked[hidden], .history-run-fixes[hidden] { display: none; }
+/* Why Simulate cannot start, and the way out, beside it. */
+.history-run-blocked {
+  display: grid; gap: var(--space-2); min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--warning); background: var(--bg-sunken);
+}
+.history-run-blocked p { margin: 0; color: var(--ink); font-size: var(--text-sm); line-height: 1.45; }
+.history-run-fixes { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.history-run-fixes .btn { height: auto; min-height: var(--control-h-sm); white-space: normal; }
+/* The world an era would make: its name, then what it takes with it. */
+.history-world-review { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
+.history-world-name { display: grid; gap: var(--space-1); }
+.history-world-name input { width: 100%; }
+.history-world-inherits { margin: 0; padding-left: var(--space-4); display: grid; gap: var(--space-1); color: var(--ink-2); font-size: var(--text-sm); line-height: 1.45; }
+.history-world-review small { color: var(--ink-3); font-size: var(--text-xs); line-height: 1.45; }
 .history-stage {
   min-width: 0;
   overflow-y: auto;

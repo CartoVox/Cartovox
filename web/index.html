@@ -2023,6 +2023,13 @@
               <span class="history-start-summary-action" data-i18n="Open drawing editor →">Open drawing editor →</span>
             </button>
 
+            <!-- The run these controls set up, named apart from the history
+                 the viewer shows (geologic-history.js keeps it above Simulate). -->
+            <div id="history-run-identity" class="history-run-identity">
+              <span class="history-run-identity-label" data-i18n="The run you’re configuring">The run you’re configuring</span>
+              <strong id="history-run-summary"></strong>
+              <small id="history-run-versus" hidden></small>
+            </div>
             <button id="btn-run-history" class="btn btn-primary history-run" type="button" data-i18n="Simulate the cycle">
               Simulate the cycle
             </button>
@@ -2032,6 +2039,14 @@
               Cancel cycle
             </button>
             <p id="history-run-status" class="side-note" role="status" aria-live="polite"></p>
+            <!-- Why Simulate cannot start, beside it, with the way to fix it. -->
+            <div id="history-run-blocked" class="history-run-blocked" hidden>
+              <p id="history-run-blocked-reason" role="status" aria-live="polite"></p>
+              <div id="history-run-fixes" class="history-run-fixes" hidden>
+                <button type="button" id="btn-history-run-generated" class="btn btn-ghost btn-sm" data-i18n="Use the generated outline">Use the generated outline</button>
+                <button type="button" id="btn-history-run-draw" class="btn btn-ghost btn-sm" data-i18n="Draw your own">Draw your own</button>
+              </div>
+            </div>
           </aside>
 
           <div class="history-stage">
@@ -2042,7 +2057,7 @@
                 <p id="history-stage-copy" hidden></p>
               </div>
               <span id="history-selected-badge" class="badge hidden" data-i18n="Foundation selected">Foundation selected</span>
-              <label class="history-saved-field hidden"><span data-i18n="Saved histories">Saved histories</span>
+              <label class="history-saved-field hidden"><span id="history-saved-label" data-i18n="Saved histories">Saved histories</span>
                 <select id="history-saved" aria-label="Reopen a saved geological history" disabled data-i18n-attrs="aria-label"></select>
               </label>
             </header>
