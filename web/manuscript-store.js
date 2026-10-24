@@ -279,17 +279,39 @@
       return pending;
     }
 
+    /* The world's names as of one revision: a rebuild adds and renames
+       places (a story pin, a built island), so the panel's index and vault
+       pages are read again once the world has a new revision, as the
+       Compendium's are (gazetteer.js). Searching the index from before the
+       rebuild could not find a landmark the rebuild had just placed. */
+    function worldRevision() {
+      return String(state.activeWorldData?.active_revision || '');
+    }
+
+    function worldIndexStale() {
+      return Boolean(view.worldId) && (view.gazetteerWorld !== view.worldId
+        || view.gazetteerRevision !== worldRevision()
+        || view.linkTargetsWorld !== view.worldId
+        || view.linkTargetsRevision !== worldRevision());
+    }
+
     async function loadLinkTargets({ force = false } = {}) {
       const worldId = view.worldId;
       if (!worldId) return [];
-      if (!force && view.linkTargets && view.linkTargetsWorld === worldId) return view.linkTargets;
+      const revision = worldRevision();
+      if (!force && view.linkTargets && view.linkTargetsWorld === worldId
+          && view.linkTargetsRevision === revision) return view.linkTargets;
       let result;
       try {
         result = await api(manuscriptUrl(worldId, '/links'));
       } catch (error) {
         result = { ok: false, status: 0, body: null };
       }
-      if (!result.ok || view.worldId !== worldId) return view.linkTargets || [];
+      if (view.worldId !== worldId) return view.linkTargets || [];
+      // A failed read is not tried again for the same revision, so a panel
+      // that renders on every keystroke does not ask on every keystroke.
+      view.linkTargetsRevision = revision;
+      if (!result.ok) return view.linkTargets || [];
       view.linkTargets = Array.isArray(result.body?.targets) ? result.body.targets : [];
       view.linkTargetsWorld = worldId;
       return view.linkTargets;
@@ -298,6 +320,7 @@
     function forgetLinkTargets() {
       view.linkTargets = null;
       view.linkTargetsWorld = null;
+      view.linkTargetsRevision = null;
     }
 
     async function loadFigures() {
@@ -320,7 +343,9 @@
     async function loadGazetteer({ force = false } = {}) {
       const worldId = view.worldId;
       if (!worldId) return null;
-      if (!force && view.gazetteer && view.gazetteerWorld === worldId) return view.gazetteer;
+      const revision = worldRevision();
+      if (!force && view.gazetteer && view.gazetteerWorld === worldId
+          && view.gazetteerRevision === revision) return view.gazetteer;
       if (gazetteerPromise && !force) return gazetteerPromise;
       gazetteerPromise = (async () => {
         let result;
@@ -329,7 +354,9 @@
         } catch (error) {
           result = { ok: false, status: 0, body: null };
         }
-        if (!result.ok || view.worldId !== worldId || !Array.isArray(result.body?.entries)) {
+        if (view.worldId !== worldId) return view.gazetteer;
+        view.gazetteerRevision = revision;
+        if (!result.ok || !Array.isArray(result.body?.entries)) {
           return view.gazetteer;
         }
         view.gazetteer = result.body;
@@ -391,6 +418,7 @@
         forgetLinkTargets();
         view.gazetteer = null;
         view.gazetteerWorld = null;
+        view.gazetteerRevision = null;
         view.sideDossier = null;
         view.figures = null;
         view.figuresWorld = null;
@@ -745,7 +773,7 @@
       rememberBeside, recallBeside,
       recallSide, rememberSide, recallZoom, rememberZoom, recallScreenFont, rememberScreenFont,
       api, manuscriptUrl, gazetteerUrl, command,
-      loadLinkTargets, forgetLinkTargets, loadFigures, loadGazetteer,
+      loadLinkTargets, forgetLinkTargets, loadFigures, loadGazetteer, worldIndexStale,
       currentBook, currentStyle, isDirty, setStatus, applyManuscript,
       load, closeChapter, fetchChapter, installChapter, restoreDraft, openChapter,
       scheduleAutosave, save, flushSlot, flush, flushActive, keepMine, takeTheirs,

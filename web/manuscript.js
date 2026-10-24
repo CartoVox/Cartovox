@@ -126,6 +126,7 @@
       sideDossier: null,
       gazetteer: null,
       gazetteerWorld: null,
+      gazetteerRevision: null,
       checks: null,
       checksBusy: false,
       // Low-confidence findings stay folded until asked for; the last

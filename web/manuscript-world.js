@@ -42,6 +42,7 @@
     const insertFigure = (...args) => hub.insertFigure(...args);
 
     let sideSequence = 0;
+    let refreshingIndex = false;
 
     /* Bring the opened entry's title into sight in the panel (gazetteer.js
        does the same for the Compendium view). The title takes the keyboard focus
@@ -242,6 +243,17 @@
             renderSide();
           });
         } else {
+          // The world was rebuilt since its names were read (a story pin
+          // placed, a town renamed): read them again, and search the new
+          // index once it is in.
+          if (!refreshingIndex && hub.worldIndexStale?.()) {
+            refreshingIndex = true;
+            Promise.all([loadLinkTargets(), loadGazetteer()]).then(() => {
+              refreshingIndex = false;
+              if (!view.gazetteer) view.gazetteerWorld = view.worldId;
+              renderSide();
+            });
+          }
           const rows = searchWorld(view.gazetteer, view.linkTargets, query, view.sideGroup, query ? 14 : 30);
           const draw = dossierRenderers();
           results.innerHTML = draw ? draw.resultsHtml(rows, { query })

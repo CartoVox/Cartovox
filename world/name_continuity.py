@@ -128,6 +128,11 @@ def current_sites(grid: Any, stats: Mapping[str, Any], civ: Any,
             if point:
                 powers[f"P{index}"] = point
     sites["powers"] = powers
+    # A story pin or a described region has the author's name, as a town they
+    # named does: never a generated one to carry or to draw again.
+    sites["authored"]["powers"] = sorted(
+        f"P{index}" for index, region in enumerate(getattr(fantasy, "regions", None) or [], 1)
+        if isinstance(region, Mapping) and (region.get("custom_lore") or region.get("author_named")))
     # Only what was named: every landmass is measured, only continents named.
     for bucket in REACH_KM:
         named_ids = named.get(bucket)
@@ -1238,10 +1243,16 @@ def carry(before: Mapping[str, Any], named: Dict[str, Any], sites: Mapping[str, 
     # away became Cuiledor, and every link to Cuiledor opened it. A new place
     # gets a new name. Capitals are left alone: C1 is the first hearth's
     # capital wherever it now stands, and its realm and people are named by it.
+    # A name the author gave is theirs wherever its number now falls: a story
+    # pin kept its number and its name, and used to read as a new place that
+    # had drawn a vanished one's name, so the rebuild renamed "Lantern
+    # Observatory" to a generated name and no search found it.
+    by_author = {bucket: set(keys or ()) for bucket, keys in (sites.get("authored") or {}).items()}
     vacated = {(bucket, key) for bucket in ("cities", *REACH_KM)
                for key, name in (named.get(bucket) or {}).items()
                if key not in pairs.get(bucket, {}) and not key.startswith("C")
-               and key not in authored and isinstance(name, str)
+               and key not in authored and key not in by_author.get(bucket, ())
+               and isinstance(name, str)
                and isinstance((old_names.get(bucket) or {}).get(key), str)
                and old_names[bucket][key].casefold() == name.casefold()}
     redrawn, repeated = 0, 0
@@ -1250,7 +1261,8 @@ def carry(before: Mapping[str, Any], named: Dict[str, Any], sites: Mapping[str, 
         if not isinstance(rows, dict):
             continue
         for key, name in list(rows.items()):
-            if key in (carried.get(bucket) or {}) or not isinstance(name, str):
+            if key in (carried.get(bucket) or {}) or not isinstance(name, str) \
+                    or (bucket == "powers" and key in by_author.get(bucket, ())):
                 continue
             if name.casefold() in held or (bucket, key) in vacated:
                 fresh = redraw(bucket, key) if redraw else None
