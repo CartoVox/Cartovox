@@ -9,6 +9,11 @@ DEFAULT = {'background':'#ddd3bd', 'grid':'square', 'columns':40, 'color':'#6f66
            # The floor shown, rendered and exported; each drawing layer says
            # which floor it is on (world/map_objects.py MIN_LEVEL..MAX_LEVEL).
            'level':0}
+#: The most ground one grid cell may stand for, in the scene's unit. A battle
+#: map wants five feet; a town plan made a scene wants a few hundred, so that
+#: a forty-column sheet spans the largest town the settlement planner draws.
+MAX_CELL_SIZE = 1000
+MAX_COLUMNS = 100
 
 
 _RATIO = re.compile(r'([1-9][0-9]?):([1-9][0-9]?)')
@@ -58,7 +63,7 @@ def clean(value):
         result[key]=result[key].lower()
     if result['grid'] not in ('none','square','hex') or result['unit'] not in ('ft','m','squares'):
         raise ValueError('invalid scene grid or unit')
-    for key,lo,hi in (('columns',10,100),('opacity',0,1),('cell_size',1,100)):
+    for key,lo,hi in (('columns',10,MAX_COLUMNS),('opacity',0,1),('cell_size',1,MAX_CELL_SIZE)):
         if isinstance(result[key],bool): raise ValueError('scene settings must be numbers')
         result[key]=_number(result[key],lo,hi,'scene '+key)
     if result['columns']!=int(result['columns']):raise ValueError('scene columns must be a whole number')
@@ -68,6 +73,28 @@ def clean(value):
         raise ValueError(f'the scene floor is a whole number from {MIN_LEVEL} to {MAX_LEVEL}')
     result['level']=int(level)
     return result
+
+
+def fitted_scale(metres, unit='ft', columns=40):
+    """A grid scale whose sheet is at least ``metres`` wide, in whole units a cell.
+
+    A picture of known size (a settlement plan) becomes the scene's sheet, so
+    every distance the scene measures -- the tabletop's ruler and area, sight,
+    shadows, exports -- reads in the picture's own ground. Whole units keep the
+    label "40 ft per cell" rather than "39.74"; the caller draws its picture
+    ``metres / sheet`` of the sheet's width, which gives up under one cell.
+    Columns grow past ``columns`` only when a cell would pass the largest
+    allowed. Returns the scale and the sheet's width in metres.
+    """
+    from .scene_height import UNIT_METRES
+    if isinstance(metres, bool) or not isinstance(metres, (int, float)) or not math.isfinite(metres) or metres <= 0:
+        raise ValueError('a scene sheet needs a positive width')
+    units = metres / UNIT_METRES[unit]
+    columns = max(columns, math.ceil(units / MAX_CELL_SIZE))
+    if columns > MAX_COLUMNS:
+        raise ValueError(f'a scene can span at most {MAX_COLUMNS * MAX_CELL_SIZE:,} {unit}')
+    cell = max(1, math.ceil(units / columns))
+    return {'columns': columns, 'cell_size': cell, 'unit': unit}, columns * cell * UNIT_METRES[unit]
 
 
 def grid_paths(spec,width,height):

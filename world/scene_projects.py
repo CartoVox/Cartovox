@@ -121,6 +121,7 @@ def create(name, canvas='square', parent_id='', *, settlement_source=None, image
     source = None
     reference = None
     chosen_link = None
+    scale = {}
     if link is not None:
         from .scene_links import choose
         chosen_link = choose(link)
@@ -130,10 +131,18 @@ def create(name, canvas='square', parent_id='', *, settlement_source=None, image
     if settlement_source is not None:
         from . import settlement_source as interchange
         from .map_reference import clean as clean_reference, DEFAULT
+        from .map_scene import fitted_scale
         source = interchange.clean(settlement_source)
         if parent_id or canvas != 'square' or not isinstance(request_id, str) or not re.fullmatch(r'[0-9a-f]{32}', request_id):
             raise ValueError('Settlement imports need a square canvas and a valid request identity')
-        reference = clean_reference({**DEFAULT, 'name': name, 'data': image, 'width': 2048, 'height': 2048, 'opacity': 1, 'export': True})
+        # The sheet is the plan's own ground, so the tabletop's ruler and area
+        # read a 1,200 m town as 3,937 ft, not as the 200 ft battle map a
+        # blank scene starts as. The picture fills the sheet but for the part
+        # of one cell that the whole-foot scale rounds up.
+        plan_m = interchange.sheet_metres(source)
+        scale, sheet_m = fitted_scale(plan_m)
+        reference = clean_reference({**DEFAULT, 'name': name, 'data': image, 'width': 2048, 'height': 2048, 'opacity': 1, 'export': True,
+                                     'width_percent': 100 * plan_m / sheet_m})
         digest = interchange.fingerprint(name, source, image)
         existing = root() / ('scene_' + request_id)
         if existing.exists():
@@ -141,7 +150,7 @@ def create(name, canvas='square', parent_id='', *, settlement_source=None, image
             if previous.get('settlement_fingerprint') != digest:
                 raise ValueError('This import request already saved different content')
             return previous
-    scene = clean({'canvas': canvas, 'space': 'local', **({'grid': 'none'} if reference else {})})
+    scene = clean({'canvas': canvas, 'space': 'local', **({'grid': 'none'} if reference else {}), **scale})
     require_capacity()
     root().mkdir(parents=True, exist_ok=True)
     identifier = 'scene_' + (request_id if source else uuid4().hex)

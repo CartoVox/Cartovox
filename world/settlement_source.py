@@ -62,6 +62,21 @@ def clean(value):
     return json.loads(encoded)
 
 
+def sheet_metres(source):
+    """Metres across the square the settlement picture is drawn in.
+
+    The scene's picture is the SVG fitted inside a square (``preserveAspectRatio``
+    meet), and the viewBox is in the GeoJSON's metres, so the square is the
+    viewBox's longer side. Read from the root tag alone: ``clean`` has already
+    proved the whole document, and parsing 48 MiB twice buys nothing.
+    """
+    found = re.search(r"""<svg\b[^>]*?\bviewBox\s*=\s*(["'])([^"']+)\1""", source['svg'])
+    if not found:
+        raise ValueError('The SVG needs a finite, positive viewBox')
+    bounds = [float(v) for v in found.group(2).replace(',', ' ').split()]
+    return max(bounds[2:])
+
+
 def read(folder):
     path = folder / 'settlement-source.json'
     if not path.exists() and not path.is_symlink(): return None

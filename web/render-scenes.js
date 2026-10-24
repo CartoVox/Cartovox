@@ -23,7 +23,7 @@
     if(!['auto','local'].includes(item.space))throw Error('Invalid scene coordinate space.');
     for(const key of ['background','color']){if(typeof item[key]!=='string'||!/^#[a-f0-9]{6}$/i.test(item[key]))throw Error('Invalid scene color.');item[key]=item[key].toLowerCase();}
     if(!['none','square','hex'].includes(item.grid)||!['ft','m','squares'].includes(item.unit))throw Error('Invalid scene grid or unit.');
-    for(const [key,lo,hi]of [['columns',10,100],['opacity',0,1],['cell_size',1,100]]){const v=item[key];if(!['string','number'].includes(typeof v)||String(v).trim()===''||!Number.isFinite(Number(v))||Number(v)<lo||Number(v)>hi)throw Error(`Invalid scene ${key}.`);item[key]=Number(v);}
+    for(const [key,lo,hi]of [['columns',10,100],['opacity',0,1],['cell_size',1,1000]]){const v=item[key];if(!['string','number'].includes(typeof v)||String(v).trim()===''||!Number.isFinite(Number(v))||Number(v)<lo||Number(v)>hi)throw Error(`Invalid scene ${key}.`);item[key]=Number(v);}
     if(!Number.isInteger(item.columns))throw Error('Scene columns must be a whole number.');
     // The floor shown (world/map_scene.py level; layers carry theirs).
     if(!Object.hasOwn(item,'level'))item.level=0;
