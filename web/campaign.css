@@ -25,9 +25,12 @@
 .campaign-author-tools > .campaign-editor:not(.hidden) { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 .campaign-author-tools > :not(.campaign-editor) { flex-shrink: 0; }
 .campaign-editor-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
-.campaign-section-nav { flex: none; display: flex; gap: var(--space-2); padding-block: var(--space-2); background: var(--bg-panel); border-bottom: 1px solid var(--line); }
-.campaign-section-nav a { flex: 1; padding: var(--space-1); text-align: center; color: var(--ink-2); font-size: var(--text-sm); text-decoration: none; }
-.campaign-section-nav a:hover, .campaign-section-nav a:focus-visible { background: var(--bg-active); color: var(--accent-hi); }
+/* Links into the form below, so they read as links -- "Jump to" and
+   underlined link ink -- rather than as a row of tabs that select a view. */
+.campaign-section-nav { flex: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); padding-block: var(--space-2); background: var(--bg-panel); border-bottom: 1px solid var(--line); }
+.campaign-section-nav-label { color: var(--ink-3); font-size: var(--text-sm); }
+.campaign-section-nav a { padding: var(--space-1) 0; color: var(--info); font-size: var(--text-sm); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--info) 45%, transparent); text-underline-offset: 3px; }
+.campaign-section-nav a:hover, .campaign-section-nav a:focus-visible { color: var(--info); text-decoration-color: var(--info); }
 .campaign-export-menu { position: relative; }
 .campaign-export-menu > summary { list-style: none; cursor: pointer; }
 .campaign-export-menu > summary::-webkit-details-marker { display: none; }

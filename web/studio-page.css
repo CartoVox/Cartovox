@@ -118,6 +118,11 @@
 }
 
 /* ---- buttons ------------------------------------------------------------- */
+/* The shell's three priorities: brass for the one main action, a tone for a
+   routine alternative (Open beside Play), an outline for the rest; removal
+   is styles.css .btn-danger. */
+:where(.scene-page, .settlement-page) .btn-secondary { border-color: transparent; background: var(--sheet-3); color: var(--state-available-ink); }
+:where(.scene-page, .settlement-page) .btn-secondary:hover { border-color: transparent; background: var(--sheet-4); }
 /* `.btn` keeps the primary tier from styles.css. A plain button inside a
    panel takes the small tier, as the shell's in-panel controls do. */
 :where(.settlement-page) button:not([class]),
@@ -164,8 +169,7 @@
   left: 8px; top: 50%;
   width: 12px; height: 12px;
   transform: translateY(-50%) rotate(-90deg);
-  background: currentColor;
-  opacity: .6;
+  background: var(--state-expand-mark);
   -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M4 6l4 4 4-4'/></svg>") center / contain no-repeat;
           mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M4 6l4 4 4-4'/></svg>") center / contain no-repeat;
   transition: transform .15s;

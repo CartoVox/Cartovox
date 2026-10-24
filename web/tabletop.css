@@ -22,7 +22,7 @@
 #tabletop-empty{max-width:440px;position:absolute;inset:0;margin:auto;display:flex;flex-direction:column;justify-content:center;text-align:center;padding:var(--space-5);gap:20px;color:var(--ink-2)}#tabletop-empty h2{font-size:var(--text-3xl);font-family:'Newsreader',Georgia,serif;color:var(--ink)}
 .tabletop-map-foot{display:flex;align-items:center;gap:var(--space-4);padding:6px var(--space-4);border-top:1px solid var(--line);font-size:var(--text-base);color:var(--ink-2);background:var(--bg)}#tabletop-measure{margin-left:auto;color:var(--accent-hi)}
 #tabletop-inspector{overflow:auto;background:var(--bg);border-left:1px solid var(--line);padding:0 var(--space-4) 20px;}.tabletop-tabs{position:sticky;top:0;display:grid;grid-template-columns:repeat(4,1fr);gap:var(--space-1);background:var(--bg);padding:var(--space-3) 0;z-index:8;border-bottom:1px solid var(--line)}
-.tabletop-tabs button{padding:10px var(--space-1);font-size:var(--text-sm);border:0;border-bottom:2px solid transparent;background:transparent;color:var(--ink-2);cursor:pointer}.tabletop-page button[aria-pressed=true]{color:var(--accent-hi);border-color:var(--accent);background:var(--bg-active)}
+.tabletop-tabs button{padding:10px var(--space-1);font-size:var(--text-sm);border:0;border-bottom:2px solid transparent;background:transparent;color:var(--ink-2);cursor:pointer}.tabletop-page button[aria-pressed=true]{color:var(--state-selected-ink);border-color:var(--state-selected-line);background:var(--state-selected-tint)}.tabletop-tabs button[aria-pressed=true]{border-color:transparent;border-bottom-color:var(--state-selected-edge);background:transparent}
 .tabletop-page h2{font-size:var(--text-lg);margin:20px 0 var(--space-3);}.tabletop-page h3{font-size:var(--text-base);margin:var(--space-4) 0;}.tabletop-section-head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);}.tabletop-section-head .btn{font-size:var(--text-base)}
 .tabletop-page .side-note{font-size:var(--text-base);line-height:1.6;margin:var(--space-3) 0;color:var(--ink-3)}.tabletop-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px;}.tabletop-page form>label,.tabletop-page form>.tabletop-fields{margin:10px 0;}.tabletop-page textarea{resize:vertical;min-height:60px}
 .tabletop-list{display:flex;flex-direction:column;gap:var(--space-2);margin:10px 0;}.tabletop-list>button,.tabletop-quick-dice button{padding:10px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg-raised);color:var(--ink);cursor:pointer;text-align:left;font-size:var(--text-base)}.tabletop-list>button[aria-pressed=true]{border-color:var(--accent)}
@@ -55,6 +55,19 @@
 #tabletop-inspector [data-panel="tokens"]:has(#tabletop-token-form:not([hidden])) > #tabletop-token-list:not(:has(button)) { display: none; }
 .tabletop-form-section { border-top: 1px solid var(--line); padding-block: var(--space-2); }
 .tabletop-form-section > summary, .tabletop-context-group > summary { cursor: pointer; color: var(--ink-2); font-size: var(--text-base); }
+/* Expandable reads as it does in the rest of the app: a chevron in the
+   shared expand mark, turned down when open (studio-page.css, survey-sheet.css). */
+.tabletop-page details > summary { position: relative; padding-inline-start: var(--space-5); list-style: none; }
+.tabletop-page details > summary::-webkit-details-marker { display: none; }
+.tabletop-page details > summary::before {
+  content: ''; position: absolute; left: var(--space-1); top: 50%; width: 12px; height: 12px;
+  transform: translateY(-50%) rotate(-90deg); background: var(--state-expand-mark);
+  -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M4 6l4 4 4-4'/></svg>") center / contain no-repeat;
+          mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M4 6l4 4 4-4'/></svg>") center / contain no-repeat;
+  transition: transform .15s;
+}
+.tabletop-page details[open] > summary::before { transform: translateY(-50%) rotate(0deg); }
+[data-motion="reduced"] .tabletop-page details > summary::before { transition: none; }
 .tabletop-form-section > :is(label, .tabletop-fields) { margin-top: var(--space-2); }
 .tabletop-form-actions { position: sticky; bottom: 0; padding-block: var(--space-3); background: var(--bg); border-top: 1px solid var(--line); z-index: 2; }
 .tabletop-form-actions .btn { flex: 1 1 120px; }

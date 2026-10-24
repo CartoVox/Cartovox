@@ -219,7 +219,7 @@
             <div class="campaign-board-lane-options">
               <button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-lane-left" data-lane-move="-1" data-lane-id="${escapeHtml(lane.id)}"${index === 0 ? ' disabled' : ''} data-i18n="Move lane left">Move lane left</button>
               <button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-lane-right" data-lane-move="1" data-lane-id="${escapeHtml(lane.id)}"${index === count - 1 ? ' disabled' : ''} data-i18n="Move lane right">Move lane right</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-lane-remove" data-lane-remove="${escapeHtml(lane.id)}"${count === 1 ? ' disabled' : ''} data-i18n="Remove lane">Remove lane</button>
+              <button type="button" class="btn btn-danger btn-sm action-apart" data-ui-action="board-lane-remove" data-lane-remove="${escapeHtml(lane.id)}"${count === 1 ? ' disabled' : ''} data-i18n="Remove lane">Remove lane</button>
             </div></details>
         </div>` : ''}
       </section>`;

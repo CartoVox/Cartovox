@@ -171,7 +171,8 @@ html.embedded-page .scene-page main { box-shadow: none; }
 .scene-tool-button, .scene-inspector-tab { min-width:0; border:0; border-radius:var(--r); background:transparent; color:var(--ink-2); cursor:pointer; font:inherit; }
 .scene-tool-button { min-height:var(--control-h); padding:var(--space-1) var(--space-2); font-size:var(--text-base); font-weight:550; }
 .scene-tool-button:hover, .scene-inspector-tab:hover { background:var(--bg-hover); color:var(--ink); }
-.scene-tool-button[aria-pressed="true"] { background:var(--accent-dim); color:var(--accent-hi); font-weight:650; }
+/* A tool is a mode: the shared pressed look (styles.css --state-*). */
+.scene-tool-button[aria-pressed="true"] { background:var(--state-selected-tint); color:var(--state-selected-ink); box-shadow:inset 0 0 0 1px var(--state-selected-line); font-weight:650; }
 .scene-canvas-column > .render-row { display:grid; grid-template-columns:minmax(180px,1fr) minmax(180px,1fr); gap:10px; margin:0; padding:10px; background:var(--bg-raised); }
 .scene-canvas-column > .render-row > label { display:grid; gap:var(--space-1); }
 .scene-canvas-column #scene-tool-help { min-height:1.4em; margin:0; }
@@ -192,7 +193,9 @@ html.embedded-page .scene-page main { box-shadow: none; }
 .scene-inspector-head { padding:var(--space-3) var(--space-3) var(--space-2); }
 .scene-inspector-tabs { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:var(--space-1); min-width:0; padding:0 var(--space-3) var(--space-2); }
 .scene-inspector-tab { min-height:var(--control-h-sm); padding:var(--space-1) var(--space-1); font-size:var(--text-sm); }
-.scene-inspector-tab[aria-selected="true"] { background:var(--accent-dim); color:var(--accent-hi); font-weight:650; }
+/* A tab is a view: brass ink over a brass underline, no fill. */
+.scene-inspector-tab { border-radius:0; }
+.scene-inspector-tab[aria-selected="true"] { background:transparent; color:var(--state-selected-ink); box-shadow:inset 0 calc(-1 * var(--state-edge-width)) 0 var(--state-selected-edge); font-weight:650; }
 .scene-inspector-panel { min-width:0; overflow:auto; padding:0 var(--space-3) var(--space-4); scrollbar-gutter:stable stable; }
 .scene-inspector-panel.is-inactive { display:none; }
 .scene-inspector-panel > *, .scene-inspector-panel > .scene-task { margin-block:10px; }

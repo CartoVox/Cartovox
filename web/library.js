@@ -617,7 +617,7 @@
                   ? `<button class="icon-btn" title="${escapeHtml(t('Cancel generation before removing this project'))}" aria-label="${escapeHtml(t('Delete unavailable while {name} is generating', { name: w.name }))}" disabled>
                       <svg class="icon"><use href="#i-trash"/></svg>
                     </button>`
-                  : `<button class="icon-btn" title="${escapeHtml(t('Delete world'))}" aria-label="${escapeHtml(t('Delete {name}', { name: w.name }))}"
+                  : `<button class="icon-btn btn-danger action-apart" title="${escapeHtml(t('Delete world'))}" aria-label="${escapeHtml(t('Delete {name}', { name: w.name }))}"
                         data-ui-action="delete-world" data-world-id="${worldId}">
                       <svg class="icon"><use href="#i-trash"/></svg>
                     </button>`}

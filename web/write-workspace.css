@@ -340,7 +340,7 @@ body.write-workspace-ready {
   border-top: 1px solid var(--line);
   border-radius: 0;
   padding-top: var(--space-2);
-  color: var(--danger);
+  color: var(--remove-ink);
 }
 
 :where(body.write-workspace-ready) #tab-manuscript .write-panel-toggle,
@@ -624,7 +624,7 @@ body.write-workspace-ready {
   margin-top: var(--space-1);
   border-top: 1px solid var(--line);
   border-radius: 0;
-  color: var(--danger);
+  color: var(--remove-ink);
 }
 
 /* No book yet: the ways in stand open under the selector as a row, not

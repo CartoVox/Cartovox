@@ -424,8 +424,12 @@ let renderStudioDomain;
           open.classList.add('scene-card-open');
           const play = button(said('Play on tabletop'), 'Opening table…', () => CartoVoxTabletop.open({scene: scene.id}));
           play.setAttribute('aria-label', said('Play on tabletop: {name}', {name: scene.name}));
-          button('Move to trash', 'Moving…', async () => { await json(`/api/scenes/${scene.id}/trash`, {}); await refresh(); },
+          /* Removal is set apart from Open and Play, in the one removal
+             style every surface shares (styles.css .btn-danger). */
+          const trash = button('Move to trash', 'Moving…', async () => { await json(`/api/scenes/${scene.id}/trash`, {}); await refresh(); },
             () => confirmation({title: 'Move scene to trash?', description: `${scene.name} and its documents can be restored later. Child scenes stay in the library and keep their parent reference.`, confirmLabel: 'Move to trash'}));
+          trash.classList.replace('btn-ghost', 'btn-danger');
+          trash.classList.add('action-apart');
         } else button('Restore ' + scene.name, 'Restoring…', async () => { await json(`/api/scenes/${scene.id}/restore`, {}); await refresh(); });
         host.append(row);
       }

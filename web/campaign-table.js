@@ -366,7 +366,7 @@
           <span class="side-note">${escapeHtml(token.trail.length > 1 ? t(token.trail.length === 2 ? '1 move since day {day}' : '{count} moves since day {day}', {count: token.trail.length - 1, day: token.trail[0].day + 1}) : t('placed on day {day}', {day: token.trail[0]?.day + 1 || 1}))}</span>
           ${militaryMarkup(token)}
           <button type="button" class="btn btn-ghost btn-sm" data-token-undo="${escapeHtml(token.id)}" ${token.trail.length > 1 ? '' : 'disabled'}>Undo last recorded move</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-token-delete="${escapeHtml(token.id)}">${escapeHtml(t('Remove {name}', {name: shownName(token.name)}))}</button>
+          <button type="button" class="btn btn-danger btn-sm action-apart" data-token-delete="${escapeHtml(token.id)}">${escapeHtml(t('Remove {name}', {name: shownName(token.name)}))}</button>
         </div>`).join('');
       node('campaign-quests').innerHTML = (current?.quests || []).map(quest => `
         <div class="campaign-table-row" data-quest="${escapeHtml(quest.id)}">
@@ -378,7 +378,7 @@
           <input maxlength="600" value="${escapeHtml(quest.player_text || '')}" data-quest-field="player_text" aria-label="What the players are told" placeholder="What the players are told" data-i18n-attrs="aria-label placeholder">
           <textarea rows="2" maxlength="2000" data-quest-field="notes" aria-label="${escapeHtml(t('Your notes on {title}', {title: quest.title}))}" placeholder="Your notes" data-i18n-attrs="placeholder">${escapeHtml(quest.notes || '')}</textarea>
           <span class="side-note">${escapeHtml(questDays(quest))}</span>
-          <button type="button" class="btn btn-ghost btn-sm" data-quest-delete="${escapeHtml(quest.id)}">${escapeHtml(t('Remove {name}', {name: quest.title}))}</button>
+          <button type="button" class="btn btn-danger btn-sm action-apart" data-quest-delete="${escapeHtml(quest.id)}">${escapeHtml(t('Remove {name}', {name: quest.title}))}</button>
         </div>`).join('');
       node('campaign-operations').innerHTML = (current?.operations || []).map(operation => `
         <div class="campaign-table-row" data-operation="${escapeHtml(operation.id)}">
@@ -388,7 +388,7 @@
             <label data-i18n="Players see it"><input type="checkbox" data-operation-field="player_visible"${operation.player_visible ? ' checked' : ''}> Players see it</label>
           </div>
           <span class="side-note">${escapeHtml(t('Day {day}', {day: operation.day + 1}))}</span>
-          <button type="button" class="btn btn-ghost btn-sm" data-operation-delete="${escapeHtml(operation.id)}">${escapeHtml(t('Remove {name}', {name: shownName(operation.title)}))}</button>
+          <button type="button" class="btn btn-danger btn-sm action-apart" data-operation-delete="${escapeHtml(operation.id)}">${escapeHtml(t('Remove {name}', {name: shownName(operation.title)}))}</button>
         </div>`).join('');
       const realmPick = node('campaign-territory-realm'), realmChosen = realmPick.value;
       realmPick.innerHTML = realmOptions(realmChosen);
@@ -411,7 +411,7 @@
           <span class="side-note">${escapeHtml(held)}${places.length ? ` ${escapeHtml(inside)}` : ''}</span>
           <div class="campaign-table-line">
             ${change.until_day === null ? `<button type="button" class="btn btn-ghost btn-sm" data-territory-end="${escapeHtml(change.id)}" data-i18n="It ends today">It ends today</button>` : ''}
-            <button type="button" class="btn btn-ghost btn-sm" data-territory-delete="${escapeHtml(change.id)}">${escapeHtml(t('Remove {name}', {name: shownName(change.title)}))}</button>
+            <button type="button" class="btn btn-danger btn-sm action-apart" data-territory-delete="${escapeHtml(change.id)}">${escapeHtml(t('Remove {name}', {name: shownName(change.title)}))}</button>
           </div>
         </div>`;
       }).join('');

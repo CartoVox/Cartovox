@@ -8,7 +8,10 @@
   #make-guides .make-choice { --guide-ink: var(--success); display: block; min-width: 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--rule); border-radius: 2px; background: linear-gradient(135deg, color-mix(in srgb, var(--guide-ink) 6%, transparent), transparent), var(--sheet-2); color: var(--ink); text-align: left; cursor: pointer; font: inherit; }
   #make-guides .make-choice:nth-child(2) { --guide-ink: var(--info); }
   #make-guides .make-choice:nth-child(3) { --guide-ink: var(--danger); }
-  #make-guides .make-choice[aria-pressed="true"] { border-color: var(--guide-ink); box-shadow: inset 0 -2px var(--guide-ink); }
+  /* The card keeps its own colour in its picture; being chosen is the one
+     selected look every surface shares (styles.css --state-*). */
+  #make-guides .make-choice[aria-pressed="true"] { border-color: var(--state-selected-line); box-shadow: inset 0 calc(-1 * var(--state-edge-width)) var(--state-selected-edge); }
+  #make-guides .make-choice[aria-pressed="true"] span { color: var(--state-selected-ink); }
   #make-guides .make-choice svg { width: 100%; height: 64px; color: var(--guide-ink); }
   #make-guides .make-choice span { display: block; font-weight: 600; }
   #make-guides .make-choice small { display: block; color: var(--ink-2); font-size: var(--text-xs); line-height: 1.4; }

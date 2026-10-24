@@ -1189,7 +1189,7 @@
                       <button id="btn-settings-import-recipe" class="btn btn-ghost btn-sm"
                               data-tip="A recipe exported from Create or from a saved world" data-i18n="Import from file">Import from file</button>
                       <button id="btn-settings-export-recipe" class="btn btn-ghost btn-sm" hidden data-i18n="Export recipe">Export recipe</button>
-                      <button id="btn-settings-delete-recipe" class="btn btn-ghost btn-sm" hidden data-i18n="Delete this recipe">Delete this recipe</button>
+                      <button id="btn-settings-delete-recipe" class="btn btn-danger btn-sm action-apart" hidden data-i18n="Delete this recipe">Delete this recipe</button>
                       <input type="file" id="settings-recipe-file" accept="application/json,.json"
                              aria-label="Choose a recipe file to import" hidden data-i18n-attrs="aria-label">
                     </div>
@@ -1326,7 +1326,7 @@
                   <button type="button" class="text-btn heightfield-mosaic-btn" id="btn-import-mosaic"
                           title="Parts of one map; overlapping files place themselves" data-i18n="Combine several files" data-i18n-attrs="title">Combine several files</button>
                   <button type="button" class="text-btn" data-open-tracing-drafts data-i18n="Resume tracing">Resume tracing</button>
-                  <button id="btn-clear-heightfield" class="text-btn hidden" type="button" data-i18n="Remove imported map">Remove imported map</button>
+                  <button id="btn-clear-heightfield" class="btn btn-danger btn-sm hidden" type="button" data-i18n="Remove imported map">Remove imported map</button>
                 </div>
                 <input id="terrain-mosaic-files" type="file" multiple hidden
                        accept="image/png,image/jpeg,image/tiff,image/webp,image/bmp,image/gif"
@@ -5407,13 +5407,14 @@
                 <select id="campaign-select"><option value="" data-i18n="Open a world first">Open a world first</option></select>
               </label>
               <button type="button" id="campaign-new"
-                      class="btn btn-primary btn-sm campaign-create-btn"
+                      class="btn btn-secondary btn-sm campaign-create-btn"
                       aria-label="New campaign" data-i18n-attrs="aria-label" data-i18n="New campaign">
                 <span aria-hidden="true">＋</span> New campaign
               </button>
             </div>
             <div id="campaign-editor" class="campaign-editor hidden">
               <nav class="campaign-section-nav" aria-label="Campaign controls" data-i18n-attrs="aria-label">
+                <span class="campaign-section-nav-label" data-i18n="Jump to">Jump to</span>
                 <a href="#campaign-name" data-i18n="Profile">Profile</a>
                 <a href="#campaign-map-views" data-i18n="Reveals">Reveals</a>
                 <a href="#campaign-table-panel" data-i18n="At the table">At the table</a>
@@ -5466,8 +5467,8 @@
                 <div id="campaign-templates" class="campaign-template-list"></div>
               </details>
               <div class="campaign-editor-actions">
-                <button type="button" id="campaign-save" class="btn btn-primary btn-block" data-i18n="Save campaign profile">Save campaign profile</button>
-                <button type="button" id="campaign-delete" class="btn btn-ghost btn-sm" data-i18n="Delete profile">Delete profile</button>
+                <button type="button" id="campaign-save" class="btn btn-secondary btn-block" data-i18n="Save campaign profile">Save campaign profile</button>
+                <button type="button" id="campaign-delete" class="btn btn-danger btn-sm action-apart" data-i18n="Delete profile">Delete profile</button>
               </div>
               </div>
             </div>
@@ -6226,7 +6227,7 @@
                       title="Choose the .scriv folder" data-i18n="Import Scrivener" data-i18n-attrs="title">Import Scrivener</button>
               <input id="manuscript-import-folder" type="file" hidden webkitdirectory multiple>
               <button type="button" id="manuscript-rename-book" class="btn btn-ghost btn-sm" data-i18n="Rename">Rename</button>
-              <button type="button" id="manuscript-delete-book" class="btn btn-ghost btn-sm" data-i18n="Trash book">Trash book</button>
+              <button type="button" id="manuscript-delete-book" class="btn btn-danger btn-sm" data-i18n="Trash book">Trash book</button>
             </div>
             <p id="manuscript-import-status" class="manuscript-import-status" role="status" aria-live="polite"></p>
             <div class="manuscript-book-tools">
@@ -6509,7 +6510,7 @@
                       <button type="button" id="manuscript-rename-chapter" class="btn btn-ghost btn-sm" data-i18n="Rename">Rename</button>
                       <button type="button" id="manuscript-duplicate-chapter" class="btn btn-ghost btn-sm" data-i18n="Duplicate">Duplicate</button>
                       <select id="manuscript-history" class="manuscript-history" aria-label="Restore an earlier copy" data-i18n-attrs="aria-label"></select>
-                      <button type="button" id="manuscript-delete-chapter" class="btn btn-ghost btn-sm danger" data-i18n="Move to trash">Move to trash</button>
+                      <button type="button" id="manuscript-delete-chapter" class="btn btn-danger btn-sm" data-i18n="Move to trash">Move to trash</button>
                     </div>
                   </form>
                   <div id="manuscript-side-world">

@@ -391,7 +391,7 @@
            ${battle.applied
              ? `<button type="button" class="btn btn-ghost btn-sm" data-battle-undo="${escapeHtml(battle.id)}" data-ui-action="battle-undo" data-i18n="Undo its losses">Undo its losses</button>`
              : `<button type="button" class="btn btn-secondary btn-sm" data-battle-apply="${escapeHtml(battle.id)}" data-ui-action="battle-apply" data-i18n="Apply losses to the forces">Apply losses to the forces</button>
-                <button type="button" class="btn btn-ghost btn-sm" data-battle-delete="${escapeHtml(battle.id)}" data-ui-action="battle-delete" data-i18n="Remove from the log">Remove from the log</button>`}`
+                <button type="button" class="btn btn-danger btn-sm action-apart" data-battle-delete="${escapeHtml(battle.id)}" data-ui-action="battle-delete" data-i18n="Remove from the log">Remove from the log</button>`}`
         : `<button type="button" class="btn btn-primary btn-sm" data-battle-keep data-ui-action="battle-keep" data-i18n="Keep in the log">Keep in the log</button>
            <button type="button" class="btn btn-ghost btn-sm" data-battle-again data-ui-action="battle-fight-again" data-i18n="Fight again">Fight again</button>`;
       return `<div class="campaign-battle-result-head">

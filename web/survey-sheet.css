@@ -430,8 +430,7 @@ body {
   left: 8px; top: 50%;
   width: 12px; height: 12px;
   transform: translateY(-50%) rotate(-90deg);
-  background: currentColor;
-  opacity: .6;
+  background: var(--state-expand-mark);
   -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M4 6l4 4 4-4'/></svg>") center / contain no-repeat;
           mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M4 6l4 4 4-4'/></svg>") center / contain no-repeat;
   transition: transform .15s;
@@ -1407,11 +1406,12 @@ body {
 .layout-drawer .eyebrow { color: var(--ink-3); font-size: var(--text-2xs); letter-spacing: .1em; }
 .layout-drawer h2 { font-family: var(--display); font-weight: 500; letter-spacing: 0; }
 
-/* Pressed state for every toggle button, wherever it lives. */
+/* Pressed state for every toggle button, wherever it lives: the selected
+   mode of the shared state language (styles.css --state-*). */
 #app .btn[aria-pressed="true"],
-#app .btn.active { background: var(--accent-dim); border-color: var(--accent-line); color: var(--accent-hi); }
+#app .btn.active { background: var(--state-selected-tint); border-color: var(--state-selected-line); color: var(--state-selected-ink); }
 #app .editor-tool-btn[aria-pressed="true"],
-#app .director-map-tool[aria-pressed="true"] { background: var(--accent-dim); border-color: var(--accent-line); color: var(--accent-hi); }
+#app .director-map-tool[aria-pressed="true"] { background: var(--state-selected-tint); border-color: var(--state-selected-line); color: var(--state-selected-ink); }
 
 /* Inspector and library section captions: quiet, not brass. */
 #app .cell-inspector h4,
@@ -3240,7 +3240,7 @@ body {
   #app .workspace-btn.active,
   #app .workspace-btn[aria-current="page"] {
     background: var(--sheet);
-    color: var(--brass);
+    color: var(--state-selected-ink);
     box-shadow: none;
   }
   #app .workspace-btn.active::after,
@@ -3249,9 +3249,9 @@ body {
     display: block;
     position: absolute;
     right: -1px; top: 8px; bottom: 8px; left: auto;
-    width: 2px; height: auto;
+    width: var(--state-edge-width); height: auto;
     border-radius: 0;
-    background: var(--brass);
+    background: var(--state-selected-edge);
   }
 
   .header-actions { gap: 2px; padding-top: 6px; border-top: 1px solid var(--rule); }
@@ -3338,15 +3338,15 @@ body {
     gap: var(--space-2);
   }
   #app .context-nav-row .tab-btn:hover { color: var(--ink); background: transparent; }
-  #app .context-nav-row .tab-btn.active { color: var(--ink); background: transparent; box-shadow: none; }
+  #app .context-nav-row .tab-btn.active { color: var(--state-selected-ink); background: transparent; box-shadow: none; }
   #app .context-nav-row .tab-btn.active::after {
     content: '';
     display: block;
     position: absolute;
     left: 13px; right: 13px; bottom: -1px; top: auto;
-    height: 2px;
+    height: var(--state-edge-width);
     border-radius: 0;
-    background: var(--brass);
+    background: var(--state-selected-edge);
   }
   #app .context-nav-row .tab-btn .icon { width: 14px; height: 14px; opacity: 1; stroke-width: 1.5; color: inherit; }
   #app .context-nav-row .tab-btn.active .icon { color: inherit; }
@@ -3459,7 +3459,7 @@ body {
 }
 #app .btn:hover { background: var(--sheet-3); border-color: var(--ink-3); color: var(--ink); }
 #app .btn-secondary { background: transparent; }
-#app .btn-ghost { border-color: var(--rule-2); color: var(--ink-2); }
+#app .btn-ghost { border-color: var(--rule-2); color: var(--state-available-ink); }
 #app .btn-ghost:hover { color: var(--ink); }
 #app .btn-primary,
 #app .btn.btn-primary {
@@ -3470,7 +3470,8 @@ body {
   box-shadow: inset 0 -2px 0 var(--brass-edge);
 }
 #app .btn-primary:hover, #app .btn.btn-primary:hover { background: var(--brass-hi); border-color: transparent; }
-#app .btn-danger { border-color: var(--rule-2); color: var(--danger); }
+#app .btn-danger { border-color: var(--remove-line); color: var(--remove-ink); background: transparent; }
+#app .btn-danger:hover { border-color: var(--remove-ink); background: var(--remove-tint); color: var(--remove-ink); }
 #app .btn:disabled, #app .btn.disabled { opacity: .4; }
 #app .text-btn { color: var(--plate); font-weight: 500; text-decoration: underline; text-decoration-color: var(--plate-dim); text-underline-offset: 3px; }
 #app .text-btn:hover { text-decoration-color: var(--plate); }
@@ -4666,7 +4667,9 @@ html[data-motion="reduced"] #app .tab-view.active { animation: none; }
 /* stamps and the revision mark keep their edge: they are pressed or read as marks */
 
 /* secondary buttons are tone, not line; only primaries and inputs keep an edge */
-#app .btn-ghost, #app .btn-secondary { border-color: transparent; background: var(--sheet-3); color: var(--ink-2); }
+/* Full ink: an enabled secondary control must never read as a disabled one
+   (the disabled look is the muted ink on the neutral fill, styles.css). */
+#app .btn-ghost, #app .btn-secondary { border-color: transparent; background: var(--sheet-3); color: var(--state-available-ink); }
 #app .btn-ghost:hover, #app .btn-secondary:hover { background: var(--sheet-4); color: var(--ink); border-color: transparent; }
 #app #tab-archive .page-head .btn-primary { border-color: transparent; background: var(--sheet-3); }
 }
@@ -4783,8 +4786,8 @@ body { --lift-edge: rgba(255, 255, 255, .09); --lift-shadow: 0 1px 0 rgba(0, 0, 
   #app .nav-tabs-slider {
     position: absolute;
     left: 0; bottom: -1px;
-    height: 2px; width: 0;
-    background: var(--brass);
+    height: var(--state-edge-width); width: 0;
+    background: var(--state-selected-edge);
     transition: transform .18s ease-in-out, width .18s ease-in-out, opacity .12s;
     pointer-events: none;
   }

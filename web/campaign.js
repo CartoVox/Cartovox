@@ -368,7 +368,7 @@ function renderCampaignSnapshots(campaign) {
       <div class="campaign-snapshot-actions">
         <button type="button" class="btn btn-ghost btn-sm" data-snapshot-diff="${escapeHtml(row.id)}">${escapeHtml(t('Changes since'))}</button>
         <button type="button" class="btn btn-ghost btn-sm" data-snapshot-restore="${escapeHtml(row.id)}" data-i18n="Restore">Restore</button>
-        <button type="button" class="icon-btn" data-snapshot-delete="${escapeHtml(row.id)}" aria-label="${escapeHtml(row.label ? t('Delete {name}', { name: row.label }) : t('Delete snapshot'))}">×</button>
+        <button type="button" class="icon-btn btn-danger" data-snapshot-delete="${escapeHtml(row.id)}" aria-label="${escapeHtml(row.label ? t('Delete {name}', { name: row.label }) : t('Delete snapshot'))}">×</button>
       </div>
     </div>`;
   }).join('');
@@ -846,7 +846,7 @@ function renderCampaignLinks(campaign) {
   el.regions.innerHTML = regions.length ? regions.map(region => `
     <div class="campaign-link-row"><button type="button" data-campaign-open-region="${escapeHtml(region.id)}">
       <strong>${escapeHtml(region.title)}</strong><span>${escapeHtml(t('{distance} lens', { distance: displayUnit('distance-km', region.radius_km, 0) }))}</span></button>
-      ${state.campaignPlayerMode ? '' : `<button type="button" class="icon-btn" data-campaign-delete-region="${escapeHtml(region.id)}" aria-label="${escapeHtml(t('Remove {name}', { name: region.title }))}">×</button>`}</div>`
+      ${state.campaignPlayerMode ? '' : `<button type="button" class="icon-btn btn-danger" data-campaign-delete-region="${escapeHtml(region.id)}" aria-label="${escapeHtml(t('Remove {name}', { name: region.title }))}">×</button>`}</div>`
   ).join('') : `<p class="side-note">${escapeHtml(t('No known regions yet.'))}</p>`;
 
   const tracks = (campaign?.tracks || []).filter(row =>
@@ -1254,7 +1254,7 @@ function renderCampaignTemplates() {
     <div class="campaign-template" data-template="${escapeHtml(row.id)}">
       <span><strong>${escapeHtml(row.title)}</strong><small>${escapeHtml(`${row.tokens === 1 ? t('1 token') : t('{count} tokens', { count: row.tokens })} · ${row.quests === 1 ? t('1 quest') : t('{count} quests', { count: row.quests })}`)}</small></span>
       <button type="button" class="btn btn-ghost btn-sm" data-template-start="${escapeHtml(row.id)}">${escapeHtml(t('Start a campaign from it'))}</button>
-      <button type="button" class="icon-btn" data-template-delete="${escapeHtml(row.id)}" aria-label="${escapeHtml(t('Delete the template {name}', { name: row.title }))}">×</button>
+      <button type="button" class="icon-btn btn-danger" data-template-delete="${escapeHtml(row.id)}" aria-label="${escapeHtml(t('Delete the template {name}', { name: row.title }))}">×</button>
     </div>`).join('') : `<p class="side-note">${escapeHtml(t('No templates yet.'))}</p>`;
 }
 

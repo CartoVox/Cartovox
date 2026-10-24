@@ -364,6 +364,38 @@
   --control-border:       var(--line-strong);
   --control-focus:        var(--focus-ring);
 
+  /* --- interactive state: one look per meaning, on every surface --------
+     Selected (the current tab, mode or card) is brass ink over a brass edge
+     on the side that faces what it selects: an underline on a tab row, the
+     inline edge on a list, the whole outline on a card. Available (an
+     enabled secondary control) is full ink, so it never reads as disabled;
+     disabled is the muted ink on the neutral disabled fill. Expandable is a
+     chevron in --state-expand-mark. test_theme_tokens measures the
+     available/disabled difference in every theme. */
+  --state-selected-ink:   var(--accent-hi);
+  --state-selected-edge:  var(--accent);
+  --state-selected-tint:  var(--accent-dim);
+  --state-selected-line:  var(--accent-line);
+  --state-edge-width:     2px;
+  --state-available-ink:  var(--ink);
+  --state-disabled-ink:   var(--control-ink-muted);
+  --state-disabled-fill:  var(--control-bg-disabled);
+  --state-expand-mark:    var(--ink-2);
+
+  /* --- removal: quiet but plainly destructive, and never navigation -----
+     Move to trash, Delete and Remove take `.btn-danger` (the scene
+     inspector's Delete object is the model) and sit apart from the
+     everyday actions beside them (`.action-apart`). */
+  --remove-ink:   var(--danger);
+  --remove-line:  color-mix(in srgb, var(--danger) 45%, transparent);
+  --remove-tint:  color-mix(in srgb, var(--danger) 12%, transparent);
+
+  /* --- save state: the mark beside "Saved · version 15" and its kin ----- */
+  --save-saved:   var(--ok);
+  --save-pending: var(--warning);
+  --save-kept:    var(--info);
+  --save-error:   var(--danger);
+
   /* --- type scale ------------------------------------------------------- */
   /* Sizes are rem, so the single root value moves all of them at once. */
   --text-scale: 1;
@@ -1096,15 +1128,36 @@ a { color: inherit; text-decoration: none; }
 .btn-ghost {
   background: transparent;
   border-color: var(--line-strong);
-  color: var(--ink-2);
+  color: var(--state-available-ink);
   box-shadow: none;
 }
 .btn-ghost:hover { background: var(--bg-hover); color: var(--ink); }
 
-.btn-secondary { background: var(--bg-raised); color: var(--ink); }
+.btn-secondary { background: var(--bg-raised); color: var(--state-available-ink); }
 
-.btn-danger { background: transparent; border-color: var(--line-strong); color: var(--danger); box-shadow: none; }
-.btn-danger:hover { background: color-mix(in srgb, var(--danger) 12%, transparent); border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
+/* Removal: the one look for Move to trash, Delete and Remove. Quieter than
+   an everyday action (no fill) and plainly not navigation (red ink, a red
+   edge); `.action-apart` sets it away from the actions beside it. */
+.btn-danger { background: transparent; border-color: var(--remove-line); color: var(--remove-ink); box-shadow: none; font-weight: 500; }
+.btn-danger:hover { background: var(--remove-tint); border-color: var(--remove-ink); color: var(--remove-ink); }
+.action-apart { margin-inline-start: var(--space-5); }
+
+/* The save line every workspace shares ("Saved with this scene · version
+   15", "Changes not saved yet", "Recovery draft kept"): its words say what is
+   kept and where, and a small mark in the save-state colours says whether
+   anything is still pending. Manuscript writes data-state; the rest write
+   data-save-state. */
+.save-state:is([data-save-state="saved"], [data-save-state="pending"], [data-save-state="kept"], [data-save-state="error"],
+  [data-state="saved"], [data-state="unsaved"], [data-state="saving"], [data-state="conflict"], [data-state="error"])::before {
+  content: ''; display: inline-block; width: 6px; height: 6px; margin-inline-end: var(--space-1);
+  border-radius: 50%; background: var(--save-saved); vertical-align: middle;
+}
+.save-state:is([data-save-state="pending"], [data-state="unsaved"], [data-state="saving"])::before { background: var(--save-pending); }
+.save-state[data-save-state="kept"]::before { background: var(--save-kept); }
+.save-state:is([data-save-state="error"], [data-state="error"], [data-state="conflict"])::before { background: var(--save-error); }
+/* An icon-only removal is the red glyph alone; its tint arrives on hover. */
+.icon-btn.btn-danger { border-color: transparent; color: var(--remove-ink); }
+.icon-btn.btn-danger:hover, .icon-btn.btn-danger:focus-visible { background: var(--remove-tint); border-color: transparent; color: var(--remove-ink); }
 
 .btn-sm { height: var(--control-h-sm); padding: 0 10px; font-size: var(--text-sm); }
 .btn-block { width: 100%; }
@@ -4104,6 +4157,19 @@ input[type=range]::-moz-range-thumb {
   --control-ink-muted:   var(--dock-ink-3);
   --control-border:      var(--dock-line-strong);
   --control-focus:       var(--dock-accent);
+  /* The state and removal tokens resolve at the root, so they would carry
+     the theme's brass and red into the dock; restate them from the dock's. */
+  --state-selected-ink:  var(--dock-accent-hi);
+  --state-selected-edge: var(--dock-accent);
+  --state-selected-tint: var(--dock-accent-dim);
+  --state-selected-line: var(--dock-accent-line);
+  --state-available-ink: var(--dock-ink);
+  --state-disabled-ink:  var(--dock-ink-3);
+  --state-disabled-fill: var(--dock-bg-panel);
+  --state-expand-mark:   var(--dock-ink-2);
+  --remove-ink:          var(--dock-danger);
+  --remove-line:         color-mix(in srgb, var(--dock-danger) 45%, transparent);
+  --remove-tint:         color-mix(in srgb, var(--dock-danger) 12%, transparent);
   /* Stated here, not left to inheritance. Two of these panels set no colour
      of their own, so their body text was resolving --ink against the page
      rather than against the panel — the alias above cannot reach text that
@@ -12235,9 +12301,9 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
   .btn.disabled,
   :is(a, button, [role=button], [role=option], [role=tab])[aria-disabled="true"] {
     opacity: 1;
-    color: var(--control-ink-muted);
+    color: var(--state-disabled-ink);
     -webkit-text-fill-color: currentColor;
-    background: var(--control-bg-disabled);
+    background: var(--state-disabled-fill);
     border: 1px solid var(--control-border);
     box-shadow: none;
     text-decoration: none;

@@ -356,14 +356,9 @@
    with a quiet tone a step off the card's own. */
 #app .world-card .card-actions .btn-ghost { background: var(--sheet-4); color: var(--ink); }
 #app .world-card .card-actions .btn-ghost:hover { background: color-mix(in srgb, var(--ink) 14%, var(--sheet-4)); }
-/* Delete is the one control on a card that loses work; it says so in red. */
-#app .world-card .card-actions [data-ui-action="delete-world"] { color: var(--danger); }
-#app .world-card .card-actions [data-ui-action="delete-world"]:hover,
-#app .world-card .card-actions [data-ui-action="delete-world"]:focus-visible {
-  background: color-mix(in srgb, var(--danger) 14%, transparent);
-  border-color: transparent;
-  color: var(--danger);
-}
+/* Delete is the one control on a card that loses work; it takes the shared
+   removal look (styles.css .btn-danger) and sits apart at the row's end. */
+#app .world-card .card-actions [data-ui-action="delete-world"] { margin-inline-start: auto; }
 
 /* Update to this version (library.js): which build made a card's world, and
    the shelf's one strip for updating every older world, one at a time. */
