@@ -544,7 +544,10 @@ def test_an_attached_map_is_named_in_create_and_leaves_from_there(atlas_page):
     # could become, which the author may pass by.
     page.locator('#btn-create-back-build').click()
     page.locator('#create-stage-choices').wait_for(state='visible')
-    assert _own_step(page) == "Candidates optional"
+    # The current step drops "optional" on a phone so the seven steps fit
+    # (f2f56d01); a wider window names it whole.
+    compact = atlas_page.viewport['name'] == 'compact'
+    assert _own_step(page) == ("Candidates" if compact else "Candidates optional")
     atlas_page.open_create_step('review')
     assert page.locator('[data-confirm-import]').is_disabled()
     page.locator('[data-import-continue]').click()
