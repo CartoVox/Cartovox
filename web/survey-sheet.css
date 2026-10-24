@@ -2197,8 +2197,10 @@ body.cmdk-open .ui-tip { display: none; }
 #app #btn-map-hd { --icn: var(--icn-hd); }
 #app #btn-planet-advisor { --icn: var(--icn-advisor); }
 
+/* Ground, so under the town plans, markers and measurements drawn on it
+   (z-index 3), which it used to cover. */
 #app .map-hd-img {
-  position: absolute; z-index: 3; object-fit: fill; pointer-events: none;
+  position: absolute; z-index: 2; object-fit: fill; pointer-events: none;
   image-rendering: auto;
   transition: opacity .2s;
 }

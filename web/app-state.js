@@ -128,6 +128,10 @@
       // Pan & Zoom Map State
       mapZoom: 1.0,
       mapPan: { x: 0, y: 0 },
+      // How far in a tiled map may zoom while the world has towns to read,
+      // and how many town plans are on screen (map-town-plans.js).
+      mapStreetZoom: null,
+      mapTownPlansShown: 0,
       // Turning the world is a tool, off until it is asked for: a map opens
       // panning and zooming, and a drag must not quietly reproject it.
       mapTurnArmed: false,

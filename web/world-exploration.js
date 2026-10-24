@@ -72,6 +72,8 @@
     const ownedListeners = [];
     const win = context.window || globalThis;
     let declutterTimer = null;
+    // The map's deep zoom (map-workspace.js DEEP_ZOOM).
+    const ROUTE_ZOOM = 16;
     let initialized = false, regionRequest = 0;
     let regionReturn = null;
     let loadVersion = 0;
@@ -247,6 +249,14 @@
       elements.loreMapOverlay?.querySelectorAll('.lore-marker-body').forEach(body => {
         if (body.style.scale !== scale) body.style.scale = scale;
       });
+      // Past the deep zoom, where town plans show (map-town-plans.js), a
+      // road kept growing with the zoom until one covered the whole view.
+      // It keeps the width it had at the deep zoom; nearer, it is unchanged.
+      const routes = String(Math.min(1, ROUTE_ZOOM / Math.max(1, state.mapZoom || 1)));
+      const svg = elements.loreMapOverlay;
+      if (svg && svg.style.getPropertyValue('--lore-route-scale') !== routes) {
+        svg.style.setProperty('--lore-route-scale', routes);
+      }
     }
 
     function declutterLater() {
@@ -486,8 +496,12 @@
       const plate = mapGeometry.geoRectInLayout?.(
         image, currentGeoFrame());
       if (!plate || !(plate.width > 0) || !(plate.height > 0)) return;
-      svg.style.left = `${plate.left}px`;
-      svg.style.top = `${plate.top}px`;
+      // Placed by a translation, not left and top: a layout offset is
+      // rounded to a fraction of a pixel, and past the deep zoom (town
+      // plans) that fraction put every marker a street or two off its town.
+      svg.style.left = '0px';
+      svg.style.top = '0px';
+      svg.style.translate = `${plate.left}px ${plate.top}px`;
       svg.style.width = `${plate.width}px`;
       svg.style.height = `${plate.height}px`;
       svg.setAttribute(
@@ -650,6 +664,10 @@
         { worldId: state.activeWorldId,
           can: { write: Boolean(context.canWriteAbout?.(feature)),
             ...(settlement ? {} : { plan: false, 'journey-from': false, 'journey-to': false }) } }) || '';
+      // A town with a plan (map-town-plans.js) is one click from seeing it
+      // at its true size.
+      const townPlan = settlement && globalThis.AtlasTownPlans?.instance?.hasPlan?.(feature.id)
+        ? '<button type="button" class="btn btn-ghost btn-sm" data-lore-action="town-plan" data-i18n="Show town plan">Show town plan</button>' : '';
       const hooks = feature.story_hooks?.length
         ? `<p><strong data-i18n="Story hooks:">Story hooks:</strong> ${feature.story_hooks.map(
           escapeHtml).join(' · ')}</p>` : '';
@@ -661,6 +679,7 @@
         ${hooks}
         ${placeRow}
         <div class="lore-feature-actions">
+          ${townPlan}
           <a class="btn btn-ghost btn-sm" href="/scene-studio.html?world_id=${encodeURIComponent(state.activeWorldId)}&amp;feature_id=${encodeURIComponent(feature.id)}">Linked scenes</a>
           <button type="button" class="btn btn-ghost btn-sm" data-lore-action="region" data-i18n="Explore region">Explore region</button>
           ${feature.region_id && context.openRegionChildMap ? `<button type="button" class="btn btn-ghost btn-sm" data-lore-action="child-map">Open a child map of ${escapeHtml(feature.name)}</button>` : ''}
@@ -1002,6 +1021,7 @@
         if (action === 'hotspot-open') { context.openHotspot?.(feature.target, feature.available !== false); return; }
         if (action === 'hotspot-edit') { context.editHotspot?.(feature.hotspot_id); return; }
         if (action === 'write') { context.writeAbout?.(feature); return; }
+        if (action === 'town-plan') { globalThis.AtlasTownPlans?.instance?.showPlan?.(feature.id); return; }
         if (action === 'child-map') {
           context.openRegionChildMap?.(feature.region_id, feature.name,
             event.target.closest('[data-lore-action]'));

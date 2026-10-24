@@ -3675,6 +3675,10 @@ input[type=range]::-moz-range-thumb {
   pointer-events: none;
   z-index: 3;
   filter: drop-shadow(0 3px 7px rgba(0,0,0,.72));
+  /* Routes, borders and outlines grow with the zoom up to the map's deep
+     zoom and keep that width past it, where a town's streets are on screen
+     (world-exploration.js scaleLettering). */
+  --lore-route-scale: 1;
 }
 .map-point-overlay {
   position: absolute;
@@ -3799,21 +3803,21 @@ input[type=range]::-moz-range-thumb {
 .lore-route {
   fill: none;
   stroke: var(--marker-colour);
-  stroke-width: 1.8;
+  stroke-width: calc(1.8px * var(--lore-route-scale));
   stroke-linecap: round;
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
   opacity: .82;
 }
-.lore-route.is-sea_lanes { stroke-width: 1.45; stroke-dasharray: 7 5; }
-.lore-route.is-railways { stroke-width: 1.2; opacity: .95; }
-.lore-route.is-railways.is-ties { stroke-width: 5; stroke-linecap: butt; stroke-dasharray: 1.2 5; }
-.lore-route.is-kind-royal { stroke-width: 2.6; }
-.lore-route.is-kind-causeway { stroke-width: 2.4; stroke-dasharray: 12 1.5; }
+.lore-route.is-sea_lanes { stroke-width: calc(1.45px * var(--lore-route-scale)); stroke-dasharray: 7 5; }
+.lore-route.is-railways { stroke-width: calc(1.2px * var(--lore-route-scale)); opacity: .95; }
+.lore-route.is-railways.is-ties { stroke-width: calc(5px * var(--lore-route-scale)); stroke-linecap: butt; stroke-dasharray: 1.2 5; }
+.lore-route.is-kind-royal { stroke-width: calc(2.6px * var(--lore-route-scale)); }
+.lore-route.is-kind-causeway { stroke-width: calc(2.4px * var(--lore-route-scale)); stroke-dasharray: 12 1.5; }
 .lore-route.is-kind-pass { stroke-dasharray: 8 3 2 3; }
-.lore-route.is-kind-footpath { stroke-width: 1.2; stroke-dasharray: 1 3.5; }
-.lore-route.is-kind-old { stroke-width: 1.4; stroke-dasharray: 6 5; opacity: .6; }
-.lore-route.is-kind-cart { stroke-width: 1.4; }
+.lore-route.is-kind-footpath { stroke-width: calc(1.2px * var(--lore-route-scale)); stroke-dasharray: 1 3.5; }
+.lore-route.is-kind-old { stroke-width: calc(1.4px * var(--lore-route-scale)); stroke-dasharray: 6 5; opacity: .6; }
+.lore-route.is-kind-cart { stroke-width: calc(1.4px * var(--lore-route-scale)); }
 .lore-marker circle {
   fill: var(--marker-colour);
   stroke: rgba(12, 14, 18, .92);
@@ -10735,15 +10739,15 @@ body.world-map-focused #tab-studio #map-layer-legend { display: none; }
 .lore-label.is-water .lore-label-text, .lore-label.is-river .lore-label-text {
   font-family: 'Newsreader', Georgia, serif; font-style: italic; font-weight: 500;
 }
-.lore-route.is-drawn_rivers { stroke-dasharray: 5 3; stroke-width: 1.6; }
+.lore-route.is-drawn_rivers { stroke-dasharray: 5 3; stroke-width: calc(1.6px * var(--lore-route-scale)); }
 /* A wall the author drew (world/walls.py): a dark casing, its stone line and
    the teeth on one side, each kind as the other maps draw it. */
-.lore-route.is-walls { stroke-width: 2.2; stroke-linecap: butt; opacity: 1; }
-.lore-route.is-walls.is-casing { stroke: var(--map-scrim); stroke-width: 4.4; opacity: .7; }
-.lore-route.is-walls.is-teeth { stroke-width: 2.4; }
-.lore-route.is-walls.is-kind-sea_wall.is-teeth { stroke-width: 1; }
-.lore-route.is-walls.is-kind-earthwork { stroke-width: 1.4; }
-.lore-route.is-walls.is-kind-earthwork.is-teeth { stroke-width: 1.3; }
+.lore-route.is-walls { stroke-width: calc(2.2px * var(--lore-route-scale)); stroke-linecap: butt; opacity: 1; }
+.lore-route.is-walls.is-casing { stroke: var(--map-scrim); stroke-width: calc(4.4px * var(--lore-route-scale)); opacity: .7; }
+.lore-route.is-walls.is-teeth { stroke-width: calc(2.4px * var(--lore-route-scale)); }
+.lore-route.is-walls.is-kind-sea_wall.is-teeth { stroke-width: calc(1px * var(--lore-route-scale)); }
+.lore-route.is-walls.is-kind-earthwork { stroke-width: calc(1.4px * var(--lore-route-scale)); }
+.lore-route.is-walls.is-kind-earthwork.is-teeth { stroke-width: calc(1.3px * var(--lore-route-scale)); }
 .lore-wall-name {
   fill: var(--marker-colour); font: italic 500 var(--text-2xs) 'Newsreader', Georgia, serif;
   paint-order: stroke fill; stroke: var(--map-scrim); stroke-width: 3px; stroke-linejoin: round;
@@ -10752,17 +10756,17 @@ body.world-map-focused #tab-studio #map-layer-legend { display: none; }
 .lore-map-overlay.hide-text .lore-wall-name { display: none; }
 /* Realms tinted by their stance toward a chosen one (world/realm_shapes.py). */
 .lore-realm-tint {
-  fill: var(--tint); fill-opacity: .36; stroke: var(--tint); stroke-opacity: .75; stroke-width: 1;
+  fill: var(--tint); fill-opacity: .36; stroke: var(--tint); stroke-opacity: .75; stroke-width: calc(1px * var(--lore-route-scale));
   vector-effect: non-scaling-stroke; pointer-events: none;
 }
-.lore-realm-tint.is-chosen { fill-opacity: .14; stroke-width: 2.5; stroke-dasharray: 5 3; }
+.lore-realm-tint.is-chosen { fill-opacity: .14; stroke-width: calc(2.5px * var(--lore-route-scale)); stroke-dasharray: 5 3; }
 .lore-overlay-relations { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) 0 var(--space-1); font-size: var(--text-sm); color: var(--ink-2); }
 .lore-overlay-relations select { width: auto; min-height: 0; max-width: 60%; }
 .lore-overlay-relations-key { display: flex; flex-wrap: wrap; gap: var(--space-1) 10px; font-size: var(--text-xs); color: var(--ink-3); }
 .lore-overlay-relations-key span { display: inline-flex; align-items: center; gap: var(--space-1); }
 .lore-overlay-relations-key i { width: 9px; height: 9px; border-radius: 2px; background: var(--marker-colour); }
 /* Provinces: a fine dotted line inside the realm, and the name on the land. */
-.lore-route.is-provinces { stroke-width: 1.1; stroke-dasharray: 2 4; opacity: .9; }
+.lore-route.is-provinces { stroke-width: calc(1.1px * var(--lore-route-scale)); stroke-dasharray: 2 4; opacity: .9; }
 .lore-label.is-province .lore-label-anchor { display: none; }
 .lore-label.is-province.is-crowded { visibility: hidden; }
 .lore-label.is-province .lore-label-text {
@@ -10771,10 +10775,10 @@ body.world-map-focused #tab-studio #map-layer-legend { display: none; }
 /* Realm borders and the divisions below the provinces (world/divisions.py):
    each level finer and fainter than the one it divides, so the nesting reads
    at a glance; realm names outrank every name inside them. */
-.lore-route.is-realm_borders { stroke-width: 2.4; opacity: .95; }
-.lore-route.is-divisions_2 { stroke-width: .95; stroke-dasharray: 3 3; opacity: .85; }
-.lore-route.is-divisions_3 { stroke-width: .8; stroke-dasharray: 1.5 3; opacity: .78; }
-.lore-route.is-divisions_4 { stroke-width: .65; stroke-dasharray: 1 2.5; opacity: .7; }
+.lore-route.is-realm_borders { stroke-width: calc(2.4px * var(--lore-route-scale)); opacity: .95; }
+.lore-route.is-divisions_2 { stroke-width: calc(.95px * var(--lore-route-scale)); stroke-dasharray: 3 3; opacity: .85; }
+.lore-route.is-divisions_3 { stroke-width: calc(.8px * var(--lore-route-scale)); stroke-dasharray: 1.5 3; opacity: .78; }
+.lore-route.is-divisions_4 { stroke-width: calc(.65px * var(--lore-route-scale)); stroke-dasharray: 1 2.5; opacity: .7; }
 .lore-label.is-realm .lore-label-anchor, .lore-label.is-division .lore-label-anchor { display: none; }
 .lore-label.is-realm.is-crowded, .lore-label.is-division.is-crowded { visibility: hidden; }
 .lore-label.is-realm .lore-label-text {
@@ -10788,7 +10792,7 @@ body.world-map-focused #tab-studio #map-layer-legend { display: none; }
 /* Where an imported map's faiths and peoples are held (world/lore_map.py):
    filled in each one's own colour, faintly, so the ground stays readable. */
 .lore-area {
-  fill: var(--tint); fill-opacity: .24; stroke: var(--tint); stroke-opacity: .7; stroke-width: 1;
+  fill: var(--tint); fill-opacity: .24; stroke: var(--tint); stroke-opacity: .7; stroke-width: calc(1px * var(--lore-route-scale));
   vector-effect: non-scaling-stroke; pointer-events: none;
 }
 .lore-area.is-cultures { fill-opacity: .18; stroke-dasharray: 4 2; }

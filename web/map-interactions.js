@@ -165,7 +165,7 @@
       }
 
       function maxZoom() {
-        return workspace.maxZoomFor?.(currentMapView()) ?? workspace.MAX_ZOOM;
+        return workspace.maxZoomFor?.(currentMapView(), state.mapStreetZoom) ?? workspace.MAX_ZOOM;
       }
 
       function currentMapIsInspectable() {
@@ -309,8 +309,11 @@
         if (!overlay || overlay.classList?.contains('hidden') || !image) return;
         const plate = geometry.geoRectInLayout?.(image, currentGeoFrame());
         if (!plate || !(plate.width > 0) || !(plate.height > 0)) return;
-        overlay.style.left = `${plate.left}px`;
-        overlay.style.top = `${plate.top}px`;
+        // A translation, not left and top, as the landmarks overlay: a layout
+        // offset is rounded, and deep in the zoom that moves a pin off its place.
+        overlay.style.left = '0px';
+        overlay.style.top = '0px';
+        overlay.style.translate = `${plate.left}px ${plate.top}px`;
         overlay.style.width = `${plate.width}px`;
         overlay.style.height = `${plate.height}px`;
         overlay.setAttribute?.(

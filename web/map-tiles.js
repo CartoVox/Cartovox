@@ -178,7 +178,9 @@
         layer.setAttribute('aria-hidden', 'true');
         node('map-container').appendChild(layer);
       }
-      Object.assign(layer.style, { left: `${rect.left}px`, top: `${rect.top}px`,
+      // A translation, not left and top: a layout offset is rounded, and past
+      // the deep zoom (town plans) that fraction of a pixel is a street.
+      Object.assign(layer.style, { left: '0px', top: '0px', translate: `${rect.left}px ${rect.top}px`,
         width: `${rect.width}px`, height: `${rect.height}px` });
       // Thousands of paths: rewrite them only when the zoom has changed, not
       // on every request a pan settles into.
@@ -201,7 +203,15 @@
         return `${cap.endpoint}?${next}`;
       });
       const key = JSON.stringify([urls, batch.tiles.map(t => t.left), rect.width, rect.height]);
-      if (activeKey === key) return true;
+      if (activeKey === key) {
+        // Past the finest level a deeper zoom fetches nothing new, but the
+        // cells are larger on screen and the honesty line says by how much.
+        if (state.mapViewportDrawing && state.mapViewportDrawing.shownZoom !== state.mapZoom) {
+          state.mapViewportDrawing.shownZoom = state.mapZoom;
+          context.updateResolutionBadge(view);
+        }
+        return true;
+      }
       activeKey = key;
       const mine = ++token;
       abort?.abort(); abort = new context.AbortController();
@@ -233,6 +243,7 @@
           // What the honesty line reports: how large a saved cell is on
           // screen, and whether class edges were drawn between cells.
           cellPixels: columns > 0 ? fitted.width / columns : null,
+          zoom: state.mapZoom || 1, shownZoom: state.mapZoom || 1,
           classEdges: urls.map(url => cache.get(url)?.geography?.class_edges).find(Boolean) || null };
         state.mapDetailPending = false;
         context.setStatus('Visible map sharp'); context.hideStatusSoon();

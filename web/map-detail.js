@@ -58,6 +58,7 @@
         node('map-download-key')?.addEventListener?.('change', handleKeyToggle);
         node('map-refine-region')?.addEventListener?.('click', handleRefineRegion);
         doc.addEventListener?.('cartovox:map-turned', scheduleAuto);
+        doc.addEventListener?.('cartovox:town-plans', handleTownPlans);
         setExplanationExpanded(false);
         return controller;
       }
@@ -74,6 +75,7 @@
         node('map-download-key')?.removeEventListener?.('change', handleKeyToggle);
         node('map-refine-region')?.removeEventListener?.('click', handleRefineRegion);
         doc.removeEventListener?.('cartovox:map-turned', scheduleAuto);
+        doc.removeEventListener?.('cartovox:town-plans', handleTownPlans);
         tiles?.dispose();
         cancel();
         if (state.mapDetailStatusTimer) {
@@ -88,6 +90,11 @@
         state.mapDetailSelections[detailKey(view)] = event.target.value;
         state.mapDetailFailedUrl = null;
         request(view, { force: true });
+      }
+
+      /* A town plan came on screen or went: the honesty line says so. */
+      function handleTownPlans() {
+        updateResolutionBadge();
       }
 
       function handleRefineRegion() {
@@ -234,12 +241,19 @@
           // the saved grid is magnified, not how wide the tiles are.
           // Class edges drawn smooth between cells are said so on the line.
           // That clause replaces "Viewport tiles" so the line stays one line.
-          const scale = drawn.cellPixels >= 2
+          // Past the tiles' finest level the same tiles are only zoomed, so
+          // the cell is measured at the zoom on screen, not at the drawing's.
+          const cellPixels = drawn.cellPixels * (drawn.zoom > 0 ? (state.mapZoom || 1) / drawn.zoom : 1);
+          const scale = cellPixels >= 2
             ? t(drawn.classEdges ? 'One cell = {pixels} px, magnified, edges smoothed'
-              : 'One cell = {pixels} px, magnified', { pixels: Math.round(drawn.cellPixels) })
+              : 'One cell = {pixels} px, magnified', { pixels: Math.round(cellPixels) })
             : `Viewport tiles · ${drawn.width.toLocaleString()} px world scale`;
-          summary.textContent = `${scale} · `
-            + `${simulation?.width} × ${simulation?.height} simulation`;
+          // A town plan on screen is designed, not simulated, and the line
+          // says so in place of the grid's size.
+          summary.textContent = state.mapTownPlansShown > 0
+            ? `${scale} · ${t('town plans generated, not simulated')}`
+            : `${scale} · `
+              + `${simulation?.width} × ${simulation?.height} simulation`;
         }
         explanation.textContent = resolution.honesty?.notice
           || 'This product does not claim detail below the saved simulation grid.';
@@ -247,6 +261,9 @@
           explanation.textContent += ' Auto redraws the visible terrain for your screen; coastlines and rivers are vector ink. Whole-map downloads use the selected saved sheet. For new terrain, use HD region or a refined child map.';
           if (drawn.classEdges) {
             explanation.textContent += ' ' + t('Class edges are drawn smooth between cell centres for appearance; every cell keeps its saved class, and readings use the saved cells.');
+          }
+          if (state.mapTownPlansShown > 0) {
+            explanation.textContent += ' ' + t('Town plans are generated, not simulated terrain: their streets and buildings are designed on the world’s site at their true size.');
           }
         }
       }

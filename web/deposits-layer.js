@@ -258,8 +258,10 @@
       if (!visible || !image) return;
       const plate = mapGeometry.geoRectInLayout?.(image, currentGeoFrame());
       if (!plate || !(plate.width > 0) || !(plate.height > 0)) return;
-      svg.style.left = `${plate.left}px`;
-      svg.style.top = `${plate.top}px`;
+      // A translation, not left and top (world-exploration.js syncLoreOverlay).
+      svg.style.left = '0px';
+      svg.style.top = '0px';
+      svg.style.translate = `${plate.left}px ${plate.top}px`;
       svg.style.width = `${plate.width}px`;
       svg.style.height = `${plate.height}px`;
       svg.setAttribute('viewBox', `0 0 ${plate.width.toFixed(3)} ${plate.height.toFixed(3)}`);

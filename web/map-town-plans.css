@@ -1,0 +1,70 @@
+@layer reset, tokens, base, components, workspaces, theme, overrides;
+
+@layer workspaces {
+
+/* Town plans on the World map at their true size (map-town-plans.js). The
+   layer sits at the zoomed stage's corner, under every marker, route and
+   measurement and over the terrain and an HD region; everything in it is
+   placed by its transform alone. The plans take no pointer events, so the
+   map under them pans and reads as before. */
+#app .map-town-plans {
+  position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 3;
+  overflow: visible; pointer-events: none;
+}
+/* Past the deep zoom a drop shadow on the plate or the landmarks is a blur
+   thousands of pixels wide, redrawn on every frame; the plate's edge is far
+   off screen there, so it goes (map-town-plans.js markStreetZoom). */
+#app #map-viewport.is-street-zoom :is(#active-map-img, .lore-map-overlay, .deposit-map-overlay) {
+  filter: none;
+}
+#app .map-town-plan {
+  position: absolute; left: 0; top: 0;
+  opacity: 0; transition: opacity .3s ease;
+}
+#app .map-town-plan.is-shown { opacity: 1; }
+#app .map-town-plan-canvas {
+  position: absolute; left: 0; top: 0; transform-origin: 0 0;
+}
+/* The town's name, under it, the size the markers' names are on screen. */
+#app .map-town-plan-name,
+#app .map-town-offer {
+  position: absolute; left: 0; top: 0; transform-origin: 0 0;
+}
+#app .map-town-plan-name[hidden],
+#app .map-town-offer[hidden] { display: none; }
+#app .map-town-plan-name > span {
+  display: block; transform: translate(-50%, var(--space-2));
+  white-space: nowrap;
+  font: 600 var(--text-sm)/1.2 'Cinzel', Georgia, serif; letter-spacing: .06em;
+  color: var(--dock-ink);
+  text-shadow: 0 0 3px var(--map-scrim), 0 0 6px var(--map-scrim);
+}
+/* A town without a plan, near the middle of a close view: a ring where it
+   stands and one link to plan it in Settlement Studio. */
+#app .map-town-offer { pointer-events: none; }
+#app .map-town-offer-pin {
+  position: absolute; left: -7px; top: -7px; width: 14px; height: 14px;
+  box-sizing: border-box; border-radius: 50%;
+  border: 2px solid var(--dock-accent-hi);
+  box-shadow: 0 0 0 2px var(--map-scrim);
+}
+#app .map-town-offer-card {
+  position: absolute; left: 0; top: 14px; transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--dock-line-strong); border-radius: 0;
+  background: var(--dock-surface); color: var(--dock-ink);
+  box-shadow: var(--shadow-instrument);
+  white-space: nowrap; pointer-events: auto;
+}
+#app .map-town-offer-name { font: 600 var(--text-sm)/1.2 'Cinzel', Georgia, serif; letter-spacing: .06em; }
+#app .map-town-offer-note { font: 500 var(--text-xs)/1.3 var(--sans); color: var(--dock-ink-3); }
+#app .map-town-offer-draw {
+  display: inline-flex; align-items: center; min-height: 26px; padding: 0 10px;
+  border: 1px solid var(--dock-accent); border-radius: 0;
+  color: var(--dock-accent-hi); text-decoration: none;
+  font: 600 var(--text-sm)/1 var(--sans); white-space: nowrap; cursor: pointer;
+}
+#app .map-town-offer-draw:hover { background: color-mix(in srgb, var(--dock-accent) 18%, transparent); }
+
+}

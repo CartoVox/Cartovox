@@ -37,9 +37,14 @@
   }
 
   /* The furthest a view may be zoomed: deep for a map the viewport tiles
-     redraw (the saved relief and biomes), the sheet's limit for a picture. */
-  function maxZoomFor(view) {
-    return view?.resolution?.tiles ? DEEP_ZOOM : MAX_ZOOM;
+     redraw (the saved relief and biomes), the sheet's limit for a picture.
+     `streetZoom` is the zoom at which the world's towns read street by
+     street (map-town-plans.js); a tiled map may go that far in, a picture
+     never does. */
+  function maxZoomFor(view, streetZoom = null) {
+    if (!view?.resolution?.tiles) return MAX_ZOOM;
+    const street = finite(streetZoom, 0);
+    return street > DEEP_ZOOM ? street : DEEP_ZOOM;
   }
 
   function resetView() {

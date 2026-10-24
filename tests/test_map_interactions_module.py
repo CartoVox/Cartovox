@@ -181,7 +181,7 @@ def test_numbered_map_points_align_to_the_plate_and_open_farming_details():
       click({target:marker,preventDefault(){},stopPropagation(){}});
       process.stdout.write(JSON.stringify({hidden:pointOverlay.classes.has('hidden'),
         markup:pointOverlay.innerHTML,left:pointOverlay.style.left,
-        top:pointOverlay.style.top,width:pointOverlay.style.width,
+        top:pointOverlay.style.top,translate:pointOverlay.style.translate,width:pointOverlay.style.width,
         viewBox:pointOverlay.attrs.get('viewBox'),
         transform:marker.attrs.get('transform'),active:marker.classes.has('is-active'),
         pressed:marker.attrs.get('aria-pressed'),calls}));
@@ -191,8 +191,11 @@ def test_numbered_map_points_align_to_the_plate_and_open_farming_details():
     assert 'class="map-point-hit" r="20"' in result["markup"]
     assert 'class="map-point-affordance" r="12"' in result["markup"]
     assert 'class="map-point-label" aria-hidden="true">1</text>' in result["markup"]
-    assert result["left"] == "20px"
-    assert result["top"] == "30px"
+    # Placed by a translation, so deep in the zoom no rounded layout offset
+    # moves a pin off its place.
+    assert result["left"] == "0px"
+    assert result["top"] == "0px"
+    assert result["translate"] == "20px 30px"
     assert result["width"] == "720px"
     assert result["viewBox"] == "0 0 720.000 360.000"
     assert result["transform"] == "translate(180.000 270.000)"
