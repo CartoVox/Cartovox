@@ -157,18 +157,24 @@ class SimulationHealthTests(unittest.TestCase):
                        if check["id"] == "terrain.compact_inland_seas")
         self.assertEqual(finding["status"], "warning")
         self.assertEqual(finding["location"]["layer"], "relief")
-        self.assertEqual(finding["repair"]["kind"], "guided_sculpt")
+        self.assertEqual(finding["repair"]["kind"], "prepared_sculpt")
         self.assertEqual(finding["repair"]["tool"], "roughen")
         self.assertGreaterEqual(finding["repair"]["radius_km"], 200)
+        # The stroke is drawn for the author: a Roughen line on the shore.
+        edit = finding["repair"]["edit"]
+        self.assertEqual((edit["mode"], edit["tool"]), ("stroke", "noise"))
+        self.assertTrue(2 <= len(edit["path"]) <= 8)
+        self.assertEqual(finding["place"]["kind"], "region")
 
     def test_repairs_are_only_attached_to_located_review_findings(self):
         report = self._report()
         for finding in report["checks"]:
             if "repair" in finding:
-                self.assertEqual(finding["status"], "warning")
+                self.assertIn(finding["status"], {"warning", "info"})
                 self.assertIn("location", finding)
+                self.assertIn("place", finding)
                 self.assertIn(finding["repair"]["kind"],
-                              {"guided_sculpt", "generation_setting"})
+                              {"guided_sculpt", "prepared_sculpt", "generation_setting"})
 
     def test_revision_comparison_tracks_resolved_persistent_and_new_findings(self):
         previous = {

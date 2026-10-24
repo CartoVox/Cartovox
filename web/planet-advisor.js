@@ -150,7 +150,7 @@
         const location = check.location || null;
         const actions = [];
         if (location) {
-          actions.push(`<button type="button" class="advisor-action" data-advisor="focus" data-latitude="${Number(location.latitude)}" data-longitude="${Number(location.longitude)}" data-layer="${escapeHtml(location.layer || 'relief')}" data-i18n="Show me">Show me</button>`);
+          actions.push(`<button type="button" class="advisor-action" data-advisor="focus" data-check-id="${escapeHtml(check.id)}" data-latitude="${Number(location.latitude)}" data-longitude="${Number(location.longitude)}" data-layer="${escapeHtml(location.layer || 'relief')}" data-i18n="Show me">Show me</button>`);
         }
         if (location && check.repair) {
           actions.push(`<button type="button" class="advisor-action" data-advisor="repair" data-check-id="${escapeHtml(check.id)}" data-i18n="Prepare repair">Prepare repair</button>`);
@@ -256,7 +256,8 @@
       if (!control || !panel()?.contains(control)) return;
       const kind = control.getAttribute('data-advisor');
       if (kind === 'focus') {
-        g('focusHealthFinding')?.(Number(control.dataset.latitude), Number(control.dataset.longitude), control.dataset.layer || 'relief');
+        g('focusHealthFinding')?.(Number(control.dataset.latitude), Number(control.dataset.longitude),
+          control.dataset.layer || 'relief', control.dataset.checkId || '');
       } else if (kind === 'repair') {
         g('prepareHealthRepair')?.(encodeURIComponent(control.dataset.checkId || ''));
       } else if (kind === 'view') {

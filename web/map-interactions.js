@@ -60,6 +60,8 @@
       let resizeObserver = null;
       let focusVersion = 0;
       let pendingFocus = null;
+      /* The health finding's place outlined on the map (showFocusArea). */
+      let shownArea = null;
       let lastPlateWidth = 0;
       let letteringZoom = null;
       let turnSyncPending = false;
@@ -233,6 +235,7 @@
         const overlay = elements.mapPointOverlay;
         if (!overlay) return;
         showFocusMarker(null);
+        shownArea = null;
         const points = (view?.interaction_points || []).filter(point =>
           Number.isFinite(Number(point.latitude))
           && Number.isFinite(Number(point.longitude)));
@@ -301,6 +304,28 @@
       function clearFocusMarker() {
         cancelPendingFocus();
         showFocusMarker(null);
+        showFocusArea(null);
+      }
+
+      /* The place a health finding is about (web/health-repairs.js draws
+         it): on the markers' layer in the plate's own units, so a pan or
+         zoom carries it; it goes when another place is shown or the view is
+         redrawn. */
+      function showFocusArea(area) {
+        const overlay = elements.mapPointOverlay;
+        shownArea = area && Array.isArray(area.place?.cells) && area.place.cells.length ? area : null;
+        if (!overlay) return;
+        overlay.querySelector?.('.map-focus-area')?.remove?.();
+        if (!shownArea) {
+          if (!overlay.querySelector?.('.map-point-marker')) overlay.classList?.add('hidden');
+          return;
+        }
+        const status = node('map-focus-status');
+        const label = node('map-focus-label');
+        if (label) label.textContent = shownArea.label || '';
+        if (status) status.hidden = !shownArea.label;
+        overlay.classList?.remove('hidden');
+        syncMapPointOverlay();
       }
 
       function syncMapPointOverlay() {
@@ -318,6 +343,12 @@
         overlay.style.height = `${plate.height}px`;
         overlay.setAttribute?.(
           'viewBox', `0 0 ${plate.width.toFixed(3)} ${plate.height.toFixed(3)}`);
+        const area = globalThis.AtlasHealthRepairs?.areaMarkup;
+        if (shownArea && area) {
+          // Below the markers, so a numbered point stays clickable over it.
+          overlay.querySelector?.('.map-focus-area')?.remove?.();
+          overlay.insertAdjacentHTML?.('afterbegin', area(shownArea.place, plate, geometry));
+        }
         overlay.querySelectorAll?.('.map-point-marker').forEach(marker => {
           const fraction = geometry.latLonToFraction?.(
             Number(marker.dataset.lat), Number(marker.dataset.lon));
@@ -901,8 +932,19 @@
         // The viewport, not the stage: the stage is the zoomed sheet.
         const doc = stage.ownerDocument;
         const view = doc?.getElementById?.('map-viewport');
-        const box = view?.getBoundingClientRect?.();
-        if (!box?.width) return 0;
+        const whole = view?.getBoundingClientRect?.();
+        if (!whole?.width) return 0;
+        // A workbench docked beside the map (the Sculptor) narrows the stage
+        // itself; a panel left of that narrower stage covers none of it. The
+        // stage's laid-out box, not its zoomed one.
+        const holder = stage.offsetParent?.getBoundingClientRect?.();
+        const own = holder && stage.offsetWidth
+          ? { left: holder.left + stage.offsetLeft, right: holder.left + stage.offsetLeft + stage.offsetWidth }
+          : null;
+        const from = own ? Math.max(whole.left, own.left) : whole.left;
+        const to = own ? Math.min(whole.right, own.right) : whole.right;
+        const box = to - from > 0
+          ? { left: from, right: to, width: to - from, top: whole.top, height: whole.height } : whole;
         let left = 0;
         let right = 0;
         const panels = [...view.querySelectorAll(':scope > .world-tool-drawer:not(.hidden)'),
@@ -930,6 +972,7 @@
       ) {
         if (!state.activeWorldId) return;
         showFocusMarker(null);
+        showFocusArea(null);
         const requestedView = state.mapCatalog?.find(view =>
           view.id === layer && view.available && view.inspectable !== false);
         const targetLayer = requestedView?.id || 'relief';
@@ -980,6 +1023,55 @@
         }
       }
 
+      /* Frame a health finding's place and outline it (web/health-repairs.js
+         says where and how close), in the map side panels leave clear. */
+      function focusArea(place, layer = 'relief', options = {}) {
+        const frameFor = globalThis.AtlasHealthRepairs?.frame;
+        if (!state.activeWorldId || !frameFor || !place?.cells?.length || !place.bounds) return false;
+        showFocusMarker(null);
+        showFocusArea(null);
+        const targetLayer = state.mapCatalog?.find(view => view.id === layer && view.available
+          && view.inspectable !== false)?.id || 'relief';
+        const worldId = state.activeWorldId;
+        cancelPendingFocus();
+        const version = focusVersion;
+        context.switchTab?.('studio');
+        context.selectMapView?.(targetLayer, {preserveCamera: false});
+        const frame = () => {
+          pendingFocus = null;
+          if (version !== focusVersion || state.activeWorldId !== worldId
+              || state.activeLayer !== targetLayer) return;
+          const stage = elements.mapContainer || node('map-container');
+          const image = elements.activeMapImg;
+          if (!stage || !image?.naturalWidth) return;
+          const plate = geometry.geoRectInLayout?.(image, currentGeoFrame());
+          const aim = plate && frameFor(place, plate, stage, geometry);
+          const next = aim && workspace.focusPoint?.({
+            zoom: aim.zoom, minimumZoom: 1, maxZoom: 6, point: aim.point,
+            stageWidth: stage.clientWidth, stageHeight: stage.clientHeight,
+          });
+          if (!next) return;
+          state.mapZoom = next.zoom;
+          state.mapPan = { x: next.pan.x + drawerClearance(stage), y: next.pan.y };
+          clampPan();
+          updateTransform();
+          showFocusArea({place, label: options.label || ''});
+          if (options.inspect) {
+            const center = place.center || {latitude: aim.middle.lat, longitude: aim.middle.lon};
+            context.inspectMapCell?.(Number(center.latitude), Number(center.longitude),
+              options.inspectorOptions);
+          }
+        };
+        const image = elements.activeMapImg;
+        if (image?.complete && image.naturalWidth) {
+          requestFrame(frame);
+        } else if (image?.addEventListener) {
+          pendingFocus = frame;
+          image.addEventListener('load', frame, { once: true });
+        }
+        return true;
+      }
+
       const controller = Object.freeze({
         init,
         dispose,
@@ -996,6 +1088,8 @@
         clampPan,
         updateTransform,
         focusCoordinate,
+        focusArea,
+        showFocusArea,
         cancelPendingFocus,
         captureCamera,
         restoreCamera,

@@ -591,6 +591,11 @@ class MapEditor {
         const side = event.target?.closest?.('[data-quick-look-side]');
         if (side) this.showQuickLookSide(side.dataset.quickLookSide);
       });
+    this.listen(document.getElementById('sculpt-health-repair'),
+      'click', event => {
+        const control = event.target?.closest?.('[data-health-repair]');
+        if (control) this.healthRepairAction(control.dataset.healthRepair);
+      });
 
     this.listen(document.getElementById('editor-bearing-slider'),
       'input', event => this.setBrushBearingDeg(event.target.value));
@@ -5571,6 +5576,113 @@ class MapEditor {
     return true;
   }
 
+  /* A health finding's prepared repair (world/health.py "prepared_sculpt"):
+     the stroke the finding drew for its place, added as an ordinary pending
+     edit. The live terrain shows it, Quick look reads it, Undo takes it
+     back, and Apply is the Sculptor's own rebuild review; until then nothing
+     is written. Asking again for the same finding shows the stroke already
+     pending rather than drawing a second. */
+  previewHealthRepair(repair, finding = {}) {
+    if (!this.currentWorldId || repair?.kind !== 'prepared_sculpt'
+        || !repair.edit || typeof repair.edit !== 'object') return false;
+    const checkId = finding.id || null;
+    const toolbar = document.getElementById('editor-toolbar');
+    if (toolbar && !toolbar.open) {
+      const door = document.getElementById('btn-open-sculptor');
+      if (door) door.click(); else toolbar.open = true;
+    }
+    // The stroke is drawn already; a click on the map should not add another.
+    this.standDown();
+    const pending = this.pendingRepair(checkId);
+    if (!pending) {
+      const edit = structuredClone(repair.edit);
+      edit.guided_repair = {
+        checkId, title: String(repair.title || ''), tool: repair.tool || edit.tool, prepared: true,
+      };
+      this.recordOperation('elevation_nudges', edit);
+    }
+    // The stroke arrives without a brush, so the saved terrain may still be
+    // loading: the preview is worked out again once it is there.
+    if (!this.live?.ready) {
+      this.ensureLive()?.then?.(() => {
+        if (this.healthRepair?.checkId === checkId) this.scheduleCumulativePreview();
+      }, () => {});
+    }
+    this.healthRepair = { checkId, repair, worldId: this.currentWorldId };
+    this.renderHealthRepair();
+    return true;
+  }
+
+  /** The pending stroke a health finding prepared, if it is still pending. */
+  pendingRepair(checkId) {
+    return (this.pendingEdits.elevation_nudges || []).find(row =>
+      row?.guided_repair?.prepared && row.guided_repair.checkId === checkId) || null;
+  }
+
+  renderHealthRepair() {
+    const host = document.getElementById('sculpt-health-repair');
+    if (!host) return;
+    // A repair belongs to the world it was asked for in.
+    if (this.healthRepair && this.healthRepair.worldId !== this.currentWorldId) this.healthRepair = null;
+    const shown = this.healthRepair;
+    const pending = shown ? this.pendingRepair(shown.checkId) : null;
+    // Undo after Discard brings the stroke, and so the repair, back.
+    if (shown?.discarded && pending) shown.discarded = false;
+    if (!shown || (!pending && !shown.discarded)) {
+      host.hidden = true;
+      host.replaceChildren();
+      if (shown && !pending) this.healthRepair = null;
+      return;
+    }
+    const repair = shown.repair || {};
+    const said = field => globalThis.AtlasInterfaceLanguage?.say(repair.i18n?.[field], repair[field]) ?? repair[field];
+    const title = document.createElement('strong');
+    title.textContent = said('title') || editorText('Repair');
+    const body = document.createElement('p');
+    body.textContent = shown.discarded
+      ? editorText('Discarded. Nothing was changed; Undo brings the stroke back.')
+      : `${said('guidance') || ''} ${editorText('It is a pending edit: nothing has been changed yet.')}`.trim();
+    host.replaceChildren(title, body);
+    if (!shown.discarded) {
+      const actions = document.createElement('div');
+      actions.className = 'sculpt-health-repair-actions';
+      const button = (action, label) => {
+        const control = document.createElement('button');
+        control.type = 'button';
+        control.className = action === 'apply' ? 'btn btn-secondary btn-sm' : 'btn btn-ghost btn-sm';
+        control.dataset.healthRepair = action;
+        control.textContent = label;
+        return control;
+      };
+      actions.append(button('apply', editorText('Apply')),
+        button('quick-look', editorText('Quick look')),
+        button('discard', editorText('Discard')));
+      host.append(actions);
+    }
+    host.hidden = false;
+  }
+
+  healthRepairAction(action) {
+    const shown = this.healthRepair;
+    if (!shown) return;
+    if (action === 'discard') {
+      const rows = this.pendingEdits.elevation_nudges || [];
+      const index = rows.indexOf(this.pendingRepair(shown.checkId));
+      if (index >= 0) this.removePendingOperation('elevation_nudges', index);
+      this.healthRepair = { ...shown, discarded: true };
+      this.renderHealthRepair();
+      return;
+    }
+    if (action === 'quick-look') {
+      const look = document.getElementById('sculpt-quick-look');
+      if (look) look.open = true;
+      document.getElementById('sculpt-open-preview')?.click();
+      document.getElementById('btn-sculpt-quick-look')?.click();
+      return;
+    }
+    if (action === 'apply') document.getElementById('btn-apply-resimulate')?.click();
+  }
+
   persistPending() {
     const key = this.storageKey();
     if (!key) return;
@@ -8301,6 +8413,7 @@ class MapEditor {
     this.refreshEditPlan();
     this.renderPreviewOverlays();
     this.renderRiverLines();
+    this.renderHealthRepair();
     this.scheduleCumulativePreview();
     // The Nations panel lists the realm edits waiting here (nations.js).
     document.dispatchEvent(new CustomEvent('cartovox:pending-edits',

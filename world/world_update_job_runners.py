@@ -131,6 +131,9 @@ class ErosionAcceptSpec:
     #: rebuild has finished (the naming families are both a setting and a
     #: line of the brief). Nothing the rebuild reads.
     brief_updates: Mapping[str, Any] | None = None
+    #: The health repair the settings carry out, for the rebuilt report to
+    #: say what came of it (world/health_repair.py).
+    repair: Mapping[str, Any] | None = None
 
 
 def _update_brief(world_dir: str, updates: Mapping[str, Any]) -> None:
@@ -191,7 +194,8 @@ def run_erosion_accept(handle: JobHandle, spec: ErosionAcceptSpec) -> None:
             spec.world_id, spec.seed, spec.preset, {},
             log_callback=handle.log, progress_callback=handle.progress,
             cancel_callback=handle.cancel, commit_callback=_commit,
-            name_continuity=True)
+            name_continuity=True,
+            repair_attempts=[spec.repair] if spec.repair else ())
         if spec.brief_updates:
             _update_brief(world_dir, spec.brief_updates)
         record_revision(

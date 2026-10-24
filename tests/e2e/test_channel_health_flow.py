@@ -37,7 +37,7 @@ def test_old_report_reveals_dry_channel_and_view_opens_its_location(atlas_page, 
     expect(page.locator('.simulation-health')).to_contain_text('physical contradiction')
     assert page.evaluate("state.activeWorldData.simulation_health.schema_version") == 4
     page.screenshot(path=str(tmp_path/'channel-health-finding.png'))
-    finding.get_by_role('button',name='View',exact=True).click()
+    finding.get_by_role('button',name='Show on map',exact=True).click()
     expect(page.locator('#cell-inspector')).to_be_visible()
     expect(page.locator('#cell-section-ground')).to_contain_text('100')
     page.wait_for_function('state.mapZoom > 1')

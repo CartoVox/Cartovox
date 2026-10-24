@@ -16,6 +16,9 @@ import numpy as np
 
 from .analysis import label_components
 from .config import CONFIG, apply_dict_overrides
+from .health_places import (PLACE_KINDS, AuthorGround, author_ground, boundary_place,
+                            ground_reading, mark_cells, mask_place, point_place,
+                            shore_stroke, smoothing_stroke)
 from .manifest import atomic_write_json, read_json
 from .sphere import Grid
 from .tectonics import ARC, COLLIDE, RIDGE, SUBDUCT
@@ -109,6 +112,92 @@ def _peak_location(grid: Grid, field: np.ndarray, mask: np.ndarray,
     return _location(grid, row, column, layer)
 
 
+def _reach_cells(grid: Grid, reaches: Sequence[Mapping[str, Any]],
+                 ids: Iterable[int]) -> np.ndarray:
+    """The cells of the river reaches ``ids``, as a mask."""
+    wanted = {int(value) for value in ids}
+    mask = np.zeros((grid.h, grid.w), dtype=bool)
+    for index, reach in enumerate(reaches):
+        if int(reach.get("id", index)) not in wanted:
+            continue
+        try:
+            mark_cells(mask, reach.get("cells", reach.get("path")))
+        except (TypeError, ValueError):
+            continue
+    return mask
+
+
+def _cells_mask(grid: Grid, cells: Iterable[Sequence[int]]) -> np.ndarray:
+    mask = np.zeros((grid.h, grid.w), dtype=bool)
+    for row, column in cells:
+        if 0 <= int(row) < grid.h:
+            mask[int(row), int(column) % grid.w] = True
+    return mask
+
+
+def _uphill_reaches(reaches: Sequence[Mapping[str, Any]], elevation: Any) -> list:
+    """The ids of the reaches that end higher than they start
+    (world/hydrology_metrics.reach_monotonicity's test)."""
+    if elevation is None:
+        return []
+    heights = np.asarray(elevation, dtype=float).reshape(-1)
+
+    def cell(end: Any) -> int:
+        try:
+            return int(end.get("cell") if isinstance(end, Mapping) else end)
+        except (TypeError, ValueError):
+            return -1
+
+    found = []
+    for index, reach in enumerate(reaches):
+        start, end = cell(reach.get("start")), cell(reach.get("end"))
+        if (0 <= start < heights.size and 0 <= end < heights.size
+                and heights[end] - heights[start] > 1e-6):
+            found.append(int(reach.get("id", index)))
+    return found
+
+
+def _basin_outside_band(reaches: Sequence[Mapping[str, Any]], low: float, high: float,
+                        ratio: float) -> list:
+    """The reaches of the basin that branches furthest outside the band on
+    the same side as the whole network does.
+
+    The network's ratio is read from side tributaries over the whole map, and
+    a basin of three or four orders can sit inside the band while the map
+    does not; then the basin nearest the network's side is the one shown.
+    """
+    from .hydrology_metrics import horton_bifurcation_ratio, strahler_stream_ends, terminal_reach_of
+
+    terminal_of = terminal_reach_of(reaches)
+    ends = strahler_stream_ends(reaches)
+    counts: Dict[int, Dict[int, int]] = {}
+    members: Dict[int, list] = {}
+    for reach in reaches:
+        try:
+            reach_id = int(reach.get("id"))
+        except (TypeError, ValueError):
+            continue
+        if reach_id not in terminal_of:
+            continue
+        basin = terminal_of[reach_id]
+        members.setdefault(basin, []).append(reach_id)
+        order = int(reach.get("stream_order") or 0)
+        if order > 0 and reach_id in ends:
+            counts.setdefault(basin, {})
+            counts[basin][order] = counts[basin].get(order, 0) + 1
+    low_side = ratio < low
+    chosen, best = None, None
+    for basin, orders in counts.items():
+        value = horton_bifurcation_ratio(orders)
+        if value is None:
+            continue
+        # Furthest towards the network's side first, the larger basin on a tie.
+        key = (-value if low_side else value, len(members[basin]))
+        if best is None or key > best:
+            chosen, best = basin, key
+    return members.get(chosen, []) if chosen is not None else []
+
+
 class _Report:
     def __init__(self, source: str):
         self.source = source
@@ -119,6 +208,7 @@ class _Report:
             expectation: str = "", suggested_action: str = "",
             location: Optional[Mapping[str, Any]] = None,
             repair: Optional[Mapping[str, Any]] = None,
+            place: Any = None,
             affected_count: Optional[int] = None,
             affected_share: Optional[float] = None,
             units: Optional[str] = None,
@@ -152,7 +242,15 @@ class _Report:
             item["suggested_action"] = suggested_action
         if location:
             item["location"] = dict(location)
-        if repair and location and status == "warning":
+        # The cells the finding is about (world/health_places.py), worked
+        # out only for a finding or a check offering a repair: a passed check
+        # has no place to show. ``place`` may be a callable, so that a
+        # passing check never pays for it.
+        if place is not None and (status in {"warning", "error"} or repair):
+            found = place() if callable(place) else place
+            if found:
+                item["place"] = dict(found)
+        if repair and location and (status == "warning" or "place" in item):
             item["repair"] = dict(repair)
             said = messages(item["repair"], ("title", "guidance"))
             if said is not None:
@@ -285,6 +383,7 @@ def _core_checks(report: _Report, grid: Grid, arrays: Mapping[str, np.ndarray],
         "precip_annual", "drainage_km2", "suitability") if key in arrays]
     invalid: Dict[str, int] = {}
     first = None
+    unusable = np.zeros(expected, dtype=bool)
     for key in finite_keys:
         value = np.asarray(arrays[key])
         if value.shape != expected:
@@ -292,6 +391,7 @@ def _core_checks(report: _Report, grid: Grid, arrays: Mapping[str, np.ndarray],
         bad = ~np.isfinite(value)
         if bad.any():
             invalid[key] = int(bad.sum())
+            unusable |= bad
             first = first or _first_location(
                 grid, bad, "temperature" if key.startswith("temp") else "relief")
     report.add(
@@ -301,6 +401,7 @@ def _core_checks(report: _Report, grid: Grid, arrays: Mapping[str, np.ndarray],
          if invalid else
          Text("{count} core numerical fields contain no NaN or infinity.", count=len(finite_keys))),
         evidence={"invalid_cells": invalid}, location=first,
+        place=lambda: mask_place(unusable, "cells"),
         suggested_action=Text("Regenerate; if this repeats, inspect the first marked cell and upstream solver."),
     )
 
@@ -340,6 +441,7 @@ def _core_checks(report: _Report, grid: Grid, arrays: Mapping[str, np.ndarray],
                       "for the compact crust model.", low=f"{lo:,.0f}", high=f"{hi:,.0f}")),
                 evidence={"minimum_m": round(lo, 1), "maximum_m": round(hi, 1)},
                 location=_first_location(grid, extreme if extreme.any() else unusual, "relief"),
+                place=lambda: mask_place(extreme if extreme.any() else unusual, "cells"),
                 expectation=Text("The compact tectonic model is calibrated for roughly Earth-like relief."),
                 suggested_action=Text("Inspect terrain import scaling or tectonic relief multipliers."),
             )
@@ -387,6 +489,11 @@ def _compact_inland_water_check(report: _Report, grid: Grid,
     row = int(np.clip(round((90.0 - component["centroid_lat"]) / 180.0 * grid.h),
                       0, grid.h - 1))
     column = int(round((component["centroid_lon"] + 180.0) / 360.0 * grid.w)) % grid.w
+    # The basin on the full grid: each diagnostic cell stands for a block.
+    basin = np.repeat(np.repeat(labels == component["id"], stride, axis=0),
+                      stride, axis=1)[:grid.h, :grid.w]
+    radius_km = int(np.clip(np.sqrt(component["area_km2"] / np.pi) * 0.38, 200, 800))
+    stroke = shore_stroke(basin, land, radius_km=radius_km, relief_m=500)
     report.add(
         "terrain.compact_inland_seas", "Terrain", "warning",
         Text("A large inland sea is unusually compact"),
@@ -394,19 +501,22 @@ def _compact_inland_water_check(report: _Report, grid: Grid,
         evidence={"area_km2": round(component["area_km2"]),
                   "circularity": round(circularity, 3)},
         location=_location(grid, row, column, "relief"),
+        place=lambda: mask_place(basin, "region", focus=(row, column), whole=True),
         expectation=Text("Large enclosed seas usually develop elongated arms, shelves, and multiple lobes."),
         suggested_action=Text("Inspect the marked basin; keep it for lore or reshape it with the basin/coast tools."),
         repair={
-            "kind": "guided_sculpt",
+            "kind": "prepared_sculpt" if stroke else "guided_sculpt",
             "tool": "roughen",
-            "radius_km": int(np.clip(
-                np.sqrt(component["area_km2"] / np.pi) * 0.38, 200, 800)),
+            "radius_km": radius_km,
             "intensity_m": 500,
             "bearing_deg": 45,
             "title": Text("Break up the basin outline"),
-            "guidance": Text(
+            "guidance": (Text(
+                "One light Roughen stroke along half of the shore is drawn for you. "
+                "Look at it on the map, then apply it or discard it.") if stroke else Text(
                 "Use one light terrain-detail stroke along the most artificial "
-                "shore segment, then inspect the result before adding another."),
+                "shore segment, then inspect the result before adding another.")),
+            **({"edit": stroke} if stroke else {}),
         },
     )
 
@@ -447,6 +557,7 @@ def _tectonic_checks(report: _Report, grid: Grid,
             status = "error" if key in {"finite_motion_fields", "finite_foundation_fields"} else "warning"
             message = Text("The expected physical or topological signal was not found.")
         location = None
+        place = None
         btype = arrays.get("boundary_type")
         intensity = arrays.get("boundary_intensity")
         if btype is not None and np.asarray(btype).shape == (grid.h, grid.w):
@@ -463,9 +574,17 @@ def _tectonic_checks(report: _Report, grid: Grid,
             location = _peak_location(
                 grid, intensity if intensity is not None else mask.astype(float),
                 mask, "tectonics")
+            # The place is the boundary the signal belongs to; the ridge
+            # checks that have no marked cell of their own point at ridges.
+            shown = kinds or ((RIDGE,) if key in {
+                "plate_motion_correlated_with_primary_ridges",
+                "primary_ridges_realized_as_divergent_boundaries"} else ())
+            if shown and PLACE_KINDS.get(f"tectonics.{key}") == "boundary":
+                place = (lambda shown=shown: boundary_place(
+                    btype, intensity, shown, arrays.get("plate_id")))
         report.add(
             f"tectonics.{key}", "Tectonics", status, titles[key], message,
-            location=location,
+            location=location, place=place,
             suggested_action=(Text("Open the tectonics layer at the marked boundary and compare it with relief.")
                               if status in {"warning", "error"} else ""),
         )
@@ -494,6 +613,7 @@ def _climate_checks(report: _Report, grid: Grid,
              Text("The annual precipitation field contains no negative water flux.")),
             evidence={"negative_cells": int(negative.sum())},
             location=_first_location(grid, negative, "precipitation"),
+            place=lambda: mask_place(negative, "cells"),
             suggested_action=Text("Inspect climate normalization and moisture transport."),
         )
         mean = _area_average(grid, precip)
@@ -537,6 +657,7 @@ def _climate_checks(report: _Report, grid: Grid,
                     "tolerance": "max(0.5 mm/year, 0.1% of local precipitation)",
                 },
                 location=_first_location(grid, bad, "precipitation"),
+                place=lambda: mask_place(bad, "cells"),
                 suggested_action=Text(
                     "Regenerate the climate provenance fields; do not use "
                     "source fractions from this save until they close."),
@@ -561,6 +682,7 @@ def _climate_checks(report: _Report, grid: Grid,
                 affected_count=int(heavy.sum()),
                 affected_share=float(heavy.sum() / max(int(land.sum()), 1)),
                 location=_peak_location(grid, unresolved, heavy, "precipitation"),
+                place=lambda: mask_place(heavy, "cells"),
                 suggested_action=Text(
                     "Inspect source fractions and the numerical transport "
                     "adjustment before accepting broad unresolved regions."),
@@ -621,6 +743,7 @@ def _climate_checks(report: _Report, grid: Grid,
             evidence={"minimum_c": _json_number(np.nanmin(temp), 2),
                       "maximum_c": _json_number(np.nanmax(temp), 2)},
             location=_first_location(grid, extreme if extreme.any() else unusual, "temperature"),
+            place=lambda: mask_place(extreme if extreme.any() else unusual, "cells"),
             suggested_action=Text("Review stellar flux, pressure, greenhouse forcing, and elevation scaling."),
         )
 
@@ -647,6 +770,7 @@ def _climate_checks(report: _Report, grid: Grid,
                       "relation": "warmest >= annual >= coldest"},
             affected_count=count, affected_share=round(share, 5), units="cells",
             location=_first_location(grid, invalid, "temperature") if count else None,
+            place=lambda: mask_place(invalid, "cells"),
             expectation=Text("Seasonal extrema must contain the annual aggregate."),
             suggested_action=Text(
                 "Regenerate the climate fields and inspect seasonal aggregation "
@@ -740,6 +864,8 @@ def _closed_basin_check(report: _Report, grid: Grid, hydrology: Any, cfg: Any) -
         "regimes": dict(sorted(Counter(str(lake.regime) for lake in closed).items())),
     }
     location = None
+    pit_place = None
+    repair = None
     count = f"{len(sinks):,}"
     message = (Text("1 closed basin ends in a lake or salt pan, a broad sink.") if len(sinks) == 1
                else Text("{count} closed basins end in a lake or salt pan, all broad sinks.",
@@ -798,10 +924,37 @@ def _closed_basin_check(report: _Report, grid: Grid, hydrology: Any, cfg: Any) -
                           "(now {breach} m); {level} m would breach about three in four, and {swept} "
                           "of the {broad} broad sinks with them.",
                           swept=f"{swept:,}", broad=f"{broad:,}", **lever)
+        pit_cells = np.zeros((grid.h, grid.w), dtype=bool)
+        for basin in pits:
+            mark_cells(pit_cells, basin.cells)
+        pit_place = mask_place(pit_cells, "cells", focus=(row, column))
+        # The lever as a repair: the setting raised to the depth the pits
+        # say, the rebuild doing the draining. It reaches the whole world,
+        # so the repair says how far.
+        target = float(min(level, 3000))
+        drained = [basin for basin in pits if float(basin.maximum_depth_m) <= target]
+        if target > breach and drained:
+            repair = {
+                "kind": "generation_setting",
+                "setting": "hydro_breach_max_depth_m",
+                "current": breach,
+                "value": target,
+                "title": Text("Drain the pits into their rivers"),
+                "guidance": Text(
+                    "Raises the depth drainage may cut through from {now} m to {level} m, "
+                    "everywhere on this world. Pits that shallow drain into the rivers around "
+                    "them, and so does any broad sink as shallow.",
+                    now=f"{breach:g}", level=f"{target:,.0f}"),
+                "reach": {"pits": len(pits), "drained_pits": len(drained),
+                          "broad_basins": broad, "drained_broad_basins": int(swept)},
+                "drained": [{"cell": int(basin.pit), "depth_m": round(float(basin.maximum_depth_m))}
+                            for basin in drained[:200]],
+            }
     report.add(
         "hydrology.closed_basins", "Hydrology", "info",
         Text("Closed basins and pits"),
         message, evidence=evidence, location=location,
+        place=pit_place, repair=repair,
         affected_count=len(pits), units="basins",
         expectation=Text("A real closed basin is a broad sink whose water evaporates. A sink one to "
                          "three cells wide and hundreds of metres deep is usually a pit the relief "
@@ -875,7 +1028,7 @@ def _earth_extreme_checks(report: _Report, grid: Grid,
 
 
 def _ecology_checks(report: _Report, grid: Grid,
-                    arrays: Mapping[str, np.ndarray]) -> None:
+                    arrays: Mapping[str, np.ndarray], cfg: Any = None) -> None:
     if "biome_id" not in arrays or "land" not in arrays:
         return
     biome = np.asarray(arrays["biome_id"])
@@ -888,6 +1041,7 @@ def _ecology_checks(report: _Report, grid: Grid,
     if not visible_speckle.any():
         visible_speckle = speckle
     speckle_location = _first_location(grid, visible_speckle, "biomes")
+    passes = int(getattr(cfg if cfg is not None else CONFIG, "biome_smoothing_passes", 1))
     expectation = Text("Transitions may be sharp, but widespread one-cell noise is a raster artifact.")
     if status == "warning" and grid.w < 1440:
         # Measured on the mountain-grain evidence seeds (2026-09-12): the same
@@ -906,18 +1060,21 @@ def _ecology_checks(report: _Report, grid: Grid,
              percent=f"{share * 100:.2f}"),
         evidence={"isolated_land_cell_share": round(share, 5), "grid": [grid.w, grid.h]},
         location=speckle_location,
+        place=lambda: mask_place(visible_speckle, "cells"),
         expectation=expectation,
         suggested_action=Text("Inspect the marked area; if the pattern is visible, increase biome "
                               "smoothing by one pass and regenerate."),
+        # One pass more than the world has, up to the setting's three.
         repair={
             "kind": "generation_setting",
             "setting": "biome_smoothing_passes",
-            "value": 2,
+            "current": passes,
+            "value": passes + 1,
             "title": Text("Smooth isolated biome cells"),
             "guidance": Text(
                 "This changes only isolated categorical biome cells; it does "
                 "not blur elevation, coastlines, rivers, lakes, or climate."),
-        } if status == "warning" else None,
+        } if status == "warning" and passes < 3 else None,
     )
 
 
@@ -953,6 +1110,7 @@ def _hydrology_checks(report: _Report, grid: Grid,
         evidence={"overlap_cells": overlap_cells,
                   "river_overlap_share": round(overlap_share, 6)},
         location=_first_location(grid, overlap, "relief"),
+        place=lambda: mask_place(overlap, "cells"),
         expectation=Text(
             "Incoming rivers stop at a shoreline; an open lake emits one distinct "
             "outlet reach from its spill saddle."),
@@ -967,6 +1125,21 @@ def _hydrology_checks(report: _Report, grid: Grid,
         share = max_drainage / max(land_area, 1.0)
         status = "warning" if share > 0.72 else "pass"
         basin_location = _peak_location(grid, drainage, land, "relief")
+
+        def largest_basin():
+            # The basin whose outlet drains the most land, by its own id
+            # where the world saved one, else the land that drains to it.
+            ids = arrays.get("drainage_basin_id")
+            if ids is None and hydrology is not None:
+                ids = getattr(hydrology, "drainage_basin_id", None)
+            row, column = basin_location["row"], basin_location["column"]
+            if ids is not None and np.asarray(ids).shape == land.shape:
+                ids = np.asarray(ids)
+                if int(ids[row, column]) > 0:
+                    return mask_place(ids == ids[row, column], "basin",
+                                      focus=(row, column), whole=True)
+            return mask_place(land, "basin", focus=(row, column), whole=True)
+
         report.add(
             "hydrology.dominant_basin", "Hydrology", status,
             Text("No single drainage basin overwhelms the land surface"),
@@ -975,6 +1148,7 @@ def _hydrology_checks(report: _Report, grid: Grid,
             evidence={"largest_drainage_km2": round(max_drainage),
                       "land_area_share": round(share, 4)},
             location=basin_location,
+            place=largest_basin,
             expectation=Text("A planet-spanning basin can be valid, but should be an intentional "
                              "world-defining feature."),
             suggested_action=Text("Inspect the outlet and divides; sculpt a saddle if regional "
@@ -1001,6 +1175,8 @@ def _hydrology_checks(report: _Report, grid: Grid,
         routed_turns = 0
         first_turn = None
         first_orthogonal = None
+        hairpins = np.zeros((grid.h, grid.w), dtype=bool)
+        elbows = np.zeros((grid.h, grid.w), dtype=bool)
         for branch in branches:
             path = np.asarray(branch.get("path", []), dtype=np.int64)
             if path.size != np.unique(path).size:
@@ -1024,6 +1200,9 @@ def _hydrology_checks(report: _Report, grid: Grid,
             sharp_turns += int(sharp.sum())
             orthogonal_turns += int(orthogonal.sum())
             routed_turns += int(valid.sum())
+            # The bend is at the middle cell of each pair of steps.
+            hairpins[rows[1:-1][sharp], columns[1:-1][sharp]] = True
+            elbows[rows[1:-1][orthogonal], columns[1:-1][orthogonal]] = True
             if first_turn is None and sharp.any():
                 index = int(np.flatnonzero(sharp)[0]) + 1
                 first_turn = _location(grid, int(rows[index]), int(columns[index]), "relief")
@@ -1032,9 +1211,11 @@ def _hydrology_checks(report: _Report, grid: Grid,
                 first_orthogonal = _location(
                     grid, int(rows[index]), int(columns[index]), "relief")
         loop_location = None
+        loop_cells = np.zeros((grid.h, grid.w), dtype=bool)
         if looping:
             row, column = np.unravel_index(int(looping[0][0]), (grid.h, grid.w))
             loop_location = _location(grid, row, column, "relief")
+            loop_cells.ravel()[looping[0]] = True
         report.add(
             "hydrology.river_loops", "Hydrology", "error" if looping else "pass",
             Text("River paths do not loop back on themselves"),
@@ -1042,11 +1223,19 @@ def _hydrology_checks(report: _Report, grid: Grid,
              if looping else
              Text("All {count} traced headwater paths terminate without a loop.", count=len(branches))),
             evidence={"looping_branches": len(looping)}, location=loop_location,
+            place=lambda: mask_place(loop_cells, "reach", whole=True),
             suggested_action=Text("Inspect the conditioned basin graph and canonical channel receiver "
                                   "at the marked cell."),
         )
         turn_share = sharp_turns / max(routed_turns, 1)
         status = "warning" if turn_share > 0.02 else "pass"
+        hairpin_place = mask_place(hairpins, "cells") if status == "warning" else None
+        # One conservative Smooth stroke through the densest hairpins, drawn
+        # for the author to look at; the rebuild reroutes the whole network.
+        stroke = (smoothing_stroke(hairpins, (hairpin_place["center"]["row"],
+                                              hairpin_place["center"]["column"]),
+                                   radius_km=150)
+                  if hairpin_place else None)
         report.add(
             "hydrology.hairpin_turns", "Hydrology", status,
             Text("River routing avoids repeated raster hairpins"),
@@ -1055,20 +1244,25 @@ def _hydrology_checks(report: _Report, grid: Grid,
             evidence={"sharp_turns": sharp_turns, "routed_turns": routed_turns,
                       "sharp_turn_share": round(turn_share, 5)},
             location=first_turn,
+            place=hairpin_place,
             expectation=Text("A few mountain hairpins are plausible; widespread reversals make "
                              "rivers look synthetic."),
             suggested_action=Text("Inspect the marked branch and smooth only the local drainage "
                                   "surface if needed."),
             repair={
-                "kind": "guided_sculpt",
+                "kind": "prepared_sculpt" if stroke else "guided_sculpt",
                 "tool": "smooth",
                 "radius_km": 150,
                 "intensity_m": 500,
                 "bearing_deg": 45,
                 "title": Text("Local drainage smoothing"),
-                "guidance": Text(
+                "guidance": (Text(
+                    "One conservative Smooth stroke through the densest hairpins is drawn "
+                    "for you; the rebuild reroutes the whole drainage network.") if stroke
+                    else Text(
                     "Apply one conservative smoothing stroke around the hairpin; "
-                    "the next simulation will reroute the full drainage network."),
+                    "the next simulation will reroute the full drainage network.")),
+                **({"edit": stroke} if stroke else {}),
             } if status == "warning" else None,
         )
         raster_orthogonal_share = orthogonal_turns / max(routed_turns, 1)
@@ -1092,6 +1286,7 @@ def _hydrology_checks(report: _Report, grid: Grid,
                           orthogonal_share, 5),
                       "geometry_model": geometry_diag.get("geometry", "raster centres")},
             location=first_orthogonal,
+            place=lambda: mask_place(elbows, "cells"),
             expectation=Text(
                 "Individual sharp bends can be real, but repeated one-cell right-angle "
                 "turns reveal centre-to-centre raster routing."),
@@ -1146,6 +1341,8 @@ def _hydrology_checks(report: _Report, grid: Grid,
                 "maximum_strahler_order": max(
                     int(reach.get("stream_order", 0)) for reach in reaches),
             },
+            place=lambda: mask_place(_reach_cells(grid, reaches, {*graph_loops, *invalid_links}),
+                                     "reach", whole=True),
             suggested_action=Text("Rebuild channel segmentation from the canonical receiver field."),
         )
 
@@ -1187,10 +1384,20 @@ def _hydrology_checks(report: _Report, grid: Grid,
                 "basin_count": int(np.max(basin_ids)),
             },
             location=_first_location(grid, missing, "drainage") if missing.any() else None,
+            place=lambda: mask_place(missing, "cells"),
             suggested_action=Text("Rebuild terminal tracing from the conditioned receiver forest."),
         )
 
     lake_nodes = list(getattr(hydrology, "lake_nodes", []) or [])
+
+    def lake_place(nodes):
+        # Each lake whole: its own cells, or its pit when it kept none.
+        mask = np.zeros(land.shape, dtype=bool)
+        for node in nodes:
+            cells = getattr(node, "cells", None)
+            mark_cells(mask, cells if cells is not None and len(cells) else [int(node.pit)])
+        return mask_place(mask, "lakes", whole=True)
+
     if lake_nodes:
         invalid_outlets = [
             node for node in lake_nodes
@@ -1216,6 +1423,7 @@ def _hydrology_checks(report: _Report, grid: Grid,
                 "invalid_outlets": len(invalid_outlets),
             },
             location=invalid_location,
+            place=lambda: lake_place(invalid_outlets[:12]),
             suggested_action=Text("Rebuild the basin graph and lake water balance."),
         )
 
@@ -1230,6 +1438,7 @@ def _hydrology_checks(report: _Report, grid: Grid,
                 1.0)
             residuals.append(abs(residual) / scale)
         worst = max(residuals, default=0.0)
+        worst_lake = lake_nodes[int(np.argmax(residuals))] if residuals else None
         report.add(
             "hydrology.lake_water_balance", "Hydrology",
             "error" if worst > 1e-8 else "pass",
@@ -1237,6 +1446,7 @@ def _hydrology_checks(report: _Report, grid: Grid,
             Text("The worst normalized lake-node balance residual is {residual}.",
                  residual=f"{worst:.2e}"),
             evidence={"maximum_normalized_residual": worst},
+            place=lambda: lake_place([worst_lake]) if worst_lake is not None else None,
             expectation=Text(
                 "Inflow plus direct precipitation equals evaporation, seepage, "
                 "outflow, and storage change."),
@@ -1270,6 +1480,10 @@ def _hydrology_network_checks(report: _Report, grid: Grid,
         channel.id, "Hydrology", channel.status,
         Text("Dry river channels agree with the delivered terrain"), channel.message,
         evidence=channel.evidence, location=location, units="m",
+        place=lambda: mask_place(_reach_cells(
+            grid, reaches, [(channel.evidence.get("worst_edge") or {}).get("reach_id", -1)]),
+            "reach", focus=(channel.location["row"], channel.location["column"]), whole=True)
+        if channel.location else None,
         affected_count=channel.evidence.get("uphill_dry_edges"),
         expectation=Text("Every dry surface channel edge descends or is level within saved height precision."),
         suggested_action=Text("Inspect the marked river segment, delivered relief and lake boundary; "
@@ -1302,6 +1516,8 @@ def _hydrology_network_checks(report: _Report, grid: Grid,
                       "reference_range": [low, high]},
             affected_count=int(monotonic["uphill_count"]),
             affected_share=round(float(share), 6),
+            place=lambda: mask_place(_reach_cells(
+                grid, reaches, _uphill_reaches(reaches, arrays.get("elevation"))), "cells"),
             expectation=Text("This legacy network statistic compares reach endpoints; "
                              "the separate dry-channel check assesses every native edge. "
                              "Its broad reference band is not permission for uphill dry rivers."),
@@ -1342,6 +1558,9 @@ def _hydrology_network_checks(report: _Report, grid: Grid,
                       "bifurcation_ratio_mean": rounded(pooled),
                       "stream_order_max": form["orders"].get("maximum_order"),
                       "reference_range": [low, high]},
+            place=lambda: mask_place(_reach_cells(
+                grid, reaches, _basin_outside_band(reaches, low, high, float(ratio))),
+                "basin", whole=True),
             expectation=Text("Strahler stream counts fall by 3–5× per order in a "
                              "large basin."),
             suggested_action=Text("Side-branching follows the valley pattern of "
@@ -1390,6 +1609,7 @@ def _civilization_checks(report: _Report, grid: Grid,
              if bad.any() else Text("All saved suitability values lie between zero and one.")),
             evidence={"out_of_bounds_cells": int(bad.sum())},
             location=_first_location(grid, bad, "civilization"),
+            place=lambda: mask_place(bad, "cells"),
             suggested_action=Text("Inspect civilization suitability normalization."),
         )
     hearths = list(getattr(civilization, "cradles", []) or [])
@@ -1416,6 +1636,7 @@ def _civilization_checks(report: _Report, grid: Grid,
              Text("All {count} civilization cradles begin on land.", count=len(hearths))),
             evidence={"misplaced_hearths": len(misplaced)},
             location=_location(grid, *misplaced[0], "civilization") if misplaced else None,
+            place=lambda: mask_place(_cells_mask(grid, misplaced), "cells"),
             suggested_action=Text("Re-run cradle selection after hydrology and coastline changes."),
         )
 
@@ -1428,6 +1649,7 @@ def build_simulation_health(
         tectonic_provenance: Optional[Mapping[str, Any]] = None,
         arrays: Optional[Mapping[str, np.ndarray]] = None,
         river_reaches: Optional[Sequence[Mapping[str, Any]]] = None,
+        author: Optional[AuthorGround] = None,
         source: str = "live simulation") -> Dict[str, Any]:
     """Build a JSON-safe health report from live objects or supplied fields.
 
@@ -1435,6 +1657,10 @@ def build_simulation_health(
     records during a build, or the saved ``hydrology_graph.json`` reaches for
     a world inspected later. When neither is available the network checks
     are skipped rather than guessed.
+
+    ``author`` is the ground the author supplied on an imported, drawn or
+    preserved world (world/health_places.author_ground); a finding whose
+    place lies in it says so.
     """
     fields: Dict[str, np.ndarray] = dict(arrays or {})
     if river_reaches is None and hydrology is not None:
@@ -1463,8 +1689,8 @@ def build_simulation_health(
             fields.setdefault("moisture_transport_gross_relative", np.asarray(
                 [provenance["transport_gross_absolute_to_physical_source"]], dtype=float))
     if hydrology is not None:
-        for key in ("drainage_km2", "is_river", "lake", "salt_pan"):
-            if hasattr(hydrology, key):
+        for key in ("drainage_km2", "is_river", "lake", "salt_pan", "drainage_basin_id"):
+            if getattr(hydrology, key, None) is not None:
                 fields.setdefault(key, np.asarray(getattr(hydrology, key)))
     if civilization is not None and hasattr(civilization, "suitability"):
         fields.setdefault("suitability", np.asarray(civilization.suitability))
@@ -1475,6 +1701,8 @@ def build_simulation_health(
     if tectonics is not None:
         fields.setdefault("boundary_type", np.asarray(tectonics.btype))
         fields.setdefault("boundary_intensity", np.asarray(tectonics.b_intensity))
+        if getattr(tectonics, "plate_id", None) is not None:
+            fields.setdefault("plate_id", np.asarray(tectonics.plate_id))
 
     report = _Report(source)
     _core_checks(report, grid, fields, cfg)
@@ -1486,7 +1714,7 @@ def build_simulation_health(
     _climate_checks(report, grid, valid_fields, cfg)
     _local_solve_check(report, ((getattr(climate, "moisture_provenance", None) or {})
                                 if climate is not None else {}).get("local_solves"))
-    _ecology_checks(report, grid, valid_fields)
+    _ecology_checks(report, grid, valid_fields, cfg)
     _hydrology_checks(report, grid, valid_fields, hydrology)
     _closed_basin_check(report, grid, hydrology, cfg)
     _hydrology_network_checks(
@@ -1540,7 +1768,49 @@ def build_simulation_health(
         said = messages(entry, ("scope", "limit"))
         if said is not None:
             entry["i18n"] = said
+    _settle_places(report, grid, author)
     return report.finish(model_scope)
+
+
+def _settle_places(report: _Report, grid: Grid, author: Optional[AuthorGround]) -> None:
+    """Give every finding a place, and say whose ground it is on.
+
+    A finding about the whole world says so; one that only knows its cell
+    gets that cell. A finding in the author's own ground carries the words
+    for it, and a repair that works through the rebuild's drainage repair is
+    withdrawn where the author's kept ground holds the drainage as drawn:
+    the rebuild would leave it as it is.
+    """
+    for check in report.checks:
+        if check["status"] not in {"warning", "error"} and "place" not in check:
+            continue
+        if "place" not in check:
+            if PLACE_KINDS.get(check["id"]) == "world":
+                check["place"] = {"kind": "world"}
+            elif check.get("location"):
+                found = point_place(check["location"], grid.h, grid.w,
+                                    PLACE_KINDS.get(check["id"], "cells"))
+                if found:
+                    check["place"] = found
+        reading = ground_reading(check["id"], check.get("place"), author)
+        if reading is None:
+            continue
+        check["ground"] = reading
+        repair = check.get("repair") or {}
+        if (reading["kept"] and repair.get("kind") == "generation_setting"
+                and repair.get("setting") == "hydro_breach_max_depth_m"):
+            check.pop("repair")
+
+
+#: The number each repairable finding is measured by, smaller being better,
+#: for a repair that eased a finding without clearing it.
+REPAIR_MEASURES = {
+    "ecology.biome_speckle": "isolated_land_cell_share",
+    "hydrology.hairpin_turns": "sharp_turn_share",
+    "terrain.compact_inland_seas": "circularity",
+    "hydrology.closed_basins": "pits",
+    "hydrology.dominant_basin": "land_area_share",
+}
 
 
 def _title_message(record: Mapping[str, Any], title: Any) -> Optional[Any]:
@@ -1649,6 +1919,14 @@ def compare_health_reports(
             "current_status": new_checks.get(check_id, {}).get(
                 "status", "absent"),
         }
+        # A repair that left the finding standing can still have moved its
+        # measure: say so, with the two numbers.
+        measure = REPAIR_MEASURES.get(check_id)
+        if measure and repaired["outcome"] in {"persistent", "unchanged"}:
+            before = _json_number((old_checks.get(check_id, {}).get("evidence") or {}).get(measure), 6)
+            after = _json_number((new_checks.get(check_id, {}).get("evidence") or {}).get(measure), 6)
+            if before is not None and after is not None and after < before:
+                repaired.update(outcome="reduced", measure=measure, before=before, after=after)
         said = (_title_message(check, repaired["title"])
                 or _title_message(check.get("repair") or {}, repaired["title"]))
         if said is not None:
@@ -1771,7 +2049,7 @@ def build_saved_simulation_health(world_dir: str) -> Dict[str, Any]:
             "precip_ocean_source_mm", "precip_recycled_source_mm",
             "precip_unresolved_source_mm", "moisture_unresolved_fraction",
             "drainage_km2", "is_river", "lake", "salt_pan", "ice_fraction",
-            "biome_id", "suitability", "realm",
+            "biome_id", "suitability", "realm", "plate_id", "drainage_basin_id",
         }
         arrays = {key: np.asarray(archive[key]) for key in wanted if key in archive}
     moisture = read_json(
@@ -1789,6 +2067,7 @@ def build_saved_simulation_health(world_dir: str) -> Dict[str, Any]:
         grid, cfg, elevation=elevation, land=land, arrays=arrays,
         tectonic_provenance=provenance,
         river_reaches=reaches if isinstance(reaches, list) else None,
+        author=author_ground(cfg, world_dir, land),
         source="saved numerical fields",
     )
 

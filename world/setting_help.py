@@ -266,6 +266,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     # pending edits, like the seed preview a throwaway run.
     "quick_look": "preview",
     "health": "health",
+    "health_places": "health",
+    "health_repair": "health",
     "metrics": "health",
     "climate_lab": "climate_lab",
     "climate_explain": "climate_lab",

@@ -1412,6 +1412,77 @@ def post_coast_lab_apply(world_id: str, world_dir: str, body: Body,
         started_response=described))
 
 
+def post_health_repair(world_id: str, world_dir: str, body: Body,
+                       context: Context) -> JsonResponse:
+    """Rebuild a saved world with the setting a health finding's repair names.
+
+    The Coast Lab's apply for a health finding (world/health_repair.py): the
+    setting is written into the world's own config and the whole cascade runs
+    again, with a restore point named for the repair. ``preview`` measures
+    how far the repair reaches on the saved world and how long the rebuild
+    takes, for the confirmation before it starts, without writing anything.
+    """
+    from world.build_estimate import quote
+    from world.build_history import load as load_build_history
+    from world.build_stamp import world_generator_notice
+    from world.health_repair import repair_plan, repair_preview, said
+
+    check_id = body.get("check_id")
+    if not isinstance(check_id, str) or not check_id:
+        return JsonResponse(error_body(Text("Name the health finding to repair")), 400)
+    saved = read_json(os.path.join(world_dir, "world_config.json"), {})
+    if not isinstance(saved, dict) or not saved:
+        return JsonResponse(
+            error_body(Text("This world has no saved configuration to rebuild from")), 400)
+    seed = saved_world_seed(world_dir)
+    if seed is None:
+        return JsonResponse({
+            "error": ("This world does not record the seed it was built "
+                      "with, so a repair cannot be applied without "
+                      "rebuilding a different world."),
+            "reason": "no_seed",
+        }, 409)
+    try:
+        plan = repair_plan(world_dir, check_id)
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    label = str(plan["label"])
+    atlas = (os.path.isdir(os.path.join(world_dir, "plates"))
+             or os.path.exists(os.path.join(world_dir, "16_atlas_world.png")))
+    try:
+        estimate = quote("rebuild", width=int(saved.get("width") or 0),
+                         height=int(saved.get("height") or 0), atlas=atlas,
+                         history=load_build_history())
+    except (TypeError, ValueError):
+        estimate = None
+    described = {"label": label, "changed": plan["changed"], "estimate": estimate,
+                 "check_id": check_id,
+                 **({"i18n": plan["i18n"]} if "i18n" in plan else {})}
+    if body.get("preview"):
+        return JsonResponse({**described,
+                             "preview": said(repair_preview(world_dir, plan)),
+                             "generator": world_generator_notice(world_dir)})
+    manifest = load_manifest(world_dir) or {}
+    preset = manifest.get("preset") or "balanced"
+    updated = dict(saved)
+    updated.update(plan["fields"])
+    refused = _held_world_refusal(world_dir)
+    if refused is not None:
+        return refused
+    spec = world_update_job_runners.ErosionAcceptSpec(
+        world_id, world_dir, seed, preset, label, plan["fields"], updated,
+        revision_kind="health_repair", subject="health_repair", repair=plan["attempt"])
+    return _launch(context, JobLaunch(
+        world_id=world_id, seed=seed, preset=preset,
+        first_line=f"[   0.0s] re-simulating {world_id} — {label}",
+        first_step=label,
+        runner=lambda handle: world_update_job_runners.run_erosion_accept(handle, spec),
+        kind="health_repair", cancellable=False, world_dir=world_dir,
+        world_conflict=_project_conflict(world_id),
+        memory_estimate_bytes=saved_world_estimate_bytes(world_dir),
+        started_response=described))
+
+
 def post_generated_lore(world_id: str, world_dir: str, body: Body,
                         context: Context) -> JsonResponse:
     """Take the generated lore out of a saved world, or ask for it again.
@@ -2179,6 +2250,8 @@ WORLD_JOB_ROUTES = (
                  "climate-apply", post_climate_apply),
     _world_route("/api/worlds/{world_id}/coast-lab/apply",
                  "coast-lab/apply", post_coast_lab_apply),
+    _world_route("/api/worlds/{world_id}/health-repair",
+                 "health-repair", post_health_repair),
     _world_route("/api/worlds/{world_id}/generated-lore",
                  "generated-lore", post_generated_lore),
     _world_route("/api/worlds/{world_id}/civilisation",

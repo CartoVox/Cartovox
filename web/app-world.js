@@ -326,45 +326,36 @@
         return true;
       }
 
-      function focusHealthFinding(latitude, longitude, layer = 'relief', checkId = '') {
-        if (checkId === 'hydrology.dry_channel_heights') {
-          return actions.focusWorldMapCoordinate(latitude, longitude, layer, true, null,
-            { focusSection: 'cell-section-ground' });
+      /* Simulation health on the map and its repairs live in a World asset
+         (web/health-repairs.js); before it has loaded a finding is shown at
+         its cell, as every finding was. */
+      let healthRepairs = null;
+      function repairs() {
+        if (!healthRepairs && window.AtlasHealthRepairs) {
+          healthRepairs = window.AtlasHealthRepairs.create({ state, actions, services, document, window });
         }
-        return actions.focusWorldMapCoordinate(latitude, longitude, layer, true);
+        return healthRepairs;
+      }
+
+      function focusHealthFinding(latitude, longitude, layer = 'relief', checkId = '') {
+        return repairs()?.focus(latitude, longitude, layer, checkId)
+          ?? actions.focusWorldMapCoordinate(latitude, longitude, layer, true);
       }
 
       function prepareHealthRepair(encodedCheckId) {
-        const report = state.activeWorldData?.simulation_health
-          || state.activeWorldData?.summary?.simulation_health;
-        const checkId = decodeURIComponent(encodedCheckId || '');
-        const finding = report?.checks?.find(check => check.id === checkId);
-        if (!finding?.repair) return;
-        if (finding.repair.kind === 'generation_setting') {
-          const setting = String(finding.repair.setting || '');
-          const value = finding.repair.value;
-          if (!setting) return;
-          state.settingsValues[setting] = value;
-          // Load with an explicit value so a preset transition cannot clear the
-          // prepared repair, then show the setting in its group.
-          actions.openAdvancedSettings({
-            settings: { values: { [setting]: value } },
-            setting,
-          });
-          return;
-        }
-        if (!finding.location) return;
-        focusHealthFinding(
-          Number(finding.location.latitude), Number(finding.location.longitude),
-          finding.location.layer || 'relief');
-        const prepared = window.mapEditor?.prepareGuidedRepair(
-          finding.repair, finding);
-        if (!prepared) {
-          actions.announceInteraction(
-            'unavailable', 'Guided repair is not available here',
-            'This finding cannot be prepared in the current terrain editor.',
-            'Open the related map and adjust the underlying setting manually.');
-        }
+        repairs()?.prepare(decodeURIComponent(encodedCheckId || ''));
+      }
+
+      function applyHealthRepair(encodedCheckId) {
+        return repairs()?.apply(decodeURIComponent(encodedCheckId || ''));
+      }
+
+      function discardHealthRepair() {
+        repairs()?.discard();
+      }
+
+      function showHealthRepairReach() {
+        return repairs()?.showReach();
       }
 
       return {
@@ -394,6 +385,9 @@
         openWorldFinding,
         focusHealthFinding,
         prepareHealthRepair,
+        applyHealthRepair,
+        discardHealthRepair,
+        showHealthRepairReach,
       };
     }
     return { create };

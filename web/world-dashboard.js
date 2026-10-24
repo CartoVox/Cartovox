@@ -1325,8 +1325,14 @@
         }
         const counts = report.counts || {};
         const checks = Array.isArray(report.checks) ? report.checks : [];
+        /* A finding in ground the author supplied is about their drawing,
+           which CartoVox keeps, so it reads after the findings about
+           generated ground (world/health_places.py). */
         const findings = checks.filter(check =>
-          ['error', 'warning'].includes(check.status));
+          ['error', 'warning'].includes(check.status))
+          .map((check, index) => ({ check, index, authored: Boolean(check.ground) }))
+          .sort((a, b) => (a.authored - b.authored) || (a.index - b.index))
+          .map(row => row.check);
         /* An Earth-like world set beside the real Earth: information, kept
            apart from the model's limits so it reads as a comparison. */
         const earthRows = checks.filter(check => check.system === 'Compared with Earth');
@@ -1342,18 +1348,76 @@
           : report.status === 'review' ? t('Review suggested')
             : independentQuestions ? t('No flagged issues · questions remain') : t('No flagged issues');
 
+        /* Where a finding is (world/health_places.py): a place to frame and
+           outline, or the whole world. A finding saved before places were
+           recorded knows only its cell, and is shown there. */
+        const placeNote = check => {
+          const place = check.place;
+          if (place?.kind === 'world') {
+            return `<small class="health-check-place">${escapeHtml(t('This is about the whole world, so there is no one place to show.'))}</small>`;
+          }
+          if (Array.isArray(place?.plates) && place.plates.length === 2) {
+            return `<small class="health-check-place">${escapeHtml(t('Between plate {first} and plate {second}.', {
+              first: value(Number(place.plates[0]) + 1), second: value(Number(place.plates[1]) + 1) }))}</small>`;
+          }
+          return '';
+        };
+        /* What came of a repair at the rebuild (world/health.py
+           compare_health_reports), with the two numbers when it eased the
+           finding without clearing it. */
+        const repairOutcome = item => {
+          const words = { resolved: t('cleared'), improved: t('now a warning'),
+            persistent: t('still standing'), new: t('appeared'), worsened: t('worse'),
+            unchanged: t('unchanged'), reduced: t('reduced') };
+          const said = words[item.outcome] || words.unchanged;
+          if (item.outcome !== 'reduced') return said;
+          const shown = number => (String(item.measure || '').endsWith('_share')
+            ? `${value(Number((number * 100).toFixed(2)))}%` : value(number));
+          return `${said} (${shown(item.before)} → ${shown(item.after)})`;
+        };
+        const repairLabel = repair => (repair.kind === 'guided_sculpt'
+          ? t('Prepare repair') : t('Preview repair'));
+        /* A setting repair being previewed: what it reaches, measured on the
+           saved world, and the choice (web/app-world.js previewSettingRepair). */
+        const repairCard = check => {
+          const preview = state.healthRepairPreview;
+          if (!preview || preview.checkId !== check.id || preview.worldId !== state.activeWorldId) return '';
+          const repair = check.repair || {};
+          const title = say(repair.i18n?.title, repair.title || '');
+          const guidance = say(repair.i18n?.guidance, repair.guidance || '');
+          const reach = preview.data?.preview
+            ? say(preview.data.preview.i18n?.message, preview.data.preview.message || '') : '';
+          const status = preview.loading ? t('Measuring what it reaches on the saved world…')
+            : preview.error || '';
+          return `<div class="health-repair-preview" data-health-repair-card="${escapeHtml(check.id)}" role="group" aria-label="${escapeHtml(t('Repair preview'))}">
+            <strong>${escapeHtml(title)}</strong>
+            ${guidance ? `<p>${escapeHtml(guidance)}</p>` : ''}
+            ${reach ? `<p>${escapeHtml(reach)}</p>` : ''}
+            ${status ? `<p class="health-repair-status" role="status">${escapeHtml(status)}</p>` : ''}
+            <p class="health-repair-note">${escapeHtml(t('Nothing has been changed yet. Apply rebuilds the world; its history keeps the world as it is now, to go back to.'))}</p>
+            <span class="health-check-actions">
+              <button type="button" class="health-action health-action-repair" data-ui-action="health-repair-apply" data-check-id="${escapeHtml(check.id)}" ${preview.data ? '' : 'disabled'}>${escapeHtml(t('Apply and rebuild'))}</button>
+              ${preview.data?.preview?.place || check.place?.cells?.length ? `<button type="button" class="health-action" data-ui-action="health-repair-show" data-check-id="${escapeHtml(check.id)}">${escapeHtml(t('Show on map'))}</button>` : ''}
+              <button type="button" class="health-action" data-ui-action="health-repair-discard" data-check-id="${escapeHtml(check.id)}">${escapeHtml(t('Discard'))}</button>
+            </span>
+          </div>`;
+        };
         const checkButton = check => {
           const location = check.location || null;
+          const place = Array.isArray(check.place?.cells) && check.place.cells.length ? check.place : null;
+          const centre = place?.center || location;
           const actions = [];
-          if (location) {
-            actions.push(`<button type="button" class="health-action" data-ui-action="health-focus" data-check-id="${escapeHtml(check.id)}" data-latitude="${Number(location.latitude)}" data-longitude="${Number(location.longitude)}" data-layer="${escapeHtml(location.layer || 'relief')}">${t('View')}</button>`);
+          if (centre) {
+            actions.push(`<button type="button" class="health-action" data-ui-action="health-focus" data-check-id="${escapeHtml(check.id)}" data-latitude="${Number(centre.latitude)}" data-longitude="${Number(centre.longitude)}" data-layer="${escapeHtml(location?.layer || 'relief')}">${t('Show on map')}</button>`);
           }
           if (location && check.repair) {
-            actions.push(`<button type="button" class="health-action health-action-repair" data-ui-action="health-repair" data-check-id="${escapeHtml(check.id)}">${t('Prepare repair')}</button>`);
+            actions.push(`<button type="button" class="health-action health-action-repair" data-ui-action="health-repair" data-check-id="${escapeHtml(check.id)}">${repairLabel(check.repair)}</button>`);
           }
-          return `<div class="health-check health-${escapeHtml(check.status)}">
+          const ground = check.ground
+            ? `<small class="health-check-ground">${escapeHtml(say(check.ground.i18n?.message, check.ground.message || ''))}</small>` : '';
+          return `<div class="health-check health-${escapeHtml(check.status)}${check.ground ? ' is-authored' : ''}">
             <span class="health-check-icon">${check.status === 'error' ? '!' : check.status === 'warning' ? '△' : check.status === 'pass' ? '✓' : 'i'}</span>
-            <span><strong>${escapeHtml(checkText(check, 'title') || check.id)}</strong><small>${escapeHtml(checkText(check, 'message') || '')}</small>${renderCheckExplanation(check)}</span>
+            <span><strong>${escapeHtml(checkText(check, 'title') || check.id)}</strong><small>${escapeHtml(checkText(check, 'message') || '')}</small>${ground}${placeNote(check)}${renderCheckExplanation(check)}${repairCard(check)}</span>
             ${actions.length ? `<span class="health-check-actions">${actions.join('')}</span>` : ''}
           </div>`;
         };
@@ -1382,7 +1446,7 @@
             </div>
             ${comparison.resolved?.length ? `<small class="health-comparison-detail is-positive">${escapeHtml(t('Resolved: {checks}', {checks: comparison.resolved.map(item => checkText(item, 'title') || item.id).join(', ')}))}</small>` : ''}
             ${comparison.introduced?.length ? `<small class="health-comparison-detail is-negative">${escapeHtml(t('New: {checks}', {checks: comparison.introduced.map(item => checkText(item, 'title') || item.id).join(', ')}))}</small>` : ''}
-            ${comparison.attempted_repairs?.length ? `<div class="health-repair-outcomes">${comparison.attempted_repairs.map(item => `<span class="is-${escapeHtml(item.outcome || 'unchanged')}"><strong>${escapeHtml(checkText(item, 'title') || item.check_id)}</strong> ${escapeHtml(item.outcome || 'unchanged')}</span>`).join('')}</div>` : ''}
+            ${comparison.attempted_repairs?.length ? `<div class="health-repair-outcomes">${comparison.attempted_repairs.map(item => `<span class="is-${escapeHtml(item.outcome || 'unchanged')}"><strong>${escapeHtml(checkText(item, 'title') || item.check_id)}</strong> ${escapeHtml(repairOutcome(item))}</span>`).join('')}</div>` : ''}
           </div>` : ''}
           ${findings.length ? `<div class="health-checks">${findings.map(checkButton).join('')}</div>`
             : `<p class="health-clear">${t('No blocking or review-level anomalies detected.')}${independentQuestions

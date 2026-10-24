@@ -353,6 +353,15 @@
             case 'health-repair':
               actions.prepareHealthRepair(encodeURIComponent(control.dataset.checkId || ''));
               break;
+            case 'health-repair-apply':
+              actions.applyHealthRepair(encodeURIComponent(control.dataset.checkId || ''));
+              break;
+            case 'health-repair-discard':
+              actions.discardHealthRepair();
+              break;
+            case 'health-repair-show':
+              actions.showHealthRepairReach();
+              break;
             case 'open-codex-view':
               actions.openCodexView(control.dataset.view);
               break;

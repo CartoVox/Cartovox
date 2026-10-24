@@ -484,7 +484,8 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                               reuse_checkpoint: bool = True,
                               migrate_legacy_datum: bool = False,
                               local: bool = False,
-                              build_kind: str = "whole_rebuild") -> Dict[str, Any]:
+                              build_kind: str = "whole_rebuild",
+                              repair_attempts: Sequence[Mapping[str, Any]] = ()) -> Dict[str, Any]:
     """Re-run the world with the author's tongues installed, as the build had them.
 
     ``commit_callback`` is called once, at the last point where stopping
@@ -512,6 +513,10 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     ``build_kind`` is what the world's manifest calls this build when its wall
     time is recorded (``world.build_history.WORLD_BUILD_KINDS``); a local
     rebuild that runs is recorded as one whatever the caller said.
+
+    ``repair_attempts`` are health repairs this rebuild carries out that are
+    not sculpt edits (a setting a health finding offered), for the health
+    comparison to say what came of them beside the edits' own.
     """
     from .names import installed_tongues
     from .tongues import specs_from_world_dir
@@ -574,7 +579,7 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                 register=register, commit_callback=_commit,
                 name_continuity=name_continuity, precommit_hold=hold,
                 reuse_checkpoint=reuse_checkpoint, datum_migration=datum_migration,
-                local=local, build_kind=build_kind)
+                local=local, build_kind=build_kind, repair_attempts=repair_attempts)
     except BaseException:
         if not committed:
             hold.restore()
@@ -796,7 +801,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
                                reuse_checkpoint: bool = True,
                                datum_migration=None,
                                local: bool = False,
-                               build_kind: str = "whole_rebuild") -> Dict[str, Any]:
+                               build_kind: str = "whole_rebuild",
+                               repair_attempts: Sequence[Mapping[str, Any]] = ()) -> Dict[str, Any]:
     """
     Re-simulate the entire world cascade after applying author sculpt edits and custom POIs.
     """
@@ -836,7 +842,7 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         for edit in submitted_edits
         if isinstance(edit, Mapping)
         and isinstance(edit.get("guided_repair"), Mapping)
-    ]
+    ] + [dict(attempt) for attempt in repair_attempts or () if isinstance(attempt, Mapping)]
 
     # Sculpt edits normally accumulate.
     #
@@ -1157,6 +1163,9 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         from .terrain_import import import_heightfield
         terrain_import = import_heightfield(
             cfg, grid, reference_elevation=elev)
+        # Where the author's sheet lies, for the health report to say which
+        # findings are in it (world/health_places.author_ground).
+        ctx.import_coverage = terrain_import.coverage
         elev, land = terrain_import.elevation, terrain_import.land
         tec.elevation, tec.land = elev, land
         tec.continental_mask = grid.smooth(
@@ -2235,11 +2244,17 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
         **terrain.published}
 
     from .health import build_simulation_health
+    from .health_places import UNKNOWN, author_ground
+    # A rebuild that did not read the import again (a local one, or one that
+    # kept the ground) reads where the sheet lies from its recipe.
+    author = author_ground(
+        cfg, out_dir, land, coverage=getattr(ctx, "import_coverage", UNKNOWN),
+        preserved=getattr(getattr(ctx, "terrain_protection", None), "mask", None))
     health = build_simulation_health(
         grid, cfg, elevation=elev, land=land, climate=clim,
         hydrology=hyd, civilization=civ, settlement=settle,
         biome_id=biome_id, tectonics=tec,
-        tectonic_provenance=published["tectonic_provenance"])
+        tectonic_provenance=published["tectonic_provenance"], author=author)
 
     return SimpleNamespace(
         resumed=False, tec=tec, clim=clim, glacial=glacial, hyd=hyd,

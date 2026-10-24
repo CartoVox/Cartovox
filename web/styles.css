@@ -7590,6 +7590,51 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
 }
 .health-action:hover { background: var(--bg-hover); color: var(--ink); }
 .health-action-repair { border: 1px solid color-mix(in srgb, var(--accent) 38%, transparent); }
+.health-action:disabled { color: var(--ink-3); cursor: default; }
+/* Where a finding is, and whose ground it is on (world/health_places.py). */
+.health-check small.health-check-ground,
+.health-check small.health-check-place { margin-top: var(--space-1); color: var(--ink-2); }
+.health-check small.health-check-ground {
+  padding-left: var(--space-2);
+  border-left: 2px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+.health-check.is-authored { background: color-mix(in srgb, var(--bg-active) 70%, transparent); }
+.health-repair-preview {
+  display: grid;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.health-repair-preview p { margin: 0; color: var(--ink-2); font-size: var(--text-2xs); line-height: 1.4; }
+.health-repair-preview .health-repair-note { color: var(--ink-3); }
+.health-repair-preview .health-check-actions { flex-direction: row; flex-wrap: wrap; }
+.health-repair-preview .health-action { white-space: normal; }
+/* The prepared repair's card, above the Sculptor's Apply. */
+.sculpt-health-repair {
+  flex: 1 1 100%;
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border: 1px solid color-mix(in srgb, var(--accent) 50%, var(--line));
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--ink);
+  font-size: var(--text-xs);
+}
+.sculpt-health-repair[hidden] { display: none; }
+.sculpt-health-repair p { margin: 0; color: var(--ink-2); line-height: 1.4; }
+.sculpt-health-repair-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.sculpt-health-repair-actions .btn { white-space: normal; height: auto; min-height: var(--control-h-sm); }
+/* The finding's place on the map: a faint fill, edged where the set ends. */
+.map-focus-area-fill { fill: color-mix(in srgb, var(--accent) 22%, transparent); stroke: none; }
+.map-focus-area-edge {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+  stroke-linecap: square;
+}
 .editor-impact-preview.guided-repair {
   border-color: color-mix(in srgb, var(--accent) 65%, var(--line));
   color: var(--ink);
