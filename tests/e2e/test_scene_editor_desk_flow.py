@@ -67,8 +67,12 @@ def test_the_wheel_zooms_the_canvas_about_the_pointer_and_never_scrolls_the_page
     view = page.get_by_role('group', name='Canvas view', exact=True)
     view.get_by_role('button', name='Zoom in', exact=True).click()
     assert page.locator('#render-object-zoom').input_value() == '2'
-    assert page.locator('#render-object-zoom option').evaluate_all(
-        'nodes => nodes.map(n => n.value)') == ['1', '2', '4']
+    # The stock steps stay; a sheet taller than its window also offers its
+    # Whole sheet fit first (5261a7a9), below 1.
+    steps = page.locator('#render-object-zoom option').evaluate_all(
+        'nodes => nodes.map(n => n.value)')
+    assert steps[-3:] == ['1', '2', '4']
+    assert all(float(value) < 1 for value in steps[:-3]) and len(steps) <= 4
 
 
 def test_fullscreen_fills_the_screen_with_the_canvas_and_its_tools(atlas_page, tmp_path):
