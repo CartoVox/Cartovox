@@ -88,6 +88,10 @@ This note grows as the work lands.
   a place of magic from its panel in Sculpt; the change waits with your
   other edits, can be undone, and applying it rebuilds only the names, lore
   and maps.
+- A built island stays flat paved stone behind its sea wall in the HD
+  region, Show real detail and refined child maps, with no hills or rivers
+  on it, and the cell inspector names it as Built ground with Why here?
+  explaining that you built it.
 
 ## Render Studio
 
@@ -129,6 +133,11 @@ This note grows as the work lands.
   Settlement Studio towns, and city sheets carry a 250 m scale bar. A town
   plan's river is the World map's own river, meeting its line at the town's
   edge; towns the map shows no river through have none.
+- A built island's edge is one clean wall line on the World map, the denser
+  saved maps and Render Studio, with no stray coastline loops, pale blobs or
+  reefs along it.
+- Coast and river lines stay exactly on the land at every zoom on the World
+  map, from the whole world down to street scale.
 
 ## Writing, lore and history
 
@@ -165,6 +174,9 @@ This note grows as the work lands.
   party and quest places come first, and +N opens the rest.
 - A sea journey in Travel also gives a door-to-door figure: the walk to and
   from the harbours and the voyage, added up as separate legs.
+- In Scene Studio the wheel or a pinch zooms the canvas around the pointer
+  without scrolling the page, and Fullscreen (F, Esc to leave) keeps the
+  tools beside the canvas.
 
 ## The living world
 
