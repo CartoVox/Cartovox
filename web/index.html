@@ -5268,7 +5268,7 @@
       <!-- -------------------------------------------------- Travel ---- -->
       <section id="tab-travel" class="tab-view">
         <div class="travel-layout">
-          <aside class="side-panel travel-controls" data-collapsible
+          <aside id="travel-setup" class="side-panel travel-controls" data-collapsible
                  data-collapse-icon-only="true" data-collapse-label="Journey controls">
             <div class="side-head">
               <span class="eyebrow" data-i18n="Journey laboratory">Journey laboratory</span>
@@ -5340,39 +5340,20 @@
                 <p id="travel-subtitle"></p>
               </div>
             </header>
-            <div id="travel-results" class="travel-results">
-            <section id="travel-overview" class="travel-overview" aria-label="Journey result" hidden data-no-hints data-i18n-attrs="aria-label">
-              <div id="travel-summary"></div>
-              <p id="travel-result-state" class="travel-result-state" role="status" hidden></p>
-              <div class="travel-next-actions" role="group" aria-label="Use this journey" data-i18n-attrs="aria-label">
-                <button type="button" id="travel-write-scene" class="btn btn-primary btn-sm" data-travel-write-scene disabled data-i18n="Write a scene at the destination">Write a scene at the destination</button>
-                <button type="button" id="travel-save-campaign" class="btn btn-ghost btn-sm" disabled data-i18n="Save journey to campaign">Save journey to campaign</button>
-                <button type="button" id="travel-download-csv" class="btn btn-ghost btn-sm" data-travel-journal-csv disabled data-i18n="Download the journey (CSV)">Download the journey (CSV)</button>
-                <button type="button" id="travel-download-gpx" class="btn btn-ghost btn-sm" data-travel-journal-gpx disabled data-i18n="Download the route (GPX)">Download the route (GPX)</button>
-              </div>
-              <nav class="travel-report-nav" aria-label="Journey reports" data-i18n-attrs="aria-label">
-                <span data-i18n="Explore">Explore</span>
-                <button type="button" id="travel-open-route" data-travel-report="travel-route-details" data-i18n="Route details &amp; options">Route details &amp; options</button>
-                <button type="button" id="travel-open-logistics" data-travel-report="travel-logistics-details" data-i18n="Supplies &amp; trade">Supplies &amp; trade</button>
-                <button type="button" id="travel-open-journal" data-travel-report="travel-journal" data-i18n="Travel journal">Travel journal</button>
-                <button type="button" id="travel-open-weather" data-travel-report="travel-weather" data-i18n="Departure &amp; weather">Departure &amp; weather</button>
-              </nav>
-            </section>
-            </div>
+            <!-- The journey desk (travel.css, travel.js setupDesk): the route map
+                 is the page, under one bar of viewing controls; the result is a
+                 column beside it with its own scroll, and below 1100 px it
+                 follows the map. -->
+            <div class="travel-desk">
             <div id="travel-map" class="travel-map" data-map-surface
                  data-map-label="Journey map">
-              <div id="travel-map-canvas" class="travel-map-canvas">
-              <!-- The stage pans and zooms as one, so the drawn route never
-                   drifts from the map beneath it. Wheel or pinch to zoom,
-                   drag to pan; a solved journey zooms itself into view. -->
-              <div id="travel-map-stage" class="travel-map-stage">
-                <img id="travel-map-image" alt="Physical map beneath the travel route">
-                <svg id="travel-route-overlay" viewBox="0 0 1000 500" preserveAspectRatio="none"
-                     role="img" aria-label="Calculated travel route" data-i18n-attrs="aria-label"></svg>
-              </div>
-              <div id="travel-map-empty" class="travel-map-empty">Open a world to plan a journey.</div>
-              </div>
-              <div class="map-view-controls" role="group" aria-label="Journey map view" data-i18n-attrs="aria-label">
+              <div class="map-view-controls travel-map-bar" role="group" aria-label="Journey map view" data-i18n-attrs="aria-label">
+                <!-- No aria-controls: the setup's own collapse control is the
+                     one dashboard-shell.js pairs with it by that attribute. -->
+                <button type="button" id="travel-setup-toggle" class="travel-column-toggle"
+                        aria-expanded="true" data-i18n="Journey setup">Journey setup</button>
+                <button type="button" id="travel-result-toggle" class="travel-column-toggle"
+                        aria-controls="travel-result-column" aria-expanded="true" data-i18n="Journey result">Journey result</button>
                 <label class="travel-map-choice"><span data-i18n="Map">Map</span>
                   <select id="travel-map-view" aria-label="Map beneath the route" disabled data-i18n-attrs="aria-label">
                     <option value="01_relief" data-i18n="Physical relief">Physical relief</option>
@@ -5382,32 +5363,73 @@
                 <button type="button" id="travel-zoom-fit" title="Fit the whole world, or the route when one is drawn" aria-label="Fit" data-i18n="Fit" data-i18n-attrs="title aria-label">Fit</button>
                 <button type="button" id="travel-zoom-in" title="Zoom in" aria-label="Zoom in" data-i18n-attrs="title aria-label">+</button>
               </div>
+              <div class="travel-map-frame">
+                <div id="travel-map-canvas" class="travel-map-canvas">
+                <!-- The stage pans and zooms as one, so the drawn route never
+                     drifts from the map beneath it. Wheel or pinch to zoom,
+                     drag to pan; a solved journey zooms itself into view. -->
+                <div id="travel-map-stage" class="travel-map-stage">
+                  <img id="travel-map-image" alt="Physical map beneath the travel route">
+                  <svg id="travel-route-overlay" viewBox="0 0 1000 500" preserveAspectRatio="none"
+                       role="img" aria-label="Calculated travel route" data-i18n-attrs="aria-label"></svg>
+                </div>
+                <div id="travel-map-empty" class="travel-map-empty">Open a world to plan a journey.</div>
+                </div>
+              </div>
             </div>
-            <div id="travel-report" class="travel-report"></div>
-            <section id="travel-weather" class="travel-weather hidden" data-no-hints tabindex="-1"
-                     aria-label="Weather for this journey" data-i18n-attrs="aria-label">
-              <div class="travel-weather-head">
-                <span class="eyebrow" data-i18n="Weather for this journey">Weather for this journey</span>
-                <strong data-i18n="When should it leave?">When should it leave?</strong>
+            <aside id="travel-result-column" class="travel-result-column"
+                   aria-labelledby="travel-result-heading">
+              <div class="travel-column-head">
+                <h2 id="travel-result-heading" data-i18n="Journey result">Journey result</h2>
+                <button type="button" id="travel-result-close" class="travel-column-close" data-panel-close
+                        aria-label="Close journey result" data-i18n-attrs="aria-label">×</button>
               </div>
-              <div class="travel-weather-controls">
-                <label class="travel-field travel-weather-departure"><span data-i18n="Departure day">Departure day</span>
-                  <input id="travel-departure-day" disabled type="range" min="0" max="364" step="1"
-                         value="0" aria-label="Departure day of the year" data-i18n-attrs="aria-label"></label>
-                <span id="travel-departure-date" class="travel-weather-date" role="status"
-                      aria-live="polite"></span>
-                <label class="travel-field"><span data-i18n="Weather seed">Weather seed</span>
-                  <input id="travel-weather-seed" disabled type="number" min="0" max="2147483647"
-                         step="1" aria-label="Weather seed" data-i18n-attrs="aria-label"></label>
-                <button type="button" id="btn-travel-weather-randomize" disabled class="btn btn-ghost btn-sm"
-                        title="Another year of storms; the route stays" data-i18n="Randomize" data-i18n-attrs="title">Randomize</button>
+              <div id="travel-results" class="travel-results">
+              <section id="travel-overview" class="travel-overview" aria-label="Journey result" hidden data-no-hints data-i18n-attrs="aria-label">
+                <div id="travel-summary"></div>
+                <p id="travel-result-state" class="travel-result-state" role="status" hidden></p>
+                <div class="travel-next-actions" role="group" aria-label="Use this journey" data-i18n-attrs="aria-label">
+                  <button type="button" id="travel-write-scene" class="btn btn-primary btn-sm" data-travel-write-scene disabled data-i18n="Write a scene at the destination">Write a scene at the destination</button>
+                  <button type="button" id="travel-save-campaign" class="btn btn-ghost btn-sm" disabled data-i18n="Save journey to campaign">Save journey to campaign</button>
+                  <button type="button" id="travel-download-csv" class="btn btn-ghost btn-sm" data-travel-journal-csv disabled data-i18n="Download the journey (CSV)">Download the journey (CSV)</button>
+                  <button type="button" id="travel-download-gpx" class="btn btn-ghost btn-sm" data-travel-journal-gpx disabled data-i18n="Download the route (GPX)">Download the route (GPX)</button>
+                </div>
+                <nav class="travel-report-nav" aria-label="Journey reports" data-i18n-attrs="aria-label">
+                  <span data-i18n="Explore">Explore</span>
+                  <button type="button" id="travel-open-route" data-travel-report="travel-route-details" data-i18n="Route details &amp; options">Route details &amp; options</button>
+                  <button type="button" id="travel-open-logistics" data-travel-report="travel-logistics-details" data-i18n="Supplies &amp; trade">Supplies &amp; trade</button>
+                  <button type="button" id="travel-open-journal" data-travel-report="travel-journal" data-i18n="Travel journal">Travel journal</button>
+                  <button type="button" id="travel-open-weather" data-travel-report="travel-weather" data-i18n="Departure &amp; weather">Departure &amp; weather</button>
+                </nav>
+              </section>
               </div>
-              <div id="travel-weather-summary" class="travel-weather-summary"></div>
-              <div id="travel-weather-sweep" class="travel-weather-sweep"></div>
-              <div id="travel-weather-tides" class="travel-weather-tides"></div>
-              <ol id="travel-weather-timeline" class="travel-weather-timeline"></ol>
-              <p id="travel-weather-note" class="side-note"></p>
-            </section>
+              <div id="travel-report" class="travel-report"></div>
+              <section id="travel-weather" class="travel-weather hidden" data-no-hints tabindex="-1"
+                       aria-label="Weather for this journey" data-i18n-attrs="aria-label">
+                <div class="travel-weather-head">
+                  <span class="eyebrow" data-i18n="Weather for this journey">Weather for this journey</span>
+                  <strong data-i18n="When should it leave?">When should it leave?</strong>
+                </div>
+                <div class="travel-weather-controls">
+                  <label class="travel-field travel-weather-departure"><span data-i18n="Departure day">Departure day</span>
+                    <input id="travel-departure-day" disabled type="range" min="0" max="364" step="1"
+                           value="0" aria-label="Departure day of the year" data-i18n-attrs="aria-label"></label>
+                  <span id="travel-departure-date" class="travel-weather-date" role="status"
+                        aria-live="polite"></span>
+                  <label class="travel-field"><span data-i18n="Weather seed">Weather seed</span>
+                    <input id="travel-weather-seed" disabled type="number" min="0" max="2147483647"
+                           step="1" aria-label="Weather seed" data-i18n-attrs="aria-label"></label>
+                  <button type="button" id="btn-travel-weather-randomize" disabled class="btn btn-ghost btn-sm"
+                          title="Another year of storms; the route stays" data-i18n="Randomize" data-i18n-attrs="title">Randomize</button>
+                </div>
+                <div id="travel-weather-summary" class="travel-weather-summary"></div>
+                <div id="travel-weather-sweep" class="travel-weather-sweep"></div>
+                <div id="travel-weather-tides" class="travel-weather-tides"></div>
+                <ol id="travel-weather-timeline" class="travel-weather-timeline"></ol>
+                <p id="travel-weather-note" class="side-note"></p>
+              </section>
+            </aside>
+            </div>
           </div>
         </div>
       </section>

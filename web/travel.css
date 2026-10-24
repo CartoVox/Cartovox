@@ -58,6 +58,70 @@
 #app .travel-alternative strong { font-size: var(--text-sm); }
 #app .travel-alternative span { font-size: var(--text-xs); }
 #app .travel-journal-day { grid-template-columns: minmax(8em, max-content) minmax(0, 1fr); }
+
+/* The journey desk: the route map is the page, under one bar of viewing
+   controls; the result is a column beside it. Before a journey there is no
+   result to show, and the map has the desk. */
+#app .travel-desk { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); min-width: 0; }
+#app .travel-desk:has(#travel-overview[hidden]) > .travel-result-column { display: none; }
+#app #tab-travel #travel-map > .map-view-controls {
+  position: static; width: auto; max-width: none;
+  border: 0; border-bottom: 1px solid var(--dock-line-strong); border-radius: 0; box-shadow: none;
+}
+#app .travel-map-frame { position: relative; min-width: 0; }
+#app #tab-travel .travel-column-toggle { display: none; white-space: nowrap; }
+#app .travel-map-bar > * { flex: none; }
+#app .travel-column-toggle[aria-expanded="true"] { color: var(--dock-accent-hi); }
+#app .travel-column-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-3); }
+#app .travel-column-head h2 { margin: 0; font-size: var(--text-lg); }
+#app .travel-column-close {
+  flex: none; min-width: var(--control-h-sm); min-height: var(--control-h-sm); padding: 0;
+  border: 1px solid var(--line); border-radius: 0; background: transparent;
+  color: var(--ink-2); font-size: var(--text-lg); line-height: 1;
+}
+#app .travel-column-close:hover { border-color: var(--line-strong); color: var(--ink); }
+/* Fullscreen is the map alone, as large as the screen allows. */
+#app #tab-travel .travel-map:is(:fullscreen, .map-surface-fallback) .travel-column-toggle { display: none; }
+#app .travel-map:is(:fullscreen, .map-surface-fallback) > .travel-map-frame {
+  flex: 1 1 auto; min-height: 0; width: 100%; container-type: size;
+  display: grid; place-items: center;
+}
+#app .travel-map:is(:fullscreen, .map-surface-fallback) .travel-map-canvas { width: min(100cqw, 200cqh); }
+}
+
+@media (min-width: 1100px) {
+@layer workspaces {
+  /* The desk ends at the window's foot; only the result column scrolls. */
+  #app .travel-stage { display: flex; flex-direction: column; overflow: hidden; padding-bottom: var(--space-4); }
+  #app .travel-stage > .page-head { flex: none; }
+  #app .travel-desk {
+    flex: 1 1 auto; min-height: 0; container-type: size;
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); grid-template-rows: minmax(0, 1fr);
+  }
+  #app .travel-desk:has(#travel-overview[hidden]),
+  #app .travel-layout.is-result-closed .travel-desk { grid-template-columns: minmax(0, 1fr); }
+  #app .travel-layout.is-result-closed .travel-result-column { display: none; }
+  /* The map is its bar and its drawing, no taller: the drawing keeps its
+     2:1 sheet, as wide as its column and no taller than the desk. */
+  #app .travel-desk > .travel-map { align-self: start; min-height: 0; max-height: 100%; }
+  #app .travel-map-frame > .travel-map-canvas {
+    width: min(100%, calc((100cqh - var(--travel-bar-h, 44px) - 2px) * 2)); margin-inline: auto;
+  }
+  #app .travel-result-column { min-height: 0; overflow: auto; overscroll-behavior: contain; padding-right: var(--space-2); }
+  #app #tab-travel .travel-column-toggle { display: inline-flex; }
+  #app #tab-travel .travel-desk:has(#travel-overview[hidden]) #travel-result-toggle { display: none; }
+  /* A column, not a page: one action a row, so none is cut short, and the
+     reports stack as they do on a narrow screen. */
+  #app .travel-result-column .travel-next-actions,
+  #app .travel-result-column :is(.travel-route-choices, .travel-analysis, .travel-elevation-panel) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+}
+@media (max-width: 1099px) {
+@layer workspaces {
+  #app .travel-column-close { display: none; }
+}
 }
 
 @media (max-width: 620px) {

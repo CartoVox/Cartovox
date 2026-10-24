@@ -1206,6 +1206,7 @@
         ${supplies.resupply_warning ? `<p class="travel-summary-warning">${escapeHtml(supplies.resupply_warning)}</p>` : ''}
         ${dated && result.history ? `<article class="travel-history-summary" data-travel-history><strong>Year ${escapeHtml(result.history.year)} · ${escapeHtml(result.history.branch_title)} · ${escapeHtml(result.history.status)}</strong><p>${escapeHtml(result.history.note)}</p><p>${escapeHtml(result.history.physical_basis)}</p></article>` : ''}`;
       if (el.overview) el.overview.hidden = false;
+      desk?.shown();
       if (el.report) el.report.innerHTML = `
         <section id="travel-route-details" class="travel-report-section" tabindex="-1" aria-label="Route details and options" data-i18n-attrs="aria-label">
         <div class="travel-route-choices"><span class="eyebrow" data-i18n="Map route">Map route</span><div>${alternativesHtml}</div></div>
@@ -1228,6 +1229,8 @@
         </section>
         ${journalHtml}`;
       syncResultState();
+      // The result column, beside the map, and the page below it, start at the top.
+      el.overview?.closest?.('.travel-result-column')?.scrollTo?.({ top: 0 });
       el.overview?.closest?.('.travel-stage')?.scrollTo?.({ top: 0 });
       if (win?.matchMedia?.('(max-width: 1099px)').matches) {
         el.title?.closest?.('.page-head')?.scrollIntoView?.({ block: 'start' });
@@ -1346,9 +1349,102 @@
       },
     };
 
+    /* The journey desk (travel.css): the route map is the page and the
+       result a column beside it, as Settlement Studio reviews a plan.
+       Between 1100 and 1520 px there is room for one column beside the
+       map, so a journey shown folds the journey setup to its rail -- not
+       remembered: the author's own fold is the one kept -- and opening the
+       setup from the map's bar puts the result away until the next journey
+       is calculated. The map keeps the window it shows as the desk changes
+       size. */
+    let desk = null;
+    function setupDesk() {
+      const layout = doc.querySelector?.('#tab-travel .travel-layout');
+      const overview = doc.getElementById('travel-overview');
+      const setup = doc.getElementById('travel-setup');
+      const setupToggle = doc.getElementById('travel-setup-toggle');
+      const resultToggle = doc.getElementById('travel-result-toggle');
+      const resultClose = doc.getElementById('travel-result-close');
+      const canvas = doc.getElementById('travel-map-canvas');
+      if (!layout || !overview || !win?.matchMedia || !win.MutationObserver) return null;
+      const narrow = win.matchMedia('(min-width: 1100px) and (max-width: 1520px)');
+      const setupOpen = () => !setup?.classList.contains('is-panel-collapsed');
+      const openSetup = open => win.atlasLayout?.setCollapsedPanel?.(
+        'travel-setup', !open, { persist: false });
+      let resultOpen = true;
+      const sync = () => {
+        layout.classList.toggle('is-result-closed', !resultOpen);
+        setupToggle?.setAttribute('aria-expanded', String(setupOpen()));
+        resultToggle?.setAttribute('aria-expanded', String(resultOpen));
+      };
+      const onSetup = () => {
+        const open = !setupOpen();
+        openSetup(open);
+        if (open && narrow.matches) resultOpen = false;
+        sync();
+      };
+      const onResult = () => {
+        resultOpen = !resultOpen;
+        if (resultOpen && narrow.matches) openSetup(false);
+        sync();
+      };
+      const onClose = () => {
+        resultOpen = false;
+        sync();
+        resultToggle?.focus?.();
+      };
+      // Each journey shown opens its result beside the map; there being room
+      // for one column, the setup folds to its rail until it is asked for.
+      const shownJourney = () => {
+        resultOpen = true;
+        if (narrow.matches && setupOpen()) openSetup(false);
+        sync();
+      };
+      setupToggle?.addEventListener('click', onSetup);
+      resultToggle?.addEventListener('click', onResult);
+      resultClose?.addEventListener('click', onClose);
+      // The setup's own chevron folds it too.
+      const folded = setup ? new win.MutationObserver(sync) : null;
+      folded?.observe(setup, { attributes: true, attributeFilter: ['class'] });
+      let width = canvas?.getBoundingClientRect?.().width || 0;
+      const resized = canvas && win.ResizeObserver ? new win.ResizeObserver(() => {
+        const next = canvas.getBoundingClientRect().width;
+        if (width && next && Math.abs(next - width) > 0.5) {
+          const ratio = next / width;
+          view.x *= ratio;
+          view.y *= ratio;
+          clampTravelView();
+          applyTravelView(false);
+        }
+        width = next;
+      }) : null;
+      resized?.observe(canvas);
+      // The bar's height, so the drawing under it ends at the desk's foot
+      // however its controls wrap (travel.css --travel-bar-h).
+      const bar = doc.querySelector?.('#travel-map > .map-view-controls');
+      const barSized = bar && win.ResizeObserver ? new win.ResizeObserver(() => {
+        layout.style.setProperty('--travel-bar-h', `${Math.ceil(bar.getBoundingClientRect().height)}px`);
+      }) : null;
+      barSized?.observe(bar);
+      sync();
+      return {
+        shown: shownJourney,
+        dispose() {
+          setupToggle?.removeEventListener('click', onSetup);
+          resultToggle?.removeEventListener('click', onResult);
+          resultClose?.removeEventListener('click', onClose);
+          folded?.disconnect();
+          resized?.disconnect();
+          barSized?.disconnect();
+          layout.classList.remove('is-result-closed');
+        },
+      };
+    }
+
     function init() {
       if (initialized) return controller;
       const el = travelElements();
+      desk = setupDesk();
       el.start?.addEventListener('change', handlers.start);
       el.end?.addEventListener('change', handlers.end);
       el.mode?.addEventListener('change', handlers.mode);
@@ -1415,6 +1511,8 @@
       el.weatherSeed?.removeEventListener('change', handlers.weatherSeed);
       el.weatherRandomize?.removeEventListener('click', handlers.weatherRandomize);
       el.weatherSweep?.removeEventListener('click', handlers.weatherSweep);
+      desk?.dispose();
+      desk = null;
       initialized = false;
     }
 

@@ -7,6 +7,14 @@ from playwright.sync_api import expect
 pytestmark = pytest.mark.e2e
 
 
+def _setup(page):
+    """The journey setup, opened from the map's bar where a result folded it
+    away to give the map its room (1100 to 1520 px wide, R05)."""
+    if not page.locator('#travel-solve').is_visible():
+        page.locator('#travel-setup-toggle').click()
+        expect(page.locator('#travel-solve')).to_be_visible()
+
+
 def _solve(atlas_page, mode='foot'):
     page = atlas_page.page
     atlas_page.open_fixture_world()
@@ -33,17 +41,29 @@ def test_result_and_direct_reports_preserve_layout_and_input_identity(atlas_page
     expect(summary).to_contain_text('Estimated time')
     expect(summary).to_contain_text('Distance')
     expect(page.locator('#travel-subtitle')).to_contain_text('party of 4')
+    _setup(page)
     heading = page.locator('.travel-controls .side-head h2').bounding_box()
     head = page.locator('.travel-controls .side-head').bounding_box()
     assert heading['y'] + heading['height'] <= head['y'] + head['height']
+    # Back to the result, which the setup put away where one column fits.
+    if not page.locator('#travel-result-column').is_visible():
+        page.locator('#travel-result-toggle').click()
     buttons = page.locator('.travel-next-actions button')
     assert buttons.count() == 4
+    # Map first (R05, 24 October): beside the route map in the result column,
+    # or after it when the window is too narrow for a column.
+    route_map = page.locator('#travel-map').bounding_box()
     for button in buttons.all():
         expect(button).to_be_enabled()
-        assert button.bounding_box()['y'] < page.locator('#travel-map').bounding_box()['y']
+        box = button.bounding_box()
+        if atlas_page.viewport['name'] != 'compact':
+            assert box['x'] >= route_map['x'] + route_map['width'] - 1
+        else:
+            assert box['y'] > route_map['y']
     if atlas_page.viewport['name'] != 'compact':
         assert buttons.last.bounding_box()['y'] + buttons.last.bounding_box()['height'] < atlas_page.viewport['height']
     else:
+        page.locator('#travel-save-campaign').scroll_into_view_if_needed()
         save = page.locator('#travel-save-campaign').bounding_box()
         assert 0 <= save['y'] and save['y'] + save['height'] < atlas_page.viewport['height'] - 60
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
@@ -68,7 +88,9 @@ def test_result_and_direct_reports_preserve_layout_and_input_identity(atlas_page
                 assert bounds['x'] + bounds['width'] <= outer['x'] + outer['width'] + 1
     assert page.locator('#travel-journal li').count() == len(solved['journal'])
     assert page.locator('[data-travel-choice]').count() == 1 + len(solved['alternatives'])
-    previous = summary.inner_text()
+    # Its words, whether or not the setup has the column beside the map.
+    previous = summary.text_content()
+    _setup(page)
     page.locator('#travel-assumptions summary').click()
     for selector, changed, restored in [('#travel-party-size', '7', '4'),
                                          ('#travel-season', 'midwinter', 'annual'),
@@ -79,7 +101,7 @@ def test_result_and_direct_reports_preserve_layout_and_input_identity(atlas_page
         else:
             control.select_option(changed)
         expect(page.locator('#travel-result-state')).to_contain_text('Inputs changed')
-        assert summary.inner_text() == previous
+        assert summary.text_content() == previous
         for button in buttons.all():
             expect(button).to_be_disabled()
         if selector.endswith('size'):
@@ -102,6 +124,7 @@ def test_result_and_direct_reports_preserve_layout_and_input_identity(atlas_page
 def test_late_route_cannot_be_used_with_changed_inputs(atlas_page):
     page = atlas_page.page
     original = _solve(atlas_page)
+    _setup(page)
     page.locator('#travel-mode').select_option('horse')
     held = []
     page.route('**/api/worlds/*/travel/route', lambda route: held.append(route))
