@@ -64,8 +64,12 @@ def test_open_zoom_pan_turn_and_reopen_are_sharp(atlas_page, tmp_path, pixel_rat
     assert result['drawing']['width'] >= result['width'] * pixel_ratio
     assert result['drawing']['tiles'] <= 160
     assert result['zoom'] == 6
+    # The ink's width on screen is its own whatever the zoom; its group is
+    # laid out at its scale on screen (map-tiles.js fit), so the zoom since
+    # is all its stroke undoes.
     assert page.evaluate("""() => Array.from(document.querySelectorAll('.map-sharp-layer path'))
-      .every(p=>Math.abs(Number(p.getAttribute('stroke-width')) * state.mapZoom - Number(p.dataset.inkWidth)) < .001)""")
+      .every(p=>Math.abs(Number(p.getAttribute('stroke-width')) * state.mapZoom
+        / Number(p.closest('.map-sharp-group').dataset.scale) - Number(p.dataset.inkWidth)) < .001)""")
     # Zoom redraws the region without replacing the coordinate-reference sheet.
     assert page.locator('#active-map-img').get_attribute('src') == original
     page.locator('#map-viewport').screenshot(path=str(tmp_path / f'zoom6-dpr{pixel_ratio}.png'))

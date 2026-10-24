@@ -144,14 +144,34 @@
       return div;
     }
 
-    /* Ink keeps its width on screen whatever the map's CSS zoom. */
+    /* Ink keeps its width on screen whatever the map's CSS zoom. A group
+       is laid out at its own scale (fit), so only the zoom since is undone. */
     function ink(root) {
       const zoom = Math.max(.1, state.mapZoom || 1);
       for (const path of root.querySelectorAll('[data-ink-width]')) {
-        const width = String(Number(path.dataset.inkWidth) / zoom);
+        const scale = Number(path.closest('.map-sharp-group')?.dataset.scale) || 1;
+        const width = String(Number(path.dataset.inkWidth) * scale / zoom);
         if (path.getAttribute('stroke-width') !== width) path.setAttribute('stroke-width', width);
       }
       if (root === layer) layer.dataset.inkZoom = String(state.mapZoom || 1);
+    }
+
+    /* The tiles are laid out at the size they are seen, not at the stage's.
+       The stage is scaled by the zoom, so laid out in it a tile at 16x was a
+       sixteenth of its size on screen and at 3,500x a 3,500th, and the
+       browser rounds the box of each tile's SVG to its own pixels there: up
+       to half a pixel, which the zoom made eight screen pixels at 16x and
+       hundreds at street scale. A group as large as the plate is on screen,
+       scaled back down by the zoom, rounds to screen pixels instead. Its
+       size stops short of the browser's layout limit (33 million pixels). */
+    const LAYOUT_LIMIT = 16e6;
+    function fit(target, rect, shift = 0) {
+      const scale = Math.max(1, Math.min(state.mapZoom || 1,
+        LAYOUT_LIMIT / Math.max(rect.width, rect.height, 1)));
+      Object.assign(target.style, { inset: 'auto', left: '0px', top: '0px',
+        width: `${rect.width * scale}px`, height: `${rect.height * scale}px`,
+        transformOrigin: '0 0', transform: `scale(${1 / scale}) translateX(${-shift * 100}%)` });
+      target.dataset.scale = String(scale);
     }
 
     function layout() {
@@ -197,14 +217,14 @@
       // the deep zoom (town plans) that fraction of a pixel is a street.
       Object.assign(layer.style, { left: '0px', top: '0px', translate: `${rect.left}px ${rect.top}px`,
         width: `${rect.width}px`, height: `${rect.height}px` });
-      // Thousands of paths: rewrite them only when the zoom has changed, not
-      // on every request a pan settles into.
-      if (layer.dataset.inkZoom !== String(state.mapZoom || 1)) ink(layer);
       if (group) {
         let shift = batch.offset - groupOffset;
         shift -= Math.round(shift);
-        group.style.transform = `translateX(${-shift * 100}%)`;
+        fit(group, rect, shift);
       }
+      // Thousands of paths: rewrite them only when the zoom has changed, not
+      // on every request a pan settles into.
+      if (layer.dataset.inkZoom !== String(state.mapZoom || 1)) ink(layer);
       const cap = view.resolution.tiles;
       const sourceUrl = new URL(context.mapViewUrl(view), 'http://atlas.local');
       const params = new URLSearchParams(sourceUrl.search);
@@ -248,6 +268,7 @@
         if (mine !== token || signal.aborted || !eligible(view)) return true;
         ready.append(...nodes);
         // Drawn while they loaded, perhaps at a zoom that has since moved on.
+        fit(ready, rect);
         ink(ready);
         layer.replaceChildren(ready); group = ready; groupOffset = batch.offset;
         layer.dataset.inkZoom = String(state.mapZoom || 1);
