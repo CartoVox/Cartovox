@@ -44,6 +44,9 @@
       const briefSignature = context.briefSignature || (() => '');
       const searchSummary = context.searchSummary || (() => '');
       const seedValue = context.seedValue || (() => null);
+      // The Import/Draw card chosen for this seed, if any: its name and its
+      // picture (import-candidates.js).
+      const chosenImport = context.chosenImport || (() => ({ name: '', picture: '' }));
       const copyText = context.copyText || (async () => { throw new Error('no clipboard'); });
       // What the steps show beside the choice (candidate-view.js): the
       // spread, the side panel's detail, Choose's sharp map, globe and
@@ -384,14 +387,19 @@
           : world ? nameOf(world) : 'Your seed';
         const image = node('create-choose-image');
         const empty = node('create-choose-empty');
+        // Build names the card chosen on the map's Candidates step ("Your
+        // map · World C"); its map is that card's world, not the coastline.
+        const card = foundation ? chosenImport(seedValue()) : null;
         const picture = foundation
-          ? foundation.placement_data_url || foundation.preview_data_url || ''
+          ? card?.picture || foundation.placement_data_url || foundation.preview_data_url || ''
           : subject?.thumbnail || (kind === 'seed' ? view?.previewImageFor?.(seedValue()) : '') || '';
         if (image) {
           image.hidden = !picture;
           if (picture && image.getAttribute?.('src') !== picture) image.src = picture;
-          image.alt = picture ? foundation ? 'Coastline positioned on the world'
-            : `Map of ${world ? nameOf(world) : 'this seed'}` : '';
+          image.alt = !picture ? ''
+            : card?.picture ? `Map of ${card.name}`
+              : foundation ? 'Coastline positioned on the world'
+                : `Map of ${world ? nameOf(world) : 'this seed'}`;
         }
         if (empty) {
           empty.hidden = Boolean(picture);

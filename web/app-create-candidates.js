@@ -110,6 +110,10 @@
           briefSignature: () => services.createGenerationControlsDomain.briefSignature(),
           searchSummary: actions.candidateSearchSummary,
           seedValue: actions.generationSeedValue,
+          chosenImport: seed => ({
+            name: services.importCandidatesDomain?.chosenName?.(seed) || '',
+            picture: services.importCandidatesDomain?.chosenPicture?.(seed) || '',
+          }),
           copyText: text => navigator.clipboard.writeText(text),
           view: services.candidateViewDomain,
           setStepStatus: (step, text) =>

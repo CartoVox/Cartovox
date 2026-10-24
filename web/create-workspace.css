@@ -5624,7 +5624,9 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   width: 100%;
   aspect-ratio: 2 / 1;
   object-fit: cover;
-  border-radius: 4px;
+  /* Square, as the cards' pictures and Build's map are (the Survey Sheet
+     flattened every literal radius). */
+  border-radius: 0;
 }
 
 :where(body.create-workspace-ready) #tab-explorer .import-choices-detail-name {
@@ -5679,9 +5681,12 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   white-space: nowrap;
 }
 
-:where(body.create-workspace-ready) #tab-explorer .import-choices-fixed-all {
-  max-width: 36rem;
-  margin: var(--space-5) auto;
+/* "Your map already decides this ground" stands where "Choose the world your
+   map becomes" does, across the grid: as a narrower box set lower down it
+   read as some other kind of panel. Its way on to Build sits clear of the
+   words above it. */
+:where(body.create-workspace-ready) #tab-explorer .import-choices-fixed-all > .btn {
+  margin-top: var(--space-3);
 }
 
 :where(body.create-workspace-ready) #tab-explorer .import-choices-stage .create-stage-foot > .import-choices-skip {
@@ -5690,5 +5695,49 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
 
 :where(body.create-workspace-ready) #tab-explorer .import-choices-stage [hidden] {
   display: none !important;
+}
+}
+
+/* Phone: Import/Draw has seven steps since the Candidates step, and the bar
+   ran past the screen, scrolling the whole stage sideways. The current
+   step keeps its name; its "optional" is said by Skip on the step itself.
+   The Candidates head keeps its close in the corner beside the title, as a
+   card's is, rather than wrapping it under the Find button. */
+@media (max-width: 620px) {
+@layer workspaces {
+  :where(body.create-workspace-ready) #tab-explorer .create-steps-list[data-steps-for="own"] .create-step-note {
+    display: none;
+  }
+
+  :where(body.create-workspace-ready) #tab-explorer .import-choices-head > .import-choices-close {
+    order: 1;
+    margin-left: auto;
+  }
+
+  :where(body.create-workspace-ready) #tab-explorer .import-choices-head > .import-choices-summary {
+    order: 2;
+    flex-basis: 100%;
+  }
+
+  :where(body.create-workspace-ready) #tab-explorer .import-choices-head > .import-choices-tools {
+    order: 3;
+    margin-left: 0;
+  }
+}
+}
+
+@media (max-width: 420px) {
+@layer workspaces {
+  :where(body.create-workspace-ready) #tab-explorer .create-steps-list[data-steps-for="own"] {
+    gap: var(--space-1);
+  }
+
+  :where(body.create-workspace-ready) #tab-explorer .create-steps-list[data-steps-for="own"] > li + li::before {
+    display: none;
+  }
+
+  :where(body.create-workspace-ready) #tab-explorer .create-steps-list[data-steps-for="own"] > li:not([data-step-state="current"]) .create-step {
+    padding: 0 6px;
+  }
 }
 }

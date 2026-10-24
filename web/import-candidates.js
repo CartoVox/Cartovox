@@ -160,6 +160,13 @@
         return index >= 0 ? cardName(index) : '';
       }
 
+      /* The chosen card's picture, for Build's map: the heading there names
+         the card, so the map under it is the card's world, not the bare
+         coastline every card shares. */
+      function chosenPicture(seed) {
+        return chosenName(seed) ? selectedCard()?.thumbnail || '' : '';
+      }
+
       /* Jobs ---------------------------------------------------------------- */
       async function cancel() {
         const job = active;
@@ -700,7 +707,7 @@
 
       const controller = Object.freeze({
         init, dispose, render, find, stop, choose, chosenCandidate, chosenName,
-        readPlan, onShown,
+        chosenPicture, readPlan, onShown,
       });
       return controller;
     }
