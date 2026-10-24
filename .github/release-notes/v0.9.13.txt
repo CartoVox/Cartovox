@@ -28,6 +28,10 @@ This note grows as the work lands.
   Drop the override.
 - A finished world's design brief reports a planet type you chose from your
   description as built, rather than Not built.
+- Deep Time labels the run you are setting up, the history you are viewing
+  and the world you are about to make; when Simulate the cycle cannot start
+  it says why beside the button and offers a one-click fix, and a world made
+  from an era is named and reviewed before it builds.
 
 ## Imported and drawn worlds
 
@@ -92,6 +96,13 @@ This note grows as the work lands.
   region, Show real detail and refined child maps, with no hills or rivers
   on it, and the cell inspector names it as Built ground with Why here?
   explaining that you built it.
+- A story pin is added in one short form (its name, what it is, landmark or
+  place of magic, and your lore) and saved at once with your words; it joins
+  the names, lore, dossiers and maps at the next story rebuild, which you
+  start when you are ready.
+- Sculpt tools that only need a click on the map, such as Story pin, Explore
+  and Select, use a narrow column, so the map stays large; tools with
+  settings keep the full column.
 
 ## Render Studio
 
@@ -177,6 +188,8 @@ This note grows as the work lands.
 - In Scene Studio the wheel or a pinch zooms the canvas around the pointer
   without scrolling the page, and Fullscreen (F, Esc to leave) keeps the
   tools beside the canvas.
+- Travel puts the route map first, with its zoom, Fit and Fullscreen on the
+  map's own bar, and the journey's result in a column beside it.
 
 ## The living world
 
@@ -231,6 +244,8 @@ This note grows as the work lands.
   what is not saved yet, and whether a save makes a copy; Save now is off
   while everything is saved.
 - A long world name fits on one line in the Library at laptop width.
+- A Sketch world's overview calls its coarse grid what it is, the draft you
+  chose, and no longer takes points off the check score for it.
 
 ## Settings and the app
 

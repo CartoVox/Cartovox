@@ -220,7 +220,10 @@ def test_sea_journey_offers_its_door_to_door_trip_with_legs_that_add_up(atlas_pa
     fold.scroll_into_view_if_needed()
     page.screenshot(path=str(tmp_path / 'door-to-door.png'), full_page=True)
     fold.screenshot(path=str(tmp_path / 'door-to-door-fold.png'))
-    # An overland journey has no harbour to leave out.
+    # An overland journey has no harbour to leave out. Between 1100 and
+    # 1520 px a result folds the setup away (9bae14bc): open it again.
+    if 'is-panel-collapsed' in (page.locator('#travel-setup').get_attribute('class') or ''):
+        page.locator('#travel-setup-toggle').click()
     page.locator('#travel-mode').select_option('foot')
     with page.expect_response(lambda response: '/travel/route' in response.url):
         page.locator('#travel-solve').click()
