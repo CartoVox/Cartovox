@@ -41,6 +41,10 @@ This note grows as the work lands.
 - Adding an island or other land in the open sea no longer renames towns,
   realms, rivers and regions on the far side of the world, and a built
   island no longer becomes the birthplace of a nation.
+- In Settlement Studio the plan you are reviewing fills the window, with its
+  settings and tools in columns beside it, Save and the selected building's
+  details at hand, a Fullscreen button (F, and Esc to leave), and wheel and
+  trackpad zoom about the pointer instead of scrolling the page.
 
 ## Maps and exports
 
@@ -67,6 +71,14 @@ This note grows as the work lands.
 
 - The Compendium's place list finds places a rebuild has just added, without
   reopening the app.
+
+## Campaigns and the tabletop
+
+- A settlement saved as a scene from Settlement Studio measures its real
+  size: on the tabletop, Measure and Area radius read a town's true width in
+  feet instead of about 200 ft, and its scale shows as whole feet per grid
+  cell. Scenes saved before this keep their old scale until you save the
+  town again from Settlement Studio.
 
 ## The living world
 
