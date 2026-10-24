@@ -340,26 +340,95 @@ def _area_average(grid: Grid, field: np.ndarray,
     return float(np.average(values[valid], weights=grid.cell_area_km2[valid]))
 
 
+def _sketch_grid(width: Any, height: Any) -> bool:
+    """Whether a grid is the Sketch tier's own, which only that tier makes."""
+    from .generation_quality import SKETCH_MINIMUMS
+    return (width, height) == (SKETCH_MINIMUMS["width"], SKETCH_MINIMUMS["height"])
+
+
+def _add_sketch_note(report: "_Report", width: int, height: int) -> None:
+    """The coarse grid of a Sketch the author chose, said as a note.
+
+    It is what the tier is for, not a fault to repair, so it costs the check
+    score nothing and is kept apart from the findings that ask for review.
+    """
+    report.add(
+        "data.production_resolution", "Data integrity", "info",
+        Text("You built a Sketch: coarse by design"),
+        Text("A Sketch is simulated on a {width} by {height} grid, so relief, biomes, "
+             "coastlines, rivers and data exports look coarse. That is the draft you "
+             "chose, not a fault, and it costs the check score nothing.",
+             width=width, height=height),
+        evidence={"width": width, "height": height, "draft_tier": "sketch",
+                  "recommended_minimum": [720, 360]},
+        expectation=Text("Committed worlds should use at least the Quick tier's 720 by 360 grid."),
+        suggested_action=Text("For more detail, choose Rebuild at full simulation resolution "
+                              "in this overview; this Sketch stays as it is."),
+    )
+
+
+def draft_tier_as_note(report: Dict[str, Any]) -> Dict[str, Any]:
+    """A saved report's Sketch-grid warning, said as the note it now is.
+
+    A report saved before the note counted a chosen Sketch as a defect. Its
+    evidence names the grid, so the same note replaces it and the counts,
+    score, status and summary are said again without it.
+    """
+    checks = [check for check in report.get("checks") or [] if isinstance(check, Mapping)]
+    index = next((position for position, check in enumerate(checks)
+                  if check.get("id") == "data.production_resolution"
+                  and check.get("status") == "warning"
+                  and _sketch_grid((check.get("evidence") or {}).get("width"),
+                                   (check.get("evidence") or {}).get("height"))), None)
+    if index is None:
+        return report
+    old = checks[index]
+    note = _Report(str(report.get("generated_from", "saved report")))
+    _add_sketch_note(note, int(old["evidence"]["width"]), int(old["evidence"]["height"]))
+    tally = _Report(note.source)
+    # Counted as finish() counts its own checks, from an older report too.
+    tally.checks = [{**check, "status": str(check.get("status") or "info"),
+                     "evidence": dict(check.get("evidence") or {})}
+                    for check in [*checks[:index], note.checks[0], *checks[index + 1:]]]
+    totals = tally.finish(report.get("model_scope", []))
+    updated = dict(report)
+    updated.update({key: totals[key] for key in ("checks", "counts", "status", "summary")})
+    said = {key: value for key, value in (report.get("i18n") or {}).items() if key != "summary"}
+    said.update(totals.get("i18n") or {})
+    if said:
+        updated["i18n"] = said
+    else:
+        updated.pop("i18n", None)
+    updated["score"] = min(100, max(0, int(report.get("score", 100) or 0)
+                                    - int(old.get("score_effect", -_PENALTIES["warning"]) or 0)))
+    return updated
+
+
 def _core_checks(report: _Report, grid: Grid, arrays: Mapping[str, np.ndarray],
                  cfg: Any) -> None:
     expected = (grid.h, grid.w)
     undersampled = grid.w < 720 or grid.h < 360
-    report.add(
-        "data.production_resolution", "Data integrity",
-        "warning" if undersampled else "pass",
-        Text("The committed world has atlas-quality source resolution"),
-        (Text("The saved simulation grid is only {width} by {height}; relief, "
-              "biomes, coastlines, rivers, and data exports will look coarse.",
-              width=grid.w, height=grid.h)
-         if undersampled else
-         Text("The {width} by {height} source grid can support crisp finished maps.",
-              width=grid.w, height=grid.h)),
-        evidence={"width": grid.w, "height": grid.h,
-                  "recommended_minimum": [720, 360]},
-        expectation=Text("Committed worlds should use at least the Quick tier's 720 by 360 grid."),
-        suggested_action=Text("Regenerate from the same seed with Quick or Full quality; "
-                              "Preview grids are not archival outputs."),
-    )
+    # A Sketch's grid is the tier the author chose: a note, not a finding.
+    # Any other coarse grid is still one to review.
+    if _sketch_grid(grid.w, grid.h):
+        _add_sketch_note(report, grid.w, grid.h)
+    else:
+        report.add(
+            "data.production_resolution", "Data integrity",
+            "warning" if undersampled else "pass",
+            Text("The committed world has atlas-quality source resolution"),
+            (Text("The saved simulation grid is only {width} by {height}; relief, "
+                  "biomes, coastlines, rivers, and data exports will look coarse.",
+                  width=grid.w, height=grid.h)
+             if undersampled else
+             Text("The {width} by {height} source grid can support crisp finished maps.",
+                  width=grid.w, height=grid.h)),
+            evidence={"width": grid.w, "height": grid.h,
+                      "recommended_minimum": [720, 360]},
+            expectation=Text("Committed worlds should use at least the Quick tier's 720 by 360 grid."),
+            suggested_action=Text("Regenerate from the same seed with Quick or Full quality; "
+                                  "Preview grids are not archival outputs."),
+        )
     wrong_shapes = {
         key: list(np.asarray(value).shape)
         for key, value in arrays.items()
@@ -1996,7 +2065,7 @@ def normalize_simulation_health(
     normalized["schema_version"] = SCHEMA_VERSION
     normalized["finding_schema_version"] = FINDING_SCHEMA_VERSION
     normalized["checks"] = checks
-    return normalized
+    return draft_tier_as_note(normalized)
 
 
 def write_simulation_health(out_dir: str, grid: Grid, cfg: Any, *,

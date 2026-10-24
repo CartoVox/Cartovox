@@ -465,7 +465,11 @@ def get_world(world_id: str) -> Optional[Dict[str, Any]]:
     simulation_health = read_json(
         os.path.join(world_dir, "simulation_health.json"))
     if isinstance(simulation_health, dict):
-        world["simulation_health"] = simulation_health
+        # A saved Sketch's coarse grid reads as the tier's note rather than a
+        # finding (world/health.py). The report keeps its own schema, which
+        # tells the overview whether to ask for the current checks.
+        from .health import draft_tier_as_note
+        world["simulation_health"] = draft_tier_as_note(simulation_health)
     plates_dir = os.path.join(world_dir, "plates")
     world["plates"] = (sorted(f for f in os.listdir(plates_dir) if is_sheet(f))
                        if os.path.isdir(plates_dir) else [])

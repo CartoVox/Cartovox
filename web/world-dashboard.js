@@ -1336,9 +1336,13 @@
         /* An Earth-like world set beside the real Earth: information, kept
            apart from the model's limits so it reads as a comparison. */
         const earthRows = checks.filter(check => check.system === 'Compared with Earth');
+        /* The draft tier the author chose (world/health.py): a note of its
+           own at the head, neither a finding nor a model limit. */
+        const tierNote = checks.find(check => check.status === 'info'
+          && check.evidence?.draft_tier === 'sketch') || null;
         const informational = checks.filter(check =>
           ['info', 'not_applicable'].includes(check.status)
-            && check.system !== 'Compared with Earth');
+            && check.system !== 'Compared with Earth' && check !== tierNote);
         const passed = checks.filter(check => check.status === 'pass');
         const comparison = report.comparison || null;
         const independentQuestions = reviewFindings.filter(finding =>
@@ -1434,6 +1438,11 @@
             <span>${escapeHtml(t('{count} warnings', {count: value(counts.warnings || 0)}))}</span>
             <span>${escapeHtml(t('{count} passed', {count: value(counts.passed || 0)}))}</span>
           </div>
+          ${tierNote ? `<div class="health-tier-note" role="note">
+            <strong>${escapeHtml(checkText(tierNote, 'title'))}</strong>
+            <small>${escapeHtml(checkText(tierNote, 'message'))}</small>
+            <small>${escapeHtml(checkText(tierNote, 'suggested_action'))}</small>
+          </div>` : ''}
           ${comparison ? `<div class="health-comparison">
             <div class="health-comparison-heading">
               <span>${t('Since previous revision')}</span>

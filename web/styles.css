@@ -7656,6 +7656,19 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
   gap: var(--space-1);
 }
 .health-raise { margin: var(--space-2) 0 0; font-size: var(--text-2xs); line-height: 1.5; color: var(--ink-3); }
+/* The draft tier the author chose: a neutral note, not a finding. */
+.health-tier-note {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: var(--space-2);
+  padding: var(--space-2);
+  border-left: 2px solid var(--line-strong);
+  background: var(--bg-sunken);
+  color: var(--ink-2);
+}
+.health-tier-note strong { font-size: var(--text-2xs); line-height: 1.25; }
+.health-tier-note small { color: var(--ink-3); font-size: var(--text-2xs); line-height: 1.35; }
 .health-check-why { margin-top: var(--space-1); }
 .health-check-why > summary { cursor: pointer; font-size: var(--text-2xs); color: var(--accent); list-style: none; }
 .health-check-why > summary::-webkit-details-marker { display: none; }
