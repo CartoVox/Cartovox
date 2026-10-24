@@ -32,6 +32,18 @@
       '.map-dock-resolution',
     ].join(', ');
 
+    /* How much one wheel event zooms, in proportion to how far it scrolled.
+       A mouse notch (100 pixels, or 3 lines) is the 1.15x step it always
+       was; a trackpad sends the same distance as dozens of small events, so
+       a fixed step per event made a two-finger scroll or a pinch leap.
+       A pinch arrives as a ctrl+wheel with deltas a tenth the size.
+       Settlement Studio's viewer zooms by the same rule. */
+    function wheelZoomFactor(event) {
+      const unit = event.deltaMode === 1 ? 0.05 : event.deltaMode === 2 ? 1 : 0.002;
+      const exponent = -Number(event.deltaY || 0) * unit * (event.ctrlKey ? 10 : 1);
+      return 2 ** Math.max(-1, Math.min(1, exponent));
+    }
+
     function create(context = {}) {
       const doc = context.document || {};
       const win = context.window || {};
@@ -651,17 +663,6 @@
         scheduleViewFrame();
       }
 
-      /* How much one wheel event zooms, in proportion to how far it scrolled.
-         A mouse notch (100 pixels, or 3 lines) is the 1.15x step it always
-         was; a trackpad sends the same distance as dozens of small events, so
-         a fixed step per event made a two-finger scroll or a pinch leap.
-         A pinch arrives as a ctrl+wheel with deltas a tenth the size. */
-      function wheelZoomFactor(event) {
-        const unit = event.deltaMode === 1 ? 0.05 : event.deltaMode === 2 ? 1 : 0.002;
-        const exponent = -Number(event.deltaY || 0) * unit * (event.ctrlKey ? 10 : 1);
-        return 2 ** Math.max(-1, Math.min(1, exponent));
-      }
-
       function zoomIn() {
         applyView(workspace.zoomBy?.({
           zoom: state.mapZoom, pan: state.mapPan, factor: 1.25, maxZoom: maxZoom(),
@@ -1007,5 +1008,5 @@
       return controller;
     }
 
-    return { create, MAP_INTERFACE_SELECTOR };
+    return { create, MAP_INTERFACE_SELECTOR, wheelZoomFactor };
   }));

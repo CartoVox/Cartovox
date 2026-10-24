@@ -845,6 +845,14 @@ def reveal(page, selector):
       }
       node = el;
       while (node) { if (node.tagName === 'DETAILS') node.open = true; node = node.parentElement; }
+      // A column folded away behind a toggle (Settlement Studio's plan
+      // settings and tools): press the toggle that says it controls it.
+      if (el.getClientRects().length) return;
+      for (node = el; node; node = node.parentElement) {
+        if (!node.id) continue;
+        const toggle = document.querySelector(`[aria-controls~="${node.id}"][aria-expanded="false"]`);
+        if (toggle && toggle.getClientRects().length) toggle.click();
+      }
     }""", selector)
     try:
         page.wait_for_selector(selector, state='visible', timeout=5000)
