@@ -1017,7 +1017,8 @@ def _walls(window, cache, image, layer):
     """The author's walls ride with the roads, each its stone line with its
     teeth (world/route_kinds.py); a sheet without a wall is left as it was."""
     from .render_studio import _draw_polylines, sheet_factors, stroke_weight
-    from .route_kinds import PIL_WALL_INK, wall_kind, wall_symbol, wall_ticks
+    from .route_kinds import (PIL_WALL_HALO, PIL_WALL_INK, WALL_HALO_REACH, wall_kind,
+                              wall_symbol, wall_ticks)
     key = ("saved_routes", "walls")
     if key not in cache:
         cache[key] = [(wall_kind(record.get("kind")), _cell_lines(window.source, record["segments"]))
@@ -1035,6 +1036,13 @@ def _walls(window, cache, image, layer):
         ink = PIL_WALL_INK[kind]
         teeth = [np.array([start, end]) for cells in lines
                  for start, end in wall_ticks(cells, kind, unit)]
+        # The pale edge every renderer gives a wall, under its stone line: a
+        # whole pixel either side at least, or a one-pixel line on a small
+        # sheet came out with a dashed shadow along one side.
+        stroke = max(1, int(round(unit_px * line)))
+        image = Image.alpha_composite(image, _draw_polylines(
+            window, lines, PIL_WALL_HALO,
+            stroke + 2 * max(1, int(round(unit_px * WALL_HALO_REACH))), centres=False))
         image = Image.alpha_composite(image, _draw_polylines(
             window, lines, ink, unit_px * line, centres=False))
         if teeth:

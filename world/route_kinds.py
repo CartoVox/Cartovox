@@ -293,6 +293,12 @@ WALL_SYMBOL = {
 WALL_INK = {"great_wall": "#4a3f37", "sea_wall": "#2e4350", "earthwork": "#6b4d2c"}
 PIL_WALL_INK = {kind: tuple(int(ink[i:i + 2], 16) for i in (1, 3, 5)) + (235,)
                 for kind, ink in WALL_INK.items()}
+#: A pale edge under a wall's line, the pale of a road's fill: the inks are
+#: dark, and a sea wall's slate all but vanished on a blue sea. It reaches
+#: this many units past the line on either side.
+WALL_HALO = "#e2d0aa"
+PIL_WALL_HALO = (226, 208, 170, 190)
+WALL_HALO_REACH = 0.3
 #: The width a plate gives a wall, as a share of its symbol scale.
 PIL_WALL_UNIT = 0.15
 
@@ -320,7 +326,9 @@ def pil_wall(draw, pts, kind: str, scale: float) -> None:
     line, _length, width, _spacing = wall_symbol(kind)
     unit = max(1.5, scale * PIL_WALL_UNIT)
     ink = PIL_WALL_INK.get(kind, PIL_WALL_INK["great_wall"])
-    draw.line(pts, fill=ink, width=max(2, int(round(unit * line))))
+    stroke = max(2, int(round(unit * line)))
+    draw.line(pts, fill=PIL_WALL_HALO, width=stroke + 2 * max(1, int(round(unit * WALL_HALO_REACH))))
+    draw.line(pts, fill=ink, width=stroke)
     for start, end in wall_ticks(pts, kind, unit):
         draw.line([start, end], fill=ink, width=max(1, int(round(unit * width))))
 
@@ -334,6 +342,8 @@ def mpl_wall(ax, xs, ys, kind: str, unit: float = 1.4, zorder: int = 3) -> None:
     ink = WALL_INK.get(kind, WALL_INK["great_wall"])
     ax.plot(xs, ys, color=ink, linewidth=line * unit, alpha=0.95, zorder=zorder,
             solid_capstyle="butt", path_effects=[
+                patheffects.Stroke(linewidth=(line + 2 * WALL_HALO_REACH) * unit,
+                                   foreground=WALL_HALO, alpha=0.75),
                 patheffects.Normal(),
                 patheffects.TickedStroke(angle=90, spacing=spacing * unit,
                                          length=(line * 0.5 + length) / spacing,

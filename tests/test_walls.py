@@ -289,10 +289,15 @@ def test_a_plate_and_its_key_draw_the_line_and_the_teeth():
     from PIL import Image, ImageDraw
     image = Image.new("RGBA", (220, 80), (255, 255, 255, 0))
     route_kinds.pil_wall(ImageDraw.Draw(image, "RGBA"), [(10, 40), (210, 40)], "great_wall", 60.0)
-    alpha = np.asarray(image)[..., 3]
+    pixels = np.asarray(image)
+    alpha = pixels[..., 3]
     assert alpha[40, 110] > 0
-    # Teeth above the line and nothing below it.
-    assert alpha[30:38, :].any() and not alpha[46:, :].any()
+    # Teeth above the line and none below it: below there is only the pale
+    # edge every renderer gives the line, so it reads on a blue sea too.
+    ink = (alpha > 0) & (pixels[..., :3].sum(axis=2) < 400)
+    assert ink[30:38, :].any() and not ink[46:, :].any()
+    assert (pixels[45, 110, :3] == route_kinds.PIL_WALL_HALO[:3]).all()
+    assert not alpha[50:, :].any()
 
 
 def test_the_plate_stage_draws_a_wall_over_the_sea():
@@ -304,10 +309,12 @@ def test_the_plate_stage_draws_a_wall_over_the_sea():
     geometry = PlateGeometry(480, 240, 1, 480, 240, 10.0, 40.0, 80.0, "world")
     settle = SimpleNamespace(wall_points=[[[-90.0, 0.0], [90.0, 0.0]]], wall_class=["sea_wall"])
     stage_walls(image, geometry, Resampler(PlateWindow(0, 24, 0, 48, 48), 480, 240), settle, grid)
-    alpha = np.asarray(image)[..., 3]
+    pixels = np.asarray(image)
+    alpha = pixels[..., 3]
+    ink = (alpha > 0) & (pixels[..., :3].sum(axis=2) < 400)
     # Along the equator from 90° W to 90° E, teeth to the north, none south.
-    assert alpha[118:122, 130:350].any(axis=0).all()
-    assert alpha[100:118, 130:350].any() and not alpha[125:, :].any()
+    assert ink[118:122, 130:350].any(axis=0).all()
+    assert ink[100:118, 130:350].any() and not ink[125:, :].any()
     blank = Image.new("RGBA", (480, 240), (0, 0, 0, 0))
     stage_walls(blank, geometry, Resampler(PlateWindow(0, 24, 0, 48, 48), 480, 240),
                 SimpleNamespace(), grid)

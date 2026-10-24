@@ -35,8 +35,9 @@ from xml.sax.saxutils import escape, quoteattr
 import numpy as np
 
 from .route_kinds import (RAIL_INK, RAIL_KIND_LABELS, RAIL_KINDS, RAIL_SYMBOL, ROAD_KIND_LABELS,
-                          ROAD_KINDS, VECTOR_STYLE, WALL_INK, WALL_KIND_LABELS, WALL_KINDS,
-                          rail_kind, wall_kind, wall_symbol, wall_ticks)
+                          ROAD_KINDS, VECTOR_STYLE, WALL_HALO, WALL_HALO_REACH, WALL_INK,
+                          WALL_KIND_LABELS, WALL_KINDS, rail_kind, wall_kind, wall_symbol,
+                          wall_ticks)
 from .sea_basins import land_heights
 from .presentation import (BUTTERFLY_IDS, PROJECTIONS, forward_fraction,
                            load_presentation, normalise_projection, sheet_aspect)
@@ -1031,7 +1032,10 @@ class _Builder:
             ink = WALL_INK.get(kind, WALL_INK["great_wall"])
             teeth = [np.array([start, end]) for piece in sheet
                      for start, end in wall_ticks(piece, kind, unit)]
-            out = [Lines(self.ids(name), name, sheet, ink, round(unit * line, 3),
+            # The pale edge under the stone line, as on the plates.
+            out = [Lines(self.ids(f"{name} edge"), f"{name} edge", sheet, WALL_HALO,
+                         round(unit * (line + 2 * WALL_HALO_REACH), 3), opacity=0.75, cap="butt"),
+                   Lines(self.ids(name), name, sheet, ink, round(unit * line, 3),
                          opacity=0.95, cap="butt")]
             if teeth:
                 out.append(Lines(self.ids(f"{name} teeth"), f"{name} teeth", teeth, ink,
