@@ -3520,10 +3520,8 @@ input[type=range]::-moz-range-thumb {
 }
 .map-sharp-group { position: absolute; inset: 0; }
 .map-sharp-tile { position: absolute; }
-.map-sharp-tile > img,
-.map-sharp-tile > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.map-sharp-tile > img { display: block; image-rendering: auto; }
-.map-sharp-tile > svg { overflow: hidden; }
+/* The picture is an <image> in the ink's SVG (web/map-tiles.js). */
+.map-sharp-tile > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; }
 .sculpt-delta-overlay,
 .sculpt-result-overlay,
 .settlement-fit-overlay,

@@ -97,21 +97,36 @@
       const div = doc.createElement('div'); div.className = 'map-sharp-tile';
       Object.assign(div.style, { left: `${tile.left * 100}%`, top: `${tile.top * 100}%`,
         width: `${tile.width * 100}%`, height: `${tile.height * 100}%` });
-      const image = doc.createElement('img'); image.alt = ''; image.draggable = false;
-      image.src = entry.url;
-      if (image.decode) await image.decode();
+      // Decoded before it is shown, so a tile never appears half drawn.
+      const decoded = doc.createElement('img');
+      decoded.src = entry.url;
+      if (decoded.decode) await decoded.decode();
       const svg = doc.createElementNS(SVG, 'svg');
       svg.setAttribute('viewBox', '0 0 512 512');
       svg.setAttribute('preserveAspectRatio', 'none');
+      // The picture is drawn in the ink's own SVG, not as an <img> beside
+      // it. A tile is laid out inside the map's zoomed stage, at a sixteenth
+      // of its size on screen at 16x, and the browser snapped the <img> to
+      // whole pixels there while the SVG's paths kept their fractions: the
+      // coast's ink sat up to six screen pixels off its land. In one SVG
+      // they share one transform.
+      const image = doc.createElementNS(SVG, 'image');
+      image.setAttribute('href', entry.url);
+      image.setAttribute('width', '512');
+      image.setAttribute('height', '512');
+      image.setAttribute('preserveAspectRatio', 'none');
+      image.dataset.mapTilePicture = '';
+      svg.appendChild(image);
       const paths = entry.geography.paths || [];
       const rivers = paths.filter(path => path.kind === 'rivers');
       // Casing before every core keeps confluences from cutting one another.
+      let drawn = 0;
       for (const path of [...paths.filter(path => path.kind !== 'rivers'), ...rivers, ...rivers]) {
         const element = doc.createElementNS(SVG, 'path');
         element.setAttribute('d', path.d);
         element.setAttribute('fill', 'none');
-        const casing = svg.children.length >= paths.length - rivers.length
-          && svg.children.length < paths.length;
+        const casing = drawn >= paths.length - rivers.length && drawn < paths.length;
+        drawn += 1;
         element.setAttribute('stroke', casing ? '#244354' : path.colour);
         element.setAttribute('stroke-opacity', casing ? '0.65' : '1');
         const width = Math.min(4, Math.max(0.35, Number(path.width) || 0.7) + (casing ? 0.65 : 0));
@@ -125,7 +140,7 @@
         element.dataset.geography = path.kind;
         svg.appendChild(element);
       }
-      div.append(image, svg);
+      div.append(svg);
       return div;
     }
 
