@@ -3739,7 +3739,9 @@ def _built_dossier(world: _World, fid: str) -> Dict[str, Any]:
         raise KeyError(f"No built island {fid!r} in this world")
     name = str((world.names.get("built") or {}).get(fid) or row.get("name") or "Built island")
     lat, lon = row.get("lat"), row.get("lon")
-    dossier = _base("built", fid, name, "built island", lat, lon)
+    # The same line the index row carries, as a wall's and a range's are.
+    dossier = _base("built", fid, name, f"built island · {_km2(row.get('area_km2'))} · "
+                    f"{_m(row.get('height_m'))} above the sea", lat, lon)
     named_by = (_fact("Name", "named by the author", AUTHORED) if row.get("author_named")
                 else _fact("Name", "drawn in the tongue spoken nearest it", DERIVED))
     facts = [
