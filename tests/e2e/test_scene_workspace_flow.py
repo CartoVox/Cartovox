@@ -104,7 +104,10 @@ def test_scene_tasks_help_and_search(atlas_page, tmp_path):
     view.get_by_role('button', name='Fit width', exact=True).click()
     assert canvas.bounding_box()['width'] == pytest.approx(width, abs=2)
     assert page.locator('#render-object-viewport').evaluate('el => [el.scrollLeft,el.scrollTop]') == [0, 0]
-    assert view.get_by_role('button', name='Zoom out', exact=True).is_disabled()
+    # Below 100% there is only the whole sheet, offered when the sheet is
+    # taller than its window (test_scene_editor_measures_flow.py).
+    whole = page.locator('#render-object-zoom option[data-whole-sheet]').count()
+    assert view.get_by_role('button', name='Zoom out', exact=True).is_disabled() == (not whole)
     assert page.locator('#map-document-status').inner_text() == saved
     if page.viewport_size['width'] >= 900:
         assert view.bounding_box()['y'] + view.bounding_box()['height'] <= page.viewport_size['height']

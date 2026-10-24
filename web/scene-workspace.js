@@ -48,7 +48,8 @@ window.AtlasSceneWorkspace = {init() {
   };
   const inkGroup = fieldGroup('Ink and fill', ['render-object-opacity', 'render-object-width', 'render-object-stroke', 'render-object-fill']);
   fieldRow.replaceWith(fieldGroup('Name and placement', ['render-object-name', 'render-object-x', 'render-object-y',
-    'render-object-size', 'render-object-aspect', 'render-object-angle', 'render-object-shear_x', 'render-object-shear_y']), inkGroup);
+    'render-object-size', 'render-object-aspect', 'render-object-across', 'render-object-down', 'render-object-angle',
+    'render-object-shear_x', 'render-object-shear_y']), inkGroup);
   // A field added later without a group still shows, after the groups.
   if (fieldRow.children.length) inkGroup.after(fieldRow);
   for (const row of fields.querySelectorAll('.render-row')) row.classList.add('object-panel-fields');

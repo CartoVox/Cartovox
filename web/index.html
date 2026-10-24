@@ -3872,6 +3872,9 @@
                       <label>Vertical (%) <input id="render-object-y" type="number" min="0" max="100" step="any" required></label>
                       <label>Size (% of sheet width) <input id="render-object-size" type="number" min="0.25" max="100" step="any" required></label>
                       <label>Width stretch <input id="render-object-aspect" type="number" min="0.25" max="4" step="any" required></label>
+                      <!-- A scene's object measured in the scene's own units (render-objects.js sceneSize). -->
+                      <label hidden><span><span data-i18n="Width">Width</span> (<span data-scene-size-unit>ft</span>)</span> <input id="render-object-across" type="number" min="0" step="any"></label>
+                      <label hidden><span><span data-i18n="Depth">Depth</span> (<span data-scene-size-unit>ft</span>)</span> <input id="render-object-down" type="number" min="0" step="any"></label>
                       <label>Rotation (°) <input id="render-object-angle" type="number" min="-180" max="180" step="any" required></label>
                       <label>Shear across (°) <input id="render-object-shear_x" type="number" min="-60" max="60" step="any" required title="Slants the object sideways, as a sheet of paper pushed at the top; 0 leaves it upright" data-i18n-attrs="title"></label>
                       <label>Shear down (°) <input id="render-object-shear_y" type="number" min="-60" max="60" step="any" required title="Slants the object up or down, as a sheet of paper pushed at one side; 0 leaves it level" data-i18n-attrs="title"></label>
@@ -3895,7 +3898,7 @@
                       <label>Shadow color <input id="render-object-shadow_color" type="color"></label>
                     </div>
                     <div class="render-row">
-                      <label>Height in scene units <input id="render-object-height" type="number" min="0" max="500" step="any"></label>
+                      <label><span>Height in scene units<span data-scene-size-unit-suffix hidden></span></span> <input id="render-object-height" type="number" min="0" max="500" step="any"></label>
                     </div>
                     <p class="side-note" data-i18n="Height in the scene’s own units, from 0 to 500; fractions such as 0.2 are kept. Shapes with a height cast shadows.">Height in the scene’s own units, from 0 to 500; fractions such as 0.2 are kept. Shapes with a height cast shadows.</p>
                     <p class="side-note" data-i18n="Softness and shadow distances are pixels at 1K, scaled for export.">Softness and shadow distances are pixels at 1K, scaled for export.</p>

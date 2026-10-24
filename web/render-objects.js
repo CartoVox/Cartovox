@@ -299,7 +299,7 @@
     const collapsedGroups = new Set();
     let groupMoveDrag=null, groupParentSource='';
     let customPivot = null, pickingPivot = false, pivotScope = '', pivotOwner = null;
-    let maskDrag = null, layerMaskDrag = null, lightDrag = null, resizeObserver = null, activeVertex = 0, activeRing = 0, draftCurve = false;
+    let maskDrag = null, layerMaskDrag = null, lightDrag = null, resizeObserver = null, wholeSheetObserver = null, activeVertex = 0, activeRing = 0, draftCurve = false;
     // Where the line-of-sight check looks from, in canvas units, while that tool is chosen.
     let sightOrigin = null;
     let selected = '', world = null, signature = '', background = null, backgroundSettings = '';
@@ -551,6 +551,24 @@
       selected = item.id;
       selection.clear();
       selection.add(selected);
+      // Once it is drawn, the newest object is shown where it went.
+      if (!newlyShown) doc.defaultView?.requestAnimationFrame?.(() => { showOnCanvas(newlyShown); newlyShown = null; });
+      newlyShown = item;
+    }
+    let newlyShown = null;
+    /* Bring an object into the canvas window if it is outside it. "Add at
+       center" on a square sheet taller than its window put the new object
+       below the fold, as if nothing had been added (hands-on report). */
+    function showOnCanvas(item) {
+      const stage = canvas(), port = node('render-object-viewport');
+      if (!item || !stage || !port || port.hidden || !port.clientHeight) return;
+      const sheet = stage.getBoundingClientRect(), view = port.getBoundingClientRect();
+      const x = sheet.left + sheet.width * Number(item.x) / 100;
+      const y = sheet.top + sheet.height * Number(item.y) / 100;
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+      const margin = Math.min(48, view.width / 4, view.height / 4);
+      if (x >= view.left + margin && x <= view.right - margin && y >= view.top + margin && y <= view.bottom - margin) return;
+      port.scrollBy({left: x - (view.left + view.width / 2), top: y - (view.top + view.height / 2)});
     }
     function newObject(kind, extra = {}) {
       return {...clone(studio.catalog.object_defaults), id: crypto.randomUUID(), kind, layer: activeLayer, ...extra};
@@ -1613,6 +1631,51 @@
       node('render-object-fill').value = item.fill === 'none' ? '#eee0bb' : item.fill;
       node('render-object-no-fill').checked = item.fill === 'none';
       for (const key of ['visible', 'flip']) node(`render-object-${key}`).checked = item[key];
+      showSceneSize();
+    }
+
+    /* A scene's object in the scene's own units, beside its share of the
+       sheet: a five-foot door and an eighteen-foot wall, not "3% of sheet
+       width" and a stretch (hands-on report, 2026-10-24). The sheet is the
+       scene grid's columns times its distance per cell; Size is the object's
+       depth on the sheet and Width stretch its width over that depth. */
+    function sceneSize() {
+      const scene = studio.appearance?.scene;
+      if (scene?.space !== 'local') return null;
+      const sheet = Number(scene.columns) * Number(scene.cell_size);
+      return sheet > 0 ? {sheet, unit: scene.unit} : null;
+    }
+    const roundSize = value => String(Math.round(value * 100) / 100);
+    function showSceneSize() {
+      const units = sceneSize();
+      for (const id of ['render-object-across', 'render-object-down']) {
+        const label = node(id)?.closest('label');
+        if (label) label.hidden = !units;
+      }
+      for (const mark of doc.querySelectorAll('[data-scene-size-unit-suffix]')) {
+        mark.hidden = !units;
+        mark.textContent = units ? ` (${units.unit})` : '';
+      }
+      if (!units || !node('render-object-across')) return;
+      for (const mark of doc.querySelectorAll('[data-scene-size-unit]')) mark.textContent = units.unit;
+      const size = Number(node('render-object-size').value), aspect = Number(node('render-object-aspect').value);
+      if (!(size > 0) || !(aspect > 0)) return;
+      node('render-object-down').value = roundSize(size / 100 * units.sheet);
+      node('render-object-across').value = roundSize(size / 100 * units.sheet * aspect);
+    }
+    // Typing a width or depth in feet sets Size and Width stretch; the other
+    // measure keeps its value. The stretch runs from a quarter to four times.
+    function sizeFromUnits(changed) {
+      const units = sceneSize();
+      const across = Number(node('render-object-across').value), down = Number(node('render-object-down').value);
+      if (!units || !(across > 0) || !(down > 0)) return;
+      node('render-object-size').value = String(Math.round(clamp(down / units.sheet * 100, .25, 100) * 10000) / 10000);
+      const aspect = clamp(across / down, .25, 4);
+      node('render-object-aspect').value = String(Math.round(aspect * 10000) / 10000);
+      if (aspect !== across / down) {
+        message(`A shape is at most four times as wide as it is deep. This one is now ${roundSize(down * aspect)} ${units.unit} wide.`);
+        if (changed === 'across') node('render-object-across').value = roundSize(down * aspect);
+      }
     }
 
     function renderDrawingLayers() {
@@ -3805,7 +3868,7 @@
       listen('render-object-filter', 'change', () => { listPage = 0; renderObjectList(); });
       listen('btn-object-prev', 'click', () => { listPage--; renderObjectList(); });
       listen('btn-object-next', 'click', () => { listPage++; renderObjectList(); });
-      listen('btn-object-reveal', 'click', revealSelected);
+      listen('btn-object-reveal', 'click', () => { revealSelected(); showOnCanvas(current()); });
       listen('btn-scene-create', 'click', createScene);
       listen('render-scene-canvas', 'change', () => {
         const custom = node('render-scene-canvas').value === 'custom';
@@ -3887,10 +3950,45 @@
       };
       for (const [id, step] of [['btn-object-zoom-out', -1], ['btn-object-zoom-in', 1], ['btn-object-zoom-fit', 0]]) {
         listen(id, 'click', () => {
-          zoom.selectedIndex = step ? clamp(zoom.selectedIndex + step, 0, zoom.options.length - 1) : 0;
+          zoom.selectedIndex = step ? clamp(zoom.selectedIndex + step, 0, zoom.options.length - 1)
+            : [...zoom.options].findIndex(option => option.value === '1');
           zoom.dispatchEvent(new Event('change', {bubbles: true}));
           if (!step) { node('render-object-viewport').scrollLeft = 0; node('render-object-viewport').scrollTop = 0; }
         });
+      }
+      /* The whole sheet, when at 100% it is taller than its window: a square
+         scene fitted to the window's width ran on below it, and Zoom out was
+         disabled there (hands-on report). The choice comes first, so Zoom
+         out reaches it, and follows the window's size. */
+      function syncWholeSheet() {
+        const port = node('render-object-viewport');
+        if (!zoom || !studio.appearance?.scene || !port?.clientWidth || !port.clientHeight) return;
+        const fit = Math.floor(Math.min(1, (port.clientHeight - 4) / (port.clientWidth * canvasHeight() / 1000)) * 100) / 100;
+        let whole = zoom.querySelector('option[data-whole-sheet]');
+        if (fit >= .95) {
+          if (whole) {
+            const shown = whole.selected;
+            whole.remove();
+            if (shown) { zoom.value = '1'; zoom.dispatchEvent(new Event('change', {bubbles: true})); }
+          }
+        } else {
+          if (!whole) {
+            whole = doc.createElement('option');
+            whole.dataset.wholeSheet = '';
+            whole.dataset.i18n = 'Whole sheet';
+            whole.textContent = 'Whole sheet';
+            zoom.prepend(whole);
+          }
+          if (!(Math.abs(Number(whole.value) - fit) <= .005)) {
+            whole.value = String(fit);
+            if (whole.selected) zoom.dispatchEvent(new Event('change', {bubbles: true}));
+          }
+        }
+        syncZoomButtons();
+      }
+      if (zoom && doc.defaultView?.ResizeObserver) {
+        wholeSheetObserver = new doc.defaultView.ResizeObserver(() => syncWholeSheet());
+        for (const element of [node('render-object-viewport'), canvas()]) if (element) wholeSheetObserver.observe(element);
       }
       if (zoom) syncZoomButtons();
       listen('render-object-snap', 'change', draw);
@@ -4089,6 +4187,9 @@
         if (current() && !chosen().some(o => layerOf(o)?.locked)) change(() => { chosen().forEach(o => { o.locked = event.target.checked; }); }, event.target.checked ? 'lock artwork' : 'unlock artwork');
       });
       listen('btn-object-apply', 'click', applyFields);
+      listen('render-object-across', 'input', () => sizeFromUnits('across'));
+      listen('render-object-down', 'input', () => sizeFromUnits('down'));
+      for (const id of ['render-object-size', 'render-object-aspect']) listen(id, 'input', showSceneSize);
       listen('btn-object-delete', 'click', () => {
         if (!current() || blocked()) return;
         const count = chosen().length;
@@ -4137,6 +4238,8 @@
       loading++;
       resizeObserver?.disconnect();
       resizeObserver = null;
+      wholeSheetObserver?.disconnect();
+      wholeSheetObserver = null;
       listeners.splice(0).forEach(([el, type, fn]) => el.removeEventListener(type, fn));
       if (background) urls.revokeObjectURL(background);
       background = null;
