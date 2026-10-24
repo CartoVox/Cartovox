@@ -81,7 +81,7 @@ def _built_hollow(pool, sealed, areas):
 
 
 def solve_with_author_constraints(hydrology, geometry, forcing, receiver=None, spill_targets=None,
-                                  memo=None, prefer=()):
+                                  memo=None, prefer=(), level_targets=False):
     """Equilibrium where authored dry ground or removed lakes hold no water.
 
     Like the model 1 veto replay, a hollow whose standing water would cover a
@@ -89,6 +89,8 @@ def solve_with_author_constraints(hydrology, geometry, forcing, receiver=None, s
     kept dry and the solve repeats until no new hollow is hit. Its water
     passes over its saddle instead. ``memo`` is ``solve_equilibrium``'s, kept
     by a caller re-solving this geometry and forcing on other routings.
+    ``level_targets`` is ``solve_equilibrium``'s; a solve whose overflow
+    then runs round between lakes is made again without it.
     """
     from .lake_equilibrium import solve_equilibrium
     anchors, authored, sealed = _constraint_masks(hydrology, geometry.land.shape)
@@ -99,7 +101,11 @@ def solve_with_author_constraints(hydrology, geometry, forcing, receiver=None, s
     width = geometry.land.shape[1]
     for _ in range(len(geometry.hierarchy.nodes) + 1):
         result = solve_equilibrium(geometry, forcing, pass_through=pass_through, receiver=receiver,
-                                   spill_targets=spill_targets, memo=memo, prefer=prefer)
+                                   spill_targets=spill_targets, memo=memo, prefer=prefer,
+                                   level_targets=level_targets)
+        if level_targets and _spills_round(result):
+            result = solve_equilibrium(geometry, forcing, pass_through=pass_through, receiver=receiver,
+                                       spill_targets=spill_targets, memo=memo, prefer=prefer)
         hits = set()
         for pool in result.pools:
             if pool.pass_through:
@@ -201,6 +207,15 @@ def _topological_pools(result, edges=None):
     return ordered
 
 
+def _spills_round(result):
+    """Whether some lake's overflow comes back to it through other lakes."""
+    try:
+        _topological_pools(result)
+    except ValueError:
+        return True
+    return False
+
+
 def _path_order(result, owner, land):
     """Pools in spill order by where each spill path itself ends.
 
@@ -232,6 +247,30 @@ def _level_spills(result, hierarchy):
     return {(transfer.source, transfer.receiving) for transfer in result.transfers
             if transfer.receiving and pools[transfer.receiving].full
             and nodes[transfer.source - 1].junction == nodes[transfer.receiving - 1].junction}
+
+
+def _hold_turned(history, down, dry_now, full, ground, kept):
+    """Hold the dry channel cells that turned back to a receiver they had before.
+
+    ``history`` lists this pass's earlier forests as (receivers, dry ground,
+    number of full lakes); ``down``, ``dry_now`` and ``full`` are this one's.
+    A cell turned back keeps a receiver from then on (``kept``, the receiver
+    in ``ground``): its receiver in whichever of this forest and the one
+    before had more lakes full. Where the forest turned with a lake filling
+    and running dry, the channel the full lake's overflow ran in stays.
+    Returns the new ``ground`` and ``kept``.
+    """
+    if len(history) < 2:
+        return ground, kept
+    previous, previous_dry, previous_full = history[-1]
+    turned = np.zeros(down.size, dtype=bool)
+    for old, old_dry, _full in history[:-1]:
+        turned |= old_dry & (old == down)
+    turned &= dry_now & ~kept & (down != previous)
+    if not turned.any():
+        return ground, kept
+    pick = down if full >= previous_full else np.where(previous_dry, previous, down)
+    return np.where(turned, pick, ground), kept | turned
 
 
 def _dry_channels(flow, runoff_m3, land):
@@ -772,19 +811,42 @@ def settle(hydrology):
     memo: dict = {}
     # Where lakes and channels never agree, they are solved again from the
     # start with overflow also joining a lake at its brim (``_overflow_courses``).
-    for brims in (None, z):
+    # Where they still never agree, they are solved once more with two
+    # holds. Lakes brimming at one level that touch through ground at that
+    # level trade their water round: the channels across that ground follow
+    # whichever lake fills, and the lake that fills follows the channels. So
+    # a channel cell that turns back to a receiver it had before keeps one
+    # (``_hold_turned``), as delta channels keep theirs, and overflow the
+    # forest carries into a full lake at the same saddle is sent there
+    # (``solve_equilibrium``: ``level_targets``). Lakes that agree in the
+    # first two passes never meet either hold.
+    unheld = None
+    for brims, hold in ((None, False), (z, False), (z, True)):
+        if hold:
+            # Held and still not agreeing, the second pass's last solve stands.
+            unheld = (result, authored, down, outlets, overrides, conflicts, entries, courses,
+                      hydrology.lake_exclusion_counts)
         routing = dry
         entries: dict = {}
         targets: dict = {}
         prefer: set = set()
         spills: set = set()
+        ground, kept, history = dry, delta_cells, []
         for _round in range(ROUTING_ROUNDS):
             solves += 1
             result, authored = solve_with_author_constraints(
                 hydrology, geometry, forcing, receiver=routing, spill_targets=targets, memo=memo,
-                prefer=prefer)
-            down, outlets, overrides, conflicts, entries = _channel_forest(
-                result, dry, land, z, adjacent, entries, owner, delta_cells)
+                prefer=prefer, level_targets=hold)
+            try:
+                drawn = _channel_forest(result, ground, land, z, adjacent, entries, owner, kept)
+            except ValueError:
+                if kept is delta_cells:
+                    raise
+                # A held channel can cut a lake's surface in two or close a
+                # loop through ground a lake no longer covers: let them go.
+                ground, kept = dry, delta_cells
+                drawn = _channel_forest(result, ground, land, z, adjacent, entries, owner, kept)
+            down, outlets, overrides, conflicts, entries = drawn
             pool_node = result.pool_node.ravel()
             # Standing water (and a surface ended above) keeps its dry receivers
             # for the solve: water reaching a lake ends in it either way.
@@ -818,6 +880,11 @@ def settle(hydrology):
             if agreed:
                 break
             routing, targets = settled, moved_targets
+            if hold:
+                dry_now = land & (pool_node <= 0) & (down >= 0)
+                full = sum(pool.full for pool in result.pools)
+                ground, kept = _hold_turned(history, down, dry_now, full, ground, kept)
+                history.append((down, dry_now, full))
             # Lakes brimming at one saddle whose overflow between them turned
             # round from one solve to the next go back to the way it first went,
             # and keep the way it then goes (``solve_equilibrium``: ``prefer``).
@@ -827,10 +894,14 @@ def settle(hydrology):
                       | {pair for pair in last if pair[::-1] in spills and frozenset(pair) not in held})
         if agreed:
             break
+    if not agreed:
+        (result, authored, down, outlets, overrides, conflicts, entries, courses,
+         hydrology.lake_exclusion_counts) = unheld
     # Rarely the solve and the forest keep trading a saddle between lakes at
-    # one level even so. The last solve then stands, everything is still
-    # routed on the forest, and each lake's difference between what reaches
-    # it and what its level was solved for is recorded as its storage change.
+    # one level even so (6 of the 301 stepped test terrains). The last solve
+    # then stands, everything is still routed on the forest, and each lake's
+    # difference between what reaches it and what its level was solved for
+    # is recorded as its storage change.
     names, seasonal = seasonal_forcing(cycle)
     seasons = len(names)
     weights = np.asarray(hydrology.discharge_season_weights, dtype=float)

@@ -174,7 +174,7 @@ def _own_groups(hierarchy, z, demand):
 
 def solve_equilibrium(geometry, forcing: AnnualForcing, *,
                       pass_through=(), receiver=None, spill_targets=None,
-                      memo=None, prefer=()) -> LakeEquilibrium:
+                      memo=None, prefer=(), level_targets=False) -> LakeEquilibrium:
     """Steady annual pools reached from dry on a prepared StorageGeometry.
 
     Demand of a wet cell is (evaporation + seepage - liquid) x area, plus the
@@ -201,6 +201,12 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
     ``prefer`` holds (source, receiving) pools of an earlier solve that
     brimmed at one saddle; where both ways are possible, overflow between
     them takes that direction.
+
+    With ``level_targets``, overflow whose given target is a full pool
+    brimming at the same saddle (an equal head) goes there too, instead of on
+    to a lower side: the forest carries it into that pool's water, and the
+    pool's outflow carries it on. ``settle`` asks for it only where lakes
+    and channels have not agreed without it.
     """
     runoff, liquid, evaporation, seepage = _check_forcing(geometry, forcing)
     hierarchy = geometry.hierarchy
@@ -290,6 +296,18 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
     prefer = set(prefer)
     passing = set()
     waiting = []
+    poured: dict[int, set] = {}  # pools each pool has overflowed into
+
+    def reaches(start, goal):
+        seen, pending = {start}, [start]
+        while pending:
+            for node_id in poured.get(pending.pop(), ()):
+                if node_id == goal:
+                    return True
+                if node_id not in seen:
+                    seen.add(node_id)
+                    pending.append(node_id)
+        return False
 
     def held_back(target_pool, current):
         node_id = target_pool
@@ -331,8 +349,13 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
                         volume = 0.
                         break
                     target_pool = active_pool(int(owner[target]))
-                    if (full[target_pool]
-                            and nodes[target_pool - 1].junction == nodes[current - 1].junction):
+                    level = (full[target_pool]
+                             and nodes[target_pool - 1].junction == nodes[current - 1].junction)
+                    # Sent there by the given routing, it goes, unless that
+                    # pool's overflow already comes round to this one.
+                    sent = (level and level_targets and given and path.cells in given
+                            and not reaches(target_pool, current))
+                    if level and not sent:
                         # A full neighbour brims at this same saddle: equal
                         # head, so the overflow continues to a lower side.
                         if (current, target_pool) not in passing:
@@ -346,6 +369,8 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
                         prefer.discard((source, current))
                         passing.discard((source, current))
                     if target_pool not in visited:
+                        if level_targets:
+                            poured.setdefault(current, set()).add(target_pool)
                         events.append((current, path, volume, target_pool, target))
                         destination = target_pool
                         break
