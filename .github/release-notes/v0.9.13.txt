@@ -18,6 +18,10 @@ This note grows as the work lands.
 - Loading a recipe that has no World Brief leaves an empty brief on the
   Create sheet, as its confirmation says, instead of keeping the previous
   one.
+- A world can be the moon of a giant planet: turn on This world orbits a
+  giant planet under Star, orbit & moon and set the giant and the orbit. The
+  giant then sets the day, year and tilt and takes the place of the world's
+  own moon, and Create warns when such an orbit could not exist.
 
 ## Imported and drawn worlds
 
@@ -193,6 +197,11 @@ This note grows as the work lands.
 - Explain this cell says when a place's unexplained rain comes from moisture
   recycled over land, or not traced at all, and opens the moisture map on
   that share.
+- On a moon of a giant planet the giant eclipses the near side at noon, so
+  that side runs a little cooler, and raises tides only when the orbit is
+  not quite circular. Sky & planet shows it fixed overhead on the near side
+  with its phases and eclipse seasons, and the world's reports say which
+  parts are still approximations.
 
 ## Saving, updating and the Library
 
