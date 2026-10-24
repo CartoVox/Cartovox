@@ -1,0 +1,405 @@
+"""Town plans at their true size, for the World map to draw when zoomed in.
+
+The World map shows a settlement as a marker until the author zooms in far
+enough for the town itself to be a few dozen pixels across. From there it
+draws the town's generated plan -- streets, blocks, walls and buildings -- at
+its real size and place on the ground. Nothing here is simulated: a plan is a
+designed town on the saved world's site, and the map says so.
+
+Two kinds of plan exist for a world, and only plans that already exist are
+listed; this module never generates one.
+
+- The world's own city plans (:mod:`world.city_plans`), drawn for every
+  capital and seat when the world was built. Their sheets are pictures, so the
+  geometry is worked out again from the same saved site, ground and seed,
+  which is how the sheet was drawn (a few tens of milliseconds a town).
+- Settlement Studio plans the author made from one of this world's places and
+  saved as a scene (:mod:`world.scene_projects` links such a scene to its
+  world and place). They are local metres already, centred on the place.
+
+Both come out in one drawing format: local metres, x east and y south of the
+settlement's recorded site, flat coordinate lists rounded to a decimetre.
+"""
+
+from __future__ import annotations
+
+import math
+import os
+from pathlib import Path
+from typing import Any, Dict, Iterable, List, Optional
+
+from .manifest import load_manifest, read_json
+
+DRAWING_FORMAT = "cartovox-town-plan-drawing"
+DRAWING_VERSION = 1
+
+#: What the map's honesty line and the drawing say about every plan.
+NOTE = ("Generated town plans, not simulated terrain: streets and buildings "
+        "are designed on the world's site at their true size.")
+
+# Settlement Studio feature kinds, by what the map draws them as. Anything
+# not named (carts, benches, haystacks, single trees) is furniture too small
+# to read on a world map and is left out.
+SCENE_BUILDINGS = {
+    "house": "house", "building": "house", "granary": "house", "windmill": "house",
+    "watermill": "house", "shrine": "house", "well": "house",
+    "cistern": "house", "fountain": "house",
+    "temple": "temple", "citadel": "keep", "tower": "keep", "gate": "keep",
+}
+SCENE_GROUND = {"market": "market", "yard": "open", "meadow": "green",
+                "garden": "green", "green": "green", "terrace": "open",
+                "dock": "docks"}
+SCENE_FIELDS = {"field"}
+SCENE_WOODS = {"woodland"}
+SCENE_WATER = {"water"}
+
+_SCENE_SUMMARIES: Dict[str, tuple] = {}
+
+
+def _flat(points: Iterable, transform) -> List[float]:
+    """A ring or line as [x0, y0, x1, y1, ...] in metres, to a decimetre."""
+    flat: List[float] = []
+    for point in points:
+        x, y = transform(point)
+        flat.extend((round(float(x), 1), round(float(y), 1)))
+    return flat
+
+
+def _extent(groups: Iterable[Iterable[List[float]]]) -> Optional[Dict[str, float]]:
+    xs: List[float] = []
+    ys: List[float] = []
+    for group in groups:
+        for flat in group:
+            xs.extend(flat[0::2])
+            ys.extend(flat[1::2])
+    if not xs:
+        return None
+    left, top = min(xs), min(ys)
+    return {"x": left, "y": top, "width": round(max(xs) - left, 1),
+            "height": round(max(ys) - top, 1)}
+
+
+def _drawing(identifier: str, name: str, source: str, anchor: dict,
+             layers: Dict[str, Any], **extra: Any) -> dict:
+    """The drawing record: layers, what they cover and what the town spans."""
+    rings = [layers[key] for key in ("fields", "woods", "water", "outline", "walls")]
+    rings.append([row["line"] for row in layers["streets"]])
+    rings.append([row["ring"] for row in layers["ground"]])
+    rings.append([row["ring"] for row in layers["buildings"]])
+    built = [[row["ring"] for row in layers["buildings"]], layers["walls"], layers["outline"]]
+    extent = _extent(rings)
+    town = _extent(built) or extent
+    if extent is None:
+        raise ValueError("This town plan has nothing to draw")
+    return {
+        "format": DRAWING_FORMAT, "version": DRAWING_VERSION,
+        "id": identifier, "name": name, "source": source, "anchor": anchor,
+        "units": "metres", "axes": "x east, y south of the anchor",
+        "extent": extent,
+        # Across the built town, its walls or its buildings: what the map
+        # measures against the zoom to decide whether the plan reads.
+        "footprint_m": round(max(town["width"], town["height"]), 1),
+        "layers": layers, "note": NOTE, **extra,
+    }
+
+
+def _empty_layers() -> Dict[str, Any]:
+    return {"fields": [], "woods": [], "water": [], "outline": [], "ground": [],
+            "streets": [], "river": [], "buildings": [], "landmarks": [], "walls": [],
+            "gates": []}
+
+
+# ---------------------------------------------------------------------------
+# The world's own city plans
+# ---------------------------------------------------------------------------
+
+def _city_plan_records(world_dir: str) -> List[dict]:
+    from .city_plans import CITY_PLANS_DIR, CITY_PLANS_SCHEMA_VERSION
+    saved = read_json(os.path.join(world_dir, CITY_PLANS_DIR, "city_plans.json"), {}) or {}
+    return [row for row in saved.get("plans") or []
+            if isinstance(row, dict) and row.get("schema_version") == CITY_PLANS_SCHEMA_VERSION
+            and row.get("key") and _finite(row.get("lat")) and _finite(row.get("lon"))]
+
+
+def _finite(value: Any) -> bool:
+    try:
+        return math.isfinite(float(value))
+    except (TypeError, ValueError):
+        return False
+
+
+def city_plan(world_dir: str, key: str) -> dict:
+    """The plan of one capital or seat, worked out as its sheet was drawn."""
+    from . import city_plans
+    record = next((row for row in _city_plan_records(world_dir) if row["key"] == key), None)
+    if record is None:
+        raise FileNotFoundError("This world has no city plan for that place")
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    seed = int((load_manifest(world_dir) or {}).get("seed") or config.get("seed") or 0)
+    fields = city_plans.saved_city_fields(world_dir)
+    lore = summary.get("lore") or {}
+    sites = city_plans.city_sites(
+        summary.get("names") or {}, list(summary.get("cradles") or []),
+        list(summary.get("secondary_centres") or []), list(lore.get("realms") or []),
+        fields.get("realm"))
+    site = next((row for row in sites if row["key"] == key), None)
+    if site is None:
+        raise FileNotFoundError("The saved world no longer has the site this plan was drawn for")
+    # The same rounding build_city_plans plans from, so the drawing is the
+    # sheet's town and not a near neighbour of it.
+    site = city_plans._settled(site)
+    context = city_plans._settled(city_plans.terrain_context(site, fields))
+    plan = city_plans.plan_city(site, context, seed)
+    return city_plan_drawing(plan, record)
+
+
+def city_plan_drawing(plan: dict, record: dict) -> dict:
+    """A :func:`world.city_plans.plan_city` plan in local metres.
+
+    The plan is a unit square; the town's centre is the settlement's site,
+    and ``radius_km / radius`` kilometres make one unit (the sheet's own
+    scale bar is drawn from the same two numbers)."""
+    cx, cy = plan["centre"]
+    metres = float(plan["radius_km"]) / float(plan["radius"]) * 1000.0
+
+    def at(point) -> tuple:
+        return ((point[0] - cx) * metres, (point[1] - cy) * metres)
+
+    radius = float(plan["radius"])
+    layers = _empty_layers()
+    # The town and not its sheet: the fields, woods and roads the sheet draws
+    # around it are a picture's setting, kilometres out, and the World map
+    # has its own country, roads and rivers there. The plan's river is kept
+    # where it runs through the town, in the gap the streets leave for it.
+    reach = radius * 1.2
+
+    def near(point) -> bool:
+        return math.hypot(point[0] - cx, point[1] - cy) <= reach
+
+    layers["outline"].append(_flat(plan["walls"], at))
+    for block in plan.get("blocks") or []:
+        polygon = block.get("polygon") or []
+        if len(polygon) >= 3:
+            layers["ground"].append({"ward": block.get("ward") or "", "ring": _flat(polygon, at)})
+    for avenue in plan.get("avenues") or []:
+        layers["streets"].append({"width_m": round(0.014 * metres, 1), "kind": "avenue",
+                                  "line": _flat(avenue, at)})
+    if plan.get("river"):
+        width = 0.028 if plan.get("role") == "capital" else 0.022
+        kept = [point for point in plan["river"] if near(point)]
+        if len(kept) >= 2:
+            layers["river"].append({"width_m": round(width * metres, 1), "line": _flat(kept, at)})
+    for building in plan.get("buildings") or []:
+        polygon = building.get("polygon") or []
+        if len(polygon) >= 3:
+            layers["buildings"].append({"kind": building.get("roof") or "tile",
+                                        "storeys": int(building.get("storeys") or 1),
+                                        "ring": _flat(polygon, at)})
+    layers["landmarks"].append({"kind": "plaza", "x": 0.0, "y": 0.0,
+                                "r": round(float(plan["plaza_radius"]) * metres, 1)})
+    for mark in plan.get("landmarks") or []:
+        if mark["kind"] not in ("keep", "temple"):
+            continue
+        x = cx + math.cos(mark["angle"]) * mark["distance"]
+        y = cy + math.sin(mark["angle"]) * mark["distance"]
+        size = radius * (0.14 if mark["kind"] == "keep" else 0.11)
+        mx, my = at((x, y))
+        layers["landmarks"].append({"kind": mark["kind"], "x": round(mx, 1), "y": round(my, 1),
+                                    "r": round(size * metres, 1)})
+    if plan.get("walled", True):
+        layers["walls"].append(_flat(list(plan["walls"]) + list(plan["walls"][:1]), at))
+        for gate in plan.get("gates") or []:
+            gx, gy = at(gate)
+            layers["gates"].append([round(gx, 1), round(gy, 1)])
+    return _drawing(
+        str(record["key"]), str(record.get("name") or plan.get("name") or record["key"]),
+        "city_plan", {"lat": float(record["lat"]), "lon": float(record["lon"])}, layers,
+        wall_width_m=round(0.011 * metres, 1), gate_size_m=round(0.024 * metres, 1),
+        sheet=record.get("path"))
+
+
+# ---------------------------------------------------------------------------
+# Settlement Studio plans saved as scenes
+# ---------------------------------------------------------------------------
+
+def _scene_source_context(source: dict) -> dict:
+    metadata = (source.get("geojson") or {}).get("metadata") or {}
+    return (((metadata.get("cartovox_generator") or {}).get("recipe") or {})
+            .get("worldContext") or {}).get("source") or {}
+
+
+def _linked_scene_folders(world_id: str, created_at: Any) -> List[tuple]:
+    """(folder, metadata) of every live scene planned from this world's places."""
+    from . import scene_projects
+    try:
+        root = scene_projects.root()
+    except (OSError, ValueError):
+        return []
+    if not root.is_dir():
+        return []
+    found = []
+    for folder in sorted(root.glob("scene_*")):
+        try:
+            item = scene_projects.metadata(folder)
+        except (OSError, ValueError, TypeError):
+            continue
+        link = item.get("link") or {}
+        if (not item.get("settlement_source") or link.get("world_id") != world_id
+                or link.get("world_created_at") != created_at):
+            continue
+        found.append((folder, item))
+    return found
+
+
+def _scene_summary(folder: Path) -> Optional[dict]:
+    """Where a saved Settlement Studio plan stands and how wide its town is.
+
+    The source can be tens of megabytes, so its summary is kept for as long
+    as the file is unchanged."""
+    path = folder / "settlement-source.json"
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    key = str(path)
+    stamp = (stat.st_mtime_ns, stat.st_size)
+    cached = _SCENE_SUMMARIES.get(key)
+    if cached and cached[0] == stamp:
+        return cached[1]
+    from .settlement_source import read
+    try:
+        source = read(folder)
+    except (OSError, ValueError):
+        return None
+    context = _scene_source_context(source or {})
+    metadata = ((source or {}).get("geojson") or {}).get("metadata") or {}
+    town = metadata.get("town") or {}
+    urban = metadata.get("urban_bounds") or {}
+    radius = town.get("built_radius_m")
+    if not _finite(radius) and _finite(urban.get("width")):
+        radius = float(urban["width"]) / 2.24
+    summary = None
+    if _finite(context.get("lat")) and _finite(context.get("lon")):
+        summary = {"settlement_id": str(context.get("settlement_id") or ""),
+                   "name": str(context.get("settlement_name") or ""),
+                   "lat": float(context["lat"]), "lon": float(context["lon"]),
+                   "radius_m": float(radius) if _finite(radius) else None}
+    _SCENE_SUMMARIES[key] = (stamp, summary)
+    return summary
+
+
+def scene_drawing(source: dict, identifier: str, name: str, anchor: dict) -> dict:
+    """A Settlement Studio source (local metres, y down) as a drawing."""
+    layers = _empty_layers()
+    for feature in (source.get("geojson") or {}).get("features") or []:
+        geometry = feature.get("geometry") or {}
+        properties = feature.get("properties") or {}
+        kind = str(properties.get("kind") or "")
+        shape = geometry.get("type")
+        coordinates = geometry.get("coordinates") or []
+        if shape == "Polygon" and coordinates and len(coordinates[0]) >= 3:
+            ring = _flat(coordinates[0], lambda p: (float(p[0]), float(p[1])))
+            if kind in SCENE_BUILDINGS:
+                layers["buildings"].append({"kind": SCENE_BUILDINGS[kind], "storeys": 1, "ring": ring})
+            elif kind in SCENE_GROUND:
+                layers["ground"].append({"ward": SCENE_GROUND[kind], "ring": ring})
+            elif kind in SCENE_FIELDS:
+                layers["fields"].append(ring)
+            elif kind in SCENE_WOODS:
+                layers["woods"].append(ring)
+            elif kind in SCENE_WATER:
+                layers["water"].append(ring)
+        elif shape == "LineString" and len(coordinates) >= 2:
+            line = _flat(coordinates, lambda p: (float(p[0]), float(p[1])))
+            if kind == "road":
+                width = properties.get("width")
+                layers["streets"].append({"width_m": float(width) if _finite(width) else 4.0,
+                                          "kind": str(properties.get("class") or "road"),
+                                          "line": line})
+            elif kind == "wall":
+                layers["walls"].append(line)
+    return _drawing(identifier, name, "settlement_scene", anchor, layers,
+                    wall_width_m=2.5, gate_size_m=6.0)
+
+
+def scene_plan(world_dir: str, scene_id: str) -> dict:
+    from . import scene_projects
+    from .settlement_source import read
+    manifest = load_manifest(world_dir) or {}
+    folders = {folder.name: item for folder, item in
+               _linked_scene_folders(str(manifest.get("id") or ""), manifest.get("created_at"))}
+    if scene_id not in folders:
+        raise FileNotFoundError("That Settlement Studio plan is not linked to this world")
+    folder = scene_projects.resolve(scene_id)
+    summary = _scene_summary(folder)
+    source = read(folder)
+    if not source or not summary:
+        raise FileNotFoundError("That Settlement Studio plan has no saved place on this world")
+    link = folders[scene_id].get("link") or {}
+    identifier = link.get("feature_id") or summary["settlement_id"] or scene_id
+    return scene_drawing(source, identifier, folders[scene_id].get("name") or summary["name"],
+                         {"lat": summary["lat"], "lon": summary["lon"]})
+
+
+# ---------------------------------------------------------------------------
+# What the map can draw
+# ---------------------------------------------------------------------------
+
+def plans_index(world_dir: str) -> dict:
+    """Every plan this world has, and every settlement still without one."""
+    from .settlement_context import settlement_records
+    manifest = load_manifest(world_dir) or {}
+    plans: Dict[str, dict] = {}
+    for record in _city_plan_records(world_dir):
+        radius = float(record.get("radius_km") or 0.0) * 1000.0
+        plans[str(record["key"])] = {
+            "id": str(record["key"]), "name": str(record.get("name") or record["key"]),
+            "lat": float(record["lat"]), "lon": float(record["lon"]),
+            "source": "city_plan", "plan": str(record["key"]),
+            "radius_m": round(radius, 1),
+            # A plan is redrawn when its sheet is, and the sheet's name and
+            # schema say when that was.
+            "revision": f"{record.get('file')}:{record.get('schema_version')}:{record.get('buildings')}",
+        }
+    # An author's own Settlement Studio plan of a place stands in for the
+    # world's sheet of it; the newest of several is the one drawn.
+    scenes = sorted(_linked_scene_folders(str(manifest.get("id") or ""), manifest.get("created_at")),
+                    key=lambda pair: pair[1].get("created_at") or 0)
+    for folder, item in scenes:
+        summary = _scene_summary(folder)
+        if not summary:
+            continue
+        link = item.get("link") or {}
+        identifier = link.get("feature_id") or summary["settlement_id"] or folder.name
+        plans[identifier] = {
+            "id": identifier, "name": str(item.get("name") or summary["name"] or identifier),
+            "lat": summary["lat"], "lon": summary["lon"],
+            "source": "settlement_scene", "plan": folder.name,
+            "radius_m": round(summary["radius_m"], 1) if summary["radius_m"] else None,
+            "revision": item.get("settlement_fingerprint") or folder.name,
+        }
+    _summary, rows = settlement_records(world_dir)
+    without = []
+    for row in rows:
+        identifier = str(row.get("id") or "")
+        if identifier in plans or not _finite(row.get("lat")) or not _finite(row.get("lon")):
+            continue
+        without.append([identifier, str(row.get("name") or identifier),
+                        round(float(row["lat"]), 4), round(float(row["lon"]), 4),
+                        str(row.get("tier") or "")])
+    return {
+        "format": "cartovox-town-plans", "version": DRAWING_VERSION,
+        "plans": sorted(plans.values(), key=lambda row: row["id"]),
+        # [id, name, lat, lon, tier]: places the author can plan in
+        # Settlement Studio, where the map offers to.
+        "unplanned": without,
+        "note": NOTE,
+    }
+
+
+def plan_drawing(world_dir: str, plan: str) -> dict:
+    """One plan's drawing, by the ``plan`` its index row names."""
+    if plan.startswith("scene_"):
+        return scene_plan(world_dir, plan)
+    return city_plan(world_dir, plan)

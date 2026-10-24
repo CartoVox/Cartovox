@@ -60,6 +60,8 @@ from studio_routes.world_map_reads import (
     get_map_tile,
     get_sculpt_field,
     get_style,
+    get_town_plan_drawing,
+    get_town_plans,
     get_voxels,
     get_world_file,
 )
@@ -161,6 +163,10 @@ WORLD_READ_ROUTES = (
         get_settlement_context,
     ),
     _world_route("/api/worlds/{world_id}/voxels", "voxels", get_voxels),
+    # Town plans at their true size, which the World map draws zoomed in.
+    _world_route("/api/worlds/{world_id}/town-plans", "town-plans", get_town_plans),
+    _world_route("/api/worlds/{world_id}/town-plans/drawing", "town-plans/drawing",
+                 get_town_plan_drawing),
     _world_route("/api/worlds/{world_id}/sculpt-field", "sculpt-field",
                  get_sculpt_field),
     _world_route("/api/worlds/{world_id}/calendar", "calendar", get_calendar),

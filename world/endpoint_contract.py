@@ -197,6 +197,7 @@ SERVICE_OWNER_RULES = (
     ("/facts", "world.world_facts"),
     ("/settlement-catalog", "world.settlement_context"),
     ("/settlement-context", "world.settlement_context"),
+    ("/town-plans", "world.town_plans"),
     ("/api/artwork-library", "world.artwork_library"),
     ("/api/structure-library", "world.structure_library"),
     ("/api/style-library", "world.style_library"),

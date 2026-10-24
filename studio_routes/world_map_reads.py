@@ -999,3 +999,35 @@ def get_sculpt_field(_world_id: str, world_dir: str, _query: Query,
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
         return JsonResponse({"error": str(exc)}, 422)
+
+
+def get_town_plans(_world_id: str, world_dir: str, _query: Query,
+                   _params: Mapping[str, str]) -> JsonResponse:
+    """The town plans the World map can draw when zoomed in (world.town_plans),
+    and the settlements still without one."""
+    from world.town_plans import plans_index
+
+    try:
+        return JsonResponse(plans_index(world_dir), body_etag=True,
+                            cache_control="private, no-cache, must-revalidate")
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_town_plan_drawing(_world_id: str, world_dir: str, query: Query,
+                          _params: Mapping[str, str]) -> JsonResponse:
+    """One town plan in local metres about its settlement, by the index's ``plan``."""
+    from world.town_plans import plan_drawing
+
+    plan = str(query_value(query, "plan", "") or "")
+    if not re.fullmatch(r"[A-Za-z0-9_:-]{1,120}", plan):
+        return JsonResponse({"error": "Choose a town plan"}, 400)
+    try:
+        return JsonResponse(plan_drawing(world_dir, plan), body_etag=True,
+                            cache_control="private, no-cache, must-revalidate")
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError, KeyError, TypeError, zipfile.BadZipFile) as exc:
+        return JsonResponse({"error": str(exc)}, 400)

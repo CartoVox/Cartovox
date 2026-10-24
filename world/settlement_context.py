@@ -74,6 +74,11 @@ def _records(folder):
     return summary, rows
 
 
+def settlement_records(folder):
+    """The summary and every catalogued settlement row, as :func:`catalog` lists them."""
+    return _records(folder)
+
+
 def catalog(folder, *, query='', tier='', offset=0, limit=50):
     if offset < 0 or not 1 <= limit <= 100:
         raise ValueError('Use a nonnegative offset and page size from 1 to 100')
