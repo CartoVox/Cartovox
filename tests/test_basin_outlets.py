@@ -3,8 +3,8 @@
 One small planet with a sea to the west and a walled basin inland whose
 lowest saddle faces the sea. Wet, the basin fills and overflows, and its
 outflow cuts the saddle down; dry, its lake stays below the saddle as a
-closed lake. Ice that scoured the basin floor, a rift through it, or an
-author's ground on its rim keep the lake where it stands.
+closed lake. Ice that scoured the basin floor, a rift graben under it, or
+an author's ground on its rim keep the lake where it stands.
 """
 from dataclasses import replace
 from types import SimpleNamespace
@@ -134,19 +134,38 @@ def test_a_rift_lake_keeps_its_graben():
     cfg, grid, z, land = basin_world()
     settle = settle_with(cfg, grid, land, 1800, 15)
     row, col = CENTRE
-    rift = np.zeros(land.shape, dtype=bool)
-    # A rift along the basin: all of the lake lies within its graben.
-    rift[row - 4:row + 5, col - 1:col + 2] = True
-    result = incise(grid, cfg, z, land, settle, rift=rift)
+    graben = np.full(land.shape, -1)
+    # A graben under the whole basin: all of the lake lies within it.
+    graben[row - 6:row + 7, col - 4:col + 5] = 0
+    result = incise(grid, cfg, z, land, settle, graben=graben)
     assert not np.any(result.change_m)
     assert any(item["held_by"] == "rift" for item in result.report["lakes"])
-    # A rift past one end of the lake: the lake drains back into its graben
-    # and keeps it, its level held at the graben's edge.
-    rift[:] = False
-    rift[row - 1:row + 2, col + 2] = True
-    narrowed = incise(grid, cfg, z, land, settle, rift=rift)
+    # A graben past one end of the lake: the lake drains back into its
+    # graben and keeps it, its level held at the graben's edge.
+    graben[:] = -1
+    graben[row - 3:row + 4, col:col + 5] = 0
+    narrowed = incise(grid, cfg, z, land, settle, graben=graben)
     (cut,) = [item for item in narrowed.report["lakes"] if item["status"] == "applied"]
     assert cut["held_by"] == "rift" and 105.0 < cut["new_level_m"] < 500.0
+
+
+def test_a_rift_lake_over_a_transfer_zone_falls_back_into_its_own_graben():
+    cfg, grid, z, land = basin_world()
+    settle = settle_with(cfg, grid, land, 1800, 15)
+    row, col = CENTRE
+    # Two grabens meeting in the basin: the deepest water lies in the
+    # eastern one, and the lake that spans both is held only at the level
+    # its own graben holds.
+    graben = np.full(land.shape, -1)
+    graben[row - 6:row + 7, col:col + 5] = 1
+    graben[row - 6:row + 7, col - 4:col] = 0
+    result = incise(grid, cfg, z, land, settle, graben=graben)
+    (cut,) = [item for item in result.report["lakes"] if item["status"] == "applied"]
+    assert cut["held_by"] == "rift" and 105.0 < cut["new_level_m"] < 500.0
+    # One graben under both, and nothing is cut.
+    graben[graben >= 0] = 0
+    whole = incise(grid, cfg, z, land, settle, graben=graben)
+    assert not np.any(whole.change_m)
 
 
 def test_author_and_protected_ground_is_never_cut():

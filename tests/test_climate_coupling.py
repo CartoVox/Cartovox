@@ -94,9 +94,16 @@ def as_saved(ctx, climate):
 
 @pytest.mark.parametrize("changed", [True, False])
 def test_final_climate_and_water_use_finished_ground_without_a_second_erosion(tmp_path, monkeypatch, changed):
-    # The unchanged case disables all three terrain-changing stages. Drainage
-    # repair can change ground independently of erosion or glaciation.
+    # The unchanged case disables all four terrain-changing stages. Drainage
+    # repair can change ground independently of erosion or glaciation, and so
+    # can the lake outlets (world/basin_outlets.py): basins with no age cut
+    # none. This world's two humid lakes were kept only while every cell
+    # within 100 km of a rift counted as graben; since the half-grabens
+    # (docs/scientific-evidence/rift-segments-2026-10-23/) they overflow and
+    # cut their outlets.
     settings = {} if changed else dict(hydro_micro_depression_depth_m=0., hydro_breach_max_depth_m=0.)
+    if not changed:
+        monkeypatch.setattr("world.basin_outlets.BASIN_AGE_YR", 0.0)
     ctx = context(tmp_path, erosion_passes=2 if changed else 0, glaciation_enabled=changed, **settings)
     climates, routing = [], []
     climate_run, hydro_run = Climate.run, Hydrology.run
@@ -282,7 +289,10 @@ def test_described_sand_temperature_is_reapplied_without_accumulating_twice(tmp_
 def test_extreme_worlds_have_bounded_reconciliation_and_consistent_water(tmp_path, settings):
     terrain = _simulate_terrain(context(tmp_path, **settings))
     assert terrain.published["climate_coupling"]["climate_passes"] <= 2
-    np.testing.assert_array_equal(terrain.elev, terrain.clim.elev)
+    # The climate's ground is the final ground but for the outlets the final
+    # climate's water cut, which climate_coupling.json lists (since the
+    # half-grabens, the small planet cuts one).
+    np.testing.assert_array_equal(climate_ground(terrain), terrain.clim.elev)
     np.testing.assert_array_equal(terrain.clim.precip_annual, terrain.hyd.precip)
     assert np.isfinite(terrain.hyd.discharge_mean_m3s).all()
     assert (terrain.hyd.discharge_mean_m3s >= 0).all()

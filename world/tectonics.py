@@ -244,6 +244,26 @@ PULL_APART_SEGMENT_SCALE = 5.5
 PULL_APART_HALF_WIDTH_KM = 45.0
 PULL_APART_INLAND_KM = (120.0, 320.0)
 
+#: Stalled continental rifts (Tectonics.stalled_grabens). A rift basin is a
+#: half-graben: one border fault drops a block 40-80 km wide (Tanganyika is
+#: about 50 km across, Baikal 79 km), and the basins are 100-650 km long,
+#: separated by transfer or accommodation zones where the border fault
+#: changes side (Rosendahl 1987; Ebinger 1989). The graben is this wide on
+#: every grid: a coarser cell holds it in proportion to the share of the cell
+#: it covers. A segment's length is drawn from the spread times
+#: RIFT_SEGMENT_KM / rift_segment_scale (318 km at the default 44), and the
+#: shoulders peak this far outside the graben's walls, as the old profile's
+#: did outside its 70 km trough.
+RIFT_GRABEN_WIDTH_KM = 60.0
+RIFT_SEGMENT_KM = 14000.0
+RIFT_SEGMENT_SPREAD = (0.4, 1.6)
+RIFT_SHOULDER_PEAK_KM = 65.0
+RIFT_SHOULDER_WIDTH_KM = 95.0
+#: The graben a rift lake keeps (world/basin_outlets.py): the ground at least
+#: half covered by the graben floor (or, on a grid too coarse for that, the
+#: boundary cells that hold it), away from the transfer zones.
+RIFT_GRABEN_SHARE = 0.5
+
 #: Relict sea floor the coast closed off (fill_relict_pockets). Such a pocket
 #: is land holding a lake (world/sea_basins.py), but its bed is still the
 #: ocean's, kilometres deep, and in a desert it evaporated to dry ground no
@@ -293,6 +313,125 @@ def _note_crust_adjustment(target_land_fraction, configured_fraction,
           f"{effective_fraction:.1%} so the land is continent rather than "
           f"drained sea floor.", flush=True)
     return True
+
+
+def rift_segments(grid, rift, plate_id, mean_km, share, seed):
+    """Cut each continental rift into half-graben segments along its strike.
+
+    ``rift`` marks the rift's boundary cells. Each connected rift is measured
+    along its own cells from one tip, and cut at transfer zones into segments
+    ``RIFT_SEGMENT_SPREAD`` times ``mean_km`` long and at least
+    ``CELLS_PER_LANDFORM`` cells (the last one takes the remainder).
+
+    Returns three flat arrays over the grid, read on the rift cells: the
+    along-strike graben share (0 on a transfer zone's crest, 1 over the
+    middle ``share`` of a segment, which is graben at full depth), the
+    segment's number (-1 off the rift), and the plate the segment's border
+    fault drops. That side alternates from one segment to the next, as
+    half-graben polarity does across East Africa's accommodation zones.
+    """
+    import heapq
+    h, w = rift.shape
+    flat = np.asarray(rift, dtype=bool).ravel()
+    pid = np.asarray(plate_id).ravel()
+    along = np.zeros(h * w)
+    segment = np.full(h * w, -1, dtype=np.int32)
+    deep = np.full(h * w, -1, dtype=np.int32)
+    cell_km = float(grid.dlat_km)
+    row_km = np.asarray(grid.dlon_km)[:, 0]
+    # A segment is a landform: a grid draws its crest, the floor's rise and
+    # its graben in CELLS_PER_LANDFORM cells.
+    shortest = max(mean_km * RIFT_SEGMENT_SPREAD[0], CELLS_PER_LANDFORM * cell_km)
+
+    def steps(index, anywhere=False):
+        y, x = divmod(index, w)
+        for dy in (-1, 0, 1):
+            ny = y + dy
+            if ny < 0 or ny >= h:
+                continue
+            east = 0.5 * (row_km[y] + row_km[ny])
+            for dx in (-1, 0, 1):
+                if dy == 0 and dx == 0:
+                    continue
+                other = ny * w + (x + dx) % w
+                if anywhere or flat[other]:
+                    yield other, float(np.hypot(dy * cell_km, dx * east))
+
+    def walk(start, cells):
+        reach = {start: 0.0}
+        queue = [(0.0, start)]
+        while queue:
+            km, index = heapq.heappop(queue)
+            if km > reach[index]:
+                continue
+            for other, step in steps(index):
+                if other in cells and km + step < reach.get(other, np.inf):
+                    reach[other] = km + step
+                    heapq.heappush(queue, (km + step, other))
+        return reach
+
+    seen = np.zeros(h * w, dtype=bool)
+    numbered = 0
+    for first in np.flatnonzero(flat):
+        if seen[first]:
+            continue
+        cells = {int(first)}
+        stack = [int(first)]
+        seen[first] = True
+        while stack:
+            for other, _ in steps(stack.pop()):
+                if not seen[other]:
+                    seen[other] = True
+                    cells.add(other)
+                    stack.append(other)
+        # From the far tip, so the measure runs the rift's length.
+        reach = walk(int(first), cells)
+        tip = max(reach, key=lambda index: (reach[index], -index))
+        reach = walk(tip, cells)
+        index = np.fromiter(reach.keys(), dtype=np.int64)
+        km = np.fromiter(reach.values(), dtype=float)
+        total = float(km.max())
+        rng = np.random.default_rng([abs(int(seed)), 0x52494654, int(first)])
+        cuts = []
+        position = 0.0
+        while True:
+            length = max(mean_km * rng.uniform(*RIFT_SEGMENT_SPREAD), shortest)
+            if position + length + shortest > total:
+                break
+            position += length
+            cuts.append(position)
+        ends = np.array([0.0] + cuts + [total])
+        number = np.searchsorted(np.asarray(cuts), km, side="right")
+        length = ends[number + 1] - ends[number]
+        # Distance to the nearest transfer zone; a rift's own tips are not one.
+        to_cut = np.full(km.shape, np.inf)
+        if cuts:
+            before = number > 0
+            to_cut[before] = km[before] - ends[number[before]]
+            after = number < len(cuts)
+            to_cut[after] = np.minimum(to_cut[after], ends[number[after] + 1] - km[after])
+        # The crest reaches past the nearest rift cell on either side of the
+        # cut (a diagonal step is under 0.71 of a cell each way), so every
+        # grid draws it, and the graben floor rises to it over the rest of
+        # the zone.
+        crest = 0.75 * cell_km
+        zone = np.maximum(0.5 * (1.0 - share) * length, crest + cell_km)
+        rise = np.clip((to_cut - crest) / (zone - crest), 0.0, 1.0)
+        along[index] = rise * rise * (3.0 - 2.0 * rise)
+        segment[index] = numbered + number
+        numbered += len(cuts) + 1
+        # The plate across the boundary from each cell, and the one whose
+        # side the segment's border fault drops.
+        across = pid[index].copy()
+        for k, cell in enumerate(index):
+            for other, _ in steps(int(cell), anywhere=True):
+                if pid[other] != pid[cell]:
+                    across[k] = pid[other]
+                    break
+        polarity = (number + int(rng.integers(2))) % 2
+        deep[index] = np.where(polarity == 1, np.maximum(pid[index], across),
+                               np.minimum(pid[index], across))
+    return along, segment, deep
 
 
 class Plate:
@@ -2525,7 +2664,8 @@ class Tectonics:
         # flanks have subsided with the floor and been buried in sediment.
         shoulders = (cfg.rift_shoulder_m * (1.0 - 0.72 * failed)
                      * np.exp(-(((d_rift - 135.0) / 95.0) ** 2)))
-        elev += np.where(signed > -260, rift_int * (floor + shoulders), 0.0)
+        trough = np.where(signed > -260, rift_int * (floor + shoulders), 0.0)
+        elev += trough
 
         # The ground between two grabens is an uplifted transfer zone, not
         # merely a stretch where the trough is shallower.
@@ -2537,10 +2677,14 @@ class Tectonics:
         # highs (the Ubende and Rungwe blocks stand well above both basins they
         # divide), and that is what actually keeps Tanganyika and Malawi two
         # lakes rather than one strait. So the sill is given its own relief.
-        elev += np.where(signed > -260,
+        sills = np.where(signed > -260,
                          rift_int_full * (1.0 - segment) * cfg.rift_sill_uplift_m
                          * np.exp(-((d_rift / 110.0) ** 2)), 0.0)
+        elev += sills
         self.rift_flooded = (rift_int * failed * np.exp(-((d_rift / 70.0) ** 2))) > 0.25
+        # The sea finds its level on the rift as opened above; on land a
+        # stalled rift is then cut into its half-grabens (`cut_grabens`).
+        self.graben_m = self.stalled_grabens(rift_int_full, signed, d_rift, trough + sills)
 
         # --- transforms: fracture zones, modest but long and linear.
         d_tr, tr_int, _ = self._field(TRANSFORM)
@@ -3242,6 +3386,94 @@ class Tectonics:
         return elev + np.where(
             land, swell * smoothstep(*CONTINENTAL_SWELL_INLAND_KM, inland_km), 0.0)
 
+    def stalled_grabens(self, rift_int, signed, d_rift, opened):
+        """How a stalled rift's relief differs from ``opened``, the rift as
+        ``build_relief`` laid it out for the sea to find its level on.
+
+        The trough used to be cut 140 km and more across on every grid: a
+        three-cell band at Quick, where a segment 600 km long held a lake
+        of 80,000-100,000 km2 and a lake over a sill spanned two or three
+        (docs/scientific-evidence/rift-segments-2026-10-23/). A stalled rift
+        is instead a chain of half-grabens (``rift_segments``): each a block
+        ``RIFT_GRABEN_WIDTH_KM`` wide dropped on one side of the boundary,
+        held by a cell in proportion to the share of it the block covers,
+        with the shoulders rising just outside its walls, and closed at both
+        ends by a transfer zone that stands ``rift_sill_uplift_m`` high across
+        the whole rift. Only land is cut (``cut_grabens``): a rift the sea
+        reached keeps the opened profile, so the rift seas stay as they were,
+        and a failed stretch the sea did not reach is a chain of grabens like
+        any other, not one trough kilometres deep.
+
+        Also sets ``rift_graben``: each graben's segment number (-1
+        elsewhere), the graben a rift lake keeps (world/basin_outlets.py).
+        """
+        g, cfg = self.grid, self.cfg
+        rift = self.btype == RIFT
+        self.rift_graben = None
+        if not rift.any():
+            return None
+        cell_km = float(g.dlat_km)
+        mean_km = max(RIFT_SEGMENT_KM / cfg.rift_segment_scale, CELLS_PER_LANDFORM * cell_km)
+        along, number, deep = rift_segments(g, rift, self.plate_id, mean_km,
+                                            cfg.rift_segment_share, cfg.seed)
+        # Unsmoothed, so the graben's share of a cell is exact: a cell
+        # ``distance`` from the boundary's nearest cell centre spans
+        # [distance, distance + cell] from the plate edge between them.
+        distance, seed = jump_flood_distance(g, rift)
+        seed = np.maximum(seed, 0).reshape(-1)
+        along = self._carry(RIFT, along)
+        deep_side = self.plate_id.reshape(-1) == deep[seed]
+        deep_side = deep_side.reshape(rift.shape)
+        floor_share = np.where(
+            deep_side, np.clip((RIFT_GRABEN_WIDTH_KM - distance) / cell_km, 0.0, 1.0), 0.0)
+        outside_km = np.where(deep_side,
+                              np.maximum(distance + 0.5 * cell_km - RIFT_GRABEN_WIDTH_KM, 0.0),
+                              distance + 0.5 * cell_km)
+        # Across a transfer zone the flanks fall to ``rift_sill_floor`` as
+        # before, so the land's rivers still find a way across the rift, but
+        # the graben itself closes under its walls' height: the zone is a
+        # structural high between two basins (the Rungwe and Ubende blocks
+        # stand well above Malawi and Tanganyika), not merely a stretch where
+        # the trough is shallower.
+        keep = cfg.rift_sill_floor + (1.0 - cfg.rift_sill_floor) * along
+        flank = np.exp(-(((d_rift - 135.0) / 95.0) ** 2))
+        footwall = np.exp(-(((outside_km - RIFT_SHOULDER_PEAK_KM) / RIFT_SHOULDER_WIDTH_KM) ** 2))
+        shoulders = (cfg.rift_shoulder_m
+                     * np.where(deep_side, np.maximum(footwall, flank), flank)
+                     * (keep * (1.0 - floor_share) + (1.0 - along) * floor_share))
+        stalled = np.where(
+            signed > -260,
+            rift_int * (keep * cfg.rift_floor_m * floor_share + shoulders
+                        + (1.0 - along) * cfg.rift_sill_uplift_m
+                        * np.exp(-((d_rift / 110.0) ** 2))),
+            0.0)
+        # On a grid too coarse for any cell to be half graben, the cells on
+        # the boundary that hold it.
+        holds = min(RIFT_GRABEN_SHARE, RIFT_GRABEN_WIDTH_KM / cell_km)
+        graben = ((floor_share >= holds) & (along >= RIFT_GRABEN_SHARE)
+                  & (signed > -260))
+        self.rift_graben = np.where(graben, number[seed].reshape(rift.shape), -1).astype(np.int32)
+        return stalled - opened
+
+    def cut_grabens(self, elev, level):
+        """Cut the stalled rifts' half-grabens into the land at ``level``.
+
+        After the sea has found its level, as the swells are raised: a
+        stalled rift is a landlocked hollow, so it moves no coast, and the
+        sea does not walk into it. A graben floor cut below the waterline
+        where the sea would reach it keeps its ground, so every rift sea and
+        coast stands where it was.
+        """
+        change = getattr(self, "graben_m", None)
+        self.graben_m = None
+        if change is None or not np.any(change):
+            return elev
+        from .sea_basins import land_mask
+        land = land_mask(self.grid, elev - level)
+        cut = np.where(land, elev + change, elev)
+        flooded = land & ~land_mask(self.grid, cut - level)
+        return np.where(flooded, elev, cut)
+
     def run(self, progress=None):
         self._progress = progress
         self._report(0.0)
@@ -3261,6 +3493,9 @@ class Tectonics:
         self._report(0.95)
         level = self.solve_sea_level(elev)
         elev = self.raise_swells(elev, level)
+        # At the solved waterline, so an ice age's lowstand below reads the
+        # same ground against a lower sea.
+        elev = self.cut_grabens(elev, level)
         if is_dry_world(self.cfg):
             elev, level = self.drain_to_dry_world(elev)
         elif self.cfg.glacial_sea_level_drop_m:

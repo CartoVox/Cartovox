@@ -1485,12 +1485,10 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     if lines is not None:
         # A river the author drew keeps the ground it was drawn on.
         outlet_protected |= np.asarray(lines, dtype=bool) & land
-    from .tectonics import RIFT
-    boundary = getattr(tec, "btype", None)
+    graben = getattr(tec, "rift_graben", None)
     outlets = incise_outlets(
         grid, cfg, elev, land, lambda ground: make_hydrology(ground, clim).settle_lakes(),
-        protected=outlet_protected, glacial=glacial,
-        rift=None if boundary is None else (np.asarray(boundary) == RIFT))
+        protected=outlet_protected, glacial=glacial, graben=graben)
     outlet_change = outlets.change_m
     elev = outlets.elevation
     terrain_repair["outlet_incision"] = outlets.report
@@ -1622,8 +1620,7 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
             late_protected |= np.asarray(coastal_deposits["change_m"]) != 0
         late = incise_outlets(
             grid, cfg, elev, land, lambda ground: make_hydrology(ground, clim).settle_lakes(),
-            protected=late_protected, glacial=glacial,
-            rift=None if boundary is None else (np.asarray(boundary) == RIFT),
+            protected=late_protected, glacial=glacial, graben=graben,
             already_cut=outlet_change < 0.0)
         terrain_repair["outlet_incision_after_climate"] = late.report
         if late.report["cut_cells"]:

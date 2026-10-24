@@ -82,12 +82,11 @@ GORGE_DEPTH_M = 25.0
 #: Longest gorge an outlet cuts through its rim and beyond, measured from the
 #: old saddle (the Iron Gates are about 130 km, the Grand Canyon 450 km).
 MAXIMUM_GORGE_KM = 600.0
-#: A rift lake keeps the part of its depth inside the graben: cells within
-#: this distance of a continental rift (East Africa's grabens are 40-80 km
-#: wide; the generated rift floor falls off over about 70 km).
-RIFT_GRABEN_KM = 100.0
-#: Share of a lake's area that must lie in the graben for it to count as a
-#: rift lake at that level.
+#: Share of a lake's area that must lie in its own graben for it to count as
+#: a rift lake at that level. The grabens are the tectonics' half-grabens
+#: (Tectonics.rift_graben, 60 km wide, one segment between two transfer
+#: zones): a lake that tops a transfer zone into the next graben, or spreads
+#: beyond its own graben's walls, is no longer held there.
 RIFT_SHARE = 0.9
 #: The ice's overdeepening is read from the scour under the lake's deepest
 #: tenth, against the scour on its sill.
@@ -111,11 +110,12 @@ def lowering_m(outflow_m3s: float) -> float:
 
 
 def _rift_level(cells, z, area, graben):
-    """Highest level at which the lake lies in the graben, or None."""
+    """Highest level at which the lake lies in its deepest point's graben, or None."""
     order = cells[np.argsort(z[cells], kind="stable")]
-    if not graben[order[0]]:
+    own = graben[order[0]]
+    if own < 0:
         return None
-    inside = np.cumsum(np.where(graben[order], area[order], 0.0))
+    inside = np.cumsum(np.where(graben[order] == own, area[order], 0.0))
     total = np.cumsum(area[order])
     valid = np.flatnonzero(inside >= RIFT_SHARE * total)
     last = int(valid[-1])
@@ -287,7 +287,7 @@ def _cut(ctx, z, settled, cut_before, records, counts):
                      + float(ctx.deposition[sill].max()))
             if young > 0.0:
                 floors["glacial"] = floor_z + young
-        if ctx.graben.any():
+        if (ctx.graben >= 0).any():
             rift_level = _rift_level(cells, z, ctx.area, ctx.graben)
             if rift_level is not None:
                 floors["rift"] = rift_level
@@ -349,18 +349,17 @@ def _cut(ctx, z, settled, cut_before, records, counts):
 
 
 def incise(grid, cfg, elevation, land, settle, *, protected=None,
-           glacial=None, rift=None, already_cut=None):
+           glacial=None, graben=None, already_cut=None):
     """Lower the sills of overflowing humid basins on ``elevation``, one pass.
 
     ``settle(ground)`` returns a Hydrology whose lakes were settled on that
     ground (``lake_nodes`` and ``lake_routing``). ``glacial`` carries the
-    ice's ``erosion_m`` and ``deposition_m``; ``rift`` marks continental rift
-    boundary cells; a lake whose outlet runs over ``already_cut`` ground (an
-    earlier pass's channels) is not cut again. Returns the cut ground, the
-    change (zero or negative, exact at the archive's float32 precision) and a
-    report.
+    ice's ``erosion_m`` and ``deposition_m``; ``graben`` numbers each rift
+    graben (Tectonics.rift_graben; -1 elsewhere); a lake whose outlet runs
+    over ``already_cut`` ground (an earlier pass's channels) is not cut
+    again. Returns the cut ground, the change (zero or negative, exact at the
+    archive's float32 precision) and a report.
     """
-    from .sphere import jump_flood_distance
     from .surface_topology import neighbours, step_lengths_m
 
     before = np.asarray(elevation, dtype=np.float64)
@@ -375,16 +374,15 @@ def incise(grid, cfg, elevation, land, settle, *, protected=None,
                                                shape).ravel(),
                           sea_level=float(getattr(cfg, "sea_level_m", 0.0)),
                           erosion=None, deposition=None,
-                          graben=np.zeros(z.size, dtype=bool))
+                          graben=np.full(z.size, -1, dtype=np.int64))
     ctx.adjacent = neighbours(grid)
     ctx.steps = step_lengths_m(grid, ctx.adjacent)
     if glacial is not None:
         ctx.erosion = np.asarray(getattr(glacial, "erosion_m", np.zeros(shape)), dtype=float).ravel()
         ctx.deposition = np.asarray(getattr(glacial, "deposition_m", np.zeros(shape)),
                                     dtype=float).ravel()
-    if rift is not None and np.any(rift):
-        distance, _seed = jump_flood_distance(grid, np.asarray(rift, dtype=bool))
-        ctx.graben = (np.asarray(distance) <= RIFT_GRABEN_KM).ravel() & ctx.land
+    if graben is not None:
+        ctx.graben = np.where(ctx.land, np.asarray(graben, dtype=np.int64).ravel(), -1)
 
     records = []
     counts = {}
@@ -423,7 +421,7 @@ def incise(grid, cfg, elevation, land, settle, *, protected=None,
             "channel_gradient": CHANNEL_GRADIENT,
             "gorge_depth_m": GORGE_DEPTH_M,
             "maximum_gorge_km": MAXIMUM_GORGE_KM,
-            "rift_graben_km": RIFT_GRABEN_KM,
+            "rift_share": RIFT_SHARE,
         },
         "limits": ("One annual climate on the repaired ground; no sediment infill of a drained "
                    "floor, isostatic rebound or outburst flood; one channel per lake and pass."),
