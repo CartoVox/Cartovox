@@ -312,10 +312,27 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     repaired, repair_delta, terrain_repair = repair(
         grid, cfg, before, read_land, protected=protected)
     if incised.any():
-        repaired = np.where(incised, repaired + np.asarray(incision, dtype=np.float64), repaired)
+        # The held cut, laid on the ground this repair made and kept at the
+        # archive's precision as world/basin_outlets.incise keeps it: the
+        # saved ground minus the saved cut must give back the repaired ground
+        # exactly (drainage_validation), and the old cut on new ground rounds
+        # a few micrometres apart.
+        base = repaired.astype(np.float32).astype(np.float64)
+        cut_ground = (base + np.asarray(incision, dtype=np.float64)).astype(np.float32).astype(np.float64)
+        incision = np.where(incised, cut_ground - base, 0.0)
+        repaired = np.where(incised, cut_ground, repaired)
     # At the archive's precision, as a full rebuild routes its final ground.
     elev = np.where(fan | formed | deposited, old_elev,
                     repaired).astype(np.float32).astype(np.float64)
+    # A lake outlet the last full rebuild cut stands as deep as it was cut.
+    # Where the edit's erosion has already worn the ground under it, the old
+    # cut can sink the outlet below the sea into a dry pit that the settled
+    # lake's overflow cannot leave by (hydrology.lake_flux); that cut is the
+    # next full rebuild's to make again.
+    sunk = incised & land & (elev < 0.0) & (np.abs(elev - old_elev) > 1e-3)
+    if sunk.any():
+        raise LocalUnavailable("the edit wears the ground under a lake outlet the world cut "
+                               "below the sea")
     outside = ~masks["water"]
     moved = outside & (np.abs(elev - (old_elev + delta)) > 1e-3)
     if moved.any():

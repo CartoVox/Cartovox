@@ -50,6 +50,14 @@ def _site(world_dir):
         land = saved["land"].astype(bool)
         elevation = saved["elevation"].astype(float)
         ice = saved["ice_fraction"] > 0
+        # Ground the sea reshaped (drowned valleys, built barriers) and the
+        # lake outlets a full rebuild cut stand as it left them, so an edit
+        # that wears them rebuilds the whole world (world/local_rebuild.py).
+        # Keep clear of them.
+        held = np.zeros(land.shape, dtype=bool)
+        for key in ("coastal_form_m", "coastal_deposit_m", "outlet_incision_m"):
+            if key in saved.files:
+                held |= np.asarray(saved[key]) != 0
     h, w = land.shape
     depth = np.zeros(land.shape)
     inner = land.copy()
@@ -59,9 +67,21 @@ def _site(world_dir):
         for axis, shift in ((0, 1), (0, -1), (1, 1), (1, -1)):
             shrunk &= np.roll(inner, shift, axis=axis)
         inner = shrunk
+    # The erosion an edit sets off wears ground well beyond its footprint,
+    # so prefer the interior cell farthest from that held ground.
+    far = np.zeros(land.shape)
+    reached = held.copy()
+    for step in range(1, 41):
+        grown = reached.copy()
+        for axis, shift in ((0, 1), (0, -1), (1, 1), (1, -1)):
+            grown |= np.roll(reached, shift, axis=axis)
+        far[~grown] = step
+        reached = grown
     lat = (90.0 - (np.arange(h) + 0.5) * 180.0 / h)[:, None]
-    score = np.where((np.abs(lat) > 15) & (np.abs(lat) < 45) & land & ~ice
-                     & (elevation < 800), depth, -1)
+    # West of 60°E: the map's east is under the docked panels at desktop.
+    lon = (-180.0 + (np.arange(w) + 0.5) * 360.0 / w)[None, :]
+    score = np.where((np.abs(lat) > 15) & (np.abs(lat) < 45) & (lon > -150) & (lon < 60)
+                     & land & ~ice & (elevation < 800) & (depth >= 5), far * 16 + depth, -1)
     row, col = np.unravel_index(int(np.argmax(score)), score.shape)
     return {"row": int(row), "col": int(col),
             "lat": 90.0 - (row + 0.5) * 180.0 / h, "lon": -180.0 + (col + 0.5) * 360.0 / w}

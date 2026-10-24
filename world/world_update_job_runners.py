@@ -383,13 +383,30 @@ def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
             # Holding in place needs no copy of the world's own records.
             terrain_snapshot.install(world_dir, data,
                 hold=spec.terrain_foundation.get('preserve_world') is True)
-        stats = resimulate_with_overrides(
-            spec.world_id, spec.seed, spec.preset, overrides,
-            log_callback=handle.log, progress_callback=handle.progress,
-            cancel_callback=handle.cancel,
-            commit_callback=_commit,
-            merge_existing=(spec.override_strategy == "append"),
-            name_continuity=True, local=spec.local)
+        def _rebuild(local: bool):
+            return resimulate_with_overrides(
+                spec.world_id, spec.seed, spec.preset, overrides,
+                log_callback=handle.log, progress_callback=handle.progress,
+                cancel_callback=handle.cancel,
+                commit_callback=_commit,
+                merge_existing=(spec.override_strategy == "append"),
+                name_continuity=True, local=local)
+
+        try:
+            stats = _rebuild(spec.local)
+        except ValueError as exc:
+            # A local rebuild whose saved world does not verify was put back
+            # as it was; the whole world is then rebuilt, as it is when a
+            # local rebuild is not possible, so the author's edit still lands
+            # rather than failing.
+            if not (spec.local and previous_foundation is None
+                    and str(exc).startswith("World publication validation failed")
+                    and _left_as_it_was(world_dir, committed)):
+                raise
+            handle.log(f"  the area around the edit did not verify ({exc}); the world "
+                       "was put back and is rebuilt whole instead")
+            committed = False
+            stats = _rebuild(False)
         revision_kind = "rebuild_recovery" if spec.recovery else "sculpt"
         revision_label = "Rebuilt interrupted world" if spec.recovery else "Terrain sculpt"
         if spec.terrain_foundation is not None:
