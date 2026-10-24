@@ -106,6 +106,7 @@ STATE_OWNERSHIP = {
     "cartovox.manuscriptZoom.v1": ("manuscript-store.js", CLEAR, ""),
     "cartovox.manuscriptScreenFont.v1": ("manuscript-store.js", CLEAR, ""),
     "cartovox.manuscriptLenses.v1": ("manuscript-insights.js", CLEAR, ""),
+    "cartovox.manuscriptDim.v1": ("manuscript-tools.js", CLEAR, ""),
     "cartovox.mapMinimap": ("map-extras.js", CLEAR, ""),
     "cartovox.mapRealDetailAuto": (
         "map-extras.js", CLEAR,

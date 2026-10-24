@@ -40,7 +40,8 @@
 @layer overrides {
 
 
-/* Focus mode: only the writing, dimmed except the paragraph in hand. */
+/* Focus mode: only the writing. Dimming the paragraphs around the caret is
+   a separate choice (body[data-manuscript-dim], below). */
 body.manuscript-focus .manuscript-rail, body.manuscript-focus .manuscript-side, body.manuscript-focus .manuscript-format,
 body.manuscript-focus .manuscript-tools, body.manuscript-focus .manuscript-heading > :not(h2) { display: none !important; }
 body.manuscript-focus .manuscript-layout { grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: minmax(0, 1fr) !important; }
@@ -51,8 +52,16 @@ body.manuscript-focus .manuscript-layout { grid-template-columns: minmax(0, 1fr)
 body.manuscript-focus .manuscript-main { grid-column: 1 / -1; max-width: none; }
 body.manuscript-focus .manuscript-main.side-open .manuscript-body { grid-template-columns: minmax(0, 1fr); }
 body.manuscript-focus .manuscript-toolbar { justify-content: center; }
-body.manuscript-focus .ms-dim { opacity: 0.38; transition: opacity 0.2s ease; }
-body.manuscript-focus .ProseMirror > :not(.ms-dim) { opacity: 1; }
+body[data-manuscript-dim] .ms-dim { transition: opacity 0.2s ease; }
+body[data-manuscript-dim="soft"] .ms-dim { opacity: 0.62; }
+body[data-manuscript-dim="strong"] .ms-dim { opacity: 0.32; }
+body[data-manuscript-dim] .ProseMirror > :not(.ms-dim) { opacity: 1; }
+[data-motion="reduced"] body[data-manuscript-dim] .ms-dim { transition: none; }
+/* The intensity, in the Lenses menu: one line of three choices. */
+.ms-dim-choice { display: grid; gap: var(--space-1); min-width: 0; margin: var(--space-2) 0 0; padding: var(--space-2) 0 0; border: 0; border-top: 1px solid var(--line); }
+.ms-dim-choice legend { padding: 0; color: var(--ink-2); font-size: var(--text-sm); }
+.ms-dim-choice > div { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+.ms-dim-choice label { display: inline-flex; align-items: center; gap: var(--space-1); }
 
 /* Sprint and goal readouts. */
 .manuscript-sprint-status { color: var(--accent); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }

@@ -131,6 +131,16 @@
     const renderReadState = (...args) => hub.renderReadState(...args);
 
     view.focusMode = false;
+    /* How strongly the paragraphs around the caret are dimmed: off, soft or
+       strong, remembered on this device and independent of Focus. */
+    const DIM_KEY = 'cartovox.manuscriptDim.v1';
+    const DIM_LEVELS = ['off', 'soft', 'strong'];
+    view.dim = (() => {
+      try {
+        const saved = globalThis.localStorage?.getItem?.(DIM_KEY);
+        return DIM_LEVELS.includes(saved) ? saved : 'off';
+      } catch (error) { return 'off'; }
+    })();
     view.sprint = null;
     view.diffOpen = false;
     view.diffStamp = null;
@@ -446,10 +456,29 @@
     // Focus and sprints
     // ------------------------------------------------------------------
 
+    /* Focus stays where it was clicked. Hiding the chapter column and the
+       side panel widens the status line it sits on, which carried the
+       toggle up to a panel's width to the right; the difference is taken
+       back with a measured translate on its group, so whichever way the
+       layout moves, the control does not. A resize lets it settle. */
+    function holdInPlace(control, change) {
+      const group = control?.closest?.('.write-status-views') || control;
+      const before = group?.getBoundingClientRect?.();
+      if (group?.style) group.style.translate = '';
+      change();
+      const after = group?.getBoundingClientRect?.();
+      if (!before || !after || !group?.style) return;
+      const dx = Math.round(before.left - after.left);
+      const dy = Math.round(before.top - after.top);
+      group.style.translate = dx || dy ? `${dx}px ${dy}px` : '';
+    }
+
     function setFocus(flag) {
-      view.focusMode = Boolean(flag);
-      document.body?.classList?.toggle?.('manuscript-focus', view.focusMode);
       const toggle = el(ids.focusToggle);
+      holdInPlace(toggle, () => {
+        view.focusMode = Boolean(flag);
+        document.body?.classList?.toggle?.('manuscript-focus', view.focusMode);
+      });
       if (toggle) {
         toggle.setAttribute?.('aria-pressed', view.focusMode ? 'true' : 'false');
         toggle.classList?.toggle?.('active', view.focusMode);
@@ -461,6 +490,25 @@
 
     function focusActive() {
       return view.focusMode;
+    }
+
+    function setDim(level) {
+      view.dim = DIM_LEVELS.includes(level) ? level : 'off';
+      try { globalThis.localStorage?.setItem?.(DIM_KEY, view.dim); } catch (error) { /* kept for this session */ }
+      renderDim();
+      hub.refreshLenses?.();
+      return view.dim;
+    }
+
+    function dimActive() {
+      return view.dim !== 'off';
+    }
+
+    function renderDim() {
+      if (document.body?.dataset) document.body.dataset.manuscriptDim = view.dim;
+      for (const input of document.querySelectorAll?.('input[name="manuscript-dim"]') || []) {
+        input.checked = input.value === view.dim;
+      }
     }
 
     async function startSprint() {
@@ -691,6 +739,14 @@
         if (button) restoreParagraph(button.dataset.diffRestore);
       });
       listen(el(ids.focusToggle), 'click', () => { setFocus(!view.focusMode); });
+      for (const input of document.querySelectorAll?.('input[name="manuscript-dim"]') || []) {
+        listen(input, 'change', () => { if (input.checked) setDim(input.value); });
+      }
+      listen(globalThis.window, 'resize', () => {
+        const group = el(ids.focusToggle)?.closest?.('.write-status-views');
+        if (group?.style) group.style.translate = '';
+      });
+      renderDim();
       listen(el(ids.sprintToggle), 'click', () => { startSprint(); });
       listen(el(ids.goalWords), 'change', event => { setDailyGoal(event?.target?.value); });
       listen(el(ids.shortcutsOpen), 'click', () => { openShortcuts(); });
@@ -711,7 +767,7 @@
       findPattern, findNext, replaceOne, replaceAllInChapterWithOptions, replaceInBook,
       addNote, deleteNote, saveNote, renderNotes,
       renderVersions, nameVersion, openDiff, setDiffOpen, renderDiffState, diffMarkdown,
-      setFocus, focusActive, startSprint, stopSprint,
+      setFocus, focusActive, setDim, dimActive, startSprint, stopSprint,
       trackWords, resetTracking, setDailyGoal, renderGoal, logToday,
       openShortcuts, renderTools,
       bindTools: bind, disposeTools: dispose,

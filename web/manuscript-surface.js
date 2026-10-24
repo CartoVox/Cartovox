@@ -332,8 +332,11 @@
       function lensDecorations(doc) {
         const flags = hub.lensFlags ? hub.lensFlags() : null;
         const rows = [];
-        if (hub.focusActive && hub.focusActive()) {
-          const head = editorView ? editorView.state.selection.head : 0;
+        /* Dimming is its own choice (off, soft or strong; Lenses menu), not
+           part of Focus, and it waits for the caret: until the writer is in
+           the page there is no paragraph in hand, so nothing is dimmed. */
+        if (hub.dimActive?.() && editorView?.hasFocus?.()) {
+          const head = editorView.state.selection.head;
           doc.descendants((node, pos) => {
             if (!node.isTextblock) return true;
             if (!(head >= pos && head <= pos + node.nodeSize)) rows.push(kit.Decoration.node(pos, pos + node.nodeSize, { class: 'ms-dim' }));
@@ -478,7 +481,7 @@
           apply: (tr, old, _oldState, newState) => {
             if (tr.getMeta(lensKey)) return lensDecorations(newState.doc);
             if (tr.docChanged) { scheduleLensRebuild(); return old.map(tr.mapping, tr.doc); }
-            if (tr.selectionSet && hub.focusActive && hub.focusActive()) { scheduleLensRebuild(); return old; }
+            if (tr.selectionSet && hub.dimActive?.()) { scheduleLensRebuild(); return old; }
             return old;
           },
         },
@@ -501,6 +504,9 @@
             return true;
           },
           handleDOMEvents: {
+            // The dim follows the caret into and out of the page.
+            focus() { if (hub.dimActive?.()) scheduleLensRebuild(); return false; },
+            blur() { if (hub.dimActive?.()) scheduleLensRebuild(); return false; },
             contextmenu(editorViewRef, event) {
               const at = editorViewRef.posAtCoords({ left: event.clientX, top: event.clientY });
               const mention = at && mentionAt(editorViewRef.state, at.pos);

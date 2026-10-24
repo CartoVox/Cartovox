@@ -6327,7 +6327,7 @@
                 <button type="button" id="manuscript-note-add-toolbar" class="btn btn-ghost btn-sm" data-tool="note" title="Ctrl/Cmd+Alt+N" data-i18n="Note">Note</button>
                 <button type="button" id="manuscript-darling-keep-toolbar" class="btn btn-ghost btn-sm" title="Keep selected prose for later (Ctrl/Cmd+Shift+D)" data-i18n="Keep passage" data-i18n-attrs="title">Keep passage</button>
                 <button type="button" id="manuscript-placeholder-toolbar" class="btn btn-ghost btn-sm" title="Mark a detail to revisit (Ctrl/Cmd+Shift+X)" data-i18n="Placeholder" data-i18n-attrs="title">Placeholder</button>
-                <button type="button" id="manuscript-focus-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="Ctrl/Cmd+Shift+F" data-i18n="Focus">Focus</button>
+                <button type="button" id="manuscript-focus-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="Hide the panels around the page (Ctrl/Cmd+Shift+F). Dimming the other paragraphs is under Lenses." data-i18n="Focus" data-i18n-attrs="title">Focus</button>
                 <button type="button" id="manuscript-sprint-toggle" class="btn btn-ghost btn-sm" title="Timed writing with a word goal" data-i18n="Sprint" data-i18n-attrs="title">Sprint</button>
                 <button type="button" id="manuscript-shortcuts-open" class="btn btn-ghost btn-sm" title="Keyboard shortcuts (Ctrl/Cmd+/)" data-i18n-attrs="title">?</button>
                 <details class="ms-lens-menu" id="manuscript-lens-menu"><summary data-i18n="Lenses">Lenses</summary><div>
@@ -6337,6 +6337,14 @@
                   <label data-i18n="Dialogue tags"><input type="checkbox" id="manuscript-lens-tags" data-lens="tags">Dialogue tags</label>
                   <label data-i18n="World names"><input type="checkbox" id="manuscript-lens-mentions" data-lens="mentions">World names</label>
                   <label><input type="checkbox" id="manuscript-lens-passive" data-lens="passive">Passive voice</label>
+                  <fieldset class="ms-dim-choice" id="manuscript-dim">
+                    <legend data-i18n="Dim other paragraphs">Dim other paragraphs</legend>
+                    <div>
+                      <label data-i18n="Off"><input type="radio" name="manuscript-dim" value="off" checked>Off</label>
+                      <label data-i18n="Soft"><input type="radio" name="manuscript-dim" value="soft">Soft</label>
+                      <label data-i18n="Strong"><input type="radio" name="manuscript-dim" value="strong">Strong</label>
+                    </div>
+                  </fieldset>
                 </div></details>
                 <select id="manuscript-figure" class="manuscript-history manuscript-figure" aria-label="Insert a map or city plan" disabled data-i18n-attrs="aria-label">
                   <option value="" data-i18n="Insert map">Insert map</option>
