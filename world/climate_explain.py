@@ -90,6 +90,74 @@ RAIN_SHADOW_MM_PER_M = 0.34
 #: asserting more than a linear response can support.
 OROGRAPHIC_CAP_MM = 1800.0
 
+#: When an unexplained rainfall surplus is worth a next step. The causes
+#: above credit rain only to the sea's supply along the upwind path, so a
+#: cell watered by moisture recycled from land, or by moisture the solver's
+#: tracers could not follow, keeps that rain in its residual. The saved
+#: source tracers (precip_*_source_mm) say which, and the inspector says so.
+#:
+#: A surplus counts when it is at least a quarter of the cell's own rain,
+#: most of a class on the annual rainfall map (its classes are 250-500 mm
+#: wide around 1,000 mm), so it is a difference the author can see on the
+#: map. On a measured Quick world (seed 7) 19% of land cells pass, and 4%
+#: also have the recycled share below. The floor keeps a desert's few
+#: millimetres from qualifying: 100 mm is the map's 125-225 mm class.
+RAIN_SURPLUS_SHARE = 0.25
+RAIN_SURPLUS_FLOOR_MM = 100.0
+#: Recycled rain is notable once it is most of the rain: the sentence says
+#: "most", and Earth's continents average about 40% (van der Ent et al.
+#: 2010), as did the land median of the measured world (41%).
+RECYCLED_SHARE_NOTABLE = 0.5
+#: The share the World health check already names as rain with an
+#: unresolved source (climate_lab, "climate.rain_without_source").
+UNRESOLVED_SHARE_NOTABLE = 0.15
+#: The map that shows each cell's source split.
+MOISTURE_SOURCE_VIEW = "moisture_provenance"
+
+
+def rain_source_note(rain_mm, surplus_mm, recycled_mm,
+                     unresolved_mm) -> Optional[Dict[str, Any]]:
+    """Why a cell is wetter than its named causes say, when the tracers know.
+
+    Returns None unless the unexplained surplus is large and the saved
+    source split accounts for it. Shares are of the cell's annual rain, the
+    denominator the moisture provenance map uses. No new physics: every
+    number here was saved by the climate solver.
+    """
+    values = (rain_mm, surplus_mm, recycled_mm, unresolved_mm)
+    if any(value is None or not math.isfinite(float(value)) for value in values):
+        return None
+    rain = float(rain_mm)
+    surplus = float(surplus_mm)
+    if surplus < max(RAIN_SURPLUS_SHARE * rain, RAIN_SURPLUS_FLOOR_MM):
+        return None
+    denominator = max(rain, 0.5)
+    reasons = []
+    recycled = float(recycled_mm) / denominator
+    if recycled >= RECYCLED_SHARE_NOTABLE:
+        reasons.append({"source": "recycled", "share": round(recycled, 3),
+                        "mm": round(float(recycled_mm), 0)})
+    unresolved = float(unresolved_mm) / denominator
+    if unresolved >= UNRESOLVED_SHARE_NOTABLE:
+        reasons.append({"source": "unresolved", "share": round(unresolved, 3),
+                        "mm": round(float(unresolved_mm), 0)})
+    if not reasons:
+        return None
+    return {
+        "reasons": reasons,
+        "surplus_mm": round(surplus, 0),
+        "view": MOISTURE_SOURCE_VIEW,
+        # The map's own layer for the first reason ("recycled" and
+        # "unresolved" are the moisture provenance map's variant keys).
+        "variant": reasons[0]["source"],
+        "thresholds": {
+            "surplus_share_of_rain": RAIN_SURPLUS_SHARE,
+            "surplus_floor_mm": RAIN_SURPLUS_FLOOR_MM,
+            "recycled_share": RECYCLED_SHARE_NOTABLE,
+            "unresolved_share": UNRESOLVED_SHARE_NOTABLE,
+        },
+    }
+
 
 def _read_fields(world_dir: str, names) -> Dict[str, np.ndarray]:
     path = os.path.join(world_dir, "world_data.npz")
@@ -401,7 +469,8 @@ def explain_cell(world_dir: str, latitude: float, longitude: float,
 
     fields = _read_fields(world_dir, (
         "elevation", "land", "temp_annual", "temp_warmest", "temp_coldest",
-        "precip_annual", "wind_u", "wind_v", "sst_anomaly", "aridity"))
+        "precip_annual", "wind_u", "wind_v", "sst_anomaly", "aridity",
+        "precip_recycled_source_mm", "precip_unresolved_source_mm"))
     elevation = fields["elevation"]
     height, width = elevation.shape
     row, column, cell_lat, cell_lon = _cell_of(latitude, longitude,
@@ -475,6 +544,16 @@ def explain_cell(world_dir: str, latitude: float, longitude: float,
         block["axial_tilt_deg"] = round(
             float(getattr(prepared["config"], "axial_tilt_deg", 0.0)), 2)
         result["seasonality"] = block
+
+    rain = result.get("precipitation")
+    if rain and "precip_recycled_source_mm" in fields \
+            and "precip_unresolved_source_mm" in fields:
+        note = rain_source_note(
+            rain["value"], rain["unexplained"],
+            float(fields["precip_recycled_source_mm"][row, column]),
+            float(fields["precip_unresolved_source_mm"][row, column]))
+        if note:
+            rain["source_note"] = note
 
     result["summary"] = _summarise(result)
     return result

@@ -482,6 +482,41 @@ def test_explain_action_owns_one_listener_and_renders_cause_residual_and_context
     assert "lapse rate measured here" in result["extra"]
 
 
+@pytest.mark.parametrize("available", [True, False])
+def test_a_recycled_rain_surplus_is_said_and_traced_on_its_own_share(available):
+    """The server decides the note (world/climate_explain.py); the inspector
+    says it in words and opens the provenance map on that share."""
+    result = _run(f"""
+      const picked=[],variants=[],announced=[];
+      state.mapCatalog=[{{id:'moisture_provenance',title:'Moisture provenance',
+        available:{json.dumps(available)}}}];
+      const controller=cellInspector.create({{...baseContext,
+        selectMapView:id=>{{picked.push(id);return true;}},
+        setMapVariant:(id,variant)=>{{variants.push([id,variant]);return true;}},
+        announce:(...args)=>announced.push(args)}});
+      controller.init();
+      const rain=note=>({{precipitation:{{label:'Annual rainfall',unit:'mm',
+        value:1916,latitude_average:1065,unexplained:851,attribution:[],
+        fit:{{r_squared:0.05}},source_note:note}}}});
+      const target={{innerHTML:''}};
+      controller.renderClimateWhy(target,rain({{view:'moisture_provenance',
+        variant:'recycled',reasons:[{{source:'recycled',share:0.63,mm:1208}}]}}));
+      const said=target.innerHTML;
+      controller.renderClimateWhy(target,rain(undefined));
+      const quiet=target.innerHTML;
+      const click=[...document.listeners.get('click')][0];
+      const link={{dataset:{{cellTraceMoisture:'moisture_provenance',cellTraceVariant:'recycled'}}}};
+      await click({{target:{{closest:selector=>selector==='[data-cell-trace-moisture]'?link:null}}}});
+      process.stdout.write(JSON.stringify({{said,quiet,picked,variants}}));
+    """)
+    assert "Most of this rain is recycled: 63% of it evaporated" in result["said"]
+    assert "Why so much is unexplained" in result["said"]
+    assert ("Trace where this moisture comes from" in result["said"]) is available
+    assert "data-cell-rain-source" not in result["quiet"]
+    assert result["variants"] == [["moisture_provenance", "recycled"]]
+    assert result["picked"] == ["moisture_provenance"]
+
+
 def test_app_commands_use_injected_controllers():
     from app_composition_probe import assert_app_commands
     assert_app_commands('world-inspection', 'cellInspectorDomain', [

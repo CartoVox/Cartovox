@@ -358,6 +358,22 @@
           }
           return;
         }
+        const traceMoisture = event.target?.closest?.('[data-cell-trace-moisture]');
+        if (traceMoisture) {
+          // The map opens on the share the sentence was about.
+          const viewId = traceMoisture.dataset.cellTraceMoisture;
+          if (traceMoisture.dataset.cellTraceVariant) {
+            context.setMapVariant?.(viewId, traceMoisture.dataset.cellTraceVariant);
+          }
+          if (context.selectMapView?.(viewId) === false) {
+            context.announce?.(
+              'unavailable', t('That map is not in this world'),
+              t('{map} has not been rendered for this world, so it cannot be opened here.',
+                { map: t('Moisture provenance') }),
+              t('Render the remaining maps from the map library, then follow this evidence again.'));
+          }
+          return;
+        }
         const inspectorLink = event.target?.closest?.(
           '[data-why-inspector-section]');
         if (inspectorLink) {
@@ -944,6 +960,35 @@
           <p class="cell-grid-note">Grid cell ${data.coordinates.row + 1}, ${data.coordinates.column + 1} · centre ${Math.abs(data.coordinates.cell_center_latitude).toFixed(2)}°${data.coordinates.cell_center_latitude >= 0 ? 'N' : 'S'}, ${Math.abs(data.coordinates.cell_center_longitude).toFixed(2)}°${data.coordinates.cell_center_longitude >= 0 ? 'E' : 'W'}</p>`;
       }
 
+      /* A large unexplained rainfall surplus, said in plain words when the
+         saved moisture tracers account for it, and the map that shows where
+         the moisture came from. The server decides when it is worth saying
+         (world/climate_explain.py rain_source_note); nothing is computed here. */
+      function rainSourceNote(note) {
+        const reasons = (note?.reasons || []).map(reason => {
+          const percent = Math.round((reason.share || 0) * 100);
+          if (reason.source === 'recycled') {
+            return t("Most of this rain is recycled: {percent}% of it evaporated from the land the air crossed, not from the sea. The causes above count only the sea's supply, so the rest is left unexplained.", { percent });
+          }
+          if (reason.source === 'unresolved') {
+            return t("{percent}% of this rain has no traced source: the moisture model could not follow it back to a sea or to land. That is a limit of the model's accounting, not proof that the place could not be this wet.", { percent });
+          }
+          return '';
+        }).filter(Boolean);
+        if (!reasons.length) return '';
+        const view = (state.mapCatalog || []).find(row => row.id === note.view);
+        const link = view?.available
+          ? `<button type="button" class="btn btn-ghost btn-sm cell-why-next-link"
+               data-cell-trace-moisture="${escapeHtml(view.id)}"
+               data-cell-trace-variant="${escapeHtml(note.variant || '')}">${escapeHtml(t('Trace where this moisture comes from'))}</button>`
+          : '';
+        return `<div class="cell-why-next" data-cell-rain-source>
+            <span class="cell-why-next-kicker">${escapeHtml(t('Why so much is unexplained'))}</span>
+            ${reasons.map(text => `<p>${escapeHtml(text)}</p>`).join('')}
+            ${link}
+          </div>`;
+      }
+
       // An attribution that hid its residual would be a story rather than a
       // measurement, so every block preserves both fitted causes and residual.
       function renderClimateWhy(target, data) {
@@ -985,7 +1030,9 @@
             </div>`;
         };
         target.innerHTML = '<h4 data-i18n="Why is the climate here?">Why is the climate here?</h4>'
-          + block('temperature') + block('precipitation') + block('seasonality')
+          + block('temperature') + block('precipitation')
+          + rainSourceNote(data.precipitation?.source_note)
+          + block('seasonality')
           + '<div id="cell-why-extra"></div>'
           + `<p class="cell-grid-note">${escapeHtml(data.method || '')}</p>`;
       }

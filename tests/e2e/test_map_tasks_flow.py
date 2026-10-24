@@ -1,12 +1,18 @@
-"""Maps by question, from the 22 October 2026 experience audit.
+"""Maps by question, and the next step from a large rainfall residual.
 
-The layer browser holds about a hundred views. An author asking "what does
-the climate do" opens Maps by question, picks Climate & seasons, reads a line
-on each of its views and opens one, and the full list below still holds
-every view. At every width.
+Two author paths from the 22 October 2026 experience audit, at every width:
+
+* The layer browser holds about a hundred views. An author asking "what does
+  the climate do" opens Maps by question, picks Climate & seasons, reads a
+  line on each of its views and opens one, and the full list below still
+  holds every view.
+* "Explain this cell" on a cell watered mostly by recycled moisture says so
+  in plain words and links the moisture provenance map, which opens on the
+  recycled share.
 """
 from __future__ import annotations
 
+import numpy as np
 import pytest
 from playwright.sync_api import expect
 
@@ -14,6 +20,12 @@ from clipped_text import format_rows, scan
 
 
 pytestmark = pytest.mark.e2e
+
+#: A wet inland patch on the fixture's continent, watered by recycling: its
+#: rain is far above what latitude, wind fetch and terrain explain.
+PATCH = (slice(14, 18), slice(9, 14))
+CELL = (15, 11)
+
 
 def _wait_until_in_view(page, selector: str) -> None:
     """The row settles in view (the library scrolls to it smoothly)."""
@@ -32,6 +44,26 @@ def _not_clipped(page, within: str) -> None:
             if page.locator(row["selector"]).first.evaluate(
                 "(el, within) => Boolean(el.closest(within))", within)]
     assert not rows, "Clipped text:\n" + format_rows(rows)
+
+
+def _recycled_rain(world_dir) -> tuple[float, float]:
+    """Give the fixture saved moisture tracers and a wet recycled patch."""
+    path = world_dir / "world_data.npz"
+    with np.load(path, allow_pickle=False) as saved:
+        fields = {key: saved[key] for key in saved.files}
+    land = fields["land"]
+    rain = fields["precip_annual"].astype(np.float32).copy()
+    rain[PATCH] = 3000.0
+    recycled = np.where(land, 0.7 * rain, 0.0).astype(np.float32)
+    fields.update(
+        precip_annual=rain,
+        precip_recycled_source_mm=recycled,
+        precip_unresolved_source_mm=np.zeros_like(rain),
+        precip_ocean_source_mm=(rain - recycled).astype(np.float32))
+    np.savez_compressed(path, **fields)
+    height, width = land.shape
+    row, col = CELL
+    return 90 - (row + 0.5) * 180 / height, -180 + (col + 0.5) * 360 / width
 
 
 def test_climate_question_lists_its_views_and_opens_one(atlas_page):
@@ -102,3 +134,30 @@ def test_essentials_opens_on_the_questions(atlas_page):
     seasonal.click()
     page.wait_for_function("state.activeLayer === 'seasonal_range'")
     atlas_page.wait_for_map_ready()
+
+
+def test_recycled_rain_explains_itself_and_traces_its_moisture(atlas_page):
+    page = atlas_page.page
+    lat, lon = _recycled_rain(atlas_page.server.world_dir)
+    atlas_page.open_fixture_world()
+    page.evaluate("([lat, lon]) => inspectMapCell(lat, lon)", [lat, lon])
+    page.locator("#cell-inspector").wait_for(state="visible")
+    page.locator("#cell-why-run").click()
+    note = page.locator("[data-cell-rain-source]")
+    note.wait_for(state="visible", timeout=60_000)
+    expect(note).to_contain_text("Most of this rain is recycled: 70% of it evaporated")
+    link = note.locator("[data-cell-trace-moisture]")
+    expect(link).to_have_text("Trace where this moisture comes from")
+    link.scroll_into_view_if_needed()
+    _not_clipped(page, "[data-cell-rain-source]")
+
+    link.click()
+    page.wait_for_function("state.activeLayer === 'moisture_provenance'")
+    atlas_page.wait_for_map_ready()
+    assert "variant=recycled" in page.locator("#active-map-img").get_attribute("src")
+
+    # Ordinary ground on the same world has no such note.
+    page.evaluate("([lat, lon]) => inspectMapCell(lat, lon)", [26.25, 11.25])
+    page.locator("#cell-why-run").click()
+    page.locator("#cell-why .cell-why-block").first.wait_for(state="visible", timeout=60_000)
+    expect(page.locator("[data-cell-rain-source]")).to_have_count(0)

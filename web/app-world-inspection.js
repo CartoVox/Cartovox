@@ -95,6 +95,7 @@
           openGazetteer: id => services.gazetteerDomain.show(id),
           renameCanonicalName: actions.renameCanonicalNameFromMap,
           selectMapView: actions.selectMapView,
+          setMapVariant: (viewId, variant) => services.mapCatalogDomain?.setDynamicVariant?.(viewId, variant),
           requestTextInput: actions.requestTextInput,
           announce: actions.announceInteraction,
           onLoreChanged: saved => {
