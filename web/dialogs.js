@@ -137,6 +137,33 @@ function closeTextInputModal(value = null) {
   const focusTarget = textInputReturnFocus;
   textInputReturnFocus = null;
   focusTarget?.focus?.();
+  // The app behind this dialog is inert while it is open (modal-focus.js),
+  // and that lifts on a mutation callback, after this returns: focus on an
+  // inert control does not take, and Escape left focus on nothing. Try again
+  // once the app is live, unless something else has taken focus by then.
+  if (focusTarget && document.activeElement !== focusTarget) {
+    const retry = () => {
+      // The closed dialog's own button can still hold focus until the
+      // browser notices it is hidden; that is not focus taken elsewhere.
+      const current = document.activeElement;
+      const lost = !current || current === document.body
+        || elements.textInputModal?.contains?.(current);
+      if (focusTarget.isConnected && lost) focusTarget.focus?.();
+    };
+    Promise.resolve().then(retry);
+    requestFrame(retry);
+  }
+}
+
+/* What focus returns to when the dialog closes. A question that replaces
+   one still open (a review re-asked with its estimate, say) is asked from
+   inside the dialog, so it inherits the first question's opener rather than
+   a control that is about to be hidden. */
+function textInputOpener() {
+  const active = document.activeElement;
+  const inside = active && elements.textInputModal?.contains?.(active);
+  if (inside || !active || active === document.body) return textInputReturnFocus || active;
+  return active;
 }
 
 function setupTextInputModal() {
@@ -187,9 +214,10 @@ function requestConfirmation({ title, description, confirmLabel = 'Continue',
   // app's own copy formatting, and blocks assistive and automated use — a
   // click on "Adopt safely" simply did nothing with no feedback at all.
   if (!elements.textInputModal) return Promise.resolve(false);
+  const opener = textInputOpener();
   if (textInputResolver) closeTextInputModal(null);
   textInputMode = 'confirm';
-  textInputReturnFocus = document.activeElement;
+  textInputReturnFocus = opener;
   const parentDialog = textInputReturnFocus?.closest?.('[role="dialog"][aria-modal="true"]');
   if (parentDialog && parentDialog !== elements.textInputModal) {
     textInputUnderlay = parentDialog;
@@ -240,12 +268,13 @@ function focusWhenShown(control, select = false) {
 
 function requestTextInput({ title, description, initial = '', confirmLabel = 'Save', multiline = false, second = null, assist = null }) {
   if (!elements.textInputModal) return Promise.resolve(null);
+  const opener = textInputOpener();
   if (textInputResolver) closeTextInputModal(null);
   textInputMode = 'text';
   if (elements.textInputEyebrow) {
     elements.textInputEyebrow.textContent = t('Author input');
   }
-  textInputReturnFocus = document.activeElement;
+  textInputReturnFocus = opener;
   elements.textInputTitle.textContent = said(title) || t('Author input');
   elements.textInputDescription.textContent = said(description) || t('Enter a value');
   elements.textInputSubmit.textContent = said(confirmLabel);
