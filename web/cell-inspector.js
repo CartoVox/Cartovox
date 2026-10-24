@@ -749,8 +749,11 @@
           ? `<a href="#" class="cell-region-link" data-ui-action="open-land-region" data-land-region="${escapeHtml(nr.id)}">${escapeHtml(nr.name || nr.label)}</a>`
           : cellValue(naturalRegionName);
         if (elements.cellInspectorTitle) {
-          elements.cellInspectorTitle.textContent =
-            `${(isWater ? e.biome : nr.name || e.biome) || 'Unclassified'} · ${s.water_body || s.kind || 'unknown'}`;
+          // A built island is the author's own ground, titled by its name,
+          // not by the natural region round it as plain land.
+          elements.cellInspectorTitle.textContent = s.built_island && !isWater
+            ? `${s.built_island.name || t('Built island')} · ${t('Built ground')}`
+            : `${(isWater ? e.biome : nr.name || e.biome) || 'Unclassified'} · ${s.water_body || s.kind || 'unknown'}`;
         }
         if (!elements.cellInspectorBody) return;
         // A settlement at this cell gets the same place-action row as its

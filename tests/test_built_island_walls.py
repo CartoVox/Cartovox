@@ -128,3 +128,42 @@ def test_the_world_maps_tiles_draw_one_clean_wall(rebuilt, view):  # noqa: F811
         span = np.ptp(points, axis=0)
         assert span.max() > scale, "a loop smaller than a cell"
 
+
+# ---------------------------------------------------------------------------
+# The cell inspector on a built island
+# ---------------------------------------------------------------------------
+
+def test_why_here_says_the_author_built_it_not_the_climate(rebuilt):  # noqa: F811
+    from world.cell_inspector import inspect_world_cell
+    # The named one (its record keeps the first's lat/lon: read its middle).
+    lat, lon = bi.centre(rebuilt.islands[1])
+    cell = inspect_world_cell(str(rebuilt.world), lat, lon)
+    assert cell["surface"]["built_island"]["name"] == "Harbour Mole"
+    target = next(row for row in cell["why_here"]["targets"] if row["id"] == "biome")
+    # On main: "Biome · Built ground", "a deterministic classification of the
+    # saved climate", with the Köppen code as the decisive evidence.
+    assert target["label"] == "Built ground · Harbour Mole"
+    assert target["classification"] == "author-built ground"
+    assert "built by the author" in target["summary"]
+    assert "not classified from the climate" in target["summary"]
+    decisive = {row["label"] for row in target["evidence"] if row["role"] == "decisive"}
+    assert decisive == {"Built by the author", "Height", "Sealed and paved"}
+
+
+def test_the_inspector_is_titled_by_the_island_as_built_ground():
+    import shutil
+    if not shutil.which("node"):
+        pytest.skip("node is required to exercise browser modules")
+    from test_cell_inspector_module import _cell, _run
+    cell = _cell()
+    cell["surface"] = {"kind": "land", "elevation_m": 4,
+                       "built_island": {"id": "edit_x", "name": "Harbour Mole"}}
+    cell["ecology"] = {"biome": "Built ground", "biome_id": PAVED}
+    result = _run(f"""
+      const controller=cellInspector.create({{...baseContext,
+        fetch:async()=>({{ok:true,json:async()=>({json.dumps(cell)})}})}});
+      await controller.inspect(0,0);
+      process.stdout.write(JSON.stringify({{title:title.textContent}}));
+    """)
+    # On main: "Second Vale · land".
+    assert result["title"] == "Harbour Mole · Built ground"

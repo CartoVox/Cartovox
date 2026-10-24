@@ -269,6 +269,53 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
             ], row=row, column=column, latitude=latitude,
             longitude=longitude,
             limitation="A grid-cell water class is not a chart: no soundings or hazards are implied."))
+    elif biome_id is not None and isinstance(surface.get("built_island"), Mapping):
+        # A built island's Built ground is the author's, not the climate's
+        # (world/built_islands.py): the classifier gives its cells their own
+        # class whatever the Köppen code says, so the climate explains nothing.
+        island = surface["built_island"]
+        subject = str(island.get("name") or "Built island")
+        targets.append(_target(
+            "biome", f"Built ground · {subject}", subject,
+            "This ground was built by the author as a built island: paved stone "
+            "standing at its own height behind a sea wall. It is not classified "
+            "from the climate; whatever the climate here, its cells are Built ground.",
+            "author-built ground",
+            [
+                _evidence(
+                    "Built by the author", subject,
+                    "decisive", source_map="biomes",
+                    source_map_label="Biomes",
+                    inspector_section="cell-section-ground",
+                    inspector_label="Ground & plate", source_field="elevation_nudges",
+                    note="A built island in the world's edits sets this ground and its class."),
+                _evidence(
+                    "Height", _number(surface.get("elevation_m"), " m"),
+                    "decisive", source_map="relief",
+                    source_map_label="Physical relief",
+                    inspector_section="cell-section-ground",
+                    inspector_label="Ground & plate", source_field="elevation",
+                    note="Protected: every rebuild, erosion and the sea's wear keep it "
+                         "flat at the height the author set."),
+                _evidence(
+                    "Sealed and paved", "no soil, no river, no lake",
+                    "decisive", source_map="biomes",
+                    source_map_label="Biomes",
+                    inspector_section="cell-section-life",
+                    inspector_label="Life", source_field="sealed_runoff_mask",
+                    note="Paving has no soil or canopy; no river rises on it and no "
+                         "lake fills it, and water reaching it runs on in culverts."),
+                _evidence(
+                    "Climate", str((climate.get("koppen") or {}).get("code") or "not recorded"),
+                    "supporting", source_map="koppen",
+                    source_map_label="Köppen climate",
+                    inspector_section="cell-section-climate",
+                    inspector_label="Climate", source_field="koppen",
+                    note="The weather over the paving; it does not decide its class."),
+            ], row=row, column=column, latitude=latitude,
+            longitude=longitude,
+            limitation="A built island is the author's construction; its streets and "
+                       "buildings are not drawn at the grid's scale."))
     elif biome_id is not None:
         subject = str(ecology.get("biome") or "Biome")
         koppen = climate.get("koppen") or {}
