@@ -15,6 +15,9 @@ This note grows as the work lands.
 - The reading takes "ancient observatories" and other old buildings as
   history, not old land, and a reported clash can be settled with Not what I
   meant.
+- Loading a recipe that has no World Brief leaves an empty brief on the
+  Create sheet, as its confirmation says, instead of keeping the previous
+  one.
 
 ## Imported and drawn worlds
 
@@ -105,6 +108,11 @@ This note grows as the work lands.
 - A town's distance to the sea, and whether it is a port, read the same in
   Find places, its dossier, Travel and Settlement Studio, with a note on
   what the map can measure.
+- Zoomed in on the World map, capital and seat plans are drawn at their true
+  size: a capital is about a kilometre across, with houses of 5-20 m like
+  Settlement Studio towns, and city sheets carry a 250 m scale bar. A town
+  plan's river is the World map's own river, meeting its line at the town's
+  edge; towns the map shows no river through have none.
 
 ## Writing, lore and history
 
