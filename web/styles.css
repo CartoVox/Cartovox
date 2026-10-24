@@ -6835,16 +6835,23 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
   stroke-width: 1.4;
   vector-effect: non-scaling-stroke;
 }
-.campaign-pin text {
+/* Place names keep one size on screen whatever the map's size; the overlay
+   carries plate units per screen pixel (campaign.js campaignPlaceNames). */
+.campaign-pin text, .campaign-label-more text, .campaign-label-list text {
   fill: #fff;
   paint-order: stroke;
   stroke: rgba(8,10,14,.94);
-  stroke-width: 3px;
+  stroke-width: calc(3px * var(--campaign-label-unit, 1));
   stroke-linejoin: round;
-  font-size: var(--text-2xs);
+  font-size: calc(var(--text-2xs) * var(--campaign-label-unit, 1));
   font-weight: 600;
   pointer-events: none;
 }
+/* A "+N" mark: the names folded into it open on click. */
+.campaign-label-more { cursor: pointer; outline: none; }
+.campaign-label-more text { fill: var(--dock-accent-hi); pointer-events: all; }
+.campaign-label-more:focus-visible text, .campaign-label-more:hover text { text-decoration: underline; }
+.campaign-label-list text { font-weight: 500; }
 .campaign-pin.is-secret { opacity: .32; }
 .campaign-pin.is-secret circle { stroke-dasharray: 2 2; }
 

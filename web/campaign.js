@@ -806,21 +806,26 @@ function renderCampaignMap(campaign = activeCampaign()) {
   const categories = new Map((state.loreMapData?.categories || []).map(row => [row.id, row]));
   const features = (state.loreMapData?.features || []).filter(feature =>
     state.campaignPlayerMode ? campaignFeatureIsVisible(feature, campaign) : true);
+  const tracks = (campaign.tracks || []).filter(track =>
+    !state.campaignPlayerMode || track.player_visible);
+  const names = campaignPlaceNames(campaign, features, tracks);
   // Pins, tracks and handles are drawn by the shared annotation renderer,
   // so a campaign mark and a Chronicle mark project and split the same way.
   const featureMarkup = features.map(feature => {
     const revealed = campaignFeatureIsVisible(feature, campaign);
     const colour = categories.get(feature.category)?.colour || '#e4b85f';
-    const labelled = ['capitals', 'wonders', 'story_pins'].includes(feature.category);
     return annotations.pointMarkup(feature.lon, feature.lat, {
       className: `campaign-pin ${revealed ? 'is-revealed' : 'is-secret'}`,
       colourVar: annotations.COLOUR_VARIABLES.campaignPin, colour, radius: 4.8, labelOffset: 9,
-      label: labelled ? feature.name : '', title: feature.name,
+      title: feature.name, attributes: { 'data-campaign-place': feature.id },
     });
-  }).join('');
+  }).join('')
+    // The names go over every pin, so a neighbour's disc never covers one.
+    + features.filter(feature => names.shown.has(feature.id)).map(feature => annotations.pointMarkup(feature.lon, feature.lat, {
+      className: `campaign-pin campaign-pin-name ${campaignFeatureIsVisible(feature, campaign) ? 'is-revealed' : 'is-secret'}`,
+      radius: 0, labelOffset: 9, label: feature.name,
+    })).join('') + names.markup;
 
-  const tracks = (campaign.tracks || []).filter(track =>
-    !state.campaignPlayerMode || track.player_visible);
   const trackMarkup = tracks.map(track => {
     const paths = annotations.pathMarkup(track.coordinates, {
       line: 'campaign-track-line', shadow: 'campaign-track-shadow',
@@ -837,6 +842,53 @@ function renderCampaignMap(campaign = activeCampaign()) {
   // Endpoints commonly coincide with city pins. Keep author drag handles on
   // top so the pin cannot swallow pointerdown; route lines ignore pointers.
   el.overlay.innerHTML = featureMarkup + trackMarkup;
+}
+
+/* The overview writes the names the table needs first and folds the rest
+   into "+N" marks that open on click (web/campaign-labels.js). Names are a
+   fixed size on screen, so a bigger map has room for more of them. */
+let campaignOpenCluster = null;
+function campaignPlaceNames(campaign, features, tracks) {
+  const labels = globalThis.AtlasCampaignLabels;
+  const overlay = document.getElementById('campaign-map-overlay');
+  const width = overlay?.getBoundingClientRect?.().width || 0;
+  const unit = width > 0 ? 1000 / width : 1;
+  overlay?.style?.setProperty('--campaign-label-unit', unit.toFixed(4));
+  const candidates = features.filter(feature =>
+    ['capitals', 'wonders', 'story_pins'].includes(feature.category) && feature.name);
+  if (!labels) return { shown: new Set(candidates.map(feature => feature.id)), markup: '' };
+  const project = (lon, lat) => (Number.isFinite(lon) && Number.isFinite(lat) ? annotations.projectWorld(lon, lat) : null);
+  const at = feature => project(Number(feature.lon), Number(feature.lat));
+  const near = (feature, points, reach) => {
+    const here = at(feature);
+    return Boolean(here) && points.some(point => point && Math.hypot(point.x - here.x, point.y - here.y) <= reach);
+  };
+  const journeyPoints = tracks.flatMap(track => (track.coordinates || []).map(point => project(Number(point[0]), Number(point[1]))));
+  const partyPoints = (campaign.tokens || []).filter(token => token.kind === 'party'
+    && (!state.campaignPlayerMode || token.player_visible)).map(token => project(Number(token.lon), Number(token.lat)));
+  const questIds = new Set((campaign.quests || []).filter(quest => quest.status === 'open'
+    && (!state.campaignPlayerMode || quest.player_visible)).flatMap(quest => quest.feature_ids || []));
+  const context = {
+    journey: new Set(candidates.filter(feature => near(feature, journeyPoints, 6)).map(feature => feature.id)),
+    party: new Set(candidates.filter(feature => near(feature, partyPoints, 8)).map(feature => feature.id)),
+    quest: questIds,
+  };
+  const items = candidates.map(feature => ({ ...at(feature), id: feature.id, label: feature.name,
+    radius: 4.8, priority: labels.priority(feature, context) })).filter(item => Number.isFinite(item.x));
+  const { shown, clusters } = labels.thin(items, { unit, offset: 9 });
+  const byId = new Map(items.map(item => [item.id, item]));
+  const markup = clusters.map(cluster => {
+    const anchor = byId.get(cluster.id);
+    const written = shown.has(cluster.id);
+    const dx = written ? 9 + (String(anchor.label).length * 6.1 + 4) * unit : 7 * unit;
+    const open = campaignOpenCluster === cluster.id;
+    const members = cluster.members.map(id => byId.get(id)?.label).filter(Boolean);
+    const more = `<g class="campaign-label-more" role="button" tabindex="0" aria-expanded="${open}" data-campaign-cluster="${escapeHtml(cluster.id)}" transform="translate(${(cluster.x + dx).toFixed(2)} ${cluster.y.toFixed(2)})"><text y="4">+${members.length}</text><title>${escapeHtml(members.join(', '))}</title></g>`;
+    if (!open) return more;
+    const lines = members.map((name, index) => `<text x="0" y="${((index + 1) * 13 * unit).toFixed(2)}">${escapeHtml(name)}</text>`).join('');
+    return more + `<g class="campaign-label-list" transform="translate(${(cluster.x + 9).toFixed(2)} ${(cluster.y + 6 * unit).toFixed(2)})">${lines}</g>`;
+  }).join('');
+  return { shown, markup };
 }
 
 function renderCampaignLinks(campaign) {
@@ -1591,6 +1643,33 @@ function setupCampaignStudio() {
   };
   listen(el.overlay, 'pointerup', finishDrag);
   listen(el.overlay, 'pointercancel', finishDrag);
+  // A folded "+N" opens its names; a second click, or one elsewhere, folds it.
+  const openCluster = target => {
+    const cluster = target?.closest?.('[data-campaign-cluster]');
+    const next = cluster ? cluster.dataset.campaignCluster : null;
+    campaignOpenCluster = next && next !== campaignOpenCluster ? next : null;
+    renderCampaignMap();
+    if (campaignOpenCluster) el.overlay.querySelector(`[data-campaign-cluster="${CSS.escape(campaignOpenCluster)}"]`)?.focus?.();
+  };
+  listen(el.overlay, 'click', event => {
+    if (event.target.closest('[data-campaign-cluster]') || campaignOpenCluster) openCluster(event.target);
+  });
+  listen(el.overlay, 'keydown', event => {
+    if ((event.key === 'Enter' || event.key === ' ') && event.target.closest?.('[data-campaign-cluster]')) {
+      event.preventDefault();
+      openCluster(event.target);
+    }
+  });
+  // The names are a fixed size on screen: a resized map re-fits them.
+  if (typeof ResizeObserver === 'function' && el.overlay) {
+    let width = 0;
+    new ResizeObserver(entries => {
+      const next = Math.round(entries[0]?.contentRect?.width || 0);
+      if (!next || Math.abs(next - width) < 24) return;
+      width = next;
+      renderCampaignMap();
+    }).observe(el.overlay);
+  }
   listen(el.regions, 'click', async event => {
     const open = event.target.closest('[data-campaign-open-region]');
     const remove = event.target.closest('[data-campaign-delete-region]');
