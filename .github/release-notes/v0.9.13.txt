@@ -4,6 +4,15 @@ Delta V12 is the twelfth Delta release. Everything below is new or fixed
 since Delta V11, which was shared with invited testers on 23 October 2026.
 This note grows as the work lands.
 
+## Create
+
+- Create no longer carries nations, tongues, placed areas or a tectonic plan
+  from an earlier session into a new world without showing you: Describe
+  lists them, each with Remove, and Build asks once before including them.
+- Reset all is now New brief: it also clears everything Create remembers
+  between sessions, can be undone while the page is open, and resetting app
+  settings clears it too.
+
 ## Imported and drawn worlds
 
 - Imported and drawn maps have a Candidates step before Build. Choose from
