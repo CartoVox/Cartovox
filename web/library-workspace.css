@@ -128,6 +128,45 @@
 #app .library-continue-facts dd { margin: 0; color: var(--ink-2); overflow-wrap: anywhere; white-space: pre-line; }
 #app .library-continue-more:empty { display: none; }
 #app .library-continue-more { grid-column: 1 / -1; min-width: 0; border-top: 1px solid var(--rule); padding-top: var(--space-2); }
+
+/* A returning author's Library opened on one world filling the window, so
+   the other worlds started below it (hands-on report, 2026-10-24). On a
+   laptop or wider the world is a band: its name, Resume and its details
+   side by side, beside a map sized to the window's height rather than its
+   width, so the shelf of other worlds begins in the first view. */
+@media (min-width: 900px) {
+  #app .library-continue {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-3) var(--space-5);
+    padding: var(--space-4) var(--space-5) var(--space-3);
+    margin-bottom: var(--space-4);
+  }
+  #app .library-continue-media {
+    min-height: 0;
+    height: clamp(150px, 26vh, 300px);
+    width: auto;
+  }
+  #app .library-continue-media.has-book-cover { height: clamp(150px, 26vh, 300px); width: calc(clamp(150px, 26vh, 300px) * 2); }
+  #app .library-continue-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, .9fr);
+    grid-template-areas: "lead details" "actions details";
+    align-items: start;
+    align-self: stretch;
+    gap: var(--space-3) var(--space-5);
+    padding: var(--space-2) 0;
+  }
+  #app .library-continue-lead { grid-area: lead; gap: var(--space-2); }
+  #app .library-continue-actions { grid-area: actions; align-self: end; }
+  #app .library-continue-body h2 { font-size: clamp(var(--text-3xl), 2.6vw, var(--text-5xl)); }
+  #app .library-continue-details {
+    grid-area: details;
+    align-self: stretch;
+    border-top: 0;
+    border-left: 1px solid var(--rule);
+    padding: 0 0 0 var(--space-4);
+  }
+}
 /* One row at every width. Narrow windows scroll within this bar; keyboard
    focus brings each complete, labelled action into view. */
 #app .library-actions {
