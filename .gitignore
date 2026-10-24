@@ -332,3 +332,4 @@ services/delta-service/node_modules/
 !/docs/interface-language-review.md
 !docs/scientific-evidence/import-candidates-2026-10-23/*.md
 !docs/scientific-evidence/lake-settling-2026-10-23/*.md
+!docs/scientific-evidence/town-hysteresis-2026-10-24/*.md

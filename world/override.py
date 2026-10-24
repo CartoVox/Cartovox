@@ -2085,6 +2085,10 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
 
     # 6. Civilization, then fantasy (so blight can tax travel), then roads
     step("civilisation: suitability and hearth selection", phase="civilisation")
+    # A whole rebuild holds each settlement where it stood unless its ground
+    # really changed: the places name continuity keeps the names of.
+    standing = (_continuity.previous_cells(names_before, grid)
+                if _continuity.applies(names_before, story_seed) else None)
     civ = Civilization(
         grid, cfg, elev, land, clim, hyd, biome_id, canopy, aridity,
         surface=surface, resources=resources, groundwater=terrain.aquifers,
@@ -2093,7 +2097,8 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
         # anything, and duplicating that gate here is how the two paths drift.
         farming=domestication["farming_potential"],
         anchors=brief_anchors,
-        adopt=_unhomed_realms(nation_brief, brief_anchors), held=held).run()
+        adopt=_unhomed_realms(nation_brief, brief_anchors), held=held,
+        previous=standing).run()
     if (getattr(cfg, "civilisation", "full") == "none"
             and (nation_brief.get("realms") or drawn_cities)):
         # "No peoples at all" promises to leave out what was drawn; it must
@@ -2235,6 +2240,10 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
         solves = ((terrain.published.get("local_rebuild") or {}).get("solves") or [])
         if solves:
             solves[-1]["peoples"] = kept
+    # The sites the next rebuild will hold, and whether it would choose them
+    # again: only then does a checkpoint answer it (stage_checkpoint._fixed_point).
+    civ.standing_next = _continuity.standing_cells(grid, civ)
+    civ.settled = civ.settles(civ.standing_next)
     from .domestication import summarise as _summarise_domestication
     published: Dict[str, Any] = {
         "domestication": {key: value for key, value in dict(

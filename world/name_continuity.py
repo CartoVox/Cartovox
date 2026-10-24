@@ -109,10 +109,7 @@ def current_sites(grid: Any, stats: Mapping[str, Any], civ: Any,
     there is nothing to carry.
     """
     sites: Dict[str, Any] = {"cities": _settlement_points(grid, civ), "realm_seats": {},
-                             "authored": {"cities": sorted(
-                                 f"{prefix}{index}" for prefix, attribute in SETTLEMENT_LISTS
-                                 for index, site in enumerate(getattr(civ, attribute, None) or [], 1)
-                                 if isinstance(site, Mapping) and site.get("author_name"))}}
+                             "authored": {"cities": _authored(civ)}}
     cradles = len(getattr(civ, "cradles", None) or [])
     seats = list(getattr(settle, "realm_seats", None) or []) if settle is not None else []
     for owner, seat in enumerate(seats[cradles:], cradles + 1):
@@ -398,6 +395,12 @@ def names_in_use(named: Mapping[str, Any]) -> List[str]:
     return out
 
 
+def _authored(civ: Any) -> List[str]:
+    return sorted(f"{prefix}{index}" for prefix, attribute in SETTLEMENT_LISTS
+                  for index, site in enumerate(getattr(civ, attribute, None) or [], 1)
+                  if isinstance(site, Mapping) and site.get("author_name"))
+
+
 def _settlement_points(grid: Any, civ: Any) -> Dict[str, List[float]]:
     points = {}
     for prefix, attribute in SETTLEMENT_LISTS:
@@ -434,6 +437,45 @@ def previous_grid_rows(before: Optional[Mapping[str, Any]]) -> Optional[int]:
     except (TypeError, ValueError):
         return None
     return rows or None
+
+
+def previous_cells(before: Optional[Mapping[str, Any]], grid: Any) -> Optional[Dict[str, List[int]]]:
+    """The saved world's settlements as cells of this grid, by tier, in their saved order.
+
+    What a whole rebuild holds its towns to (world/civilization.Civilization
+    ``previous``): the same places name continuity keeps the names of. None
+    on a grid of another size, where every settlement is placed afresh, and
+    a site the author named is theirs to place, not one to hold.
+    """
+    if not before or grid_changed(before, grid):
+        return None
+    sites = before.get("sites") or {}
+    authored = set((sites.get("authored") or {}).get("cities") or [])
+    h, w = int(grid.h), int(grid.w)
+    cells: Dict[str, List[int]] = {}
+    for prefix, attribute in SETTLEMENT_LISTS:
+        rows = []
+        for key, point in (sites.get("cities") or {}).items():
+            key = str(key)
+            if key[:1] != prefix or not key[1:].isdigit() or key in authored:
+                continue
+            try:
+                lat, lon = float(point[0]), float(point[1])
+            except (TypeError, ValueError, IndexError):
+                continue
+            row = int(round((90.0 - lat) / 180.0 * h - 0.5))
+            col = int(round((lon + 180.0) / 360.0 * w - 0.5)) % w
+            if 0 <= row < h:
+                rows.append((int(key[1:]), row * w + col))
+        cells[attribute] = [cell for _number, cell in sorted(rows)]
+    return cells if any(cells.values()) else None
+
+
+def standing_cells(grid: Any, civ: Any) -> Optional[Dict[str, List[int]]]:
+    """What :func:`previous_cells` will read back of this placement on the next rebuild."""
+    return previous_cells({"sites": {"cities": _settlement_points(grid, civ),
+                                     "authored": {"cities": _authored(civ)}},
+                           "grid_rows": int(grid.h)}, grid)
 
 
 def grid_changed(before: Optional[Mapping[str, Any]], grid: Any) -> bool:

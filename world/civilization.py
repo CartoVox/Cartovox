@@ -13,6 +13,8 @@ Yellow River are all that pattern. Rain-fed temperate farmland scores well too,
 but it produces broad settlement rather than a hearth.
 """
 
+from types import SimpleNamespace
+
 import numpy as np
 
 from .sphere import jump_flood_distance, smoothstep
@@ -47,6 +49,19 @@ OASIS_TOWN_BONUS = 0.25
 #: road has to make; across the semi-arid band it moved a town in four.
 OASIS_TOWN_DESERT_ARIDITY = 0.4
 OASIS_TOWN_STEPPE_ARIDITY = 0.6
+
+#: How far a saved settlement's score may fall below the site that would
+#: take its place before a whole rebuild moves it (`Civilization.previous`).
+#: An island built in the open sea moved the score at settlements 2,000 km
+#: and more away by 0.08% at the median, 1.4% at the 95th percentile and 5%
+#: at the 99th (400 sites, 8 worlds), and 24 names moved there; held at 5%,
+#: 3 did, each a site whose own ground changed (its river fell 14-25% or
+#: its biome turned, and its soil with it) and lost 5.6-24% of its score.
+#: Losing a river costs a site more than this (w_water is 0.13 of the
+#: weights), and a town on ground lowered into the sea or a lake, or under
+#: a ridge that cost it 12-14%, was placed again in the measurements
+#: (docs/scientific-evidence/town-hysteresis-2026-10-24).
+HOLD_MARGIN = 0.05
 
 
 CRADLE_TYPES = [
@@ -223,7 +238,8 @@ def shore_distance_km(grid, land, coast_dist, nearest_sea):
 class Civilization:
     def __init__(self, grid, cfg, elev, land, climate, hydro, biome_id, canopy,
                  aridity, surface=None, resources=None, farming=None,
-                 anchors=None, adopt=None, groundwater=None, held=None):
+                 anchors=None, adopt=None, groundwater=None, held=None,
+                 previous=None):
         self.g = grid
         self.cfg = cfg
         self.elev = elev
@@ -253,6 +269,19 @@ class Civilization:
         # The saved world's peoples, held outside the area a local rebuild
         # reaches (world/local_peoples.py): its suitability scale and sites.
         self.held = held
+        # The saved world's settlements, as cells by tier in their saved
+        # order (world/name_continuity.previous_cells), on a whole rebuild.
+        # A greedy top-N moves a marginal town for any edit anywhere: an
+        # island in the open sea shifts the planet's rain by a fraction of a
+        # percent, and a town that won its slot by less than that loses it.
+        # So each one keeps its place unless the site that would take it
+        # scores more than HOLD_MARGIN better (`_hold`). None: a new world,
+        # chosen afresh.
+        self.previous = previous or {}
+        # What the selection itself chose, by tier (`pick_centres`), and
+        # whether it held a saved site over a better new one doing it.
+        self.selected = None
+        self.substituted = False
 
     # ------------------------------------------------------------------
 
@@ -456,6 +485,36 @@ class Civilization:
         blk = work.reshape(h, w)
         blk[sel] = np.where(dd < min_sep_km, 0.0, blk[sel])
 
+    @staticmethod
+    def _hold(work, idx, standing):
+        """The site to take instead of ``idx``: the best saved one still
+        standing, unless ``idx`` scores more than HOLD_MARGIN better.
+
+        A saved site the tier has excluded, or on ground that no longer
+        scores (sea, a lake, ice, sealed ground), is not standing. One that
+        lost more than the margin to ground that really changed -- a river
+        moved, the land raised or drowned -- gives way.
+        """
+        if not standing or idx in standing:
+            return idx
+        held = max(standing, key=lambda cell: float(work[cell]))
+        if work[held] > 0.02 and work[held] >= (1.0 - HOLD_MARGIN) * work[idx]:
+            return int(held)
+        return idx
+
+    @staticmethod
+    def _in_saved_order(picks, saved):
+        """The saved sites among ``picks`` in their saved order, in the slots
+        saved sites took: a capital's number is its place in the list, and
+        two hearths that kept their sites but traded rank traded every name
+        the realms and peoples carry. A new site keeps the slot it was taken in.
+        """
+        rank = {}
+        for position, cell in enumerate(saved):
+            rank.setdefault(int(cell), position)
+        kept = iter(sorted((cell for cell in picks if cell in rank), key=rank.get))
+        return [next(kept) if cell in rank else cell for cell in picks]
+
     def pick_centres(self):
         """
         Greedy selection with a minimum separation on the sphere, per tier.
@@ -469,9 +528,7 @@ class Civilization:
         how settlement works: the ground near a great city is the *most* settled
         ground there is.
         """
-        g, cfg = self.g, self.cfg
-        w = g.w
-        base = self.suitability.reshape(-1)
+        cfg = self.cfg
         # "Don't add towns" has to mean none. The counts below only ever
         # displaced invented places one for one, so an author who pinned
         # three towns and asked for nothing more still got seven hearths.
@@ -479,38 +536,125 @@ class Civilization:
         if mode == "none":
             self.cradles, self.secondary, self.towns = [], [], []
             return self.cradles, self.secondary
-        exclude = self._exclude
+        anchored, pinned_secondary, anchor_by_index = self._anchor_sites()
+        authored = mode == "authored"
+        if self.held is not None and not authored:
+            self.selected = None
+            return self._pick_held(anchored, pinned_secondary, anchor_by_index)
+        chosen = self._choose(self.previous, anchored, pinned_secondary, anchor_by_index, authored)
+        anchored, pinned_secondary = chosen.anchored, chosen.pinned_secondary
+        seeded = chosen.seeded
+        second_idx = pinned_secondary + seeded + chosen.secondary
+        town_idx = chosen.towns
+        # The placement's own choice, for the next rebuild to be checked
+        # against (`settles`); what the author placed is not in it.
+        self.selected = {"cradles": chosen.cradles, "seeded": seeded,
+                         "secondary": chosen.secondary, "towns": town_idx}
+        self.substituted = chosen.substituted
 
-        placed = []
-        # Author anchors first. They are not scored against each other or
-        # against the map: an author who pinned a homeland has already made
-        # the decision that selection would otherwise make.
-        #
-        # An anchor names the tier it belongs in. A pinned capital is a
-        # founding hearth; a town the author marked on the canvas is a
-        # second-tier centre, because a town that quietly outranked every
-        # hearth the model chose would answer a request nobody made. Anchors
-        # that name no tier are founding hearths, which is what the nation
-        # brief has always meant by one.
+        # Anchored sites lead the cradle list, so a briefed realm is a
+        # founding hearth rather than an afterthought.
+        cradle_idx = anchored + [i for i in chosen.cradles if i not in anchored]
+        self.cradles = [self._describe(i, True) for i in cradle_idx]
+        self.secondary = [self._describe(i, False) for i in second_idx]
+        self._mark_anchors(anchor_by_index)
+        # A landmass seat is the only city on its continent, so it has to
+        # outrank the realm-seat cut however modest its farmland is. Without
+        # this a continent gains a city and stays 100% wilderness -- a named
+        # dot on ground nobody rules.
+        seeded_set = set(seeded)
+        for rec, idx in zip(self.secondary, second_idx):
+            rec["landmass_seat"] = idx in seeded_set
+        self.towns = [self._describe(i, False) for i in town_idx]
+        self._mark_ports()
+        return self.cradles, self.secondary
+
+    def _anchor_sites(self):
+        """The author's anchors: founding hearths, second-tier centres, and
+        each anchor by its cell.
+
+        Author anchors come first. They are not scored against each other or
+        against the map: an author who pinned a homeland has already made
+        the decision that selection would otherwise make.
+
+        An anchor names the tier it belongs in. A pinned capital is a
+        founding hearth; a town the author marked on the canvas is a
+        second-tier centre, because a town that quietly outranked every
+        hearth the model chose would answer a request nobody made. Anchors
+        that name no tier are founding hearths, which is what the nation
+        brief has always meant by one.
+        """
         anchored = []
         pinned_secondary = []
         anchor_by_index = {}
         for anchor in self.anchors:
             index = int(anchor.get("index", -1))
-            if not (0 <= index < base.size) or index in anchor_by_index:
+            if not (0 <= index < self.suitability.size) or index in anchor_by_index:
                 continue
             anchor_by_index[index] = anchor
             if str(anchor.get("tier") or "cradle") == "secondary":
                 pinned_secondary.append(index)
             else:
                 anchored.append(index)
-        placed.extend(anchored)
-        placed.extend(pinned_secondary)
+        return anchored, pinned_secondary, anchor_by_index
 
-        def take(n, min_sep_km, diversify_types=False, score=None):
+    def settles(self, standing):
+        """Whether a rebuild holding ``standing`` would choose this placement again.
+
+        ``standing`` is this placement's sites as the next rebuild reads them
+        (world/name_continuity.standing_cells); a checkpoint answers that
+        rebuild only if it would (world/stage_checkpoint._fixed_point). Where
+        they are the sites chosen and none was held over a better site, each
+        step takes again the site it took. Otherwise -- a site held over a
+        better one, which the next rebuild would weigh against the sites
+        this one placed, or a town the author moved or removed -- the
+        selection is asked again.
+        """
+        if self.selected is None:
+            return True
+        chosen = self.selected
+
+        def same(cradles, seeded, secondary, towns):
+            # A capital's number is its place in the list. A centre or town
+            # standing on a cell it stood on keeps its number whatever order
+            # it was taken in (name_continuity.keep_places).
+            return (list(cradles) == list(chosen["cradles"])
+                    and sorted(seeded) == sorted(chosen["seeded"])
+                    and sorted(secondary) == sorted(chosen["secondary"])
+                    and sorted(towns) == sorted(chosen["towns"]))
+
+        standing = standing or {}
+        anchors = {int(anchor.get("index", -1)) for anchor in self.anchors}
+        kept = {tier: [cell for cell in standing.get(tier) or [] if cell not in anchors]
+                for tier in ("cradles", "secondary", "towns")}
+        if (not self.substituted and kept["cradles"] == list(chosen["cradles"])
+                and sorted(kept["secondary"]) == sorted(chosen["seeded"] + chosen["secondary"])
+                and sorted(kept["towns"]) == sorted(chosen["towns"])):
+            return True
+        mode = str(getattr(self.cfg, "civilisation", "full") or "full")
+        again = self._choose(standing, *self._anchor_sites(), mode == "authored")
+        return same(again.cradles, again.seeded, again.secondary, again.towns)
+
+    def _choose(self, previous, anchored, pinned_secondary, anchor_by_index, authored):
+        """The cells each tier chooses, holding the sites in ``previous`` (by
+        tier, as ``self.previous`` holds them) where they still stand.
+
+        Sets nothing on the placement, so a rebuild can also ask what the
+        next one would choose (:meth:`settles`).
+        """
+        g, cfg = self.g, self.cfg
+        w = g.w
+        base = self.suitability.reshape(-1)
+        exclude = self._exclude
+        anchored, pinned_secondary = list(anchored), list(pinned_secondary)
+        placed = list(anchored) + list(pinned_secondary)
+        substituted = []
+
+        def take(n, min_sep_km, diversify_types=False, score=None, standing=()):
             work = (base if score is None else score).copy()
             for idx in placed:
                 exclude(work, idx, min_sep_km)
+            standing = list(standing)
             out = []
             site_types = set()
             for _ in range(n):
@@ -534,13 +678,17 @@ class Civilization:
                                 alternatives.append(candidate)
                         if alternatives:
                             idx = max(alternatives, key=lambda candidate: work[candidate])
+                held = self._hold(work, idx, standing)
+                if held != idx:
+                    substituted.append(idx)
+                idx = held
                 out.append(idx)
                 site_types.add(self._site_kind(idx))
                 exclude(work, idx, min_sep_km)
             placed.extend(out)
             return out
 
-        def seed_unclaimed_landmasses(min_sep_km, min_area_km2):
+        def seed_unclaimed_landmasses(min_sep_km, min_area_km2, standing=()):
             """
             One centre on every substantial landmass that the global draw
             missed entirely.
@@ -579,14 +727,17 @@ class Civilization:
                 if vals[j] <= 0.02:
                     continue
                 idx = int(flat[j])
+                labels = _lab.reshape(-1)
+                held = self._hold(work, idx, [cell for cell in standing
+                                              if int(labels[cell]) == c["id"]])
+                if held != idx:
+                    substituted.append(idx)
+                idx = held
                 out.append(idx)
                 exclude(work, idx, min_sep_km)
             placed.extend(out)
             return out
 
-        authored = mode == "authored"
-        if self.held is not None and not authored:
-            return self._pick_held(anchored, pinned_secondary, anchor_by_index)
         # An anchored realm fills a cradle slot rather than adding one. The
         # author pinned where a founding hearth goes, not that the world
         # should have one more of them; the brief's own realm count is the
@@ -603,8 +754,9 @@ class Civilization:
                 1 for idx in anchored if not anchor_by_index[idx].get("added")))
         # A realm briefed by name alone still needs a hearth to be a realm.
         wanted = max(wanted, len(self.adopt))
-        cradle_idx = take(
-            wanted, cfg.cradle_min_separation_km, diversify_types=True)
+        cradle_idx = self._in_saved_order(take(
+            wanted, cfg.cradle_min_separation_km, diversify_types=True,
+            standing=previous.get("cradles") or ()), previous.get("cradles") or ())
         if authored and not anchored and pinned_secondary:
             # Only towns were placed: the best-sited of them leads, so realms
             # and lore start from one of the author's own places.
@@ -614,14 +766,15 @@ class Civilization:
 
         sec_sep = cfg.cradle_min_separation_km * 0.42
         seeded = ([] if authored else
-                  seed_unclaimed_landmasses(sec_sep, cfg.settled_landmass_min_km2))
+                  seed_unclaimed_landmasses(sec_sep, cfg.settled_landmass_min_km2,
+                                            standing=previous.get("secondary") or ()))
         # A pinned town fills a second-tier slot rather than adding one, for
         # the same reason a pinned homeland fills a cradle slot: the author
         # said where a town goes, not that the world should hold one more.
-        second_idx = pinned_secondary + seeded + (
+        second_idx = (
             [] if authored else take(
                 max(0, cfg.n_secondary - len(seeded) - len(pinned_secondary)),
-                sec_sep))
+                sec_sep, standing=previous.get("secondary") or ()))
         # A third tier. Twenty-one places on a planet is a diagram; a regional
         # plate needs somewhere for a traveller to sleep between them. These
         # never appear on a world sheet -- there they would be a rash of specks.
@@ -635,24 +788,12 @@ class Civilization:
         # ones there are most of.
         town_idx = [] if authored else take(
             max(0, cfg.n_towns - len(anchored) - len(pinned_secondary)),
-            cfg.town_min_separation_km, score=self._town_score())
+            cfg.town_min_separation_km, score=self._town_score(),
+            standing=previous.get("towns") or ())
 
-        # Anchored sites lead the cradle list, so a briefed realm is a
-        # founding hearth rather than an afterthought.
-        cradle_idx = anchored + [i for i in cradle_idx if i not in anchored]
-        self.cradles = [self._describe(i, True) for i in cradle_idx]
-        self.secondary = [self._describe(i, False) for i in second_idx]
-        self._mark_anchors(anchor_by_index)
-        # A landmass seat is the only city on its continent, so it has to
-        # outrank the realm-seat cut however modest its farmland is. Without
-        # this a continent gains a city and stays 100% wilderness -- a named
-        # dot on ground nobody rules.
-        seeded_set = set(seeded)
-        for rec, idx in zip(self.secondary, second_idx):
-            rec["landmass_seat"] = idx in seeded_set
-        self.towns = [self._describe(i, False) for i in town_idx]
-        self._mark_ports()
-        return self.cradles, self.secondary
+        return SimpleNamespace(anchored=anchored, pinned_secondary=pinned_secondary,
+                               cradles=cradle_idx, seeded=seeded, secondary=second_idx,
+                               towns=town_idx, substituted=bool(substituted))
 
     def _mark_anchors(self, anchor_by_index):
         # Preserve the stable realm roster identity on the hearth it pinned,

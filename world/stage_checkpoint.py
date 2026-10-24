@@ -983,11 +983,11 @@ def _fixed_point(ctx: SimpleNamespace, sim: SimpleNamespace, held: Capture) -> T
     """The key for the next rebuild, what it would decide afresh, or why not.
 
     The simulation reads back three things the rebuild itself rewrites: where
-    each town stood (so a town that is still the same place keeps its
-    number), the seam of the map, and the preserved-terrain snapshot. A
-    checkpoint is only good for the next rebuild if reading them back would
-    lead to the same simulation, so each is checked here by asking the same
-    question the next rebuild would ask.
+    each town stood (so a town that is still the same place keeps its number,
+    and its site unless its ground changed), the seam of the map, and the
+    preserved-terrain snapshot. A checkpoint is only good for the next
+    rebuild if reading them back would lead to the same simulation, so each
+    is checked here by asking the same question the next rebuild would ask.
     """
     from . import name_continuity as continuity
     from .override import _resolved_config_for_world, get_world_overrides
@@ -1049,6 +1049,12 @@ def _fixed_point(ctx: SimpleNamespace, sim: SimpleNamespace, held: Capture) -> T
             if len(again) != len(rows) or any(a is not b for a, b in zip(again, rows)):
                 return None, {}, "towns would be numbered differently"
         decided["settlement_order"] = order
+        # Town sites: the next rebuild holds each settlement where this one
+        # left it (Civilization.previous). It must choose this placement again.
+        standing = continuity.previous_cells(names_after, ctx.grid)
+        if (standing != getattr(sim.civ, "standing_next", standing)
+                or not getattr(sim.civ, "settled", True)):
+            return None, {}, "towns held to their sites would be placed differently"
         renumbering = getattr(sim.settle, "seat_renumbering", None)
         if renumbering is not None:
             seats = ((names_after or {}).get("sites") or {}).get("realm_seats") or {}
