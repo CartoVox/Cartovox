@@ -416,6 +416,22 @@
   --text-5xl:  1.875rem;   /* 30px  display */
   --text-6xl:  2.625rem;   /* 42px  expressive Library titles */
 
+  /* --- heading scale: the steps every working screen shares -------------
+     A panel's title, a section inside it and an item are the shell's
+     instrument face at one weight; the names of the author's own works
+     (worlds, scenes) keep the reading serif; the Library's own name is the
+     one expressive title, and it is capped so a long name does not fill
+     two huge lines at laptop width. tests/test_heading_scale.py holds the
+     surfaces to these steps. */
+  --heading-face:    var(--sans);
+  --heading-weight:  550;
+  --heading-page:    var(--text-3xl);
+  --heading-panel:   var(--text-xl);
+  --heading-section: var(--text-lg);
+  --heading-item:    var(--text-md);
+  --heading-work:    var(--text-xl);
+  --heading-hero:    clamp(var(--text-3xl), 2.2vw, var(--text-6xl));
+
   /* --- density ---------------------------------------------------------- */
   /* Two control tiers only: primary controls and the smaller controls that
      live inside panels and sub-menus. */
