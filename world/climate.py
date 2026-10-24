@@ -106,7 +106,25 @@ SUBTROPICAL_RIDGE_SHIFT_DEG = 4.0
 #: and once the land boost no longer carried the monsoon to 25° its sinking
 #: air held the summer 30-35° drier than before; at 0.6 it is 8.6 (packet
 #: docs/scientific-evidence/tropical-heat-lows-2026-10-23).
-RIDGE_SUMMER_WEAKENING = 0.6
+#: The summer ridge falls where the land's heat lows stand, not around the
+#: whole latitude: the summer subtropics are monsoon lows over the continents
+#: and anticyclones over the oceans, and the oceans' highs are the monsoons'
+#: own response (Rodwell & Hoskins 2001, J. Climate 14:3192-3211). The Azores
+#: high is broader and stronger in summer than in winter (Davis et al. 1997,
+#: J. Climate 10:728-744), and the southern oceans' highs keep their closed
+#: summer form (Seager et al. 2003, J. Climate 16:1948-1966). Over the open
+#: sea only the summer Hadley cell's own weakness is left
+#: (``RIDGE_SUMMER_WEAKENING_SEA``): the southern oceans' ridge, with little
+#: land under it, is lower in summer than in winter. Under a continent the
+#: ridge loses ``RIDGE_SUMMER_WEAKENING``, by the land's share within the heat
+#: lows' reach (``RIDGE_HEAT_LOW_SMOOTHING_KM``). Taken around the whole
+#: latitude at 0.6 it weakened the ocean highs too: the trades fell to 6.0 m/s
+#: against Earth's 7-8 (Risien & Chelton 2008, J. Phys. Oceanogr.
+#: 38:2379-2413) and the summer westerlies to 4.3-4.6, half their winter
+#: speed (packet docs/scientific-evidence/summer-ridge-over-oceans-2026-10-23).
+RIDGE_SUMMER_WEAKENING = 0.75
+RIDGE_SUMMER_WEAKENING_SEA = 0.2
+RIDGE_HEAT_LOW_SMOOTHING_KM = 2000.0
 #: The equatorial trough's width, degrees of latitude (the e-folding of its
 #: Gaussian), and how much wider it runs over land. Over the oceans the ITCZ
 #: is a narrow line of converging trades; over the tropical continents the
@@ -927,7 +945,7 @@ class Climate:
 
     def pressure_field(self, temp, decl, *, _land_pull=None, _thermal_weight=None,
                        _sea_decl=None, _sea_level_lift=None, _latent=None,
-                       _monsoon=None):
+                       _monsoon=None, _ridge_weakening=None):
         """
         Modeled sea-level pressure anomaly in hPa, not absolute pressure.
 
@@ -960,7 +978,8 @@ class Climate:
         y = lat - itcz_line
         # The subtropical ridge follows the sun far less than the ITCZ does,
         # and not further over land: the summer monsoon's trough is not the
-        # subtropical high's. It weakens in summer (``RIDGE_SUMMER_WEAKENING``).
+        # subtropical high's. It weakens in summer under the land's heat lows
+        # (``RIDGE_SUMMER_WEAKENING``).
         y_ridge = lat - sun * SUBTROPICAL_RIDGE_SHIFT_DEG
 
         he, fe = cfg.hadley_edge_deg, cfg.ferrel_edge_deg
@@ -977,7 +996,9 @@ class Climate:
         p = (
             -EQUATORIAL_TROUGH_HPA * np.exp(-((y / trough_width) ** 2))
             + SUBTROPICAL_RIDGE_HPA * np.exp(-(((np.abs(y_ridge) - he) / 13.0) ** 2))
-            * (1.0 - RIDGE_SUMMER_WEAKENING * np.clip(sun * np.sign(lat), 0.0, 1.0))
+            * (1.0 - (self._ridge_summer_weakening() if _ridge_weakening is None
+                      else _ridge_weakening)
+               * np.clip(sun * np.sign(lat), 0.0, 1.0))
             - subpolar * np.exp(-(((np.abs(lat) - fe) / np.where(
                 np.abs(lat) < fe, SUBPOLAR_TROUGH_EQUATORWARD_DEG,
                 SUBPOLAR_TROUGH_POLEWARD_DEG)) ** 2))
@@ -1022,6 +1043,16 @@ class Climate:
         p = p * float(cfg.surface_pressure_bar)
 
         return g.smooth(p, passes=6, weight=0.5)
+
+    def _ridge_summer_weakening(self):
+        """The share of the subtropical ridge the summer solstice takes,
+        cell by cell: ``RIDGE_SUMMER_WEAKENING`` under the land's heat lows,
+        ``RIDGE_SUMMER_WEAKENING_SEA`` over the open sea, by the land's share
+        within ``RIDGE_HEAT_LOW_SMOOTHING_KM``."""
+        share = np.clip(self.g.smooth_km(self.land.astype(float),
+                                         RIDGE_HEAT_LOW_SMOOTHING_KM), 0.0, 1.0)
+        return (RIDGE_SUMMER_WEAKENING_SEA
+                + (RIDGE_SUMMER_WEAKENING - RIDGE_SUMMER_WEAKENING_SEA) * share)
 
     def _westerly_season_strength(self, temp):
         """Each hemisphere's subpolar trough depth this season, as a share of
@@ -2500,6 +2531,7 @@ class Climate:
         # by seasonal workers, so a later run rebuilds them from its inputs.
         damping = self._thermal_damping()
         land_pull = g.smooth(self.land.astype(float), passes=10, weight=0.6)
+        ridge_weakening = self._ridge_summer_weakening()
         thermal_weight = self._thermal_pressure_weight()
         sea_level_lift = self._sea_level_lift()
         # The heat lows of the rain an earlier solve left (the soil year's
@@ -2532,7 +2564,7 @@ class Climate:
                 t, decl, _land_pull=land_pull, _thermal_weight=thermal_weight,
                 _sea_decl=self.declination(ph - ITCZ_SEA_LAG_YEARS),
                 _sea_level_lift=sea_level_lift, _latent=latent,
-                _monsoon=season_monsoon(i))
+                _monsoon=season_monsoon(i), _ridge_weakening=ridge_weakening)
             uu, vv = self.surface_wind(
                 *self.winds(p, _constants=wind_constants), _ratio=surface_ratio)
             prelim_u.append(uu)
@@ -2730,7 +2762,7 @@ class Climate:
                     t, decl, _land_pull=land_pull, _thermal_weight=thermal_weight,
                     _sea_decl=worker.declination(ph - ITCZ_SEA_LAG_YEARS),
                     _sea_level_lift=sea_level_lift, _latent=latent,
-                    _monsoon=season_monsoon(si))
+                    _monsoon=season_monsoon(si), _ridge_weakening=ridge_weakening)
                 uu, vv = worker.winds(p, _constants=wind_constants)
                 su, sv = worker.surface_wind(uu, vv, _ratio=surface_ratio)
                 window_inputs = None
