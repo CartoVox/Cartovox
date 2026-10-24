@@ -2502,6 +2502,12 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
     top: var(--map-tool-card-bottom, 150px);
     max-height: calc(100% - var(--map-tool-card-bottom, 150px) - var(--world-readout-clearance, var(--world-workspace-bottom)));
   }
+  /* A tool's bottom sheet stops under those cards too: the real-detail
+     offer, which comes up by itself on a deep zoom, lay over the open
+     Landmarks sheet's title. */
+  #app #tab-studio .studio-layout:has(:is(.map-split-labels, .map-hd-card, .map-real-detail):not([hidden])) #map-viewport > .world-tool-drawer:not(.is-enlarged) {
+    max-height: calc(100% - var(--map-tool-card-bottom, 150px) - var(--world-readout-clearance, var(--world-bar-clearance, 112px)));
+  }
   #app #tab-studio .map-panel-grip { display: none; }
 }
 }

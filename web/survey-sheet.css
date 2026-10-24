@@ -2267,12 +2267,16 @@ body.cmdk-open .ui-tip { display: none; }
    where the HD region card it opens will stand. */
 #app .map-real-detail {
   position: absolute; left: 12px; top: 118px; z-index: 6;
-  max-width: calc(100% - 24px); padding: 6px 6px 6px var(--space-3);
+  max-width: calc(100% - 24px); padding: 6px 36px 6px var(--space-3);
   border: 1px solid var(--dock-line-strong); border-radius: 0;
   background: var(--dock-surface); color: var(--dock-ink); backdrop-filter: blur(14px);
   box-shadow: var(--shadow-instrument);
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
 }
+/* The close stays in the card's corner, as every map card's does: in a
+   phone's width the offer wraps, and the close went with Automatically onto
+   the second line. */
+#app .map-real-detail-close { position: absolute; top: 6px; right: var(--space-1); }
 #app .map-real-detail[hidden],
 #app .map-real-detail > [hidden] { display: none; }
 #app .map-real-detail-text { font: 500 var(--text-sm)/1.3 var(--sans); color: var(--dock-ink-2); }
