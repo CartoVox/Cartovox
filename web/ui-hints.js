@@ -308,6 +308,12 @@
       if (element.getAttribute('data-tip') === text) return;
       element.setAttribute('data-tip', text);
       if (tipOwner === element && tip && tip.classList.contains('is-visible')) {
+        // Emptied under the pointer (a disabled reason withdrawn as a
+        // search finishes, by `title = ''`): an empty box is not a tip.
+        if (!tipTextFor(element) && !tipNameFor(element)) {
+          hideTip(element);
+          return;
+        }
         fillTip(element, said(element, text));
         place(element);
       }
