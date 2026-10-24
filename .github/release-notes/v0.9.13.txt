@@ -74,6 +74,10 @@ This note grows as the work lands.
   changes: a prepared Sculpt stroke you can look at, discard or apply, or a
   setting whose reach is outlined on the map. After the rebuild the panel
   says whether the repair cleared or reduced the warning.
+- A story pin you have already placed can be switched between a landmark and
+  a place of magic from its panel in Sculpt; the change waits with your
+  other edits, can be undone, and applying it rebuilds only the names, lore
+  and maps.
 
 ## Render Studio
 
