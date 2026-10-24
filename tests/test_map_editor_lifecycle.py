@@ -81,15 +81,21 @@ fetches[0].resolve({ok: true, json: async () => ({operations: [{id: 'late'}]})})
   await bodyLoading;
   assert.equal(JSON.stringify([editor.pendingEdits, editor.history, editor.redoStack,
     editor.appliedEdits, editor.appliedBaseline]), draft);
-  // A dismissed/reopened editor must not continue a stale author dialog.
+  // A dismissed/reopened editor must not continue a stale author dialog:
+  // the story pin's one form, answered after the editor was remounted,
+  // neither saves nor stages anything.
   let answer, prompts = 0;
-  window.AtlasEditorBridge = {requestTextInput() {
+  const formNode = () => ({append() {}, focus() {}, value: 'Old pin', checked: false});
+  document.createElement = formNode;
+  window.AtlasEditorBridge = {requestConfirmation() {
     prompts++; return new Promise(resolve => {answer = resolve;});
   }};
+  const requests = fetches.length;
   const prompting = editor.promptStoryPin(1, 2);
-  editor.dispose(); editor.init(); answer('Old pin'); await prompting;
+  editor.dispose(); editor.init(); answer(true); await prompting;
   assert.equal(prompts, 1);
   assert.equal(editor.pendingEdits.custom_pois.length, 0);
+  assert.equal(fetches.length, requests);
   let highlights = 0;
   editor.syncPreviewOverlay = () => {};
   editor.pickReachKm = () => 0;

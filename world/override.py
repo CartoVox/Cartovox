@@ -142,6 +142,79 @@ def save_world_overrides(world_dir: str, data: Dict[str, Any]):
     atomic_write_json(path, normalise_overrides(data))
 
 
+#: The longest a story pin's words may be: its name, what it is, its lore.
+STORY_PIN_LIMITS = {"name": 120, "kind": 80, "description": 20000}
+
+
+def add_story_pin(world_dir: str, raw: Any) -> Dict[str, Any]:
+    """Save a new story pin with the author's words, straight away.
+
+    A pin's name, kind and lore are the author's material, so they are kept
+    the moment they are written, as an edited lore page is. The simulation
+    never reads a pin: it reaches the names, lore, gazetteer and maps at the
+    next rebuild, which starts at the names when nothing the simulation
+    reads has changed (world/stage_checkpoint.py). Until then it is one of
+    ``unbuilt_story_pins``.
+    """
+    from .edit_schema import normalise_operation, valid_edit_id
+
+    if not isinstance(raw, Mapping):
+        raise ValueError("Send the story pin as an object")
+    name = str(raw.get("name") or "").strip()
+    if not name:
+        raise ValueError("Give the story pin a name")
+    try:
+        lat, lon = float(raw.get("lat")), float(raw.get("lon"))
+    except (TypeError, ValueError):
+        raise ValueError("A story pin needs a latitude and longitude") from None
+    if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
+        raise ValueError("A story pin's latitude is -90 to 90 and its longitude -180 to 180")
+    pin_id = str(raw.get("id") or "")
+    if not valid_edit_id(pin_id):
+        raise ValueError("A story pin needs an edit identity")
+    words = {key: str(raw.get(key) or "").strip() for key in ("kind", "description")}
+    for key, limit in STORY_PIN_LIMITS.items():
+        if len(name if key == "name" else words[key]) > limit:
+            raise ValueError(f"A story pin's {key} is at most {limit} characters")
+    overrides = get_world_overrides(world_dir)
+    if any(str(row.get("id")) == pin_id for row in overrides.get("custom_pois") or []):
+        raise ValueError("That story pin is already saved")
+    pin = normalise_operation("custom_pois", {
+        "id": pin_id, "name": name, "lat": lat, "lon": lon,
+        "kind": words["kind"] or "Landmark",
+        "magical": raw.get("magical") is True,
+        "description": words["description"],
+    }, len(overrides.get("custom_pois") or []))
+    overrides.setdefault("custom_pois", []).append(pin)
+    save_world_overrides(world_dir, overrides)
+    return pin
+
+
+def unbuilt_story_pins(world_dir: str) -> list:
+    """Story pins saved since the last rebuild, which are not in the world yet.
+
+    The active revision keeps the edits its rebuild was made from; a pin
+    saved straight away (``add_story_pin``) is in ``overrides.json`` alone
+    until the next rebuild. A world with no revision to compare says none.
+    """
+    from .manifest import load_manifest, read_json, revision_file
+
+    revision = str((load_manifest(world_dir) or {}).get("active_revision") or "")
+    try:
+        path = revision_file(world_dir, revision, "overrides.json")
+    except ValueError:
+        return []
+    built = read_json(path, {}) if path else {}
+    built_ids = {str(row.get("id")) for row in (built or {}).get("custom_pois") or []
+                 if isinstance(row, Mapping)}
+    try:
+        current = get_world_overrides(world_dir)
+    except UnreadableProjectFile:
+        return []
+    return [str(row["id"]) for row in current.get("custom_pois") or []
+            if str(row.get("id")) not in built_ids]
+
+
 def set_story_pin_players(world_dir: str, pin_id: Any, shown: Any) -> Dict[str, Any]:
     """Tick or untick one story pin's Players box, in place.
 

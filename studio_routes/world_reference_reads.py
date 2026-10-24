@@ -425,7 +425,7 @@ def get_edits(world_id: str, world_dir: str, _query: Query,
               _params: Mapping[str, str]) -> JsonResponse:
     from world.edit_schema import SCHEMA_VERSION, flatten_operations
     from world.manifest import UnreadableProjectFile
-    from world.override import get_world_overrides
+    from world.override import get_world_overrides, unbuilt_story_pins
 
     manifest = load_manifest(world_dir) or {}
     try:
@@ -438,6 +438,8 @@ def get_edits(world_id: str, world_dir: str, _query: Query,
         "active_revision": manifest.get("active_revision"),
         "operations": flatten_operations(overrides),
         "overrides": overrides,
+        # Saved since the last rebuild, and not in the world's maps yet.
+        "unbuilt_story_pins": unbuilt_story_pins(world_dir),
     })
 
 

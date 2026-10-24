@@ -129,29 +129,26 @@ def test_write_a_scene_here_is_a_reachable_dialog(atlas_page):
     expect(page.locator('#scene-start-modal')).to_be_hidden()
 
 
-def test_story_pin_questions_and_the_rebuild_review_are_reachable_dialogs(atlas_page):
+def test_the_story_pin_form_and_the_rebuild_review_are_reachable_dialogs(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
-    # The Story pin tool asks these three questions where the map is clicked.
+    # The Story pin tool asks in one form where the map is clicked (R01):
+    # every field and choice named, focus in its first field.
     page.evaluate('void window.mapEditor.promptStoryPin(12.5, -40)')
     dialog = page.locator('#text-input-modal:not(.hidden)')
-    # The landmark-or-magic question (c21de08b) asks with two buttons and no
-    # field; the others take a typed answer.
-    for title, answer, action, buttons in [
-            ('Name this story pin', 'The Lantern', 'Continue', ['Cancel', 'Continue']),
-            ('Choose a landmark kind', 'Observatory', 'Continue', ['Cancel', 'Continue']),
-            ('Is The Lantern a place of magic?', None, 'A landmark',
-             ['Cancel', 'A place of magic', 'A landmark']),
-            ('Add story-pin lore', 'A dome above the harbour.', 'Add story pin',
-             ['Cancel', 'Add story pin'])]:
-        expect(page.locator('#text-input-title')).to_have_text(title)
-        assert_dialog_is_exposed(atlas_page, dialog, title, buttons)
-        if answer is not None:
-            field = dialog.locator('#text-input-value:visible, #text-input-textarea:visible')
-            field.fill(answer)
-        dialog.get_by_role('button', name=action, exact=True).click()
+    expect(page.locator('#text-input-title')).to_have_text('Add a story pin')
+    assert_dialog_is_exposed(atlas_page, dialog, 'Add a story pin', [
+        'Name', 'What it is', 'A landmark', 'A place of magic', 'Lore in your words',
+        'Cancel', 'Save story pin'])
+    name = dialog.get_by_label('Name', exact=True)
+    expect(name).to_be_focused()
+    name.fill('The Lantern')
+    dialog.get_by_label('What it is').fill('Observatory')
+    dialog.get_by_label('Lore in your words').fill('A dome above the harbour.')
+    dialog.get_by_role('button', name='Save story pin', exact=True).click()
     expect(dialog).to_be_hidden()
-    page.wait_for_function('window.mapEditor.pendingEdits.custom_pois.length === 1')
+    # Saved with the world at once; the rebuild that adds it is the author's to start.
+    page.wait_for_function('window.mapEditor.unbuiltStoryPins.size === 1')
     # The rebuild review asks in the same dialog before anything is rebuilt.
     review = page.locator('#btn-apply-resimulate')
     if not review.is_visible():

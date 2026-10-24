@@ -119,6 +119,42 @@ def patch_campaigns(_world_id: str, world_dir: str, body: Body,
         return JsonResponse(error_body(exc, str(exc)), 400)
 
 
+def patch_story_pins(world_id: str, world_dir: str, body: Body,
+                     _params: Mapping[str, str]) -> JsonResponse:
+    """Save a new story pin with the author's words at once (no re-simulation).
+
+    The pin reaches the names, lore and maps at the next rebuild, which the
+    author starts when ready (world/override.py add_story_pin).
+    """
+    from world.jobs import REGISTRY
+    from world.override import add_story_pin, unbuilt_story_pins
+    from world.world_reproduction import check_submission
+
+    if REGISTRY.running(world_id):
+        return JsonResponse(error_body(Text(
+            "This world is rebuilding. Add the story pin when the rebuild finishes.")), 409)
+    revision = str((load_manifest(world_dir) or {}).get("active_revision") or "legacy")
+    if str(body.get("active_revision") or "") != revision:
+        return JsonResponse({**error_body(Text(
+            "This world changed after it was opened. Reload it, then add the story pin.")),
+            "active_revision": revision}, 409)
+    pin = body.get("pin")
+    try:
+        check_submission(world_dir, {"custom_pois": [pin] if isinstance(pin, Mapping) else []})
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc), "reason": "held_world"}, 409)
+    except UnreadableProjectFile as exc:
+        return unreadable_project_file(exc)
+    try:
+        saved = add_story_pin(world_dir, pin)
+    except UnreadableProjectFile as exc:
+        return unreadable_project_file(exc)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    return JsonResponse({"pin": saved, "active_revision": revision,
+                         "unbuilt_story_pins": unbuilt_story_pins(world_dir)})
+
+
 def patch_story_pin_players(_world_id: str, world_dir: str, body: Body,
                             _params: Mapping[str, str]) -> JsonResponse:
     """Tick or untick one story pin's Players box (no re-simulation)."""
@@ -645,6 +681,7 @@ WORLD_MUTATION_ROUTES = (
     _world_route("/api/worlds/{world_id}/hotspots", "hotspots", patch_hotspots),
     _world_route("/api/worlds/{world_id}/story-pins/players", "story-pins/players",
                  patch_story_pin_players),
+    _world_route("/api/worlds/{world_id}/story-pins", "story-pins", patch_story_pins),
     _world_route("/api/worlds/{world_id}/names/batch", "names/batch",
                  patch_names_batch),
     _world_route("/api/worlds/{world_id}/names", "names", patch_name),

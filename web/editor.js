@@ -220,6 +220,9 @@ class MapEditor {
     this.appliedBaseline = [];
     this.appliedOverrideTemplate = {};
     this.appliedRevision = 'legacy';
+    // Story pins saved since the last rebuild: in the world's saved edits,
+    // not in its maps until the next rebuild (world/override.py).
+    this.unbuiltStoryPins = new Set();
     this.selectedAppliedEditId = null;
     this._savedAppliedDraft = null;
     this._savedAppliedRevision = null;
@@ -1318,6 +1321,12 @@ class MapEditor {
         : woodland === terrain + regions
           ? `${count} — the hatching marks where you asked for forest (green) or clearing (brown)`
           : `${count} — hatching marks painted forest (green) and clearings (brown)`;
+    } else if (this.unbuiltPinCount()) {
+      // Saved with the author's words; what the rebuild that takes it in does.
+      const count = this.unbuiltPinCount();
+      text = (count === 1 ? editorText('1 story pin is saved and not in the maps yet.')
+        : editorText('{count} story pins are saved and not in the maps yet.', { count }))
+        + ` ${editorText('{review} starts at the names: the ground, climate and peoples are kept, and the names, lore, dossiers and maps are made again with it.', editorButtonNames())}`;
     } else {
       // At rest the line is silent: the active tool card says how to use
       // the tool, and the header says nothing is pending.
@@ -5363,7 +5372,7 @@ class MapEditor {
       && document.getElementById('editor-toolbar')?.open);
     // Staged places are the Sculptor's own, drawn whenever it is out; the
     // marker under the pointer only while the landmarks are.
-    const marks = open && this.previewVisible ? api.pendingMarks(this.pendingEdits) : [];
+    const marks = open && this.previewVisible ? api.pendingMarks(this.stagedEdits()) : [];
     this.decorateLandmarks(null, marks);
     const shown = this.landmarksVisible();
     const hover = shown ? this.landmarkHover : null;
@@ -5412,6 +5421,7 @@ class MapEditor {
         Array.isArray(data.operations) ? data.operations : []);
       this.appliedOverrideTemplate = structuredClone(data.overrides || {});
       this.appliedRevision = String(data.active_revision || 'legacy');
+      this.unbuiltStoryPins = new Set((data.unbuilt_story_pins || []).map(String));
       const canRestoreDraft = this._savedAppliedDraft
         && this._savedAppliedRevision === this.appliedRevision;
       this.appliedEdits = structuredClone(
@@ -5436,6 +5446,7 @@ class MapEditor {
       if (!this.isCurrent(lifecycle)) return;
       this.appliedEdits = [];
       this.appliedBaseline = [];
+      this.unbuiltStoryPins = new Set();
       // Keep a revision-keyed local draft intact across a transient request
       // failure.  It will be restored or discarded only after a later
       // successful response tells us which revision is active.
@@ -5452,6 +5463,25 @@ class MapEditor {
   appliedEditsChanged() {
     return window.AtlasSculptPreview?.appliedEditsChanged(
       this.appliedBaseline, this.appliedEdits) || false;
+  }
+
+  /** Story pins saved since the last rebuild that the next one will add. */
+  unbuiltPinCount() {
+    if (!this.unbuiltStoryPins?.size) return 0;
+    return this.appliedEdits.filter(operation => operation.bucket === 'custom_pois'
+      && operation.enabled !== false
+      && this.unbuiltStoryPins.has(String(operation.id))).length;
+  }
+
+  /** The pending edits with the story pins saved since the last rebuild:
+      both are drawn as staged until a rebuild puts them in the maps. */
+  stagedEdits() {
+    const saved = this.appliedEdits.filter(operation => operation.bucket === 'custom_pois'
+      && operation.enabled !== false
+      && this.unbuiltStoryPins.has(String(operation.id)));
+    if (!saved.length) return this.pendingEdits;
+    return { ...this.pendingEdits,
+      custom_pois: [...(this.pendingEdits.custom_pois || []), ...saved] };
   }
 
   appliedChangeCount() {
@@ -5586,6 +5616,11 @@ class MapEditor {
       if (result) {
         description.textContent += ` · ${({ river: 'kept as a river', partial: 'partly dry',
           dry: 'dry', sea: 'no land under it' })[this.riverLineApi().outcome(result)] || ''}`;
+      }
+      // Saved with the author's words; in the maps after the next rebuild.
+      if (operation.bucket === 'custom_pois' && this.unbuiltStoryPins.has(String(operation.id))) {
+        description.textContent += ` · ${editorText('saved, not in the maps yet')}`;
+        item.classList.add('is-unbuilt');
       }
       identifier.textContent = operation.id || 'legacy';
       item.append(title, description, identifier, actions);
@@ -6825,62 +6860,87 @@ class MapEditor {
     this.renderPreviewOverlays();
   }
 
+  /* A story pin in one form: its name, what it is, a landmark or a place
+     of magic, and its lore in the author's words. It is saved the moment
+     it is added (world/override.py add_story_pin), as an edited lore page
+     is; the names, lore, dossiers and maps take it in at the next rebuild,
+     which starts at the names and which the author starts when ready. */
   async promptStoryPin(lat, lon) {
     const lifecycle = this._lifecycleEpoch;
     if (this._disposed) return;
     const app = editorAppBridge();
-    if (typeof app.requestTextInput !== 'function') {
+    if (typeof app.requestConfirmation !== 'function') {
       this.flashFeedback(editorText('Story-pin editor is not ready yet. Try again in a moment.'));
       return;
     }
-    const name = await app.requestTextInput({
-      title: editorText('Name this story pin'),
-      description: editorText('Landmark at {lat}°, {lon}°', { lat, lon }),
-      initial: 'The Citadel of the Sun',
-      confirmLabel: editorText('Continue'),
+    const form = storyPinForm();
+    const pending = app.requestConfirmation({
+      eyebrow: editorText('Story pin'),
+      title: editorText('Add a story pin'),
+      description: editorText('At {lat}°, {lon}°.', { lat, lon }),
+      confirmLabel: editorText('Save story pin'),
+      content: form.box,
+      wide: true,
     });
-    if (!this.isCurrent(lifecycle)) return;
-    if (!name) return;
-    const kind = await app.requestTextInput({
-      title: editorText('Choose a landmark kind'),
-      description: editorText('Examples: fortress, ancient ruins, dungeon, holy shrine.'),
-      initial: 'Fortress',
-      confirmLabel: editorText('Continue'),
+    // The name is what the form asks for first.
+    form.name.focus?.();
+    const answer = await pending;
+    if (!this.isCurrent(lifecycle) || !answer) return;
+    const pin = window.AtlasSculptPreview?.prepareOperation('custom_pois', {
+      name: form.name.value.trim().slice(0, 120) || editorText('Story pin'),
+      lat,
+      lon,
+      kind: form.kind.value.trim().slice(0, 80) || 'Landmark',
+      magical: Boolean(form.magic.checked),
+      description: form.lore.value.trim(),
     });
-    if (!this.isCurrent(lifecycle)) return;
-    if (kind === null) return;
-    // An observatory is a landmark unless the author says it is magic: only
-    // a place of magic takes the world's magic (its source, cost and limits).
-    const nature = typeof app.requestConfirmation === 'function'
-      ? await app.requestConfirmation({
-        eyebrow: editorText('Story pin'),
-        title: editorText('Is {name} a place of magic?', { name }),
-        description: editorText('A landmark is written as an ordinary place. A place of magic also takes this world’s magic: its source, cost and limits are suggested for it.'),
-        confirmLabel: editorText('A landmark'),
-        alternativeLabel: editorText('A place of magic'),
-      })
-      : true;
-    if (!this.isCurrent(lifecycle)) return;
-    if (!nature) return;
-    const desc = await app.requestTextInput({
-      title: editorText('Add story-pin lore'),
-      description: editorText('Optional public or private context for this landmark.'),
-      initial: 'An ancient pre-Cataclysm stronghold guarded by celestial stone sentinels.',
-      confirmLabel: editorText('Add story pin'),
-      multiline: true,
-    });
-    if (!this.isCurrent(lifecycle)) return;
-    if (desc === null) return;
+    if (!pin) return;
+    await this.saveStoryPin(pin, lifecycle);
+  }
 
-    this.recordOperation('custom_pois', {
-      name: name,
-      lat: lat,
-      lon: lon,
-      kind: kind || 'Landmark',
-      magical: nature === 'alternative',
-      description: desc
-    });
-    this.flashFeedback(editorText('Added Story Pin: "{name}"', { name }));
+  /* Save a new pin to the world straight away. A world that cannot take it
+     now (rebuilding, changed since it was opened, held as it is) keeps it as
+     a pending edit instead, words and all, and says why. */
+  async saveStoryPin(pin, lifecycle = this._lifecycleEpoch) {
+    const worldId = this.currentWorldId;
+    const keepPending = reason => {
+      this.recordOperation('custom_pois', pin);
+      this.flashFeedback(editorText('{name} is kept as a pending edit: {reason}',
+        { name: pin.name, reason }));
+    };
+    if (!worldId || !this._appliedLoaded) {
+      keepPending(editorText('the saved edits are still loading'));
+      return;
+    }
+    try {
+      const response = await this.request(
+        `/api/worlds/${encodeURIComponent(worldId)}/story-pins`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            active_revision: this.appliedRevision,
+            pin: {
+              id: pin.id, name: pin.name, lat: pin.lat, lon: pin.lon,
+              kind: pin.kind, magical: pin.magical, description: pin.description,
+            },
+          }),
+        });
+      if (!this.isCurrent(lifecycle) || this.currentWorldId !== worldId) return;
+      const data = await response.json();
+      if (!response.ok) throw new Error(editorSaid(data, 'error') || editorText('The story pin was not saved'));
+      // Into the saved edits and the draft alike, so a change to another
+      // applied edit still carries it.
+      const saved = { bucket: 'custom_pois', ...data.pin };
+      this.appliedBaseline.push(structuredClone(saved));
+      this.appliedEdits.push(structuredClone(saved));
+      this.unbuiltStoryPins = new Set((data.unbuilt_story_pins || [saved.id]).map(String));
+      this.renderAppliedEdits();
+      this.updateEditsBadge();
+      this.flashFeedback(editorText('Saved {name} with your words', { name: saved.name }));
+    } catch (error) {
+      if (!this.isCurrent(lifecycle)) return;
+      keepPending(error.message);
+    }
   }
 
   /* A shape on the map with a sentence attached.
@@ -8425,7 +8485,8 @@ class MapEditor {
     const regionCount = (this.pendingEdits.region_briefs || []).length;
     const pendingCount = terrainCount + removalCount + pinCount + regionCount;
     const appliedChanges = this.appliedChangeCount();
-    const count = pendingCount + appliedChanges;
+    const savedPins = this.unbuiltPinCount();
+    const count = pendingCount + appliedChanges + savedPins;
     this.workspace?.syncCount?.(count);
     if (badge) {
       // The count as data too: the tool's header reads it, not the words
@@ -8466,6 +8527,8 @@ class MapEditor {
           : editorText('{count} described regions', { count: regionCount }));
         if (appliedChanges) parts.push(appliedChanges === 1 ? editorText('{count} applied edit change', { count: appliedChanges })
           : editorText('{count} applied edit changes', { count: appliedChanges }));
+        if (savedPins) parts.push(savedPins === 1 ? editorText('{count} saved story pin', { count: savedPins })
+          : editorText('{count} saved story pins', { count: savedPins }));
         const changes = parts.length
           ? parts.reduce((first, second) => editorText('{first} and {second}', { first, second })) : '';
         preview.textContent = editorText('{changes} pending.', { changes })
@@ -8505,7 +8568,9 @@ class MapEditor {
     if (!edits.elevation_nudges.length && !edits.feature_removals.length
         && !edits.custom_pois.length && !edits.region_briefs.length) {
       host.textContent = this.appliedChangeCount()
-        ? 'Applied edits changed. Review the rebuild to inspect released areas and downstream scope.' : '';
+        ? 'Applied edits changed. Review the rebuild to inspect released areas and downstream scope.'
+        : this.unbuiltPinCount()
+          ? editorText('Saved story pins wait for a rebuild that starts at the names. Review it to see the time it takes.') : '';
       return;
     }
     this.cancelLater(this._planTimer);
@@ -8879,7 +8944,7 @@ class MapEditor {
                          (this.pendingEdits.custom_pois || []).length +
                          (this.pendingEdits.region_briefs || []).length;
     const appliedChanges = this.appliedChangeCount();
-    const nEdits = pendingCount + appliedChanges;
+    const nEdits = pendingCount + appliedChanges + this.unbuiltPinCount();
 
     if (!nEdits) {
       app.notify?.(
@@ -8977,7 +9042,7 @@ class MapEditor {
       if (this.isCurrent(lifecycle)) {
         this.cancelLater(reviewTimeout);
         this._reviewInFlight = false;
-        if (applyButton) applyButton.disabled = this.appliedChangeCount()
+        if (applyButton) applyButton.disabled = this.appliedChangeCount() + this.unbuiltPinCount()
           + Object.values(this.pendingEdits).reduce((sum, rows) => sum + rows.length, 0) === 0;
       }
     }
@@ -9074,6 +9139,72 @@ class MapEditor {
       }
     }
   }
+}
+
+/* The story pin's form: every field named, in the order an author fills
+   it, with what saving it does said under it. Built for the dialog that
+   asks (dialogs.js requestConfirmation), which owns its focus and Escape. */
+function storyPinForm() {
+  const box = document.createElement('div');
+  box.id = 'story-pin-form';
+  box.className = 'story-pin-form';
+  const field = (label, control) => {
+    const row = document.createElement('label');
+    row.className = 'field story-pin-field';
+    const caption = document.createElement('span');
+    caption.textContent = editorText(label);
+    row.append(caption, control);
+    box.append(row);
+    return control;
+  };
+  const input = (id, placeholder, limit) => {
+    const control = document.createElement('input');
+    control.id = id;
+    control.type = 'text';
+    control.maxLength = limit;
+    control.autocomplete = 'off';
+    control.placeholder = editorText(placeholder);
+    return control;
+  };
+  const name = field('Name', input('story-pin-name', 'The Citadel of the Sun', 120));
+  name.required = true;
+  const kind = field('What it is', input('story-pin-kind', 'Fortress, ruins, shrine or observatory', 80));
+  const nature = document.createElement('fieldset');
+  nature.className = 'story-pin-nature';
+  const legend = document.createElement('legend');
+  legend.textContent = editorText('Landmark or magic');
+  nature.append(legend);
+  const choice = (value, label, checked) => {
+    const row = document.createElement('label');
+    const radio = document.createElement('input');
+    radio.type = 'radio';
+    radio.name = 'story-pin-nature';
+    radio.id = `story-pin-${value}`;
+    radio.value = value;
+    radio.checked = checked;
+    const words = document.createElement('span');
+    words.textContent = editorText(label);
+    row.append(radio, words);
+    nature.append(row);
+    return radio;
+  };
+  choice('landmark', 'A landmark', true);
+  const magic = choice('magic', 'A place of magic', false);
+  const hint = document.createElement('small');
+  hint.textContent = editorText('A landmark is written as an ordinary place. A place of magic also takes this world’s magic: its source, cost and limits are suggested for it.');
+  nature.append(hint);
+  box.append(nature);
+  const lore = document.createElement('textarea');
+  lore.id = 'story-pin-lore';
+  lore.rows = 4;
+  lore.maxLength = 20000;
+  lore.placeholder = editorText('What happens here, who keeps it, what it hides');
+  field('Lore in your words', lore);
+  const note = document.createElement('small');
+  note.className = 'story-pin-saving';
+  note.textContent = editorText('Saved as soon as you add it, with your words. The names, lore, dossiers and maps take it in at the next rebuild, which starts at the names: the ground, climate and peoples are kept. Start it from {review} when you are ready.', editorButtonNames());
+  box.append(note);
+  return { box, name, kind, magic, lore };
 }
 
 // The editor's own words -- its flashes and notes -- in the reader's

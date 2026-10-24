@@ -66,17 +66,18 @@ def test_a_story_pin_asks_whether_it_is_magic_and_its_dossier_reads_as_the_autho
     raise_sculptor(page)
     page.evaluate('() => { window.mapEditor.promptStoryPin(10, 20); }')
     modal = page.locator('#text-input-modal')
-    for value in ('Lantern Observatory', 'Observatory'):
-        modal.locator('#text-input-value').fill(value)
-        page.locator('#text-input-submit').click()
-    expect(page.locator('#text-input-title')).to_have_text('Is Lantern Observatory a place of magic?')
-    expect(page.locator('#text-input-alternative')).to_have_text('A place of magic')
-    expect(page.locator('#text-input-submit')).to_have_text('A landmark')
-    page.locator('#text-input-submit').click()
-    modal.locator('#text-input-textarea').fill(PROSE)
+    form = modal.locator('#story-pin-form')
+    form.get_by_label('Name', exact=True).fill('Lantern Observatory')
+    form.get_by_label('What it is').fill('Observatory')
+    # Landmark or place of magic is asked in the same form; a landmark unless chosen.
+    expect(form.get_by_label('A landmark')).to_be_checked()
+    expect(form.get_by_label('A place of magic')).not_to_be_checked()
+    form.get_by_label('Lore in your words').fill(PROSE)
+    expect(page.locator('#text-input-submit')).to_have_text('Save story pin')
     page.locator('#text-input-submit').click()
     expect(modal).to_be_hidden()
-    pin = page.evaluate('window.mapEditor.pendingEdits.custom_pois.at(-1)')
+    page.wait_for_function('window.mapEditor.unbuiltStoryPins.size === 1')
+    pin = json.loads((world / 'overrides.json').read_text())['custom_pois'][-1]
     assert (pin['name'], pin['kind'], pin['magical'], pin['description']) == (
         'Lantern Observatory', 'Observatory', False, PROSE)
 

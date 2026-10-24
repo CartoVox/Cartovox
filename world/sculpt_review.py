@@ -2,7 +2,7 @@
 import os
 import numpy as np
 from .edit_schema import EDIT_BUCKETS, normalise_overrides, enabled_operations
-from .override import get_world_overrides, _merge_overrides
+from .override import get_world_overrides, _merge_overrides, unbuilt_story_pins
 from .manifest import load_manifest
 from .jobs import REGISTRY
 from .sculpt_preview import calculate_delta, _summary, _validated_operations
@@ -47,11 +47,16 @@ def review_world(world_dir, world_id, overrides, strategy, expected_revision):
     stored = get_world_overrides(world_dir)
     effective = (_merge_overrides(stored, incoming) if strategy == "append"
                  else incoming)
+    # A story pin saved since the last rebuild is in the saved edits but not
+    # in the world yet: this rebuild is the one that adds it.
+    unbuilt = set(unbuilt_story_pins(world_dir))
+    built = {**stored, "custom_pois": [op for op in stored["custom_pois"]
+                                       if op["id"] not in unbuilt]}
     changes = {bucket: [] for bucket in EDIT_BUCKETS}
     changed_records = []
     counts = {"added": 0, "changed": 0, "removed": 0}
     for bucket in EDIT_BUCKETS:
-        old = {op["id"]: op for op in stored[bucket]}
+        old = {op["id"]: op for op in built[bucket]}
         new = {op["id"]: op for op in effective[bucket]}
         if len(new) != len(effective[bucket]):
             raise ValueError("Review requires unique edit identities")
