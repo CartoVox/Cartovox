@@ -1818,6 +1818,9 @@ def _finish_ground(ctx: SimpleNamespace, ground: SimpleNamespace) -> SimpleNames
     surface = SurfaceGeology(
         grid, cfg, elev, land, tec, clim, hyd, biome_id, aridity,
         glaciation=glacial).run()
+    # Paving has no soil (world/built_islands.py), before anything reads it.
+    from .built_islands import seal_soil as _seal_soil
+    _seal_soil(surface, _built_mask(grid, nudges), land)
 
     step("geological resources: basin, shield and hydrothermal prospectivity",
          phase="resources")

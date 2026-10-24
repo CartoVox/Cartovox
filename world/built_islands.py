@@ -24,7 +24,8 @@ pieces the pipeline already has rather than to a pipeline of its own:
   "manmade city" is (``world.built_ground``: no river rises, no lake fills,
   a river reaching it runs on in culverts), its shore has no tidal flat, and
   the biome classifier gives it its own class, ``built_ground``, with no
-  canopy: no trees, no wetland, nothing grown from soil.
+  canopy: no trees, no wetland, nothing grown from soil. It has no soil
+  either (:func:`seal_soil`), so no farmland for a founding hearth.
 - **Named.** An author's name is kept; otherwise the name forge draws one in
   the tongue spoken nearest it, keyed by the record's id so it holds from
   rebuild to rebuild. The summary lists it (``built_islands``) for the
@@ -169,6 +170,38 @@ def apply_biome(biome_id: np.ndarray, canopy: np.ndarray, land: np.ndarray,
     biome_id[cells] = BIOME_INDEX["built_ground"]
     canopy = np.where(cells, 0.0, canopy)
     return biome_id, canopy
+
+
+def seal_soil(surface, built: Optional[np.ndarray], land: np.ndarray) -> None:
+    """Paving has no soil: no depth, no fertility, no organic matter, the
+    stone itself at the surface.
+
+    The pedology reads a platform as what its height and climate suggest: a
+    flat, well-drained coastal lowland, some of the best farmland there is
+    (fertility 0.77 on an 8-degree platform, the world's highest
+    settlement score). Every reader of the soil then took it for that -- the
+    wild crops, the resources and the settlements -- and the founding hearth
+    of the first realm was placed on it: a farming people born on paving,
+    and every capital after it renumbered, so realms, peoples and towns were
+    renamed across the world. Sealed, it is still a harbour on flat ground a
+    town may stand on, but nobody's first field.
+    """
+    if built is None or surface is None:
+        return
+    cells = np.asarray(built, dtype=bool) & np.asarray(land, dtype=bool)
+    if not cells.any():
+        return
+    from .surface import SOIL_INDEX
+    for name, value in (("fertility", 0.0), ("soil_depth_m", 0.0), ("organic_carbon", 0.0),
+                        ("rockiness", 1.0)):
+        field = getattr(surface, name, None)
+        if field is not None:
+            setattr(surface, name, np.where(cells, value, field).astype(field.dtype))
+    surface.soil_id = np.where(cells, SOIL_INDEX["rocky"], surface.soil_id).astype(
+        surface.soil_id.dtype)
+    # The soil shares and medians the summary reports, of the sealed ground.
+    if hasattr(surface, "_summary"):
+        surface._summary()
 
 
 def clear_tidal_shore(tides, built: Optional[np.ndarray]) -> None:

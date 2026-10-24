@@ -232,6 +232,9 @@ def test_a_rebuild_keeps_the_platform_dry_sealed_and_built(rebuilt):
         assert not (fields["lake"][inside] > 0).any()
         assert np.all(fields["intertidal_fraction"][inside] == 0.0)
         assert np.all(fields["sealed_runoff_mask"][inside])
+        # Paved: no soil to farm, and so no settlement score from farmland.
+        assert np.all(fields["soil_fertility"][inside] == 0.0)
+        assert np.all(fields["soil_depth_m"][inside] == 0.0)
 
 
 def test_a_rebuild_names_it_and_lists_it_for_the_gazetteer(rebuilt):
@@ -259,6 +262,50 @@ def test_a_rebuild_names_it_and_lists_it_for_the_gazetteer(rebuilt):
     overlay = build_lore_overlay(str(rebuilt.world))
     assert {"Harbour Mole", generated["name"]} <= {
         row["name"] for row in overlay["features"] if row["category"] == "built_islands"}
+
+
+def _km(a, b, radius=6371.0):
+    import math
+    la1, lo1, la2, lo2 = map(math.radians, (a[0], a[1], b[0], b[1]))
+    cos = (math.sin(la1) * math.sin(la2)
+           + math.cos(la1) * math.cos(la2) * math.cos(lo2 - lo1))
+    return math.acos(max(-1.0, min(1.0, cos))) * radius
+
+
+def test_names_far_from_the_islands_are_all_kept(rebuilt):
+    # Adding land in the open sea re-solves the whole planet, and the names
+    # carry through it as through any edit: every settlement, realm, people
+    # and feature well away from both platforms keeps the name it had. The
+    # platforms used to score as the world's best farmland, so the first
+    # founding hearth was placed on one and every capital after it
+    # renumbered (19 names moved for one platform on this world, against 15
+    # for a plain island of the same outline). Left out, because any island
+    # moves them: natural regions, divided again from the whole land's
+    # measure, and oceans, named at the point farthest from any shore, which
+    # is where these platforms are drawn.
+    def names(world):
+        named = json.loads((world / "world_names.generated.json").read_text())
+        sites = json.loads((world / "name_sites.json").read_text())["sites"]
+        rows = {}
+        for bucket in ("cities", "continents", "ranges", "rivers", "lakes", "deserts", "waters"):
+            for key, name in (named.get(bucket) or {}).items():
+                if isinstance(name, str) and key in (sites.get(bucket) or {}):
+                    rows[(bucket, key)] = (name, sites[bucket][key])
+        for bucket in ("realms", "cultures"):
+            for key, name in (named.get(bucket) or {}).items():
+                site = (sites.get("cities") or {}).get(key) or (sites.get("realm_seats") or {}).get(key)
+                if isinstance(name, str) and site:
+                    rows[(bucket, key)] = (name, site)
+        return rows
+
+    before, after = names(rebuilt.base), names(rebuilt.world)
+    middles = [(island["lat"], island["lon"]) for island in rebuilt.islands]
+    distant = {key: name for key, (name, site) in before.items()
+               if min(_km(site, middle) for middle in middles) > 2000.0}
+    assert len(distant) > 100
+    moved = {key: (name, after.get(key, ("<gone>",))[0]) for key, name in distant.items()
+             if after.get(key, ("<gone>",))[0] != name}
+    assert not moved, moved
 
 
 def test_a_second_rebuild_keeps_its_generated_name(rebuilt, tmp_path):
