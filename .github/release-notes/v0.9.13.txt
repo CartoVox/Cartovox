@@ -97,3 +97,7 @@ This note grows as the work lands.
 - Ocean winds keep more of their strength in summer: only the continents
   lose their summer high pressure, so the trade winds and summer westerlies
   over the seas blow closer to Earth's.
+- Rift valleys are chains of narrow basins divided by high ground, so a rift
+  holds a string of long, narrow lakes the size of Tanganyika or Malawi
+  rather than one lake as big as a small sea. Rift seas that reach the ocean
+  are unchanged.

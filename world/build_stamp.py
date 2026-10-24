@@ -74,7 +74,7 @@ from typing import Any, Dict, Mapping, Optional
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 88
+GENERATOR_EPOCH = 89
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -347,6 +347,9 @@ GENERATOR_CHANGES = (
     (88, "Delta V12",
      "Summer weakens the subtropical highs under the continents' heat lows, "
      "not over the oceans: steadier trades and summer westerlies."),
+    (89, "Delta V12",
+     "Stalled continental rifts are chains of 60 km half-grabens with "
+     "transfer-zone sills; rift lakes shrink to Earth's size."),
 )
 
 
