@@ -14,8 +14,8 @@ from .books import list_manuscript, read_chapter
 from .storage import (locked_write, _book_dir, _novels_root, _load_manifest, _save_manifest, _read_text,
                       _atomic_write_text, _normalise_chapter, _find_chapter, _version,
                       _record_history, clean_title)
-from .scenes import (SCENE_FIELDS, clean_scene_id, next_scene_id,
-                     scene_marker, split_scenes, with_scene_details)
+from .scenes import (SCENE_FIELDS, check_scene_time, clean_scene_id, next_scene_id,
+                     scene_marker, split_scenes, with_scene_details, world_calendar)
 from ..windows_safe import replace_file
 
 PLACE_KINDS = {'cities', 'realms', 'continents', 'oceans', 'waters', 'lakes', 'rivers', 'ranges', 'powers'}
@@ -59,14 +59,16 @@ def _place(world_dir, place_id, *, year=None, history_branch='canon'):
 
 def review_scene_start(world_dir, place_id, *, year=None, history_branch='canon'):
     place, token = _place(world_dir, place_id, year=year, history_branch=history_branch)
-    books = list_manuscript(world_dir)['books']
+    listing = list_manuscript(world_dir)
+    books = listing['books']
     for book in books:
         directory = _book_dir(world_dir, book['id'])
         book['manifest_version'] = _version(_read_text(os.path.join(directory, MANIFEST_NAME)))
         for row in book['chapters']:
             row['version'] = _version(_read_text(os.path.join(directory, row['file'] + '.md')))
     from ..historical_state import choices
-    return {'place': place, 'place_fingerprint': token, 'books': books, 'history_branches': choices(world_dir)}
+    return {'place': place, 'place_fingerprint': token, 'books': books, 'history_branches': choices(world_dir),
+            'calendar': listing['calendar']}
 
 
 @locked_write
@@ -135,15 +137,7 @@ def start_scene(world_dir, command):
     details.update(location_id=place['id'], location=place['name'])
     row['scenes'] = with_scene_details(row.get('scenes'), scene, details)
     card = next(item for item in row['scenes'] if item['id'] == scene)
-    world = gz._World(world_dir)
-    calendar, config = world.calendar, world.config
-    day_hours = gz._num((world.summary.get('planet') or {}).get('day_length_hours')) or gz._num(config.get('day_length_hours')) or 24
-    for key, limit in (('day', gz._num((calendar.get('year') or {}).get('days')) or gz._num(config.get('year_length_days')) or 365),
-                       ('hour', day_hours)):
-        if details.get(key) not in (None, ''):
-            value = card.get(key)
-            if value is None or not (1 <= value <= limit if key == 'day' else 0 <= value < limit):
-                raise ManuscriptError(f'Choose a valid {key} in this world’s calendar')
+    check_scene_time(details, world_calendar(world_dir))
     if details.get('year') not in (None, '') and card.get('year') is None:
         raise ManuscriptError('Choose a valid year')
     if details.get('journey_from_id'):

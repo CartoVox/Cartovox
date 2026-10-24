@@ -29,6 +29,7 @@ from .base import (
     TRASH_META,
 )
 from .metrics import count_words
+from .scenes import world_calendar
 from .storage import (
     locked_write,
     _atomic_write_text,
@@ -84,6 +85,8 @@ def list_manuscript(world_dir: str) -> dict[str, Any]:
         "books": books, "unavailable_books": unavailable_books,
         "trash": list_manuscript_trash(world_dir),
         "statuses": list(STATUSES),
+        # The world's own year and day, for the scene Day and Hour fields.
+        "calendar": world_calendar(world_dir),
         "limits": {
             "max_title_chars": MAX_TITLE_CHARS,
             "max_chapter_bytes": MAX_CHAPTER_BYTES,
@@ -909,7 +912,9 @@ def save_report(world_dir: str, book: Any, report: Any) -> dict[str, Any]:
 def set_scene_details(world_dir: str, book: Any, chapter: Any, scene: Any,
                       details: Mapping[str, Any]) -> dict[str, Any]:
     """Title, point of view, place, time and summary for one scene."""
-    from .scenes import with_scene_details
+    from .scenes import check_scene_time, with_scene_details, world_calendar
+    if isinstance(details, Mapping) and any(details.get(key) not in (None, "") for key in ("day", "hour")):
+        check_scene_time(details, world_calendar(world_dir))
     book_dir = _book_dir(world_dir, book)
     manifest = _load_manifest(book_dir)
     row = _find_chapter(manifest, chapter)

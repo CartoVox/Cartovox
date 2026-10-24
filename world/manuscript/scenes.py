@@ -11,6 +11,7 @@ from history or a paste) but never listed.
 
 from __future__ import annotations
 
+import math
 import re
 from typing import Any, Mapping
 
@@ -114,6 +115,41 @@ def _number_field(value: Any, low: float, high: float) -> float | None:
     if number != number or number < low or number > high:
         return None
     return int(number) if number == int(number) else round(number, 2)
+
+
+def world_calendar(world_dir: str) -> dict[str, Any]:
+    """The world's own year and day, on which a scene's Day and Hour are read.
+
+    A scene's Day of year runs from 1 to the year's last whole local day and
+    its Hour from 0 to the last hour a local day begins: on a world of 402
+    local days of 26 hours that is 1-402 and 0-25, not Earth's 1-365 and
+    0-23, which is what the fields used to suggest on every world.
+    """
+    from .. import gazetteer as gz
+    world = gz._World(world_dir)
+    year = (gz._num(((world.calendar or {}).get("year") or {}).get("days"))
+            or gz._num(world.config.get("year_length_days")) or 365.0)
+    hours = (gz._num((world.summary.get("planet") or {}).get("day_length_hours"))
+             or gz._num(((world.calendar or {}).get("day") or {}).get("hours"))
+             or gz._num(world.config.get("day_length_hours")) or 24.0)
+    return {"year_days": round(year, 2), "day_hours": round(hours, 2),
+            "last_day": max(1, math.floor(year)),
+            "last_hour": max(0, math.ceil(hours) - 1)}
+
+
+def check_scene_time(details: Mapping[str, Any], calendar: Mapping[str, Any]) -> None:
+    """Refuse a Day or Hour that falls outside the world's own calendar."""
+    if details.get("day") not in (None, ""):
+        day = _number_field(details["day"], 1, 100_000)
+        if day is None or day > calendar["year_days"]:
+            raise ManuscriptError(
+                f"Day of year runs from 1 to {calendar['last_day']} in this world’s calendar")
+    if details.get("hour") not in (None, ""):
+        hour = _number_field(details["hour"], 0, 100)
+        if hour is None or hour >= calendar["day_hours"]:
+            raise ManuscriptError(
+                f"Hour runs from 0 to {calendar['last_hour']} in this world’s "
+                f"{calendar['day_hours']:g}-hour day")
 
 
 def normalise_scene(row: Mapping[str, Any]) -> dict[str, Any] | None:

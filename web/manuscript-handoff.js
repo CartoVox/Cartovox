@@ -58,6 +58,7 @@
         if (mine !== version || !pending) return;
         if (!response.ok) throw new Error(result.error || 'The destination could not be read.');
         review = result;
+        Text?.applySceneCalendar?.(node('scene-start-day'), node('scene-start-hour'), result.calendar);
         const branch = value('history-branch') || 'canon';
         const histories = [...(result.history_branches || [{id:'canon',title:'Canon'}])];
         if (!histories.some(row => row.id === branch)) histories.push({id:branch,title:'Unavailable history'});

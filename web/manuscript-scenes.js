@@ -56,6 +56,8 @@
     let detailsPromise = null;
     let dirtyScene = null;
     let dirtyDetails = null;
+    // The last details the server refused, so they are not sent again unchanged.
+    let refusedDetails = '';
     // The picked place for the selected scene, and the world card behind it.
     let chosen = { sceneId: null, id: '', name: '' };
     let placeRows = [];
@@ -470,6 +472,9 @@
         const result = await runCommand({ action: 'set_scene', book: bookId, chapter: chapterId, scene: sceneId, details });
         const stillOpen = view.chapter && view.bookId === bookId && view.chapter.chapter === chapterId;
         if (!result) {
+          // Refused (a day past the world's year): asked again only once the
+          // author changes something, not on a loop of identical requests.
+          refusedDetails = JSON.stringify(details);
           if (stillOpen) { view.sceneStatus = 'Scene not saved'; renderSceneStatus(); }
           return null;
         }
@@ -492,7 +497,7 @@
         return await detailsPromise;
       } finally {
         detailsPromise = null;
-        if (dirtyScene && !detailsTimer) {
+        if (dirtyScene && !detailsTimer && JSON.stringify(dirtyDetails) !== refusedDetails) {
           detailsTimer = schedule(() => { detailsTimer = null; saveSceneDetails(); }, 0);
         }
       }
@@ -581,6 +586,7 @@
         }
       }
       renderContext();
+      Text.applySceneCalendar?.(sceneControl('day'), sceneControl('hour'), view.manuscript?.calendar);
       for (const field of SCENE_FIELDS) {
         const control = sceneControl(field);
         if (control) control.disabled = !selected;

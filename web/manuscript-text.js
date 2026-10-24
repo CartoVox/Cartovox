@@ -392,6 +392,25 @@
     return `Chapter ${index + 1}: ${title}`;
   }
 
+  /* A scene's Day and Hour fields read on the world's own calendar
+     (world/manuscript/scenes.world_calendar): a world of 402 local days of
+     26 hours asks for 1–402 and 0–25, not Earth's 1–365 and 0–23. */
+  function applySceneCalendar(dayControl, hourControl, calendar) {
+    const lastDay = Number(calendar?.last_day) || 365;
+    const lastHour = Number.isFinite(Number(calendar?.last_hour)) ? Number(calendar.last_hour) : 23;
+    if (dayControl) {
+      dayControl.min = '1';
+      dayControl.max = String(lastDay);
+      dayControl.placeholder = `1–${lastDay}`;
+    }
+    if (hourControl) {
+      hourControl.min = '0';
+      hourControl.max = String(lastHour);
+      hourControl.placeholder = `0–${lastHour}`;
+    }
+    return { lastDay, lastHour };
+  }
+
   function printStyles(book, style) {
     style = { ...STYLE_DEFAULTS, ...style };
     const size = PAGE_SIZES[style.page_size] || PAGE_SIZES.letter;
@@ -425,6 +444,7 @@
   }
 
   return Object.freeze({
+    applySceneCalendar,
     wordCount,
     chapterOutline,
     chapterScenes,
