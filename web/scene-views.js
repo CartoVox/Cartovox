@@ -115,6 +115,10 @@ window.AtlasSceneViews = {create({json, sceneId, isometric, track, show}) {
   const set = (id, value) => {
     const control = node(id);
     if (!control || control.value === String(value)) return;
+    // A viewpoint saved at a wheel zoom between the stock steps (scene-desk.js).
+    if (id === 'render-object-zoom' && ![...control.options].some(option => option.value === String(value))) {
+      control.add(new Option(`${Math.round(Number(value) * 100)}%`, String(value)));
+    }
     control.value = String(value);
     control.dispatchEvent(new Event('change', {bubbles: true}));
   };

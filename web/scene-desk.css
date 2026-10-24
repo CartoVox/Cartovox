@@ -201,3 +201,22 @@ html:has(body.scene-desk-open), .scene-desk-open { overflow: clip; }
   .scene-desk-open .scene-document-status { margin-block: var(--space-2); }
 }
 }
+
+/* Fullscreen (scene-desk.js): the canvas, its tool rail and the folding
+   sidebar fill the screen; the page behind it does not scroll. */
+.scene-fullscreen-toggle { display: inline-flex; align-items: center; gap: var(--space-1); }
+.scene-fullscreen-toggle .icon { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+#render-object-viewport { overscroll-behavior: contain; }
+.scene-desk-open .scene-authoring-workspace:is(:fullscreen, .is-fullscreen) {
+  position: fixed; inset: 0; z-index: 1000; width: 100vw; height: 100dvh;
+  padding: var(--space-2); background: var(--sheet); overflow: hidden;
+}
+html:has(body.scene-canvas-fullscreen) { overflow: hidden; }
+@media (max-width: 899px) {
+  .scene-desk-open .scene-authoring-workspace:is(:fullscreen, .is-fullscreen) {
+    display: flex; flex-direction: column; overflow: auto;
+  }
+  .scene-desk-open .scene-authoring-workspace:is(:fullscreen, .is-fullscreen) :is(.scene-tool-rail, .scene-task-sidebar) { flex: 0 0 auto; }
+  .scene-desk-open .scene-authoring-workspace:is(:fullscreen, .is-fullscreen) .scene-canvas-column { flex: 1 0 auto; }
+  .scene-desk-open .scene-authoring-workspace:is(:fullscreen, .is-fullscreen) #render-object-viewport { height: 70dvh; }
+}

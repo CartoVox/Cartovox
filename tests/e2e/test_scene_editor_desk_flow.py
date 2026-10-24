@@ -1,0 +1,117 @@
+"""Scene Studio's saved-scene editor reviews a scene on a map-first desk.
+
+As Settlement Studio's plan does (test_settlement_desk_flow.py): the wheel
+or a pinch zooms the canvas about the pointer with the World map's step and
+never scrolls the page, Fullscreen (the button, or F) fills the screen with
+the canvas and its tools, Esc leaves, and the tools still fold beside it.
+"""
+import shutil
+
+import pytest
+
+pytestmark = pytest.mark.e2e
+
+POINT_UNDER = """([x, y]) => {
+  const canvas = document.getElementById('render-object-canvas').getBoundingClientRect();
+  return {fx: (x - canvas.left) / canvas.width, fy: (y - canvas.top) / canvas.height,
+          width: canvas.width};
+}"""
+
+SCROLLS = """() => ({page: scrollY, root: document.scrollingElement.scrollTop,
+  main: document.querySelector('main')?.scrollTop || 0,
+  sidebar: document.getElementById('scene-task-sidebar')?.scrollTop || 0})"""
+
+
+def _open_scene(atlas_page):
+    shutil.rmtree(atlas_page.server.data_root / "scenes", ignore_errors=True)
+    page = atlas_page.page
+    atlas_page.failures.ignore_navigation_aborts = True
+    page.goto(atlas_page.server.url.rstrip('/') + '/scene-studio.html')
+    page.get_by_text('No scenes yet. Create a canvas above.', exact=True).wait_for()
+    page.locator('#scene-name').fill('Desk check')
+    page.get_by_role('button', name='Create scene', exact=True).click()
+    page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
+    page.locator('#render-object-canvas').wait_for(state='visible')
+    return page
+
+
+def test_the_wheel_zooms_the_canvas_about_the_pointer_and_never_scrolls_the_page(atlas_page, tmp_path):
+    page = _open_scene(atlas_page)
+    # On a phone the canvas is one stop of a scrolling page: bring it in.
+    page.locator('#render-object-viewport').scroll_into_view_if_needed()
+    page.screenshot(path=str(tmp_path / 'scene-desk.png'))
+    port = page.locator('#render-object-viewport').bounding_box()
+    x, y = port['x'] + port['width'] * 0.7, port['y'] + port['height'] * 0.4
+    before = page.evaluate(POINT_UNDER, [x, y])
+    scrolls = page.evaluate(SCROLLS)
+    page.mouse.move(x, y)
+    page.mouse.wheel(0, -300)
+    page.wait_for_function("Number(document.getElementById('render-object-zoom').value) > 1.3")
+    page.wait_for_timeout(100)
+    after = page.evaluate(POINT_UNDER, [x, y])
+    zoom = float(page.locator('#render-object-zoom').input_value())
+    # One proportional step for 300 px of scroll: 2 ** 0.6.
+    assert zoom == pytest.approx(1.52, abs=0.02)
+    assert after['width'] == pytest.approx(before['width'] * zoom, rel=0.02)
+    # The point under the pointer stays under it (within two pixels).
+    assert abs(after['fx'] - before['fx']) * after['width'] < 2.5
+    assert abs(after['fy'] - before['fy']) * after['width'] < 2.5
+    assert page.evaluate(SCROLLS) == scrolls
+    # Zooming out with the wheel goes back to the whole canvas, not past it.
+    page.mouse.wheel(0, 2000)
+    page.wait_for_function("document.getElementById('render-object-zoom').value === '1'")
+    assert page.evaluate(SCROLLS) == scrolls
+    # The stock steps still step from a wheel zoom between them.
+    page.mouse.wheel(0, -150)
+    page.wait_for_function("Number(document.getElementById('render-object-zoom').value) > 1.1")
+    view = page.get_by_role('group', name='Canvas view', exact=True)
+    view.get_by_role('button', name='Zoom in', exact=True).click()
+    assert page.locator('#render-object-zoom').input_value() == '2'
+    assert page.locator('#render-object-zoom option').evaluate_all(
+        'nodes => nodes.map(n => n.value)') == ['1', '2', '4']
+
+
+def test_fullscreen_fills_the_screen_with_the_canvas_and_its_tools(atlas_page, tmp_path):
+    page = _open_scene(atlas_page)
+    full = page.locator('#scene-fullscreen')
+    assert full.is_visible() and full.get_attribute('aria-pressed') == 'false'
+    full.click()
+    page.wait_for_function("document.getElementById('scene-fullscreen').getAttribute('aria-pressed') === 'true'")
+    page.screenshot(path=str(tmp_path / 'scene-fullscreen.png'))
+    box = page.evaluate("""() => {
+      const r = document.getElementById('scene-authoring-workspace').getBoundingClientRect();
+      return {left: r.left, top: r.top, right: r.right, bottom: r.bottom, w: innerWidth, h: innerHeight};
+    }""")
+    assert box['left'] <= 0.5 and box['top'] <= 0.5
+    assert box['right'] >= box['w'] - 0.5 and box['bottom'] >= box['h'] - 0.5
+    assert page.locator('#render-object-canvas').is_visible()
+    assert full.inner_text() == 'Exit fullscreen'
+    # The tools fold beside it and come back.
+    toggle = page.locator('#scene-inspector-toggle')
+    assert toggle.is_visible() and page.locator('#scene-task-sidebar').is_visible()
+    width = page.locator('#render-object-viewport').bounding_box()['width']
+    toggle.click()
+    assert page.locator('#scene-task-sidebar').is_hidden()
+    if page.viewport_size['width'] >= 900:
+        assert page.locator('#render-object-viewport').bounding_box()['width'] > width + 200
+    toggle.click()
+    assert page.locator('#scene-task-sidebar').is_visible()
+    # Esc leaves; F from the canvas comes back; Esc again.
+    page.keyboard.press('Escape')
+    page.wait_for_function("document.getElementById('scene-fullscreen').getAttribute('aria-pressed') === 'false'")
+    assert not page.locator('#scene-authoring-workspace').evaluate("el => el.classList.contains('is-fullscreen')")
+    page.locator('#render-object-canvas').focus()
+    page.keyboard.press('f')
+    page.wait_for_function("document.getElementById('scene-fullscreen').getAttribute('aria-pressed') === 'true'")
+    page.keyboard.press('Escape')
+    page.wait_for_function("document.getElementById('scene-fullscreen').getAttribute('aria-pressed') === 'false'")
+    # Typing an F into a field is a letter, not Fullscreen.
+    page.locator('#scene-tool-search').fill('')
+    page.locator('#scene-tool-search').type('f')
+    assert full.get_attribute('aria-pressed') == 'false'
+    # Back to the library leaves a fullscreen behind.
+    full.click()
+    page.wait_for_function("document.getElementById('scene-fullscreen').getAttribute('aria-pressed') === 'true'")
+    page.locator('#scene-back').evaluate('el => el.click()')
+    page.locator('#scene-library').wait_for(state='visible')
+    assert not page.evaluate("document.body.classList.contains('scene-canvas-fullscreen')")

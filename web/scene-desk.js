@@ -8,6 +8,110 @@ window.AtlasSceneDesk = {mount({editor, authoring, canvasColumn, toolRail, inspe
     element.className = name;
     return element;
   };
+  // The scene's words in the reader's language (web/interface-language.js).
+  const t = key => globalThis.AtlasInterfaceLanguage?.t(key) ?? key;
+
+  /* The canvas as the desk's main piece, as Settlement Studio's plan is
+     (settlement-view.js): the wheel and a pinch zoom about the pointer with
+     the World map's proportional step and never scroll the page, and
+     Fullscreen fills the screen with the canvas and its tools (F, or the
+     button; Esc leaves). Zoom goes through the editor's own Canvas zoom
+     control, so the drawing, its saved viewpoints and the − / + buttons
+     read the same value. */
+  function mountCanvasView({authoring, canvasActions, zoomGroup}) {
+    const port = node('render-object-viewport'), select = node('render-object-zoom');
+    const MIN = 1, MAX = 8;
+    const stock = new Set([...select.options].map(option => option.value));
+    // A zoom between the stock steps is one option of its own, in order, so
+    // − and + step from it to the stock steps either side.
+    function choose(value) {
+      const key = String(Math.round(value * 100) / 100);
+      for (const option of [...select.options]) if (!stock.has(option.value) && option.value !== key) option.remove();
+      if (![...select.options].some(option => option.value === key)) {
+        const option = document.createElement('option');
+        option.value = key; option.textContent = `${Math.round(value * 100)}%`;
+        const after = [...select.options].find(other => Number(other.value) > value);
+        select.insertBefore(option, after || null);
+      }
+      return key;
+    }
+    function zoomTo(value, at) {
+      const before = Number(select.value) || 1;
+      const next = Math.max(MIN, Math.min(MAX, value));
+      if (Math.abs(next - before) < 0.005) return;
+      const ax = at ? at.x : port.clientWidth / 2, ay = at ? at.y : port.clientHeight / 2;
+      const x = port.scrollLeft + ax, y = port.scrollTop + ay;
+      select.value = choose(next);
+      select.dispatchEvent(new Event('change', {bubbles: true}));
+      const ratio = (Number(select.value) || next) / before;
+      port.scrollLeft = x * ratio - ax; port.scrollTop = y * ratio - ay;
+    }
+    // A stock step chosen from the list or by − / + drops the in-between one.
+    select.addEventListener('change', () => { if (stock.has(select.value)) choose(Number(select.value)); });
+    let wheel = null;
+    port.addEventListener('wheel', event => {
+      event.preventDefault();
+      if (port.hidden) return;
+      const box = port.getBoundingClientRect();
+      const factor = globalThis.AtlasMapInteractions?.wheelZoomFactor(event) ?? (event.deltaY < 0 ? 1.15 : 1 / 1.15);
+      const pending = !!wheel;
+      wheel = {factor: (wheel?.factor || 1) * factor, at: {x: event.clientX - box.left, y: event.clientY - box.top}};
+      if (pending) return;
+      requestAnimationFrame(() => {
+        const step = wheel; wheel = null;
+        zoomTo((Number(select.value) || 1) * step.factor, step.at);
+      });
+    }, {passive: false});
+
+    // Fullscreen, as the World map does it (dashboard-shell.js): the page
+    // fills at once, and a native request upgrades it when granted.
+    const full = make('button', 'btn btn-ghost btn-sm scene-fullscreen-toggle');
+    full.type = 'button'; full.id = 'scene-fullscreen'; full.setAttribute('aria-pressed', 'false');
+    full.innerHTML = '<svg class="icon icon-expand" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg>'
+      + '<svg class="icon icon-collapse" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5"/></svg>'
+      + '<span data-i18n="Fullscreen">Fullscreen</span>';
+    zoomGroup.after(full);
+    let fallback = false, request = 0;
+    const isFull = () => document.fullscreenElement === authoring || fallback;
+    function sync() {
+      const on = isFull();
+      authoring.classList.toggle('is-fullscreen', on);
+      document.body.classList.toggle('scene-canvas-fullscreen', on);
+      full.setAttribute('aria-pressed', String(on));
+      const word = full.querySelector('span'), key = on ? 'Exit fullscreen' : 'Fullscreen';
+      word.dataset.i18n = key; word.textContent = t(key);
+      full.title = t(on ? 'Exit fullscreen (Esc)' : 'View the scene canvas fullscreen (F)');
+      full.querySelector('.icon-expand').hidden = on; full.querySelector('.icon-collapse').hidden = !on;
+    }
+    async function toggle() {
+      if (isFull()) {
+        request++; fallback = false;
+        if (document.fullscreenElement) try { await document.exitFullscreen(); } catch { /* already left */ }
+        sync(); return;
+      }
+      const mine = ++request; fallback = true; sync();
+      if (document.fullscreenEnabled && authoring.requestFullscreen) {
+        try {
+          await authoring.requestFullscreen({navigationUI: 'hide'});
+          if (mine !== request) { if (document.fullscreenElement === authoring) await document.exitFullscreen(); return; }
+          fallback = false; sync();
+        } catch { /* The page-filling fallback stays. */ }
+      }
+    }
+    full.addEventListener('click', toggle);
+    addEventListener('atlas:interface-language-changed', sync);
+    document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) fallback = false; sync(); });
+    const typing = target => target?.closest?.('input,select,textarea,[contenteditable="true"],dialog');
+    document.addEventListener('keydown', event => {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.key === 'Escape' && isFull()) { event.preventDefault(); toggle(); return; }
+      if ((event.key === 'f' || event.key === 'F') && !typing(event.target)
+          && authoring.getClientRects().length && !port.hidden) { event.preventDefault(); toggle(); }
+    });
+    sync();
+    return {toggle, leave() { if (isFull()) toggle(); }, zoomTo};
+  }
+
   const body = node('render-studio').querySelector('.render-studio-body');
   const documents = editor.querySelector('.map-document-controls');
   const header = editor.querySelector(':scope > .scene-header');
@@ -91,6 +195,7 @@ window.AtlasSceneDesk = {mount({editor, authoring, canvasColumn, toolRail, inspe
   const canvasActions = document.querySelector('.scene-canvas-actions');
   canvasActions.classList.add('scene-canvas-view-bar');
   canvasActions.prepend(zoom);
+  const fullscreen = mountCanvasView({authoring, canvasActions, zoomGroup: zoom});
   const footer = make('footer', 'scene-document-status');
   footer.setAttribute('aria-label', 'Document status');
   footer.append(node('map-document-status'), node('render-command-history-status'),
@@ -153,6 +258,7 @@ window.AtlasSceneDesk = {mount({editor, authoring, canvasColumn, toolRail, inspe
       globalHeader.append(globalActions);
       statusAnchor.after(node('scene-status'));
       showPreview(false);
+      fullscreen.leave();
     }
   }
   new MutationObserver(syncPage).observe(editor, {attributes: true, attributeFilter: ['hidden']});
