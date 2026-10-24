@@ -219,6 +219,7 @@
     "A wall holds at most {count} points — press Enter to finish it": "Un mur compte au plus {count} points — appuyez sur Entrée pour le terminer",
     "A wall needs at least two points": "Un mur a besoin d’au moins deux points",
     "A wall you drew is author canon. Remove takes it off on the next Apply; Redraw takes it off and lets you draw it again, or rename it, with the Wall tool. Only the peoples are rebuilt.": "Un mur que vous avez tracé fait partie de votre canon. Supprimer le retire au prochain Appliquer ; Retracer le retire et vous laisse le tracer à nouveau, ou le renommer, avec l’outil Mur. Seuls les peuples sont reconstruits.",
+    "A whole rebuild keeps each saved settlement unless its ground changed: a site 5% better is needed to move it.": "Une reconstruction complète garde chaque établissement enregistré sauf si son terrain a changé : il faut un site 5 % meilleur pour le déplacer.",
     "A world before time": "Un monde avant le temps",
     "A world keeps the mountain ranges and land bridges its candidate card showed; ranges, coasts and rivers may move.": "Un monde garde les chaînes de montagnes et les isthmes que montrait sa carte candidate ; chaînes, côtes et rivières peuvent se déplacer.",
     "A world, not a picture of one": "Un monde, pas une image de monde",

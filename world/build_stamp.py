@@ -74,7 +74,7 @@ from typing import Any, Dict, Mapping, Optional
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 90
+GENERATOR_EPOCH = 91
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -353,6 +353,9 @@ GENERATOR_CHANGES = (
     (90, "Delta V12",
      "Story pins and described regions are landmarks unless marked magic; "
      "their words appear once; rebuilds keep pin names."),
+    (91, "Delta V12",
+     "A whole rebuild keeps each saved settlement unless its ground changed: "
+     "a site 5% better is needed to move it."),
 )
 
 

@@ -60,6 +60,17 @@ This note grows as the work lands.
 - When you add a story pin you choose a landmark or a place of magic. A
   landmark's dossier shows your words once, as yours, with no invented magic
   or size, and a rebuild keeps its name.
+- An edit in one corner of the world no longer renames towns and capitals on
+  the far side of it: on a whole rebuild, settlements stay where they were
+  unless the ground under or around them really changed.
+- Every simulation-health warning has Show on map, which frames the basin,
+  boundary, river or cells it is about; a warning in relief you imported,
+  drew or preserved says so and is listed after warnings about generated
+  ground.
+- Where a warning has a known fix, Preview repair shows it before anything
+  changes: a prepared Sculpt stroke you can look at, discard or apply, or a
+  setting whose reach is outlined on the map. After the rebuild the panel
+  says whether the repair cleared or reduced the warning.
 
 ## Render Studio
 
