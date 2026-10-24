@@ -334,6 +334,37 @@ def test_continue_leads_with_the_world_last_open_or_last_saved():
     assert result["emptyHidden"] is True
 
 
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_continue_shows_figures_and_record_but_not_the_design_brief():
+    """The whole brief made the band tall (owner, 2026-10-24); the world
+    overview says it whole. The band keeps the measured geography as figures
+    under the name and the record in World details; search still reads the
+    brief."""
+    result = _run_library("""
+        const hero = { innerHTML: '', hidden: true, querySelectorAll: () => [] };
+        const world = { id: 'w', name: 'W', ready: true, updated_at: 5, seed: 7,
+          brief: { thesis: 'Rival sea ports guard the strait' },
+          stats: { total_land_mkm2: 148.3, land_fraction_pct: 29.4, continent_count: 3, highest_peak_m: 6120 } };
+        const controller = library.create({
+          document: { getElementById: id => (id === 'library-continue' ? hero : null), dispatchEvent() {} },
+          state: {}, elements: {}, value: String, displayUnit: (kind, value) => `${value} ${kind}`,
+        });
+        controller.render([world]);
+        return { html: hero.innerHTML,
+                 found: library.selectWorlds([world], { query: 'rival sea' }).map(row => row.id) };
+    """)
+    html = result["html"]
+    assert "Rival sea ports" not in html and "Design brief" not in html
+    figures = html[html.index('class="library-continue-figures"'):html.index('class="library-continue-actions"')]
+    assert "<dt>Land</dt><dd>148.3 million-area-km2 · 29%</dd>" in figures
+    assert "<dt>Continents</dt><dd>3</dd>" in figures
+    assert "<dt>Highest peak</dt><dd>6120 length-m</dd>" in figures
+    record = html[html.index('id="library-continue-details"'):]
+    assert "<dt>Seed</dt><dd>#7</dd>" in record and "<dt>Folder</dt><dd>w</dd>" in record
+    assert "Land" not in record
+    assert result["found"] == ["w"]
+
+
 def test_the_library_head_and_the_trash_follow_the_resume_first_order():
     index = (WEB / "index.html").read_text(encoding="utf-8")
     page = index[index.index('<section id="tab-archive"'):index.index('<section id="tab-gallery"')]

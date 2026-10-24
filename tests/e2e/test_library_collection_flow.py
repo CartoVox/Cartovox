@@ -4,6 +4,9 @@ from copy import deepcopy
 import pytest
 from playwright.sync_api import expect
 
+from conftest import FIXTURE_ID
+from world.manifest import save_world_brief
+
 pytestmark = pytest.mark.e2e
 
 
@@ -18,7 +21,10 @@ def test_collection_tools_and_entry_routes_stay_direct(atlas_page, tmp_path, cou
         world = deepcopy(base)
         world.update(id=f'shelf-{index}', name=f'World {index:02d}', seed=700 + index,
                      updated_at=100 + index, created_at=200 - index,
-                     is_favorite=index % 2 == 0, brief={'thesis': 'Rival sea ports'})
+                     is_favorite=index % 2 == 0, brief={'thesis': 'Rival sea ports'},
+                     stats={'total_land_mkm2': 148.3, 'land_fraction_pct': 29.4,
+                            'continent_count': 3, 'island_count': 1, 'listed_island_count': 13,
+                            'highest_peak_m': 6120})
         world.pop('version_update', None)
         world.pop('kept_version', None)
         worlds.append(world)
@@ -104,10 +110,18 @@ def test_collection_tools_and_entry_routes_stay_direct(atlas_page, tmp_path, cou
     page.screenshot(path=str(tmp_path / 'library-collection.png'), full_page=True)
     resume = page.locator('#library-continue-name').inner_text()
     expect(page.locator('.library-continue-facts')).to_be_visible()
-    expect(page.locator('.library-continue-thesis')).to_have_text('Rival sea ports')
+    # The brief is the world overview's to say whole; the band keeps to the
+    # world's figures and record (owner, 2026-10-24). Search still reads it.
+    expect(page.locator('#library-continue')).not_to_contain_text('Rival sea ports')
     expect(page.locator('#library-continue-details-toggle')).to_have_count(0)
     details = page.locator('#library-continue-details').bounding_box()
     resume_button = page.locator('.library-continue-actions').bounding_box()
+    # The measured geography stands between the name and Resume.
+    figures = page.locator('.library-continue-figures').bounding_box()
+    name_box = page.locator('#library-continue-name').bounding_box()
+    assert name_box['y'] + name_box['height'] <= figures['y']
+    assert figures['y'] + figures['height'] <= resume_button['y']
+    assert abs(figures['x'] - resume_button['x']) <= 1
     if atlas_page.viewport['width'] >= 900:
         # A shorter band since Delta V12: the details stand in a column of
         # their own between the name and Resume and the world's map.
@@ -118,6 +132,8 @@ def test_collection_tools_and_entry_routes_stay_direct(atlas_page, tmp_path, cou
         assert details['y'] >= resume_button['y'] + resume_button['height']
 
     page.locator('#library-filter').select_option('favourites')
+    expect(cards).to_have_count((count + 1) // 2)
+    page.locator('#library-search').fill('rival sea')
     expect(cards).to_have_count((count + 1) // 2)
     page.locator('#library-search').fill('elan 700')
     expect(cards).to_have_count(1)
@@ -170,3 +186,24 @@ def test_saved_favourites_remain_openable_and_filter_tracks_changes(atlas_page):
         page.locator('#library-filter').select_option('all')
         card.get_by_role('button', name='Add to favourites', exact=True).click()
         expect(card.get_by_role('button', name='Remove from favourites', exact=True)).to_be_visible()
+
+
+def test_the_brief_is_read_in_the_world_overview_not_on_the_library_band(atlas_page):
+    """The owner (2026-10-24): the whole design brief made the Continue band
+    too big. It is said whole in the world's overview, beside what the build
+    made of it; the Library still finds a world by it."""
+    page = atlas_page.page
+    thesis = 'Two rival sea ports guard the only strait between the drowned kingdoms.'
+    save_world_brief(str(atlas_page.server.data_root / 'worlds' / FIXTURE_ID), {'thesis': thesis})
+    atlas_page.reload()
+    hero = page.locator('#library-continue')
+    expect(hero).to_be_visible()
+    expect(hero).not_to_contain_text('rival sea ports', ignore_case=True)
+    expect(hero.locator('.design-brief-title')).to_have_count(0)
+    page.locator('#library-search').fill('drowned kingdoms')
+    expect(page.locator('#archive-grid .world-card')).to_have_count(1)
+
+    atlas_page.open_fixture_world()
+    dashboard = atlas_page.open_world_panel()
+    expect(dashboard.locator('.design-brief-title')).to_have_text('Design brief')
+    expect(dashboard.locator('.design-brief-text')).to_have_text(thesis)

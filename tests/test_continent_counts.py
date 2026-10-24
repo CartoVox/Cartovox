@@ -334,7 +334,9 @@ def test_the_library_says_what_its_island_counts_count():
     out = subprocess.run([node, "-e", script], capture_output=True, text=True, timeout=60)
     assert out.returncode == 0, out.stderr
     html = json.loads(out.stdout)
-    assert "<dt>Continents</dt><dd>5 · 1 island over 40,000 km² · 13 over 8,000 km²</dd>" in html
+    # The count is a figure under the world's name; what it counts is its note.
+    assert ("<dt>Continents</dt><dd>5<small class=\"library-continue-figure-note\">"
+            "1 island over 40,000 km² · 13 over 8,000 km²</small></dd>") in html
 
 
 def test_the_search_counts_islands_with_the_same_definition():

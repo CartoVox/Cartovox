@@ -359,31 +359,35 @@
       return `${counted} · ${t('{count} over {area}', { count: number(listed), area: smallest })}`;
     }
 
-    /* The Continue readout: the measured figures a card keeps in small
-       print, given the room beside the name. A figure the summary lacks is
-       left out rather than shown as a dash. */
+    /* The Continue readout, in two parts: the measured geography (land,
+       continents, highest peak) as figures under the name, and the world's
+       record (seed, folder, revisions, builds, when it was made) in the
+       details column. A figure the summary lacks is left out rather than
+       shown as a dash. The design brief is not repeated here: the world's
+       overview says it whole, beside what the build made of it. */
     function continueFacts(world) {
       const stats = world.stats || {};
       const number = value => (typeof context.value === 'function' ? context.value(value) : String(value));
       const unit = (kind, value, digits) => (typeof context.displayUnit === 'function'
         ? context.displayUnit(kind, value, digits) : '');
       const finite = value => value !== null && value !== undefined && Number.isFinite(Number(value));
-      const rows = [];
-      // The terms are catalog messages, said as the list is drawn.
-      if (finite(world.seed)) rows.push(['Seed', `#${world.seed}`]);
+      // The terms are catalog messages, said as the lists are drawn. A
+      // figure may carry a note in small print: what its count counts.
+      const figures = [];
       if (finite(stats.total_land_mkm2)) {
         const share = finite(stats.land_fraction_pct) ? ` · ${Math.round(Number(stats.land_fraction_pct))}%` : '';
         const area = unit('million-area-km2', stats.total_land_mkm2, 2);
-        if (area) rows.push(['Land', `${area}${share}`]);
+        if (area) figures.push(['Land', `${area}${share}`, '']);
       }
       if (finite(stats.continent_count)) {
-        rows.push(['Continents', [number(Number(stats.continent_count)), islandCounts(stats, number, unit)]
-          .filter(Boolean).join(' · ')]);
+        figures.push(['Continents', number(Number(stats.continent_count)), islandCounts(stats, number, unit)]);
       }
       if (finite(stats.highest_peak_m)) {
         const peak = unit('length-m', stats.highest_peak_m, 0);
-        if (peak) rows.push(['Highest peak', peak]);
+        if (peak) figures.push(['Highest peak', peak, '']);
       }
+      const rows = [];
+      if (finite(world.seed)) rows.push(['Seed', `#${world.seed}`]);
       // The folder it is saved in, named for it; Show folder opens it.
       if (world.id) rows.push(['Folder', world.id]);
       if (finite(world.revision_count) && Number(world.revision_count) > 1) {
@@ -407,7 +411,13 @@
         try { day = new Date(created * 1000).toLocaleDateString(undefined, { dateStyle: 'medium' }); } catch (_error) { day = ''; }
         if (day) rows.push(['Created', day]);
       }
-      return rows.map(([term, value]) => `<dt>${escapeHtml(t(term))}</dt><dd>${escapeHtml(value)}</dd>`).join('');
+      const figure = ([term, value, note]) => `<div class="library-continue-figure${note ? ' has-note' : ''}">`
+        + `<dt>${escapeHtml(t(term))}</dt><dd>${escapeHtml(value)}`
+        + `${note ? `<small class="library-continue-figure-note">${escapeHtml(note)}</small>` : ''}</dd></div>`;
+      return {
+        figures: figures.map(figure).join(''),
+        record: rows.map(([term, value]) => `<dt>${escapeHtml(t(term))}</dt><dd>${escapeHtml(value)}</dd>`).join(''),
+      };
     }
 
     /* The Library's secondary actions (Scenes, Tabletop, Map gallery, Import
@@ -435,7 +445,6 @@
       const name = escapeHtml(world.name || world.id);
       const saved = when(lastActivity(world));
       const openNow = state.activeWorldId === world.id;
-      const thesis = String(world.brief?.thesis || '').trim();
       const facts = continueFacts(world);
       section.innerHTML = `
         <button type="button" class="library-continue-media${cover.book ? ' has-book-cover' : ''}"
@@ -449,20 +458,14 @@
             <h2 id="library-continue-name">${name}</h2>
             <p class="library-continue-when">${openNow ? `${escapeHtml(t('Open now'))} · ` : ''}${saved ? escapeHtml(t('Last saved {when}', { when: saved })) : escapeHtml(statusLabelFor(world))}</p>
           </div>
+          ${facts.figures ? `<dl class="library-continue-figures" aria-labelledby="library-continue-name">${facts.figures}</dl>` : ''}
           <div class="library-continue-actions">
             <button type="button" class="btn btn-primary" data-ui-action="open-world" data-world-id="${worldId}">${escapeHtml(t('Resume'))}</button>
             ${world.legacy ? '' : `<button type="button" class="btn btn-ghost" data-ui-action="rename-world" data-world-id="${worldId}">${escapeHtml(t('Rename'))}</button>`}
           </div>
-          ${thesis || facts ? `<section id="library-continue-details" class="library-continue-details" aria-labelledby="library-continue-details-heading">
+          ${facts.record ? `<section id="library-continue-details" class="library-continue-details" aria-labelledby="library-continue-details-heading">
             <h3 id="library-continue-details-heading">${escapeHtml(t('World details'))}</h3>
-            <div class="library-continue-details-body">
-              ${thesis ? `<div class="library-continue-brief">
-                <strong class="design-brief-title">${escapeHtml(t('Design brief'))}</strong>
-                <p class="library-continue-thesis">${escapeHtml(thesis)}</p>
-                <p class="design-brief-note" data-keep-note>${escapeHtml(t('What was asked for, not a description of the map: the facts beside it are measured. The world overview says which goals the build met.'))}</p>
-              </div>` : ''}
-              ${facts ? `<dl class="library-continue-facts" aria-label="${escapeHtml(t('About {name}', { name: world.name || '' }))}">${facts}</dl>` : ''}
-            </div>
+            <dl class="library-continue-facts" aria-label="${escapeHtml(t('About {name}', { name: world.name || '' }))}">${facts.record}</dl>
           </section>` : ''}
         </div>
         <div class="library-continue-more" id="library-continue-more"></div>`;
