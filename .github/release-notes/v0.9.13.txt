@@ -66,6 +66,11 @@ This note grows as the work lands.
 - The map layer browser opens with Maps by question: pick Climate & seasons,
   Hazards, Travel & trade or another question to see the handful of maps
   that answer it, each with a line on what it shows.
+- Zoom in on the relief or biome map and each town's generated plan appears
+  at its true size and place, with its name; zoom out and the markers
+  return. The map zooms down to street scale, and its note says the plans
+  are generated, not simulated. A town without a plan offers Draw this
+  town's plan, which opens Settlement Studio for it.
 
 ## Writing, lore and history
 
