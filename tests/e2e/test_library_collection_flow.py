@@ -82,8 +82,10 @@ def test_collection_tools_and_entry_routes_stay_direct(atlas_page, tmp_path, cou
     # The author's visual feedback puts a large world image first. Browsing
     # remains on this page, without requiring its cards above the fold.
     media = page.locator('.library-continue-media').bounding_box()
-    assert media['width'] >= (450 if atlas_page.viewport['width'] >= 900 else 250)
-    assert media['height'] >= (225 if atlas_page.viewport['width'] >= 900 else 120)
+    # From laptop width the map is sized to the window's height (26vh, at
+    # least 150 px) so the shelf begins in the first view (2f86c38e).
+    assert media['width'] >= (300 if atlas_page.viewport['width'] >= 900 else 250)
+    assert media['height'] >= (150 if atlas_page.viewport['width'] >= 900 else 120)
     # One to three worlds use the same image-first cards as a full shelf;
     # map thumbnails fill their 2:1 frame without the old row's letterbox.
     assert page.locator('#archive-grid .world-card:not(.world-card-pending)').first.evaluate('''el => {
@@ -106,10 +108,14 @@ def test_collection_tools_and_entry_routes_stay_direct(atlas_page, tmp_path, cou
     expect(page.locator('#library-continue-details-toggle')).to_have_count(0)
     details = page.locator('#library-continue-details').bounding_box()
     resume_button = page.locator('.library-continue-actions').bounding_box()
-    assert details['y'] >= resume_button['y'] + resume_button['height']
     if atlas_page.viewport['width'] >= 900:
+        # A shorter band since Delta V12: the details stand in a column of
+        # their own between the name and Resume and the world's map.
+        assert details['x'] >= resume_button['x'] + resume_button['width']
         assert details['x'] + details['width'] <= media['x']
         assert details['y'] < media['y'] + media['height']
+    else:
+        assert details['y'] >= resume_button['y'] + resume_button['height']
 
     page.locator('#library-filter').select_option('favourites')
     expect(cards).to_have_count((count + 1) // 2)

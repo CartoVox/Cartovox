@@ -101,7 +101,9 @@ def test_generated_native_sea_lane_stays_readable_in_travel(atlas_page, tmp_path
         page.locator('#travel-solve').click()
     solved = response.value.json()
     assert response.value.ok and solved['mode'] == 'ship'
-    expect(page.locator('#travel-summary')).to_contain_text('Harbour approaches, excluded from sailing time')
+    # The approaches now say how they are measured between the two halves.
+    expect(page.locator('#travel-summary')).to_contain_text('Harbour approaches, overland')
+    expect(page.locator('#travel-summary')).to_contain_text('excluded from sailing time')
     expect(page.locator('#travel-save-campaign')).to_be_enabled()
     page.screenshot(path=str(tmp_path / 'native-generated-sea-travel.png'))
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')

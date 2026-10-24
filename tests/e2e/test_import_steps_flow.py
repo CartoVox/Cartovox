@@ -119,7 +119,11 @@ def test_the_review_is_named_pages_and_guides_say_what_they_read(atlas_page, tmp
     page = _attach(atlas_page)
     names = [" ".join(name.split()) for name in page.locator(
         '#create-steps [data-steps-for="own"] .create-step-name').all_inner_texts()]
-    assert names == STEP_NAMES
+    # On a phone the step bar drops its "optional" notes to fit seven steps;
+    # Skip on each step says it instead.
+    expected = STEP_NAMES if viewport in SIZES else [
+        name.removesuffix(" optional") for name in STEP_NAMES]
+    assert names == expected
     build = page.locator("#create-step-own-build")
     assert build.get_attribute("aria-disabled") == "true"
     assert _current(page) == "Coastline"
@@ -197,8 +201,9 @@ def test_the_review_is_named_pages_and_guides_say_what_they_read(atlas_page, tmp
     assert "Köppen zones" in status.inner_text() and "not recognised" in status.inner_text()
     assert card.locator("img[data-import-guide-picture]").is_visible()
     assert card.get_attribute("data-guide-state") == "read"
-    assert " ".join(page.locator("#create-step-guides .create-step-name").inner_text().split()) \
-        == "Guide layers 1 added"
+    # The step counts what it carries; on a phone the bar hides its notes to
+    # fit seven steps, so read the note itself.
+    assert page.locator("#create-step-guides [data-create-step-note]").text_content() == "1 added"
     # A guide never touches the coastline: still confirmed.
     assert page.evaluate("state.terrainImportUpload.interpretation.confirmed")
     assert page.locator("[data-import-reconfirm-note]").is_hidden()
@@ -216,8 +221,7 @@ def test_the_review_is_named_pages_and_guides_say_what_they_read(atlas_page, tmp
     _settled(page)
     assert "Removed painted.png" in page.locator(
         '[data-import-guide-row="biome"] [data-import-guide-status]').inner_text()
-    assert " ".join(page.locator("#create-step-guides .create-step-name").inner_text().split()) \
-        == "Guide layers optional"
+    assert page.locator("#create-step-guides [data-create-step-note]").text_content() == "optional"
     _choose_guide(page, "koppen", "zones.png", _koppen_map())
 
     # Details is the map's last page: its way on is the Candidates, and

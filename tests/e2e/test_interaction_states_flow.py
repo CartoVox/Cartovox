@@ -82,7 +82,7 @@ def test_destructive_settings_reset_uses_the_atlas_confirmation(atlas_page):
         "#text-input-title").inner_text()
     description = confirmation.locator("#text-input-description").inner_text()
     # The copy says "saved history" now; the promise is the same one.
-    assert "worlds, maps, lore, saved history and project backups" in description
+    assert "worlds, maps, lore, saved history, named recipes and project backups" in description
     assert confirmation.get_by_role(
         "button", name="Reset app settings", exact=True).is_visible()
     assert settings.get_attribute("inert") is not None

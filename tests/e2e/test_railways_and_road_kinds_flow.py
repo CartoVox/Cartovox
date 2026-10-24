@@ -225,6 +225,10 @@ def test_a_rail_line_and_a_causeway_are_drawn_built_and_travelled(atlas_page):
     assert "rail" in mode.evaluate("el => [...el.options].map(o => o.value)")
 
     def journey(value):
+        # Between 1100 and 1520 px a result folds the setup away to give the
+        # route map its room (9bae14bc): open it again for the next journey.
+        if 'is-panel-collapsed' in (page.locator('#travel-setup').get_attribute('class') or ''):
+            page.locator('#travel-setup-toggle').click()
         mode.select_option(value)
         with page.expect_response("**/travel/route") as answer:
             page.get_by_role("button", name="Calculate journey", exact=True).click()
