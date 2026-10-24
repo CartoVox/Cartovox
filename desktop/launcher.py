@@ -42,6 +42,7 @@ from desktop.lifecycle import (
     run_server_worker,
     worker_command,
 )
+from desktop.downloads import install as install_save_dialogs
 from desktop.legal import UNAVAILABLE as EULA_UNAVAILABLE, read_document
 from desktop.version import (
     APP_VERSION,
@@ -1175,8 +1176,10 @@ def main() -> int:
                 session.log_path,
             )
 
-        # CartoVox handles downloads itself through explicit API responses.
+        # CartoVox handles downloads itself through explicit API responses,
+        # saved through dialogs that keep each file's extension.
         webview.settings["ALLOW_DOWNLOADS"] = True
+        install_save_dialogs(webview)
         session.webview_storage_dir.mkdir(parents=True, exist_ok=True)
         desktop_api = DeltaDesktopApi(session, access, telemetry)
         window_options = {

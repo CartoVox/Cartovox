@@ -729,6 +729,9 @@
             download.href = `/api/worlds/${encodeURIComponent(worldId)}`
               + `/render-studio/download?name=${encodeURIComponent(entry.name)}`;
             if (context.url) download.href = context.url(download.getAttribute('href') || download.href);
+            // A download, not a page: the desktop window saves it through its
+            // own save dialog, under the name the server gives it.
+            download.download = '';
             const actions = doc.createElement('div');
             actions.className = 'render-list-actions';
             if (entry.viewable) {

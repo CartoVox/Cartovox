@@ -388,7 +388,7 @@
           previewHost.classList.remove('hidden');
           status.innerHTML = `Written to <code>${escapeHtml(data.folder)}</code> beside `
             + `this world (${data.files.map(escapeHtml).join(', ')}). It stays on this `
-            + 'machine. <a href="/api/worlds/'
+            + 'machine. <a download href="/api/worlds/'
             + encodeURIComponent(worldId)
             + '/tester-report/download?name=' + encodeURIComponent(data.name)
             + '">Download it as a .zip</a> when you want to attach it to an issue.';

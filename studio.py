@@ -25,7 +25,6 @@ import threading
 import time
 import traceback
 import urllib.parse
-import unicodedata
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from typing import Dict, Any
 
@@ -62,6 +61,10 @@ from studio_routes.request import (
     mutation_error,
     resolve_world_directory,
     trusted_host,
+)
+from world.download_names import (
+    content_type_for as download_content_type, download_name as downloaded_as,
+    name_extension as download_extension,
 )
 from world.jobs import (
     GenerationCancelled, JobLaunch, REGISTRY, RENDER_REGISTRY,
@@ -250,13 +253,19 @@ def collection_if_idle(world_id, operation):
 def static_content_type(file_path: str) -> str:
     """Return a stable MIME type for executable and text web assets.
 
-    Binary map and download formats still use Python's platform table. The
-    browser-facing shell formats are fixed here so Windows file associations
-    cannot decide whether WebView2 is allowed to execute the dashboard.
+    The browser-facing shell formats are fixed here so Windows file
+    associations cannot decide whether WebView2 is allowed to execute the
+    dashboard; the download formats come from world/download_names.py, and
+    only what neither knows falls back to Python's platform table.
     """
     suffix = os.path.splitext(file_path)[1].lower()
     if suffix in STATIC_CONTENT_TYPES:
         return STATIC_CONTENT_TYPES[suffix]
+    # The download formats come from the app's own table, so a Windows
+    # registry entry cannot change what a saved file is said to be.
+    known = download_content_type(file_path)
+    if known:
+        return known
     mime_type, _ = mimetypes.guess_type(file_path)
     return mime_type or "application/octet-stream"
 
@@ -699,18 +708,21 @@ class StudioHandler(BaseHTTPRequestHandler):
             if sandboxed:
                 self.send_header("Content-Security-Policy", "sandbox")
             if download_name:
-                # send_header does not reject controls. Strip them before
-                # encoding the Unicode name; the quoted legacy fallback must
+                # send_header does not reject controls; the name is made safe
+                # for every desktop, and given the extension its content type
+                # needs, before it is encoded. The quoted legacy fallback must
                 # also be printable ASCII for Python's header encoder.
-                basename = os.path.basename(download_name.replace("\\", "/"))
-                clean_name = "".join(
-                    char for char in basename
-                    if unicodedata.category(char) not in {"Cc", "Cf", "Cs"}
-                ) or "download"
+                clean_name = downloaded_as(download_name, mime_type)
+                # A name with no ASCII letters keeps its extension there:
+                # "download.pdf", never ".pdf", which a Mac hides.
+                stem, dot, extension = (clean_name.rpartition(".")
+                                        if download_extension(clean_name)
+                                        else (clean_name, "", ""))
                 safe_name = "".join(
-                    char for char in clean_name
+                    char for char in stem
                     if 32 <= ord(char) < 127 and char not in '"\\'
-                ) or "download"
+                ).strip(" .") or "download"
+                safe_name += dot + extension
                 encoded_name = urllib.parse.quote(clean_name, safe="")
                 self.send_header(
                     "Content-Disposition",

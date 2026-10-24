@@ -226,7 +226,11 @@
             try { filename = decodeURIComponent(extended[1].trim()); }
             catch (_) { /* retain the legacy filename if the extended value is damaged */ }
           }
-          const href = URL.createObjectURL(await response.blob());
+          const blob = await response.blob();
+          // A name the server did not give ends in what the file is: the
+          // address's last part ("heightmap") is no file name on its own.
+          filename = window.AtlasHelpers.downloadName(filename, blob.type);
+          const href = URL.createObjectURL(blob);
           const link = document.createElement('a');
           link.href = href;
           link.download = filename;

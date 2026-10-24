@@ -1,0 +1,310 @@
+"""Every download is named with the extension its content needs.
+
+A tester's downloads arrived with no extension (Delta V12). The rule lives
+in world/download_names.py, the server applies it to every
+Content-Disposition, web/shared-helpers.js applies the same table to every
+name the page gives, and desktop/downloads.py to every save dialog.
+"""
+import ast
+import json
+from pathlib import Path
+import re
+
+import pytest
+
+import studio
+from node_helpers import WEB, run_commonjs
+from world.download_names import (
+    FILE_TYPES, KNOWN_EXTENSIONS, content_type_for, download_name, extension_for,
+    name_extension,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.mark.parametrize("name, content_type, expected", [
+    # A name without an extension gets its content type's.
+    ("Ashen Reach - Relief", "image/png", "Ashen Reach - Relief.png"),
+    ("heightmap", "image/png", "heightmap.png"),
+    ("rebuild map", "application/zip", "rebuild map.zip"),
+    ("Ashen Reach", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+     "Ashen Reach.docx"),
+    # What only looks like an extension is not one.
+    ("Map v1.5", "image/png", "Map v1.5.png"),
+    ("Relief - Mercator - 40.5° E", "image/png", "Relief - Mercator - 40.5° E.png"),
+    ("Mr. Smith", "text/markdown", "Mr. Smith.md"),
+    # Parameters, case and other spellings of a type.
+    ("plates", "Image/PNG; charset=binary", "plates.png"),
+    ("archive", "application/x-zip-compressed", "archive.zip"),
+    ("photo", "image/jpg", "photo.jpg"),
+    # A known extension is kept, whatever the type says: the author's own
+    # .jpg, and the app's own kinds.
+    ("map.jpg", "image/png", "map.jpg"),
+    ("Map.PNG", "image/png", "Map.PNG"),
+    ("ashen_project.cartovox", "application/zip", "ashen_project.cartovox"),
+    ("scene.atlas-scene", "application/zip", "scene.atlas-scene"),
+    ("ashen_rebuild-map.npz", "application/octet-stream", "ashen_rebuild-map.npz"),
+    ("ashen.atlas-collection.zip", "application/zip", "ashen.atlas-collection.zip"),
+    # A type that says nothing leaves the name as it is.
+    ("notes", "application/octet-stream", "notes"),
+    ("notes", "", "notes"),
+    # Made safe for every desktop.
+    ("folder/sub\\a:b?.zip", "application/zip", "a-b-.zip"),
+    ("con", "text/csv", "con_.csv"),
+    ("map.", "image/png", "map.png"),
+    ("\x00\x1f", "application/pdf", "download.pdf"),
+    ("", "image/png", "download.png"),
+])
+def test_download_name_gives_the_content_types_extension_when_the_name_has_none(
+        name, content_type, expected):
+    assert download_name(name, content_type) == expected
+
+
+def test_a_long_name_keeps_its_extension():
+    named = download_name("Ashen Reach " * 40, "image/png")
+    assert len(named) <= 180 and named.endswith(".png")
+
+
+def test_every_content_type_has_one_extension_it_gives():
+    for extension, kind in FILE_TYPES:
+        assert name_extension(f"x.{extension}") == extension
+        if kind:
+            assert content_type_for(f"x.{extension}") == kind
+            assert extension_for(kind) in KNOWN_EXTENSIONS
+    assert extension_for("application/octet-stream") is None
+    assert extension_for(None) is None
+
+
+def test_the_page_uses_the_same_table_and_rule_as_the_server():
+    cases = [
+        ["Ashen Reach - Relief", "image/png"], ["map.jpg", "image/png"],
+        ["Map v1.5", "image/png"], ["40.5° E", "image/png"], ["archive", "application/x-zip-compressed"],
+        ["scene.atlas-scene", "application/zip"], ["notes", "application/octet-stream"],
+        ["Ashen", "text/markdown; charset=utf-8"], ["", "application/pdf"], ["map.", "image/png"],
+        ["journey", "application/gpx+xml"], ["Ashen", "model/obj"],
+    ]
+    result = run_commonjs(WEB / "shared-helpers.js", f"""
+      const cases = {json.dumps(cases)};
+      return {{table: api.FILE_TYPES, names: cases.map(([name, type]) => api.downloadName(name, type))}};
+    """)
+    assert [tuple(row) for row in result["table"]] == list(FILE_TYPES)
+    assert result["names"] == [download_name(name, kind) for name, kind in cases]
+
+
+def test_save_blob_names_a_blob_by_its_type():
+    result = run_commonjs(WEB / "shared-helpers.js", """
+      const links = [];
+      const doc = {createElement: () => { const link = {click() {}}; links.push(link); return link; }};
+      const urls = {createObjectURL: () => 'blob:x', revokeObjectURL() {}};
+      api.saveBlob(new Blob(['x'], {type: 'image/png'}), 'Ashen Reach - Relief', {document: doc, URL: urls, attach: false});
+      api.saveBlob(new Blob(['x'], {type: 'image/png'}), 'map.jpg', {document: doc, URL: urls, attach: false});
+      return links.map(link => link.download);
+    """)
+    assert result == ["Ashen Reach - Relief.png", "map.jpg"]
+
+
+# ---- the server ------------------------------------------------------------
+
+class _Recorder(studio.StudioHandler):
+    """A handler with no socket: records what _send_file would send."""
+
+    def __init__(self):  # noqa: D401 - deliberately skips the socket setup
+        import io
+        self.sent = {}
+        self.wfile = io.BytesIO()
+        self.headers = {}
+
+    def send_response(self, code, message=None):
+        self.sent["status"] = code
+
+    def send_header(self, key, value):
+        self.sent[key] = value
+
+    def end_headers(self):
+        pass
+
+
+def _disposition(tmp_path, stored, download, content_type=None):
+    path = tmp_path / stored
+    path.write_bytes(b"bytes")
+    handler = _Recorder()
+    handler._send_file(str(path), download_name=download, content_type=content_type)
+    fallback, extended = handler.sent["Content-Disposition"].split("; filename*=", 1)
+    return (handler.sent["Content-Type"], fallback.removeprefix('attachment; filename="')[:-1],
+            studio.urllib.parse.unquote(extended.removeprefix("UTF-8''")))
+
+
+@pytest.mark.parametrize("stored, download, content_type, expected", [
+    ("relief.png", "Ashen Reach - Relief", None, ("image/png", "Ashen Reach - Relief.png")),
+    ("render.zip", "ashen_render", None, ("application/zip", "ashen_render.zip")),
+    ("book.docx", "Ashen", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+     (None, "Ashen.docx")),
+    ("map.svg", "ashen_world_map.svg", "image/svg+xml", ("image/svg+xml", "ashen_world_map.svg")),
+    ("data.bin", "ashen_rebuild-map.npz", "application/octet-stream", (None, "ashen_rebuild-map.npz")),
+])
+def test_every_attachment_the_server_sends_ends_in_its_extension(tmp_path, stored, download,
+                                                                 content_type, expected):
+    sent_type, fallback, name = _disposition(tmp_path, stored, download, content_type)
+    assert name == expected[1] and fallback == expected[1]
+    if expected[0]:
+        assert sent_type == expected[0]
+
+
+def test_a_name_without_ascii_letters_keeps_its_extension_in_the_fallback(tmp_path):
+    _type, fallback, name = _disposition(tmp_path, "atlas.pdf", "Ангмар", "application/pdf")
+    assert name == "Ангмар.pdf"
+    assert fallback == "download.pdf"
+
+
+def test_download_formats_are_named_by_the_apps_table_not_the_platforms(monkeypatch):
+    # Python's mimetypes reads the Windows registry, which can call a zip
+    # application/x-zip-compressed or know nothing of .gpkg.
+    monkeypatch.setattr(studio.mimetypes, "guess_type", lambda path: ("application/x-registry", None))
+    assert studio.static_content_type("a/render.zip") == "application/zip"
+    assert studio.static_content_type("a/plate.png") == "image/png"
+    assert studio.static_content_type("a/features.gpkg") == "application/geopackage+sqlite3"
+    assert studio.static_content_type("a/index.html") == "text/html; charset=utf-8"
+
+
+#: Every route that sends a file as an attachment, with the name it gives
+#: (the source of its ``download_name``) and the content type it says. A
+#: name built in the route ends in a literal extension; the few that are
+#: computed are named for where they come from.
+ROUTE_NAMES = {
+    ("animation_exports.py", "get_animation"): ["animation_id + path.suffix"],
+    ("collection.py", "dispatch_collection_route"): ["identifier + '.cartovox'"],
+    ("world_exports.py", "_saved_file"): ["download_name"],
+    ("world_exports.py", "get_projection"): ["f'{_stem(world_dir)}_{output_name}'"],
+    ("world_exports.py", "get_heightmap"): [
+        "f'{_stem(world_dir)}_rebuild-map.npz'",
+        "f'{_stem(world_dir)}_heightmap_{bits}bit{suffix}.png'"],
+    ("world_exports.py", "get_svg"): ["f'{_stem(world_dir)}_world_map.svg'"],
+    ("world_exports.py", "get_vector_map"): ["f'{_stem(world_dir)}_vector_map.{fmt}'"],
+    ("world_exports.py", "get_geojson"): ["f'{_stem(world_dir)}_features.geojson'"],
+    ("world_exports.py", "get_geopackage"): ["f'{_stem(world_dir)}_features.gpkg'"],
+    ("world_exports.py", "get_foundry_module"): ["f'{_stem(world_dir)}_foundry_module.zip'"],
+    ("world_exports.py", "get_free_reader"): ["FILENAME"],
+    ("world_exports.py", "get_reader_packet"): ["f'{_stem(world_dir)}_reader_companion.zip'"],
+    ("world_exports.py", "get_player_vault"): ["f'{_stem(world_dir)}_player_vault.zip'"],
+    ("world_exports.py", "get_player_atlas"): [
+        "f'{_stem(world_dir)}_player_atlas_{page}{atlas_file_suffix(True, edges)}.pdf'"],
+    ("world_exports.py", "get_token_sheet"): [
+        "f\"{_stem(world_dir)}_tokens_{page}{('_every_character' if every else '')}.pdf\""],
+    ("world_exports.py", "get_mesh"): ["f'{_stem(world_dir)}_{name}.{kind}'"],
+    ("world_exports.py", "get_kml"): ["f'{_stem(world_dir)}_places.kml'"],
+    ("world_exports.py", "get_lexicon_export"): ["f'{_stem(world_dir)}_lexicon.{extension}'"],
+    ("world_exports.py", "get_interactive"): ["f'{_stem(world_dir)}_interactive_map.html'"],
+    ("world_exports.py", "get_player_handout"): ["f'{_stem(world_dir)}_player_handout.html'"],
+    ("world_exports.py", "get_campaign_board"): ["f'{_stem(world_dir)}_campaign_board.md'"],
+    ("world_exports.py", "get_mbtiles"): ["f'{_stem(world_dir)}_{source}.mbtiles'"],
+    ("world_exports.py", "get_vtt_map"): [
+        "f'{_stem(world_dir)}.atlas-collection.zip' if kind == 'atlas' else f'{_stem(world_dir)}_{kind}_map.zip'"],
+    ("world_exports.py", "get_hexcrawl"): ["f'{_stem(world_dir)}_hexcrawl_{size:g}km.zip'"],
+    ("world_exports.py", "_hex_map"): ["f'{_stem(world_dir)}_hexmap_{size:g}km.png'"],
+    ("world_exports.py", "get_pdf_atlas"): [
+        "os.path.basename(path)",
+        "f'{_stem(world_dir)}_atlas_{page}{atlas_file_suffix(labelled, edges)}.pdf'"],
+    ("world_exports.py", "get_project_backup"): ["f'{_stem(world_dir)}_project.cartovox'"],
+    ("world_exports.py", "get_scientific_zip"): ["f'{_stem(world_dir)}_scientific_data.zip'"],
+    ("world_exports.py", "get_terrain_kit"): ["f'{_stem(world_dir)}_terrain_kit.zip'"],
+    ("world_exports.py", "_writing_export"): ["f'{_stem(world_dir)}_{target}_transfer.zip'"],
+    ("world_exports.py", "get_codex_zip"): ["f'{_stem(world_dir)}_obsidian_vault.zip'"],
+    ("world_manuscript_reads.py", "get_manuscript_export"): ["result['download_name']"],
+    ("world_map_reads.py", "_projected"): ["response.download_name"],
+    ("world_map_reads.py", "get_world_file"): ["os.path.basename(file_path) if page else None"],
+    ("world_tools.py", "get_render_download"): ["f'{export_stem(world_dir)}_{name}.zip'"],
+    ("world_tools.py", "get_tester_download"): ["f'{name}.zip'"],
+}
+
+
+def _route_downloads():
+    found = {}
+    for path in sorted((ROOT / "studio_routes").glob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for function in ast.walk(tree):
+            if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            for node in ast.walk(function):
+                if not (isinstance(node, ast.Call) and getattr(node.func, "id", None) == "FileResponse"):
+                    continue
+                keywords = {keyword.arg: keyword.value for keyword in node.keywords}
+                if "download_name" in keywords:
+                    found.setdefault((path.name, function.name), []).append(
+                        (ast.unparse(keywords["download_name"]), keywords.get("content_type")))
+    return found
+
+
+def test_every_attachment_route_is_pinned_with_its_name():
+    found = _route_downloads()
+    assert {key: sorted(name for name, _type in rows) for key, rows in found.items()} == {
+        key: sorted(names) for key, names in ROUTE_NAMES.items()}
+
+
+def test_a_literal_extension_matches_the_content_type_its_route_says():
+    for key, rows in _route_downloads().items():
+        for name, content_type in rows:
+            literal = re.search(r"\.([a-z0-9-]+)['\"]$", name.split(" if ")[0])
+            if not literal:
+                continue
+            extension = literal.group(1)
+            assert extension in KNOWN_EXTENSIONS, (key, name)
+            if isinstance(content_type, ast.Constant):
+                said = content_type.value.split(";")[0]
+                # A type that says nothing (the rebuild map) leaves the name to say it.
+                expected = None if said == "application/octet-stream" else said
+                assert content_type_for(f"x.{extension}") == expected, (key, name)
+
+
+def test_manuscript_exports_name_their_files_with_their_format():
+    source = (ROOT / "world" / "manuscript" / "export.py").read_text(encoding="utf-8")
+    for extension in ('"-insights" if appendix else "") + ".docx"', '".md"', '".html"', '".epub"',
+                      '"_scrivener.zip"'):
+        assert f'stem + {extension}' in source or f'stem + ({extension}' in source
+
+
+# ---- the page ----------------------------------------------------------------
+
+#: Download names the page computes rather than spells out, and where each
+#: one's extension comes from.
+COMPUTED_PAGE_NAMES = {
+    ("app-shell.js", "filename"): "downloadName(), from the response's type",
+    ("shared-helpers.js", "downloadName(filename, blob?.type)"): "the helper itself",
+    ("campaign.js", "playerAtlasName(campaign)"): "ends ' — player atlas.pdf'",
+    ("library.js", "filename"): "card.id + '.png' or '.cartovox'",
+    ("lineage-editor.js", "filename"): "`${kind}-tree.svg`",
+    ("map-catalog.js", "downloadName"): "the map catalogue's file names (map-detail.js downloadName)",
+    ("map-view-picture.js", "name"): "fileName() ends '.png'",
+    ("render-artwork-library.js", "name"): "'cartovox-artwork-library.json'",
+    ("render-structure-library.js", "name"): "'cartovox-structure-library.json' and '.structure-library.json'",
+    ("scene-iso-view.js", "name"): "ends ' isometric <width>px.png'",
+    ("scene-hotspots.js", "destination.name"): "an imported attachment's own file name",
+    ("tabletop.js", "destination.name"): "an imported attachment's own file name",
+    ("world-hotspots.js", "target.name"): "an imported attachment's own file name",
+    ("world-canvas-files.js", "result.name"): "'drawn-world.png'",
+    ("world-recipe.js", "fileName(recipe)"): "ends '.atlas-recipe.json'",
+    ("voxels.js", "filename"): "ends '.png'",
+    ("flag-editor.js", "`${name.replace(/[^a-zA-Z0-9_-]/g,'_')}-flag.${format}`"): "format is svg or png",
+    ("travel.js", "`journey-${slug(result.start?.name) || 'start'}-to-${slug(result.end?.name) || 'end'}.${kind}`"):
+        "kind is csv or gpx",
+}
+
+
+def _page_download_names():
+    pattern = re.compile(r"\.download\s*=\s*([^;\n]+?)\s*;|setAttribute\('download',\s*([^)]+)\)")
+    for path in sorted(WEB.glob("*.js")):
+        source = path.read_text(encoding="utf-8")
+        for match in pattern.finditer(source):
+            yield path.name, (match.group(1) or match.group(2)).strip()
+
+
+def test_every_name_the_page_gives_a_download_ends_in_an_extension():
+    computed = set()
+    for file, expression in _page_download_names():
+        if expression == "''":
+            continue  # the server's Content-Disposition names it
+        literal = re.search(r"\.([a-z0-9-]+)[`'\"]$", expression)
+        if literal:
+            assert literal.group(1) in KNOWN_EXTENSIONS, (file, expression)
+        else:
+            computed.add((file, expression))
+    assert computed == set(COMPUTED_PAGE_NAMES)

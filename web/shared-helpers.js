@@ -110,8 +110,68 @@
     return String(name).replace(/[\\/:*?"<>|]+/g, ' ').trim();
   }
 
-  /* Save a blob from this window under a file name. The link is attached to
-     the page for the click unless `attach` is false; the object URL is
+  /* What a downloaded file is called. The same table and rule as
+     world/download_names.py (a test keeps the two equal): a name that ends
+     in an extension the table knows keeps it, and any other name gets the
+     extension of its content type, so "Ashen Reach - Relief" saved from a
+     PNG is "Ashen Reach - Relief.png". [extension, content type]; the first
+     extension of a type is the one given, a null type is only kept. */
+  const FILE_TYPES = Object.freeze([
+    ['png', 'image/png'], ['jpg', 'image/jpeg'], ['jpeg', 'image/jpeg'],
+    ['webp', 'image/webp'], ['gif', 'image/gif'], ['bmp', 'image/bmp'],
+    ['tif', 'image/tiff'], ['tiff', 'image/tiff'], ['svg', 'image/svg+xml'],
+    ['pdf', 'application/pdf'], ['json', 'application/json'],
+    ['geojson', 'application/geo+json'], ['zip', 'application/zip'],
+    ['cartovox', 'application/zip'], ['atlas-scene', 'application/zip'],
+    ['atlas-scene-tree', 'application/zip'], ['md', 'text/markdown'],
+    ['txt', 'text/plain'], ['gpl', 'text/plain'], ['csv', 'text/csv'],
+    ['html', 'text/html'], ['htm', 'text/html'],
+    ['docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+    ['xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+    ['epub', 'application/epub+zip'], ['rtf', 'application/rtf'], ['opml', 'text/x-opml'],
+    ['kml', 'application/vnd.google-earth.kml+xml'], ['gpx', 'application/gpx+xml'],
+    ['gpkg', 'application/geopackage+sqlite3'], ['mbtiles', 'application/x-sqlite3'],
+    ['stl', 'model/stl'], ['glb', 'model/gltf-binary'], ['obj', 'model/obj'],
+    ['npz', null], ['mp4', 'video/mp4'], ['webm', 'video/webm'],
+  ].map(row => Object.freeze(row)));
+  const TYPE_ALIASES = Object.freeze({
+    'application/x-zip-compressed': 'application/zip', 'application/x-zip': 'application/zip',
+    'image/jpg': 'image/jpeg', 'image/pjpeg': 'image/jpeg', 'image/x-png': 'image/png',
+    'image/x-ms-bmp': 'image/bmp', 'text/x-markdown': 'text/markdown',
+    'application/geojson': 'application/geo+json', 'application/vnd.geo+json': 'application/geo+json',
+    'application/x-pdf': 'application/pdf', 'application/sla': 'model/stl',
+  });
+  const KNOWN_EXTENSIONS = new Set(FILE_TYPES.map(([extension]) => extension));
+
+  function fileExtension(name) {
+    const base = String(name || '').split(/[\\/]/).pop();
+    const dot = base.lastIndexOf('.');
+    const extension = base.slice(dot + 1).toLowerCase();
+    if (dot < 0 || !base.slice(0, dot).replace(/[ .]+/g, '')
+        || !/^[a-z0-9][a-z0-9-]{0,19}$/.test(extension)) return null;
+    return KNOWN_EXTENSIONS.has(extension) ? extension : null;
+  }
+
+  function extensionFor(type) {
+    const plain = String(type || '').split(';')[0].trim().toLowerCase();
+    const kind = TYPE_ALIASES[plain] || plain;
+    return (kind && FILE_TYPES.find(row => row[1] === kind)?.[0]) || null;
+  }
+
+  function downloadName(name, type, fallback = 'download') {
+    let named = safeFilename(String(name || '').split(/[\\/]/).pop()
+      .replace(/[\u0000-\u001f\u007f-\u009f]+/g, '')).replace(/\s+/g, ' ')
+      .replace(/^[ .]+|[ .]+$/g, '') || fallback;
+    if (!fileExtension(named)) {
+      const extension = extensionFor(type);
+      if (extension) named = `${named}.${extension}`;
+    }
+    return named;
+  }
+
+  /* Save a blob from this window under a file name, which gets the
+     extension the blob's type needs when it has none. The link is attached
+     to the page for the click unless `attach` is false; the object URL is
      revoked a second later rather than at once, because the save may still
      be reading it after click() returns. */
   function saveBlob(blob, filename, options = {}) {
@@ -120,7 +180,7 @@
     const url = urls.createObjectURL(blob);
     const link = doc.createElement('a');
     link.href = url;
-    link.download = filename;
+    link.download = downloadName(filename, blob?.type);
     if (options.attach !== false) doc.body.append(link);
     link.click();
     if (options.attach !== false) link.remove();
@@ -335,6 +395,8 @@
     clamp,
     cloneJson,
     safeFilename,
+    FILE_TYPES,
+    downloadName,
     saveBlob,
     sameJson,
     mergeEdits,

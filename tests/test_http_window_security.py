@@ -1,6 +1,7 @@
 """Wire-level checks for download headers and desktop API credentials."""
 import http.client
 import threading
+import unicodedata
 
 import pytest
 
@@ -56,7 +57,7 @@ def test_download_filename_cannot_add_response_headers(server, name):
     filename = fallback.removeprefix('attachment; filename="')[:-1]
     assert extended.startswith("UTF-8''")
     decoded = studio.urllib.parse.unquote(extended.removeprefix("UTF-8''"))
-    assert all(studio.unicodedata.category(char) not in {'Cc', 'Cf', 'Cs'} for char in decoded)
+    assert all(unicodedata.category(char) not in {'Cc', 'Cf', 'Cs'} for char in decoded)
     assert filename
     assert all(32 <= ord(char) < 127 and char not in '"\\' for char in filename)
     assert '/' not in filename

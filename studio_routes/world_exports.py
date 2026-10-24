@@ -511,9 +511,9 @@ def get_mesh(world_id: str, world_dir: str, query: Query,
     except (OSError, ValueError, KeyError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
     name = os.path.splitext(os.path.basename(path))[0].replace("-", "_")
-    types = {"stl": "model/stl", "glb": "model/gltf-binary"}
+    types = {"stl": "model/stl", "glb": "model/gltf-binary", "obj": "model/obj"}
     return FileResponse(path, download_name=f"{_stem(world_dir)}_{name}.{kind}",
-                        content_type=types.get(kind, "text/plain"))
+                        content_type=types[kind])
 
 
 def get_kml(world_id: str, world_dir: str, _query: Query,
