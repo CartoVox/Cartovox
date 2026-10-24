@@ -22,7 +22,7 @@ def test_scenes_tab_keeps_the_world_open_behind_it(atlas_page):
     world_url = page.url
     assert page.locator('#world-scenes').inner_text().strip() == 'Scene maps'
     page.get_by_role('button', name='Open search', exact=True).click()
-    page.get_by_role('textbox', name='Search commands', exact=True).fill('encounter')
+    page.get_by_role('combobox', name='Search commands', exact=True).fill('encounter')
     page.get_by_role('option').filter(has=page.get_by_text('World · Scene maps', exact=True)).click()
     scene = studio_frame(atlas_page)
     scene.wait_for_url('**/scene-studio.html?world_id=*')
@@ -58,7 +58,7 @@ def test_scenes_tab_keeps_the_world_open_behind_it(atlas_page):
     assert page.url == world_url
 
     page.get_by_role('button', name='Open search', exact=True).click()
-    page.get_by_role('textbox', name='Search commands', exact=True).fill('narrative scenes')
+    page.get_by_role('combobox', name='Search commands', exact=True).fill('narrative scenes')
     page.get_by_role('option').filter(has=page.get_by_text('Write · Manuscript', exact=True)).click()
     page.locator('#tab-manuscript.active').wait_for()
     assert page.locator('#manuscript-scenes-title').text_content() == 'Chapter scenes'

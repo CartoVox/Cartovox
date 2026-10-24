@@ -13,11 +13,13 @@
    DOM-only; nothing is read from storage except the palette's recent list. */
 (function (root, factory) {
   'use strict';
-  const design = typeof module !== 'undefined' && module.exports ? require('./manuscript-design.js') : root.AtlasManuscriptDesign;
-  const api = factory(design);
+  const node = typeof module !== 'undefined' && module.exports;
+  const design = node ? require('./manuscript-design.js') : root.AtlasManuscriptDesign;
+  const features = node ? () => require('./command-features.js') : () => root.AtlasCommandFeatures || null;
+  const api = factory(design, features);
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.AtlasCommand = api;
-}(typeof globalThis !== 'undefined' ? globalThis : this, function (design) {
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (design, features) {
   'use strict';
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
@@ -92,29 +94,69 @@
     ['btn-zoom-in', 'Zoom in', '='],
     ['btn-zoom-out', 'Zoom out', '-'],
     ['btn-zoom-reset', 'Fit and recentre the world', '0', 'actual size reset zoom'],
+    ['btn-place-finder', 'Find places', null, 'named places geography shortlist'],
+    ['btn-map-views', 'Saved views', null, 'bookmarks saved map views'],
   ]);
 
   /* --- fuzzy match ---------------------------------------------------- */
-  function score(query, text) {
-    const q = query.toLowerCase().trim();
-    const t = text.toLowerCase();
+  /* "Day & night" and "day and night" are one name, and so are "tonight's"
+     and "tonights": words are compared, not their punctuation. */
+  function normal(text) {
+    return String(text || '').toLowerCase().replace(/&/g, ' and ').replace(/['’]/g, '')
+      .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  }
+  /* How well `text` answers `query` as one phrase. A loose match also takes
+     the query's letters in order, for a short abbreviation of a caption; a
+     long query read that way found "tabletop" in "Harmonize editable vector
+     artwork", so it is kept to short single words. */
+  function score(query, text, { loose = true } = {}) {
+    const q = normal(query);
+    const t = normal(text);
     if (!q) return 1;
+    if (!t) return 0;
+    const extra = Math.min(q.length, 19);
     if (t === q) return 100;
-    if (t.startsWith(q)) return 80 + q.length;
-    const wordStart = t.split(/[\s·/—-]+/).some(word => word.startsWith(q));
-    if (wordStart) return 60 + q.length;
-    if (t.includes(q)) return 40 + q.length;
-    // subsequence
-    let ti = 0; let hits = 0; let run = 0; let best = 0;
+    if (t.startsWith(q)) return 80 + extra;
+    if ((' ' + t).includes(' ' + q)) return 60 + extra;
+    if (t.includes(q)) return 40 + extra;
+    if (!loose || q.length > 5 || q.includes(' ')) return 0;
+    let ti = 0; let hits = 0; let run = 0; let best = 0; let first = -1;
     for (let qi = 0; qi < q.length; qi += 1) {
       const idx = t.indexOf(q[qi], ti);
       if (idx < 0) return 0;
+      if (first < 0) first = idx;
       run = idx === ti ? run + 1 : 1;
       best = Math.max(best, run);
       hits += 1;
       ti = idx + 1;
     }
+    // The letters must sit close together: "vtt" is not "vector artwork".
+    if (ti - first > q.length * 3) return 0;
     return hits === q.length ? 10 + best : 0;
+  }
+  /* Every word of a several-word query begins some word of `text`, in any
+     order: "maker settlement" still finds the settlement maker. */
+  function wordsScore(query, text) {
+    const wanted = normal(query).split(' ').filter(Boolean);
+    if (wanted.length < 2) return 0;
+    const words = normal(text).split(' ');
+    return wanted.every(word => words.some(candidate => candidate.startsWith(word)))
+      ? 60 + Math.min(wanted.length, 9) : 0;
+  }
+  /* A command's standing for a query. A tool or feature answering to its
+     own name or one of its other names comes before every caption that only
+     mentions the words, so a direct name always leads to the thing named. */
+  function rank(query, cmd) {
+    const names = [cmd.label, ...(cmd.aliases || [])];
+    const named = Math.max(
+      ...names.map(name => score(query, name, { loose: name === cmd.label })),
+      wordsScore(query, names.join(' ')));
+    const value = Math.max(named, score(query, cmd.group, { loose: false }) * 0.5,
+      Math.max(score(query, cmd.hint || '', { loose: false }), wordsScore(query, cmd.hint || '')) * 0.6,
+      Math.max(score(query, cmd.keywords || '', { loose: false }),
+        wordsScore(query, cmd.keywords || '')) * 0.7,
+      score(query, cmd.purpose || '', { loose: false }) * 0.5);
+    return cmd.feature && named >= 60 ? value + 100 : value;
   }
 
   function createApi(doc, win) {
@@ -193,17 +235,26 @@
       return String(copy.textContent || '').replace(/\s+/g, ' ').trim();
     }
 
+    const aliasesOf = key => features()?.aliases(key) || [];
+    /* What a control says it is for: its tooltip, wherever ui-hints has
+       moved it. */
+    const purposeOf = element => element?.getAttribute('data-tip') || element?.getAttribute('title') || '';
+
     function sectionCommands() {
       const out = [];
       doc.querySelectorAll('.tab-btn[data-tab]').forEach(button => {
         const tab = button.dataset.tab;
         if (tab === 'archive') return; // listed once, as the Library itself
+        // Scene maps is Scene Studio's tab, listed once as the studio.
+        if (tab === 'scenes' && features()) return;
         const workspace = WORKSPACES[button.dataset.workspace] || '';
         const label = TAB_LABELS[tab] || button.textContent.trim();
         out.push({
           id: `go:${tab}`, group: 'Go to', label: `${workspace} · ${label}`,
-          hint: button.getAttribute('data-tip') || '',
+          hint: purposeOf(button),
           keywords: TAB_KEYWORDS[tab] || '',
+          // The section's own name, without the workspace in front of it.
+          aliases: [label, ...aliasesOf(`tab:${tab}`)], feature: true,
           run: () => go(tab),
         });
       });
@@ -239,10 +290,20 @@
     function toolCommands() {
       return MAP_TOOLS.map(([id, label, key, keywords]) => ({
         id: `tool:${id}`, group: 'Map tool', label,
-        hint: key ? `Key ${key.toUpperCase()}` : '', keywords: keywords || '',
+        hint: [uiText('World · Map'), key ? `Key ${key.toUpperCase()}` : ''].filter(Boolean).join(' · '),
+        keywords: keywords || '',
+        // "Coast Lab: what the sea did to the coasts" is the Coast Lab.
+        aliases: [label.split(':')[0], ...aliasesOf(`tool:${id}`)], feature: true,
+        purpose: purposeOf(doc.getElementById(id)).replace(/\s+·\s+key \S+$/, ''),
         needsWorld: true,
         run: () => { go('studio'); after(() => click(id), 80); },
       }));
+    }
+
+    // Studios, Sculptor tools and Make guides (command-features.js).
+    function featureCommands() {
+      return features()?.commands({ doc, win, go, after, click, uiText, plainCaption, purposeOf,
+        keywords: TAB_KEYWORDS }) || [];
     }
 
     function actionCommands() {
@@ -431,12 +492,32 @@
 
     function catalogue() {
       return [
-        ...sectionCommands(), ...actionCommands(), ...worldCommands(),
-        ...mapViewCommands(), ...toolCommands(), ...controlCommands(),
+        ...sectionCommands(), ...actionCommands(),
+        ...worldCommands(), ...mapViewCommands(), ...toolCommands(), ...featureCommands(),
+        ...controlCommands(),
       ];
     }
 
+    /* The palette's other names for tools load with its first opening
+       (command-features.js); until then, or offline, every command is still
+       found by its caption. */
+    async function ensureFeatures() {
+      if (features()) return;
+      try {
+        // `workspaceAssets` is app.js's top-level const, read by name.
+        if (typeof workspaceAssets !== 'undefined') await workspaceAssets.ensure('command');
+      } catch (_error) { /* the captions alone still answer */ }
+    }
+
     /* --- the palette ------------------------------------------------------ */
+    /* A dialog whose field is a combobox over one listbox. Each group of
+       answers is a labelled group of options inside it, so assistive
+       technology reads "Studio, Settlement Studio" rather than a heading it
+       cannot place among options; the field keeps focus and names the option
+       under the cursor. While it is open the app behind it is inert, as it is
+       behind every other dialog (modal-focus.js), so nothing outside it is
+       offered as reachable. */
+    let appInert = null;
     function ensurePalette() {
       if (palette) return palette;
       palette = doc.createElement('div');
@@ -444,7 +525,7 @@
       palette.hidden = true;
       palette.setAttribute('role', 'dialog');
       palette.setAttribute('aria-modal', 'true');
-      palette.setAttribute('aria-label', 'Command palette');
+      palette.setAttribute('aria-label', uiText('Go anywhere'));
       const box = doc.createElement('div');
       box.className = 'cmdk-box';
       const head = doc.createElement('div');
@@ -454,15 +535,22 @@
       input.className = 'cmdk-input';
       input.placeholder = 'Go anywhere: a world, a map, a tool, a setting…';
       input.setAttribute('aria-label', 'Search commands');
+      input.setAttribute('role', 'combobox');
+      input.setAttribute('aria-expanded', 'true');
+      input.setAttribute('aria-autocomplete', 'list');
+      input.setAttribute('aria-controls', 'cmdk-results');
       input.autocomplete = 'off';
       input.spellcheck = false;
       const kbd = doc.createElement('kbd');
       kbd.className = 'cmdk-kbd';
       kbd.textContent = 'esc';
+      kbd.setAttribute('aria-hidden', 'true');
       head.append(input, kbd);
       list = doc.createElement('div');
       list.className = 'cmdk-list';
+      list.id = 'cmdk-results';
       list.setAttribute('role', 'listbox');
+      list.setAttribute('aria-label', uiText('Results'));
       const foot = doc.createElement('div');
       foot.className = 'cmdk-foot';
       foot.textContent = '↑↓ move · ↵ run · ⌘K anywhere';
@@ -475,6 +563,11 @@
         else if (event.key === 'ArrowUp') { event.preventDefault(); move(-1); }
         else if (event.key === 'Enter') { event.preventDefault(); runCursor(); }
         else if (event.key === 'Escape') { event.preventDefault(); closePalette(); }
+      });
+      // Tab has nowhere to go but the field: the answers are reached with
+      // the arrows, and the app behind is inert.
+      palette.addEventListener('keydown', event => {
+        if (event.key === 'Tab') { event.preventDefault(); input.focus(); }
       });
       list.addEventListener('click', event => {
         const row = event.target.closest('[data-cmd-index]');
@@ -507,14 +600,15 @@
         run: () => { go('studio'); after(() => g('focusCoordinate')?.(lat, lon), 120); },
       };
     }
-    function render() {
-      const query = input.value;
+    /* The commands a query finds, best first and grouped: the palette's
+       list, and what the tests read. */
+    function search(query) {
       const recent = readRecent();
       const hasWorld = !!activeWorld();
-      const coordinate = coordinateCommand(query);
+      const typed = Boolean(normal(query));
       const scored = all.map(cmd => {
-        let value = Math.max(score(query, cmd.label), score(query, cmd.group) * 0.5, score(query, cmd.hint || '') * 0.6, score(query, cmd.keywords || '') * 0.7);
-        if (!query) {
+        let value = rank(query, cmd);
+        if (!typed) {
           const idx = recent.indexOf(cmd.id);
           value = idx >= 0 ? 200 - idx : (cmd.group === 'Go to' ? 5 : cmd.group === 'Action' ? 4 : cmd.group === 'Open world' ? 3 : 1);
         }
@@ -522,53 +616,74 @@
         return { cmd, value };
       }).filter(row => row.value > 0);
       scored.sort((a, b) => b.value - a.value);
-      const kept = scored.slice(0, query ? 40 : 18);
+      const kept = scored.slice(0, typed ? 40 : 18);
       // One heading per group: groups appear in order of their best match,
       // and each keeps its own matches together under it.
+      const groupOf = row => (!typed && recent.includes(row.cmd.id) ? 'Recent' : row.cmd.group);
       const order = [];
       for (const row of kept) {
-        const group = !query && recent.includes(row.cmd.id) ? 'Recent' : row.cmd.group;
-        if (!order.includes(group)) order.push(group);
+        if (!order.includes(groupOf(row))) order.push(groupOf(row));
       }
-      kept.sort((a, b) => {
-        const groupOf = row => (!query && recent.includes(row.cmd.id) ? 'Recent' : row.cmd.group);
-        const rank = order.indexOf(groupOf(a)) - order.indexOf(groupOf(b));
-        return rank || b.value - a.value;
-      });
-      items = kept.map(row => row.cmd);
-      if (coordinate) items.unshift(coordinate);
+      kept.sort((a, b) => order.indexOf(groupOf(a)) - order.indexOf(groupOf(b)) || b.value - a.value);
+      const found = kept.map(row => ({ cmd: row.cmd, group: groupOf(row) }));
+      const coordinate = coordinateCommand(query);
+      if (coordinate) found.unshift({ cmd: coordinate, group: coordinate.group });
+      return found;
+    }
+    function render() {
+      const hasWorld = !!activeWorld();
+      const found = search(input.value);
+      items = found.map(row => row.cmd);
       cursor = 0;
       list.replaceChildren();
       if (!items.length) {
         const empty = doc.createElement('div');
         empty.className = 'cmdk-empty';
+        empty.setAttribute('role', 'status');
         empty.textContent = 'Nothing matches.';
         list.appendChild(empty);
+        input.removeAttribute('aria-activedescendant');
         return;
       }
-      let lastGroup = null;
-      items.forEach((cmd, index) => {
-        const group = !query && recent.includes(cmd.id) ? 'Recent' : cmd.group;
-        if (group !== lastGroup) {
+      let section = null;
+      found.forEach(({ cmd, group }, index) => {
+        if (section?.dataset.group !== group) {
+          section = doc.createElement('div');
+          section.className = 'cmdk-section';
+          section.dataset.group = group;
+          section.setAttribute('role', 'group');
+          section.setAttribute('aria-label', group);
           const heading = doc.createElement('div');
           heading.className = 'cmdk-group';
+          heading.setAttribute('aria-hidden', 'true');
           heading.textContent = group;
-          list.appendChild(heading);
-          lastGroup = group;
+          section.appendChild(heading);
+          list.appendChild(section);
         }
         const row = doc.createElement('button');
         row.type = 'button';
         row.className = 'cmdk-row';
+        row.id = `cmdk-option-${index}`;
+        row.tabIndex = -1;
         row.dataset.cmdIndex = String(index);
+        row.dataset.cmdId = cmd.id;
         row.setAttribute('role', 'option');
         const label = doc.createElement('span');
         label.className = 'cmdk-label';
         label.textContent = cmd.label;
+        // What a tool is for, under its name: the destination and its
+        // purpose are both read before it is chosen.
+        if (cmd.purpose) {
+          const purpose = doc.createElement('small');
+          purpose.className = 'cmdk-purpose';
+          purpose.textContent = cmd.purpose;
+          label.appendChild(purpose);
+        }
         const hint = doc.createElement('span');
         hint.className = 'cmdk-hint';
         hint.textContent = cmd.needsWorld && !hasWorld ? 'Needs an open world' : (cmd.hint || '');
         row.append(label, hint);
-        list.appendChild(row);
+        section.appendChild(row);
       });
       paintCursor();
     }
@@ -578,7 +693,10 @@
         const on = Number(row.dataset.cmdIndex) === cursor;
         row.classList.toggle('is-cursor', on);
         row.setAttribute('aria-selected', String(on));
-        if (on) row.scrollIntoView({ block: 'nearest' });
+        if (on) {
+          row.scrollIntoView({ block: 'nearest' });
+          input.setAttribute('aria-activedescendant', row.id);
+        }
       });
     }
     function move(delta) {
@@ -598,19 +716,29 @@
     async function openPalette() {
       const origin = doc.activeElement;
       ensurePalette();
-      await ensureWorlds();
+      await Promise.all([ensureWorlds(), ensureFeatures()]);
       all = catalogue();
       palette.hidden = false;
       doc.body.classList.add('cmdk-open');
+      const app = doc.getElementById('app');
+      if (app && appInert === null) {
+        appInert = app.inert;
+        app.inert = true;
+      }
       paletteReturnFocus = origin;
       input.value = '';
       render();
-      win.setTimeout(() => { if (!palette.hidden) input.focus(); }, 0);
+      // Focus is inside the dialog the moment it shows: a screen reader
+      // takes the dialog holding focus as the one that is open.
+      input.focus();
     }
     function closePalette() {
       if (!palette || palette.hidden) return;
       palette.hidden = true;
       doc.body.classList.remove('cmdk-open');
+      const app = doc.getElementById('app');
+      if (app && appInert !== null) app.inert = appInert;
+      appInert = null;
       paletteReturnFocus?.focus?.({preventScroll: true});
       paletteReturnFocus = null;
     }
@@ -1005,10 +1133,18 @@
       closePalette();
     }
 
-    return Object.freeze({ init, dispose, open: openPalette, close: closePalette, catalogue, showCheat });
+    /* What the palette would list for a query, read from the page as it is
+       now: [{id, label, group}] best first. */
+    async function find(query) {
+      await ensureFeatures();
+      all = catalogue();
+      return search(query).map(({ cmd, group }) => ({ id: cmd.id, label: cmd.label, group }));
+    }
+
+    return Object.freeze({ init, dispose, open: openPalette, close: closePalette, catalogue, find, showCheat });
   }
 
-  const api = { create: createApi, score, MAP_TOOLS };
+  const api = { create: createApi, score, rank, normal, MAP_TOOLS };
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     const instance = createApi(document, window);
     api.instance = instance;

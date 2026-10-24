@@ -27,7 +27,7 @@ def test_results_are_grouped_once_each_in_order_of_best_match(palette):
     groups = palette.locator('.cmdk-group').all_text_contents()
     assert groups[:2] == ['Open world', 'Map view']
     assert len(groups) == len(set(groups))
-    rows = palette.locator('.cmdk-list').evaluate("el => {\n      let group; return [...el.children].flatMap(node => {\n        if (node.classList.contains('cmdk-group')) {group=node.textContent;return [];}\n        return [[group,node.querySelector('.cmdk-label')?.textContent]];\n      });\n    }")
+    rows = palette.locator('.cmdk-list').evaluate("el => {\n      let group; return [...el.querySelectorAll('.cmdk-group, .cmdk-row')].flatMap(node => {\n        if (node.classList.contains('cmdk-group')) {group=node.textContent;return [];}\n        return [[group,node.querySelector('.cmdk-label')?.textContent]];\n      });\n    }")
     assert [label for group, label in rows if group == 'Open world'] == ['Relief', 'Relief coast']
     assert [label for group, label in rows if group == 'Map view'] == ['Relief', 'Relief profiles']
     assert [group for group, _ in rows][:4] == ['Open world']*2 + ['Map view']*2

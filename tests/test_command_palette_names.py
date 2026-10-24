@@ -1,0 +1,120 @@
+"""Every tool the app names is found first by that name (hands-on U01).
+
+"tabletop" found unrelated map layers and "settlement maker" found layer
+toggles: the palette searched captions, not the names of the tools. These
+tests read the registries the palette is built from -- the section tabs, the
+map tools, the Sculptor's buttons, the Make guides and the studio pages -- out
+of the real web/index.html, so a tool added to any of them is held to the
+same promise without this file changing.
+"""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / 'web'
+
+
+@pytest.fixture(scope='module')
+def app_page(playwright_browser):
+    """The real page's markup, without its own scripts, and the palette."""
+    markup = (WEB / 'index.html').read_text(encoding='utf-8')
+    markup = re.sub(r'<script\b[^>]*>.*?</script>', '', markup, flags=re.S | re.I)
+    page = playwright_browser.new_page(viewport={'width': 1280, 'height': 800})
+    page.set_content(markup)
+    page.evaluate('''() => {
+      const values = new Map();
+      Object.defineProperty(window, 'localStorage', {value: {
+        getItem: key => values.get(key) || null, setItem: (key, value) => values.set(key, value)}});
+      window.state = {activeWorldId: 'world', savedWorlds: [], mapCatalog: []};
+    }''')
+    for name in ('shared-helpers.js', 'manuscript-design.js', 'make-guides.js',
+                 'command-features.js', 'atlas-command.js'):
+        page.add_script_tag(content=(WEB / name).read_text(encoding='utf-8'))
+    try:
+        yield page
+    finally:
+        page.close()
+
+
+def _registry(page):
+    """(command id, the name its own registry gives it) for every tool."""
+    return page.evaluate('''() => {
+      const rows = [];
+      for (const button of document.querySelectorAll('.tab-btn[data-tab]')) {
+        if (button.dataset.tab === 'archive') continue;
+        // Scene maps is Scene Studio's own tab, and is listed as the studio.
+        const key = button.dataset.tab === 'scenes' ? 'page:scenes' : 'go:' + button.dataset.tab;
+        rows.push([key, button.textContent.trim() || button.getAttribute('aria-label')]);
+      }
+      for (const [id, label] of AtlasCommand.MAP_TOOLS) rows.push(['tool:' + id, label]);
+      for (const button of document.querySelectorAll('#editor-toolbar .editor-tool-btn[data-tool]')) {
+        rows.push(['sculpt:' + button.dataset.tool, button.querySelector('span').textContent.trim()]);
+      }
+      for (const guide of AtlasMakeGuides.GUIDES) rows.push(['guide:' + guide.id, guide.title]);
+      for (const page of AtlasCommandFeatures.PAGES) rows.push(['page:' + page.id, page.name]);
+      return rows;
+    }''')
+
+
+def _first(page, query):
+    return page.evaluate('query => AtlasCommand.instance.find(query).then(rows => rows[0] || null)', query)
+
+
+def test_every_tool_is_found_first_by_its_own_name(app_page):
+    registry = _registry(app_page)
+    # The registries really were read: tabs, map tools, Sculptor, guides, studios.
+    kinds = {key.split(':')[0] for key, _ in registry}
+    assert kinds == {'go', 'tool', 'sculpt', 'guide', 'page'}
+    assert len(registry) > 60
+    names = {}
+    for key, name in registry:
+        names.setdefault(name.lower(), []).append(key)
+    missed = []
+    for key, name in registry:
+        first = _first(app_page, name)
+        # Two registries may give two tools one name; either is a right answer.
+        if not first or first['id'] not in names[name.lower()]:
+            missed.append(f'{name!r} -> {first and first["id"]} (wanted {key})')
+    assert not missed, '\n'.join(missed)
+
+
+@pytest.mark.parametrize('query, wanted', [
+    ('tabletop', 'page:tabletop'),
+    ('VTT', 'page:tabletop'),
+    ('battle map', 'page:scenes'),
+    ('settlement maker', 'page:settlement'),
+    ('town generator', 'page:settlement'),
+    ('maker settlement', 'page:settlement'),
+    ('scene studio', 'page:scenes'),
+    ('manuscript', 'go:manuscript'),
+    ('campaign', 'go:campaign'),
+    ('Coast Lab', 'tool:btn-coast-lab'),
+    ('Day & night', 'tool:btn-day-night'),
+    ('day and night', 'tool:btn-day-night'),
+    ('Built island', 'sculpt:built-island'),
+    ('Wall', 'sculpt:wall'),
+    ('find places', 'tool:btn-place-finder'),
+])
+def test_natural_names_lead_to_their_tool(app_page, query, wanted):
+    assert _first(app_page, query)['id'] == wanted
+
+
+def test_a_long_word_is_not_found_scattered_through_a_caption(app_page):
+    # "tabletop" once matched "Harmonize editable vector artwork in every
+    # comparison", letter by letter; a direct name now finds only real words.
+    rows = app_page.evaluate("AtlasCommand.instance.find('tabletop')")
+    assert not any('Harmonize' in row['label'] for row in rows)
+
+
+def test_a_found_tool_says_where_it_opens_and_what_it_is_for(app_page):
+    app_page.evaluate('AtlasCommand.instance.open()')
+    app_page.locator('.cmdk-input').fill('settlement maker')
+    row = app_page.locator('.cmdk-row').first
+    assert row.locator('.cmdk-label').inner_text().startswith('Settlement Studio')
+    assert 'terrain, water and roads' in row.locator('.cmdk-purpose').inner_text()
+    assert row.locator('.cmdk-hint').inner_text() == 'World · Scene maps'
+    app_page.keyboard.press('Escape')
