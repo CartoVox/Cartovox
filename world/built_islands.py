@@ -234,7 +234,8 @@ def saved_platform(biome_id: Optional[np.ndarray],
     return cells if cells.any() else None
 
 
-def ground_without(elevation: np.ndarray, built: np.ndarray) -> np.ndarray:
+def ground_without(elevation: np.ndarray, built: np.ndarray,
+                   wrap: bool = False) -> np.ndarray:
     """The ground with each platform cell given the mean height of the
     unbuilt cells beside it, filled in from the wall: the sea floor the
     platform stands on.
@@ -244,22 +245,17 @@ def ground_without(elevation: np.ndarray, built: np.ndarray) -> np.ndarray:
     relief: its sub-cell detail was hills and gorges a kilometre high, land
     with rivers on the paving. Simulated on this ground instead, the window
     is the sea it would be without the platform, which is then stood on it
-    at its own height (:func:`stand_platform`).
+    at its own height (:func:`stand_platform`). A map drawn smooth between
+    cells reads it too (:class:`Walls`). ``wrap`` joins the grid's east and
+    west edges, as a whole world's are.
     """
     ground = np.asarray(elevation, dtype=float).copy()
     todo = np.asarray(built, dtype=bool).copy()
     while todo.any():
-        padded = np.pad(np.where(todo, 0.0, ground), 1, mode="edge")
-        known = np.pad(~todo, 1, mode="edge").astype(float)
-        height, width = ground.shape
-        total = np.zeros(ground.shape)
-        count = np.zeros(ground.shape)
-        for dy in (-1, 0, 1):
-            for dx in (-1, 0, 1):
-                if dy == 0 and dx == 0:
-                    continue
-                total += padded[1 + dy:1 + dy + height, 1 + dx:1 + dx + width]
-                count += known[1 + dy:1 + dy + height, 1 + dx:1 + dx + width]
+        heights = _around(np.where(todo, 0.0, ground), wrap, "edge")
+        known = _around(~todo, wrap, "edge")
+        total = sum(heights)
+        count = sum(cells.astype(float) for cells in known)
         reached = todo & (count > 0)
         if not reached.any():
             break
@@ -268,16 +264,28 @@ def ground_without(elevation: np.ndarray, built: np.ndarray) -> np.ndarray:
     return ground
 
 
-def wall_zone(built: np.ndarray) -> np.ndarray:
+def _around(field: np.ndarray, wrap: bool, mode: str) -> List[np.ndarray]:
+    """Every cell's eight neighbours, as eight arrays. The rows are padded by
+    ``mode``; the columns too, or wrapped round the world when ``wrap``."""
+    field = np.asarray(field)
+    padded = np.pad(field, ((1, 1), (0, 0)), mode=mode)
+    if wrap:
+        padded = np.concatenate([padded[:, -1:], padded, padded[:, :1]], axis=1)
+    else:
+        padded = np.pad(padded, ((0, 0), (1, 1)), mode=mode)
+    height, width = field.shape
+    return [padded[1 + dy:1 + dy + height, 1 + dx:1 + dx + width]
+            for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dy or dx]
+
+
+def wall_zone(built: np.ndarray, wrap: bool = False) -> np.ndarray:
     """A platform's cells and every cell touching them, corners included:
-    where no coast form, deposit or reef of the natural shore is drawn."""
+    where no coast form, deposit or reef of the natural shore is drawn.
+    ``wrap`` joins the grid's east and west edges, as a whole world's are."""
     cells = np.asarray(built, dtype=bool)
-    padded = np.pad(cells, 1, mode="constant")
-    height, width = cells.shape
     zone = cells.copy()
-    for dy in (-1, 0, 1):
-        for dx in (-1, 0, 1):
-            zone |= padded[1 + dy:1 + dy + height, 1 + dx:1 + dx + width]
+    for neighbour in _around(cells, wrap, "constant"):
+        zone |= neighbour
     return zone
 
 
@@ -291,6 +299,117 @@ def stand_platform(fine_z: np.ndarray, coarse_z: np.ndarray, built: np.ndarray,
     heights = np.repeat(np.repeat(np.asarray(coarse_z, dtype=float), factor, axis=0),
                         factor, axis=1)
     return np.where(fine_built, heights, fine_z), fine_built
+
+
+# ---------------------------------------------------------------------------
+# Drawn finer than the grid
+# ---------------------------------------------------------------------------
+
+#: The coast field's value either side of a platform's wall (:func:`walled_coast`).
+#: Only its sign is read; it is large so that the generated swings of a smooth
+#: resampling (a bicubic's overshoot is about a tenth of a step) never cross it.
+WALL_COAST_M = 1000.0
+
+
+def walled_coast(field: np.ndarray, built: np.ndarray) -> np.ndarray:
+    """A coast field (heights signed by the saved land) with each platform's
+    wall where its cells meet the sea: its cells at :data:`WALL_COAST_M`
+    above the datum and the sea within two cells of them as far below.
+
+    A map drawn finer than the grid draws the coast where its field,
+    interpolated between cell centres, crosses the datum. Between a platform
+    4 m up and a sea 3 km down that is a few metres from the platform's
+    cells' centres, so the outer half of every edge cell was drawn as very
+    shallow sea, pale along the wall, and a bicubic's overshoot left loops of
+    coast at its corners. Equal and opposite, the crossing is the cells'
+    shared edge: the wall is a straight line along it, cut across at each
+    corner of the stair, and a fill or an outline traced at any scale agrees.
+    The sign at every cell is the field's own.
+    """
+    cells = np.asarray(built, dtype=bool)
+    out = np.asarray(field).copy()
+    near = wall_zone(wall_zone(cells, wrap=True), wrap=True) & ~cells & (out <= 0.0)
+    out[cells] = WALL_COAST_M
+    out[near] = -WALL_COAST_M
+    return out
+
+
+class Walls:
+    """A saved world's built islands, ready to be drawn smooth between cells.
+
+    A map drawn finer than the grid resamples the heights smoothly, and a
+    platform 4 m up beside a 3 km sea came out as a ramp: the paving's outer
+    half sloped into the sea and was shaded as a bevel, and the sea beside
+    the wall shallowed to a pale halo. Drawn from this instead, the sea is
+    the sea floor the platform stands in, right up to the wall
+    (:func:`ground_without`), and every drawn pixel of the platform stands
+    at its height (:meth:`stand`). The coast itself is :func:`walled_coast`.
+    """
+
+    def __init__(self, elevation: np.ndarray, land: np.ndarray, biome_id: np.ndarray,
+                 built: np.ndarray):
+        elevation = np.asarray(elevation, dtype=float)
+        land = np.asarray(land, dtype=bool)
+        self.built = built
+        self.natural = land & ~built
+        #: The ground without the platforms: what the sea is drawn from.
+        self.sea_floor = ground_without(elevation, built, wrap=True).astype(np.float32)
+        # Each platform's height on its cells and on the sea cells beside
+        # them, where the drawn wall's cut corners reach; nowhere else.
+        height = np.where(built, elevation, np.nan)
+        spread = np.full(elevation.shape, -np.inf)
+        for neighbour in _around(np.where(built, elevation, -np.inf), True, "constant"):
+            spread = np.maximum(spread, neighbour)
+        beside = ~land & np.isfinite(spread)
+        self.height = np.where(beside, spread, height).astype(np.float32)
+        #: The sea's class under each platform, from the sea beside it, for a
+        #: drawn pixel of a platform cell that the wall leaves in the sea.
+        classes = np.asarray(biome_id).copy()
+        todo = built.copy()
+        while todo.any():
+            reached = np.zeros(todo.shape, dtype=bool)
+            for neighbour, known in zip(_around(classes, True, "edge"),
+                                        _around(~todo, True, "edge")):
+                take = todo & ~reached & known
+                classes = np.where(take, neighbour, classes)
+                reached |= take
+            if not reached.any():
+                break
+            todo &= ~reached
+        self.sea_class = classes
+
+    def stand(self, z: np.ndarray, land: np.ndarray, categorical
+              ) -> Tuple[np.ndarray, np.ndarray]:
+        """Drawn heights ``z`` (sampled from :attr:`sea_floor`) with every
+        drawn land pixel of a platform at its height, and those pixels.
+        ``categorical`` samples a cell field at the drawing's pixels, nearest
+        cell, as its class maps are."""
+        height = categorical(self.height)
+        built = np.asarray(land, dtype=bool) & np.isfinite(height) & ~categorical(self.natural)
+        return np.where(built, height, z), built
+
+    def classes(self, classes: np.ndarray, land: np.ndarray, built: np.ndarray,
+                categorical) -> np.ndarray:
+        """A drawing's class pixels with the platform's own pixels Built
+        ground, and the pixels of its cells the wall leaves in the sea given
+        the sea's class beside it."""
+        from .biomes import BIOME_INDEX
+        paved = BIOME_INDEX["built_ground"]
+        out = np.where(built, paved, classes)
+        stray = ~np.asarray(land, dtype=bool) & (out == paved)
+        if stray.any():
+            out = np.where(stray, categorical(self.sea_class), out)
+        return out.astype(np.asarray(classes).dtype)
+
+
+def walls(elevation: np.ndarray, land: Optional[np.ndarray],
+          biome_id: Optional[np.ndarray]) -> Optional[Walls]:
+    """The :class:`Walls` of a saved world's grid, or None without a built
+    island (and then nothing a map draws changes)."""
+    if land is None:
+        return None
+    built = saved_platform(biome_id, land)
+    return None if built is None else Walls(elevation, land, biome_id, built)
 
 
 def centre(operation: Mapping[str, Any]) -> Tuple[float, float]:

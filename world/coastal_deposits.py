@@ -250,7 +250,8 @@ def deposit_coast(cfg, grid, hydro, elev: np.ndarray, land: np.ndarray, *,
                   built_deltas: Sequence[Mapping[str, Any]] = (),
                   drowned: Optional[np.ndarray] = None,
                   climate=None, hotspots=None, wear_m: Optional[np.ndarray] = None,
-                  sinks: Sequence[int] = (), forcing_at=None) -> Optional[Dict[str, Any]]:
+                  sinks: Sequence[int] = (), forcing_at=None,
+                  walls: Optional[np.ndarray] = None) -> Optional[Dict[str, Any]]:
     """Build the barriers, lagoons and spits, and lay out the reef fields.
 
     ``hydro`` is the hydrology routed before the deltas (its ``rivers``,
@@ -260,7 +261,8 @@ def deposit_coast(cfg, grid, hydro, elev: np.ndarray, land: np.ndarray, *,
     ``hotspots`` is ``Tectonics.hotspots``; ``wear_m`` the coastal wear;
     ``sinks`` the mouths whose load stays in the valley the sea drowned.
     ``forcing_at(records)`` returns each shore cell's wave height and tide
-    (by default :func:`world.delta_building.mouth_forcing`).
+    (by default :func:`world.delta_building.mouth_forcing`). ``walls`` are
+    the built islands' cells (world/built_islands.py).
 
     Returns ``None`` when ``coastal_deposition`` is 0, else the elevation and
     land (the same arrays when no cell was built), ``change_m`` (``None``
@@ -302,6 +304,13 @@ def deposit_coast(cfg, grid, hydro, elev: np.ndarray, land: np.ndarray, *,
         fan[np.asarray([built["apex"], *built["cells"]], dtype=np.int64)] = True
     if fan.any():
         hold_flat |= fan[adjacent].any(axis=0) | fan
+    # A built island's sea wall (world/built_islands.py) is no shore: no reef
+    # fringes it and no barrier or spit is built against it. Every sea cell
+    # touching one was a fringing reef, drawn as a pale rim on the wall.
+    if walls is not None:
+        wall = np.asarray(walls, dtype=bool).reshape(-1)
+        if wall.any():
+            hold_flat |= wall[adjacent].any(axis=0) | wall
     hollow = land_flat & (z_flat <= 0.0)
     if hollow.any():
         hold_flat |= hollow[adjacent].any(axis=0) | hollow

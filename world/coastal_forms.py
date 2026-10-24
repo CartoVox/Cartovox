@@ -483,10 +483,12 @@ def form_coast(cfg, grid, hydro, elev: np.ndarray, land: np.ndarray, *,
                built_deltas: Sequence[Mapping[str, Any]] = (),
                glacial_intensity: Optional[np.ndarray] = None,
                climate=None, hotspots=None,
-               wear_m: Optional[np.ndarray] = None) -> Optional[Dict[str, Any]]:
+               wear_m: Optional[np.ndarray] = None,
+               walls: Optional[np.ndarray] = None) -> Optional[Dict[str, Any]]:
     """The coast the sea leaves: the valleys its rise drowned
     (:func:`shape_coast`), then the barriers, lagoons, spits, reefs and atolls
-    it builds on that coast (world/coastal_deposits.py).
+    it builds on that coast (world/coastal_deposits.py). ``walls`` are the
+    built islands' cells, whose sea walls nothing is built against.
 
     Returns ``None`` when neither step ran, else the final elevation and
     land with each step's own result (``forms``, ``deposits``; either may be
@@ -500,7 +502,7 @@ def form_coast(cfg, grid, hydro, elev: np.ndarray, land: np.ndarray, *,
     deposits = deposit_coast(
         cfg, grid, hydro, elev, land, blocked=blocked, built_deltas=built_deltas,
         drowned=None if formed is None else formed["drowned"], climate=climate,
-        hotspots=hotspots, wear_m=wear_m,
+        hotspots=hotspots, wear_m=wear_m, walls=walls,
         sinks=() if formed is None else formed["ria_mouths"])
     if formed is None and deposits is None:
         return None

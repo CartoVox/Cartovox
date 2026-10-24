@@ -312,13 +312,22 @@ def _draw(source, view: str, bounds: dict, options: dict):
         continuous = lambda a: _sample_points(a, sx, sy)
         categorical = lambda a: _sample_points(a, sx, sy, nearest=True)
         mask = lambda a: continuous(a.astype(np.float32)) >= .5
-    z = continuous(source.elevation)
+    walls = getattr(source, "walls", None)
+    z = continuous(source.elevation if walls is None else walls.sea_floor)
     from .sea_basins import land_heights
     coast = land_heights(source)
     # Signed by the saved land, so a dry hollow below the datum is land and
     # no coastline is inked round it.
     shore = z if coast is source.elevation else continuous(coast)
     land = shore > 0
+    # A built island's paving at its height, the sea beside it the sea's
+    # (world/built_islands.py).
+    built = None
+    if walls is not None:
+        z, built = walls.stand(z, land, categorical)
+
+    def classes_of(values):
+        return values if built is None else walls.classes(values, land, built, categorical)
     # A small Grid with the tile's actual latitude and physical pixel size.
     # Its artificial wrap edges are entirely outside the overdraw halo.
     grid = Grid(size[0], size[1], source.radius_km)
@@ -342,7 +351,7 @@ def _draw(source, view: str, bounds: dict, options: dict):
     if view == "relief":
         image = render_relief(grid, source.cfg, z, land, hydro, None,
                               map_style=style, shallows=shallows,
-                              biome_id=categorical(source.biome_id),
+                              biome_id=classes_of(categorical(source.biome_id)),
                               canopy=continuous(source.canopy), ground_surface=ground,
                               draw_geography=False,
                               ice_thickness=(None if source.ice_thickness is None
@@ -369,6 +378,7 @@ def _draw(source, view: str, bounds: dict, options: dict):
                                      source.columns)
             classes = _smoothed_classes(source.biome_id, coast > 0, classes,
                                         land, sampler)
+        classes = classes_of(classes)
         rgb = _paint_categories(rgb, shade, classes,
                                 categories, selected, land, view)
         rgb = _paint_lakes(rgb, _FieldBundle({"lake": hydro.lake,

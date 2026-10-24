@@ -2069,6 +2069,22 @@ def load_scaled_world(world_dir: str, scale: int = 1, *, need_biomes: bool = Fal
             raw_canopy = field("canopy")
             canopy = (upsample_scientific(raw_canopy.astype(float), scale)
                       if raw_canopy is not None else blank_f)
+        # Drawn denser, a built island keeps its wall (world/built_islands.py):
+        # the sea beside it is the sea floor it stands in, every drawn pixel
+        # of its paving stands at its height and is Built ground. The land
+        # is drawn smooth between cells as before, which along a platform's
+        # cells is the line of their shared edges.
+        from .built_islands import walls as _walls
+        walls = (None if scale == 1 or recorded is None else
+                 _walls(np.asarray(data["elevation"], dtype=float),
+                        np.asarray(recorded, dtype=bool), field("biome_id")))
+        if walls is not None:
+            def nearest(values):
+                return upsample_categorical(values, scale)
+            elevation, built = walls.stand(
+                upsample_continuous(walls.sea_floor, scale), land, nearest)
+            if biome_id is not None:
+                biome_id = walls.classes(biome_id, land, built, nearest)
 
     grid = Grid(width, height, float(saved.get("radius_km", cfg.radius_km)))
     # The original sheet is drawn from the live hydrology object. A scaled

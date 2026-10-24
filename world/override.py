@@ -1544,11 +1544,13 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         # world/coastal_deposits.py); kept areas, built ground and the fans
         # are held. Each saved as its own ground (``coastal_form_m``,
         # ``coastal_deposit_m``).
+        from .built_islands import built_mask as _walls
         from .coastal_forms import form_coast
         formed = form_coast(cfg, grid, mouths, elev, land, blocked=repair_protected,
                             built_deltas=built_deltas, glacial_intensity=glacial.intensity,
                             climate=clim, hotspots=getattr(tec, "hotspots", None),
-                            wear_m=getattr(tec, "coastal_wear_m", None))
+                            wear_m=getattr(tec, "coastal_wear_m", None),
+                            walls=_walls(grid, nudges))
         if formed is not None:
             elev, land = formed["elevation"], formed["land"]
             hyd.elev = elev

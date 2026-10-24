@@ -571,6 +571,18 @@ class Source:
         if self.fantasy_id is None:
             self.fantasy_id = np.zeros(shape, dtype=np.int16)
 
+        # Built islands (world/built_islands.py): a wall along their cells'
+        # edges for the coast and its ink, the sea floor beside them for the
+        # drawn sea, their own height for every drawn pixel of the paving.
+        # None, and the same arrays, in a world without one.
+        from .built_islands import walled_coast, walls
+        self.walls = walls(self.elevation, self.land_elevation > 0.0, self.biome_id)
+        #: What the coast's ink is traced from at the grid's own cells.
+        self.coast_ink = self.elevation
+        if self.walls is not None:
+            self.land_elevation = walled_coast(self.land_elevation, self.walls.built)
+            self.coast_ink = walled_coast(self.elevation, self.walls.built)
+
         from .upsample import load_saved_config
         self.cfg, self.saved_config = load_saved_config(self.world_dir)
         self.radius_km = float(self.saved_config.get(
@@ -1091,13 +1103,24 @@ class _Window:
                     wx0 + (self.origin[0] + self.size[0]) * sx,
                     wy0 + (self.origin[1] + self.size[1]) * sy)
 
-        self.elevation = sample_continuous(source.elevation, self.box, self.size)
+        walls = getattr(source, "walls", None)
+        self.elevation = sample_continuous(
+            source.elevation if walls is None else walls.sea_floor, self.box, self.size)
         surface = getattr(source, "surface", source.elevation)
         self.surface = (self.elevation if surface is source.elevation else
                         sample_continuous(surface, self.box, self.size))
         coast = land_heights(source)
         self.land = (self.elevation if coast is source.elevation else
                      sample_continuous(coast, self.box, self.size)) > 0.0
+        #: The drawn pixels of a built island's paving (world/built_islands.py).
+        self.built = None
+        if walls is not None:
+            flat = self.surface is self.elevation
+            self.elevation, self.built = walls.stand(
+                self.elevation, self.land,
+                lambda field: sample_categorical(field, self.box, self.size))
+            self.surface = (self.elevation if flat else
+                            np.where(self.built, self.elevation, self.surface))
         self.lake = sample_mask(source.lake, self.box, self.size)
         self.salt_pan = sample_mask(source.salt_pan, self.box, self.size)
         self._biome = None
@@ -1135,6 +1158,11 @@ class _Window:
             self._biome = sample_categorical(
                 np.asarray(self.source.biome_id, dtype=np.int64),
                 self.box, self.size)
+            if self.built is not None:
+                self._biome = self.source.walls.classes(
+                    self._biome, self.land, self.built,
+                    lambda field: sample_categorical(np.asarray(field, dtype=np.int64),
+                                                     self.box, self.size))
         return self._biome
 
     @property
@@ -1526,7 +1554,7 @@ def _draw_polylines(window: _Window, polylines: Iterable[np.ndarray],
 def coast_polylines(source: "Source", cache: Dict[str, Any]) -> List[np.ndarray]:
     """The coastline in (column, row) cell units, traced once per sheet."""
     if cache.get("coast") is None:
-        cache["coast"] = contour_polylines(source.elevation, 0.0)
+        cache["coast"] = contour_polylines(getattr(source, "coast_ink", source.elevation), 0.0)
     return cache["coast"]
 
 
