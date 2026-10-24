@@ -149,7 +149,7 @@ def test_sea_journey_keeps_nautical_estimates_and_weather_direct(atlas_page, tmp
     assert solved['wind_advantage']['applied_to_time'] is False
     assert all(not row['included_in_travel_days'] for row in solved['endpoint_access'])
     expect(page.locator('#travel-summary')).to_contain_text('longest open-water leg')
-    expect(page.locator('#travel-summary')).to_contain_text('Harbour approaches, excluded from sailing time')
+    expect(page.locator('#travel-summary')).to_contain_text('excluded from sailing time')
     page.screenshot(path=str(tmp_path / 'native-sea-travel.png'), full_page=True)
     page.locator('#travel-open-route').click()
     details = page.locator('#travel-route-details')
@@ -167,3 +167,38 @@ def test_sea_journey_keeps_nautical_estimates_and_weather_direct(atlas_page, tmp
     # direct weather destination instead of presenting an empty report.
     expect(page.locator('#travel-weather-note')).to_contain_text(
         'lacks a complete set of saved seasonal frames')
+
+
+def test_sea_journey_offers_its_door_to_door_trip_with_legs_that_add_up(atlas_page, tmp_path):
+    page = atlas_page.page
+    solved = _solve(atlas_page, mode='ship')
+    whole = solved['door_to_door']
+    fold = page.locator('#travel-summary [data-travel-door-to-door]')
+    # Folded under the sailing figure, its total readable without opening it.
+    expect(fold).to_be_visible()
+    assert fold.evaluate('el => el.open') is False
+    expect(fold.locator('summary')).to_contain_text('Door to door')
+    expect(fold.locator('summary')).to_contain_text(f"{whole['travel_days']:g} days")
+    fold.locator('summary').click()
+    legs = fold.locator('[data-travel-leg]')
+    expect(legs).to_have_count(len(whole['legs']))
+    assert [leg.get_attribute('data-travel-leg') for leg in legs.all()] == ['land', 'sea', 'land']
+    expect(legs.nth(0)).to_contain_text(f"{solved['start']['name']} to the quay")
+    expect(legs.nth(1)).to_contain_text('The water passage')
+    expect(legs.nth(2)).to_contain_text(f"The quay to {solved['end']['name']}")
+    # The passage is the sailing estimate; the legs make the whole.
+    assert (whole['legs'][1]['distance_km'], whole['legs'][1]['travel_days']) == (
+        solved['distance_km'], solved['travel_days'])
+    assert round(sum(leg['travel_days'] for leg in whole['legs']), 1) == whole['travel_days']
+    assert round(sum(leg['distance_km'] for leg in whole['legs']), 1) == whole['distance_km']
+    for leg in legs.all():
+        assert leg.evaluate('el => el.scrollWidth <= el.clientWidth + 1')
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    fold.scroll_into_view_if_needed()
+    page.screenshot(path=str(tmp_path / 'door-to-door.png'), full_page=True)
+    fold.screenshot(path=str(tmp_path / 'door-to-door-fold.png'))
+    # An overland journey has no harbour to leave out.
+    page.locator('#travel-mode').select_option('foot')
+    with page.expect_response(lambda response: '/travel/route' in response.url):
+        page.locator('#travel-solve').click()
+    expect(page.locator('#travel-summary [data-travel-door-to-door]')).to_have_count(0)

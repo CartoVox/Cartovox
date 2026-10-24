@@ -33,6 +33,13 @@
   background: var(--sheet-3); color: var(--ink); font-size: var(--text-sm); line-height: 1.5;
 }
 #app .travel-summary-warning { margin-top: var(--space-2); }
+/* Door to door: a sea journey's whole trip, folded under the sailing figure. */
+#app .travel-door-to-door { margin-top: var(--space-2); border-left: 3px solid var(--rule); padding-left: var(--space-3); font-size: var(--text-sm); }
+#app .travel-door-to-door > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--space-2); color: var(--ink-2); cursor: pointer; }
+#app .travel-door-to-door > summary strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+#app .travel-door-legs { display: grid; gap: var(--space-1); margin: var(--space-2) 0 0; padding: 0; list-style: none; }
+#app .travel-door-legs li { display: flex; flex-wrap: wrap; gap: 2px var(--space-2); line-height: 1.5; }
+#app .travel-door-legs span { color: var(--ink-2); font-variant-numeric: tabular-nums; }
 #app .travel-history-summary { border-left: 3px solid var(--rule); padding-left: var(--space-3); margin-top: var(--space-3); font-size: var(--text-sm); }
 #app .travel-history-summary p { margin: var(--space-1) 0 0; line-height: 1.5; color: var(--ink-2); }
 #app .travel-next-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }

@@ -15,6 +15,9 @@
   'use strict';
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+  // The result card's words in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   /* One row per journal entry, in the order travelled: the days it covers,
      its ground, where the traveller is at its middle, the distance it covers
@@ -1076,6 +1079,28 @@
       win.setTimeout?.(() => win.URL.revokeObjectURL(url), 1000);
     }
 
+    /* A sea journey from town to town: the harbour approaches the sailing
+       time leaves out, walked by the land travel model, either side of the
+       passage. Folded, so the sailing estimate stays the headline; its legs
+       add up to the whole (world/travel.py _door_to_door). */
+    function doorToDoorMarkup(whole) {
+      if (!whole?.legs?.length) return '';
+      const figure = (km, days) => `${displayUnit('distance-km', km, 1)} · ${
+        t('{days} days', { days: Number(days || 0).toLocaleString() })}`;
+      const where = leg => leg.kind === 'sea' ? t('The water passage')
+        : leg.from ? t('{place} to the quay', { place: leg.from })
+          : t('The quay to {place}', { place: leg.to || '' });
+      const legs = whole.legs.map(leg => `<li data-travel-leg="${escapeHtml(leg.kind)}"><strong>${
+        escapeHtml(t(leg.mode_label || ''))}</strong><span>${escapeHtml(where(leg))} · ${
+        escapeHtml(figure(leg.distance_km, leg.travel_days))}</span></li>`).join('');
+      return `<details class="travel-door-to-door" data-travel-door-to-door>
+          <summary><span data-i18n="Door to door">Door to door</span><strong>${
+            escapeHtml(figure(whole.distance_km, whole.travel_days))}</strong></summary>
+          <ol class="travel-door-legs">${legs}</ol>
+          <p class="travel-estimate-note" data-i18n="The harbour approaches are walked by the world's roads and ground, in the same season and with the same objective as the voyage.">The harbour approaches are walked by the world's roads and ground, in the same season and with the same objective as the voyage.</p>
+        </details>`;
+    }
+
     function renderTravelRoute(result) {
       const el = travelElements();
       state.travelResult = result;
@@ -1177,6 +1202,7 @@
           : `${Math.round(Number(result.road_share || 0) * 100)}% ${dated ? 'recorded' : 'established'} road · ${Number(result.river_crossings || 0)} river crossings · ${Number(result.border_crossings || 0)} ${dated ? 'known' : 'mapped'} realm borders`}</p>
         <p class="travel-estimate-note">${isShip ? 'Sailing time covers the water passage. ' : 'Saved-world estimate. '}Explore departure weather for conditions along this journey.</p>
         ${isShip && result.endpoint_access?.length ? `<p class="travel-estimate-note">Harbour approaches, overland from each town's map cell to where the sea lane begins and measured between cell centres, excluded from sailing time: ${result.endpoint_access.map(row => `${escapeHtml(row.name)} ${escapeHtml(displayUnit('distance-km', row.distance_km, 1))}${row.coast?.summary ? ` (${escapeHtml(row.coast.summary)})` : ''}`).join(' · ')}.</p>` : ''}
+        ${isShip ? doorToDoorMarkup(result.door_to_door) : ''}
         ${supplies.resupply_warning ? `<p class="travel-summary-warning">${escapeHtml(supplies.resupply_warning)}</p>` : ''}
         ${dated && result.history ? `<article class="travel-history-summary" data-travel-history><strong>Year ${escapeHtml(result.history.year)} · ${escapeHtml(result.history.branch_title)} · ${escapeHtml(result.history.status)}</strong><p>${escapeHtml(result.history.note)}</p><p>${escapeHtml(result.history.physical_basis)}</p></article>` : ''}`;
       if (el.overview) el.overview.hidden = false;

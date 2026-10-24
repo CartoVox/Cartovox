@@ -33,6 +33,9 @@ MODES = {
 #: The overland mode a rail journey walks at off the line.
 RAIL_WALK = "foot"
 
+#: How a door-to-door sea journey reaches its first port and leaves its last.
+APPROACH_WALK = "foot"
+
 
 #: How each overland mode meets the ground: climb and rock, bog and cold,
 #: seasonal mud, and at borders and in camp. The first three rows are the

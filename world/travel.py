@@ -45,6 +45,7 @@ from world.travel_reading import (
     _wind_advantage,
 )
 from world.travel_settings import (
+    APPROACH_WALK,
     LAND_COSTS,
     MODES,
     PROFILES,
@@ -55,6 +56,60 @@ from world.travel_settings import (
 )
 
 ROUTING_MODEL = 2
+
+
+def _door_to_door(grid, approaches, ground_router, going, *,
+                  profile, names, sea, **layers) -> Dict[str, Any]:
+    """A sea journey from town to town: overland to the quay, the water
+    passage, and overland from the far quay.
+
+    Sailing time starts and ends where the sea lane does, so a harbour
+    approach it leaves out is walked here with the land travel model: the
+    same going, roads and objective an overland journey between those cells
+    is solved and timed with. Each approach ends with its step from the quay
+    onto the water, timed at the quay's own going, so the legs meet the
+    passage where it begins and the whole is the sum of its parts.
+    """
+    speed = float(MODES[APPROACH_WALK]["speed_km_day"])
+    selected = _profile_cost(going, profile, mode=APPROACH_WALK, **layers)
+    roads = layers["roads"]
+
+    def overland(access, outward):
+        cells = access[1]
+        if len(cells) < 2:
+            # The town stands on the water the lane begins in.
+            return None
+        town, quay, water = cells[0], cells[-2], cells[-1]
+        ends = (town, quay) if outward else (quay, town)
+        path, _score = _astar(None, selected, grid, *ends, router=ground_router)
+        step_km = _route_distance(grid, [quay, water])
+        km = _route_distance(grid, path) + step_km
+        days = (float(_physical_edge_costs(grid, path, going).sum())
+                + step_km * float(going[quay])) / speed
+        full = path + [water] if outward else [water] + path
+        weights = _cell_distance_weights(grid, path)
+        road = float(np.dot([roads[cell] for cell in path], weights)
+                     / (float(weights.sum()) or 1.))
+        return {"kind": "land", "mode": APPROACH_WALK,
+                "mode_label": MODES[APPROACH_WALK]["label"],
+                "from": names[0] if outward else None,
+                "to": None if outward else names[1],
+                "distance_km": round(km, 1), "travel_days": round(days, 1),
+                "road_share": round(road, 3),
+                "route": {"type": "LineString",
+                          "coordinates": _display_coordinates(grid, full)}}
+
+    legs = [overland(approaches[0], True),
+            {"kind": "sea", "mode": "ship", "mode_label": MODES["ship"]["label"],
+             "distance_km": sea[0], "travel_days": sea[1]},
+            overland(approaches[1], False)]
+    legs = [leg for leg in legs if leg]
+    # The whole is the sum of the legs as they are shown.
+    return {"distance_km": round(sum(leg["distance_km"] for leg in legs), 1),
+            "travel_days": round(sum(leg["travel_days"] for leg in legs), 1),
+            "approach_mode": APPROACH_WALK,
+            "approach_mode_label": MODES[APPROACH_WALK]["label"],
+            "legs": legs}
 
 def solve_travel_route(world_dir: str, start_id: str, end_id: str,
                        mode: str = "foot", season: str = "annual",
@@ -145,6 +200,27 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     dx_m = np.maximum(2.0 * np.pi * radius * np.cos(grid.lat2d) / w * 1000.0, 1.0)
     slope = np.hypot(gy / dy_m, gx / dx_m)
 
+    def overland_cost(gait):
+        """The going for one overland mode: the land travel model."""
+        costs = _land(gait)
+        climb = costs["slope"] * np.clip(slope, 0.0, 0.25)
+        going = 1.0 + climb
+        going += costs["rock"] * rockiness
+        # Soft waterlogged ground and impassable cold, by trait rather than
+        # by name: a caravan is slowed by the going, not by the label.
+        from .biome_traits import get_vocabulary
+        terrain = get_vocabulary(config.get("biome_vocabulary") or "terran")
+        wet = terrain.weight(biome, "waterlogged") * costs["waterlogged"]
+        going += wet
+        going += terrain.weight(biome, "impassable_cold") * costs["cold"]
+        going += np.clip((temperature - 34.0) / 12.0, 0.0, 1.0) * 0.45
+        going += np.clip((-temperature - 12.0) / 22.0, 0.0, 1.0) * 0.7
+        wet_scale = np.clip(runoff / max(float(np.nanpercentile(runoff[land], 90))
+                                         if land.any() else 1.0, 1.0), 0.0, 2.0)
+        if season in {"spring", "autumn"}:
+            going += wet_scale * costs["mud"]
+        return _road_going(going, road_code, gait, climb=climb, wet=wet)
+
     if mode == "ship":
         passable = ~land & ~lakes
         cell_cost = np.ones_like(elevation, dtype=float)
@@ -155,24 +231,7 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         passable = land & ~lakes
         # A rail journey walks to and from the line.
         gait = RAIL_WALK if mode == "rail" else mode
-        costs = _land(gait)
-        climb = costs["slope"] * np.clip(slope, 0.0, 0.25)
-        cell_cost = 1.0 + climb
-        cell_cost += costs["rock"] * rockiness
-        # Soft waterlogged ground and impassable cold, by trait rather than
-        # by name: a caravan is slowed by the going, not by the label.
-        from .biome_traits import get_vocabulary
-        terrain = get_vocabulary(config.get("biome_vocabulary") or "terran")
-        wet = terrain.weight(biome, "waterlogged") * costs["waterlogged"]
-        cell_cost += wet
-        cell_cost += terrain.weight(biome, "impassable_cold") * costs["cold"]
-        cell_cost += np.clip((temperature - 34.0) / 12.0, 0.0, 1.0) * 0.45
-        cell_cost += np.clip((-temperature - 12.0) / 22.0, 0.0, 1.0) * 0.7
-        wet_scale = np.clip(runoff / max(float(np.nanpercentile(runoff[land], 90))
-                                         if land.any() else 1.0, 1.0), 0.0, 2.0)
-        if season in {"spring", "autumn"}:
-            cell_cost += wet_scale * costs["mud"]
-        cell_cost = _road_going(cell_cost, road_code, gait, climb=climb, wet=wet)
+        cell_cost = overland_cost(gait)
         if mode == "rail":
             # On the line a train runs at its own pace: a main line's is the
             # mode's speed, a branch line's slower; off it, the walk's pace
@@ -197,6 +256,7 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     from .transport_routing import NativeRouter
     router = NativeRouter(passable, radius, diagonal_links=rails if mode == "rail" else None)
     endpoint_access = []
+    approaches = None
     if mode == "ship":
         ground_router = NativeRouter(land & ~lakes, radius)
         reach = max(float(config.get("port_max_coast_km", 160.)), grid.dlat_km)
@@ -216,6 +276,7 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
                 "distance_km": round(access[0], 1), "included_in_travel_days": False,
                 "coast": place.get("coast"),
                 "route": {"type": "LineString", "coordinates": _display_coordinates(grid, access[1])}})
+        approaches = first[basin], last[basin]
         start, goal = first[basin][1][-1], last[basin][1][-1]
         from .measurements import nearest_mask_distance_km
         coastal_reach = max(50., grid.dlat_km)
@@ -240,6 +301,15 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     edge_days = _physical_edge_costs(grid, path, cell_cost,
         current_u if mode == "ship" else None, current_v if mode == "ship" else None) / speed
     days = float(edge_days.sum())
+    door_to_door = None
+    if approaches:
+        door_to_door = _door_to_door(
+            grid, approaches, ground_router, overland_cost(APPROACH_WALK),
+            profile=profile, roads=roads, fantasy=fantasy,
+            temperature=temperature, boundary=boundary, suitability=suitability,
+            resources=resources, slope=slope,
+            names=(start_place["name"], end_place["name"]),
+            sea=(round(distance_km, 1), round(days, 1)))
     weights = _cell_distance_weights(grid, path)
     total_weight = float(weights.sum()) or 1.
     def weighted_share(values, cell_weights=weights):
@@ -456,6 +526,7 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         "route": {"type": "LineString", "coordinates": coordinates},
         "routing_model": ROUTING_MODEL,
         "endpoint_access": endpoint_access,
+        "door_to_door": door_to_door,
         "grid_note": (
             f"Solved on the saved {w}×{h} terrain cells, preserving narrow land and water passages. "
             "Journey times remain estimates based on the selected travel assumptions."),
