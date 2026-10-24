@@ -1171,6 +1171,9 @@ def describe_regions(grid, regions: Iterable[Mapping[str, Any]]) -> List[Dict[st
         if fantasy and fantasy in FANTASY_INDEX:
             entry["fantasy_key"] = fantasy
             entry["fantasy_id"] = FANTASY_INDEX[fantasy]
+        # A region is a place of magic when its words asked for one; a delta
+        # or a stretch of marsh is a landmark, as a story pin is.
+        entry["magical"] = "fantasy_key" in entry
         out.append(entry)
     return out
 

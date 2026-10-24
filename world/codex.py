@@ -1354,25 +1354,40 @@ def _write_culture_file(cultures_dir: str, culture: dict, page_target: str):
 def _write_poi_file(poi_dir: str, poi: dict, taken: set | None = None):
     legend = lore_value(poi, "origin_legend")
     phenomenon = lore_value(poi, "supernatural_phenomenon")
+    # A story pin the author did not call a place of magic is a landmark
+    # (lore._authored_place): its page asks nothing about anomalies, and a
+    # size nobody chose is left unsaid.
+    magical = poi.get("magical") is not False
     lines = [
         f"# {poi['name']}",
         "",
-        f"**Phenomenon Type**: `{poi['kind']}`  ",
+        f"**{'Phenomenon Type' if magical else 'Landmark'}**: `{poi['kind']}`  ",
         f"**Coordinates**: `{poi['location']}`  ",
-        f"**Estimated Span**: `{poi['extent_km2']:,} km²`  ",
-        "",
-        "## Origin Legend",
-        f"> {legend}" if legend is not None else
-        "> **Author prompt:** What story do people tell about this place?",
-        "",
-        "## Supernatural Anomalies",
-        f"{phenomenon}" if phenomenon is not None else
-        "> **Author prompt:** What happens here that happens nowhere else?",
     ]
+    if poi.get("extent_km2") is not None:
+        lines.append(f"**Estimated Span**: `{poi['extent_km2']:,} km²`  ")
+    if not magical:
+        lines.extend([
+            "",
+            "## Description",
+            f"> {legend}" if legend is not None else
+            "> **Author prompt:** What is this place, and who keeps it?",
+        ])
+    else:
+        lines.extend([
+            "",
+            "## Origin Legend",
+            f"> {legend}" if legend is not None else
+            "> **Author prompt:** What story do people tell about this place?",
+            "",
+            "## Supernatural Anomalies",
+            f"{phenomenon}" if phenomenon is not None else
+            "> **Author prompt:** What happens here that happens nowhere else?",
+        ])
     relic = lore_value(poi, "rumored_relic")
     if relic is not None:
         lines.extend(["", "## Rumored Relic", f"- **Artifact**: **{relic}**"])
-    else:
+    elif magical:
         lines.extend([
             "",
             "> **Author prompt:** What, if anything, can be recovered from this place?",

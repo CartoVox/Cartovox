@@ -6668,6 +6668,19 @@ class MapEditor {
     });
     if (!this.isCurrent(lifecycle)) return;
     if (kind === null) return;
+    // An observatory is a landmark unless the author says it is magic: only
+    // a place of magic takes the world's magic (its source, cost and limits).
+    const nature = typeof app.requestConfirmation === 'function'
+      ? await app.requestConfirmation({
+        eyebrow: editorText('Story pin'),
+        title: editorText('Is {name} a place of magic?', { name }),
+        description: editorText('A landmark is written as an ordinary place. A place of magic also takes this world’s magic: its source, cost and limits are suggested for it.'),
+        confirmLabel: editorText('A landmark'),
+        alternativeLabel: editorText('A place of magic'),
+      })
+      : true;
+    if (!this.isCurrent(lifecycle)) return;
+    if (!nature) return;
     const desc = await app.requestTextInput({
       title: editorText('Add story-pin lore'),
       description: editorText('Optional public or private context for this landmark.'),
@@ -6683,6 +6696,7 @@ class MapEditor {
       lat: lat,
       lon: lon,
       kind: kind || 'Landmark',
+      magical: nature === 'alternative',
       description: desc
     });
     this.flashFeedback(editorText('Added Story Pin: "{name}"', { name }));

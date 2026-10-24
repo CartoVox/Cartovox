@@ -247,10 +247,14 @@ class LoreForge:
         trade_and_resources = self._generate_trade_and_resources(realms)
         self._enrich_government_alternatives(realms, trade_and_resources)
         places_lore = self._generate_places_of_power_lore()
+        # Faith questions and the present day's "mapped condition" are about
+        # the world's magic; a landmark the author placed takes none of it.
+        magical_places = [place for place in places_lore
+                          if place.get("magical") is not False]
         religions = self._generate_religions(
-            realms, trade_and_resources, places_lore)
+            realms, trade_and_resources, magical_places)
         timeline = self._generate_timeline(
-            world_name, realms, trade_and_resources, places_lore)
+            world_name, realms, trade_and_resources, magical_places)
         story_hooks = self._generate_story_hooks(world_name, realms)
         author_questions = self._generate_author_questions(
             realms, trade_and_resources, places_lore)
@@ -1567,7 +1571,8 @@ class LoreForge:
                 place_focus = {
                     "feature_id": feature_id, "name": place_name,
                     "lat": round(point[0], 4), "lon": round(point[1], 4),
-                    "kind": "place of power",
+                    "kind": ("place of power" if place.get("magical") is not False
+                             else "landmark"),
                 }
                 evidence = [{
                     "label": "Distance from capital", "value": f"{distance:,} km",
@@ -1843,6 +1848,9 @@ class LoreForge:
             else:
                 name = named.get(pid, reg.get("name", f"Site {i + 1}"))
                 origin = reg.get("why") or "placed where the physical world justified it"
+            if "custom_lore" in reg:
+                places.append(self._authored_place(i, reg, name, author_source, cost_text))
+                continue
             places.append({
                 "id": f"poi_{i + 1}",
                 "name": name,
@@ -1870,6 +1878,62 @@ class LoreForge:
                 "rumored_relic": None,
             })
         return places
+
+    @staticmethod
+    def _authored_place(index: int, reg: Dict[str, Any], name: str,
+                        author_source: str, cost_text: str) -> Dict[str, Any]:
+        """A story pin or a described region: the author's place, in their words.
+
+        Their words are the place's description, said once and marked as
+        theirs; they used to be copied into both Origin and What happens,
+        each tagged a suggestion. A place the author did not call a place
+        of magic is a landmark: it takes none of the world's magic, so no
+        source, cost or limit is suggested for it. Its size is the author's
+        when they gave one, and left unsaid when they did not (a pin is
+        drawn at a stock size the author never chose).
+        """
+        from .lore_status import AUTHOR_STATUS, UNSET_STATUS
+        magical = reg.get("magical") is not False
+        area = reg.get("area_km2") if reg.get("area_set", True) else None
+        kind = str(reg.get("kind") or "")
+        lat, lon = float(reg.get("lat", 0.0)), float(reg.get("lon", 0.0))
+        system = {"source": None, "cost": None, "constraint": None,
+                  "failure_mode": None, "physical_consequence": None}
+        system_status = dict.fromkeys(system, UNSET_STATUS)
+        if magical:
+            system.update(
+                source=f"{author_source}: " + str(reg.get("theme") or kind or "unknown"),
+                cost=cost_text,
+                constraint=("Its measured footprint is local; effects beyond it "
+                            "require author canon." if area else None))
+            system_status.update(source="generated_suggestion", cost="generated_suggestion",
+                                 constraint="generated_suggestion" if area else UNSET_STATUS)
+        system["field_status"] = system_status
+        description = str(reg.get("custom_lore") or "").strip() or None
+        return {
+            "id": f"poi_{index + 1}",
+            "name": name,
+            "kind": kind,
+            "magical": magical,
+            "lat": round(lat, 4),
+            "lon": round(lon, 4),
+            "location": (f"{lat:.1f}°{'N' if lat >= 0 else 'S'}, "
+                         f"{abs(lon):.1f}°{'E' if lon >= 0 else 'W'}"),
+            "extent_km2": round(float(area)) if area else None,
+            "origin_legend": description,
+            "supernatural_phenomenon": None,
+            "system": system,
+            "canon_status": "author_canon",
+            "rumored_relic": None,
+            "field_status": {
+                "name": AUTHOR_STATUS, "kind": AUTHOR_STATUS, "lat": AUTHOR_STATUS,
+                "lon": AUTHOR_STATUS, "location": AUTHOR_STATUS,
+                "extent_km2": "measured" if area else UNSET_STATUS,
+                "origin_legend": AUTHOR_STATUS if description else UNSET_STATUS,
+                "supernatural_phenomenon": UNSET_STATUS,
+                "rumored_relic": UNSET_STATUS,
+            },
+        }
 
 
 # ---------------------------------------------------------------------------

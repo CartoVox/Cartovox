@@ -1130,7 +1130,9 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
             nm = (names or {}).get("powers", {}).get(f"P{i}")
             rows.append([f"P{i}" + (f" — **{nm}**" if nm else ""), r["name"],
                          fmt_coord(r["lat"], r["lon"]),
-                         f"{r['area_km2']/1e3:,.0f} k km²",
+                         # A story pin's size is its own only when the author gave one.
+                         (f"{r['area_km2']/1e3:,.0f} k km²" if r.get("area_set", True)
+                          else "not set"),
                          r.get("why", "an author-placed story pin")])
         s.append(_table(["#", "kind", "position", "extent", "why it is there"], rows))
         stats["places_of_power"] = fantasy.regions

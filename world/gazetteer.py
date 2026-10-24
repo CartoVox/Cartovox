@@ -94,6 +94,9 @@ KINDS: Tuple[Tuple[str, str, str], ...] = (
     ("characters", "Character", "peoples"),
 )
 KIND_LABELS = {kind: label for kind, label, _group in KINDS}
+#: A "powers" entry the author placed as an ordinary place (a story pin they
+#: did not call a place of magic): an observatory, not a place of power.
+LANDMARK_LABEL = "Landmark"
 # Search order when scores tie: the things a writer names most often first.
 KIND_RANK = {
     "characters": 0, "cities": 0, "world": 1, "extremes": 1, "realms": 1, "continents": 2, "ranges": 2, "rivers": 2,
@@ -309,6 +312,12 @@ def _mm(value: Any) -> str:
 def _pct(value: Any, digits: int = 0) -> str:
     number = _num(value)
     return "—" if number is None else f"{number * 100:.{digits}f}%"
+
+
+def _with_label(name: Any, label: Any) -> str:
+    """'The Green Vale (temperate hills)', or the bare name where the region
+    has no label: never 'The Green Vale (None)'."""
+    return f"{name} ({label})" if label else str(name)
 
 
 def _coord(lat: Any, lon: Any) -> str:
@@ -1046,10 +1055,15 @@ def build_gazetteer_index(world_dir: str) -> Dict[str, Any]:
         if not isinstance(row, Mapping):
             continue
         name = (names.get("powers") or {}).get(f"P{index}") or row.get("name") or f"Site {index}"
-        entries.append(_entry(
+        entry = _entry(
             "powers", f"P{index}", str(name), str(row.get("kind") or "place of power"),
             row.get("lat"), row.get("lon"),
-            world.page_for("places_of_power", str(name))))
+            world.page_for("places_of_power", str(name)))
+        # A story pin the author did not call a place of magic is a landmark.
+        if row.get("magical") is False:
+            entry["kind_label"] = LANDMARK_LABEL
+            entry["search"] += " landmark"
+        entries.append(entry)
 
     for kind, site in _geosite_rows(world_dir):
         entry = _entry(kind, str(site["id"]), str(site["name"]), _geosite_subtitle(site),
@@ -1458,7 +1472,7 @@ def _climate_sections(world: _World, cell: Optional[dict], lat: Any, lon: Any,
         facts.append(_fact("Tree cover", f"{_pct(canopy)} — {words}", DERIVED))
     natural = (cell or {}).get("natural_region") or {}
     if natural.get("name"):
-        facts.append(_fact("Natural region", f"{natural['name']} ({natural.get('label')})", DERIVED))
+        facts.append(_fact("Natural region", _with_label(natural['name'], natural.get('label')), DERIVED))
     wild = ecology.get("biogeographic_realm") or {}
     if wild.get("text"):
         facts.append(_fact("Wild life", wild["text"], MODELLED,
@@ -3328,7 +3342,7 @@ def _continent_dossier(world: _World, fid: str) -> Dict[str, Any]:
     regions = [r for r in world.regions if _num(r.get("landmass_km2")) and abs(_num(r["landmass_km2"]) - area) <= max(1.0, area * 0.01)]
     if regions:
         regions.sort(key=lambda r: -(_num(r.get("area_km2")) or 0.0))
-        facts.append(_fact("Natural regions", f"{len(regions)}: " + ", ".join(f"{r.get('name')} ({r.get('label')})" for r in regions[:8]), DERIVED))
+        facts.append(_fact("Natural regions", f"{len(regions)}: " + ", ".join(_with_label(r.get('name'), r.get('label')) for r in regions[:8]), DERIVED))
         mix = _landmass_cover(world, regions)
         total = sum(mix.values()) or 1.0
         if mix:
@@ -3707,23 +3721,46 @@ def _power_dossier(world: _World, fid: str) -> Dict[str, Any]:
     dossier = _base("powers", fid, name, str(row.get("kind") or "place of power"), lat, lon)
     lore = next((p for p in (world.lore.get("places_of_power") or []) if isinstance(p, Mapping) and str(p.get("name")).casefold() == name.casefold()), {})
     system = lore.get("system") or {}
-    facts = [
-        _fact("Kind", f"{row.get('kind')} ({row.get('theme')} theme)"),
-        _fact("Footprint", f"{_km2(row.get('area_km2'))}, about {_km(row.get('radius_km'))} across", DERIVED),
-        _fact("Why here", str(row.get("why") or ""), DERIVED),
-    ]
+    # A story pin or a described region is the author's place: its kind and
+    # words are theirs, and a landmark they did not call a place of magic
+    # takes none of the world's magic (lore._authored_place). It used to read
+    # "Observatory (None theme)", "150k km², about — across", and its prose
+    # twice as a suggestion beside a magical cost nobody wrote.
+    authored = "custom_lore" in row
+    magical = row.get("magical") is not False
+    if not magical:
+        dossier["kind_label"] = LANDMARK_LABEL
+    kind = str(row.get("kind") or "")
+    theme = str(row.get("theme") or "")
+    facts = [_fact("Kind", f"{kind} ({theme} theme)" if kind and theme else kind or theme,
+                   AUTHORED if authored else MEASURED)]
+    area = _num(row.get("area_km2")) if row.get("area_set", True) else None
+    if area:
+        across = _num(row.get("radius_km"))
+        across = 2.0 * across if across else 2.0 * math.sqrt(area / math.pi)
+        facts.append(_fact("Footprint", f"{_km2(area)}, about {_km(across)} across", DERIVED))
+    if authored:
+        facts.append(_fact("Placed", "by the author" if row.get("why") == "an author-placed story pin"
+                           else str(row.get("why") or "by the author"), AUTHORED))
+    else:
+        facts.append(_fact("Why here", str(row.get("why") or ""), DERIVED))
     if lore.get("id"):
         dossier["edit"] = {"bucket": "places_of_power", "id": str(lore["id"])}
-    for key, label in (("origin_legend", "Origin"), ("supernatural_phenomenon", "What happens"), ("rumored_relic", "Relic")):
-        if lore.get(key):
+    words = (("origin_legend", "In your words" if authored else "Origin"),
+             ("supernatural_phenomenon", "What happens"), ("rumored_relic", "Relic"))
+    for key, label in words:
+        # The same words under two headings are said once.
+        if lore.get(key) and not (key == "supernatural_phenomenon"
+                                  and lore.get(key) == lore.get("origin_legend")):
             facts.append(_fact(label, lore[key], _status_of(lore, key)))
-    for key, label in (("source", "Source of power"), ("cost", "Cost"), ("constraint", "Limit"), ("failure_mode", "When it fails"), ("physical_consequence", "Physical trace")):
-        if system.get(key):
-            facts.append(_fact(label, system[key], _status_of(system, key)))
-    intent = world.summary.get("generation_intent") or {}
-    if intent.get("magic_source") or intent.get("magic_cost"):
-        facts.append(_fact("Magic in this world", f"sourced from the {intent.get('magic_source')}; cost {intent.get('magic_cost')}", AUTHORED))
-    dossier["sections"].append(_section("power", "The place of power", facts))
+    if magical:
+        for key, label in (("source", "Source of power"), ("cost", "Cost"), ("constraint", "Limit"), ("failure_mode", "When it fails"), ("physical_consequence", "Physical trace")):
+            if system.get(key):
+                facts.append(_fact(label, system[key], _status_of(system, key)))
+        intent = world.summary.get("generation_intent") or {}
+        if intent.get("magic_source") or intent.get("magic_cost"):
+            facts.append(_fact("Magic in this world", f"sourced from the {intent.get('magic_source')}; cost {intent.get('magic_cost')}", AUTHORED))
+    dossier["sections"].append(_section("power", "The place of power" if magical else "The landmark", facts))
     dossier["related"].extend(_realms_listing(world, "powers", name))
     _landmark_common(world, dossier, lat, lon, name=name, radius_km=max(150.0, (_num(row.get("radius_km")) or 0.0) * 3), bucket="powers", fid=fid)
     page = world.page_for("places_of_power", name)
@@ -3978,7 +4015,7 @@ def _land_dossier(world: _World, fid: str) -> Dict[str, Any]:
         facts.append(_fact("Isolation", "an island region with no land neighbour", DERIVED))
     neighbours = [n for n in (detail.get("neighbours") or []) if isinstance(n, Mapping) and n.get("name")]
     if neighbours:
-        facts.append(_fact("Borders", ", ".join(f"{n['name']} ({n.get('label')})" for n in neighbours[:8]), DERIVED))
+        facts.append(_fact("Borders", ", ".join(_with_label(n['name'], n.get('label')) for n in neighbours[:8]), DERIVED))
         dossier["related"].extend({"id": f"lands:{n['id']}", "name": n["name"], "kind": "lands", "relation": "borders"} for n in neighbours[:8])
     dossier["sections"].append(_section("region", "The land", facts))
     realms, settlements = _related_from_links(world, [fid])
