@@ -45,7 +45,7 @@ def test_world_terrain_conversion_is_bounded_editable_and_one_step(atlas_page, t
     assert page.locator("#render-editable-terrain-status").inner_text().startswith(
         f"Created {count} editable vectors")
     assert "make generated terrain editable" in page.locator(
-        "#btn-object-undo").inner_text().lower()
+        "#btn-object-undo").get_attribute('aria-label').lower()
 
     selected = page.locator("#render-object-list").input_value()
     before_x = float(page.locator("#render-object-x").input_value())
@@ -58,7 +58,7 @@ def test_world_terrain_conversion_is_bounded_editable_and_one_step(atlas_page, t
     page.locator("#btn-object-apply").click()
     assert page.locator("#render-object-list").input_value() == selected
     assert "edit artwork properties" in page.locator(
-        "#btn-object-undo").inner_text().lower(), page.locator(
+        "#btn-object-undo").get_attribute('aria-label').lower(), page.locator(
             "#render-recipe-status").inner_text()
     page.locator("#btn-object-undo").click()
     assert float(page.locator("#render-object-x").input_value()) == pytest.approx(before_x)
@@ -122,6 +122,6 @@ def test_vectors_follow_a_rebuilt_world_where_the_author_left_them(atlas_page):
         assert page.locator("#render-object-list option").count() == count
         page.locator("#render-object-list").select_option(moved)
         assert float(page.locator("#render-object-x").input_value()) == pytest.approx(moved_x)
-        assert "follow the rebuilt world" in page.locator("#btn-object-undo").inner_text().lower()
+        assert "follow the rebuilt world" in page.locator("#btn-object-undo").get_attribute('aria-label').lower()
     finally:
         manifest_path.write_text(original, encoding="utf-8")

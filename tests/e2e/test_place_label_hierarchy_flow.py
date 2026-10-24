@@ -58,7 +58,7 @@ def test_label_hierarchy_density_direct_position_history_and_reopen(atlas_page, 
     assert abs(float(page.locator('#render-place-x').input_value()) - 62) < 1
     assert abs(float(page.locator('#render-place-y').input_value()) - 35) < 1
     undo = reach(page, '#btn-object-undo')
-    assert 'move place label' in undo.inner_text().lower()
+    assert 'move place label' in undo.get_attribute('aria-label').lower()
     undo.click()
     assert page.locator('#render-place-position').input_value() == 'auto'
     page.locator('#btn-object-redo').click()

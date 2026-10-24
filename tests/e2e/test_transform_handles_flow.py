@@ -134,9 +134,9 @@ def test_escape_pointer_cancel_and_keyboard_handles(atlas_page,tmp_path):
     page.locator('#btn-object-undo').click();assert float(page.locator('#render-object-angle').input_value())==0
     # A no-movement handle click must not create an undo item.
     page.locator('#btn-object-undo').click();assert float(page.locator('#render-object-size').input_value())==8
-    next_undo=page.locator('#btn-object-undo').inner_text()
+    next_undo=page.locator('#btn-object-undo').get_attribute('aria-label')
     x,y=begin(page,'se');page.mouse.up();status(page,'No transform applied')
-    assert page.locator('#btn-object-undo').inner_text()==next_undo
+    assert page.locator('#btn-object-undo').get_attribute('aria-label')==next_undo
 
 def test_locked_hidden_members_and_other_canvas_modes_hide_handles(atlas_page,tmp_path):
     page,_=setup(atlas_page,tmp_path)

@@ -161,15 +161,18 @@
         if (!value) return;
         const undo = doc.getElementById?.('btn-object-undo');
         const redo = doc.getElementById?.('btn-object-redo');
+        /* The label stays one word, so the buttons beside it never move as
+           the history changes; which step it takes back is in the tooltip
+           and the accessible name. */
         if (undo) {
           undo.disabled = !value.undoCount;
-          undo.textContent = value.undoLabel ? `Undo ${value.undoLabel}` : t('Undo');
+          undo.textContent = t('Undo');
           undo.setAttribute?.('aria-label', value.undoLabel ? `Undo ${value.undoLabel}` : 'Nothing to undo');
           undo.title = value.undoLabel ? `Undo ${value.undoLabel} (Ctrl/Command+Z)` : 'No document edit to undo';
         }
         if (redo) {
           redo.disabled = !value.redoCount;
-          redo.textContent = value.redoLabel ? `Redo ${value.redoLabel}` : t('Redo');
+          redo.textContent = t('Redo');
           redo.setAttribute?.('aria-label', value.redoLabel ? `Redo ${value.redoLabel}` : 'Nothing to redo');
           redo.title = value.redoLabel ? `Redo ${value.redoLabel} (Ctrl/Command+Shift+Z)` : 'No document edit to redo';
         }

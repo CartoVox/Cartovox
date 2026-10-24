@@ -100,9 +100,9 @@ def test_paint_with_pressure_scatter_trees_undo_save_reload_and_export(atlas_pag
     page.mouse.up()
     page.wait_for_function("document.querySelector('#render-paint-status').textContent.startsWith('Erased')")
     undo = page.locator('#btn-object-undo')
-    assert undo.inner_text() == 'Undo erase paint'
+    assert undo.get_attribute('aria-label') == 'Undo erase paint'
     undo.click()
-    assert page.locator('#btn-object-redo').inner_text() == 'Redo erase paint'
+    assert page.locator('#btn-object-redo').get_attribute('aria-label') == 'Redo erase paint'
 
     # The colour picker reads the map as shown, paint included.
     page.locator('#render-paint-tool').select_option('pick')

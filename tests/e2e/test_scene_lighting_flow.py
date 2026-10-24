@@ -40,7 +40,7 @@ def test_scene_lighting_presets_direct_placement_history_and_reopen(atlas_page, 
     page.mouse.move(grip["x"] + grip["width"] / 2, grip["y"] + grip["height"] / 2)
     page.mouse.down(); page.mouse.move(grip["x"] + grip["width"] / 2 + 30, grip["y"] + grip["height"] / 2 + 15, steps=5); page.mouse.up()
     assert float(page.locator("#render-light-x").input_value()) > created_x
-    assert "move light source" in page.locator("#btn-object-undo").inner_text().lower()
+    assert "move light source" in page.locator("#btn-object-undo").get_attribute('aria-label').lower()
 
     page.locator("#render-light-details").get_by_text("Selected light position and look", exact=True).click()
     page.locator("#render-light-name").fill("Window lantern")

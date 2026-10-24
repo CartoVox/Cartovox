@@ -63,9 +63,9 @@ def test_world_showcase_compares_looks_and_retains_manifest(atlas_page, tmp_path
         "document.querySelector('#render-showcase-saved').textContent.includes('1 retained')")
     atlas_page.open_world_tool('#btn-open-render')
     reach(page, "#btn-object-undo")
-    assert "retain coastal region and journey review" in page.locator("#btn-object-undo").inner_text().lower()
+    assert "retain coastal region and journey review" in page.locator("#btn-object-undo").get_attribute('aria-label').lower()
     page.locator("#btn-object-undo").click()
-    assert "redo retain coastal region and journey review" in page.locator("#btn-object-redo").inner_text().lower()
+    assert "redo retain coastal region and journey review" in page.locator("#btn-object-redo").get_attribute('aria-label').lower()
     page.locator("#btn-object-redo").click()
 
     manifest_path = max(
@@ -134,7 +134,7 @@ def test_local_briefs_apply_playable_scale_and_editable_light(atlas_page, tmp_pa
     assert page.locator("#render-scene-unit").input_value() == "ft"
     assert page.locator("#render-lighting-enabled").is_checked()
     assert page.locator("#render-light-list option").all_text_contents()[0].startswith("Campfire ·")
-    assert "apply wilderness camp encounter brief" in page.locator("#btn-object-undo").inner_text().lower()
+    assert "apply wilderness camp encounter brief" in page.locator("#btn-object-undo").get_attribute('aria-label').lower()
     page.locator("#btn-object-undo").click()
     assert page.locator("#render-scene-canvas").input_value() == "portrait"
     assert not page.locator("#render-lighting-enabled").is_checked()

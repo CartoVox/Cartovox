@@ -232,24 +232,24 @@ def test_one_scene_history_spans_canvas_text_and_artwork(atlas_page):
     page.locator('#render-object-kind').select_option('rectangle')
     page.locator('#btn-object-add').click()
     assert page.locator('#render-object-list option').count() == 1
-    assert 'add artwork' in undo.inner_text().lower()
+    assert 'add artwork' in undo.get_attribute('aria-label').lower()
 
     original_paper = page.locator('#render-scene-background').input_value()
     page.locator('#render-scene-background').fill('#a8b8c8')
     page.locator('#btn-scene-apply').click()
-    assert 'change scene canvas' in undo.inner_text().lower()
+    assert 'change scene canvas' in undo.get_attribute('aria-label').lower()
 
     page.get_by_role('button', name='Text', exact=True).click()
     page.locator('#btn-render-add-caption').click()
     assert page.locator('.render-caption-row').count() == 1
-    assert 'add caption' in undo.inner_text().lower()
+    assert 'add caption' in undo.get_attribute('aria-label').lower()
 
     undo.click()
     assert page.locator('.render-caption-row').count() == 0
     assert 'Undid add caption.' in page.locator('#render-command-history-status').inner_text()
     undo.click()
     assert page.locator('#render-scene-background').input_value() == original_paper
-    assert 'change scene canvas' in redo.inner_text().lower()
+    assert 'change scene canvas' in redo.get_attribute('aria-label').lower()
     redo.click()
     assert page.locator('#render-scene-background').input_value() == '#a8b8c8'
 
