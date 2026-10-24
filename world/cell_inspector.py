@@ -586,7 +586,9 @@ def _landmarks_near(world_dir: str, read: Any, summary: Mapping[str, Any], data:
         found.append((km, {
             "id": f"story:story_pin:{pin['id']}", "domain": "story", "type": "story_pin",
             "name": str(pin.get("name") or f"Story pin {index}"),
-            "detail": f"Author landmark · {pin.get('kind') or 'story pin'}" + away_text(km),
+            # A pin is a landmark unless the author called it a place of magic.
+            "detail": (("Author place of magic" if pin.get("magical") else "Author landmark")
+                       + f" · {pin.get('kind') or 'story pin'}" + away_text(km)),
             "anchor": _cell_anchor(at, shape),
             "actions": _feature_actions("story_pin"),
             "applied_edit_id": str(pin["id"]),

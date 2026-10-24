@@ -913,6 +913,11 @@ class MapEditor {
       'click', () => this.renameSelectedFeature());
     this.listen(document.getElementById('feature-selection-players'),
       'change', event => this.setStoryPinPlayers(event.target.checked));
+    this.listen(document.getElementById('feature-selection-nature-actions'),
+      'change', event => {
+        if (event.target.name !== 'feature-selection-nature') return;
+        this.setStoryPinMagic(event.target.value === 'magic');
+      });
     this.listen(document.getElementById('applied-edits-list'),
       'click', event => {
         const built = event.target.closest('[data-built-action]');
@@ -4140,6 +4145,8 @@ class MapEditor {
       if (keepActions) keepActions.hidden = true;
       const playersActions = document.getElementById('feature-selection-players-actions');
       if (playersActions) playersActions.hidden = true;
+      const natureActions = document.getElementById('feature-selection-nature-actions');
+      if (natureActions) natureActions.hidden = true;
       if (namingActions) namingActions.hidden = true;
       if (next) next.textContent = '';
       return;
@@ -4256,6 +4263,18 @@ class MapEditor {
       playersBox.checked = pending ? pending.shown : Boolean(storyPin?.show_players);
       playersBox.disabled = Boolean(pending);
     }
+    // Landmark or place of magic, as the draft has it: a change waits for
+    // Apply like any change to an applied edit.
+    const natureActions = document.getElementById('feature-selection-nature-actions');
+    if (natureActions) natureActions.hidden = !storyPin;
+    const magicChoice = document.getElementById('feature-selection-magic');
+    const landmarkChoice = document.getElementById('feature-selection-landmark');
+    if (magicChoice) magicChoice.checked = Boolean(storyPin?.magical);
+    if (landmarkChoice) landmarkChoice.checked = Boolean(storyPin) && !storyPin.magical;
+    const savedPin = storyPin && this.appliedBaseline.find(
+      operation => String(operation.id) === String(storyPin.id));
+    const natureStaged = Boolean(storyPin)
+      && Boolean(savedPin?.magical) !== Boolean(storyPin.magical);
     if (namingActions) namingActions.hidden = !canRename;
     reshapeButtons.forEach(button => {
       button.disabled = staged || this.featureTerrainPending
@@ -4322,6 +4341,8 @@ class MapEditor {
           : editorText('This change is pending. Nothing changes until {review}.', { review: editorText('Review & re-simulate') });
       } else if (this.relocatingFeature && canReshapeSettlement) {
         next.textContent = editorText('Click the destination on the map. It must be land and cannot already contain another settlement.');
+      } else if (natureStaged) {
+        next.textContent = editorText('This change is pending. Nothing changes until {review}.', { review: editorText('Review & re-simulate') });
       } else if (this.selectedFeature.type === 'story_pin') {
         next.textContent = editorText('Remove marks this story pin for removal, as the Applied edits list does; it goes, with its place of power and lore, on {review}.', { review: editorText('Review & re-simulate') });
       } else if (this.selectedFeature.type === 'pass') {
@@ -4407,6 +4428,34 @@ class MapEditor {
       this.storyPinPlayersPending = null;
       if (!this._disposed) this.renderFeatureSelection();
     }
+  }
+
+  /* A story pin is a landmark or a place of magic. The choice is part of
+     the pin's applied edit, so changing it is an ordinary change to that
+     edit: listed with the applied edits, undoable, and made on the next
+     rebuild, which starts at the names when the world kept its simulation. */
+  setStoryPinMagic(magical) {
+    const id = String(this.selectedFeature?.applied_edit_id || '');
+    const pin = this.appliedEdits.find(operation => String(operation.id) === id);
+    if (!pin || Boolean(pin.magical) === Boolean(magical)) return;
+    // Back to what was saved is the saved record, so it is no change at all.
+    const saved = this.appliedBaseline.find(operation => String(operation.id) === id);
+    const next = this.appliedEdits.map(operation => {
+      if (String(operation.id) !== id) return operation;
+      const changed = { ...operation };
+      if (saved && Boolean(saved.magical) === Boolean(magical)) {
+        if ('magical' in saved) changed.magical = saved.magical;
+        else delete changed.magical;
+      } else {
+        changed.magical = Boolean(magical);
+      }
+      return changed;
+    });
+    const name = pin.name || editorText('Story pin');
+    this.updateAppliedDraft(next, magical
+      ? editorText('{name} becomes a place of magic on the next rebuild', { name })
+      : editorText('{name} becomes a landmark on the next rebuild', { name }));
+    this.renderFeatureSelection();
   }
 
   removeSelectedFeature() {
@@ -5470,7 +5519,8 @@ class MapEditor {
       item.classList.toggle(
         'is-selected', String(operation.id) === this.selectedAppliedEditId);
       const label = operation.bucket === 'custom_pois'
-        ? (operation.name || 'Story pin')
+        ? [operation.name || 'Story pin', operation.magical ? editorText('Place of magic') : '']
+          .filter(Boolean).join(' · ')
         : operation.bucket === 'feature_removals'
           ? (operation.feature_action_label || (operation.action === 'replace'
             ? `Replace ${operation.feature_name || 'biome patch'}`
