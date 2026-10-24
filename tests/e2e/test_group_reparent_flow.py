@@ -46,7 +46,7 @@ def test_picker_hidden_members_undo_backup_and_noop(atlas_page,tmp_path):
     move(page,'wing');expect(page.locator('#render-group-move-status')).to_contain_text('already has that parent')
     page.locator('#btn-object-undo').click();assert read_recipe(page,tmp_path,'undo.json')['objects']==original
     page.locator('#btn-object-redo').click();assert read_recipe(page,tmp_path,'redo.json')['objects']==changed
-    page.locator('#btn-map-document-save').click();page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
+    page.evaluate("document.getElementById('btn-map-document-save').click()");page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     with page.expect_download() as download:page.locator('#scene-backup').click()
     backup=tmp_path/'reparent.atlas-scene';download.value.save_as(backup)
     page.locator('#scene-back').click();page.locator('#scene-import').set_input_files(backup)

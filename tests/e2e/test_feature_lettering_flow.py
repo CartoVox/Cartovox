@@ -54,7 +54,7 @@ def test_saved_feature_lettering_roundtrip(atlas_page, tmp_path):
     assert caption["role"] == "region" and caption["source"].startswith("realm:")
     assert caption["upright"] is True and len(caption["path"]) >= 3
 
-    page.locator("#btn-map-document-save").click()
+    page.evaluate("document.getElementById('btn-map-document-save').click()")
     page.wait_for_function(
         "document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     atlas_page.reload()

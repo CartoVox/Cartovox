@@ -105,7 +105,7 @@ def test_a_passage_dragged_across_moves_and_the_right_hand_pane_comes_back_activ
     page.wait_for_function("""() => !document.querySelector('#manuscript-editor-pane .manuscript-prose')
         .textContent.includes('The dragged passage goes across.')""")
     for head in ("#manuscript-main-status", "#manuscript-beside-status"):
-        page.locator(head).filter(has_text=re.compile(r"^Saved$")).wait_for(state="visible", timeout=10_000)
+        page.locator(head).filter(has_text=re.compile(r"^Saved with this book$")).wait_for(state="visible", timeout=10_000)
     assert "The dragged passage goes across." not in _saved(atlas_page, book, lantern)
     assert "The dragged passage goes across." in _saved(atlas_page, book, harbour)
     # Once, not twice: a drag between panes is a move, not a copy.

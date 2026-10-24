@@ -39,6 +39,11 @@
         if (version == null) delete line.dataset.saveVersion;
         else line.dataset.saveVersion = String(version);
       }
+      /* Save now offers itself only while there is something to save: a
+         saved line beside an enabled Save now read as a contradiction. */
+      const save = node('btn-map-document-save');
+      if (save && state === 'saved') save.disabled = true;
+      else if (save && (state === 'pending' || state === 'error') && active?.ready) save.disabled = false;
     }
     const scene = () => context.ownerLabel === 'scene';
     function savedLine(revision) {
@@ -50,6 +55,8 @@
         'btn-map-document-save', 'btn-map-document-copy', 'btn-map-document-restore', 'map-document-history']) {
         if (node(id)) node(id).disabled = value;
       }
+      // Coming back from busy, Save now waits for an edit if all is saved.
+      if (!value && active?.ready && !dirty(active) && node('btn-map-document-save')) node('btn-map-document-save').disabled = true;
     }
     function owns(session) { return alive && active === session && context.worldId() === session.world; }
     // Work started from a button says so on that button.
@@ -132,7 +139,7 @@
     function changed() {
       if (!active?.ready || !owns(active)) return;
       active.settings = clone(context.snapshot());
-      if (dirty(active)) { status(t('Unsaved changes · saving…'), 'pending'); queue(active); }
+      if (dirty(active)) { status(t('Changes not saved yet · saving…'), 'pending'); queue(active); }
       else if (!active.task) {
         if (active.timer) cancel(active.timer);
         active.timer = null;

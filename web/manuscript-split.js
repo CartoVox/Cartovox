@@ -223,7 +223,7 @@
         if (words) words.textContent = slot.chapter ? formatWords(wordCount(slot.text)) : '';
         const status = el(pane.ids.status);
         if (status) {
-          status.textContent = saveStatusLabel(slot.status, slot.statusDetail);
+          status.textContent = saveStatusLabel(slot.status, slot.statusDetail, { draftKept: slot.draftKept });
           status.dataset.state = slot.status;
         }
       }

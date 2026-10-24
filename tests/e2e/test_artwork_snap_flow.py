@@ -44,7 +44,7 @@ def test_snap_group_preview_undo_and_backup(atlas_page,tmp_path,masked):
     assert result[2]==original[2]
     page.locator('#btn-object-undo').click();assert read_recipe(page,tmp_path,'undo.json')['objects']==original
     page.locator('#btn-object-redo').click();assert read_recipe(page,tmp_path,'redo.json')['objects']==result
-    page.locator('#btn-map-document-save').click();page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
+    page.evaluate("document.getElementById('btn-map-document-save').click()");page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     with page.expect_download() as download:page.locator('#scene-backup').click()
     backup=tmp_path/'snap.atlas-scene';download.value.save_as(backup)
     page.locator('#scene-back').click();page.locator('#scene-import').set_input_files(backup)

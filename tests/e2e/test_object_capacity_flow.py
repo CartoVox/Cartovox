@@ -64,7 +64,7 @@ def test_thousand_object_navigation_edit_undo_and_recovery(atlas_page,tmp_path):
     assert '1000 / 5000' in page.locator('#render-object-count').inner_text()
     reveal(page,'#btn-object-reveal');page.locator('#btn-object-reveal').click()
     assert page.locator('#render-object-list').input_value()!=''
-    page.locator('#btn-map-document-save').click()
+    page.evaluate("document.getElementById('btn-map-document-save').click()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     with navigating(atlas_page): page.reload(wait_until='domcontentloaded')
     page.get_by_role('button',name='Open My scene',exact=True).click()

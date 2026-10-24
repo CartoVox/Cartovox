@@ -202,7 +202,7 @@ def test_manuscript_desk_plans_finds_recovers_and_persists(atlas_page):
         editor.wait_for(state="visible")
         editor.fill("Mara reached Baraziath before the tide.\n\nThe bells answered.")
         page.locator("#manuscript-status").filter(
-            has_text="Unsaved changes").wait_for(state="visible")
+            has_text="Changes not saved yet").wait_for(state="visible")
         page.locator("#manuscript-status").filter(
             has_text="Saved").wait_for(state="visible", timeout=10_000)
 
@@ -877,7 +877,7 @@ def test_two_chapters_write_side_by_side_and_a_passage_moves_across(atlas_page):
     page.keyboard.press("End")
     page.keyboard.type(" Revised on the page.")
     for head in ("#manuscript-main-status", "#manuscript-beside-status"):
-        page.locator(head).filter(has_text=re.compile(r"^Saved$")).wait_for(state="visible", timeout=10_000)
+        page.locator(head).filter(has_text=re.compile(r"^Saved with this book$")).wait_for(state="visible", timeout=10_000)
     assert "Revised on the page." in saved(gate) and "Revised beside." in saved(bell)
 
     # Cut the bold paragraph and the scene after it from the page, paste
@@ -921,7 +921,7 @@ def test_two_chapters_write_side_by_side_and_a_passage_moves_across(atlas_page):
         "[...document.querySelectorAll('#manuscript-beside-pane .manuscript-scene-break')].map(n => n.dataset.sceneId)"
     ) == ["s1", "s2"]
     for head in ("#manuscript-main-status", "#manuscript-beside-status"):
-        page.locator(head).filter(has_text=re.compile(r"^Saved$")).wait_for(state="visible", timeout=10_000)
+        page.locator(head).filter(has_text=re.compile(r"^Saved with this book$")).wait_for(state="visible", timeout=10_000)
     gate_text, bell_text = saved(gate), saved(bell)
     assert "**A bold move.**" not in gate_text and "The bell rang twice." not in gate_text
     assert "Revised on the page." in gate_text

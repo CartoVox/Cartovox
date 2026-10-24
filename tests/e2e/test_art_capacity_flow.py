@@ -100,7 +100,7 @@ def test_large_library_filter_cleanup_undo_and_svg_reuse(atlas_page, tmp_path):
     (tmp_path/'art-performance.json').write_text(json.dumps({'assets': 96, 'stamps': 200,
         'edit_ms': timings, 'svg_bytes': len(canvas.evaluate('el=>el.outerHTML')),
         'one_png_bytes': len(assets[0]['data'])}, indent=2))
-    page.locator('#btn-map-document-save').click()
+    page.evaluate("document.getElementById('btn-map-document-save').click()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     scene_folder = next((atlas_page.server.data_root/'scenes').glob('scene_*'))
     assert len(list((scene_folder/'map_documents').glob('art-*'))) == 96
@@ -147,7 +147,7 @@ def test_large_images_keep_their_original_beside_the_saved_map(atlas_page, tmp_p
     assert len(originals) == 1
     with Image.open(originals[0]) as kept:
         assert kept.size == (1500, 1500)
-    page.locator('#btn-map-document-save').click()
+    page.evaluate("document.getElementById('btn-map-document-save').click()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     snapshots = [json.loads(path.read_text()) for path in (scene_folder/'map_documents').glob('snapshot-*.json')]
     references = [art.get('original') for snap in snapshots for art in snap['appearance']['assets']]

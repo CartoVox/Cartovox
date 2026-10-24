@@ -27,7 +27,7 @@ def test_rotated_group_side_resize_undo_reopen_and_backup(atlas_page,tmp_path):
     assert [a['angle'],b['angle']]==[30,120]
     page.locator('#btn-object-undo').click();assert read_recipe(page,tmp_path,'undo.json')['objects']==original
     page.locator('#btn-object-redo').click()
-    page.locator('#btn-map-document-save').click()
+    page.evaluate("document.getElementById('btn-map-document-save').click()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     with page.expect_download() as download:page.locator('#scene-backup').click()
     backup=tmp_path/'stretched.atlas-scene';download.value.save_as(backup)
@@ -55,7 +55,7 @@ def test_side_keyboard_opposite_edge_limits_and_cancel(atlas_page,tmp_path):
         assert read_recipe(page,tmp_path,'un-'+handle+'.json')['objects']==original
     from world import map_documents as docs
     folder=next((atlas_page.server.data_root/'scenes').glob('scene_*'))
-    page.locator('#btn-map-document-save').click()
+    page.evaluate("document.getElementById('btn-map-document-save').click()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     with pending_preview_save(page) as finish:
         before=docs.read_document(folder,'composition')

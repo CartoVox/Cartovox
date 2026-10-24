@@ -216,7 +216,7 @@ def test_typing_mirrors_a_draft_then_idle_autosave_clears_it():
     assert result["statusAfter"] == "saved"
     assert result["dirty"] is False
     assert result["words"] == "2 words"
-    assert result["statusText"] == "Saved"
+    assert result["statusText"] == "Saved with this book"
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
@@ -1467,7 +1467,9 @@ def test_a_second_chapter_opens_beside_and_each_pane_saves_its_own():
     assert result["opened"] == "Two" and result["shown"] is True
     assert result["activeAfterOpen"] == "main", "opening beside keeps the caret where it was"
     assert result["drafts"] == {"one": "Main words here", "two": "Beside words"}
-    assert result["headsWhileTyping"] == {"main": "Unsaved changes", "beside": "Unsaved changes", "strip": "Unsaved changes"}
+    # Each pane's own recovery draft is kept while its words wait to save.
+    pending = "Changes not saved yet · recovery draft kept"
+    assert result["headsWhileTyping"] == {"main": pending, "beside": pending, "strip": pending}
     assert result["saves"] == [["One", "Main words here"], ["Two", "Beside words"]]
     assert result["draftsLeft"] == [False, False]
     assert result["statuses"] == {"main": "saved", "beside": "saved"}

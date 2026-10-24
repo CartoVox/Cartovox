@@ -52,7 +52,7 @@ def test_kit_browsing_placement_palette_undo_and_library(atlas_page,tmp_path):
     page.locator('#structure-library-status').get_by_text('Loaded Timber cottage',exact=False).wait_for()
     reveal(page,'#btn-structure-center');page.locator('#btn-structure-center').click()
     assert page.locator('#render-object-list option').count()==30
-    page.locator('#btn-map-document-save').click()
+    page.evaluate("document.getElementById('btn-map-document-save').click()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     saved=read_recipe(page,tmp_path,'saved.json')
     with navigating(atlas_page):page.reload(wait_until='domcontentloaded')

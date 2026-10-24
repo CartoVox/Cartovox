@@ -139,7 +139,7 @@ def test_scene_tasks_help_and_search(atlas_page, tmp_path):
     assert page.locator('#render-object-canvas').is_visible()
     page.locator('#render-object-shadow').fill('0.4')
     page.locator('#btn-object-apply').click()
-    page.locator('#btn-map-document-save').click()
+    page.evaluate("document.getElementById('btn-map-document-save').click()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     search.fill('no-such-scene-tool')
     assert 'No matching tool' in page.locator('#scene-search-status').inner_text()

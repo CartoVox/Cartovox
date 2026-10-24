@@ -118,7 +118,7 @@ def test_undo_to_saved_values_clears_pending_status_without_extra_write():
     run('''
       const label={textContent:''};context.document.getElementById=id=>id==='map-document-status'?label:null;
       await editor.open();settings.detail=.3;editor.changed();
-      assert.match(label.textContent,/Unsaved/);
+      assert.match(label.textContent,/Changes not saved yet/);
       settings.detail=0;editor.changed();
       assert.match(label.textContent,/Saved with/);
       assert.equal(await editor.flush(),true);assert.equal(calls.length,1);
@@ -135,4 +135,22 @@ def test_undo_during_inflight_save_waits_for_restoring_write():
       release();assert.equal(await saving,true);
       assert.equal(stored.get('first/composition').settings.detail,0);
       assert.equal(calls.length,3);assert.match(label.textContent,/^Saved with/);
+    ''')
+
+
+def test_save_now_offers_itself_only_while_something_is_unsaved():
+    """A saved line beside an enabled Save now read as a contradiction
+    (hands-on review U08): Save now waits for an edit, and an edit or a
+    failed save offers it again."""
+    run('''
+      const label={textContent:'',dataset:{}}, save={disabled:false};
+      context.document.getElementById=id=>id==='map-document-status'?label:id==='btn-map-document-save'?save:null;
+      await editor.open();
+      assert.match(label.textContent,/^Saved with this world · version 1/);assert.equal(save.disabled,true);
+      settings.detail=.3;editor.changed();
+      assert.equal(label.dataset.saveState,'pending');assert.equal(save.disabled,false);
+      assert.equal(await editor.flush(),true);
+      assert.equal(label.dataset.saveState,'saved');assert.equal(save.disabled,true);
+      fail=true;settings.detail=.5;editor.changed();assert.equal(await editor.flush(),false);
+      assert.equal(label.dataset.saveState,'error');assert.equal(save.disabled,false);
     ''')

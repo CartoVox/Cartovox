@@ -92,7 +92,7 @@ def test_layer_organizing_locks_visibility_undo_and_reload(atlas_page, tmp_path)
     assert final['object_layers'][1]['opacity'] == .65
     assert final['object_layers'][1]['blend'] == 'multiply'
     assert len(final['object_layers'][1]['masks']) == 1
-    page.locator('#btn-map-document-save').click()
+    page.evaluate("document.getElementById('btn-map-document-save').click()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     with navigating(atlas_page): page.reload(wait_until='domcontentloaded')
     page.get_by_role('button',name='Open My scene',exact=True).click()

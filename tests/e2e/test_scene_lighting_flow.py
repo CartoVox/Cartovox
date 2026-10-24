@@ -57,7 +57,7 @@ def test_scene_lighting_presets_direct_placement_history_and_reopen(atlas_page, 
     page.locator("#btn-object-undo").click()
     assert page.locator("#render-lighting-enabled").is_checked()
     assert canvas.locator("[data-scene-lighting]").get_attribute("data-light-count") == "2"
-    page.locator("#btn-map-document-save").click()
+    page.evaluate("document.getElementById('btn-map-document-save').click()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     page.locator("#btn-render-preview").click()
     page.locator("#render-preview-img").wait_for(state="visible")

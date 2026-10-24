@@ -42,7 +42,7 @@ def test_combine_edit_child_ungroup_undo_and_backup(atlas_page,tmp_path):
     assert all(o['group_path']==[] for o in split)
     reveal(page,'#btn-object-undo');page.locator('#btn-object-undo').click()
     assert read_recipe(page,tmp_path,'undo.json')['objects']==rotated
-    page.locator('#btn-map-document-save').click()
+    page.evaluate("document.getElementById('btn-map-document-save').click()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     with page.expect_download() as download:page.locator('#scene-backup').click()
     backup=tmp_path/'nested.atlas-scene';download.value.save_as(backup)
@@ -125,7 +125,7 @@ def test_group_navigator_rename_history_and_backup(atlas_page,tmp_path):
     reveal(page,'#btn-object-undo');page.locator('#btn-object-undo').click()
     assert read_recipe(page,tmp_path,'undo-name.json')['objects']==named_items()
     reveal(page,'#btn-object-redo');page.locator('#btn-object-redo').click()
-    page.locator('#btn-map-document-save').click();page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
+    page.evaluate("document.getElementById('btn-map-document-save').click()");page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     with page.expect_download() as download:page.locator('#scene-backup').click()
     backup=tmp_path/'named.atlas-scene';download.value.save_as(backup)
     page.locator('#scene-back').click();page.locator('#scene-import').set_input_files(backup)
@@ -195,7 +195,7 @@ def test_collapsing_search_and_reveal_keep_selection_and_saved_artwork(atlas_pag
     (reveal(page,'#btn-group-collapse') or page.get_by_role('button',name='Collapse all groups',exact=True).click())
     assert read_recipe(page,tmp_path,'collapsed.json')==before
     assert page.locator('#btn-object-undo').is_enabled()==undo
-    page.locator('#btn-map-document-save').click()
+    page.evaluate("document.getElementById('btn-map-document-save').click()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     with navigating(atlas_page):page.reload(wait_until='domcontentloaded')
     page.get_by_role('button',name='Open My scene',exact=True).click()

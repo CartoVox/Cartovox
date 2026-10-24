@@ -149,11 +149,11 @@
        the text that surface was last given. */
     const SLOT_FIELDS = Object.freeze([
       'chapter', 'text', 'savedText', 'version', 'saving', 'conflict',
-      'status', 'statusDetail', 'sessionStartWords',
+      'status', 'statusDetail', 'sessionStartWords', 'draftKept',
     ]);
     function makeSlot(pane) {
       return { pane, chapter: null, text: '', savedText: '', version: null, saving: false,
-               conflict: null, status: 'idle', statusDetail: '', sessionStartWords: 0 };
+               conflict: null, status: 'idle', statusDetail: '', sessionStartWords: 0, draftKept: false };
     }
     const panes = {
       main: { id: 'main', slot: makeSlot('main'), surface: null, text: '', ids: {
@@ -478,7 +478,7 @@
       split.renderPaneHeads();
       const status = el(ids.status);
       if (!status) return;
-      status.textContent = saveStatusLabel(view.status, view.statusDetail);
+      status.textContent = saveStatusLabel(view.status, view.statusDetail, { draftKept: view.draftKept });
       status.dataset.state = view.status;
       const save_ = el(ids.save);
       if (save_) save_.disabled = !store.isDirty() || view.saving || Boolean(view.conflict);

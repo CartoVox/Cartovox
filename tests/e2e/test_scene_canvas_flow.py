@@ -28,7 +28,7 @@ def test_portrait_scene_roundtrip_and_export(atlas_page,tmp_path):
     page.locator('[data-render-layer="scene"]').uncheck()
     page.locator('[data-render-layer="scene_grid"]').uncheck()
     assert canvas.get_attribute('viewBox')=='0 0 1000 2000'
-    reveal(page,'#btn-map-document-save');page.locator('#btn-map-document-save').click()
+    page.evaluate("document.getElementById('btn-map-document-save').click()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     atlas_page.reload();page=_open_render(atlas_page)
     assert page.locator('#render-scene-canvas').input_value()=='tall'
@@ -64,7 +64,7 @@ def test_a_scene_of_any_proportion_between_one_to_two_and_two_to_one(atlas_page,
     ratio.fill('5:1');page.locator('#btn-scene-apply').click()
     page.locator('#render-scene-status').get_by_text('between 1:2 and 2:1',exact=False).wait_for()
     assert canvas.get_attribute('viewBox')=='0 0 1000 562.5', 'a refused ratio changes nothing'
-    reveal(page,'#btn-map-document-save');page.locator('#btn-map-document-save').click()
+    page.evaluate("document.getElementById('btn-map-document-save').click()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     atlas_page.reload();page=_open_render(atlas_page)
     assert page.locator('#render-scene-canvas').input_value()=='custom'

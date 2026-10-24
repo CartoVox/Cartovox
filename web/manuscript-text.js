@@ -238,11 +238,14 @@
   }
 
   /* What the status line says for a chapter's save state. */
-  function saveStatusLabel(status, detail = '') {
+  /* The save line in the vocabulary every workspace shares: what is kept
+     and where ("Saved with this book"), what is still pending ("Changes not
+     saved yet") and the recovery copy kept on this device meanwhile. */
+  function saveStatusLabel(status, detail = '', options = {}) {
     const copy = {
       idle: '',
-      saved: 'Saved',
-      unsaved: 'Unsaved changes',
+      saved: 'Saved with this book',
+      unsaved: options.draftKept ? 'Changes not saved yet · recovery draft kept' : 'Changes not saved yet',
       saving: 'Saving…',
       conflict: 'Saved copy differs',
       error: detail ? `Not saved · ${detail}` : 'Not saved',

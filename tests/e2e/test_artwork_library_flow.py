@@ -83,7 +83,7 @@ def test_cross_scene_stamps_textures_undo_reload_and_export(atlas_page,tmp_path)
     page.locator('#btn-object-undo').click()
     assert read_recipe(page,tmp_path,'undo.json')['objects'][1]['texture']==''
     page.locator('#btn-object-redo').click()
-    page.locator('#btn-map-document-save').click()
+    page.evaluate("document.getElementById('btn-map-document-save').click()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     with navigating(atlas_page):page.reload(wait_until='domcontentloaded')
     page.get_by_role('button',name='Open Artwork destination',exact=True).click()
@@ -198,7 +198,7 @@ def test_late_add_does_not_cross_maps_and_library_works_in_world_editor(atlas_pa
     count=page.locator('#render-object-list option').count()
     page.locator('#artwork-library-stamp').click();status(page,'Placed saved artwork')
     assert page.locator('#render-object-list option').count()==count+1
-    reveal(page,'#btn-map-document-save');page.locator('#btn-map-document-save').click()
+    page.evaluate("document.getElementById('btn-map-document-save').click()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     assert list((atlas_page.server.world_dir/'map_documents').glob('art-*.png'))
 

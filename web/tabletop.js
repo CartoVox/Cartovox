@@ -84,7 +84,12 @@
       }
       document.querySelectorAll('[data-tool]').forEach(el => el.setAttribute('aria-pressed', String(el.dataset.tool === tool)));
     }
-    node('tabletop-save-state').textContent = busy ? t('Saving…') : loading ? t('Opening…') : tokenDirty || notesDirty ? t('Unsaved form edits') : data ? t('Saved · revision {revision}', {revision: data.revision}) : '';
+    /* The shared save vocabulary: what is pending, and what is kept where.
+       Each finished action saves the table; an open form is the only thing
+       that can be pending. */
+    const saveState = node('tabletop-save-state');
+    saveState.textContent = busy ? t('Saving…') : loading ? t('Opening…') : tokenDirty || notesDirty ? t('Changes not saved yet') : data ? t('Saved with this table · version {version}', {version: data.revision}) : '';
+    saveState.dataset.saveState = busy || tokenDirty || notesDirty ? 'pending' : data && !loading ? 'saved' : '';
   }
   function transform() {
     sheet.style.transform = `translate(${offset.x}px,${offset.y}px) scale(${zoom})`;

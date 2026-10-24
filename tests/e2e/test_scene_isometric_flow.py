@@ -40,7 +40,7 @@ def saved_scene(atlas_page):
 
 
 def save(page):
-    page.locator('#btn-map-document-save').click()
+    page.evaluate("document.getElementById('btn-map-document-save').click()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
 
 

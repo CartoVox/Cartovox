@@ -98,7 +98,7 @@ def test_optional_panels_are_direct_and_preserve_editing(atlas_page, tmp_path, a
     page.locator('#manuscript-side-close').click()
     editor.fill('A revised arrival at the lantern gate.\n\nThe harbour answered.')
     page.locator('#manuscript-save').click()
-    expect(page.locator('#manuscript-status')).to_have_text('Saved')
+    expect(page.locator('#manuscript-status')).to_have_text('Saved with this book')
     url = f'{atlas_page.server.url}/api/worlds/world_professionalization/manuscript/chapter?book={quote(book)}&chapter={quote(chapter)}'
     assert 'A revised arrival' in page.request.get(url).json()['markdown']
     atlas_page.reload()

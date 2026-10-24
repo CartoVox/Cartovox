@@ -104,7 +104,7 @@ def test_numeric_handles_link_break_undo_and_saved_reload(atlas_page,tmp_path):
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     autosaved=read_document(str(scene),document_id)['settings']['appearance']['objects']
     assert autosaved==[linked]
-    page.locator('#btn-map-document-save').click()
+    page.evaluate("document.getElementById('btn-map-document-save').click()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     with navigating(atlas_page):page.reload(wait_until='domcontentloaded')
     page.get_by_role('button',name='Open My scene',exact=True).click()

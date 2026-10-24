@@ -80,7 +80,7 @@ def test_cartography_recipe_roundtrip_and_export(atlas_page, tmp_path):
     order = recipe['settings']['layer_order']
     assert order.index('realms') > order.index('relief')
 
-    reach(page, '#btn-map-document-save').click()
+    page.evaluate("document.getElementById('btn-map-document-save').click()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     atlas_page.reload()
     page = _open_render(atlas_page)
@@ -160,7 +160,7 @@ def test_caption_marker_and_furniture_controls(atlas_page, tmp_path):
     assert appearance['layer_styles']['labels']['font'] == 'italic'
     assert appearance['layer_styles']['settlements']['symbol'] == 'diamond'
     assert abs(appearance['layer_styles']['compass']['x'] - 75) < 1
-    reach(page, '#btn-map-document-save').click()
+    page.evaluate("document.getElementById('btn-map-document-save').click()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     atlas_page.reload()
     page = _open_render(atlas_page)
@@ -208,7 +208,7 @@ def test_repeated_renders_remain_listed_viewable_and_downloadable(atlas_page):
 
     if not page.locator('#render-studio').evaluate('element => element.open'):
         atlas_page.open_world_tool('#btn-open-render')
-    reach(page, '#btn-map-document-save').click()
+    page.evaluate("document.getElementById('btn-map-document-save').click()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     atlas_page.reload()
     page = _open_render(atlas_page)
@@ -261,7 +261,7 @@ def test_individual_place_label_edits_roundtrip_and_reset(atlas_page, tmp_path):
     assert edits['world'] == atlas_page.server.world_dir.name
     assert edits['items'][0]['id'] == selected
     assert edits['items'][0]['text'] == 'The <Silver> Capital'
-    reach(page, '#btn-map-document-save').click()
+    page.evaluate("document.getElementById('btn-map-document-save').click()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     atlas_page.reload()
     page = _open_render(atlas_page)

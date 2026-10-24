@@ -46,7 +46,7 @@ def test_reference_full_dimensions_place_save_backup_and_recipe(atlas_page,tmp_p
     saved=read_recipe(page,tmp_path,'saved.json')['reference'];assert saved['export'] and not saved['visible']
     reveal(page,'#btn-render-preview');page.get_by_role('button',name='Preview composition',exact=True).click()
     page.wait_for_function("document.querySelector('#render-preview-img')?.naturalWidth>0")
-    page.locator('#btn-map-document-save').click();page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
+    page.evaluate("document.getElementById('btn-map-document-save').click()");page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     with page.expect_download() as download:page.locator('#scene-backup').click()
     backup=tmp_path/'reference.atlas-scene';download.value.save_as(backup)
     page.locator('#scene-back').click();page.locator('#scene-import').set_input_files(backup)
@@ -90,7 +90,7 @@ def test_jpeg_replacement_undo_fit_invalid_and_remove(atlas_page,tmp_path):
 
 def test_pending_reference_import_cannot_replace_another_map(atlas_page,tmp_path):
     page=open_scene(atlas_page);imported(page,image_file(tmp_path))
-    page.locator('#btn-map-document-save').click();page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
+    page.evaluate("document.getElementById('btn-map-document-save').click()");page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     # Hold the asynchronous decode while a different document becomes active.
     page.evaluate("""() => {const decode=window.createImageBitmap;window.createImageBitmap=async (...args)=>{window.referenceWaiting=true;await new Promise(resolve=>window.releaseReference=resolve);const bitmap=await decode(...args);window.referenceFinished=true;return bitmap;};}""")
     panel(page);page.locator('#render-reference-import').set_input_files(image_file(tmp_path,'late.png',(600,1200)))
@@ -128,7 +128,7 @@ def test_reference_landmark_preview_apply_undo_and_reload(atlas_page,tmp_path):
     assert read_recipe(page,tmp_path,'undo-alignment.json')['reference']==original
     reveal(page,'#btn-object-redo');page.locator('#btn-object-redo').click()
     assert read_recipe(page,tmp_path,'redo-alignment.json')['reference']==aligned
-    page.locator('#btn-map-document-save').click();page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
+    page.evaluate("document.getElementById('btn-map-document-save').click()");page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     with navigating(atlas_page):page.reload(wait_until='domcontentloaded')
     page.get_by_role('button',name='Open My scene',exact=True).click()
     assert read_recipe(page,tmp_path,'reload-alignment.json')['reference']==aligned

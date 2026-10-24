@@ -70,7 +70,7 @@ def test_structure_copy_between_scenes_keeps_images_masks_and_undo(atlas_page,tm
     assert (before[1]['y']-before[0]['y'])*1000==(after[1]['y']-after[0]['y'])*500
     assert after[0]['id']!=before[0]['id'] and after[0]['group']!=before[0]['group']
     assert after[0]['masks']==before[0]['masks'] and after[1]['locked'] and not after[1]['visible']
-    page.locator('#btn-map-document-save').click()
+    page.evaluate("document.getElementById('btn-map-document-save').click()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     with navigating(atlas_page):page.reload(wait_until='domcontentloaded')
     page.get_by_role('button',name='Open Wide courtyard',exact=True).click()

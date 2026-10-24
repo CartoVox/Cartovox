@@ -51,7 +51,7 @@ def test_map_documents_reopen_copy_restore_and_backup(atlas_page, tmp_path):
     reach(page, '#map-document-name').fill('Northern campaign')
     page.locator('#render-recipe').select_option('political')
     page.locator('#render-filter').select_option('sepia')
-    page.locator('#btn-map-document-save').click()
+    page.evaluate("document.getElementById('btn-map-document-save').click()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     manifest = atlas_page.server.world_dir / 'map_documents/map-composition.json'
     initial = json.loads(manifest.read_text())['revision']
@@ -63,7 +63,7 @@ def test_map_documents_reopen_copy_restore_and_backup(atlas_page, tmp_path):
     assert page.locator('#map-document-name').input_value() == 'Northern campaign'
     assert page.locator('#render-filter').input_value() == 'sepia'
     page.locator('#render-filter').select_option('none')
-    page.locator('#btn-map-document-save').click()
+    page.evaluate("document.getElementById('btn-map-document-save').click()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     open_section(page, page.get_by_text('Saved versions', exact=True))
     page.locator('#map-document-history').select_option(str(initial))

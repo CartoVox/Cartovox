@@ -48,7 +48,7 @@ def test_pivot_pick_rotation_numeric_scale_undo_and_reload(atlas_page,tmp_path):
     scaled=read_recipe(page,tmp_path,'scaled.json')['objects'][0]
     assert scaled['x']==pytest.approx(58) and scaled['y']==50 and scaled['size']==pytest.approx(9.6)
     assert 'pivot' not in read_recipe(page,tmp_path,'guide.json')
-    page.locator('#btn-map-document-save').click()
+    page.evaluate("document.getElementById('btn-map-document-save').click()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     with page.expect_download() as download:page.locator('#scene-backup').click()
     backup=tmp_path/'pivot.atlas-scene';download.value.save_as(backup)
@@ -103,7 +103,7 @@ def test_side_pivot_nudge_reset_cancel_and_selection_scope(atlas_page,tmp_path):
 def test_custom_pivot_preview_cancel_and_invalid_values(atlas_page,tmp_path):
     page,original=setup(atlas_page,tmp_path,[item(id='a',kind='rectangle',x=50,y=50,size=10)],'square')
     exact(page,35,40)
-    page.locator('#btn-map-document-save').click()
+    page.evaluate("document.getElementById('btn-map-document-save').click()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     from world import map_documents as docs
     folder=next((atlas_page.server.data_root/'scenes').glob('scene_*'))

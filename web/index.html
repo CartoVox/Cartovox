@@ -3104,7 +3104,7 @@
                   <label>Map name <input id="map-document-name" maxlength="80" value="My map"></label>
                   <div class="btn-row">
                     <button type="button" class="btn btn-ghost btn-sm" id="btn-map-document-save" data-i18n="Save now">Save now</button>
-                    <button type="button" class="btn btn-ghost btn-sm" id="btn-map-document-copy" data-i18n="Save a copy">Save a copy</button>
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-map-document-copy" title="Save a copy creates a new map; this one stays as it is." data-i18n="Save a copy" data-i18n-attrs="title">Save a copy</button>
                     <button type="button" class="btn btn-ghost btn-sm" id="btn-map-document-reopen" data-i18n="Reopen saved">Reopen saved</button>
                   </div>
                   <section class="render-command-history" aria-label="Document edit history" data-i18n-attrs="aria-label">
@@ -3118,7 +3118,7 @@
                     <label data-i18n="Version">Version <select id="map-document-history" aria-label="Saved map version" data-i18n-attrs="aria-label"></select></label>
                     <button type="button" class="btn btn-ghost btn-sm" id="btn-map-document-restore" data-i18n="Restore version">Restore version</button>
                   </details>
-                  <p id="map-document-status" class="side-note" role="status" data-save-state="saved" data-i18n="Maps and artwork are saved with this world and included in its project backup.">Maps and artwork are saved with this world and included in its project backup.</p>
+                  <p id="map-document-status" class="side-note save-state" role="status" data-save-state="saved" data-i18n="Maps and artwork are saved with this world and included in its project backup.">Maps and artwork are saved with this world and included in its project backup.</p>
                 </section>
                 <fieldset id="render-composition-controls" class="render-composition-controls">
                 <section class="render-scope" aria-labelledby="render-scope-title">
@@ -6289,11 +6289,11 @@
                   <span class="manuscript-session" id="manuscript-session"></span>
                   <span class="manuscript-scene-position" id="manuscript-scene-position" aria-live="polite"></span>
                   <span class="manuscript-sprint-status" id="manuscript-sprint-status" aria-live="polite"></span>
-                  <span class="manuscript-save-state" id="manuscript-status" role="status" aria-live="polite"></span>
+                  <span class="manuscript-save-state save-state" id="manuscript-status" role="status" aria-live="polite"></span>
                 </div>
                 <div class="manuscript-tools">
                   <button type="button" id="manuscript-source-return" class="btn btn-ghost btn-sm hidden" data-i18n="Return to source view">Return to source view</button>
-                  <button type="button" id="manuscript-save" class="btn btn-ghost btn-sm" disabled data-i18n="Save">Save</button>
+                  <button type="button" id="manuscript-save" class="btn btn-ghost btn-sm" disabled title="Save updates this chapter in place; earlier wording stays in its versions." data-i18n="Save" data-i18n-attrs="title">Save</button>
                 </div>
               </header>
               <div class="manuscript-format hidden" id="manuscript-format" role="toolbar" aria-label="Format" data-i18n-attrs="aria-label">

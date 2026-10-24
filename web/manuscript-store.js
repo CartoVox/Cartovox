@@ -89,12 +89,15 @@
       try {
         if (slot.text === slot.savedText) {
           storage.removeItem(key);
+          slot.draftKept = false;
         } else {
           storage.setItem(key, JSON.stringify({
             text: slot.text, version: slot.version, at: now(),
           }));
+          slot.draftKept = true;
         }
       } catch (error) {
+        slot.draftKept = false;
         if (!draftCopyWarned && slot.text !== slot.savedText) {
           draftCopyWarned = true;
           announceInteraction?.('unavailable', 'Recovery copy not kept',

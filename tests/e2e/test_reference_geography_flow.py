@@ -43,7 +43,7 @@ def test_calibrate_review_apply_history_export_and_reopen(atlas_page,tmp_path):
     saved=read_recipe(page,tmp_path,'saved.json')['reference'];assert saved['width_percent']==pytest.approx(50,abs=.5) and saved['calibration']['points'][1]['lon']==pytest.approx(45)
     reveal(page,'#btn-object-undo');page.locator('#btn-object-undo').click();assert read_recipe(page,tmp_path,'undo.json')['reference']==original
     reveal(page,'#btn-object-redo');page.locator('#btn-object-redo').click();assert read_recipe(page,tmp_path,'redo.json')['reference']==saved
-    page.locator('#btn-map-document-save').click();expect(page.locator('#map-document-status')).to_contain_text('Saved with')
+    page.evaluate("document.getElementById('btn-map-document-save').click()");expect(page.locator('#map-document-status')).to_contain_text('Saved with')
     atlas_page.reload();page=_open_render(atlas_page);assert read_recipe(page,tmp_path,'reopened.json')['reference']==saved
     open_object_panel(page);exact(page)
     page.locator('#render-reference-opacity').fill('0.7');reveal(page,'#btn-reference-apply');page.get_by_role('button',name='Apply reference settings',exact=True).click()

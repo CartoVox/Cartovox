@@ -154,7 +154,7 @@ def test_pending_artwork_header_keeps_its_whole_label(atlas_page):
     page.locator("#render-studio[open]").wait_for(state="attached")
     page.wait_for_function("""() => document.getElementById('map-document-status')
       ?.textContent.startsWith('Saved with')""")
-    for message in ("Unsaved changes · saving…", "Saving map document…"):
+    for message in ("Changes not saved yet · saving…", "Saving map document…"):
         # Drive the real status observer, keeping this transient state stable
         # long enough to measure it instead of racing an actual save. The
         # header reads the line's state, not its words (map-documents.js).

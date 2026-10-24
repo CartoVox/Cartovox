@@ -94,7 +94,7 @@ def test_compound_hole_transform_cancel_reload_and_exports(atlas_page,tmp_path):
     saved_path,saved=export('saved-compound.json')
     page.locator('#render-import-recipe').set_input_files(saved_path)
     page.get_by_text('Recipe loaded. Save it to keep a named copy on this device.',exact=True).wait_for()
-    reach(page,'#btn-map-document-save').click()
+    page.evaluate("document.getElementById('btn-map-document-save').click()")
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     atlas_page.reload();page=_open_render(atlas_page)
     assert export('reloaded.json')[1]['settings']['appearance']['objects']==[final]
