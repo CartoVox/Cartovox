@@ -2198,14 +2198,16 @@ body.cmdk-open .ui-tip { display: none; }
 
 #app .map-hd-img {
   position: absolute; z-index: 3; object-fit: fill; pointer-events: none;
-  /* A hairline on screen: --hd-edge is one pixel divided by the map's zoom
-     (map-extras.js fitHdImage), so the zoomed stage does not thicken it. */
-  outline: var(--hd-edge, 1px) solid color-mix(in srgb, var(--dock-accent-hi) 60%, transparent);
-  outline-offset: calc(-1 * var(--hd-edge, 1px));
   image-rendering: auto;
   transition: opacity .2s;
 }
-#app .map-hd-img.is-covering { outline: none; }
+/* The region's edge, drawn over the viewport rather than inside the zoomed
+   stage (map-extras.js fitHdImage), so it stays a hairline at any zoom. */
+#app .map-hd-edge {
+  position: absolute; z-index: 4; pointer-events: none; box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, var(--dock-accent-hi) 60%, transparent);
+}
+#app .map-hd-edge[hidden] { display: none; }
 #app .map-hd-img.is-loading { opacity: .35; }
 
 #app .map-hd-select {

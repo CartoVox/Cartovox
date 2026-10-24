@@ -931,6 +931,12 @@
       hd.img = make('img', 'map-hd-img', { alt: 'Re-simulated high-detail region', hidden: '' });
       st.appendChild(hd.img);
 
+      // The region's edge is drawn outside the zoomed stage: an outline on
+      // the picture is rounded up to a whole pixel before the zoom scales
+      // it, so deep in it read as a thick band whatever width it was given.
+      hd.edge = make('div', 'map-hd-edge', { hidden: '', 'aria-hidden': 'true' });
+      host.appendChild(hd.edge);
+
       hd.select = make('div', 'map-hd-select', { hidden: '' });
       hd.box = make('div', 'map-hd-box', { hidden: '' });
       hd.select.append(hd.box, make('span', 'map-hd-prompt', {
@@ -1060,6 +1066,7 @@
       hd.worldId = worldId();
       disarmHd();
       hd.img.hidden = true;
+      if (hd.edge) hd.edge.hidden = true;
       hd.card.hidden = false;
       viewport()?.classList.remove('has-hd');
       hd.nodes.title.textContent = 'Draw an HD region on a flat map';
@@ -1114,16 +1121,23 @@
       hd.img.style.top = `${plate.top + fy0 * plate.height}px`;
       hd.img.style.width = `${Math.max(1, (fx1 - fx0) * plate.width)}px`;
       hd.img.style.height = `${Math.max(1, (fy1 - fy0) * plate.height)}px`;
-      // The edge is a hairline on screen whatever the zoom (the plate is
-      // inside the zoomed stage), and gone while the region fills the view:
-      // scaled with the map it was a thick band across a deep zoom.
-      const zoom = Math.max(0.1, Number(appState().mapZoom) || 1);
-      hd.img.style.setProperty('--hd-edge', `${1 / zoom}px`);
+      // The edge is a hairline on screen whatever the zoom, and gone while
+      // the region fills the view.
       const view = viewport()?.getBoundingClientRect();
       const drawn = hd.img.getBoundingClientRect();
-      hd.img.classList.toggle('is-covering', Boolean(view && drawn.width
+      const covering = Boolean(view && drawn.width
         && drawn.left <= view.left + 1 && drawn.right >= view.right - 1
-        && drawn.top <= view.top + 1 && drawn.bottom >= view.bottom - 1));
+        && drawn.top <= view.top + 1 && drawn.bottom >= view.bottom - 1);
+      hd.img.classList.toggle('is-covering', covering);
+      if (hd.edge) {
+        hd.edge.hidden = hd.img.hidden || covering || !view || !drawn.width;
+        if (!hd.edge.hidden) {
+          hd.edge.style.left = `${drawn.left - view.left}px`;
+          hd.edge.style.top = `${drawn.top - view.top}px`;
+          hd.edge.style.width = `${drawn.width}px`;
+          hd.edge.style.height = `${drawn.height}px`;
+        }
+      }
     }
 
     /* Zoom the map so the region fills most of the viewport, through the
@@ -1195,6 +1209,7 @@
       hd.summary = null;
       hd.card.hidden = false;
       hd.img.hidden = true;
+      if (hd.edge) hd.edge.hidden = true;
       hdButton()?.setAttribute('aria-pressed', 'true');
       viewport()?.classList.add('has-hd');
       hd.nodes.title.textContent = `Re-simulating at ${hd.scale}×…`;
@@ -1252,6 +1267,7 @@
       hd.summary = null;
       hd.card.hidden = true;
       hd.img.hidden = true;
+      if (hd.edge) hd.edge.hidden = true;
       hd.img.removeAttribute('src');
       disarmHd();
       viewport()?.classList.remove('has-hd');
