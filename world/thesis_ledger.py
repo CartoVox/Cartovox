@@ -153,7 +153,9 @@ def build(text: str, cues: Sequence[Mapping[str, Any]],
                     note=Text("The same request as “{said}”.",
                               said=str(echo.get("agrees_with") or "")))
             continue
-        add("conflict", _span(text, echo.get("at"), echo.get("evidence")),
+        # A clash the author settled ("not about the land") is set aside.
+        add("dismissed" if echo.get("dismissed") else "conflict",
+            _span(text, echo.get("at"), echo.get("evidence")),
             str(echo.get("label") or ""), note=echo.get("note") or "")
     for row in ambiguities:
         add("conflict", _span(text, row.get("at"), row.get("evidence")),

@@ -8875,6 +8875,7 @@
     "{woodland}. The ground does not move; {look} shows the biomes it makes, and {review} grows them.": "{woodland}. The ground does not move; {look} shows the biomes it makes, and {review} grows them.",
     "{world} above {height} km (Earth about {earth})": "{world} above {height} km (Earth about {earth})",
     "· round {round}": "· round {round}",
+    "“Ancient” here is the age of what was built and of its history, not of the land, so it does not make the terrain old or eroded. Keep the buildings in your lore, or place them on the map with a story pin.": "“Ancient” here is the age of what was built and of its history, not of the land, so it does not make the terrain old or eroded. Keep the buildings in your lore, or place them on the map with a story pin.",
     "“{said}” asks for {label}, but “{total}” says how many continents there are, so the land shape was not suggested. Keep the one you mean.": "“{said}” asks for {label}, but “{total}” says how many continents there are, so the land shape was not suggested. Keep the one you mean.",
     "“{said}” describes some of the continents, not how many there are, so no count was suggested. Say how many in all (“five continents”) to have it checked.": "“{said}” describes some of the continents, not how many there are, so no count was suggested. Say how many in all (“five continents”) to have it checked.",
     "…and 1 more change (see Settings › Release notes)": "…and 1 more change (see Settings › Release notes)",

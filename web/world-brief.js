@@ -1157,16 +1157,20 @@
 
       function setDismissed(cue, dismissed) {
         if (!cue?.field || typeof cue.clause !== 'string' || !state.activeBrief) return false;
+        // A settled clash is kept by its own phrase too, so the phrase that
+        // won the same control in the same clause is left as it was.
+        const phrase = cue.kind === 'echo' ? String(cue.evidence || '') : '';
         const rows = (state.activeBrief.dismissed || []).filter(row =>
-          !(row.field === cue.field && row.clause === cue.clause));
-        if (dismissed) rows.push({ field: cue.field, clause: cue.clause });
+          !(row.field === cue.field && row.clause === cue.clause && (row.phrase || '') === phrase));
+        if (dismissed) rows.push({ field: cue.field, clause: cue.clause, ...(phrase ? { phrase } : {}) });
         state.activeBrief.dismissed = rows;
         selectedCues.delete(cueKey(cue));
         collect();
         // Painted at once from the reading in hand, then read again.
         if (lastReading) {
           lastReading = { ...lastReading, cues: lastReading.cues.map(row => row === cue
-            ? { ...row, dismissed } : row) };
+            ? { ...row, dismissed } : row),
+          echoes: (lastReading.echoes || []).map(row => row === cue ? { ...row, dismissed } : row) };
           state.briefReading = lastReading;
           renderReading(doc.getElementById?.('brief-thesis-reading'), lastReading);
         }
@@ -1416,10 +1420,18 @@
            their other words are not in the vocabulary, so they stop using
            words that work. An echo agrees and needs nothing; a clash asks
            for something else and only the author can settle it. */
+        /* Where a clash is reported, the author can say the phrase was not
+           about that control ("ancient observatories" is not the age of the
+           land); it is kept like a dismissed suggestion, by its clause. */
         const echoes = (data.echoes || []).length
-          ? `<ul class="thesis-echoes">${data.echoes.map(echo =>
-            `<li class="${echo.same ? 'agrees' : 'differs'}">${
-              escapeHtml(echo.note)}</li>`).join('')}</ul>` : '';
+          ? `<ul class="thesis-echoes">${data.echoes.map((echo, index) =>
+            `<li class="${echo.same ? 'agrees' : echo.dismissed ? 'dismissed' : 'differs'}"><span>${
+              escapeHtml(echo.note)}</span>${echo.same ? '' : echo.dismissed
+              ? `<button type="button" class="btn btn-ghost btn-sm" data-thesis-echo-restore="${index}">${
+                escapeHtml(t('Offer again'))}</button>`
+              : `<button type="button" class="btn btn-ghost btn-sm" data-thesis-echo-dismiss="${index}" aria-label="${
+                escapeHtml(t('Not what I meant: {suggestion}', { suggestion: echo.label }))}">${
+                escapeHtml(t('Not what I meant'))}</button>`}</li>`).join('')}</ul>` : '';
         /* Two readings of the description that cannot both hold, said
            rather than settled by whichever phrase came first. */
         const ambiguities = (data.ambiguities || []).length
@@ -1464,7 +1476,7 @@
         }).join('');
         const conflicts = Number(data.conflict_count) || 0;
         const toSettle = (data.ambiguities || []).length
-          + (data.echoes || []).filter(echo => !echo.same).length;
+          + (data.echoes || []).filter(echo => !echo.same && !echo.dismissed).length;
         paint(host, `
           <div class="thesis-reading-head">
             <strong>${escapeHtml(t(empty ? 'From your rules' : strength))}</strong>
@@ -2076,6 +2088,10 @@
         if (dismiss) {setDismissed(lastReading?.cues?.[Number(dismiss.dataset.thesisDismiss)],true);return;}
         const restore=target?.closest?.('[data-thesis-restore]');
         if (restore) {setDismissed(lastReading?.cues?.[Number(restore.dataset.thesisRestore)],false);return;}
+        const echoDismiss=target?.closest?.('[data-thesis-echo-dismiss]');
+        if (echoDismiss) {setDismissed(lastReading?.echoes?.[Number(echoDismiss.dataset.thesisEchoDismiss)],true);return;}
+        const echoRestore=target?.closest?.('[data-thesis-echo-restore]');
+        if (echoRestore) {setDismissed(lastReading?.echoes?.[Number(echoRestore.dataset.thesisEchoRestore)],false);return;}
         if (target?.closest?.('[data-thesis-clear-selection]')) {selectCues(null,false);return;}
         const group=target?.closest?.('[data-thesis-select-group]');
         if (group) {selectCues(group.dataset.thesisSelectGroup);return;}

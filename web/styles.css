@@ -6045,6 +6045,10 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
   color: var(--ink-3); font-size: 0.95em;
 }
 .thesis-echoes li.differs { border-left-color: var(--warning); }
+/* A clash carries its answer beside it: the phrase was not about that. */
+.thesis-echoes li:has(> .btn) { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); }
+.thesis-echoes li > span { flex: 1 1 auto; min-width: 0; }
+.thesis-echoes li.dismissed > span { text-decoration: line-through; text-decoration-color: var(--ink-3); }
 /* Two readings that cannot both hold: the warning ink, like a clash. */
 .thesis-ambiguities { margin: var(--space-2) 0 0; padding: 0; list-style: none; }
 .thesis-ambiguities li {

@@ -8875,6 +8875,7 @@
     "{woodland}. The ground does not move; {look} shows the biomes it makes, and {review} grows them.": "{woodland}. Das Gelände bewegt sich nicht; „{look}“ zeigt die entstehenden Biome, und „{review}“ lässt sie wachsen.",
     "{world} above {height} km (Earth about {earth})": "{world} über {height} km (Erde etwa {earth})",
     "· round {round}": "· Runde {round}",
+    "“Ancient” here is the age of what was built and of its history, not of the land, so it does not make the terrain old or eroded. Keep the buildings in your lore, or place them on the map with a story pin.": "„Uralt“ meint hier das Alter des Gebauten und seiner Geschichte, nicht das des Landes; das Gelände wird dadurch nicht alt oder abgetragen. Halte die Bauwerke in deiner Lore fest oder setze sie mit einer Story-Markierung auf die Karte.",
     "“{said}” asks for {label}, but “{total}” says how many continents there are, so the land shape was not suggested. Keep the one you mean.": "„{said}“ verlangt {label}, aber „{total}“ sagt, wie viele Kontinente es gibt, daher wurde keine Landform vorgeschlagen. Behalte das Gemeinte.",
     "“{said}” describes some of the continents, not how many there are, so no count was suggested. Say how many in all (“five continents”) to have it checked.": "„{said}“ beschreibt einige der Kontinente, nicht wie viele es gibt, daher wurde keine Zahl vorgeschlagen. Nenne die Gesamtzahl („fünf Kontinente“), damit sie geprüft wird.",
     "…and 1 more change (see Settings › Release notes)": "…und 1 weitere Änderung (siehe Einstellungen › Versionshinweise)",

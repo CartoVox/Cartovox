@@ -8875,6 +8875,7 @@
     "{woodland}. The ground does not move; {look} shows the biomes it makes, and {review} grows them.": "{woodland}. El terreno no se mueve; «{look}» muestra los biomas que resultan y «{review}» los hace crecer.",
     "{world} above {height} km (Earth about {earth})": "{world} por encima de {height} km (Tierra, cerca del {earth})",
     "· round {round}": "· ronda {round}",
+    "“Ancient” here is the age of what was built and of its history, not of the land, so it does not make the terrain old or eroded. Keep the buildings in your lore, or place them on the map with a story pin.": "Aquí «antiguo» es la edad de lo construido y de su historia, no la de la tierra, así que no vuelve el terreno viejo ni erosionado. Guarda los edificios en tu trasfondo o colócalos en el mapa con un marcador de historia.",
     "“{said}” asks for {label}, but “{total}” says how many continents there are, so the land shape was not suggested. Keep the one you mean.": "«{said}» pide {label}, pero «{total}» dice cuántos continentes hay, así que no se sugirió la forma de la tierra. Deja lo que quieres decir.",
     "“{said}” describes some of the continents, not how many there are, so no count was suggested. Say how many in all (“five continents”) to have it checked.": "«{said}» describe algunos de los continentes, no cuántos hay, así que no se sugirió ningún número. Di cuántos hay en total («cinco continentes») para que se compruebe.",
     "…and 1 more change (see Settings › Release notes)": "…y 1 cambio más (consulta Ajustes › Notas de la versión)",

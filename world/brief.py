@@ -313,7 +313,8 @@ BRIEF_SCHEMA: Tuple[BriefField, ...] = (
                "(world/climate_zones.py)", control="brief-climate-zones"),
     # Suggestions the author said are not what they meant: [{"field",
     # "clause"}]. Kept with the clause they were read from, so editing that
-    # clause offers them again.
+    # clause offers them again. A clash the author settled also names its
+    # "phrase" ("ancient" was not about the land's age).
     BriefField("dismissed", "dismissals", [], "Dismissed suggestions",
                "nothing: the reading leaves these suggestions out of Apply "
                "all and the search question until their clause changes",
@@ -470,6 +471,26 @@ EXAMPLE_THESES = {
 #: (``metrics.RULE_PHRASES``: enclosed sea of at least 0.35 M km²).
 INNER_SEA_RULE = "an inland sea"
 
+#: Things people build. "Ancient" in front of one of them is the age of the
+#: buildings and of their history, not of the land: "ancient observatories
+#: watch the moon from the highest peaks" on a volcanic world is old stone on
+#: young mountains, and used to be read as old, eroded geology that clashed
+#: with "volcanic".
+BUILT_THINGS = (
+    r"(?:observator(?:y|ies)|temples?|ruins?|cit(?:y|ies)|towns?|villages?|"
+    r"walls?|towers?|castles?|forts?|fortress(?:es)?|citadels?|keeps?|"
+    r"monaster(?:y|ies)|shrines?|sanctuar(?:y|ies)|librar(?:y|ies)|palaces?|"
+    r"tombs?|monuments?|statues?|lighthouses?|bridges?|roads?|aqueducts?|"
+    r"halls?|ports?|harbou?rs?|mines?|stairs?|standing stones|stone circles?|"
+    r"pyramids?|ziggurats?|cathedrals?|churches|altars?|gates?|canals?)")
+#: A word an author may put between "ancient" and the building.
+BUILT_QUALIFIERS = (
+    r"(?:(?:stone|ruined|crumbling|broken|great|lost|forgotten|sacred|holy|"
+    r"abandoned|hidden|sunken|empty|carved|mountain|hilltop|cliff-?top|"
+    r"island|lunar|star|sky|royal|imperial)\s+)?")
+#: "Ancient observatories", "ancient stone towers": history, not terrain.
+ANCIENT_BUILT = rf"\bancient\s+{BUILT_QUALIFIERS}{BUILT_THINGS}\b"
+
 THESIS_CUES = (
     # --- the silhouette ---------------------------------------------------
     (r"\b(archipelag\w*|island chains?|scattered islands|thousand islands|"
@@ -561,7 +582,8 @@ THESIS_CUES = (
     (r"\b(volcan\w*|young mountains|violent geology|earthquakes?|lava|"
      r"calderas?|eruptions?|fresh crust|raw ranges?|still rising)\b",
      "geology.age", "young", "young, violent geology"),
-    (r"\b(ancient|worn down|eroded|old mountains|weathered|"
+    (rf"\b(ancient(?!\s+{BUILT_QUALIFIERS}{BUILT_THINGS}\b)|worn down|eroded|"
+     r"old mountains|weathered|"
      r"ground down|time-?worn|stumps? of mountains|old bones of)\b",
      "geology.age", "old", "old, eroded geology"),
     (r"\b(towering|colossal peaks?|sky-?piercing|great ranges?|high ranges?|"
@@ -1176,6 +1198,13 @@ THESIS_UNSUPPORTED = (
      "is how crowded the world is, with Peoples density — sparse gives few "
      "cradles and few minor realms, dense gives many — and then rename or "
      "merge what it grows. The count stays author canon."),
+    # Said, not silent: an author who wrote "ancient observatories" should
+    # see that the word was understood, and what it was understood to mean.
+    (ANCIENT_BUILT,
+     Text("“Ancient” here is the age of what was built and of its history, "
+          "not of the land, so it does not make the terrain old or eroded. "
+          "Keep the buildings in your lore, or place them on the map with a "
+          "story pin.")),
 )
 
 # --- climates with a place ---------------------------------------------------
@@ -2043,13 +2072,28 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     # --- what the author set by hand, and what they dismissed ---------------
     _mark_overrides(cues, settings, touched)
     from .thesis_ledger import build as build_ledger, clause_at
-    dismissed = {(row["field"], row["clause"]) for row in brief.get("dismissed") or []}
+    dismissed = {(row["field"], row["clause"]) for row in brief.get("dismissed") or []
+                 if not row.get("phrase")}
+    settled = {(row["field"], row["clause"], row["phrase"])
+               for row in brief.get("dismissed") or [] if row.get("phrase")}
     for cue in cues:
         anchor = (cue.get("span") or [cue.get("at", -1)])[0]
         cue["clause"] = (clause_at(text, anchor) if 0 <= anchor < len(text)
                          else " ".join(str(cue.get("evidence") or "").split()))
         if (cue["field"], cue["clause"]) in dismissed:
             cue["dismissed"] = True
+    # A clash is where the author can say what a phrase was about: "ancient"
+    # in "ancient observatories" is not the age of the land, whatever the
+    # word means elsewhere. The answer is kept like a dismissed suggestion,
+    # by the phrase's control and clause, and the clash stops asking.
+    for echo in echoes:
+        echo["clause"] = (clause_at(text, echo["at"]) if 0 <= echo["at"] < len(text)
+                          else " ".join(str(echo.get("evidence") or "").split()))
+        if not echo["same"] and (echo["field"], echo["clause"],
+                                 " ".join(str(echo["evidence"]).split())) in settled:
+            echo["dismissed"] = True
+            echo["note"] = (f"“{echo['evidence']}” is not about {echo['label']}, "
+                            "as you said, so it no longer asks for it")
     ledger = build_ledger(
         text, [cue for cue in cues if cue.get("source") != "rules"],
         echoes=echoes, ambiguities=ambiguities, unsupported=unsupported_rows,
@@ -2372,10 +2416,17 @@ def _read_field(field: BriefField, value: Any, out: Dict[str, Any],
                     and field_name and len(field_name) <= 200
                     and len(clause) <= MAX_DISMISSED_CLAUSE):
                 continue
-            key = (field_name, " ".join(clause.split()))
+            # A clash the author settled names its own phrase, so saying
+            # "ancient" was not about the land's age leaves the phrase that
+            # won the control in the same clause where it was.
+            phrase = row.get("phrase")
+            phrase = (" ".join(phrase.split())
+                      if isinstance(phrase, str) and 0 < len(phrase) <= 200 else None)
+            key = (field_name, " ".join(clause.split()), phrase)
             if key not in seen and len(kept) < MAX_DISMISSED:
                 seen.add(key)
-                kept.append({"field": key[0], "clause": key[1]})
+                kept.append({"field": key[0], "clause": key[1],
+                             **({"phrase": phrase} if phrase else {})})
         return kept
     if kind == "regions":
         from .thesis_places import normalise_places
@@ -3261,6 +3312,8 @@ PHRASE_EXAMPLES = {
     "metal[ -]rich": ("metal-rich mountains", "ore-rich mountains", "mountains rich in metals"),
     "polities|empires": ("six warring realms", "6 territories",
                          "three kingdoms", "4 rival nations"),
+    r"\bancient\s+": ("ancient observatories", "ancient temples", "ancient ruins",
+                      "ancient stone towers", "ancient city walls"),
 }
 
 
