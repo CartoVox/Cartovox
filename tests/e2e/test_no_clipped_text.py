@@ -432,6 +432,12 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
         page.locator("[data-confirm-import]").click()
         page.locator("[data-import-next]").wait_for(state="visible")
         sweep.scan("create-map-confirmed")
+        # The Candidates step: seven steps on the bar, its head with Find,
+        # Cards and the close, and what stays and what varies beside it.
+        with page.expect_response("**/api/import-workshop/candidates", timeout=90_000):
+            atlas_page.open_create_step("choices")
+        page.locator("#import-choices-plan").wait_for(state="visible", timeout=90_000)
+        sweep.scan("create-map-candidates")
 
     surfaces = [("library", library), ("settings", settings),
                 ("create", create), ("import-or-draw", doors),
