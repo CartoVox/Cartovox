@@ -47,7 +47,7 @@ def test_the_wheel_zooms_the_canvas_about_the_pointer_and_never_scrolls_the_page
     page.mouse.move(x, y)
     page.mouse.wheel(0, -300)
     page.wait_for_function("Number(document.getElementById('render-object-zoom').value) > 1.3")
-    page.wait_for_timeout(100)
+    page.wait_for_function("w => document.getElementById('render-object-canvas').getBoundingClientRect().width > w * 1.3", arg=before['width'])
     after = page.evaluate(POINT_UNDER, [x, y])
     zoom = float(page.locator('#render-object-zoom').input_value())
     # One proportional step for 300 px of scroll: 2 ** 0.6.
