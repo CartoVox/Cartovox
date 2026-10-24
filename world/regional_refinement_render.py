@@ -160,6 +160,15 @@ def render_sheet(result: Mapping[str, Any], bounds, view: str,
         else:
             pan_colour = BIOME_COLORS[BIOME_INDEX["salt_pan"]].astype(float)
         rgb = np.where(pan[..., None], pan_colour * (0.80 + 0.25 * shade[..., None]), rgb)
+    if view == "relief" and result.get("biome_id") is not None:
+        # A built island's paving in its own colour, as the world's relief
+        # draws it (world/render.py _built_ground_tint).
+        from .biomes import BIOME_INDEX
+        classes = _nearest_at(np.asarray(result["biome_id"], dtype=np.int64), rows, cols)
+        paved = land & (classes == BIOME_INDEX["built_ground"])
+        if paved.any():
+            paving = BIOME_COLORS[BIOME_INDEX["built_ground"]].astype(float)
+            rgb = np.where(paved[..., None], paving * (0.42 + 0.78 * shade[..., None]), rgb)
     if view != "precipitation":
         rgb = np.where(lake[..., None], np.array(art.lake_ink(view) if artistic else [66.0, 118.0, 160.0])
                        * (0.82 + 0.25 * shade[..., None]), rgb)

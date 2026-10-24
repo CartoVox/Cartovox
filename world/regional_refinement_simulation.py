@@ -88,6 +88,14 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
     coarse_z = _take(fields, "elevation", window)
     coarse_land = (_take(fields, "land", window, bool) if "land" in fields
                    else coarse_z > sea_level)
+    # A built island is refined as the sea it stands in and then stood on it
+    # at its height (world/built_islands.py): flat, walled, sealed, paved.
+    from . import built_islands
+    platform = built_islands.saved_platform(_take(fields, "biome_id", window, float), coarse_land)
+    platform_z = coarse_z
+    if platform is not None:
+        coarse_z = built_islands.ground_without(coarse_z, platform)
+        coarse_land = coarse_land & ~platform
 
     # -- terrain: generated detail, scaled by the relief already there -----
     # The local 3 x 3 range, with the window's edges repeated outward.
@@ -107,6 +115,8 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
     # The world's sub-cell coast (fjords, drowned valleys, worn shores:
     # world/regional_coasts.py), when it saved one here.
     coast = coasts.coarse_fields(fields, window)
+    if coast is not None and platform is not None:
+        coast = coasts.without_wall(coast, built_islands.wall_zone(platform))
     worn = coasts.worn_detail(coast, coarse_land, keep_land, keep_sea, detail, relief,
                               _rng(seed ^ coasts.WEAR_SEED_SALT, bounds, factor), factor, spread)
     if worn is not None:
@@ -212,6 +222,11 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
     z, settled = coasts.settle(z, target_z, factor, keep_land=keep_land, keep_sea=keep_sea,
                                held=held, sea_level=sea_level, shaped=shaped,
                                coarse_land=coarse_land)
+    fine_built = np.zeros(shape, dtype=bool)
+    if platform is not None:
+        z, fine_built = built_islands.stand_platform(z, platform_z, platform, factor)
+        coasts.clear_wall(shaped, fine_built,
+                          ds._expand(built_islands.wall_zone(platform), factor).astype(bool))
     land = land_of(z)
     coasts.settle_seabed(shaped, land)
     lap("conservation")
@@ -281,12 +296,17 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
                               + 0.5 * np.clip(cue, -1.0, 1.0) > 0.5)
     else:
         pan = np.zeros(shape, dtype=bool)
+    # Paving is sealed (world/built_ground.py): no lake fills on it, no
+    # river rises there, and one reaching it runs on in culverts, unseen.
+    lake &= ~fine_built
+    lake_shown &= ~fine_built
+    pan &= ~fine_built
     filled, receiver, order, drainage = _route(
         z, land, exits & land, steps, sea_level, area, boundary["inflow_area"], floor)
     seconds_year = (float(getattr(cfg, "year_length_days", 365.25))
                     * float(getattr(cfg, "day_length_hours", 24.0)) * 3600.0)
     if runoff is not None:
-        local_q = runoff / 1000.0 * area * 1.0e6 / seconds_year
+        local_q = np.where(fine_built, 0.0, runoff / 1000.0 * area * 1.0e6 / seconds_year)
     else:
         local_q = np.zeros(shape)
     discharge = accumulate(np.where(land, local_q, 0.0) + boundary["inflow_discharge"],
@@ -353,7 +373,7 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
     if coarse_rivers is not None and coarse_drainage is not None:
         need = ds._expand(np.where(coarse_rivers, 0.5 * coarse_drainage, np.inf), factor)
         channels |= land & (drainage >= need) & (drainage >= area_threshold)
-    channels &= ~pan
+    channels &= ~pan & ~fine_built
     rivers = prune_stubs(channels & ~lake, receiver, drainage, MIN_HEAD_CELLS)
     # The relief sheet leaves out the small lakes the parent's relief leaves
     # out, so there a river is drawn on through them.
@@ -369,7 +389,8 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
         reefs = (np.zeros(shape, dtype=bool) if shaped is None
                  else np.isin(shaped.kind, coasts.REEF_KINDS))
     biome = _downscale_biomes(fields, window, cfg, z, land, lake, climate, rain,
-                              fine_lat, rng, pan=pan, reefs=reefs)
+                              fine_lat, rng, pan=pan, reefs=reefs,
+                              built=fine_built if platform is not None else None)
     lap("biomes")
 
     placed = _site_settlements(settlements, window, z, land, lake, rivers, drainage,
@@ -387,6 +408,8 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
                                         placed) if roads else []
     coarse_canopy = _take(fields, "canopy", window)
     canopy = None if coarse_canopy is None else np.clip(ds._bilinear(coarse_canopy, factor), 0.0, 1.0)
+    if canopy is not None and platform is not None:
+        canopy = np.where(fine_built, 0.0, canopy)
     lap("places")
 
     return {
@@ -439,8 +462,11 @@ def _lake_backwater(lake: np.ndarray, drainage: np.ndarray) -> np.ndarray:
 
 
 def _downscale_biomes(fields, window, cfg, z, land, lake, climate, rain, fine_lat, rng,
-                      pan=None, reefs=None):
+                      pan=None, reefs=None, built=None):
     """Analogue downscaling of the parent's biomes onto the fine climate.
+
+    Built ground is no cell's analogue: only a built island's own cells
+    (``built``) are paved.
 
     Each fine cell takes a class drawn on its own side of the polar line, as
     the world's classifier and its smoothing do (biomes.on_polar_side): no
@@ -461,7 +487,8 @@ def _downscale_biomes(fields, window, cfg, z, land, lake, climate, rain, fine_la
     fine_temp = climate.get("temp_annual")
     rows, cols = coarse.shape
     first_land = BIOME_INDEX["ice_cap"]
-    water_classes = {BIOME_INDEX["lake"], BIOME_INDEX["salt_pan"]}
+    # Classes no fine cell is drawn from: the water's, and Built ground.
+    water_classes = {BIOME_INDEX["lake"], BIOME_INDEX["salt_pan"], BIOME_INDEX["built_ground"]}
 
     # Where each fine cell sits in its parent cell, warped a little by
     # generated noise so an ecotone the climate says nothing about is not a
@@ -557,6 +584,8 @@ def _downscale_biomes(fields, window, cfg, z, land, lake, climate, rain, fine_la
     out = np.where(lake, BIOME_INDEX["lake"], out)
     if pan is not None:
         out = np.where(pan & land & ~lake, BIOME_INDEX["salt_pan"], out)
+    if built is not None:
+        out = np.where(built & land, BIOME_INDEX["built_ground"], out)
     return out.astype(np.int16)
 
 

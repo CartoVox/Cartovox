@@ -69,7 +69,12 @@ import numpy as np
 #: 7 (23 October 2026): a lone fine cell of land in a parent sea cell is
 #: sunk (sink_islets), and the plate draws the sea floor smoothed and the
 #: reefs as shapes, so a coast no longer wears a speckled pale fringe.
-SCHEMA_VERSION = 7
+#: 8 (24 October 2026): a built island is drawn as it is on the world map:
+#: flat at its height behind a sheer wall, sealed (no rivers on it), in the
+#: Built ground colour, and no coast form or reef of the natural shore is
+#: drawn on its wall (world/built_islands.py). A window without one is the
+#: same arrays.
+SCHEMA_VERSION = 8
 
 #: Refinement factors an author may ask for. Beyond eight the generated
 #: component dominates what the simulation contributed.
@@ -414,7 +419,10 @@ def strahler_orders(receiver: np.ndarray, channels: np.ndarray,
     flat_channel = channels.reshape(-1)
     order = np.zeros(flat_channel.shape, dtype=np.int16)
     if not flat_channel.any():
-        return {"max_order": 0, "stream_counts": [], "bifurcation_ratio": None}
+        # A window with no channel (open sea, a desert, a paved built
+        # island) has every cell at order 0.
+        return {"max_order": 0, "stream_counts": [], "bifurcation_ratio": None,
+                "orders": order.reshape(np.asarray(receiver).shape)}
     indices = np.nonzero(flat_channel)[0]
     ranked = indices[np.argsort(np.asarray(accumulation).reshape(-1)[indices])]
     best = np.zeros(flat_channel.shape, dtype=np.int16)
@@ -473,9 +481,12 @@ def erode(elevation: np.ndarray, land: np.ndarray, drains: np.ndarray,
     elevation = np.asarray(elevation, dtype=float).copy()
     land = np.asarray(land, dtype=bool)
     if not land.any() or passes <= 0:
+        # Nothing to cut (open sea round a built island, say): no cell
+        # drains anywhere.
         return {"elevation": elevation,
                 "filled": elevation,
-                "accumulation": np.zeros(elevation.shape)}
+                "accumulation": np.zeros(elevation.shape),
+                "receiver": np.full(elevation.shape, -1, dtype=np.int64)}
 
     relief = float(np.percentile(elevation[land], 97)
                    - np.percentile(elevation[land], 3))
@@ -632,14 +643,24 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
     # whose parent and its eight neighbours are land stays land, one whose
     # are all sea stays sea; the coast band between is free, and draws the
     # sub-cell coast the world saved there.
+    from . import built_islands
     from . import regional_coasts as coasts
     from .regional_refinement_geometry import _neighbourhood
     saved_land = take("land")
     coarse_land = (coarse_elevation > sea) if saved_land is None else saved_land > 0.5
+    # A built island is simulated as the sea it stands in and then stood on
+    # it at its height (world/built_islands.py): flat, walled, sealed.
+    platform = built_islands.saved_platform(take("biome_id"), coarse_land)
+    platform_z = coarse_elevation
+    if platform is not None:
+        coarse_elevation = built_islands.ground_without(coarse_elevation, platform)
+        coarse_land = coarse_land & ~platform
     keep_land = _expand(_neighbourhood(coarse_land, np.min), scale).astype(bool)
     keep_sea = _expand(~_neighbourhood(coarse_land, np.max), scale).astype(bool)
     window = {"rows": rows, "cols": columns, "factor": scale}
     coast = coasts.coarse_fields(fields, window)
+    if coast is not None and platform is not None:
+        coast = coasts.without_wall(coast, built_islands.wall_zone(platform))
     flat = np.ones(coarse_elevation.shape[0] * scale)
 
     def worn(detail, relief):
@@ -718,6 +739,12 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
     fine_elevation, _sunk = sink_islets(
         fine_elevation, scale, sea_level=sea, coarse_land=coarse_land, held=held,
         shaped=shaped)
+    fine_built = np.zeros(fine_elevation.shape, dtype=bool)
+    if platform is not None:
+        fine_elevation, fine_built = built_islands.stand_platform(
+            fine_elevation, platform_z, platform, scale)
+        coasts.clear_wall(shaped, fine_built,
+                          _expand(built_islands.wall_zone(platform), scale).astype(bool))
     fine_land = (fine_elevation > sea) | held
     coasts.settle_seabed(shaped, fine_land)
     drains = (~fine_land) | rim
@@ -737,12 +764,14 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
     if fine_precip is not None:
         reference = float(np.mean(fine_precip)) or 1.0
         runoff = np.clip(fine_precip / reference, 0.05, 8.0)
+    # Paving is sealed: no river rises on it, and one reaching it runs on in
+    # culverts, unseen.
     flow = accumulate_flow(filled, fine_land,
-                           np.where(fine_land, cell_area * runoff, 0.0))
+                           np.where(fine_land & ~fine_built, cell_area * runoff, 0.0))
     accumulation = flow["accumulation"]
     channel_threshold = (float(np.median(cell_area))
                          * RIVER_MIN_CATCHMENT_CELLS)
-    rivers = fine_land & (accumulation >= channel_threshold)
+    rivers = fine_land & ~fine_built & (accumulation >= channel_threshold)
 
     # Trim the margin so nothing edge-affected is reported.
     trim = margin * scale
@@ -753,8 +782,8 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
 
     reported_elevation = crop(fine_elevation)
     reported_land = crop(fine_land)
-    coarse_inner = coarse_elevation[margin:-margin or None,
-                                    margin:-margin or None]
+    coarse_inner = platform_z[margin:-margin or None,
+                              margin:-margin or None]
 
     network = strahler_orders(flow["receiver"], rivers, accumulation)
     reported_orders = crop(network["orders"])
@@ -771,6 +800,7 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
         "shape": list(reported_elevation.shape),
         "elevation": reported_elevation,
         "land": reported_land,
+        "built": crop(fine_built),
         "temperature_c": crop(fine_temp),
         "precip_mm": crop(fine_precip),
         "flow_accumulation_km2": crop(accumulation),
@@ -822,8 +852,10 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
 MAX_SPAN_DEG = 90.0
 MIN_SPAN_DEG = 2.0
 
+#: ``biome_id`` is read for the built islands' Built ground
+#: (world/built_islands.py saved_platform).
 SOURCE_FIELDS = ("elevation", "land", "temp_annual", "precip_annual",
-                 "wind_u", "wind_v")
+                 "wind_u", "wind_v", "biome_id")
 
 #: The sub-cell coast the window reads too, where the world saved it
 #: (world/regional_coasts.py COAST_FIELDS).
@@ -1130,6 +1162,13 @@ def render_window(result: Mapping[str, Any], out_path: str,
             from .regional_coasts import seabed_masks, tint_seabed
             reef, shallow = seabed_masks(kind, as_shapes)
             rgb = np.where(land[..., None], rgb, tint_seabed(rgb, reef, shallow))
+        built = result.get("built")
+        if built is not None and np.any(built):
+            # A built island's paving in its own colour, as on the world map.
+            from .biomes import BIOME_COLORS, BIOME_INDEX
+            paving = BIOME_COLORS[BIOME_INDEX["built_ground"]].astype(float)
+            rgb = np.where((np.asarray(built, dtype=bool) & land)[..., None],
+                           paving * (0.42 + 0.78 * shade)[..., None], rgb)
         coast = land & ~(
             np.roll(land, 1, 0) & np.roll(land, -1, 0)
             & np.roll(land, 1, 1) & np.roll(land, -1, 1))

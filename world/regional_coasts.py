@@ -346,6 +346,26 @@ def coarse_fields(fields, window) -> Optional[Dict[str, np.ndarray]]:
     return out or None
 
 
+def without_wall(coast, zone) -> Optional[Dict[str, np.ndarray]]:
+    """The window's coast fields with nothing on a built island's wall
+    (``zone``: its cells and the cells touching them, world/built_islands.py
+    wall_zone), or None when nothing is left: a sea wall wears no headlands
+    and grows no spit, barrier or reef."""
+    out = {name: np.where(zone, 0.0, value) for name, value in coast.items()}
+    return {name: value for name, value in out.items() if np.any(np.abs(value) > 0.0)} or None
+
+
+def clear_wall(shaped, built, zone) -> None:
+    """A built island's fine cells (``built``) carry no coast class once it
+    stands on them, and the sea a parent cell round it (``zone``) no reef or
+    reef lagoon: one spread there from a reef further out would be drawn on
+    the wall."""
+    if shaped is None:
+        return
+    seabed = np.isin(shaped.kind, (*REEF_KINDS, KINDS["reef_lagoon"]))
+    shaped.kind = np.where(built | (zone & seabed), 0, shaped.kind).astype(np.int8)
+
+
 def worn_detail(coast, coarse_land, keep_land, keep_sea, detail, relief, rng, factor, spread):
     """The coast band's generated detail as headlands and bays where the
     waves wore the parent's coast, or None where they did not."""

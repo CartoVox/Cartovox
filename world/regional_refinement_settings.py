@@ -47,7 +47,12 @@ SCHEMA_VERSION = 1
 #: open sea again or, a pool on the parent's land, lifted to land; and a
 #: parent sea cell stays under half land (world/regional_coasts.py settle).
 #: A child map with no coast in it is the same bytes.
-ALGORITHM = "cartovox-regional-refinement-v11"
+#: v12 (24 October 2026): a built island is refined as it is in the world:
+#: flat at its height behind a sheer wall, sealed (no river or lake on it),
+#: Built ground on the biomes and relief, and no coast form, deposit or reef
+#: of the natural shore on its wall (world/built_islands.py). A child map
+#: with no built island is the same bytes.
+ALGORITHM = "cartovox-regional-refinement-v12"
 
 
 #: Refinement factors an author may choose. Sixteen is the county lens's:

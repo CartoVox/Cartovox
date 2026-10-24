@@ -217,6 +217,82 @@ def clear_tidal_shore(tides, built: Optional[np.ndarray]) -> None:
     tides.intertidal = tides.intertidal_fraction > 0.001
 
 
+def saved_platform(biome_id: Optional[np.ndarray],
+                   land: Optional[np.ndarray] = None) -> Optional[np.ndarray]:
+    """The cells of a saved grid (or a window of one) a built island covers,
+    read off its biomes, or None when there is none.
+
+    The HD region and a child map's refinement read the saved world, not the
+    edit list, and Built ground is the one class only a platform is given.
+    """
+    if biome_id is None:
+        return None
+    from .biomes import BIOME_INDEX
+    cells = np.rint(np.asarray(biome_id, dtype=float)) == BIOME_INDEX["built_ground"]
+    if land is not None:
+        cells &= np.asarray(land, dtype=bool)
+    return cells if cells.any() else None
+
+
+def ground_without(elevation: np.ndarray, built: np.ndarray) -> np.ndarray:
+    """The ground with each platform cell given the mean height of the
+    unbuilt cells beside it, filled in from the wall: the sea floor the
+    platform stands on.
+
+    A finer simulation generates its relief from the range of heights round
+    each cell, and a platform 4 m up beside a 3 km sea reads as 3 km of
+    relief: its sub-cell detail was hills and gorges a kilometre high, land
+    with rivers on the paving. Simulated on this ground instead, the window
+    is the sea it would be without the platform, which is then stood on it
+    at its own height (:func:`stand_platform`).
+    """
+    ground = np.asarray(elevation, dtype=float).copy()
+    todo = np.asarray(built, dtype=bool).copy()
+    while todo.any():
+        padded = np.pad(np.where(todo, 0.0, ground), 1, mode="edge")
+        known = np.pad(~todo, 1, mode="edge").astype(float)
+        height, width = ground.shape
+        total = np.zeros(ground.shape)
+        count = np.zeros(ground.shape)
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                if dy == 0 and dx == 0:
+                    continue
+                total += padded[1 + dy:1 + dy + height, 1 + dx:1 + dx + width]
+                count += known[1 + dy:1 + dy + height, 1 + dx:1 + dx + width]
+        reached = todo & (count > 0)
+        if not reached.any():
+            break
+        ground[reached] = total[reached] / count[reached]
+        todo &= ~reached
+    return ground
+
+
+def wall_zone(built: np.ndarray) -> np.ndarray:
+    """A platform's cells and every cell touching them, corners included:
+    where no coast form, deposit or reef of the natural shore is drawn."""
+    cells = np.asarray(built, dtype=bool)
+    padded = np.pad(cells, 1, mode="constant")
+    height, width = cells.shape
+    zone = cells.copy()
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            zone |= padded[1 + dy:1 + dy + height, 1 + dx:1 + dx + width]
+    return zone
+
+
+def stand_platform(fine_z: np.ndarray, coarse_z: np.ndarray, built: np.ndarray,
+                   factor: int) -> Tuple[np.ndarray, np.ndarray]:
+    """The finer ground with each platform cell's block set to its height:
+    flat, behind a wall one fine cell wide. Returns the ground and the fine
+    platform mask; every block's mean is its parent cell's, as before."""
+    fine_built = np.repeat(np.repeat(np.asarray(built, dtype=bool), factor, axis=0),
+                           factor, axis=1)
+    heights = np.repeat(np.repeat(np.asarray(coarse_z, dtype=float), factor, axis=0),
+                        factor, axis=1)
+    return np.where(fine_built, heights, fine_z), fine_built
+
+
 def centre(operation: Mapping[str, Any]) -> Tuple[float, float]:
     """The middle of the drawn shape's bounding box, longitude wrapped."""
     corners = validate(operation)["corners"]
