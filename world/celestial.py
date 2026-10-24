@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
+from dataclasses import fields
 from typing import Any
 
 from .calendar import is_moonless
@@ -100,6 +101,15 @@ def _year_consistency(ratio: float) -> tuple[str, str]:
 
 def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
     """Return calculated celestial facts and honest model limits."""
+
+    # A moon's host decides its day, year and tilt, as the build will
+    # (world/exomoon.py); the facts below are then the moon's.
+    from .exomoon import derived_fields, describe as describe_exomoon
+    derived = derived_fields(source)
+    if derived:
+        base = (dict(source) if isinstance(source, Mapping) else
+                {item.name: getattr(source, item.name) for item in fields(source)})
+        source = {**base, **derived}
 
     radius_km = _number(source, "radius_km", 1.0)
     gravity = _number(source, "gravity", 1e-6)
@@ -216,6 +226,16 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
             "coasts amplify it later from the generated geography."
         )
 
+    exomoon = describe_exomoon(source) if derived else None
+    host_range_m = exomoon["tides"]["periodic_range_m"] if exomoon else 0.0
+    if exomoon and tides_enabled:
+        tide_note = (
+            "The host raises a static bulge, a fixed shape and not a tide. Only "
+            "the orbit's eccentricity makes the host's tide rise and fall, once "
+            "an orbit; the star's small tide turns twice a local day.")
+        if exomoon["tides"]["periodic_range_m"] <= 0.0:
+            tide_note += " This orbit is circular, so the host adds no tide at all."
+
     static_stellar_scale_m = stellar_range_m if fixed_light else 0.0
     if fixed_light:
         stellar_range_m = 0.0
@@ -227,7 +247,7 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
         tide_note += (" Lunar timing, when present, still uses the authored spin and moon periods "
                       "as an approximation, not a solved tidally locked orbit.")
 
-    return {
+    summary = {
         "schema_version": SCHEMA_VERSION,
         "rotation": {
             "day_length_hours": round(day_hours, 6),
@@ -292,7 +312,8 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
                 stellar_range_m if tides_enabled else 0.0, 6),
             **({"static_stellar_equilibrium_scale_m": round(static_stellar_scale_m if tides_enabled else 0.0, 6)} if fixed_light else {}),
             "combined_equilibrium_range_m": round(
-                (lunar_range_m + stellar_range_m) if tides_enabled else 0.0, 6),
+                (lunar_range_m + stellar_range_m + host_range_m)
+                if tides_enabled else 0.0, 6),
             "lunar_tide_ratio_to_earth": round(
                 lunar_range_m / max(earth_lunar_range_m, 1e-12), 4),
             "semidiurnal_period_hours": (
@@ -309,3 +330,16 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
             "Tidal values are equilibrium ranges amplified from generated shelves and bays, not hourly tide tables.",
         ],
     }
+    if exomoon:
+        # The day, year and tilt come from the host; each approximation the
+        # moon makes is said beside the others.
+        summary["exomoon"] = exomoon
+        summary["satellite"]["model"] = "giant host"
+        summary["rotation"]["effect"] = (
+            "Host-locked: one face always toward the host, so the solar day is "
+            "the orbit around it lengthened by the host's year. "
+            + summary["rotation"]["effect"])
+        summary["model_limits"] = [
+            limit for limit in summary["model_limits"]
+            if not limit.startswith("One dominant moon")] + exomoon["approximations"]
+    return summary

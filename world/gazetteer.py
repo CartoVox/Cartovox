@@ -1652,8 +1652,26 @@ def _sky(world: _World, lat: Any, cell: Optional[dict]) -> Optional[dict]:
                            "same density as our moon assumed"))
         if _num(cfg.get("moon_inclination_deg")) is not None:
             facts.append(_fact("Eclipses", "several a year" if _num(cfg.get("moon_inclination_deg")) < 2 else "a few a year, never in the same place twice running", DERIVED))
+    from .exomoon import describe as describe_exomoon, notes_for
+    host = describe_exomoon(cfg)
+    if host is not None:
+        # The moon of a giant: the host in the sky, its eclipses, its pull.
+        # Modelled, because each is an approximation the report names.
+        first, second = notes_for(host)
+        facts.append(_fact("The giant host", first, MODELLED,
+                           "host-locked rotation assumed"))
+        facts.append(_fact("Eclipses", second, MODELLED,
+                           "cylindrical host shadow, no penumbra"))
     tides = planet.get("tides") or {}
-    if tides.get("enabled") and _num(tides.get("semidiurnal_period_hours")):
+    if host is not None and tides.get("enabled"):
+        range_m = host["tides"]["periodic_range_m"]
+        turns = (f"the host's bulge stands still; its eccentricity tide rises "
+                 f"{_fmt(range_m, 2)} m once in {_fmt(host['tides']['period_hours'], 1)} hours"
+                 if range_m > 0 else
+                 "the host's bulge stands still: only the star's small tide turns, "
+                 f"twice in {_fmt(host['derived']['day_length_hours'] / 2.0, 1)} hours")
+        facts.append(_fact("Tides turn", turns, MODELLED, "equilibrium heights"))
+    elif tides.get("enabled") and _num(tides.get("semidiurnal_period_hours")):
         from .calendar import is_moonless
         turns = f"twice in {_fmt(tides.get('semidiurnal_period_hours'), 1)} hours"
         ratio = _num(tides.get("spring_to_neap_range_ratio"))

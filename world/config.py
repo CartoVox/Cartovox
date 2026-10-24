@@ -77,6 +77,20 @@ class PlanetConfig:
     tidal_amplification: float = 1.0   # shelf/funnel response multiplier
     max_tidal_range_m: float = 18.0
 
+    # Exomoon mode: the world is the moon of a gas giant or brown dwarf
+    # (world/exomoon.py). The host then decides the day (the synodic period
+    # of a host-locked orbit), the year (the host's own) and the tilt (the
+    # host's obliquity plus the moon's inclination to its equator); the
+    # world's own moon is set to none. Off builds every world as before.
+    exomoon_enabled: bool = False      # this world orbits a giant planet
+    host_mass_jupiter: float = 1.0     # host mass in Jupiters; 13+ is a brown dwarf
+    host_radius_jupiter: float = 1.0   # host radius in Jupiters
+    host_internal_temperature_k: float = 100.0  # host's own glow; Jupiter ~100 K
+    host_obliquity_deg: float = 3.1    # host's equator to its orbit; Jupiter 3.1
+    exomoon_distance_km: float = 1000000.0  # moon's orbit radius around the host
+    exomoon_inclination_deg: float = 0.2    # moon's orbit to the host's equator
+    exomoon_eccentricity: float = 0.0  # >0 flexes the moon: tidal heat and a tide
+
     target_land_fraction: float = 0.30  # sea level is solved to hit this
     # Water locked in ice sheets: the sea then stands this far below the
     # level the land fraction solves, after the coasts are shaped, so the
@@ -973,6 +987,15 @@ LIMITS = {
     "moon_inclination_deg": (0.0, 180.0),
     "tidal_amplification": (0.0, 20.0),
     "max_tidal_range_m": (0.0, 200.0),
+    # Exomoon mode: from an ice giant (Neptune 0.054) to the heaviest brown
+    # dwarf; from Io's orbit inward of 6 host radii to a wide Callisto.
+    "host_mass_jupiter": (0.03, 80.0),
+    "host_radius_jupiter": (0.2, 3.0),
+    "host_internal_temperature_k": (0.0, 3000.0),
+    "host_obliquity_deg": (0.0, 90.0),
+    "exomoon_distance_km": (20000.0, 50000000.0),
+    "exomoon_inclination_deg": (0.0, 90.0),
+    "exomoon_eccentricity": (0.0, 0.3),
     # 0 leaves nothing to solve a sea level against; 1 leaves no sea.
     "target_land_fraction": (0.02, 1.0),
     "glacial_sea_level_drop_m": (0.0, 300.0),
@@ -1434,7 +1457,11 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #:    cut their troughs; 0 cuts no fjords, as before).
 #: 35 adds coastal_deposition (0 builds no barriers, lagoons, spits, reefs
 #:    or atolls, as before).
-CONFIG_SCHEMA_VERSION = 35
+#: 36 adds Exomoon mode: exomoon_enabled (False builds every world as
+#:    before) and the host and orbit it reads, host_mass_jupiter,
+#:    host_radius_jupiter, host_internal_temperature_k, host_obliquity_deg,
+#:    exomoon_distance_km, exomoon_inclination_deg and exomoon_eccentricity.
+CONFIG_SCHEMA_VERSION = 36
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

@@ -45,4 +45,7 @@ def generation_config(cfg, *, saved_world=False):
     if level and not numeric:
         raise ValueError('A nonzero source sea level applies only to numeric NPY/NPZ imports; '
                          'generated terrain uses target_land_fraction and images use terrain_sea_level_fraction')
-    return replace(cfg, sea_level_m=0., terrain_source_sea_level_m=level)
+    # A moon's host decides its day, year and tilt (world/exomoon.py); a
+    # planet's config comes back as it went in.
+    from .exomoon import resolve
+    return resolve(replace(cfg, sea_level_m=0., terrain_source_sea_level_m=level))

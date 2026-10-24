@@ -156,6 +156,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "coastal_erosion": "tectonics",
     "map_intent": "climate",
     "orbit": "orbit",
+    # A moon's host: its day, year, tilt, eclipses, light and tide.
+    "exomoon": "orbit",
     "climate": "climate",
     "climate_zones": "climate",
     # The height of the land ice the climate keeps, which its air reads.
@@ -654,6 +656,11 @@ GATES: Dict[str, Tuple[str, ...]] = {
     # The four moon settings are deliberately not here: Sky & planet draws the
     # moon from them with tides off too (see READ_EITHER_WAY).
     "tides_enabled": ("tidal_amplification", "max_tidal_range_m"),
+    "exomoon_enabled": (
+        "host_mass_jupiter", "host_radius_jupiter", "host_internal_temperature_k",
+        "host_obliquity_deg", "exomoon_distance_km", "exomoon_inclination_deg",
+        "exomoon_eccentricity",
+    ),
     "glaciation_enabled": (
         "glacial_history_strength", "glacial_max_cooling_c",
         "glacial_sheet_reach_km", "glacial_max_erosion_m",
@@ -1175,6 +1182,29 @@ DEFINITIONS: Dict[str, str] = {
                             "latitude.",
     "max_tidal_range_m": "A ceiling on the tidal range any coast may reach, so "
                          "a funnelling estuary cannot run away.",
+    "exomoon_enabled": "Makes the world the moon of a giant planet. The host "
+                       "then sets the day (one face always toward it), the "
+                       "year and the tilt, eclipses the near side's noon and "
+                       "takes the place of the world's own moon.",
+    "host_mass_jupiter": "The giant's mass in Jupiters. From 13 it is a brown "
+                         "dwarf. Heavier hosts turn the moon faster at the same "
+                         "distance and raise larger tides.",
+    "host_radius_jupiter": "The giant's radius in Jupiters. A bigger host casts "
+                           "a wider shadow, so its eclipses last longer.",
+    "host_internal_temperature_k": "How hot the giant glows from its own heat, in "
+                                   "kelvin: Jupiter about 100, a young brown dwarf "
+                                   "1,000 or more. Its glow warms the near side.",
+    "host_obliquity_deg": "How far the giant's equator is tilted from its orbit "
+                          "round the star. The moon orbits over that equator, "
+                          "so this is most of the moon's own tilt and seasons.",
+    "exomoon_distance_km": "How far the moon orbits from the giant's centre. It "
+                           "sets the length of the day; it must be outside the "
+                           "Roche limit and well inside the host's Hill sphere.",
+    "exomoon_inclination_deg": "How far the moon's orbit is tilted from the "
+                               "giant's equator. Added to the giant's own tilt.",
+    "exomoon_eccentricity": "How far the moon's orbit is from a circle. Above 0 it "
+                            "flexes the moon, heating its interior and raising a "
+                            "tide once an orbit; 0 gives neither.",
 
     # --- tectonics ---
     "n_plates": "How many tectonic plates the lithosphere is broken into. Few "
@@ -1620,6 +1650,14 @@ HINTS: Dict[str, str] = {
     "moon_orbital_period_days": "Sets the lunar month of the world's calendar.",
     "moon_inclination_deg": "Spreads the tidal bulge over more latitudes.",
     "tidal_amplification": "How much shelves and funnelled bays amplify the tide.",
+    "exomoon_enabled": "The host sets day, year and tilt, and eclipses the near side.",
+    "host_mass_jupiter": "The giant's mass; 13 Jupiters and more is a brown dwarf.",
+    "host_radius_jupiter": "A bigger giant casts a wider shadow and longer eclipses.",
+    "host_internal_temperature_k": "The giant's own glow, which warms the near side.",
+    "host_obliquity_deg": "The giant's tilt; most of the moon's tilt and seasons.",
+    "exomoon_distance_km": "The moon's orbit around the giant; sets the day length.",
+    "exomoon_inclination_deg": "The moon's orbit tilt to the giant's equator.",
+    "exomoon_eccentricity": "Above 0, tidal heat inside and a tide once an orbit.",
     "max_tidal_range_m": "A cap, so funnelling estuaries cannot run away.",
     "target_land_fraction": "Sea level is solved to reach this share of land.",
     "glacial_sea_level_drop_m": "Sea lowered by water held in ice; dries the shelves.",
@@ -2246,6 +2284,14 @@ FIELD_INTRODUCED_VERSION: Dict[str, int] = {
     "ice_sheet_hold_c": 33,
     "glacial_fjord_depth_m": 34,
     "coastal_deposition": 35,
+    "exomoon_enabled": 36,
+    "host_mass_jupiter": 36,
+    "host_radius_jupiter": 36,
+    "host_internal_temperature_k": 36,
+    "host_obliquity_deg": 36,
+    "exomoon_distance_km": 36,
+    "exomoon_inclination_deg": 36,
+    "exomoon_eccentricity": 36,
 }
 
 _POOL_SOLVER_RETIRED = ("Read only by the pre-graph lake and salt-pan solver, "

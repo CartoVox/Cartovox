@@ -458,6 +458,13 @@ def calculate(view_id, fields, world_dir=None, radius_km=6371., *, origin=None, 
             return {"annual_insolation_wm2": fixed_stellar_insolation(
                 lat[:, None], longitude[None, :], slat, slon,
                 annual_mean_stellar_flux(orbit))}
+        from .exomoon import annual_insolation, enabled as is_exomoon
+        if is_exomoon(cfg):
+            # A moon of a giant: its near side loses the eclipses and gains
+            # the host's light, as its climate read them.
+            longitude = np.deg2rad(-180 + (np.arange(land.shape[1]) + .5) * 360 / land.shape[1])
+            return {"annual_insolation_wm2": annual_insolation(
+                lat[:, None], longitude[None, :], cfg, orbit, samples=96)}
         flux = annual_insolation_by_latitude(lat, orbit, samples=360)
         return {"annual_insolation_wm2": np.broadcast_to(flux[:, None], land.shape)}
     if view_id == "isotherms":

@@ -336,6 +336,17 @@ def write_orbital_provenance(out_dir: str, climate, tides) -> Dict[str, object]:
             ],
         },
     }
+    from .exomoon import describe as describe_exomoon
+    exomoon = describe_exomoon(climate.cfg)
+    if exomoon is not None:
+        # A moon of a giant: every host term, and the ones that are still
+        # approximations said so (world/exomoon.py).
+        data["exomoon"] = exomoon
+        data["illumination"]["model"] = (
+            "rotating daily-mean forcing on a host-locked moon: synodic day, "
+            "near-side eclipses and host light")
+        data["model_scope"]["host_locked_moon_is_approximation"] = True
+        data["model_scope"]["notes"].extend(exomoon["approximations"])
     atomic_write_json(f"{out_dir}/orbital_forcing.json", data)
     return {
         "manifest": "orbital_forcing.json",

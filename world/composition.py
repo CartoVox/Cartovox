@@ -159,12 +159,21 @@ def compose(raw_brief: Any = None, planet_profile: Optional[str] = None,
         mark(name, "advanced")
         overrides[name] = value
 
+    config = apply_dict_overrides(get_preset_config(archetype), overrides)
+    # A moon's host decides its day, year and tilt, over every layer: the
+    # orbit is what makes them (world/exomoon.py). Nothing for a planet.
+    from .exomoon import derived_fields
+    derived = derived_fields(config)
+    if derived:
+        overrides.update(derived)
+        config = apply_dict_overrides(config, derived)
+
     return {
         "archetype": archetype,
         "planet_profile": profile["profile_id"] if profile else None,
         "planet_name": profile["name"] if profile else None,
         "overrides": overrides,
-        "config": apply_dict_overrides(get_preset_config(archetype), overrides),
+        "config": config,
         "baseline": baseline,
         "sources": sources,
         "brief": brief,

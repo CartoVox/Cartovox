@@ -35,6 +35,20 @@ def _checks(cfg, authored):
             ("fantasy_enabled",), "info")
     if authored & TIDAL and not cfg.tides_enabled:
         add("tides_disabled", "Moon facts are retained, but tidal simulation is off.", ("tides_enabled",), "info")
+    from .exomoon import HOST_SETTINGS, describe as describe_exomoon, derived_fields
+    if authored & HOST_SETTINGS and not cfg.exomoon_enabled:
+        add("exomoon_off", "Giant host settings are kept, but this world does not orbit a giant "
+            "planet.", ("exomoon_enabled",), "info")
+    if cfg.exomoon_enabled:
+        # The host decides these (world/exomoon.py); what was typed is replaced.
+        replaced = sorted(authored & (set(derived_fields(cfg)) - {"rotation_direction",
+                                                                  "illumination_mode"}))
+        if replaced:
+            add("exomoon_sets", "The giant host sets the day, year, tilt and moon of a world "
+                "that orbits it; the values typed for them are replaced.", replaced, "info")
+        plausibility = describe_exomoon(cfg)["plausibility"]
+        if not plausibility["plausible"]:
+            add("exomoon_orbit", plausibility["note"], ("exomoon_distance_km",))
     if "atlas_memory_guard" in authored and not cfg.atlas_memory_guard:
         add("atlas_memory_guard", "Atlas memory protection is off. Large output settings can exceed "
             "available memory.", ("atlas_memory_guard",))

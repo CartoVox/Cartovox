@@ -66,6 +66,10 @@ class Tides:
         self.ocean = ~self.land
         self.orbit = fixed_orbital_state(cfg, orbital_state)
         self.enabled = bool(getattr(cfg, "tides_enabled", True))
+        # The moon of a giant: the host's static bulge is a fixed shape, and
+        # only its eccentricity tide rises and falls (world/exomoon.py).
+        from .exomoon import enabled as is_exomoon, tide_terms
+        self.host = tide_terms(cfg) if is_exomoon(cfg) else None
 
     def _equilibrium_components(self):
         cfg = self.cfg
@@ -151,7 +155,8 @@ class Tides:
             # A stationary stellar tide is a potential shape, not a periodic
             # rise/fall. This layer reports intertidal forcing only.
             stellar_range = 0.0
-        equilibrium = lunar_range + stellar_range
+        host_range = self.host["periodic_range_m"] if self.host else 0.0
+        equilibrium = lunar_range + stellar_range + host_range
         if not self.enabled:
             equilibrium = 0.0
 
@@ -249,8 +254,16 @@ class Tides:
             median = p95 = maximum = macro_share = 0.0
         spring = lunar_range + stellar_range
         neap = abs(lunar_range - stellar_range)
+        if self.host:
+            # The host's once-an-orbit tide falls in and out of step with
+            # the star's twice-a-day one, as a moon's does on a planet.
+            spring = host_range + stellar_range
+            neap = abs(host_range - stellar_range)
         if not self.enabled:
             spring_to_neap = 0.0
+        elif self.host:
+            spring_to_neap = (float(spring / max(neap, 1e-9))
+                              if host_range > 0.0 else None)
         elif is_moonless(self._moon_mass()):
             # Springs and neaps are the moon's tide falling in and out of step
             # with the star's; with no moon the range is the same every day,
@@ -279,4 +292,13 @@ class Tides:
             # Enclosed seas the ocean's tide cannot reach, each with its own.
             "inland_seas": closed_basins,
         }
+        if self.host:
+            self.stats.update({
+                "host_static_bulge_m": self.host["static_range_m"],
+                "host_equilibrium_range_m": host_range if self.enabled else 0.0,
+                "host_tide_period_hours": self.host["period_hours"],
+                "host_tide_scope": ("Host-locked moon: the host's static bulge is a "
+                                    "fixed shape; only the eccentricity tide (6 e H, once "
+                                    "an orbit) rises and falls. An approximation."),
+            })
         return self

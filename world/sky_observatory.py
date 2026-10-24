@@ -330,6 +330,43 @@ def _moon_report(cfg, moon, pos, sun_geo, sun_position, dist, star_radius, local
         local_solar_eclipse=['none', 'partial', 'annular', 'total'][int(local_eclipse)])
 
 
+def _host_body(cfg, theta):
+    """A moon's giant host as one more body, or None for a planet.
+
+    Host-locked, it stands still in the moon's own frame, over the near
+    side's (0, 0) at its orbit's distance; the frame turns by ``theta``, so
+    its position in the sky's frame turns with it. Its phases then come
+    round once a local day, and it eclipses the sun at the near side's noon.
+    """
+    from .exomoon import SUB_HOST_LON_DEG, enabled, sky_host
+    if not enabled(cfg):
+        return None
+    body = sky_host(cfg)
+    fixed = unit(0.0, SUB_HOST_LON_DEG) * body['distance_km']
+    return dict(name=body['name'], radius_km=body['radius_km'],
+                distance_km=body['distance_km'], albedo=body['albedo'],
+                period=1.0, position=rz(fixed, theta), host=body)
+
+
+def _host_report(cfg, report):
+    """The host's reading: where it hangs, its phase and its eclipses."""
+    from .exomoon import describe, notes_for
+    facts = describe(cfg)
+    report = dict(report, lunar_eclipse='none', fixed_in_sky=True)
+    report.update(
+        kind=facts['host']['kind'],
+        visible=bool(report.get('altitude_deg', -90) > 0),
+        eclipses=facts['eclipses'], plausibility=facts['plausibility'],
+        notes=notes_for(facts))
+    return report
+
+
+#: What the host's sky does not do; said beside LIMITS for a moon.
+HOST_LIMITS = ('Giant host: host-locked, fixed over the near side at 0° N 0° E; eclipses use a '
+               'cylindrical shadow without penumbra, and the host\'s own light is not drawn on the map. '
+               'These are approximations.')
+
+
 def _moons(cfg, moons, theta, observer, sun_geo, sun_position, dist, star_radius, lat, lon):
     """Every moon's report, and the overview's eclipse classes."""
     eclipse = np.zeros(OVERVIEW_SHAPE, dtype=np.uint8)
@@ -499,8 +536,12 @@ def view(world_dir, *, day=0, hour=0, lat=0, lon=0, layer='daylight'):
     rgb, observer, elevation, dec = _surface(cfg, setup, layer, sun_geo, fixed)
     sun_position = sun_geo * dist
     star_radius = setup['star_radius_solar'] * SUN_RADIUS_KM
-    eclipse, reports = _moons(cfg, moons, theta, observer, sun_geo, sun_position, dist,
-                              star_radius, lat, lon)
+    host = _host_body(cfg, theta)
+    eclipse, reports = _moons(cfg, moons + ([host] if host else []), theta, observer,
+                              sun_geo, sun_position, dist, star_radius, lat, lon)
+    host_report = None
+    if host:
+        host_report = _host_report(cfg, reports.pop())
     tracks = []
     if layer == 'eclipse':
         rgb[:] = (35, 52, 66)
@@ -514,6 +555,8 @@ def view(world_dir, *, day=0, hour=0, lat=0, lon=0, layer='daylight'):
     if revision(world_dir) != stamp:
         raise ValueError('Sky inputs changed while reading; reopen the explorer')
     suitability = screen(cfg, moons, mass)
+    if host_report and not host_report['plausibility']['plausible']:
+        suitability['warnings'].append(host_report['plausibility']['note'])
     if star_radius + cfg.radius_km >= dist:
         suitability['warnings'].append(
             'Star intersects the planetary orbit position; test-body sky is not physically viable')
@@ -530,4 +573,6 @@ def view(world_dir, *, day=0, hour=0, lat=0, lon=0, layer='daylight'):
         local_daylight_hours=local_daylight, day_length_hours=cfg.day_length_hours,
         local_sun_altitude_deg=round(math.degrees(math.asin(float(np.clip(
             np.dot(zenith, sun_geo), -1, 1)))), 2),
-        year_days=cfg.year_length_days, limits=LIMITS)
+        year_days=cfg.year_length_days,
+        limits=LIMITS + ((' ' + HOST_LIMITS) if host_report else ''),
+        **({'host': host_report} if host_report else {}))

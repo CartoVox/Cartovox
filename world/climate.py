@@ -733,6 +733,12 @@ class Climate:
                 sea_distance_km, dtype=np.float64))
         self.continentality = smoothstep(0.0, 1100.0, self.dist_to_sea)
 
+        # The moon of a giant: the host eclipses the near side's noon and
+        # lights it with its own glow (world/exomoon.py). None for a planet.
+        from .exomoon import HostLight, enabled as is_exomoon
+        self.host_light = (HostLight(cfg, grid.lat2d, grid.lon2d)
+                           if is_exomoon(cfg) else None)
+
         self.seasons = {}
         self._last_moisture_diagnostic = None
 
@@ -759,8 +765,11 @@ class Climate:
             return fixed_stellar_insolation(
                 self.g.lat2d, self.g.lon2d, self.cfg.substellar_lat_deg,
                 self.cfg.substellar_lon_deg, float(stellar_flux_wm2(self.orbit, phase)))
-        return daily_mean_insolation(
-            self.g.lat2d, decl, float(stellar_flux_wm2(self.orbit, phase)))
+        flux = float(stellar_flux_wm2(self.orbit, phase))
+        q = daily_mean_insolation(self.g.lat2d, decl, flux)
+        if self.host_light is not None:
+            q = self.host_light.apply(q, float(decl), flux)
+        return q
 
     # ------------------------------------------------------------------
     # Temperature
@@ -815,8 +824,12 @@ class Climate:
         # configured equator/pole temperatures. Restore the energy level here:
         # luminosity and distance must not disappear merely because the shape
         # is normalised. At the legacy L=1, a=1, e=0 defaults this is exactly 0.
-        flux_ratio = (annual_mean_stellar_flux(self.orbit)
-                      / REFERENCE_SOLAR_CONSTANT_WM2)
+        mean_flux = annual_mean_stellar_flux(self.orbit)
+        if self.host_light is not None:
+            # Less the year's eclipses, with the host's light and the tidal
+            # heat as the starlight that would match them.
+            mean_flux = self.host_light.mean_flux(mean_flux)
+        flux_ratio = mean_flux / REFERENCE_SOLAR_CONSTANT_WM2
         self.radiative_temperature_offset_c = float(
             288.0 * (flux_ratio ** 0.25 - 1.0))
         self.pressure_temperature_offset_c = float(
