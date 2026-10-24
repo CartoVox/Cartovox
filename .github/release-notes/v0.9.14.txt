@@ -3,3 +3,13 @@ CartoVox Delta V13 — in development
 Delta V13 is the thirteenth Delta release. Everything below is new or fixed
 since Delta V12, which was shared with invited testers on 24 October 2026.
 This note grows as the work lands.
+
+## Saving, updating and the Library
+
+- The Library's "Continue your world" band no longer prints the world's
+  whole design brief, so it stays short however long the brief is. Instead
+  the world's land, continents and highest peak sit as figures under its
+  name, above Resume, with seed, folder, builds and dates beside them. The
+  full brief is still in the world's overview, and Library search still
+  finds a world by its brief.
+
