@@ -56,6 +56,16 @@ def _build_world():
     return world_dir
 
 
+def _descends(elevation, land, under):
+    """Every step of the line falls or holds on the saved ground, so the
+    water can follow all of it (world/river_inclusion.BLOCKED: a step onto
+    higher ground leaves the water on its own course). Channels swing on
+    even ground (world/channel_wander.py), so the line picked off a river
+    can start up a valley side; such a line is a different journey."""
+    z = np.asarray(elevation, dtype=float).ravel()[under[land.ravel()[under]]]
+    return bool(np.all(np.diff(z) <= 0.0))
+
+
 def _centre(cell, width, height):
     row, col = divmod(int(cell), width)
     return {"lat": 90.0 - (row + 0.5) * 180.0 / height,
@@ -147,7 +157,8 @@ def _lines(world_dir, page):
                     or not visible(source, middle, mouth)):
                 continue
             places, points, under, basins = route(source, middle, mouth)
-            if land.ravel()[under].all() and basins["basins"] == [int(basin.flat[mouth])]:
+            if (land.ravel()[under].all() and basins["basins"] == [int(basin.flat[mouth])]
+                    and _descends(elevation, land, under)):
                 tributary = (places, points)
                 break
         if tributary:
@@ -305,9 +316,11 @@ def _course_move(world_dir, page):
     """A line that leaves a large river and rejoins it further down, bowed
     four cells off the old course, with its three points on the open sheet;
     the route's own check offers the old course and finds no divide."""
+    from world.river_inclusion import line_cells
     from world.river_lines import _course_steps, check_line
     with np.load(world_dir / "world_data.npz") as saved:
         land = np.asarray(saved["land"], dtype=bool)
+        elevation = np.asarray(saved["elevation"], dtype=float)
     height, width = land.shape
     graph = json.loads((world_dir / "hydrology_graph.json").read_text())
     steps = _course_steps(graph)[0]
@@ -351,7 +364,10 @@ def _course_move(world_dir, page):
                         for a, b in zip(points, points[1:]))):
                     continue
                 places = [_centre(cell, width, height) for cell in line]
-                check = check_line(str(world_dir), [[p["lon"], p["lat"]] for p in places])
+                points = [[p["lon"], p["lat"]] for p in places]
+                if not _descends(elevation, land, line_cells({"points": points}, width, height)):
+                    continue
+                check = check_line(str(world_dir), points)
                 course = check.get("course")
                 if course and course["ends"] == "rejoins" and not check["crosses_divide"]:
                     return places, course
