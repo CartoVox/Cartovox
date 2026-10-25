@@ -50,23 +50,101 @@ def places(world_dir):
 
 
 def parameters(world_dir, view_id, fields):
+    """Offer only origins the drawing can start from (see ``can_start``).
+
+    Origins left out are counted in the parameter's ``note``, in plain words,
+    so the author learns why a settlement or realm is missing from the list.
+    """
     if view_id in HUMAN_VIEWS:
-        origins = places(world_dir)
+        settlements = places(world_dir)
+        if not settlements:
+            return None
+        origins = drawable_places(settlements, fields["land"])
         if not origins:
             return None
-        return [dict(key="origin", label="Starting settlement", default=origins[0]["key"],
-                     options=[{k: row[k] for k in ("key", "label")} for row in origins])]
+        parameter = dict(key="origin", label="Starting settlement", default=origins[0]["key"],
+                         options=[{k: row[k] for k in ("key", "label")} for row in origins])
+        return [_noted(parameter, len(settlements) - len(origins), "settlement")]
     if view_id == "spheres_of_influence":
         names = (summary(world_dir).get("names") or {}).get("realms") or {}
-        ids = sorted(int(x) for x in np.unique(np.asarray(fields["realm"])[fields["land"].astype(bool)]) if x >= 0)
-        if not ids:
+        native_land = np.asarray(fields["land"], bool)
+        realms = realm_cells(native_land, fields["realm"])
+        ids = sorted(realms)
+        passable = graph_fields({"land": native_land})[0]["all_land"]
+        starts = [x for x in ids if can_start(passable, realms[x])]
+        if not starts:
             return None
-        options = [dict(key=str(x), label=str(names.get(f"C{x + 1}") or f"Realm {x + 1}")) for x in ids]
-        return [dict(key="origin", label="Influencing realm", default=options[0]["key"], options=options)]
+        options = [dict(key=str(x), label=str(names.get(f"C{x + 1}") or f"Realm {x + 1}")) for x in starts]
+        parameter = dict(key="origin", label="Influencing realm", default=options[0]["key"], options=options)
+        return [_noted(parameter, len(ids) - len(starts), "realm")]
     if view_id in {"bird_migration", "whale_migration"}:
         return [dict(key="season", label="Journey direction", default="spring",
                      options=[dict(key=key, label=value) for key, value in SEASONS])]
     return []
+
+
+def _noted(parameter, left_out, noun):
+    if left_out == 1:
+        parameter["note"] = (f"One {noun} is not offered as a start: it lies on an island "
+                             "or a strip of coast too small to trace a journey across.")
+    elif left_out > 1:
+        parameter["note"] = (f"{left_out} {noun}s are not offered as a start: they lie on islands "
+                             "or strips of coast too small to trace a journey across.")
+    return parameter
+
+
+def no_start_reason(world_dir, view_id):
+    """Why a history map with origins to offer is not offered at all, or None."""
+    try:
+        with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
+            fields = {name: np.asarray(data[name]) for name in ("land", "realm") if name in data.files}
+    except (OSError, ValueError):
+        return None
+    if "land" not in fields:
+        return None
+    land = np.asarray(fields["land"], bool)
+    if view_id in HUMAN_VIEWS:
+        candidates, noun = bool(places(world_dir)), "saved settlement"
+    elif view_id == "spheres_of_influence" and "realm" in fields:
+        candidates, noun = bool((fields["realm"][land] >= 0).any()), "realm"
+    else:
+        return None
+    if not candidates or parameters(world_dir, view_id, fields) is not None:
+        return None
+    return (f"No {noun} can start this map: each lies on an island or a strip of coast "
+            "too small to trace a journey across.")
+
+
+def can_start(passable, seeds):
+    """The one test for a drawable origin: a seed cell snaps onto passable ground.
+
+    ``seeds`` are the origin's graph cells as (row, col) pairs. ``calculate``
+    refuses an origin exactly when this is false, and the catalogue offers
+    an origin only when it is true.
+    """
+    return any(snap_cell(passable, int(r), int(c)) is not None for r, c in seeds)
+
+
+def drawable_places(settlements, native_land):
+    """The settlements a land route can start from, in catalogue order."""
+    passable = graph_fields({"land": np.asarray(native_land, bool)})[0]["all_land"]
+    return [place for place in settlements
+            if can_start(passable, [cells(place["lat"], place["lon"], passable.shape)])]
+
+
+def realm_cells(native_land, realm):
+    """Each realm's graph cells: every block holding any of its land.
+
+    Even a realm smaller than a block has one, so it still has an origin.
+    """
+    native_land = np.asarray(native_land, bool)
+    realm = np.asarray(realm)
+    reduced, rows, cols = graph_fields({"land": native_land})
+    gh, gw = reduced["land"].shape
+    rr, cc = np.nonzero(native_land & (realm >= 0))
+    pairs = np.unique(realm[rr, cc].astype(np.int64) * (gh * gw) + rows[rr] * gw + cols[cc])
+    ids, flat = np.divmod(pairs, gh * gw)
+    return {int(x): np.column_stack(np.divmod(flat[ids == x], gw)) for x in np.unique(ids)}
 
 
 def cells(lat, lon, shape):
@@ -163,21 +241,31 @@ def snap_seeds(passable, seeds, radius=2):
     passable = np.asarray(passable, bool)
     seeds = np.asarray(seeds, bool)
     result = seeds & passable
-    h, w = passable.shape
     for r, c in np.argwhere(seeds & ~passable):
-        rr = np.arange(max(0, r - radius), min(h, r + radius + 1))
-        cc = (np.arange(c - radius, c + radius + 1) % w)
-        candidates = np.argwhere(passable[rr[:, None], cc[None, :]])
-        if not len(candidates):
-            continue
-        cr, cl = rr[candidates[:, 0]], cc[candidates[:, 1]]
-        lat = np.deg2rad(90 - (r + .5) * 180 / h)
-        other = np.deg2rad(90 - (cr + .5) * 180 / h)
-        hav = (np.sin((other - lat) / 2) ** 2
-               + np.cos(lat) * np.cos(other) * np.sin(np.pi * (cl - c) / w) ** 2)
-        nearest = np.lexsort((cl, cr, hav))[0]
-        result[cr[nearest], cl[nearest]] = True
+        cell = snap_cell(passable, int(r), int(c), radius)
+        if cell is not None:
+            result[cell] = True
     return result
+
+
+def snap_cell(passable, r, c, radius=2):
+    """Where ``snap_seeds`` moves one origin cell, or None if it cannot."""
+    passable = np.asarray(passable, bool)
+    if passable[r, c]:
+        return r, c
+    h, w = passable.shape
+    rr = np.arange(max(0, r - radius), min(h, r + radius + 1))
+    cc = (np.arange(c - radius, c + radius + 1) % w)
+    candidates = np.argwhere(passable[rr[:, None], cc[None, :]])
+    if not len(candidates):
+        return None
+    cr, cl = rr[candidates[:, 0]], cc[candidates[:, 1]]
+    lat = np.deg2rad(90 - (r + .5) * 180 / h)
+    other = np.deg2rad(90 - (cr + .5) * 180 / h)
+    hav = (np.sin((other - lat) / 2) ** 2
+           + np.cos(lat) * np.cos(other) * np.sin(np.pi * (cl - c) / w) ** 2)
+    nearest = np.lexsort((cl, cr, hav))[0]
+    return int(cr[nearest]), int(cl[nearest])
 
 
 def path_to(previous, target):
@@ -205,15 +293,20 @@ def calculate(view_id, fields, world_dir, radius_km, origin=None, season="spring
     # This is distance times an explicit terrain/habitat penalty, not time.
     friction = 1 + elev / 1600 + np.maximum(.7 - f.get("aridity", np.ones(shape)), 0) * 2
     routes = []
+    if view_id in HUMAN_VIEWS | {"spheres_of_influence"} and origin in (None, ""):
+        # With no origin named (a hover reading), start where the catalogue's
+        # default does, never at an origin it leaves out.
+        offered = parameters(world_dir, view_id, fields)
+        origin = offered[0]["default"] if offered else None
     if view_id in HUMAN_VIEWS:
         choices = places(world_dir)
         selected = next((x for x in choices if x["key"] == origin), choices[0] if choices else None)
-        seeds = np.zeros(shape, bool)
-        if selected:
-            seeds[cells(selected["lat"], selected["lon"], shape)] = True
-        distance, previous = solve(land, friction, seeds, radius_km)
-        if not np.isfinite(distance).any():
+        start = [cells(selected["lat"], selected["lon"], shape)] if selected else []
+        if not can_start(land, start):
             raise ValueError('Origin unreachable: no passable nearby land. Choose a settlement farther inland.')
+        seeds = np.zeros(shape, bool)
+        seeds[start[0]] = True
+        distance, previous = solve(land, friction, seeds, radius_km)
         if view_id == "human_migration":
             value = np.where(np.isfinite(distance), distance, np.nan)
             if selected:
@@ -251,14 +344,13 @@ def calculate(view_id, fields, world_dir, radius_km, origin=None, season="spring
                 value *= np.minimum.reduce(access)
             value = np.where(land & np.isfinite(distance), value, np.nan)
     elif view_id == "spheres_of_influence":
-        realm_native = np.asarray(fields["realm"], int)
-        # Even a realm smaller than a coarse block has an origin.
-        chosen = int(origin or 0)
-        source_native = native_land & (realm_native == chosen)
-        source, _, _ = graph_fields({"land": source_native, "elevation": fields["elevation"]})
-        distance, _ = solve(land, friction, source["land_fraction"] > 0, radius_km)
-        if not np.isfinite(distance).any():
+        start = realm_cells(native_land, np.asarray(fields["realm"], int)).get(
+            int(origin or 0), np.empty((0, 2), int))
+        if not can_start(land, start):
             raise ValueError('Origin unreachable: this realm has no passable nearby land. Choose another realm.')
+        source = np.zeros(shape, bool)
+        source[start[:, 0], start[:, 1]] = True
+        distance, _ = solve(land, friction, source, radius_km)
         value = np.where(land & np.isfinite(distance), np.exp(-distance / 1500), np.nan)
     else:
         value, routes = migration(view_id, f, radius_km, season)

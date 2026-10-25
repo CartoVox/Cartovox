@@ -283,6 +283,9 @@ def render_dynamic_map(world_dir: str, view_id: str,
             from .decision_maps import maritime_ports, reachable_maritime_ports
             if maritime_ports(world_dir) and not reachable_maritime_ports(world_dir):
                 raise ValueError("No marine shore is reachable from any saved port")
+        from .atlas_scenarios import SCENARIO_VIEWS, no_start_reason
+        if view_id in SCENARIO_VIEWS and (reason := no_start_reason(world_dir, view_id)):
+            raise ValueError(reason)
         raise ValueError(seasonal_source_issue(world_dir, view_id)
                          or f"{view_id} is unavailable for this saved world")
     variant_key = str(validate_view_variant(view_id, variant) or "")

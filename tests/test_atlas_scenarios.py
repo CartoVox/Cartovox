@@ -90,10 +90,92 @@ def test_origin_with_no_passable_land_nearby_has_readable_failure(saved):
     (directory / 'world_summary.json').write_text(json.dumps({'cradles': [{'lat': 0, 'lon': -90}]}))
     with pytest.raises(ValueError, match='Origin unreachable.*nearby land'):
         scenarios.calculate('human_migration', fields, str(directory), 6371, 'C1')
+    # The catalogue never offers it, and a direct request says why in words.
+    assert dynamic_map_spec(str(directory), 'human_migration') is None
     from studio_routes.world_map_reads import get_dynamic_map
     response = get_dynamic_map('scenario', str(directory), {'view': ['human_migration'], 'origin': ['C1']}, {})
     assert response.status == 400
-    assert 'Origin unreachable' in response.body['error']
+    assert response.body['error'] == ('No saved settlement can start this map: each lies on an '
+                                      'island or a strip of coast too small to trace a journey across.')
+
+
+def _island_world(directory, small):
+    """A wide continent plus one-cell islets: one settlement and one realm on each."""
+    fields = {key: np.repeat(np.repeat(value, 10, axis=0), 10, axis=1)
+              for key, value in small.items()}
+    land = fields['land']
+    # Islets far out in the western ocean, smaller than a routing block.
+    for row, col in ((60, 40), (150, 80)):
+        land[row, col] = True
+        fields['elevation'][row, col] = 30.
+        fields['realm'][row, col] = 5 if row == 60 else -1
+    (directory / 'world_summary.json').write_text(json.dumps({
+        'cradles': [{'lat': 0, 'lon': 20}, {'lat': 90 - 60.5 * 180 / 240, 'lon': -180 + 40.5 * 360 / 480}],
+        'towns': [{'lat': 20, 'lon': 100}, {'lat': 90 - 150.5 * 180 / 240, 'lon': -180 + 80.5 * 360 / 480}],
+        'names': {'cities': {'C1': 'Mainland', 'C2': 'Islet cradle', 't1': 'Inland', 't2': 'Islet town'}}}))
+    np.savez_compressed(directory / 'world_data.npz', **fields)
+    return fields
+
+
+@pytest.mark.parametrize('view', ['human_migration', 'stone_age', 'spheres_of_influence'])
+def test_every_offered_origin_draws_and_the_rest_are_explained(saved, view):
+    directory, small = saved
+    fields = _island_world(directory, small)
+    spec = dynamic_map_spec(str(directory), view)
+    origin = next(row for row in spec['parameters'] if row['key'] == 'origin')
+    offered = [row['key'] for row in origin['options']]
+    if view == 'spheres_of_influence':
+        assert offered == ['0', '1']
+        assert 'One realm is not offered as a start' in spec['reading_note']
+    else:
+        assert offered == ['C1', 't1']
+        assert '2 settlements are not offered as a start' in spec['reading_note']
+    assert origin['default'] == offered[0]
+    for key in offered:
+        result = scenarios.calculate(view, fields, str(directory), 6371, key)
+        assert np.isfinite(result[view + '_index']).any()
+        render_dynamic_map(str(directory), view, origin=key)
+    # The ones left out are exactly those the drawing refuses.
+    left_out = ['5'] if view == 'spheres_of_influence' else ['C2', 't2']
+    for key in left_out:
+        with pytest.raises(ValueError, match='Origin unreachable'):
+            scenarios.calculate(view, fields, str(directory), 6371, key)
+    # A reading with no origin named starts at the catalogue's default.
+    scenarios.calculate(view, fields, str(directory), 6371, None)
+
+
+def test_offered_and_drawn_share_one_start_test(saved, monkeypatch):
+    directory, small = saved
+    fields = _island_world(directory, small)
+    asked = []
+    real = scenarios.can_start
+    monkeypatch.setattr(scenarios, 'can_start', lambda *a: asked.append(1) or real(*a))
+    scenarios.parameters(str(directory), 'human_migration', fields)
+    offering = len(asked)
+    scenarios.calculate('human_migration', fields, str(directory), 6371, 'C1')
+    assert offering == 4 and len(asked) == offering + 1
+
+
+def test_start_test_agrees_with_the_snapping_the_routes_use():
+    rng = np.random.default_rng(4)
+    for _ in range(40):
+        passable = rng.random((9, 14)) < .08
+        seeds = rng.random(passable.shape) < .05
+        cells = [tuple(cell) for cell in np.argwhere(seeds)]
+        assert scenarios.can_start(passable, cells) == bool(scenarios.snap_seeds(passable, seeds).any())
+
+
+def test_realm_cells_are_the_blocks_holding_each_realms_land():
+    rng = np.random.default_rng(9)
+    land = rng.random((250, 500)) < .6
+    realm = np.where(land, rng.integers(-1, 6, land.shape), -1)
+    found = scenarios.realm_cells(land, realm)
+    assert sorted(found) == sorted(int(x) for x in np.unique(realm) if x >= 0)
+    for realm_id, cells in found.items():
+        blocks = scenarios.graph_fields({'land': land & (realm == realm_id)})[0]['land_fraction'] > 0
+        mask = np.zeros(blocks.shape, bool)
+        mask[cells[:, 0], cells[:, 1]] = True
+        np.testing.assert_array_equal(mask, blocks)
 
 
 def test_seed_snapping_wraps_longitude_and_has_a_bounded_radius():
