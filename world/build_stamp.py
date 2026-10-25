@@ -74,7 +74,7 @@ from typing import Any, Dict, Mapping, Optional
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 93
+GENERATOR_EPOCH = 94
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -362,6 +362,9 @@ GENERATOR_CHANGES = (
     (93, "Delta V12",
      "Built islands: no reef, barrier, spit or cay is saved on the sea beside "
      "a built island's wall."),
+    (94, "Delta V13",
+     "Worlds save which landmass each cell belongs to and each continent's "
+     "bounds, ready for continent maps."),
 )
 
 

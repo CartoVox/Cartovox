@@ -8164,6 +8164,7 @@
     "World-derived plans add springs only when shallow groundwater and relief support likely outcrops.": "World-derived plans add springs only when shallow groundwater and relief support likely outcrops.",
     "World: Starting shape, canvas size, graticule, HD region": "World: Starting shape, canvas size, graticule, HD region",
     "Worlds record their ice-sheet area; tributaries meeting above a town share one culvert record.": "Worlds record their ice-sheet area; tributaries meeting above a town share one culvert record.",
+    "Worlds save which landmass each cell belongs to and each continent's bounds, ready for continent maps.": "Worlds save which landmass each cell belongs to and each continent's bounds, ready for continent maps.",
     "Worlds with a set number of continents no longer show pale ghost coastlines out at sea.": "Worlds with a set number of continents no longer show pale ghost coastlines out at sea.",
     "Wrap east–west": "Wrap east–west",
     "Write": "Write",

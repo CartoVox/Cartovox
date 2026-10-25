@@ -8164,6 +8164,7 @@
     "World-derived plans add springs only when shallow groundwater and relief support likely outcrops.": "Aus der Welt abgeleitete Pläne fügen Quellen nur hinzu, wo flaches Grundwasser und Relief wahrscheinliche Austritte stützen.",
     "World: Starting shape, canvas size, graticule, HD region": "Welt: Ausgangsform, Leinwandgröße, Gradnetz, HD-Region",
     "Worlds record their ice-sheet area; tributaries meeting above a town share one culvert record.": "Welten speichern die Fläche ihrer Eisschilde; Nebenflüsse, die sich oberhalb einer Stadt treffen, teilen sich einen Durchlass-Eintrag.",
+    "Worlds save which landmass each cell belongs to and each continent's bounds, ready for continent maps.": "Welten speichern, zu welcher Landmasse jede Zelle gehört, und die Grenzen jedes Kontinents, bereit für Kontinentkarten.",
     "Worlds with a set number of continents no longer show pale ghost coastlines out at sea.": "Welten mit festgelegter Kontinentzahl zeigen draußen auf See keine blassen Geisterküsten mehr.",
     "Wrap east–west": "Ost–West verbinden",
     "Write": "Schreiben",
