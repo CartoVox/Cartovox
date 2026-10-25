@@ -23,6 +23,11 @@ This note grows as the work lands.
 - On Linux, downloads save again, under the name the app gives them. Before,
   the save dialog offered a long internal address and the file was never
   written.
+- The history maps (human migration, the Stone, Bronze and Iron Age maps,
+  and spheres of influence) now list only the starting settlements and
+  realms they can draw from. Places on tiny islands or thin strips of coast
+  are left out, and the map's note says how many were left out and why, so
+  choosing a start never ends in a "no passable nearby land" refusal.
 
 ## Saving, updating and the Library
 
