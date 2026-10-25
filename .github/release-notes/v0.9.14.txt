@@ -28,6 +28,20 @@ This note grows as the work lands.
   realms they can draw from. Places on tiny islands or thin strips of coast
   are left out, and the map's note says how many were left out and why, so
   choosing a start never ends in a "no passable nearby land" refusal.
+- At 2x to 4x map detail, coastlines follow the lie of the land instead of
+  stepping along the edges of the simulation's cells, and the shallow-water
+  glow along inner seas and straits follows them. Small islands and narrow
+  straits stay on the map.
+
+## The living world
+
+- Rivers on plains and even slopes no longer run dead straight, side by
+  side, along the lines of the map's grid. Where no valley holds them they
+  now swing across their plain and join one another as lowland rivers do,
+  while the big rivers still rise and reach the sea where they did. A lake's
+  overflow wanders the same way, and the gorge a drained lake cut through
+  its rim follows the low ground instead of running straight down the slope.
+  Rebuild a world to see it.
 
 ## Saving, updating and the Library
 
