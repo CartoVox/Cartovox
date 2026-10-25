@@ -163,6 +163,9 @@ TERRAIN_READ: Optional[Dict[str, frozenset]] = {
         # Read by the water routing and the surface geology a local rebuild
         # (world/local_rebuild.py) runs again.
         "craton_field", "is_boundary", "other_plate", "rel_speed",
+        # The rift grabens whose lakes keep their depth when a local rebuild
+        # cuts the edited basins' outlets again (world/basin_outlets.py).
+        "rift_graben",
         "plate_id", "plates", "primary_ridge_anchors", "ridge_skeleton_mask",
         "terrain_import", "vel_e", "vel_n", "plate_guide", "tectonic_guide_report"}),
     "Climate": frozenset({

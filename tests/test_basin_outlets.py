@@ -182,3 +182,28 @@ def test_author_and_protected_ground_is_never_cut():
     held = incise(grid, cfg, z, land, settle, protected=lake_cells)
     assert not np.any(held.change_m)
     assert held.report["outcomes"].get("protected", 0) >= 1
+
+
+def test_a_pass_within_the_edited_ground_takes_only_the_lakes_that_meet_it():
+    """A local rebuild cuts again only the lakes its edit reaches
+    (world/local_rebuild.py): ``within`` takes a lake whose water or spill
+    path meets it, as a whole pass would take it, and leaves out the rest."""
+    from world.basin_outlets import lakes_meeting
+    cfg, grid, z, land = basin_world()
+    settle = settle_with(cfg, grid, land, 1800, 15)
+    whole = incise(grid, cfg, z, land, settle)
+    assert whole.report["outcomes"].get("applied", 0) >= 1
+    row, col = CENTRE
+    saddle = np.zeros(land.shape, dtype=bool)
+    saddle[row, col - 4] = True
+    met = incise(grid, cfg, z, land, settle, within=saddle)
+    np.testing.assert_array_equal(met.change_m, whole.change_m)
+    assert met.report["lakes"] == whole.report["lakes"]
+    water, paths = lakes_meeting(grid, settle(z), saddle)
+    assert water[row, col] and paths[saddle].all()
+    # Ground no lake's water or spill path reaches: no lake is taken.
+    far = np.zeros(land.shape, dtype=bool)
+    far[1, W - 2] = True
+    assert not any(mask.any() for mask in lakes_meeting(grid, settle(z), far))
+    alone = incise(grid, cfg, z, land, settle, within=far)
+    assert not np.any(alone.change_m) and alone.report["lakes_considered"] == 0

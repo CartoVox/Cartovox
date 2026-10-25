@@ -50,12 +50,12 @@ def _site(world_dir):
         land = saved["land"].astype(bool)
         elevation = saved["elevation"].astype(float)
         ice = saved["ice_fraction"] > 0
-        # Ground the sea reshaped (drowned valleys, built barriers) and the
-        # lake outlets a full rebuild cut stand as it left them, so an edit
-        # that wears them rebuilds the whole world (world/local_rebuild.py).
-        # Keep clear of them.
+        # Ground the sea reshaped (drowned valleys, built barriers) stands as
+        # a full rebuild left it, so an edit that wears it rebuilds the whole
+        # world (world/local_rebuild.py). Keep clear of it. (Lake outlets are
+        # cut again where the edit reaches them.)
         held = np.zeros(land.shape, dtype=bool)
-        for key in ("coastal_form_m", "coastal_deposit_m", "outlet_incision_m"):
+        for key in ("coastal_form_m", "coastal_deposit_m"):
             if key in saved.files:
                 held |= np.asarray(saved[key]) != 0
     h, w = land.shape

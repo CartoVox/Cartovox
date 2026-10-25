@@ -38,9 +38,11 @@ it down. The build runs two passes (world/override.py): one on the first
 climate, before the climate is solved again on the finished ground, and one
 on that final climate, for the basins its rain fills and the pockets of old
 lake floor that overflow on their own; a lake whose outlet the first pass cut
-is not cut again. Limits: one annual climate per pass; no sediment infill of a
-drained floor, no isostatic rebound, no outburst flood; one channel per lake
-and pass.
+is not cut again. A local rebuild (world/local_rebuild.py) runs both passes
+over the lakes its edited ground reaches only (``within``) and holds every
+other outlet as cut. Limits: one annual climate per pass; no sediment infill
+of a drained floor, no isostatic rebound, no outburst flood; one channel per
+lake and pass.
 See docs/scientific-evidence/humid-basin-outlets-2026-10-23/.
 """
 from __future__ import annotations
@@ -230,11 +232,8 @@ def _plan(level, inner, path, crest_end, z, land, blocked, steps, adjacent, floo
     return targets, "applied"
 
 
-def _cut(ctx, z, settled, cut_before, records, counts):
-    """Every overflowing lake of one settled water state, lowest first."""
-    grid = ctx.grid
-    routing = getattr(settled, "lake_routing", None) or {}
-    seconds_year = float(routing.get("seconds_per_year") or 365.25 * 86400.0)
+def _spill_paths(routing):
+    """Each settled lake's overflow by its largest transfer, by source lake."""
     outlets = {}
     for transfer in routing.get("transfers", []):
         source = int(transfer.get("source_lake", -1))
@@ -242,6 +241,40 @@ def _cut(ctx, z, settled, cut_before, records, counts):
             continue
         if source not in outlets or transfer["rate_m3yr"] > outlets[source]["rate_m3yr"]:
             outlets[source] = transfer
+    return outlets
+
+
+def lakes_meeting(grid, settled, mask):
+    """The water and spill paths of the settled lakes that meet ``mask``.
+
+    A lake meets it where its cells or its spill path do, as :func:`incise`
+    takes lakes with ``within``. Returns two boolean grids: those lakes'
+    cells and their spill paths.
+    """
+    mask = np.asarray(mask, dtype=bool).ravel()
+    outlets = _spill_paths(getattr(settled, "lake_routing", None) or {})
+    water = np.zeros(mask.size, dtype=bool)
+    paths = np.zeros(mask.size, dtype=bool)
+    for node in getattr(settled, "lake_nodes", None) or []:
+        cells = np.asarray(node.cells, dtype=np.int64)
+        if not cells.size:
+            continue
+        cells = cells[:, 0] * grid.w + cells[:, 1]
+        transfer = outlets.get(int(node.id))
+        path = np.asarray([] if transfer is None else transfer["cells"], dtype=np.int64)
+        if mask[cells].any() or mask[path].any():
+            water[cells] = True
+            paths[path] = True
+    shape = (grid.h, grid.w)
+    return water.reshape(shape), paths.reshape(shape)
+
+
+def _cut(ctx, z, settled, cut_before, records, counts):
+    """Every overflowing lake of one settled water state, lowest first."""
+    grid = ctx.grid
+    routing = getattr(settled, "lake_routing", None) or {}
+    seconds_year = float(routing.get("seconds_per_year") or 365.25 * 86400.0)
+    outlets = _spill_paths(routing)
     nodes = {int(node.id): node for node in getattr(settled, "lake_nodes", None) or []}
     new_level = {}
 
@@ -261,10 +294,13 @@ def _cut(ctx, z, settled, cut_before, records, counts):
             continue
         cells = cells[:, 0] * grid.w + cells[:, 1]
         transfer = outlets.get(int(node.id))
+        path = [] if transfer is None else [int(cell) for cell in transfer["cells"]]
+        if ctx.within is not None and not (ctx.within[cells].any() or ctx.within[path].any()):
+            # Outside the ground this pass may cut (a local rebuild's edit).
+            continue
         if transfer is None:
             note(node, "no_outlet_path")
             continue
-        path = [int(cell) for cell in transfer["cells"]]
         crest_end = int(transfer["crest_end"])
         if cut_before[path[:crest_end + 1]].any():
             # Its outlet is a channel an earlier pass already cut.
@@ -349,7 +385,7 @@ def _cut(ctx, z, settled, cut_before, records, counts):
 
 
 def incise(grid, cfg, elevation, land, settle, *, protected=None,
-           glacial=None, graben=None, already_cut=None):
+           glacial=None, graben=None, already_cut=None, within=None):
     """Lower the sills of overflowing humid basins on ``elevation``, one pass.
 
     ``settle(ground)`` returns a Hydrology whose lakes were settled on that
@@ -357,8 +393,11 @@ def incise(grid, cfg, elevation, land, settle, *, protected=None,
     ice's ``erosion_m`` and ``deposition_m``; ``graben`` numbers each rift
     graben (Tectonics.rift_graben; -1 elsewhere); a lake whose outlet runs
     over ``already_cut`` ground (an earlier pass's channels) is not cut
-    again. Returns the cut ground, the change (zero or negative, exact at the
-    archive's float32 precision) and a report.
+    again. With ``within``, only the lakes whose water or spill path meets
+    it are taken (a local rebuild's edited basins, world/local_rebuild.py);
+    the rest are left out of the pass and its report. Returns the cut
+    ground, the change (zero or negative, exact at the archive's float32
+    precision) and a report.
     """
     from .surface_topology import neighbours, step_lengths_m
 
@@ -374,7 +413,9 @@ def incise(grid, cfg, elevation, land, settle, *, protected=None,
                                                shape).ravel(),
                           sea_level=float(getattr(cfg, "sea_level_m", 0.0)),
                           erosion=None, deposition=None,
-                          graben=np.full(z.size, -1, dtype=np.int64))
+                          graben=np.full(z.size, -1, dtype=np.int64),
+                          within=(None if within is None
+                                  else np.asarray(within, dtype=bool).ravel()))
     ctx.adjacent = neighbours(grid)
     ctx.steps = step_lengths_m(grid, ctx.adjacent)
     if glacial is not None:

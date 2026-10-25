@@ -278,17 +278,86 @@ def test_ground_the_erosion_passes_move_beside_a_drowned_valley_rebuilds_the_who
             "valley or estuary the sea drowned); simulating the whole world") in said, said
 
 
-def test_a_local_rebuild_holds_the_outlets_humid_basins_cut(worlds):
+def test_a_local_rebuild_holds_the_outlets_outside_the_edited_basins(worlds):
     """The outlets a full rebuild cut (world/basin_outlets.py) are read off
-    whole basins' water: a local rebuild keeps them as saved, cut into the
-    ground as the edit leaves it (the saved-world check unwinds them)."""
+    whole basins' water: a local rebuild cuts again only those of the lakes
+    the edited ground reaches, and every other stands as saved, to the byte."""
     built = _fields(worlds.built, "outlet_incision_m", "elevation")
     local = _fields(worlds.local, "outlet_incision_m", "elevation")
     cut = built["outlet_incision_m"] != 0
     assert cut.any(), "the test world cuts no lake outlet"
-    np.testing.assert_array_equal(local["outlet_incision_m"], built["outlet_incision_m"])
-    outside = cut & ~worlds.influence.masks["water"]
-    np.testing.assert_array_equal(local["elevation"][outside], built["elevation"][outside])
+    outside = ~worlds.influence.masks["water"]
+    np.testing.assert_array_equal(local["outlet_incision_m"][outside],
+                                  built["outlet_incision_m"][outside])
+    np.testing.assert_array_equal(local["elevation"][cut & outside],
+                                  built["elevation"][cut & outside])
+
+
+def _outlet_site(world: Path):
+    """A cut lake outlet inland, clear of ice and of the ground the sea shaped."""
+    with np.load(world / "world_data.npz") as saved:
+        land = saved["land"].astype(bool)
+        ice = saved["ice_fraction"] > 0
+        cut = saved["outlet_incision_m"] != 0
+        sea_made = np.zeros(land.shape, dtype=bool)
+        for key in ("coastal_form_m", "coastal_deposit_m", "delta_built_ground"):
+            if key in saved.files:
+                sea_made |= np.asarray(saved[key]) != 0
+    inland = land.copy()
+    for _step in range(3):
+        shrunk = inland.copy()
+        for axis, shift in ((0, 1), (0, -1), (1, 1), (1, -1)):
+            shrunk &= np.roll(inland, shift, axis=axis)
+        inland = shrunk
+    far = np.zeros(land.shape)
+    reached = sea_made.copy()
+    for step in range(1, 41):
+        grown = reached.copy()
+        for axis, shift in ((0, 1), (0, -1), (1, 1), (1, -1)):
+            grown |= np.roll(reached, shift, axis=axis)
+        far[~grown] = step
+        reached = grown
+    score = np.where(cut & inland & ~ice, far, -1)
+    row, col = np.unravel_index(int(np.argmax(score)), score.shape)
+    assert score[row, col] > 0, "the test world cuts no lake outlet inland"
+    h, w = land.shape
+    return 90.0 - (row + 0.5) * 180.0 / h, -180.0 + (col + 0.5) * 360.0 / w
+
+
+def test_an_edit_on_a_cut_lake_outlet_cuts_it_again_and_stays_local(worlds):
+    """Since Delta V12 a local rebuild held every outlet as cut, so an edit
+    that wore the ground under one could sink it below the sea into a dry
+    pit (hydrology.lake_flux), and that edit rebuilt the whole world. The
+    lakes the edited ground reaches now cut their outlets again, as a full
+    rebuild cuts them: the edit stays local, the saved world verifies, and
+    the outlets outside the edit's basins are the saved ones to the byte."""
+    from world.scientific_validation import validate_saved_world
+    lat, lon = _outlet_site(worlds.built)
+    edits = {"elevation_nudges": [{
+        "id": "edit_on_outlet", "lat": lat, "lon": lon, "radius_km": 150.0,
+        "mode": "delta", "delta_m": 1500.0, "strength": 1.0, "aspect": 1.0,
+        "bearing_deg": 0.0}]}
+    stats = {}
+    world, log, captured = _rebuild(worlds.built, worlds.root / "outlet", edits, True,
+                                    stats=stats)
+    assert stats.get("rebuilt") == "local", log
+    assert "lakes the edit reaches settled again" in log
+    summary = json.loads((world / "world_summary.json").read_text())
+    outlets = summary["local_rebuild"]["solves"][-1]["lake_outlets"]
+    assert outlets["reopened_cells"] > 0 and outlets["cut_again"] > 0, outlets
+    checks = {row["id"]: row["status"] for row in validate_saved_world(world)["checks"]}
+    assert checks["hydrology.terrain_repair"] == "pass"
+    assert checks["hydrology.lake_flux"] == "pass"
+    built = _fields(worlds.built, "outlet_incision_m", "elevation")
+    local = _fields(world, "outlet_incision_m", "elevation", "land")
+    outside = ~_footprint(worlds.built, edits, captured).masks["water"]
+    assert local["outlet_incision_m"][outside].tobytes() == \
+        built["outlet_incision_m"][outside].tobytes()
+    # Cut only into land, and never below the sea.
+    cut = local["outlet_incision_m"] != 0
+    assert local["land"][cut].all() and (local["elevation"][cut] > 0).all()
+    record = json.loads((world / "climate_coupling.json").read_text())["terrain_repair"]
+    assert record["outlet_incision_local"]["first"]["outcomes"].get("applied", 0) > 0
 
 
 def test_a_local_rebuild_publishes_and_passes_every_check(worlds):
