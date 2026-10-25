@@ -8,6 +8,7 @@ column 15, under that file's equatorial rainforest year (its
 from dataclasses import replace
 
 import numpy as np
+import pytest
 
 from world import river_branches
 from world.config import CONFIG
@@ -22,6 +23,16 @@ from test_river_course_move import RAIN_MM, TEMPERATURE_C
 W, H = 36, 18
 CFG = replace(CONFIG, width=W, height=H, radius_km=400., erosion_passes=0)
 GRID = Grid(W, H, CFG.radius_km)
+
+
+@pytest.fixture(autouse=True)
+def _rivers_stay_in_the_laid_valley(monkeypatch):
+    """The valley's sides rise 8 m a cell against its 30 m fall, gentle enough
+    that the relief the terrain does not carry (world/channel_wander.py)
+    swings the river out of it on this 70 km grid. These tests read the
+    course the valley lays, so the swing is switched off here."""
+    from world import channel_wander
+    monkeypatch.setattr(channel_wander, "MIN_CELLS_PER_WAVE", float("inf"))
 
 
 def _lon(column):

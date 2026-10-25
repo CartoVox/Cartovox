@@ -39,6 +39,16 @@ GRID = Grid(W, H, CFG.radius_km)
 RAIN_MM, TEMPERATURE_C = 6000., 26.
 
 
+@pytest.fixture(autouse=True)
+def _rivers_stay_in_the_laid_valley(monkeypatch):
+    """The valley's sides rise 8 m a cell against its 30 m fall, gentle enough
+    that the relief the terrain does not carry (world/channel_wander.py)
+    swings the river out of it on this 70 km grid. These tests read the
+    course the valley lays, so the swing is switched off here."""
+    from world import channel_wander
+    monkeypatch.setattr(channel_wander, "MIN_CELLS_PER_WAVE", float("inf"))
+
+
 def _lon(column):
     return (column + .5) / W * 360. - 180.
 

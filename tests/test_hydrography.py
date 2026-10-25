@@ -13,6 +13,7 @@ from world.health import build_simulation_health
 from world.feature_edits import (apply_hydrology_feature_removals,
                                  configure_hydrology_feature_removals)
 from world.sphere import Grid
+from world.surface_topology import neighbours
 
 
 def _island_grid(width=64, height=32):
@@ -118,10 +119,16 @@ def test_channel_graph_has_one_downstream_reach_and_no_loops():
                    for record in hydro.lake_routing["transfers"]
                    for cells in [record["cells"]] for i in range(len(cells) - 1)}
     flat = np.arange(hydro.land.size).reshape(hydro.land.shape)
+    # On even ground a channel may be swung onto another lower neighbour
+    # (world/channel_wander.py).
+    adjacent = neighbours(grid)
+    lower_neighbour = (
+        np.any(adjacent == down.reshape(1, -1), axis=0).reshape(down.shape)
+        & (hydro.elev.reshape(-1)[np.maximum(down, 0)] < hydro.elev))
     allowed_receiver = (
         ((down == hydro.flow_receiver_a) & (hydro.flow_fraction_a > 0.0))
         | ((down == hydro.flow_receiver_b) & (hydro.flow_fraction_b > 0.0))
-        | (down < 0) | hydro.water
+        | (down < 0) | hydro.water | lower_neighbour
         | np.vectorize(lambda cell, target: (int(cell), int(target)) in spill_steps)(flat, down))
     assert allowed_receiver[land].all()
     # A dry channel step never climbs the delivered ground.
@@ -139,9 +146,10 @@ def test_channel_graph_has_one_downstream_reach_and_no_loops():
         assert reach["geometry_xy"].shape[1] == 2
     assert max(reach["stream_order"] for reach in hydro.river_reaches) > 1
     # 18 of 1,400 turns since d61ad19a seeds each river's drawn bends by
-    # where it runs (14 before, 13 when reaches took the trunk's flow). The
-    # health check warns past 4.5%; this island is held well inside it.
-    assert hydro.river_geometry_diagnostics["orthogonal_turn_share"] <= 0.015
+    # where it runs (14 before, 13 when reaches took the trunk's flow); 18
+    # of 1,177 since channels swing on even ground (world/channel_wander.py).
+    # The health check warns past 4.5%; this island is held well inside it.
+    assert hydro.river_geometry_diagnostics["orthogonal_turn_share"] <= 0.02
     assert hydro.drainage_basin_id.shape == land.shape
     assert (hydro.drainage_basin_id[land] > 0).all()
     fields = hydro.export_fields()

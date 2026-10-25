@@ -768,7 +768,8 @@ def settle(hydrology):
     geometry = StorageGeometry(
         g, ground, water_land,
         channel_inclusion=None if inclusion is None else np.asarray(inclusion, dtype=bool) & water_land,
-        distributaries=getattr(hydrology, "delta_routing", None))
+        distributaries=getattr(hydrology, "delta_routing", None),
+        swing_seed=int(getattr(cfg, "seed", 0)))
     sources = (hydrology if not (flooded.any() or raised.any())
                else _RoutingSources(hydrology, water_land, ground))
     cycle = prepare_hydrology_storage_cycle(geometry, sources, steps_per_season=1)
@@ -787,6 +788,16 @@ def settle(hydrology):
     # The forest over the lakes sends spill paths and lake surfaces their own
     # way; the solve repeats on it until lakes and channels agree.
     dry = _dry_channels(flow, forcing.runoff_m3, land)
+    # On even ground the relief a smooth terrain does not carry swings the
+    # channels off the grid's lines (world/channel_wander.py); a line the
+    # author says carries a river keeps its course.
+    from .channel_wander import swing_channels
+    redirect = getattr(geometry.channel_inclusion, "redirect", None)
+    on_lines = np.zeros(n, dtype=bool)
+    if redirect is not None:
+        on_lines[np.asarray(redirect[0], dtype=np.int64)] = True
+    dry = swing_channels(g, geometry.surface_heads, land, adjacent,
+                         int(getattr(cfg, "seed", 0)), dry, on_lines)
     # A built delta's channels are routing (world/delta_building.py): the
     # forest follows each of its channels and, at a branch, the trunk; the
     # branch also sends its arm an exact share, the one place water splits.
@@ -898,7 +909,8 @@ def settle(hydrology):
         (result, authored, down, outlets, overrides, conflicts, entries, courses,
          hydrology.lake_exclusion_counts) = unheld
     # Rarely the solve and the forest keep trading a saddle between lakes at
-    # one level even so (6 of the 301 stepped test terrains). The last solve
+    # one level even so (8 of the 301 stepped test terrains; 6 before channels
+    # swung on even ground, world/channel_wander.py). The last solve
     # then stands, everything is still routed on the forest, and each lake's
     # difference between what reaches it and what its level was solved for
     # is recorded as its storage change.

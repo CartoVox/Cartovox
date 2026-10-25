@@ -55,7 +55,7 @@ class StorageGeometry:
     geometry. Only terrain-derived spill destinations are memoized, never water.
     """
     def __init__(self, grid, elevation, land, *, ocean_level_m=0., channel_inclusion=None,
-                 distributaries=None):
+                 distributaries=None, swing_seed=None):
         from .finite_water_inputs import snapshot_grid
         self.grid_inputs = snapshot_grid(grid)
         self.elevation = np.array(elevation, dtype=float, copy=True)
@@ -64,6 +64,19 @@ class StorageGeometry:
         self.ocean_level_m = float(ocean_level_m)
         self.hierarchy = build_hierarchy(grid, self.elevation, self.land, ocean_level_m=ocean_level_m)
         self.flow = native_drainage(grid, self.elevation, self.land, ocean_level_m=ocean_level_m)
+        if swing_seed is not None:
+            # The world's own relief the terrain does not carry swings the
+            # native courses on even ground as it swings the channels
+            # (world/channel_wander.py), so a lake's overflow, which leaves
+            # along them, wanders as its rivers do. A flat's cells still
+            # step nearer its way out; sinks and the native order hold.
+            from .channel_wander import swing_channels
+            swung = swing_channels(grid, self.surface_heads, self.land, neighbours(grid),
+                                   int(swing_seed), self.flow.receiver.ravel(),
+                                   flat_distance=self.flow.flat_distance)
+            swung = swung.reshape(np.shape(self.flow.receiver))
+            swung.setflags(write=False)
+            self.flow = replace(self.flow, receiver=swung)
         # Lines the author says carry a river take their cells' water along
         # them wherever it need not climb; both forests follow the line, so
         # the lakes, spills and discharge solved on this geometry agree.

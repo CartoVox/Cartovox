@@ -26,12 +26,13 @@ its saddle. This model gives those hollows their age:
   a rift lake that lies in the graben. It never drops below the lake it
   drains into, or a few metres above its own floor.
 * The cut is one channel: from the deepest water left across the old lake
-  floor to the saddle, then down the lake's own spill path until the ground
-  beyond is no higher, falling all the way. Below the saddle, ground cut
-  deeper than a river regrades its valley is a gorge, and a gorge longer than
-  a few hundred kilometres is not cut. Protected, imported and author ground
-  and the sea are never cut; a cut that would reach them is made shallower,
-  or not at all.
+  floor to the saddle, then along the cheapest cut through the rim until the
+  ground beyond is no higher, falling all the way; where the ground does not
+  decide, both swing with its unresolved relief (world/channel_wander.py).
+  Below the saddle, ground cut deeper than a river regrades its valley is a
+  gorge, and a gorge longer than a few hundred kilometres is not cut.
+  Protected, imported and author ground and the sea are never cut; a cut
+  that would reach them is made shallower, or not at all.
 
 Lakes are taken lowest first, so a lake upstream of a lowered lake can follow
 it down. The build runs two passes (world/override.py): one on the first
@@ -101,6 +102,9 @@ CHANNEL_FREEBOARD_M = 0.5
 #: Shares of the full lowering tried, deepest first, when a cut cannot be
 #: made (protected ground, the sea, a gorge too long).
 LOWERING_FRACTIONS = (1.0, 0.75, 0.5, 0.35, 0.2, 0.1)
+#: How much dearer the old floor's unresolved relief can make a cell to cut
+#: (``_inner_path``): up to twice the height above the new level.
+FLOOR_WANDER = 0.5
 
 
 def lowering_m(outflow_m3s: float) -> float:
@@ -141,13 +145,17 @@ def _remaining_lake(pit, cells, z, level, adjacent):
     return kept
 
 
-def _inner_path(start, cells, z, level, adjacent, remaining):
+def _inner_path(start, cells, z, level, adjacent, remaining, wander=None):
     """Cheapest channel from the lowered lake to the old outlet cell.
 
     Dijkstra over the old lake bed: entering a cell costs its height above
     the new level, so the channel follows the lowest floor down to the part
-    of the bed still under water. Returns the path from the cell next to
-    that water to ``start``, or None when it cannot be reached.
+    of the bed still under water. ``wander`` (world/channel_wander.py, in
+    (-1, 1)) is the floor's relief the terrain does not carry: it makes a
+    cell up to ``FLOOR_WANDER`` times dearer, so across an even floor the
+    channel swings with it instead of running dead straight. Returns the
+    path from the cell next to that water to ``start``, or None when it
+    cannot be reached.
     """
     if int(start) in remaining:
         return []
@@ -171,9 +179,66 @@ def _inner_path(start, cells, z, level, adjacent, remaining):
             other = int(other)
             if other == cell or other not in domain:
                 continue
-            step = cost + max(float(z[other]) - level, 0.0) + 1e-6
+            above = max(float(z[other]) - level, 0.0)
+            if wander is not None:
+                above *= 1.0 + FLOOR_WANDER * (1.0 + float(wander[other]))
+            step = cost + above + 1e-6
             if step < best.get(other, math.inf):
                 best[other] = step
+                previous[other] = cell
+                heapq.heappush(heap, (step, other))
+    return None
+
+
+def _outer_path(path, crest_end, cells, z, level, land, adjacent, steps, wander):
+    """The way an outlet's gorge leaves its saddle: the cheapest cut.
+
+    Dijkstra from the saddle over the ground outside the lake: entering a
+    cell costs its height above the channel there (the channel falls
+    ``CHANNEL_GRADIENT`` from ``level``, its height at the saddle), made up
+    to ``FLOOR_WANDER`` dearer by the ground's unresolved relief
+    (``wander``), so the gorge follows the low ground through the rim and
+    swings with it. The spill path itself
+    ran steepest down the rim's outer side, a dead straight gorge hundreds
+    of kilometres long on an even flank. The search ends at the first cell
+    the channel no longer stands below (lower ground, the sea, other water's
+    floor); returns the cells after the saddle down to and with it, or None
+    when none lies within the gorge's reach.
+    """
+    start = int(path[crest_end])
+    inside = {int(cell) for cell in cells}
+    reach = MAXIMUM_GORGE_KM * 1000.0
+    best = {start: 0.0}
+    distance = {start: 0.0}
+    previous = {}
+    heap = [(0.0, start)]
+    while heap:
+        cost, cell = heapq.heappop(heap)
+        if cost > best.get(cell, math.inf):
+            continue
+        head = level - CHANNEL_GRADIENT * distance[cell]
+        if cell != start and (not land[cell] or z[cell] <= head):
+            tail = [cell]
+            while previous.get(tail[-1], start) != start:
+                tail.append(previous[tail[-1]])
+            return tail[::-1]
+        if not land[cell]:
+            continue
+        for k in range(adjacent.shape[0]):
+            other = int(adjacent[k, cell])
+            if other == cell or other in inside:
+                continue
+            length = float(steps[k, cell])
+            along = distance[cell] + length
+            if along > reach:
+                continue
+            above = max(float(z[other]) - (level - CHANNEL_GRADIENT * along), 0.0)
+            if wander is not None:
+                above *= 1.0 + FLOOR_WANDER * (1.0 + float(wander[other]))
+            step = cost + above + 1e-6
+            if step < best.get(other, math.inf):
+                best[other] = step
+                distance[other] = along
                 previous[other] = cell
                 heapq.heappush(heap, (step, other))
     return None
@@ -356,11 +421,24 @@ def _cut(ctx, z, settled, cut_before, records, counts):
                 if level - attempt < MINIMUM_LOWERING_M:
                     break
                 remaining = _remaining_lake(int(node.pit), cells, z, attempt, ctx.adjacent)
-                inner = _inner_path(path[0], cells, z, attempt, ctx.adjacent, remaining)
+                inner = _inner_path(path[0], cells, z, attempt, ctx.adjacent, remaining,
+                                    ctx.wander)
                 if inner is None:
                     status = "no_inner_path"
                     break
-                targets, status = _plan(attempt, inner, path, crest_end, z, ctx.land,
+                # The channel's height at the saddle, as ``_plan`` falls to it.
+                head, previous = attempt, None
+                for cell in [*inner, *path[1:crest_end + 1]]:
+                    if previous is not None:
+                        head -= CHANNEL_GRADIENT * _step(previous, cell, ctx.steps, ctx.adjacent)
+                    previous = cell
+                route = path
+                tail = (None if ctx.wander is None else
+                        _outer_path(path, crest_end, cells, z, head, ctx.land,
+                                    ctx.adjacent, ctx.steps, ctx.wander))
+                if tail is not None:
+                    route = [*path[:crest_end + 1], *tail]
+                targets, status = _plan(attempt, inner, route, crest_end, z, ctx.land,
                                         ctx.blocked, ctx.steps, ctx.adjacent, floor)
                 if targets is not None or not isinstance(status, tuple):
                     break
@@ -418,6 +496,11 @@ def incise(grid, cfg, elevation, land, settle, *, protected=None,
                                   else np.asarray(within, dtype=bool).ravel()))
     ctx.adjacent = neighbours(grid)
     ctx.steps = step_lengths_m(grid, ctx.adjacent)
+    from .channel_wander import wander_field
+    # A grid too coarse for the unresolved relief cuts along the spill path.
+    ctx.wander = wander_field(grid, int(getattr(cfg, "seed", 0)))
+    if ctx.wander is not None:
+        ctx.wander = ctx.wander.ravel()
     if glacial is not None:
         ctx.erosion = np.asarray(getattr(glacial, "erosion_m", np.zeros(shape)), dtype=float).ravel()
         ctx.deposition = np.asarray(getattr(glacial, "deposition_m", np.zeros(shape)),

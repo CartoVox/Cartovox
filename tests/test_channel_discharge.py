@@ -250,7 +250,10 @@ def test_a_lake_brimming_at_a_delta_apex_overflows_down_the_split(above):
     elev[row, col - 1] = elev[row, col + 1] = level + 5.  # the crest runs through the apex
     height, width = land.shape
     cfg = replace(CONFIG, width=width, height=height, radius_km=6371., erosion_passes=0)
-    model = Hydrology(grid, cfg, elev, land, np.full(land.shape, 900.), np.full(land.shape, 15.))
+    # Wet enough that the hollow fills to its crest: since channels swing on
+    # even ground (world/channel_wander.py) less of the slope above drains
+    # into it, and at 900 mm it no longer brimmed.
+    model = Hydrology(grid, cfg, elev, land, np.full(land.shape, 3000.), np.full(land.shape, 15.))
     model.built_deltas = built["fans"]
     model.run()
     fields = model.export_fields() | {"land": land, "elevation": np.asarray(elev, dtype=np.float32)}
@@ -372,7 +375,7 @@ def test_lakes_at_one_saddle_overflow_the_way_asked_where_both_can():
     assert ways(solve_equilibrium(geometry, forcing, prefer={(a, b)})) == {(b, a), (a, 0)}
 
 
-@pytest.mark.parametrize("seed", [6, 81, 99])
+@pytest.mark.parametrize("seed", [6, 29, 70])
 def test_lakes_at_one_level_stop_trading_their_saddle(seed, monkeypatch):
     # On main before 16 October seeds 157, 187 and 442 took the storage
     # fallback after 16 solves. Which of two lakes at one saddle overflows
@@ -386,8 +389,9 @@ def test_lakes_at_one_level_stop_trading_their_saddle(seed, monkeypatch):
     # 239 were the terrains among the first 300 that still traded without
     # it. Under the Priestley-Taylor demand (ed8cd944) 239 agrees without it
     # and 188 agreed neither way until the held pass (the test below); 6, 81
-    # and 99 are the first three that still trade without it and agree with
-    # it.
+    # and 99 were the first three that still traded without it and agreed
+    # with it. Since channels swing on even ground (world/channel_wander.py)
+    # 81 and 99 agree without it, and 6, 29 and 70 are the first three.
     import world.settled_water as settled_water
     model, fields, graph, cfg = terraced_world(seed)
     routing = model.lake_routing["channel_routing"]

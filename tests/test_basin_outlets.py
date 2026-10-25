@@ -84,8 +84,11 @@ def test_a_humid_basin_cuts_its_outlet_and_its_lake_drains():
     # Nothing moves outside the basin and its outlet channel down to the west.
     yy, xx = np.mgrid[:H, :W]
     radius = np.hypot(yy - row, xx - col)
-    channel = (np.abs(yy - row) <= 1) & (xx < col - 3)
+    # The channel swings on the plain (world/channel_wander.py), but stays
+    # one channel: a cell in each column it crosses.
+    channel = (np.abs(yy - row) <= 3) & (xx < col - 3)
     assert not np.any(change[(radius > 5.0) & ~channel])
+    assert ((change < 0) & (radius > 5.0)).sum(axis=0).max() <= 1
     after = basin_lake(settle(result.elevation))
     assert after is None or (after.level_m < before.level_m - 50.0
                              and after.area_km2 < before.area_km2)
