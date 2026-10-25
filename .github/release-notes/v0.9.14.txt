@@ -4,6 +4,19 @@ Delta V13 is the thirteenth Delta release. Everything below is new or fixed
 since Delta V12, which was shared with invited testers on 24 October 2026.
 This note grows as the work lands.
 
+## Maps and exports
+
+- Every download is saved with its file extension (.png, .zip, .pdf, .json
+  and the rest), so it opens straight away. The save dialog now offers the
+  file's own type, and a name you type without an extension still gets the
+  right one.
+- On a Mac, choosing Replace in the save dialog replaces the old file;
+  before, nothing was saved. Render Studio's Download .zip and a tester
+  report's .zip now save the real archive instead of a short error page.
+- On Linux, downloads save again, under the name the app gives them. Before,
+  the save dialog offered a long internal address and the file was never
+  written.
+
 ## Saving, updating and the Library
 
 - The Library's "Continue your world" band no longer prints the world's
