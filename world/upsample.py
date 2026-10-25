@@ -46,7 +46,9 @@ SCALED_RENDER_CACHE_SCHEMA_VERSION = 3
 #: presentation's switch.
 #: 29: the map browser's relief shading and its river courses use the
 #: planet's saved radius, not Earth's.
-SCALED_RENDER_VERSION = 29
+#: 30: the coast is drawn where the land-signed heights cross the datum
+#: (``upsample_coast``), not along the cells' edges.
+SCALED_RENDER_VERSION = 30
 SCALED_CACHE_MAX_BYTES = 512 * 1024 * 1024
 SCALED_CACHE_MIN_EVICTION_AGE_SECONDS = 60
 
@@ -1411,8 +1413,10 @@ def dashboard_resolution_contract() -> dict:
         "scientific_missingness": "Exact native footprint; unknown is never zero",
         "artwork_overrides": {
             "elevation": "bicubic",
+            # The coast where the land-signed heights cross the datum.
+            "land": "signed_height_contour",
             **{name: "bicubic_then_threshold" for name in
-               ("land", "lake", "is_river", "salt_pan", "lake_outlet")}},
+               ("lake", "is_river", "salt_pan", "lake_outlet")}},
         "threshold_classes": "Classify native inputs before enlargement",
         "native_decision_overrides": {
             view: "nearest_neighbor_inputs_before_classification"
@@ -1980,6 +1984,85 @@ def upsample_mask(field: np.ndarray, scale: int, threshold: float = 0.5) -> np.n
     return upsample_continuous(source.astype(np.float32), scale) >= threshold
 
 
+def upsample_coast(elevation: np.ndarray, land: np.ndarray, scale: int) -> np.ndarray:
+    """Land for a denser drawing: where the heights cross the datum.
+
+    The saved land as a mask, resampled and thresholded, can only follow
+    the cells' edges: at 2x it was the cells themselves, and every shore
+    stepped at the cell size, the shallows' glow with it. The heights,
+    signed by the saved land (``sea_basins.land_signed_elevation``, so a
+    hollow below the datum stays land), are resampled instead and the coast
+    drawn where they cross zero, as the interactive map draws it. No saved cell disappears: a lone island, or a one-cell strait,
+    whose cell the curve would miss keeps the pixel of its block that lies
+    furthest to its own side.
+    """
+    scale = validate_scale(scale)
+    land = np.asarray(land, dtype=bool)
+    if scale == 1:
+        return land
+    from .sea_basins import land_signed_elevation
+    # Bilinear, never bicubic: a bicubic lobe dips a hollow kept a metre
+    # above the datum below it beside high ground, and opens a false sea.
+    heights = upsample_continuous(
+        land_signed_elevation(np.asarray(elevation, dtype=float), land), scale,
+        bounded=True)
+    drawn = heights > 0.0
+    rows, columns = land.shape
+    # Each saved cell's own block of drawn pixels, flattened.
+    blocks = heights.reshape(rows, scale, columns, scale).transpose(0, 2, 1, 3)
+    blocks = blocks.reshape(rows, columns, scale * scale)
+    inside = blocks > 0.0
+    for lost, pick, value in ((land & ~inside.any(axis=2), np.argmax, True),
+                              (~land & inside.all(axis=2), np.argmin, False)):
+        cell_rows, cell_columns = np.nonzero(lost)
+        if not cell_rows.size:
+            continue
+        index = pick(blocks[cell_rows, cell_columns], axis=1)
+        drawn[cell_rows * scale + index // scale,
+              cell_columns * scale + index % scale] = value
+    return drawn
+
+
+def classes_on_drawn_side(classes: np.ndarray, land: np.ndarray,
+                          drawn: np.ndarray, scale: int) -> np.ndarray:
+    """Saved classes for a denser drawing whose coast is ``drawn``.
+
+    Repeated cell by cell, a class map gives a pixel the coast moved onto
+    the sea (or off it) its cell's class from the other side: a sea class on
+    drawn land. Those pixels take the class of the nearest cell around them
+    on their drawn side instead; every other pixel keeps its own cell's.
+    """
+    scale = validate_scale(scale)
+    out = upsample_categorical(classes, scale)
+    land = np.asarray(land, dtype=bool)
+    if scale == 1:
+        return out
+    moved = drawn != upsample_categorical(land, scale)
+    pixel_rows, pixel_columns = np.nonzero(moved)
+    if not pixel_rows.size:
+        return out
+    rows, columns = land.shape
+    # Pixel centres in cell coordinates, a cell's centre at a whole number.
+    v = (pixel_rows + 0.5) / scale - 0.5
+    u = (pixel_columns + 0.5) / scale - 0.5
+    base_row = np.rint(v).astype(np.int64)
+    base_column = np.rint(u).astype(np.int64)
+    side = drawn[pixel_rows, pixel_columns]
+    best = np.full(pixel_rows.size, np.inf)
+    chosen = out[pixel_rows, pixel_columns].copy()
+    for dr in (-1, 0, 1):
+        for dc in (-1, 0, 1):
+            cell_row = np.clip(base_row + dr, 0, rows - 1)
+            cell_column = base_column + dc
+            distance = (v - cell_row) ** 2 + (u - cell_column) ** 2
+            cell_column = np.mod(cell_column, columns)
+            match = (land[cell_row, cell_column] == side) & (distance < best)
+            chosen[match] = classes[cell_row[match], cell_column[match]]
+            best = np.where(match, distance, best)
+    out[pixel_rows, pixel_columns] = chosen
+    return out
+
+
 def load_saved_config(world_dir: str):
     from .config import CONFIG, apply_dict_overrides
 
@@ -2021,13 +2104,15 @@ def load_scaled_world(world_dir: str, scale: int = 1, *, need_biomes: bool = Fal
         blank_f = np.zeros((height, width), dtype=float)
         blank_b = np.zeros((height, width), dtype=bool)
 
-        # This path draws relief artwork. Smooth the recorded coastline for
-        # appearance, not a new classification of interpolated height. This
-        # preserves imported/nonzero-datum land at native resolution too.
+        # This path draws relief artwork. The coast is drawn where the
+        # heights, signed by the recorded land, cross the datum
+        # (``upsample_coast``): smooth for appearance, never a new
+        # classification, and imported/nonzero-datum land stays land.
         recorded = field("land")
         # Archives without a land mask defined land as ground above the datum.
-        land = upsample_mask(np.asarray(recorded, dtype=bool) if recorded is not None
-                             else np.asarray(data["elevation"]) > 0.0, scale)
+        native_land = (np.asarray(recorded, dtype=bool) if recorded is not None
+                       else np.asarray(data["elevation"]) > 0.0)
+        land = upsample_coast(np.asarray(data["elevation"], dtype=float), native_land, scale)
 
         drainage = field("drainage_km2")
         hydro = SimpleNamespace(
@@ -2064,8 +2149,8 @@ def load_scaled_world(world_dir: str, scale: int = 1, *, need_biomes: bool = Fal
             if raw_biome is None:
                 raise KeyError(
                     "world_data.npz has no biome_id field for a biome map")
-            biome_id = upsample_categorical(
-                raw_biome.astype(np.int64), scale)
+            biome_id = classes_on_drawn_side(
+                raw_biome.astype(np.int64), native_land, land, scale)
             raw_canopy = field("canopy")
             canopy = (upsample_scientific(raw_canopy.astype(float), scale)
                       if raw_canopy is not None else blank_f)

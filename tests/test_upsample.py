@@ -113,6 +113,81 @@ class ResamplingRuleTests(unittest.TestCase):
         self.assertTrue(np.array_equal(upsample_categorical(field, 1), field))
 
 
+class DrawnCoastTests(unittest.TestCase):
+    """The denser drawings' coast follows the heights, not the cells' edges."""
+
+    @staticmethod
+    def _diagonal_shore():
+        # Ground rising to the north-east across a diagonal shore.
+        rows, columns = np.mgrid[0:24, 0:48]
+        elevation = (columns - 2.0 * rows) * 40.0 + 20.0
+        return elevation, elevation > 0.0
+
+    @staticmethod
+    def _largest_step(mask):
+        # The shore's column on each row of the drawing; a staircase of cells
+        # holds still for a cell's rows and then jumps a whole step.
+        shore = np.argmax(mask[:, 4:-4], axis=1)
+        return int(np.abs(np.diff(shore[4:-4])).max())
+
+    def test_a_shore_is_drawn_as_a_curve_not_as_the_cells(self):
+        from world.upsample import upsample_coast
+        elevation, land = self._diagonal_shore()
+        for scale in (2, 4):
+            with self.subTest(scale=scale):
+                drawn = upsample_coast(elevation, land, scale)
+                blocks = upsample_categorical(land, scale)
+                self.assertEqual(drawn.shape, blocks.shape)
+                # The bicubic mask was the cells themselves at 2x.
+                self.assertTrue(np.array_equal(upsample_mask(land, 2), upsample_categorical(land, 2)))
+                self.assertEqual(self._largest_step(blocks), 2 * scale)
+                self.assertLessEqual(self._largest_step(drawn), 3)
+                # Every pixel that changes side lies within a cell of the shore.
+                near = land != np.roll(land, 1, axis=1)
+                near |= np.roll(near, 1, axis=0) | np.roll(near, -1, axis=0)
+                near |= np.roll(near, 1, axis=1) | np.roll(near, -1, axis=1)
+                moved = drawn != blocks
+                self.assertTrue(upsample_categorical(near, scale)[moved].all())
+
+    def test_no_saved_island_or_strait_disappears(self):
+        from world.upsample import upsample_coast
+        elevation = np.full((12, 24), -2000.0)
+        elevation[:, 12:] = 800.0
+        land = elevation > 0.0
+        elevation[5, 4] = 1.0  # a low island far out at sea
+        land[5, 4] = True
+        elevation[2:10, 16] = -1.0  # a one-cell strait through high ground
+        land[2:10, 16] = False
+        for scale in (2, 3, 4):
+            with self.subTest(scale=scale):
+                drawn = upsample_coast(elevation, land, scale)
+                self.assertTrue(drawn[5 * scale:6 * scale, 4 * scale:5 * scale].any())
+                for row in range(2, 10):
+                    self.assertFalse(drawn[row * scale:(row + 1) * scale,
+                                           16 * scale:17 * scale].all())
+
+    def test_a_hollow_below_the_datum_beside_high_ground_stays_land(self):
+        from world.upsample import upsample_coast
+        elevation = np.full((10, 20), 600.0)
+        elevation[:, :2] = -500.0
+        elevation[4:6, 9:11] = -40.0  # a dry hollow below the datum
+        land = elevation > 0.0
+        land[4:6, 9:11] = True
+        drawn = upsample_coast(elevation, land, 4)
+        self.assertTrue(drawn[4 * 4:6 * 4, 9 * 4:11 * 4].all())
+
+    def test_a_pixel_the_coast_moved_takes_a_class_from_its_drawn_side(self):
+        from world.upsample import classes_on_drawn_side, upsample_coast
+        elevation, land = self._diagonal_shore()
+        classes = np.where(land, 7, 1)  # 7: a land class, 1: a sea class
+        for scale in (2, 4):
+            with self.subTest(scale=scale):
+                drawn = upsample_coast(elevation, land, scale)
+                drawn_classes = classes_on_drawn_side(classes, land, drawn, scale)
+                self.assertTrue((drawn_classes[drawn] == 7).all())
+                self.assertTrue((drawn_classes[~drawn] == 1).all())
+
+
 class ResolutionContractTests(unittest.TestCase):
     def test_contract_names_every_saved_field_once(self):
         expected = {
@@ -401,7 +476,7 @@ class SavedWorldRenderTests(unittest.TestCase):
         np.testing.assert_array_equal(native_land, fields["land"])
         _, _, _, drawn_land, _, _, _ = load_scaled_world(self.world, 4)
         assert drawn_land[11*4:13*4, 11*4:13*4].all()
-        assert dashboard_resolution_contract()["artwork_overrides"]["land"] == "bicubic_then_threshold"
+        assert dashboard_resolution_contract()["artwork_overrides"]["land"] == "signed_height_contour"
 
     def test_scaled_world_restores_and_scales_saved_river_reaches(self):
         from world.upsample import load_scaled_world
