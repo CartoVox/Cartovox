@@ -33,7 +33,7 @@ from __future__ import annotations
 import copy
 import math
 import time
-from typing import Any, Dict, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 import numpy as np
 
@@ -148,12 +148,16 @@ def saved_boundary(clim, shape):
 
 
 def solve(grid, cfg, clim, old_elev: np.ndarray, new_elev: np.ndarray,
-          land: np.ndarray, footprint: np.ndarray, *, step=None) -> Tuple[Any, Dict[str, Any]]:
+          land: np.ndarray, footprint: np.ndarray, *, step=None,
+          old_land: Optional[np.ndarray] = None) -> Tuple[Any, Dict[str, Any]]:
     """The saved climate with the edit's climate footprint solved again.
 
     ``clim`` is the saved climate (read back from the saved ground) and is not
-    changed; the result is a copy holding the new fields. Raises
-    ``ValueError`` when the saved climate cannot be a window's boundary.
+    changed; the result is a copy holding the new fields. ``land`` is the
+    edited world's; ``old_land``, when given, the saved world's, which the
+    saved ground is solved on (a local rebuild that drowned a valley again
+    moved the coast). Raises ``ValueError`` when the saved climate cannot be
+    a window's boundary.
     """
     from .climate import Climate
     from .moisture_transport import exchange_mix
@@ -164,12 +168,16 @@ def solve(grid, cfg, clim, old_elev: np.ndarray, new_elev: np.ndarray,
     # The land evaporates what the saved world's soil did, season by season,
     # as the full rebuild's final solve evaporates its first solve's soil.
     from .soil_water import climate_evaporation
-    evaporation = climate_evaporation(grid, cfg, clim, land,
-                                      precip_scale=boundary.precip_scale)
+    lands = {"old": land if old_land is None else np.asarray(old_land, dtype=bool),
+             "new": land}
+    evaporation = {key: climate_evaporation(grid, cfg, clim, value,
+                                            precip_scale=boundary.precip_scale)
+                   for key, value in lands.items() if key == "new" or value is not land}
+    evaporation.setdefault("old", evaporation["new"])
 
-    def run(elev):
-        return Climate(grid, cfg, elev, land, orbital_state=clim.orbital_state).run(
-            window=window, boundary=boundary, land_evaporation=evaporation)
+    def run(key, elev):
+        return Climate(grid, cfg, elev, lands[key], orbital_state=clim.orbital_state).run(
+            window=window, boundary=boundary, land_evaporation=evaporation[key])
 
     # The two solves are independent: side by side when memory allows, as the
     # climate's own seasons are (world/generation_performance.py).
@@ -180,14 +188,15 @@ def solve(grid, cfg, clim, old_elev: np.ndarray, new_elev: np.ndarray,
         from .progress import active_check, cancel_scope
         check = active_check()
 
-        def scoped(elev):
+        def scoped(key, elev):
             with allocation_scope(), cancel_scope(check):
-                return run(elev)
+                return run(key, elev)
 
         with ThreadPoolExecutor(max_workers=2, thread_name_prefix="local-climate") as pool:
-            runs = dict(zip(("old", "new"), pool.map(scoped, (old_elev, new_elev))))
+            runs = dict(zip(("old", "new"), pool.map(scoped, ("old", "new"),
+                                                     (old_elev, new_elev))))
     else:
-        runs = {"old": run(old_elev), "new": run(new_elev)}
+        runs = {"old": run("old", old_elev), "new": run("new", new_elev)}
     reach = footprint & inside
     taper = _inner_taper(reach, FOOTPRINT_TAPER_CELLS)
     old, new = runs["old"], runs["new"]

@@ -5,7 +5,7 @@ a funnel opens only at a macrotidal mouth no delta fills, held ground is never
 touched, and a world without a glacial history is left exactly as it was. On
 a small real world: the change is saved as ``coastal_form_m``, the drainage
 repair's record still checks out, and a local rebuild that moves ground within
-reach of the drowned coast hands over to a full one.
+reach of the drowned coast drowns it again there and stays local.
 """
 
 from __future__ import annotations
@@ -180,6 +180,34 @@ def test_a_funnel_opens_only_at_a_macrotidal_mouth_no_delta_fills():
     assert formed["elevation"][COAST - 1, 200] == pytest.approx(-(2 * 8.0 + 2.0))
 
 
+def test_within_makes_only_the_valleys_and_funnels_that_meet_it():
+    """A local rebuild drowns again only the rivers whose valley or funnel
+    meets its edited reach (world/local_rebuild.drown_again): those come out
+    as a whole pass makes them, and the rest are left out of the change."""
+    grid, elev, land = _coast()
+    rivers = [(100, 2e6), (400, 2e6), (600, 20000.0)]
+    hydro = _hydro(grid, elev, land, rivers)
+
+    def tides(records):
+        return [8.0 if r["col"] == 600 else 0.5 for r in records]
+
+    whole = cf.shape_coast(CONFIG, grid, hydro, elev, land, tidal_range_at=tides)
+    assert whole["report"]["rias"] == 2 and whole["report"]["estuaries"] == 1
+    within = np.zeros(land.shape, dtype=bool)
+    within[COAST - 1, 98:103] = True               # the first river's mouth
+    within[COAST - 1, 598:603] = True              # and the funnel's
+    part = cf.shape_coast(CONFIG, grid, hydro, elev, land, tidal_range_at=tides, within=within)
+    drowned = part["drowned"]
+    assert part["report"]["rias"] == 1 and part["report"]["estuaries"] == 1
+    assert not drowned[:, 300:500].any()
+    for cols in (slice(0, 300), slice(500, W)):
+        np.testing.assert_array_equal(drowned[:, cols], whole["drowned"][:, cols])
+        np.testing.assert_array_equal(part["change_m"][:, cols], whole["change_m"][:, cols])
+    # Nothing it meets: nothing drowned.
+    assert cf.shape_coast(CONFIG, grid, hydro, elev, land, tidal_range_at=tides,
+                          within=np.zeros(land.shape, dtype=bool)) is None
+
+
 def test_held_ground_is_never_drowned():
     grid, elev, land = _coast()
     hydro = _hydro(grid, elev, land, [(100, 2e6), (200, 20000.0)])
@@ -243,9 +271,16 @@ def test_the_drowned_ground_is_saved_and_the_repair_still_checks_out(world):
     assert report["stranded_cells_left"] >= 0 and report["lowstand_m"] == 120.0
 
 
-def test_a_local_rebuild_that_moves_ground_near_the_drowned_coast_runs_in_full(world, tmp_path, monkeypatch):
-    from world import override
+def test_a_local_rebuild_near_the_drowned_coast_drowns_it_again_and_stays_local(world, tmp_path):
+    """Since Delta V12 an edit within reach of a drowned valley rebuilt the
+    whole world. The valleys within reach of the moved ground are drowned
+    again on it, as a full rebuild drowns them (world/local_rebuild.py):
+    the edit stays local, the saved world verifies, and outside the edited
+    basins the drowned coast is the saved one to the byte."""
+    from world.edit_influence import analyse
+    from world.drainage_validation import saved_checks
     from world.override import resimulate_with_overrides
+    from world.scientific_validation import validate_saved_world
     with np.load(world.built / "world_data.npz") as saved:
         drowned = saved["coastal_form_m"] != 0
         land = saved["land"].astype(bool)
@@ -271,21 +306,30 @@ def test_a_local_rebuild_that_moves_ground_near_the_drowned_coast_runs_in_full(w
                                    "radius_km": 60.0, "mode": "delta", "delta_m": 200.0,
                                    "strength": 1.0}]}
 
-    class Full(Exception):
-        pass
-
-    def whole_world(ctx):
-        raise Full()
-
-    monkeypatch.setattr(override, "_simulate_world", whole_world)
     target = tmp_path / "edited"
     shutil.copytree(world.built, target)
     log = []
     seed = int(json.loads((target / "world_config.json").read_text())["seed"])
-    with pytest.raises(Full):
-        resimulate_with_overrides("probe", seed, "balanced", edits, output_dir=str(target),
-                                  register=False, name_continuity=True,
-                                  log_callback=log.append, local=True)
+    stats = resimulate_with_overrides("probe", seed, "balanced", edits, output_dir=str(target),
+                                      register=False, name_continuity=True,
+                                      log_callback=log.append, local=True)
     said = "\n".join(log)
-    assert re.search(r"a local rebuild was not possible \(the edit moves ground within reach "
-                     r"of a valley or estuary the sea drowned\)", said), said
+    assert (stats or {}).get("rebuilt") == "local", said
+    assert re.search(r"drowned coasts: \d+ river valleys and \d+ tidal estuaries within reach "
+                     r"of the edit drowned again", said), said
+    with np.load(target / "world_data.npz") as saved:
+        archive = {name: np.asarray(saved[name]) for name in saved.files}
+    results = saved_checks(target, archive)
+    assert all(r.status == "pass" for r in results), [(r.id, r.message) for r in results]
+    assert validate_saved_world(target)["counts"]["error"] == 0
+    form = archive["coastal_form_m"]
+    outside = ~analyse(str(world.built), {}, edits, check_saved_ground=False).masks["water"]
+    with np.load(world.built / "world_data.npz") as saved:
+        assert form[outside].tobytes() == np.asarray(saved["coastal_form_m"])[outside].tobytes()
+        for name in ("coastal_deposit_kind", "barrier_density", "reef_kind", "reef_density"):
+            if name in saved.files:
+                assert archive[name][outside].tobytes() == np.asarray(saved[name])[outside].tobytes()
+    summary = json.loads((target / "world_summary.json").read_text())
+    assert summary["coastal_forms"]["drowned_cells"] == int((form != 0).sum())
+    record = summary["local_rebuild"]["solves"][-1]["coastal_forms"]
+    assert record["cells_taken_out"] > 0, record

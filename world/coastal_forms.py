@@ -50,7 +50,9 @@ climate, which then sees the new coast.
 
 The change is saved per cell as ``coastal_form_m`` (metres, negative where
 the ground was lowered, exact in float64), so the drainage repair's record
-still describes the repair and a local rebuild keeps the formed coast.
+still describes the repair and a local rebuild keeps the formed coast; it
+forms again only the valleys and funnels within reach of the ground its edit
+moves (``within``, world/local_rebuild.py).
 Each drowned valley and funnel in the report keeps its river's main channel
 from the mouth upstream (``trunk``, :data:`TRUNK_CELLS` flat cells), so the
 landmark can take the name of the river that cut it.
@@ -185,7 +187,8 @@ def shape_coast(cfg, grid, hydro, elev: np.ndarray, land: np.ndarray, *,
                 blocked: Optional[np.ndarray] = None,
                 built_deltas: Sequence[Mapping[str, Any]] = (),
                 glacial_intensity: Optional[np.ndarray] = None,
-                tidal_range_at=None) -> Optional[Dict[str, Any]]:
+                tidal_range_at=None, within: Optional[np.ndarray] = None
+                ) -> Optional[Dict[str, Any]]:
     """Drown the valleys the lowstand cut and open the tidal funnels.
 
     ``hydro`` is the hydrology routed on ``elev`` (its ``rivers``,
@@ -193,7 +196,10 @@ def shape_coast(cfg, grid, hydro, elev: np.ndarray, land: np.ndarray, *,
     ``is_river``). Returns ``None`` when nothing changes, else the new
     elevation and land, the per-cell change and the report.
     ``tidal_range_at(records)`` returns each mouth's tidal range; by default
-    the deltas' :func:`world.delta_building.mouth_forcing`.
+    the deltas' :func:`world.delta_building.mouth_forcing`. With ``within``,
+    only the valleys and funnels whose drowned cells meet it are made (a
+    local rebuild's edited reach, world/local_rebuild.py); the rest are left
+    out of the change and the report.
     """
     lowstand = lowstand_m(cfg)
     if lowstand <= 0.0:
@@ -232,6 +238,7 @@ def shape_coast(cfg, grid, hydro, elev: np.ndarray, land: np.ndarray, *,
     hold_flat = hold.reshape(-1)
     ice = (np.zeros(z_flat.size, dtype=bool) if glacial_intensity is None
            else np.asarray(glacial_intensity, dtype=float).reshape(-1) >= GLACIATED)
+    taken = None if within is None else np.asarray(within, dtype=bool).reshape(-1)
 
     down = np.asarray(hydro.channel_downstream, dtype=np.int64).reshape(-1)
     step_km = np.asarray(hydro.channel_step_km, dtype=float).reshape(-1)
@@ -297,7 +304,7 @@ def shape_coast(cfg, grid, hydro, elev: np.ndarray, land: np.ndarray, *,
         fill = min(1.0, fan_volume_m3(load["sediment_mt_yr"]) / max(cut_m3, 1.0))
         filled = floors * (1.0 - fill)
         keep = filled < -MIN_DEPTH_M
-        if not keep.any():
+        if not keep.any() or (taken is not None and not taken[cells_a[keep]].any()):
             continue
         lower(cells_a[keep], filled[keep])
         ria_rows.append({"mouth": int(m["mouth"]), "last_land": int(last),
@@ -344,6 +351,8 @@ def shape_coast(cfg, grid, hydro, elev: np.ndarray, land: np.ndarray, *,
             if not cells:
                 continue
             cells_a = np.asarray(cells, dtype=np.int64)
+            if taken is not None and not taken[cells_a].any():
+                continue
             lower(cells_a, np.minimum(np.asarray(heights), -MIN_DEPTH_M))
             estuary_rows.append({"mouth": int(m["mouth"]), "last_land": int(m["last_land"]),
                                  "_cells": np.unique(cells_a),

@@ -15,7 +15,10 @@ a small part of the land, :func:`rebuild_ground` starts from the saved ground
    the edited ground, and the lakes whose water or spill path the edited
    ground reaches cut their outlets again, as a full rebuild cuts them
    (world/basin_outlets.py, :func:`reopened_outlets`); every other outlet
-   stands as it was cut.
+   stands as it was cut. The valleys and estuaries the sea drowned within
+   reach of the edited ground are drowned again on it, as a full rebuild
+   drowns them (world/coastal_forms.py, :func:`drown_again`); every other
+   stands as the sea left it.
 2. **Climate.** A window around the climate's footprint is solved again with
    the saved world as its boundary (world/local_climate.py); outside it the
    saved climate is kept, cell for cell.
@@ -239,6 +242,118 @@ def reopened_outlets(grid, changed: np.ndarray, cut: np.ndarray, ground: np.ndar
         reopened = grown
 
 
+def drowned_reach(grid, formed: np.ndarray, moved: np.ndarray, basins: np.ndarray,
+                  reach: int) -> Tuple[np.ndarray, np.ndarray]:
+    """Where a local rebuild drowns the sea's valleys again, and the saved
+    arms of the sea it takes out to do it.
+
+    ``formed`` is where the saved world's valleys and funnels were drowned
+    (``coastal_form_m``), ``moved`` the ground the edit moved, ``basins``
+    the edit's water footprint and ``reach`` a valley's reach inland, in
+    cells (world/coastal_forms.MAX_REACH_KM). The edited reach is the
+    footprint within ``reach`` of the moved ground; every saved arm of the
+    sea that meets it is taken out whole, cell by native step, since one
+    river's valley is one arm. Returns the edited reach with those arms, and
+    the arms.
+    """
+    from .edit_influence import _dilate
+    formed = np.asarray(formed, dtype=bool)
+    near = _dilate(np.asarray(moved, dtype=bool), reach) & np.asarray(basins, dtype=bool)
+    taken = near & formed
+    while True:
+        grown = taken | (grid.neighbors8(taken).any(axis=0) & formed)
+        if np.array_equal(grown, taken):
+            return near | taken, taken
+        taken = grown
+
+
+def drown_again(cfg, grid, routed, ground: np.ndarray, ground_land: np.ndarray,
+                saved_elev: np.ndarray, saved_form: np.ndarray, region: np.ndarray,
+                taken: np.ndarray, *, blocked=None, built_deltas=(),
+                glacial_intensity=None) -> Dict[str, Any]:
+    """The sea's valleys and funnels drowned again inside a local rebuild's
+    edited reach, as a full rebuild drowns them (world/coastal_forms.py).
+
+    ``ground`` and ``ground_land`` are the edited world before the sea's
+    rise (after the outlets and the held fans), ``routed`` the water routed
+    on it, ``saved_elev`` and ``saved_form`` the saved world's ground and
+    ``coastal_form_m``, ``region`` and ``taken`` from :func:`drowned_reach`.
+    Every saved arm of the sea outside ``taken`` is held as it was: sea
+    already, to the byte. The rivers whose valley or funnel meets ``region``
+    are drowned again on the edited ground, with the tide each mouth has on
+    the coast before the rise, as a full rebuild reads it. Returns the
+    ground, the land, the change (``coastal_form_m``: held and new) and the
+    report of the valleys drowned again (``None`` when there are none).
+    """
+    from .coastal_forms import shape_coast
+    from .delta_building import mouth_forcing
+    held = (np.asarray(saved_form, dtype=np.float64) != 0) & ~np.asarray(taken, dtype=bool)
+    elevation = np.where(held, saved_elev, ground)
+    land = np.asarray(ground_land, dtype=bool) & ~held
+
+    def tidal_range_at(records):
+        return [f["tidal_range_m"] for f in mouth_forcing(grid, cfg, ground, ground_land, records)]
+
+    try:
+        shaped = shape_coast(cfg, grid, routed, elevation, land, blocked=blocked,
+                             built_deltas=built_deltas, glacial_intensity=glacial_intensity,
+                             tidal_range_at=tidal_range_at, within=region)
+    except ValueError as exc:
+        raise LocalUnavailable(f"the valleys the sea drowned could not be drowned again ({exc})"
+                               ) from exc
+    change = np.where(held, saved_form, 0.0)
+    if shaped is None:
+        return {"elevation": elevation, "land": land, "change_m": change, "report": None}
+    return {"elevation": shaped["elevation"], "land": shaped["land"],
+            "change_m": np.where(shaped["drowned"], shaped["change_m"], change),
+            "report": shaped["report"]}
+
+
+def forms_report(saved: Optional[Mapping[str, Any]], again: Optional[Mapping[str, Any]],
+                 region: np.ndarray, change: np.ndarray, elevation: np.ndarray,
+                 land: np.ndarray, area_km2, landmasses: int) -> Optional[Dict[str, Any]]:
+    """The saved coastal-forms report with the valleys drowned again in it.
+
+    A mouth the saved report lists keeps its row unless its river's last
+    land or mouth lies in ``region``; the rows drowned again join the rest,
+    largest river first, as many as the report keeps. The counts of valleys
+    and funnels move by the rows taken and added; the drowned cells, their
+    area and depth are measured on ``change`` (``coastal_form_m``) and
+    ``elevation``, the share of land on ``land`` (the land after the rise).
+    """
+    drowned = np.asarray(change) != 0
+    if not drowned.any():
+        return None
+    out = dict(saved or again or {})
+    region = np.asarray(region, dtype=bool).reshape(-1)
+
+    def taken(row):
+        return any(isinstance(row.get(key), int) and 0 <= row[key] < region.size
+                   and bool(region[row[key]]) for key in ("last_land", "mouth"))
+
+    for key, count, cells in (("ria_mouths", "rias", "ria_cells"),
+                              ("estuary_mouths", "estuaries", "estuary_cells")):
+        rows = [row for row in (saved or {}).get(key) or [] if isinstance(row, Mapping)]
+        dropped = [row for row in rows if taken(row)]
+        added = list((again or {}).get(key) or [])
+        listed = [row for row in rows if not taken(row)] + added
+        out[key] = sorted(listed, key=lambda row: -float(row.get("drainage_km2") or 0.0))[:24]
+        out[count] = (int((saved or {}).get(count) or 0) - len(dropped)
+                      + int((again or {}).get(count) or 0))
+        out[cells] = (int((saved or {}).get(cells) or 0)
+                      - sum(int(row.get("cells") or 0) for row in dropped)
+                      + int((again or {}).get(cells) or 0))
+    area = np.broadcast_to(np.asarray(area_km2, dtype=float), drowned.shape)
+    km2 = float(area[drowned].sum())
+    before_km2 = float(area[np.asarray(land, dtype=bool)].sum()) + km2
+    out["drowned_cells"] = int(drowned.sum())
+    out["drowned_km2"] = round(km2, 1)
+    out["land_share_lost"] = round(km2 / max(before_km2, 1e-9), 6)
+    out["deepest_m"] = round(float(-np.asarray(elevation)[drowned].min()), 1)
+    out["landmasses_after"] = int(landmasses)
+    return out
+
+
 def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> SimpleNamespace:
     """The ground of the edited world, solved again where the edit reaches."""
     from .basin_outlets import incise as incise_outlets
@@ -274,23 +389,29 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         fan[np.asarray(built["cells"], dtype=np.int64)] = True
     fan = fan.reshape(land.shape)
     # Valleys the sea drowned (world/coastal_forms.py) are read off the
-    # ground within their reach inland and the rivers that run into them. As
-    # with the fans, they stand as the last full rebuild left them unless the
-    # edit moves ground within that reach; a catchment the edit turns water
-    # into or out of, and the load that refills it, are the next full
+    # ground within their reach inland and the rivers that run into them.
+    # Those within that reach of the ground the edit moves, in the edited
+    # basins, are drowned again after the outlets are cut, as a full rebuild
+    # drowns them (:func:`drowned_reach`, :func:`drown_again`); every other
+    # stands as the last full rebuild left it. The load that refills a valley
+    # from a catchment the edit changes beyond that reach is the next full
     # rebuild's to measure again.
     form = getattr(hyd_saved, "coastal_form_m", None)
-    formed = (np.zeros(land.shape, dtype=bool) if form is None
-              else np.asarray(form, dtype=np.float64) != 0)
-    from .coastal_forms import MAX_REACH_KM
+    saved_form = (np.zeros(land.shape) if form is None
+                  else np.asarray(form, dtype=np.float64))
+    formed = saved_form != 0
+    from .coastal_forms import MAX_REACH_KM, lowstand_m
     from .edit_influence import _dilate
     reach = int(np.ceil(MAX_REACH_KM / (np.pi * float(grid.radius_km) / grid.h)))
     # Barriers, lagoons, spits and atoll islands the sea built
     # (world/coastal_deposits.py) are read off the coast within the drift's
-    # reach along it: held the same way, and the same refusal when the edit
-    # moves ground within that reach. The reefs and the densities are kept
-    # as saved; the sand an edited catchment sends down is the next full
-    # rebuild's to measure again.
+    # reach along it. They stand as the last full rebuild left them, and the
+    # rebuild runs in full when the edit moves ground, or drowns a valley
+    # again, within that reach: the drift spreads each river's sand along
+    # the whole coast, so a built system is not the edit's alone to remake.
+    # The reefs and the densities are kept as saved (none on sea a valley no
+    # longer drowns); the sand an edited catchment sends down is the next
+    # full rebuild's to measure again.
     deposit = getattr(hyd_saved, "coastal_deposit_m", None)
     deposited = (np.zeros(land.shape, dtype=bool) if deposit is None
                  else np.asarray(deposit, dtype=np.float64) != 0)
@@ -307,13 +428,11 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     incision = (np.zeros(land.shape) if incision is None
                 else np.asarray(incision, dtype=np.float64))
     incised = incision != 0
+    saved_incision = incision
 
     def refuse_held_ground(moved_ground):
         if np.any(moved_ground[fan]):
             raise LocalUnavailable("the edit reshapes a delta the world built out into the sea")
-        if formed.any() and (_dilate(moved_ground, reach) & formed).any():
-            raise LocalUnavailable("the edit moves ground within reach of a valley or "
-                                   "estuary the sea drowned")
         if deposited.any() and (_dilate(moved_ground, deposit_reach) & deposited).any():
             raise LocalUnavailable("the edit moves ground within reach of a barrier, "
                                    "lagoon or spit the sea built")
@@ -378,6 +497,11 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     cut_ground = (base + incision).astype(np.float32).astype(np.float64)
     saved_repaired = saved_before + np.asarray(hyd_saved.terrain_repair_delta_m, dtype=np.float64)
     changed = base != saved_repaired
+    # The saved arms of the sea within reach of the ground moved so far are
+    # drowned again below, so the outlet passes do not keep them; every other
+    # stands as the sea left it.
+    moved = (delta != 0) | (before != saved_before) | changed
+    still_formed = formed & ~drowned_reach(grid, formed, moved, masks["water"], reach)[1]
     held, within, edited_lakes = incised, None, None
     outlets_record = None
     if changed.any():
@@ -387,7 +511,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
             return hydrology(ground, read_land, saved.clim, []).settle_lakes()
 
         # A channel the sea drowned after it was cut stands as the sea left it.
-        drowned_cut = incised & (fan | formed | deposited)
+        drowned_cut = incised & (fan | still_formed | deposited)
         held, within, edited_lakes = reopened_outlets(
             grid, changed, incised & ~drowned_cut,
             np.where(drowned_cut, cut_ground, repaired), cut_ground, settle_first)
@@ -397,7 +521,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         # held as saved and the ground held as the sea left it.
         lines = getattr(hydrology(repaired, read_land, saved.clim, []),
                         "channel_inclusion_mask", None)
-        outlet_protected = protected | formed | held
+        outlet_protected = protected | held
         if lines is not None:
             outlet_protected |= np.asarray(lines, dtype=bool) & read_land
         glacial, graben = saved.glacial, getattr(saved.tec, "rift_graben", None)
@@ -405,16 +529,66 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     incision = np.where(held, cut_ground - base, 0.0)
     if within is not None:
         first = incise_outlets(grid, cfg, repaired, read_land, settle_first,
-                               protected=outlet_protected, glacial=glacial, graben=graben,
-                               within=within)
+                               protected=outlet_protected | still_formed, glacial=glacial,
+                               graben=graben, within=within)
         repaired = first.elevation
         incision = incision + first.change_m
         outlets_record = {"lakes_reached": first.report["lakes_considered"],
                           "reopened_cells": int((incised & ~held).sum()),
                           "held_cells": int(held.sum()), "first": first.report}
+    # The sea's rise drowns again the valleys within reach of the ground the
+    # edit moved, the outlets cut again included, on the ground before it
+    # (the fans held as built), as a full rebuild drowns them before its
+    # final climate (world/coastal_forms.py).
+    built_deltas = list(getattr(hyd_saved, "built_deltas", None) or [])
+    saved_land = land
+    ground = np.where(fan, old_elev, repaired)
+    ground_land = (land & ~built_up) | formed
+    saved_cut_ground = (saved_repaired + saved_incision).astype(np.float32)
+    moved |= repaired.astype(np.float32) != saved_cut_ground
+    region, taken = drowned_reach(grid, formed, moved, masks["water"], reach)
+    taken |= formed & ~still_formed
+    region |= taken
+    if (moved & formed & ~taken).any():
+        # Held as the sea left it, a valley must stand on the ground it
+        # drowned: one outside the edited basins cannot be drowned again.
+        raise LocalUnavailable("the edit moves ground under a valley the sea drowned "
+                               "outside the edited basins")
+    forms_record = forms_published = None
+    coast = _dilate(~ground_land, reach + 1)
+    if lowstand_m(cfg) > 0.0 and (taken.any() or (region & coast).any()):
+        routed = hydrology(repaired, read_land, saved.clim, []).run(erosion_passes=0)
+        again = drown_again(cfg, grid, routed, ground, ground_land, old_elev, saved_form,
+                            region, taken, blocked=protected, built_deltas=built_deltas,
+                            glacial_intensity=getattr(saved.glacial, "intensity", None))
+        routed = None
+        new_form = again["change_m"]
+        ground, land = again["elevation"], again["land"] | built_up
+        if np.array_equal(land, saved_land):
+            land = saved_land
+        # The coast drowned again is moved ground for the deposits too.
+        refuse_held_ground(new_form != saved_form)
+        from .analysis import label_components
+        report = again["report"] or {}
+        forms_published = forms_report(
+            (saved.published or {}).get("coastal_forms"), again["report"], region, new_form,
+            ground, again["land"], grid.cell_area_km2,
+            len(label_components(grid, again["land"])[1]))
+        forms_record = {"cells_taken_out": int(taken.sum()),
+                        "valleys_drowned_again": int(report.get("rias", 0)),
+                        "funnels_opened_again": int(report.get("estuaries", 0)),
+                        "cells_drowned": int((new_form != 0)[region].sum()),
+                        "cells_held": int((formed & ~taken).sum())}
+        step(f"  drowned coasts: {forms_record['valleys_drowned_again']} river valleys and "
+             f"{forms_record['funnels_opened_again']} tidal estuaries within reach of the edit "
+             "drowned again; every other stands as the sea left it")
+        formed = new_form != 0
+        form = new_form if formed.any() else None
+    else:
+        ground = np.where(formed, old_elev, ground)
+        forms_published = (saved.published or {}).get("coastal_forms")
     # At the archive's precision, as a full rebuild routes its final ground.
-    elev = np.where(fan | formed | deposited, old_elev,
-                    repaired).astype(np.float32).astype(np.float64)
+    elev = np.where(fan | deposited, old_elev, ground).astype(np.float32).astype(np.float64)
     outside = ~masks["water"]
 
     def refuse_moved_ground(what):
@@ -423,7 +597,8 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
             raise LocalUnavailable(
                 f"{what} moved {int(moved.sum())} cells outside the edit's basins")
 
-    refuse_moved_ground("the drainage repair or the lake outlets cut again")
+    refuse_moved_ground("the drainage repair, the lake outlets cut again or the valleys "
+                        "drowned again")
 
     # 2. The climate, solved again in a window around the edit.
     clim = saved.clim
@@ -433,13 +608,13 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
              phase="climate")
         try:
             clim, record["climate"] = solve(
-                grid, cfg, clim, old_elev, elev, land, masks["climate"], step=step)
+                grid, cfg, clim, old_elev, elev, land, masks["climate"], step=step,
+                old_land=None if land is saved_land else saved_land)
         except ValueError as exc:
             raise LocalUnavailable(str(exc)) from exc
     else:
         clim = copy.copy(clim)
     round_ground(grid, clim)
-    built_deltas = list(getattr(hyd_saved, "built_deltas", None) or [])
     late_cuts = None
     if within is not None:
         # The second pass, on the final climate, as a full rebuild's: the
@@ -449,7 +624,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         late = incise_outlets(
             grid, cfg, elev, land,
             lambda ground: hydrology(ground, land, clim, built_deltas).settle_lakes(),
-            protected=outlet_protected | fan | deposited, glacial=glacial,
+            protected=outlet_protected | formed | fan | deposited, glacial=glacial,
             graben=graben, already_cut=incision < 0.0,
             within=within | edited_lakes | (first.change_m < 0.0))
         outlets_record["after_climate"] = late.report
@@ -486,6 +661,16 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     for name in DEPOSIT_FIELDS:
         if getattr(hyd_saved, name, None) is not None:
             setattr(hyd, name, getattr(hyd_saved, name))
+    if land is not saved_land:
+        # The barriers, spits and reefs the drift lays out are the sea's: sea
+        # a drowned valley no longer covers carries none.
+        dried = land & ~saved_land
+        for name in ("barrier_density", "spit_density", "reef_kind", "reef_density",
+                     "cay_density"):
+            values = getattr(hyd, name, None)
+            if values is not None and np.asarray(values)[dried].any():
+                values = np.asarray(values)
+                setattr(hyd, name, np.where(dried, 0, values).astype(values.dtype))
     if record_wear is not None:
         # The ground the next local rebuild wears its edit from.
         hyd.erosion_before_m = (unworn + delta).astype(np.float32)
@@ -540,6 +725,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         "water_routed": ("whole world; the erosion passes worn inside the water footprint"
                          if record_wear is not None else "whole world, no erosion"),
         "ground_read": "whole world; natural regions, ridges, crop cradles and aquifers held",
+        "coastal_forms": forms_record,
         "lake_outlets": (None if outlets_record is None else {
             key: outlets_record[key]
             for key in ("lakes_reached", "cut_again", "reopened_cells", "held_cells")}),
@@ -553,7 +739,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         climate_coupling=coupling,
         coastal_erosion_report=published.get("coastal_erosion"),
         delta_report=published.get("delta_building"),
-        coastal_forms_report=published.get("coastal_forms"),
+        coastal_forms_report=forms_published,
         coastal_deposits_report=published.get("coastal_deposits"),
         aquifer_storage_scale_mm=(published.get("aquifers") or {}).get("storage_scale_mm"),
         frame_record=saved.frame_record, seam_shift=saved.seam_shift,

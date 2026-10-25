@@ -242,13 +242,54 @@ def test_a_new_river_line_rebuilds_locally_and_cuts_its_valley(worlds):
     assert float(np.mean((saved - local)[cells])) > 5.0
 
 
-def test_ground_the_erosion_passes_move_beside_a_drowned_valley_rebuilds_the_whole_world(
+def _worn_into(cell):
+    """The local rebuild's wear, with ``cell`` worn 0.1 m more."""
+    from world import local_rebuild
+    real_wear = local_rebuild.wear
+
+    def worn(*args, **kwargs):
+        before, record, cut = real_wear(*args, **kwargs)
+        before = before.copy()
+        before[cell] -= 0.1
+        return before, record, cut
+    return worn
+
+
+def test_ground_worn_under_a_drowned_valley_in_the_edited_basins_drowns_it_again(
         worlds, tmp_path, monkeypatch):
-    """A drowned valley keeps its saved heights in a local rebuild, so the
-    ground the edit moves must stay out of its reach. A river line's valley
-    is cut by the erosion passes and is in no sculpt: measured on the sculpt
-    alone, the valley it wore into a drowned one failed the saved-world
-    check on the drainage repair instead of rebuilding the whole world."""
+    """Since Delta V12 an edit that moved ground within reach of a valley the
+    sea drowned rebuilt the whole world. The valleys within reach of the
+    moved ground, in the edited basins, are drowned again on it, as a full
+    rebuild drowns them: the edit stays local, the saved world verifies, and
+    every other drowned valley is the saved one to the byte."""
+    from world import local_rebuild
+    from world.scientific_validation import validate_saved_world
+    form = _fields(worlds.built, "coastal_form_m")["coastal_form_m"]
+    water = worlds.influence.masks["water"]
+    inside = np.argwhere((form != 0) & water)
+    assert inside.size, "no valley the sea drowned lies in the edit's basins"
+    drowned = tuple(int(v) for v in inside[0])
+    monkeypatch.setattr(local_rebuild, "wear", _worn_into(drowned))
+    stats = {}
+    world, log, captured = _rebuild(worlds.built, tmp_path / "drowned", worlds.edits, True,
+                                    stats=stats)
+    assert stats.get("rebuilt") == "local", log
+    assert "within reach of the edit drowned again" in log, log
+    checks = {row["id"]: row["status"] for row in validate_saved_world(world)["checks"]}
+    assert checks["hydrology.terrain_repair"] == "pass"
+    local = _fields(world, "coastal_form_m")["coastal_form_m"]
+    outside = ~_footprint(worlds.built, worlds.edits, captured).masks["water"]
+    assert local[outside].tobytes() == form[outside].tobytes()
+    record = json.loads((world / "world_summary.json").read_text())
+    assert record["local_rebuild"]["solves"][-1]["coastal_forms"]["cells_taken_out"] > 0
+
+
+def test_ground_worn_under_a_drowned_valley_outside_the_edited_basins_rebuilds_the_whole_world(
+        worlds, tmp_path, monkeypatch):
+    """A valley held as the sea left it must stand on the ground it drowned.
+    The saved heights of one outside the edited basins are kept, so ground
+    moved under it (here, worn 0.1 m by hand) would fail the saved-world
+    check on the drainage repair: the rebuild runs in full instead."""
     from world import local_rebuild, override
 
     class Full(Exception):
@@ -257,25 +298,18 @@ def test_ground_the_erosion_passes_move_beside_a_drowned_valley_rebuilds_the_who
     def whole_world(ctx):
         raise Full()
 
-    formed = _fields(worlds.built, "coastal_form_m")["coastal_form_m"] != 0
-    assert formed.any()
-    drowned = np.unravel_index(int(np.argmax(formed)), formed.shape)
-    real_wear = local_rebuild.wear
-
-    def worn_into_the_drowned_valley(*args, **kwargs):
-        before, record, cut = real_wear(*args, **kwargs)
-        before = before.copy()
-        before[drowned] -= 0.1
-        return before, record, cut
-
+    form = _fields(worlds.built, "coastal_form_m")["coastal_form_m"]
+    away = np.argwhere((form != 0) & ~worlds.influence.masks["water"])
+    assert away.size, "every valley the sea drowned lies in the edit's basins"
+    drowned = tuple(int(v) for v in away[0])
     monkeypatch.setattr(override, "_simulate_world", whole_world)
-    monkeypatch.setattr(local_rebuild, "wear", worn_into_the_drowned_valley)
+    monkeypatch.setattr(local_rebuild, "wear", _worn_into(drowned))
     log = []
     with pytest.raises(Full):
         _rebuild(worlds.built, tmp_path / "drowned", worlds.edits, True, log=log)
     said = "\n".join(log)
-    assert ("a local rebuild was not possible (the edit moves ground within reach of a "
-            "valley or estuary the sea drowned); simulating the whole world") in said, said
+    assert ("a local rebuild was not possible (the edit moves ground under a valley the sea "
+            "drowned outside the edited basins); simulating the whole world") in said, said
 
 
 def test_a_local_rebuild_holds_the_outlets_outside_the_edited_basins(worlds):
