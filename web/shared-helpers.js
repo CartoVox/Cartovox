@@ -110,12 +110,10 @@
     return String(name).replace(/[\\/:*?"<>|]+/g, ' ').trim();
   }
 
-  /* What a downloaded file is called. The same table and rule as
-     world/download_names.py (a test keeps the two equal): a name that ends
-     in an extension the table knows keeps it, and any other name gets the
-     extension of its content type, so "Ashen Reach - Relief" saved from a
-     PNG is "Ashen Reach - Relief.png". [extension, content type]; the first
-     extension of a type is the one given, a null type is only kept. */
+  /* What a downloaded file is called, by world/download_names.py's rule
+     (a test keeps the two equal): a known extension is kept, any other
+     name gets its content type's. [extension, content type]; a type's
+     first extension is the one given, a null type is only kept. */
   const FILE_TYPES = Object.freeze([
     ['png', 'image/png'], ['jpg', 'image/jpeg'], ['jpeg', 'image/jpeg'],
     ['webp', 'image/webp'], ['gif', 'image/gif'], ['bmp', 'image/bmp'],
