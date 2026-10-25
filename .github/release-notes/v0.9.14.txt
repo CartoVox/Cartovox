@@ -10,6 +10,12 @@ This note grows as the work lands.
   edit reaches carve their outlets again, as a whole-world rebuild would, so
   the edit no longer falls back to rebuilding the whole world, and every
   other lake outlet stays exactly as it was.
+- A sculpt near a drowned river valley or a tidal estuary now stays an area
+  rebuild. The valleys your edit reaches are drowned again by the sea, as a
+  whole-world rebuild would drown them, so the edit no longer falls back to
+  rebuilding the whole world, and every other drowned valley and estuary
+  stays exactly as it was. Built barriers, lagoons and spits on finer maps
+  still send a nearby edit to a whole-world rebuild.
 
 ## Maps and exports
 
