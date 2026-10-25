@@ -4,6 +4,13 @@ Delta V13 is the thirteenth Delta release. Everything below is new or fixed
 since Delta V12, which was shared with invited testers on 24 October 2026.
 This note grows as the work lands.
 
+## Editing a built world
+
+- A sculpt near a lake's outlet now stays an area rebuild. The lakes your
+  edit reaches carve their outlets again, as a whole-world rebuild would, so
+  the edit no longer falls back to rebuilding the whole world, and every
+  other lake outlet stays exactly as it was.
+
 ## Maps and exports
 
 - Every download is saved with its file extension (.png, .zip, .pdf, .json
