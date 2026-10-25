@@ -93,9 +93,11 @@ BACKUP_FILES = frozenset({"project_backup.cartovox"})
 # whenever it is missing or stale.
 # ``.render-cache`` holds map pictures already drawn (world/render_cache.py),
 # so a second visit to a view does not draw it again.
+# ``continents`` holds each continent map's record (world/continents.py),
+# framed again from the saved world, byte for byte, when it is missing.
 CACHE_DIRS = frozenset({".atlas-jobs", "previews", ".export-cache", ".stage-cache",
                         ".regional-refinements", ".deposits-cache", ".geosites-cache",
-                        ".render-cache", ".map-tiles"})
+                        ".render-cache", ".map-tiles", "continents"})
 CACHE_PREFIXES = ("codex/_generated/",)
 # Worlds built before the vault was packed on request kept a second copy of
 # ``codex/`` here. Nothing reads it now; it is reclaimable like any cache.

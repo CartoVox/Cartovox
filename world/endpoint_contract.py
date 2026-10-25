@@ -227,6 +227,7 @@ SERVICE_OWNER_RULES = (
     ("/campaigns", "world.campaign"),
     ("/hotspots", "world.world_hotspots"),
     ("/regional-projects", "world.regional_projects"),
+    ("/continents", "world.continents"),
     ("/historical-map", "world.historical_maps"),
     ("/chronicle-connections", "world.chronicle_connections"),
     ("}/history", "world.living_history"),
@@ -448,7 +449,8 @@ def _side_effect(method: str, pattern: str) -> str:
                 "/render-studio/view", "/tester-report/download")):
             return "derived-artifact-write"
         if any(marker in pattern for marker in (
-                "/scaled-map", "/map-tile", "/styles/", "/deposits")):
+                "/scaled-map", "/map-tile", "/styles/", "/deposits", "/continents")):
+            # A continent's record is a derived cache, written when missing.
             return "local-cache-write"
         if pattern.endswith(("/downscale", "/meaning", "/facts", "/coast-lab",
                              "/coast-lab/image", "/coast-lab/section")):

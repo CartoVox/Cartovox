@@ -1,0 +1,739 @@
+"""Continents: which landmass each cell is on, how a continent is framed, and
+its record (docs/continent-maps.md, phase C1).
+
+**Labels.** A build saves ``landmass_id`` in ``world_data.npz``: every land
+cell carries its landmass's place in the area ranking plus one (0 is sea),
+labelled exactly as :func:`world.analysis.label_components` labels the land
+(four-connected, wrapping in longitude, not across the pole). The label is a
+pure function of the land, so it holds whatever the names do; a continent's
+*number* is the name registry's (``L{n}``, kept across rebuilds by
+``names["feature_order"]``), and each row of the summary's ``landmasses``
+carries the ``label`` its number names. ``world_summary.json`` also keeps
+each continent's bounds (``continent_bounds``).
+
+**Frames.** :func:`frame_continent` frames a continent on a Lambert azimuthal
+equal-area grid (``frames.LAEAFrame``) centred on its area centroid, over its
+land and a 300 km sea margin, at a cell size set by the detail level, cut
+into 512-cell tiles with a 32-cell halo. Only tiles that hold land, or lie
+within the sea margin of land, are listed: open sea farther out is read from
+the world. The extent is the same at every level, so finer cells nest in
+coarser ones.
+
+**Membership.** Every landmass inside the frame is part of the continent's
+view (owner decision 5). An island beyond it belongs to a continent when that
+continent is its nearest and it lies on the continent's crust or plate, or is
+held by one of its realms; such islands are listed as island-view candidates.
+
+**Records.** ``continents/<number>/continent.json`` holds what a continent
+map is framed from: the world's generation digest and revision, the frame of
+every level with its tiles, the algorithm and the status. It is a derived
+cache (world/storage.py): written again, byte for byte, when it is missing.
+"""
+
+from __future__ import annotations
+
+import math
+import os
+import threading
+from collections import OrderedDict
+from typing import Any, Dict, List, Mapping, Optional, Sequence
+
+import numpy as np
+
+from .analysis import (CONTINENT_MIN_AREA_KM2, LANDMASS_LIST_MIN_AREA_KM2,
+                       cells_by_label, label_components)
+
+#: The saved landmass label raster in world_data.npz.
+LANDMASS_FIELD = "landmass_id"
+#: The highest label a uint16 raster holds. Every landmass past the 65,534
+#: largest (only a noisy import could have so many) shares it.
+LABEL_MAX = np.iinfo(np.uint16).max
+
+#: Where continent records are kept in a world folder (a derived cache).
+CACHE_DIR = "continents"
+RECORD_NAME = "continent.json"
+SCHEMA_VERSION = 1
+#: Names the framing rules below; a change to them is a new id.
+ALGORITHM = "continent-frame-1"
+
+#: Detail levels: (target cell in km, the most times finer than the world's
+#: cell it may be). The factor is the power of two nearest the world's cell
+#: over the target, so a Full world's Standard is 4x (7 km), a Quick world's
+#: 8x and a Sketch world's 8x (14 km, the Standard cap). See the plan's
+#: table; 16x is the child-map cap (docs/reference/known-limits.md).
+LEVELS = {
+    "standard": (7.0, 8),
+    "fine": (3.5, 16),
+    "finest": (1.7, 16),
+}
+LEVEL_ORDER = ("standard", "fine", "finest")
+
+#: Sea kept round the land, in km of the frame's plane.
+SEA_MARGIN_KM = 300.0
+TILE_CELLS = 512
+HALO_CELLS = 32
+
+#: A plate is the continent's when at least this share of its land rides on
+#: it; the plates under a few coastal cells are its neighbours'.
+PLATE_SHARE = 0.05
+
+#: Cost of building a continent until phase C2 measures its own pipeline.
+#: Measured on the reference Mac (M5 Pro) from child-map refinement, the
+#: nearest pipeline that exists (terrain, erosion, coast, rivers, climate,
+#: biomes and places re-solved finely inside a window of a saved world), on
+#: tile-sized windows of 360,000-390,000 fine cells of a Quick world at 8x
+#: and a Full world at 4x: 57-69 microseconds per fine cell once the world
+#: is read, 6-10 s to read it, 51 bytes per cell on disk and at most 2,836
+#: bytes per cell traced at the peak
+#: (docs/scientific-evidence/continent-c1-2026-10-25/README.md).
+SECONDS_PER_CELL = 7.0e-5
+SECONDS_TO_READ_WORLD = 10.0
+DISK_BYTES_PER_CELL = 52.0
+PEAK_BYTES_PER_CELL = 2900.0
+ESTIMATE_BASIS = ("Estimated from child-map refinement's measured cost per fine cell "
+                  "on the reference Mac; continent maps have not been built yet.")
+
+
+# ---------------------------------------------------------------------------
+# Labels and bounds, saved with the world
+# ---------------------------------------------------------------------------
+
+def landmass_labels(grid, land) -> np.ndarray:
+    """``landmass_id``: each land cell's landmass by area rank, plus one.
+
+    The components are :func:`analysis.label_components`' own, largest
+    first, so label ``k`` is the ``k``-th largest landmass and the landmass
+    list of the summary (every landmass from 8,000 km²) is labels ``1..n``.
+    """
+    lab, comps = label_components(grid, np.asarray(land, dtype=bool))
+    lut = np.zeros(len(comps) + 1, dtype=np.int64)
+    for rank, comp in enumerate(comps):
+        lut[comp["id"] + 1] = min(rank + 1, LABEL_MAX)
+    return lut[lab + 1].astype(np.uint16)
+
+
+def number_labels(landmass_rows: Sequence[Mapping[str, Any]]) -> Dict[int, int]:
+    """Landmass number -> label, from the summary's ``landmasses`` rows."""
+    out = {}
+    for index, row in enumerate(landmass_rows or (), 1):
+        if not isinstance(row, Mapping) or row.get("label") is None:
+            continue
+        out[int(row.get("rank", index))] = int(row["label"])
+    return out
+
+
+def lon_span(occupied: np.ndarray) -> Dict[str, Any]:
+    """West and east edges of the columns ``occupied`` (one per column) on
+    the shortest arc that holds them all: the arc outside the widest run of
+    empty columns, which may cross the date line."""
+    w = occupied.size
+    step = 360.0 / w
+    if occupied.all():
+        return {"west": -180.0, "east": 180.0, "lon_span_deg": 360.0,
+                "crosses_date_line": False, "encircles": True}
+    # The widest empty run, read round the circle from an occupied column.
+    start = int(np.flatnonzero(occupied)[0])
+    ring = np.roll(occupied, -start)
+    best_len, best_at, run_at = 0, 0, None
+    for i, value in enumerate(np.r_[ring, True]):
+        if not value and run_at is None:
+            run_at = i
+        elif value and run_at is not None:
+            if i - run_at > best_len:
+                best_len, best_at = i - run_at, run_at
+            run_at = None
+    east_col = (best_at - 1 + start) % w
+    west_col = (best_at + best_len + start) % w
+    columns = w - best_len
+    return {"west": round(-180.0 + west_col * step, 6),
+            "east": round(-180.0 + (east_col + 1) * step, 6),
+            "lon_span_deg": round(columns * step, 6),
+            "crosses_date_line": bool(west_col > east_col),
+            "encircles": False}
+
+
+def _centroid(grid, rows, cols):
+    weights = grid.cell_area_km2[rows, cols]
+    centre = np.average(grid.xyz[rows, cols], axis=0, weights=weights)
+    centre /= max(float(np.linalg.norm(centre)), 1e-12)
+    return (float(np.rad2deg(np.arcsin(np.clip(centre[2], -1.0, 1.0)))),
+            float(np.rad2deg(np.arctan2(centre[1], centre[0]))))
+
+
+def landmass_bounds(grid, rows, cols) -> Dict[str, Any]:
+    """Latitude and longitude bounds (cell edges), area-weighted centroid and
+    area of the cells ``rows, cols``."""
+    dlat = 180.0 / grid.h
+    occupied = np.zeros(grid.w, dtype=bool)
+    occupied[cols] = True
+    lat, lon = _centroid(grid, rows, cols)
+    return {"area_km2": round(float(grid.cell_area_km2[rows, cols].sum()), 1),
+            "cells": int(rows.size),
+            "centroid_lat": round(lat, 6), "centroid_lon": round(lon, 6),
+            "north": round(90.0 - int(rows.min()) * dlat, 6),
+            "south": round(90.0 - (int(rows.max()) + 1) * dlat, 6),
+            **lon_span(occupied)}
+
+
+def continent_bounds(grid, labels: np.ndarray,
+                     landmass_rows: Sequence[Mapping[str, Any]]) -> List[Dict[str, Any]]:
+    """``continent_bounds`` for world_summary.json: one row per continent, in
+    number order, with the label its cells carry in ``landmass_id``."""
+    labels = np.asarray(labels)
+    out = []
+    for number, label in sorted(number_labels(landmass_rows).items()):
+        row = landmass_rows[number - 1] if number - 1 < len(landmass_rows) else None
+        if not isinstance(row, Mapping) or float(row.get("area_km2") or 0.0) < CONTINENT_MIN_AREA_KM2:
+            continue
+        rows, cols = np.nonzero(labels == label)
+        if rows.size == 0:
+            continue
+        out.append({"number": number, "id": f"L{number}", "label": label,
+                    **landmass_bounds(grid, rows, cols)})
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Detail levels and frames
+# ---------------------------------------------------------------------------
+
+def world_cell_km(grid) -> float:
+    """The world's cell, north to south, in km."""
+    return math.pi * float(grid.radius_km) / grid.h
+
+
+def level_factor(grid, level: str) -> int:
+    """How many times finer than the world's cell a level's cells are."""
+    if level not in LEVELS:
+        raise ValueError(f"unknown detail level {level!r}")
+    target, cap = LEVELS[level]
+    ratio = world_cell_km(grid) / target
+    factor = 2 ** int(round(math.log2(ratio))) if ratio > 1.0 else 1
+    return int(min(max(factor, 1), cap))
+
+
+def _boundary_cells(grid, mask):
+    """Cells of ``mask`` with a neighbour off it, or on a polar row."""
+    inner = mask.copy()
+    inner[1:] &= mask[:-1]
+    inner[:-1] &= mask[1:]
+    inner[0] = False
+    inner[-1] = False
+    inner &= np.roll(mask, 1, axis=1) & np.roll(mask, -1, axis=1)
+    return np.nonzero(mask & ~inner)
+
+
+def _corners(grid, rows, cols):
+    """Latitude and longitude of the four corners of each cell."""
+    dlat, dlon = 180.0 / grid.h, 360.0 / grid.w
+    north = 90.0 - rows * dlat
+    west = -180.0 + cols * dlon
+    lat = np.concatenate([north, north, north - dlat, north - dlat])
+    lon = np.concatenate([west, west + dlon, west, west + dlon])
+    return lat, lon
+
+
+class ContinentFrame:
+    """A continent's frame at one detail level, and the tiles that cover it.
+
+    ``frame`` is the ``LAEAFrame``; ``tiles`` the 512-cell tiles that hold
+    land or the sea margin of land, row by row, each with its core
+    ``[row0, row1, col0, col1]`` and its halo (the core and 32 cells round
+    it, inside the frame).
+
+    ``reach_km`` is how far from the centre, on the plane, the continent's
+    land reaches plus the sea margin. A cell beyond it is open sea farther
+    than the margin from any of the continent's land: it is part of no
+    build and is read from the world. On a supercontinent the frame's
+    corners come near the centre's antipode, which the projection spreads
+    into a circle; the reach keeps those cells out (:meth:`inside`).
+    """
+
+    def __init__(self, frame, level: str, factor: int, tiles: List[Dict[str, Any]],
+                 grid_tiles: tuple, reach_km: float):
+        self.frame = frame
+        self.level = level
+        self.factor = factor
+        self.tiles = tiles
+        self.grid_tiles = grid_tiles
+        self.reach_km = reach_km
+
+    def inside(self, rows: slice = slice(None), cols: slice = slice(None)) -> np.ndarray:
+        """Which cells of the frame (or of its ``[rows, cols]``) lie within
+        the reach."""
+        f = self.frame
+        x, y = np.meshgrid(f.x_km[cols], f.y_km[rows])
+        return np.hypot(x, y) <= self.reach_km
+
+    @property
+    def cells(self) -> int:
+        """Cells inside the listed tiles' cores: what a build stores."""
+        return int(sum((t["core"][1] - t["core"][0]) * (t["core"][3] - t["core"][2])
+                       for t in self.tiles))
+
+    @property
+    def halo_cells(self) -> int:
+        """Cells inside the listed tiles' halos: what a build solves."""
+        return int(sum((t["halo"][1] - t["halo"][0]) * (t["halo"][3] - t["halo"][2])
+                       for t in self.tiles))
+
+    def describe(self) -> Dict[str, Any]:
+        f = self.frame
+        return {"level": self.level, "factor": self.factor,
+                "cell_km": round(f.cell_km, 6), "width": f.w, "height": f.h,
+                "tile_grid": list(self.grid_tiles), "tile_count": len(self.tiles),
+                "cells": self.cells}
+
+
+def _extent(grid, mask, lat0, lon0, std_cell_km):
+    """The frame's plane extent round the cells ``mask``, km: the land's
+    corners plus the sea margin, snapped outward to whole Standard cells."""
+    from .frames import LAEAFrame
+    probe = LAEAFrame(lat0, lon0, 1.0, 1, 1, float(grid.radius_km))
+    rows, cols = _boundary_cells(grid, mask)
+    x, y = probe.forward_km(*_corners(grid, rows, cols))
+    keep = np.isfinite(x) & np.isfinite(y)
+    if not keep.any():
+        raise ValueError("the landmass cannot be framed from its own centre")
+    x0 = float(x[keep].min()) - SEA_MARGIN_KM
+    x1 = float(x[keep].max()) + SEA_MARGIN_KM
+    y0 = float(y[keep].min()) - SEA_MARGIN_KM
+    y1 = float(y[keep].max()) + SEA_MARGIN_KM
+    i0, i1 = math.floor(x0 / std_cell_km), math.ceil(x1 / std_cell_km)
+    j0, j1 = math.floor(y0 / std_cell_km), math.ceil(y1 / std_cell_km)
+    # The plane holds the sphere inside two radii of the centre.
+    reach = min(float(np.hypot(x[keep], y[keep]).max()) + SEA_MARGIN_KM,
+                2.0 * float(grid.radius_km))
+    return {"x_cells": (i0, i1), "y_cells": (j0, j1), "reach_km": reach,
+            "unreached_corners": int((~keep).sum())}
+
+
+def _needed_tiles(grid, frame, x, y, nx, ny):
+    """Which tiles hold land, or lie within the sea margin of land, given the
+    plane km ``x, y`` of every land cell's centre."""
+    tile_km = TILE_CELLS * frame.cell_km
+    if x.size == 0:
+        return set()
+    # A world cell's centre stands for the cell: reach half its diagonal more.
+    reach = SEA_MARGIN_KM + 0.5 * math.sqrt(2.0) * world_cell_km(grid)
+    steps = int(math.ceil(2.0 * reach / tile_km)) + 1
+    offsets = np.linspace(-reach, reach, steps)
+    found = set()
+    for dx in offsets:
+        tx = np.floor((x + dx - frame.x_min_km) / tile_km).astype(np.int64)
+        for dy in offsets:
+            ty = np.floor((frame.y_max_km - (y + dy)) / tile_km).astype(np.int64)
+            inside = (tx >= 0) & (tx < nx) & (ty >= 0) & (ty < ny)
+            found.update(np.unique(ty[inside] * nx + tx[inside]).tolist())
+    return found
+
+
+def frame_landmass_levels(grid, labels, label: int, levels: Sequence[str] = LEVEL_ORDER,
+                          land: Optional[np.ndarray] = None) -> Dict[str, ContinentFrame]:
+    """Frame the landmass ``label`` of ``labels`` at each detail level.
+
+    The centre is the landmass's area centroid; the extent covers its land
+    and :data:`SEA_MARGIN_KM` of sea, snapped to whole Standard cells so
+    every level shares it. ``land`` (every landmass, default ``labels > 0``)
+    decides which tiles are listed: every landmass in the frame is part of
+    the view, however small.
+    """
+    from .frames import LAEAFrame
+    labels = np.asarray(labels)
+    mask = labels == label
+    rows, cols = np.nonzero(mask)
+    if rows.size == 0:
+        raise ValueError(f"no landmass carries label {label}")
+    lat0, lon0 = _centroid(grid, rows, cols)
+    lat0, lon0 = round(lat0, 6), round(lon0, 6)
+    std_factor = level_factor(grid, "standard")
+    std_cell = world_cell_km(grid) / std_factor
+    extent = _extent(grid, mask, lat0, lon0, std_cell)
+    (i0, i1), (j0, j1) = extent["x_cells"], extent["y_cells"]
+    land = labels > 0 if land is None else np.asarray(land, dtype=bool)
+    land_rows, land_cols = np.nonzero(land)
+    x = y = None
+    out = {}
+    for level in levels:
+        factor = level_factor(grid, level)
+        per_std = factor // std_factor
+        width, height = (i1 - i0) * per_std, (j1 - j0) * per_std
+        frame = LAEAFrame(lat0, lon0, std_cell / per_std, width, height, float(grid.radius_km),
+                          x_min_km=i0 * std_cell, y_max_km=j1 * std_cell)
+        if x is None:
+            # Every level shares the projection, so the land is projected once.
+            x, y = frame.forward_km(grid.lat2d_deg[land_rows, land_cols],
+                                    grid.lon2d_deg[land_rows, land_cols])
+            # Land beyond the reach is farther than the margin from all of
+            # the continent's: not part of its view.
+            keep = np.isfinite(x) & np.isfinite(y)
+            keep[keep] = np.hypot(x[keep], y[keep]) <= extent["reach_km"]
+            x, y = x[keep], y[keep]
+        nx = -(-width // TILE_CELLS)
+        ny = -(-height // TILE_CELLS)
+        tiles = []
+        for index in sorted(_needed_tiles(grid, frame, x, y, nx, ny)):
+            ty, tx = divmod(index, nx)
+            r0, c0 = ty * TILE_CELLS, tx * TILE_CELLS
+            r1, c1 = min(r0 + TILE_CELLS, height), min(c0 + TILE_CELLS, width)
+            tiles.append({"id": f"{ty}-{tx}", "row": ty, "col": tx,
+                          "core": [r0, r1, c0, c1],
+                          "halo": [max(r0 - HALO_CELLS, 0), min(r1 + HALO_CELLS, height),
+                                   max(c0 - HALO_CELLS, 0), min(c1 + HALO_CELLS, width)]})
+        cf = ContinentFrame(frame, level, factor, tiles, (ny, nx), extent["reach_km"])
+        cf.unreached_corners = extent["unreached_corners"]
+        out[level] = cf
+    return out
+
+
+def frame_landmass(grid, labels, label: int, level: str = "standard",
+                   land: Optional[np.ndarray] = None) -> ContinentFrame:
+    """Frame the landmass ``label`` at one detail level
+    (:func:`frame_landmass_levels`)."""
+    return frame_landmass_levels(grid, labels, label, (level,), land)[level]
+
+
+def frame_continent(world_dir: str, number: int, level: str = "standard") -> ContinentFrame:
+    """A saved world's continent ``number`` framed at a detail level: its
+    ``LAEAFrame`` and its tiles, 512-cell cores with 32-cell halos."""
+    if level not in LEVELS:
+        raise ValueError(f"unknown detail level {level!r}")
+    return _find(analyse(world_dir), number)["frames"][level]
+
+
+def frame_description(cf: ContinentFrame) -> Dict[str, Any]:
+    """The frame's parameters, shared by every level."""
+    f = cf.frame
+    return {"projection": "lambert_azimuthal_equal_area",
+            "lat0": f.lat0, "lon0": f.lon0, "radius_km": f.radius_km,
+            "x_min_km": round(f.x_min_km, 6), "y_max_km": round(f.y_max_km, 6),
+            "width_km": round(f.w * f.cell_km, 6), "height_km": round(f.h * f.cell_km, 6),
+            "reach_km": round(cf.reach_km, 6),
+            "sea_margin_km": SEA_MARGIN_KM, "tile_cells": TILE_CELLS,
+            "halo_cells": HALO_CELLS}
+
+
+def in_frame(grid, cf: ContinentFrame, labels) -> Dict[int, Dict[str, int]]:
+    """Every landmass with a cell centre inside the frame and its reach:
+    label -> {"inside": cells inside, "cells": all its cells}."""
+    labels = np.asarray(labels)
+    frame = cf.frame
+    rows, cols = np.nonzero(labels > 0)
+    x, y = frame.forward_km(grid.lat2d_deg[rows, cols], grid.lon2d_deg[rows, cols])
+    with np.errstate(invalid="ignore"):
+        fx = (x - frame.x_min_km) / (frame.w * frame.cell_km)
+        fy = (frame.y_max_km - y) / (frame.h * frame.cell_km)
+        inside = ((fx >= 0) & (fx < 1) & (fy >= 0) & (fy < 1)
+                  & (np.hypot(x, y) <= cf.reach_km))
+    lab = labels[rows, cols].astype(np.int64)
+    total = np.bincount(lab)
+    held = np.bincount(lab[inside], minlength=total.size)
+    return {int(k): {"inside": int(held[k]), "cells": int(total[k])}
+            for k in np.flatnonzero(held)}
+
+
+# ---------------------------------------------------------------------------
+# Island membership
+# ---------------------------------------------------------------------------
+
+def island_membership(grid, labels, continent_labels: Mapping[int, int],
+                      crust=None, plate=None, realm=None) -> Dict[int, Dict[str, Any]]:
+    """Which continent each island belongs to, if any.
+
+    ``continent_labels`` maps a continent's label to its number. An island
+    (any other landmass) belongs to its nearest continent when it lies on
+    that continent's continental crust (the same connected piece of crust),
+    or mostly on a plate under at least :data:`PLATE_SHARE` of the
+    continent, or mostly in a realm that holds land on the continent.
+    Returns label -> {"nearest", "distance_km", "member", "reasons"}.
+    """
+    from .coast_metrics import components
+    from .sphere import jump_flood_distance
+    labels = np.asarray(labels).astype(np.int64)
+    if not continent_labels:
+        return {}
+    is_continent = np.isin(labels, list(continent_labels))
+    distance, nearest = jump_flood_distance(grid, is_continent, labels=labels)
+    area = np.asarray(grid.cell_area_km2, dtype=np.float64)
+    if area.shape != labels.shape:
+        area = np.broadcast_to(area, labels.shape)
+    flat_area = area.reshape(-1)
+    crust_piece = components(np.asarray(crust, dtype=bool)) if crust is not None else None
+    values, cells, starts = cells_by_label(labels)
+    own: Dict[int, Dict[str, set]] = {}
+    for value, i in zip(values.tolist(), range(len(values))):
+        if value not in continent_labels:
+            continue
+        flat = cells[starts[i]:starts[i + 1]]
+        found = {"crust": set(), "plates": set(), "realms": set()}
+        if crust_piece is not None:
+            piece = crust_piece.reshape(-1)[flat]
+            found["crust"] = set(np.unique(piece[piece >= 0]).tolist())
+        if plate is not None:
+            ids = np.asarray(plate).reshape(-1)[flat].astype(np.int64)
+            weights = np.bincount(ids - ids.min(), weights=flat_area[flat])
+            share = weights / max(float(weights.sum()), 1e-12)
+            found["plates"] = {int(k + ids.min()) for k in np.flatnonzero(share >= PLATE_SHARE)}
+        if realm is not None:
+            held = np.asarray(realm).reshape(-1)[flat]
+            found["realms"] = set(np.unique(held[held >= 0]).tolist())
+        own[value] = found
+
+    def majority(field, flat):
+        ids = np.asarray(field).reshape(-1)[flat].astype(np.int64)
+        ids = ids[ids >= 0]
+        if ids.size == 0:
+            return None
+        found, counts = np.unique(ids, return_counts=True)
+        return int(found[np.argmax(counts)])
+
+    out = {}
+    flat_distance, flat_nearest = distance.reshape(-1), nearest.reshape(-1)
+    for value, i in zip(values.tolist(), range(len(values))):
+        if value == 0 or value in continent_labels:
+            continue
+        flat = cells[starts[i]:starts[i + 1]]
+        at = flat[int(np.argmin(flat_distance[flat]))]
+        near = int(flat_nearest[at])
+        reasons = []
+        held = own.get(near, {})
+        if crust_piece is not None:
+            piece = crust_piece.reshape(-1)[flat]
+            if held.get("crust") and set(np.unique(piece[piece >= 0]).tolist()) & held["crust"]:
+                reasons.append("crust")
+        if plate is not None and majority(plate, flat) in held.get("plates", ()):
+            reasons.append("plate")
+        if realm is not None:
+            whose = majority(realm, flat)
+            if whose is not None and whose in held.get("realms", ()):
+                reasons.append("realm")
+        out[value] = {"nearest": continent_labels[near],
+                      "distance_km": round(float(flat_distance[at]), 1),
+                      "member": bool(reasons), "reasons": reasons}
+    return out
+
+
+# ---------------------------------------------------------------------------
+# A saved world's continents
+# ---------------------------------------------------------------------------
+
+class ContinentsUnavailable(Exception):
+    """The world has no saved continent labels (made before continent maps)."""
+
+
+def generation_digest(world_dir: str) -> str:
+    """The content digest of the world's saved arrays: a continent map is
+    out of date once it changes. Cached by the file's identity."""
+    from .freshness import file_hash
+    return file_hash(os.path.join(world_dir, "world_data.npz"))
+
+
+def world_revision(world_dir: str) -> str:
+    from .editable_terrain import revision_token
+    return revision_token(world_dir)
+
+
+_ANALYSES: "OrderedDict[tuple, Dict[str, Any]]" = OrderedDict()
+_ANALYSES_LOCK = threading.Lock()
+_ANALYSES_KEPT = 4
+
+
+def _analyse(world_dir: str, digest: str) -> Dict[str, Any]:
+    from .field_source import WorldFieldSource
+    from .manifest import read_json
+    source = WorldFieldSource(world_dir)
+    wanted = (LANDMASS_FIELD, "land", "continental_crust", "plate_id", "realm")
+    fields = source.fields([name for name in wanted if name in source.available()])
+    if LANDMASS_FIELD not in fields.files:
+        raise ContinentsUnavailable(
+            "This world was made before continent maps. Update it to this version first.")
+    grid = source.frame.grid
+    labels = np.asarray(fields[LANDMASS_FIELD])
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    bounds = [row for row in summary.get("continent_bounds") or [] if isinstance(row, Mapping)]
+    continent_labels = {int(row["label"]): int(row["number"]) for row in bounds}
+    membership = island_membership(
+        grid, labels, continent_labels,
+        crust=fields["continental_crust"] if "continental_crust" in fields.files else None,
+        plate=fields["plate_id"] if "plate_id" in fields.files else None,
+        realm=fields["realm"] if "realm" in fields.files else None)
+    rows = summary.get("landmasses") or []
+    label_numbers = {label: number for number, label in number_labels(rows).items()}
+    names = ((summary.get("names") or {}).get("continents") or {})
+    continents = []
+    for row in bounds:
+        number, label = int(row["number"]), int(row["label"])
+        frames = frame_landmass_levels(grid, labels, label)
+        seen = in_frame(grid, frames["standard"], labels)
+        continents.append({"bounds": dict(row), "number": number, "label": label,
+                           "name": names.get(f"L{number}"), "frames": frames,
+                           "in_frame": seen})
+    return {"grid": grid, "labels": labels, "continents": continents,
+            "membership": membership, "label_numbers": label_numbers,
+            "landmass_rows": rows, "digest": digest}
+
+
+def analyse(world_dir: str) -> Dict[str, Any]:
+    """Every continent of a saved world framed, with its islands; kept for
+    the few worlds read last, keyed by the saved arrays' digest and the
+    summary (a rename changes the names, not the arrays)."""
+    from .freshness import input_stamp
+    digest = generation_digest(world_dir)
+    key = (os.path.realpath(world_dir), digest, input_stamp(world_dir, ("world_summary.json",)))
+    with _ANALYSES_LOCK:
+        if key in _ANALYSES:
+            _ANALYSES.move_to_end(key)
+            return _ANALYSES[key]
+    result = _analyse(world_dir, digest)
+    with _ANALYSES_LOCK:
+        _ANALYSES[key] = result
+        while len(_ANALYSES) > _ANALYSES_KEPT:
+            _ANALYSES.popitem(last=False)
+    return result
+
+
+def _landmass_entry(analysis, label: int) -> Dict[str, Any]:
+    grid, labels = analysis["grid"], analysis["labels"]
+    rows, cols = np.nonzero(labels == label)
+    number = analysis["label_numbers"].get(label)
+    return {"label": label, "number": number,
+            "id": f"L{number}" if number is not None else None,
+            **landmass_bounds(grid, rows, cols)}
+
+
+def _island_views(analysis, continent) -> List[Dict[str, Any]]:
+    """The member islands not wholly inside the continent's frame."""
+    out = []
+    seen = continent["in_frame"]
+    for label, entry in sorted(analysis["membership"].items()):
+        if not entry["member"] or entry["nearest"] != continent["number"]:
+            continue
+        held = seen.get(label)
+        if held is not None and held["inside"] == held["cells"]:
+            continue
+        out.append({**_landmass_entry(analysis, label),
+                    "in_frame": "partly" if held else "outside",
+                    "distance_km": entry["distance_km"], "reasons": entry["reasons"]})
+    out.sort(key=lambda row: (-row["area_km2"], row["label"]))
+    return out
+
+
+def _in_frame_rows(analysis, continent) -> List[Dict[str, Any]]:
+    numbers = {c["label"]: c["number"] for c in analysis["continents"]}
+    rows = []
+    for label, held in sorted(continent["in_frame"].items()):
+        entry = analysis["membership"].get(label)
+        rows.append({"label": label, "number": analysis["label_numbers"].get(label),
+                     "continent": numbers.get(label),
+                     "whole": held["inside"] == held["cells"],
+                     "member": label == continent["label"] or bool(
+                         entry and entry["member"] and entry["nearest"] == continent["number"])})
+    return rows
+
+
+def estimate(cf: ContinentFrame) -> Dict[str, Any]:
+    """Size and time of building one level, whole and per tile (an
+    estimate: see :data:`ESTIMATE_BASIS`)."""
+    tiles = max(len(cf.tiles), 1)
+    solve = cf.halo_cells * SECONDS_PER_CELL
+    return {"cells": cf.cells, "tiles": len(cf.tiles),
+            "seconds": round(SECONDS_TO_READ_WORLD + solve, 1),
+            "seconds_per_tile": round(solve / tiles, 2),
+            "disk_bytes": int(cf.cells * DISK_BYTES_PER_CELL),
+            "peak_bytes_per_tile": int((TILE_CELLS + 2 * HALO_CELLS) ** 2 * PEAK_BYTES_PER_CELL),
+            "estimated": True}
+
+
+def record_path(world_dir: str, number: int) -> str:
+    return os.path.join(world_dir, CACHE_DIR, str(int(number)), RECORD_NAME)
+
+
+def build_record(world_dir: str, analysis, continent) -> Dict[str, Any]:
+    """The continent's record as this world frames it, before anything is
+    generated: a pure function of the saved world, so it is written again
+    byte for byte when missing."""
+    levels = {}
+    for level in LEVEL_ORDER:
+        cf = continent["frames"][level]
+        levels[level] = {**cf.describe(),
+                         "tiles": [{**tile, "digest": None} for tile in cf.tiles]}
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "algorithm": ALGORITHM,
+        "world": {"generation_digest": analysis["digest"],
+                  "revision": world_revision(world_dir)},
+        "continent": {"number": continent["number"], "id": f"L{continent['number']}",
+                      "label": continent["label"], "bounds": continent["bounds"]},
+        "frame": frame_description(continent["frames"]["standard"]),
+        "levels": levels,
+        "landmasses_in_frame": _in_frame_rows(analysis, continent),
+        "island_views": _island_views(analysis, continent),
+        "status": "not_generated",
+        "generated_levels": [],
+    }
+
+
+def status_of(stored: Optional[Mapping[str, Any]], analysis) -> str:
+    """not_generated, generated or out_of_date, from a stored record."""
+    if not isinstance(stored, Mapping) or stored.get("status") != "generated":
+        return "not_generated"
+    world = stored.get("world") or {}
+    if (world.get("generation_digest") != analysis["digest"]
+            or stored.get("algorithm") != ALGORITHM):
+        return "out_of_date"
+    return "generated"
+
+
+def _find(analysis, number: int):
+    for continent in analysis["continents"]:
+        if continent["number"] == int(number):
+            return continent
+    raise KeyError(f"This world has no continent {number}")
+
+
+def continent_record(world_dir: str, number: int) -> Dict[str, Any]:
+    """The continent's record, written to its cache when missing or when the
+    world it was framed from has changed and nothing was generated on it."""
+    from .manifest import atomic_write_json, read_json
+    analysis = analyse(world_dir)
+    continent = _find(analysis, number)
+    path = record_path(world_dir, number)
+    stored = read_json(path, None)
+    status = status_of(stored, analysis)
+    if status != "not_generated":
+        # Generated work is never written over here; phase C2 updates it.
+        return {**stored, "status": status}
+    record = build_record(world_dir, analysis, continent)
+    if stored != record:
+        try:
+            atomic_write_json(path, record)
+        except OSError:
+            # A world folder that cannot be written (a kept version on a
+            # read-only disk) still answers; the record is derived.
+            pass
+    return record
+
+
+def list_continents(world_dir: str) -> Dict[str, Any]:
+    """Every continent: number, name, area, bounds, frame size per level
+    with its estimate, status and island-view candidates."""
+    analysis = analyse(world_dir)
+    out = []
+    for continent in analysis["continents"]:
+        record = continent_record(world_dir, continent["number"])
+        levels = {}
+        for level in LEVEL_ORDER:
+            cf = continent["frames"][level]
+            levels[level] = {**cf.describe(), "estimate": estimate(cf)}
+        out.append({"number": continent["number"], "id": f"L{continent['number']}",
+                    "name": continent["name"],
+                    "area_km2": continent["bounds"]["area_km2"],
+                    "bounds": continent["bounds"],
+                    "frame": record["frame"],
+                    "levels": levels,
+                    "status": record["status"],
+                    "landmasses_in_frame": len(continent["in_frame"]),
+                    "island_views": record["island_views"]})
+    return {"schema_version": SCHEMA_VERSION, "algorithm": ALGORITHM,
+            "generation_digest": analysis["digest"],
+            "estimate_basis": ESTIMATE_BASIS, "continents": out}

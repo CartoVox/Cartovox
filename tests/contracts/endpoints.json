@@ -369,6 +369,8 @@
     "GET /api/worlds/{world_id}/coast-lab/image": {"service": "world.coast_lab", "side_effect": "read-only-computation"},
     "GET /api/worlds/{world_id}/coast-lab/section": {"service": "world.coast_lab", "side_effect": "read-only-computation"},
     "GET /api/worlds/{world_id}/codex/zip": {"service": "world.codex", "side_effect": "read-only"},
+    "GET /api/worlds/{world_id}/continents": {"service": "world.continents", "side_effect": "local-cache-write"},
+    "GET /api/worlds/{world_id}/continents/{path}": {"service": "world.continents", "side_effect": "local-cache-write"},
     "GET /api/worlds/{world_id}/deposits": {"service": "world.deposits", "side_effect": "local-cache-write"},
     "GET /api/worlds/{world_id}/divisions": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/domestication": {"service": "world.domestication", "side_effect": "read-only"},

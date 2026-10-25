@@ -1,0 +1,307 @@
+"""Continents: saved labels, frames, island membership, records and routes
+(docs/continent-maps.md, phase C1)."""
+
+import json
+import math
+import os
+
+import numpy as np
+import pytest
+
+from world import continents as cn
+from world.analysis import label_components
+from world.coast_metrics import components
+from world.sphere import Grid
+
+RADIUS = 6100.0
+
+
+def _labelled_world():
+    """A 72 x 36 world: a continent across the date line, a south polar cap
+    and four islands. Returns grid, land, crust, plate, realm."""
+    grid = Grid(72, 36, RADIUS)
+    land = np.zeros((grid.h, grid.w), dtype=bool)
+    land[10:21, 66:] = True          # the date-line continent, west half
+    land[10:21, :9] = True           # ... and east half
+    land[33:, :] = True              # the south polar cap
+    land[22, 3] = True               # an island beside the date-line continent
+    land[4, 40] = True               # a lone island far from both
+    land[30, 30] = True              # an island off the polar cap
+    land[22, 12] = True              # another island off the date-line continent
+    crust = np.zeros((grid.h, grid.w), dtype=bool)
+    crust[9:24, 64:] = True
+    crust[9:24, :10] = True          # the date-line continent's shelf takes in (22, 3)
+    plate = np.zeros((grid.h, grid.w), dtype=np.int16)
+    plate[25:, :] = 1                # the polar cap's plate, and (30, 30) on it
+    plate[:9, :] = 2                 # the lone island's plate
+    plate[22, 12] = 3                # an island on a plate of its own
+    realm = np.full((grid.h, grid.w), -1, dtype=np.int16)
+    realm[10:21, 66:] = 0
+    realm[10:21, :9] = 0
+    realm[22, 12] = 0                # held by the date-line continent's realm
+    return grid, land, crust, plate, realm
+
+
+def _rows(grid, labels, order=None):
+    """The summary's landmass rows as write_worldbook numbers them."""
+    from world.analysis import LANDMASS_LIST_MIN_AREA_KM2, numbered
+    _lab, comps = label_components(grid, labels > 0, min_area_km2=LANDMASS_LIST_MIN_AREA_KM2)
+    rank_of = {id(c): rank + 1 for rank, c in enumerate(comps)}
+    return [{"rank": number, "label": rank_of[id(c)], "area_km2": c["area_km2"]}
+            for number, c in numbered(comps, order)]
+
+
+def test_labels_are_label_components_ranked_by_area():
+    rng = np.random.default_rng(4)
+    for shape in ((18, 36), (36, 72)):
+        grid = Grid(shape[1], shape[0], RADIUS)
+        land = rng.random(shape) < 0.45
+        land[:, 0] = land[:, -1] = True      # land across the date line
+        land[0] = True                       # a polar row
+        labels = cn.landmass_labels(grid, land)
+        assert labels.dtype == np.uint16
+        assert np.array_equal(labels > 0, land)
+        lab, comps = label_components(grid, land)
+        for rank, comp in enumerate(comps):
+            cells = comp["cells"]
+            assert set(labels[cells[:, 0], cells[:, 1]].tolist()) == {rank + 1}
+        # Independently: the pieces a union-find finds, four-connected and
+        # wrapping in longitude, are exactly the labels.
+        pieces = components(land)
+        assert len(np.unique(labels[land])) == int(pieces.max()) + 1
+        east = land & np.roll(land, -1, axis=1)
+        assert np.array_equal(labels[east], np.roll(labels, -1, axis=1)[east])
+        south = land[:-1] & land[1:]
+        assert np.array_equal(labels[:-1][south], labels[1:][south])
+        areas = [grid.cell_area_km2[labels == k].sum() for k in range(1, len(comps) + 1)]
+        assert areas == sorted(areas, reverse=True)
+
+
+def test_longitude_bounds_cross_the_date_line_and_encircle_the_pole():
+    grid, land, *_ = _labelled_world()
+    labels = cn.landmass_labels(grid, land)
+    rows = _rows(grid, labels)
+    bounds = {row["number"]: row for row in cn.continent_bounds(grid, labels, rows)}
+    assert set(bounds) == {1, 2}
+    across = next(row for row in bounds.values() if not row["encircles"])
+    assert across["crosses_date_line"]
+    assert (across["west"], across["east"], across["lon_span_deg"]) == (150.0, -135.0, 75.0)
+    assert (across["north"], across["south"]) == (40.0, -15.0)
+    cap = next(row for row in bounds.values() if row["encircles"])
+    assert (cap["west"], cap["east"], cap["lon_span_deg"]) == (-180.0, 180.0, 360.0)
+    assert cap["south"] == -90.0 and cap["centroid_lat"] == pytest.approx(-90.0)
+
+
+def test_continent_numbers_follow_the_kept_feature_order():
+    grid, land, *_ = _labelled_world()
+    labels = cn.landmass_labels(grid, land)
+    swapped = _rows(grid, labels, order=[1, 0])
+    bounds = cn.continent_bounds(grid, labels, swapped)
+    # Number 1 names the second-largest landmass, so its cells carry label 2.
+    assert [(row["number"], row["label"]) for row in bounds] == [(1, 2), (2, 1)]
+    assert bounds[0]["area_km2"] < bounds[1]["area_km2"]
+    assert cn.number_labels(swapped)[1] == 2
+
+
+def test_detail_levels_follow_the_plan_table():
+    table = {720: (4, 8, 16), 360: (8, 16, 16), 180: (8, 16, 16)}
+    for height, factors in table.items():
+        grid = Grid(height * 2, height, 6371.0)
+        assert tuple(cn.level_factor(grid, level) for level in cn.LEVEL_ORDER) == factors
+    # A fine imported grid is never made coarser than itself.
+    assert cn.level_factor(Grid(8192, 4096, 6371.0), "standard") == 1
+
+
+def _neighbour_km(frame):
+    from world.frames import _great_circle_km
+    lat, lon = frame.lat_deg, frame.lon_deg
+    across = _great_circle_km(lat[:, :-1], lon[:, :-1], lat[:, 1:], lon[:, 1:], frame.radius_km)
+    down = _great_circle_km(lat[:-1], lon[:-1], lat[1:], lon[1:], frame.radius_km)
+    return across, down
+
+
+@pytest.mark.parametrize("which", ["date line", "polar"])
+def test_frames_have_no_seam_and_hold_their_land_with_the_sea_margin(which):
+    grid, land, *_ = _labelled_world()
+    labels = cn.landmass_labels(grid, land)
+    rows = _rows(grid, labels)
+    bounds = cn.continent_bounds(grid, labels, rows)
+    row = next(r for r in bounds if r["encircles"] == (which == "polar"))
+    frames = cn.frame_landmass_levels(grid, labels, row["label"])
+    standard = frames["standard"].frame
+    assert np.isfinite(standard.lat_deg).all() and np.isfinite(standard.lon_deg).all()
+    across, down = _neighbour_km(standard)
+    # No seam (no jump between neighbours) and no degenerate row (no row
+    # whose cells collapse together): every step is near one cell.
+    for steps in (across, down):
+        assert steps.max() < 1.6 * standard.cell_km
+        assert steps.min() > 0.6 * standard.cell_km
+    # Every cell of the continent lies inside, at least the margin from the
+    # edge and from the reach.
+    r, c = np.nonzero(labels == row["label"])
+    x, y = standard.forward_km(grid.lat2d_deg[r, c], grid.lon2d_deg[r, c])
+    assert np.hypot(x, y).max() <= frames["standard"].reach_km - cn.SEA_MARGIN_KM + 1e-6
+    assert (x - standard.x_min_km).min() >= cn.SEA_MARGIN_KM
+    assert (standard.x_min_km + standard.w * standard.cell_km - x).min() >= cn.SEA_MARGIN_KM
+    assert (standard.y_max_km - y).max() <= standard.h * standard.cell_km - cn.SEA_MARGIN_KM
+    assert (standard.y_max_km - y).min() >= cn.SEA_MARGIN_KM
+    # Every land cell in the frame is on a listed tile, at every level, and
+    # every level shares the extent, so finer cells nest in coarser ones.
+    for cf in frames.values():
+        f = cf.frame
+        assert (f.x_min_km, f.y_max_km) == (standard.x_min_km, standard.y_max_km)
+        assert f.w * f.cell_km == pytest.approx(standard.w * standard.cell_km)
+        listed = {(t["row"], t["col"]) for t in cf.tiles}
+        lr, lc = np.nonzero(land)
+        fx, fy = f.fractions(grid.lat2d_deg[lr, lc], grid.lon2d_deg[lr, lc])
+        inside = (fx >= 0) & (fx < 1) & (fy >= 0) & (fy < 1)
+        held = {(int(v * f.h) // cn.TILE_CELLS, int(u * f.w) // cn.TILE_CELLS)
+                for u, v in zip(fx[inside], fy[inside])}
+        assert held <= listed
+        for tile in cf.tiles:
+            r0, r1, c0, c1 = tile["core"]
+            h0, h1, g0, g1 = tile["halo"]
+            assert r1 - r0 <= cn.TILE_CELLS and c1 - c0 <= cn.TILE_CELLS
+            assert h0 == max(r0 - cn.HALO_CELLS, 0) and h1 == min(r1 + cn.HALO_CELLS, f.h)
+            assert g0 == max(c0 - cn.HALO_CELLS, 0) and g1 == min(c1 + cn.HALO_CELLS, f.w)
+
+
+def test_a_supercontinent_frame_keeps_the_far_corners_out_of_its_reach():
+    # Land round more than half the equator: the frame's corners come near
+    # the centre's antipode, where the projection spreads into a circle.
+    grid = Grid(72, 36, RADIUS)
+    land = np.zeros((grid.h, grid.w), dtype=bool)
+    land[12:24, 4:46] = True
+    land[4:12, 4:8] = True
+    land[24:32, 42:46] = True
+    labels = cn.landmass_labels(grid, land)
+    cf = cn.frame_landmass(grid, labels, 1)
+    f = cf.frame
+    assert not np.isfinite(f.lat_deg).all()
+    inside = cf.inside()
+    assert np.isfinite(f.lat_deg[inside]).all()
+    lat, lon = f.lat_deg.copy(), f.lon_deg.copy()
+    lat[~inside] = np.nan
+    from world.frames import _great_circle_km
+    across = _great_circle_km(lat[:, :-1], lon[:, :-1], lat[:, 1:], lon[:, 1:], f.radius_km)
+    down = _great_circle_km(lat[:-1], lon[:-1], lat[1:], lon[1:], f.radius_km)
+    # Within the reach the cells keep their area and stay within a factor of
+    # two of square; the stretch past it is never built.
+    for steps in (across, down):
+        assert np.nanmax(steps) < 2.0 * f.cell_km and np.nanmin(steps) > 0.5 * f.cell_km
+    # Every tile listed holds some cell within the reach.
+    for tile in cf.tiles:
+        r0, r1, c0, c1 = tile["core"]
+        assert cf.inside(slice(r0, r1), slice(c0, c1)).any()
+
+
+def test_an_island_belongs_by_crust_plate_or_realm_to_its_nearest_continent():
+    grid, land, crust, plate, realm = _labelled_world()
+    labels = cn.landmass_labels(grid, land)
+    rows = _rows(grid, labels)
+    bounds = cn.continent_bounds(grid, labels, rows)
+    numbers = {row["label"]: row["number"] for row in bounds}
+    across = next(row["number"] for row in bounds if not row["encircles"])
+    cap = next(row["number"] for row in bounds if row["encircles"])
+    found = cn.island_membership(grid, labels, numbers, crust=crust, plate=plate, realm=realm)
+
+    def at(r, c):
+        return found[int(labels[r, c])]
+
+    assert at(22, 3) == {**at(22, 3), "nearest": across, "member": True}
+    assert "crust" in at(22, 3)["reasons"]
+    assert at(30, 30)["nearest"] == cap and at(30, 30)["reasons"] == ["plate"]
+    assert at(22, 12)["nearest"] == across and at(22, 12)["reasons"] == ["realm"]
+    lone = at(4, 40)
+    assert not lone["member"] and lone["reasons"] == []
+    assert lone["distance_km"] > 1000
+
+
+def _saved_world(root, name="world_c1"):
+    """A saved world folder holding what the continents read."""
+    grid, land, crust, plate, realm = _labelled_world()
+    labels = cn.landmass_labels(grid, land)
+    rows = _rows(grid, labels)
+    world = root / name
+    world.mkdir(parents=True)
+    np.savez_compressed(world / "world_data.npz", elevation=np.where(land, 500.0, -3000.0).astype(np.float32),
+                        land=land, landmass_id=labels, continental_crust=crust,
+                        plate_id=plate, realm=realm)
+    bounds = cn.continent_bounds(grid, labels, rows)
+    summary = {"landmasses": rows, "continent_bounds": bounds,
+               "names": {"continents": {"L1": "Ostmark", "L2": "Ysmere"}}}
+    (world / "world_summary.json").write_text(json.dumps(summary))
+    (world / "world_config.json").write_text(json.dumps({"radius_km": RADIUS}))
+    (world / "world.json").write_text(json.dumps({"id": name, "active_revision": "r0002"}))
+    return world
+
+
+def test_records_are_a_derived_cache_written_again_byte_for_byte(tmp_path):
+    world = _saved_world(tmp_path)
+    listed = cn.list_continents(str(world))
+    assert [c["name"] for c in listed["continents"]] == ["Ostmark", "Ysmere"]
+    path = world / "continents" / "1" / "continent.json"
+    first = path.read_bytes()
+    record = json.loads(first)
+    assert record["status"] == "not_generated"
+    assert record["algorithm"] == cn.ALGORITHM
+    assert record["world"]["revision"] == "r0002"
+    assert record["world"]["generation_digest"] == listed["generation_digest"]
+    assert record["levels"]["standard"]["tiles"]
+    for continent in listed["continents"]:
+        assert set(continent["levels"]) == set(cn.LEVEL_ORDER)
+        assert continent["levels"]["standard"]["estimate"]["estimated"] is True
+    import shutil
+    shutil.rmtree(world / "continents")
+    cn._ANALYSES.clear()
+    cn.continent_record(str(world), 1)
+    assert path.read_bytes() == first
+    from world.storage import classify_path
+    assert classify_path("continents/1/continent.json") == "derived_cache"
+    # A rename reaches the listing though the arrays are unchanged.
+    summary = json.loads((world / "world_summary.json").read_text())
+    summary["names"]["continents"]["L1"] = "Ostmarch"
+    (world / "world_summary.json").write_text(json.dumps(summary))
+    assert cn.list_continents(str(world))["continents"][0]["name"] == "Ostmarch"
+
+
+def test_status_reads_generated_and_out_of_date_from_the_record(tmp_path):
+    world = _saved_world(tmp_path)
+    record = cn.continent_record(str(world), 2)
+    path = world / "continents" / "2" / "continent.json"
+    path.write_text(json.dumps({**record, "status": "generated"}))
+    assert cn.continent_record(str(world), 2)["status"] == "generated"
+    stale = {**record, "status": "generated",
+             "world": {**record["world"], "generation_digest": "0" * 64}}
+    path.write_text(json.dumps(stale))
+    assert cn.continent_record(str(world), 2)["status"] == "out_of_date"
+    # Generated work is never written over by a read.
+    assert json.loads(path.read_text())["world"]["generation_digest"] == "0" * 64
+
+
+def test_the_routes_answer_list_record_unknown_and_unlabelled_worlds(tmp_path):
+    from studio_routes.world_read import dispatch_world_read_route
+    world = _saved_world(tmp_path)
+
+    def get(path):
+        return dispatch_world_read_route(path, query={}, worlds_root=str(tmp_path))
+
+    listed = get("/api/worlds/world_c1/continents")
+    assert listed.status == 200
+    first = listed.body["continents"][0]
+    assert {"number", "name", "area_km2", "bounds", "levels", "status",
+            "island_views"} <= set(first)
+    assert {"width", "height", "tile_count", "estimate"} <= set(first["levels"]["standard"])
+    json.dumps(listed.body)
+    one = get("/api/worlds/world_c1/continents/2")
+    assert one.status == 200 and one.body["continent"]["number"] == 2
+    assert get("/api/worlds/world_c1/continents/9").status == 404
+    assert get("/api/worlds/world_c1/continents/L1").status == 404
+    # A world made before continent maps is told to update.
+    old = _saved_world(tmp_path, "world_old")
+    with np.load(old / "world_data.npz") as saved:
+        arrays = {name: saved[name] for name in saved.files if name != cn.LANDMASS_FIELD}
+    np.savez_compressed(old / "world_data.npz", **arrays)
+    answer = get("/api/worlds/world_old/continents")
+    assert answer.status == 409 and answer.body["needs_update"] is True
+    assert not os.path.exists(old / "continents")

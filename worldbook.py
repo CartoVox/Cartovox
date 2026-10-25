@@ -512,6 +512,9 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
     _, comps = label_components(grid, L, min_area_km2=LANDMASS_LIST_MIN_AREA_KM2)
     cont_rows, island_rows = [], []
     stats["landmasses"] = []
+    # The label each landmass's cells carry in the saved landmass_id
+    # (world/continents.py): its place in the area ranking, plus one.
+    labels = {id(c): rank + 1 for rank, c in enumerate(comps)}
     for i, c in numbered(comps, order.get("continents")):
         cells = c["cells"]
         e = elev[cells[:, 0], cells[:, 1]]
@@ -520,6 +523,7 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
         weights = area[cells[:, 0], cells[:, 1]]
         rec = {
             "rank": i,
+            "label": labels[id(c)],
             "area_km2": c["area_km2"],
             "centroid": fmt_coord(c["centroid_lat"], c["centroid_lon"]),
             "lat_range": [c["lat_min"], c["lat_max"]],

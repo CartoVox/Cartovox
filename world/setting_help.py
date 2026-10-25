@@ -293,6 +293,9 @@ MODULE_SYSTEM: Dict[str, str] = {
     "regional_refinement_simulation": "zoom",
     # Nested refinement derives the child's inputs from its immediate parent.
     "regional_inheritance": "zoom",
+    # Frames each continent of a saved world for a continent map, finer than
+    # the world as the zoom is; it reads the saved world, not the settings.
+    "continents": "zoom",
     # A saved sheet drawn again at 2-4x its size: the zoom's own promise.
     "sheet_density": "zoom",
     "regions": "zoom",

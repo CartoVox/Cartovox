@@ -24,6 +24,8 @@ FIELD_METADATA: Dict[str, Dict[str, str]] = {
     "drainage_terrain_before_m": {"title": "Terrain before bounded drainage repair", "units": "metres"},
     "elevation": {"title": "Surface elevation", "units": "metres"},
     "land": {"title": "Land mask", "units": "boolean, 1 land"},
+    "landmass_id": {"title": "Landmass each land cell belongs to", "units": "category, 0 is sea",
+                    "note": "The landmass's place in the area ranking plus one, four-connected and wrapping in longitude. world_summary.json's landmasses rows carry the label their number names."},
     "plate_id": {"title": "Tectonic plate identifier", "units": "category"},
     "boundary_type": {"title": "Plate boundary classification", "units": "category"},
     "boundary_intensity": {"title": "Relative boundary intensity", "units": "0 to 1.4, relative to the 96th percentile"},
@@ -249,6 +251,7 @@ CATEGORICAL_FIELDS = {
     "drainage_basin_id", "depression_id", "lake_id", "lake_regime_id",
     "channel_regime_id", "stream_order", "channel_morphology_id", "channel_bed_id", "aquifer_id",
     "physiographic_region", "ridge_skeleton_id", "ground_surface", "bio_realm", "dune_type_id",
+    "landmass_id",
 }
 BOOLEAN_FIELDS = {
     "land", "continental_crust", "is_river", "lake", "salt_pan",
@@ -341,7 +344,9 @@ DUNE_SIZE_FIELDS = frozenset({"dune_sand_thickness_m", "dune_height_m"})
 OPTIONAL_FIELDS = GEOLOGIC_FIELDS | DUNE_FIELDS | DUNE_SIZE_FIELDS | set(MOISTURE_STATE_FIELDS) | {
     "ground_surface", "lithology_authored", "delta_built_ground", "coastal_form_m", "outlet_incision_m", "bio_realm",
     "ice_thickness_m", "coastal_wear_m", "coastal_deposit_m", "coastal_deposit_kind",
-    "barrier_density", "spit_density", "reef_kind", "reef_density", "cay_density"}
+    "barrier_density", "spit_density", "reef_kind", "reef_density", "cay_density",
+    # Saved from Delta V13 on; a world made before it updates to get it.
+    "landmass_id"}
 # Frozen for v1. Adding a new optional export must not invalidate older v1
 # worlds. A changed required set needs a new archive version and reader branch.
 REQUIRED_V1_FIELDS = frozenset("""
@@ -432,7 +437,8 @@ def category_bounds() -> dict[str, tuple[int, int | None]]:
         "dune_type_id": len(DUNE_TYPES),
     }.items():
         bounds[name] = (0, size - 1)
-    for name in ("plate_id", "resource_diversity", "stream_order", "ridge_skeleton_id", "wild_crop_count"):
+    for name in ("plate_id", "resource_diversity", "stream_order", "ridge_skeleton_id", "wild_crop_count",
+                 "landmass_id"):
         bounds[name] = (0, None)
     bounds["farming_origin"] = (-1, None)
     return bounds

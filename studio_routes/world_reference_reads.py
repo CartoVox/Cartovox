@@ -283,6 +283,40 @@ def get_regional_projects(_world_id: str, world_dir: str, _query: Query,
         return JsonResponse({"error": str(exc)}, 400)
 
 
+def get_continents(_world_id: str, world_dir: str, _query: Query,
+                   _params: Mapping[str, str]) -> JsonResponse:
+    """Every continent of the world, framed for a continent map."""
+    from world.continents import ContinentsUnavailable, list_continents
+
+    try:
+        return JsonResponse(list_continents(world_dir))
+    except ContinentsUnavailable as exc:
+        return JsonResponse({"error": str(exc), "needs_update": True}, 409)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_continent(_world_id: str, world_dir: str, _query: Query,
+                  params: Mapping[str, str]) -> JsonResponse:
+    """One continent's record (``continents/<number>``): its frame, tiles,
+    islands and status."""
+    from world.continents import ContinentsUnavailable, continent_record
+
+    number = str(params.get("path") or "")
+    if not (number.isdigit() and len(number) <= 6):
+        return JsonResponse({"error": "A continent is named by its number"}, 404)
+    try:
+        return JsonResponse(continent_record(world_dir, int(number)))
+    except ContinentsUnavailable as exc:
+        return JsonResponse({"error": str(exc), "needs_update": True}, 409)
+    except (FileNotFoundError, KeyError) as exc:
+        return JsonResponse({"error": error_text(exc)}, 404)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 def get_chronicle_connections(_world_id: str, world_dir: str, query: Query,
                               _params: Mapping[str, str]) -> JsonResponse:
     from world.chronicle_connections import event_connections

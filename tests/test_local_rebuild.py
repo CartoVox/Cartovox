@@ -371,6 +371,25 @@ def test_a_local_rebuild_publishes_and_passes_every_check(worlds):
     assert health["counts"]["errors"] == 0
 
 
+def test_a_local_rebuild_saves_the_landmass_labels_of_the_land_it_saves(worlds):
+    from world.continents import landmass_labels
+    from world.species_ranges import saved_radius_km
+    from world.sphere import Grid
+    for world in (worlds.built, worlds.local):
+        saved = _fields(world, "land", "landmass_id")
+        land = saved["land"].astype(bool)
+        grid = Grid(land.shape[1], land.shape[0], saved_radius_km(str(world)))
+        assert np.array_equal(saved["landmass_id"], landmass_labels(grid, land))
+        summary = json.loads((world / "world_summary.json").read_text())
+        rows = summary["landmasses"]
+        assert summary["continent_bounds"]
+        for row in summary["continent_bounds"]:
+            assert rows[row["number"] - 1]["label"] == row["label"]
+            cells = saved["landmass_id"] == row["label"]
+            assert int(cells.sum()) == row["cells"]
+            assert float(grid.cell_area_km2[cells].sum()) == pytest.approx(row["area_km2"], abs=0.1)
+
+
 def test_a_local_rebuild_keeps_the_ground_for_the_next_one(worlds):
     from world.override import get_world_overrides
     from world.stage_checkpoint import would_resume_terrain

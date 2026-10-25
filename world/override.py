@@ -2678,6 +2678,13 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
                             biome_id, canopy, aridity, f"{out_dir}/WORLDBOOK.md",
                             fantasy=fant, settle=settle, names=book_names,
                             dunes=sim.dunes)
+    # Which landmass each cell is on, saved with the archive, and each
+    # continent's bounds (world/continents.py): what a continent map is
+    # framed from. Read off the land the archive saves, so a local rebuild
+    # keeps the two together.
+    from .continents import continent_bounds, landmass_labels
+    sim.landmass_id = landmass_labels(grid, land)
+    stats["continent_bounds"] = continent_bounds(grid, sim.landmass_id, stats["landmasses"])
     stats["region_briefs"] = region_report
     if built_places:
         stats["built_islands"] = _built.summary_rows(built_places, named.get("built") or {})
@@ -3834,6 +3841,7 @@ def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None
             climate_coupling_schema=np.array(sim.published["climate_coupling"]["schema_version"], dtype=np.int16),
             elevation=elev.astype(np.float32),
             land=land,
+            landmass_id=sim.landmass_id,
             plate_id=tec.plate_id.astype(np.int16),
             boundary_type=tec.btype,
             boundary_intensity=tec.b_intensity.astype(np.float32),
