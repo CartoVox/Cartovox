@@ -261,6 +261,25 @@ def _star_direction(cfg, sun, clock_fraction):
     return theta, rz(sun, -theta)
 
 
+def sun_direction(cfg, setup, day, hour):
+    """The substellar direction (a unit vector in the planet's own frame) on
+    ``day`` at ``hour`` of local solar time on the prime meridian.
+
+    The same geometry ``view`` places the sun by for an observer at
+    longitude 0, so the Satellite look's night side and this explorer's
+    daylight agree. ``cfg`` and ``setup`` are ``_saved_sky``'s.
+    """
+    clock_fraction = float(hour) / cfg.day_length_hours
+    sun = bodies(cfg, setup, float(day) + clock_fraction)[0]
+    return _star_direction(cfg, sun, clock_fraction)[1]
+
+
+def saved_sky(world_dir):
+    """The saved world's config, with its recorded orbit and light, and its
+    sky setup: what ``sun_direction`` reads."""
+    return _saved_sky(world_dir)
+
+
 def _surface(cfg, setup, layer, sun_geo, fixed):
     """The overview grid and its painted daylight, polar, aurora or impact layer."""
     h, w = OVERVIEW_SHAPE

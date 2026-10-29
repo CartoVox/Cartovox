@@ -93,7 +93,7 @@ EDGE_WARP_PX = 70.0
 TEXTURE_FREQUENCY = 6.0
 TEXTURE_OCTAVES = 8
 #: Rows of the sheet whose texture is drawn at once (bounds the memory).
-TEXTURE_BAND_ROWS = 128
+TEXTURE_BAND_ROWS = 64
 #: Storm swirl radius by kind, km, and how it grows with wind (m/s).
 CYCLONE_RADIUS_KM = 560.0
 FRONTAL_RADIUS_KM = 900.0
@@ -104,6 +104,8 @@ STORM_WINDOW_DAYS = 2.0
 #: light, and its darkness. Exaggerated on purpose (see the module note).
 SHADOW_OFFSET_PX = 3
 SHADOW_STRENGTH = 0.32
+#: The shadow's softness, pixels of the 2048 sheet.
+SHADOW_BLUR = 1.5
 
 
 def _season_fields(data, season):
@@ -266,15 +268,34 @@ def global_mean_cover(cover, latitude):
 # The weather year's storms
 # ---------------------------------------------------------------------------
 
+def _saved_config(world_dir):
+    from .config import load_saved_config
+    from .manifest import read_json
+    cfg, _ = load_saved_config(read_json(os.path.join(world_dir, "world_config.json"), {}))
+    return cfg
+
+
 def season_day(world_dir, season):
-    """The calendar day the saved season stands for (weather_year's steps),
-    and the loaded year; the day is None for a season the world lacks."""
-    from .weather_year import load_year, step_date
-    year = load_year(world_dir)
-    if season not in year.seasons:
-        return None, year
-    index = year.seasons.index(season)
-    return step_date(year, index, len(year.seasons))["day_of_year"], year
+    """The calendar day the saved season stands for, or None for a season
+    the world does not solve.
+
+    Weather Year's steps (``weather_year.step_date`` with one step per
+    season), read from the world's calendar and orbit alone, so a picture
+    of one season does not load the whole year's frames.
+    """
+    from .calendar import day_for_solar_longitude
+    from .weather_year import PHASE_ZERO_SOLAR_LONGITUDE_DEG
+    cfg = _saved_config(world_dir)
+    seasons = list(getattr(cfg, "seasons", ()) or SEASONS)
+    if season not in seasons:
+        return None
+    longitude = (PHASE_ZERO_SOLAR_LONGITUDE_DEG
+                 + 360.0 * seasons.index(season) / len(seasons)) % 360.0
+    day = round(day_for_solar_longitude(
+        longitude, float(getattr(cfg, "year_length_days", 365.25)),
+        float(getattr(cfg, "orbital_eccentricity", 0.0)),
+        float(getattr(cfg, "periapsis_phase_deg", 0.0))), 3)
+    return round(day, 2)
 
 
 def track_point(track, day, year_days, window=STORM_WINDOW_DAYS):
@@ -311,28 +332,63 @@ def track_point(track, day, year_days, window=STORM_WINDOW_DAYS):
             wind_a + (wind_b - wind_a) * f)
 
 
+def storm_year(world_dir):
+    """The weather year's storm tracks, as the clouds need them.
+
+    ``{"available", "year_days", "day_hours", "events": [{"kind", "name",
+    "track"}]}``. Reading the year traces every storm through every saved
+    frame, so it is done once per revision of the cloud inputs and kept
+    beside the cloud pictures in the map-tile cache.
+    """
+    from pathlib import Path
+    from .manifest import atomic_write_json, read_json
+    cache_dir = Path(world_dir) / ".map-tiles"
+    if cache_dir.is_symlink():
+        raise OSError("The tile cache must be inside the saved world.")
+    stamp = revision(world_dir)
+    path = cache_dir / f"storms-{stamp}.json"
+    with _LOCK:
+        drawing = _DRAWING.setdefault(str(path), threading.Lock())
+    with drawing:
+        kept = read_json(str(path), None)
+        if isinstance(kept, dict) and kept.get("revision") == stamp:
+            return kept
+        from .weather_events import weather_events
+        cfg = _saved_config(world_dir)
+        try:
+            events = weather_events(world_dir)
+        except LookupError:
+            events = {"available": False}
+        out = {"revision": stamp, "available": bool(events.get("available")),
+               "year_days": float(getattr(cfg, "year_length_days", 365.25)),
+               "day_hours": float(getattr(cfg, "day_length_hours", 24.0) or 24.0),
+               "events": [{"kind": event["kind"], "name": event.get("name"),
+                           "track": [{key: point[key] for key in ("day", "lat", "lon", "wind")
+                                      if key in point} for point in event.get("track") or []]}
+                          for event in events.get("events") or []]}
+        if revision(world_dir) == stamp:
+            cache_dir.mkdir(exist_ok=True)
+            atomic_write_json(str(path), out)
+        return out
+
+
 def season_storms(world_dir, season, hours=0.0):
     """The weather year's storms near this season's date, where they stand.
 
     Each is ``{"kind", "name", "lat", "lon", "wind"}``. Empty when the world
     keeps no weather year.
     """
-    from .weather_events import weather_events
-    try:
-        day, year = season_day(world_dir, season)
-    except LookupError:
-        return []
+    day = season_day(world_dir, season)
     if day is None:
         return []
-    events = weather_events(world_dir)
-    if not events.get("available"):
+    year = storm_year(world_dir)
+    if not year["available"]:
         return []
-    year_days = float(year.orbit["year_length_days"])
-    day_hours = float(year.orbit.get("day_length_hours") or 24.0)
-    when = (day + float(hours) / day_hours) % year_days
+    year_days = year["year_days"]
+    when = (day + float(hours) / year["day_hours"]) % year_days
     storms = []
-    for event in events.get("events") or []:
-        stood = track_point(event.get("track") or [], when, year_days)
+    for event in year["events"]:
+        stood = track_point(event["track"], when, year_days)
         if stood is None:
             continue
         lat, lon, wind = stood
@@ -345,11 +401,12 @@ def season_storms(world_dir, season, hours=0.0):
 # Drawing
 # ---------------------------------------------------------------------------
 
-def _sphere(width, height):
-    """Unit vectors and latitude/longitude (radians) of each sheet pixel."""
+def _sphere(width, height, rows=slice(None)):
+    """Unit vectors and latitude/longitude (radians) of the sheet's pixels in
+    ``rows``."""
     lon = ((np.arange(width) + 0.5) / width * 2.0 - 1.0) * np.pi
     lat = (0.5 - (np.arange(height) + 0.5) / height) * np.pi
-    lat2, lon2 = np.meshgrid(lat.astype(np.float32), lon.astype(np.float32), indexing="ij")
+    lat2, lon2 = np.meshgrid(lat[rows].astype(np.float32), lon.astype(np.float32), indexing="ij")
     cos_lat = np.cos(lat2)
     return (cos_lat * np.cos(lon2), cos_lat * np.sin(lon2), np.sin(lat2)), lat2, lon2
 
@@ -393,17 +450,46 @@ def _fbm(points, table, base, octaves, gain=0.55):
     return total / norm
 
 
-def _upsample(values, width, height):
-    """A frame-grid field drawn on the sheet: bilinear, longitude wrapping."""
-    from .grid_sampling import linear_grid
-    return linear_grid(np.asarray(values, dtype=np.float32), (height, width)).astype(np.float32)
+def _upsampler(values, width, height):
+    """A frame-grid field drawn on the sheet, a band of rows at a time.
+
+    ``grid_sampling.linear_grid`` (bilinear, longitude wrapping, latitude
+    clamped) to the sheet's shape, in its own arithmetic, but returning
+    ``rows(band)`` for just the rows asked for: a whole sheet's float64
+    working planes held about a hundred megabytes per field.
+    """
+    source = np.asarray(np.asarray(values, dtype=np.float32), dtype=float)
+    h, w = source.shape
+    if source.shape == (height, width):
+        return lambda band: source[band].astype(np.float32)
+    # Scaled as linear_grid scales it, so the same numbers come out.
+    magnitude = max(float(np.max(np.abs(source))), np.finfo(float).tiny)
+    scaled = source / magnitude
+    low, high = scaled.min(), scaled.max()
+    y_all = np.clip((np.arange(height) + 0.5) * h / height - 0.5, 0, h - 1)
+    x = (np.arange(width) + 0.5) * w / width - 0.5
+    c = np.floor(x).astype(int)
+    fx = (x - c)[None, :]
+    left, right = c % w, (c + 1) % w
+
+    def rows(band):
+        y = y_all[band]
+        r = np.floor(y).astype(int)
+        fy = (y - r)[:, None]
+        lower = np.minimum(r + 1, h - 1)
+        top = scaled[np.ix_(r, left)] * (1 - fx) + scaled[np.ix_(r, right)] * fx
+        bottom = scaled[np.ix_(lower, left)] * (1 - fx) + scaled[np.ix_(lower, right)] * fx
+        out = top * (1 - fy) + bottom * fy
+        return (np.clip(out, low, high) * magnitude).astype(np.float32)
+    return rows
 
 
-def _displaced(field, dx, dy):
-    """``field`` read ``dx``, ``dy`` pixels away: bilinear, longitude wraps."""
+def _displaced(field, dx, dy, top=0):
+    """``field`` read ``dx``, ``dy`` pixels away, for the band of rows from
+    ``top`` that ``dx``, ``dy`` cover: bilinear, longitude wraps."""
     height, width = field.shape
     x = np.arange(width)[None, :] + dx
-    y = np.clip(np.arange(height)[:, None] + dy, 0.0, height - 1.001)
+    y = np.clip(np.arange(top, top + dx.shape[0])[:, None] + dy, 0.0, height - 1.001)
     x0, y0 = np.floor(x).astype(np.int64), np.floor(y).astype(np.int64)
     fx, fy = x - x0, y - y0
     x0 %= width
@@ -411,6 +497,35 @@ def _displaced(field, dx, dy):
     y1 = np.minimum(y0 + 1, height - 1)
     return ((field[y0, x0] * (1 - fx) + field[y0, x1] * fx) * (1 - fy)
             + (field[y1, x0] * (1 - fx) + field[y1, x1] * fx) * fy).astype(np.float32)
+
+
+def _blur_rows(values, sigma):
+    """``satellite.blur`` of a whole sheet, handed out a band of rows at a time.
+
+    The same separable kernel and the same sums in the same order, so the
+    same numbers; the across pass is kept whole (one plane) and the down
+    pass drawn per band, rather than the five whole planes blur holds.
+    """
+    radius = max(1, int(np.ceil(3 * sigma)))
+    offsets = np.arange(-radius, radius + 1)
+    kernel = np.exp(-0.5 * (offsets / float(sigma)) ** 2)
+    kernel /= kernel.sum()
+    values = np.asarray(values, dtype=np.float32)
+    height = values.shape[0]
+    across = np.zeros_like(values)
+    for top in range(0, height, TEXTURE_BAND_ROWS):
+        rows = slice(top, top + TEXTURE_BAND_ROWS)
+        for offset, weight in zip(offsets, kernel):
+            across[rows] += weight * np.roll(values[rows], int(offset), axis=1)
+
+    def rows(band):
+        index = np.arange(height)[band]
+        out = np.zeros((len(index), values.shape[1]), dtype=np.float32)
+        for offset, weight in zip(offsets, kernel):
+            # The poles repeat, as blur pads them.
+            out += weight * across[np.clip(index + int(offset), 0, height - 1)]
+        return out
+    return rows
 
 
 def swirl_density(storms, lat, lon, spin, radius_km):
@@ -466,78 +581,92 @@ def cloud_sheet(world_dir, season, frame=0, width=SHEET_WIDTH):
         raise LookupError("This world keeps no saved seasons to read clouds from.")
     from .config import load_saved_config, rotation_sign
     from .manifest import read_json
-    from .satellite import blur
     cfg, _ = load_saved_config(read_json(os.path.join(world_dir, "world_config.json"), {}))
     height = width // 2
-    points, lat, lon = _sphere(width, height)
     table = _lattice(int(cfg.seed or 0))
     hours = float(int(frame) % DRIFT_FRAMES) * DRIFT_STEP_HOURS
-    # Cover is a smooth climatology; the edges of real cloud fields are
-    # ragged, so it is read through a gentle noise warp (EDGE_WARP_PX).
-    shifted = [points[0] + 0.31, points[1] - 0.17, points[2] + 0.53]
-    amount = _displaced(_upsample(cover["cover"], width, height),
-                        _fbm(points, table, 4.0, 3) * EDGE_WARP_PX * width / SHEET_WIDTH,
-                        _fbm(shifted, table, 4.0, 3) * EDGE_WARP_PX * width / SHEET_WIDTH)
-    u = _upsample(cover["wind_u"], width, height)
-    v = _upsample(cover["wind_v"], width, height)
-    # The wind as a direction on the sphere, for streaks and drift.
-    east = (-np.sin(lon), np.cos(lon), np.zeros_like(lon))
-    north = (-np.sin(lat) * np.cos(lon), -np.sin(lat) * np.sin(lon), np.cos(lat))
-    wind = [u * east[i] + v * north[i] for i in range(3)]
-    # Streaks lengthen with the wind and vanish in a calm, so they turn
-    # smoothly where the winds reverse rather than flipping at a latitude.
-    speed = np.maximum(np.sqrt(sum(w * w for w in wind)), STREAK_WIND_MS)
     radius_m = float(cfg.radius_km) * 1000.0
-
-    def texture_at(shift_hours):
-        # Carried downwind, then streaked along the wind. Drawn a band of
-        # rows at a time: the noise's lattice indices for a whole sheet at
-        # once held several hundred megabytes.
-        travel = shift_hours * 3600.0 / radius_m
-        out = np.empty(lat.shape, dtype=np.float32)
-        for top in range(0, height, TEXTURE_BAND_ROWS):
-            rows = slice(top, top + TEXTURE_BAND_ROWS)
-            moved = [points[i][rows] - wind[i][rows] * travel for i in range(3)]
-            streak = _fbm(moved, table, 3.0, 2)
-            warped = [moved[i] + wind[i][rows] / speed[rows] * streak * 0.08 for i in range(3)]
-            out[rows] = _fbm(warped, table, TEXTURE_FREQUENCY, TEXTURE_OCTAVES)
-        return out
-
-    if hours:
-        # Two texture phases a loop apart, faded so the loop is seamless.
-        period = DRIFT_FRAMES * DRIFT_STEP_HOURS
-        weight = hours / period
-        noise = texture_at(hours) * (1.0 - weight) + texture_at(hours - period) * weight
-    else:
-        noise = texture_at(0.0)
-    texture = np.clip(0.5 + noise * 1.35, 0.0, 1.0)
-    # Cover decides how much of the sky the texture fills; a cell is never
-    # a flat sheet, so even an overcast season keeps breaks in it.
-    soft = 0.11
-    density = np.clip((texture - (1.0 - 0.92 * amount) + soft) / (2.0 * soft), 0.0, 1.0)
-    density = density * density * (3.0 - 2.0 * density)
-    # Thickness: warm, wet air builds deep bright cloud; cold air thin cloud.
-    warm = np.clip((_upsample(cover["temperature"], width, height) + 35.0) / 45.0, 0.35, 1.0)
-    density = density * (0.45 + 0.55 * amount) * warm
+    period = DRIFT_FRAMES * DRIFT_STEP_HOURS
     storms = season_storms(world_dir, season, hours)
-    if storms:
-        swirl = swirl_density(storms, lat, lon, rotation_sign(cfg), float(cfg.radius_km))
-        # The swirl is cloud too: the same texture runs through its bands.
-        density = np.maximum(density, np.clip(swirl * (0.35 + 0.9 * texture), 0.0, 1.0))
-    # Inside a cloud field the tops are lumpy: thinner and greyer where the
-    # texture dips, so an overcast region still reads as cloud, not paint.
-    alpha = np.clip(density, 0.0, 1.0) ** 0.85 * (0.72 + 0.24 * texture)
+    spin = rotation_sign(cfg)
+    # The sheet is drawn a band of rows at a time: whole-sheet working
+    # planes (the noise's lattice indices, float64 resampling) held several
+    # hundred megabytes. Only the cover the edge warp reads across bands,
+    # and the alpha and brightness the shadow needs, are whole sheets.
+    cover_rows = _upsampler(cover["cover"], width, height)
+    wind_u, wind_v = (_upsampler(cover[key], width, height) for key in ("wind_u", "wind_v"))
+    temperature = _upsampler(cover["temperature"], width, height)
+    sky = np.empty((height, width), dtype=np.float32)
+    for top in range(0, height, TEXTURE_BAND_ROWS):
+        rows = slice(top, top + TEXTURE_BAND_ROWS)
+        sky[rows] = cover_rows(rows)
+    alpha = np.empty((height, width), dtype=np.float32)
+    brightness = np.empty((height, width), dtype=np.float32)
+    for top in range(0, height, TEXTURE_BAND_ROWS):
+        rows = slice(top, top + TEXTURE_BAND_ROWS)
+        points, lat, lon = _sphere(width, height, rows)
+        # Cover is a smooth climatology; the edges of real cloud fields are
+        # ragged, so it is read through a gentle noise warp (EDGE_WARP_PX).
+        shifted = [points[0] + 0.31, points[1] - 0.17, points[2] + 0.53]
+        amount = _displaced(sky, _fbm(points, table, 4.0, 3) * EDGE_WARP_PX * width / SHEET_WIDTH,
+                            _fbm(shifted, table, 4.0, 3) * EDGE_WARP_PX * width / SHEET_WIDTH, top)
+        u, v = wind_u(rows), wind_v(rows)
+        # The wind as a direction on the sphere, for streaks and drift.
+        east = (-np.sin(lon), np.cos(lon), np.zeros_like(lon))
+        north = (-np.sin(lat) * np.cos(lon), -np.sin(lat) * np.sin(lon), np.cos(lat))
+        wind = [u * east[i] + v * north[i] for i in range(3)]
+        # Streaks lengthen with the wind and vanish in a calm, so they turn
+        # smoothly where the winds reverse rather than flipping at a latitude.
+        speed = np.maximum(np.sqrt(sum(w * w for w in wind)), STREAK_WIND_MS)
+
+        def texture_at(shift_hours):
+            # Carried downwind, then streaked along the wind.
+            travel = shift_hours * 3600.0 / radius_m
+            moved = [points[i] - wind[i] * travel for i in range(3)]
+            streak = _fbm(moved, table, 3.0, 2)
+            warped = [moved[i] + wind[i] / speed * streak * 0.08 for i in range(3)]
+            return _fbm(warped, table, TEXTURE_FREQUENCY, TEXTURE_OCTAVES)
+
+        if hours:
+            # Two texture phases a loop apart, faded so the loop is seamless.
+            weight = hours / period
+            noise = texture_at(hours) * (1.0 - weight) + texture_at(hours - period) * weight
+        else:
+            noise = texture_at(0.0)
+        texture = np.clip(0.5 + noise * 1.35, 0.0, 1.0)
+        # Cover decides how much of the sky the texture fills; a cell is never
+        # a flat sheet, so even an overcast season keeps breaks in it.
+        soft = 0.11
+        density = np.clip((texture - (1.0 - 0.92 * amount) + soft) / (2.0 * soft), 0.0, 1.0)
+        density = density * density * (3.0 - 2.0 * density)
+        # Thickness: warm, wet air builds deep bright cloud; cold air thin cloud.
+        warm = np.clip((temperature(rows) + 35.0) / 45.0, 0.35, 1.0)
+        density = density * (0.45 + 0.55 * amount) * warm
+        if storms:
+            swirl = swirl_density(storms, lat, lon, spin, float(cfg.radius_km))
+            # The swirl is cloud too: the same texture runs through its bands.
+            density = np.maximum(density, np.clip(swirl * (0.35 + 0.9 * texture), 0.0, 1.0))
+        # Inside a cloud field the tops are lumpy: thinner and greyer where the
+        # texture dips, so an overcast region still reads as cloud, not paint.
+        alpha[rows] = np.clip(density, 0.0, 1.0) ** 0.85 * (0.72 + 0.24 * texture)
+        brightness[rows] = 0.78 + 0.1 * density + 0.12 * texture
+    del sky
     # Shadows fall away from the northwest light: south and east.
     shadow = np.roll(np.roll(alpha, SHADOW_OFFSET_PX, axis=1), SHADOW_OFFSET_PX, axis=0)
     shadow[:SHADOW_OFFSET_PX] = 0.0
-    shadow = blur(shadow, 1.5) * SHADOW_STRENGTH
-    out_alpha = alpha + shadow * (1.0 - alpha)
-    bright = (0.78 + 0.1 * density + 0.12 * texture)[..., None] * np.array(
-        (250.0, 251.0, 253.0), np.float32)
+    shadow_rows = _blur_rows(shadow, SHADOW_BLUR)
+    del shadow
+    out = np.empty((height, width, 4), dtype=np.uint8)
+    white = np.array((250.0, 251.0, 253.0), np.float32)
     dark = np.array((10.0, 14.0, 22.0), np.float32)
-    rgb = ((bright * alpha[..., None] + dark * (shadow * (1.0 - alpha))[..., None])
-           / np.maximum(out_alpha, 1e-6)[..., None])
-    return np.dstack((np.clip(rgb, 0, 255), np.clip(out_alpha * 255.0, 0, 255))).astype(np.uint8)
+    for top in range(0, height, TEXTURE_BAND_ROWS):
+        rows = slice(top, top + TEXTURE_BAND_ROWS)
+        a, s = alpha[rows], shadow_rows(rows) * SHADOW_STRENGTH
+        out_alpha = a + s * (1.0 - a)
+        rgb = ((brightness[rows][..., None] * white * a[..., None]
+                + dark * (s * (1.0 - a))[..., None]) / np.maximum(out_alpha, 1e-6)[..., None])
+        out[rows] = np.dstack((np.clip(rgb, 0, 255), np.clip(out_alpha * 255.0, 0, 255)))
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -584,11 +713,7 @@ def season_summary(world_dir, season):
         return {"available": False, "season": season,
                 "note": "This world keeps no saved seasons to read clouds from."}
     storms = season_storms(world_dir, season)
-    try:
-        day, _year = season_day(world_dir, season)
-    except LookupError:
-        # No complete weather year: the clouds still read the season.
-        day = None
+    day = season_day(world_dir, season)
     return {"available": True, "season": season, "revision": revision(world_dir),
             "day_of_year": day,
             "cover": round(global_mean_cover(cover["cover"], cover["latitude"]), 3),
@@ -631,23 +756,6 @@ def sheet_path(world_dir, season, frame=0):
             if _DRAWING.get(str(path)) is drawing and not drawing.locked():
                 del _DRAWING[str(path)]
     return path
-
-
-def composite_png(world_dir, sheet_png, season, *, projection="equirectangular",
-                  centre_lon=0.0):
-    """A map sheet (PNG bytes) with this season's still clouds drawn over it,
-    for a download of what the author sees. The clouds are warped as the
-    sheet was, then scaled to it."""
-    layer = cloud_layer(world_dir, season, 0, projection=projection, centre_lon=centre_lon)
-    with Image.open(io.BytesIO(sheet_png)) as sheet, Image.open(io.BytesIO(layer)) as clouds:
-        base = sheet.convert("RGBA")
-        over = clouds.convert("RGBA").resize(base.size, Image.Resampling.BICUBIC)
-        out = Image.alpha_composite(base, over)
-        if sheet.mode != "RGBA":
-            out = out.convert("RGB")
-    body = io.BytesIO()
-    out.save(body, format="PNG", compress_level=4)
-    return body.getvalue()
 
 
 def cloud_layer(world_dir, season, frame=0, *, projection="equirectangular", centre_lon=0.0):

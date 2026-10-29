@@ -25,6 +25,10 @@ SHORE_WINDOW_CELLS = 4
 #: A port in a river cell with the sea further than this is a river port.
 RIVER_PORT_COAST_KM = 60.0
 SETTLEMENT_READING_VERSION = 2
+#: Residents a settlement is planned for when the world saved none, by tier
+#: (a design estimate, not a census); the Satellite look's town lights read it too.
+DESIGN_POPULATION = {'Capital': 12000, 'Regional centre': 3000, 'Town': 800, 'Village': 250, 'Fort': 120}
+DESIGN_POPULATION_DEFAULT = 600
 
 
 def _json(folder, name, fallback):
@@ -669,7 +673,7 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
     population_source = ('saved settlement population' if population is not None and population>0 else
                          'design estimate for a realm capital' if capital else 'design estimate from settlement tier')
     if population is None or population<=0:
-        population = {'Capital':12000,'Regional centre':3000,'Town':800,'Village':250,'Fort':120}.get('Capital' if capital else site['tier'],600)
+        population = DESIGN_POPULATION.get('Capital' if capital else site['tier'], DESIGN_POPULATION_DEFAULT)
     if population>200000:population_source += '; capped at the 200,000-person local planner limit'
     population = max(1,min(200000,int(population)))
     # Where the world's water and roads run, measured from the town's recorded centre

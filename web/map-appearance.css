@@ -175,7 +175,9 @@
 
 @layer components {
 /* The Satellite look's clouds (map-satellite.js): two frames over the
-   sheet, cross-faded when Drift steps; zoom fades the whole layer. */
+   sheet, cross-faded when Drift steps; zoom fades the whole layer. The night
+   side cross-fades the same way when the hour moves, over the clouds; the
+   edge glow sits over both, a little beyond the sheet's box. */
 .map-satellite-controls {
   display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-2);
   margin:var(--space-2) 0 0; padding:0; border:0; min-width:0;
@@ -183,7 +185,9 @@
 .map-satellite-controls[hidden] { display:none; }
 .map-satellite-controls legend { margin-bottom:var(--space-1); padding:0; font-size:var(--text-sm); color:var(--ink-2); }
 .map-satellite-controls label { display:flex; gap:var(--space-2); align-items:center; min-width:0; font-size:var(--text-sm); line-height:1.4; }
-.map-satellite-controls .map-satellite-season { justify-content:space-between; }
+.map-satellite-controls :is(.map-satellite-season, .map-satellite-hour) { justify-content:space-between; }
+.map-satellite-controls output { font-variant-numeric:tabular-nums; color:var(--ink-2); }
+.map-satellite-hour-slider { width:100%; min-width:0; margin:0; }
 .map-satellite-controls select { min-width:0; max-width:60%; }
 .map-satellite-status { margin:0; font-size:var(--text-xs); line-height:1.35; color:var(--ink-3); overflow-wrap:anywhere; }
 .map-cloud-layer { position:absolute; z-index:1; pointer-events:none; transition:opacity .2s ease; }

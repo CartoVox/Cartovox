@@ -497,6 +497,8 @@
     "GET /api/worlds/{world_id}/roll-tables": {"service": "world.roll_tables", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/satellite-clouds": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/satellite-clouds/info": {"service": "world.manager", "side_effect": "read-only"},
+    "GET /api/worlds/{world_id}/satellite-edge": {"service": "world.manager", "side_effect": "read-only"},
+    "GET /api/worlds/{world_id}/satellite-night": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/scaled-map": {"service": "world.upsample", "side_effect": "local-cache-write"},
     "GET /api/worlds/{world_id}/sculpt-field": {"service": "world.sculpt_preview", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/settlement-catalog": {"service": "world.settlement_context", "side_effect": "read-only"},

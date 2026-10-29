@@ -548,15 +548,55 @@ def get_satellite_clouds(_world_id: str, world_dir: str, query: Query,
         return JsonResponse({"error": str(exc)}, 409)
 
 
-def _with_clouds(response: RouteResponse, world_dir: str, query: Query,
-                 view: str) -> RouteResponse:
-    """The relief sheet with the Satellite look's clouds drawn into it.
+def get_satellite_night(_world_id: str, world_dir: str, query: Query,
+                        _params: Mapping[str, str]) -> RouteResponse:
+    """The Satellite look's night side and town lights for a season's date at
+    an hour of the world's day (world/satellite_overlays.py).
 
-    Asked for by a download (``clouds=<season>``) while the author is looking
-    at the clouds; anything else passes through untouched.
+    A WebP with alpha, turned and projected as the map's own sheet is.
     """
-    season = query_value(query, "clouds", "") or ""
-    if not season or view != "relief" or getattr(response, "status", 200) != 200:
+    from world import satellite_overlays
+    try:
+        projection, _caption, centre_lon = _viewing(query, world_dir)
+        body = satellite_overlays.night_layer(
+            world_dir, query_value(query, "season", "midsummer"),
+            query_value(query, "hour", "0"), projection=projection, centre_lon=centre_lon)
+        return BinaryResponse(body, "image/webp", cache_control="private, no-cache",
+                              body_etag=True)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 409)
+    except (LookupError, ValueError, TypeError, KeyError, EOFError,
+            zipfile.BadZipFile) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_satellite_edge(_world_id: str, world_dir: str, query: Query,
+                       _params: Mapping[str, str]) -> RouteResponse:
+    """The Satellite look's edge: an atmosphere at the limb of a curved
+    projection, a vignette on a rectangular one (world/satellite_overlays.py)."""
+    from world import satellite_overlays
+    try:
+        projection, _caption, _centre_lon = _viewing(query, world_dir)
+        return BinaryResponse(satellite_overlays.edge_layer(projection), "image/webp",
+                              cache_control="private, no-cache", body_etag=True)
+    except (ValueError, TypeError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def _with_satellite_layers(response: RouteResponse, world_dir: str, query: Query,
+                           view: str) -> RouteResponse:
+    """The relief sheet with the Satellite look's layers drawn into it.
+
+    Asked for by a download while the author is looking at them: clouds
+    (``clouds=<season>``), the night side (``night=<hour>`` on
+    ``night_season``) and the edge glow (``edge=1``); anything else passes
+    through untouched.
+    """
+    clouds = query_value(query, "clouds", "") or ""
+    night = query_value(query, "night", "") or ""
+    edge = (query_value(query, "edge", "") or "") == "1"
+    if (not (clouds or night or edge) or view != "relief"
+            or getattr(response, "status", 200) != 200):
         return response
     from world.presentation import load_presentation
     if load_presentation(world_dir)["map_style"] != "satellite":
@@ -568,9 +608,11 @@ def _with_clouds(response: RouteResponse, world_dir: str, query: Query,
     else:
         return response
     try:
-        from world.satellite_clouds import composite_png
+        from world.satellite_overlays import composite_png
         projection, _caption, centre_lon = _viewing(query, world_dir)
-        return BinaryResponse(composite_png(world_dir, body, season, projection=projection,
+        night_at = ((query_value(query, "night_season", "midsummer"), night) if night else None)
+        return BinaryResponse(composite_png(world_dir, body, clouds=clouds or None, night=night_at,
+                                            edge=edge, projection=projection,
                                             centre_lon=centre_lon),
                               "image/png", cache_control="private, no-cache", body_etag=True)
     except (LookupError, ValueError) as exc:
@@ -579,11 +621,17 @@ def _with_clouds(response: RouteResponse, world_dir: str, query: Query,
 
 def get_satellite_clouds_info(_world_id: str, world_dir: str, query: Query,
                               _params: Mapping[str, str]) -> JsonResponse:
-    """What a season's clouds are drawn from: its cover and its storms."""
-    from world import satellite_clouds
+    """What a season's clouds and night side are drawn from: its cover and
+    storms, its date, the world's day and its lit towns."""
+    from world import satellite_clouds, satellite_overlays
     try:
-        return JsonResponse(satellite_clouds.season_summary(
-            world_dir, query_value(query, "season", "midsummer")))
+        season = query_value(query, "season", "midsummer")
+        summary = satellite_clouds.season_summary(world_dir, season)
+        try:
+            night = satellite_overlays.night_summary(world_dir, season)
+        except (LookupError, ValueError, TypeError, KeyError, OSError) as exc:
+            night = {"available": False, "note": str(exc)}
+        return JsonResponse({**summary, "night": night})
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 409)
     except (LookupError, ValueError, TypeError, KeyError, EOFError,
@@ -777,7 +825,7 @@ def get_world_file(_world_id: str, world_dir: str, query: Query,
                         world_dir, hero, {}, {}, query)
 
                 # The same picture the scaled route serves at 1x, kept once.
-                return _with_clouds(_kept_picture(world_dir, query, hero, ("scaled", 1, None), draw),
+                return _with_satellite_layers(_kept_picture(world_dir, query, hero, ("scaled", 1, None), draw),
                                     world_dir, query, hero)
         except (OSError, KeyError, ValueError) as exc:
             return JsonResponse(error_body(Text("The map could not be redrawn: {error}", error=str(exc))), 400)

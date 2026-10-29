@@ -10,7 +10,13 @@
    as the map is zoomed in, as an orbital picture's do: up close the ground
    is the subject. Nothing moves unless the author turns on Drift, which
    cross-fades the season's drift frames (the cloud texture carried by the
-   saved wind, three hours of the world's day apart). */
+   saved wind, three hours of the world's day apart).
+
+   Night (world/satellite_overlays.py) darkens the side of the world facing
+   away from its sun on the season's date at the hour the author picks, with
+   a twilight band and town lights; it stays still unless the hour is moved.
+   The edge layer is a faint atmosphere at a curved projection's limb, or a
+   vignette on a rectangular one. */
 (function attach(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -22,6 +28,14 @@
   const SEASONS = Object.freeze(['midwinter', 'spring', 'midsummer', 'autumn']);
   const DRIFT_FRAMES = 8;
   const DRIFT_STEP_MS = 2600;
+  /* The hour slider steps a 48th of the world's day (half an hour of an
+     Earth day); the night is drawn for the step's hour. */
+  const HOUR_STEPS = 48;
+  const DEFAULT_HOUR_STEP = 36;
+  /* The edge picture's margin round the sheet's box, a share of its width
+     (world/satellite_overlays.py EDGE_MARGIN). */
+  const EDGE_MARGIN = 0.04;
+  const HOUR_SETTLE_MS = 160;
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
@@ -47,32 +61,86 @@
     return `/api/worlds/${encodeURIComponent(worldId)}/satellite-clouds?${params}`;
   }
 
-  /* A download of the sheet with the clouds the author is looking at drawn
-     into it. Exported for tests. */
-  function withClouds(href, season) {
+  /* The night picture for a world, season and hour, turned and projected as
+     the map's own sheet is. Exported for tests. */
+  function nightUrl(worldId, season, hour, sheetUrl) {
+    const url = new URL(cloudUrl(worldId, season, 0, sheetUrl), 'http://atlas.local');
+    url.pathname = url.pathname.replace(/satellite-clouds$/, 'satellite-night');
+    url.searchParams.delete('frame');
+    url.searchParams.set('hour', String(Number(hour).toFixed(3)));
+    return `${url.pathname}${url.search}`;
+  }
+
+  /* The edge picture for the projection the sheet is drawn in. Exported
+     for tests. */
+  function edgeUrl(worldId, sheetUrl) {
+    const params = new URLSearchParams();
+    try {
+      const projection = new URL(sheetUrl, 'http://atlas.local').searchParams.get('projection');
+      if (projection) params.set('projection', projection);
+    } catch (_error) { /* the plain projection */ }
+    return `/api/worlds/${encodeURIComponent(worldId)}/satellite-edge?${params}`;
+  }
+
+  /* The hour of a slider step in a day of `dayHours`. Exported for tests. */
+  function stepHour(step, dayHours) {
+    const day = Number(dayHours) > 0 ? Number(dayHours) : 24;
+    const index = Math.max(0, Math.min(HOUR_STEPS, Math.round(Number(step) || 0)));
+    return (index % HOUR_STEPS) * day / HOUR_STEPS;
+  }
+
+  /* A clock reading of `hour` in the world's own day: hours and minutes,
+     past 24 on a longer day. Exported for tests. */
+  function clockText(hour) {
+    const minutes = Math.round(Math.max(0, Number(hour) || 0) * 60);
+    return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+  }
+
+  /* A download of the sheet with the layers the author is looking at drawn
+     into it: `layers` is { clouds: season|null, night: {season, hour}|null,
+     edge: boolean }. Exported for tests. */
+  function withLayers(href, layers = {}) {
     if (!href || href === '#') return href;
     const url = new URL(href, 'http://atlas.local');
-    url.searchParams.set('clouds', season);
+    for (const key of ['clouds', 'night', 'night_season', 'edge']) url.searchParams.delete(key);
+    if (layers.clouds) url.searchParams.set('clouds', layers.clouds);
+    if (layers.night) {
+      url.searchParams.set('night', String(Number(layers.night.hour).toFixed(3)));
+      url.searchParams.set('night_season', layers.night.season);
+    }
+    if (layers.edge) url.searchParams.set('edge', '1');
     return `${url.pathname}${url.search}`;
+  }
+
+  /* The clouds alone, as the first Satellite downloads were asked for.
+     Exported for tests. */
+  function withClouds(href, season) {
+    return withLayers(href, { clouds: season });
   }
 
   function create({ document: doc, window: win }) {
     const node = id => doc.getElementById(id);
     const appState = () => globalThis.AtlasHelpers?.appState?.() || {};
-    let settings = { clouds: true, season: 'midsummer' };
+    let settings = { clouds: true, season: 'midsummer', night: false, hourStep: DEFAULT_HOUR_STEP };
     let drift = false;
     let frame = 0;
     let timer = null;
+    let settle = null;
     let observers = [];
     let shown = '';
+    let nightShown = '';
     let infoKey = '';
+    let info = null;
     let initialized = false;
 
     try {
       const saved = JSON.parse(win.localStorage?.getItem(STORAGE_KEY) || 'null');
       if (saved && typeof saved === 'object') {
+        const step = Number(saved.hourStep);
         settings = { clouds: saved.clouds !== false,
-          season: SEASONS.includes(saved.season) ? saved.season : 'midsummer' };
+          season: SEASONS.includes(saved.season) ? saved.season : 'midsummer',
+          night: saved.night === true,
+          hourStep: Number.isInteger(step) && step >= 0 && step < HOUR_STEPS ? step : DEFAULT_HOUR_STEP };
       }
     } catch (_error) { /* a private window keeps the defaults */ }
 
@@ -91,14 +159,23 @@
       return !view || !view.layout || view.layout === 'world-map';
     }
 
-    function layers() {
-      let holder = node('map-cloud-layer');
+    function dayHours() {
+      return Number(info?.night?.day_length_hours) > 0 ? Number(info.night.day_length_hours) : 24;
+    }
+
+    function hour() {
+      return stepHour(settings.hourStep, dayHours());
+    }
+
+    /* A layer of `count` pictures over the sheet, made once. */
+    function layer(id, className, count) {
+      let holder = node(id);
       if (!holder) {
         holder = doc.createElement('div');
-        holder.id = 'map-cloud-layer';
-        holder.className = 'map-cloud-layer hidden';
+        holder.id = id;
+        holder.className = `${className} hidden`;
         holder.setAttribute('aria-hidden', 'true');
-        for (let index = 0; index < 2; index += 1) {
+        for (let index = 0; index < count; index += 1) {
           const image = doc.createElement('img');
           image.className = 'map-cloud-frame';
           image.alt = '';
@@ -110,15 +187,38 @@
       return holder;
     }
 
+    function layers() {
+      return layer('map-cloud-layer', 'map-cloud-layer', 2);
+    }
+
+    function nightLayer() {
+      return layer('map-night-layer', 'map-cloud-layer map-night-layer', 2);
+    }
+
+    function edgeLayer() {
+      return layer('map-edge-layer', 'map-cloud-layer map-edge-layer', 1);
+    }
+
     function place() {
-      const holder = node('map-cloud-layer');
       const image = node('active-map-img');
-      if (!holder || !image) return;
+      if (!image) return;
       const view = appState().mapCatalog?.find?.(row => row.id === 'relief');
       const plate = win.AtlasMapGeometry?.geoRectInLayout?.(image, view?.geo_frame || null);
       if (!plate || !(plate.width > 0) || !(plate.height > 0)) return;
-      Object.assign(holder.style, { left: `${plate.left}px`, top: `${plate.top}px`,
-        width: `${plate.width}px`, height: `${plate.height}px` });
+      for (const id of ['map-cloud-layer', 'map-night-layer']) {
+        const holder = node(id);
+        if (holder) {
+          Object.assign(holder.style, { left: `${plate.left}px`, top: `${plate.top}px`,
+            width: `${plate.width}px`, height: `${plate.height}px` });
+        }
+      }
+      const edge = node('map-edge-layer');
+      if (edge) {
+        // The glow spreads beyond the sheet's box by the picture's margin.
+        const margin = plate.width * EDGE_MARGIN;
+        Object.assign(edge.style, { left: `${plate.left - margin}px`, top: `${plate.top - margin}px`,
+          width: `${plate.width + 2 * margin}px`, height: `${plate.height + 2 * margin}px` });
+      }
     }
 
     function fade() {
@@ -131,48 +231,71 @@
       if (line && line.textContent !== text) line.textContent = text;
     }
 
+    function cloudText() {
+      if (!info) return '';
+      if (!info.available) return info.note || info.error || t('Clouds are unavailable for this world.');
+      const storms = (info.storms || []).length;
+      return storms
+        ? t('{cover}% cloud from this season’s rain and air; {storms} storms from the weather year.',
+          { cover: Math.round(info.cover * 100), storms })
+        : t('{cover}% cloud from this season’s rain and air.', { cover: Math.round(info.cover * 100) });
+    }
+
+    function nightText() {
+      const night = info?.night;
+      if (!night) return '';
+      if (!night.available) return t('The night side is unavailable for this world.');
+      if (night.fixed_sun) return t('This world’s sun stands still: its night side does not move with the hour.');
+      return t('Night on day {day} at {time}; {towns} towns lit.',
+        { day: Math.floor(Number(night.day_of_year) || 0) + 1, time: clockText(hour()), towns: night.towns });
+    }
+
+    function describeNow() {
+      const parts = [];
+      if (settings.clouds) parts.push(cloudText());
+      if (settings.night) parts.push(nightText());
+      status(parts.filter(Boolean).join(' '));
+    }
+
     async function describe(worldId) {
       const key = `${worldId}:${settings.season}`;
-      if (infoKey === key) return;
+      if (infoKey === key) { describeNow(); return; }
       infoKey = key;
+      info = null;
       try {
         const response = await win.fetch(
           `/api/worlds/${encodeURIComponent(worldId)}/satellite-clouds/info?season=${settings.season}`);
-        const info = await response.json();
+        const body = await response.json();
         if (infoKey !== key) return;
-        if (!response.ok || !info.available) {
-          status(info.note || info.error || t('Clouds are unavailable for this world.'));
-          return;
-        }
-        const storms = (info.storms || []).length;
-        status(storms
-          ? t('{cover}% cloud from this season’s rain and air; {storms} storms from the weather year.',
-            { cover: Math.round(info.cover * 100), storms })
-          : t('{cover}% cloud from this season’s rain and air.', { cover: Math.round(info.cover * 100) }));
+        info = response.ok ? body : { available: false, error: body.error, night: { available: false } };
       } catch (_error) {
-        if (infoKey === key) status(t('Clouds are unavailable for this world.'));
+        if (infoKey !== key) return;
+        info = { available: false, night: { available: false } };
       }
+      syncHour();
+      describeNow();
+      // The day's length has arrived: the night is drawn for this hour.
+      if (settings.night) sync();
     }
 
-    /* Show `next` in the hidden frame, then fade it over the shown one. */
-    function show(url) {
-      const holder = layers();
+    /* Show `url` in the hidden frame of `holder`, then fade it over the
+       shown one. */
+    function show(holder, url, onError) {
       const [first, second] = holder.querySelectorAll('img');
-      const current = first.classList.contains('is-shown') ? first : second;
-      const incoming = current === first ? second : first;
+      const current = !second || first.classList.contains('is-shown') ? first : second;
+      const incoming = second && current === first ? second : first;
       if (current.getAttribute('src') === url && current.classList.contains('is-shown')) return;
       holder.dataset.state = 'loading';
       incoming.onload = () => {
         if (incoming.getAttribute('src') !== url) return;
         incoming.classList.add('is-shown');
-        current.classList.remove('is-shown');
+        if (current !== incoming) current.classList.remove('is-shown');
         holder.dataset.state = 'ready';
-        holder.dataset.frame = String(frame);
       };
       incoming.onerror = () => {
         if (incoming.getAttribute('src') !== url) return;
         holder.dataset.state = 'error';
-        status(t('Clouds are unavailable for this world.'));
+        onError?.();
       };
       incoming.src = url;
     }
@@ -196,6 +319,17 @@
       }, DRIFT_STEP_MS);
     }
 
+    function syncHour() {
+      const slider = node('map-satellite-hour');
+      if (!slider) return;
+      slider.value = String(settings.hourStep);
+      slider.disabled = !settings.night || Boolean(info?.night?.fixed_sun);
+      const text = clockText(hour());
+      const label = node('map-satellite-hour-label');
+      if (label && label.textContent !== text) label.textContent = text;
+      slider.setAttribute('aria-valuetext', text);
+    }
+
     function syncControls() {
       const satellite = satelliteLook();
       const group = node('map-satellite-controls');
@@ -205,13 +339,16 @@
       const season = node('map-satellite-season');
       if (season) {
         season.value = settings.season;
-        season.disabled = !settings.clouds;
+        season.disabled = !settings.clouds && !settings.night;
       }
       const driftBox = node('map-satellite-drift');
       if (driftBox) {
         driftBox.checked = drift;
         driftBox.disabled = !settings.clouds;
       }
+      const nightBox = node('map-satellite-night');
+      if (nightBox) nightBox.checked = settings.night;
+      syncHour();
       node('map-viewport')?.setAttribute('data-map-look', satellite ? 'satellite' : '');
     }
 
@@ -219,30 +356,54 @@
       const link = node('btn-download-current-map');
       if (!link) return;
       const href = link.getAttribute('href');
-      const wanted = shown && href && href !== '#' && !href.includes('clouds=')
-        ? withClouds(href, settings.season) : null;
-      if (wanted) link.setAttribute('href', wanted);
+      if (!href || href === '#') return;
+      const edge = node('map-edge-layer');
+      const wanted = withLayers(href, {
+        clouds: shown ? settings.season : null,
+        night: nightShown ? { season: settings.season, hour: hour() } : null,
+        edge: Boolean(edge && !edge.classList.contains('hidden')),
+      });
+      if (wanted !== href) link.setAttribute('href', wanted);
     }
 
     function sync() {
       syncControls();
       const st = appState();
       const image = node('active-map-img');
-      const visible = Boolean(settings.clouds && satelliteLook() && onRelief()
-        && st.activeWorldId && image?.getAttribute('src'));
-      const holder = layers();
-      holder.classList.toggle('hidden', !visible);
-      if (!visible) {
+      const sheet = Boolean(satelliteLook() && onRelief() && st.activeWorldId && image?.getAttribute('src'));
+      const cloudHolder = layers();
+      const nightHolder = nightLayer();
+      const edgeHolder = edgeLayer();
+      const cloudy = sheet && settings.clouds;
+      const dark = sheet && settings.night;
+      cloudHolder.classList.toggle('hidden', !cloudy);
+      nightHolder.classList.toggle('hidden', !dark);
+      edgeHolder.classList.toggle('hidden', !sheet);
+      if (!cloudy) {
         shown = '';
         stopDrift();
+      }
+      if (!dark) nightShown = '';
+      if (!sheet) {
+        syncDownload();
         return;
       }
-      const url = cloudUrl(st.activeWorldId, settings.season, drift ? frame : 0, image.getAttribute('src'));
-      shown = url;
+      const src = image.getAttribute('src');
       place();
-      fade();
-      show(url);
-      describe(st.activeWorldId);
+      show(edgeHolder, edgeUrl(st.activeWorldId, src));
+      if (cloudy) {
+        shown = cloudUrl(st.activeWorldId, settings.season, drift ? frame : 0, src);
+        fade();
+        show(cloudHolder, shown, () => status(t('Clouds are unavailable for this world.')));
+        cloudHolder.dataset.frame = String(frame);
+      }
+      // The night waits for the world's day length, so the hour is its own.
+      if (dark && info && infoKey === `${st.activeWorldId}:${settings.season}`) {
+        nightShown = nightUrl(st.activeWorldId, settings.season, hour(), src);
+        show(nightHolder, nightShown, () => status(t('The night side is unavailable for this world.')));
+      }
+      if (cloudy || dark) describe(st.activeWorldId);
+      else status('');
       syncDownload();
     }
 
@@ -251,6 +412,11 @@
       const observer = new win.MutationObserver(callback);
       observer.observe(target, options);
       observers.push(observer);
+    }
+
+    function settleHour() {
+      if (settle !== null) win.clearTimeout(settle);
+      settle = win.setTimeout(() => { settle = null; sync(); }, HOUR_SETTLE_MS);
     }
 
     function init() {
@@ -265,7 +431,7 @@
       watch(node('btn-download-current-map'), { attributes: true, attributeFilter: ['href'] }, syncDownload);
       win.addEventListener('resize', place);
       // The sheet is laid out late (a hidden tab has no box): place the
-      // clouds whenever its box changes.
+      // layers whenever its box changes.
       if (image && win.ResizeObserver) {
         const resized = new win.ResizeObserver(() => place());
         resized.observe(image);
@@ -277,22 +443,11 @@
         if (!settings.clouds) { drift = false; frame = 0; }
         save();
         sync();
-        // A download address drawn with clouds drops them again.
-        const link = node('btn-download-current-map');
-        if (!settings.clouds && link?.getAttribute('href')?.includes('clouds=')) {
-          const url = new URL(link.getAttribute('href'), 'http://atlas.local');
-          url.searchParams.delete('clouds');
-          link.setAttribute('href', `${url.pathname}${url.search}`);
-        }
       });
       node('map-satellite-season')?.addEventListener('change', event => {
         settings.season = SEASONS.includes(event.target.value) ? event.target.value : 'midsummer';
         frame = 0;
         save();
-        const link = node('btn-download-current-map');
-        if (link?.getAttribute('href')?.includes('clouds=')) {
-          link.setAttribute('href', withClouds(link.getAttribute('href'), settings.season));
-        }
         sync();
       });
       node('map-satellite-drift')?.addEventListener('change', event => {
@@ -301,20 +456,44 @@
         sync();
         scheduleDrift();
       });
+      node('map-satellite-night')?.addEventListener('change', event => {
+        settings.night = Boolean(event.target.checked);
+        save();
+        sync();
+      });
+      const slider = node('map-satellite-hour');
+      // The night moves only when the author moves the hour; a dragged
+      // slider asks once it rests.
+      slider?.addEventListener('input', event => {
+        settings.hourStep = Math.max(0, Math.min(HOUR_STEPS - 1, Math.round(Number(event.target.value) || 0)));
+        syncHour();
+        describeNow();
+        settleHour();
+      });
+      slider?.addEventListener('change', () => {
+        save();
+        if (settle !== null) win.clearTimeout(settle);
+        settle = null;
+        sync();
+      });
       sync();
     }
 
     function dispose() {
       stopDrift();
+      if (settle !== null) win.clearTimeout(settle);
+      settle = null;
       for (const observer of observers) observer.disconnect();
       observers = [];
       initialized = false;
     }
 
-    return Object.freeze({ init, dispose, sync, settings: () => ({ ...settings, drift, frame }) });
+    return Object.freeze({ init, dispose, sync,
+      settings: () => ({ ...settings, drift, frame, hour: hour() }) });
   }
 
-  const api = { create, cloudOpacity, cloudUrl, withClouds, SEASONS, DRIFT_FRAMES };
+  const api = { create, cloudOpacity, cloudUrl, nightUrl, edgeUrl, stepHour, clockText, withLayers,
+    withClouds, SEASONS, DRIFT_FRAMES, HOUR_STEPS, EDGE_MARGIN };
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     const instance = create({ document, window });
     api.instance = instance;

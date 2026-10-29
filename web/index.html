@@ -5000,13 +5000,13 @@
                       <span id="map-style-swatches" class="map-style-swatches" aria-hidden="true"></span>
                     </label>
                     <span id="map-style-note" class="map-style-note" role="status" aria-live="polite"></span>
-                    <!-- The Satellite look's clouds (map-satellite.js), shown only in that look. -->
+                    <!-- The Satellite look's clouds, night side and edge glow (map-satellite.js), shown only in that look. -->
                     <fieldset id="map-satellite-controls" class="map-satellite-controls" hidden>
-                      <legend data-i18n="Clouds">Clouds</legend>
+                      <legend data-i18n="Satellite">Satellite</legend>
                       <label><input id="map-satellite-clouds" type="checkbox" checked><span data-i18n="Show clouds">Show clouds</span></label>
                       <label class="map-satellite-season" for="map-satellite-season">
                         <span data-i18n="Season">Season</span>
-                        <select id="map-satellite-season" title="The saved season the clouds are drawn from" data-i18n-attrs="title">
+                        <select id="map-satellite-season" title="The saved season the clouds and night are drawn for" data-i18n-attrs="title">
                           <option value="midwinter" data-i18n="Midwinter">Midwinter</option>
                           <option value="spring" data-i18n="Spring">Spring</option>
                           <option value="midsummer" selected data-i18n="Midsummer">Midsummer</option>
@@ -5014,6 +5014,13 @@
                         </select>
                       </label>
                       <label title="Let the clouds move with this season’s winds" data-i18n-attrs="title"><input id="map-satellite-drift" type="checkbox"><span data-i18n="Drift with the wind">Drift with the wind</span></label>
+                      <label title="Darken the side of the world facing away from its sun, with town lights" data-i18n-attrs="title"><input id="map-satellite-night" type="checkbox"><span data-i18n="Night side">Night side</span></label>
+                      <label class="map-satellite-hour" for="map-satellite-hour">
+                        <span data-i18n="Time of day">Time of day</span>
+                        <output id="map-satellite-hour-label" for="map-satellite-hour">18:00</output>
+                      </label>
+                      <input id="map-satellite-hour" class="map-satellite-hour-slider" type="range" min="0" max="47" step="1" value="36" disabled
+                             title="The world’s own clock on the prime meridian; the date is the season’s" data-i18n-attrs="title">
                       <p id="map-satellite-status" class="map-satellite-status" role="status" aria-live="polite"></p>
                     </fieldset>
                     <label class="map-detail-control" for="map-shallows-select"

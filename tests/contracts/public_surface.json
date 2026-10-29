@@ -1448,6 +1448,8 @@
     "id:map-resolution-toggle": "button",
     "id:map-satellite-clouds": "input",
     "id:map-satellite-drift": "input",
+    "id:map-satellite-hour": "input",
+    "id:map-satellite-night": "input",
     "id:map-satellite-season": "select",
     "id:map-shallows-select": "select",
     "id:map-style-select": "select",

@@ -419,6 +419,8 @@
     "map-resolution-toggle": "PERSISTENT",
     "map-satellite-clouds": "MODE:view",
     "map-satellite-drift": "MODE:view",
+    "map-satellite-hour": "MODE:view",
+    "map-satellite-night": "MODE:view",
     "map-satellite-season": "MODE:view",
     "map-shallows-select": "MODE:view",
     "map-style-select": "MODE:view",

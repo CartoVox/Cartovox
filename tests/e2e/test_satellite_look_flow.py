@@ -1,7 +1,9 @@
-"""The Satellite map look: switch to it, zoom, clouds on and off, export,
-and back to the default look, with the saved world untouched."""
+"""The Satellite map look: switch to it, zoom, clouds on and off, the night
+side and its hour, export, and back to the default look, with the saved
+world untouched."""
 import hashlib
 import io
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 import pytest
 from PIL import Image
@@ -71,6 +73,46 @@ def test_satellite_look_with_clouds_zoom_export_and_back(atlas_page, tmp_path):
         && document.getElementById('map-cloud-layer').dataset.state === 'ready';
     }""", timeout=90_000)
 
+    # The edge glow lies just beyond the sheet's box.
+    edge = page.locator('#map-edge-layer')
+    expect(edge).to_have_attribute('data-state', 'ready', timeout=90_000)
+    assert float(edge.evaluate('el => parseFloat(el.style.width)')) > box[0]
+
+    # Night: the far side darkens for the season's date at the author's hour,
+    # with its towns lit; it moves only when the hour does.
+    night = page.locator('#map-satellite-night')
+    hour = page.locator('#map-satellite-hour')
+    expect(hour).to_be_disabled()
+    night_layer = page.locator('#map-night-layer')
+    expect(night_layer).to_be_hidden()
+    night.check()
+    expect(night_layer).to_have_attribute('data-state', 'ready', timeout=90_000)
+    expect(night_layer).to_be_visible()
+    expect(hour).to_be_enabled()
+    expect(page.locator('#map-satellite-status')).to_contain_text('towns lit', timeout=30_000)
+    first = page.locator('#map-night-layer img.is-shown').get_attribute('src')
+    assert 'satellite-night' in first and 'season=spring' in first and 'hour=' in first
+    label = page.locator('#map-satellite-hour-label').text_content()
+    # Nothing in the controls is cut off, and they pass axe, with Night on.
+    from axe_probe import audit
+    from clipped_text import format_rows, scan
+    clipped = scan(page)
+    assert not clipped, format_rows(clipped)
+    audit(page, tmp_path / 'axe.json')
+    hour.fill('12')
+    page.wait_for_function("""first => {
+      const shown = document.querySelector('#map-night-layer img.is-shown');
+      return shown && shown.getAttribute('src') !== first
+        && document.getElementById('map-night-layer').dataset.state === 'ready';
+    }""", arg=first, timeout=90_000)
+    assert page.locator('#map-satellite-hour-label').text_content() != label
+    assert page.evaluate('AtlasMapSatellite.instance.settings().hourStep') == 12
+    # Reduced motion: the night is swapped, never faded.
+    page.emulate_media(reduced_motion='reduce')
+    assert page.evaluate("""parseFloat(getComputedStyle(document.querySelector('#map-night-layer img'))
+      .transitionDuration) || 0""") < 0.01
+    page.emulate_media(reduced_motion='no-preference')
+
     # Export what the author sees: the satellite sheet with the clouds in it.
     page.locator('#map-view-menu > summary').click()
     atlas_page.open_map_library()
@@ -90,13 +132,29 @@ def test_satellite_look_with_clouds_zoom_export_and_back(atlas_page, tmp_path):
     assert clouded.size == bare.size
     # Clouds are white: the clouded sheet is brighter than the bare one.
     assert sum(clouded.convert('L').getdata()) > sum(bare.convert('L').getdata())
+    # The night came with it: the same sheet asked for without it is brighter.
+    href = link.get_attribute('href')
+    assert 'night=' in href and 'night_season=spring' in href and 'edge=1' in href
+    query = parse_qs(urlsplit(href).query, keep_blank_values=True)
+    query.pop('night')
+    daylit = page.request.get(atlas_page.server.url.rstrip('/') + urlsplit(href).path + '?'
+                              + urlencode(query, doseq=True))
+    assert daylit.ok
+    day = Image.open(io.BytesIO(daylit.body())).convert('L')
+    assert sum(day.getdata()) > sum(clouded.convert('L').getdata())
     page.locator('#map-download-menu > summary').click()
 
-    # Back to the default look: no clouds, no satellite controls.
+    # Night off again: the layer goes, the hour rests.
     page.locator('#map-view-menu > summary').click()
+    night.uncheck()
+    expect(night_layer).to_be_hidden()
+    expect(hour).to_be_disabled()
+
+    # Back to the default look: no clouds, no satellite controls.
     _choose_look(page, 'natural')
     expect(controls).to_be_hidden()
     expect(layer).to_be_hidden()
+    expect(edge).to_be_hidden()
     expect(page.locator('#map-viewport')).to_have_attribute('data-map-look', '')
     expect(page.locator('#map-shallows-select')).to_be_enabled()
     assert hashlib.sha256(archive.read_bytes()).hexdigest() == before

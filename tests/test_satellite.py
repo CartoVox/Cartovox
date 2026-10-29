@@ -8,6 +8,7 @@ from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 from PIL import Image
 
 from world import satellite, satellite_clouds as clouds
@@ -245,3 +246,164 @@ def test_swirls_turn_cyclonically_and_mirror_across_the_equator():
     eye = clouds.swirl_density([{"kind": "cyclone", "lat": 20.0, "lon": 0.0, "wind": 50}],
                                np.array([[math.radians(20.0)]]), np.array([[0.0]]), 1.0, 6371.0)
     assert eye[0, 0] == 0.0
+
+
+def test_storm_tracks_are_read_once_per_revision(tmp_path, monkeypatch):
+    from world import weather_events
+    world = _seasonal_world(tmp_path)
+    calls = []
+
+    def year(world_dir, *args, **kwargs):
+        calls.append(world_dir)
+        return {"available": True, "events": [{"kind": "cyclone", "name": "Ada", "track": [
+            {"day": 0.0, "lat": 15.0, "lon": 10.0, "wind": 40.0, "pressure": 970},
+            {"day": 3.0, "lat": 20.0, "lon": 5.0, "wind": 45.0}]}]}
+
+    monkeypatch.setattr(weather_events, "weather_events", year)
+    day = clouds.season_day(str(world), "spring")
+    assert day == 0.0
+    storms = clouds.season_storms(str(world), "spring")
+    assert [storm["name"] for storm in storms] == ["Ada"] and storms[0]["lat"] == 15.0
+    # A day of this world's own length on: a third of the way along.
+    day_hours = clouds._saved_config(str(world)).day_length_hours
+    assert clouds.season_storms(str(world), "spring", day_hours)[0]["lat"] == round(15.0 + 5.0 / 3.0, 3)
+    clouds.season_summary(str(world), "spring")
+    assert len(calls) == 1
+    kept = next((tmp_path / ".map-tiles").glob("storms-*.json"))
+    assert "pressure" not in kept.read_text()
+
+
+# ---------------------------------------------------------------------------
+# Night side, town lights and edge glow
+# ---------------------------------------------------------------------------
+
+def _sky(tilt=23.44):
+    from world import sky_observatory
+    cfg = replace(CONFIG, axial_tilt_deg=tilt, day_length_hours=24.0, year_length_days=360.0,
+                  orbital_eccentricity=0.0, periapsis_phase_deg=0.0,
+                  illumination_mode="rotating")
+    return cfg, sky_observatory.clean({})
+
+
+def _solstice(cfg):
+    from world.calendar import day_for_solar_longitude
+    return day_for_solar_longitude(90.0, cfg.year_length_days, 0.0, 0.0)
+
+
+def test_the_terminator_stands_where_the_tilt_and_hour_put_it():
+    from world import satellite_overlays as overlays
+    from world.sky_observatory import sun_direction
+    cfg, setup = _sky()
+    day = _solstice(cfg)
+    noon = sun_direction(cfg, setup, day, 12.0)
+    # Northern midsummer noon on the prime meridian: the sun overhead at the
+    # tropic, the terminator through the equator a quarter turn either side.
+    assert math.isclose(float(overlays.sun_elevation(23.44, 0.0, noon)), 90.0, abs_tol=0.05)
+    for lon in (90.0, -90.0):
+        assert abs(float(overlays.sun_elevation(0.0, lon, noon))) < 0.05
+    assert overlays.darkness(overlays.sun_elevation(0.0, 0.0, noon)) == 0.0
+    assert overlays.darkness(overlays.sun_elevation(0.0, 180.0, noon)) == 1.0
+    # Polar day in the north, polar night in the south, at any hour.
+    for hour in (0.0, 6.0, 12.0, 18.0):
+        sun = sun_direction(cfg, setup, day, hour)
+        assert overlays.darkness(overlays.sun_elevation(80.0, 180.0, sun)) == 0.0
+        assert overlays.darkness(overlays.sun_elevation(-80.0, 0.0, sun)) == 1.0
+    # Midnight on the prime meridian puts the sun over the antimeridian; six
+    # in the morning puts it a quarter turn east, where the day is older.
+    midnight = sun_direction(cfg, setup, day, 0.0)
+    assert overlays.darkness(overlays.sun_elevation(0.0, 0.0, midnight)) == 1.0
+    morning = sun_direction(cfg, setup, day, 6.0)
+    assert math.isclose(math.degrees(math.atan2(morning[1], morning[0])), 90.0, abs_tol=0.05)
+    # Twilight is a band, not a line: part dark just past the terminator.
+    assert 0.0 < overlays.darkness(-4.0) < 1.0
+    # An upright world's sun keeps to the equator all year.
+    cfg, setup = _sky(tilt=0.0)
+    sun = sun_direction(cfg, setup, _solstice(cfg), 12.0)
+    assert abs(math.degrees(math.asin(sun[2]))) < 0.05
+
+
+def _lit_world(path):
+    world = _seasonal_world(path)
+    summary = {
+        "cradles": [{"row": 12, "col": 24, "lat": 0.0, "lon": 0.0}],
+        "towns": [{"row": 12, "col": 0, "lat": 0.0, "lon": -179.9},
+                  {"row": 6, "col": 30, "lat": 30.0, "lon": 45.0, "population": 90000}],
+    }
+    (path / "world_summary.json").write_text(json.dumps(summary))
+    return world
+
+
+def test_town_lights_are_sized_by_residents_and_wrap_the_date_line(tmp_path):
+    from world import satellite_overlays as overlays
+    world = _lit_world(tmp_path)
+    lights = overlays.town_lights(str(world))
+    assert [light["residents"] for light in lights] == [90000.0, 12000.0, 800.0]
+    assert lights[1]["capital"] and not lights[2]["capital"]
+    big, capital, town = (overlays.light_size(light["residents"]) for light in lights)
+    assert big[0] > capital[0] > town[0] and big[1] > capital[1] > town[1]
+    field = overlays.light_field(lights, [[(-30.0, 10.0), (30.0, 10.0)]], 1024, 512)
+    # Brightest on the capital itself.
+    assert field[255:257, 511:513].max() == field[245:267, 500:524].max() > 0.5
+    # A town beside the date line glows on both edges of the sheet.
+    assert field[255, 0] > 0.05 and field[255, 1023] > 0.05
+    # The road is a faint thread.
+    assert 0.0 < field[227, 512 - 40] < 0.3
+
+
+def test_night_darkens_the_far_side_and_lights_only_its_towns(tmp_path):
+    from world import satellite_overlays as overlays
+    world = _lit_world(tmp_path)
+    archive = (tmp_path / "world_data.npz").read_bytes()
+    # Midnight on the prime meridian: the capital at 0° in the dark, the town
+    # by the date line in daylight.
+    night = overlays.night_sheet(str(world), "spring", 0.0, width=1024).astype(int)
+    assert night.shape == (512, 1024, 4)
+    capital, beside = night[255, 511], night[255, 511 + 40]
+    assert capital[3] > beside[3] and capital[0] > capital[2] + 60
+    assert beside[3] > 180 and beside[2] > beside[0]
+    assert night[255, 0][3] < 30
+    noon = overlays.night_sheet(str(world), "spring", 12.0, width=1024)
+    assert noon[255, 511][3] < 30 and noon[255, 0][3] > 180
+    with pytest.raises(ValueError):
+        overlays.normalise_hour(99, 24.0)
+    summary = overlays.night_summary(str(world), "spring")
+    assert summary["towns"] == 3 and summary["available"] and not summary["fixed_sun"]
+    assert (tmp_path / "world_data.npz").read_bytes() == archive
+
+
+def test_edge_glows_round_a_curved_limb_and_vignettes_a_rectangle():
+    from world import satellite_overlays as overlays
+    curved, margin = overlays.edge_sheet("equal-earth", width=512)
+    h, w = curved.shape[:2]
+    alpha = curved[..., 3].astype(int)
+    # Glow just beyond the equator's limb, none at the box's far corner or
+    # over the middle of the world.
+    assert alpha[h // 2, margin - 3] > 20
+    assert alpha[0, 0] == 0 and alpha[h // 2, w // 2] == 0
+    flat, margin = overlays.edge_sheet("equirectangular", width=512)
+    alpha = flat[..., 3].astype(int)
+    assert alpha[flat.shape[0] // 2, flat.shape[1] // 2] == 0
+    assert alpha[margin + 1, margin + 1] > 40 and alpha[0, 0] == 0
+    assert flat[..., :3].max() == 0
+    assert overlays.edge_layer("mollweide")[:4] == b"RIFF"
+
+
+def test_the_browser_and_server_agree_on_the_edge_margin():
+    from pathlib import Path
+    from world import satellite_overlays as overlays
+    script = (Path(__file__).resolve().parents[1] / "web" / "map-satellite.js").read_text()
+    assert f"const EDGE_MARGIN = {overlays.EDGE_MARGIN};" in script
+
+
+def test_a_download_carries_the_layers_being_looked_at(tmp_path):
+    import io
+    from world import satellite_overlays as overlays
+    world = _lit_world(tmp_path)
+    sheet = io.BytesIO()
+    Image.new("RGB", (256, 128), (90, 140, 60)).save(sheet, format="PNG")
+    out = Image.open(io.BytesIO(overlays.composite_png(
+        str(world), sheet.getvalue(), night=("spring", 0.0), edge=True))).convert("RGB")
+    assert out.size == (256, 128)
+    # Midnight on the prime meridian: the middle of the sheet is darker than
+    # its edges by the date line.
+    assert sum(out.getpixel((128, 80))) < sum(out.getpixel((3, 80))) - 100
