@@ -134,6 +134,26 @@ This note grows as the work lands.
 - Castles export to the tabletop formats like the rest of a settlement: the
   keep, the castle buildings and the curtain walls become walls, and the
   gate passages become doors.
+- A continent map names everything its finer ground shows: natural regions
+  and their parts, ranges, peaks, passes, valleys, plateaus, forests,
+  deserts, moors, marshes, bays, coves, straits, capes and islands. Each
+  name is in the tongue of the realm it lies in. The world's own towns,
+  forts, ruins and landmarks stand on the continent as marked, labelled
+  places, sized by their importance. Names along rivers and ranges follow
+  their curve, regions are lettered in spaced capitals and water names sit
+  on the water; in the Satellite look they are light on dark. Names gather
+  as you zoom in without moving or overlapping, and a Labels switch in the
+  continent bar hides them.
+- Click a name on a continent map for its card: its height, length, area,
+  flow, climate, life, realm, the meaning of its name, the nearest towns and
+  what it holds. A town's card offers Plan this settlement and Write a scene
+  here.
+- Find, in the continent bar, searches every name on the continent and flies
+  to the one you choose.
+- Focus on a region's, range's or valley's card frames it, dims the rest of
+  the continent and opens a summary beside it: its climate, water, ground,
+  life, peoples and places, each with buttons for the maps that answer it.
+  Esc leaves the focus.
 
 ## The living world
 
