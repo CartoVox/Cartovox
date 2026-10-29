@@ -81,7 +81,9 @@ import numpy as np
 #: wander across filled flats, a channel on the shore enters the sea, and
 #: the plate draws the rivers its scale on the screen calls for, each ending
 #: at the drawn coast.
-SCHEMA_VERSION = 10
+#: 11 (29 October 2026): the world's lakes are drawn (``lake``, standing
+#: water the window's fill holds within them) and rivers stop at their shores.
+SCHEMA_VERSION = 11
 
 #: Refinement factors an author may ask for. Beyond eight the generated
 #: component dominates what the simulation contributed.
@@ -599,6 +601,46 @@ def _wandering(grid: "_WindowGrid", land: np.ndarray, seed: int):
     return turn
 
 
+#: Depth of standing water, metres, on the filled ground of a world's lake
+#: before a window draws it as lake.
+LAKE_MIN_DEPTH_M = 0.5
+#: Share of a filled hollow that must lie in the world's lake cells for a
+#: window to draw it as that lake.
+LAKE_MIN_SHARE = 0.5
+#: A window's lake colour.
+LAKE_RGB = np.array([86.0, 140.0, 186.0])
+
+
+def standing_lakes(coarse_lake, elevation: np.ndarray, filled: np.ndarray,
+                   land: np.ndarray, scale: int) -> np.ndarray:
+    """The world's lakes on a window's ground: the water the window's fill
+    stands in each hollow that lies mostly within the world's lake cells,
+    so the shore follows the window's own relief rather than the world's
+    cell edges. A hollow reaching far beyond the world's lake (a filled
+    plain round a small lake) holds water only where it lies within the
+    lake's cells, their outline rounded so no shore runs along a cell edge.
+    A window of a world without lakes has none.
+    """
+    if coarse_lake is None:
+        return np.zeros(elevation.shape, dtype=bool)
+    import cv2
+
+    core = np.asarray(coarse_lake, dtype=float) > 0.5
+    if not core.any():
+        return np.zeros(elevation.shape, dtype=bool)
+    wet = land & (filled - elevation > LAKE_MIN_DEPTH_M)
+    count, labels = cv2.connectedComponents(wet.astype(np.uint8), connectivity=8)
+    inside = _expand(core, scale).astype(bool)
+    size = np.bincount(labels.ravel(), minlength=count)
+    within = np.bincount(labels[wet & inside], minlength=count)
+    mostly = within >= LAKE_MIN_SHARE * np.maximum(size, 1)
+    mostly[0] = False
+    soft = cv2.GaussianBlur(inside.astype(np.float32), (0, 0), max(0.5 * scale, 0.5)) > 0.35
+    reaching = (within > 0) & ~mostly
+    reaching[0] = False
+    return wet & (mostly[labels] | (reaching[labels] & soft))
+
+
 def _steepest_descent(field: np.ndarray, km_per_cell: float) -> np.ndarray:
     """Largest downhill gradient out of every cell, dimensionless."""
     height, width = field.shape
@@ -860,6 +902,7 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
         km_per_cell))
 
     filled = fill_depressions(fine_elevation, drains, epsilon=flat_rise)
+    fine_lake = standing_lakes(take("lake"), fine_elevation, filled, fine_land, scale)
     runoff = np.ones(fine_elevation.shape)
     if fine_precip is not None:
         reference = float(np.mean(fine_precip)) or 1.0
@@ -872,7 +915,9 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
     accumulation = flow["accumulation"]
     channel_threshold = (float(np.median(cell_area))
                          * RIVER_MIN_CATCHMENT_CELLS)
-    rivers = fine_land & ~fine_built & (accumulation >= channel_threshold)
+    # A river stops at a lake's shore, as on the world map; within one the
+    # routing crossed the filled bed, ruled along the steps of its cells.
+    rivers = fine_land & ~fine_built & ~fine_lake & (accumulation >= channel_threshold)
 
     # Trim the margin so nothing edge-affected is reported.
     trim = margin * scale
@@ -907,6 +952,7 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
         "precip_mm": crop(fine_precip),
         "flow_accumulation_km2": crop(accumulation),
         "is_river": crop(rivers),
+        "lake": crop(fine_lake),
         "receiver": reported_receiver,
         "filled_elevation": crop(filled),
         "provenance": {
@@ -958,7 +1004,7 @@ MIN_SPAN_DEG = 2.0
 #: ``biome_id`` is read for the built islands' Built ground
 #: (world/built_islands.py saved_platform).
 SOURCE_FIELDS = ("elevation", "land", "temp_annual", "precip_annual",
-                 "wind_u", "wind_v", "biome_id")
+                 "wind_u", "wind_v", "biome_id", "lake")
 
 #: The sub-cell coast the window reads too, where the world saved it
 #: (world/regional_coasts.py COAST_FIELDS).
@@ -1211,6 +1257,8 @@ def drawn_rivers(result: Mapping[str, Any]) -> Optional[np.ndarray]:
     if rivers is None:
         return None
     rivers = np.asarray(rivers, dtype=bool)
+    if result.get("lake") is not None:
+        rivers = rivers & ~np.asarray(result["lake"], dtype=bool)
     filled = result.get("filled_elevation")
     flow = result.get("flow_accumulation_km2")
     if filled is None or flow is None:
@@ -1352,6 +1400,7 @@ def _drawn(result: Mapping[str, Any], factor: int) -> Dict[str, Any]:
                              kept=None if kind is None else drawn_water(kind))
     out = {"land": land, "elevation": elevation, "kind": kind,
            "built": result.get("built"), "rivers": result.get("is_river"),
+           "lake": result.get("lake"),
            "temperature_c": result.get("temperature_c"),
            "precip_mm": result.get("precip_mm"),
            "flow_accumulation_km2": result.get("flow_accumulation_km2"),
@@ -1393,6 +1442,9 @@ def _drawn(result: Mapping[str, Any], factor: int) -> Dict[str, Any]:
                gradients=(gradient_y.astype(float), gradient_x.astype(float)),
                kind=None if kind is None else nearest(kind).astype(np.asarray(kind).dtype),
                built=None if out["built"] is None else nearest(out["built"]) > 0.5,
+               lake=(None if out["lake"] is None else
+                     (cubic(_sign_field(np.asarray(out["lake"], dtype=bool), wrap=False)) > 0)
+                     & drawn_land),
                rivers=None)
     for name in ("temperature_c", "precip_mm", "flow_accumulation_km2"):
         if out[name] is not None:
@@ -1504,6 +1556,11 @@ def render_window(result: Mapping[str, Any], out_path: str,
             np.roll(land, 1, 0) & np.roll(land, -1, 0)
             & np.roll(land, 1, 1) & np.roll(land, -1, 1))
         rgb = np.where(coast[..., None], rgb * 0.55, rgb)
+        lake = drawn.get("lake")
+        if lake is not None and np.any(lake):
+            # The world's lakes, still water lit like the sea's shallows.
+            rgb = np.where(np.asarray(lake, dtype=bool)[..., None],
+                           LAKE_RGB * (0.86 + 0.18 * shade)[..., None], rgb)
     if rivers is not None and style in ("relief", "drainage"):
         rgb[np.asarray(rivers, dtype=bool)] = np.array([64.0, 118.0, 176.0])
 

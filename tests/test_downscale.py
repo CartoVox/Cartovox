@@ -551,3 +551,26 @@ def test_a_window_is_drawn_for_the_screen_with_its_rivers_and_coast_as_lines(tmp
     # (The summit cell itself is flat, too flat to draw a river on.)
     assert np.allclose(points[:, 1], 12.5) and points[0, 0] <= 17.5 and points[-1, 0] >= 25
     assert rivers[0]["width"] > 0.55
+
+
+def test_a_windows_lakes_are_the_worlds_with_their_own_shores_and_no_rivers_in_them():
+    # A 4 x 4 world window at 4x with a lake in its middle two cells: the
+    # window's fill stands water in the bowl there, its shore following the
+    # bowl, and a plain round it outside the world's lake stays dry.
+    scale = 4
+    yy, xx = np.mgrid[:16, :16]
+    bowl = 100.0 + 2.0 * ((yy - 7.5) ** 2 + (xx - 7.5) ** 2)
+    filled = np.maximum(bowl, 140.0)
+    coarse_lake = np.zeros((4, 4))
+    coarse_lake[1:3, 1:3] = 1.0
+    land = np.ones(bowl.shape, dtype=bool)
+    lake = ds.standing_lakes(coarse_lake, bowl, filled, land, scale)
+    assert lake.any() and np.all(filled[lake] - bowl[lake] > ds.LAKE_MIN_DEPTH_M)
+    # Round, not the world's square of cells.
+    assert not lake[4, 4] and lake[7, 7] and lake[7, 4]
+    # A world without lakes has none in its windows.
+    assert not ds.standing_lakes(None, bowl, filled, land, scale).any()
+    assert not ds.standing_lakes(np.zeros((4, 4)), bowl, filled, land, scale).any()
+    # A river stops at the shore.
+    result = {"is_river": np.ones(bowl.shape, dtype=bool), "lake": lake}
+    assert not ds.drawn_rivers(result)[lake].any()
