@@ -135,10 +135,14 @@ def file_digest(path: str) -> Optional[str]:
         return None
 
 
-def read_tile(path: str) -> Dict[str, np.ndarray]:
-    """A tile archive's arrays."""
+def read_tile(path: str, names: Optional[Iterable[str]] = None) -> Dict[str, np.ndarray]:
+    """A tile archive's arrays: every one, or only ``names`` (and the
+    ``window`` and ``owned`` placing them), so a view reading one field does
+    not inflate the rest."""
     with np.load(path, allow_pickle=False) as data:
-        return {name: np.asarray(data[name]) for name in data.files}
+        wanted = data.files if names is None else [
+            name for name in data.files if name in set(names) | {"window", "owned"}]
+        return {name: np.asarray(data[name]) for name in wanted}
 
 
 # ---------------------------------------------------------------------------
@@ -603,7 +607,9 @@ def _prune_trash(trash: str, now: float) -> List[str]:
 def generated_fields(world_dir: str, number: int, names: Iterable[str]) -> Dict[str, np.ndarray]:
     """Continent ``number``'s generated fields ``names`` on its Standard
     frame: each tile's stored cells, and the world's value at every other
-    cell (nearest world cell; zero for a field the world does not save)."""
+    cell, resampled smoothly (bilinear for measures, the land where the
+    world's land share is half or more, the nearest world cell for classes;
+    zero for a field the world does not save)."""
     from .continent_tiles import WorldCrop
     analysis = cn.analyse(world_dir)
     continent = cn._find(analysis, number)
@@ -621,18 +627,23 @@ def generated_fields(world_dir: str, number: int, names: Iterable[str]) -> Dict[
     lat = np.nan_to_num(frame.lat_deg)
     lon = np.nan_to_num(frame.lon_deg)
     row, col = crop.cell_of(lat, lon)
+    fy, fx = crop.local(lat, lon)
     kept = stored_fields()
     for name in names:
-        dtype = kept.get(name, np.float32)
-        if name in world:
-            out[name] = world[name][row, col].astype(dtype)
-        else:
+        dtype = np.dtype(kept.get(name, np.float32))
+        if name not in world:
             out[name] = np.zeros(frame.shape, dtype=dtype)
+        elif dtype == np.bool_:
+            out[name] = crop.bilinear(world[name].astype(np.float32), fy, fx) >= 0.5
+        elif np.issubdtype(dtype, np.floating):
+            out[name] = crop.bilinear(world[name], fy, fx).astype(dtype)
+        else:
+            out[name] = world[name][row, col].astype(dtype)
     for tile in cf.tiles:
         path = tile_path(world_dir, number, tile["id"])
         if not os.path.isfile(path):
             continue
-        arrays = read_tile(path)
+        arrays = read_tile(path, names)
         r0, r1, c0, c1, _factor = (int(v) for v in arrays["window"])
         owned = arrays["owned"]
         # The window may reach past the frame's edge; only cells on it count.

@@ -1,0 +1,223 @@
+"""Continent maps on screen (docs/continent-maps.md, C7-lite and C10): the
+continent's field source over its tiles, the browser's LAEA against the
+server's, and the views, coasts, readings and overlays drawn from them."""
+
+import io
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from world import continent_generation as gen
+from world import continent_views as cv
+from world import continents as cn
+from world.field_source import ContinentFieldSource, WorldFieldSource
+from world.frames import LAEAFrame
+
+from test_continent_generation import RADIUS, _hashes, _saved_world, small_tiles  # noqa: F401
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+# ---------------------------------------------------------------------------
+# LAEA: the browser projects overlays as the server frames the continent
+# ---------------------------------------------------------------------------
+
+CENTRES = ((50.2, -79.8), (-39.9, -141.5), (89.5, 12.0), (-88.8, 170.0), (0.0, 179.9))
+
+
+def _points():
+    rng = np.random.default_rng(11)
+    out = []
+    for lat0, lon0 in CENTRES:
+        # Up to ~60 degrees away: farther than any continent frame reaches.
+        lat = np.clip(lat0 + rng.uniform(-50, 50, 40), -89.9, 89.9)
+        lon = lon0 + rng.uniform(-60, 60, 40)
+        out.append({"lat0": lat0, "lon0": lon0, "lat": lat.tolist(), "lon": lon.tolist()})
+    return out
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node to run the browser module")
+def test_laea_in_the_browser_agrees_with_the_frame_and_round_trips():
+    cases = _points()
+    script = """
+      const laea = require(process.argv[1]);
+      const cases = JSON.parse(process.argv[2]);
+      const radius = Number(process.argv[3]);
+      const out = cases.map(c => c.lat.map((lat, i) => {
+        const p = laea.forward(lat, c.lon[i], c.lat0, c.lon0, radius);
+        const back = laea.inverse(p.x, p.y, c.lat0, c.lon0, radius);
+        return [p.x, p.y, back.lat, back.lon];
+      }));
+      process.stdout.write(JSON.stringify(out));
+    """
+    result = subprocess.run(
+        ["node", "-e", script, str(ROOT / "web" / "map-projection-laea.js"),
+         json.dumps(cases), str(RADIUS)],
+        check=True, capture_output=True, text=True)
+    browser = json.loads(result.stdout)
+    for case, rows in zip(cases, browser):
+        frame = LAEAFrame(case["lat0"], case["lon0"], 10.0, 100, 100, RADIUS)
+        x, y = frame.forward_km(np.array(case["lat"]), np.array(case["lon"]))
+        rows = np.array(rows)
+        # The same plane point to a millimetre.
+        assert np.abs(rows[:, 0] - x).max() < 1e-6
+        assert np.abs(rows[:, 1] - y).max() < 1e-6
+        # And back to the same place on the sphere.
+        lat, lon = frame.inverse_km(rows[:, 0], rows[:, 1])
+        assert np.abs(rows[:, 2] - lat).max() < 1e-9
+        assert np.abs(rows[:, 2] - np.array(case["lat"])).max() < 1e-9
+        turn = (rows[:, 3] - np.array(case["lon"]) + 180.0) % 360.0 - 180.0
+        assert np.abs(turn).max() < 1e-9
+        turn = (rows[:, 3] - lon + 180.0) % 360.0 - 180.0
+        assert np.abs(turn).max() < 1e-9
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node to run the browser module")
+def test_frame_fractions_in_the_browser_are_the_frames_own():
+    frame = LAEAFrame(-39.9, -141.5, 13.3, 522, 559, RADIUS, x_min_km=-3500.0, y_max_km=3700.0)
+    description = {"lat0": frame.lat0, "lon0": frame.lon0, "radius_km": frame.radius_km,
+                   "cell_km": frame.cell_km, "width": frame.w, "height": frame.h,
+                   "x_min_km": frame.x_min_km, "y_max_km": frame.y_max_km}
+    lat = np.linspace(-60, -20, 9)
+    lon = np.linspace(-170, -110, 9)
+    script = """
+      const laea = require(process.argv[1]);
+      const frame = JSON.parse(process.argv[2]);
+      const points = JSON.parse(process.argv[3]);
+      process.stdout.write(JSON.stringify(points.map(([lat, lon]) => {
+        const f = laea.toFraction(frame, lat, lon);
+        const back = laea.fromFraction(frame, f.fx, f.fy);
+        return [f.fx, f.fy, back.lat, back.lon];
+      })));
+    """
+    result = subprocess.run(
+        ["node", "-e", script, str(ROOT / "web" / "map-projection-laea.js"),
+         json.dumps(description), json.dumps(list(zip(lat.tolist(), lon.tolist())))],
+        check=True, capture_output=True, text=True)
+    rows = np.array(json.loads(result.stdout))
+    fx, fy = frame.fractions(lat, lon)
+    assert np.abs(rows[:, 0] - fx).max() < 1e-12
+    assert np.abs(rows[:, 1] - fy).max() < 1e-12
+    assert np.abs(rows[:, 2] - lat).max() < 1e-9
+    assert np.abs(rows[:, 3] - lon).max() < 1e-9
+
+
+# ---------------------------------------------------------------------------
+# The continent's field source and its views
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def generated(tmp_path, small_tiles):  # noqa: F811
+    world = _saved_world(tmp_path)
+    source = ContinentFieldSource(WorldFieldSource(str(world)), 1)
+    # Nothing is on offer before the continent is generated.
+    assert source.available() == frozenset()
+    gen.generate(str(world), 1, workers=1)
+    cv._ARRAYS.clear()
+    cv._TILES.clear()
+    yield world
+    cv._ARRAYS.clear()
+    cv._TILES.clear()
+
+
+def test_continent_field_source_reads_the_tiles_and_resamples_the_world_between(generated):
+    world = generated
+    source = ContinentFieldSource(WorldFieldSource(str(world)), 1)
+    assert {"elevation", "land", "temp_annual", "lithology_id"} <= source.available()
+    cf = cn.frame_continent(str(world), 1)
+    fields = source.fields(["elevation", "land", "plate_id"])
+    assert fields.frame.same_grid(cf.frame)
+    elevation = np.asarray(fields["elevation"])
+    # Every cell a tile stores is that tile's own value.
+    covered = np.zeros(cf.frame.shape, dtype=bool)
+    for tile in cf.tiles:
+        arrays = gen.read_tile(gen.tile_path(str(world), 1, tile["id"]), ["elevation"])
+        r0, r1, c0, c1, _factor = (int(v) for v in arrays["window"])
+        rr0, cc0, rr1, cc1 = max(r0, 0), max(c0, 0), min(r1, cf.frame.h), min(c1, cf.frame.w)
+        owned = arrays["owned"][rr0 - r0:rr1 - r0, cc0 - c0:cc1 - c0]
+        here = elevation[rr0:rr1, cc0:cc1]
+        stored = arrays["elevation"][rr0 - r0:rr1 - r0, cc0 - c0:cc1 - c0]
+        assert np.array_equal(here[owned], stored[owned])
+        covered[rr0:rr1, cc0:cc1] |= owned
+    # Elsewhere, the world's own value smoothly resampled: the open sea of
+    # this world is 2,500 m deep everywhere.
+    assert (~covered).any()
+    sea = ~covered & ~np.asarray(fields["land"])
+    assert sea.any() and np.allclose(elevation[sea], -2500.0, atol=1e-3)
+    assert np.issubdtype(np.asarray(fields["plate_id"]).dtype, np.integer)
+    # A window is the same cells.
+    window = source.fields(["elevation"], window=(slice(10, 40), slice(5, 25)))
+    assert np.array_equal(window["elevation"], elevation[10:40, 5:25])
+    assert window.frame.shape == (30, 20)
+
+
+def test_views_draw_tiles_coasts_readings_and_overlays_and_leave_the_world_alone(generated):
+    world = generated
+    before = _hashes(world)
+    info = cv.describe(str(world), 1)
+    assert info["name"] == "Ostmark" and info["status"] == "generated"
+    assert {view["id"] for view in info["views"]} == set(cv.VIEWS)
+    assert info["catalog_views"]["tectonics"] == {"view": "plates", "season": None}
+    assert "natural_colour" not in info["catalog_views"]
+    frame = info["frame"]
+    # Level 0 holds the whole frame in one tile; the deepest shows a fine
+    # cell at no more than MAX_PIXELS_PER_CELL pixels.
+    assert max(frame["width"], frame["height"]) * info["base_pixels_per_cell"] == pytest.approx(cv.TILE_SIZE)
+    deepest = info["base_pixels_per_cell"] * 2 ** info["max_level"]
+    assert cv.MAX_PIXELS_PER_CELL <= deepest < 2 * cv.MAX_PIXELS_PER_CELL
+    pictures = {}
+    for view in cv.VIEWS:
+        body = cv.render_tile(str(world), 1, view, 0, 0, 0)
+        image = Image.open(io.BytesIO(body))
+        assert image.size == (cv.TILE_SIZE, cv.TILE_SIZE) and image.mode == "RGBA"
+        pictures[view] = np.asarray(image)
+    # Each view is its own picture.
+    assert not np.array_equal(pictures["relief"], pictures["temperature"])
+    assert not np.array_equal(pictures["bedrock"], pictures["rock_types"])
+    winter = np.asarray(Image.open(io.BytesIO(
+        cv.render_tile(str(world), 1, "temperature", 0, 0, 0, season="midwinter"))))
+    assert not np.array_equal(winter, pictures["temperature"])
+    with pytest.raises(ValueError):
+        cv.render_tile(str(world), 1, "biomes", 0, 0, 0)
+    with pytest.raises(ValueError):
+        cv.render_tile(str(world), 1, "relief", 0, 0, 0, season="midwinter")
+    with pytest.raises(ValueError):
+        cv.render_tile(str(world), 1, "relief", info["max_level"] + 1, 0, 0)
+    # A deep tile is drawn as finely, from the same fields.
+    window = cv.tile_window(frame["width"], frame["height"], info["max_level"], 0, 0)
+    deep = Image.open(io.BytesIO(cv.render_tile(
+        str(world), 1, "koppen", info["max_level"], window["columns"] // 2, window["rows"] // 2)))
+    assert deep.size == (cv.TILE_SIZE, cv.TILE_SIZE)
+    # The coast is vector paths in tile pixels.
+    coast = json.loads(cv.render_geography(str(world), 1, 0, 0, 0))
+    assert coast["paths"] and all(path["d"].startswith("M") for path in coast["paths"])
+    # A reading of the fine cell at the frame's centre, on the continent.
+    cell = cv.read_cell(str(world), 1, 0.5, 0.5)
+    assert cell["land"] is True and cell["koppen"]["code"]
+    assert {"elevation_m", "temperature_c", "precipitation_mm", "rock", "bedrock"} <= set(cell)
+    assert {"row", "col", "elevation_m"} <= set(cell["world_cell"])
+    assert 24 <= cell["world_cell"]["row"] < 44
+    with pytest.raises(ValueError):
+        cv.read_cell(str(world), 1, 1.5, 0.5)
+    lines = cv.overlays(str(world), 1)
+    assert set(lines) == {"number", "rivers", "borders"}
+    # Viewing writes nothing of the world's.
+    assert _hashes(world) == before
+
+
+def test_class_edges_are_smooth_when_zoomed_and_keep_each_cells_centre():
+    field = np.zeros((6, 6), dtype=np.int16)
+    field[2:4, 2:4] = 5
+    rows = np.linspace(-0.5, 5.5, 97)
+    smooth = cv.sample_classes(field, rows, rows, 16.0)
+    blocky = cv.sample_classes(field, rows, rows, 1.0)
+    # Centres keep their class.
+    centres = np.searchsorted(rows, np.arange(6))
+    assert np.array_equal(smooth[np.ix_(centres, centres)], field)
+    # Zoomed in, the square patch is drawn with rounded corners.
+    assert (smooth == 5).sum() < (blocky == 5).sum()

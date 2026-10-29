@@ -7,6 +7,9 @@ import re
 
 from world.allocator import release_freed_blocks
 from studio_routes.map_views import get_map_views
+from studio_routes.continent_reads import (
+    get_continent_cell, get_continent_map, get_continent_overlays, get_continent_tile,
+)
 from studio_routes.observatory import get_observatory
 from studio_routes.map_measurements import get_map_measurements
 from studio_routes.place_finder import get_place_finder, get_place_shortlists
@@ -226,6 +229,11 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/continents", "continents", get_continents),
     _world_route("/api/worlds/{world_id}/continents/{path}",
                  r"continents/(?P<path>[^/]+)", get_continent),
+    _world_route("/api/worlds/{world_id}/continent-map", "continent-map", get_continent_map),
+    _world_route("/api/worlds/{world_id}/continent-tile", "continent-tile", get_continent_tile),
+    _world_route("/api/worlds/{world_id}/continent-cell", "continent-cell", get_continent_cell),
+    _world_route("/api/worlds/{world_id}/continent-overlays", "continent-overlays",
+                 get_continent_overlays),
     _world_route("/api/worlds/{world_id}/historical-map", "historical-map",
                  get_historical_map),
     _world_route("/api/worlds/{world_id}/chronicle-connections", "chronicle-connections",

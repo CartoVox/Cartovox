@@ -268,9 +268,10 @@ class ContinentFieldSource(FieldSource):
       world/continents.py).
     * ``fields(names, window)`` gives the continent's own fine fields, read
       from its generated tiles (world/continent_generation.py): each tile's
-      stored cells, and the world's value (its nearest cell) wherever no
-      tile stores one, as the open sea far from land. A field the tiles do
-      not keep is not on offer yet; later phases add them.
+      stored cells, and the world's value resampled into the frame wherever
+      no tile stores one, as the open sea far from land. A field the tiles
+      do not keep is not on offer yet; later phases add them. The continent
+      map's views read it (world/continent_views.py).
     * ``world`` is the world the continent belongs to: side documents
       (``path``/``json``) are the world's, so names, lore and the summary are
       one set for both maps.
