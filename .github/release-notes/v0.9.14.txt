@@ -39,6 +39,20 @@ This note grows as the work lands.
   while every other delta stays exactly as it was. Only raising the sea
   floor under a delta above the sea still rebuilds the whole world, because
   that moves the coast.
+- Every pending Sculpt edit is now easy to see at any zoom. Each stroke's
+  path is drawn on the map, and a thin line goes round the ground the edits
+  raise and another round the ground they lower. The lines stay the same
+  width however far you zoom in.
+- Zoomed in, the ground your edits change is drawn again at your screen's
+  sharpness, with a light hatch: stripes rising one way where the ground
+  goes up and the other way where it goes down. Tick "Heat by metres" to
+  colour it by how far it moved instead. It is redrawn only where you paint,
+  so painting stays smooth, and it shows over whichever map view you are
+  reading, including the Equal Earth and other world projections.
+- A bar on the map counts your pending edits. "Show on map" zooms to them,
+  and "Before" shows the map without them. You can also hold B to look for a
+  moment and let go to see the edits again.
+- When you apply your edits, the highlight fades away.
 
 ## Maps and exports
 
