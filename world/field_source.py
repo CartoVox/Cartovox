@@ -306,6 +306,70 @@ class ContinentFieldSource(FieldSource):
         return generated_fields(self.world_dir, self.number, names)
 
 
+class RegionFieldSource(FieldSource):
+    """A region map's fields: region ``rid`` of ``world`` at a detail level.
+
+    * ``frame`` is the frame of one of its nested steps (the finest by
+      default, world/region_maps.py).
+    * ``fields(names, window)`` reads the step's tiles (world/region_generation.py
+      ``level_fields``), only those under ``window``. A procedural step's
+      climate and geology are read from the finest simulated step above it.
+    * ``world`` is the world the region belongs to: its side documents.
+    """
+
+    def __init__(self, world: WorldFieldSource, rid: str, level: str,
+                 step: Optional[int] = None):
+        self.world = world
+        self.world_dir = world.world_dir
+        self.rid = str(rid)
+        self.level = str(level)
+        self._step = step
+        self._plan = None
+
+    def __repr__(self) -> str:
+        return f"RegionFieldSource({self.world_dir!r}, {self.rid!r}, {self.level!r})"
+
+    def _step_frame(self):
+        if self._plan is None:
+            from .region_maps import plan_level, read_spec
+            self._plan = plan_level(self.world_dir, read_spec(self.world_dir, self.rid),
+                                    self.level)
+        steps = self._plan["steps"]
+        return steps[-1 if self._step is None else int(self._step)]
+
+    @property
+    def frame(self) -> Frame:
+        return self._step_frame().frame
+
+    def available(self) -> frozenset:
+        from .region_generation import available_fields, level_status
+        from .region_maps import read_spec
+        status = level_status(self.world_dir, read_spec(self.world_dir, self.rid), self.level,
+                              self._plan)
+        if status.get("status") not in ("generated", "partial"):
+            return frozenset()
+        return frozenset(available_fields(self._step_frame().kind))
+
+    def _load(self, names: Iterable[str], bounds=None) -> Dict[str, np.ndarray]:
+        from .region_generation import level_fields
+        sf = self._step_frame()
+        return level_fields(self.world_dir, self.rid, self.level, names, step=sf.step,
+                            window=bounds, plan=self._plan)
+
+    def fields(self, names: Optional[Iterable[str]] = None, window=None) -> Fields:
+        if window is None:
+            return super().fields(names)
+        rows, cols = window
+        frame = self.frame
+        bounds = (rows.start or 0, frame.h if rows.stop is None else rows.stop,
+                  cols.start or 0, frame.w if cols.stop is None else cols.stop)
+        out = Fields(lambda wanted: self._load(wanted, bounds), sorted(self.available()),
+                     frame.window(slice(bounds[0], bounds[1]), slice(bounds[2], bounds[3])))
+        if names is not None:
+            out.preload(names)
+        return out
+
+
 def source_for(world_dir_or_source) -> FieldSource:
     """A source for a saved world folder, or the source itself."""
     if isinstance(world_dir_or_source, FieldSource):

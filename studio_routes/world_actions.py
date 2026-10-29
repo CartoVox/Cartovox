@@ -1028,12 +1028,34 @@ def post_geology(world_id: str, world_dir: str, body: Body,
             return JsonResponse({**error_body(Text("Saved geology could not be read or written.")), "detail": str(exc)}, 422)
 
 
+def post_region_maps(_world_id: str, world_dir: str, body: Body,
+                     _context: Context) -> JsonResponse:
+    """Frame an extent of the world as a region map and keep it
+    (world/region_maps.py), or only frame it (``dry_run``): the record with
+    every detail level's steps and estimate. The same extent again finds the
+    same region."""
+    from world.continents import ContinentsUnavailable
+    from world.region_maps import RegionError, create_region
+    try:
+        return JsonResponse(create_region(world_dir, body.get("extent"), body.get("name"),
+                                          dry_run=bool(body.get("dry_run"))))
+    except ContinentsUnavailable as exc:
+        return JsonResponse({"error": str(exc), "needs_update": True}, 409)
+    except KeyError as exc:
+        return JsonResponse({"error": error_text(exc)}, 404)
+    except RegionError as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    except OSError as exc:
+        return JsonResponse({"error": str(exc)}, 500)
+
+
 WORLD_ACTION_ROUTES = (
     _world_route("/api/worlds/{world_id}/map-views", "map-views", post_map_views),
     _world_route('/api/worlds/{world_id}/place-shortlists', 'place-shortlists', post_place_shortlists),
     _world_route('/api/worlds/{world_id}/cave-scene', 'cave-scene', post_cave_scene),
     _world_route('/api/worlds/{world_id}/sync-safety', 'sync-safety', post_sync_safety),
     _world_route("/api/worlds/{world_id}/geology", "geology", post_geology),
+    _world_route("/api/worlds/{world_id}/region-maps", "region-maps", post_region_maps),
     _world_route("/api/worlds/{world_id}/lore-import", "lore-import", post_lore_import),
     _world_route("/api/worlds/{world_id}/arms/preview", "arms/preview", post_arms_preview),
     _world_route("/api/worlds/{world_id}/flags/preview", "flags/preview", post_flags_preview),

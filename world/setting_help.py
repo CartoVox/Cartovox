@@ -312,6 +312,11 @@ MODULE_SYSTEM: Dict[str, str] = {
     "continent_places": "zoom",
     "continent_labels": "zoom",
     "continent_gazetteer": "zoom",
+    # Region maps: any extent of a world framed like a continent and built
+    # in nested steps from the world down to a chosen cell size (phase R1).
+    "region_maps": "zoom",
+    "region_steps": "zoom",
+    "region_generation": "zoom",
     # A saved sheet drawn again at 2-4x its size: the zoom's own promise.
     "sheet_density": "zoom",
     "regions": "zoom",

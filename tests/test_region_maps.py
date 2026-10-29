@@ -1,0 +1,440 @@
+"""Region maps: any extent of a world framed like a continent and refined in
+nested steps (docs/region-worlds.md, phase R1)."""
+
+import hashlib
+import math
+import os
+import time
+
+import numpy as np
+import pytest
+
+from world import continent_tiles as ct
+from world import continents as cn
+from world import downscale as ds
+from world import region_generation as rg
+from world import region_maps as rm
+from world import region_steps as rs
+
+RADIUS = 6100.0
+#: A Quick world's cell (720 x 360 on a 6,100 km planet).
+QUICK_CELL_KM = math.pi * RADIUS / 360
+
+
+def _great_circle_km(lat1, lon1, lat2, lon2):
+    a, b = np.deg2rad(lat1), np.deg2rad(lat2)
+    d = np.deg2rad(lon2 - lon1)
+    cos = np.sin(a) * np.sin(b) + np.cos(a) * np.cos(b) * np.cos(d)
+    return RADIUS * np.arccos(np.clip(cos, -1.0, 1.0))
+
+
+def _frames(extent, level="standard", world_cell=QUICK_CELL_KM):
+    shape = rm.region_shape(rm.clean_extent(extent), RADIUS)
+    chain = rm.level_chain(world_cell, shape.side_km, level)
+    return shape, chain, rm.frame_steps(shape, chain)
+
+
+def _assert_seamless(frame):
+    """Neighbouring cells are a cell apart on the sphere: no seam, no
+    collapsed row, at the date line and the pole alike."""
+    lat, lon = frame.lat_deg, frame.lon_deg
+    assert np.isfinite(lat).all() and np.isfinite(lon).all()
+    across = _great_circle_km(lat[:, :-1], lon[:, :-1], lat[:, 1:], lon[:, 1:]) / frame.cell_km
+    down = _great_circle_km(lat[:-1], lon[:-1], lat[1:], lon[1:]) / frame.cell_km
+    assert 0.9 < across.min() and across.max() < 1.12
+    assert 0.9 < down.min() and down.max() < 1.12
+
+
+def _assert_holds(shape, steps, lat, lon):
+    """Every step's frame holds the extent's outline, and every step nests in
+    the one above on the shared lattice."""
+    for sf in steps:
+        x, y = sf.frame.forward_km(lat, lon)
+        f = sf.frame
+        assert (x >= f.x_min_km - 1e-6).all() and (x <= f.x_min_km + f.w * f.cell_km + 1e-6).all()
+        assert (y <= f.y_max_km + 1e-6).all() and (y >= f.y_max_km - f.h * f.cell_km - 1e-6).all()
+        assert sf.tiles, "a step with no tiles"
+    for above, sf in zip(steps, steps[1:]):
+        assert above.units == sf.units * sf.factor
+        assert (above.y_units - sf.y_units) % above.units == 0
+        assert (sf.x_units - above.x_units) % above.units == 0
+        # The finer frame lies inside the coarser one with room for its windows.
+        assert above.x_units < sf.x_units and above.y_units > sf.y_units
+        assert sf.x_units % sf.units == 0 and sf.y_units % sf.units == 0
+
+
+def test_a_rectangle_frames_on_the_continents_plane():
+    extent = {"kind": "rectangle", "west": 10, "east": 12, "south": 40, "north": 41.5}
+    shape, chain, steps = _frames(extent)
+    assert abs(shape.lat0 - 40.75) < 0.05 and abs(shape.lon0 - 11.0) < 0.05
+    lat, lon = rm._outline(rm.clean_extent(extent))
+    _assert_holds(shape, steps, lat, lon)
+    _assert_seamless(steps[-1].frame)
+    # A point inside counts, one outside does not.
+    probe = steps[0].frame
+    x, y = probe.forward_km(np.array([40.7, 45.0]), np.array([11.0, 11.0]))
+    assert shape.contains(x, y).tolist() == [True, False]
+    assert rm.region_id(rm.clean_extent(extent)) == rm.region_id(rm.clean_extent(dict(extent)))
+
+
+def test_a_centre_and_size_in_km_or_miles():
+    km = rm.region_shape(rm.clean_extent({"kind": "centre", "lat": -20, "lon": 30,
+                                          "width": 80, "height": 40}), RADIUS)
+    assert km.side_km == pytest.approx(80.0) and (km.lat0, km.lon0) == (-20.0, 30.0)
+    miles = rm.region_shape(rm.clean_extent({"kind": "centre", "lat": -20, "lon": 30,
+                                             "width": 50, "height": 50, "unit": "mi"}), RADIUS)
+    assert miles.side_km == pytest.approx(80.4672)
+    # The plan's table: a 50-mile region at 40, 20 and 5 m.
+    cells = {level: rm.level_chain(QUICK_CELL_KM, 80.0, level)[-1]["cell_km"]
+             for level in rm.LEVEL_ORDER}
+    assert cells == pytest.approx({"standard": 0.04, "high": 0.02, "ultra": 0.005})
+    continent = {level: rm.level_chain(QUICK_CELL_KM, 3000.0, level)[-1]["cell_km"]
+                 for level in rm.LEVEL_ORDER}
+    assert continent == pytest.approx({"standard": 1.5, "high": 0.75, "ultra": 0.1875})
+
+
+def test_a_drawn_polygon_lists_only_the_tiles_it_touches(monkeypatch):
+    monkeypatch.setattr(cn, "TILE_CELLS", 64)
+    # An L-shaped region a few hundred km across.
+    points = [[50, 0], [50, 6], [48, 6], [48, 2], [44, 2], [44, 0]]
+    extent = {"kind": "polygon", "points": points}
+    shape, chain, steps = _frames(extent)
+    lat, lon = rm._outline(rm.clean_extent(extent))
+    _assert_holds(shape, steps, lat, lon)
+    finest = steps[-1]
+    listed = {t["id"] for t in finest.tiles}
+    ny, nx = finest.grid_tiles
+    assert 0 < len(listed) < ny * nx, "the empty corner of the L lists no tile"
+    # The empty corner (south-east) is not listed; the corners of the L are.
+    x, y = finest.frame.forward_km(np.array([44.5, 49.5, 44.5]), np.array([5.5, 0.5, 0.5]))
+    tile_km = 64 * finest.frame.cell_km
+    ids = [f"{int((finest.frame.y_max_km - b) // tile_km)}-{int((a - finest.frame.x_min_km) // tile_km)}"
+           for a, b in zip(x, y)]
+    assert ids[0] not in listed and ids[1] in listed and ids[2] in listed
+
+
+def test_the_date_line_and_the_pole_frame_without_a_seam():
+    across = {"kind": "rectangle", "west": 175, "east": -176, "south": -10, "north": -4}
+    shape, chain, steps = _frames(across)
+    assert abs(abs(shape.lon0) - 179.5) < 0.1
+    lat, lon = rm._outline(rm.clean_extent(across))
+    _assert_holds(shape, steps, lat, lon)
+    _assert_seamless(steps[1].frame)
+    cap = {"kind": "rectangle", "west": 0, "east": 0, "south": 84, "north": 90}
+    shape, chain, steps = _frames(cap)
+    assert shape.lat0 == 90.0
+    lat, lon = rm._outline(rm.clean_extent(cap))
+    _assert_holds(shape, steps, lat, lon)
+    _assert_seamless(steps[0].frame)
+    _assert_seamless(steps[1].frame)
+    # A centre on the pole itself.
+    shape, chain, steps = _frames({"kind": "centre", "lat": -90, "lon": 0, "width": 300,
+                                   "height": 300})
+    _assert_seamless(steps[1].frame)
+
+
+@pytest.mark.parametrize("extent, words", [
+    ({"kind": "rectangle", "west": 0, "east": 5, "south": 10, "north": 5}, "north edge"),
+    ({"kind": "rectangle", "west": 0, "east": 0, "south": 10, "north": 20}, "reach a pole"),
+    ({"kind": "centre", "lat": 0, "lon": 0, "width": 9000, "height": 100}, "at most"),
+    ({"kind": "centre", "lat": 0, "lon": 0, "width": 1, "height": 1}, "at least"),
+    ({"kind": "centre", "lat": 0, "lon": 0, "width": 5, "height": 5, "unit": "ft"}, "km or mi"),
+    ({"kind": "polygon", "points": [[0, 0], [1, 1]]}, "corners"),
+    ({"kind": "hexagon"}, "A region is"),
+])
+def test_an_extent_that_is_not_a_region_is_refused_plainly(extent, words):
+    with pytest.raises(rm.RegionError, match=words):
+        rm.region_shape(rm.clean_extent(extent), RADIUS)
+
+
+def test_steps_are_at_most_sixteen_times_and_physics_stops_near_a_kilometre():
+    for side in (80.0, 160.0, 800.0, 3000.0):
+        for level in rm.LEVEL_ORDER:
+            chain = rm.level_chain(QUICK_CELL_KM, side, level)
+            assert all(step["factor"] <= 16 for step in chain)
+            assert chain[0]["kind"] == "simulated"
+            # The first step's parent block is within a factor of two of a world cell.
+            assert 0.5 < chain[0]["cell_km"] * chain[0]["factor"] / QUICK_CELL_KM < 2.0
+            for step in chain:
+                if step["kind"] == "simulated":
+                    assert step["cell_km"] >= rm.PHYSICS_FLOOR_KM / math.sqrt(2) - 1e-9 \
+                        or step["step"] == 0
+                else:
+                    assert step["cell_km"] < rm.PHYSICS_FLOOR_KM / math.sqrt(2)
+            kinds = [step["kind"] for step in chain]
+            assert kinds == sorted(kinds, key=lambda k: k != "simulated")
+            total = 1
+            for step in chain:
+                total *= step["factor"]
+            assert chain[-1]["cell_km"] * total == pytest.approx(chain[0]["cell_km"]
+                                                                 * chain[0]["factor"])
+
+
+def _room(disk_gb=500.0, memory_gb=32.0):
+    return {"disk_free_bytes": int(disk_gb * 1024 ** 3), "disk_total_bytes": int(1024 ** 4),
+            "memory_available_bytes": int(memory_gb * 1024 ** 3), "cpus": 12}
+
+
+def test_the_estimate_is_honest_and_a_level_that_does_not_fit_is_refused():
+    shape, chain, steps = _frames({"kind": "centre", "lat": 30, "lon": 10, "width": 80,
+                                   "height": 80}, "ultra")
+    est = rm.estimate(steps, _room())
+    assert est["fits"] and est["refusal"] is None
+    assert est["cells"] == steps[-1].frame.w * steps[-1].frame.h >= 16000 ** 2
+    assert est["seconds"] > rm.SECONDS_TO_READ_WORLD and est["seconds_one_worker"] > est["seconds"]
+    assert est["disk_bytes"] > 0.5 * 1024 ** 3
+    assert est["peak_bytes_per_worker"] == max(rm.PEAK_BYTES_PER_WORKER.values())
+    assert sum(row["disk_bytes"] for row in est["steps"]) == est["disk_bytes"]
+    tight = rm.estimate(steps, _room(disk_gb=1.0))
+    assert not tight["fits"] and tight["refusal"]["reason"] == "disk"
+    assert "disk" in tight["refusal"]["message"]
+    small = rm.estimate(steps, _room(memory_gb=1.5))
+    assert not small["fits"] and small["refusal"]["reason"] == "memory"
+    # Fewer workers when memory is short: the build takes longer, not more memory.
+    slow = rm.estimate(steps, _room(memory_gb=4.5))
+    assert slow["fits"] and slow["workers"] < est["workers"] and slow["seconds"] > est["seconds"]
+    standard = rm.estimate(_frames({"kind": "centre", "lat": 30, "lon": 10, "width": 80,
+                                    "height": 80})[2], _room())
+    assert standard["disk_bytes"] < est["disk_bytes"] / 20
+
+
+# ---------------------------------------------------------------------------
+# Generating on a small saved world
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def small_levels(monkeypatch):
+    """200, 400 and 800 cells across and 48-cell tiles, so a region builds in
+    seconds through every kind of step."""
+    monkeypatch.setattr(rm, "DETAIL_LEVELS", {"standard": 200, "high": 400, "ultra": 800})
+    monkeypatch.setattr(cn, "TILE_CELLS", 48)
+    monkeypatch.setattr(ct, "TILE_CELLS", 48)
+    monkeypatch.setattr(rm, "PHYSICS_FLOOR_KM", 3.0)
+    cn._ANALYSES.clear()
+    yield
+    cn._ANALYSES.clear()
+
+
+def _world(root):
+    from tests.test_continent_generation import _saved_world
+    return _saved_world(root, "world_r1")
+
+
+EXTENT = {"kind": "centre", "lat": 2.0, "lon": 179.0, "width": 140, "height": 120}
+
+
+def _hashes(world):
+    out = {}
+    for base, _dirs, files in os.walk(world):
+        if os.path.relpath(base, world).split(os.sep)[0] == rm.CACHE_DIR:
+            continue
+        for name in files:
+            path = os.path.join(base, name)
+            with open(path, "rb") as handle:
+                out[os.path.relpath(path, world)] = hashlib.sha256(handle.read()).hexdigest()
+    return out
+
+
+def _stored(world, rid, level, sf, names):
+    fields, known = rs.read_window(rg._step_tiles(str(world), rid, level, sf),
+                                   (0, sf.frame.h, 0, sf.frame.w), names)
+    return fields, known
+
+
+def test_each_nested_step_keeps_the_step_above_and_says_what_it_simulated(
+        tmp_path, small_levels):
+    world = _world(tmp_path)
+    before = _hashes(world)
+    made = rm.create_region(str(world), EXTENT, "Kerrow Fells", room=_room())
+    rid = made["id"]
+    record = rg.generate(str(world), rid, "high", workers=1, room=_room())
+    assert record["status"] == "generated"
+    plan = rm.plan_level(str(world), rm.read_spec(str(world), rid), "high")
+    steps = plan["steps"]
+    kinds = [sf.kind for sf in steps]
+    assert len(steps) >= 3 and kinds[0] == "simulated" and kinds[-1] == "procedural"
+    assert "simulated" in kinds[1:], "a finer simulated step"
+    # Each step keeps every cell of the step above: its mean over the cell,
+    # its land by majority.
+    for above, sf in zip(steps, steps[1:]):
+        f = sf.factor
+        names = ["elevation", "land", "temp_annual", "precip_annual"]
+        a, a_known = _stored(world, rid, "high", above, names)
+        b, b_known = _stored(world, rid, "high", sf, names)
+        off_r = (above.y_units - sf.y_units) // above.units
+        off_c = (sf.x_units - above.x_units) // above.units
+        h, w = (sf.frame.h // f) * f, (sf.frame.w // f) * f
+        whole = (ds._block_mean(b_known[:h, :w].astype(float), f) == 1.0) \
+            & a_known[off_r:off_r + h // f, off_c:off_c + w // f]
+        assert whole.sum() > 20
+        target = a["elevation"][off_r:off_r + h // f, off_c:off_c + w // f].astype(float)
+        mean = ds._block_mean(b["elevation"][:h, :w].astype(float), f)
+        assert np.abs(mean - target)[whole].max() < 0.01, f"step {sf.step} heights"
+        share = ds._block_mean(b["land"][:h, :w].astype(float), f)
+        land = a["land"][off_r:off_r + h // f, off_c:off_c + w // f]
+        assert np.array_equal((share > 0.5)[whole], land[whole])
+        if sf.kind == "simulated":
+            for name in ("temp_annual", "precip_annual"):
+                above_value = a[name][off_r:off_r + h // f, off_c:off_c + w // f].astype(float)
+                value = ds._block_mean(b[name][:h, :w].astype(float), f)
+                tolerance = 0.05 if name == "temp_annual" else 0.01 * np.abs(above_value) + 1e-3
+                assert np.all(np.abs(value - above_value)[whole] <= np.broadcast_to(
+                    tolerance, whole.shape)[whole]), f"step {sf.step} {name}"
+        # Finer ground carries detail the step above does not.
+        fine = b["elevation"][:h, :w].astype(float) - ds._bilinear(target, f)
+        assert np.std(fine[ds._expand(whole, f) & b["land"][:h, :w]]) > 0.5
+    # Every tile says which of its detail is simulated and which procedural.
+    first = rg.read_detail(rg.tile_path(str(world), rid, "high", 0, steps[0].tiles[0]["id"]))
+    assert first["from"] == "world" and "temp_annual" in first["simulated"]
+    assert "elevation" in first["procedural"]
+    last = rg.read_detail(rg.tile_path(str(world), rid, "high", steps[-1].step,
+                                       steps[-1].tiles[0]["id"]))
+    assert last["kind"] == "procedural" and "temp_annual" in last["on_demand"]
+    assert "simulated" not in last
+    # A procedural step's climate is read on demand, keeping the simulated
+    # cell's mean, colder on its higher ground.
+    finest = steps[-1]
+    simulated = [sf for sf in steps if sf.kind == "simulated"][-1]
+    ratio = simulated.units // finest.units
+    off_r = (simulated.y_units - finest.y_units) // finest.units
+    off_c = (finest.x_units - simulated.x_units) // finest.units
+    r0, c0 = (-off_r) % ratio + ratio, (-off_c) % ratio + ratio
+    window = (r0, r0 + 4 * ratio, c0, c0 + 4 * ratio)
+    read = rg.level_fields(str(world), rid, "high", ["temp_annual", "elevation", "plate_id"],
+                           window=window, plan=plan)
+    sim = rg.level_fields(str(world), rid, "high", ["temp_annual"], step=simulated.step,
+                          window=((r0 + off_r) // ratio, (r0 + off_r) // ratio + 4,
+                                  (c0 + off_c) // ratio, (c0 + off_c) // ratio + 4), plan=plan)
+    mean = ds._block_mean(read["temp_annual"].astype(float), ratio)
+    assert np.abs(mean - sim["temp_annual"]).max() < 0.01
+    assert read["plate_id"].shape == read["elevation"].shape
+    # A region read through its field source is the same fields.
+    from world.field_source import RegionFieldSource, WorldFieldSource
+    source = RegionFieldSource(WorldFieldSource(str(world)), rid, "high")
+    assert "elevation" in source.available() and "temp_annual" in source.available()
+    part = source.fields(["elevation"], window=(slice(window[0], window[1]),
+                                                slice(window[2], window[3])))
+    assert np.array_equal(part["elevation"], read["elevation"])
+    assert part.frame.shape == read["elevation"].shape
+    # Building again touches nothing.
+    stamps = {sf.step: [os.stat(rg.tile_path(str(world), rid, "high", sf.step, t["id"])).st_mtime_ns
+                        for t in sf.tiles] for sf in steps}
+    again = rg.generate(str(world), rid, "high", workers=1, room=_room())
+    assert [[t["digest"] for t in s["tiles"]] for s in again["steps"]] \
+        == [[t["digest"] for t in s["tiles"]] for s in record["steps"]]
+    assert stamps == {sf.step: [os.stat(rg.tile_path(str(world), rid, "high", sf.step,
+                                                     t["id"])).st_mtime_ns for t in sf.tiles]
+                      for sf in steps}
+    assert _hashes(world) == before
+
+
+def test_tiles_are_the_same_bytes_on_two_workers_and_a_stopped_build_carries_on(
+        tmp_path, small_levels):
+    world = _world(tmp_path)
+    rid = rm.create_region(str(world), EXTENT, room=_room())["id"]
+    built = []
+
+    def stop():
+        return len(built) >= 3
+
+    def progress(_fraction, label):
+        if label.startswith("Building"):
+            built.append(label)
+
+    from world.continent_generation import GenerationStopped
+    with pytest.raises(GenerationStopped):
+        rg.generate(str(world), rid, "standard", workers=1, stop=stop, progress=progress,
+                    room=_room())
+    status = rg.level_status(str(world), rm.read_spec(str(world), rid), "standard")
+    assert status["status"] == "partial"
+    serial = rg.generate(str(world), rid, "standard", workers=1, room=_room())
+    digests = [[t["digest"] for t in s["tiles"]] for s in serial["steps"]]
+    assert all(all(d) for d in digests)
+    import shutil
+    shutil.rmtree(rg.level_dir(str(world), rid, "standard"))
+    pooled = rg.generate(str(world), rid, "standard", workers=2, room=_room())
+    assert [[t["digest"] for t in s["tiles"]] for s in pooled["steps"]] == digests
+
+
+def test_the_routes_create_generate_refuse_and_delete_a_region(tmp_path, small_levels,
+                                                              monkeypatch):
+    from studio_routes.jobs import dispatch_job_route
+    from studio_routes.library import dispatch_library_route
+    from studio_routes.world_actions import dispatch_world_action_route
+    from studio_routes.world_read import dispatch_world_read_route
+    from world.jobs import JobRegistry, MemoryGate
+    from world.storage import classify_path
+    world = _world(tmp_path)
+    before = _hashes(world)
+    monkeypatch.setattr(rm, "machine_room", lambda _world_dir=None: _room())
+    root = str(tmp_path)
+
+    def act(path, body):
+        return dispatch_world_action_route(path, body=body, worlds_root=root)
+
+    def get(path):
+        return dispatch_world_read_route(path, query={}, worlds_root=root)
+
+    assert act("/api/worlds/world_r1/region-maps", {"extent": {"kind": "oval"}}).status == 400
+    dry = act("/api/worlds/world_r1/region-maps", {"extent": EXTENT, "dry_run": True})
+    assert dry.status == 200 and not dry.body["saved"]
+    assert not os.path.exists(world / rm.CACHE_DIR)
+    made = act("/api/worlds/world_r1/region-maps", {"extent": EXTENT, "name": "Kerrow"})
+    assert made.status == 200 and made.body["created"]
+    rid = made.body["id"]
+    assert act("/api/worlds/world_r1/region-maps", {"extent": EXTENT}).body["created"] is False
+    for level in rm.LEVEL_ORDER:
+        chosen = made.body["levels"][level]
+        assert chosen["status"] == "not_generated" and chosen["estimate"]["fits"]
+    listed = get("/api/worlds/world_r1/region-maps")
+    assert listed.status == 200 and [r["id"] for r in listed.body["regions"]] == [rid]
+    assert listed.body["regions"][0]["name"] == "Kerrow"
+    assert get(f"/api/worlds/world_r1/region-maps/{rid}").status == 200
+    assert get("/api/worlds/world_r1/region-maps/r0000000000").status == 404
+    assert get("/api/worlds/world_r1/region-maps/..").status == 404
+
+    registry = JobRegistry("regions-test", gate=MemoryGate())
+    context = {"launch": registry.launch}
+
+    def post(path, body=None):
+        return dispatch_job_route(path, body=body or {}, worlds_root=root, context=context)
+
+    assert post(f"/api/worlds/world_r1/region-maps/{rid}/generate",
+                {"level": "huge"}).status == 400
+    assert post("/api/worlds/world_r1/region-maps/r0000000000/generate").status == 404
+    # A level that will not fit is refused with its estimate, and starts nothing.
+    monkeypatch.setattr(rm, "machine_room", lambda _world_dir=None: _room(disk_gb=0.5))
+    refused = post(f"/api/worlds/world_r1/region-maps/{rid}/generate", {"level": "ultra"})
+    assert refused.status == 409 and refused.body["refused"]
+    assert refused.body["estimate"]["refusal"]["reason"] == "disk"
+    assert "world_r1" not in registry.jobs
+    monkeypatch.setattr(rm, "machine_room", lambda _world_dir=None: _room())
+    started = post(f"/api/worlds/world_r1/region-maps/{rid}/generate", {"level": "standard"})
+    assert started.status == 200 and started.body["region"] == rid
+    deadline = time.time() + 300
+    while registry.jobs["world_r1"]["status"] in ("running", "queued"):
+        assert time.time() < deadline
+        time.sleep(0.2)
+    job = registry.jobs["world_r1"]
+    assert job["status"] == "completed", job.get("error")
+    assert job["kind"] == "region_map" and job["outputs"]["status"] == "generated"
+    again = post(f"/api/worlds/world_r1/region-maps/{rid}/generate", {"level": "standard"})
+    assert again.body["status"] == "ready"
+    record = get(f"/api/worlds/world_r1/region-maps/{rid}").body
+    assert record["levels"]["standard"]["status"] == "generated"
+    assert record["levels"]["standard"]["measured"]["tiles_built"] > 0
+    # The author's extent is theirs; what was built from it is a cache.
+    assert classify_path(f"regions/{rid}/region.json") == "authored"
+    assert classify_path(f"regions/{rid}/standard/step-0/0-0.npz") == "derived_cache"
+    assert classify_path(f"regions/.trash/{rid}-1/region.json") == "derived_cache"
+
+    def delete(path):
+        return dispatch_library_route("DELETE", path, query={}, worlds_root=root)
+
+    assert delete("/api/worlds/world_r1/region-maps/r0000000000").status == 404
+    gone = delete(f"/api/worlds/world_r1/region-maps/{rid}")
+    assert gone.status == 200 and gone.body["moved_to"].startswith(
+        os.path.join(rm.CACHE_DIR, rg.TRASH_DIR))
+    assert get(f"/api/worlds/world_r1/region-maps/{rid}").status == 404
+    assert get("/api/worlds/world_r1/region-maps").body["regions"] == []
+    assert _hashes(world) == before

@@ -365,6 +365,33 @@ def delete_continent_map(world_id: str | None, world_dir: str | None,
         return JsonResponse({"error": str(exc)}, 500)
 
 
+def delete_region_map(world_id: str | None, world_dir: str | None,
+                      query: Query, params: Mapping[str, str],
+                      _context: Context) -> JsonResponse:
+    """Move a region map (or, with ``level``, one built level of it) to the
+    regions' Trash (world/region_generation.py); the world is untouched."""
+    from world.jobs import REGISTRY
+    from world.region_generation import delete
+    from world.region_maps import RegionError
+    assert world_id is not None and world_dir is not None
+    job = REGISTRY.describe(world_id)
+    if job and job.get("status") in ("running", "queued"):
+        return JsonResponse({
+            "error": "This world has a job running. Wait for it to finish, or cancel it first.",
+            "world_id": world_id, "status": "generation_in_progress"}, 409)
+    level = (query or {}).get("level")
+    if isinstance(level, (list, tuple)):
+        level = level[0] if level else None
+    try:
+        return JsonResponse(delete(world_dir, str(params.get("path") or ""), level or None))
+    except KeyError as exc:
+        return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 404)
+    except RegionError as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    except OSError as exc:
+        return JsonResponse({"error": str(exc)}, 500)
+
+
 LIBRARY_ROUTES = (
     _exact("GET", "/api/animations/download", get_animation),
     _exact("GET", "/api/search", get_search),
@@ -380,6 +407,8 @@ LIBRARY_ROUTES = (
                  requires_world=False),
     _world_route("DELETE", "/api/worlds/{world_id}/continents/{path}",
                  r"/continents/(?P<path>[^/]+)", delete_continent_map),
+    _world_route("DELETE", "/api/worlds/{world_id}/region-maps/{path}",
+                 r"/region-maps/(?P<path>[^/]+)", delete_region_map),
 )
 
 

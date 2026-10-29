@@ -372,6 +372,50 @@ def post_continent_generate(world_id: str, world_dir: str, body: Body,
         started_response={"continent": int(number)}))
 
 
+def post_region_generate(world_id: str, world_dir: str, body: Body,
+                         context: Context) -> JsonResponse:
+    """Build a region map at a detail level in the background
+    (world/region_generation.py). A level that will not fit this machine's
+    disk or memory is refused with its estimate; finished tiles are kept, so
+    a stopped build carries on where it was."""
+    from world.continents import ContinentsUnavailable
+    from world.region_maps import LEVEL_ORDER, RegionError, region_record
+    rid = str(_context(context, "_path")())
+    level = str((body or {}).get("level") or "standard")
+    if level not in LEVEL_ORDER:
+        return JsonResponse({"error": "Choose standard, high or ultra"}, 400)
+    try:
+        record = region_record(world_dir, rid)
+    except ContinentsUnavailable as exc:
+        return JsonResponse({"error": str(exc), "needs_update": True}, 409)
+    except KeyError as exc:
+        return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 404)
+    except RegionError as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    chosen = record["levels"][level]
+    if chosen.get("status") == "generated":
+        return JsonResponse({"status": "ready", "world_id": world_id, "region": rid,
+                             "level": level})
+    estimate = chosen["estimate"]
+    if not estimate["fits"]:
+        return JsonResponse({"error": estimate["refusal"]["message"], "refused": True,
+                             "region": rid, "level": level, "estimate": estimate}, 409)
+    manifest = load_manifest(world_dir) or {}
+    from world.region_generation import run_job
+    return _launch(context, JobLaunch(
+        world_id=world_id, seed=manifest.get("seed"),
+        preset=str(manifest.get("preset") or "balanced"),
+        first_line=f"[   0.0s] building region map {rid} of {world_id} at {level}",
+        first_step="Reading the world for the region map…",
+        runner=lambda handle: run_job(handle, world_dir, rid, level),
+        kind="region_map", cancellable=True,
+        # No checkpoint in the world's folder: a region map writes only
+        # under regions/, and its build record says how far it got.
+        world_dir=None,
+        memory_estimate_bytes=int(estimate["peak_bytes"]),
+        started_response={"region": rid, "level": level, "estimate": estimate}))
+
+
 # ---------------------------------------------------------------------------
 # Living History
 # ---------------------------------------------------------------------------
@@ -2286,6 +2330,10 @@ WORLD_JOB_ROUTES = (
              re.compile(r"^/api/worlds/(?P<world_id>[^/]+)/continents/"
                         r"(?P<path>[^/]+)/generate$"),
              post_continent_generate),
+    JobRoute("/api/worlds/{world_id}/region-maps/{path}/generate",
+             re.compile(r"^/api/worlds/(?P<world_id>[^/]+)/region-maps/"
+                        r"(?P<path>[^/]+)/generate$"),
+             post_region_generate),
     _world_route("/api/worlds/{world_id}/render-studio/render",
                  "render-studio/render", post_render_studio_render),
     JobRoute("/api/worlds/{world_id}/revisions/{path}/restore",

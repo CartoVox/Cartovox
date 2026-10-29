@@ -405,6 +405,36 @@ def get_continent_focus(_world_id: str, world_dir: str, query: Query,
         level=query_value(query, "level", "standard") or "standard"))
 
 
+def get_region_maps(_world_id: str, world_dir: str, _query: Query,
+                    _params: Mapping[str, str]) -> JsonResponse:
+    """Every region map of the world (world/region_maps.py): its extent,
+    frame, and each detail level's steps, estimate and status."""
+    from world.region_maps import RegionError, list_regions
+
+    try:
+        return JsonResponse(list_regions(world_dir))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, RegionError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_region_map(_world_id: str, world_dir: str, _query: Query,
+                   params: Mapping[str, str]) -> JsonResponse:
+    """One region map's record (``regions/<id>``)."""
+    from world.continents import ContinentsUnavailable
+    from world.region_maps import RegionError, region_record
+
+    try:
+        return JsonResponse(region_record(world_dir, str(params.get("path") or "")))
+    except ContinentsUnavailable as exc:
+        return JsonResponse({"error": str(exc), "needs_update": True}, 409)
+    except (FileNotFoundError, KeyError) as exc:
+        return JsonResponse({"error": error_text(exc)}, 404)
+    except (OSError, RegionError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 def get_chronicle_connections(_world_id: str, world_dir: str, query: Query,
                               _params: Mapping[str, str]) -> JsonResponse:
     from world.chronicle_connections import event_connections

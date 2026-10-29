@@ -101,6 +101,9 @@ CACHE_DIRS = frozenset({".atlas-jobs", "previews", ".export-cache", ".stage-cach
                         ".regional-refinements", ".deposits-cache", ".geosites-cache",
                         ".render-cache", ".map-tiles", "continents"})
 CACHE_PREFIXES = ("codex/_generated/",)
+# Region maps (world/region_maps.py): regions/<id>/region.json is the
+# author's extent, everything else under regions/ is built from it.
+REGIONS_DIR = "regions"
 # Worlds built before the vault was packed on request kept a second copy of
 # ``codex/`` here. Nothing reads it now; it is reclaimable like any cache.
 CACHE_FILES = frozenset({"codex_vault.zip"})
@@ -131,6 +134,13 @@ def classify_path(relative: str) -> str:
     relative = relative.replace(os.sep, "/")
     top = relative.split("/", 1)[0]
     if relative == RENDER_PREVIEW or top in CACHE_DIRS or relative in CACHE_FILES:
+        return "derived_cache"
+    if top == REGIONS_DIR:
+        # A region's extent is the author's; what Generate builds from it is
+        # derived and built again on request.
+        parts = relative.split("/")
+        if len(parts) == 3 and parts[2] == "region.json" and not parts[1].startswith("."):
+            return "authored"
         return "derived_cache"
     if PROJECTION_CACHE_RE.match(relative):
         return "derived_cache"

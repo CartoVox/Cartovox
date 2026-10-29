@@ -135,6 +135,12 @@ def file_digest(path: str) -> Optional[str]:
         return None
 
 
+def detail_bytes(detail: Mapping[str, Any]) -> np.ndarray:
+    """A tile's account of its detail, kept in its archive as JSON bytes."""
+    text = json.dumps(dict(detail), sort_keys=True, separators=(",", ":"))
+    return np.frombuffer(text.encode("utf-8"), dtype=np.uint8).copy()
+
+
 def read_tile(path: str, names: Optional[Iterable[str]] = None) -> Dict[str, np.ndarray]:
     """A tile archive's arrays: every one, or only ``names`` (and the
     ``window`` and ``owned`` placing them), so a view reading one field does
@@ -150,6 +156,14 @@ def read_tile(path: str, names: Optional[Iterable[str]] = None) -> Dict[str, np.
 # ---------------------------------------------------------------------------
 
 def _world_inputs(world_dir: str, analysis, continent) -> Dict[str, Any]:
+    return world_inputs(world_dir, analysis["grid"], analysis["labels"] == continent["label"])
+
+
+def world_inputs(world_dir: str, grid, scale_land: np.ndarray) -> Dict[str, Any]:
+    """The world as every tile of a frame reads it: its arrays, its
+    configuration and what the tiles measure off its whole grid. The
+    erosion's relief is measured on the world's cells ``scale_land``
+    (a continent's land; a region's)."""
     from .continent_climate import FIELDS as CLIMATE_FIELDS
     from .continent_climate import SEASONS, season_inputs
     from .continent_climate import world_aids as climate_aids
@@ -158,7 +172,6 @@ def _world_inputs(world_dir: str, analysis, continent) -> Dict[str, Any]:
     from .continent_terrain import FIELDS as TERRAIN_FIELDS
     from .continent_terrain import continent_scales
     from .manifest import read_json
-    grid = analysis["grid"]
     frames = tuple(f"season_{s}_{q}" for s in SEASONS
                    for q in ("temperature", "precip_raw", "wind_u", "wind_v"))
     names = tuple(dict.fromkeys((*TERRAIN_FIELDS, *GEOLOGY_FIELDS, *CLIMATE_FIELDS, *frames,
@@ -180,8 +193,7 @@ def _world_inputs(world_dir: str, analysis, continent) -> Dict[str, Any]:
     # The half-resolution frames are read through the aids from here on.
     for name in frames:
         fields.pop(name, None)
-    land = analysis["labels"] == continent["label"]
-    scales = continent_scales(fields, land)
+    scales = continent_scales(fields, np.asarray(scale_land, dtype=bool))
     return {"grid": grid, "fields": fields, "config": config,
             "ridge": {"scales": ridge.get("scales") or {},
                       "evidence_threshold": ridge.get("evidence_threshold"),
@@ -196,8 +208,11 @@ def continent_seed(world_seed: int, number: int) -> int:
 
 
 def _tasks(world_dir: str, number: int, cf, inputs, scales, mode: str,
-           tiles: Sequence[Mapping[str, Any]]) -> List[Dict[str, Any]]:
-    """One self-contained task per tile: the world cut to its footprint."""
+           tiles: Sequence[Mapping[str, Any]],
+           path_for: Optional[Callable[[str], str]] = None) -> List[Dict[str, Any]]:
+    """One self-contained task per tile: the world cut to its footprint.
+    ``path_for(tile_id)`` is where each tile is written (by default the
+    continent's Standard tiles)."""
     from .continent_tiles import TileWindow, world_crop_for
     grid = inputs["grid"]
     frame = cf.frame
@@ -219,7 +234,8 @@ def _tasks(world_dir: str, number: int, cf, inputs, scales, mode: str,
             "config": inputs["config"], "seed": int(inputs["seed"]), "scales": dict(scales),
             "ridge": inputs["ridge"], "landform_thresholds": inputs["landform_thresholds"],
             "season_weights": inputs["season_weights"], "season_samples": inputs["season_samples"],
-            "path": tile_path(world_dir, number, tile["id"]),
+            "path": (path_for(tile["id"]) if path_for is not None
+                     else tile_path(world_dir, number, tile["id"])),
         })
     return out
 
@@ -279,6 +295,10 @@ def run_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
     arrays = {"owned": owned,
               "window": np.array([window.row0, window.row1, window.col0, window.col1,
                                   window.factor], dtype=np.int64)}
+    if task.get("detail") is not None:
+        # What of the tile is simulated, procedural or derived (a region's
+        # first step, world/region_generation.py), so maps can say so.
+        arrays["detail"] = detail_bytes(task["detail"])
     merged = {**ground, **geology, **climate}
     for name, dtype in stored_fields().items():
         value = np.asarray(merged[name])
@@ -304,9 +324,10 @@ def run_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
 # Workers
 # ---------------------------------------------------------------------------
 
-def worker_count(tiles: int, *, limit: Optional[int] = None) -> int:
+def worker_count(tiles: int, *, limit: Optional[int] = None,
+                 worker_bytes: int = WORKER_BYTES) -> int:
     """Tile workers to run at once: no more than the cores, the tiles, and
-    what the machine's spare memory holds at :data:`WORKER_BYTES` each."""
+    what the machine's spare memory holds at ``worker_bytes`` each."""
     from .generation_performance import RESERVE_BYTES
     from .plate_memory import machine_memory
     requested = min(max(1, int(tiles)), max(1, (os.cpu_count() or 2) - 1))
@@ -318,18 +339,22 @@ def worker_count(tiles: int, *, limit: Optional[int] = None) -> int:
     if available <= 0:
         return 1
     spare = max(0, available - max(RESERVE_BYTES, available // 5))
-    return max(1, min(requested, spare // WORKER_BYTES))
+    return max(1, min(requested, spare // max(1, int(worker_bytes))))
 
 
 def _run_all(tasks: Sequence[Mapping[str, Any]], workers: int,
              done: Callable[[Dict[str, Any]], None], stop: Callable[[], bool],
-             log: Callable[[str], None] = lambda _line: None) -> None:
+             log: Callable[[str], None] = lambda _line: None,
+             runner: Callable[[Mapping[str, Any]], Dict[str, Any]] = None) -> None:
     """Run every task, calling ``done`` with each result as it arrives (in any
     order), on ``workers`` processes (here, for one). ``stop`` is asked
     between results; when it says so the queued tasks are dropped, those
     running are let finish and kept, and :class:`GenerationStopped` is raised.
     A pool that cannot run (a worker that could not start) leaves the rest
-    to be built here, one after another, to the same bytes."""
+    to be built here, one after another, to the same bytes. ``runner``
+    builds one task (default :func:`run_tile`; a module-level function, so
+    a worker process can import it)."""
+    runner = run_tile if runner is None else runner
     finished_ids = set()
 
     def deliver(result):
@@ -340,7 +365,7 @@ def _run_all(tasks: Sequence[Mapping[str, Any]], workers: int,
         for task in remaining:
             if stop():
                 raise GenerationStopped("Stopped by the author")
-            deliver(run_tile(task))
+            deliver(runner(task))
 
     if workers <= 1:
         serially(tasks)
@@ -351,7 +376,7 @@ def _run_all(tasks: Sequence[Mapping[str, Any]], workers: int,
     context = multiprocessing.get_context("spawn")
     try:
         with ProcessPoolExecutor(max_workers=workers, mp_context=context) as pool:
-            pending = {pool.submit(run_tile, task) for task in tasks}
+            pending = {pool.submit(runner, task) for task in tasks}
             try:
                 while pending:
                     finished, pending = wait(pending, timeout=0.5, return_when=FIRST_COMPLETED)

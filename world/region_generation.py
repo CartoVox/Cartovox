@@ -1,0 +1,561 @@
+"""Generating a region map (docs/region-worlds.md, phase R1).
+
+``generate`` builds a region's detail level step by step (world/region_maps.py
+frames them) and keeps each step's tiles under
+``regions/<id>/<level>/step-<k>/``:
+
+* **The first step reads the world** with the continent tiles' own engine
+  (world/continent_generation.py ``run_tile``): terrain, geology and the
+  climate on the fine ground, each world cell's mean kept.
+* **Every later step reads the step above** (world/region_steps.py): the
+  same terrain engine on parent blocks that are the step above's own cells,
+  each cell's mean kept exactly; down to about 1 km the climate is solved
+  on it too, below that only the ground is kept.
+* **Each step's erosion has one yardstick for the region**: a survey of up
+  to ``region_maps.SURVEY_TILES`` of its tiles, before any is built.
+* **Resumable and cancellable.** ``build.json`` is written as each tile is
+  finished, with its digest; a stopped build keeps its tiles and builds only
+  the rest when asked again, while the world, the region and the rules are
+  unchanged. A step whose inputs changed is built again from scratch, and
+  so is every step below it.
+* **Deleting** a region moves its folder to the regions' own Trash
+  (``regions/.trash``), kept a week.
+
+The world is only read: no file outside ``regions/`` is written.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+import time
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence
+
+import numpy as np
+
+from . import continent_generation as cg
+from . import region_maps as rm
+from . import region_steps as rs
+
+#: Names the rules a region's tiles are built by; a change is a new id, and a
+#: level built by other rules reads out of date.
+TILE_ALGORITHM = "region-tiles-1"
+BUILD_NAME = "build.json"
+TRASH_DIR = ".trash"
+TRASH_DAYS = 7
+
+
+class RegionRefused(Exception):
+    """A level that will not fit this machine's disk or memory."""
+
+
+# ---------------------------------------------------------------------------
+# Paths
+# ---------------------------------------------------------------------------
+
+def level_dir(world_dir: str, rid: str, level: str) -> str:
+    if level not in rm.DETAIL_LEVELS:
+        raise rm.RegionError(f"Unknown detail level {level!r}")
+    return os.path.join(rm.region_dir(world_dir, rid), level)
+
+
+def build_path(world_dir: str, rid: str, level: str) -> str:
+    return os.path.join(level_dir(world_dir, rid, level), BUILD_NAME)
+
+
+def step_dir(world_dir: str, rid: str, level: str, step: int) -> str:
+    return os.path.join(level_dir(world_dir, rid, level), f"step-{int(step)}")
+
+
+def tile_path(world_dir: str, rid: str, level: str, step: int, tile_id: str) -> str:
+    return os.path.join(step_dir(world_dir, rid, level, step), f"{tile_id}{cg.TILE_SUFFIX}")
+
+
+# ---------------------------------------------------------------------------
+# What each step's tiles hold
+# ---------------------------------------------------------------------------
+
+TERRAIN = ("elevation", "land", "coast_kind")
+
+
+def step_detail(sf: rm.StepFrame) -> Dict[str, Any]:
+    """Which of a step's fields are simulated, procedural, derived on the
+    fine ground, inherited from the step above, or read on demand: kept in
+    every tile, so maps can say which detail is which."""
+    from .continent_climate import TILE_FIELDS as CLIMATE
+    climate = sorted(CLIMATE)
+    geology = sorted(name for name in cg.TILE_FIELDS if name not in TERRAIN)
+    base = {"step": sf.step, "kind": sf.kind, "cell_km": round(sf.frame.cell_km, 9),
+            "procedural": list(TERRAIN)}
+    if sf.step == 0:
+        return {**base, "from": "world", "simulated": climate, "derived": geology,
+                "routing": "the world's rivers, laid in as corridors"}
+    if sf.kind == "simulated":
+        return {**base, "from": f"step-{sf.step - 1}", "simulated": climate,
+                "derived": ["terrain_slope_m_m"],
+                "inherited": [name for name in geology if name != "terrain_slope_m_m"],
+                "routing": "hook for fine routing (phase C4); none yet"}
+    return {**base, "from": f"step-{sf.step - 1}",
+            "on_demand": climate + geology,
+            "on_demand_from": "the finest simulated step: temperatures by the lapse rate "
+                              "on this step's ground, kept per simulated cell; the rest "
+                              "read from the simulated cell above"}
+
+
+def stored_names(kind: str) -> tuple:
+    if kind == "simulated":
+        return tuple(cg.stored_fields())
+    return tuple(rs.PROCEDURAL_FIELDS)
+
+
+# ---------------------------------------------------------------------------
+# Seeds and keys
+# ---------------------------------------------------------------------------
+
+def region_seed(world_seed: int, rid: str) -> int:
+    digest = hashlib.sha256(f"{int(world_seed)}:{rid}".encode("utf-8")).digest()
+    return int.from_bytes(digest[:8], "little") % (2 ** 63)
+
+
+def step_seed(seed: int, step: int) -> int:
+    return (int(seed) * 0x9E3779B1 + int(step) * 0x85EBCA77 + 0x27D4EB2F) % (2 ** 63)
+
+
+def _key(*parts: Any) -> str:
+    text = json.dumps(parts, sort_keys=True, separators=(",", ":"), default=str)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+# ---------------------------------------------------------------------------
+# Status
+# ---------------------------------------------------------------------------
+
+def level_status(world_dir: str, spec: Mapping[str, Any], level: str,
+                 plan: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+    """not_generated, partial, generated or out_of_date, and what the build
+    measured."""
+    from .continents import generation_digest
+    from .manifest import read_json
+    stored = read_json(build_path(world_dir, spec["id"], level), None)
+    if not isinstance(stored, Mapping) or stored.get("status") not in ("generated", "partial"):
+        return {"status": "not_generated"}
+    plan = plan or rm.plan_level(world_dir, spec, level)
+    described = [_frame_part(sf.describe()) for sf in plan["steps"]]
+    built = [_frame_part(s) for s in stored.get("steps") or []]
+    # A stopped build holds the steps it reached; a finished one all of them.
+    expected = described if stored.get("status") == "generated" else described[:len(built)]
+    if ((stored.get("world") or {}).get("generation_digest") != generation_digest(world_dir)
+            or stored.get("algorithm") != TILE_ALGORITHM
+            or stored.get("framing") != rm.ALGORITHM
+            or built != expected):
+        return {"status": "out_of_date", "measured": stored.get("measured")}
+    return {"status": str(stored["status"]), "measured": stored.get("measured"),
+            "disk_bytes": int(sum(int(t.get("bytes") or 0) for s in stored.get("steps") or []
+                                  for t in s.get("tiles") or []))}
+
+
+def _frame_part(step: Mapping[str, Any]) -> Dict[str, Any]:
+    keys = ("step", "kind", "factor", "cell_km", "width", "height", "x_units", "y_units",
+            "units", "tile_count")
+    return {k: step.get(k) for k in keys}
+
+
+# ---------------------------------------------------------------------------
+# Tasks
+# ---------------------------------------------------------------------------
+
+def _frame_task(sf: rm.StepFrame) -> Dict[str, Any]:
+    f = sf.frame
+    return {"lat0": f.lat0, "lon0": f.lon0, "cell_km": f.cell_km, "width": f.w,
+            "height": f.h, "radius_km": f.radius_km, "x_min_km": f.x_min_km,
+            "y_max_km": f.y_max_km}
+
+
+def _crop_for_bounds(frame, bounds: Sequence[int], grid, fields: Mapping[str, np.ndarray]):
+    """The world round a window's rows and columns, read from a lattice of
+    points over it (a tile's window holds no world cell this misses)."""
+    from .continent_tiles import WORLD_MARGIN, WorldCrop, crop_extent
+    r0, r1, c0, c1 = bounds
+    rows = np.linspace(r0, r1, 17)
+    cols = np.linspace(c0, c1, 17)
+    x = frame.x_min_km + cols * frame.cell_km
+    y = frame.y_max_km - rows * frame.cell_km
+    lat, lon = frame.inverse_km(*np.meshgrid(x, y))
+    lat, lon = np.nan_to_num(lat), np.nan_to_num(lon)
+    row0, row1, col0, ncols = crop_extent(grid.h, grid.w, lat, lon, WORLD_MARGIN + 1)
+    cut = {name: WorldCrop.cut(value, row0, row1, col0, ncols) for name, value in fields.items()
+           if np.ndim(value) == 2 and np.shape(value) == (grid.h, grid.w)}
+    return {"height": grid.h, "width": grid.w, "radius_km": float(grid.radius_km),
+            "row0": row0, "row1": row1, "col0": col0, "ncols": ncols, "fields": cut}
+
+
+def _nested_tasks(world_dir: str, rid: str, level: str, steps: Sequence[rm.StepFrame], k: int,
+                  inputs: Mapping[str, Any], scales, mode: str,
+                  tiles: Sequence[Mapping[str, Any]], seed: int) -> List[Dict[str, Any]]:
+    sf, above = steps[k], steps[k - 1]
+    if (above.y_units - sf.y_units) % above.units or (sf.x_units - above.x_units) % above.units:
+        raise RuntimeError("a region step does not nest in the step above")
+    offset = [(above.y_units - sf.y_units) // above.units,
+              (sf.x_units - above.x_units) // above.units]
+    parents = [{"id": t["id"], "path": tile_path(world_dir, rid, level, above.step, t["id"]),
+                "bounds": rs.window_bounds(t, above.factor)} for t in above.tiles]
+    world = {name: value for name, value in inputs["fields"].items()
+             if name in rs.world_names(sf.kind)}
+    names = rs.parent_names(above.kind, sf.kind)
+    detail = step_detail(sf)
+    out = []
+    for tile in tiles:
+        b = rs.window_bounds(tile, sf.factor)
+        f = sf.factor
+        need = [offset[0] + b[0] // f, offset[0] + b[1] // f,
+                offset[1] + b[2] // f, offset[1] + b[3] // f]
+        under = [p for p in parents
+                 if p["bounds"][0] < need[1] and p["bounds"][1] > need[0]
+                 and p["bounds"][2] < need[3] and p["bounds"][3] > need[2]]
+        out.append({
+            "mode": mode, "kind": sf.kind, "tile": dict(tile), "frame": _frame_task(sf),
+            "factor": f, "reach_km": sf.reach_km,
+            "parent": {"offset": offset, "names": names, "tiles": under},
+            "crop": _crop_for_bounds(sf.frame, b, inputs["grid"], world),
+            "config": inputs["config"], "seed": int(seed), "scales": dict(scales or {}),
+            "season_weights": inputs["season_weights"],
+            "season_samples": inputs["season_samples"],
+            "path": tile_path(world_dir, rid, level, sf.step, tile["id"]), "detail": detail})
+    return out
+
+
+def _first_tasks(world_dir: str, rid: str, level: str, sf: rm.StepFrame, inputs, scales,
+                 mode: str, tiles) -> List[Dict[str, Any]]:
+    tasks = cg._tasks(world_dir, 0, sf, inputs, scales, mode, tiles,
+                      path_for=lambda tile_id: tile_path(world_dir, rid, level, 0, tile_id))
+    detail = step_detail(sf)
+    for task in tasks:
+        task["detail"] = detail
+    return tasks
+
+
+def _scale_land(grid, sf: rm.StepFrame, land: np.ndarray) -> np.ndarray:
+    """The world's land cells whose centres lie on the first step's frame,
+    or within two world cells of it (a region smaller than a world cell
+    still takes its relief from the cells round it)."""
+    f = sf.frame
+    margin = 2.0 * rm.world_cell_km(grid)
+    x, y = f.forward_km(grid.lat2d_deg, grid.lon2d_deg)
+    with np.errstate(invalid="ignore"):
+        inside = ((x >= f.x_min_km - margin) & (x < f.x_min_km + f.w * f.cell_km + margin)
+                  & (y <= f.y_max_km + margin) & (y > f.y_max_km - f.h * f.cell_km - margin))
+    return np.asarray(land, dtype=bool) & inside
+
+
+def _read_world(world_dir: str, grid, first: rm.StepFrame) -> Dict[str, Any]:
+    with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
+        land = np.asarray(data["land"], dtype=bool)
+    inputs = cg.world_inputs(world_dir, grid, _scale_land(grid, first, land))
+    return inputs
+
+
+# ---------------------------------------------------------------------------
+# Generating
+# ---------------------------------------------------------------------------
+
+def _save(world_dir: str, rid: str, level: str, record: Mapping[str, Any]) -> None:
+    from .manifest import atomic_write_json
+    atomic_write_json(build_path(world_dir, rid, level), record)
+
+
+def generate(world_dir: str, rid: str, level: str, *,
+             progress: Optional[Callable[[float, str], None]] = None,
+             stop: Optional[Callable[[], bool]] = None, log: Optional[Callable[[str], None]] = None,
+             workers: Optional[int] = None, room: Optional[Mapping[str, int]] = None
+             ) -> Dict[str, Any]:
+    """Build (or finish building) a region's detail ``level``. Raises
+    :class:`RegionRefused` when the level will not fit this machine.
+    Returns the build record."""
+    from .continents import generation_digest
+    from .manifest import read_json
+    progress = progress or (lambda _fraction, _label: None)
+    stop = stop or (lambda: False)
+    log = log or (lambda _line: None)
+    started = time.perf_counter()
+    spec = rm.read_spec(world_dir, rid)
+    plan = rm.plan_level(world_dir, spec, level)
+    steps: List[rm.StepFrame] = plan["steps"]
+    room = rm.machine_room(world_dir) if room is None else room
+    est = rm.estimate(steps, room)
+    if not est["fits"]:
+        raise RegionRefused(est["refusal"]["message"])
+    digest = generation_digest(world_dir)
+    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    seed = region_seed(int(config.get("seed") or 0), rid)
+    stored = read_json(build_path(world_dir, rid, level), None)
+    stored_steps = (stored.get("steps") or []) if isinstance(stored, Mapping) else []
+    record: Dict[str, Any] = {
+        "schema_version": rm.SCHEMA_VERSION, "algorithm": TILE_ALGORITHM,
+        "framing": rm.ALGORITHM, "region": rid, "level": level,
+        "world": {"generation_digest": digest}, "seed": seed, "status": "partial",
+        "estimate": {k: est[k] for k in ("seconds", "disk_bytes", "peak_bytes_per_worker")},
+        "steps": [], "timings": {}}
+    weights = [rm.solved_cells(sf) * rm.SECONDS_PER_CELL[rm.cost_kind(sf)] for sf in steps]
+    total_weight = max(sum(weights), 1e-9)
+    inputs: Optional[Dict[str, Any]] = None
+    chain_key = _key(digest, rm.ALGORITHM, TILE_ALGORITHM, seed, level, spec["extent"])
+    built_all: List[Dict[str, Any]] = []
+    for k, sf in enumerate(steps):
+        before = sum(weights[:k]) / total_weight
+        share = weights[k] / total_weight
+        detail = step_detail(sf)
+        key = _key(chain_key, sf.describe(), detail)
+        old = stored_steps[k] if k < len(stored_steps) else None
+        kept: Dict[str, Dict[str, Any]] = {}
+        scales = None
+        if isinstance(old, Mapping) and old.get("inputs") == key:
+            scales = old.get("scales")
+            for tile in old.get("tiles") or []:
+                d = tile.get("digest")
+                if d and cg.file_digest(tile_path(world_dir, rid, level, sf.step, tile["id"])) == d:
+                    kept[tile["id"]] = dict(tile)
+        else:
+            shutil.rmtree(step_dir(world_dir, rid, level, sf.step), ignore_errors=True)
+        tiles_by_id = {t["id"]: {**t, "digest": None} for t in sf.tiles}
+        tiles_by_id.update(kept)
+        entry = {**sf.describe(), "detail": detail, "inputs": key, "scales": scales,
+                 "tiles": [tiles_by_id[t["id"]] for t in sf.tiles]}
+        record["steps"].append(entry)
+
+        def publish():
+            entry["tiles"] = [tiles_by_id[t["id"]] for t in sf.tiles]
+            _save(world_dir, rid, level, record)
+
+        if scales is not None and len(kept) == len(sf.tiles):
+            chain_key = _key(key, [t["digest"] for t in entry["tiles"]])
+            continue
+        if inputs is None:
+            progress(before + 0.01 * share, "Reading the world for the region map…")
+            inputs = _read_world(world_dir, plan["grid"], steps[0])
+            inputs["seed"] = step_seed(seed, 0)
+            record["timings"]["read_seconds"] = round(time.perf_counter() - started, 3)
+        seed_k = step_seed(seed, sf.step)
+        peak = rm.PEAK_BYTES_PER_WORKER[rm.cost_kind(sf)]
+        count = workers if workers is not None else cg.worker_count(
+            len(sf.tiles) - len(kept), worker_bytes=peak)
+        runner = cg.run_tile if sf.step == 0 else rs.run_nested_tile
+
+        def tasks_for(mode, tiles, scales_now):
+            if sf.step == 0:
+                return _first_tasks(world_dir, rid, level, sf, {**inputs, "seed": seed_k},
+                                    scales_now, mode, tiles)
+            return _nested_tasks(world_dir, rid, level, steps, k, inputs, scales_now, mode,
+                                 tiles, seed_k)
+
+        # -- the step's erosion yardsticks, from a sample of its tiles -------
+        if scales is None:
+            clock = time.perf_counter()
+            sample = rs.survey_sample(sf.tiles, rm.SURVEY_TILES)
+            counts = np.zeros(cg.SURVEY_BINS.size - 1, dtype=np.int64)
+            below = 0
+            results: List[Dict[str, Any]] = []
+
+            def surveyed(result):
+                nonlocal counts, below
+                counts = counts + result["counts"]
+                below += int(result["below"])
+                results.append(result)
+                progress(before + share * 0.1 * len(results) / max(1, len(sample)),
+                         f"Measuring the ground of step {sf.step + 1} of {len(steps)}")
+
+            first_scales = {"relief_m": inputs["relief_m"]} if sf.step == 0 else {}
+            cg._run_all(tasks_for("survey", sample, first_scales), count, surveyed, stop, log,
+                        runner=runner)
+            relief = inputs["relief_m"] if sf.step == 0 else rs.tile_relief(results)
+            scales = {"relief_m": relief, "power": cg._percentile(counts, below, 99.0)}
+            entry["scales"] = scales
+            entry["survey_seconds"] = round(time.perf_counter() - clock, 3)
+            publish()
+
+        # -- the step's tiles -------------------------------------------------
+        todo = [t for t in sf.tiles if t["id"] not in kept]
+        clock = time.perf_counter()
+        built: List[Dict[str, Any]] = []
+
+        def built_one(result):
+            tile = tiles_by_id[result["id"]]
+            tile.update({key_: result[key_] for key_ in
+                         ("digest", "bytes", "cells", "land_cells", "solved_cells", "seconds",
+                          "peak_rss_bytes")})
+            built.append(result)
+            publish()
+            done = len(kept) + len(built)
+            progress(before + share * (0.1 + 0.9 * done / max(1, len(sf.tiles))),
+                     f"Building step {sf.step + 1} of {len(steps)}: tile {done} of "
+                     f"{len(sf.tiles)}")
+
+        try:
+            cg._run_all(tasks_for("build", todo, scales), count, built_one, stop, log,
+                        runner=runner)
+        finally:
+            entry["build_seconds"] = round(time.perf_counter() - clock, 3)
+            entry["workers"] = int(count)
+            publish()
+        built_all.extend(built)
+        chain_key = _key(key, [t["digest"] for t in entry["tiles"]])
+        log(f"[region] step {sf.step + 1} of {len(steps)} ({sf.kind}, "
+            f"{sf.frame.cell_km * 1000:.0f} m): {len(built)} tiles in {entry['build_seconds']} s")
+    record["timings"]["total_seconds"] = round(time.perf_counter() - started, 3)
+    peaks = [r["peak_rss_bytes"] for r in built_all if r.get("peak_rss_bytes")]
+    record["measured"] = {
+        "tiles_built": len(built_all),
+        "seconds": record["timings"]["total_seconds"],
+        "worker_peak_rss_bytes": max(peaks) if peaks else None,
+        "disk_bytes": int(sum(int(t.get("bytes") or 0) for s in record["steps"]
+                              for t in s["tiles"])),
+        "cells": steps[-1].cells}
+    record["status"] = "generated"
+    _save(world_dir, rid, level, record)
+    progress(1.0, "The region map is ready")
+    return record
+
+
+def run_job(handle, world_dir: str, rid: str, level: str) -> None:
+    """The background job behind ``POST …/region-maps/{id}/generate``."""
+    from .jobs import GenerationCancelled
+    try:
+        record = generate(world_dir, rid, level, progress=handle.progress, log=handle.log,
+                          stop=handle.stop_requested)
+    except (GenerationCancelled, cg.GenerationStopped) as exc:
+        handle.cancelled(exc, "Stopped; the finished tiles are kept",
+                         "[region] stopped; the finished tiles are kept")
+        return
+    except Exception as exc:
+        handle.fail(exc, f"The region map failed: {exc}")
+        return
+    handle.complete("The region map is ready", outputs={
+        "region": rid, "level": level, "status": record["status"],
+        "steps": len(record["steps"]), "measured": record.get("measured")})
+
+
+# ---------------------------------------------------------------------------
+# Deleting
+# ---------------------------------------------------------------------------
+
+def delete(world_dir: str, rid: str, level: Optional[str] = None, *,
+           now: Optional[float] = None) -> Dict[str, Any]:
+    """Move a region (or one of its built levels) to the regions' Trash,
+    ``regions/.trash/<id>[-<level>]-<time>``, kept :data:`TRASH_DAYS` days."""
+    rm.read_spec(world_dir, rid)
+    now = time.time() if now is None else float(now)
+    source = rm.region_dir(world_dir, rid) if level is None else level_dir(world_dir, rid, level)
+    trash = os.path.join(rm.regions_dir(world_dir), TRASH_DIR)
+    moved = None
+    if os.path.isdir(source):
+        os.makedirs(trash, exist_ok=True)
+        name = f"{rid}-{level}-{int(now)}" if level else f"{rid}-{int(now)}"
+        destination = os.path.join(trash, name)
+        suffix = 1
+        while os.path.exists(destination):
+            suffix += 1
+            destination = os.path.join(trash, f"{name}-{suffix}")
+        os.replace(source, destination)
+        moved = os.path.relpath(destination, world_dir)
+    cleared = []
+    for name in sorted(os.listdir(trash)) if os.path.isdir(trash) else []:
+        # <id>-<time>, or <id>-<level>-<time>, perhaps with a -<n> after.
+        parts = name.split("-")
+        stamp = next((part for part in parts[1:] if part.isdigit()), "")
+        if stamp and now - int(stamp) >= TRASH_DAYS * 86400:
+            shutil.rmtree(os.path.join(trash, name), ignore_errors=True)
+            cleared.append(name)
+    return {"region": rid, "level": level, "moved_to": moved, "cleared": cleared}
+
+
+# ---------------------------------------------------------------------------
+# Reading
+# ---------------------------------------------------------------------------
+
+def _step_tiles(world_dir: str, rid: str, level: str, sf: rm.StepFrame) -> list:
+    return [{"id": t["id"], "path": tile_path(world_dir, rid, level, sf.step, t["id"]),
+             "bounds": rs.window_bounds(t, sf.factor)} for t in sf.tiles]
+
+
+#: Fields read on demand at a procedural step by the lapse rate on its ground.
+def _lapsed(name: str) -> bool:
+    return name.startswith("temp_") or (name.startswith("season_") and name.endswith("_temperature"))
+
+
+def level_fields(world_dir: str, rid: str, level: str, names: Iterable[str], *,
+                 step: Optional[int] = None, window: Optional[Sequence[int]] = None,
+                 plan: Optional[Mapping[str, Any]] = None) -> Dict[str, np.ndarray]:
+    """A built level's fields ``names`` on one step's frame (the finest by
+    default), over ``window`` (``[r0, r1, c0, c1]`` of its cells; the whole
+    frame by default). Cells no tile stores read zero.
+
+    At a procedural step the climate and geology are read from the finest
+    simulated step: temperatures move with the lapse rate on this step's
+    ground and keep each simulated cell's mean; the rest are the simulated
+    cell's own value.
+    """
+    from . import downscale as ds
+    from .config import load_saved_config
+    from .manifest import read_json
+    spec = rm.read_spec(world_dir, rid)
+    plan = plan or rm.plan_level(world_dir, spec, level)
+    steps = plan["steps"]
+    sf = steps[-1 if step is None else int(step)]
+    r0, r1, c0, c1 = window or (0, sf.frame.h, 0, sf.frame.w)
+    names = list(dict.fromkeys(names))
+    own = stored_names(sf.kind)
+    direct = [n for n in names if n in own]
+    out: Dict[str, np.ndarray] = {}
+    if direct:
+        fields, _known = rs.read_window(_step_tiles(world_dir, rid, level, sf), (r0, r1, c0, c1),
+                                        direct)
+        for name in direct:
+            out[name] = fields.get(name, np.zeros((r1 - r0, c1 - c0),
+                                                  dtype=cg.stored_fields().get(name, np.float32)))
+    rest = [n for n in names if n not in own]
+    if not rest:
+        return out
+    simulated = [s for s in steps[:sf.step + 1] if s.kind == "simulated"][-1]
+    ratio = simulated.units // sf.units
+    off_r = (simulated.y_units - sf.y_units) // sf.units
+    off_c = (sf.x_units - simulated.x_units) // sf.units
+    # The window grown to whole simulated cells.
+    s0, s1 = (r0 + off_r) // ratio, -(-(r1 + off_r) // ratio)
+    t0, t1 = (c0 + off_c) // ratio, -(-(c1 + off_c) // ratio)
+    above = level_fields(world_dir, rid, level, [*rest, "elevation"], step=simulated.step,
+                         window=(s0, s1, t0, t1), plan=plan)
+    cut = (slice(r0 + off_r - s0 * ratio, r1 + off_r - s0 * ratio),
+           slice(c0 + off_c - t0 * ratio, c1 + off_c - t0 * ratio))
+    if any(_lapsed(n) for n in rest):
+        config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+        cfg, _report = load_saved_config(config)
+        sea = float(getattr(cfg, "sea_level_m", 0.0))
+        lapse = float(getattr(cfg, "lapse_rate_c_per_km", 6.2))
+        fine = level_fields(world_dir, rid, level, ["elevation"], step=sf.step,
+                            window=(s0 * ratio - off_r, s1 * ratio - off_r,
+                                    t0 * ratio - off_c, t1 * ratio - off_c), plan=plan)
+        lifted = (np.maximum(fine["elevation"].astype(float), sea)
+                  - np.maximum(ds._bilinear(above["elevation"].astype(float), ratio), sea)) / 1000.0
+    for name in rest:
+        coarse = above[name]
+        if _lapsed(name):
+            value = ds._bilinear(coarse.astype(float), ratio) - lapse * lifted
+            value += ds._expand(coarse.astype(float) - ds._block_mean(value, ratio), ratio)
+            out[name] = value[cut].astype(np.float32)
+        else:
+            out[name] = ds._expand(coarse, ratio)[cut]
+    return out
+
+
+def read_detail(path: str) -> Dict[str, Any]:
+    """The account of its detail a tile keeps."""
+    with np.load(path, allow_pickle=False) as data:
+        if "detail" not in data.files:
+            return {}
+        return json.loads(bytes(np.asarray(data["detail"], dtype=np.uint8)).decode("utf-8"))
+
+
+def available_fields(kind: str) -> tuple:
+    """Every field a step of this kind gives (stored or read on demand)."""
+    return tuple(dict.fromkeys((*stored_names(kind), *cg.stored_fields())))
