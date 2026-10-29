@@ -48,9 +48,19 @@ MOUTH_SEARCH_CELLS = 1.5
 MOUTH_SLANT_DEG = 35.0
 
 
-def drawn_threshold_km2(km_per_px: float) -> float:
-    """The drainage area a river must reach to be drawn at this scale."""
-    return float(SPACING_PX * max(float(km_per_px), 0.0)) ** 2
+#: The same for a window of real detail (world/downscale.py), whose rivers
+#: are solved on generated sub-grid ground with a channel at every 45 fine
+#: cells of catchment: at the world's spacing every one of them was drawn,
+#: a comb down every slope. Twice the spacing draws the rivers the window's
+#: ground organises, and the rills as the window is zoomed further.
+WINDOW_SPACING_PX = 2.0 * SPACING_PX
+
+
+def drawn_threshold_km2(km_per_px: float, spacing_px: Optional[float] = None) -> float:
+    """The drainage area a river must reach to be drawn at this scale, with
+    rivers ``spacing_px`` apart (``SPACING_PX`` unless given)."""
+    spacing = SPACING_PX if spacing_px is None else float(spacing_px)
+    return float(spacing * max(float(km_per_px), 0.0)) ** 2
 
 
 def km_per_px(radius_km: float, drawing_width_px: float) -> float:

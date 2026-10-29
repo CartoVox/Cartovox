@@ -165,3 +165,29 @@ def test_a_diagonal_step_bends_without_crossing_higher_ground():
         offset = np.abs((part[:, 0] - a[0]) * d[1] - (part[:, 1] - a[1]) * d[0])
         ruled += offset.max() < 1e-6
     assert ruled < (size - 1) // 2
+
+
+def test_a_window_of_real_detail_swings_its_channels_and_ends_them_at_the_sea():
+    from world import downscale as ds
+    # A 3 km grid on an even slope down to the east, the sea beyond.
+    rows, columns = 96, 96
+    lat = 20.0 - (np.arange(rows) + 0.5) * 0.03
+    lon = -60.0 + (np.arange(columns) + 0.5) * 0.03
+    grid = ds._WindowGrid(lat, lon, 6371.0, 3.33, 3.33 * np.cos(np.deg2rad(lat)))
+    xx = np.arange(columns)[None, :].repeat(rows, axis=0)
+    land = xx < 80
+    filled = np.where(land, 400.0 - 5.0 * xx, -50.0)
+    flow = ds.accumulate_flow(filled, land, np.where(land, 1.0, 0.0))
+    turned = ds.accumulate_flow(filled, land, np.where(land, 1.0, 0.0),
+                                turn=ds._wandering(grid, land, seed=11))
+    before = flow["receiver"].reshape(-1)
+    after = turned["receiver"].reshape(-1)
+    flat = filled.reshape(-1)
+    moved = np.flatnonzero(after != before)
+    # On an even slope the routing no longer runs every channel down the
+    # grid's rows; every edge still descends.
+    assert moved.size > 0.2 * land.sum()
+    assert np.all(flat[after[moved]] < flat[moved])
+    # The shore column drains into the sea, not along the coast.
+    shore = np.flatnonzero((land & (xx == 79)).reshape(-1))
+    assert not land.reshape(-1)[after[shore]].any()

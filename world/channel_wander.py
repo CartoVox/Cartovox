@@ -66,7 +66,9 @@ def wander_field(grid, seed: int, stream: int = 0):
     lo, hi = WAVELENGTH_KM
     wavelengths = np.exp(rng.uniform(math.log(lo), math.log(hi), WAVES))
     phases = rng.uniform(0.0, 2.0 * math.pi, WAVES)
-    cell_km = math.pi * float(grid.radius_km) / float(grid.h)
+    # A cell's north-south size: a window's grid (world/downscale.py) is a
+    # few rows of a much finer sphere.
+    cell_km = float(getattr(grid, "dlat_km", math.pi * float(grid.radius_km) / float(grid.h)))
     carried = wavelengths >= MIN_CELLS_PER_WAVE * cell_km
     if not carried.any():
         return None

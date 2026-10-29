@@ -531,7 +531,16 @@ def test_a_window_is_drawn_for_the_screen_with_its_rivers_and_coast_as_lines(tmp
         pixels = np.asarray(image.convert("RGB")).reshape(-1, 3)
     # No river pixel is painted: the rivers are lines.
     assert not np.any(np.all(pixels == (64, 118, 176), axis=1))
-    geography = ds.window_geography(result, 200)
+    # At this scale on the screen its river is drawn from where it has
+    # gathered enough water (world/river_display.py), and ends at the coast.
+    from unittest.mock import patch
+    thinned = [path for path in ds.window_geography(result, 200)["paths"]
+               if path["kind"] == "rivers"]
+    assert len(thinned) == 1
+    start = float(thinned[0]["d"].split()[0][1:].split(",")[0]) / 7
+    assert start > 17.5
+    with patch("world.river_display.WINDOW_SPACING_PX", 0.0):
+        geography = ds.window_geography(result, 200)
     assert geography["width"] == 32 * 7 and geography["factor"] == 7
     rivers = [path for path in geography["paths"] if path["kind"] == "rivers"]
     coast = [path for path in geography["paths"] if path["kind"] == "coastline"]

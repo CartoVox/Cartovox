@@ -77,7 +77,11 @@ import numpy as np
 #: 9 (29 October 2026): the result carries each cell's downstream cell
 #: (``receiver``) for its rivers as lines, and a plate is drawn at the
 #: screen's pixels with its coast and rivers as lines (window_geography).
-SCHEMA_VERSION = 9
+#: 10 (29 October 2026): channels swing on even ground as the world's do and
+#: wander across filled flats, a channel on the shore enters the sea, and
+#: the plate draws the rivers its scale on the screen calls for, each ending
+#: at the drawn coast.
+SCHEMA_VERSION = 10
 
 #: Refinement factors an author may ask for. Beyond eight the generated
 #: component dominates what the simulation contributed.
@@ -117,6 +121,14 @@ RIVER_MIN_CATCHMENT_CELLS = 45.0
 #: valley organisation from running water rather than from noise. A few
 #: stream-power passes turn the one into the other.
 EROSION_PASSES = 5
+
+#: The rise per cell a filled flat is given toward its way out, metres, and
+#: how much a smooth grain (FLAT_GRAIN_CELLS fine cells across at its
+#: coarsest) varies it, so courses across flats wander (downscale_window).
+FLAT_RISE_M = 1e-3
+FLAT_GRAIN = 0.9
+FLAT_GRAIN_CELLS = 12
+FLAT_GRAIN_SALT = 0x5F1A7
 
 #: Most a channel cuts in one pass, as a multiple of the 99th-percentile cut.
 INCISION_CEILING = 3.0
@@ -368,12 +380,14 @@ def fill_depressions(elevation: np.ndarray, drains: np.ndarray,
 
 
 def accumulate_flow(filled: np.ndarray, land: np.ndarray,
-                    weight: np.ndarray) -> Dict[str, np.ndarray]:
+                    weight: np.ndarray, turn=None) -> Dict[str, np.ndarray]:
     """Route water downhill and accumulate catchment through every cell.
 
     Cells are processed in order of descending filled elevation, so each one
     is only visited after everything that drains into it — a single pass,
-    with no iteration to convergence.
+    with no iteration to convergence. ``turn``, given the receivers (flat
+    indices), may send cells to other neighbours lower on ``filled``
+    (``_wandering``); every edge still descends, so the order holds.
     """
     filled = np.asarray(filled, dtype=float)
     land = np.asarray(land, dtype=bool)
@@ -395,6 +409,9 @@ def accumulate_flow(filled: np.ndarray, land: np.ndarray,
             receiver[rows, columns] = ((rows + dy) * width + (columns + dx))
     # A cell with nowhere lower to go keeps its water.
     receiver = np.where(best < filled, receiver, -1)
+    if turn is not None:
+        receiver = np.asarray(turn(filled, receiver.reshape(-1)),
+                              dtype=np.int64).reshape(filled.shape)
 
     order = np.argsort(filled.reshape(-1))[::-1]
     flat_accumulation = accumulation.reshape(-1)
@@ -469,7 +486,8 @@ def strahler_orders(receiver: np.ndarray, channels: np.ndarray,
 def erode(elevation: np.ndarray, land: np.ndarray, drains: np.ndarray,
           cell_area: np.ndarray, km_per_cell: float, *,
           passes: int = EROSION_PASSES,
-          strength: float = EROSION_STRENGTH) -> Dict[str, np.ndarray]:
+          strength: float = EROSION_STRENGTH, turn=None,
+          rise=1e-3) -> Dict[str, np.ndarray]:
     """Cut valleys into generated terrain with stream-power incision.
 
     This is the step that turns noise into a landscape. Fractal relief has
@@ -499,8 +517,8 @@ def erode(elevation: np.ndarray, land: np.ndarray, drains: np.ndarray,
     accumulation = np.zeros(elevation.shape)
     receiver = np.full(elevation.shape, -1, dtype=np.int64)
     for _ in range(int(passes)):
-        filled = fill_depressions(elevation, drains)
-        flow = accumulate_flow(filled, land, np.where(land, cell_area, 0.0))
+        filled = fill_depressions(elevation, drains, epsilon=rise)
+        flow = accumulate_flow(filled, land, np.where(land, cell_area, 0.0), turn=turn)
         accumulation = flow["accumulation"]
 
         slope = _steepest_descent(filled, km_per_cell)
@@ -521,6 +539,64 @@ def erode(elevation: np.ndarray, land: np.ndarray, drains: np.ndarray,
         receiver = flow["receiver"]
     return {"elevation": elevation, "filled": filled,
             "accumulation": accumulation, "receiver": receiver}
+
+
+class _WindowGrid:
+    """A window's fine cells as the sphere grid channel_wander reads: their
+    positions on the planet, their sizes and their slopes, the window's edge
+    reflecting rather than wrapping."""
+
+    def __init__(self, lat_deg: np.ndarray, lon_deg: np.ndarray, radius_km: float,
+                 dlat_km: float, dlon_km: np.ndarray):
+        self.h, self.w = lat_deg.size, lon_deg.size
+        self.radius_km = float(radius_km)
+        self.dlat_km = float(dlat_km)
+        self.dlon_km = np.maximum(np.asarray(dlon_km, dtype=float), 1e-6)[:, None]
+        self.lat2d = np.repeat(np.deg2rad(lat_deg)[:, None], self.w, axis=1)
+        self.lon2d = np.repeat(np.deg2rad(lon_deg)[None, :], self.h, axis=0)
+        cos_lat = np.cos(self.lat2d)
+        self.xyz = np.stack((cos_lat * np.cos(self.lon2d), cos_lat * np.sin(self.lon2d),
+                             np.sin(self.lat2d)), axis=-1)
+
+    def gradient(self, field):
+        """(d/deast, d/dnorth) per km, one-sided at the window's edge."""
+        dn, de = np.gradient(np.asarray(field, dtype=float))
+        return de / self.dlon_km, -dn / self.dlat_km
+
+
+#: The eight neighbours clockwise from north, as (row, column) steps: the
+#: order channel_wander's headings count in (sphere.Grid.neighbors8).
+_COMPASS = ((-1, 0), (-1, 1), (0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1))
+
+
+def _wandering(grid: "_WindowGrid", land: np.ndarray, seed: int):
+    """The window's routing turned as the world's is (world/channel_wander.py):
+    channels swing across even ground and flats, and a channel on the shore
+    enters the sea there (world/settled_water._shore_mouths). Without it the
+    fine routing ran in ruled parallel lines down every even slope and
+    across every filled flat."""
+    from .channel_wander import swing_channels
+    from .settled_water import _shore_mouths
+
+    height, width = grid.h, grid.w
+    index = np.arange(height * width, dtype=np.int64).reshape(height, width)
+    rows, columns = np.indices((height, width))
+    adjacent = np.empty((8, height * width), dtype=np.int64)
+    distance = np.empty((8, height * width))
+    for k, (dy, dx) in enumerate(_COMPASS):
+        r, c = rows + dy, columns + dx
+        inside = (r >= 0) & (r < height) & (c >= 0) & (c < width)
+        adjacent[k] = np.where(inside, index[np.clip(r, 0, height - 1), np.clip(c, 0, width - 1)],
+                               index).ravel()
+        distance[k] = np.hypot(dy * grid.dlat_km, dx * grid.dlon_km * np.ones((1, width))).ravel() * 1000.0
+    flat_land = np.asarray(land, dtype=bool).ravel()
+    fixed = np.zeros(flat_land.size, dtype=bool)
+
+    def turn(filled, receiver):
+        down = swing_channels(grid, filled, flat_land, adjacent, int(seed), receiver, fixed)
+        return _shore_mouths(down, flat_land, filled, adjacent, distance, fixed)
+
+    return turn
 
 
 def _steepest_descent(field: np.ndarray, km_per_cell: float) -> np.ndarray:
@@ -701,12 +777,31 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
                     fine_elevation.shape[0]), -89.9, 89.9)))[:, None]
     cell_area = np.broadcast_to(cell_area, fine_elevation.shape).copy()
 
+    # The fine cells on the planet, for the channels' swing: the same field
+    # as the world's (seeded by the world, read off the sphere), so a window
+    # wanders as the world map does.
+    fine_rows = fine_elevation.shape[0]
+    fine_lat = 90.0 - (row0 + (np.arange(fine_rows) + 0.5) / scale) * lat_step
+    fine_lon = -180.0 + (col0 + (np.arange(fine_elevation.shape[1]) + 0.5) / scale) * lon_step
+    window_grid = _WindowGrid(
+        fine_lat, fine_lon, planet_radius_km, km_per_cell,
+        km_per_cell * (lon_step / lat_step) * np.cos(np.deg2rad(np.clip(fine_lat, -89.9, 89.9))))
+    # Water crossing a filled flat took the shortest way out, and the fill's
+    # even rise made that a ruled line, several side by side. The rise is
+    # varied by a smooth grain a few cells across, so a course across a flat
+    # wanders as one down a slope does; every flat still drains out.
+    grain = _fbm(_rng(seed ^ FLAT_GRAIN_SALT, bounds[0], bounds[2], scale),
+                 fine_elevation.shape, octaves=3,
+                 start=max(2, fine_elevation.shape[1] // FLAT_GRAIN_CELLS))
+    flat_rise = FLAT_RISE_M * (1.0 + FLAT_GRAIN * grain / max(float(np.abs(grain).max()), 1e-9))
+
     # Cut valleys into the generated relief, then put the coarse means back.
     # Erosion is what gives ground its ridge-and-valley organisation, and
     # restoring conservation afterwards keeps the global simulation intact:
     # water reorganises the landscape inside a coarse cell without changing
     # the elevation that cell reports.
-    carved = erode(fine_elevation, fine_land, drains, cell_area, km_per_cell)
+    carved = erode(fine_elevation, fine_land, drains, cell_area, km_per_cell,
+                   turn=_wandering(window_grid, fine_land, seed), rise=flat_rise)
     # Rivers cut their valleys down to the sea, not below it, as a child
     # map's do: a channel steeper than the most active one would otherwise
     # be cut without bound.
@@ -764,7 +859,7 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
         coarse_precip, fine_elevation, scale, take("wind_u"), take("wind_v"),
         km_per_cell))
 
-    filled = fill_depressions(fine_elevation, drains)
+    filled = fill_depressions(fine_elevation, drains, epsilon=flat_rise)
     runoff = np.ones(fine_elevation.shape)
     if fine_precip is not None:
         reference = float(np.mean(fine_precip)) or 1.0
@@ -772,7 +867,8 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
     # Paving is sealed: no river rises on it, and one reaching it runs on in
     # culverts, unseen.
     flow = accumulate_flow(filled, fine_land,
-                           np.where(fine_land & ~fine_built, cell_area * runoff, 0.0))
+                           np.where(fine_land & ~fine_built, cell_area * runoff, 0.0),
+                           turn=_wandering(window_grid, fine_land, seed))
     accumulation = flow["accumulation"]
     channel_threshold = (float(np.median(cell_area))
                          * RIVER_MIN_CATCHMENT_CELLS)
@@ -1125,18 +1221,33 @@ def drawn_rivers(result: Mapping[str, Any]) -> Optional[np.ndarray]:
     return rivers & ~(flat & (np.asarray(flow, dtype=float) < SHEET_FLOW_RIVER * threshold))
 
 
-def river_lines(result: Mapping[str, Any]) -> list:
+def river_lines(result: Mapping[str, Any], threshold_km2: float = 0.0) -> list:
     """A window's rivers as lines through its fine cells' centres, each run
     from a source or a confluence to the next confluence or its mouth, with
     the flow at its foot. Smoothed by corner cutting, so a river is a curve
-    and not a stair of cells; its ends stay where they were."""
+    and not a stair of cells; its ends stay where they were, but a mouth,
+    which ran on to the centre of its sea cell, stops at the drawn coast and
+    meets it square on (world/river_display.py).
+
+    ``threshold_km2`` leaves out the channels draining less, so a river is
+    drawn from where it has gathered that much (``window_geography``)."""
+    from .map_tiles import _sign_field
+    from .river_display import heights_sea, meet_the_sea
+
     rivers = drawn_rivers(result)
     rivers = np.zeros((0, 0), dtype=bool) if rivers is None else rivers
     receiver = result.get("receiver")
     if rivers.size == 0 or receiver is None or not rivers.any():
         return []
+    flow = np.asarray(result.get("flow_accumulation_km2"), dtype=float)
+    if threshold_km2 > 0.0:
+        rivers = rivers & (flow >= float(threshold_km2))
+        if not rivers.any():
+            return []
+    flow = flow.reshape(-1)
     receiver = np.asarray(receiver).reshape(-1)
-    flow = np.asarray(result.get("flow_accumulation_km2"), dtype=float).reshape(-1)
+    land = np.asarray(result["land"], dtype=bool)
+    is_sea = heights_sea(_sign_field(land, wrap=False)) if not land.all() else None
     height, width = rivers.shape
     river = rivers.reshape(-1)
     cells = np.flatnonzero(river)
@@ -1168,6 +1279,9 @@ def river_lines(result: Mapping[str, Any]) -> list:
             middle[1::2] = 0.25 * points[:-1] + 0.75 * points[1:]
             points = np.vstack((points[:1], middle, points[-1:]))
         foot = chain[-1] if river[chain[-1]] else chain[-2]
+        mouth = not land.reshape(-1)[chain[-1]]
+        if is_sea is not None and (mouth or bool(is_sea(points[-1:])[0])):
+            points = meet_the_sea(points, is_sea, 1.0, mouth=mouth)
         lines.append({"points": points, "flow_km2": float(flow[foot])})
     return lines
 
@@ -1192,7 +1306,11 @@ def window_geography(result: Mapping[str, Any], pixels=None) -> Dict[str, Any]:
             paths.append({"d": _path(points + 0.5), "kind": "coastline",
                           "colour": "#364a39", "width": 0.7})
     threshold = max(float(result.get("channel_threshold_km2") or 1.0), 1e-6)
-    for line in river_lines(result):
+    # The rivers the window's scale on the screen calls for: ``pixels`` is
+    # its width there (world/river_display.py).
+    from .river_display import WINDOW_SPACING_PX, drawn_threshold_km2
+    km_per_px = float(result.get("km_per_cell") or 0.0) * width / float(pixels or width)
+    for line in river_lines(result, drawn_threshold_km2(km_per_px, WINDOW_SPACING_PX)):
         weight = float(np.clip(0.55 + 0.45 * np.log10(1.0 + line["flow_km2"] / threshold),
                                0.55, 3.2))
         paths.append({"d": _path(line["points"] * factor), "kind": "rivers",
