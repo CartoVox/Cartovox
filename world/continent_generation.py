@@ -41,9 +41,11 @@ import numpy as np
 
 from . import continents as cn
 
-#: Names the terrain and geology rules a tile is built by; a change to them is
-#: a new id, and a continent built by another reads out of date.
-TERRAIN_ALGORITHM = "continent-terrain-1"
+#: Names the rules a tile is built by; a change to them is a new id, and a
+#: continent built by another reads out of date. continent-tiles-2 (phase C3):
+#: tiles carry the climate on their fine ground as well as the terrain and
+#: geology of continent-terrain-1.
+TERRAIN_ALGORITHM = "continent-tiles-2"
 LEVEL = "standard"
 #: Where a deleted continent map waits, inside the continents' cache, and
 #: for how long.
@@ -53,7 +55,8 @@ TRASH_DAYS = 7
 #: window lies on the frame.
 TILE_SUFFIX = ".npz"
 
-#: The fields a tile keeps, with the world archive's type for each.
+#: The terrain and geology fields a tile keeps, with the world archive's type
+#: for each (the climate's are world/continent_climate.py's).
 TILE_FIELDS = {
     "elevation": np.float32, "land": np.bool_, "coast_kind": np.int8,
     "plate_id": np.int16, "boundary_type": np.int8, "plate_boundary_distance_km": np.float32,
@@ -64,13 +67,21 @@ TILE_FIELDS = {
     "landform": np.int8, "physiographic_region": np.int16,
 }
 
+
+def stored_fields() -> Dict[str, Any]:
+    """Every field a tile keeps, with its type: terrain, geology, climate."""
+    from .continent_climate import TILE_FIELDS as CLIMATE_FIELDS
+    return {**TILE_FIELDS, **CLIMATE_FIELDS}
+
+
 #: Bins of the stream-power survey: log-spaced from 1e-7 to 1e4, so the
 #: percentile read from them is good to half a percent.
 SURVEY_BINS = np.geomspace(1e-7, 1e4, 2201)
 
 #: Memory one tile worker takes beyond the parent, for the worker count:
-#: measured at about 0.6 GB on a Full world's 576-cell tiles; a margin over it.
-WORKER_BYTES = 900 * 1024 ** 2
+#: measured at up to about 0.85 GB with the climate on a Quick world's
+#: tiles; a margin over it.
+WORKER_BYTES = 1200 * 1024 ** 2
 
 
 class GenerationStopped(Exception):
@@ -135,13 +146,19 @@ def read_tile(path: str) -> Dict[str, np.ndarray]:
 # ---------------------------------------------------------------------------
 
 def _world_inputs(world_dir: str, analysis, continent) -> Dict[str, Any]:
+    from .continent_climate import FIELDS as CLIMATE_FIELDS
+    from .continent_climate import SEASONS, season_inputs
+    from .continent_climate import world_aids as climate_aids
     from .continent_geology import FIELDS as GEOLOGY_FIELDS
     from .continent_geology import world_aids
     from .continent_terrain import FIELDS as TERRAIN_FIELDS
     from .continent_terrain import continent_scales
     from .manifest import read_json
     grid = analysis["grid"]
-    names = tuple(dict.fromkeys((*TERRAIN_FIELDS, *GEOLOGY_FIELDS, "terrain_slope_m_m")))
+    frames = tuple(f"season_{s}_{q}" for s in SEASONS
+                   for q in ("temperature", "precip_raw", "wind_u", "wind_v"))
+    names = tuple(dict.fromkeys((*TERRAIN_FIELDS, *GEOLOGY_FIELDS, *CLIMATE_FIELDS, *frames,
+                                 "terrain_slope_m_m")))
     with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
         fields = {name: np.asarray(data[name]) for name in names if name in data.files}
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
@@ -154,13 +171,19 @@ def _world_inputs(world_dir: str, analysis, continent) -> Dict[str, Any]:
         thresholds = landform_thresholds(fields["elevation"], land,
                                          local_relief(grid, fields["elevation"]))
     fields.update(world_aids(grid, fields, ridge, thresholds))
+    weights, samples = season_inputs(world_dir)
+    fields.update(climate_aids(fields, weights))
+    # The half-resolution frames are read through the aids from here on.
+    for name in frames:
+        fields.pop(name, None)
     land = analysis["labels"] == continent["label"]
     scales = continent_scales(fields, land)
     return {"grid": grid, "fields": fields, "config": config,
             "ridge": {"scales": ridge.get("scales") or {},
                       "evidence_threshold": ridge.get("evidence_threshold"),
                       "height_floor_m": ridge.get("height_floor_m")},
-            "landform_thresholds": thresholds, "relief_m": scales["relief_m"]}
+            "landform_thresholds": thresholds, "relief_m": scales["relief_m"],
+            "season_weights": [float(w) for w in weights], "season_samples": samples}
 
 
 def continent_seed(world_seed: int, number: int) -> int:
@@ -191,6 +214,7 @@ def _tasks(world_dir: str, number: int, cf, inputs, scales, mode: str,
                      "ncols": crop.ncols, "fields": crop.fields},
             "config": inputs["config"], "seed": int(inputs["seed"]), "scales": dict(scales),
             "ridge": inputs["ridge"], "landform_thresholds": inputs["landform_thresholds"],
+            "season_weights": inputs["season_weights"], "season_samples": inputs["season_samples"],
             "path": tile_path(world_dir, number, tile["id"]),
         })
     return out
@@ -215,6 +239,7 @@ def run_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
     archive and returns its digest; a survey returns the histogram of its
     stored land cells' stream power on its first routing."""
     from .config import load_saved_config
+    from .continent_climate import tile_climate
     from .continent_geology import tile_geology
     from .continent_terrain import survey_power, tile_ground
     from .continent_tiles import TileWindow, WorldCrop
@@ -243,12 +268,19 @@ def run_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
     geology = tile_geology(window, crop, ground, seed=task["seed"], ridge_report=task["ridge"],
                            landform_thresholds=task["landform_thresholds"])
     timings["geology"] = round(time.perf_counter() - clock, 4)
+    clock = time.perf_counter()
+    climate = tile_climate(window, crop, ground, cfg, season_samples=task["season_samples"],
+                           weights=task["season_weights"])
+    timings["climate"] = round(time.perf_counter() - clock, 4)
     arrays = {"owned": owned,
               "window": np.array([window.row0, window.row1, window.col0, window.col1,
                                   window.factor], dtype=np.int64)}
-    merged = {**ground, **geology}
-    for name, dtype in TILE_FIELDS.items():
-        value = np.asarray(merged[name]).astype(dtype)
+    merged = {**ground, **geology, **climate}
+    for name, dtype in stored_fields().items():
+        value = np.asarray(merged[name])
+        if dtype == np.float16:
+            value = np.clip(value, -65000.0, 65000.0)
+        value = value.astype(dtype)
         # Cells another tile stores are left out of this one (zero packs to
         # almost nothing).
         arrays[name] = np.where(owned, value, np.zeros((), dtype=dtype)).astype(dtype)
@@ -581,13 +613,17 @@ def generated_fields(world_dir: str, number: int, names: Iterable[str]) -> Dict[
     grid = analysis["grid"]
     out: Dict[str, np.ndarray] = {}
     with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
-        world = {name: np.asarray(data[name]) for name in names if name in data.files}
+        # Only the world's fields on its own grid stand in where no tile
+        # stores a cell (a half-resolution seasonal frame does not).
+        world = {name: np.asarray(data[name]) for name in names if name in data.files
+                 and np.shape(data[name]) == (grid.h, grid.w)}
     crop = WorldCrop(grid.h, grid.w, float(grid.radius_km), 0, grid.h, 0, grid.w, world)
     lat = np.nan_to_num(frame.lat_deg)
     lon = np.nan_to_num(frame.lon_deg)
     row, col = crop.cell_of(lat, lon)
+    kept = stored_fields()
     for name in names:
-        dtype = TILE_FIELDS.get(name, np.float32)
+        dtype = kept.get(name, np.float32)
         if name in world:
             out[name] = world[name][row, col].astype(dtype)
         else:

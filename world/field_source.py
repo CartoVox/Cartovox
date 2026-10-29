@@ -293,12 +293,12 @@ class ContinentFieldSource(FieldSource):
         return frame_continent(self.world_dir, self.number).frame
 
     def available(self) -> frozenset:
-        from .continent_generation import TILE_FIELDS
+        from .continent_generation import stored_fields
         from .continents import continent_record
         record = continent_record(self.world_dir, self.number)
         if record.get("status") not in ("generated", "partial"):
             return frozenset()
-        return frozenset(TILE_FIELDS)
+        return frozenset(stored_fields())
 
     def _load(self, names: Iterable[str]) -> Dict[str, np.ndarray]:
         from .continent_generation import generated_fields

@@ -92,10 +92,13 @@ PLATE_SHARE = 0.05
 #: on one worker (its window: the halo grown to whole parent blocks and two
 #: blocks more), 2-7 s to read the world and measure its distances, 13-15
 #: bytes per stored cell on disk and about 470 MB at a tile worker's peak.
-SECONDS_PER_CELL = 2.5e-5
+#: Phase C3's climate on the same tiles takes about a fifth more time,
+#: brings the disk to 48 bytes a cell and a worker's peak to about 850 MB
+#: (docs/scientific-evidence/continent-c3-2026-10-29/README.md).
+SECONDS_PER_CELL = 3.0e-5
 SECONDS_TO_READ_WORLD = 7.0
-DISK_BYTES_PER_CELL = 15.0
-PEAK_BYTES_PER_WORKER = 470 * 1024 ** 2
+DISK_BYTES_PER_CELL = 48.0
+PEAK_BYTES_PER_WORKER = 850 * 1024 ** 2
 ESTIMATE_BASIS = ("Estimated from the Standard tiles built on four worlds on the reference "
                   "Mac: time per solved cell on one worker, shared over the tile workers "
                   "this machine can run.")

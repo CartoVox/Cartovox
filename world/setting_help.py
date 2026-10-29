@@ -302,6 +302,7 @@ MODULE_SYSTEM: Dict[str, str] = {
     "continent_tiles": "zoom",
     "continent_terrain": "zoom",
     "continent_geology": "zoom",
+    "continent_climate": "zoom",
     "continent_generation": "zoom",
     # A saved sheet drawn again at 2-4x its size: the zoom's own promise.
     "sheet_density": "zoom",

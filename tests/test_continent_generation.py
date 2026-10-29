@@ -60,7 +60,13 @@ def _saved_world(root, name="world_c2"):
         "surface_crust_age_myr": np.where(cols < 70, 900.0, 300.0).astype(np.float32),
         "bedrock_id": np.where(land, 3, 0).astype(np.int16),
         "physiographic_region": np.where(land, np.where(cols < 70, 0, 1), -1).astype(np.int16),
-        "temp_annual": np.full(land.shape, 12.0, dtype=np.float32),
+        "temp_annual": (14.0 - 0.006 * np.maximum(elevation, 0.0)).astype(np.float32),
+        "temp_warmest": (24.0 - 0.006 * np.maximum(elevation, 0.0)).astype(np.float32),
+        "temp_coldest": (2.0 - 0.006 * np.maximum(elevation, 0.0)).astype(np.float32),
+        "precip_annual": (600.0 + 300.0 * np.sin(cols / 5.0) ** 2).astype(np.float32),
+        "wind_u": np.full(land.shape, 6.0, dtype=np.float32),
+        "wind_v": np.zeros(land.shape, dtype=np.float32),
+        "runoff_annual_mm": np.where(land, 150.0, 0.0).astype(np.float32),
     }
     world = root / name
     world.mkdir(parents=True)
@@ -169,6 +175,27 @@ def test_a_continent_is_generated_faithful_to_its_world_and_leaves_the_world_alo
     # Rule 2: at the world's cells the fine land is the world's land.
     share = np.bincount(cell[stored], weights=fields["land"][stored].astype(float), minlength=n)
     assert np.array_equal(share[whole] / count[whole] > 0.5, world_land[whole])
+    # Rule 1 for the climate (phase C3): the year's and the extremes'
+    # temperature to 0.05 °C, the rain and the runoff to 1%.
+    climate = gen.generated_fields(str(world), 1, ["temp_annual", "temp_warmest", "temp_coldest",
+                                                  "precip_annual", "runoff_annual_mm",
+                                                  "season_midsummer_temperature", "aridity"])
+    with np.load(world / "world_data.npz") as saved:
+        for name in ("temp_annual", "temp_warmest", "temp_coldest"):
+            mean = np.bincount(cell[stored], weights=climate[name][stored], minlength=n) / \
+                np.maximum(count, 1)
+            assert np.abs(mean[whole] - saved[name].ravel()[whole]).max() < 0.05, name
+        for name in ("precip_annual", "runoff_annual_mm"):
+            mean = np.bincount(cell[stored], weights=climate[name][stored], minlength=n) / \
+                np.maximum(count, 1)
+            world_value = saved[name].ravel()[whole].astype(float)
+            assert np.all(np.abs(mean[whole] - world_value) <= 0.01 * world_value + 1e-3), name
+    # Higher ground is colder within a world cell, and the warm season warmer.
+    inland = stored & fields["land"]
+    assert np.corrcoef(fields["elevation"][inland], climate["temp_annual"][inland])[0, 1] < -0.5
+    assert np.all(climate["season_midsummer_temperature"][inland]
+                  >= climate["temp_annual"][inland] - 1e-3)
+    assert np.isfinite(climate["aridity"][inland]).all()
     # Rule 6: the fine relief carries detail a plain resampling has not.
     z = fields["elevation"].astype(float)
     inland = stored & fields["land"]
