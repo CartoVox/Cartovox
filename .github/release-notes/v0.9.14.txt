@@ -75,3 +75,23 @@ This note grows as the work lands.
   full brief is still in the world's overview, and Library search still
   finds a world by its brief.
 
+## Settings and the app
+
+- CartoVox now opens on a title screen: your last world turns as a planet
+  beside the CartoVox name, its map drifting behind a short menu: Continue
+  (with the world's name and when it was last saved), New world, Library,
+  Write, Make, Settings, Help & guides, and Discord to report a bug; the
+  desktop app adds Quit, which asks about a running build just as closing
+  the window does. Use it with the mouse, the arrow keys and Enter, or a
+  game controller; any key or click skips the opening animation, Esc goes
+  straight to the Library, and a line at the foot shows tips and what is new
+  in this release. With no worlds yet it shows the example world, and the
+  first-run welcome opens on top of it.
+- A new setting, Start with the title screen (on unless you turn it off, in
+  Workspace & layout or on the title screen itself), lets you open straight
+  on your startup destination instead. The title screen shows once each time
+  CartoVox opens, never again after a reload, and Reduced motion (yours or
+  your system's) shows it as a still picture.
+- Title screen sounds, off unless you turn them on in Workspace & layout,
+  give the menu a soft tick as you move and a chime when you choose.
+
