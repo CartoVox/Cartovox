@@ -30,6 +30,9 @@ This note grows as the work lands.
   every nation by how it stands toward a chosen one now follow the new
   borders and include the new nations straight away, without restarting the
   app.
+- A described region that says "a walled city", "a walled town" or "walled"
+  is built ground with a city wall round its edge, added as a Wall edit you
+  can move or remove.
 
 ## Maps and exports
 

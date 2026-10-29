@@ -101,6 +101,10 @@ BUILT_ISLAND_QUALIFIERS = ("of stone", "in stone", "stone", "behind a sea wall",
                            "seawall", "seawalls", "sea-walled", "sheer wall",
                            "sheer walls", "paved stone")
 #: Words that draw a wall (world/walls.py), by the Wall tool's kinds.
+#: Built-ground words that also put a wall round the place: a town's wall
+#: runs round its edge whatever its shape.
+WALLED_PLACE_WORDS = frozenset(("walled city", "walled", "walled town"))
+
 WALL_WORDS = (
     ("great_wall", ("wall", "walls", "great wall", "city wall", "city walls",
                     "border wall", "frontier wall", "defensive wall",
@@ -550,6 +554,13 @@ def read_description(text: Any) -> Dict[str, Any]:
     if built_island:
         height_m = _read_island_words(lowered, matched, consumed)
     wall = next((row["term"]["wall"] for row in matched if row["term"].get("wall")), "")
+    # A walled city or town is built ground with its wall round it: the
+    # owner asked that "a walled stone city" draw the wall as well.
+    # The words are one term with "stone city", so read them from the text.
+    walled = not wall and any(_find(word, lowered, rejected) is not None
+                              for word in WALLED_PLACE_WORDS)
+    if walled:
+        wall = "great_wall"
     # One ground per region. A named colour beats plain "sand", so "white
     # sand dunes" is a white desert, not a golden one.
     surfaces = [row["term"]["surface"] for row in matched if row["term"]["surface"]]
@@ -616,6 +627,7 @@ def read_description(text: Any) -> Dict[str, Any]:
         "built_island": built_island,
         "built_island_height_m": height_m,
         "wall": wall,
+        "walled_place": walled,
     }
 
 
@@ -1152,7 +1164,7 @@ def built_island_corners(region: Mapping[str, Any]) -> List[Dict[str, float]]:
     return [{"lat": round(lat, 6), "lon": round(lon, 6)} for lat, lon in _outline(region)]
 
 
-def wall_points(region: Mapping[str, Any]) -> Tuple[List[List[float]], bool]:
+def wall_points(region: Mapping[str, Any], ring: bool = False) -> Tuple[List[List[float]], bool]:
     """The [lon, lat] points a wall over the drawn shape runs through, and
     whether it runs along the shape (True) rather than round its edge.
 
@@ -1160,7 +1172,7 @@ def wall_points(region: Mapping[str, Any]) -> Tuple[List[List[float]], bool]:
     a long thin rectangle or shape is a wall down its middle, the long way,
     as the Great Wall is drawn; anything rounder is a wall round its edge,
     as a town's or a fortress's is."""
-    if region.get("shape") in ("rect", "polygon"):
+    if not ring and region.get("shape") in ("rect", "polygon"):
         lat, lon = float(region["lat"]), float(region["lon"])
         lat_span, lon_span = float(region["lat_span_deg"]), float(region["lon_span_deg"])
         lat_km = lat_span * KM_PER_DEGREE
@@ -1218,7 +1230,7 @@ def additions(region: Mapping[str, Any], reading: Dict[str, Any]) -> Dict[str, A
                        "ground inside is levelled to that height. It is named and listed "
                        "in Edits, where it can be moved, resized or removed")
     if reading.get("wall"):
-        points, along = wall_points(region)
+        points, along = wall_points(region, ring=bool(reading.get("walled_place")))
         out["wall_edit"] = {"points": points, "road_class": reading["wall"]}
         label = WALL_KIND_LABELS.get(reading["wall"], "Wall").lower()
         article = "an" if label[0] in "aeiou" else "a"
@@ -1229,6 +1241,9 @@ def additions(region: Mapping[str, Any], reading: Dict[str, Any]) -> Dict[str, A
         if reading.get("built_island") and row.get("word") in island_words:
             row["says"] = island_says
             row["_addition"] = True
+        elif reading.get("walled_place") and row.get("kind") == "Built ground":
+            # The place stays built ground; its words also draw its wall.
+            row["says"] = f"{row.get('says') or 'built ground'}, with {wall_says}"
         elif reading.get("wall") and row.get("word") in wall_words:
             row["says"] = wall_says
             row["_addition"] = True

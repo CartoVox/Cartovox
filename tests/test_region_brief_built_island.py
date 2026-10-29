@@ -69,10 +69,20 @@ def test_heights_and_walls_are_left_alone_without_a_built_island():
     # "polder" is farmland below the sea behind dykes, not a paved platform.
     assert rb.read_description("a polder")["unread"] == ["polder"]
     # The examples built ground was always read from are read as they were.
-    for words in ("a walled stone city", "a manmade city", "all stone, paved"):
+    for words in ("a manmade city", "all stone, paved"):
         reading = rb.read_description(words)
         assert reading["kind"] == "Built ground" and reading["hydrology"] == "sealed"
         assert not reading["built_island"] and not reading["wall"]
+    # A walled city stays built ground and also draws its wall round the edge
+    # (owner, 29 October 2026).
+    reading = rb.read_description("a walled stone city")
+    assert reading["kind"] == "Built ground" and not reading["built_island"]
+    assert reading["wall"] == "great_wall" and reading["walled_place"]
+    region = {"shape": "rect", "lat": 10.0, "lon": 20.0, "lat_span_deg": 0.5,
+              "lon_span_deg": 3.0}
+    found = rb.additions(region, reading)
+    assert found["keeps_region"] and found["wall_edit"]["points"][0] == found["wall_edit"]["points"][-1]
+    assert rb.read_description("an unwalled village")["wall"] == ""
 
 
 def test_the_reading_answers_with_the_island_over_the_shape():
