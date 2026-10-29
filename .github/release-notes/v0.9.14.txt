@@ -79,6 +79,16 @@ This note grows as the work lands.
   continent cannot show yet are greyed out in the map layers. Esc takes you
   back to the world exactly where you left it. A continent's gazetteer entry
   opens its map too.
+- The World map can draw its terrain as map symbols: mountains and sharp
+  peaks, hills and ridges, volcanoes, broadleaf, conifer, jungle and taiga
+  forests, marsh and reeds, dunes, desert scrub, grass tufts, farmland,
+  glaciers, cliffs and reefs, each standing where the world's own height,
+  slope, forest cover and climate put it. Turn them on or off with Map
+  symbols in Map appearance; they are on by default in the Illustrated look.
+- Map symbols stay sharp at every zoom, because each one is redrawn from its
+  drawing rather than enlarged from a picture. Zooming in keeps every symbol
+  where it was and adds smaller ones between them, and no symbol is ever
+  drawn on water or across a coast.
 
 ## The living world
 
