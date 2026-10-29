@@ -33,6 +33,12 @@ This note grows as the work lands.
 - A described region that says "a walled city", "a walled town" or "walled"
   is built ground with a city wall round its edge, added as a Wall edit you
   can move or remove.
+- Sculpting near a river delta no longer rebuilds the whole world: the
+  deltas whose rivers run through the area you edited are built again for
+  the new ground, and a river mouth there that now owes a delta gets one,
+  while every other delta stays exactly as it was. Only raising the sea
+  floor under a delta above the sea still rebuilds the whole world, because
+  that moves the coast.
 
 ## Maps and exports
 
