@@ -339,3 +339,25 @@ def test_tiles_draw_side_by_side_and_each_tile_once(world, monkeypatch):
     assert not map_tiles._DRAWING
     assert len(list((world / ".map-tiles").glob("*-relief-1-*.png"))) == 8
     assert map_tiles.RENDER_WORKERS >= 1
+
+
+@pytest.mark.parametrize('projection', ['equirectangular', 'equal-earth'])
+def test_satellite_tiles_draw_water_without_ink_and_agree_at_their_seam(world, projection):
+    """The Satellite look: no coast or lake ink, uncased rivers, and two
+    overlapping deep-zoom tiles still agree where they overlap."""
+    from world.presentation import save_presentation
+    save_presentation(str(world), {'map_style': 'satellite'})
+    before = hashlib.sha256((world / 'world_data.npz').read_bytes()).hexdigest()
+    with map_tiles._LOCK:
+        source = map_tiles._source(str(world), map_tiles.revision(str(world)))
+        bounds = map_tiles.tile_bounds(2, 1, 1)
+        options = {**_options(), 'projection': projection}
+        left, geometry = map_tiles._draw(source, 'relief', bounds, options)
+        right, _ = map_tiles._draw(source, 'relief', {**bounds, 'x': bounds['x'] + 256}, options)
+    kinds = {path['kind'] for path in geometry['paths']}
+    # Rivers are plain water (no cased "rivers" paths), and nothing inks the coast.
+    assert 'water' in kinds and not kinds & {'coastline', 'lakes', 'rivers'}
+    a, b = (np.asarray(Image.open(io.BytesIO(body)).convert('RGB')).astype(int)
+            for body in (left, right))
+    assert np.max(np.abs(a[:, 256:] - b[:, :256])) <= 1
+    assert hashlib.sha256((world / 'world_data.npz').read_bytes()).hexdigest() == before

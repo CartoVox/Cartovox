@@ -1557,8 +1557,9 @@
         const active = options.find(option => option.id === presentation?.map_style);
         const shallowsSelect = node('map-shallows-select');
         if (shallowsSelect) {
-          // Layer tints are flat bands: there is no shelf glow to choose.
-          shallowsSelect.disabled = disabled || Boolean(active?.tints);
+          // Layer tints are flat bands: there is no shelf glow to choose. The
+          // Satellite look colours its own water.
+          shallowsSelect.disabled = disabled || Boolean(active?.tints || active?.own_water);
           shallowsSelect.value = presentation?.shallows || 'glow';
         }
         syncRiversControl();
@@ -1682,7 +1683,7 @@
           const look = state.mapPresentation?.style_options?.find(
             option => option.id === state.mapPresentation?.map_style);
           if (shallowsSelect) {
-            shallowsSelect.disabled = !state.mapPresentation || !state.activeWorldId || Boolean(look?.tints);
+            shallowsSelect.disabled = !state.mapPresentation || !state.activeWorldId || Boolean(look?.tints || look?.own_water);
           }
           syncRiversControl();
           const note = node('map-style-note');

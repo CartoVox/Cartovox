@@ -4984,6 +4984,22 @@
                       <span id="map-style-swatches" class="map-style-swatches" aria-hidden="true"></span>
                     </label>
                     <span id="map-style-note" class="map-style-note" role="status" aria-live="polite"></span>
+                    <!-- The Satellite look's clouds (map-satellite.js), shown only in that look. -->
+                    <fieldset id="map-satellite-controls" class="map-satellite-controls" hidden>
+                      <legend data-i18n="Clouds">Clouds</legend>
+                      <label><input id="map-satellite-clouds" type="checkbox" checked><span data-i18n="Show clouds">Show clouds</span></label>
+                      <label class="map-satellite-season" for="map-satellite-season">
+                        <span data-i18n="Season">Season</span>
+                        <select id="map-satellite-season" title="The saved season the clouds are drawn from" data-i18n-attrs="title">
+                          <option value="midwinter" data-i18n="Midwinter">Midwinter</option>
+                          <option value="spring" data-i18n="Spring">Spring</option>
+                          <option value="midsummer" selected data-i18n="Midsummer">Midsummer</option>
+                          <option value="autumn" data-i18n="Autumn">Autumn</option>
+                        </select>
+                      </label>
+                      <label title="Let the clouds move with this season’s winds" data-i18n-attrs="title"><input id="map-satellite-drift" type="checkbox"><span data-i18n="Drift with the wind">Drift with the wind</span></label>
+                      <p id="map-satellite-status" class="map-satellite-status" role="status" aria-live="polite"></p>
+                    </fieldset>
                     <label class="map-detail-control" for="map-shallows-select"
                            title="How the sea beside a coast is coloured" data-i18n-attrs="title">
                       <span data-i18n="Shallows">Shallows</span>
@@ -9178,6 +9194,7 @@
   <script src="map-panel-move.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-extras.js" defer></script>
   <script src="map-hover-reading.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="map-satellite.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-scale.js" defer></script>
   <!-- Town plans at their true size, once a town reads (world/town_plans.py). -->
   <script src="map-town-plans.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

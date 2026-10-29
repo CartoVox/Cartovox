@@ -320,6 +320,24 @@ def _draw(source, view: str, bounds: dict, options: dict):
     # no coastline is inked round it.
     shore = z if coast is source.elevation else continuous(coast)
     land = shore > 0
+    # The Satellite look draws water as water: no coast or lake ink, and
+    # rivers without a bank line (world/satellite.py). Drawn finer than the
+    # grid, its ground colour and its coast are read through the same seeded
+    # warp as the biome map's class edges, so neither is a staircase of
+    # cells; every cell's centre keeps its saved land, sea and colour.
+    satellite_look = (view == "relief"
+                      and load_presentation(source.world_dir)["map_style"] == "satellite")
+    warped = None
+    if satellite_look:
+        if latitude is None:
+            # Pixel centres as cell indices, as the biome tiles take them.
+            sx = box[0] - .5 + (np.arange(size[0]) + .5) * (box[2] - box[0]) / size[0]
+            sy = box[1] - .5 + (np.arange(size[1]) + .5) * (box[3] - box[1]) / size[1]
+            sx, sy = np.meshgrid(sx, sy)
+        if scale >= SMOOTH_CLASSES_FROM:
+            warped = _class_sampler(sx, sy, int(getattr(source.cfg, "seed", 0) or 0),
+                                    source.columns)
+            land = (warped(coast) > 0) & valid
     # A built island's paving at its height, the sea beside it the sea's
     # (world/built_islands.py).
     built = None
@@ -349,17 +367,28 @@ def _draw(source, view: str, bounds: dict, options: dict):
     style, shallows = look["map_style"], look["shallows"]
     ground = categorical(source.ground_surface) if source.ground_surface is not None else None
     if view == "relief":
+        satellite = None
+        if satellite_look:
+            from .satellite import grain, native_inputs, sampled_inputs
+            satellite = sampled_inputs(
+                native_inputs(source.world_dir), continuous, colour=warped,
+                grain_field=grain(sx, sy, scale, seed=int(getattr(source.cfg, "seed", 0) or 0),
+                                  columns=source.columns))
         image = render_relief(grid, source.cfg, z, land, hydro, None,
                               map_style=style, shallows=shallows,
                               biome_id=classes_of(categorical(source.biome_id)),
                               canopy=continuous(source.canopy), ground_surface=ground,
                               draw_geography=False,
                               ice_thickness=(None if source.ice_thickness is None
-                                             else continuous(source.ice_thickness)))
+                                             else continuous(source.ice_thickness)),
+                              satellite=satellite)
         water = ramp(np.array(-600 if style == "graphical" else -200), ramp_stops(style)[1])
         if tint_steps(style):
             water = band_fill(np.array([-1500.0]), band_ramp_stops(style)[1])[0]
         river_colour = "#468fcc" if style == "classic" else "#{:02x}{:02x}{:02x}".format(*np.clip(water, 0, 255).astype(int))
+        if satellite_look:
+            from .satellite import RIVER
+            river_colour = "#{:02x}{:02x}{:02x}".format(*RIVER[:3])
     else:
         from .dynamic_map_paint import _neutral_geography, _paint_categories, _paint_lakes
         from .dynamic_map_types import _FieldBundle
@@ -387,7 +416,7 @@ def _draw(source, view: str, bounds: dict, options: dict):
         river_colour = "#468fcc"
     paths = []
     # Trace from these same interpolated samples so the ink matches the fill.
-    for field, level, colour, weight, kind in (
+    for field, level, colour, weight, kind in () if satellite_look else (
             (shore, 0, "#364a39", 0.7, "coastline"),
             (continuous(source.displayed.lake if view == "relief" else
                         source.lake if options["lakes"] else np.zeros_like(source.lake)),
@@ -445,6 +474,12 @@ def _draw(source, view: str, bounds: dict, options: dict):
     image = image.crop((halo, halo, halo + TILE_SIZE, halo + TILE_SIZE))
     png = io.BytesIO()
     from .render_studio import honesty, honesty_png_metadata
+    if satellite_look:
+        # The browser draws a dark bank line under every path of kind
+        # "rivers" (web/map-tiles.js); a river seen from orbit has none.
+        for path in paths:
+            if path["kind"] == "rivers":
+                path["kind"] = "water"
     drawn = {"simulation_resolution_unchanged": True}
     if view == "biomes" and scale >= SMOOTH_CLASSES_FROM:
         drawn["class_edges"] = ("Smoothed between cell centres for appearance; "

@@ -167,6 +167,14 @@ MAP_STYLES = {
         "sea": ["#0a2a6e", "#0d3b8a", "#0f55a8", "#1878c0", "#1f9fcd", "#33c4d2", "#5fdfd6", "#a8f0e4"],
         "lake": "#3fd8d6", "river": "#3fd8d6", "river_casing": "#1d8ea0",
     },
+    # Photographic natural colour from saved land cover, snow and seas
+    # (world/satellite.py paints the relief sheet). This ramp is what the
+    # other sheets' shaded backgrounds and the relief key take in this look.
+    "satellite": {
+        "label": "Satellite", "note": "The world as photographed from orbit: forests, deserts, ice and seas in natural colour.",
+        "land": ["#425430", "#4e5c36", "#646842", "#7c7450", "#86765a", "#807466", "#827c76", "#b0b0b0", "#e8ecf0", "#f6f8fa"],
+        "sea": ["#051028", "#081a3c", "#0b244c", "#0e305a", "#124066", "#165270", "#1e6478", "#2c7680"],
+    },
     "blueprint": {
         "label": "Blueprint", "note": "Deep navy water and cool blue terrain for pale survey linework.",
         "land": ["#234b65", "#29546e", "#315e78", "#3b6a83", "#46768d", "#528098", "#608da1", "#769caf", "#9db9c7", "#d8e8ed"],
@@ -374,7 +382,7 @@ def grade_colors(colors, style=DEFAULT_MAP_STYLE):
     """Coordinate categorical swatches and continuous map colors."""
     colors = np.asarray(colors, dtype=float)
     style = normalise_map_style(style)
-    if style in {"natural", "classic", "tints", "tints_fine"}:
+    if style in {"natural", "classic", "tints", "tints_fine", "satellite"}:
         return colors.copy()
     # Vibrant styles use more chroma with much less of the pale paper wash.
     # Keep the existing styles' grading unchanged for saved worlds.
@@ -410,6 +418,9 @@ def style_options():
     return [{"id": key, "label": spec["label"], "note": spec["note"],
              # Layer tints step the colours and have no shelf glow.
              "tints": tint_steps(key),
+             # The Satellite look colours its own water from depth and warmth,
+             # so the shallows choice has nothing to change there.
+             "own_water": key == "satellite",
              "swatches": ["#%02x%02x%02x" % tuple(color)
                           for _, color in (ramp_stops(key)[1][2:6:2]
                                            + ramp_stops(key)[0][::3])],

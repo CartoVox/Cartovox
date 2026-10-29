@@ -2275,7 +2275,7 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
                     with np.load(os.path.join(world_dir, "world_data.npz"),
                                  allow_pickle=False) as data:
                         if "biome_id" in data.files:
-                            has_landcover = (map_style == "graphical" or bool(np.any(
+                            has_landcover = (map_style in ("graphical", "satellite") or bool(np.any(
                                 data["biome_id"] == BIOME_INDEX["built_ground"])))
                 grid, cfg, elevation, land, hydro, biome_id, canopy = load_scaled_world(
                     world_dir, scale,
@@ -2320,6 +2320,11 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
             os.close(fd)
             try:
                 if renderer == "relief":
+                    satellite = None
+                    if map_style == "satellite":
+                        from .satellite import scaled_inputs
+                        satellite = scaled_inputs(world_dir, scale,
+                                                  seed=int(getattr(cfg, "seed", 0) or 0))
                     render_relief(
                         grid, cfg, elevation, land, hydro, temporary_path,
                         names=hydro.names, pnginfo=png_metadata,
@@ -2327,7 +2332,8 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
                         shallows=shallows,
                         ground_surface=scaled_ground_surface(world_dir, scale),
                         draw_rivers=rivers,
-                        ice_thickness=scaled_ice_thickness(world_dir, scale))
+                        ice_thickness=scaled_ice_thickness(world_dir, scale),
+                        satellite=satellite)
                 elif renderer == "biomes":
                     render_biomes(
                         grid, cfg, elevation, land, hydro, biome_id, canopy,

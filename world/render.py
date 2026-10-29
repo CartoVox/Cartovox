@@ -230,13 +230,14 @@ def _split_wrapped_geometry(points, width, excluded=None, height=None):
 
 
 def _river_overlay(grid, hydro, cfg, supersample=3,
-                   color=(70, 143, 204, 255), target=None, land=None):
+                   color=(70, 143, 204, 255), target=None, land=None, casing=True):
     """A seam-safe, cased river network with preserved tributaries.
 
     The narrow blue-on-blue semi-transparent stroke used to dissolve into the
     shaded terrain after the supersampled layer was reduced. A restrained dark
     casing supplies a definite bank edge and the opaque core survives resize;
-    drainage still controls the hierarchy and no channel is moved.
+    drainage still controls the hierarchy and no channel is moved. The
+    Satellite look draws water without a bank line (``casing=False``).
     """
     if getattr(hydro, 'finite_hydrology_schema', None) is not None:
         from .finite_hydrology import validate_finite_observation
@@ -309,7 +310,7 @@ def _river_overlay(grid, hydro, cfg, supersample=3,
                 points = np.asarray(arm) * scale
                 # Tapered in three runs, as a reach is: narrower toward the sea.
                 bounds = np.linspace(0, len(points) - 1, 4).astype(int)
-                for extra, fill in ((0.45, (20, 49, 78, 150)), (0.0, color)):
+                for extra, fill in ((0.45, (20, 49, 78, 150)), (0.0, color))[0 if casing else 1:]:
                     for index in range(3):
                         part = points[bounds[index]:bounds[index + 1] + 1]
                         if len(part) < 2:
@@ -365,7 +366,8 @@ def _river_overlay(grid, hydro, cfg, supersample=3,
 
         for reach in sorted(
                 reaches, key=lambda item: float(item.get("mean_discharge_m3s", 0.0))):
-            draw_tapered(reach, 0.66, (20, 49, 78, 190))
+            if casing:
+                draw_tapered(reach, 0.66, (20, 49, 78, 190))
             draw_tapered(reach, 0.0, color)
         draw_deltas()
         if (grid.w * scale, grid.h * scale) != target:
@@ -381,7 +383,8 @@ def _river_overlay(grid, hydro, cfg, supersample=3,
     branches = getattr(hydro, "river_branches", None) or getattr(hydro, "rivers", [])
     # Bank casing first, then the water core. The casing is intentionally
     # weaker on tributaries so the network does not become a black comb.
-    draw_paths(branches, 1.28, (21, 52, 82, 170))
+    if casing:
+        draw_paths(branches, 1.28, (21, 52, 82, 170))
     draw_paths(branches, 0.76, color)
     # Basin trunks are redrawn by size, so the hierarchy reads without turning
     # every tributary into a giant ribbon at its shared mouth.
@@ -389,7 +392,8 @@ def _river_overlay(grid, hydro, cfg, supersample=3,
         ratio = max(float(system.get("drainage_km2", 1.0))
                     / max(float(cfg.river_threshold_km2), 1.0), 1.0)
         width_px = float(np.clip(0.85 + 0.42 * np.log10(ratio), 0.9, 2.6))
-        draw_paths([system], width_px + 0.72, (20, 49, 78, 205))
+        if casing:
+            draw_paths([system], width_px + 0.72, (20, 49, 78, 205))
         draw_paths([system], width_px, color)
     draw_deltas()
     if (grid.w * scale, grid.h * scale) != target:
@@ -424,10 +428,11 @@ def _visible_river_reaches(reaches, grid_width):
     ]
 
 
-def _composite_rivers(img, grid, hydro, cfg, color=(70, 143, 204, 255), land=None):
+def _composite_rivers(img, grid, hydro, cfg, color=(70, 143, 204, 255), land=None,
+                      casing=True):
     base = img.convert("RGBA")
     overlay = _river_overlay(grid, hydro, cfg, target=img.size, color=color,
-                             land=land)
+                             land=land, casing=casing)
     return Image.alpha_composite(base, overlay).convert("RGB")
 
 
@@ -615,7 +620,8 @@ def _render_layer_tints(grid, cfg, elev, land, hydro, out_path, title, names, *,
 def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None,
                   *, pnginfo=None, map_style="natural", biome_id=None,
                   canopy=None, shallows="glow", ground_surface=None,
-                  draw_geography=True, draw_rivers=True, ice_thickness=None):
+                  draw_geography=True, draw_rivers=True, ice_thickness=None,
+                  satellite=None):
     """The physical relief sheet.
 
     ``draw_rivers`` is the author's switch for the river ink (the
@@ -623,13 +629,22 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
     rivers are left out of the drawing only -- never out of the world.
     ``ice_thickness`` (the saved ``ice_thickness_m``) lifts the tints and
     the shading onto the ice sheets' surface; the ground under them stays
-    ``elev`` for everything else."""
+    ``elev`` for everything else. ``satellite`` carries the Satellite look's
+    ground and water inputs at this grid (world/satellite.py), when the
+    caller has them."""
     if getattr(hydro, 'finite_hydrology_schema', None) is not None:
         from .finite_hydrology import validate_finite_observation
         validate_finite_observation(hydro, grid, elev, land)
     from .ice_sheets import ice_surface
     bed, elev = elev, ice_surface(elev, land, ice_thickness)
     map_style = normalise_map_style(map_style)
+    if map_style == "satellite":
+        from .satellite import render_satellite_relief
+        return render_satellite_relief(
+            grid, cfg, elev, bed, land, hydro, out_path, title, names,
+            pnginfo=pnginfo, inputs=satellite, biome_id=biome_id, canopy=canopy,
+            ground_surface=ground_surface, ice_thickness=ice_thickness,
+            draw_geography=draw_geography, draw_rivers=draw_rivers)
     from .map_appearance import tint_steps
     if tint_steps(map_style):
         return _render_layer_tints(grid, cfg, elev, land, hydro, out_path, title, names,

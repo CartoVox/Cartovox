@@ -504,6 +504,73 @@ def get_scaled_map(world_id: str, world_dir: str, query: Query,
         }, 503)
 
 
+def get_satellite_clouds(_world_id: str, world_dir: str, query: Query,
+                         _params: Mapping[str, str]) -> RouteResponse:
+    """The Satellite look's cloud layer for a saved season (world/satellite_clouds.py).
+
+    A WebP with alpha, turned and projected as the map's own sheet is.
+    """
+    from world import satellite_clouds
+    try:
+        projection, _caption, centre_lon = _viewing(query, world_dir)
+        body = satellite_clouds.cloud_layer(
+            world_dir, query_value(query, "season", "midsummer"),
+            query_value(query, "frame", "0"), projection=projection, centre_lon=centre_lon)
+        return BinaryResponse(body, "image/webp", cache_control="private, no-cache",
+                              body_etag=True)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 409)
+    except LookupError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (ValueError, TypeError, KeyError, EOFError, zipfile.BadZipFile) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    except OSError as exc:
+        return JsonResponse({"error": str(exc)}, 409)
+
+
+def _with_clouds(response: RouteResponse, world_dir: str, query: Query,
+                 view: str) -> RouteResponse:
+    """The relief sheet with the Satellite look's clouds drawn into it.
+
+    Asked for by a download (``clouds=<season>``) while the author is looking
+    at the clouds; anything else passes through untouched.
+    """
+    season = query_value(query, "clouds", "") or ""
+    if not season or view != "relief" or getattr(response, "status", 200) != 200:
+        return response
+    from world.presentation import load_presentation
+    if load_presentation(world_dir)["map_style"] != "satellite":
+        return response
+    if isinstance(response, FileResponse):
+        body = Path(response.path).read_bytes()
+    elif isinstance(response, BinaryResponse) and response.content_type == "image/png":
+        body = response.body
+    else:
+        return response
+    try:
+        from world.satellite_clouds import composite_png
+        projection, _caption, centre_lon = _viewing(query, world_dir)
+        return BinaryResponse(composite_png(world_dir, body, season, projection=projection,
+                                            centre_lon=centre_lon),
+                              "image/png", cache_control="private, no-cache", body_etag=True)
+    except (LookupError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_satellite_clouds_info(_world_id: str, world_dir: str, query: Query,
+                              _params: Mapping[str, str]) -> JsonResponse:
+    """What a season's clouds are drawn from: its cover and its storms."""
+    from world import satellite_clouds
+    try:
+        return JsonResponse(satellite_clouds.season_summary(
+            world_dir, query_value(query, "season", "midsummer")))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 409)
+    except (LookupError, ValueError, TypeError, KeyError, EOFError,
+            zipfile.BadZipFile) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 def get_map_tile(_world_id: str, world_dir: str, query: Query,
                  _params: Mapping[str, str]) -> RouteResponse:
     from world.map_tiles import render_tile
@@ -690,7 +757,8 @@ def get_world_file(_world_id: str, world_dir: str, query: Query,
                         world_dir, hero, {}, {}, query)
 
                 # The same picture the scaled route serves at 1x, kept once.
-                return _kept_picture(world_dir, query, hero, ("scaled", 1, None), draw)
+                return _with_clouds(_kept_picture(world_dir, query, hero, ("scaled", 1, None), draw),
+                                    world_dir, query, hero)
         except (OSError, KeyError, ValueError) as exc:
             return JsonResponse(error_body(Text("The map could not be redrawn: {error}", error=str(exc))), 400)
     # Any file in the folder is served, including ones that arrived inside an
