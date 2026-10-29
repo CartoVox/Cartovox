@@ -204,9 +204,11 @@ def _bilinear(field: np.ndarray, scale: int) -> np.ndarray:
     x1 = np.clip(x0 + 1, 0, width - 1)
     fy = np.clip(ys - y0, 0.0, 1.0)[:, None]
     fx = np.clip(xs - x0, 0.0, 1.0)[None, :]
-    top = field[np.ix_(y0, x0)] * (1 - fx) + field[np.ix_(y0, x1)] * fx
-    bottom = field[np.ix_(y1, x0)] * (1 - fx) + field[np.ix_(y1, x1)] * fx
-    return top * (1 - fy) + bottom * fy
+    # Across first, on the coarse rows, then down: the same products and
+    # sums as interpolating all four corners at every fine cell, so the same
+    # bits, for half the gathering.
+    across = field[:, x0] * (1 - fx) + field[:, x1] * fx
+    return across[y0] * (1 - fy) + across[y1] * fy
 
 
 def _coarse_relief(field: np.ndarray, radius: int = 1) -> np.ndarray:
