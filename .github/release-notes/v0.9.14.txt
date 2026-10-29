@@ -55,6 +55,19 @@ This note grows as the work lands.
   stepping along the edges of the simulation's cells, and the shallow-water
   glow along inner seas and straits follows them. Small islands and narrow
   straits stay on the map.
+- New Satellite map look (Appearance → Map look): the world as photographed
+  from orbit, with dark forests, sand and ochre deserts, white ice and snow,
+  deep blue ocean, turquoise warm shallows and softly lit relief. Coasts,
+  lakes and rivers are drawn as water with no outlines, and the look stays
+  sharp at every zoom of the deep-zoom map.
+- In the Satellite look a cloud layer can be turned on and off. Its clouds
+  come from the chosen season's own rain, humidity and pressure, the weather
+  year's storms appear as spiral swirls where they are on that date, and the
+  clouds cast soft shadows. Clouds fade away as you zoom in, stay still
+  unless you turn on Drift with the wind, and are included when you download
+  the map while they are showing.
+- Place names on the map read as light lettering on a dark halo in the
+  Satellite look.
 
 ## The living world
 
