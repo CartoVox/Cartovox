@@ -304,6 +304,14 @@ MODULE_SYSTEM: Dict[str, str] = {
     "continent_geology": "zoom",
     "continent_climate": "zoom",
     "continent_generation": "zoom",
+    # What a continent map's finer ground resolves, named in its realms'
+    # tongues, the world's places on it, and where each name is lettered at
+    # each zoom (phase C6): read from the built tiles, not the settings.
+    "continent_features": "zoom",
+    "continent_names": "zoom",
+    "continent_places": "zoom",
+    "continent_labels": "zoom",
+    "continent_gazetteer": "zoom",
     # A saved sheet drawn again at 2-4x its size: the zoom's own promise.
     "sheet_density": "zoom",
     "regions": "zoom",

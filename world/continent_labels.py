@@ -1,0 +1,497 @@
+"""Where a continent map's names go, at every zoom (docs/continent-maps.md,
+phase C6).
+
+The continent viewer draws names as vectors over its tiles. This module
+decides, once for the whole continent, which name is shown at which zoom and
+where, and serves the names of one tile at one zoom:
+
+* **Ranked.** Every named feature and every place is a candidate with a
+  priority: its kind's (a continent before a realm, a capital before a
+  river, a river before a cove) and then its size within its kind.
+* **A zoom range per label.** A name first shows at the zoom where its
+  subject is big enough on screen to hold it (an area as wide as the name,
+  a line as long as it, a place by its class and rank) and where it collides
+  with nothing already placed. From there it shows at every deeper zoom,
+  in the same place: zooming in only adds less important names between
+  those already shown. A continent's, a realm's and a sea's name leave once
+  their subject is many screens wide.
+* **Collision-free at every zoom.** Each label's boxes (each glyph's, for a
+  curved name; its symbol's, for a place) are kept per zoom, and a label is
+  placed only where they are clear at every zoom it will show at.
+* **Set by kind.** Rivers, ranges, valleys, gorges, straits and walls are
+  lettered along their own line; regions, realms and the continent in spaced
+  capitals; bays, coves, straits, sounds and seas on the water, capes beside
+  their point on the sea side, so a coast's names stand outside the land;
+  places beside their mark (world/labels.POINT_OFFSETS).
+
+Zoom 0 fits the whole frame's longer side in one 512-pixel tile; each zoom
+doubles it. Positions are given as fractions of the frame (``at``: x across,
+y down), with pixel offsets for a place's name, so the viewer draws them in
+its own projection of the frame.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+
+import numpy as np
+
+from .labels import (POINT_OFFSETS, glyphs_along, reading_orientations, reads_upright,
+                     text_advances)
+
+TILE_PX = 512
+#: The deepest zoom labels are placed for: where a Standard cell is at
+#: least this many pixels wide. A deeper view shows the deepest zoom's names.
+DEEPEST_CELL_PX = 32
+MAX_ZOOM = 9
+#: Pixels kept clear round every label, and the bucket size of the
+#: collision index.
+PAD_PX = 2.0
+BUCKET_PX = 64
+
+#: How each kind is set: placement, type size (px), case, tracking (em),
+#: weight, italic, its priority, and the shallowest zoom it may show at.
+STYLES = {
+    # kind:          placement, size, upper, track, bold, italic, priority, zoom
+    "continent":    ("area", 24, True, 0.55, True, False, 100, 0),
+    "sea":          ("water", 16, False, 0.30, False, True, 92, 0),
+    "realm":        ("area", 15, True, 0.35, True, False, 90, 0),
+    "region":       ("area", 12, True, 0.28, False, False, 80, 1),
+    "range":        ("line", 12, True, 0.18, False, False, 78, 1),
+    "river":        ("line", 11, False, 0.05, False, True, 72, 1),
+    "lake":         ("area", 10, False, 0.05, False, True, 68, 1),
+    "desert":       ("area", 12, True, 0.22, False, False, 66, 1),
+    "forest":       ("area", 11, False, 0.10, False, True, 64, 1),
+    "dune_sea":     ("area", 11, True, 0.20, False, False, 63, 1),
+    "bay":          ("water", 11, False, 0.05, False, True, 62, 1),
+    "strait":       ("line", 10, False, 0.08, False, True, 61, 2),
+    "sound":        ("water", 10, False, 0.08, False, True, 60, 2),
+    "peninsula":    ("area", 11, False, 0.10, False, False, 58, 1),
+    "subregion":    ("area", 10, True, 0.20, False, False, 54, 2),
+    "island":       ("area", 10, False, 0.04, False, False, 52, 1),
+    "plateau":      ("area", 10, False, 0.08, False, False, 50, 2),
+    "peak":         ("point", 9, False, 0.0, False, False, 48, 1),
+    "marsh":        ("area", 10, False, 0.06, False, True, 45, 2),
+    "moor":         ("area", 10, False, 0.06, False, False, 44, 2),
+    "heath":        ("area", 10, False, 0.06, False, False, 43, 2),
+    "valley":       ("line", 10, False, 0.06, False, False, 42, 2),
+    "tributary":    ("line", 9, False, 0.04, False, True, 41, 2),
+    "cape":         ("cape", 9, False, 0.0, False, False, 38, 2),
+    "pass":         ("point", 9, False, 0.0, False, True, 36, 2),
+    "gorge":        ("line", 9, False, 0.05, False, False, 35, 3),
+    "spur":         ("line", 9, False, 0.08, False, False, 31, 3),
+    "cove":         ("water", 9, False, 0.0, False, True, 30, 3),
+}
+#: Places, by class: their type size, weight, italic, priority and the
+#: zoom a class's first place may show at.
+PLACE_STYLES = {
+    "capital":      (14, True, False, 88, 0),
+    "city":         (12, True, False, 75, 1),
+    "town":         (10, False, False, 55, 2),
+    "power":        (11, False, True, 57, 1),
+    "fort":         (10, False, False, 47, 2),
+    "ruin":         (10, False, True, 46, 2),
+    "pin":          (10, False, False, 40, 2),
+    "label":        (10, False, True, 39, 1),
+    "landmark":     (9, False, False, 34, 3),
+    "built_island": (9, False, False, 33, 3),
+    "pass":         (9, False, True, 36, 3),
+    "wall":         (9, False, False, 32, 2),
+}
+#: A place's mark, kept clear like its name (px across).
+MARK_PX = {"capital": 9, "city": 7, "town": 5}
+DEFAULT_MARK_PX = 6
+#: An island this small (cells) is named beside it, not across it.
+POINT_ISLAND_CELLS = 30
+#: A continent's, a realm's or a sea's name leaves once its subject is this
+#: many pixels across.
+LEAVES_BEYOND_PX = 6 * TILE_PX
+
+
+def zoom_range(frame_h: int, frame_w: int) -> Tuple[int, int]:
+    """The zooms labels are placed for: 0 to where a cell is DEEPEST_CELL_PX
+    wide."""
+    deepest = math.ceil(math.log2(max(1.0, DEEPEST_CELL_PX * max(frame_h, frame_w) / TILE_PX)))
+    return 0, int(min(MAX_ZOOM, max(1, deepest)))
+
+
+def cell_px(frame_h: int, frame_w: int, zoom: int) -> float:
+    """Pixels per cell at a zoom."""
+    return TILE_PX * 2.0 ** zoom / max(frame_h, frame_w)
+
+
+class _Index:
+    """The boxes placed at one zoom, bucketed for quick tests."""
+
+    def __init__(self):
+        self.buckets: Dict[Tuple[int, int], List[Tuple[float, float, float, float]]] = {}
+
+    def _keys(self, box):
+        x0, y0, x1, y1 = box
+        for bx in range(int(math.floor(x0 / BUCKET_PX)), int(math.floor(x1 / BUCKET_PX)) + 1):
+            for by in range(int(math.floor(y0 / BUCKET_PX)), int(math.floor(y1 / BUCKET_PX)) + 1):
+                yield bx, by
+
+    def clear(self, boxes) -> bool:
+        for box in boxes:
+            x0, y0, x1, y1 = box
+            for key in self._keys(box):
+                for ox0, oy0, ox1, oy1 in self.buckets.get(key, ()):
+                    if not (x1 + PAD_PX <= ox0 or x0 - PAD_PX >= ox1
+                            or y1 + PAD_PX <= oy0 or y0 - PAD_PX >= oy1):
+                        return False
+        return True
+
+    def add(self, boxes) -> None:
+        for box in boxes:
+            for key in self._keys(box):
+                self.buckets.setdefault(key, []).append(box)
+
+
+def boxes_overlap(a, b, pad: float = 0.0) -> bool:
+    return not (a[2] + pad <= b[0] or a[0] - pad >= b[2] or a[3] + pad <= b[1] or a[1] - pad >= b[3])
+
+
+# ---------------------------------------------------------------------------
+# Candidates
+# ---------------------------------------------------------------------------
+
+def _display(text: str, upper: bool) -> str:
+    return text.upper() if upper else text
+
+
+def _candidate(subject: Mapping[str, Any], text: str, style: Mapping[str, Any],
+               *, shape: Tuple[int, int], count: int) -> Dict[str, Any]:
+    rank = int(subject.get("rank") or 1)
+    size = 1.0 - (rank - 1) / max(count, 1)
+    return {"id": subject["id"], "text": text, "rank": rank,
+            "priority": round(style["priority"] + 10.0 * size, 3), **style}
+
+
+def candidates(features: Iterable[Mapping[str, Any]], places: Iterable[Mapping[str, Any]],
+               shape: Tuple[int, int]) -> List[Dict[str, Any]]:
+    """Every name to place, highest priority first (ties by id)."""
+    features = [f for f in features if f.get("name") and f["kind"] in STYLES]
+    counts: Dict[str, int] = {}
+    for feature in features:
+        counts[feature["kind"]] = counts.get(feature["kind"], 0) + 1
+    out = []
+    for feature in features:
+        placement, size, upper, track, bold, italic, priority, zoom = STYLES[feature["kind"]]
+        if feature["kind"] == "island" and feature["size_cells"] < POINT_ISLAND_CELLS:
+            placement = "point"
+        if placement == "line" and len(feature.get("path") or []) < 2:
+            placement = "water" if feature["kind"] == "strait" else "area"
+        style = {"kind": feature["kind"], "class": feature["kind"], "placement": placement,
+                 "size": size, "upper": upper, "tracking": track, "bold": bold,
+                 "italic": italic, "priority": priority, "zoom": zoom,
+                 "anchor": [float(feature["anchor"][0]), float(feature["anchor"][1])],
+                 "extent_cells": _extent_cells(feature, shape),
+                 "path": feature.get("path"), "feature": feature["id"],
+                 "cells": feature.get("cells"), "mark": placement == "point"}
+        out.append(_candidate(feature, _display(feature["name"]["name"], upper), style,
+                              shape=shape, count=counts[feature["kind"]]))
+    places = list(places)
+    place_counts: Dict[str, int] = {}
+    for place in places:
+        place_counts[place["class"]] = place_counts.get(place["class"], 0) + 1
+    for place in places:
+        size, bold, italic, priority, zoom = PLACE_STYLES.get(place["class"], PLACE_STYLES["pin"])
+        line = place["class"] == "wall" and len(place.get("path") or []) >= 2
+        style = {"kind": "place", "class": place["class"],
+                 "placement": "line" if line else "point", "size": size,
+                 "upper": line, "tracking": 0.15 if line else 0.0, "bold": bold,
+                 "italic": italic, "priority": priority, "zoom": zoom,
+                 "anchor": [float(place["cell"][0]), float(place["cell"][1])],
+                 "extent_cells": 1.0, "path": place.get("path"), "place": place["id"],
+                 "mark": not line, "mark_px": MARK_PX.get(place["class"], DEFAULT_MARK_PX)}
+        out.append(_candidate(place, _display(place["name"], line), style, shape=shape,
+                              count=place_counts[place["class"]]))
+    out.sort(key=lambda c: (-c["priority"], c["id"]))
+    return out
+
+
+def _extent_cells(feature: Mapping[str, Any], shape) -> float:
+    """How far across a feature is, in cells: along its long axis."""
+    from .continent_features import _axis, path_length_cells
+    if feature.get("path"):
+        return path_length_cells(feature["path"])
+    cells = feature.get("cells")
+    if cells is None or len(cells) < 2:
+        return 1.0
+    return _axis(np.asarray(cells), shape)[0]
+
+
+# ---------------------------------------------------------------------------
+# Geometry of one label at one zoom
+# ---------------------------------------------------------------------------
+
+def _text_box(cx: float, cy: float, width: float, height: float, align: str):
+    """A text box round its anchor point: ``align`` is the anchor's place on
+    the box (l/m/r across, t/m/s down, as world/labels.POINT_OFFSETS)."""
+    across, down = align[0], align[1]
+    x0 = cx if across == "l" else cx - width if across == "r" else cx - width / 2
+    y0 = cy if down == "t" else cy - height if down == "s" else cy - height / 2
+    return (x0, y0, x0 + width, y0 + height)
+
+
+def _variants(candidate: Mapping[str, Any], sea_direction=None) -> List[Any]:
+    placement = candidate["placement"]
+    if placement in ("point", "cape"):
+        offsets = list(POINT_OFFSETS)
+        if sea_direction is not None:
+            # A cape's name stands on the sea side of its point.
+            sx, sy = sea_direction
+            offsets.sort(key=lambda o: -(o[0] * sx + o[1] * sy))
+        return offsets
+    if placement == "line":
+        return [0.5, 0.34, 0.66, 0.2, 0.8]
+    return [(0.0, 0.0), (0.0, -1.0), (0.0, 1.0), (-1.5, 0.0), (1.5, 0.0)]
+
+
+def layout(candidate: Mapping[str, Any], variant, zoom: int, shape: Tuple[int, int]
+           ) -> Optional[Dict[str, Any]]:
+    """The label's boxes (frame pixels at ``zoom``) and what the viewer draws:
+    the anchor, the offset or the glyphs. None where it does not fit."""
+    ppc = cell_px(shape[0], shape[1], zoom)
+    size = float(candidate["size"])
+    height = size * 1.25
+    advances = text_advances(candidate["text"], size, candidate["tracking"])
+    width = float(sum(advances))
+    ar, ac = candidate["anchor"]
+    ax, ay = (ac + 0.5) * ppc, (ar + 0.5) * ppc
+    placement = candidate["placement"]
+    if placement in ("point", "cape"):
+        dx_em, dy_em, align = variant
+        mark = float(candidate.get("mark_px") or DEFAULT_MARK_PX)
+        ox, oy = dx_em * (mark / 2 + 2), dy_em * size
+        box = _text_box(ax + ox, ay + oy, width, height, align)
+        boxes = [box]
+        if candidate.get("mark"):
+            boxes.append((ax - mark / 2, ay - mark / 2, ax + mark / 2, ay + mark / 2))
+        return {"boxes": boxes, "text_box": box, "offset_px": [round(ox, 1), round(oy, 1)],
+                "align": align}
+    if placement == "line":
+        path = candidate.get("path") or []
+        line = [((c + 0.5) * ppc, (r + 0.5) * ppc) for r, c in path]
+        if len(line) < 2:
+            return None
+        from .labels import _arclength
+        total = float(_arclength(line)[-1])
+        if width > total * 0.94:
+            return None
+        for oriented in reading_orientations(line):
+            start = (total - width) * float(variant)
+            glyphs = glyphs_along(oriented, advances, start)
+            if glyphs is None:
+                continue
+            angles = [g[2] for g in glyphs]
+            if not reads_upright(angles):
+                continue
+            boxes = [(gx - size * 0.45, gy - size * 0.55, gx + size * 0.45, gy + size * 0.55)
+                     for (gx, gy, _a), ch in zip(glyphs, candidate["text"]) if not ch.isspace()]
+            return {"boxes": boxes, "glyphs": glyphs}
+        return None
+    # An area, or water: centred on the anchor, slid by whole lines.
+    sx, sy = variant
+    box = _text_box(ax + sx * height, ay + sy * height, width, height, "mm")
+    return {"boxes": [box], "text_box": box}
+
+
+def _samples(box, ppc: float, shape) -> List[Tuple[int, int]]:
+    """Nine cells under a box (its corners, edges' middles and centre)."""
+    x0, y0, x1, y1 = box
+    out = []
+    for fx in (0.1, 0.5, 0.9):
+        for fy in (0.2, 0.5, 0.8):
+            col = int(math.floor((x0 + (x1 - x0) * fx) / ppc))
+            row = int(math.floor((y0 + (y1 - y0) * fy) / ppc))
+            out.append((min(max(row, 0), shape[0] - 1), min(max(col, 0), shape[1] - 1)))
+    return out
+
+
+def _fits_ground(candidate, geometry, zoom, shape, land: np.ndarray) -> bool:
+    """Water names stand on water (a coast's outside the land); land names
+    of areas on land."""
+    placement = candidate["placement"]
+    if placement not in ("water", "cape", "area"):
+        return True
+    ppc = cell_px(shape[0], shape[1], zoom)
+    cells = _samples(geometry["text_box"], ppc, shape)
+    wet = sum(1 for r, c in cells if not land[r, c])
+    if placement == "water":
+        return wet >= 7
+    if placement == "cape":
+        return wet >= 6
+    if candidate["kind"] in ("continent", "realm", "region", "subregion", "island", "peninsula",
+                             "forest", "desert", "dune_sea", "heath", "moor", "marsh", "plateau"):
+        return wet <= 2
+    return True
+
+
+def _sea_direction(candidate, land: np.ndarray) -> Optional[Tuple[float, float]]:
+    """Which way the sea lies from a cape's point: (x, y), unit."""
+    r, c = (int(v) for v in candidate["anchor"])
+    r0, r1 = max(r - 4, 0), min(r + 5, land.shape[0])
+    c0, c1 = max(c - 4, 0), min(c + 5, land.shape[1])
+    rows, cols = np.nonzero(~land[r0:r1, c0:c1])
+    if not len(rows):
+        return None
+    dy, dx = float(np.mean(rows + r0 - r)), float(np.mean(cols + c0 - c))
+    norm = math.hypot(dx, dy)
+    return (dx / norm, dy / norm) if norm > 0 else None
+
+
+def _size_zoom(candidate, shape, zooms) -> int:
+    """The shallowest zoom at which the subject can hold its name."""
+    first, last = zooms
+    zoom = max(first, int(candidate["zoom"]))
+    if candidate["placement"] in ("point", "cape"):
+        # Places and points: deeper as their rank in their kind falls.
+        rank = max(1, int(candidate["rank"]))
+        return min(last, zoom + int(math.log2(rank)) // 2)
+    width = float(sum(text_advances(candidate["text"], candidate["size"], candidate["tracking"])))
+    extent = float(candidate["extent_cells"])
+    need = 1.1 if candidate["placement"] == "line" else 0.85
+    while zoom < last and extent * cell_px(shape[0], shape[1], zoom) < width * need:
+        zoom += 1
+    return zoom
+
+
+def _leaves(candidate, shape, zooms) -> int:
+    """The deepest zoom a label shows at."""
+    first, last = zooms
+    if candidate["kind"] not in ("continent", "realm", "sea"):
+        return last
+    zoom = last
+    while zoom > first and candidate["extent_cells"] * cell_px(shape[0], shape[1], zoom) > LEAVES_BEYOND_PX:
+        zoom -= 1
+    return zoom
+
+
+# ---------------------------------------------------------------------------
+# Placement
+# ---------------------------------------------------------------------------
+
+def place(candidates_list: Sequence[Mapping[str, Any]], shape: Tuple[int, int],
+          land: np.ndarray) -> Dict[str, Any]:
+    """Place every candidate, highest priority first, at the shallowest zoom
+    from which it is clear at every zoom it shows at. Returns the placed
+    labels (each with ``min_zoom``, ``max_zoom`` and its variant) and the
+    ones left out."""
+    zooms = zoom_range(*shape)
+    indexes = {z: _Index() for z in range(zooms[0], zooms[1] + 1)}
+    placed, dropped = [], []
+    for candidate in candidates_list:
+        last = _leaves(candidate, shape, zooms)
+        first = _size_zoom(candidate, shape, zooms)
+        if first > last:
+            dropped.append(candidate["id"])
+            continue
+        sea = _sea_direction(candidate, land) if candidate["placement"] == "cape" else None
+        chosen = None
+        for start in range(first, last + 1):
+            for variant in _variants(candidate, sea):
+                geometries = {}
+                for zoom in range(start, last + 1):
+                    geometry = layout(candidate, variant, zoom, shape)
+                    if (geometry is None or not indexes[zoom].clear(geometry["boxes"])
+                            or not _fits_ground(candidate, geometry, zoom, shape, land)):
+                        geometries = None
+                        break
+                    geometries[zoom] = geometry
+                if geometries:
+                    chosen = (start, variant, geometries)
+                    break
+            if chosen:
+                break
+        if chosen is None:
+            dropped.append(candidate["id"])
+            continue
+        start, variant, geometries = chosen
+        for zoom, geometry in geometries.items():
+            indexes[zoom].add(geometry["boxes"])
+        placed.append({**{k: v for k, v in candidate.items() if k != "cells"},
+                       "min_zoom": start, "max_zoom": last, "variant": variant})
+    return {"zooms": list(zooms), "labels": placed, "dropped": dropped}
+
+
+# ---------------------------------------------------------------------------
+# One tile
+# ---------------------------------------------------------------------------
+
+def tile_grid(shape: Tuple[int, int], zoom: int) -> Tuple[int, int]:
+    """Columns and rows of 512-pixel tiles covering the frame at a zoom."""
+    ppc = cell_px(shape[0], shape[1], zoom)
+    return (max(1, math.ceil(shape[1] * ppc / TILE_PX)),
+            max(1, math.ceil(shape[0] * ppc / TILE_PX)))
+
+
+def _fraction(x: float, y: float, shape, ppc) -> List[float]:
+    return [round(x / (shape[1] * ppc), 6), round(y / (shape[0] * ppc), 6)]
+
+
+def drawn(label: Mapping[str, Any], zoom: int, shape) -> Dict[str, Any]:
+    """What the viewer draws for a placed label at a zoom it shows at."""
+    asked = int(zoom)
+    geometry = layout(label, label["variant"], zoom, shape)
+    if geometry is None:
+        # Past the deepest zoom placed, a name along a winding line may not
+        # read upright on its new stretch: it keeps the deepest's setting.
+        zoom = label["max_zoom"]
+        geometry = layout(label, label["variant"], zoom, shape)
+    ppc = cell_px(shape[0], shape[1], zoom)
+    scale = 2.0 ** (asked - int(zoom))
+    ar, ac = label["anchor"]
+    x0 = min(b[0] for b in geometry["boxes"]) * scale
+    y0 = min(b[1] for b in geometry["boxes"]) * scale
+    x1 = max(b[2] for b in geometry["boxes"]) * scale
+    y1 = max(b[3] for b in geometry["boxes"]) * scale
+    out = {
+        "id": label["id"], "text": label["text"], "kind": label["kind"],
+        "class": label["class"], "rank": label["rank"], "priority": label["priority"],
+        "min_zoom": label["min_zoom"], "max_zoom": label["max_zoom"],
+        "placement": label["placement"],
+        "style": {"size_px": label["size"], "tracking_em": label["tracking"],
+                  "upper": label["upper"], "bold": label["bold"], "italic": label["italic"]},
+        "at": _fraction((ac + 0.5) * ppc, (ar + 0.5) * ppc, shape, ppc),
+        "box_px": [round(x0, 1), round(y0, 1), round(x1, 1), round(y1, 1)],
+    }
+    if label.get("feature"):
+        out["feature"] = label["feature"]
+    if label.get("place"):
+        out["place"] = label["place"]
+    if "offset_px" in geometry:
+        out["offset_px"] = geometry["offset_px"]
+        out["align"] = geometry["align"]
+        out["mark"] = bool(label.get("mark"))
+    if "glyphs" in geometry:
+        out["glyphs"] = [[ch, *_fraction(gx, gy, shape, ppc), round(angle, 1)]
+                         for (gx, gy, angle), ch in zip(geometry["glyphs"], label["text"])]
+    return out
+
+
+def tile_labels(placed: Mapping[str, Any], shape: Tuple[int, int], zoom: int,
+                x: Optional[int] = None, y: Optional[int] = None) -> List[Dict[str, Any]]:
+    """The labels shown at ``zoom`` that touch tile ``(x, y)`` (every label
+    shown at the zoom when no tile is given). A zoom past the deepest placed
+    shows the deepest's names, set at the zoom asked for (only smaller
+    against the ground, so still clear of each other)."""
+    first, last = placed["zooms"]
+    at = min(max(int(zoom), first), last)
+    if x is not None and y is not None:
+        columns, rows = tile_grid(shape, zoom)
+        if not (0 <= x < columns and 0 <= y < rows):
+            raise ValueError("That tile is outside the continent's frame")
+    out = []
+    for label in placed["labels"]:
+        if not (label["min_zoom"] <= at <= label["max_zoom"]):
+            continue
+        record = drawn(label, max(int(zoom), first), shape)
+        if x is not None and y is not None:
+            tile = (x * TILE_PX, y * TILE_PX, (x + 1) * TILE_PX, (y + 1) * TILE_PX)
+            if not boxes_overlap(record["box_px"], tile):
+                continue
+        out.append(record)
+    return out

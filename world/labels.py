@@ -513,6 +513,75 @@ def _sample(pts, cum, s):
 
 
 # ---------------------------------------------------------------------------
+# Lettering without a raster
+# ---------------------------------------------------------------------------
+# A map drawn as vectors (a continent map's labels, world/continent_labels.py)
+# needs the same lettering rules with no image or font to hand: glyph widths
+# are estimated, and glyphs are set along a line the way LabelPlacer.curve
+# sets them.
+
+#: Advance of a glyph, in ems of its type size: a lower-case letter, a
+#: capital or figure, a space. Close to a book serif's mean widths.
+ADVANCE_EM = {"lower": 0.52, "upper": 0.68, "space": 0.28, "narrow": 0.26}
+_NARROW = set("iljtf.,'’-:;!|")
+
+
+def text_advances(text, size_px, tracking_em=0.0):
+    """Estimated advance of each glyph of ``text`` set at ``size_px``, with
+    ``tracking_em`` of letter spacing after every glyph but the last."""
+    out = []
+    for index, ch in enumerate(str(text)):
+        if ch.isspace():
+            em = ADVANCE_EM["space"]
+        elif ch in _NARROW:
+            em = ADVANCE_EM["narrow"]
+        elif ch.isupper() or ch.isdigit():
+            em = ADVANCE_EM["upper"]
+        else:
+            em = ADVANCE_EM["lower"]
+        track = tracking_em if index < len(text) - 1 else 0.0
+        out.append((em + track) * float(size_px))
+    return out
+
+
+def reading_orientations(line):
+    """The line, and the line reversed, in the order a name along it should
+    be tried: left to right when it runs more across than up, top to bottom
+    when it runs more up than across (LabelPlacer.curve's rule)."""
+    line = list(line)
+    dx = line[-1][0] - line[0][0]
+    dy = line[-1][1] - line[0][1]
+    flip = (dx < 0) if abs(dx) > abs(dy) * 0.35 else (dy < 0)
+    return [line[::-1], line] if flip else [line, line[::-1]]
+
+
+def glyphs_along(line, advances, start):
+    """Each glyph's centre (x, y) and angle (degrees, screen coordinates)
+    when glyphs of widths ``advances`` are set along ``line`` from arc
+    length ``start``; None when they run off its end."""
+    cum = _arclength(line)
+    if start < 0 or start + float(sum(advances)) > float(cum[-1]) + 1e-9:
+        return None
+    out, acc = [], float(start)
+    for width in advances:
+        out.append(_sample(line, cum, acc + width * 0.5))
+        acc += width
+    return out
+
+
+def reads_upright(angles, max_turn=52.0):
+    """Whether glyphs at these angles read as one word the right way up: they
+    turn less than ``max_turn`` over the name and their mean bearing does not
+    point back the way it is read."""
+    if not len(angles):
+        return False
+    if max(angles) - min(angles) > max_turn:
+        return False
+    rad = np.deg2rad(angles)
+    return abs(float(np.degrees(np.arctan2(np.sin(rad).mean(), np.cos(rad).mean())))) <= 90.0
+
+
+# ---------------------------------------------------------------------------
 # Placer
 # ---------------------------------------------------------------------------
 

@@ -317,6 +317,94 @@ def get_continent(_world_id: str, world_dir: str, _query: Query,
         return JsonResponse({"error": str(exc)}, 400)
 
 
+def _continent_read(world_dir: str, params: Mapping[str, str], read) -> JsonResponse:
+    """A read of a generated continent map's named things
+    (world/continent_gazetteer.py): ``read(number)`` gives the body."""
+    from world.continent_features import ContinentNotGenerated
+    from world.continent_gazetteer import FeatureNotFound
+    from world.continents import ContinentsUnavailable
+
+    number = str(params.get("path") or "")
+    if not (number.isdigit() and len(number) <= 6):
+        return JsonResponse({"error": "A continent is named by its number"}, 404)
+    try:
+        return JsonResponse(read(int(number)), body_etag=True,
+                            cache_control="private, no-cache, must-revalidate")
+    except ContinentsUnavailable as exc:
+        return JsonResponse({"error": str(exc), "needs_update": True}, 409)
+    except ContinentNotGenerated as exc:
+        return JsonResponse({"error": str(exc), "needs_generate": True}, 409)
+    except (FileNotFoundError, KeyError, FeatureNotFound) as exc:
+        return JsonResponse({"error": error_text(exc)}, 404)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def _optional_int(query: Query, name: str):
+    value = query_value(query, name)
+    if value in (None, ""):
+        return None
+    number = int(value)
+    if number < 0 or number > 1 << 20:
+        raise ValueError(f"{name} is out of range")
+    return number
+
+
+def get_continent_labels(_world_id: str, world_dir: str, query: Query,
+                         params: Mapping[str, str]) -> JsonResponse:
+    """The names one tile of a continent map shows at one zoom (``z``, and
+    ``x``/``y`` for the tile; every name at that zoom without them), for the
+    viewer to draw as vectors."""
+    from world.continent_gazetteer import labels
+
+    def read(number):
+        zoom = _optional_int(query, "z")
+        x, y = _optional_int(query, "x"), _optional_int(query, "y")
+        if (x is None) != (y is None):
+            raise ValueError("A tile needs both x and y")
+        return labels(world_dir, number, 0 if zoom is None else zoom, x, y,
+                      level=query_value(query, "level", "standard") or "standard")
+
+    return _continent_read(world_dir, params, read)
+
+
+def get_continent_features(_world_id: str, world_dir: str, query: Query,
+                           params: Mapping[str, str]) -> JsonResponse:
+    """Every named feature and place of a continent map (``kind`` and ``q``
+    narrow it), for Find places."""
+    from world.continent_gazetteer import feature_list
+    return _continent_read(world_dir, params, lambda number: feature_list(
+        world_dir, number, kind=query_value(query, "kind") or None,
+        query=query_value(query, "q") or None,
+        level=query_value(query, "level", "standard") or "standard"))
+
+
+def get_continent_feature(_world_id: str, world_dir: str, query: Query,
+                          params: Mapping[str, str]) -> JsonResponse:
+    """One named thing's dossier on a continent map (``id``): its measured
+    figures, its name's meaning and the places nearest it."""
+    from world.continent_gazetteer import dossier
+    feature = query_value(query, "id") or ""
+    if not feature:
+        return JsonResponse({"error": "Say which feature: id"}, 400)
+    return _continent_read(world_dir, params, lambda number: dossier(
+        world_dir, number, feature,
+        level=query_value(query, "level", "standard") or "standard"))
+
+
+def get_continent_focus(_world_id: str, world_dir: str, query: Query,
+                        params: Mapping[str, str]) -> JsonResponse:
+    """A named sub-region's summary on a continent map (``id``): its
+    climate, water, ground, life, peoples and places, and its outline."""
+    from world.continent_gazetteer import focus
+    feature = query_value(query, "id") or ""
+    if not feature:
+        return JsonResponse({"error": "Say which region: id"}, 400)
+    return _continent_read(world_dir, params, lambda number: focus(
+        world_dir, number, feature,
+        level=query_value(query, "level", "standard") or "standard"))
+
+
 def get_chronicle_connections(_world_id: str, world_dir: str, query: Query,
                               _params: Mapping[str, str]) -> JsonResponse:
     from world.chronicle_connections import event_connections

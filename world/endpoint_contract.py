@@ -227,6 +227,11 @@ SERVICE_OWNER_RULES = (
     ("/campaigns", "world.campaign"),
     ("/hotspots", "world.world_hotspots"),
     ("/regional-projects", "world.regional_projects"),
+    # A continent map's named things, their dossiers and labels.
+    ("/continents/{path}/labels", "world.continent_gazetteer"),
+    ("/continents/{path}/features", "world.continent_gazetteer"),
+    ("/continents/{path}/feature", "world.continent_gazetteer"),
+    ("/continents/{path}/focus", "world.continent_gazetteer"),
     ("/continents", "world.continents"),
     ("/continent-", "world.continent_views"),
     ("/historical-map", "world.historical_maps"),
