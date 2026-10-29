@@ -144,6 +144,22 @@ This note grows as the work lands.
   overflow wanders the same way, and the gorge a drained lake cut through
   its rim follows the low ground instead of running straight down the slope.
   Rebuild a world to see it.
+- A river that reaches the shore now flows straight into the sea, instead of
+  running along the coast for a few cells first. Maps and exports
+- Rivers end at the coastline and meet it square on. They no longer run past
+  the shore onto the sea, or along the beach.
+- A map now draws as many rivers as its scale can hold. A whole-world map
+  shows the great rivers and their main branches; zoom in and smaller rivers
+  appear, each starting where it has gathered enough water to show. This
+  applies to the World map at every zoom, sheets at every map detail, vector
+  exports by paper size, and atlas plates. Every river is still in the
+  world.
+- Rivers bend smoothly through diagonal steps instead of being drawn as
+  straight segments joined at sharp corners.
+- Real detail: rivers no longer run in long straight parallel lines down
+  even slopes and across flat ground; they wander as they do on the world
+  map. The detail view draws the main rivers first and the small streams as
+  you zoom further in, and every river meets the coast at its mouth.
 
 ## Saving, updating and the Library
 

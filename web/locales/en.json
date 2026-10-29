@@ -6005,6 +6005,7 @@
     "Rivers kept as a record.": "Rivers kept as a record.",
     "Rivers leaving coastal lakes can build deltas; lakes sharing a flat crest settle instead of draining storage.": "Rivers leaving coastal lakes can build deltas; lakes sharing a flat crest settle instead of draining storage.",
     "Rivers on an imported map run down to the coast in their own valleys; river guides add lakes and basins.": "Rivers on an imported map run down to the coast in their own valleys; river guides add lakes and basins.",
+    "Rivers on the shore enter the sea directly; drawn rivers end at the coast and bend through diagonal steps.": "Rivers on the shore enter the sea directly; drawn rivers end at the coast and bend through diagonal steps.",
     "Rivers run on the soil-water balance: Earth-like runoff ratios, drier deserts, spring floods on frozen ground.": "Rivers run on the soil-water balance: Earth-like runoff ratios, drier deserts, spring floods on frozen ground.",
     "Rivers that always flow, and those that run dry in some seasons": "Rivers that always flow, and those that run dry in some seasons",
     "Rivers, lakes, groundwater and runoff": "Rivers, lakes, groundwater and runoff",
