@@ -56,3 +56,29 @@ def test_the_route_reads_the_saved_world(tmp_path):
     data = json.loads(body) if isinstance(body, (str, bytes)) else body
     assert [row["id"] for row in data["realms"]] == ["realm_0", "realm_1"]
     assert all(row["rings"] for row in data["realms"])
+
+
+def test_a_rebuilt_data_file_is_traced_again_even_with_its_size_and_time_kept(tmp_path):
+    """The outlines are remembered per data file. A rebuild replaces that
+    file; one that keeps its size and modification time (a copy that keeps
+    its times, a coarse clock) is still a new file, and its realms are read
+    again rather than answered from before the rebuild."""
+    import json
+    import os
+    lore = {"realms": [{"id": "realm_1", "name": "Ashmark"}, {"id": "realm_2", "name": "Emberhold"}]}
+    (tmp_path / "world_lore.json").write_text(json.dumps(lore))
+    before = np.full((20, 40), -1, np.int16)
+    before[2:18, 2:30] = 0
+    np.savez(tmp_path / "world_data.npz", realm=before)
+    first = realm_shapes.realm_shapes(str(tmp_path))
+    assert [row["id"] for row in first["realms"]] == ["realm_1"]
+
+    after = before.copy()
+    after[2:18, 20:30] = 1                 # a new nation takes the east
+    stat = os.stat(tmp_path / "world_data.npz")
+    np.savez(tmp_path / "rebuilt.npz", realm=after)
+    assert os.path.getsize(tmp_path / "rebuilt.npz") == stat.st_size
+    os.utime(tmp_path / "rebuilt.npz", ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    os.replace(tmp_path / "rebuilt.npz", tmp_path / "world_data.npz")
+    second = realm_shapes.realm_shapes(str(tmp_path))
+    assert [row["id"] for row in second["realms"]] == ["realm_1", "realm_2"]

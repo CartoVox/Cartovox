@@ -227,6 +227,16 @@ def test_nations_are_listed_renamed_recoloured_added_painted_and_applied(atlas_p
           return state.dynamicMapFilters[`${state.activeWorldId}:${view}`]
             && img?.complete && img.naturalWidth && img.src.includes(`view=${view}`);
         }""", arg=shown, timeout=60_000)
+    # The realm shapes overlay (every realm tinted by its stance toward a
+    # chosen one) is read before the rebuild too, so it must be read again.
+    page.evaluate("""() => {
+      const select = document.getElementById('lore-overlay-relations');
+      select.value = select.options[1].value;
+      select.dispatchEvent(new Event('change', {bubbles: true}));
+    }""")
+    page.wait_for_function("""() => state.realmShapes?.worldId === state.activeWorldId
+      && document.querySelectorAll('.lore-realm-tint').length > 0""", timeout=60_000)
+    assert not page.evaluate("state.realmShapes.realms.some(shape => shape.name === 'Emberhold')")
 
     # 6. One Apply, one review, one rebuild of the peoples.
     apply = page.locator(".nations-apply-button")
@@ -253,6 +263,11 @@ def test_nations_are_listed_renamed_recoloured_added_painted_and_applied(atlas_p
           return state.activeLayer === view && include === keys.join(',')
             && img.complete && img.naturalWidth;
         }""", arg=[shown, keys], timeout=60_000)
+    # The overlay traces the rebuilt realms: the new nation is tinted, and
+    # there is one tint for every realm of the rebuilt world.
+    realm_count = len(json.loads(urlopen(f"{base}/api/worlds/{WORLD_ID}/realm-shapes").read())["realms"])
+    page.wait_for_function("""count => state.realmShapes?.realms?.some(shape => shape.name === 'Emberhold')
+      && document.querySelectorAll('.lore-realm-tint').length === count""", arg=realm_count, timeout=60_000)
     painted = [row for row in after_summary["feature_edits"]["settlement"]
                if row.get("action") == "assign"]
     assert painted and painted[0]["status"] == "applied" and painted[0]["affected_cells"] > 0

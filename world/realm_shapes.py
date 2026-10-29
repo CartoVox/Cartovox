@@ -109,7 +109,7 @@ def trace(realm: np.ndarray, owners: Dict[int, Dict[str, str]]) -> Dict[str, Any
 
 
 @functools.lru_cache(maxsize=48)
-def _cached(path: str, stamp: Tuple[int, int], owners_json: str,
+def _cached(path: str, stamp: Tuple, owners_json: str,
             reach_km: Optional[int] = None) -> Dict[str, Any]:
     with np.load(path, allow_pickle=False) as data:
         realm = np.asarray(data["realm"])
@@ -154,8 +154,10 @@ def realm_shapes(world_dir: str, reach_km: Optional[float] = None) -> Dict[str, 
     lore = read_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
     owners = {value: {"id": str(row["id"]), "key": f"C{value + 1}", "name": str(row.get("name") or row["id"])}
               for value, row in _realm_rows(lore).items()}
-    stat = os.stat(path)
+    from .freshness import stat_stamp
     if reach_km is not None and not np.isfinite(float(reach_km)):
         raise ValueError("A reach is a number of kilometres")
     reach = None if reach_km is None else max(0, int(round(float(reach_km))))
-    return _cached(path, (int(stat.st_mtime_ns), int(stat.st_size)), json.dumps(owners, sort_keys=True), reach)
+    # The file's whole identity, so a rebuild that replaces the data file
+    # keeping its size and time is traced again, not answered from memory.
+    return _cached(path, stat_stamp(path), json.dumps(owners, sort_keys=True), reach)

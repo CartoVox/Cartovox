@@ -429,7 +429,8 @@
     function relationTints() {
       if (!overlayEnabled() || !state.relationsRealm) return [];
       const shapes = state.realmShapes;
-      if (!shapes || shapes.worldId !== state.activeWorldId) { loadRealmShapes(); return []; }
+      if (!shapes || shapes.worldId !== state.activeWorldId
+          || shapes.revision !== realmShapesRevision()) { loadRealmShapes(); return []; }
       const lore = state.activeWorldData?.lore || {};
       const chosen = (lore.realms || []).find(row => row.id === state.relationsRealm);
       if (!chosen) return [];
@@ -442,20 +443,28 @@
       });
     }
 
+    /* The outlines are held for one saved build of the world: a rebuild
+       that adds a nation or moves a border is a new revision, and its
+       realms are traced again. Held by the world alone, the tints went on
+       showing the realms from before the rebuild until the app restarted. */
+    const realmShapesRevision = () => String(state.activeWorldData?.active_revision || '');
+
     let shapesLoading = null;
     function loadRealmShapes() {
       const worldId = state.activeWorldId;
-      if (!worldId || shapesLoading === worldId) return;
-      shapesLoading = worldId;
+      const revision = realmShapesRevision();
+      const loading = `${worldId}\n${revision}`;
+      if (!worldId || shapesLoading === loading) return;
+      shapesLoading = loading;
       request(`/api/worlds/${encodeURIComponent(worldId)}/realm-shapes`)
         .then(response => response.json().then(body => ({ok: response.ok, body})))
         .then(({ok, body}) => {
-          if (!ok || state.activeWorldId !== worldId) return;
-          state.realmShapes = {...body, worldId};
+          if (!ok || state.activeWorldId !== worldId || realmShapesRevision() !== revision) return;
+          state.realmShapes = {...body, worldId, revision};
           renderLoreOverlay();
         })
         .catch(() => {})
-        .finally(() => { if (shapesLoading === worldId) shapesLoading = null; });
+        .finally(() => { if (shapesLoading === loading) shapesLoading = null; });
     }
 
     /** Where a wall's name goes: the middle of its longest run on the sheet,
