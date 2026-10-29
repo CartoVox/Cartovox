@@ -608,6 +608,7 @@
       'cartovox.mapRealDetailAuto',
       'cartovox.mapGrid',
       'cartovox.satellite.clouds',
+      'cartovox.sculptChangeHeat',
       'cartovox.mapToolbar',
       'cartovox.mapPanels',
       'cartovox.desktopWelcomeVersion',
