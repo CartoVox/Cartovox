@@ -78,7 +78,8 @@
           results: services.candidateResultsDomain,
           escapeHtml: actions.escapeHtml,
           fetch: (...args) => window.fetch(...args),
-          Globe: typeof PlanetGlobe === 'function' ? PlanetGlobe : null,
+          // globe.js loads with three.js, after this is composed.
+          get Globe() { return typeof PlanetGlobe === 'function' ? PlanetGlobe : null; },
           select: seed => services.candidateChoiceDomain.select(seed),
           generationInputs: options => actions.generationInputs(options),
           briefSignature: () => services.createGenerationControlsDomain.briefSignature(),

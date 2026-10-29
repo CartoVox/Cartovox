@@ -9005,7 +9005,9 @@
   <script src="terrain-geometry.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="terrain-materials.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="voxels.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
-  <script src="globe.js" defer></script>
+  <!-- The planet: only drawn on Create's Choose and the World map, so it
+       loads with three.js, after the Library is up. -->
+  <script src="globe.js" defer type="application/x-cartovox-workspace" data-workspace-asset="planet"></script>
   <script src="sculpt-engine.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="sculpt-live.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="staged-edits.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

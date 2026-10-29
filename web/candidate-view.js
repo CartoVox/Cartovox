@@ -44,7 +44,6 @@
       const escapeHtml = context.escapeHtml || (value => String(value));
       const request = context.fetch;
       const ImageConstructor = context.Image;
-      const Globe = context.Globe || null;
       const select = context.select || (() => false);
       // The build's structural inputs (AtlasCreateWorkflow.generationInputs):
       // Choose's sharp map, and its checks, are the world the build makes.
@@ -706,6 +705,8 @@
 
       function wrapGlobe(url) {
         const host = node('create-choose-globe');
+        // Read when drawn: the planet arrives with Create's workspace.
+        const Globe = context.Globe || null;
         if (!host || !Globe || !url) return false;
         if (!chooseVisible()) return false;
         host.hidden = false;
