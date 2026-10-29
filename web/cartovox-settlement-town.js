@@ -17,6 +17,7 @@ import {densifyBlocks, buildBlocks, assignWards, tunedWards, WARDS} from './cart
 import {subdivideBlock} from './cartovox-settlement-lots.js';
 import {buildingsFor} from './cartovox-settlement-buildings.js';
 import {siteTerrain,conformStreets,markSteppedLanes,STEEP_GROUND} from './cartovox-settlement-terrain.js';
+import {villagePlan} from './cartovox-settlement-castle.js';
 
 /* Plans with a main axis. On a regional slope of 1 in 20 or more that axis is laid
    along the contour, so the main street runs across the slope rather than up it. */
@@ -116,7 +117,7 @@ function attempt(archetype,radius,seed,context){
  */
 export function planTown(recipe,options={}){
  const b=recipe.settlement||{};
- const village=recipe.engine==='village'||(recipe.engine==='auto'&&b.population<=1000);
+ const village=villagePlan(recipe);
  const target=Math.max(1,Math.ceil(b.population/(b.urbanDensity||(village?4:8))));
  const seed=recipe.seed>>>0;
  const s=streams(seed);

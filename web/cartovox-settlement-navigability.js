@@ -81,7 +81,9 @@ export function roadNetwork(scene,{eps=1.5}={}){return network(scene,eps);}
  */
 export function navigabilityReport(scene,{reach=12,eps=1.5}={}){
  const net=network(scene,eps),{roads,bins,find,anchored}=net;
- const buildings=net.features.filter(f=>CHECKED_KINDS.has(f.properties?.kind)&&!f.properties.hidden&&f.geometry?.type==='Polygon');
+ // A building inside a castle's ward is reached across its courtyard from the castle's
+ // gate, not from a street of its own.
+ const buildings=net.features.filter(f=>CHECKED_KINDS.has(f.properties?.kind)&&!f.properties.hidden&&!f.properties.castle_ward&&f.geometry?.type==='Polygon');
  if(!roads.length)return {unreachable:buildings.map(f=>({id:f.id,kind:f.properties.kind,reason:'no-street'})),components:0,anchored:0,checked:buildings.length};
  const unreachable=[];
  for(const building of buildings){
@@ -100,7 +102,7 @@ export function navigabilityReport(scene,{reach=12,eps=1.5}={}){
 }
 
 /** What a street's centreline may never pass through: a building's footprint or a tower. */
-export const FOOTPRINT_KINDS=new Set([...CHECKED_KINDS,'tower','gatehouse','windmill','watermill']);
+export const FOOTPRINT_KINDS=new Set([...CHECKED_KINDS,'tower','gatehouse','keep','barracks','stable','kitchen','windmill','watermill']);
 
 /**
  * Streets whose centreline passes through a building or a tower, as
@@ -132,7 +134,7 @@ export function streetCrossings(scene){
 }
 
 /** What a new lane may not pass through. */
-const BLOCKING_AREAS=new Set([...CHECKED_KINDS,'windmill','watermill','tower','gatehouse','water','dock']);
+const BLOCKING_AREAS=new Set([...CHECKED_KINDS,'windmill','watermill','tower','gatehouse','keep','barracks','stable','kitchen','water','dock']);
 const BLOCKING_LINES=new Set(['wall']);
 export const MAX_LINK_M=400;
 export const MAX_LINKS=200;

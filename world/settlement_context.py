@@ -79,10 +79,44 @@ def settlement_records(folder):
     return _records(folder)
 
 
+#: Words in a world feature's kind that make it a stronghold rather than a town.
+FORT_WORDS = ('fort', 'fortress', 'castle', 'keep', 'citadel', 'stronghold')
+
+
+def _places(folder):
+    """The settlement rows and, after them, the world's strongholds as tier 'Fort'.
+
+    A held pass is the fort that holds it (``Settlements.find_passes``), saved by its
+    cell; an imported or drawn point whose kind names a fort, castle, keep or citadel
+    is one too. Settlement Studio plans a fort with its castle planner. They are kept
+    out of :func:`settlement_records`, which the world's own readers count towns by.
+    """
+    summary, rows = _records(folder)
+    forts = []
+    for index, item in enumerate(summary.get('passes') or [], 1):
+        if not isinstance(item, dict) or _number(item.get('row')) is None or _number(item.get('col')) is None:
+            continue
+        name = str(item.get('name') or f'Pass {index}')
+        forts.append({**item, 'id': f'f{index}', 'name': name, 'tier': 'Fort', 'source_group': 'passes'})
+    town_words = ('capital', 'city', 'town', 'village', 'settlement', 'regional centre')
+    for feature in (_json(folder, 'world_features.geojson', {}).get('features') or []):
+        props, geometry = feature.get('properties') or {}, feature.get('geometry') or {}
+        kind = str(props.get('type') or props.get('kind') or '').lower()
+        coords = geometry.get('coordinates') or []
+        if (geometry.get('type') != 'Point' or len(coords) < 2 or any(word in kind for word in town_words)
+                or not any(word in kind for word in FORT_WORDS)):
+            continue
+        name = str(props.get('name') or 'Fort')
+        identity = (name.casefold(), round(float(coords[1]), 2), round(float(coords[0]), 2))
+        key = 'fort_' + hashlib.sha256(repr(identity).encode()).hexdigest()[:16]
+        forts.append({**props, 'id': key, 'name': name, 'lat': coords[1], 'lon': coords[0], 'tier': 'Fort', 'source_group': 'world_features'})
+    return summary, rows + forts
+
+
 def catalog(folder, *, query='', tier='', offset=0, limit=50):
     if offset < 0 or not 1 <= limit <= 100:
         raise ValueError('Use a nonnegative offset and page size from 1 to 100')
-    summary, rows = _records(folder)
+    summary, rows = _places(folder)
     result = [row for row in rows if (not tier or row['tier'] == tier) and query.casefold() in (row['name']+' '+row['id']+' '+row['tier']).casefold()]
     return {'version': 1, 'world_name': summary.get('world_name'), 'total': len(result), 'all_settlements': len(rows), 'offset': offset, 'limit': limit, 'settlements': [{key: row.get(key) for key in ('id', 'name', 'tier', 'lat', 'lon', 'biome', 'population', 'port')} for row in result[offset:offset+limit]]}
 
@@ -449,7 +483,7 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
     if season not in SEASONS:
         raise ValueError('Choose an available season')
     snapshot=_snapshot(folder)
-    summary, rows = _records(folder)
+    summary, rows = _places(folder)
     site = next((row for row in rows if row['id'] == settlement_id), None)
     if site is None:
         raise ValueError('This settlement no longer exists in the selected world')
@@ -635,7 +669,7 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
     population_source = ('saved settlement population' if population is not None and population>0 else
                          'design estimate for a realm capital' if capital else 'design estimate from settlement tier')
     if population is None or population<=0:
-        population = {'Capital':12000,'Regional centre':3000,'Town':800,'Village':250}.get('Capital' if capital else site['tier'],600)
+        population = {'Capital':12000,'Regional centre':3000,'Town':800,'Village':250,'Fort':120}.get('Capital' if capital else site['tier'],600)
     if population>200000:population_source += '; capped at the 200,000-person local planner limit'
     population = max(1,min(200000,int(population)))
     # Where the world's water and roads run, measured from the town's recorded centre
@@ -818,6 +852,13 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
     recipe = {'version':1,'engine':'auto','seed':seed,'layout':layout,'shape':shape,'worldContext':context,'waterSystem':_water_design(population,evidence,aquifer,around),'settlement':{'name':site['name'][:80],'population':population,'biome':landscape,'walls':capital or site['tier'] in ('Capital','Regional centre'),'temple':True,'capital':capital,'citadel':capital,'plaza':True,'trade':bool(site.get('port')),'port':is_port and (surface in ('coast','lake') or river_port and surface=='river'),'roadBearings':roads+local_roads}}
     # A seaport's harbour: a larger one for a capital or a regional centre.
     if recipe['settlement']['port']:recipe['settlement']['harbourSize']='large' if capital or site['tier'] in ('Capital','Regional centre') else 'small'
+    # A fort, castle or keep in the world is drawn by the castle planner: the castle alone,
+    # on its spur where the ground is steep, its household and garrison the population.
+    if site['tier'] == 'Fort':
+        recipe['engine'] = 'castle'
+        recipe['castle'] = {'style': 'spur' if relief > 300 else 'auto', 'moat': 'auto', 'town': False}
+        recipe['settlement'].update(walls=False, temple=False, plaza=False, trade=False, capital=False, citadel=False, port=False)
+        recipe['settlement'].pop('harbourSize', None)
     if evidence['elevation'] is not None:recipe['settlement']['elevation']=evidence['elevation']
     if temp is not None:recipe['settlement']['temperature']=temp
     if _snapshot(folder)!=snapshot:raise ValueError('The world metadata changed during sampling. Review it again.')

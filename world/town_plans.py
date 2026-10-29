@@ -45,6 +45,8 @@ SCENE_BUILDINGS = {
     "watermill": "house", "shrine": "house", "well": "house",
     "cistern": "house", "fountain": "house",
     "temple": "temple", "citadel": "keep", "tower": "keep", "gate": "keep",
+    "keep": "keep", "gatehouse": "keep", "barracks": "house", "stable": "house",
+    "kitchen": "house",
 }
 SCENE_GROUND = {"market": "market", "yard": "open", "meadow": "green",
                 "garden": "green", "green": "green", "terrace": "open",

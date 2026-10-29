@@ -23,6 +23,7 @@ import {coastShore} from './cartovox-settlement-banks.js';
 import {siteTerrain,gradedWay,MAX_ROAD_GRADE,STEEP_GROUND} from './cartovox-settlement-terrain.js';
 import {terracePlots,terraceReport} from './cartovox-settlement-terraces.js';
 import {ROAD_KINDS,RAIL_KINDS,isRail,roadWidth,clippedLines,railSvg} from './cartovox-settlement-transport.js';
+import {CASTLE_STYLES,CASTLE_MOATS,plannerKind,villagePlan,castleRequest,resolveCastle,planCastle,offsetConvex,entersRing} from './cartovox-settlement-castle.js';
 export {waterReport} from './cartovox-settlement-water.js';
 export const VERSION='4.2.0';
 export const PALETTES={
@@ -47,7 +48,7 @@ const BIOMES={temperate:['#baca9d','#866343'],desert:['#dbbf82','#be8254'],tundr
 // Quarters an author may assign to a drawn district. Open ground is included so a
 // square or a green can be carved out of built-up blocks.
 export const QUARTERS=['market','green','craft','townhouse','gentry','manor','temple','docks','slum','toft','residential'];
-export const CATALOG={version:1,format:'cartovox-settlement-skin',palettes:Object.keys(PALETTES),assets:ASSETS,slots:['railway','aquifer','woodland','meadow','road','water','spring','well','cistern','trough','fountain','cart','barrels','crates','bench','haystack','rock','garden','shrub','woodpile','fence','pen','beehives','midden','signpost','shrine','stocks','grindstone','boat','jetty','house','temple','citadel','hall','market','shanty','windmill','watermill','granary','forge','chapel','gatehouse','tree','field','wall','tower','gate','bridge','dock','quay','plaza','yard','channel','conduit','terrace-wall','terrace','bar','breakwater'],tokens:['paper','land','water','road','roof','ink'],artwork:ART_STYLES};
+export const CATALOG={version:1,format:'cartovox-settlement-skin',palettes:Object.keys(PALETTES),assets:ASSETS,slots:['railway','aquifer','woodland','meadow','road','water','spring','well','cistern','trough','fountain','cart','barrels','crates','bench','haystack','rock','garden','shrub','woodpile','fence','pen','beehives','midden','signpost','shrine','stocks','grindstone','boat','jetty','house','temple','citadel','hall','market','shanty','windmill','watermill','granary','forge','chapel','gatehouse','keep','barracks','stable','kitchen','motte','moat','tree','field','wall','tower','gate','bridge','dock','quay','plaza','yard','channel','conduit','terrace-wall','terrace','bar','breakwater'],tokens:['paper','land','water','road','roof','ink'],artwork:ART_STYLES};
 const number=(value,min,max,label)=>{if(!Number.isFinite(value)||value<min||value>max)throw Error(`${label} must be between ${min} and ${max}.`);return value;};
 const dict=(value,label)=>{if(!value||typeof value!=='object'||Array.isArray(value))throw Error(`${label} must be an object.`);return value;};
 const bounded=(value,limit,label)=>{if(new TextEncoder().encode(JSON.stringify(value)).length>limit)throw Error(`${label} is too large.`);};
@@ -125,14 +126,22 @@ function pointInHull(p,hull){for(let i=0;i<hull.length;i++){const a=hull[i],b=hu
 function coordinates(points,min,label){if(!Array.isArray(points)||points.length<min||points.length>10000)throw Error(`${label} needs ${min}–10,000 points.`);return points.map(p=>{const x=Array.isArray(p)?p[0]:p.x,y=Array.isArray(p)?p[1]:p.y;return [number(x,-1e6,1e6,label+' x'),number(y,-1e6,1e6,label+' y')];});}
 export function validateRecipe(input){
  const r=copy(dict(input,'Recipe'));bounded(r,8*1024*1024,'Recipe');if(r.version!==1)throw Error('Use recipe version 1.');
- for(const key of Object.keys(r))if(!['version','engine','layout','shape','planner','townPlan','agriculture','waterSystem','worldContext','seed','settlement','skin','palette','villageTheme','assetSet','svg','geojson','village'].includes(key))throw Error('Unknown recipe option: '+key);
+ for(const key of Object.keys(r))if(!['version','engine','layout','shape','planner','townPlan','agriculture','waterSystem','worldContext','seed','settlement','skin','palette','villageTheme','assetSet','svg','geojson','village','castle'].includes(key))throw Error('Unknown recipe option: '+key);
  validateWaterSystem(r.waterSystem);
  if(r.worldContext){const context=dict(r.worldContext,'World context');bounded(context,256*1024,'World context');if(context.version!==1)throw Error('Use world context version 1.');const design=dict(context.design,'World design inputs');for(const key of ['forest_fraction','farm_fraction'])number(design[key],0,1,key);number(design.orientation_rad??0,-100,100,'World orientation');if(design.season_temperature_c!==null&&design.season_temperature_c!==undefined)number(design.season_temperature_c,-200,200,'Season temperature');if(design.illustrate_river!==undefined&&typeof design.illustrate_river!=='boolean')throw Error('River illustration must be a checkbox.');}
  if(r.agriculture){dict(r.agriculture,'Agriculture');for(const key of Object.keys(r.agriculture))if(!['hectaresPerPerson','localShare','countrysideDepth'].includes(key))throw Error('Unknown agriculture option: '+key);number(r.agriculture.hectaresPerPerson??.6,.1,5,'Hectares per person');number(r.agriculture.localShare??1,0,1,'Local food share');number(r.agriculture.countrysideDepth??1,0,4,'Countryside depth');}
  const b=dict(r.settlement,'Settlement');
- for(const key of Object.keys(b))if(!['name','population','biome','port','citadel','walls','plaza','temple','shanty','capital','trade','urbanDensity','coreCapacity','roadBearings','oceanBearing','harbourSize','coastlineGeometry','rivers','waterContext','culture','elevation','temperature'].includes(key))throw Error('Unknown settlement option: '+key);if(typeof b.name!=='string'||!b.name.trim()||b.name.length>80)throw Error('Choose a settlement name of 1–80 characters.');
+ for(const key of Object.keys(b))if(!['name','population','biome','port','citadel','castle','walls','plaza','temple','shanty','capital','trade','urbanDensity','coreCapacity','roadBearings','oceanBearing','harbourSize','coastlineGeometry','rivers','waterContext','culture','elevation','temperature'].includes(key))throw Error('Unknown settlement option: '+key);if(typeof b.name!=='string'||!b.name.trim()||b.name.length>80)throw Error('Choose a settlement name of 1–80 characters.');
  number(b.population,1,200000,'Population');if(!Number.isInteger(b.population))throw Error('Population must be a whole number.');number(r.seed,0,2147483647,'Seed');if(!Number.isInteger(r.seed))throw Error('Seed must be a whole number.');
- if(!['auto','village','city'].includes(r.engine))throw Error('Choose an automatic, village or city planner.');
+ if(!['auto','village','city','castle'].includes(r.engine))throw Error('Choose an automatic, village, city or castle planner.');
+ if(r.castle!==undefined){
+  dict(r.castle,'Castle');
+  for(const key of Object.keys(r.castle))if(!['style','moat','town'].includes(key))throw Error('Unknown castle option: '+key);
+  if(r.castle.style!==undefined&&!['auto',...CASTLE_STYLES].includes(r.castle.style))throw Error('Choose a motte and bailey, stone keep, concentric or hill castle.');
+  if(r.castle.moat!==undefined&&!['auto',...CASTLE_MOATS].includes(r.castle.moat))throw Error('Choose no moat, a dry ditch or a wet moat.');
+  if(r.castle.town!==undefined&&typeof r.castle.town!=='boolean')throw Error('town must be a checkbox value.');
+  if(r.engine!=='castle')throw Error('Castle options apply to the castle planner only.');
+ }
  if(r.engine==='village'&&b.population>1000)throw Error('Use a city planner above 1,000 people.');
  if(r.planner&&!['blocks','classic'].includes(r.planner))throw Error('Choose the blocks or classic street planner.');
  if(r.townPlan){
@@ -157,8 +166,8 @@ export function validateRecipe(input){
  const layouts=blockPlanner?['auto','linear','green','crossroads','radial','organic','harbour','hilltop','twin','boroughs']:['auto','organic','grid','radial','roadside'];
  if(r.layout&&!layouts.includes(r.layout))throw Error('Choose a supported street pattern.');
  if(r.shape&&!['auto','organic','clustered','rectangular','elongated','waterside','hillside','twin','round'].includes(r.shape))throw Error('Choose a supported settlement shape.');
- const village=r.engine==='village'||r.engine==='auto'&&b.population<=1000;
- for(const key of ['port','walls','temple','citadel','plaza','shanty','capital','trade'])if(b[key]!==undefined&&typeof b[key]!=='boolean')throw Error(key+' must be a checkbox value.');
+ const village=villagePlan(r);
+ for(const key of ['port','walls','temple','citadel','castle','plaza','shanty','capital','trade'])if(b[key]!==undefined&&typeof b[key]!=='boolean')throw Error(key+' must be a checkbox value.');
  for(const key of ['urbanDensity','coreCapacity'])if(b[key]!==undefined)number(b[key],.01,1e7,key);
  for(const key of ['elevation','temperature'])if(b[key]!==undefined)number(b[key],-1e7,1e7,key);
  if(b.harbourSize&&!['small','large'].includes(b.harbourSize))throw Error('Choose small or large harbour size.');
@@ -227,9 +236,14 @@ export function pathExit(path,h){
  return null;
 }
 export function generate(input,options={}){
- const recipe=validateRecipe(input),b=recipe.settlement,rng=random(recipe.seed),village=recipe.engine==='village'||recipe.engine==='auto'&&b.population<=1000;
+ const recipe=validateRecipe(input),b=recipe.settlement,rng=random(recipe.seed),village=villagePlan(recipe);
+ // A castle standing alone is planned from its own walls (cartovox-settlement-castle.js);
+ // a castle above a village or town, or a lord's castle in one, is sited once the
+ // town's streets are laid, and reserved before its houses, as civic sites are.
+ const castleOnly=plannerKind(recipe)==='castle',request=castleRequest(recipe);
+ const townWalls=!!b.walls&&!castleOnly;
  const lockedStreets=lockedStreetsFor(options.previousScene,recipe);
- const target=Math.max(1,Math.ceil(b.population/(b.urbanDensity|| (village?4:8))));
+ const target=castleOnly?0:Math.max(1,Math.ceil(b.population/(b.urbanDensity|| (village?4:8))));
  if(target>30000)throw Error('This population/density combination exceeds 30,000 building lots. Increase occupancy or reduce population.');
  // The sheet is sized from the settlement, never from the annual land budget.
  // Drawing every hectare a population eats left the town in 0.1% of the map. The
@@ -264,6 +278,23 @@ export function generate(input,options={}){
  const r0=firstRadius(recipe),sheetGuess=r0*1.8*(1.25+Math.max(1,recipe.agriculture?.countrysideDepth??1))+80;
  const siteBearing=surfaceKind==='coast'&&waterPlan.surface!=='coast'?b.oceanBearing:waterPlan.bearingDeg;
  const site=usesBlocks&&surfaceKind!=='none'?planSite(recipe,{...waterPlan,surface:surfaceKind,bearingDeg:siteBearing},{seed:recipe.seed,relief,sheetHalf:sheetGuess}):null;
+ const castleOpts=request?resolveCastle(request,{population:b.population,relief:Number.isFinite(relief)?relief:0,water:surfaceKind!=='none',seed:recipe.seed}):null;
+ const castleName=/castle|fort|keep|citadel|tower|hold|burg/i.test(b.name)?b.name:`${b.name} Castle`;
+ // A castle alone stands in the middle of its sheet, its gate toward the first road in
+ // (down the slope, for a castle on a spur), clear of the river, lake or sea.
+ let castleHere=null,castleWater=null;
+ if(castleOnly){
+  const first=(b.roadBearings||[]).map(r=>typeof r==='number'?{bearing_deg:r}:r).find(r=>r&&r.kind!=='sea'&&!isRail(r)&&Number.isFinite(r.bearing_deg));
+  const uphill=Number(recipe.worldContext?.evidence?.uphill_angle_rad);
+  const facing=castleOpts.style==='spur'&&Number.isFinite(uphill)&&relief>0?uphill+Math.PI:first?(first.bearing_deg-90)*Math.PI/180:angle;
+  castleHere=planCastle({...castleOpts,seed:recipe.seed,at:[0,0],facing,name:castleName});
+  if(site){
+   const wetAt=(water,c)=>water.bodies.some(body=>overlaps(c.footprint,body.corridor||body.ring));
+   for(const k of [2.2,2.8,3.6,4.6,6]){const water=site.at(castleHere.radius*k,'hilltop');if(!water)continue;castleWater=water;if(!wetAt(water,castleHere))break;}
+   // Water the world fixes in place: the castle moves off it instead.
+   for(let n=1;castleWater&&wetAt(castleWater,castleHere)&&n<160;n++){const a=n*2.39996,r=Math.sqrt(n)*12;castleHere=planCastle({...castleOpts,seed:recipe.seed,at:[Math.cos(a)*r,Math.sin(a)*r],facing,name:castleName});}
+  }
+ }
  // Water an author drew is an obstacle the plan keeps off, too.
  const authoredWater=[];
  for(const polygon of b.coastlineGeometry||[])authoredWater.push({points:coordinates(polygon,3,'Water polygon'),props:{water_kind:'authored',name:'Authored water body',source_basis:'authored'}});
@@ -288,12 +319,12 @@ export function generate(input,options={}){
  const railStrips=(records,size)=>records.flatMap(record=>clippedLines(coordinates(record.path,2,'Railway'),size).flatMap(line=>line.slice(1).map((z,i)=>{
   const a=line[i];return ring((a[0]+z[0])/2,(a[1]+z[1])/2,Math.hypot(z[0]-a[0],z[1]-a[1])+2,12,Math.atan2(z[1]-a[1],z[0]-a[0]));
  })));
- const town=usesBlocks?planTown(recipe,{lockedStreets,axis:planAxis,site:site?site.at:null,stretch,obstacles:authoredWater.map(w=>w.points),archetype:askedArchetype||undefined}):null;
- const siteWater=town?.site||null;
+ const town=usesBlocks&&!castleOnly?planTown(recipe,{lockedStreets,axis:planAxis,site:site?site.at:null,stretch,obstacles:authoredWater.map(w=>w.points),archetype:askedArchetype||undefined}):null;
+ const siteWater=town?.site||castleWater;
  // The town calibrates its own radius to carry its population, so that radius is the
  // authoritative one. Sizing water, fields and woodland off a separate formula put the
  // whole settlement inside a lake at some populations.
- const radius=town?Math.max(60,town.builtRadius):Math.max(95,Math.sqrt(target)*(village?14:16));
+ const radius=town?Math.max(60,town.builtRadius):castleHere?Math.max(60,...castleHere.footprint.map(p=>Math.hypot(p[0],p[1]))):Math.max(95,Math.sqrt(target)*(village?14:16));
  const padding=recipe.svg?.padding??recipe.geojson?.padding??20;
  const countrysideDepth=recipe.agriculture?.countrysideDepth??1;
  const urbanHalf=radius*1.35+padding,half=Math.max(urbanHalf,radius*(1.25+Math.max(0,countrysideDepth))+padding);
@@ -342,11 +373,12 @@ export function generate(input,options={}){
   const xs=poly.map(q=>q[0]),ys=poly.map(q=>q[1]),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
   if(Math.max(Math.abs(x0),Math.abs(x1),Math.abs(y0),Math.abs(y1))>half*.92)return false;
   if(townBoxes.some(q=>q.x0<=x1&&q.x1>=x0&&q.y0<=y1&&q.y1>=y0))return false;
+  if(castleHere&&overlaps(poly,offsetConvex(castleHere.footprint,30)))return false;
   // Thirty metres of dry ground between a pond and any river, lake, sea or other pond.
   const grown=poly.map(([x,y])=>{const cx=(x0+x1)/2,cy=(y0+y1)/2,d=Math.hypot(x-cx,y-cy)||1;return [x+(x-cx)/d*30,y+(y-cy)/d*30];});
   return !siteRings.some(w=>overlaps(grown,w));
  };
- const localWater=waterGeometry(recipe.waterSystem,{half,radius,seed:recipe.seed,relief,surface:!site,pondFits:town?pondFits:null});
+ const localWater=waterGeometry(recipe.waterSystem,{half,radius,seed:recipe.seed,relief,surface:!site,pondFits:town||castleHere?pondFits:null});
  for(const zone of localWater.zones)area('aquifer',zone.points,zone.properties);
  for(const body of localWater.waters)waterArea(body.points,body.properties);
  if(site&&siteWater){localWater.basin=siteWater.basin;for(const bar of siteWater.bars)localWater.bars.push({points:bar.points,properties:bar.lake?{bar_kind:'island',name:'Lake island',source_basis:waterPlan.basis,notes:'High ground in the lake basin standing out of the water.'}
@@ -369,10 +401,10 @@ export function generate(input,options={}){
     path('railway',section.points.map(p=>p.map(round)),{...props,class:record.kind,width:3,source_basis:'authored world alignment',street_crossings:'at grade; no station inferred',...(river?{crossing:'river'}:{})});
    }
   }
-  if(b.walls&&clippedLines(coordinates(alignment,2,'Railway'),radius).length)warnings.push(`${record.name||'Railway'} keeps its world alignment through the fortified town; review wall crossings. No rail gate or station is inferred.`);
+  if(townWalls&&clippedLines(coordinates(alignment,2,'Railway'),radius).length)warnings.push(`${record.name||'Railway'} keeps its world alignment through the fortified town; review wall crossings. No rail gate or station is inferred.`);
  }
- const layoutRng=random(recipe.seed^0x82b391),layout=recipe.layout&&recipe.layout!=='auto'?recipe.layout:(town?town.archetype:['organic','organic','organic','grid','radial','roadside'][Math.floor(layoutRng()*6)]);
- const shapeRng=random(recipe.seed^0x398a1),shape=town?(requestedShape||town.archetype):chooseSettlementShape(recipe,layout,shapeRng);
+ const layoutRng=random(recipe.seed^0x82b391),layout=castleOnly?'castle':recipe.layout&&recipe.layout!=='auto'?recipe.layout:(town?town.archetype:['organic','organic','organic','grid','radial','roadside'][Math.floor(layoutRng()*6)]);
+ const shapeRng=random(recipe.seed^0x398a1),shape=castleOnly?'castle':town?(requestedShape||town.archetype):chooseSettlementShape(recipe,layout,shapeRng);
  // Emergent outline: the hull of the built blocks, eased outward. The old engine chose
  // this polygon up front, which is why every settlement had the same silhouette.
  // The outline is traced from the built blocks, not hulled around them: a convex hull
@@ -385,17 +417,17 @@ export function generate(input,options={}){
  }
  const borderLocal=townOutlines.length
   ?townOutlines[0]
-  :settlementBoundary(radius,shape,shapeRng,{rotation:angle,worldContext:recipe.worldContext,waterSystem:recipe.waterSystem});
- const outline=town?borderLocal.map(([x,y])=>[round(x),round(y)]):borderLocal.map(([x,y])=>rotate(x,y));
+  :castleHere?castleHere.footprint:settlementBoundary(radius,shape,shapeRng,{rotation:angle,worldContext:recipe.worldContext,waterSystem:recipe.waterSystem});
+ const outline=town||castleHere?borderLocal.map(([x,y])=>[round(x),round(y)]):borderLocal.map(([x,y])=>rotate(x,y));
  // Grown about the outline's own middle, not the sheet's: a town on one bank of a river
  // stands off the centre, and scaling it about the origin slid it toward the water.
  const about=(ring,k)=>{const c=[ring.reduce((n,q)=>n+q[0],0)/ring.length,ring.reduce((n,q)=>n+q[1],0)/ring.length];return ring.map(([x,y])=>[c[0]+(x-c[0])*k,c[1]+(y-c[1])*k]);};
- const buildBoundary=town?about(outline,1.055):outline.map(([x,y])=>[x*1.055,y*1.055]);
+ const buildBoundary=town||castleHere?about(outline,1.055):outline.map(([x,y])=>[x*1.055,y*1.055]);
  // A wall is built to a plan: one closed circuit of straight runs standing off the built
  // edge (cartovox-settlement-outline.js). It encloses the blocks on the banks the town
  // holds; where it meets a river, lake or sea it stops at the water with a tower.
  let wallCircuitRing=null;
- if(town&&townOutlines.length&&b.walls){
+ if(town&&townOutlines.length&&townWalls){
   // The wall takes in both banks where the town is built on both (a quarter of its
   // blocks or more across the river); otherwise it encloses the town's own bank and the
   // river is its moat on that side.
@@ -416,7 +448,7 @@ export function generate(input,options={}){
   ?wallCircuitRing.map(([x,y])=>[round(x),round(y)])
   :town&&townOutlines.length
    ?(surveyedWall(outline,{standoff:Math.max(18,radius*.09),maxRuns:24,minRuns:10})||about(outline,1.14)).map(([x,y])=>[round(x),round(y)])
-   :outline.map(([x,y])=>[x*1.14,y*1.14]);
+   :castleHere?outline:outline.map(([x,y])=>[x*1.14,y*1.14]);
  const block=village?64:Math.max(45,Math.min(130,85*Math.sqrt((b.coreCapacity||10000)/10000))),grid=Math.ceil(radius*1.35/block);
  if(town){
   // Streets come straight from the planar graph. Each edge is already split at every
@@ -466,6 +498,8 @@ export function generate(input,options={}){
    const deck=street([bridge.a.map(round),bridge.b.map(round)],{width:bridge.width,class:cls,role:'bridge'});
    bridgeDecks.push({points:[bridge.a,bridge.b],road:roads.at(-1),id:deck.id,index});
   }
+ }else if(castleOnly){
+  // A castle alone has no streets: its paths are laid with it, its roads below.
  }else if(layout==='radial'){
   for(const fraction of [.3,.6,.9]){const points=outline.map(([x,y])=>[x*fraction,y*fraction]);street([...points,points[0]],{width:6,class:'town'});}
   for(let i=0;i<8;i++){const point=outline[Math.floor(i*outline.length/8)];street([[0,0],point],{width:i%2===0?10:6,class:'main'});}
@@ -507,7 +541,9 @@ export function generate(input,options={}){
  // The ground under the sheet (cartovox-settlement-terrain.js). Beyond the built edge an
  // approach road that would climb its hill more steeply than a cart road goes across
  // the slope instead; on level ground or a gentle one every road runs as it always has.
- const ground=siteTerrain(recipe,{radius,archetype:town?.archetype||null,hillRadius:town?.hillRadius,basin:localWater.basin,waters:objects.filter(f=>f.properties.kind==='water').map(f=>({points:f.geometry.coordinates[0],water_kind:f.properties.water_kind}))});
+ // A castle on a spur stands on its hill: the ground rises to it from every side.
+ const castleHill=castleHere&&castleHere.style==='spur';
+ const ground=siteTerrain(recipe,{radius,archetype:castleHill?'hilltop':town?.archetype||null,hillRadius:castleHill?Math.max(60,castleHere.radius*1.4):town?.hillRadius,basin:localWater.basin,waters:objects.filter(f=>f.properties.kind==='water').map(f=>({points:f.geometry.coordinates[0],water_kind:f.properties.water_kind}))});
  const steep=(a,z)=>{const n=Math.max(1,Math.ceil(Math.hypot(z[0]-a[0],z[1]-a[1])/5));for(let i=1;i<=n;i++){const u=[a[0]+(z[0]-a[0])*(i-1)/n,a[1]+(z[1]-a[1])*(i-1)/n],v=[a[0]+(z[0]-a[0])*i/n,a[1]+(z[1]-a[1])*i/n];if(Math.abs(ground.height(v)-ground.height(u))>MAX_ROAD_GRADE*1.05*Math.hypot(v[0]-u[0],v[1]-u[1]))return true;}return false;};
  const contoured=(mid,edge)=>{
   if(!ground.hill_m&&!ground.tilt)return null;
@@ -529,9 +565,41 @@ export function generate(input,options={}){
   return near.length>0&&partitionPathByPolygons(pts,near).wet.some(piece=>pathLength(piece)>.5);};
  const rampedApproach=internalRoads.some(road=>road.ramped);
  let approaches=b.roadBearings;
- if(approaches===undefined)approaches=village?[]:[rng()*360,rng()*360];
+ if(approaches===undefined)approaches=village||castleOnly?[]:[rng()*360,rng()*360];
  if(!Array.isArray(approaches)||approaches.length>64)throw Error('Use at most 64 approaches.');
- for(const input of approaches){const record=typeof input==='number'?{bearing_deg:input}:dict(input,'Road');const bearing=number(record.bearing_deg,-36000,36000,'Road bearing');if(record.kind==='sea')continue;
+ // A castle alone: its road leaves the gate straight out, and each approach runs on from
+ // there to the sheet's edge, round the castle where the edge it makes for lies behind
+ // it, and in switchbacks up a steep spur.
+ if(castleOnly){
+  const c=castleHere,at=[c.footprint.reduce((n,q)=>n+q[0],0)/c.footprint.length,c.footprint.reduce((n,q)=>n+q[1],0)/c.footprint.length];
+  const S=c.gate,S1=[S[0]+c.out[0]*14,S[1]+c.out[1]*14],guard=offsetConvex(c.footprint,4);
+  street([S,S1].map(p=>p.map(round)),{class:'main',width:roadWidth('main')*.6,role:'approach',name:'Castle road'});
+  const records=approaches.length?approaches:[{bearing_deg:(Math.atan2(c.out[1],c.out[0])*180/Math.PI+450)%360}];
+  for(const input of records){
+   const record=typeof input==='number'?{bearing_deg:input}:dict(input,'Road'),bearing=number(record.bearing_deg,-36000,36000,'Road bearing');
+   if(record.kind==='sea'||isRail(record))continue;
+   const kind=record.kind||'main';if(!ROAD_KINDS.includes(kind))throw Error('Unknown land road class.');
+   const {path:_path,...props}=record,arrival=Array.isArray(record.path)?pathExit(record.path,half*.99):null;
+   for(const swing of [0,12,-12,24,-24,36,-36]){
+    const a=(arrival&&!swing?Math.atan2(arrival[1],arrival[0]):(bearing-90)*Math.PI/180)+swing*Math.PI/180;
+    const toEdge=half*.99/Math.max(Math.abs(Math.cos(a)),Math.abs(Math.sin(a))),edge=arrival&&!swing?arrival:[Math.cos(a)*toEdge,Math.sin(a)*toEdge];
+    const way=[S1];
+    if(entersRing(S1,edge,guard)){
+     const rr=c.radius+16,t0=Math.atan2(S1[1]-at[1],S1[0]-at[0]);let d=Math.atan2(edge[1]-at[1],edge[0]-at[0])-t0;
+     while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;
+     const steps=Math.max(1,Math.ceil(Math.abs(d)/(Math.PI/10)));
+     for(let k=1;k<=steps;k++){const t=t0+d*k/steps,q=[at[0]+Math.cos(t)*rr,at[1]+Math.sin(t)*rr];way.push(q);if(!entersRing(q,edge,guard))break;}
+    }
+    const last=way.at(-1),graded=ground.hill_m&&steep(last,edge)?gradedWay(ground.height,last,edge):null;
+    const climb=graded&&!graded.slice(1).some(q=>inside(q,guard))?graded.slice(1):null;
+    const pts=[...way,...(climb||[edge])].map(p=>p.map(round));
+    if(waters.length&&partitionPathByPolygons(pts,waters).wet.length)continue;
+    street(pts,{...props,class:kind,width:roadWidth(kind)*.75,role:'approach',...(climb?{follows_contour:true}:{})});
+    break;
+   }
+  }
+ }
+ for(const input of castleOnly?[]:approaches){const record=typeof input==='number'?{bearing_deg:input}:dict(input,'Road');const bearing=number(record.bearing_deg,-36000,36000,'Road bearing');if(record.kind==='sea')continue;
   if(isRail(record))continue;
   const kind=record.kind||'main';if(!ROAD_KINDS.includes(kind))throw Error('Unknown land road class.');
   if(record.relief&&!['flat','valley','descent','ascent','ridge'].includes(record.relief))throw Error('Unknown road relief hint.');
@@ -567,7 +635,7 @@ export function generate(input,options={}){
    // Inside the wall first, so the road leaves by a gate: a plan's approach street cut back
    // where blocks were laid over it could end short of the wall, and a walled capital's
    // roads then all started outside it and it had no gate at all.
-   const walledIn=b.walls&&wallBoundary.length>=3?({q})=>inside(q,wallBoundary):()=>true;
+   const walledIn=townWalls&&wallBoundary.length>=3?({q})=>inside(q,wallBoundary):()=>true;
    start=[...own,...inTown].filter(walledIn).find(({q})=>!entersBlock([q,edge]))?.q||[...own,...inTown].find(({q})=>!entersBlock([q,edge]))?.q||null;
    // Failing those, any street end outside the blocks; failing that, the plan's own
    // approach already leads out of the town, and no second road is cut through it.
@@ -674,21 +742,85 @@ export function generate(input,options={}){
   if(!civic||civic==='house'||civicSites.has(plan.built.ward))continue;
   civicSites.set(plan.built.ward,plan);reserve(plan.poly);
  }
+ // The castle (cartovox-settlement-castle.js), reserved before the landmarks, the water
+ // sources and the houses, as the civic sites are: a castle alone where it was planned;
+ // a castle above a town, or a lord's castle in one, on the most defensible ground the
+ // streets leave clear (high ground, a river's bend or the shore), its gate toward the
+ // town and a road from it to the nearest street. Houses on its ground give way.
+ let castleFoot=null,castleInfo=null;
+ const raiseCastle=c=>{
+  castleFoot=c.footprint;reserve(c.footprint);
+  area('meadow',offsetConvex(c.footprint,10).map(p=>p.map(round)),{role:'castle-clearing',name:'Castle green',notes:'Open ground kept clear round the castle and its ditch.'});
+  for(const part of c.parts){if(part.polygon)area(part.kind,part.polygon,part.props);else path(part.kind,part.line,part.props);}
+  const circuits=[...new Set(c.parts.map(part=>part.props.circuit_m).filter(Number.isFinite))];
+  castleInfo={name:castleName,style:c.style,moat:c.moat,lord:!!request.lord,alone:castleOnly,radius_m:Math.round(c.radius),gate:c.gate.map(round),circuits_m:circuits,
+   buildings:c.parts.filter(part=>part.props.castle_ward).length,towers:c.parts.filter(part=>part.kind==='tower').length};
+ };
+ if(castleHere)raiseCastle(castleHere);
+ else if(castleOpts){
+  // A lord's castle over a small place is built smaller, as one was; a castle with its own
+  // village below keeps its full size.
+  const scale=request.lord?Math.max(.7,Math.min(1,radius/200)):1;
+  const R=planCastle({...castleOpts,seed:recipe.seed,at:[0,0],facing:0,name:castleName,scale}).radius;
+  const c0=town&&outline.length?[outline.reduce((n,q)=>n+q[0],0)/outline.length,outline.reduce((n,q)=>n+q[1],0)/outline.length]:[0,0];
+  // Squares, greens, churchyards and the manor are the town's, never the castle's.
+  const keepClear=town?town.blocks.filter(x=>WARDS[x.ward]?.open||x.ward==='temple'||x.ward==='manor').map(x=>x.ring):[];
+  const crossesRoad=fp=>{const box=shapeBox(fp);return roads.some(road=>{const boxes=segmentBoxes(road.points),pad=road.width/2+1;if(!boxNear(boxes,0,box,pad))return false;
+   for(let j=1;j<road.points.length;j++){if(!boxNear(boxes,j,box,pad))continue;const a=road.points[j-1],z=road.points[j];if(inside(a,fp)||inside(z,fp)||fp.some((q,k)=>segmentsMeet(a,z,q,fp[(k+1)%fp.length])||distance(q,a,z)<pad))return true;}return false;});};
+  const along=(a,z,step,test)=>{const l=Math.hypot(z[0]-a[0],z[1]-a[1]),n=Math.max(1,Math.ceil(l/step));for(let i=0;i<=n;i++)if(test([a[0]+(z[0]-a[0])*i/n,a[1]+(z[1]-a[1])*i/n]))return true;return false;};
+  // The road from the gate to the nearest street it reaches straight, leaving away from the walls.
+  const gateRoad=c=>{
+   const G=c.gate,reach=Math.max(300,R*3),found=[];
+   for(const road of roads){if(road.role==='bridge')continue;for(let j=1;j<road.points.length;j++){const a=road.points[j-1],z=road.points[j],dx=z[0]-a[0],dy=z[1]-a[1],t=Math.max(0,Math.min(1,((G[0]-a[0])*dx+(G[1]-a[1])*dy)/(dx*dx+dy*dy||1))),J=[a[0]+dx*t,a[1]+dy*t],d=Math.hypot(J[0]-G[0],J[1]-G[1]);if(d<=reach)found.push({J,d});}}
+   found.sort((u,v)=>u.d-v.d||u.J[0]-v.J[0]||u.J[1]-v.J[1]);
+   for(const {J,d} of found.slice(0,12)){
+    if(d>2&&(J[0]-G[0])*c.out[0]+(J[1]-G[1])*c.out[1]<d*.25)continue;
+    if(d>4&&entersRing([G[0]+(J[0]-G[0])*4/d,G[1]+(J[1]-G[1])*4/d],J,c.footprint))continue;
+    if(along(G,J,3,p=>wet(p)||keepClear.some(r=>inside(p,r))))continue;
+    return {J,d};
+   }
+   return null;
+  };
+  const edgeFrom=p=>{if(!townOutlines.length)return Math.max(0,Math.hypot(p[0]-c0[0],p[1]-c0[1])-radius);if(townOutlines.some(line=>inside(p,line)))return 0;let best=Infinity;for(const line of townOutlines)for(let i=0;i<line.length;i++)best=Math.min(best,distance(p,line[i],line[(i+1)%line.length]));return best;};
+  // A lord's castle at the town's edge; a castle with its town below stands just beyond it.
+  const want=request.lord?R*.2:R*.75,options=[];
+  for(const k of [.2,.45,.7,.95,1.2,1.45,1.75,2.1,2.5])for(let j=0;j<24;j++){
+   const a=(j+k*.37)/24*Math.PI*2,d=radius*k+R*.4,P=[c0[0]+Math.cos(a)*d,c0[1]+Math.sin(a)*d];
+   const c=planCastle({...castleOpts,seed:recipe.seed,at:P,facing:Math.atan2(c0[1]-P[1],c0[0]-P[0]),name:castleName,scale}),fp=c.footprint;
+   if(fp.some(q=>Math.abs(q[0])>half*.94||Math.abs(q[1])>half*.94))continue;
+   if(waters.some(w=>overlapsWater(fp,w,gridOf(w)))||claimed(fp)||keepClear.some(r=>overlaps(fp,r))||crossesRoad(fp))continue;
+   const road=gateRoad(c);if(!road)continue;
+   const wetSides=Array.from({length:12},(_,i)=>[P[0]+Math.cos(i*Math.PI/6)*(R+30),P[1]+Math.sin(i*Math.PI/6)*(R+30)]).filter(wet).length;
+   const box=shapeBox(fp),houses=planned.filter(({poly})=>poly.some(q=>q[0]>=box[0]&&q[0]<=box[2]&&q[1]>=box[1]&&q[1]<=box[3])&&overlaps(poly,fp)).length;
+   options.push({c,road,h:ground.height(P),wetSides,edge:edgeFrom(P),houses});
+  }
+  if(options.length){
+   const heights=options.map(o=>o.h),low=Math.min(...heights),span=Math.max(...heights)-low;
+   const score=o=>(span>.5?2.2*(o.h-low)/span:0)+1.4*Math.min(6,o.wetSides)/6-.6*Math.abs(o.edge-want)/R-.004*o.houses-.3*o.road.d/R;
+   let best=options[0];for(const o of options)if(score(o)>score(best)+1e-9)best=o;
+   raiseCastle(best.c);
+   const G=best.c.gate,J=best.road.J,width=village?4:5;
+   if(best.road.d>.5){
+    street([G,J].map(p=>p.map(round)),{class:'town',width,role:'castle-road',name:'Castle road'});
+    reserve(ring((G[0]+J[0])/2,(G[1]+J[1])/2,best.road.d,width+4,Math.atan2(J[1]-G[1],J[0]-G[0])));
+   }
+  }else warnings.push('No defensible site clear of the streets and the water could fit the castle.');
+ }
  const landmark=(kind,w,h,preferred)=>{
   for(let n=0;n<160;n++){const a=n*2.39996,r=preferred+Math.sqrt(n)*4,p=rotate(Math.cos(a)*r,Math.sin(a)*r),poly=ring(p[0],p[1],w,h,angle);if(!poly.every(p=>inside(p,buildBoundary))||blocked(poly)||roads.some(road=>road.points.some((q,j)=>j&&distance(p,road.points[j-1],q)<Math.hypot(w,h)/2+road.width/2)))continue;reserve(ring(p[0],p[1],w+8,h+8,angle));area(kind,poly,{angle,landmark:true});return true;}
   warnings.push(`No dry site could fit the requested ${kind}.`);return false;
  };
  // The plan's own square is the market place; a second one beside it only doubled it.
  const planSquare=!!town&&town.blocks.some(x=>WARDS[x.ward]?.open);
- if(!planSquare&&(village||b.plaza||b.trade))landmark('market',village?22:38,village?25:38,block*.38);
+ if(!castleOnly&&!planSquare&&(village||b.plaza||b.trade))landmark('market',village?22:38,village?25:38,block*.38);
  // The plan's own civic blocks already hold the temple and the citadel or hall; only
  // what the plan did not reserve is looked for among the houses.
  const plannedCivic=new Set([...civicSites.keys()].map(ward=>civicOf(ward.split(':')[0])));
- if(b.temple&&!plannedCivic.has('temple'))landmark('temple',village?16:26,village?26:40,block*.5);
- if(!village&&b.citadel&&!plannedCivic.has('citadel'))landmark('citadel',55,48,radius*.55);
- if(!village&&b.capital&&!plannedCivic.has('hall'))landmark('hall',36,24,radius*.3);
- if(!village&&b.trade)landmark('market',32,26,radius*.5);
- for(const source of localWater.utilities){
+ if(!castleOnly&&b.temple&&!plannedCivic.has('temple'))landmark('temple',village?16:26,village?26:40,block*.5);
+ if(!castleOnly&&!village&&b.citadel&&!plannedCivic.has('citadel'))landmark('citadel',55,48,radius*.55);
+ if(!castleOnly&&!village&&b.capital&&!plannedCivic.has('hall'))landmark('hall',36,24,radius*.3);
+ if(!castleOnly&&!village&&b.trade)landmark('market',32,26,radius*.5);
+ for(const source of castleOnly?[]:localWater.utilities){
   let placedSource=false;
   for(let n=0;n<120&&!placedSource;n++){
    const a=n*2.39996,spread=radius*.92*Math.sqrt(n/120),x=n?Math.cos(a)*spread:source.point[0],y=n?Math.sin(a)*spread:source.point[1],poly=ring(x,y,source.size,source.size,0);
@@ -729,19 +861,19 @@ export function generate(input,options={}){
     ...(districtOf.has(lotOf.get(built.lot)?.block)?{district:districtOf.get(lotOf.get(built.lot).block)}:{}),
    });
    const lot=lotOf.get(built.lot);
-   if(landmark&&lot&&['citadel','hall','temple'].includes(kind)&&dry(lot.ring)){
+   if(landmark&&lot&&['citadel','hall','temple'].includes(kind)&&dry(lot.ring)&&!(castleFoot&&overlaps(lot.ring,castleFoot))){
     area('yard',lot.ring.map(p=>p.map(round)),{role:'civic-precinct',name:kind==='citadel'?'Citadel gardens':kind==='hall'?'Civic court':'Temple gardens',precinct_for:feature.id});
    }
    placed++;
   }
   for(const block of town.blocks){
    // A churchyard round each church.
-   if(block.ward==='temple'){const yard=block.ring.map(([x,y])=>[round(x),round(y)]);if(dry(yard))area('meadow',yard,{role:'churchyard',name:'Churchyard',notes:'The churchyard round the church.'});continue;}
+   if(block.ward==='temple'){const yard=block.ring.map(([x,y])=>[round(x),round(y)]);if(dry(yard)&&!(castleFoot&&overlaps(yard,castleFoot)))area('meadow',yard,{role:'churchyard',name:'Churchyard',notes:'The churchyard round the church.'});continue;}
    const ward=WARDS[block.ward];
    if(!ward||!ward.open)continue;
    // Open ground is inset off its streets, and never laid over water.
    const open=block.ring.map(([x,y])=>[round(x),round(y)]);
-   if(!dry(open))continue;
+   if(!dry(open)||castleFoot&&overlaps(open,castleFoot))continue;
    reserve(open);
    // Gardens and orchards where the town's housing gave out (cartovox-settlement-town.js).
    if(block.ward==='garden'){area('field',open,{asset:(block.id>>>3)%3?'orchard':'vegetables',angle:block.box?.axis?Math.atan2(block.box.axis[1],block.box.axis[0]):0,detailSeed:block.id>>>0,role:'town-garden',name:'Gardens',notes:'Gardens and orchards on the edge of the town.'});continue;}
@@ -798,7 +930,7 @@ export function generate(input,options={}){
   const box=shapeBox(poly);
   if(nearSegments(box).some(([road,boxes,pad,j])=>{if(!boxNear(boxes,j,box,pad))return false;const q=road.points[j];
    return inside(q,poly)||poly.some((p,k)=>distance(p,road.points[j-1],q)<road.width/2+2||segmentsMeet(p,poly[(k+1)%poly.length],road.points[j-1],q));}))return false;
-  if(!b.walls)return true;
+  if(!townWalls)return true;
   const wallBoxes=segmentBoxes(wallBoundary,true);
   return !(boxNear(wallBoxes,0,box,10)&&wallBoundary.some((q,j)=>{if(!boxNear(wallBoxes,j+1,box,10))return false;const next=wallBoundary[(j+1)%wallBoundary.length];return inside(q,poly)||poly.some((p,k)=>distance(p,q,next)<9||segmentsMeet(p,poly[(k+1)%poly.length],q,next));}));
  };
@@ -827,7 +959,7 @@ export function generate(input,options={}){
  // clear of fields (cartovox-settlement-outline.js).
  const riverBody=siteWater?.bodies.find(body=>body.kind==='river');
  const floodWidth=riverBody?Math.min(90,Math.max(25,(riverBody.properties?.width_m||20)*1.5),waterPlan.floodplainWidthM?waterPlan.floodplainWidthM/2:Infinity):0;
- const flood=riverBody?floodplainRings(riverBody.ring,{grow:floodWidth,half,exclude:townZones.map(zone=>about(zone,1.05))}):[];
+ const flood=riverBody?floodplainRings(riverBody.ring,{grow:floodWidth,half,exclude:[...townZones.map(zone=>about(zone,1.05)),...(castleFoot?[offsetConvex(castleFoot,8)]:[])]}):[];
  for(const meadow of flood)area('meadow',meadow.map(p=>p.map(round)),{role:'water-meadow',name:'Water meadows',notes:'Meadow and pasture on the river’s floodplain, grazed and mown, not ploughed.'});
  // Distance to the nearest built edge of the town (0 inside it).
  const edgeDistance=p=>{if(!town||!townOutlines.length)return Math.max(0,Math.hypot(...p)-radius);if(townOutlines.some(line=>inside(p,line)))return 0;let best=Infinity;for(const line of townOutlines)for(let i=0;i<line.length;i++){const d=distance(p,line[i],line[(i+1)%line.length]);if(d<best)best=d;}return best;};
@@ -939,7 +1071,7 @@ export function generate(input,options={}){
   if(decorate(kind,ring(x,y,size,size,a),{asset:kind,angle:a,near:anchor.id,variant:Math.floor(decor()*3)}))scenery++;
  }
 
- if(b.walls){
+ if(townWalls){
   // A wall is a controlled perimeter, so only routes worth guarding get a gate; minor
   // lanes simply stop at it. Without this a long wall crossed by every back lane grew
   // dozens of gatehouses, which is neither defensible nor how a town was built. The wall
@@ -955,7 +1087,7 @@ export function generate(input,options={}){
      const p=road.points[j-1],q=road.points[j],rx=q[0]-p[0],ry=q[1]-p[1],den=dx*ry-dy*rx;if(Math.abs(den)<1e-8)continue;
      const t=((p[0]-a[0])*ry-(p[1]-a[1])*rx)/den,u=((p[0]-a[0])*dy-(p[1]-a[1])*dx)/den;
      if(t<0||t>1||u<0||u>1)continue;
-     const centre=[a[0]+t*dx,a[1]+t*dy];if(wet(centre))continue;
+     const centre=[a[0]+t*dx,a[1]+t*dy];if(wet(centre)||castleFoot&&inside(centre,castleFoot))continue;
      // Approach roads first, then the main streets, then quays (a water gate).
      crossingsAt.push({i,t,centre,width:Math.max(12,road.width+4),heading:Math.atan2(dy,dx),length,rank:(road.role==='approach'||road.bearing_deg!==undefined?0:10)+gateRank[road.class]+(road.role==='quay'?5:0)});
     }
@@ -973,7 +1105,8 @@ export function generate(input,options={}){
    const a=wallBoundary[i],z=wallBoundary[(i+1)%wallBoundary.length],dx=z[0]-a[0],dy=z[1]-a[1],length=Math.hypot(dx,dy);if(length<1e-6)continue;
    const cuts=gates.filter(g=>g.i===i).map(g=>[Math.max(0,g.t-g.width/2/length),Math.min(1,g.t+g.width/2/length)]).sort((p,q)=>p[0]-q[0]);
    let from=0;const at=t=>[round(a[0]+dx*t),round(a[1]+dy*t)];
-   const run=(t0,t1)=>{if(t1<=t0+.001)return;for(const points of partitionPathByPolygons([at(t0),at(t1)],waters).dry)if(pathLength(points)>.5)pieces.push(points.map(p=>p.map(round)));};
+   // A castle on the line of the town wall is that stretch of it: the wall stops at its ditch.
+   const run=(t0,t1)=>{if(t1<=t0+.001)return;for(const points of partitionPathByPolygons([at(t0),at(t1)],castleFoot?[...waters,castleFoot]:waters).dry)if(pathLength(points)>.5)pieces.push(points.map(p=>p.map(round)));};
    for(const [c0,c1] of cuts){run(from,c0);from=Math.max(from,c1);}
    run(from,1);
   }
@@ -1007,7 +1140,7 @@ export function generate(input,options={}){
    // or a street passes the corner, the tower moves along the wall until it is clear.
    let at=null;
    for(let d=0;d<=60;d+=4)for(const [from,to] of d?[[a,z],[a,prior]]:[[a,a]]){if(at)break;const len=Math.hypot(to[0]-from[0],to[1]-from[1]);if(d&&d>len/2)continue;const q=d?[from[0]+(to[0]-from[0])*d/len,from[1]+(to[1]-from[1])*d/len]:a;if(!wet(q)&&clear(q)&&!gates.some(g=>Math.hypot(g.centre[0]-q[0],g.centre[1]-q[1])<g.width/2+size+1))at=q;}
-   if(at)area('tower',circle(at[0],at[1],size,8));
+   if(at&&!(castleFoot&&inside(at,offsetConvex(castleFoot,size))))area('tower',circle(at[0],at[1],size,8));
   }
  }
 
@@ -1023,7 +1156,7 @@ export function generate(input,options={}){
   for(const boat of harbour.boats){reserve(boat.ring);area('boat',boat.ring,{asset:'boat',angle:boat.angle,role:'moored-boat'});}
   if(harbour.breakwater){path('breakwater',harbour.breakwater,{width:b.harbourSize==='large'?10:8,role:'breakwater',name:'Breakwater',notes:'A stone mole sheltering the harbour, with an entrance left at its end.'});
    area('tower',circle(harbour.head[0],harbour.head[1],b.harbourSize==='large'?5:4,10),{role:'harbour-light',name:'Harbour light'});}
- }else if(b.port){let built=0;for(const polygon of waters){for(let i=0;i<polygon.length&&built<(b.harbourSize==='large'?6:3);i++){const a=polygon[i],z=polygon[(i+1)%polygon.length],mid=[(a[0]+z[0])/2,(a[1]+z[1])/2];if(Math.hypot(...mid)>radius*1.3)continue;area('dock',ring(mid[0],mid[1],b.harbourSize==='large'?40:24,7,Math.atan2(z[1]-a[1],z[0]-a[0])+Math.PI/2));built++;}}if(!built)warnings.push('The requested port has no usable shoreline near the settlement.');}
+ }else if(b.port&&!castleOnly){let built=0;for(const polygon of waters){for(let i=0;i<polygon.length&&built<(b.harbourSize==='large'?6:3);i++){const a=polygon[i],z=polygon[(i+1)%polygon.length],mid=[(a[0]+z[0])/2,(a[1]+z[1])/2];if(Math.hypot(...mid)>radius*1.3)continue;area('dock',ring(mid[0],mid[1],b.harbourSize==='large'?40:24,7,Math.atan2(z[1]-a[1],z[0]-a[0])+Math.PI/2));built++;}}if(!built)warnings.push('The requested port has no usable shoreline near the settlement.');}
  // Ordinary streets render beneath water. Only a limited, spaced set of complete
  // bank-to-bank river crossings receive bridge decks above it.
  const bridgeLimit=village?1:b.population>=10000?4:b.population>=3000?3:2;
@@ -1178,9 +1311,10 @@ export function generate(input,options={}){
  const steepGround=terraceReport(objects);if(steepGround)metadata.terraces=steepGround;
  // Built ground's drains in figures; a town elsewhere says nothing.
  if(overflow)metadata.overflow=overflow;
+ if(castleInfo)metadata.castle=castleInfo;
  const scene={format:'cartovox-settlement-scene',version:1,name:b.name,seed:recipe.seed,population:b.population,bounds:{x:-half,y:-half,width:half*2,height:half*2},features:objects,recipe};
  const svg=renderScene(scene),geojson={type:'FeatureCollection',metadata,features:objects};
- return {source:{format:'cartovox-settlement-source',version:1,svg,geojson},semantic:scene,diagnostics:{kind:village?'village':'settlement',version:VERSION,degraded:[],water,metadata,warnings}};
+ return {source:{format:'cartovox-settlement-source',version:1,svg,geojson},semantic:scene,diagnostics:{kind:castleOnly?'castle':village?'village':'settlement',version:VERSION,degraded:[],water,metadata,warnings}};
 }
 /* Where to name a body of water: a point well inside it and away from the sheet's middle
    (where the town is), with the way the shore runs there so the name follows it. */
@@ -1227,13 +1361,15 @@ export function renderScene(scene,overrides={}){
  };
  const detailBudget=detailViewport?scene.features.filter(f=>f.properties.roof&&inDetail(f.geometry)).length<=2500:false;
  const fieldCount=scene.features.filter(f=>f.properties?.kind==='field').length;
- const pieces=[];const assetIds=new Set(ASSETS.map(a=>a.id));const order=['woodland','meadow','field','channel','aquifer','road','culvert','flood-route','water','railway','bar','plaza','quay','yard','terrace','terrace-wall','market','garden','haystack','rock','shrub','midden','pen','fence','woodpile','beehives','tree','conduit','spring','well','cistern','trough','fountain','cart','barrels','crates','bench','grindstone','stocks','signpost','shrine','boat','jetty','house','shanty','temple','hall','citadel','windmill','watermill','granary','forge','chapel','dock','breakwater','bridge','wall','tower','gatehouse','gate'];
+ // A castle's baileys are drawn with its earthworks, under the roads, so its paths show.
+ const drawnAs=f=>f.properties?.kind==='yard'&&/bailey$/.test(String(f.properties.role||''))?'motte':f.properties?.kind;
+ const pieces=[];const assetIds=new Set(ASSETS.map(a=>a.id));const order=['woodland','meadow','motte','field','channel','aquifer','road','culvert','flood-route','water','moat','railway','bar','plaza','quay','yard','terrace','terrace-wall','market','garden','haystack','rock','shrub','midden','pen','fence','woodpile','beehives','tree','conduit','spring','well','cistern','trough','fountain','cart','barrels','crates','bench','grindstone','stocks','signpost','shrine','boat','jetty','house','shanty','temple','hall','citadel','keep','barracks','stable','kitchen','windmill','watermill','granary','forge','chapel','dock','breakwater','bridge','wall','tower','gatehouse','gate'];
  for(const kind of order){
  // Streets get a darker edge, all of them before any street's surface, so the network
  // reads as one connected thing on every palette (on a desert ground a pale road with
  // no edge vanished) and junctions stay open rather than crossed by their outlines.
  if(kind==='road'){const edge=mix(p.road,p.ink,.42),casing=[];for(const f of scene.features){const props=f.properties||{};if(props.kind!=='road'||props.hidden||f.geometry?.type!=='LineString'||props.class==='farm-access')continue;const w=Number(props.width);if(!Number.isFinite(w)||w<=0||w>100)continue;casing.push(`<polyline points="${points(coordinates(f.geometry.coordinates,2,'Line'))}" fill="none" stroke="${edge}" stroke-width="${round(w+Math.max(1,w*.28))}" stroke-linecap="round" stroke-linejoin="round"/>`);}if(casing.length)pieces.push(`<g data-road-casing="true" opacity=".75">${casing.join('')}</g>`);}
- for(const f of scene.features){if(f.properties?.kind!==kind||f.properties.hidden)continue;const g=f.geometry,props=f.properties,p={...basePaint};for(const [key,value] of Object.entries(props.colors||{})){if(!CATALOG.tokens.includes(key))throw Error('Unknown feature colour.');p[key]=colour(value);}
+ for(const f of scene.features){if(drawnAs(f)!==kind||f.properties.hidden)continue;const g=f.geometry,props=f.properties,p={...basePaint};for(const [key,value] of Object.entries(props.colors||{})){if(!CATALOG.tokens.includes(key))throw Error('Unknown feature colour.');p[key]=colour(value);}
   const start=pieces.length;try {
   if(g.type==='LineString'){const pts=coordinates(g.coordinates,2,'Line');
    if(kind==='railway'){pieces.push(railSvg(pts,props,p.ink,round));continue;}
@@ -1261,7 +1397,20 @@ export function renderScene(scene,overrides={}){
     pieces.push(`<polyline points="${points(pts)}" fill="none" stroke="${mix(p.paper,p.ink,.62)}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`);
     if(ticks)pieces.push(`<path d="${ticks}" fill="none" stroke="${mix(p.paper,p.ink,.5)}" stroke-width="${round(w*.55)}"/>`);
     continue;}
+   // A moat: water between its banks; a dry ditch: a hollow with its bank's edge ticked.
+   if(kind==='moat'&&!(symbols&&glyph)){const w=number(props.width||8,.1,100,'Line width'),line=(ink,width,extra='')=>`<polyline points="${points(pts)}" fill="none" stroke="${ink}" stroke-width="${round(width)}" stroke-linecap="round" stroke-linejoin="round"${extra}/>`;
+    if(props.wet)pieces.push(`<g data-water-kind="moat">`,line(mix(p.water,p.ink,.32),w+1.4),line(p.water,w),line(mix(p.water,p.paper,.4),Math.max(.3,w*.12),` stroke-dasharray="${round(w*.6)} ${round(w*.9)}" opacity=".7"`),'</g>');
+    else pieces.push(line(mix(p.land,p.ink,.4),w+1),line(mix(p.land,p.road,.5),w),line(mix(p.land,p.ink,.3),Math.max(.3,w*.55),` stroke-dasharray=".5 2.2" stroke-linecap="butt"`));
+    continue;}
+   // A palisade: a line of timber stakes on its bank.
+   if(kind==='wall'&&props.role==='palisade'&&!(symbols&&glyph)){const w=number(props.width||1.5,.1,100,'Line width'),wood=mix(p.roof,p.ink,.35);
+    pieces.push(`<polyline points="${points(pts)}" fill="none" stroke="${p.ink}" stroke-width="${round(w+.8)}" stroke-linejoin="round"/>`,`<polyline points="${points(pts)}" fill="none" stroke="${wood}" stroke-width="${round(w)}" stroke-linejoin="round"/>`,`<polyline points="${points(pts)}" fill="none" stroke="${mix(wood,p.paper,.4)}" stroke-width="${round(w*.8)}" stroke-dasharray="${round(w*.5)} ${round(w*.5)}" stroke-linecap="butt"/>`);
+    continue;}
    if(kind==='wall'&&symbols&&!(symbols&&glyph)){pieces.push(wallArtwork(pts,number(props.width||4,.1,100,'Line width'),p));continue;}
+   // A drawbridge: a timber deck, its planks across it.
+   if(kind==='bridge'&&props.role==='drawbridge'&&!(symbols&&glyph)){const w=number(props.width||4,.1,100,'Line width'),wood=mix(p.road,p.roof,.5);
+    pieces.push(`<polyline points="${points(pts)}" fill="none" stroke="${p.ink}" stroke-width="${round(w+1.2)}" stroke-linecap="butt"/>`,`<polyline points="${points(pts)}" fill="none" stroke="${wood}" stroke-width="${w}" stroke-linecap="butt"/>`,`<polyline points="${points(pts)}" fill="none" stroke="${mix(wood,p.ink,.35)}" stroke-width="${round(w*.9)}" stroke-dasharray=".35 1.1" stroke-linecap="butt"/>`);
+    continue;}
    // A bridge deck: stone parapets either side of a paved way, with the cutwaters of
    // its piers standing out into the stream, rather than one flat coloured line.
    if(kind==='bridge'&&props.role!=='causeway'&&!(symbols&&glyph)){
@@ -1313,6 +1462,22 @@ pieces.push(`<polyline points="${points(pts)}" fill="none" stroke="${kind==='roa
    }
    continue;
   }
+  // A castle's bailey: the trodden ground of its courtyard (an outer ward's half grass),
+  // drawn with the castle's earthworks, under its paths.
+  if(kind==='motte'&&props.kind==='yard'){pieces.push(polygon(poly,props.role==='inner-bailey'?mix(p.road,p.paper,.5):mix(p.land,p.road,.55),'none',0));continue;}
+  // A motte or the rock under a castle: the mound's ground, its slopes hachured from the
+  // summit down, drawn in every artwork set (it is how a plan marks an earthwork).
+  if(kind==='motte'){
+   const crag=props.role==='crag',ring=poly.slice(0,poly.length>3&&poly[0][0]===poly.at(-1)[0]&&poly[0][1]===poly.at(-1)[1]?-1:undefined);
+   pieces.push(polygon(ring,crag?mix(p.land,p.road,.35):mix(p.land,p.road,.22),mix(p.land,p.ink,.4),.8));
+   let ticks='';const c=[ring.reduce((n,q)=>n+q[0],0)/ring.length,ring.reduce((n,q)=>n+q[1],0)/ring.length];
+   for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length],l=Math.hypot(b[0]-a[0],b[1]-a[1]);
+    for(let d=0;d<l;d+=crag?3.5:2.6){const q=[a[0]+(b[0]-a[0])*d/l,a[1]+(b[1]-a[1])*d/l],r=Math.hypot(q[0]-c[0],q[1]-c[1])||1,k=crag?(5+((i*7+Math.round(d))%4)*1.5)/r:.5;ticks+=`M${round(q[0])} ${round(q[1])}L${round(q[0]+(c[0]-q[0])*k)} ${round(q[1]+(c[1]-q[1])*k)}`;}}
+   pieces.push(`<path d="${ticks}" fill="none" stroke="${mix(p.land,p.ink,.45)}" stroke-width="${crag?.7:.5}" stroke-linecap="round"/>`);
+   continue;
+  }
+  // A passage through a castle's gatehouse: its opening, in shadow.
+  if(kind==='gate'&&props.role==='castle-gate'){pieces.push(polygon(poly,mix(p.road,p.ink,.45),'none',0).replace('fill="','opacity=".55" fill="'));continue;}
   if(kind==='aquifer'){pieces.push(`<g data-water-kind="aquifer">${polygon(poly,'url(#cartovox-aquifer-pattern)',mix(p.water,p.ink,.25),.7).replace('/>',' stroke-dasharray="5 4"/>')}</g>`);continue;}
   if(kind==='meadow'&&props.role==='water-meadow'){pieces.push(polygon(poly,mix(p.land,p.water,.13),'none',0));continue;}
   if(kind==='meadow'){pieces.push(polygon(poly,mix(p.land,p.road,.25),mix(p.land,p.ink,.12),.5));continue;}
@@ -1351,8 +1516,8 @@ pieces.push(`<polyline points="${points(pts)}" fill="none" stroke="${kind==='roa
    const rectangular=poly.length===5&&poly[0][0]===poly[4][0]&&poly[0][1]===poly[4][1];
    let matrix=rectangular?[(poly[1][0]-poly[0][0])/64,(poly[1][1]-poly[0][1])/64,(poly[3][0]-poly[0][0])/64,(poly[3][1]-poly[0][1])/64,cx,cy]:[(Math.max(...xs)-Math.min(...xs))/64,0,0,(Math.max(...ys)-Math.min(...ys))/64,cx,cy];
    if(kind==='tree'){const size=Math.min(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys))/64,a=Number.isFinite(props.angle)?props.angle:0;matrix=[Math.cos(a)*size,Math.sin(a)*size,-Math.sin(a)*size,Math.cos(a)*size,cx,cy];}
-   pieces.push(`<g data-feature-id="${escape(f.id)}" data-asset="${asset}"${['house','shanty','temple','hall','citadel'].includes(kind)?' data-building-id="'+escape(f.id)+'"':''}>`);
-   if(!roofSimple&&['house','shanty','temple','hall','citadel'].includes(kind))pieces.push(polygon(poly.map(([x,y])=>[x+1.8,y+2.5]),p.ink,p.ink,0).replace('fill="','opacity=".16" fill="'));
+   pieces.push(`<g data-feature-id="${escape(f.id)}" data-asset="${asset}"${['house','shanty','temple','hall','citadel','keep','barracks','stable','kitchen'].includes(kind)?' data-building-id="'+escape(f.id)+'"':''}>`);
+   if(!roofSimple&&['house','shanty','temple','hall','citadel','keep','barracks','stable','kitchen'].includes(kind))pieces.push(polygon(poly.map(([x,y])=>[x+1.8,y+2.5]),p.ink,p.ink,0).replace('fill="','opacity=".16" fill="'));
    // A planned building carries the ranges it was composed from, so its roof is built
    // in the footprint's own frame rather than stamped from a stretched 64x64 drawing.
    if(props.roof&&!props.freeform&&['house','shanty','temple','hall','citadel'].includes(kind)){
@@ -1377,7 +1542,17 @@ pieces.push(`<polyline points="${points(pts)}" fill="none" stroke="${kind==='roa
   if(kind==='tree'){pieces.push(polygon(circle(cx,cy,Math.min(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys))*.45,12),p.land,p.ink,.3));continue;}
   if(kind==='market'){pieces.push(polygon(poly,p.road));pieces.push(polygon(circle(cx,cy,3,12),p.water));continue;}
   pieces.push(`<g data-building-id="${escape(f.id)}">`);pieces.push(polygon(poly.map(([x,y])=>[x+1.8,y+2.5]),p.ink,p.ink,0).replace('fill="','opacity=".16" fill="'));
-  pieces.push(polygon(poly,['tower','gate','citadel'].includes(kind)?p.road:p.roof));
+  pieces.push(polygon(poly,['tower','gate','citadel','keep','gatehouse'].includes(kind)?p.road:p.roof));
+  // Schematic marks for a castle's parts: a keep's inner square and cross, a gatehouse's
+  // passage, a barracks' or stable's ranges, the kitchens' hearth.
+  if(!symbols&&(props.castle||['keep','barracks','stable','kitchen'].includes(kind))){
+   const inset=k=>poly.map(([x,y])=>[cx+(x-cx)*k,cy+(y-cy)*k]),ink=`stroke="${p.ink}" fill="none" stroke-width="${round(stroke*.8)}"`;
+   if(kind==='keep'&&poly.length>=4){const q=inset(.62);pieces.push(polygon(q,'none',p.ink,stroke*.8),`<path d="M${points([q[0],q[2]]).replace(' ',' L')} M${points([q[1],q[3]]).replace(' ',' L')}" ${ink}/>`);}
+   else if(kind==='gatehouse'&&poly.length>=4){const m=[(poly[0][0]+poly[1][0])/2,(poly[0][1]+poly[1][1])/2],n=[(poly[2][0]+poly[3][0])/2,(poly[2][1]+poly[3][1])/2];pieces.push(`<path d="M${points([m,n]).replace(' ',' L')}" stroke="${p.paper}" stroke-width="${round(stroke*3)}"/>`);}
+   else if((kind==='barracks'||kind==='stable')&&poly.length>=4){for(const t of kind==='barracks'?[.3,.5,.7]:[.25,.5,.75]){const a=[poly[0][0]+(poly[3][0]-poly[0][0])*t,poly[0][1]+(poly[3][1]-poly[0][1])*t],z=[poly[1][0]+(poly[2][0]-poly[1][0])*t,poly[1][1]+(poly[2][1]-poly[1][1])*t];pieces.push(`<path d="M${points([a,z]).replace(' ',' L')}" ${ink}${kind==='stable'?' stroke-dasharray="1.5 1"':''}/>`);}}
+   else if(kind==='kitchen')pieces.push(`<circle cx="${round(cx)}" cy="${round(cy)}" r="${round(Math.min(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys))*.22)}" ${ink}/>`);
+   else if(kind==='tower')pieces.push(`<circle cx="${round(cx)}" cy="${round(cy)}" r="${round(Math.min(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys))*.18)}" fill="${p.ink}"/>`);
+  }
   if(symbols){
    if(style==='crystal'){pieces.push(polygon([poly[0],poly[1],[cx,cy-5]],p.paper));pieces.push(polygon([poly[1],poly[2],[cx,cy-5]],p.water));}
    else if(style==='technological'){pieces.push(polygon(poly.slice(0,4).map(([x,y])=>[cx+(x-cx)*.65,cy+(y-cy)*.65]),p.water));pieces.push(polygon(circle(cx+2,cy-2,2,8),p.road));}

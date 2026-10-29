@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: MIT. Original Atlas vector artwork, September 2026.
  * Reusable local SVG symbols keep detailed maps compact. All geometry is code-native.
  */
-export const ART_VERSION='1.3.0';
+export const ART_VERSION='1.4.0';
 export const ART_STYLES=['medieval','technological','crystal','adobe','pavilion'];
 export const ASSETS=[
  ['oak','Broadleaf oak','Trees'],['birch','Light birch canopy','Trees'],['pine','Layered pine','Trees'],['palm','Fan palm','Trees'],['acacia','Dryland acacia','Trees'],['shrub','Flowering shrub','Trees'],['willow','Weeping willow','Trees'],['poplar','Slender poplar','Trees'],['cypress','Dark cypress','Trees'],['deadtree','Bare dead tree','Trees'],['stump','Cut stump','Trees'],
  ['cottage','Gabled cottage','Buildings'],['hipped','Hipped roof house','Buildings'],['workshop','Workshop and chimney','Buildings'],['longhouse','Timber longhouse','Buildings'],['courtyard','Courtyard house','Buildings'],['townhouse','Dormered townhouse','Buildings'],
- ['temple','Temple and bell tower','Landmarks'],['hall','Town hall','Landmarks'],['citadel','Four-tower keep','Landmarks'],['market','Market stalls and fountain','Landmarks'],['tower','Crenellated tower','Landmarks'],['windmill','Post windmill','Landmarks'],['watermill','Watermill and wheel','Landmarks'],['granary','Raised granary','Landmarks'],['forge','Smithy and forge','Landmarks'],['chapel','Wayside chapel','Landmarks'],['gatehouse','Gatehouse','Landmarks'],
+ ['temple','Temple and bell tower','Landmarks'],['hall','Town hall','Landmarks'],['citadel','Four-tower keep','Landmarks'],['market','Market stalls and fountain','Landmarks'],['tower','Crenellated tower','Landmarks'],['windmill','Post windmill','Landmarks'],['watermill','Watermill and wheel','Landmarks'],['granary','Raised granary','Landmarks'],['forge','Smithy and forge','Landmarks'],['chapel','Wayside chapel','Landmarks'],['gatehouse','Gatehouse','Landmarks'],['keep','Stone keep','Landmarks'],['timberkeep','Timber keep on its motte','Landmarks'],['barracks','Garrison barracks','Landmarks'],['stable','Castle stables','Landmarks'],['kitchen','Castle kitchens','Landmarks'],
  ['spring','Natural spring','Water sources'],['well','Stone groundwater well','Water sources'],['cistern','Covered water cistern','Water sources'],['trough','Stone water trough','Water sources'],['fountain','Public fountain','Water sources'],
  ['cart','Two-wheel cart','Scenery'],['barrels','Barrel stack','Scenery'],['crates','Supply crates','Scenery'],['bench','Timber bench','Scenery'],['haystack','Haystack','Scenery'],['rock','Weathered boulders','Scenery'],['garden','Kitchen garden','Scenery'],
  ['woodpile','Stacked firewood','Scenery'],['fence','Post and rail fence','Scenery'],['pen','Livestock pen','Scenery'],['beehives','Row of beehives','Scenery'],['midden','Midden heap','Scenery'],['signpost','Crossroads signpost','Scenery'],['shrine','Wayside shrine','Scenery'],['stocks','Village stocks','Scenery'],['grindstone','Grindstone and anvil','Scenery'],['boat','Beached rowing boat','Scenery'],['jetty','Timber jetty','Scenery'],
@@ -32,6 +32,7 @@ const KIND_ASSETS={
  market:['market'],
  windmill:['windmill'],watermill:['watermill'],granary:['granary'],forge:['forge'],
  chapel:['chapel'],gatehouse:['gatehouse'],
+ keep:['keep','timberkeep','citadel'],barracks:['barracks'],stable:['stable'],kitchen:['kitchen'],
  spring:['spring'],well:['well'],cistern:['cistern'],trough:['trough'],fountain:['fountain'],
 };
 for(const id of ['cart','barrels','crates','bench','haystack','rock','garden','shrub','woodpile','fence','pen','beehives','midden','signpost','shrine','stocks','grindstone','boat','jetty'])KIND_ASSETS[id]=[id];
@@ -191,6 +192,44 @@ function landmark(id,p,style,variant=0){
   return s;
  }
  const wood=mix(p.roof,p.ink,.3),light=mix(p.roof,p.paper,.3);
+ // A castle's buildings, seen from above as the rest are: the keep's parapet and corner
+ // turrets round a low lead roof, a timber keep's shingled pyramid, the long roofs of the
+ // barracks and stables, and the kitchens' louvred octagon.
+ if(id==='keep'){
+  let s=rect(-28,-28,56,56,dark,p.ink,1.6)+rect(-22,-22,44,44,stone,p.ink,1);
+  for(let i=-20;i<=16;i+=9)s+=rect(i,-28,4.5,3.4,stone,p.ink,.4)+rect(i,24.6,4.5,3.4,stone,p.ink,.4)+rect(-28,i,3.4,4.5,stone,p.ink,.4)+rect(24.6,i,3.4,4.5,stone,p.ink,.4);
+  for(const [x,y] of [[-31,-31],[20,-31],[-31,20],[20,20]])s+=rect(x,y,11,11,mix(stone,p.paper,.18),p.ink,1.1)+rect(x+3,y+3,5,5,dark,'none',0);
+  s+=polygon([[-16,-16],[16,-16],[0,0]],mix(p.roof,p.ink,.12),p.ink,.6)+polygon([[16,-16],[16,16],[0,0]],p.roof,p.ink,.6)
+   +polygon([[16,16],[-16,16],[0,0]],mix(p.roof,p.ink,.28),p.ink,.6)+polygon([[-16,16],[-16,-16],[0,0]],mix(p.roof,p.paper,.15),p.ink,.6);
+  return s+circle(0,0,2.2,p.paper,p.ink,.6);
+ }
+ if(id==='timberkeep'){
+  let s=rect(-28,-28,56,56,mix(wood,p.ink,.15),p.ink,1.5);
+  for(let k=-24;k<=24;k+=8)s+=line([[k,-28],[k,-23]],light,.7)+line([[k,23],[k,28]],light,.7)+line([[-28,k],[-23,k]],light,.7)+line([[23,k],[28,k]],light,.7);
+  s+=polygon([[-22,-22],[22,-22],[0,0]],mix(p.roof,p.ink,.1),p.ink,.7)+polygon([[22,-22],[22,22],[0,0]],light,p.ink,.7)
+   +polygon([[22,22],[-22,22],[0,0]],mix(p.roof,p.ink,.3),p.ink,.7)+polygon([[-22,22],[-22,-22],[0,0]],p.roof,p.ink,.7);
+  for(const r of [7,14])s+=polygon([[-r,-r],[r,-r],[r,r],[-r,r]],'none',mix(p.roof,p.ink,.45),.4);
+  return s;
+ }
+ if(id==='barracks'){
+  let s=rect(-30,-28,60,56,stone,p.ink,1.4)+polygon([[-30,-28],[30,-28],[26,0],[-26,0]],p.roof,p.ink,1)
+   +polygon([[-30,28],[30,28],[26,0],[-26,0]],mix(p.roof,p.ink,.24),p.ink,1)+line([[-26,0],[26,0]],p.ink,1.1);
+  for(const x of [-19,0,19])s+=rect(x-3,-4,6,8,mix(stone,p.ink,.25),p.ink,.6);
+  for(let x=-24;x<=24;x+=8)s+=line([[x,-26],[x,-6]],mix(p.roof,p.ink,.35),.4);
+  return s;
+ }
+ if(id==='stable'){
+  let s=rect(-30,-28,60,56,mix(wood,p.paper,.1),p.ink,1.3)+polygon([[-30,-28],[30,-28],[30,0],[-30,0]],light,p.ink,.9)
+   +polygon([[-30,28],[30,28],[30,0],[-30,0]],mix(light,p.ink,.22),p.ink,.9)+line([[-30,0],[30,0]],p.ink,1.1);
+  for(let x=-20;x<=20;x+=10)s+=line([[x,2],[x,26]],wood,1);
+  return s+rect(-6,-14,12,9,mix(p.land,p.road,.45),p.ink,.6)+line([[-6,-9.5],[6,-9.5]],wood,.6);
+ }
+ if(id==='kitchen'){
+  const oct=Array.from({length:8},(_,i)=>{const a=Math.PI/8+i*Math.PI/4;return [Math.cos(a)*29,Math.sin(a)*29];});
+  let s=polygon(oct,stone,p.ink,1.4);
+  for(let i=0;i<8;i++){const a=oct[i],b=oct[(i+1)%8];s+=polygon([[a[0]*.84,a[1]*.84],[b[0]*.84,b[1]*.84],[0,0]],i%2?p.roof:mix(p.roof,p.ink,.2),p.ink,.5);}
+  return s+circle(0,0,6.5,stone,p.ink,1)+circle(0,0,3.2,mix(p.ink,p.roof,.3),'none',0)+circle(7,-7,4.5,mix(p.paper,p.road,.35),'none',0)+circle(11,-12,3,mix(p.paper,p.road,.5),'none',0);
+ }
  if(id==='windmill'){
   const a=variant*.4;
   let out=circle(0,4,15,stone,p.ink,1.6)+polygon([[-13,4],[0,-14],[13,4]],p.roof,p.ink,1.2);

@@ -52,7 +52,7 @@ DEFAULT_PIXELS_PER_GRID = 100
 BLOCKING_KINDS = frozenset({
     "house", "temple", "citadel", "hall", "market", "shanty", "windmill",
     "watermill", "granary", "forge", "chapel", "gatehouse", "tower", "wall",
-    "rock",
+    "rock", "keep", "barracks", "stable", "kitchen",
 })
 
 #: Blocks a body but not a view: the tabletop keeps these separate so a player

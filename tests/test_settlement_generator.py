@@ -365,7 +365,7 @@ def test_detailed_artwork_references_resolve_and_rerender():
     source=worker("""
 import {ASSETS} from './web/cartovox-settlement-art.js';
 import {renderScene} from './web/cartovox-settlement.js';
-assert.equal(ASSETS.length,58);assert.equal(new Set(ASSETS.map(a=>a.id)).size,58);
+assert.equal(ASSETS.length,63);assert.equal(new Set(ASSETS.map(a=>a.id)).size,63);
 const r=await generate();const svg=r.source.svg;
 const ids=new Set([...svg.matchAll(/<symbol id="([^"]+)"/g)].map(m=>m[1]));
 const uses=[...svg.matchAll(/<use href="#([^"]+)"/g)];assert.ok(uses.length>100);

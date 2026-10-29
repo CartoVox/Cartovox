@@ -21,7 +21,7 @@ import {navigabilityReport,roadNetwork} from './cartovox-settlement-navigability
 import {segmentIntersect} from './cartovox-settlement-geom.js';
 
 /** What a street may not pass through. Fountains and wells stand in the way too. */
-export const OBSTACLE_AREAS=new Set(['house','shanty','temple','hall','citadel','chapel','forge','granary','windmill','watermill','tower','gatehouse','dock','water','fountain','well','cistern']);
+export const OBSTACLE_AREAS=new Set(['house','shanty','temple','hall','citadel','chapel','forge','granary','windmill','watermill','tower','gatehouse','keep','barracks','stable','kitchen','dock','water','fountain','well','cistern']);
 const OBSTACLE_LINES=new Set(['wall']);
 /** A way round longer than this, or than two and a half times what it replaces, is no way round. */
 export const MAX_DETOUR_M=400;

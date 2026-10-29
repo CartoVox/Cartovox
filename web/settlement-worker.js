@@ -6,6 +6,7 @@ import {waterNetworkReport} from './cartovox-settlement-conduits.js';
 import {terraceReport} from './cartovox-settlement-terraces.js';
 import {readRecipeUrl,recipeUrl,tile,pyramid} from './cartovox-settlement-io.js';
 import {validateEditableScene} from './cartovox-settlement-edit.js';
+import {plannerKind} from './cartovox-settlement-castle.js';
 let completed;
 self.onmessage=async event=>{
  const request=event.data;
@@ -20,7 +21,7 @@ self.onmessage=async event=>{
     if(water.status==='groundwater-capacity-gap')diagnostics.push('Estimated groundwater capacity is below the settlement water-demand assumption.');
     const metadata={...prior,diagnostics,agriculture:agricultureReport(scene.recipe,scene.features),food:foodReport(scene.recipe,scene.features),water,water_network:waterNetworkReport(scene.recipe,scene.features),schema_version:1,generator:{id:'cartovox-native',version:VERSION},coordinate_system:'local_metres_y_down',coordinate_units:'metres',cartovox_generator:{version:1,engine_id:'cartovox-native',engine_version:VERSION,recipe:scene.recipe},authoring:{version:1,revision:(prior.authoring?.revision||0)+1,feature_count:scene.features.length,ordinary_buildings:scene.features.filter(f=>['house','shanty'].includes(f.properties.kind)).length,updated_at:new Date().toISOString()}};
     const terraces=terraceReport(scene.features);if(terraces)metadata.terraces=terraces;else delete metadata.terraces;
-    const candidate={source:{format:'cartovox-settlement-source',version:1,svg,geojson:{type:'FeatureCollection',metadata,features:scene.features}},semantic:scene,diagnostics:{kind:scene.recipe.engine==='village'||scene.recipe.engine==='auto'&&scene.recipe.settlement.population<=1000?'village':'settlement',water:metadata.water}};
+    const candidate={source:{format:'cartovox-settlement-source',version:1,svg,geojson:{type:'FeatureCollection',metadata,features:scene.features}},semantic:scene,diagnostics:{kind:{village:'village',castle:'castle'}[plannerKind(scene.recipe)]||'settlement',water:metadata.water}};
     // Size-check from the SVG length plus a single JSON pass over the GeoJSON. The old
     // check stringified the whole source a second time purely to measure it, which on a
     // large city meant building and discarding a thirty-megabyte string.

@@ -35,7 +35,8 @@ from .scene_library_lock import synchronized as library_transaction
 #: Footprints you can step into. Town walls, gates, rock and yard clutter are not.
 BUILDINGS = frozenset({"house", "temple", "hall", "market", "citadel", "chapel", "forge",
                        "granary", "windmill", "watermill", "gatehouse", "shanty", "shrine",
-                       "tavern", "inn", "barn", "mill", "keep", "castle", "tower", "building"})
+                       "tavern", "inn", "barn", "mill", "keep", "castle", "tower", "building",
+                       "barracks", "stable", "kitchen"})
 
 #: A door in metres, and the least wall it needs either side of it.
 DOOR_M = 1.2
