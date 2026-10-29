@@ -154,6 +154,17 @@ This note grows as the work lands.
   the continent and opens a summary beside it: its climate, water, ground,
   life, peoples and places, each with buttons for the maps that answer it.
   Esc leaves the focus.
+- The Satellite look has a Night side switch: the half of the world turned
+  away from its sun darkens through a soft twilight band for the chosen
+  season's date, towns glow by their size with roads as faint threads, and a
+  Time of day slider moves the night only when you move it. Downloads taken
+  while it shows carry it.
+- In the Satellite look the world's edge now has a faint blue atmosphere on
+  the curved projections such as Equal Earth, and a soft vignette on the
+  rectangular ones.
+- Satellite clouds draw with far less memory: a cloud picture now peaks
+  under 100 MB instead of about 400 MB, and the storms are read from the
+  weather year once per world rather than for every picture.
 
 ## The living world
 
