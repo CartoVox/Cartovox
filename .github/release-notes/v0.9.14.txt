@@ -89,6 +89,24 @@ This note grows as the work lands.
   drawing rather than enlarged from a picture. Zooming in keeps every symbol
   where it was and adds smaller ones between them, and no symbol is ever
   drawn on water or across a coast.
+- Zooming into the World map stays crisp: coasts, lakes and the shapes you
+  drew (ring islands, built islands, filled land and sea) keep sharp edges
+  at every zoom, drawn along the lines you drew rather than the grid's
+  staircase, with no pale glow round islands and no faint grid of seams
+  across the map.
+- The World map's relief and biome views are drawn for your screen's own
+  pixels at every zoom, down to street scale, instead of being magnified
+  past 16x, and every world now zooms in to street scale, towns or none.
+- Real detail (the HD region) is drawn at your screen's resolution: its
+  rivers are smooth lines that widen with their flow instead of stair-steps
+  of pixels, its coast is a sharp line, and zooming further in redraws it
+  sharper.
+- Choosing 8x on a wide view now refines the middle of it at 8x and says so,
+  instead of quietly redrawing the same coarser picture.
+- Zoomed in past the world's own detail, the map now refines what is on
+  screen by itself once you stop moving: a quick 2x first, then 4x and 8x as
+  they arrive, the previous picture staying sharp until the next replaces
+  it. Untick Automatically on the Real detail card to turn it off.
 
 ## The living world
 
