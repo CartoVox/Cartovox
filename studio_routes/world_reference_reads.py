@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from typing import Any, Dict, Optional
 import io
 import math
 import os
@@ -340,7 +341,7 @@ def _continent_read(world_dir: str, params: Mapping[str, str], read) -> JsonResp
         return JsonResponse({"error": str(exc)}, 400)
 
 
-def _optional_int(query: Query, name: str):
+def _optional_int(query: Query, name: str) -> Optional[int]:
     value = query_value(query, name)
     if value in (None, ""):
         return None
@@ -357,7 +358,7 @@ def get_continent_labels(_world_id: str, world_dir: str, query: Query,
     viewer to draw as vectors."""
     from world.continent_gazetteer import labels
 
-    def read(number):
+    def read(number: int) -> Dict[str, Any]:
         zoom = _optional_int(query, "z")
         x, y = _optional_int(query, "x"), _optional_int(query, "y")
         if (x is None) != (y is None):

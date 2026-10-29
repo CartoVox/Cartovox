@@ -607,6 +607,7 @@
       'cartovox.mapMinimap',
       'cartovox.mapRealDetailAuto',
       'cartovox.mapGrid',
+      'cartovox.satellite.clouds',
       'cartovox.mapToolbar',
       'cartovox.mapPanels',
       'cartovox.desktopWelcomeVersion',

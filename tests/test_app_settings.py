@@ -113,6 +113,9 @@ STATE_OWNERSHIP = {
         "whether zooming in past the simulation re-simulates the ground on "
         "screen without asking; a reset makes it ask again"),
     "cartovox.mapGrid": ("map-extras.js", CLEAR, ""),
+    "cartovox.satellite.clouds": (
+        "map-satellite.js", CLEAR,
+        "the Satellite look's cloud layer, season and drift; a reset shows the defaults"),
     "cartovox.mapToolbar": (
         "map-dock.js", CLEAR,
         "where the World map's floating toolbar was dragged and whether it "
