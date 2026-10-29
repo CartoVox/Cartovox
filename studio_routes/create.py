@@ -234,9 +234,18 @@ def post_described_region_reading(body: Mapping[str, Any]) -> JsonResponse:
     shape = body.get("region")
     drawn = (normalise_region(dict(shape, text=text or ""))
              if isinstance(shape, Mapping) else None)
+    found = None
     if drawn is not None:
         reading = read_region(drawn)
+        # A built island or a wall is an edit of its own: answer with what
+        # the Sculptor adds through those tools' records, and whether the
+        # region itself is kept beside them.
+        from world.region_briefs import additions, additions_sentence
+        found = additions(drawn, reading)
     reading["reading"] = explain(reading, drawn)
+    if found is not None:
+        reading["reading"] += additions_sentence(found)
+        reading.update(found)
     reading["vocabulary"] = sorted(
         {term["kind"] for term in VOCABULARY if term["kind"]})
     # With the drawn shape attached, answer with the ground edits the

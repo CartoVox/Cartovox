@@ -82,6 +82,39 @@ def _term(words: Iterable[str], *, kind: str = "", fantasy: str = "",
 WOODLAND_MULTIPLIER = {"forest": 2.0, "open": 0.35}
 
 
+BUILT_GROUND_SAYS = ("built-over ground, where no river rises and a river that "
+                     "reaches it runs under the streets")
+#: Words that make the drawn shape a built island (world/built_islands.py).
+#: Not "polder": a polder is farmland below the sea behind dykes, and a
+#: built island is paving above it, with no soil.
+BUILT_ISLAND_WORDS = (
+    "built island", "built islands", "artificial island", "artificial islands",
+    "man-made island", "man-made islands", "manmade island", "manmade islands",
+    "man made island", "man made islands", "stone island", "stone islands",
+    "reclaimed land", "land reclamation", "harbour platform", "harbor platform",
+    "stone platform", "fortress island", "island fortress", "sea fort",
+    "sea forts", "sea fortress")
+#: Words a built island already is, read as part of it rather than as a
+#: second instruction: "a built island of stone behind a sea wall".
+BUILT_ISLAND_QUALIFIERS = ("of stone", "in stone", "stone", "behind a sea wall",
+                           "behind sea walls", "behind its sea wall", "sea wall", "sea walls",
+                           "seawall", "seawalls", "sea-walled", "sheer wall",
+                           "sheer walls", "paved stone")
+#: Words that draw a wall (world/walls.py), by the Wall tool's kinds.
+WALL_WORDS = (
+    ("great_wall", ("wall", "walls", "great wall", "city wall", "city walls",
+                    "border wall", "frontier wall", "defensive wall",
+                    "defensive walls", "curtain wall", "stone wall")),
+    ("sea_wall", ("sea wall", "sea walls", "seawall", "seawalls", "breakwater",
+                  "breakwaters")),
+    ("earthwork", ("earthwork", "earthworks", "earthwork rampart",
+                   "earthwork ramparts", "rampart", "ramparts", "dyke", "dykes",
+                   "dike", "dikes", "earth bank")),
+)
+WALL_SAYS = ("a wall, which describing a region draws as a Wall edit of its own, "
+             "round the shape or along it")
+
+
 #: What CartoVox can act on, and what each word actually causes.
 #:
 #: `fantasy` names one of the painted region types, so the place appears on
@@ -167,10 +200,20 @@ VOCABULARY: Tuple[Dict[str, Any], ...] = (
            "built-over", "stone city", "walled city", "metropolis", "urban",
            "city", "citadel city", "town", "walled", "walled town", "stone town",
            "floating city", "masonry", "stonework", "flagstones", "cobbled",
-           "cobblestones", "streets", "stone platform", "made of stone", "all stone"),
+           "cobblestones", "streets", "made of stone", "all stone"),
           kind="Built ground", hydrology="sealed",
-          says="built-over ground, where no river rises and a river that "
-               "reaches it runs under the streets"),
+          says=BUILT_GROUND_SAYS),
+    # A built island is its own edit, not a described region: adding the
+    # region writes the Built island tool's record over the shape
+    # (`built_island_corners`). Read in a region, as a saved one is at
+    # every rebuild, the words are built ground, as "manmade" and "stone
+    # platform" always were, so the island's own record does the building.
+    dict(_term(BUILT_ISLAND_WORDS, kind="Built ground", hydrology="sealed",
+               says=BUILT_GROUND_SAYS),
+         built_island=True),
+    # A wall is a line edit of its own too (`wall_points`): the region's
+    # words choose its kind, and the shape where it runs.
+    *(dict(_term(words, says=WALL_SAYS), wall=kind) for kind, words in WALL_WORDS),
     _term(("glass waste", "glass wastes", "glass wasteland", "glass wastelands",
            "glasswaste", "glassed", "vitrified"),
           kind="Glass waste", fantasy="glasswaste",
@@ -502,6 +545,11 @@ def read_description(text: Any) -> Dict[str, Any]:
                             "word": found.group(0), "at": span[0]})
             matched.sort(key=lambda row: row["at"])
             break
+    built_island = any(row["term"].get("built_island") for row in matched)
+    height_m: Optional[float] = None
+    if built_island:
+        height_m = _read_island_words(lowered, matched, consumed)
+    wall = next((row["term"]["wall"] for row in matched if row["term"].get("wall")), "")
     # One ground per region. A named colour beats plain "sand", so "white
     # sand dunes" is a white desert, not a golden one.
     surfaces = [row["term"]["surface"] for row in matched if row["term"]["surface"]]
@@ -563,7 +611,59 @@ def read_description(text: Any) -> Dict[str, Any]:
         "minerals": minerals['minerals'],
         "mineral_groups": minerals['groups'],
         "mineral_rich": minerals['rich'],
+        # Whether adding the region makes its shape a built island, at what
+        # height (None: the tool's default), and the kind of wall it draws.
+        "built_island": built_island,
+        "built_island_height_m": height_m,
+        "wall": wall,
     }
+
+
+#: "6 m", "raised 10 metres", "standing 20 ft above the sea": a built
+#: island's height, read only when the words asked for one.
+_ISLAND_HEIGHT = re.compile(
+    r"(?:(?:raised|standing|stands|rising|set|built)\s+(?:up\s+)?(?:to\s+|at\s+)?)?"
+    r"(?P<value>\d+(?:\.\d+)?)\s*(?P<unit>m|metres?|meters?|ft|feet|foot)(?![a-z])"
+    r"(?:\s+(?:high|tall|up|above\s+(?:the\s+)?(?:sea(?:\s+level)?|water|waves)))?")
+_FOOT_M = 0.3048
+
+
+def _read_island_words(lowered: str, matched: List[Dict[str, Any]],
+                       consumed: List[Tuple[int, int]]) -> Optional[float]:
+    """Read what a built island's words say of it: its stone and sea wall
+    (the island's own, not a second wall) and its height, or None for the
+    tool's default. Rows are added to ``matched`` and spans to ``consumed``."""
+    from .built_islands import MAX_HEIGHT_M, MIN_HEIGHT_M
+    for row in list(matched):
+        if row["term"].get("wall") and row["word"] in BUILT_ISLAND_QUALIFIERS:
+            # Read again below as the island's own wall, with its words.
+            matched.remove(row)
+            consumed.remove((row["at"], row["at"] + len(row["word"])))
+    for word in sorted(BUILT_ISLAND_QUALIFIERS, key=len, reverse=True):
+        span = _find(word, lowered, consumed)
+        while span is not None:
+            consumed.append(span)
+            matched.append({"term": _term((word,), says=""), "word": word, "at": span[0]})
+            span = _find(word, lowered, consumed)
+    height = None
+    for found in _ISLAND_HEIGHT.finditer(lowered):
+        span = found.span()
+        if any(start < span[1] and span[0] < end for start, end in consumed):
+            continue
+        value = float(found.group("value"))
+        if found.group("unit") in ("ft", "feet", "foot"):
+            value *= _FOOT_M
+        height = round(max(MIN_HEIGHT_M, min(MAX_HEIGHT_M, value)), 1)
+        says = f"standing {height:g} m above the sea"
+        if abs(height - value) > 0.05:
+            says = (f"{value:g} m read as {height:g} m: a built island stands "
+                    f"{MIN_HEIGHT_M:g} to {MAX_HEIGHT_M:g} m above the sea")
+        consumed.append(span)
+        matched.append({"term": _term((found.group(0),), says=says),
+                        "word": found.group(0), "at": span[0]})
+        break
+    matched.sort(key=lambda row: row["at"])
+    return height
 
 
 def _understood(row: Mapping[str, Any], surface: str, terrain: str) -> Dict[str, Any]:
@@ -1017,6 +1117,143 @@ def _bearing(lat0: float, lon0: float, lat1: float, lon1: float) -> float:
     return math.degrees(math.atan2(
         math.sin(dlam) * math.cos(phi1),
         math.cos(phi0) * math.sin(phi1) - math.sin(phi0) * math.cos(phi1) * math.cos(dlam)))
+
+
+#: Corners round a drawn circle, for a built island or a wall: the most a
+#: polygon dragged out from its centre has in the Sculptor.
+CIRCLE_CORNERS = 64
+#: A rectangle or a shape at least this many times longer than it is wide
+#: is a wall along it, as a strait is cut along it; anything rounder is a
+#: wall round its edge.
+WALL_ALONG_RATIO = 4.0
+
+
+def _outline(region: Mapping[str, Any]) -> List[Tuple[float, float]]:
+    """The drawn shape's corners as (lat, lon): a polygon's own, a
+    rectangle's four, and a circle's measured on the ground."""
+    lat, lon = float(region["lat"]), float(region["lon"])
+    if region.get("shape") == "polygon":
+        return [(float(p["lat"]), float(p["lon"])) for p in region["points"]]
+    if region.get("shape") == "rect":
+        half_lat = float(region["lat_span_deg"]) / 2.0
+        half_lon = float(region["lon_span_deg"]) / 2.0
+        return [(max(-89.9, lat - half_lat), _wrap(lon - half_lon)),
+                (max(-89.9, lat - half_lat), _wrap(lon + half_lon)),
+                (min(89.9, lat + half_lat), _wrap(lon + half_lon)),
+                (min(89.9, lat + half_lat), _wrap(lon - half_lon))]
+    radius = float(region["radius_km"])
+    return [_destination(lat, lon, 360.0 * k / CIRCLE_CORNERS, radius)
+            for k in range(CIRCLE_CORNERS)]
+
+
+def built_island_corners(region: Mapping[str, Any]) -> List[Dict[str, float]]:
+    """The corners a built island over the drawn shape has: what the Built
+    island tool would be given had the author drawn the shape with it."""
+    return [{"lat": round(lat, 6), "lon": round(lon, 6)} for lat, lon in _outline(region)]
+
+
+def wall_points(region: Mapping[str, Any]) -> Tuple[List[List[float]], bool]:
+    """The [lon, lat] points a wall over the drawn shape runs through, and
+    whether it runs along the shape (True) rather than round its edge.
+
+    A wall is a line and a region is an area, so the shape says which line:
+    a long thin rectangle or shape is a wall down its middle, the long way,
+    as the Great Wall is drawn; anything rounder is a wall round its edge,
+    as a town's or a fortress's is."""
+    if region.get("shape") in ("rect", "polygon"):
+        lat, lon = float(region["lat"]), float(region["lon"])
+        lat_span, lon_span = float(region["lat_span_deg"]), float(region["lon_span_deg"])
+        lat_km = lat_span * KM_PER_DEGREE
+        lon_km = lon_span * KM_PER_DEGREE * max(0.08, math.cos(math.radians(lat)))
+        if max(lat_km, lon_km) >= WALL_ALONG_RATIO * min(lat_km, lon_km):
+            if lat_km >= lon_km:
+                ends = [[lon, lat - lat_span / 2.0], [lon, lat + lat_span / 2.0]]
+            else:
+                ends = [[_wrap(lon - lon_span / 2.0), lat], [_wrap(lon + lon_span / 2.0), lat]]
+            return [[round(x, 4), round(y, 4)] for x, y in ends], True
+    ring = [[round(lon, 4), round(lat, 4)] for lat, lon in _outline(region)]
+    return ring + [list(ring[0])], False
+
+
+def _other_requests(reading: Mapping[str, Any]) -> bool:
+    """Whether a reading asks for anything besides its built island and
+    wall, or keeps words as written: then the region is kept too."""
+    if reading.get("unread"):
+        return True
+    for row in reading.get("understood") or []:
+        if row.get("_addition"):
+            continue
+        if row.get("kind") == "Built ground" and reading.get("built_island"):
+            continue
+        if row.get("kind") or any(row.get(field) for field in (
+                "fantasy", "terrain", "climate", "vegetation", "wetland", "surface")):
+            return True
+    return False
+
+
+def additions(region: Mapping[str, Any], reading: Dict[str, Any]) -> Dict[str, Any]:
+    """The edits of their own a described region's words add: a built
+    island over the shape and a wall round or along it.
+
+    Answered with the reading, so the Sculptor adds them through the Built
+    island and Wall tools' own records, and says what each will be in the
+    reading. ``keeps_region`` is whether the described region is saved as
+    well, for words of the description those edits do not cover.
+    """
+    from .built_islands import DEFAULT_HEIGHT_M
+    from .route_kinds import WALL_KIND_LABELS
+    out: Dict[str, Any] = {"built_island_edit": None, "wall_edit": None, "keeps_region": True}
+    if not reading.get("built_island") and not reading.get("wall"):
+        return out
+    island_words = set(BUILT_ISLAND_WORDS)
+    wall_words = {word for _kind, words in WALL_WORDS for word in words}
+    if reading.get("built_island"):
+        height = reading.get("built_island_height_m")
+        out["built_island_edit"] = {"corners": built_island_corners(region),
+                               "height_m": height}
+        shown = DEFAULT_HEIGHT_M if height is None else height
+        island_says = (f"a built island: adding the region makes the shape a paved stone "
+                       f"platform {shown:g} m above the sea behind a sheer wall, with no "
+                       "beach, where no river rises and nothing grows; over land the "
+                       "ground inside is levelled to that height. It is named and listed "
+                       "in Edits, where it can be moved, resized or removed")
+    if reading.get("wall"):
+        points, along = wall_points(region)
+        out["wall_edit"] = {"points": points, "road_class": reading["wall"]}
+        label = WALL_KIND_LABELS.get(reading["wall"], "Wall").lower()
+        article = "an" if label[0] in "aeiou" else "a"
+        wall_says = (f"{article} {label} {'along the length of' if along else 'round the edge of'} "
+                     "the shape, added as a Wall edit of its own and named in the "
+                     "world's old tongue unless you name it")
+    for row in reading.get("understood") or []:
+        if reading.get("built_island") and row.get("word") in island_words:
+            row["says"] = island_says
+            row["_addition"] = True
+        elif reading.get("wall") and row.get("word") in wall_words:
+            row["says"] = wall_says
+            row["_addition"] = True
+        elif reading.get("built_island") and _ISLAND_HEIGHT.fullmatch(row.get("word") or ""):
+            # The island's sentence gives its height; only a height out of
+            # range keeps its own note.
+            if "read as" not in row.get("says", ""):
+                row["says"] = ""
+            row["_addition"] = True
+        elif reading.get("built_island") and not row.get("says"):
+            row["_addition"] = True
+    out["keeps_region"] = _other_requests(reading)
+    for row in reading.get("understood") or []:
+        row.pop("_addition", None)
+    return out
+
+
+def additions_sentence(found: Mapping[str, Any]) -> str:
+    """What becomes of the region itself, beside the edits its words add."""
+    if not found.get("built_island_edit") and not found.get("wall_edit"):
+        return ""
+    if found.get("keeps_region"):
+        return (" The region is kept as well, over the same shape, for the rest of "
+                "its words.")
+    return " Nothing else here needs a described region, so none is kept."
 
 
 def _enabled(regions: Iterable[Mapping[str, Any]]):

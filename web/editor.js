@@ -1950,15 +1950,19 @@ class MapEditor {
     };
   }
 
-  addBuiltIsland(corners) {
+  /* The Built island tool's own record, whether drawn with the tool or
+     described as a region ("a built island of stone"): the described one
+     brings its height and name, and leaves the tool's controls alone. */
+  addBuiltIsland(corners, options = null) {
     const preview = window.AtlasSculptPreview;
-    const record = preview.builtIslandRecord(corners, this.builtIslandOptions());
+    const record = preview.builtIslandRecord(corners, options || this.builtIslandOptions());
     if (!record) {
       this.flashFeedback(editorText('A drawn polygon needs at least three corners'));
-      return;
+      return null;
     }
     const prepared = this.recordOperation('elevation_nudges', record);
     this.live?.adoptId?.(prepared);
+    if (options) return prepared;
     const name = document.getElementById('editor-built-name');
     if (name) name.value = '';
     this.flashFeedback(editorText('Built island · {count} corners · {height} above the sea', {
@@ -1967,6 +1971,7 @@ class MapEditor {
     }));
     this.updateToolControls();
     this.scheduleBrushCursor();
+    return prepared;
   }
 
   /** Draw round an island's outline: corners follow the pointer, a few
@@ -7477,17 +7482,7 @@ class MapEditor {
     const name = String(nameInput?.value || '').trim();
     const select = document.getElementById('editor-wall-class')?.value;
     const kind = WALL_KINDS.includes(select) ? select : 'great_wall';
-    const label = name || editorText(ROUTE_KIND_LABELS[kind]);
-    const middle = gesture.points[Math.floor((gesture.points.length - 1) / 2)];
-    this.recordOperation('feature_removals', {
-      domain: 'settlement', action: 'draw', feature_type: 'wall',
-      feature_name: label, feature_action_label: `Draw ${label}`,
-      ...(name ? { name } : {}),
-      // The wall's kind, kept where a road keeps its kind (world/route_kinds.py).
-      road_class: kind,
-      points: gesture.points.map(point => [point.lon, point.lat]),
-      lat: middle.lat, lon: middle.lon,
-    });
+    const label = this.stageWall(gesture.points.map(point => [point.lon, point.lat]), { name, kind });
     if (nameInput) nameInput.value = '';
     this.updateCursor();
     this.updateToolControls();
@@ -7497,6 +7492,23 @@ class MapEditor {
       ? editorText('Staged {label}. Apply rebuilds only the peoples; the terrain stays as it is.', { label })
       : editorText('Staged {label}. Apply rebuilds only the peoples and names it in the old tongue of the world.',
         { label }));
+  }
+
+  /** The Wall tool's record for a line of [lon, lat] points, drawn with
+      the tool or described as a region ("a great wall"). Returns its label. */
+  stageWall(points, { name = '', kind = 'great_wall' } = {}) {
+    const label = name || editorText(ROUTE_KIND_LABELS[kind]);
+    const [lon, lat] = points[Math.floor((points.length - 1) / 2)];
+    this.recordOperation('feature_removals', {
+      domain: 'settlement', action: 'draw', feature_type: 'wall',
+      feature_name: label, feature_action_label: `Draw ${label}`,
+      ...(name ? { name } : {}),
+      // The wall's kind, kept where a road keeps its kind (world/route_kinds.py).
+      road_class: kind,
+      points: points.map(point => [point[0], point[1]]),
+      lat, lon,
+    });
+    return label;
   }
 
   /** A road on the sheet: its line, drawn as the rebuild lays it (straight in
@@ -8371,7 +8383,7 @@ class MapEditor {
         title: editorText('What is here?'),
         // The quoted words are the English ones the reading understands
         // (world/region_briefs.py), so they stay English in every language.
-        description: editorText('{shape}, centred at {lat}°, {lon}°. Say what is here in plain words: "a walled stone city" is built ground no river runs over, "a desert" dries it, "white gypsum sand" or "black volcanic sand" says what its ground is made of, "hills" add modest relief, "a deep lake" digs a basin whose water the climate settles, "delta" makes low marshy ground, "mountains" raise it, "amethyst deposit" pins an author-placed deposit at the centre on land, "metal-rich mountains" raise ground and place rich metal deposits inside it, "do not change this" keeps it. After rebuilding, turn on Deposits to see the mineral pins.',
+        description: editorText('{shape}, centred at {lat}°, {lon}°. Say what is here in plain words: "a walled stone city" is built ground no river runs over, "a desert" dries it, "white gypsum sand" or "black volcanic sand" says what its ground is made of, "hills" add modest relief, "a deep lake" digs a basin whose water the climate settles, "delta" makes low marshy ground, "mountains" raise it, "a built island 6 m" makes it a paved stone platform behind a sea wall, "a great wall" draws a wall round it or along a long shape, "amethyst deposit" pins an author-placed deposit at the centre on land, "metal-rich mountains" raise ground and place rich metal deposits inside it, "do not change this" keeps it. After rebuilding, turn on Deposits to see the mineral pins.',
           // The question shows the centre to 0.01° (about a kilometre); the
           // shape keeps six places.
           { shape: shapeText, lat: lat.toFixed(2), lon: lon.toFixed(2) }),
@@ -8389,15 +8401,40 @@ class MapEditor {
       const reading = await this.readRegionDescription(text, shape);
       if (!this.isCurrent(lifecycle)) return;
       if (reading === null) return;
+      // "A built island" and "a great wall" are edits of their own, added
+      // through those tools' records (world/region_briefs.additions); a
+      // blank name is drawn in the local tongue, as the tools' are.
+      const island = reading.built_island_edit || null;
+      const wall = reading.wall_edit && this.currentWorldId ? reading.wall_edit : null;
       const name = await app.requestTextInput({
-        title: editorText('Name this region'),
+        title: island ? editorText('Name this built island')
+          : wall ? editorText('Name this wall') : editorText('Name this region'),
         description: reading.reading
           || editorText('Leave this blank to use what CartoVox read it as.'),
-        initial: reading.kind || '',
-        confirmLabel: editorText('Add region'),
+        initial: island || wall ? '' : (reading.kind || ''),
+        confirmLabel: island ? editorText('Add built island')
+          : wall ? editorText('Add wall') : editorText('Add region'),
       });
       if (!this.isCurrent(lifecycle)) return;
       if (name === null) return;
+      const given = String(name || '').trim();
+      const added = [];
+      if (island && this.addBuiltIsland(island.corners, { heightM: island.height_m ?? '', name: given })) {
+        added.push(given || editorText('Built island'));
+      }
+      if (wall) {
+        added.push(this.stageWall(wall.points, { name: island ? '' : given, kind: wall.road_class }));
+        this.renderPendingList?.();
+      }
+      if (added.length) {
+        this.updateToolControls();
+        this.refreshImmediatePreview();
+      }
+      if (added.length && reading.keeps_region === false) {
+        this.flashFeedback(editorText('Added {names} to your edits',
+          { names: added.join(' · ') }));
+        return;
+      }
 
       const described = {
         shape: region.shape, lat, lon, text: String(text).trim(),

@@ -108,4 +108,5 @@ def test_every_example_the_region_prompt_offers_is_read_in_full():
     assert "a walled stone city" in examples and len(examples) >= 4
     for example in examples:
         reading = region_briefs.read_description(example)
-        assert reading["kind"] and not reading["unread"], example
+        # A wall is an edit of its own, not a kind of region.
+        assert (reading["kind"] or reading["wall"]) and not reading["unread"], example

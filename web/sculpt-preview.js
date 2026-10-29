@@ -316,7 +316,9 @@
       description: 'Drag out a circle or rectangle, or click the corners of any shape, and '
         + 'say what belongs there. Words CartoVox knows place a region on the map and can '
         + 'move the ground under it (you see that live); the rest is kept as your own words. '
-        + '"Keep this ground as it is" over a drawn shape keeps exactly that shape.',
+        + '"Keep this ground as it is" over a drawn shape keeps exactly that shape. "A built '
+        + 'island" makes the shape one and "a great wall" draws a wall round it or along it, each '
+        + 'listed in Edits as if drawn with its own tool.',
       instruction: 'Press where it goes and drag to size it — "this island is volcanic", "there '
         + 'needs to be a cave system here". A plain click uses the Size slider. For a polygon, '
         + 'click each corner and close it on the first.',
