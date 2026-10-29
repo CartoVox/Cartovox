@@ -630,7 +630,10 @@ def generated_fields(world_dir: str, number: int, names: Iterable[str]) -> Dict[
     fy, fx = crop.local(lat, lon)
     kept = stored_fields()
     for name in names:
-        dtype = np.dtype(kept.get(name, np.float32))
+        # A field the tiles do not keep takes the world's own type, so a
+        # class such as a realm id is read from its nearest cell, never
+        # blended into ids that do not exist.
+        dtype = np.dtype(kept.get(name, world[name].dtype if name in world else np.float32))
         if name not in world:
             out[name] = np.zeros(frame.shape, dtype=dtype)
         elif dtype == np.bool_:
