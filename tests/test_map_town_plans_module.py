@@ -110,7 +110,7 @@ def test_a_plan_shows_at_eighty_pixels_and_goes_below_sixty_four():
     assert result["prefetch"] < result["hide"]
 
 
-def test_the_zoom_reaches_street_scale_only_on_maps_with_towns():
+def test_every_tiled_map_zooms_to_street_scale():
     result = _run(f"""
       const workspace = require({json.dumps((WEB / 'map-workspace.js').as_posix())});
       const street = plans.streetZoom(1340, 6100);

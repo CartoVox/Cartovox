@@ -1178,6 +1178,7 @@
       const bounds = hd.shown || hd.bounds;
       if (!plate || !bounds) return 0;
       const wanted = (bounds.east - bounds.west) / 360 * plate.width * (win.devicePixelRatio || 1);
+      if (!(wanted > 0)) return 0;
       return Math.min(HD_MAX_PIXELS, 2 ** Math.ceil(Math.log2(Math.max(64, wanted))));
     }
 
@@ -1280,7 +1281,9 @@
       hd.shown = bounds;
       const pixels = hdPixels();
       hd.shown = was;
-      const base = `/api/worlds/${encodeURIComponent(id)}/downscale/image?${query}&px=${pixels}`;
+      // No width while the map is being laid out: the plate as simulated.
+      const base = `/api/worlds/${encodeURIComponent(id)}/downscale/image?${query}`
+        + (pixels > 0 ? `&px=${pixels}` : '');
       const url = `${base}&style=${encodeURIComponent(hd.style)}`;
       const request = hd.request;
       if (!hd.shown) hd.img.classList.add('is-loading');
@@ -1591,7 +1594,9 @@
         real.timer = win.setTimeout(() => {
           real.timer = null;
           const s = appState();
-          if (s.isPanning || s.zoomDrag) syncRealDetail(); else showRealDetail();
+          // A map turned or reprojected since is left as it is: refining it
+          // by itself would reset the view to draw on the flat map.
+          if (s.isPanning || s.zoomDrag || !hdUsesFlatMap()) syncRealDetail(); else showRealDetail();
         }, 700);
       }
       // The HD card, when it is up, is where its region is managed.

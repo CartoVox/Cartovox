@@ -373,8 +373,9 @@
       stage = { width: host.clientWidth, height: host.clientHeight };
       const radius = planetRadiusKm();
       const st = appState();
-      st.mapStreetZoom = index && (index.plans.length || index.unplanned.length)
-        ? streetZoom(plate.width, radius) : null;
+      // Every tiled map zooms to street scale, towns or none: the tiles are
+      // drawn for the screen at any zoom (world/map_tiles.py MAX_LEVEL).
+      st.mapStreetZoom = index ? streetZoom(plate.width, radius) : null;
       // The layer stays at the stage's corner (see placement).
       if (!ensureLayer()) return false;
       for (const plan of plans.values()) {

@@ -331,6 +331,9 @@ def _drawn_shapes(world_dir: str, cells: np.ndarray) -> list:
         except (TypeError, ValueError):
             continue
         inside = polygon_mask(grid, corners)
+        if not inside.any():
+            # Smaller than a cell: the world holds no ground of it to draw.
+            continue
         agree = np.where(inside, cells == land, cells != land)
         corners = np.asarray(corners, dtype=float)
         shapes.append({"corners": corners, "land": land, "agree": agree.astype(np.float32)})
