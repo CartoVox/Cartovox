@@ -239,6 +239,8 @@
       // woodland -- what a window pixel samples between four cells.
       this.cells = null;
       this.onChange = options.onChange || (() => {});
+      // After every repaint: the layers over the edits follow the ground.
+      this.onPaint = options.onPaint || (() => {});
       this.worldId = null;
       this.revision = null;
       this.loading = null;
@@ -268,6 +270,9 @@
       // (null when there are none), and each stroke's painted land area.
       this.woodland = null;
       this.woodlandAreas = new Map();
+      // Held for Before/After (sculpt-changes.js): draw the saved ground,
+      // without the pending edits, in the same colours and light.
+      this.before = false;
     }
 
     get ready() { return Boolean(this.grid && this.committed); }
@@ -556,6 +561,22 @@
       return this.stroke ? this.stroke.display : this.committed;
     }
 
+    /** The field drawn: the saved ground while Before is held. */
+    displayField() {
+      return this.before ? this.saved : this.current();
+    }
+
+    /** Draw the saved ground (true) or the ground with the edits (false). */
+    setBefore(before) {
+      const next = Boolean(before);
+      if (next === this.before) return;
+      this.before = next;
+      this.colour = null;
+      if (!this.grid) return;
+      if (this.detail) this.detailFull = true;
+      this.markDirty(0, this.grid.h - 1);
+    }
+
     /* ----- painting ----------------------------------------------------- */
 
     beginStroke(template) {
@@ -758,7 +779,7 @@
         c0..c1, only those columns of them. */
     colourRows(r0, r1, c0 = -1, c1 = -1) {
       const { grid } = this;
-      const field = this.current();
+      const field = this.displayField();
       if (!this.colour) {
         this.colour = new Uint8ClampedArray(grid.size * 4);
         this.cells = {
@@ -778,7 +799,7 @@
       const { w, h } = grid;
       const half = Math.trunc(w / 2);
       const change = this.view === 'change';
-      const woodland = Boolean(this.woodland || this.woodlandStroke());
+      const woodland = !this.before && Boolean(this.woodland || this.woodlandStroke());
       // Hatching a few cells apart, in grid cells so it stays on the ground
       // through every projection and zoom.
       const period = Math.max(4, Math.round(w / 240));
@@ -789,7 +810,7 @@
       // that has sunk since the last flood reads by the saved hollows until
       // the next one.
       const hollow = this.hollow;
-      const water = this.water;
+      const water = this.before ? null : this.water;
       const wet = (index, height) => {
         if (!(height <= 0)) return false;
         const code = water ? water[index] : 0;
@@ -1072,6 +1093,7 @@
         this.detailFull = false;
         this.paintDetail(0, this.grid.h - 1);
       }
+      this.onPaint();
     }
 
     /** Repaint the whole-plate canvas for grid rows r0..r1 (and, given
@@ -1164,7 +1186,7 @@
       }
       const boxed = c0 >= 0;
       const ink = this.view !== 'change';
-      const woodland = Boolean(this.woodland || this.woodlandStroke());
+      const woodland = !this.before && Boolean(this.woodland || this.woodlandStroke());
       if (ink && woodland && this.detailShare?.length !== width * height) {
         this.detailShare = new Float32Array(width * height);
       }
@@ -1243,13 +1265,13 @@
         sharp tile. Over the map (the Change view) the woodland hatch is laid
         here; on the terrain it waits for the shore ink (pixelFinisher). */
     pixelShader() {
-      const field = this.current();
+      const field = this.displayField();
       const saved = this.saved;
       const { gx, gy, lowWet, share } = this.cells;
       const data = this.detailImage.data;
       const mask = this.detailMask;
       const change = this.view === 'change';
-      const woodland = Boolean(this.woodland || this.woodlandStroke());
+      const woodland = !this.before && Boolean(this.woodland || this.woodlandStroke());
       const painted = woodland && !change ? this.detailShare : null;
       const period = Math.max(4, Math.round(this.grid.w / 240));
       const band = Math.max(2, Math.round(period / 2));
@@ -1343,5 +1365,12 @@
     return [Math.min(a[0], b[0]), Math.max(a[1], b[1])];
   }
 
-  return { LiveSculpt, decodeField, seaWater, LAND_STOPS, SEA_STOPS, BELOW_SEA_LAND, WOODLAND_MIN_REACH };
+  /* The ramps and the sun the cells are shaded with, for the fine patch
+     over edited ground (sculpt-fine-patch.js), so it reads as the same map. */
+  const palette = Object.freeze({
+    LAND_RAMP, SEA_RAMP, BELOW_SEA_LAND, rampIndex, HILLSHADE_EXAGGERATION,
+    SUN_SIN, SUN_COS, SUN_SIN_AZ, SUN_COS_AZ,
+  });
+
+  return { LiveSculpt, decodeField, seaWater, LAND_STOPS, SEA_STOPS, BELOW_SEA_LAND, WOODLAND_MIN_REACH, palette };
 }));

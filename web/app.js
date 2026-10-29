@@ -721,6 +721,21 @@ window.AtlasEditorBridge = Object.freeze({
   // A shape finer than the world's cells is sculpted on a refined child
   // map of its spot (regional-projects.js).
   refineChildMapAt: place => regionalProjectsDomain.createAt(place),
+  // The Sculptor's "Show on map" frames its pending edits in the map the
+  // author is reading (sculpt-changes.js): a point in the plate's layout
+  // space, centred at that zoom, with no change of map view.
+  frameMapPoint: (point, zoom) => {
+    const stage = document.getElementById('map-container');
+    const next = stage && window.AtlasMapWorkspace?.focusPoint?.({
+      zoom, minimumZoom: 1, point, stageWidth: stage.clientWidth, stageHeight: stage.clientHeight,
+    });
+    if (!next) return false;
+    state.mapZoom = next.zoom;
+    state.mapPan = next.pan;
+    mapInteractionsDomain.clampPan();
+    mapInteractionsDomain.updateTransform();
+    return true;
+  },
   // Realms & settlements (realms-control.js), for the Sculptor, the Lore
   // editor and the command palette.
   realms: realmsApi,

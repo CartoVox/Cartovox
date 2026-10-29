@@ -161,6 +161,8 @@ class MapEditor {
     this.toolMemory = {};
     this.gesture = null;
     this.live = null;
+    // What the pending edits change, drawn crisp over the map (sculpt-changes.js).
+    this.changes = null;
     this.liveView = 'terrain';
     this.regionTerrain = new Map();
     /* Realms traced with the Realm tool: saved on the world's realm roster,
@@ -253,7 +255,11 @@ class MapEditor {
         detailCanvas: document.getElementById('sculpt-live-detail'),
         fetch: (...args) => this.request(...args),
         onChange: state => { if (this.isCurrent(epoch)) this.liveChanged(state); },
+        onPaint: () => { if (this.isCurrent(epoch)) this.changes?.sync(); },
       });
+    }
+    if (!this.changes && window.AtlasSculptChanges) {
+      this.changes = new window.AtlasSculptChanges.SculptChanges({ editor: this });
     }
     this.bindEvents();
     this.workspace = window.AtlasSculptWorkspace?.mount();
@@ -376,6 +382,8 @@ class MapEditor {
     if (this.live?.frame) window.cancelAnimationFrame(this.live.frame);
     this.live?.unload();
     this.live = null;
+    this.changes?.dispose();
+    this.changes = null;
     // Cancel the unfinished pointer gesture, retaining all staged edits and
     // history. Disposing must never turn half a stroke into a saved edit.
     this.gesture = null;
@@ -3448,6 +3456,7 @@ class MapEditor {
     const canvas = document.getElementById('sculpt-live-canvas');
     const detail = document.getElementById('sculpt-live-detail');
     if (!canvas || !this.live) return;
+    this.changes?.sync();
     const visible = this.liveVisible();
     canvas.classList.toggle('hidden', !visible);
     canvas.classList.toggle('is-change', this.liveView === 'change');
@@ -8525,6 +8534,7 @@ class MapEditor {
     const savedPins = this.unbuiltPinCount();
     const count = pendingCount + appliedChanges + savedPins;
     this.workspace?.syncCount?.(count);
+    this.changes?.sync();
     if (badge) {
       // The count as data too: the tool's header reads it, not the words
       // (web/world-workspace.js sculptScopeState).

@@ -444,3 +444,53 @@
   grid-column: 1; grid-row: auto; flex-wrap: wrap;
 }
 }
+
+/* What the pending edits change (sculpt-changes.js): the changed ground at
+   the screen's resolution over the live terrain, crisp outlines over it, a
+   bar on the map to count, find and compare them. The outline's colours are
+   content, set on the strokes themselves. */
+@layer workspaces {
+.sculpt-fine-layer {
+  position: absolute; left: 0; top: 0; z-index: 1;
+  overflow: hidden; pointer-events: none;
+  transition: opacity .9s ease;
+}
+.sculpt-fine-tile { position: absolute; image-rendering: auto; }
+.sculpt-change-outline {
+  position: absolute; left: 0; top: 0; z-index: 4;
+  overflow: visible; pointer-events: none;
+  transition: opacity .9s ease;
+}
+/* Widths and dashes are set on the lines, divided by the map's zoom, so
+   they stay as wide on screen at any zoom; before the edits, the outline
+   stays as a dashed reminder of where to look. */
+.sculpt-change-outline path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.sculpt-change-outline .sculpt-change-path { opacity: .9; }
+#map-container.is-sculpt-before .sculpt-fine-layer { visibility: hidden; }
+.sculpt-fine-layer.is-fading,
+.sculpt-change-outline.is-fading { opacity: 0; }
+.sculpt-change-outline.is-pulse { animation: sculpt-change-pulse 1.2s ease 2; }
+@keyframes sculpt-change-pulse { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) {
+  .sculpt-fine-layer, .sculpt-change-outline { transition: none; }
+  .sculpt-change-outline.is-pulse { animation: none; }
+}
+.sculpt-change-bar {
+  /* Bottom centre, clear of the map's dock and its scale. */
+  position: absolute; left: 50%; bottom: 112px; z-index: 6;
+  transform: translateX(-50%);
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+  gap: var(--space-1) var(--space-2); max-width: calc(100% - 24px);
+  padding: 6px var(--space-3);
+  border: 1px solid var(--dock-line-strong);
+  background: var(--dock-surface); color: var(--dock-ink);
+  box-shadow: var(--shadow-instrument); backdrop-filter: blur(14px);
+  font: 500 var(--text-xs)/1.3 var(--sans);
+}
+.sculpt-change-bar[hidden] { display: none; }
+.sculpt-change-bar .sculpt-change-count { white-space: nowrap; }
+.sculpt-change-bar .sculpt-change-heat {
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+}
+#sculpt-change-before[aria-pressed="true"] { color: var(--dock-accent-hi); }
+}
