@@ -133,7 +133,8 @@ def _source(world_dir: str, stamp: str):
     from .sea_basins import land_heights
     from .deltas import fan_coverage, plain_mask, drawing_sites, distributaries
     from .render import _split_wrapped_geometry
-    from .river_display import ends_in_sea, heights_sea, meet_the_sea, point_drainage
+    from .river_display import (ends_in_sea, heights_sea, mask_sea, meet_the_sea,
+                                point_drainage, through_hidden_lakes)
     from .dynamic_map_controls import dynamic_map_spec
 
     grid, cfg, z, land, hydro, _biomes, _canopy = load_scaled_world(world_dir, 1)
@@ -166,21 +167,31 @@ def _source(world_dir: str, stamp: str):
     source.blocked = blocked
     source.courses = []
     is_sea = heights_sea(land_heights(source))
+    ended = []
     for reach in hydro.river_reaches:
+        geometry = np.asarray(reach["geometry_xy"], dtype=float)
+        ended.append(dict(reach, point_drainage=point_drainage(reach, len(geometry)),
+                          geometry_xy=meet_the_sea(geometry, is_sea, 1.0,
+                                                   mouth=ends_in_sea(reach, None), width=grid.w)))
+    # A river runs on across a lake the tiles do not paint, so only the
+    # painted water cuts its line (world/river_display.through_hidden_lakes).
+    # The join is drawn with the reach it leaves, at that reach's drainage.
+    shown_water = source.displayed.lake | source.displayed.salt_pan
+    source.course_blocked = shown_water
+    for reach in through_hidden_lakes(ended, cell=1.0, shown_water=mask_sea(~shown_water),
+                                      is_sea=is_sea, width=grid.w):
         q = max(float(reach.get("mean_discharge_m3s", 0)), 0.01)
         order = max(int(reach.get("stream_order", 1)), 1)
         weight = float(np.clip(0.48 + 0.18 * order + 0.16 * np.log10(q + 1), 0.62, 2.8))
-        geometry = np.asarray(reach["geometry_xy"], dtype=float)
-        drainage = point_drainage(reach, len(geometry))
-        points = meet_the_sea(geometry, is_sea, 1.0, mouth=ends_in_sea(reach, None),
-                              width=grid.w)
+        points = reach["geometry_xy"]
+        drainage = reach["point_drainage"]
         if drainage is not None:
             drainage = drainage[np.minimum(np.arange(len(points)), len(drainage) - 1)]
         source.courses.append((points, drainage, weight))
     source.level_runs = {}
     source.runs = []
     for points, _drainage, weight in source.courses:
-        for part in _split_wrapped_geometry(points, grid.w, excluded=blocked):
+        for part in _split_wrapped_geometry(points, grid.w, excluded=source.course_blocked):
             source.runs.append((np.asarray(part, dtype=float), weight))
     source.extra_runs = []
     if not source.runs and np.any(source.is_river):
@@ -501,7 +512,8 @@ def _runs_at(source, sheet_width: int):
             if not reached[-1]:
                 continue
             points = points[int(np.argmax(reached)):]
-        for part in _split_wrapped_geometry(points, source.columns, excluded=source.blocked):
+        for part in _split_wrapped_geometry(points, source.columns,
+                                            excluded=source.course_blocked):
             runs.append((np.asarray(part, dtype=float), weight))
     runs.extend(source.extra_runs)
     with _LOCK:

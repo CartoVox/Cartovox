@@ -27,6 +27,9 @@ REGIME_NAMES = {
 # These are physical, cross-world thresholds rather than percentiles.  A lake
 # therefore does not disappear merely because another world happens to contain
 # more lakes.  Named lakes are always retained independently of these values.
+# ``terminus_catchment_km2``: a closed lake or pan gathering this much land's
+# water is where a river ends, and is drawn however small, or the river would
+# seem to stop on open ground.
 DISPLAY_PROFILES = {
     "scientific": {
         "description": "Every solved lake and seasonal pan.",
@@ -35,6 +38,7 @@ DISPLAY_PROFILES = {
         "support_area_km2": 0.0,
         "maximum_depth_m": 0.0,
         "residence_time_years": 0.0,
+        "terminus_catchment_km2": 0.0,
     },
     "balanced": {
         "description": "Named and physically significant lakes for general maps.",
@@ -43,6 +47,7 @@ DISPLAY_PROFILES = {
         "support_area_km2": 12000.0,
         "maximum_depth_m": 60.0,
         "residence_time_years": 8.0,
+        "terminus_catchment_km2": 25000.0,
     },
     "major": {
         "description": "Named landmarks and major inland waters only.",
@@ -51,6 +56,7 @@ DISPLAY_PROFILES = {
         "support_area_km2": 50000.0,
         "maximum_depth_m": 120.0,
         "residence_time_years": 25.0,
+        "terminus_catchment_km2": 100000.0,
     },
 }
 
@@ -155,7 +161,8 @@ def _outlet_status(grid, cells: np.ndarray, regime: str, node: Any,
 def _retained(profile: str, thresholds: Mapping[str, float], *, named: bool,
               regime: str, area_km2: float, maximum_depth_m: float,
               hydrologically_open: bool,
-              residence_time_years: float | None) -> tuple[bool, str]:
+              residence_time_years: float | None,
+              catchment_km2: float = 0.0) -> tuple[bool, str]:
     if profile == "scientific":
         return True, "scientific"
     if named:
@@ -165,6 +172,9 @@ def _retained(profile: str, thresholds: Mapping[str, float], *, named: bool,
         "seasonal_area_km2" if seasonal else "area_km2"])
     if area_km2 >= area_threshold:
         return True, "area"
+    if (not hydrologically_open
+            and catchment_km2 >= float(thresholds["terminus_catchment_km2"])):
+        return True, "river_terminus"
     if area_km2 < float(thresholds["support_area_km2"]):
         return False, "below_threshold"
     if maximum_depth_m >= float(thresholds["maximum_depth_m"]):
@@ -206,6 +216,11 @@ def select_lakes_for_display(grid, hydrology: Any, names: Mapping | None = None,
         depth = np.asarray(depth, dtype=float)
     else:
         depth = None
+    drainage = getattr(hydrology, "drainage_km2", None)
+    if drainage is not None and np.asarray(drainage).shape == water.shape:
+        flat_drainage = np.asarray(drainage, dtype=float).ravel()
+    else:
+        flat_drainage = None
     outlet = getattr(hydrology, "lake_outlet", None)
     if outlet is not None and np.asarray(outlet).shape == water.shape:
         outlet = np.asarray(outlet, dtype=bool)
@@ -253,6 +268,9 @@ def select_lakes_for_display(grid, hydrology: Any, names: Mapping | None = None,
             maximum_depth_m=maximum_depth_m,
             hydrologically_open=is_open,
             residence_time_years=residence,
+            # The land draining into it: the most any of its cells gathers.
+            catchment_km2=(float(flat_drainage[cells].max())
+                           if flat_drainage is not None and cells.size else 0.0),
         )
         if keep:
             shown_ids.add(identity)

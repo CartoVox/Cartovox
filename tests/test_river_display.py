@@ -139,7 +139,7 @@ def test_a_tile_reveals_more_rivers_at_each_zoom_level():
         courses.append((reach["geometry_xy"], drainage, 1.0))
     source = SimpleNamespace(courses=courses, level_runs={}, extra_runs=[], runs=[],
                              radius_km=6371.0, columns=40,
-                             blocked=np.zeros((4, 40), dtype=bool))
+                             course_blocked=np.zeros((4, 40), dtype=bool))
     counts = [len(map_tiles._runs_at(source, 1024 * 2 ** level))
               for level in range(map_tiles.MAX_LEVEL + 1)]
     assert counts == sorted(counts) and counts[0] < counts[-1] == 4
@@ -191,3 +191,53 @@ def test_a_window_of_real_detail_swings_its_channels_and_ends_them_at_the_sea():
     # The shore column drains into the sea, not along the coast.
     shore = np.flatnonzero((land & (xx == 79)).reshape(-1))
     assert not land.reshape(-1)[after[shore]].any()
+
+
+def _straight(x0, x1, y=5.5, samples=rc.SAMPLES_PER_CELL):
+    count = 1 + samples * int(round(abs(x1 - x0)))
+    return np.column_stack((np.linspace(x0, x1, count), np.full(count, y)))
+
+
+def test_a_river_is_carried_across_a_lake_the_map_hides():
+    # A river enters a small lake (columns 10-12) and leaves it at its outlet.
+    inflow = {"id": 0, "geometry_xy": _straight(2.5, 9.5), "lake_outlet_reach": 1,
+              "through_lakes": [0], "downstream_reach": -1}
+    outflow = {"id": 1, "geometry_xy": _straight(13.5, 20.5), "downstream_reach": -1}
+    hidden = np.zeros((12, 40), dtype=bool)
+    shown = hidden.copy()
+    shown[4:7, 10:13] = True
+    sea = rd.mask_sea(np.ones((12, 40), dtype=bool))
+    # The lake is drawn: the river ends at its shore, the outflow starts at its outlet.
+    kept = rd.through_hidden_lakes([inflow, outflow], cell=1.0,
+                                   shown_water=rd.mask_sea(~shown), is_sea=sea)
+    assert kept[0] is inflow
+    # The lake is hidden: the river runs on across it to the outflow's first point.
+    joined = rd.through_hidden_lakes([inflow, outflow], cell=1.0,
+                                     shown_water=rd.mask_sea(~hidden), is_sea=sea)
+    line = np.asarray(joined[0]["geometry_xy"])
+    assert joined[0]["through_hidden_lake"]
+    assert np.allclose(line[:len(inflow["geometry_xy"])], inflow["geometry_xy"])
+    assert np.allclose(line[-1], outflow["geometry_xy"][0])
+    assert np.all(np.linalg.norm(np.diff(line, axis=0), axis=1) < 1.0)
+    # Never over the sea, and never further than a small lake can span.
+    coast = np.ones((12, 40), dtype=bool)
+    coast[5, 11] = False
+    assert "through_hidden_lake" not in rd.through_hidden_lakes(
+        [inflow, outflow], cell=1.0, shown_water=rd.mask_sea(~hidden),
+        is_sea=rd.mask_sea(coast))[0]
+    far = dict(outflow, geometry_xy=_straight(9.5 + rd.BRIDGE_MAX_CELLS + 1, 39.5))
+    assert "through_hidden_lake" not in rd.through_hidden_lakes(
+        [inflow, far], cell=1.0, shown_water=rd.mask_sea(~hidden), is_sea=sea)[0]
+
+
+def test_a_join_across_a_hidden_lake_follows_the_seam():
+    inflow = {"id": 0, "geometry_xy": _straight(34.5, 38.5), "lake_outlet_reach": 1}
+    outflow = {"id": 1, "geometry_xy": _straight(1.5, 6.5)}
+    dry = rd.mask_sea(np.ones((12, 40), dtype=bool))
+    joined = rd.through_hidden_lakes([inflow, outflow], cell=1.0, shown_water=dry,
+                                     is_sea=dry, width=40)
+    bridge = np.asarray(joined[0]["geometry_xy"])[len(inflow["geometry_xy"]):]
+    assert len(bridge) and np.all((bridge[:, 0] >= 0.0) & (bridge[:, 0] < 40.0))
+    # Short steps across the seam, not a line back across the map.
+    steps = np.abs(np.diff(bridge[:, 0]))
+    assert np.all(np.minimum(steps, 40.0 - steps) < 1.0)

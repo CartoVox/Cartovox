@@ -264,9 +264,13 @@ def _river_overlay(grid, hydro, cfg, supersample=3,
     scale = max(1, int(supersample), -(-target[0] // max(grid.w, 1)))
     overlay = Image.new("RGBA", (grid.w * scale, grid.h * scale), (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay, "RGBA")
+    # The standing water this sheet paints: a river is carried across a lake
+    # the sheet hides (``_sheet_river_reaches``), so only shown water cuts it.
+    shown_water = _shown_water(grid, hydro, cfg)
     excluded = (
-        np.asarray(getattr(hydro, "lake", np.zeros((grid.h, grid.w))), dtype=bool)
-        | np.asarray(getattr(hydro, "salt_pan", np.zeros((grid.h, grid.w))), dtype=bool)
+        (shown_water if shown_water is not None else
+         np.asarray(getattr(hydro, "lake", np.zeros((grid.h, grid.w))), dtype=bool)
+         | np.asarray(getattr(hydro, "salt_pan", np.zeros((grid.h, grid.w))), dtype=bool))
         # Built ground a river runs under in culverts.
         | np.asarray(getattr(hydro, "channel_exclusion_mask",
                              np.zeros((grid.h, grid.w))), dtype=bool)
@@ -320,7 +324,7 @@ def _river_overlay(grid, hydro, cfg, supersample=3,
                                   width=max(1, int(round((core + extra) * scale))),
                                   joint="curve")
 
-    reaches = _sheet_river_reaches(grid, hydro, land, target)
+    reaches = _sheet_river_reaches(grid, hydro, land, target, shown_water=shown_water)
     if reaches:
         def stroke_width(reach):
             q = max(float(reach.get("mean_discharge_m3s", 0.0)), 0.01)
@@ -409,17 +413,31 @@ def _river_overlay(grid, hydro, cfg, supersample=3,
     return overlay
 
 
-def _sheet_river_reaches(grid, hydro, land, target):
+def _shown_water(grid, hydro, cfg):
+    """The lakes and salt pans a sheet paints (world/lake_display.py), or
+    None for a hydrology without lakes on this grid."""
+    lake = getattr(hydro, "lake", None)
+    if lake is None or np.shape(lake) != (grid.h, grid.w):
+        return None
+    from .lake_display import select_lakes_for_display
+    displayed = getattr(hydro, "displayed_lakes", None) or select_lakes_for_display(
+        grid, hydro, names=getattr(hydro, "names", None),
+        profile=getattr(cfg, "lake_display_profile", "balanced"))
+    return np.asarray(displayed.lake, dtype=bool) | np.asarray(displayed.salt_pan, dtype=bool)
+
+
+def _sheet_river_reaches(grid, hydro, land, target, shown_water=None):
     """The reaches a sheet of ``target`` pixels draws, ended at its coast.
 
     The rivers drawn follow the sheet's scale (world/river_display.py), and
     each course that reaches the sea stops at the coast this sheet draws,
     meeting it square on, rather than running on over the water. Courses
     are in the units of ``grid``, the sheet's own (a denser drawing's
-    reaches are scaled to it).
+    reaches are scaled to it). Given the water the sheet paints
+    (``shown_water``), a river is carried across a lake the sheet hides.
     """
     from .river_display import (drawn_reaches, drawn_threshold_km2, ends_in_sea,
-                                mask_sea, meet_the_sea)
+                                mask_sea, meet_the_sea, through_hidden_lakes)
     reaches = list(getattr(hydro, "river_reaches", None) or [])
     if not reaches:
         return []
@@ -444,6 +462,9 @@ def _sheet_river_reaches(grid, hydro, land, target):
         drawn = meet_the_sea(np.asarray(geometry, dtype=float), is_sea, cell,
                              mouth=ends_in_sea(reach, native), width=grid.w)
         out.append(dict(reach, geometry_xy=drawn))
+    if shown_water is not None and np.shape(shown_water) == (grid.h, grid.w):
+        out = through_hidden_lakes(out, cell=cell, shown_water=mask_sea(~shown_water),
+                                   is_sea=is_sea, width=grid.w)
     return out
 
 

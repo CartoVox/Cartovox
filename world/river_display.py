@@ -148,6 +148,89 @@ def drawn_reaches(reaches: Iterable[Dict[str, Any]], threshold_km2: float, *,
     return shown
 
 
+def through_hidden_lakes(reaches: Iterable[Dict[str, Any]], *, cell: float,
+                         shown_water: Callable[[np.ndarray], np.ndarray],
+                         is_sea: Optional[Callable[[np.ndarray], np.ndarray]] = None,
+                         width: Optional[float] = None) -> List[Dict[str, Any]]:
+    """Drawn reaches carried across the lakes the drawing hides.
+
+    A channel stops at a lake's shore and the river leaving the lake starts
+    at its outlet; a map that does not paint a small lake (world/lake_display)
+    showed a river ending on open ground and another beginning a few cells
+    on. Each reach whose water runs on through such a lake
+    (``lake_outlet_reach``) to a reach that is drawn is joined to it by a
+    curve leaving along its own last leg and arriving along the outlet
+    reach's first, as a printed map draws a river through a lake too small
+    to show. A gap longer than ``BRIDGE_MAX_CELLS``, or a join that would
+    cross a lake the drawing shows or the sea, is left as it is.
+
+    ``reaches`` are the reaches drawn, with ``geometry_xy`` in drawing
+    units; ``cell`` is the drawing units of one simulation cell; the two
+    callables say which points are drawn standing water and sea. ``width``,
+    the drawing's width, lets a join cross the seam. Returned reaches are
+    shallow copies where joined (``through_hidden_lake``).
+    """
+    rows = list(reaches)
+    by_id = {int(reach.get("id", index)): reach for index, reach in enumerate(rows)}
+    out = []
+    for reach in rows:
+        target = by_id.get(int(reach.get("lake_outlet_reach", -1)))
+        bridge = None
+        if target is not None and target is not reach:
+            bridge = _lake_bridge(reach.get("geometry_xy"), target.get("geometry_xy"),
+                                  cell, shown_water, is_sea, width)
+        if bridge is None:
+            out.append(reach)
+            continue
+        points = np.asarray(reach["geometry_xy"], dtype=float)
+        out.append(dict(reach, geometry_xy=np.vstack([points, bridge]),
+                        through_hidden_lake=True))
+    return out
+
+
+#: The longest join, in simulation cells, across a lake a drawing hides. A
+#: hidden lake is small (under 24,000 km2 on a balanced map), so its inlet
+#: and outlet lie a few cells apart.
+BRIDGE_MAX_CELLS = 12.0
+
+
+def _lake_bridge(own, onward, cell, shown_water, is_sea, width):
+    """The points joining the end of ``own`` to the start of ``onward``,
+    the end excluded and the start included, or None."""
+    if own is None or onward is None or len(own) < 2 or len(onward) < 2 or cell <= 0.0:
+        return None
+    own = np.asarray(own, dtype=float)
+    onward = np.asarray(onward, dtype=float)
+    start, end = own[-1], onward[0].copy()
+    if width:
+        end[0] += width * round((start[0] - end[0]) / width)
+    span = float(np.linalg.norm(end - start))
+    if span <= 1e-9:
+        return None
+    if span > BRIDGE_MAX_CELLS * cell:
+        return None
+    leaving = own[-1] - own[-2]
+    arriving = onward[1] - onward[0]
+    if width:
+        leaving[0] -= width * round(leaving[0] / width)
+        arriving[0] -= width * round(arriving[0] / width)
+    leaving_norm = float(np.linalg.norm(leaving))
+    arriving_norm = float(np.linalg.norm(arriving))
+    if leaving_norm <= 1e-9 or arriving_norm <= 1e-9:
+        return None
+    count = max(4, int(math.ceil(6.0 * span / cell)))
+    bridge = _hermite(start, leaving / leaving_norm * span, end,
+                      arriving / arriving_norm * span, count)
+    probe = bridge.copy()
+    if width:
+        probe[:, 0] = np.mod(probe[:, 0], width)
+    if np.asarray(shown_water(probe)).any():
+        return None
+    if is_sea is not None and np.asarray(is_sea(probe)).any():
+        return None
+    return probe if width else bridge
+
+
 def ends_in_sea(reach: Dict[str, Any], land: Optional[np.ndarray]) -> bool:
     """Whether the routing ends a reach in the sea: its last cell is not
     land. A saved reach says so itself (``ends_in_sea``)."""

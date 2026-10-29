@@ -181,3 +181,21 @@ def test_generation_controls_explain_that_lake_detail_is_presentation_only():
     assert "lake data stays complete" in markup
     assert "lakeDisplayProfile" in script
     assert "lake_profile" in script
+
+
+def test_a_closed_lake_a_river_ends_in_is_drawn_however_small():
+    # Lake 5 (7,000 km2, shallow, closed) is hidden; once a river's worth of
+    # land drains into it, it is where that river ends, and is drawn.
+    grid, hydro, names = _display_fixture()
+    terminus = DISPLAY_PROFILES["balanced"]["terminus_catchment_km2"]
+    hydro.drainage_km2 = np.zeros(hydro.lake.shape)
+    hydro.drainage_km2[1, 5] = terminus
+    # An open lake gathering as much is not a river's end: it is crossed.
+    hydro.drainage_km2[1, 3] = 10 * terminus
+    selected = select_lakes_for_display(grid, hydro, names=names, profile="balanced")
+    assert _visible_ids(selected, hydro) == {0, 1, 2, 3, 4, 5}
+    assert selected.provenance["retention_reasons"]["river_terminus"] == 1
+    assert selected.provenance["retention_reasons"]["outlet"] == 1
+    # A major map keeps only the ends of the largest rivers.
+    major = select_lakes_for_display(grid, hydro, names=names, profile="major")
+    assert 5 not in _visible_ids(major, hydro)

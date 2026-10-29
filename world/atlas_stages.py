@@ -833,6 +833,19 @@ def stage_hydrography(img: Image.Image, fields: PlateFields,
     reach_records = drawn_reaches(
         reach_records, drawn_threshold_km2(float(grid.dlat_km) / max(float(px_per_cell), 1e-9)),
         drainage=drain_full)
+    # A river runs on across a lake the plate does not paint; only the lakes
+    # and pans it paints cut its line.
+    from .lake_display import select_lakes_for_display
+    from .river_display import mask_sea, through_hidden_lakes
+    shown = select_lakes_for_display(
+        grid, hydro, names=getattr(hydro, "names", None),
+        profile=getattr(cfg, "lake_display_profile", "balanced"))
+    shown_water = np.asarray(shown.lake, dtype=bool) | np.asarray(shown.salt_pan, dtype=bool)
+    ground = getattr(hydro, "land", None)
+    reach_records = through_hidden_lakes(
+        reach_records, cell=1.0, shown_water=mask_sea(~shown_water),
+        is_sea=mask_sea(np.asarray(ground, dtype=bool)) if ground is not None else None,
+        width=gw)
     for riv in reach_records:
         pts, widths = [], []
         mean_q = float(riv.get("mean_discharge_m3s", 0.0))
@@ -867,8 +880,8 @@ def stage_hydrography(img: Image.Image, fields: PlateFields,
             rx = int(np.floor(rxf)) % gw
             # A lake receives a river at its shore and, if it overflows, emits a
             # distinct outlet reach.  Never draw the legacy raster centreline
-            # across the standing-water polygon itself.
-            if bool(hydro.lake[ry, rx]) or bool(hydro.salt_pan[ry, rx]):
+            # across a standing-water polygon the plate paints.
+            if bool(shown_water[ry, rx]):
                 flush()
                 pts, widths = [], []
                 prev_col = None

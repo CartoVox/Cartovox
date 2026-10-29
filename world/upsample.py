@@ -2431,7 +2431,14 @@ def saved_river_reaches(world_dir: str, grid, *, scale: int = 1, select=None) ->
                                     drainage=fields.get("drainage"))
                      if receiver is not None else [start_cell, end_cell])
         path = np.asarray([int(v) for v in cells], dtype=np.int64)
+        links = {}
+        if "lake_outlet_reach" in reach:
+            # Where the water of a lake it enters runs on: a drawing that
+            # hides the lake carries the river across it
+            # (world/river_display.through_hidden_lakes).
+            links = {"lake_outlet_reach": int(reach["lake_outlet_reach"])}
         rebuilt.append({
+            **links,
             "id": int(reach.get("id", len(rebuilt))),
             "upstream_reaches": [int(v) for v in reach.get("upstream_reaches", []) or []],
             "downstream_reach": int(reach.get("downstream_reach", -1)),
