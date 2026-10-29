@@ -679,6 +679,10 @@ def atlas_page(
           localStorage.setItem('cartovox.untriedTools.v1',
                                JSON.stringify({ tried: [], dismissed: true }));
           localStorage.setItem('cartovox.tourSeenVersion.v1', %s);
+          // Journeys start at the Library, as a reload in the same window
+          // does: the title screen shows once per launch
+          // (test_title_screen_flow.py drives it).
+          sessionStorage.setItem('cartovox.titleScreenSeen', '1');
           // The cell inspector folds its readings into task groups; the
           // journeys that read them open every group, and
           // test_cell_inspector_groups_flow.py drives the folding itself.

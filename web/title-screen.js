@@ -1,0 +1,266 @@
+/* The title screen: what CartoVox opens on, over the Library.
+
+   Its markup is static (index.html) and the head's bootstrap shows it before
+   first paint, so this file only binds it: the menu, the keyboard, Continue
+   and leaving. What moves -- the planet, parallax, gamepad, sounds and tips --
+   is title-backdrop.js, loaded once the menu can be used, so the menu never
+   waits for it. Nothing here holds an author: a key or click skips the
+   entrance, Esc and Library go straight to the Library, which is ready
+   underneath the whole time, and every other door leaves as it opens. */
+(function attach(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.CartoVoxTitleScreen = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+  /* Once per launch: a reload in the same window does not show it again. */
+  const SEEN_KEY = 'cartovox.titleScreenSeen';
+  const LEAVE_MS = 240;
+
+  function create(context) {
+    const doc = context.document;
+    const win = context.window;
+    const root = doc.documentElement;
+    const screen = doc.getElementById('title-screen');
+    const session = context.sessionStorage;
+    const hooks = new Set();
+    let current = null;
+    /* The world Continue resumes: undefined until the Library has read its
+       list, then a summary, or null when there is nothing to resume. */
+    let summary;
+    /* Whether the author has used the menu yet; until then it may move to
+       Continue when the Library's list says there is a world to resume. */
+    let touched = false;
+    let answered = null;
+    const libraryRead = new Promise(resolve => { answered = resolve; });
+
+    const shown = () => root.getAttribute('data-title-screen') === 'shown';
+    const items = () => [...screen.querySelectorAll('.title-item')].filter(item => !item.hidden);
+    const action = item => item?.dataset.titleAction;
+    const reduced = () => root.getAttribute('data-motion') === 'reduced';
+    const emit = (type, detail) => hooks.forEach(hook => hook(type, detail));
+    const bridge = () => win.pywebview?.api || null;
+
+    function select(item, focus = true) {
+      if (!item) return;
+      if (current !== item) {
+        current?.classList.remove('is-current');
+        item.classList.add('is-current');
+        current = item;
+        emit('move', item);
+      }
+      if (focus && doc.activeElement !== item) item.focus({ preventScroll: true });
+    }
+
+    function move(step) {
+      const list = items();
+      if (!list.length) return;
+      const index = list.indexOf(current);
+      select(list[(Math.max(index, 0) + step + list.length) % list.length]);
+    }
+
+    /* The entrance plays once; any key or click finishes it at once. */
+    function settle() {
+      touched = true;
+      screen.classList.add('is-settled');
+    }
+
+    function leave() {
+      if (!shown()) return;
+      try { session?.setItem(SEEN_KEY, '1'); } catch (_error) { /* shown again after a reload */ }
+      emit('leave');
+      if (screen.contains(doc.activeElement)) doc.activeElement.blur();
+      root.setAttribute('data-title-screen', 'leaving');
+      win.setTimeout(() => root.setAttribute('data-title-screen', 'left'), reduced() ? 0 : LEAVE_MS);
+    }
+
+    function library() {
+      context.switchTab('archive');
+      leave();
+    }
+
+    function renderContinue() {
+      const item = screen.querySelector('[data-title-action="continue"]');
+      const note = doc.getElementById('title-continue-when');
+      if (summary === undefined) {
+        // Before the list: offered when a world was open last time.
+        item.hidden = !context.localStorage?.getItem('fantasymap.activeWorldId');
+        return;
+      }
+      item.hidden = !summary;
+      if (summary) {
+        doc.getElementById('title-continue-world').textContent = summary.name;
+        note.removeAttribute('data-i18n');
+        note.textContent = summary.saved;
+        if (!touched) select(item, !doc.activeElement || doc.activeElement === doc.body || screen.contains(doc.activeElement));
+      } else if (current === item) {
+        select(items()[0], screen.contains(doc.activeElement));
+      }
+      emit('world', summary);
+    }
+
+    async function resume() {
+      if (summary === undefined) await libraryRead;
+      if (!summary) { library(); return; }
+      await context.openWorld(summary.id, doc.getElementById('title-continue-when'));
+      // Opened: the World is showing. Refused: the notice says why, and the
+      // menu is still here to choose again.
+      if (context.activeTab() === 'studio') leave();
+    }
+
+    function activate(item, event) {
+      emit('activate', item);
+      const kind = action(item);
+      if (kind === 'continue') resume();
+      else if (kind === 'library') library();
+      else if (kind === 'quit') bridge()?.quit_app?.();
+      else if (kind === 'discord' && bridge()?.open_feedback_page) {
+        // The desktop window hands the invite to the system browser.
+        event?.preventDefault();
+        bridge().open_feedback_page();
+      } else if (['new', 'write', 'make'].includes(kind)) {
+        // Their data-open-workspace opens the workspace (dashboard-shell.js).
+        leave();
+      }
+      // Settings and Help open their own dialogs over the menu and give it
+      // back when they close.
+    }
+
+    function onKey(event) {
+      if (!shown() || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+      // Keys belong to the menu only while focus is on it, never to a dialog
+      // (the welcome, Settings, the manual) opened over it.
+      const target = event.target;
+      if (target !== doc.body && target !== root && !screen.contains(target)) return;
+      settle();
+      const list = items();
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') move(event.key === 'ArrowDown' ? 1 : -1);
+      else if (event.key === 'Home' || event.key === 'End') select(event.key === 'Home' ? list[0] : list[list.length - 1]);
+      else if (event.key === 'Escape') library();
+      else if (event.key === 'Enter' && !screen.contains(target)) current?.click();
+      else if (event.key === 'Tab') {
+        // The Library beneath is hidden: Tab goes round the title screen.
+        const stops = [...screen.querySelectorAll('.title-item, input, button')]
+          .filter(node => !node.hidden && node.getClientRects().length);
+        const edge = event.shiftKey ? 0 : stops.length - 1;
+        const at = stops.indexOf(target);
+        if (at >= 0 && at !== edge) return;
+        stops[stops.length - 1 - edge]?.focus();
+      } else return;
+      event.preventDefault();
+    }
+
+    function watchLibrary() {
+      const tab = doc.getElementById('tab-archive');
+      const read = () => {
+        const outcome = tab?.dataset.libraryState;
+        if (!['ready', 'error'].includes(outcome)) return false;
+        summary = outcome === 'ready' ? context.continueWorld() : null;
+        renderContinue();
+        answered();
+        return true;
+      };
+      if (!tab || read()) return;
+      const observer = new win.MutationObserver(() => { if (read()) observer.disconnect(); });
+      observer.observe(tab, { attributes: true, attributeFilter: ['data-library-state'] });
+    }
+
+    /* Once the app has settled, any way out the menu did not take (the
+       command palette, a link in a notice) leaves it too. Startup's own
+       destination, applied before that, opens beneath it. */
+    function watchNavigation() {
+      let settled = null;
+      const observer = new win.MutationObserver(() => {
+        if (!shown()) observer.disconnect();
+        else if (context.activeTab() !== settled) leave();
+      });
+      win.addEventListener('atlas:ready', () => {
+        settled = context.activeTab();
+        if (shown()) observer.observe(doc.getElementById('main-content') || doc.body,
+          { subtree: true, attributes: true, attributeFilter: ['class'] });
+      }, { once: true });
+    }
+
+    function syncQuit() {
+      screen.querySelector('[data-title-action="quit"]').hidden = typeof bridge()?.quit_app !== 'function';
+    }
+
+    function syncStartOption() {
+      const box = doc.getElementById('title-screen-start');
+      const prefs = context.preferences()?.get?.();
+      if (box && prefs) box.checked = prefs.workspace.titleScreen !== false;
+    }
+
+    /* The planet and the rest arrive after the menu works, and not at all
+       for an author who has already left. */
+    function loadBackdrop() {
+      const later = win.requestIdleCallback || (callback => win.setTimeout(callback, 200));
+      later(() => {
+        if (!shown()) return;
+        context.loadBackdrop()
+          .then(() => { if (shown()) win.CartoVoxTitleBackdrop?.attach(controller); })
+          .catch(() => { /* the still backdrop is already a whole title screen */ });
+      }, { timeout: 800 });
+    }
+
+    function init() {
+      if (!screen || !shown()) return controller;
+      renderContinue();
+      watchLibrary();
+      watchNavigation();
+      syncQuit();
+      win.addEventListener('pywebviewready', syncQuit);
+      screen.addEventListener('pointerdown', settle);
+      screen.addEventListener('click', event => {
+        const item = event.target.closest('.title-item');
+        if (item) {
+          select(item, false);
+          activate(item, event);
+        } else if (event.target.closest('[data-panel-close]')) library();
+      });
+      screen.addEventListener('pointermove', event => {
+        const item = event.target.closest('.title-item');
+        if (item) {
+          touched = true;
+          select(item);
+        }
+      });
+      screen.addEventListener('focusin', event => {
+        if (event.target.classList.contains('title-item')) select(event.target, false);
+      });
+      doc.addEventListener('keydown', onKey);
+      // The welcome's own ways on (start my own world, build the example)
+      // go on from the title screen too; its close comes back to the menu.
+      doc.addEventListener('click', event => {
+        if (event.target.closest?.('#tour-own, #tour-modal [data-example-world-action]')) leave();
+      });
+      doc.getElementById('title-screen-start')?.addEventListener('change', event => {
+        context.preferences()?.set?.({ workspace: { titleScreen: event.target.checked } });
+      });
+      select(items()[0]);
+      const ready = () => {
+        syncStartOption();
+        win.performance?.mark?.('cartovox.title.interactive');
+        loadBackdrop();
+      };
+      if (doc.readyState === 'complete') ready();
+      else doc.addEventListener('DOMContentLoaded', ready, { once: true });
+      return controller;
+    }
+
+    const controller = Object.freeze({
+      init, leave, library, select, isShown: shown,
+      move: step => { settle(); move(step); },
+      activate: () => { settle(); current?.click(); },
+      world: () => summary,
+      on: hook => hooks.add(hook),
+      ensurePlanet: () => context.ensurePlanet(),
+      preferences: () => context.preferences()?.get?.() || null,
+      element: screen,
+    });
+    return controller;
+  }
+
+  return { create, SEEN_KEY };
+}));

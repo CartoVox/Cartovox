@@ -419,6 +419,20 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
                       "'cartovox.tourSeenVersion.v1', version)",
                       atlas_page.server.version)
 
+    def title_screen():
+        # What CartoVox opens on: each item highlighted in turn, which is
+        # when it shows the line saying what it opens.
+        _wait_for_saved_world(atlas_page)
+        page.evaluate("() => sessionStorage.removeItem('cartovox.titleScreenSeen')")
+        atlas_page.reload()
+        page.locator("#title-screen").wait_for(state="visible")
+        page.wait_for_function("!document.getElementById('title-tip').hidden")
+        items = page.locator("#title-screen .title-item:visible")
+        for index in range(items.count()):
+            items.nth(index).hover()
+            sweep.scan(f"title-screen-{index}")
+        page.keyboard.press("Escape")
+
     def map_review():
         # The map review's four pages, before and after the coastline is
         # confirmed, with a Köppen guide read onto its card.
@@ -447,7 +461,7 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
         page.locator("#import-choices-plan").wait_for(state="visible", timeout=90_000)
         sweep.scan("create-map-candidates")
 
-    surfaces = [("library", library), ("settings", settings),
+    surfaces = [("title-screen", title_screen), ("library", library), ("settings", settings),
                 ("create", create), ("import-or-draw", doors),
                 ("map-review", map_review), ("world-map", world_map)]
     if everything:

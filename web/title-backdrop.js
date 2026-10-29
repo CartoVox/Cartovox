@@ -1,0 +1,241 @@
+/* The title screen's living part (title-screen.js binds the menu).
+
+   Loaded after the menu works, and only while the title screen is up: the
+   world's map and planet, the pointer's parallax, a gamepad, the menu's
+   sounds (off unless the author turns them on) and a line of tips and
+   what is new in this release. Reduced motion, the app's or the system's,
+   keeps the still frame: no planet turning, no drift, no parallax, and
+   tips that change only when asked. */
+(function attach(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.CartoVoxTitleBackdrop = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+  const t = (key, values) => globalThis.AtlasInterfaceLanguage?.t(key, values) ?? key;
+  const STARTER = 'title/starter-world.webp';
+  const TIP_MS = 9000;
+  /* Said in the reader's language; the release's own notes are English. */
+  const TIPS = Object.freeze([
+    'Press ⌘K, or Ctrl+K, anywhere to find a world, a place or a tool.',
+    'Click any place on a world’s map and ask it why it is wet or dry.',
+    'Preview candidates in seconds; only the world you choose is simulated in full.',
+    'Essentials, in Settings, tucks the specialist tools away. Every map is still made.',
+    'Make turns a world into guides for the table, chapter maps and finished artwork.',
+    'A .cartovox project backup carries a whole world to another computer.',
+  ]);
+
+  /* The current release's bullets as plain sentences: markdown dropped,
+     wrapped lines joined, long ones left for the release notes. */
+  function releaseLines(body) {
+    const lines = [];
+    String(body || '').split('\n').forEach(line => {
+      if (/^\s*[-*] /.test(line)) lines.push(line.replace(/^\s*[-*] /, ''));
+      else if (/^\s{2,}\S/.test(line) && lines.length) lines[lines.length - 1] += ' ' + line.trim();
+    });
+    return lines.map(line => line.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[*_`]/g, '').trim())
+      .filter(line => line.length > 24 && line.length <= 170);
+  }
+
+  function attach(title, context = {}) {
+    const win = context.window || globalThis;
+    const doc = context.document || win.document;
+    const screen = title.element;
+    const html = doc.documentElement;
+    const reduced = () => html.getAttribute('data-motion') === 'reduced';
+    const fetchJson = url => (context.fetch ? context.fetch(url) : win.fetch(url))
+      .then(response => (response.ok ? response.json() : null));
+    let globe = null;
+    let audio = null;
+
+    /* --- the world behind the menu --------------------------------------- */
+    function texture(world) {
+      return world ? [world.map, world.fallback] : [];
+    }
+
+    function showWorld(world) {
+      if (world === undefined) return;
+      // The flat map is the relief alone; the starter world lies under it
+      // (title-screen.css) for a world without one.
+      html.style.setProperty('--title-world', world ? `url("${world.map}")` : 'none');
+      if (globe) wrap(texture(world));
+    }
+
+    /* The first of the world's sheets that loads, or the starter world. */
+    function firstImage(urls) {
+      return [...urls, STARTER].reduce((previous, url) => previous.catch(() => new Promise((resolve, reject) => {
+        const image = new win.Image();
+        image.onload = () => resolve(image);
+        image.onerror = reject;
+        image.src = url;
+      })), Promise.reject());
+    }
+
+    function wrap(urls) {
+      firstImage(urls).then(image => {
+        if (!globe || !title.isShown()) return;
+        globe.updateTexture(image.getAttribute('src'), image);
+        screen.classList.add('has-globe');
+      }).catch(() => { /* the still planet stays */ });
+    }
+
+    async function planet() {
+      if (reduced() || typeof win.WebGL2RenderingContext !== 'function') return;
+      await title.ensurePlanet();
+      // globe.js declares the class at the top of a classic script: a global
+      // binding, not a property of window.
+      const Globe = typeof PlanetGlobe === 'function' ? PlanetGlobe : null;
+      if (!title.isShown() || !Globe || globe) return;
+      try {
+        globe = new Globe('title-globe-canvas', 'title-planet', {
+          ids: { status: null, hud: null, spin: null, background: null, mode: null, reset: null },
+          wheel: false,
+        });
+      } catch (_error) {
+        globe = null;
+      }
+      if (!globe?.ready) { globe = null; return; }
+      // Back a little from the World map's framing, so the planet's
+      // atmosphere fits inside the canvas instead of being cut square.
+      globe.camera.position.z = 2.62;
+      globe.scene.children.forEach(child => {
+        if (child !== globe.sphere && child.material?.transparent) child.material.opacity = 0.07;
+      });
+      wrap(texture(title.world()));
+    }
+
+    /* --- parallax --------------------------------------------------------- */
+    let frame = 0;
+    screen.addEventListener('pointermove', event => {
+      if (reduced() || frame) return;
+      frame = win.requestAnimationFrame(() => {
+        frame = 0;
+        const box = screen.getBoundingClientRect();
+        screen.style.setProperty('--title-px', ((event.clientX - box.left) / box.width * 2 - 1).toFixed(3));
+        screen.style.setProperty('--title-py', ((event.clientY - box.top) / box.height * 2 - 1).toFixed(3));
+      });
+    });
+
+    /* --- sounds: soft, short, and only when asked for --------------------- */
+    function sound(kind) {
+      if (!title.preferences()?.workspace?.titleSounds) return;
+      const Audio = win.AudioContext || win.webkitAudioContext;
+      if (!Audio) return;
+      audio = audio || new Audio();
+      if (audio.state === 'suspended') audio.resume().catch(() => {});
+      const now = audio.currentTime;
+      const tone = (frequency, start, length, peak) => {
+        const oscillator = audio.createOscillator();
+        const gain = audio.createGain();
+        oscillator.type = 'sine';
+        oscillator.frequency.value = frequency;
+        gain.gain.setValueAtTime(0.0001, now + start);
+        gain.gain.exponentialRampToValueAtTime(peak, now + start + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + start + length);
+        oscillator.connect(gain).connect(audio.destination);
+        oscillator.start(now + start);
+        oscillator.stop(now + start + length + 0.02);
+      };
+      if (kind === 'move') tone(740, 0, 0.07, 0.02);
+      else {
+        tone(523.25, 0, 0.2, 0.035);
+        tone(783.99, 0.07, 0.26, 0.03);
+      }
+    }
+
+    /* --- a gamepad: the d-pad or left stick moves, A opens, B is Library -- */
+    let polling = 0;
+    let held = { direction: 0, at: 0 };
+    const pressed = {};
+    function edge(name, down, act) {
+      if (down && !pressed[name]) act();
+      pressed[name] = down;
+    }
+    function poll() {
+      polling = 0;
+      if (!title.isShown()) return;
+      const pad = [...(win.navigator.getGamepads?.() || [])].find(Boolean);
+      if (!pad) return;
+      const button = index => Boolean(pad.buttons[index]?.pressed);
+      const axis = pad.axes[1] || 0;
+      const direction = button(12) || axis < -0.5 ? -1 : (button(13) || axis > 0.5 ? 1 : 0);
+      const now = win.performance.now();
+      if (!direction) held = { direction: 0, at: 0 };
+      else if (direction !== held.direction || now >= held.at) {
+        // A held direction repeats, after a pause, like a keyboard's.
+        held = { direction, at: now + (direction === held.direction ? 150 : 400) };
+        title.move(direction);
+      }
+      edge('open', button(0) || button(9), () => title.activate());
+      edge('back', button(1), () => title.library());
+      polling = win.requestAnimationFrame(poll);
+    }
+    const listen = () => { if (!polling) polling = win.requestAnimationFrame(poll); };
+    win.addEventListener('gamepadconnected', listen);
+    if ([...(win.navigator.getGamepads?.() || [])].some(Boolean)) listen();
+
+    /* --- tips, and what is new in this release ---------------------------- */
+    const tip = doc.getElementById('title-tip');
+    let tips = TIPS.map(text => ({ kind: t('Tip'), text: t(text) }));
+    let shownTip = -1;
+    let paused = false;
+    function nextTip() {
+      if (!tips.length) return;
+      shownTip = (shownTip + 1) % tips.length;
+      doc.getElementById('title-tip-kind').textContent = tips[shownTip].kind;
+      doc.getElementById('title-tip-text').textContent = tips[shownTip].text;
+      tip.classList.remove('is-changing');
+      void tip.offsetWidth;
+      tip.classList.add('is-changing');
+      tip.hidden = false;
+    }
+    doc.getElementById('title-tip-next')?.addEventListener('click', nextTip);
+    tip.addEventListener('pointerenter', () => { paused = true; });
+    tip.addEventListener('pointerleave', () => { paused = false; });
+    const timer = win.setInterval(() => {
+      if (!title.isShown()) win.clearInterval(timer);
+      else if (!paused && !reduced() && !tip.contains(doc.activeElement)) nextTip();
+    }, TIP_MS);
+
+    fetchJson('/api/release-notes').then(notes => {
+      if (!notes) return;
+      const release = (notes.releases || []).find(note => note.version === notes.current_version)
+        || (notes.releases || [])[0];
+      const label = notes.current_label || release?.label || '';
+      doc.getElementById('title-version').textContent = [label, notes.current_version].filter(Boolean).join(' · ');
+      // The notes are written in English: an English reader gets them among
+      // the tips; any other reader keeps the tips in their own language.
+      if (!release || !String(html.lang || 'en').startsWith('en')) return;
+      const kind = t('New in {release}', { release: release.label || label });
+      const news = releaseLines(release.body).sort(() => Math.random() - 0.5).slice(0, 6)
+        .map(text => ({ kind, text }));
+      const mixed = [];
+      for (let index = 0; index < Math.max(news.length, tips.length); index += 1) {
+        if (news[index]) mixed.push(news[index]);
+        if (tips[index]) mixed.push(tips[index]);
+      }
+      tips = mixed;
+    }).catch(() => {}).finally(() => { if (shownTip < 0) nextTip(); });
+
+    /* --- the menu's own events -------------------------------------------- */
+    title.on((type, detail) => {
+      if (type === 'world') {
+        showWorld(detail);
+        if (!globe) planet().catch(() => {});
+      } else if (type === 'move' || type === 'activate') sound(type);
+      else if (type === 'leave') {
+        win.clearInterval(timer);
+        // The planet's graphics memory goes with it.
+        win.setTimeout(() => {
+          globe?.dispose();
+          globe = null;
+        }, 400);
+      }
+    });
+    showWorld(title.world());
+    if (title.world() !== undefined) planet().catch(() => {});
+  }
+
+  return { attach, releaseLines, TIPS };
+}));

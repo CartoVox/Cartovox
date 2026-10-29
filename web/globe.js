@@ -655,7 +655,17 @@ class PlanetGlobe {
     if (previous && previous !== own) previous.dispose();
   }
 
+  /* Stop drawing for good and hand back the graphics memory: the title
+     screen's planet, once the author has gone on into the app. */
+  dispose() {
+    this.disposed = true;
+    this.renderer?.dispose();
+    this.renderer?.forceContextLoss?.();
+    this.renderer = null;
+  }
+
   animate() {
+    if (this.disposed) return;
     requestAnimationFrame(() => this.animate());
     /* A hidden globe is not a cheap globe: this spins a sphere and redraws a
        WebGL scene sixty times a second whether or not anyone can see it.

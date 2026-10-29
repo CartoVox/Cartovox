@@ -186,6 +186,30 @@
       } catch (_error) { /* the meta tag is cosmetic */ }
     }());
   </script>
+  <script data-title-screen-bootstrap>
+    // Whether this launch opens on the title screen, decided before first
+    // paint so neither the title nor the Library flashes for the other.
+    // Once per launch: a reload in the same window (a language change, a
+    // return from Scenes) goes straight back to the app. The last world's
+    // map starts loading here, under the menu, before any script has run.
+    (function () {
+      'use strict';
+      var root = document.documentElement;
+      var prefs = null;
+      try {
+        prefs = JSON.parse(window.localStorage.getItem('cartovox.appPreferences.v1') || 'null');
+      } catch (_error) { prefs = null; /* a damaged record reads as the defaults */ }
+      try {
+        var off = prefs && prefs.workspace && prefs.workspace.titleScreen === false;
+        if (off || window.sessionStorage.getItem('cartovox.titleScreenSeen')
+            || new URLSearchParams(location.search).get('scene_world')) return;
+        var world = window.localStorage.getItem('fantasymap.activeWorldId');
+        root.style.setProperty('--title-world', world
+          ? 'url("/api/worlds/' + encodeURIComponent(world) + '/file/01_relief.png?caption=0")' : 'none');
+        root.setAttribute('data-title-screen', 'shown');
+      } catch (_error) { /* no storage: no title screen, the Library as before */ }
+    }());
+  </script>
   <!-- The Library's Continue thesis is the first italic serif on screen and
        arrives with the world list; fetched only then, its face swapped in a
        frame later and moved the whole Continue block. -->
@@ -220,6 +244,8 @@
        uses workspaces and themes use theme, independent of link order. -->
   <link rel="stylesheet" href="survey-sheet.css">
   <link rel="stylesheet" href="rock-editor.css">
+  <!-- The title screen: shown over the Library at launch (title-screen.js). -->
+  <link rel="stylesheet" href="title-screen.css">
   <!-- No remote stylesheet or webfont request. Archivo, DM Mono, Newsreader
        and Cinzel are bundled under web/vendor/fonts with their SIL OFL license texts, so
        the intended hierarchy is identical online, offline and in every
@@ -379,6 +405,89 @@
     <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
     <symbol id="i-remove-tab" viewBox="0 0 24 24"><path d="M4 6.5h6l2 2h8v10H4z"/><path d="M8 13.5h8"/></symbol>
   </svg>
+
+  <!-- ================================================ Title screen ==== -->
+  <!-- What CartoVox opens on: the author's last world turning behind a
+       short menu (title-screen.js; the planet, gamepad, sound and tips come
+       a moment later from title-backdrop.js). The bootstrap in the head
+       decides whether it shows; the Library is ready beneath it either way,
+       and Esc goes there. -->
+  <section id="title-screen" class="title-screen" role="dialog" aria-modal="true"
+           aria-labelledby="title-screen-heading">
+    <header class="title-head">
+      <h1 id="title-screen-heading" class="title-wordmark">
+        <img src="brand-wordmark.svg" alt="" width="1083" height="345" decoding="async"><span class="sr-only" data-i18n-ignore>CartoVox</span>
+      </h1>
+      <p class="title-tagline" data-i18n="simulated worlds, drawn by hand">simulated worlds, drawn by hand</p>
+      <!-- The close every panel has, in the corner: to the Library, as Esc. -->
+      <button type="button" class="title-close" data-panel-close aria-label="Close title screen" data-i18n-attrs="aria-label">×</button>
+    </header>
+    <div class="title-stage" aria-hidden="true">
+      <div class="title-pan"><div class="title-map"></div></div>
+      <div class="title-planet" id="title-planet">
+        <div class="title-planet-still"></div>
+        <canvas id="title-globe-canvas"></canvas>
+      </div>
+      <div class="title-veil"></div>
+    </div>
+    <div class="title-column">
+      <nav class="title-menu" aria-label="Main menu" data-i18n-attrs="aria-label">
+        <button type="button" class="title-item title-continue" data-title-action="continue" hidden>
+          <span class="title-item-label" data-i18n="Continue">Continue</span>
+          <span class="title-continue-world" id="title-continue-world" data-i18n-ignore></span>
+          <span class="title-item-note" id="title-continue-when" role="status" data-i18n="Opening the library…">Opening the library…</span>
+        </button>
+        <button type="button" class="title-item" data-title-action="new" data-open-workspace="create">
+          <span class="title-item-label" data-i18n="New world">New world</span>
+          <span class="title-item-note" data-i18n="Describe it, then choose from candidates">Describe it, then choose from candidates</span>
+        </button>
+        <button type="button" class="title-item" data-title-action="library">
+          <span class="title-item-label" data-i18n="Library">Library</span>
+          <span class="title-item-note" data-i18n="Every world you have saved">Every world you have saved</span>
+        </button>
+        <button type="button" class="title-item" data-title-action="write" data-open-workspace="write">
+          <span class="title-item-label" data-i18n="Write">Write</span>
+          <span class="title-item-note" data-i18n="Compendium, chronicle and manuscript">Compendium, chronicle and manuscript</span>
+        </button>
+        <button type="button" class="title-item" data-title-action="make" data-open-workspace="make">
+          <span class="title-item-label" data-i18n="Make">Make</span>
+          <span class="title-item-note" data-i18n="Guides for the table and finished maps">Guides for the table and finished maps</span>
+        </button>
+        <button type="button" class="title-item" data-title-action="settings" data-open-app-settings-section="appearance">
+          <span class="title-item-label" data-i18n="Settings">Settings</span>
+          <span class="title-item-note" data-i18n="Theme, language, motion and sound">Theme, language, motion and sound</span>
+        </button>
+        <button type="button" class="title-item" data-title-action="help" data-open-manual>
+          <span class="title-item-label" data-i18n="Help &amp; guides">Help &amp; guides</span>
+          <span class="title-item-note" data-i18n="The five-minute manual and the tool tour">The five-minute manual and the tool tour</span>
+        </button>
+        <a class="title-item" data-title-action="discord" href="https://discord.gg/Y5aRPkk8g2" target="_blank" rel="noopener noreferrer">
+          <span class="title-item-label" data-i18n="Discord · Report a bug">Discord · Report a bug</span>
+          <span class="title-item-note" data-i18n="Support, requests and new builds">Support, requests and new builds</span>
+        </a>
+        <button type="button" class="title-item" data-title-action="quit" hidden>
+          <span class="title-item-label" data-i18n="Quit">Quit</span>
+          <span class="title-item-note" data-i18n="Close CartoVox">Close CartoVox</span>
+        </button>
+      </nav>
+    </div>
+    <footer class="title-foot">
+      <p class="title-tip" id="title-tip" hidden>
+        <span class="title-tip-kind" id="title-tip-kind"></span>
+        <span class="title-tip-text" id="title-tip-text"></span>
+        <button type="button" class="title-tip-next" id="title-tip-next" aria-label="Next tip" data-i18n-attrs="aria-label"><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+      </p>
+      <div class="title-foot-end">
+        <p class="title-keys" aria-hidden="true">
+          <span><kbd>↑</kbd><kbd>↓</kbd> <span data-i18n="Choose">Choose</span></span>
+          <span><kbd data-i18n-ignore>Enter</kbd> <span data-i18n="Open">Open</span></span>
+          <span><kbd data-i18n-ignore>Esc</kbd> <span data-i18n="Library">Library</span></span>
+        </p>
+        <label class="title-start-option"><input type="checkbox" id="title-screen-start" checked> <span data-i18n="Start with the title screen">Start with the title screen</span></label>
+        <span class="title-version" id="title-version" data-i18n-ignore></span>
+      </div>
+    </footer>
+  </section>
 
   <div id="app">
     <!-- The first stop for the keyboard: past the header, the workspace rail
@@ -9005,8 +9114,8 @@
   <script src="terrain-geometry.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="terrain-materials.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="voxels.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
-  <!-- The planet: only drawn on Create's Choose and the World map, so it
-       loads with three.js, after the Library is up. -->
+  <!-- The planet: only drawn on Create's Choose, the World map and the title
+       screen, so it loads with three.js, after the Library is up. -->
   <script src="globe.js" defer type="application/x-cartovox-workspace" data-workspace-asset="planet"></script>
   <script src="sculpt-engine.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="sculpt-live.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
@@ -9048,6 +9157,10 @@
   <script src="app-state.js" defer></script>
   <script src="app-elements.js" defer></script>
   <script src="app-startup.js" defer></script>
+  <!-- The title screen's menu loads at startup; its turning planet, gamepad,
+       sounds and tips follow once the menu can be used. -->
+  <script src="title-screen.js" defer></script>
+  <script src="title-backdrop.js" defer type="application/x-cartovox-workspace" data-workspace-asset="title"></script>
 
 
   <script src="app.js" defer></script>

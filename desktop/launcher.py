@@ -1198,6 +1198,8 @@ def main() -> int:
         # pywebview event arguments vary by backend; capture our one window
         # explicitly instead of depending on optional callback injection.
         window.events.closing += lambda: _close_with_saved_tracing(window, session)
+        # The title screen's Quit takes the same road as the close button.
+        desktop_api._close_window = lambda: _close_with_saved_tracing(window, session)
         def app_closed():
             try:
                 _close_tabletop_displays()

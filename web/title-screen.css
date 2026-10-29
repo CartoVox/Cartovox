@@ -1,0 +1,394 @@
+/* The title screen (title-screen.js): the author's last world turning behind
+   the CartoVox wordmark and a short menu. Shown by the head's bootstrap
+   (html[data-title-screen="shown"]) before first paint; gone, not hidden
+   behind a fade, once the author has chosen. It sits under every dialog the
+   menu opens (Settings, the manual, the welcome) and under notices, so each
+   of those closes back to it. */
+
+@layer reset, tokens, base, components, workspaces, theme, overrides;
+
+@layer workspaces {
+
+#title-screen { display: none; }
+:root:is([data-title-screen="shown"], [data-title-screen="leaving"]) #title-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 180;
+  display: grid;
+  grid-template-columns: minmax(0, clamp(360px, 40vw, 600px)) minmax(0, 1fr);
+  /* The wordmark and the menu sit together in the middle of the left
+     column; the foot runs along the bottom. */
+  grid-template-rows: minmax(0, 1fr) auto auto minmax(0, 1fr) auto;
+  /* A window too short for the menu scrolls it rather than cutting it off. */
+  overflow: hidden auto;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+}
+:root[data-title-screen="leaving"] #title-screen {
+  pointer-events: none;
+  animation: title-leave 240ms ease-in forwards;
+}
+/* The app underneath does not scroll or show its own scroll bars. */
+:root[data-title-screen="shown"] body { overflow: hidden; }
+
+/* --- the backdrop ------------------------------------------------------- */
+
+/* Behind everything else on the screen, in its own stacking context. */
+.title-stage { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+/* Two depths of parallax, set from the pointer by title-backdrop.js. */
+.title-pan {
+  position: absolute;
+  inset: calc(-1 * var(--space-5));
+  transform: translate3d(calc(var(--title-px, 0) * -10px), calc(var(--title-py, 0) * -8px), 0);
+  transition: transform 900ms cubic-bezier(.2, .7, .2, 1);
+}
+/* The world's own map, wider than the window, drifting slowly across it. */
+.title-map {
+  position: absolute;
+  inset: 0 -18%;
+  background-image: var(--title-world, none), url("title/starter-world.webp");
+  background-size: cover;
+  background-position: center;
+  opacity: .34;
+  animation: title-drift 90s ease-in-out infinite alternate, title-fade 1200ms ease-out both;
+}
+.title-planet {
+  position: absolute;
+  top: 50%;
+  right: max(4vw, calc(50vw - 700px));
+  width: min(76vh, 46vw);
+  aspect-ratio: 1;
+  transform: translate3d(calc(var(--title-px, 0) * -22px), calc(-50% + var(--title-py, 0) * -16px), 0);
+  transition: transform 900ms cubic-bezier(.2, .7, .2, 1);
+  animation: title-rise 1100ms cubic-bezier(.2, .7, .2, 1) 120ms both;
+}
+/* A halo, so the planet reads as lit against either theme's paper. */
+.title-planet::before {
+  content: "";
+  position: absolute;
+  inset: -9%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 24%, transparent) 72%, transparent);
+}
+/* The planet before (or without) WebGL: the same map scrolled round a
+   shaded disc. Reduced motion keeps it still. */
+.title-planet-still {
+  position: absolute;
+  inset: 4.5%;
+  border-radius: 50%;
+  background-image: var(--title-world, none), url("title/starter-world.webp");
+  background-size: 200% 100%;
+  background-repeat: repeat-x;
+  /* The planet is the map: its night side is the map scrim's dark in
+     every theme, as the WebGL planet's is. */
+  box-shadow: inset calc(-1 * var(--space-5)) calc(-1 * var(--space-4)) 48px color-mix(in srgb, var(--map-scrim) 60%, transparent);
+  animation: title-turn 160s linear infinite;
+  transition: opacity 900ms ease;
+}
+.title-planet-still::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  /* Lit from the upper left, as the WebGL planet is: a soft highlight and a
+     limb that darkens towards the night side, so the disc reads as a ball. */
+  background:
+    radial-gradient(circle at 36% 32%, color-mix(in srgb, var(--ink) 16%, transparent), transparent 38%),
+    radial-gradient(circle at 40% 36%, transparent 46%, color-mix(in srgb, var(--map-scrim) 34%, transparent) 70%,
+      color-mix(in srgb, var(--map-scrim) 72%, transparent) 100%);
+}
+#title-globe-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 900ms ease;
+}
+#title-screen.has-globe #title-globe-canvas { opacity: 1; }
+#title-screen.has-globe .title-planet-still { opacity: 0; }
+/* The menu side sits on the theme's own paper; the planet side shows the
+   world. Text never sits on the map itself. */
+.title-veil {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, var(--bg) 0, color-mix(in srgb, var(--bg) 90%, transparent) 26%,
+      color-mix(in srgb, var(--bg) 30%, transparent) 50%, transparent 68%),
+    linear-gradient(0deg, var(--bg) 0, transparent 16%),
+    linear-gradient(180deg, color-mix(in srgb, var(--bg) 70%, transparent) 0, transparent 14%);
+}
+
+/* --- the wordmark and the menu ------------------------------------------ */
+
+.title-head {
+  grid-column: 1;
+  grid-row: 2;
+  padding: var(--space-5) var(--space-5) 0 clamp(32px, 6vw, 112px);
+}
+.title-close {
+  position: absolute;
+  top: var(--space-4);
+  right: var(--space-4);
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--bg) 60%, transparent);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--text-2xl);
+  line-height: 1;
+  cursor: pointer;
+  animation: title-fade 800ms ease-out 600ms both;
+}
+.title-close:hover { color: var(--ink); border-color: var(--line-strong); }
+.title-close:focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: var(--focus-offset); }
+.title-column {
+  grid-column: 1;
+  grid-row: 3;
+  display: flex;
+  flex-direction: column;
+  padding: 0 var(--space-5) var(--space-5) clamp(32px, 6vw, 112px);
+}
+.title-wordmark { margin: 0; animation: title-rise 700ms cubic-bezier(.2, .7, .2, 1) both; }
+.title-wordmark img {
+  display: block;
+  width: clamp(240px, 24vw, 380px);
+  height: auto;
+  filter: drop-shadow(0 10px 24px color-mix(in srgb, var(--shadow-ink) 45%, transparent));
+}
+:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"]) .title-wordmark img {
+  content: url("brand-wordmark-light.svg");
+}
+.title-tagline {
+  margin: var(--space-1) 0 0 clamp(64px, 6.4vw, 100px);
+  color: var(--ink-3);
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+  letter-spacing: .18em;
+  text-transform: uppercase;
+  animation: title-fade 700ms ease-out 200ms both;
+}
+.title-menu {
+  display: flex;
+  flex-direction: column;
+  margin-top: clamp(16px, 4vh, 48px);
+  counter-reset: title-item;
+}
+.title-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 3em minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: var(--space-2);
+  margin: 0;
+  padding: clamp(4px, .8vh, 8px) var(--space-3);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  counter-increment: title-item;
+  animation: title-enter 520ms cubic-bezier(.2, .7, .2, 1) both;
+}
+.title-item[hidden] { display: none; }
+.title-item:nth-child(2) { animation-delay: 260ms; }
+.title-item:nth-child(3) { animation-delay: 300ms; }
+.title-item:nth-child(4) { animation-delay: 340ms; }
+.title-item:nth-child(5) { animation-delay: 380ms; }
+.title-item:nth-child(6) { animation-delay: 420ms; }
+.title-item:nth-child(7) { animation-delay: 460ms; }
+.title-item:nth-child(8) { animation-delay: 500ms; }
+.title-item:nth-child(9) { animation-delay: 540ms; }
+.title-item:first-child { animation-delay: 220ms; }
+/* The survey sheet's numbering, in the mono face. */
+.title-item::before {
+  content: counter(title-item, decimal-leading-zero);
+  color: var(--ink-3);
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+  letter-spacing: .08em;
+  transition: color 160ms ease;
+}
+/* The highlight: a brass rule that slides in, and the label steps right. */
+.title-item::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 18%;
+  bottom: 18%;
+  width: 3px;
+  background: var(--accent);
+  transform: scaleY(0);
+  transition: transform 220ms cubic-bezier(.2, .7, .2, 1);
+}
+.title-item-label {
+  grid-column: 2;
+  font-size: var(--text-3xl);
+  font-weight: 600;
+  letter-spacing: .06em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  transition: color 160ms ease, transform 220ms cubic-bezier(.2, .7, .2, 1);
+}
+.title-item-note {
+  grid-column: 2;
+  display: none;
+  margin-top: var(--space-1);
+  color: var(--ink-3);
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+  letter-spacing: .04em;
+  line-height: 1.4;
+}
+.title-item.is-current {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 14%, transparent), transparent 80%);
+  color: var(--ink);
+}
+.title-item.is-current::before { color: var(--accent); }
+.title-item.is-current::after { transform: scaleY(1); }
+.title-item.is-current .title-item-label { transform: translateX(var(--space-2)); }
+.title-item.is-current .title-item-note {
+  display: block;
+  transform: translateX(var(--space-2));
+  animation: title-fade 240ms ease-out both;
+}
+.title-item:focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: calc(-1 * var(--focus-width)); }
+/* The highlight is the focus mark when it is on the focused item. */
+.title-item.is-current:focus-visible { outline: none; }
+/* Continue is the one with a world in it: its name, and when it was saved. */
+.title-continue .title-item-label { font-size: var(--text-5xl); }
+.title-continue-world {
+  grid-column: 2;
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: var(--text-2xl);
+  font-style: italic;
+  line-height: 1.25;
+}
+.title-continue-world:empty { display: none; }
+.title-continue .title-item-note { display: block; }
+.title-continue.is-current .title-continue-world { transform: translateX(var(--space-2)); transition: transform 220ms cubic-bezier(.2, .7, .2, 1); }
+
+/* --- the foot: tips, keys, the start option, the release ---------------- */
+
+.title-foot {
+  grid-column: 1 / -1;
+  grid-row: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+  padding: var(--space-3) var(--space-5) var(--space-4) clamp(32px, 6vw, 112px);
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+  animation: title-fade 800ms ease-out 600ms both;
+}
+.title-tip {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  flex: 1 1 360px;
+  max-width: 760px;
+  margin: 0;
+  min-width: 0;
+}
+.title-tip[hidden] { display: none; }
+.title-tip-kind {
+  flex: none;
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.title-tip-text { color: var(--ink-2); line-height: 1.45; }
+.title-tip.is-changing .title-tip-text { animation: title-fade 500ms ease-out both; }
+.title-tip-next {
+  flex: none;
+  align-self: center;
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.title-tip-next:hover { color: var(--ink); border-color: var(--line-strong); }
+.title-tip-next .icon { width: 14px; height: 14px; }
+.title-foot-end { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); }
+.title-keys { display: flex; gap: var(--space-4); margin: 0; font-family: var(--mono); font-size: var(--text-xs); }
+.title-keys kbd {
+  display: inline-block;
+  min-width: 1.8em;
+  margin-right: 2px;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  color: var(--ink-2);
+  font: inherit;
+  text-align: center;
+}
+.title-start-option { display: inline-flex; align-items: center; gap: var(--space-2); cursor: pointer; }
+.title-start-option input { margin: 0; accent-color: var(--accent); }
+.title-version { font-family: var(--mono); font-size: var(--text-xs); letter-spacing: .08em; }
+
+/* --- the entrance, and leaving ------------------------------------------ */
+
+@keyframes title-fade { from { opacity: 0; } }
+@keyframes title-rise { from { opacity: 0; translate: 0 var(--space-4); } }
+@keyframes title-enter { from { opacity: 0; translate: calc(-1 * var(--space-5)) 0; } }
+@keyframes title-leave { to { opacity: 0; } }
+@keyframes title-drift { from { transform: translateX(-7%); } to { transform: translateX(7%); } }
+@keyframes title-turn { to { background-position-x: -200%; } }
+/* A key or click during the entrance finishes it at once. */
+#title-screen.is-settled :is(.title-wordmark, .title-tagline, .title-item, .title-foot, .title-planet, .title-close) { animation: none; }
+#title-screen.is-settled .title-map { animation: title-drift 90s ease-in-out infinite alternate; }
+/* Reduced motion (the app's setting or the system's): a still frame. */
+:root[data-motion="reduced"] #title-screen :is(.title-map, .title-planet-still, .title-planet, .title-wordmark, .title-tagline, .title-item, .title-foot, .title-close) { animation: none; }
+:root[data-motion="reduced"] #title-screen :is(.title-pan, .title-planet) { transition: none; }
+
+/* --- smaller windows ---------------------------------------------------- */
+
+@media (max-height: 760px) {
+  .title-wordmark img { width: clamp(220px, 21vw, 300px); }
+  .title-item-label { font-size: var(--text-2xl); }
+  .title-continue .title-item-label { font-size: var(--text-4xl); }
+  .title-continue-world { font-size: var(--text-xl); }
+}
+@media (max-width: 760px) {
+  :root:is([data-title-screen="shown"], [data-title-screen="leaving"]) #title-screen {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+  }
+  .title-planet {
+    top: var(--space-5);
+    right: 50%;
+    width: min(56vw, 28vh);
+    transform: translate3d(50%, 0, 0);
+  }
+  .title-veil { background: linear-gradient(0deg, var(--bg) 0, color-mix(in srgb, var(--bg) 92%, transparent) 58%, color-mix(in srgb, var(--bg) 20%, transparent) 100%); }
+  .title-head { grid-row: 1; padding: calc(min(56vw, 28vh) + 32px) var(--space-5) 0; }
+  .title-column { grid-row: 2; padding: 0 var(--space-5) var(--space-3); }
+  .title-wordmark img { width: min(240px, 66vw); }
+  .title-item-label { font-size: var(--text-2xl); }
+  .title-continue .title-item-label { font-size: var(--text-4xl); }
+  .title-tagline { margin-left: 0; }
+  .title-foot { grid-row: 4; padding: var(--space-3) var(--space-5) var(--space-4); }
+  .title-keys { display: none; }
+}
+
+}

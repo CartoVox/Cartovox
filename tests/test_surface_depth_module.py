@@ -190,7 +190,8 @@ def test_the_depth_is_a_saved_preference_beside_the_others():
     assert "'workspace.surface': SURFACES" in settings
     assert "surface: 'everything'" in settings, "the default must be everything"
     # Reset has to own it, or "restore workspace defaults" leaves it behind.
-    assert "'surface'] }" in settings
+    owned = settings[settings.index("workspace: { workspace: ["):]
+    assert "'surface'" in owned[:owned.index("] }")]
     markup = (WEB / "index.html").read_text(encoding="utf-8")
     # App settings mounts its markup on first open (49e3d7bc).
     settings_markup = (WEB / "app-settings.html").read_text(encoding="utf-8")

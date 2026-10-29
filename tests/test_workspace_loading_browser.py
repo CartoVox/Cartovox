@@ -46,6 +46,7 @@ def page(playwright_browser, server_url):
     context.add_init_script('performance.setResourceTimingBufferSize(3000);')
     context.add_init_script(f"localStorage.setItem('cartovox.desktopWelcomeVersion', '{APP_VERSION}');")
     context.add_init_script(f"localStorage.setItem('cartovox.tourSeenVersion.v1', '{APP_VERSION}');")
+    context.add_init_script("sessionStorage.setItem('cartovox.titleScreenSeen', '1');")
     page = context.new_page()
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))

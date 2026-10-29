@@ -1,0 +1,213 @@
+"""The title screen: what CartoVox opens on (web/title-screen.js).
+
+Every other journey starts at the Library, as a reload in the same window
+does (conftest.py marks the title screen seen). These clear that mark and
+reload, which is a launch: the menu over the last world, Continue, New
+world, Esc to the Library, its own off switch, reduced motion, and the
+first-run welcome on top of it with all three of its ways out.
+"""
+from __future__ import annotations
+
+import re
+
+import pytest
+
+from conftest import FIXTURE_ID, FIXTURE_NAME
+
+pytestmark = pytest.mark.e2e
+
+SEEN = "cartovox.titleScreenSeen"
+
+
+def launch(atlas_page, *, reduced: bool = False, first_run: bool = False):
+    """Reload as a new launch of the app would open."""
+    page = atlas_page.page
+    page.emulate_media(reduced_motion="reduce" if reduced else "no-preference")
+    page.evaluate("""([seen, firstRun]) => {
+      sessionStorage.removeItem(seen);
+      if (firstRun) localStorage.removeItem('cartovox.tourSeenVersion.v1');
+    }""", [SEEN, first_run])
+    atlas_page.reload()
+    page.locator("#title-screen").wait_for(state="visible")
+    page.wait_for_function(
+        "performance.getEntriesByName('cartovox.title.interactive').length === 1")
+    return page
+
+
+def focused(page) -> str:
+    return page.evaluate("document.activeElement?.dataset.titleAction || ''")
+
+
+def wait_until_left(page) -> None:
+    page.wait_for_function("document.documentElement.dataset.titleScreen === 'left'")
+    page.locator("#title-screen").wait_for(state="hidden")
+
+
+def test_the_menu_is_driven_from_the_keyboard_and_esc_goes_to_the_library(atlas_page):
+    from playwright.sync_api import expect
+
+    page = launch(atlas_page)
+    # The Library's list names the world Continue resumes, and Continue
+    # takes the highlight before anything is touched.
+    page.wait_for_function("document.activeElement?.dataset.titleAction === 'continue'")
+    expect(page.locator("#title-continue-world")).to_have_text(FIXTURE_NAME)
+    expect(page.locator("#title-continue-when")).to_contain_text("Last saved")
+    # A browser has no window to quit.
+    expect(page.locator('[data-title-action="quit"]')).to_be_hidden()
+
+    page.keyboard.press("ArrowDown")
+    assert focused(page) == "new"
+    # A key finishes the entrance at once.
+    expect(page.locator("#title-screen")).to_have_class(re.compile(r"\bis-settled\b"))
+    # The highlighted item says what it opens; the others keep quiet.
+    expect(page.locator('[data-title-action="new"] .title-item-note')).to_be_visible()
+    expect(page.locator('[data-title-action="library"] .title-item-note')).to_be_hidden()
+    page.keyboard.press("ArrowDown")
+    assert focused(page) == "library"
+    page.keyboard.press("ArrowUp")
+    page.keyboard.press("ArrowUp")
+    assert focused(page) == "continue"
+    page.keyboard.press("ArrowUp")
+    assert focused(page) == "discord", "the menu wraps round"
+    page.keyboard.press("Home")
+    assert focused(page) == "continue"
+    page.keyboard.press("End")
+    assert focused(page) == "discord"
+
+    # The backdrop arrives after the menu works: tips, and the planet
+    # wherever this browser can draw WebGL 2.
+    page.wait_for_function("!document.getElementById('title-tip').hidden")
+    page.wait_for_function("""() => document.getElementById('title-screen').classList.contains('has-globe')
+      || !document.createElement('canvas').getContext('webgl2')""", timeout=20_000)
+
+    page.keyboard.press("Escape")
+    wait_until_left(page)
+    expect(page.locator("#tab-archive")).to_have_class(re.compile(r"\bactive\b"))
+    assert page.evaluate("key => sessionStorage.getItem(key)", SEEN) == "1"
+    # Once per launch: a reload in the same window opens on the app.
+    atlas_page.reload()
+    assert page.evaluate("document.documentElement.dataset.titleScreen") is None
+    expect(page.locator("#title-screen")).to_be_hidden()
+
+
+def test_continue_opens_the_last_world(atlas_page):
+    page = launch(atlas_page)
+    page.wait_for_function("document.activeElement?.dataset.titleAction === 'continue'")
+    page.keyboard.press("Enter")
+    page.locator("#tab-studio.active").wait_for(state="visible")
+    page.wait_for_function("id => state.activeWorldId === id", arg=FIXTURE_ID)
+    wait_until_left(page)
+    atlas_page.wait_for_map_ready()
+
+
+def test_new_world_opens_create(atlas_page):
+    page = launch(atlas_page)
+    page.locator('[data-title-action="new"]').click()
+    page.locator("#tab-explorer.active").wait_for(state="visible")
+    wait_until_left(page)
+
+
+def test_start_with_the_title_screen_is_a_setting(atlas_page):
+    from playwright.sync_api import expect
+
+    page = launch(atlas_page)
+    start = page.locator("#title-screen-start")
+    expect(start).to_be_checked()
+    start.uncheck()
+    assert page.evaluate("atlasAppSettings.get().workspace.titleScreen") is False
+    # Settings opens over the menu and closes back to it.
+    page.locator('[data-title-action="settings"]').click()
+    page.locator('[data-settings-section="workspace"]').click()
+    expect(page.locator('input[name="title-screen"][value="off"]')).to_be_checked()
+    page.keyboard.press("Escape")
+    page.locator("#app-settings").wait_for(state="hidden")
+    expect(page.locator("#title-screen")).to_be_visible()
+
+    page.evaluate("key => sessionStorage.removeItem(key)", SEEN)
+    atlas_page.reload()
+    assert page.evaluate("document.documentElement.dataset.titleScreen") is None
+    expect(page.locator("#title-screen")).to_be_hidden()
+
+    page.evaluate("window.atlasAppSettingsSurface.open('workspace')")
+    page.locator('input[name="title-screen"][value="on"]').check()
+    assert page.evaluate("atlasAppSettings.get().workspace.titleScreen") is True
+    page.keyboard.press("Escape")
+    launch(atlas_page)
+    expect(page.locator("#title-screen-start")).to_be_checked()
+
+
+@pytest.mark.viewports('desktop', reason='a controller and the sound do not depend on the window')
+def test_a_game_controller_moves_and_opens_and_sounds_play_only_when_asked_for(atlas_page):
+    page = atlas_page.page
+    # A stand-in controller and audio device: the browser has neither.
+    page.add_init_script("""
+      window.testPad = {buttons: Array.from({length: 16}, () => ({pressed: false})), axes: [0, 0]};
+      navigator.getGamepads = () => [window.testPad];
+      window.testTones = 0;
+      window.AudioContext = class {
+        constructor() { this.currentTime = 0; this.state = 'running'; this.destination = {}; }
+        createOscillator() { window.testTones += 1;
+          return {frequency: {}, connect: node => node, start() {}, stop() {}}; }
+        createGain() { const ramp = () => {};
+          return {gain: {setValueAtTime: ramp, exponentialRampToValueAtTime: ramp}, connect: node => node}; }
+      };
+    """)
+    page = launch(atlas_page)
+    page.wait_for_function("document.activeElement?.dataset.titleAction === 'continue'")
+    page.wait_for_function("!document.getElementById('title-tip').hidden")
+    press = """([index, down]) => { window.testPad.buttons[index].pressed = down; }"""
+    # Down on the d-pad moves the highlight once, however long it is held
+    # before its repeat; released, it can move again. Off by default, the
+    # sound stays silent.
+    page.evaluate(press, [13, True])
+    page.wait_for_function("document.activeElement?.dataset.titleAction === 'new'")
+    page.evaluate(press, [13, False])
+    assert page.evaluate("window.testTones") == 0
+    page.evaluate("atlasAppSettings.set({workspace: {titleSounds: true}})")
+    page.evaluate(press, [13, True])
+    page.wait_for_function("document.activeElement?.dataset.titleAction === 'library'")
+    page.evaluate(press, [13, False])
+    page.wait_for_function("window.testTones > 0")
+    # B is the Library, as Esc is.
+    page.evaluate(press, [1, True])
+    wait_until_left(page)
+
+
+def test_reduced_motion_shows_a_still_frame(atlas_page):
+    page = launch(atlas_page, reduced=True)
+    assert page.evaluate("document.documentElement.dataset.motion") == "reduced"
+    page.wait_for_function("!document.getElementById('title-tip').hidden")
+    running = page.evaluate("""() => document.getAnimations().filter(animation =>
+      document.getElementById('title-screen').contains(animation.effect?.target)
+      && animation.playState === 'running').length""")
+    assert running == 0
+    # No planet is turned, so three.js is never fetched for it.
+    assert not page.evaluate(
+        "document.getElementById('title-screen').classList.contains('has-globe')")
+    assert not page.evaluate("""() => performance.getEntriesByType('resource')
+      .some(entry => entry.name.endsWith('/vendor/three.min.js'))""")
+    page.locator('[data-title-action="library"]').click()
+    wait_until_left(page)
+
+
+def test_a_first_launch_opens_the_welcome_over_the_title_screen(atlas_page):
+    from playwright.sync_api import expect
+
+    page = launch(atlas_page, first_run=True)
+    tour = page.locator("#tour-modal")
+    expect(tour).to_be_visible()
+    expect(page.locator("#title-screen")).to_be_visible()
+    # Its close comes back to the menu, with the keyboard on it.
+    page.keyboard.press("Escape")
+    expect(tour).to_be_hidden()
+    expect(page.locator("#title-screen")).to_be_visible()
+    page.wait_for_function(
+        "document.getElementById('title-screen').contains(document.activeElement)")
+
+    # Its own path, Start my own world, goes on from the title screen.
+    launch(atlas_page, first_run=True)
+    expect(tour).to_be_visible()
+    page.locator('#tour-modal [data-tour-go="5"]').click()
+    page.locator("#tour-own").click()
+    page.locator("#tab-explorer.active").wait_for(state="visible")
+    wait_until_left(page)

@@ -80,6 +80,9 @@
       startup: 'library',
       rememberWorkspaceTabs: true,
       surface: 'everything',
+      // The title screen at launch, and its menu's sounds (off until asked for).
+      titleScreen: true,
+      titleSounds: false,
     }),
   });
 
@@ -94,6 +97,8 @@
     'workspace.startup': STARTUPS,
     'workspace.rememberWorkspaceTabs': Object.freeze([true, false]),
     'workspace.surface': SURFACES,
+    'workspace.titleScreen': Object.freeze([true, false]),
+    'workspace.titleSounds': Object.freeze([false, true]),
   });
 
   function defaults() {
@@ -652,7 +657,7 @@
           appearance: { appearance: ['theme', 'density', 'units', 'language'] },
           accessibility: { appearance: ['textScale', 'motion'] },
           workspace: { workspace: ['startup', 'rememberWorkspaceTabs',
-                                   'surface'] },
+                                   'surface', 'titleScreen', 'titleSounds'] },
         };
         const owned = OWNS[name];
         if (!owned) return controller.get();
@@ -1368,6 +1373,8 @@
       set('startup', prefs.workspace.startup);
       set('remember-tabs', prefs.workspace.rememberWorkspaceTabs ? 'on' : 'off');
       set('surface', prefs.workspace.surface);
+      set('title-screen', prefs.workspace.titleScreen ? 'on' : 'off');
+      set('title-sounds', prefs.workspace.titleSounds ? 'on' : 'off');
       syncGenerationControls();
       const layoutNote = doc.getElementById('settings-layout-summary');
       const hidden = context.atlasLayout?.hiddenCount?.();
@@ -1461,7 +1468,7 @@
         const RESTORED = {
           appearance: 'Appearance defaults restored: theme, density and units.',
           accessibility: 'Accessibility defaults restored: text size and motion.',
-          workspace: 'Workspace defaults restored: startup destination, how much to show and remembered sections.',
+          workspace: 'Workspace defaults restored: startup destination, title screen, how much to show and remembered sections.',
         };
         say(RESTORED[sectionReset.dataset.settingsResetSection]
           || `${sectionReset.dataset.settingsResetSection} defaults restored`);
@@ -1735,6 +1742,8 @@
         'surface': () => ({ workspace: { surface: input.value } }),
         'remember-tabs': () => ({
           workspace: { rememberWorkspaceTabs: input.value === 'on' } }),
+        'title-screen': () => ({ workspace: { titleScreen: input.value === 'on' } }),
+        'title-sounds': () => ({ workspace: { titleSounds: input.value === 'on' } }),
       }[input.name];
       if (!changes) return;
       const applied = controller.set(changes());

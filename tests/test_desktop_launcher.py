@@ -285,6 +285,33 @@ def test_application_quit_closes_only_its_native_tabletop_displays(monkeypatch):
     assert not main.destroyed.is_set()
 
 
+def test_the_title_screens_quit_takes_the_close_buttons_road_without_blocking():
+    """Quit on the title screen asks about a running build as the close button
+    does, from the close path's own thread, and answers the page at once."""
+    import threading
+    from pathlib import Path
+    from desktop.api import DesktopApi
+    from desktop.launcher import _close_with_saved_tracing
+    window = CocoaLikeWindow(answers=[True])
+    session = FakeSession([{"world_id": "w", "kind": "generation", "progress": 10.0,
+                            "current_step": "Plates"}])
+    api = DesktopApi(session)
+    assert api.quit_app()["ok"] is False  # before the window exists
+    api._close_window = lambda: _close_with_saved_tracing(window, session)
+    answered = {}
+    # pywebview runs bridge calls off the UI thread; the call must not wait
+    # for the question it causes.
+    bridge = threading.Thread(target=lambda: answered.setdefault("result", api.quit_app()))
+    bridge.start()
+    bridge.join(1.0)
+    assert answered.get("result") == {"ok": True}
+    assert window.destroyed.wait(3.0)
+    assert window.dialogs[0][0] == 'A world is being built'
+    assert not window.deadlocked
+    launcher = (Path(__file__).resolve().parents[1] / "desktop" / "launcher.py").read_text(encoding="utf-8")
+    assert "desktop_api._close_window = lambda: _close_with_saved_tracing(window, session)" in launcher
+
+
 def test_an_unreachable_worker_is_reported_as_unknown_not_idle():
     from desktop.lifecycle import _default_active_work_probe
     import socket

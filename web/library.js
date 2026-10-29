@@ -420,6 +420,22 @@
       };
     }
 
+    /* Continue as the title screen says it: the same world, its name, its
+       last-saved line and its map. Null when there is nothing to resume. */
+    function continueSummary() {
+      const world = continueWorld(state.savedWorlds);
+      if (!world) return null;
+      const saved = when(lastActivity(world));
+      const sheet = file => `/api/worlds/${encodeURIComponent(world.id)}/file/${file}?caption=0`;
+      return {
+        id: world.id,
+        name: world.name || world.id,
+        saved: saved ? t('Last saved {when}', { when: saved }) : statusLabelFor(world),
+        map: sheet('01_relief.png'),
+        fallback: sheet('02_biomes.png'),
+      };
+    }
+
     /* The Library's secondary actions (Scenes, Tabletop, Map gallery, Import
        project backup) sit below Continue when there is a world to continue, and on
        the shelf's heading otherwise. They are moved, never copied: their ids
@@ -1779,6 +1795,7 @@
       updateAllWorlds,
       stopWorldUpdates,
       renderUpdateStrip,
+      continueSummary,
       isUpdating: () => Boolean(updates.current),
     });
     return controller;

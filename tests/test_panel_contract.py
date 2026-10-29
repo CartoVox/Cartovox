@@ -61,6 +61,7 @@ OWN_ESCAPE = {
     "gallery-lightbox": "a native <dialog>: the browser closes it and returns focus",
     "custom-theme-picker": "app-settings.js closes the picker and keeps the dialog",
     "import-mosaic": "Escape is refused while a mosaic is being read",
+    "title-screen": "title-screen.js: Esc goes to the Library, as its close does",
 }
 
 #: A close control whose name is not "Close ...", and why.

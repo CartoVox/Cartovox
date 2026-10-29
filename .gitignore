@@ -202,6 +202,8 @@ node_modules/
 !assets/starter-worlds/*.webp
 # Create's planet-type globes; tools/build_planet_thumbnails.py.
 !web/assets/create/planets/*.webp
+# The title screen's starter backdrop; tools/build_title_art.py.
+!web/title/*.webp
 
 # Visual regression baselines are evidence, not artefacts: keep them.
 !tests/e2e/baselines/**/*.png

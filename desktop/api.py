@@ -94,6 +94,9 @@ class DesktopApi:
         )
         self._folder_picker = folder_picker or _pick_folder
         self._window_opener = window_opener or _open_window
+        # The window's own close path (desktop/launcher.py), handed over once
+        # the window exists. Private, so pywebview does not expose it.
+        self._close_window: Optional[Callable[[], object]] = None
 
     @property
     def _folders(self) -> dict[str, Path]:
@@ -199,6 +202,18 @@ class DesktopApi:
                 "Could not open feedback page: %s", exc
             )
             return {"ok": False, "error": str(exc)}
+
+    def quit_app(self) -> dict:
+        """Close CartoVox as its close button does: running builds and unsaved
+        work are asked about first, on the close path's own thread.
+
+        The title screen's Quit calls this. It never waits for the answer,
+        so the bridge thread is free at once and nothing blocks the window.
+        """
+        if self._close_window is None:
+            return {"ok": False, "error": "This window cannot be closed from here."}
+        self._close_window()
+        return {"ok": True}
 
     def open_players_view(self, scene_id: str, document: str = "composition") -> dict:
         """Open a scene's players' view (its fog of war) in a second window.

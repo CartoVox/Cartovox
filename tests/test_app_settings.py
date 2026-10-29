@@ -275,6 +275,10 @@ SESSION_STATE_OWNERSHIP = {
     "cartovox.mapView": ("map-catalog.js", "session only",
                          "the map each world was left on, kept across a "
                          "return from Scenes and the other separate pages"),
+    "cartovox.titleScreenSeen": ("title-screen.js", "session only",
+                                 "the title screen shows once per launch; a "
+                                 "reload in the same window goes straight back "
+                                 "to the app"),
 }
 
 
@@ -425,7 +429,8 @@ class PreferenceSchemaTests(unittest.TestCase):
                            "textScale": 1.25, "motion": "reduced",
                            "units": "imperial", "explanations": "always"},
             "workspace": {"startup": "create", "rememberWorkspaceTabs": False,
-                          "surface": "essentials"},
+                          "surface": "essentials", "titleScreen": False,
+                          "titleSounds": True},
         }
         result = _run_settings(f"""
             const input = {json.dumps(record)};

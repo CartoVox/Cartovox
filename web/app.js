@@ -616,6 +616,18 @@ const firstRunTourDomain = appActions.composeFirstRunTourDomain();
 
 const desktopIntegrationDomain = appActions.composeDesktopIntegrationDomain();
 
+/* What CartoVox opens on (title-screen.js), over the Library, until the
+   author chooses a way in. Its planet and tips load later, as `title`. */
+window.CartoVoxTitleScreen.create({
+  document, window, localStorage, sessionStorage, switchTab,
+  activeTab: () => document.querySelector('.tab-view.active')?.id.replace(/^tab-/, '') || 'archive',
+  continueWorld: () => libraryDomain.continueSummary(),
+  openWorld: (worldId, control) => loadWorldIntoStudio(worldId, { control, fresh: true }),
+  loadBackdrop: () => workspaceAssets.ensure('title'),
+  ensurePlanet: () => workspaceAssets.ensure('planet'),
+  preferences: () => window.atlasAppSettings,
+}).init();
+
 const worldPanelDomain = appActions.composeWorldPanelDomain();
 
 const worldExplorationDomain = workspaceAssets.defer('world', () => appActions.composeWorldExplorationDomain(), {syncLore: () => {}, syncAll: () => {}, refreshVisibility: () => {}, closeFeature: () => {}, render: () => {}, renderRegionCatalog: () => {}});
