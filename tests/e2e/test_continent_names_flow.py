@@ -1,0 +1,232 @@
+"""A continent map's names, cards, Find and Focus (docs/continent-maps.md,
+C6 in the C10 viewer).
+
+On a Sketch world whose smallest continent is generated, the continent is
+opened from World › Tools › Continents. Its names come in tile by tile and
+never touch at two zooms, and the names shown at the first zoom are still
+shown at the second. A click on a peak opens its card with its measured
+figures; a town's card offers Plan this settlement and Write a scene here.
+Find flies to a name and opens its card. Focus on a region frames it and
+opens its summary; Esc leaves the focus, then the continent.
+"""
+from pathlib import Path
+
+import pytest
+
+pytestmark = pytest.mark.e2e
+
+WORLD_ID = "world_continent_names_journey"
+WORLD_NAME = "Continent Names Journey"
+#: Kinds whose names leave once their subject is many screens wide.
+LEAVING = {"continent", "realm", "sea"}
+
+
+def _build_world():
+    """A Sketch world with its smallest continent generated; the
+    generation job itself is test_continent_map_flow.py's."""
+    import dataclasses
+    from generate import build_world
+    from world.continent_generation import generate
+    from world.continents import list_continents
+    from world.generation_quality import enforce_studio_quality
+    from world.manager import rebuild_index
+    from world.manifest import ensure_manifest, read_json, record_revision
+    from world.paths import worlds_root
+    from world.presets import get_preset_config
+
+    world_dir = Path(worlds_root()) / WORLD_ID
+    if not (world_dir / "world_data.npz").exists():
+        cfg, _ = enforce_studio_quality(get_preset_config("balanced"), tier="sketch")
+        cfg = dataclasses.replace(cfg, seed=11, out_dir=str(world_dir))
+        build_world(cfg, atlas_enabled=False, prepare_deferred_atlas=False)
+        ensure_manifest(str(world_dir), world_id=WORLD_ID, seed=11,
+                        name=WORLD_NAME, project_status="completed")
+        record_revision(str(world_dir), kind="generate", label="Sketch",
+                        resolved_config=read_json(str(world_dir / "world_config.json"), {}))
+    rows = list_continents(str(world_dir))["continents"]
+    smallest = min(rows, key=lambda row: (row["levels"]["standard"]["tile_count"], row["area_km2"]))
+    if smallest["status"] != "generated":
+        generate(str(world_dir), smallest["number"])
+    rebuild_index()
+    return world_dir, smallest["number"]
+
+
+def _names_settled(page):
+    page.wait_for_function("""() => {
+      const stage = document.getElementById('continent-stage');
+      return stage && !stage.hidden && !stage.dataset.flying
+        && stage.dataset.labels === 'ready' && stage.getAttribute('aria-busy') === 'false';
+    }""", timeout=60_000)
+
+
+def _drawn(page):
+    return page.evaluate("() => AtlasContinentMaps.instance.labelsDrawn()")
+
+
+def _no_two_touch(drawn):
+    """No box of one name overlaps a box of another."""
+    clashes = []
+    for index, first in enumerate(drawn):
+        for second in drawn[index + 1:]:
+            for a in first["boxes"]:
+                for b in second["boxes"]:
+                    if a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]:
+                        clashes.append((first["text"], second["text"]))
+    assert clashes == []
+
+
+def _nothing_clipped(page, selector):
+    clipped = page.evaluate("""selector => [...document.querySelectorAll(
+        `${selector} button, ${selector} label, ${selector} dd, ${selector} h3, ${selector} a`)]
+      .filter(node => node.offsetParent && getComputedStyle(node).display !== 'inline'
+        && (node.scrollWidth > node.clientWidth + 1
+        || node.scrollHeight > node.clientHeight + 1))
+      .map(node => node.textContent.trim())""", selector)
+    assert clipped == []
+
+
+def _click_label(page, label):
+    """Click a drawn name where it is drawn: on its mark, if it has one."""
+    box = page.locator("#continent-canvas").bounding_box()
+    target = label["boxes"][-1]
+    page.mouse.click(box["x"] + (target[0] + target[2]) / 2, box["y"] + (target[1] + target[3]) / 2)
+
+
+def _read(page, path):
+    return page.evaluate("async url => (await fetch(url)).json()", path)
+
+
+@pytest.mark.viewports('desktop', reason='one continent, read by name; one viewport is enough')
+def test_a_continents_names_are_drawn_opened_found_and_focused(atlas_page):
+    page = atlas_page.page
+    _world_dir, number = _build_world()
+    atlas_page.reload()
+    page.get_by_role("button", name=f"Open {WORLD_NAME}", exact=True).click()
+    page.locator("#tab-studio.active").wait_for(state="visible", timeout=240_000)
+    atlas_page.wait_for_map_ready()
+    base = f"/api/worlds/{WORLD_ID}/continents/{number}"
+
+    # Open it from Tools › Continents: the names come in with the tiles.
+    atlas_page.open_world_tool("#btn-continents")
+    page.locator(f'#continents-panel .continent-card[data-continent="{number}"] '
+                 '[data-continent-action="open"]').click()
+    _names_settled(page)
+    assert page.locator("#continent-labels-toggle").is_checked()
+    _nothing_clipped(page, "#continent-bar")
+
+    # Two zooms: names never touch, and those of the first stay at the second.
+    for _ in range(2):
+        page.locator("#btn-zoom-in").click()
+    _names_settled(page)
+    first_zoom = int(page.locator("#continent-stage").get_attribute("data-label-zoom"))
+    first = _drawn(page)
+    assert len(first) >= 3
+    _no_two_touch(first)
+    for _ in range(2):
+        page.locator("#btn-zoom-in").click()
+    _names_settled(page)
+    second_zoom = int(page.locator("#continent-stage").get_attribute("data-label-zoom"))
+    assert second_zoom > first_zoom
+    second = _drawn(page)
+    _no_two_touch(second)
+    # The camera zooms about the middle, so names near it are still on screen.
+    width = page.locator("#continent-canvas").bounding_box()["width"]
+    height = page.locator("#continent-canvas").bounding_box()["height"]
+    middle = [label for label in first if label["kind"] not in LEAVING
+              and all(abs((b[0] + b[2]) / 2 - width / 2) < width / 8
+                      and abs((b[1] + b[3]) / 2 - height / 2) < height / 8 for b in label["boxes"])]
+    assert {label["id"] for label in middle} <= {label["id"] for label in second}
+
+    # The Labels switch hides them; on again, they are back.
+    page.locator("#continent-labels-toggle").uncheck()
+    page.wait_for_function("() => AtlasContinentMaps.instance.labelsDrawn().length === 0")
+    page.locator("#continent-labels-toggle").check()
+    page.wait_for_function("() => AtlasContinentMaps.instance.labelsDrawn().length > 0")
+
+    # A peak: fly near it, click its mark, read its card.
+    peaks = _read(page, f"{base}/features?kind=peak")["features"]
+    assert peaks
+    peak = peaks[0]
+    page.evaluate("([x, y]) => AtlasContinentMaps.instance.flyTo(x, y, 1e6)", peak["at"])
+    _names_settled(page)
+    drawn = _drawn(page)
+    shown = [label for label in drawn if label["kind"] == "peak"]
+    assert shown, "no peak is named at the deepest zoom near the highest peak"
+    label = next((row for row in shown if row["feature"] == peak["id"]), shown[0])
+    _click_label(page, label)
+    card = page.locator("#continent-dossier")
+    page.wait_for_function("id => document.getElementById('continent-dossier').dataset.feature === id",
+                           arg=label["feature"])
+    text = card.inner_text()
+    assert card.get_attribute("data-kind") == "peak" and label["text"] in text
+    assert "Height" in text and "Prominence" in text and "Temperature" in text
+    _nothing_clipped(page, "#continent-dossier")
+    page.locator("#continent-dossier [data-continent-close]").click()
+    page.wait_for_function("() => document.getElementById('continent-dossier').hidden")
+
+    # A town's card offers Settlement Studio and Scene Studio.
+    town = next(row for row in _read(page, f"{base}/features?kind=place")["places"]
+                if row["class"] in ("capital", "city", "town"))
+    page.evaluate("id => AtlasContinentMaps.instance.openCard(id)", town["id"])
+    page.wait_for_function("id => document.getElementById('continent-dossier').dataset.feature === id",
+                           arg=town["id"])
+    assert card.locator('[data-place-action="plan"]').get_attribute("href").startswith(
+        "/settlement-import.html?")
+    assert card.locator('[data-place-action="write-scene"]').is_visible()
+    assert not card.locator('[data-place-action="journey-to"]').count()
+    _nothing_clipped(page, "#continent-dossier")
+
+    # Find: a forest or valley by name; the camera flies to it, its card opens.
+    named = _read(page, f"{base}/features")["features"]
+    wanted = next(row for row in named if row["kind"] in ("valley", "forest", "marsh", "subregion"))
+    page.locator("#continent-find-input").fill(wanted["name"])
+    result = page.locator(f'#continent-find-results [data-continent-feature="{wanted["id"]}"]')
+    result.wait_for(state="visible")
+    _nothing_clipped(page, "#continent-find-results")
+    result.click()
+    _names_settled(page)
+    assert page.locator("#continent-find-results").is_hidden()
+    page.wait_for_function("id => document.getElementById('continent-dossier').dataset.feature === id",
+                           arg=wanted["id"])
+    camera = page.evaluate("AtlasContinentMaps.instance.camera()")
+    assert abs(camera["cx"] / camera["frame"]["width"] - wanted["at"][0]) < 0.01
+    assert abs(camera["cy"] / camera["frame"]["height"] - wanted["at"][1]) < 0.01
+
+    # Focus: a region framed and its summary beside it; Esc leaves it.
+    region = next(row for row in named if row["kind"] == "region")
+    before = page.evaluate("AtlasContinentMaps.instance.camera()")
+    page.evaluate("id => AtlasContinentMaps.instance.openCard(id)", region["id"])
+    page.locator("#continent-dossier [data-continent-focus]").click()
+    focus = page.locator("#continent-focus")
+    focus.wait_for(state="visible")
+    _names_settled(page)
+    assert page.locator("#continent-stage").get_attribute("data-focus") == region["id"]
+    assert page.locator("#continent-dossier").is_hidden()
+    sections = focus.locator("[data-focus-section]")
+    assert [sections.nth(i).get_attribute("data-focus-section") for i in range(sections.count())] == [
+        "climate", "water", "ground", "life", "peoples"]
+    assert region["name"] in focus.locator("h3").inner_text()
+    assert focus.locator("[data-continent-map-type]").count() >= 3
+    summary = _read(page, f"{base}/focus?id={region['id']}")
+    x0, y0, x1, y1 = summary["frame"]["bbox"]
+    framed = page.evaluate("AtlasContinentMaps.instance.camera()")
+    assert framed["scale"] != before["scale"] or framed["cx"] != before["cx"]
+    assert y0 <= framed["cy"] / framed["frame"]["height"] <= y1
+    _nothing_clipped(page, "#continent-focus")
+    # A map type that answers the climate question switches the view.
+    focus.locator('[data-focus-section="climate"] [data-continent-map-type]').first.click()
+    page.wait_for_function(
+        "() => AtlasContinentMaps.instance.current().view !== 'relief'")
+
+    page.locator("#continent-canvas").focus()
+    page.keyboard.press("Escape")
+    page.wait_for_function("() => document.getElementById('continent-focus').hidden"
+                           " && !document.getElementById('continent-stage').dataset.focus")
+    assert page.evaluate("AtlasContinentMaps.instance.isOpen()")
+    _names_settled(page)
+    back = page.evaluate("AtlasContinentMaps.instance.camera()")
+    assert abs(back["scale"] - before["scale"]) < 1e-6 * before["scale"]
+    # Esc again: back to the world.
+    page.keyboard.press("Escape")
+    page.wait_for_function("() => document.getElementById('continent-stage').hidden")
+    assert not page.evaluate("AtlasContinentMaps.instance.isOpen()")

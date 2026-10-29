@@ -1,0 +1,96 @@
+"""The continent viewer's lettering (web/continent-labels.js) agrees with the
+placement that kept its names apart (world/continent_labels.py,
+world/labels.py): the same glyph widths, the same tiles, the same zooms, and
+a curved name set again along its line keeps its letter spacing."""
+import json
+import math
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from world.continent_labels import TILE_PX, cell_px, tile_grid
+from world.labels import text_advances
+
+ROOT = Path(__file__).resolve().parents[1]
+MODULE = ROOT / "web" / "continent-labels.js"
+
+pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="needs Node to run the browser module")
+
+
+def _node(body: str, *args):
+    script = "const api = require(process.argv[1]);\nconst args = JSON.parse(process.argv[2]);\n" + body
+    result = subprocess.run(["node", "-e", script, str(MODULE), json.dumps(list(args))],
+                            check=True, capture_output=True, text=True)
+    return json.loads(result.stdout)
+
+
+def test_glyph_widths_are_the_placements_own():
+    texts = ["Mount Tahilazur", "AL-TAHAQAFILA", "The Bay of el-Rasiyah", "Ïle d’Été 42", "", "a  b"]
+    cases = [(text, size, track) for text in texts for size, track in ((9, 0.0), (12, 0.18), (24, 0.55))]
+    browser = _node("process.stdout.write(JSON.stringify(args.map(([t, s, k]) => api.textAdvances(t, s, k))));",
+                    *cases)
+    for (text, size, track), widths in zip(cases, browser):
+        assert widths == pytest.approx(text_advances(text, size, track), abs=1e-9)
+
+
+def test_the_label_zoom_and_its_tiles_follow_the_placements_grid():
+    shape = (272, 264)
+    frame = {"width": shape[1], "height": shape[0]}
+    base = cell_px(shape[0], shape[1], 0)
+    scales = [base * 0.6, base, base * 1.99, base * 2, base * 5.3, base * 16]
+    zooms, grids = _node("""
+      const [frame, base, scales] = args;
+      const zooms = scales.map(s => api.labelZoom(s, base));
+      const grids = [0, 1, 2, 3, 4].map(z => {
+        const all = api.tilesAt(frame, z, 0, 0, frame.width, frame.height);
+        return [Math.max(...all.map(t => t.x)) + 1, Math.max(...all.map(t => t.y)) + 1];
+      });
+      process.stdout.write(JSON.stringify([zooms, grids]));
+    """, frame, base, scales)
+    assert zooms == [0, 0, 0, 1, 2, 4]
+    for zoom, grid in enumerate(grids):
+        assert tuple(grid) == tile_grid(shape, zoom)
+    assert TILE_PX == 512
+
+
+def test_a_curved_name_set_again_keeps_its_spacing_on_its_line():
+    # Glyph centres along a quarter circle, as drawn twice as large.
+    points = [[200 + 160 * math.cos(a), 200 - 160 * math.sin(a)]
+              for a in [math.pi * (0.75 - i * 0.05) for i in range(9)]]
+    advances = text_advances("Riverford", 11, 0.05)
+    placed = _node("process.stdout.write(JSON.stringify(api.relay(args[0], args[1])));", points, advances)
+    assert len(placed) == len(advances)
+    # Neighbours sit one mean advance apart along the arc, as set.
+    for i in range(1, len(placed)):
+        gap = math.dist(placed[i][:2], placed[i - 1][:2])
+        assert gap == pytest.approx((advances[i] + advances[i - 1]) / 2, rel=0.03)
+    # Every glyph stays on the circle, and the run is centred on the line.
+    for x, y, _angle in placed:
+        assert math.hypot(x - 200, y - 200) == pytest.approx(160, rel=0.01)
+    middle = placed[len(placed) // 2]
+    assert math.dist(middle[:2], points[4]) < advances[4]
+
+
+def test_a_place_is_drawn_inside_the_boxes_its_placement_kept_clear():
+    from world.continent_labels import layout
+    shape = (100, 100)
+    zoom = 2
+    ppc = cell_px(shape[0], shape[1], zoom)
+    candidate = {"text": "Nub-Suquka", "size": 14, "tracking": 0.0, "anchor": [40.0, 60.0],
+                 "placement": "point", "mark": True, "mark_px": 9}
+    server = layout(candidate, (1.0, -0.4, "lm"), zoom, shape)
+    label = {"id": "s2", "text": "Nub-Suquka", "kind": "place", "class": "capital", "set_zoom": zoom,
+             "style": {"size_px": 14, "tracking_em": 0.0},
+             "at": [60.5 / shape[1], 40.5 / shape[0]], "offset_px": server["offset_px"],
+             "align": "lm", "mark": True}
+    boxes = _node("""
+      const [label, scale] = args;
+      const shape = api.geometry(label, {
+        frame: { width: 100, height: 100 }, scale, toScreen: (x, y) => [x * scale, y * scale] });
+      process.stdout.write(JSON.stringify(shape.boxes));
+    """, label, ppc)
+    assert len(boxes) == len(server["boxes"]) == 2
+    for mine, theirs in zip(boxes, server["boxes"]):
+        assert mine == pytest.approx(list(theirs), abs=1e-6)

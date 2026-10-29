@@ -1,7 +1,8 @@
 /* Continent maps (continent-maps.js): the Continents drawer, positioned
    with the other map tools (world-workspace.css), and the continent viewer,
    a canvas over the World map with its own bar: the scope switch, the view,
-   the season and the overlays. Dock palette throughout, as the drawers. */
+   the season, the overlays and Find; a named thing's card and a focus's
+   summary beside it. Dock palette throughout, as the drawers. */
 @layer workspaces {
 
 #app {
@@ -105,6 +106,92 @@
   font: 400 var(--text-xs)/1.4 var(--sans);
 }
 #app .continent-note:empty { display: none; }
+
+/* Find, in the bar: the matches drop under it (continent-maps.js places
+   them below the search box). */
+#app .continent-find { display: flex; align-items: center; min-width: 0; }
+#app .continent-find input {
+  width: 13rem; max-width: 100%; min-width: 0;
+  padding: 2px var(--space-1);
+  border: 1px solid var(--dock-line); background: var(--dock-bg-sunken); color: var(--dock-ink);
+  font: 400 var(--text-xs)/1.3 var(--sans);
+}
+#app .continent-find-results {
+  position: absolute; z-index: 2;
+  width: min(20rem, calc(100% - var(--space-4)));
+  max-height: min(60%, 26rem); overflow-y: auto;
+  padding: var(--space-1);
+  border: 1px solid var(--dock-line); background: var(--dock-surface); color: var(--dock-ink);
+}
+#app .continent-find-results[hidden] { display: none; }
+#app .continent-find-empty { margin: var(--space-1); color: var(--dock-ink-3); font: 400 var(--text-xs)/1.4 var(--sans); }
+
+/* A named thing's card and a focus's summary: side panels at the map's
+   left edge, under the bar (continent-maps.js sets their top). */
+#app .continent-panel {
+  position: absolute; z-index: 2; top: var(--space-2); left: var(--space-2);
+  display: flex; flex-direction: column;
+  width: min(22rem, calc(100% - var(--space-4)));
+  max-height: calc(100% - var(--space-4));
+  border: 1px solid var(--dock-line); background: var(--dock-surface); color: var(--dock-ink);
+  font: 400 var(--text-xs)/1.4 var(--sans);
+}
+#app .continent-panel[hidden] { display: none; }
+#app .continent-focus { bottom: var(--space-2); max-height: none; }
+#app .continent-panel-head {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2);
+  padding: var(--space-2) var(--space-3) var(--space-1);
+  border-bottom: 1px solid var(--dock-line);
+}
+#app .continent-panel-title { display: grid; gap: 2px; min-width: 0; }
+#app .continent-panel-title h3 { margin: 0; font: 600 var(--text-base)/1.3 var(--sans); overflow-wrap: anywhere; }
+#app .continent-panel-kind {
+  color: var(--dock-ink-3);
+  font: 500 var(--text-2xs)/1.3 var(--mono); letter-spacing: .04em; text-transform: uppercase;
+}
+#app .continent-panel-close {
+  flex: none; padding: 0 var(--space-1);
+  border: 0; background: none; color: var(--dock-ink-2);
+  font: 400 var(--text-lg)/1 var(--sans); cursor: pointer;
+}
+#app .continent-panel-close:hover { color: var(--dock-ink); }
+#app .continent-panel-body {
+  display: grid; gap: var(--space-2); align-content: start;
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  overflow-y: auto; min-height: 0;
+}
+#app .continent-dossier-meaning { margin: 0; color: var(--dock-ink-2); font-style: italic; overflow-wrap: anywhere; }
+#app .continent-facts { display: grid; gap: var(--space-1); margin: 0; }
+#app .continent-facts div { display: grid; grid-template-columns: minmax(6.5rem, auto) minmax(0, 1fr); gap: var(--space-2); }
+#app .continent-facts dt { color: var(--dock-ink-3); }
+#app .continent-facts dd { margin: 0; overflow-wrap: anywhere; }
+#app .continent-subhead { margin: var(--space-1) 0 0; font: 600 var(--text-xs)/1.3 var(--sans); }
+#app .continent-things { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; }
+#app .continent-thing {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+  gap: 0 var(--space-2); width: 100%;
+  padding: 2px var(--space-1);
+  border: 0; background: none; color: var(--dock-ink); text-align: left;
+  font: inherit; cursor: pointer;
+}
+#app .continent-thing:hover, #app .continent-thing:focus-visible { background: var(--dock-bg-hover); }
+#app .continent-thing-name { font-weight: 600; overflow-wrap: anywhere; }
+#app .continent-thing-kind { color: var(--dock-ink-3); font-size: var(--text-2xs); }
+#app .continent-panel-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+#app .continent-panel-actions:empty { display: none; }
+#app .continent-panel-actions .place-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+#app .continent-panel-actions .btn { white-space: normal; }
+#app .continent-focus-section { display: grid; gap: var(--space-1); padding-top: var(--space-2); border-top: 1px solid var(--dock-line); }
+#app .continent-focus-head { margin: 0; font: 600 var(--text-sm)/1.3 var(--sans); }
+#app .continent-map-types { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+#app .continent-map-type {
+  padding: 2px var(--space-2);
+  border: 1px solid var(--dock-line); background: var(--dock-bg-sunken); color: var(--dock-ink);
+  font: 500 var(--text-2xs)/1.3 var(--sans); white-space: normal; text-align: left; cursor: pointer;
+}
+#app .continent-map-type:hover:not(:disabled) { border-color: var(--dock-accent-hi); }
+#app .continent-map-type:disabled { opacity: .5; cursor: not-allowed; }
+#app .continent-focus-note { margin: 0; color: var(--dock-ink-3); font-size: var(--text-2xs); }
 
 /* The reading, in the cell inspector. */
 #app .continent-reading { display: grid; gap: var(--space-1); margin: 0 0 var(--space-2); }

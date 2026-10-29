@@ -1,0 +1,427 @@
+/* CartoVox continent maps: the names on a continent map, drawn as vectors.
+
+   The server places every name of a continent once for all zooms
+   (world/continent_labels.py): a zoom range per label, collision-free at
+   every zoom it shows at, the same anchor and side across zooms. This
+   module asks for the names of the tiles on screen at the label zoom the
+   screen is at (GET …/continents/{n}/labels?z=&x=&y=), and draws them:
+
+   * curved names letter by letter along their river, range or valley;
+   * spaced capitals for the continent, realms and regions;
+   * water names on the water, a cape's beside its point on the sea side;
+   * places beside their mark, sized by their class and rank.
+
+   Between two label zooms the map is up to twice the size the names were
+   set for. Points and areas keep their pixel size, so they only move apart;
+   a curved name is set again along its own line at its own letter widths,
+   so it neither stretches nor leaves its line. A tile still loading shows
+   its parent's names, minus any that leave before this zoom, so names never
+   blink out while the map moves. Glyph widths follow the server's own
+   estimate (world/labels.text_advances), so what is drawn stays inside the
+   boxes the placement kept clear.
+
+   Loads with the World workspace, not at Library start. */
+(function attachAtlasContinentLabels(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasContinentLabels = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function continentLabelsModule() {
+  'use strict';
+  const TILE_PX = 512;
+  const MAX_ZOOM = 24;
+  /* world/labels.py ADVANCE_EM and _NARROW: a glyph's advance in ems. */
+  const ADVANCE_EM = Object.freeze({ lower: 0.52, upper: 0.68, space: 0.28, narrow: 0.26 });
+  const NARROW = new Set("iljtf.,'’-:;!|");
+  /* world/continent_labels.py MARK_PX: a place's mark, px across. */
+  const MARK_PX = Object.freeze({ capital: 9, city: 7, town: 5 });
+  const DEFAULT_MARK_PX = 6;
+  /* Kinds lettered on the water, in the water's ink. */
+  const WATER_KINDS = new Set(['sea', 'bay', 'cove', 'strait', 'sound', 'river', 'tributary', 'lake']);
+  const RELIEF_KINDS = new Set(['range', 'spur', 'peak', 'pass', 'plateau', 'valley', 'gorge']);
+  const LIFE_KINDS = new Set(['forest', 'desert', 'dune_sea', 'heath', 'moor', 'marsh']);
+  /* The drawn looks' inks (map colours, as the lore map's labels), and the
+     halo they stand on. The Satellite look reads its own from the theme. */
+  const INKS = Object.freeze({
+    land: 'rgb(70, 54, 38)', relief: 'rgb(92, 58, 30)', life: 'rgb(42, 78, 40)',
+    water: 'rgb(28, 78, 122)', peoples: 'rgb(102, 30, 48)', place: 'rgb(24, 26, 30)',
+  });
+  const HALO = 'rgba(250, 247, 238, 0.92)';
+  const SERIF_CAPS = "Cinzel, Georgia, serif";
+  const SERIF_ITALIC = "Newsreader, Georgia, serif";
+
+  function isUpper(ch) {
+    return (ch !== ch.toLowerCase() && ch === ch.toUpperCase()) || /\p{Nd}/u.test(ch);
+  }
+
+  /* Each glyph's advance (px) at `size` px with `tracking` ems after every
+     glyph but the last: world/labels.text_advances, exactly. */
+  function textAdvances(text, size, tracking = 0) {
+    const chars = Array.from(String(text ?? ''));
+    return chars.map((ch, index) => {
+      let em;
+      if (/\s/u.test(ch)) em = ADVANCE_EM.space;
+      else if (NARROW.has(ch)) em = ADVANCE_EM.narrow;
+      else if (isUpper(ch)) em = ADVANCE_EM.upper;
+      else em = ADVANCE_EM.lower;
+      const track = index < chars.length - 1 ? tracking : 0;
+      return (em + track) * size;
+    });
+  }
+
+  /* The label zoom a screen scale shows (`scale`: screen px per frame
+     cell; `base`: px per cell at zoom 0, the whole frame in one tile). */
+  function labelZoom(scale, base) {
+    const ratio = Number(scale) / Number(base);
+    if (!(ratio > 0) || !Number.isFinite(ratio)) return 0;
+    return Math.max(0, Math.min(MAX_ZOOM, Math.floor(Math.log2(ratio) + 1e-9)));
+  }
+
+  /* Px per cell at a label zoom (world/continent_labels.cell_px). */
+  function cellPx(frame, zoom) {
+    return TILE_PX * 2 ** zoom / Math.max(frame.width, frame.height);
+  }
+
+  /* The label tiles at `zoom` covering frame cells x0..x1, y0..y1. */
+  function tilesAt(frame, zoom, x0, y0, x1, y1) {
+    const ppc = cellPx(frame, zoom);
+    const columns = Math.max(1, Math.ceil(frame.width * ppc / TILE_PX));
+    const rows = Math.max(1, Math.ceil(frame.height * ppc / TILE_PX));
+    const span = TILE_PX / ppc;
+    const c0 = Math.max(0, Math.floor(x0 / span));
+    const c1 = Math.min(columns - 1, Math.floor(x1 / span));
+    const r0 = Math.max(0, Math.floor(y0 / span));
+    const r1 = Math.min(rows - 1, Math.floor(y1 / span));
+    const out = [];
+    for (let y = r0; y <= r1; y += 1) {
+      for (let x = c0; x <= c1; x += 1) out.push({ zoom, x, y });
+    }
+    return out;
+  }
+
+  /* A curved name set again along the line through its glyphs' centres
+     (`points`, screen px, as drawn at a larger scale), at its own advances,
+     centred where it was: each glyph's centre and angle (degrees, screen
+     up positive, as the server gives them). */
+  function relay(points, advances) {
+    if (points.length < 2) return points.map(([x, y]) => [x, y, 0]);
+    const lengths = [0];
+    for (let i = 1; i < points.length; i += 1) {
+      lengths.push(lengths[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]));
+    }
+    const total = lengths[lengths.length - 1];
+    const width = advances.reduce((sum, value) => sum + value, 0);
+    // The glyph run's centre on the line: midway between its end glyphs.
+    const first = advances[0] / 2;
+    const last = advances[advances.length - 1] / 2;
+    const span = width - first - last;
+    let at = total / 2 - span / 2;
+    const out = [];
+    let segment = 1;
+    for (let i = 0; i < advances.length; i += 1) {
+      if (i > 0) at += (advances[i - 1] + advances[i]) / 2;
+      const s = Math.max(0, Math.min(total, at));
+      while (segment < lengths.length - 1 && lengths[segment] < s) segment += 1;
+      const a = points[segment - 1];
+      const b = points[segment];
+      const piece = lengths[segment] - lengths[segment - 1] || 1;
+      const f = (s - lengths[segment - 1]) / piece;
+      const angle = Math.atan2(-(b[1] - a[1]), b[0] - a[0]) * 180 / Math.PI;
+      out.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, angle]);
+    }
+    return out;
+  }
+
+  /* A text box round its anchor point; `align` as the server's
+     (l/m/r across, t/m/s down). */
+  function textBox(cx, cy, width, height, align) {
+    const across = align[0];
+    const down = align[1];
+    const x0 = across === 'l' ? cx : across === 'r' ? cx - width : cx - width / 2;
+    const y0 = down === 't' ? cy : down === 's' ? cy - height : cy - height / 2;
+    return [x0, y0, x0 + width, y0 + height];
+  }
+
+  function overlap(a, b, pad = 0) {
+    return !(a[2] + pad <= b[0] || a[0] - pad >= b[2] || a[3] + pad <= b[1] || a[1] - pad >= b[3]);
+  }
+
+  /* Where one label is drawn on screen. `view`: the frame, the screen
+     scale (px per cell) and `toScreen(cellX, cellY)`. The label carries the
+     zoom it was set at (`set_zoom`). Returns the glyphs to draw (each a
+     character, its centre and its angle), its boxes (each glyph's, or its
+     text's and its mark's) and its mark. */
+  function geometry(label, view) {
+    const frame = view.frame;
+    const ppc = cellPx(frame, label.set_zoom);
+    const stretch = view.scale / ppc;
+    // Below zoom 0 the whole map is smaller than any zoom set it: the names
+    // shrink with it, so they still never touch.
+    const shrink = Math.min(1, stretch);
+    const style = label.style || {};
+    const size = Number(style.size_px || 10) * shrink;
+    const height = size * 1.25;
+    const chars = Array.from(String(label.text || ''));
+    const advances = textAdvances(label.text, size, Number(style.tracking_em || 0));
+    const width = advances.reduce((sum, value) => sum + value, 0);
+    const out = { id: label.id, label, size, boxes: [], glyphs: [], mark: null };
+    if (Array.isArray(label.glyphs) && label.glyphs.length) {
+      const points = label.glyphs.map(g => view.toScreen(g[1] * frame.width, g[2] * frame.height));
+      const placed = stretch > 1.02 ? relay(points, advances)
+        : label.glyphs.map((g, i) => [points[i][0], points[i][1], g[3]]);
+      placed.forEach(([x, y, angle], i) => {
+        const ch = chars[i] ?? '';
+        out.glyphs.push({ ch, x, y, angle, advance: advances[i] });
+        if (!/\s/u.test(ch)) out.boxes.push([x - size * 0.45, y - size * 0.55, x + size * 0.45, y + size * 0.55]);
+      });
+      return out;
+    }
+    let box;
+    if (Array.isArray(label.offset_px)) {
+      const [ax, ay] = view.toScreen(label.at[0] * frame.width, label.at[1] * frame.height);
+      box = textBox(ax + label.offset_px[0] * shrink, ay + label.offset_px[1] * shrink, width, height, label.align || 'lm');
+      if (label.mark) {
+        const mark = (label.kind === 'place' ? MARK_PX[label.class] || DEFAULT_MARK_PX : DEFAULT_MARK_PX) * shrink;
+        out.mark = { x: ax, y: ay, size: mark };
+        out.boxes.push([ax - mark / 2, ay - mark / 2, ax + mark / 2, ay + mark / 2]);
+      }
+    } else {
+      // An area's or the water's name: centred where the server slid it.
+      const px = label.box_px || [];
+      const cx = ((px[0] + px[2]) / 2) / ppc;
+      const cy = ((px[1] + px[3]) / 2) / ppc;
+      const [sx, sy] = view.toScreen(cx, cy);
+      box = textBox(sx, sy, width, height, 'mm');
+    }
+    out.boxes.unshift(box);
+    let x = box[0];
+    const y = (box[1] + box[3]) / 2;
+    advances.forEach((advance, i) => {
+      out.glyphs.push({ ch: chars[i] ?? '', x: x + advance / 2, y, angle: 0, advance });
+      x += advance;
+    });
+    out.textBox = box;
+    return out;
+  }
+
+  /* The ink, the halo and the face a label is lettered in. */
+  function letteringFor(label, look) {
+    const style = label.style || {};
+    const kind = label.kind;
+    const group = kind === 'place' ? 'place'
+      : kind === 'realm' ? 'peoples'
+        : WATER_KINDS.has(kind) ? 'water'
+          : RELIEF_KINDS.has(kind) ? 'relief'
+            : LIFE_KINDS.has(kind) ? 'life' : 'land';
+    const weight = style.bold ? 600 : 500;
+    if (look.satellite) {
+      return { ink: look.ink, halo: look.halo, family: look.sans, italic: false, weight, group };
+    }
+    let family = look.sans;
+    if (style.upper) family = SERIF_CAPS;
+    else if (style.italic) family = SERIF_ITALIC;
+    return { ink: INKS[group], halo: HALO, family, italic: Boolean(style.italic), weight, group };
+  }
+
+  /* The labels of the tiles on screen, by label zoom: each tile asked for
+     once, its parent's names standing in while it loads. */
+  function createLayer({ fetchJson, onLoad }) {
+    const tiles = new Map();
+    let source = null;
+    let zooms = null;
+    let last = [];
+
+    function reset(worldId, number) {
+      tiles.clear();
+      zooms = null;
+      last = [];
+      source = worldId ? { worldId, number } : null;
+    }
+
+    function entry(zoom, x, y) {
+      const key = `${zoom}|${x}|${y}`;
+      let row = tiles.get(key);
+      if (row) return row;
+      row = { labels: null };
+      tiles.set(key, row);
+      const asked = source;
+      const url = `/api/worlds/${encodeURIComponent(asked.worldId)}/continents/${asked.number}`
+        + `/labels?z=${zoom}&x=${x}&y=${y}`;
+      fetchJson(url).then(({ ok, body }) => {
+        if (source !== asked) return;
+        if (ok && Array.isArray(body.zooms)) zooms = body.zooms;
+        row.labels = ok ? (body.labels || []).map(label => ({ ...label, set_zoom: zoom })) : [];
+        onLoad?.();
+      }).catch(() => { row.labels = []; });
+      return row;
+    }
+
+    /* The labels to draw at `zoom` over the cells on screen, and whether
+       every tile of that zoom has come in. */
+    function gather(frame, zoom, rect) {
+      if (!source) return { labels: [], complete: true };
+      const shown = new Map();
+      let complete = true;
+      const deepest = zooms ? zooms[1] : MAX_ZOOM;
+      const at = Math.min(zoom, deepest);
+      for (const tile of tilesAt(frame, zoom, rect.left, rect.top, rect.right, rect.bottom)) {
+        let row = entry(tile.zoom, tile.x, tile.y);
+        let depth = zoom;
+        let { x, y } = tile;
+        if (!row.labels) complete = false;
+        // Still loading: its parents' names, those still shown at this zoom.
+        while (!row.labels && depth > 0) {
+          depth -= 1;
+          x >>= 1;
+          y >>= 1;
+          row = tiles.get(`${depth}|${x}|${y}`) || { labels: null };
+        }
+        for (const label of row.labels || []) {
+          if (depth !== zoom && !(label.min_zoom <= at && at <= label.max_zoom)) continue;
+          if (!shown.has(label.id)) shown.set(label.id, label);
+        }
+      }
+      return { labels: [...shown.values()], complete };
+    }
+
+    /* Draw the names; `options`: which to show, the look, the label chosen. */
+    function paint(ctx, view, options = {}) {
+      last = [];
+      if (!source || options.hidden) return { complete: true, zoom: null };
+      const zoom = labelZoom(view.scale, view.base);
+      const { labels, complete } = gather(view.frame, zoom, view.rect);
+      const kept = labels.filter(label => (label.kind === 'place' ? options.places !== false : true));
+      // Lowest priority first, so the most important are drawn on top.
+      kept.sort((a, b) => (a.priority - b.priority) || String(b.id).localeCompare(String(a.id)));
+      const look = options.look || {};
+      for (const label of kept) {
+        const shape = geometry(label, view);
+        if (shape.boxes.every(box => box[2] < -40 || box[0] > view.width + 40 || box[3] < -40 || box[1] > view.height + 40)) continue;
+        last.push(shape);
+        draw(ctx, shape, letteringFor(label, look), options.chosen === label.id);
+      }
+      return { complete, zoom };
+    }
+
+    function draw(ctx, shape, lettering, chosen) {
+      const { label, size } = shape;
+      ctx.save();
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = lettering.halo;
+      ctx.fillStyle = lettering.ink;
+      if (shape.mark) markPath(ctx, shape.mark, label, lettering);
+      const font = `${lettering.italic ? 'italic ' : ''}${lettering.weight} ${size.toFixed(2)}px ${lettering.family}`;
+      ctx.font = font;
+      // Shrink the face where it runs wider than the estimate the placement
+      // kept clear (a wide capital face), so letters stay in their slots.
+      const plain = ctx.measureText(String(label.text || '')).width;
+      const room = textAdvances(label.text, size, 0).reduce((sum, value) => sum + value, 0);
+      if (plain > room * 1.02) ctx.font = `${lettering.italic ? 'italic ' : ''}${lettering.weight} ${(size * room / plain).toFixed(2)}px ${lettering.family}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = Math.max(2, size * 0.28);
+      for (const pass of ['stroke', 'fill']) {
+        for (const glyph of shape.glyphs) {
+          if (!glyph.ch.trim()) continue;
+          if (glyph.angle) {
+            ctx.save();
+            ctx.translate(glyph.x, glyph.y);
+            ctx.rotate(-glyph.angle * Math.PI / 180);
+            if (pass === 'stroke') ctx.strokeText(glyph.ch, 0, 0); else ctx.fillText(glyph.ch, 0, 0);
+            ctx.restore();
+          } else if (pass === 'stroke') ctx.strokeText(glyph.ch, glyph.x, glyph.y);
+          else ctx.fillText(glyph.ch, glyph.x, glyph.y);
+        }
+      }
+      if (chosen) {
+        const box = bounds(shape);
+        ctx.strokeStyle = lettering.ink;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([3, 2]);
+        ctx.strokeRect(box[0] - 3, box[1] - 3, box[2] - box[0] + 6, box[3] - box[1] + 6);
+      }
+      ctx.restore();
+    }
+
+    function markPath(ctx, mark, label, lettering) {
+      const r = mark.size / 2;
+      const { x, y } = mark;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      const kind = label.kind === 'place' ? label.class : label.kind;
+      if (kind === 'peak') {
+        ctx.moveTo(x, y - r);
+        ctx.lineTo(x + r, y + r * 0.8);
+        ctx.lineTo(x - r, y + r * 0.8);
+        ctx.closePath();
+      } else if (kind === 'pass') {
+        ctx.moveTo(x - r, y - r);
+        ctx.quadraticCurveTo(x - r * 0.2, y, x - r, y + r);
+        ctx.moveTo(x + r, y - r);
+        ctx.quadraticCurveTo(x + r * 0.2, y, x + r, y + r);
+      } else if (kind === 'fort' || kind === 'ruin' || kind === 'built_island') {
+        ctx.rect(x - r, y - r, r * 2, r * 2);
+      } else if (kind === 'capital' || kind === 'city' || kind === 'town' || kind === 'island') {
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+      } else {
+        ctx.moveTo(x, y - r);
+        ctx.lineTo(x + r, y);
+        ctx.lineTo(x, y + r);
+        ctx.lineTo(x - r, y);
+        ctx.closePath();
+      }
+      ctx.stroke();
+      const hollow = kind === 'pass' || kind === 'ruin';
+      if (hollow) {
+        ctx.save();
+        ctx.strokeStyle = lettering.ink;
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        ctx.fill();
+      }
+      if (kind === 'capital') {
+        ctx.save();
+        ctx.fillStyle = lettering.halo;
+        ctx.beginPath();
+        ctx.arc(x, y, r * 0.42, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    /* The label under a screen point, the most important first. */
+    function hit(px, py, pad = 3) {
+      for (let i = last.length - 1; i >= 0; i -= 1) {
+        const shape = last[i];
+        if (shape.boxes.some(box => px >= box[0] - pad && px <= box[2] + pad && py >= box[1] - pad && py <= box[3] + pad)) {
+          return shape.label;
+        }
+      }
+      return null;
+    }
+
+    /* What was last drawn: each label's id, kind and boxes (screen px). */
+    function drawn() {
+      return last.map(shape => ({
+        id: shape.id, kind: shape.label.kind, class: shape.label.class,
+        feature: shape.label.feature || null, place: shape.label.place || null,
+        text: shape.label.text, boxes: shape.boxes.map(box => box.map(v => Math.round(v * 10) / 10)),
+      }));
+    }
+
+    return Object.freeze({ reset, paint, hit, drawn, gather });
+  }
+
+  function bounds(shape) {
+    return shape.boxes.reduce((acc, box) => [Math.min(acc[0], box[0]), Math.min(acc[1], box[1]),
+      Math.max(acc[2], box[2]), Math.max(acc[3], box[3])], [Infinity, Infinity, -Infinity, -Infinity]);
+  }
+
+  return {
+    TILE_PX, textAdvances, labelZoom, cellPx, tilesAt, relay, textBox, overlap, geometry,
+    letteringFor, createLayer, bounds,
+  };
+}));
