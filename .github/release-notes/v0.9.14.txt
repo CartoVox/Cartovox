@@ -68,6 +68,17 @@ This note grows as the work lands.
   the map while they are showing.
 - Place names on the map read as light lettering on a dark halo in the
   Satellite look.
+- Continent maps can now be seen. World › Tools › Continents lists every
+  continent with its size, status and how long it takes to build; Generate
+  builds one at several times the world's detail, and Open shows it in the
+  World map with "World · <continent>" at the top. Zoom in for finer tiles,
+  switch between relief, temperature and rainfall (for the year or a
+  season), Köppen climates, bedrock, rock types and plates, and click
+  anywhere for that spot's height, climate and rock beside the world cell it
+  lies in. The world's places, borders and rivers are drawn on it. Views a
+  continent cannot show yet are greyed out in the map layers. Esc takes you
+  back to the world exactly where you left it. A continent's gazetteer entry
+  opens its map too.
 
 ## The living world
 
