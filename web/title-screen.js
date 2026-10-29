@@ -192,16 +192,18 @@
       if (box && prefs) box.checked = prefs.workspace.titleScreen !== false;
     }
 
-    /* The planet and the rest arrive after the menu works, and not at all
-       for an author who has already left. */
+    /* The planet and the rest arrive once the Library beneath has painted
+       and the page is idle: an author who goes straight there must not wait
+       for a planet they never saw. Not at all for one who has already left. */
     function loadBackdrop() {
       const later = win.requestIdleCallback || (callback => win.setTimeout(callback, 200));
-      later(() => {
+      const frame = callback => win.requestAnimationFrame(() => win.requestAnimationFrame(callback));
+      libraryRead.then(() => frame(() => later(() => {
         if (!shown()) return;
         context.loadBackdrop()
           .then(() => { if (shown()) win.CartoVoxTitleBackdrop?.attach(controller); })
           .catch(() => { /* the still backdrop is already a whole title screen */ });
-      }, { timeout: 800 });
+      }, { timeout: 1500 })));
     }
 
     function init() {

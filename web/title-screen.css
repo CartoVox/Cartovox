@@ -71,20 +71,27 @@
   border-radius: 50%;
   background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 24%, transparent) 72%, transparent);
 }
-/* The planet before (or without) WebGL: the same map scrolled round a
-   shaded disc. Reduced motion keeps it still. */
+/* The planet before (or without) WebGL: the same map turning round a
+   shaded disc. It turns by transform, so the compositor moves it and the
+   page beneath keeps its main thread while it starts. Reduced motion keeps
+   it still. */
 .title-planet-still {
   position: absolute;
   inset: 4.5%;
   border-radius: 50%;
-  background-image: var(--title-world, none), url("title/starter-world.webp");
-  background-size: 200% 100%;
-  background-repeat: repeat-x;
-  /* The planet is the map: its night side is the map scrim's dark in
-     every theme, as the WebGL planet's is. */
-  box-shadow: inset calc(-1 * var(--space-5)) calc(-1 * var(--space-4)) 48px color-mix(in srgb, var(--map-scrim) 60%, transparent);
-  animation: title-turn 160s linear infinite;
+  overflow: hidden;
   transition: opacity 900ms ease;
+}
+/* Four discs wide, a map every two: one turn is one map's width. */
+.title-planet-still::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 400%;
+  background-image: var(--title-world, none), url("title/starter-world.webp");
+  background-size: 50% 100%;
+  background-repeat: repeat-x;
+  animation: title-turn 160s linear infinite;
 }
 .title-planet-still::after {
   content: "";
@@ -92,11 +99,14 @@
   inset: 0;
   border-radius: 50%;
   /* Lit from the upper left, as the WebGL planet is: a soft highlight and a
-     limb that darkens towards the night side, so the disc reads as a ball. */
+     limb that darkens towards the night side, so the disc reads as a ball.
+     The night side is the map scrim's dark in every theme: the planet is
+     the map, as the WebGL planet's is. */
   background:
     radial-gradient(circle at 36% 32%, color-mix(in srgb, var(--ink) 16%, transparent), transparent 38%),
     radial-gradient(circle at 40% 36%, transparent 46%, color-mix(in srgb, var(--map-scrim) 34%, transparent) 70%,
       color-mix(in srgb, var(--map-scrim) 72%, transparent) 100%);
+  box-shadow: inset calc(-1 * var(--space-5)) calc(-1 * var(--space-4)) 48px color-mix(in srgb, var(--map-scrim) 60%, transparent);
 }
 #title-globe-canvas {
   position: absolute;
@@ -353,12 +363,13 @@
 @keyframes title-enter { from { opacity: 0; translate: calc(-1 * var(--space-5)) 0; } }
 @keyframes title-leave { to { opacity: 0; } }
 @keyframes title-drift { from { transform: translateX(-7%); } to { transform: translateX(7%); } }
-@keyframes title-turn { to { background-position-x: -200%; } }
+@keyframes title-turn { to { transform: translateX(-50%); } }
 /* A key or click during the entrance finishes it at once. */
 #title-screen.is-settled :is(.title-wordmark, .title-tagline, .title-item, .title-foot, .title-planet, .title-close) { animation: none; }
 #title-screen.is-settled .title-map { animation: title-drift 90s ease-in-out infinite alternate; }
 /* Reduced motion (the app's setting or the system's): a still frame. */
-:root[data-motion="reduced"] #title-screen :is(.title-map, .title-planet-still, .title-planet, .title-wordmark, .title-tagline, .title-item, .title-foot, .title-close) { animation: none; }
+:root[data-motion="reduced"] #title-screen :is(.title-map, .title-planet, .title-wordmark, .title-tagline, .title-item, .title-foot, .title-close) { animation: none; }
+:root[data-motion="reduced"] #title-screen .title-planet-still::before { animation: none; }
 :root[data-motion="reduced"] #title-screen :is(.title-pan, .title-planet) { transition: none; }
 
 /* --- smaller windows ---------------------------------------------------- */
