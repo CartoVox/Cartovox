@@ -229,6 +229,9 @@ MODULE_SYSTEM: Dict[str, str] = {
     "environment_maps": "render",
     "map_catalog": "render",
     "map_tiles": "render",
+    # The Satellite map look and its season clouds: drawn from saved fields.
+    "satellite": "render",
+    "satellite_clouds": "render",
     "sea_ice": "render",
     "hazard_maps": "render",
     "styles": "render",
