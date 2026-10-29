@@ -16,6 +16,16 @@ This note grows as the work lands.
   rebuilding the whole world, and every other drowned valley and estuary
   stays exactly as it was. Built barriers, lagoons and spits on finer maps
   still send a nearby edit to a whole-world rebuild.
+- Describe a region now understands built islands: say "a built island", "an
+  artificial island", "reclaimed land", "a harbour platform", "a sea fort"
+  and the like (with a height if you want one, such as "a built island 6
+  m"), and the shape you drew becomes a built island exactly as if you had
+  drawn it with the Built island tool, named and listed in your edits where
+  you can move, resize or remove it.
+- Describe a region also draws walls: "a great wall", "a sea wall", "a
+  breakwater" or "earthwork ramparts" add a wall of that kind round the edge
+  of the shape, or down the middle of a long thin one, just as the Wall tool
+  would.
 
 ## Maps and exports
 
