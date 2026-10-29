@@ -527,7 +527,6 @@ def _names(rows, value) -> Optional[str]:
 def read_cell(world_dir: str, number: int, fx: float, fy: float) -> Dict[str, Any]:
     """The fine cell at fractions (fx, fy) of the frame, and the world cell
     it lies in."""
-    from .continent_tiles import WorldCrop
     from .koppen import KOPPEN_CLASSES
     from .lithology import ROCKS
     from .surface import BEDROCK_NAMES
@@ -562,11 +561,18 @@ def read_cell(world_dir: str, number: int, fx: float, fy: float) -> Dict[str, An
                     "plate": int(value["plate_id"])})
         if koppen >= 0:
             out["koppen"] = {"code": KOPPEN_CLASSES[koppen][0], "name": KOPPEN_CLASSES[koppen][1]}
-    # The world cell holding the point, and what the world says there.
+    out["world_cell"] = world_cell_reading(world_dir, frame.radius_km, lat, lon)
+    return out
+
+
+def world_cell_reading(world_dir: str, radius_km: float, lat: float, lon: float
+                       ) -> Dict[str, Any]:
+    """The world cell holding a point, and what the world says there."""
+    from .continent_tiles import WorldCrop
     path = os.path.join(world_dir, "world_data.npz")
     with np.load(path, allow_pickle=False) as data:
         height, width = data["elevation"].shape
-        crop = WorldCrop(height, width, frame.radius_km, 0, height, 0, width, {})
+        crop = WorldCrop(height, width, radius_km, 0, height, 0, width, {})
         wrow, wcol = (int(v) for v in crop.cell_of(lat, lon))
         world = {"row": wrow, "col": wcol,
                  "elevation_m": round(float(data["elevation"][wrow, wcol]), 1),
@@ -576,8 +582,7 @@ def read_cell(world_dir: str, number: int, fx: float, fy: float) -> Dict[str, An
             from .biomes import BIOME_NAMES
             biome = int(data["biome_id"][wrow, wcol])
             world["biome"] = _names(BIOME_NAMES, biome)
-    out["world_cell"] = world
-    return out
+    return world
 
 
 def overlays(world_dir: str, number: int) -> Dict[str, Any]:
@@ -586,7 +591,12 @@ def overlays(world_dir: str, number: int) -> Dict[str, Any]:
     world's own lines until the continent's are built (C4, C6)."""
     from .continents import analyse, _find
     continent = _find(analyse(world_dir), number)
-    frame = continent["frames"]["standard"].frame
+    return {"number": int(number), **overlays_near(world_dir, continent["frames"]["standard"].frame)}
+
+
+def overlays_near(world_dir: str, frame) -> Dict[str, Any]:
+    """The world's rivers and realm borders near a frame (a continent's or a
+    region map's), in latitude and longitude."""
     with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
         height, width = data["elevation"].shape
         land = np.asarray(data["land"], dtype=bool)
@@ -618,7 +628,7 @@ def overlays(world_dir: str, number: int) -> Dict[str, Any]:
     borders: List[List[List[float]]] = []
     if realm is not None:
         borders = _realm_borders(realm, land, height, width, near)
-    return {"number": int(number), "rivers": rivers, "borders": borders}
+    return {"rivers": rivers, "borders": borders}
 
 
 def _realm_borders(realm: np.ndarray, land: np.ndarray, height: int, width: int,

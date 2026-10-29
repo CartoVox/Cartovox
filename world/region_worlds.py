@@ -1,0 +1,651 @@
+"""Region worlds: a region as the world's home map (docs/region-worlds.md, R2).
+
+Create's *A region* path makes a world whose home map is one region of a host
+planet, built at the detail the author chose through R1's region maps
+(world/region_maps.py, region_generation.py):
+
+1. **Describe.** The author gives the region's size (in miles or km, or a
+   preset from 50 x 50 miles to a continent), its detail level, a latitude
+   band or none, and a brief. :func:`plan` answers live with each level's
+   cell size and R1's estimate for this machine, the host planet's tier and
+   build time, and what the brief was read as (:func:`read_aim`).
+2. **The host planet** is an ordinary Sketch world (Quick for a region of
+   :data:`QUICK_FROM_KM` or more) built from the same brief
+   (:func:`host_brief`, the thesis reading's own brief cues). Its manifest
+   carries ``region_world``, so the Library knows it for a region world from
+   the start.
+3. **Candidates.** :func:`search` slides a window of the region's size over
+   the host planet, scores every place against the brief (latitude,
+   temperature, rainfall, coast or interior, mountains or lowland, rivers)
+   and keeps the best that are apart from one another, each with a small
+   preview cut from the host planet with the window drawn on it.
+4. **Build.** The chosen window becomes a region map (a centre and a size)
+   built at the chosen level by R1's job; :func:`record_choice` keeps which
+   region is the world's home map in the manifest.
+
+Nothing here writes outside the manifest and ``regions/``.
+"""
+
+from __future__ import annotations
+
+import base64
+import io
+import math
+import os
+import re
+import warnings
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+
+import numpy as np
+
+from . import region_maps as rm
+
+MANIFEST_KEY = "region_world"
+SCHEMA_VERSION = 1
+
+#: The sizes Create offers, in the unit each is said in.
+SIZE_PRESETS: Tuple[Dict[str, Any], ...] = (
+    {"id": "50mi", "width": 50.0, "height": 50.0, "unit": "mi"},
+    {"id": "100mi", "width": 100.0, "height": 100.0, "unit": "mi"},
+    {"id": "300mi", "width": 300.0, "height": 300.0, "unit": "mi"},
+    {"id": "1000mi", "width": 1000.0, "height": 1000.0, "unit": "mi"},
+    {"id": "continent", "width": 3000.0, "height": 3000.0, "unit": "km"},
+)
+#: A region world is at least this wide on its shorter side, and at most
+#: region_maps.MAX_SIDE_KM on its longer.
+MIN_REGION_KM = 10.0
+
+#: Latitude bands an author can choose, in degrees from the equator.
+LATITUDE_BANDS: Dict[str, Tuple[float, float]] = {
+    "tropical": (0.0, 23.5),
+    "subtropical": (23.5, 35.0),
+    "temperate": (35.0, 55.0),
+    "subpolar": (55.0, 66.5),
+    "polar": (66.5, 85.0),
+}
+
+#: A region this wide or wider is searched for on a Quick host planet; a
+#: smaller one on a Sketch (the owner's rule, docs/region-worlds.md).
+QUICK_FROM_KM = 1000.0
+#: The host grids, rows by columns (world/generation_quality.py).
+HOST_GRIDS = {"sketch": (180, 360), "quick": (360, 720)}
+#: Wall time of a host build on the reference Mac (M5 Pro), atlas off:
+#: generation_quality.py's measured 34 s Sketch and 56 s Quick.
+HOST_SECONDS = {"sketch": 34.0, "quick": 56.0}
+EARTH_RADIUS_KM = 6371.0
+
+#: Candidate regions Create shows.
+DEFAULT_CANDIDATES = 9
+MAX_CANDIDATES = 12
+MIN_CANDIDATES = 6
+#: At most this many window centres are scored on the host planet.
+MAX_CENTRES = 40000
+#: Pixels across a candidate's preview.
+PREVIEW_PIXELS = 176
+
+
+class RegionWorldError(ValueError):
+    """A region world request this app cannot make."""
+
+
+# ---------------------------------------------------------------------------
+# Size
+# ---------------------------------------------------------------------------
+
+def clean_size(body: Mapping[str, Any]) -> Dict[str, Any]:
+    """The region's width, height and unit from a request: a preset id, or a
+    custom width and height in ``mi`` or ``km``."""
+    preset = str(body.get("size") or body.get("preset") or "")
+    row = next((p for p in SIZE_PRESETS if p["id"] == preset), None)
+    if row is not None:
+        width, height, unit = row["width"], row["height"], row["unit"]
+    else:
+        unit = str(body.get("unit") or "mi")
+        if unit not in ("mi", "km"):
+            raise RegionWorldError("Give the region's size in miles or km")
+        try:
+            width = float(body.get("width"))
+            height = float(body.get("height", width))
+        except (TypeError, ValueError):
+            raise RegionWorldError("The region's width and height must be numbers") from None
+    scale = rm.KM_PER_MILE if unit == "mi" else 1.0
+    if not (math.isfinite(width) and math.isfinite(height)):
+        raise RegionWorldError("The region's width and height must be numbers")
+    short, long_ = min(width, height) * scale, max(width, height) * scale
+    if short < MIN_REGION_KM:
+        raise RegionWorldError(f"A region world is at least {MIN_REGION_KM:g} km across")
+    if long_ > rm.MAX_SIDE_KM:
+        raise RegionWorldError(f"A region world is at most {rm.MAX_SIDE_KM:,.0f} km across")
+    return {"width": round(width, 3), "height": round(height, 3), "unit": unit,
+            "width_km": round(width * scale, 3), "height_km": round(height * scale, 3),
+            "preset": row["id"] if row else None}
+
+
+def size_label(size: Mapping[str, Any]) -> str:
+    """``100 × 100 mi``: how a card says the region's size."""
+    def number(value):
+        value = float(value)
+        return f"{value:,.0f}" if abs(value - round(value)) < 1e-6 else f"{value:,.1f}"
+    return f"{number(size['width'])} × {number(size['height'])} {size['unit']}"
+
+
+def host_tier(size: Mapping[str, Any]) -> str:
+    return "quick" if max(size["width_km"], size["height_km"]) >= QUICK_FROM_KM else "sketch"
+
+
+# ---------------------------------------------------------------------------
+# The brief
+# ---------------------------------------------------------------------------
+
+#: Words the window search reads beyond the thesis reading's brief cues, each
+#: with what it asks of a window. Longer phrases are read first, and a phrase
+#: read once is not read again inside a longer one ("inland sea" is a coast,
+#: not the interior).
+WINDOW_WORDS: Tuple[Tuple[str, str, str], ...] = (
+    ("far from the sea", "coast", "interior"), ("away from the sea", "coast", "interior"),
+    ("inland sea", "coast", "coast"), ("archipelago", "coast", "islands"),
+    ("island chain", "coast", "islands"), ("islands", "coast", "islands"),
+    ("island", "coast", "islands"), ("coastal", "coast", "coast"), ("coast", "coast", "coast"),
+    ("fjords", "coast", "coast"), ("fjord", "coast", "coast"), ("shore", "coast", "coast"),
+    ("harbour", "coast", "coast"), ("harbor", "coast", "coast"), ("bay", "coast", "coast"),
+    ("gulf", "coast", "coast"), ("peninsula", "coast", "coast"), ("cliffs", "coast", "coast"),
+    ("sea", "coast", "coast"), ("inland", "coast", "interior"),
+    ("landlocked", "coast", "interior"), ("interior", "coast", "interior"),
+    ("heartland", "coast", "interior"),
+    ("mountains", "relief", "rugged"), ("mountain", "relief", "rugged"),
+    ("peaks", "relief", "rugged"), ("highlands", "relief", "rugged"),
+    ("alpine", "relief", "rugged"), ("volcanic", "relief", "rugged"),
+    ("crags", "relief", "rugged"), ("plateau", "relief", "high"),
+    ("plains", "relief", "low"), ("lowlands", "relief", "low"), ("lowland", "relief", "low"),
+    ("flat", "relief", "low"), ("steppe", "relief", "low"), ("prairie", "relief", "low"),
+    ("delta", "relief", "low"), ("marshes", "relief", "low"), ("fens", "relief", "low"),
+    ("river valley", "river", "river"), ("rivers", "river", "river"),
+    ("river", "river", "river"),
+    ("far north", "latitude", "subpolar"), ("arctic", "latitude", "polar"),
+    ("antarctic", "latitude", "polar"), ("polar", "latitude", "polar"),
+    ("tundra", "latitude", "polar"), ("glaciers", "latitude", "polar"),
+    ("subarctic", "latitude", "subpolar"), ("boreal", "latitude", "subpolar"),
+    ("taiga", "latitude", "subpolar"), ("tropical", "latitude", "tropical"),
+    ("tropics", "latitude", "tropical"), ("jungle", "latitude", "tropical"),
+    ("rainforest", "latitude", "tropical"), ("rain forest", "latitude", "tropical"),
+    ("equatorial", "latitude", "tropical"), ("temperate", "latitude", "temperate"),
+    ("desert", "wetness", "arid"), ("dry", "wetness", "arid"), ("arid", "wetness", "arid"),
+    ("wet", "wetness", "wet"), ("rainy", "wetness", "wet"), ("lush", "wetness", "wet"),
+    ("swamp", "wetness", "wet"), ("cold", "temperature", "cold"),
+    ("frozen", "temperature", "cold"), ("icy", "temperature", "cold"),
+    ("warm", "temperature", "warm"), ("hot", "temperature", "warm"),
+    ("northern", "hemisphere", "north"), ("southern", "hemisphere", "south"),
+    ("far south", "hemisphere", "south"),
+)
+
+#: What each aim says, for the reading Create shows.
+AIM_SAYS = {
+    ("coast", "coast"): "on a coast", ("coast", "islands"): "islands and sea",
+    ("coast", "interior"): "far from the sea",
+    ("relief", "rugged"): "mountains", ("relief", "high"): "high ground",
+    ("relief", "low"): "low, gentle ground", ("river", "river"): "a river",
+    ("wetness", "arid"): "dry", ("wetness", "wet"): "wet",
+    ("temperature", "cold"): "cold", ("temperature", "warm"): "warm",
+    ("hemisphere", "north"): "in the north", ("hemisphere", "south"): "in the south",
+}
+BAND_SAYS = {"tropical": "tropical latitudes", "subtropical": "subtropical latitudes",
+             "temperate": "temperate latitudes", "subpolar": "subpolar latitudes",
+             "polar": "polar latitudes"}
+
+
+def read_aim(text: Any, latitude_band: Optional[str] = None) -> Dict[str, Any]:
+    """What the brief asks of a window, read by the thesis reading
+    (world/brief.py ``read_thesis``) and the words in :data:`WINDOW_WORDS`.
+
+    ``latitude_band`` is the author's choice, or ``None``/``"auto"`` to let
+    the description decide. Returns the aim (one value per kind of ask), the
+    phrases each came from, and the thesis reading's own brief cues.
+    """
+    from .brief import read_thesis
+    text = str(text or "").strip()
+    lowered = re.sub(r"\s+", " ", text.lower())
+    aim: Dict[str, str] = {}
+    read: List[Dict[str, str]] = []
+    reading = read_thesis(text) if text else {"cues": []}
+    cues = [cue for cue in reading.get("cues") or [] if cue.get("kind") == "brief"]
+    for cue in cues:
+        field, value = cue.get("field"), cue.get("value")
+        if field == "climate.temperature" and value in ("cold", "warm"):
+            aim.setdefault("temperature", value)
+        elif field == "climate.wetness":
+            aim.setdefault("wetness", "arid" if value == "arid" else "wet")
+        elif field == "geology.coasts" and value not in (None, "auto"):
+            aim.setdefault("coast", "coast")
+        elif field == "geology.mountains" and value == "towering":
+            aim.setdefault("relief", "rugged")
+        elif field == "geology.mountains" and value in ("flat", "subtle"):
+            aim.setdefault("relief", "low")
+        elif field == "topology.archetype" and value == "archipelago":
+            aim.setdefault("coast", "islands")
+    taken: List[Tuple[int, int]] = []
+    for phrase, kind, value in sorted(WINDOW_WORDS, key=lambda row: -len(row[0])):
+        for match in re.finditer(rf"\b{re.escape(phrase)}\b", lowered):
+            span = match.span()
+            if any(a < span[1] and span[0] < b for a, b in taken):
+                continue
+            taken.append(span)
+            if kind not in aim:
+                aim[kind] = value
+                read.append({"phrase": phrase, "kind": kind, "value": value})
+            break
+    if re.search(r"\bfar north\b", lowered):
+        aim.setdefault("hemisphere", "north")
+    band = str(latitude_band or "auto")
+    chosen = band in LATITUDE_BANDS
+    if chosen:
+        aim["latitude"] = band
+    elif band != "auto":
+        raise RegionWorldError("Choose a latitude band, or let the description decide")
+    asks = [{"kind": "latitude", "says": BAND_SAYS[aim["latitude"]]}] if "latitude" in aim else []
+    asks += [{"kind": kind, "says": AIM_SAYS[(kind, aim[kind])]}
+             for kind in ("temperature", "wetness", "coast", "relief", "river", "hemisphere")
+             if (kind, aim.get(kind)) in AIM_SAYS]
+    if "coast" not in aim:
+        asks.append({"kind": "land", "says": "mostly land"})
+    says = [row["says"] for row in asks if row["kind"] != "land"]
+    return {"aim": aim, "latitude_chosen": chosen, "phrases": read, "says": says, "asks": asks,
+            "cues": [{"field": c.get("field"), "value": c.get("value"),
+                      "label": c.get("label"), "evidence": c.get("evidence")} for c in cues]}
+
+
+def host_brief(text: Any) -> Dict[str, Any]:
+    """The host planet's brief: the default brief, the region's description
+    as its thesis, and every brief cue the thesis reading finds applied, so
+    the planet is built from the same brief as the region."""
+    from .brief import _default_brief, _put, read_thesis
+    brief = _default_brief()
+    text = str(text or "").strip()[:4000]
+    brief["thesis"] = text
+    if text:
+        for cue in read_thesis(text).get("cues") or []:
+            if cue.get("kind") == "brief" and isinstance(cue.get("field"), str):
+                _put(brief, cue["field"], cue.get("value"))
+    return brief
+
+
+# ---------------------------------------------------------------------------
+# The plan: every level's cell size and estimate before there is a world
+# ---------------------------------------------------------------------------
+
+def plan(size: Mapping[str, Any], room: Mapping[str, int]) -> Dict[str, Any]:
+    """Each detail level's finest cell and R1's estimate for this machine, on
+    the host planet the region will be searched for on; with the host's own
+    build time added to the level's."""
+    tier = host_tier(size)
+    rows, _cols = HOST_GRIDS[tier]
+    world_cell = math.pi * EARTH_RADIUS_KM / rows
+    extent = {"kind": "centre", "lat": 45.0, "lon": 0.0, "width": size["width_km"],
+              "height": size["height_km"], "unit": "km"}
+    shape = rm.region_shape(rm.clean_extent(extent), EARTH_RADIUS_KM)
+    levels = {}
+    for level in rm.LEVEL_ORDER:
+        chain = rm.level_chain(world_cell, shape.side_km, level)
+        steps = rm.frame_steps(shape, chain)
+        estimate = rm.estimate(steps, room)
+        levels[level] = {
+            "cells_across": rm.DETAIL_LEVELS[level],
+            "cell_m": round(float(steps[-1].frame.cell_km) * 1000.0, 1),
+            "width": steps[-1].frame.w, "height": steps[-1].frame.h,
+            "steps": [{"kind": sf.kind, "cell_km": round(sf.frame.cell_km, 4)} for sf in steps],
+            "estimate": estimate,
+            "total_seconds": round(HOST_SECONDS[tier] + estimate["seconds"], 1),
+        }
+    return {"size": dict(size), "label": size_label(size),
+            "host": {"tier": tier, "seconds": HOST_SECONDS[tier],
+                     "cell_km": round(world_cell, 2)},
+            "levels": levels, "estimate_basis": rm.ESTIMATE_BASIS,
+            "physics_floor_km": rm.PHYSICS_FLOOR_KM}
+
+
+# ---------------------------------------------------------------------------
+# Searching the host planet for windows
+# ---------------------------------------------------------------------------
+
+def inverse_laea(lat0, lon0, x_km, y_km, radius_km: float = EARTH_RADIUS_KM):
+    """Latitude and longitude (degrees) of plane points (km east and north)
+    on a Lambert azimuthal equal-area plane centred on (lat0, lon0); centres
+    broadcast against points."""
+    phi0 = np.deg2rad(np.asarray(lat0, dtype=float))
+    lam0 = np.deg2rad(np.asarray(lon0, dtype=float))
+    x = np.asarray(x_km, dtype=float)
+    y = np.asarray(y_km, dtype=float)
+    rho = np.hypot(x, y)
+    c = 2.0 * np.arcsin(np.clip(rho / (2.0 * radius_km), -1.0, 1.0))
+    sin_c, cos_c = np.sin(c), np.cos(c)
+    safe = np.where(rho > 1e-9, rho, 1.0)
+    sin_phi = cos_c * np.sin(phi0) + np.where(rho > 1e-9, y * sin_c * np.cos(phi0) / safe, 0.0)
+    lat = np.arcsin(np.clip(sin_phi, -1.0, 1.0))
+    lon = lam0 + np.arctan2(x * sin_c, rho * np.cos(phi0) * cos_c - y * np.sin(phi0) * sin_c)
+    return np.rad2deg(lat), (np.rad2deg(lon) + 180.0) % 360.0 - 180.0
+
+
+def sample_global(field: np.ndarray, lat, lon) -> np.ndarray:
+    """An equirectangular field at latitudes and longitudes, bilinear,
+    wrapping east-west and clamped at the poles."""
+    height, width = field.shape
+    row = (90.0 - np.asarray(lat, dtype=float)) / 180.0 * height - 0.5
+    col = (np.asarray(lon, dtype=float) + 180.0) / 360.0 * width - 0.5
+    row = np.clip(row, 0.0, height - 1.0)
+    r0 = np.minimum(np.floor(row).astype(np.int64), max(height - 2, 0))
+    r1 = np.minimum(r0 + 1, height - 1)
+    fr = row - r0
+    c0f = np.floor(col)
+    fc = col - c0f
+    c0 = c0f.astype(np.int64) % width
+    c1 = (c0 + 1) % width
+    f = np.asarray(field, dtype=np.float32)
+    top = f[r0, c0] * (1 - fc) + f[r0, c1] * fc
+    bottom = f[r1, c0] * (1 - fc) + f[r1, c1] * fc
+    return top * (1 - fr) + bottom * fr
+
+
+WINDOW_FIELDS = ("elevation", "land", "temp_annual", "precip_annual")
+
+
+def read_host(world_dir: str) -> Dict[str, np.ndarray]:
+    """The host planet's fields the search reads."""
+    path = os.path.join(world_dir, "world_data.npz")
+    out: Dict[str, np.ndarray] = {}
+    with np.load(path, allow_pickle=False) as data:
+        for name in WINDOW_FIELDS:
+            out[name] = np.asarray(data[name], dtype=np.float32)
+        if "is_river" in data.files:
+            out["is_river"] = np.asarray(data["is_river"], dtype=np.float32)
+    return out
+
+
+def _centres(spacing_km: float, max_lat: float = 85.0) -> Tuple[np.ndarray, np.ndarray]:
+    """Window centres on rows of latitude ``spacing_km`` apart, each row's
+    centres the same ground distance apart."""
+    lats, lons = [], []
+    step = spacing_km / 111.195
+    for lat in np.arange(-max_lat + step / 2.0, max_lat, step):
+        count = max(1, int(round(360.0 * 111.195 * math.cos(math.radians(lat)) / spacing_km)))
+        offset = (len(lats) % 2) * 0.5
+        lon = -180.0 + (np.arange(count) + 0.5 + offset) * 360.0 / count
+        lats.append(np.full(count, lat))
+        lons.append((lon + 180.0) % 360.0 - 180.0)
+    return np.concatenate(lats), np.concatenate(lons)
+
+
+def window_stats(fields: Mapping[str, np.ndarray], lat, lon, width_km: float,
+                 height_km: float, samples: int) -> Dict[str, np.ndarray]:
+    """What a window of the host planet holds, for windows centred on each
+    (lat, lon): its land share, the land's mean temperature and rainfall,
+    its mean and greatest height and relief, whether a river crosses it, and
+    the land share of a ring as wide again round it."""
+    lat = np.asarray(lat, dtype=float)[:, None]
+    lon = np.asarray(lon, dtype=float)[:, None]
+    t = (np.arange(samples) + 0.5) / samples - 0.5
+    gx, gy = np.meshgrid(t * width_km, t * height_km)
+    pl, po = inverse_laea(lat, lon, gx.ravel()[None, :], gy.ravel()[None, :])
+    land = np.clip(sample_global(fields["land"], pl, po), 0.0, 1.0)
+    elevation = sample_global(fields["elevation"], pl, po)
+    temp = sample_global(fields["temp_annual"], pl, po)
+    rain = sample_global(fields["precip_annual"], pl, po)
+    weight = land + 1e-6
+    share = land.mean(axis=1)
+    land_elev = np.where(land > 0.5, elevation, np.nan)
+    with np.errstate(all="ignore"), warnings.catch_warnings():
+        # A window of open sea has no land heights.
+        warnings.simplefilter("ignore", RuntimeWarning)
+        high = np.nanmax(land_elev, axis=1)
+        low = np.nanmin(land_elev, axis=1)
+        mean_elev = np.nanmean(land_elev, axis=1)
+    high = np.nan_to_num(high, nan=0.0)
+    relief = np.nan_to_num(high - low, nan=0.0)
+    mean_elev = np.nan_to_num(mean_elev, nan=0.0)
+    out = {"land_share": share, "temp": (temp * weight).sum(axis=1) / weight.sum(axis=1),
+           "rain": (rain * weight).sum(axis=1) / weight.sum(axis=1),
+           "mean_elevation": mean_elev, "highest": high, "relief": relief}
+    if "is_river" in fields:
+        river = sample_global(fields["is_river"], pl, po)
+        out["river"] = (river > 0.35).any(axis=1)
+    else:
+        out["river"] = np.zeros(share.shape, dtype=bool)
+    # A ring as wide again round the window: is the sea near?
+    edge = t * 2.0
+    rx = np.r_[edge * width_km, np.full(samples, width_km),
+               edge * width_km, np.full(samples, -width_km)]
+    ry = np.r_[np.full(samples, height_km), edge * height_km,
+               np.full(samples, -height_km), edge * height_km]
+    rl, ro = inverse_laea(lat, lon, rx[None, :], ry[None, :])
+    out["ring_land_share"] = np.clip(sample_global(fields["land"], rl, ro), 0.0, 1.0).mean(axis=1)
+    return out
+
+
+def _ramp(value, good, bad):
+    """0 where ``value`` reaches ``good``, 1 where it reaches ``bad``."""
+    return np.clip((np.asarray(value, dtype=float) - good) / (bad - good), 0.0, 1.0)
+
+
+def penalties(stats: Mapping[str, np.ndarray], lat: np.ndarray,
+              aim: Mapping[str, str], latitude_chosen: bool) -> Dict[str, Tuple[float, np.ndarray]]:
+    """Each ask's weight and how far each window is from it (0 meets it,
+    1 is far from it)."""
+    out: Dict[str, Tuple[float, np.ndarray]] = {}
+    share = stats["land_share"]
+    absolute = np.abs(lat)
+    if "latitude" in aim:
+        low, high = LATITUDE_BANDS[aim["latitude"]]
+        outside = np.maximum(low - absolute, 0.0) + np.maximum(absolute - high, 0.0)
+        out["latitude"] = (3.0 if latitude_chosen else 1.5, np.clip(outside / 12.0, 0.0, 1.0))
+    hemisphere = aim.get("hemisphere")
+    if hemisphere:
+        out["hemisphere"] = (1.0, ((lat < 0) if hemisphere == "north" else (lat > 0)).astype(float))
+    temperature = aim.get("temperature")
+    if temperature == "cold":
+        # Cold, not frozen: a cold land still holds forest and people.
+        # "Polar", "arctic" and the like ask for the ice by latitude.
+        out["temperature"] = (1.5, np.maximum(_ramp(stats["temp"], 3.0, 15.0),
+                                              _ramp(stats["temp"], -8.0, -20.0)))
+    elif temperature == "warm":
+        out["temperature"] = (1.5, _ramp(stats["temp"], 20.0, 8.0))
+    wetness = aim.get("wetness")
+    if wetness == "arid":
+        out["wetness"] = (1.5, _ramp(stats["rain"], 350.0, 1000.0))
+    elif wetness == "wet":
+        out["wetness"] = (1.5, _ramp(stats["rain"], 1300.0, 500.0))
+    coast = aim.get("coast")
+    if coast == "coast":
+        out["coast"] = (1.5, np.maximum(_ramp(share, 0.4, 0.05), _ramp(share, 0.8, 0.99)))
+    elif coast == "islands":
+        out["coast"] = (1.5, np.maximum(_ramp(share, 0.15, 0.02), _ramp(share, 0.5, 0.9)))
+    elif coast == "interior":
+        nearest = np.minimum(share, stats["ring_land_share"])
+        out["coast"] = (1.5, _ramp(nearest, 0.995, 0.7))
+    else:
+        # A region is land the author chose: mostly land, unless asked.
+        out["land"] = (0.7, _ramp(share, 0.7, 0.25))
+    relief = aim.get("relief")
+    if relief == "rugged":
+        rugged = np.maximum(stats["highest"], stats["mean_elevation"] * 1.5)
+        out["relief"] = (1.0, _ramp(rugged, 2200.0, 400.0))
+    elif relief == "high":
+        out["relief"] = (1.0, _ramp(stats["mean_elevation"], 1200.0, 300.0))
+    elif relief == "low":
+        out["relief"] = (1.0, np.maximum(_ramp(stats["mean_elevation"], 350.0, 1200.0),
+                                         _ramp(stats["relief"], 500.0, 1500.0)))
+    if aim.get("river") == "river":
+        out["river"] = (0.6, (~stats["river"]).astype(float))
+    return out
+
+
+def search_fields(fields: Mapping[str, np.ndarray], size: Mapping[str, Any],
+                  aim_reading: Mapping[str, Any], *, count: int = DEFAULT_CANDIDATES
+                  ) -> List[Dict[str, Any]]:
+    """The best windows of the region's size on the host planet's fields,
+    apart from one another: each with its centre, score (0-100), what it
+    holds and which asks it meets."""
+    count = int(min(MAX_CANDIDATES, max(1, count)))
+    height, _width = fields["land"].shape
+    cell_km = math.pi * EARTH_RADIUS_KM / height
+    width_km, height_km = float(size["width_km"]), float(size["height_km"])
+    side = max(width_km, height_km)
+    spacing = max(side / 3.0, cell_km / 2.0, math.sqrt(4.0 * math.pi * EARTH_RADIUS_KM ** 2
+                                                       / MAX_CENTRES))
+    lat, lon = _centres(spacing)
+    samples = int(np.clip(round(side / cell_km * 1.5), 7, 15))
+    stats = window_stats(fields, lat, lon, width_km, height_km, samples)
+    aim = aim_reading.get("aim") or {}
+    asks = penalties(stats, lat, aim, bool(aim_reading.get("latitude_chosen")))
+    total_weight = sum(weight for weight, _p in asks.values()) or 1.0
+    miss = sum(weight * p for weight, p in asks.values()) / total_weight
+    # Some land always: a window of open sea is no region.
+    usable = stats["land_share"] >= 0.08
+    score = np.where(usable, 100.0 * (1.0 - miss), -1.0)
+    # Ties go to the window nearest the share of land the brief implies: a
+    # coast's middle, islands' scatter, or else the most ground to work on.
+    middle = {"coast": 0.6, "islands": 0.3}.get(aim.get("coast"))
+    tie = (-np.abs(stats["land_share"] - middle) if middle is not None
+           else stats["land_share"])
+    order = np.argsort(-(score + 0.5 * tie), kind="stable")
+    apart_km = max(1.5 * side, 2.5 * cell_km)
+    centres = np.stack([np.cos(np.deg2rad(lat)) * np.cos(np.deg2rad(lon)),
+                        np.cos(np.deg2rad(lat)) * np.sin(np.deg2rad(lon)),
+                        np.sin(np.deg2rad(lat))], axis=1)
+    cos_apart = math.cos(apart_km / EARTH_RADIUS_KM)
+    chosen: List[int] = []
+    for index in order:
+        if score[index] < 0 or len(chosen) >= count:
+            break
+        if chosen and (centres[chosen] @ centres[index]).max() > cos_apart:
+            continue
+        chosen.append(int(index))
+    out = []
+    for rank, index in enumerate(chosen):
+        meets = {kind: bool(p[index] < 0.25) for kind, (_w, p) in asks.items()}
+        out.append({
+            "rank": rank + 1, "lat": round(float(lat[index]), 4), "lon": round(float(lon[index]), 4),
+            "score": round(float(score[index]), 1),
+            "land_share": round(float(stats["land_share"][index]), 3),
+            "temperature_c": round(float(stats["temp"][index]), 1),
+            "precipitation_mm": round(float(stats["rain"][index])),
+            "mean_elevation_m": round(float(stats["mean_elevation"][index])),
+            "highest_m": round(float(stats["highest"][index])),
+            "relief_m": round(float(stats["relief"][index])),
+            "river": bool(stats["river"][index]),
+            "coast": bool(0.05 < stats["land_share"][index] < 0.95
+                          or stats["ring_land_share"][index] < 0.95),
+            "meets": meets,
+        })
+    return out
+
+
+def preview_png(fields: Mapping[str, np.ndarray], lat: float, lon: float,
+                width_km: float, height_km: float, *, pixels: int = PREVIEW_PIXELS) -> bytes:
+    """A small relief picture of the host planet round a window, the window
+    outlined: at least five host cells across, so a region smaller than a
+    cell still shows the ground it sits in."""
+    from PIL import Image, ImageDraw
+    from .continent_views import hill_shade
+    from .map_appearance import land_ramp, ramp, ramp_stops
+    height, _width = fields["land"].shape
+    cell_km = math.pi * EARTH_RADIUS_KM / height
+    context = max(2.0 * max(width_km, height_km), 6.0 * cell_km)
+    t = ((np.arange(pixels) + 0.5) / pixels - 0.5) * context
+    gx, gy = np.meshgrid(t, -t)
+    pl, po = inverse_laea(lat, lon, gx, gy)
+    # The coast traced where the planet's signed height crosses zero between
+    # its cell centres, not cell by cell.
+    from .continent_views import signed_height
+    signed = sample_global(signed_height(fields["elevation"], fields["land"] > 0.5), pl, po)
+    land = signed > 0
+    shade = hill_shade(signed, context / pixels)
+    land_stops, sea_stops = ramp_stops("natural")
+    rgb = np.where(land[..., None], land_ramp(signed, land_stops),
+                   ramp(np.minimum(signed, 0.0), sea_stops))
+    rgb = rgb * np.where(land[..., None], (0.62 + 0.5 * shade)[..., None],
+                         (0.85 + 0.25 * shade)[..., None])
+    image = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB")
+    draw = ImageDraw.Draw(image)
+    scale = pixels / context
+    half_w, half_h = width_km / 2.0 * scale, height_km / 2.0 * scale
+    middle = pixels / 2.0
+    box = [middle - half_w, middle - half_h, middle + half_w, middle + half_h]
+    draw.rectangle(box, outline=(250, 247, 238), width=3)
+    draw.rectangle(box, outline=(122, 32, 52), width=1)
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG", optimize=True)
+    return buffer.getvalue()
+
+
+def search(world_dir: str, size: Mapping[str, Any], text: Any,
+           latitude_band: Optional[str] = None, *, count: int = DEFAULT_CANDIDATES
+           ) -> Dict[str, Any]:
+    """Candidate regions on a saved host planet, best first, each with a
+    preview cut from the planet (a PNG data URL)."""
+    reading = read_aim(text, latitude_band)
+    fields = read_host(world_dir)
+    found = search_fields(fields, size, reading, count=count)
+    for row in found:
+        picture = preview_png(fields, row["lat"], row["lon"], size["width_km"], size["height_km"])
+        row["preview"] = "data:image/png;base64," + base64.b64encode(picture).decode("ascii")
+    height, _width = fields["land"].shape
+    return {"size": dict(size), "label": size_label(size), "reading": reading,
+            "host_cell_km": round(math.pi * EARTH_RADIUS_KM / height, 2),
+            "candidates": found}
+
+
+# ---------------------------------------------------------------------------
+# The world's record
+# ---------------------------------------------------------------------------
+
+def host_record(size: Mapping[str, Any], level: str, text: Any,
+                latitude_band: Optional[str]) -> Dict[str, Any]:
+    """What a host planet's manifest says before its region is chosen."""
+    if level not in rm.DETAIL_LEVELS:
+        raise RegionWorldError("Choose Standard, High or Ultra")
+    return {"schema_version": SCHEMA_VERSION, "stage": "host",
+            "size": {k: size[k] for k in ("width", "height", "unit", "width_km", "height_km")},
+            "level": level, "brief": str(text or "").strip()[:4000],
+            "latitude_band": str(latitude_band or "auto"), "region": None}
+
+
+def record_choice(world_dir: str, rid: str, lat: float, lon: float,
+                  size: Mapping[str, Any], level: str) -> Dict[str, Any]:
+    """Keep the chosen region as the world's home map."""
+    from .manifest import load_manifest, update_manifest
+    current = dict((load_manifest(world_dir) or {}).get(MANIFEST_KEY) or {})
+    record = {**current, "schema_version": SCHEMA_VERSION, "stage": "region", "region": rid,
+              "level": level, "centre": [round(float(lat), 6), round(float(lon), 6)],
+              "size": {k: size[k] for k in ("width", "height", "unit", "width_km", "height_km")}}
+    update_manifest(world_dir, {MANIFEST_KEY: record})
+    return record
+
+
+def library_summary(world_id: str, world_dir: str,
+                    manifest: Optional[Mapping[str, Any]]) -> Optional[Dict[str, Any]]:
+    """What the Library card says of a region world: its size and, once the
+    region is built, its picture. ``None`` for a world that is not one."""
+    record = (manifest or {}).get(MANIFEST_KEY)
+    if not isinstance(record, Mapping) or not isinstance(record.get("size"), Mapping):
+        return None
+    out = {"size": size_label(record["size"]), "level": record.get("level"),
+           "region": record.get("region"), "built": False}
+    rid, level = record.get("region"), record.get("level")
+    if rid and level in rm.DETAIL_LEVELS:
+        from .manifest import read_json
+        from .region_generation import build_path
+        try:
+            built = read_json(build_path(world_dir, str(rid), str(level)), None)
+        except (KeyError, rm.RegionError):
+            built = None
+        if isinstance(built, Mapping) and built.get("status") == "generated":
+            out["built"] = True
+            out["picture"] = f"/api/worlds/{world_id}/region-world/picture"
+    return out
+
+
+def home(world_dir: str) -> Dict[str, Any]:
+    """The region a region world opens on."""
+    from .manifest import load_manifest
+    record = (load_manifest(world_dir) or {}).get(MANIFEST_KEY)
+    if not isinstance(record, Mapping) or not record.get("region"):
+        raise FileNotFoundError("This world's region has not been chosen yet")
+    return dict(record)

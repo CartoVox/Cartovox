@@ -392,6 +392,13 @@ def post_region_generate(world_id: str, world_dir: str, body: Body,
         return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 404)
     except RegionError as exc:
         return JsonResponse({"error": str(exc)}, 400)
+    return _launch_region_level(world_id, world_dir, rid, level, record, context)
+
+
+def _launch_region_level(world_id: str, world_dir: str, rid: str, level: str,
+                         record: Mapping[str, Any], context: Context) -> JsonResponse:
+    """Start building a region map's level, refuse it with its estimate, or
+    say it is ready."""
     chosen = record["levels"][level]
     if chosen.get("status") == "generated":
         return JsonResponse({"status": "ready", "world_id": world_id, "region": rid,
@@ -414,6 +421,68 @@ def post_region_generate(world_id: str, world_dir: str, body: Body,
         world_dir=None,
         memory_estimate_bytes=int(estimate["peak_bytes"]),
         started_response={"region": rid, "level": level, "estimate": estimate}))
+
+
+def post_region_world_host(body: Body, context: Context) -> JsonResponse:
+    """Build a region world's host planet (world/region_worlds.py): a Sketch
+    world, or Quick for a large region, from the region's own brief, with the
+    atlas off. Its manifest says it is a region world from the start; the
+    region is chosen once it is built."""
+    from world import region_worlds as rw
+    try:
+        size = rw.clean_size(body)
+        level = str(body.get("level") or "standard")
+        record = rw.host_record(size, level, body.get("brief"), body.get("latitude_band"))
+        rw.read_aim(body.get("brief"), body.get("latitude_band"))
+    except rw.RegionWorldError as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    seed = body.get("seed")
+    if not isinstance(seed, int) or isinstance(seed, bool):
+        import secrets
+        seed = secrets.randbelow(2 ** 31)
+    request = {"seed": seed, "preset": "balanced", "atlas": False,
+               "tier": rw.host_tier(size), "brief": rw.host_brief(body.get("brief"))}
+    name = body.get("name")
+    if isinstance(name, str) and name.strip():
+        request["name"] = name
+    return post_generate(request, context, manifest_extras={rw.MANIFEST_KEY: record})
+
+
+def post_region_world_build(world_id: str, world_dir: str, body: Body,
+                            context: Context) -> JsonResponse:
+    """Make the chosen window of a region world's host planet its home map:
+    frame it as a region map, keep the choice in the manifest, and build it
+    at the chosen level through the region map job."""
+    from world import region_worlds as rw
+    from world.continents import ContinentsUnavailable
+    from world.region_maps import LEVEL_ORDER, RegionError, create_region
+    record = (load_manifest(world_dir) or {}).get(rw.MANIFEST_KEY)
+    if not isinstance(record, Mapping):
+        return JsonResponse({"error": "This world is not a region world"}, 409)
+    try:
+        size = rw.clean_size(body if body.get("width") or body.get("size")
+                             else record.get("size") or {})
+        lat, lon = float(body.get("lat")), float(body.get("lon"))
+    except rw.RegionWorldError as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    except (TypeError, ValueError):
+        return JsonResponse({"error": "Choose the region's centre"}, 400)
+    level = str(body.get("level") or record.get("level") or "standard")
+    if level not in LEVEL_ORDER:
+        return JsonResponse({"error": "Choose standard, high or ultra"}, 400)
+    extent = {"kind": "centre", "lat": lat, "lon": lon, "width": size["width"],
+              "height": size["height"], "unit": size["unit"]}
+    name = body.get("name") if isinstance(body.get("name"), str) and body["name"].strip() \
+        else (load_manifest(world_dir) or {}).get("name")
+    try:
+        made = create_region(world_dir, extent, name)
+    except ContinentsUnavailable as exc:
+        return JsonResponse({"error": str(exc), "needs_update": True}, 409)
+    except RegionError as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    if made["levels"][level]["estimate"]["fits"]:
+        rw.record_choice(world_dir, made["id"], lat, lon, size, level)
+    return _launch_region_level(world_id, world_dir, made["id"], level, made, context)
 
 
 # ---------------------------------------------------------------------------
@@ -2330,6 +2399,8 @@ WORLD_JOB_ROUTES = (
              re.compile(r"^/api/worlds/(?P<world_id>[^/]+)/continents/"
                         r"(?P<path>[^/]+)/generate$"),
              post_continent_generate),
+    _world_route("/api/worlds/{world_id}/region-world", "region-world",
+                 post_region_world_build),
     JobRoute("/api/worlds/{world_id}/region-maps/{path}/generate",
              re.compile(r"^/api/worlds/(?P<world_id>[^/]+)/region-maps/"
                         r"(?P<path>[^/]+)/generate$"),
@@ -2370,6 +2441,9 @@ GLOBAL_JOB_ROUTES = (
                  body, context), requires_world=False),
     JobRoute("/api/generate", re.compile(r"^/api/generate$"),
              lambda _world_id, _world_dir, body, context: post_generate(
+                 body, context), requires_world=False),
+    JobRoute("/api/region-world/host", re.compile(r"^/api/region-world/host$"),
+             lambda _world_id, _world_dir, body, context: post_region_world_host(
                  body, context), requires_world=False),
     JobRoute("/api/example-world", re.compile(r"^/api/example-world$"),
              lambda _world_id, _world_dir, body, context: post_example_world(

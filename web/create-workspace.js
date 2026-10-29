@@ -43,10 +43,8 @@
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
       ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
-    /* Import and Draw are two routes but one surface: both land on the same
-       pair of cards. Separate segments made the author answer the same
-       question twice, so they are one segment that opens the pair and
-       chooses nothing — the card they then reach for is the answer. */
+    /* Import and Draw share one segment: both land on the same pair of
+       cards, and the card reached for is the answer. A region has its own. */
     const SEGMENTS = Object.freeze([
       Object.freeze({
         id: 'generate', label: 'Generate', icon: 'i-generate',
@@ -56,6 +54,7 @@
         id: 'own', label: 'Import/Draw', icon: 'i-open',
         paths: Object.freeze(['import', 'draw']),
       }),
+      Object.freeze({ id: 'region', label: 'A region', icon: 'i-target', paths: Object.freeze(['region']) }),
       // Deep Time is a section of its own in the tabs above; a segment for
       // it would be the same door twice.
     ]);

@@ -402,6 +402,9 @@ CREATE = {
         # step bar; its comparison opens over the grid like Generate's.
         "#create-stage-choices": "MODE:choices",
         "#import-choices-compare": "NESTED:btn-import-choices-compare",
+        # A region (Delta V13, R2): its own sheet of three stages, on screen
+        # while the route is a region (region-create.js).
+        "#create-region": "MODE:region",
         # --- Deep Time --------------------------------------------------------
         ".history-controls": PERSISTENT,
         "#history-editor-closed": PERSISTENT,
@@ -425,6 +428,8 @@ CREATE = {
         # the route chooser behind Change both open the doors.
         "MODE:own": "create-route-change",
         "MODE:choices": "create-step-choices",
+        # The strip's A region segment and the route chooser behind Change.
+        "MODE:region": "create-route-change",
     },
 }
 

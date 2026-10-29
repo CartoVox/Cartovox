@@ -28,6 +28,13 @@
    (…/focus?id=) beside it. Esc leaves the focus, then the card, then the
    continent.
 
+   A region map (world/region_views.py) opens in the same viewer from its
+   own routes (…/region-view, region-tile, region-cell, region-overlays):
+   the subject of `open` is a continent's number or a region's id and
+   detail level. A region world's region is its home map: opening the world
+   opens it (openHome), "Planet" in the scope switch shows the host planet,
+   and a chip on the planet's map goes back to the region.
+
    Loads with the World workspace, not at Library start. */
 (function attachAtlasContinentMaps(root, factory) {
   'use strict';
@@ -51,6 +58,12 @@
   /* A flight to a found place, in ms (none with reduced motion). */
   const FLIGHT_MS = 420;
   const UNAVAILABLE = 'Not on continent maps yet';
+  /* The world's places drawn on a region map until regions are named (R4):
+     capitals first, then towns and ports, then landmarks once zoomed in. */
+  const PLACE_RANKS = Object.freeze({
+    capitals: 0, settlements: 1, ports: 1, wonders: 2, passes: 2,
+    volcanoes: 3, active_volcanoes: 3, caves: 3, hot_springs: 3,
+  });
 
   function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, ch => ({
@@ -167,6 +180,9 @@
     let findRequest = 0;
     let findTimer = 0;
     let flight = 0;
+    // A region world's own region: { worldId, region, level, name }.
+    let homeRegion = null;
+    let homeChip = null;
 
     function announce(text) {
       const status = el('continents-status');
@@ -282,7 +298,7 @@
     async function remove(number) {
       const worldId = appState().activeWorldId;
       if (!worldId) return;
-      if (open && open.number === number) close();
+      if (open && !open.region && open.number === number) close();
       const { ok, body } = await getJson(
         `/api/worlds/${encodeURIComponent(worldId)}/continents/${number}`, { method: 'DELETE' });
       announce(ok ? t('The continent map is in the Trash') : (body.error || t('The continent map could not be deleted.')));
@@ -360,7 +376,11 @@
 
     function syncBar() {
       if (!open) return;
-      el('continent-scope-here').textContent = open.info.name || t('Continent {number}', { number: open.number });
+      el('continent-scope-here').textContent = open.info.name
+        || (open.region ? t('Region') : t('Continent {number}', { number: open.number }));
+      const back = el('continent-scope-world');
+      back.textContent = open.home ? t('Planet') : t('World');
+      back.title = open.home ? t('Show the planet this region lies on (Esc)') : t('Back to the world (Esc)');
       const views = el('continent-view-select');
       views.innerHTML = open.info.views.map(view => `<option value="${escapeHtml(view.id)}"${view.id === open.view ? ' selected' : ''}>${escapeHtml(t(view.title))}</option>`).join('');
       const seasonal = open.info.views.find(view => view.id === open.view)?.seasonal;
@@ -378,25 +398,51 @@
       draw();
     }
 
+    /* The query naming what is open: a continent's number, or a region's
+       id and detail level. */
+    function subjectQuery(current) {
+      return current.region
+        ? `region=${encodeURIComponent(current.region)}&level=${encodeURIComponent(current.level)}`
+        : `number=${current.number}`;
+    }
+
+    function subjectRoute(current, name) {
+      return `/api/worlds/${encodeURIComponent(current.worldId)}/${current.region ? 'region' : 'continent'}-${name}?${subjectQuery(current)}`;
+    }
+
     async function openContinent(number) {
+      return openSubject({ number }, `continent-map?number=${number}`);
+    }
+
+    /* A built region map in the viewer; `home` for a region world's own. */
+    async function openRegion(region, level, options = {}) {
+      return openSubject({ region: String(region), level: String(level || 'standard'), home: Boolean(options.home) },
+        `region-view?region=${encodeURIComponent(region)}&level=${encodeURIComponent(level || 'standard')}`);
+    }
+
+    async function openSubject(subject, describe) {
       const worldId = appState().activeWorldId;
       if (!worldId || !buildStage()) return false;
-      // From a dossier in another workspace: the World map first.
-      if (!el('tab-studio')?.classList.contains('active')) await win.switchTab?.('studio');
+      // From a dossier in another workspace: the World map first. A region
+      // world's home opens wherever the world is opened to.
+      if (!subject.home && !el('tab-studio')?.classList.contains('active')) await win.switchTab?.('studio');
       hidePanel();
-      note(t('Opening the continent…'));
-      const { ok, body } = await getJson(`/api/worlds/${encodeURIComponent(worldId)}/continent-map?number=${number}`);
+      note(subject.region ? t('Opening the region…') : t('Opening the continent…'));
+      const { ok, body } = await getJson(`/api/worlds/${encodeURIComponent(worldId)}/${describe}`);
       if (!ok) {
         note('');
-        announce(body.error || t('The continent map could not be opened.'));
-        showPanel();
+        announce(body.error || (subject.region ? t('The region map could not be opened.')
+          : t('The continent map could not be opened.')));
+        if (!subject.home) showPanel();
         return false;
       }
       const catalogue = continentViewFor(appState().activeLayer, body);
       open = {
-        worldId, number, info: body, view: catalogue?.view || 'relief', season: catalogue?.season || null,
+        worldId, number: subject.number ?? null, region: subject.region || null,
+        level: subject.level || null, home: Boolean(subject.home),
+        info: body, view: catalogue?.view || 'relief', season: catalogue?.season || null,
         overlays: { labels: true, places: true, borders: true, rivers: true },
-        images: new Map(), coasts: new Map(), lines: null,
+        images: new Map(), coasts: new Map(), places: null, lines: null,
         camera: null,
         // The name chosen (its card is open), and the focus, if any.
         chosen: null, focus: null,
@@ -405,18 +451,35 @@
         worldLayer: appState().activeLayer || null,
       };
       stage.hidden = false;
+      stage.dataset.subject = open.region ? 'region' : 'continent';
+      if (homeChip) homeChip.hidden = true;
       doc.body.classList.add('continent-map-open');
-      layer().reset(worldId, number);
+      // C6's names, Find and Focus are a continent's; a region shows the
+      // world's own places until regions are named (R4).
+      layer().reset(open.region ? null : worldId, open.number);
+      stage.querySelector('.continent-find').hidden = Boolean(open.region);
+      el('continent-labels-toggle').closest('label').hidden = Boolean(open.region);
       for (const box of stage.querySelectorAll('[data-overlay]')) box.checked = true;
       fit();
       syncBar();
       markLibrary();
       loadOverlays(open);
       draw();
-      note(t('{name}: the continent’s own fields at {cell} km cells', {
+      note(open.region ? regionNote(body) : t('{name}: the continent’s own fields at {cell} km cells', {
         name: body.name || '', cell: grouped(body.frame.cell_km, 1) }));
       canvas?.focus({ preventScroll: true });
       return true;
+    }
+
+    /* What a region's detail is: simulated down to about 1 km, drawn finer. */
+    function regionNote(info) {
+      const finest = info.frame.cell_km;
+      const simulated = (info.steps || []).filter(step => step.kind === 'simulated').pop();
+      const cell = value => (value >= 1 ? `${grouped(value, 1)} km` : `${grouped(value * 1000)} m`);
+      return simulated && simulated.cell_km > finest * 1.01
+        ? t('{name}: {cell} cells; climate and water are simulated at {climate}, finer relief and coasts are drawn to match', {
+          name: info.name || t('Region'), cell: cell(finest), climate: cell(simulated.cell_km) })
+        : t('{name}: {cell} cells, simulated', { name: info.name || t('Region'), cell: cell(finest) });
     }
 
     function close() {
@@ -435,7 +498,9 @@
       if (flight) win.cancelAnimationFrame?.(flight);
       flight = 0;
       layer().reset(null);
+      const wasHome = open.home;
       open = null;
+      if (wasHome) showHomeChip();
       if (worldLayer && appState().activeLayer !== worldLayer) win.selectMapView?.(worldLayer);
       if (stage) stage.hidden = true;
       doc.body.classList.remove('continent-map-open');
@@ -456,7 +521,9 @@
       const { width, height } = size();
       const frame = open.info.frame;
       const scale = 0.94 * Math.min(width / frame.width, height / frame.height);
-      open.camera = { scale, cx: frame.width / 2, cy: frame.height / 2, fit: scale };
+      // Opened while the World map is not on screen: fit when it is.
+      const pending = width < 4 || height < 4;
+      open.camera = { scale, cx: frame.width / 2, cy: frame.height / 2, fit: scale, pending };
     }
 
     function zoomBy(factor, px = null, py = null) {
@@ -478,8 +545,8 @@
 
     function tileUrl(tile, kind) {
       const info = open.info;
-      const base = `/api/worlds/${encodeURIComponent(open.worldId)}/continent-tile?number=${open.number}`
-        + `&level=${tile.level}&x=${tile.x}&y=${tile.y}&rev=${info.revision}`;
+      const base = subjectRoute(open, 'tile')
+        + `&${open.region ? 'z' : 'level'}=${tile.level}&x=${tile.x}&y=${tile.y}&rev=${info.revision}`;
       if (kind === 'geography') return `${base}&kind=geography`;
       return `${base}&view=${encodeURIComponent(open.view)}${open.season ? `&season=${open.season}` : ''}`;
     }
@@ -515,8 +582,11 @@
 
     async function loadOverlays(current) {
       const worldId = encodeURIComponent(current.worldId);
-      const lines = await getJson(`/api/worlds/${worldId}/continent-overlays?number=${current.number}`)
-        .catch(() => ({ ok: false, body: {} }));
+      const [places, lines] = await Promise.all([
+        current.region ? getJson(`/api/worlds/${worldId}/lore-map`).catch(() => ({ ok: false, body: {} }))
+          : Promise.resolve(null),
+        getJson(subjectRoute(current, 'overlays')).catch(() => ({ ok: false, body: {} })),
+      ]);
       if (open !== current) return;
       const frame = current.info.frame;
       const project = (lat, lon) => {
@@ -525,6 +595,12 @@
           ? [point.fx * frame.width, point.fy * frame.height] : null;
       };
       const line = points => points.map(([lat, lon]) => project(lat, lon));
+      current.places = (places?.ok ? places.body.features || [] : []).map(row => {
+        const rank = row.category === 'realm_borders' ? -1 : PLACE_RANKS[row.category];
+        if (rank === undefined) return null;
+        const at = project(Number(row.lat), Number(row.lon));
+        return at ? { name: row.name, rank, x: at[0], y: at[1] } : null;
+      }).filter(Boolean).sort((a, b) => a.rank - b.rank);
       current.lines = {
         rivers: (lines.ok ? lines.body.rivers || [] : []).map(row => ({ weight: row.weight, points: line(row.points) })),
         borders: (lines.ok ? lines.body.borders || [] : []).map(points => ({ points: line(points) })),
@@ -548,6 +624,10 @@
       if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
         canvas.width = Math.round(width * ratio);
         canvas.height = Math.round(height * ratio);
+      }
+      if (open.camera.pending) {
+        fit();
+        if (open.camera.pending) return;
       }
       const ctx = canvas.getContext('2d');
       const camera = open.camera;
@@ -593,7 +673,8 @@
         (y - camera.cy) * camera.scale + height / 2];
       paintLines(ctx, toScreen);
       paintFocus(ctx, toScreen, width, height);
-      const names = layer().paint(ctx, {
+      if (open.region) paintPlaces(ctx, toScreen, width, height);
+      const names = open.region ? { zoom: null, complete: true } : layer().paint(ctx, {
         frame: info.frame, scale: camera.scale, base: info.base_pixels_per_cell, width, height, toScreen,
         rect: { left, top, right, bottom },
       }, { hidden: !open.overlays.labels, places: open.overlays.places, look: look(), chosen: open.chosen });
@@ -603,6 +684,45 @@
       stage?.setAttribute('data-view', open.view);
       stage?.setAttribute('data-label-zoom', names.zoom === null ? '' : String(names.zoom));
       stage?.setAttribute('data-labels', names.complete ? 'ready' : 'loading');
+    }
+
+    function paintPlaces(ctx, toScreen, width, height) {
+      if (!open.overlays.places || !open.places) return;
+      const zoom = open.camera.scale / open.camera.fit;
+      const shownRank = zoom >= 6 ? 3 : zoom >= 3 ? 2 : 1;
+      const taken = [];
+      const fits = box => !taken.some(other => box[0] < other[2] && box[2] > other[0]
+        && box[1] < other[3] && box[3] > other[1]);
+      for (const place of open.places) {
+        if (place.rank > shownRank) continue;
+        const [x, y] = toScreen(place.x, place.y);
+        if (x < -40 || y < -20 || x > width + 40 || y > height + 20) continue;
+        const realm = place.rank < 0;
+        ctx.font = realm ? '600 13px Archivo, sans-serif' : `${place.rank === 0 ? 600 : 500} 12px Archivo, sans-serif`;
+        const text = realm ? String(place.name || '').toUpperCase() : String(place.name || '');
+        const textWidth = ctx.measureText(text).width;
+        const box = realm ? [x - textWidth / 2 - 2, y - 9, x + textWidth / 2 + 2, y + 9]
+          : [x - 4, y - 8, x + 8 + textWidth, y + 8];
+        if (!fits(box)) continue;
+        taken.push(box);
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(250, 247, 238, 0.9)';
+        ctx.fillStyle = realm ? 'rgba(102, 30, 48, 0.95)' : 'rgba(24, 26, 30, 0.95)';
+        if (realm) {
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.strokeText(text, x, y);
+          ctx.fillText(text, x, y);
+          continue;
+        }
+        ctx.beginPath();
+        ctx.arc(x, y, place.rank === 0 ? 3.5 : 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.strokeText(text, x + 6, y);
+        ctx.fillText(text, x + 6, y);
+      }
     }
 
     function layer() {
@@ -670,7 +790,12 @@
         bar.style.left = '8px';
       } else {
         const pill = rail.getBoundingClientRect();
-        const left = Math.round(pill.right - box.left + 8);
+        // The untried-tools strip shares the pill's row: the bar goes after it.
+        const strip = el('untried-tools');
+        const stripBox = strip?.offsetParent ? strip.getBoundingClientRect() : null;
+        const right = stripBox && stripBox.width && Math.abs(stripBox.top - pill.top) < pill.height
+          ? Math.max(pill.right, stripBox.right) : pill.right;
+        const left = Math.round(right - box.left + 8);
         // Too narrow beside it: under it instead.
         const beside = box.width - left > 320;
         bar.style.left = `${beside ? left : 8}px`;
@@ -746,8 +871,7 @@
       const fy = (camera.cy + (py - height / 2) / camera.scale) / frame.height;
       if (fx < 0 || fx > 1 || fy < 0 || fy > 1) return;
       const current = open;
-      const { ok, body } = await getJson(`/api/worlds/${encodeURIComponent(current.worldId)}`
-        + `/continent-cell?number=${current.number}&fx=${fx.toFixed(6)}&fy=${fy.toFixed(6)}`);
+      const { ok, body } = await getJson(`${subjectRoute(current, 'cell')}&fx=${fx.toFixed(6)}&fy=${fy.toFixed(6)}`);
       if (open !== current || !ok) return;
       showReading(body);
     }
@@ -757,7 +881,7 @@
       const host = el('cell-inspector-body');
       if (!inspector || !host) return;
       const title = el('cell-inspector-title');
-      if (title) title.textContent = t('{name} · fine cell', { name: open?.info?.name || t('Continent') });
+      if (title) title.textContent = t('{name} · fine cell', { name: open?.info?.name || (open?.region ? t('Region') : t('Continent')) });
       const rows = [
         [t('Where'), `${grouped(Math.abs(cell.latitude), 2)}°${cell.latitude >= 0 ? 'N' : 'S'}, ${grouped(Math.abs(cell.longitude), 2)}°${cell.longitude >= 0 ? 'E' : 'W'}`],
         [t('Ground'), cell.land ? t('Land') : t('Sea')],
@@ -767,6 +891,11 @@
         [t('Rain'), `${grouped(cell.precipitation_mm)} mm`],
       ];
       if (cell.koppen) rows.push([t('Köppen'), `${cell.koppen.code} · ${cell.koppen.name}`]);
+      if (cell.detail) {
+        rows.push([t('Detail'), cell.detail === 'procedural'
+          ? t('Drawn to match its {cell} km climate cell', { cell: grouped(cell.climate_cell_km, 2) })
+          : t('Simulated')]);
+      }
       if (cell.rock) rows.push([t('Rock'), cell.rock]);
       if (cell.bedrock) rows.push([t('Bedrock'), cell.bedrock]);
       const world = cell.world_cell || {};
@@ -777,7 +906,11 @@
       ];
       if (world.biome) worldRows.push([t('Biome'), world.biome]);
       const table = list => `<dl class="continent-reading">${list.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl>`;
-      host.innerHTML = `<p class="continent-reading-note">${escapeHtml(t('A {cell} km cell of the continent map', { cell: grouped(cell.cell_km, 1) }))}</p>
+      const lead = cell.region
+        ? (cell.cell_km >= 1 ? t('A {cell} km cell of the region map', { cell: grouped(cell.cell_km, 2) })
+          : t('A {cell} m cell of the region map', { cell: grouped(cell.cell_km * 1000, cell.cell_km < 0.01 ? 1 : 0) }))
+        : t('A {cell} km cell of the continent map', { cell: grouped(cell.cell_km, 1) });
+      host.innerHTML = `<p class="continent-reading-note">${escapeHtml(lead)}</p>
         ${table(rows)}
         <h4 class="continent-reading-head">${escapeHtml(t('The world cell it lies in (row {row}, column {col})', { row: world.row, col: world.col }))}</h4>
         ${table(worldRows)}`;
@@ -1187,6 +1320,45 @@
       else close();
     }
 
+    // -- a region world's home ---------------------------------------------
+
+    function showHomeChip() {
+      const viewport = el('map-viewport');
+      if (!homeRegion || !viewport || appState().activeWorldId !== homeRegion.worldId) return;
+      if (!homeChip) {
+        homeChip = doc.createElement('button');
+        homeChip.type = 'button';
+        homeChip.id = 'region-home-chip';
+        homeChip.className = 'btn btn-primary btn-sm region-home-chip';
+        homeChip.addEventListener('click', event => {
+          event.stopPropagation();
+          if (homeRegion && appState().activeWorldId === homeRegion.worldId) {
+            openRegion(homeRegion.region, homeRegion.level, { home: true });
+          } else homeChip.hidden = true;
+        });
+        for (const type of ['pointerdown', 'mousedown', 'wheel', 'dblclick']) {
+          homeChip.addEventListener(type, event => event.stopPropagation());
+        }
+      }
+      if (homeChip.parentElement !== viewport) viewport.appendChild(homeChip);
+      homeChip.textContent = t('Back to {name}', { name: homeRegion.name || t('the region') });
+      homeChip.hidden = false;
+    }
+
+    /* A world just opened (app-library.js): a region world opens on its
+       region; any other world drops the last one's. */
+    async function openHome(world) {
+      const record = world?.region_world;
+      if (!record?.built || !record.region) {
+        homeRegion = null;
+        if (homeChip) homeChip.hidden = true;
+        return false;
+      }
+      homeRegion = { worldId: world.id, region: record.region, level: record.level, name: world.name };
+      if (open) close();
+      return openRegion(record.region, record.level, { home: true });
+    }
+
     function init() {
       if (initialized) return;
       const host = panel();
@@ -1212,8 +1384,10 @@
     }
 
     return Object.freeze({
-      init, load, openContinent, close, setView, zoomBy, fit,
-      isOpen: () => Boolean(open), current: () => (open ? { number: open.number, view: open.view, season: open.season } : null),
+      init, load, openContinent, openRegion, openHome, close, setView, zoomBy, fit,
+      isOpen: () => Boolean(open),
+      current: () => (open ? { number: open.number, region: open.region, level: open.level, home: open.home,
+        view: open.view, season: open.season } : null),
       camera: () => (open ? { ...open.camera, frame: { width: open.info.frame.width, height: open.info.frame.height } } : null),
       labelsDrawn: () => (open ? layer().drawn() : []),
       openCard, closeCard, find, enterFocus, leaveFocus, flyTo,

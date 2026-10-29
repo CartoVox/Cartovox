@@ -259,3 +259,21 @@ def post_described_region_reading(body: Mapping[str, Any]) -> JsonResponse:
         except (TypeError, ValueError):
             reading["terrain_operations"] = []
     return JsonResponse(reading)
+
+
+def post_region_world_plan(body: Mapping[str, Any]) -> JsonResponse:
+    """A region world before it is made: each detail level's finest cell and
+    estimate on this machine, the host planet's tier and build time, and what
+    the brief was read as (world/region_worlds.py)."""
+    from world import region_worlds as rw
+    from world.manager import worlds_dir
+    from world.region_maps import RegionError, machine_room
+    try:
+        size = rw.clean_size(body)
+        planned = rw.plan(size, machine_room(worlds_dir()))
+        planned["reading"] = rw.read_aim(body.get("brief"), body.get("latitude_band"))
+    except (rw.RegionWorldError, RegionError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    planned["presets"] = [dict(row, label=rw.size_label(row)) for row in rw.SIZE_PRESETS]
+    planned["latitude_bands"] = {key: list(value) for key, value in rw.LATITUDE_BANDS.items()}
+    return JsonResponse(planned)

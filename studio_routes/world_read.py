@@ -7,6 +7,14 @@ import re
 
 from world.allocator import release_freed_blocks
 from studio_routes.map_views import get_map_views
+from studio_routes.region_world_reads import (
+    get_region_cell,
+    get_region_overlays,
+    get_region_tile,
+    get_region_view,
+    get_region_world,
+    get_region_world_picture,
+)
 from studio_routes.continent_reads import (
     get_continent_cell, get_continent_map, get_continent_overlays, get_continent_tile,
 )
@@ -259,6 +267,14 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/region-maps", "region-maps", get_region_maps),
     _world_route("/api/worlds/{world_id}/region-maps/{path}",
                  r"region-maps/(?P<path>[^/]+)", get_region_map),
+    _world_route("/api/worlds/{world_id}/region-world", "region-world", get_region_world),
+    _world_route("/api/worlds/{world_id}/region-world/picture", "region-world/picture",
+                 get_region_world_picture),
+    _world_route("/api/worlds/{world_id}/region-view", "region-view", get_region_view),
+    _world_route("/api/worlds/{world_id}/region-tile", "region-tile", get_region_tile),
+    _world_route("/api/worlds/{world_id}/region-cell", "region-cell", get_region_cell),
+    _world_route("/api/worlds/{world_id}/region-overlays", "region-overlays",
+                 get_region_overlays),
     _world_route("/api/worlds/{world_id}/historical-map", "historical-map",
                  get_historical_map),
     _world_route("/api/worlds/{world_id}/chronicle-connections", "chronicle-connections",

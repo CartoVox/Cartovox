@@ -1,0 +1,120 @@
+"""A region world, from Create to its home map and its Library card
+(docs/region-worlds.md, R2).
+
+Create › A region: 50 × 50 miles at Standard detail, with a short brief.
+Find places builds the host planet (a Sketch world) and shows the places on
+it that fit, each a preview cut from the planet. Building the first one makes
+it the world's home map: the world opens on the region in the continent
+viewer, "Planet" in its scope switch, a click reads a fine cell, and the
+Library card says "Region · 50 × 50 mi" with the region's own picture.
+"""
+import shutil
+
+import pytest
+
+pytestmark = pytest.mark.e2e
+
+BRIEF = "a cold coastal kingdom of fjords and pine forest"
+
+
+def _nothing_clipped(page, selector):
+    """No text cut off in the controls and labels under ``selector``."""
+    clipped = page.evaluate("""selector => [...document.querySelectorAll(
+        `${selector} button, ${selector} label, ${selector} dd, ${selector} strong`)]
+      .filter(node => node.offsetParent && getComputedStyle(node).display !== 'inline'
+        && (node.scrollWidth > node.clientWidth + 1
+        || node.scrollHeight > node.clientHeight + 1))
+      .map(node => node.textContent.trim())""", selector)
+    assert clipped == []
+
+
+@pytest.mark.viewports('desktop', reason='two real builds are the point; one viewport is enough')
+def test_a_region_is_described_chosen_built_and_opened_as_the_home_map(atlas_page):
+    worlds = atlas_page.server.data_root / "worlds"
+    before = {path.name for path in worlds.iterdir()}
+    try:
+        _journey(atlas_page)
+    finally:
+        # The host planet and its region are this journey's own: delete them.
+        from world.manager import rebuild_index
+        for path in worlds.iterdir():
+            if path.is_dir() and path.name not in before:
+                shutil.rmtree(path, ignore_errors=True)
+        rebuild_index()
+
+
+def _journey(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_workspace("create", "explorer")
+    page.locator("#create-start-question").filter(
+        has_text="How do you want to begin?").wait_for(state="visible")
+    page.get_by_role("button", name="A region of my own").click()
+    page.locator("#create-start-question").filter(
+        has_text="What is this world for?").wait_for(state="visible")
+    page.get_by_role("button", name="Writing and world building").click()
+
+    # Describe: the sheet replaces the seed search; the size and detail are
+    # chosen, each level says what it costs on this machine.
+    sheet = page.locator("#create-region")
+    sheet.wait_for(state="visible")
+    assert page.locator("#create-workspace").is_hidden()
+    page.locator('#region-size-options input[value="50mi"]').check(force=True)
+    page.locator('#region-level-options input[value="standard"]').check(force=True)
+    page.locator("#region-brief").fill(BRIEF)
+    page.locator("#region-reading").filter(has_text="cold").wait_for(state="visible")
+    assert "on a coast" in page.locator("#region-reading").inner_text()
+    standard = page.locator('#region-level-options [data-level="standard"]')
+    standard.locator(".region-level-estimate").filter(has_text="on disk").wait_for()
+    assert "40 m cells" in standard.inner_text()
+    assert page.locator('#region-level-options [data-level="ultra"]').inner_text().count("5.0 m")
+    _nothing_clipped(page, "#create-region")
+
+    # Choose a place: the host planet is built, then the places that fit.
+    page.locator("#btn-region-find").click()
+    cards = page.locator("#region-candidates .region-candidate")
+    cards.first.wait_for(state="visible", timeout=400_000)
+    assert 6 <= cards.count() <= 12
+    page.wait_for_function("""() => [...document.querySelectorAll('#region-candidates img')]
+      .every(img => img.complete && img.naturalWidth > 0)""")
+    first = cards.first
+    assert "match" in first.inner_text() and "cold" in first.inner_text()
+    _nothing_clipped(page, "#region-candidates")
+
+    # Build the first: the world opens on its region.
+    first.click()
+    page.locator('[data-region-stage="build"]').wait_for(state="visible")
+    assert "50 × 50 mi" in page.locator("#region-build-facts").inner_text()
+    page.locator("#btn-region-build").click()
+    page.wait_for_function(
+        "() => AtlasContinentMaps.instance.current()?.home === true", timeout=400_000)
+    page.locator("#tab-studio.active").wait_for(state="visible")
+    page.wait_for_function("""() => {
+      const stage = document.getElementById('continent-stage');
+      return stage && !stage.hidden && stage.dataset.subject === 'region'
+        && stage.getAttribute('aria-busy') === 'false';
+    }""", timeout=60_000)
+    assert page.locator("#continent-scope-world").inner_text() == "Planet"
+    _nothing_clipped(page, "#continent-bar")
+
+    # A click reads the fine cell, what of it is simulated, and its world cell.
+    box = page.locator("#continent-canvas").bounding_box()
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.wait_for_function(
+        "() => document.getElementById('cell-inspector-body')?.dataset.continentCell")
+    reading = page.locator("#cell-inspector-body").inner_text()
+    assert "region map" in reading and "Height" in reading and "Detail" in reading
+    assert "world cell it lies in" in reading.lower()
+
+    # Planet shows the host world; the chip goes back to the region.
+    page.locator("#continent-scope-world").click()
+    page.wait_for_function("() => !AtlasContinentMaps.instance.isOpen()")
+    page.locator("#region-home-chip").click()
+    page.wait_for_function("() => AtlasContinentMaps.instance.current()?.home === true")
+
+    # The Library card says it is a region, and shows it.
+    world_id = page.evaluate("() => state.activeWorldId")
+    atlas_page.open_workspace("home", "archive")
+    card = page.locator(".world-card").filter(
+        has=page.locator(f'[data-world-id="{world_id}"]')).first
+    card.locator(".card-region").filter(has_text="Region · 50 × 50 mi").wait_for()
+    assert "region-world/picture" in (card.locator("img").first.get_attribute("src") or "")

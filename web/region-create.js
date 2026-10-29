@@ -1,0 +1,473 @@
+/* CartoVox Create › A region: a county, a kingdom or a continent as the
+   world's home map (docs/region-worlds.md, R2; world/region_worlds.py).
+
+   1. Describe. The size (a preset from 50 × 50 miles to a continent, or the
+      author's own width and height in miles or km), the detail (Standard,
+      High or Ultra, each with this machine's estimate from
+      POST /api/region-world/plan, refused when it will not fit), a latitude
+      band or "let the description decide", and the brief, read back as the
+      window search reads it.
+   2. Choose a place. POST /api/region-world/host builds the host planet (a
+      Sketch world, Quick for a large region) from the same brief, followed
+      in the build dock; then POST …/region-world/candidates shows the places
+      on it that fit, each a preview cut from the planet.
+   3. Build. POST …/region-world frames the chosen place as a region map and
+      builds it at the chosen detail through the region map job; the world
+      then opens on the region (continent-maps.js openHome).
+
+   The sheet replaces Create's seed search while the route is a region
+   (region-worlds.css). Loads with the Create workspace, not at Library
+   start. */
+(function attachAtlasRegionCreate(root, factory) {
+  'use strict';
+  const api = factory();
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasRegionCreate = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function regionCreateModule() {
+  'use strict';
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
+  const LEVEL_NAMES = Object.freeze({ standard: 'Standard', high: 'High', ultra: 'Ultra (16K)' });
+  const TIER_NAMES = Object.freeze({ sketch: 'Sketch', quick: 'Quick' });
+  const POLL_MS = 1000;
+  const PLAN_DELAY_MS = 260;
+
+  function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, ch => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    })[ch]);
+  }
+
+  function grouped(value, digits = 0) {
+    return Number(value || 0).toLocaleString('en-US', {
+      minimumFractionDigits: digits, maximumFractionDigits: digits,
+    });
+  }
+
+  function bytesText(bytes) {
+    const value = Number(bytes) || 0;
+    if (value >= 1024 ** 3) return `${grouped(value / 1024 ** 3, 1)} GB`;
+    return `${grouped(Math.max(1, value / 1024 ** 2))} MB`;
+  }
+
+  function timeText(seconds) {
+    const value = Math.max(1, Math.round(Number(seconds) || 0));
+    if (value < 90) return t('about {count} s', { count: value });
+    if (value < 5400) return t('about {count} min', { count: Math.round(value / 60) });
+    return t('about {count} h', { count: grouped(value / 3600, 1) });
+  }
+
+  function cellText(metres) {
+    const value = Number(metres) || 0;
+    return value >= 1000 ? t('{size} km cells', { size: grouped(value / 1000, value >= 10000 ? 0 : 1) })
+      : t('{size} m cells', { size: grouped(value, value < 10 ? 1 : 0) });
+  }
+
+  function latLonText(lat, lon) {
+    return `${grouped(Math.abs(lat), 1)}° ${lat >= 0 ? 'N' : 'S'}, ${grouped(Math.abs(lon), 1)}° ${lon >= 0 ? 'E' : 'W'}`;
+  }
+
+  /* What a level's card says, from the plan. */
+  function levelModel(level) {
+    const estimate = level?.estimate || {};
+    const refused = estimate.fits === false;
+    return {
+      cell: `${cellText(level?.cell_m)} · ${grouped(level?.width)} × ${grouped(level?.height)}`,
+      estimate: refused ? (estimate.refusal?.message || t('Too large for this machine'))
+        : t('{time} · {disk} on disk · {memory} memory', {
+          time: timeText(level?.total_seconds), disk: bytesText(estimate.disk_bytes),
+          memory: bytesText(estimate.peak_bytes_per_worker) }),
+      refused,
+    };
+  }
+
+  /* What a candidate's card says. */
+  function candidateModel(row, asks) {
+    const facts = [
+      latLonText(row.lat, row.lon),
+      t('{share}% land', { share: Math.round((Number(row.land_share) || 0) * 100) }),
+      t('{temperature} °C a year', { temperature: grouped(row.temperature_c, 1) }),
+      t('{rain} mm of rain', { rain: grouped(row.precipitation_mm) }),
+      t('up to {height} m', { height: grouped(row.highest_m) }),
+    ];
+    const meets = (asks || []).filter(ask => ask.kind in (row.meets || {}))
+      .map(ask => ({ label: t(ask.says), met: Boolean(row.meets[ask.kind]) }));
+    return { facts: facts.join(' · '), meets, score: Math.round(Number(row.score) || 0) };
+  }
+
+  function create(doc, win) {
+    const el = id => doc.getElementById(id);
+    const bridge = () => win.AtlasEditorBridge || {};
+    const section = () => el('create-region');
+    const tab = () => el('tab-explorer');
+    let initialized = false;
+    let planTimer = 0;
+    let planVersion = 0;
+    let plan = null;
+    // The host planet built for this sheet, and the inputs it was built from.
+    let host = null;
+    let candidates = null;
+    let chosen = null;
+    let busy = false;
+    let pollTimer = 0;
+
+    function sizeBody() {
+      const picked = section()?.querySelector('input[name="region-size"]:checked')?.value || '50mi';
+      if (picked !== 'custom') return { size: picked };
+      return {
+        width: Number(el('region-width')?.value),
+        height: Number(el('region-height')?.value),
+        unit: el('region-unit')?.value || 'mi',
+      };
+    }
+
+    function level() {
+      return section()?.querySelector('input[name="region-level"]:checked')?.value || 'standard';
+    }
+
+    function inputs() {
+      return {
+        ...sizeBody(),
+        level: level(),
+        brief: String(el('region-brief')?.value || '').trim(),
+        latitude_band: el('region-latitude')?.value || 'auto',
+      };
+    }
+
+    async function postJson(url, body) {
+      const response = await win.fetch(url, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}),
+      });
+      let data = {};
+      try { data = await response.json(); } catch (_error) { data = {}; }
+      return { ok: response.ok, status: response.status, body: data };
+    }
+
+    function status(id, text, tone = '') {
+      const line = el(id);
+      if (!line) return;
+      line.textContent = text || '';
+      if (tone) line.dataset.tone = tone; else delete line.dataset.tone;
+    }
+
+    // -- the step on screen ------------------------------------------------
+
+    function show(step) {
+      const host_ = section();
+      if (!host_) return;
+      host_.dataset.regionStep = step;
+      for (const stage of host_.querySelectorAll('[data-region-stage]')) {
+        stage.hidden = stage.dataset.regionStage !== step;
+      }
+      for (const button of host_.querySelectorAll('.create-region-step')) {
+        const go = button.dataset.regionGo;
+        button.disabled = !(go === 'describe' || (go === 'candidates' && (candidates || host))
+          || (go === 'build' && chosen));
+        if (go === step) button.setAttribute('aria-current', 'step');
+        else button.removeAttribute('aria-current');
+      }
+    }
+
+    /* The sheet is on screen while Create's route is a region. */
+    function sync() {
+      const host_ = section();
+      const view = tab();
+      if (!host_ || !view) return;
+      const on = view.dataset.createPath === 'region'
+        && view.dataset.createRouteState !== 'asking' && view.dataset.createRouteState !== 'loading';
+      if (host_.hidden === !on) return;
+      host_.hidden = !on;
+      if (on) {
+        show(host_.dataset.regionStep || 'describe');
+        schedulePlan();
+      }
+    }
+
+    // -- Describe ----------------------------------------------------------
+
+    function schedulePlan() {
+      if (planTimer) win.clearTimeout(planTimer);
+      planTimer = win.setTimeout(() => { planTimer = 0; readPlan(); }, PLAN_DELAY_MS);
+    }
+
+    async function readPlan() {
+      const version = ++planVersion;
+      const { ok, body } = await postJson('/api/region-world/plan', inputs()).catch(() => ({ ok: false, body: {} }));
+      if (version !== planVersion) return;
+      if (!ok) {
+        plan = null;
+        status('region-describe-status', body.error || t('That size cannot be planned.'), 'error');
+        renderPlan();
+        return;
+      }
+      plan = body;
+      if (el('region-describe-status')?.dataset.tone === 'error') status('region-describe-status', '');
+      renderPlan();
+    }
+
+    function renderPlan() {
+      for (const card of section()?.querySelectorAll('[data-level]') || []) {
+        const model = plan ? levelModel(plan.levels?.[card.dataset.level]) : null;
+        card.querySelector('.region-level-cell').textContent = model ? model.cell : '';
+        card.querySelector('.region-level-estimate').textContent = model ? model.estimate : '';
+        card.dataset.refused = String(Boolean(model?.refused));
+      }
+      const note = el('region-host-note');
+      if (note) {
+        note.textContent = plan ? t('Its planet is built first as a {tier} world ({time}, {cell} km cells); the region is then searched for on it and built at the detail you choose.', {
+          tier: t(TIER_NAMES[plan.host?.tier] || 'Sketch'), time: timeText(plan.host?.seconds),
+          cell: grouped(plan.host?.cell_km) }) : '';
+      }
+      const reading = el('region-reading');
+      if (reading) {
+        const says = plan?.reading?.says || [];
+        reading.innerHTML = !plan ? '' : says.length
+          ? `${escapeHtml(t('Read as:'))} <b>${says.map(text => escapeHtml(t(text))).join(' · ')}</b>`
+          : escapeHtml(t('Nothing here says where it lies yet: CartoVox will look for good land anywhere.'));
+      }
+    }
+
+    function onSizeChange() {
+      const custom = section()?.querySelector('input[name="region-size"]:checked')?.value === 'custom';
+      const box = el('region-custom');
+      if (box) box.hidden = !custom;
+      schedulePlan();
+    }
+
+    // -- Choose a place ------------------------------------------------------
+
+    function hostKey(values) {
+      return JSON.stringify([values.brief, plan?.host?.tier || '']);
+    }
+
+    function progress(barId, stepId, data) {
+      const bar = el(barId);
+      if (bar) bar.style.width = `${Math.max(0, Math.min(100, Number(data?.progress) || 0))}%`;
+      if (data?.current_step) {
+        const line = el(stepId);
+        if (line) line.textContent = data.current_step;
+      }
+    }
+
+    /* Follow a job on this sheet as well as in the build dock, until it
+       ends; resolves with its last status (and the world's new id, if its
+       folder took its name). */
+    function follow(worldId, kind, barId, stepId) {
+      return new Promise(resolve => {
+        let id = worldId;
+        let done = false;
+        const finish = data => {
+          if (done) return;
+          done = true;
+          if (pollTimer) win.clearTimeout(pollTimer);
+          pollTimer = 0;
+          resolve({ ...data, world_id: data?.world_id || id });
+        };
+        bridge().pollGenerationLogs?.(worldId, {
+          kind, onComplete: finish, onFailure: finish, onCancel: finish,
+        });
+        const tick = async () => {
+          pollTimer = 0;
+          if (done) return;
+          try {
+            const response = await win.fetch(`/api/generate/status?world_id=${encodeURIComponent(id)}&since=999999`);
+            const data = await response.json();
+            if (data.moved_from === id && data.world_id) id = data.world_id;
+            progress(barId, stepId, data);
+            if (['completed', 'failed', 'cancelled'].includes(data.status)) { finish(data); return; }
+          } catch (_error) { /* the dock's own poll retries too */ }
+          if (!done) pollTimer = win.setTimeout(tick, POLL_MS);
+        };
+        pollTimer = win.setTimeout(tick, POLL_MS);
+      });
+    }
+
+    async function find() {
+      if (busy) return;
+      const values = inputs();
+      const chosenLevel = plan?.levels?.[values.level];
+      if (chosenLevel && chosenLevel.estimate?.fits === false) {
+        status('region-describe-status', chosenLevel.estimate.refusal?.message || t('Too large for this machine'), 'error');
+        return;
+      }
+      busy = true;
+      el('btn-region-find')?.setAttribute('aria-busy', 'true');
+      chosen = null;
+      candidates = null;
+      el('region-candidates').innerHTML = '';
+      try {
+        if (!host || host.key !== hostKey(values)) {
+          host = null;
+          const name = String(el('region-name')?.value || '').trim();
+          status('region-describe-status', t('Building its planet…'));
+          const { ok, body } = await postJson('/api/region-world/host', { ...values, ...(name ? { name } : {}) });
+          if (!ok) {
+            status('region-describe-status', body.error || t('The planet could not be started.'), 'error');
+            return;
+          }
+          show('candidates');
+          el('region-host-progress').hidden = false;
+          el('region-candidates-note').textContent = t('Building a {tier} planet from your brief. The places that fit appear here when it is ready.', {
+            tier: t(TIER_NAMES[plan?.host?.tier] || 'Sketch') });
+          const ended = await follow(body.world_id, 'generation', 'region-host-bar', 'region-host-step');
+          el('region-host-progress').hidden = true;
+          if (ended.status !== 'completed') {
+            el('region-candidates-note').textContent = ended.status === 'cancelled'
+              ? t('The planet was cancelled.') : (ended.error || t('The planet could not be built.'));
+            return;
+          }
+          host = { worldId: ended.world_id, key: hostKey(values) };
+        }
+        show('candidates');
+        await search(values);
+      } finally {
+        busy = false;
+        el('btn-region-find')?.removeAttribute('aria-busy');
+        if (el('region-describe-status')?.dataset.tone !== 'error') status('region-describe-status', '');
+      }
+    }
+
+    async function search(values) {
+      el('region-candidates-note').textContent = t('Looking for places that fit…');
+      const { ok, body } = await postJson(`/api/worlds/${encodeURIComponent(host.worldId)}/region-world/candidates`, values);
+      if (!ok) {
+        el('region-candidates-note').textContent = body.error || t('The planet could not be searched.');
+        return;
+      }
+      candidates = body;
+      renderCandidates();
+      show('candidates');
+    }
+
+    function renderCandidates() {
+      const list = el('region-candidates');
+      if (!list || !candidates) return;
+      const asks = candidates.reading?.asks || [];
+      const rows = candidates.candidates || [];
+      el('region-candidates-note').textContent = rows.length
+        ? t('{count} places of {size} on its planet, best first. The square on each is the region; the picture round it is the planet’s own ground.', {
+          count: rows.length, size: candidates.label })
+        : t('No land on this planet fits a region of this size. Try a smaller size or another brief.');
+      list.innerHTML = rows.map((row, index) => {
+        const model = candidateModel(row, asks);
+        return `<li><button type="button" class="region-candidate" data-region-candidate="${index}" aria-pressed="false">
+          <img src="${escapeHtml(row.preview)}" alt="${escapeHtml(t('Place {rank} on the planet', { rank: row.rank }))}">
+          <span class="region-candidate-head"><strong>${escapeHtml(t('Place {rank}', { rank: row.rank }))}</strong><span class="region-candidate-score">${escapeHtml(t('{score}% match', { score: model.score }))}</span></span>
+          <span class="region-candidate-facts">${escapeHtml(model.facts)}</span>
+          <ul class="region-candidate-meets">${model.meets.map(item => `<li data-met="${item.met}">${escapeHtml(item.met ? '✓ ' : '· ')}${escapeHtml(item.label)}</li>`).join('')}</ul>
+        </button></li>`;
+      }).join('');
+    }
+
+    function choose(index) {
+      const row = candidates?.candidates?.[index];
+      if (!row) return;
+      chosen = row;
+      for (const button of el('region-candidates').querySelectorAll('[data-region-candidate]')) {
+        button.setAttribute('aria-pressed', String(Number(button.dataset.regionCandidate) === index));
+      }
+      const values = inputs();
+      const levelPlan = plan?.levels?.[values.level];
+      el('region-build-preview').src = row.preview;
+      const facts = [
+        [t('Size'), candidates.label],
+        [t('Detail'), `${t(LEVEL_NAMES[values.level])} · ${levelPlan ? cellText(levelPlan.cell_m) : ''}`],
+        [t('Where'), latLonText(row.lat, row.lon)],
+        [t('Estimate'), levelPlan ? levelModel(levelPlan).estimate : ''],
+      ];
+      el('region-build-facts').innerHTML = facts.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join('');
+      status('region-build-step', '');
+      show('build');
+    }
+
+    // -- Build -------------------------------------------------------------
+
+    async function build() {
+      if (busy || !chosen || !host) return;
+      busy = true;
+      const button = el('btn-region-build');
+      button?.setAttribute('aria-busy', 'true');
+      try {
+        const values = inputs();
+        const name = String(el('region-name')?.value || '').trim();
+        const { ok, body } = await postJson(`/api/worlds/${encodeURIComponent(host.worldId)}/region-world`, {
+          ...values, lat: chosen.lat, lon: chosen.lon, ...(name ? { name } : {}),
+        });
+        if (!ok) {
+          status('region-build-step', body.error || t('The region could not be started.'), 'error');
+          return;
+        }
+        el('region-build-progress').hidden = false;
+        if (body.status !== 'ready') {
+          status('region-build-step', t('Building the region…'));
+          const ended = await follow(host.worldId, 'region_map', 'region-build-bar', 'region-build-step');
+          if (ended.status !== 'completed') {
+            status('region-build-step', ended.status === 'cancelled' ? t('The region was stopped; its finished tiles are kept.')
+              : (ended.error || t('The region could not be built.')), 'error');
+            return;
+          }
+        }
+        status('region-build-step', t('The region is ready. Opening it…'));
+        const worldId = host.worldId;
+        // A finished region world starts this sheet afresh next time.
+        host = null;
+        candidates = null;
+        chosen = null;
+        await bridge().reloadWorld?.(worldId);
+      } finally {
+        busy = false;
+        button?.removeAttribute('aria-busy');
+      }
+    }
+
+    // -- wiring --------------------------------------------------------------
+
+    function onClick(event) {
+      const go = event.target.closest?.('[data-region-go]');
+      if (go && !go.disabled) { show(go.dataset.regionGo); return; }
+      const card = event.target.closest?.('[data-region-candidate]');
+      if (card) { choose(Number(card.dataset.regionCandidate)); return; }
+      if (event.target.closest?.('#btn-region-find')) { find(); return; }
+      if (event.target.closest?.('#btn-region-build')) build();
+    }
+
+    function init() {
+      if (initialized) return;
+      const host_ = section();
+      const view = tab();
+      if (!host_ || !view) return;
+      initialized = true;
+      host_.addEventListener('click', onClick);
+      host_.addEventListener('change', event => {
+        if (event.target.name === 'region-size') onSizeChange();
+        else if (['region-level', 'region-unit', 'region-latitude'].includes(event.target.name || event.target.id)) schedulePlan();
+      });
+      host_.addEventListener('input', event => {
+        if (['region-width', 'region-height', 'region-brief'].includes(event.target.id)) schedulePlan();
+      });
+      if (win.MutationObserver) {
+        new win.MutationObserver(sync).observe(view, {
+          attributes: true, attributeFilter: ['data-create-path', 'data-create-route-state'] });
+      }
+      sync();
+    }
+
+    return Object.freeze({
+      init, sync, show, readPlan, find, choose, build,
+      state: () => ({ plan, host, candidates, chosen, busy }),
+    });
+  }
+
+  const api = { create, levelModel, candidateModel, timeText, cellText };
+  if (typeof document !== 'undefined' && typeof window !== 'undefined') {
+    const instance = create(document, window);
+    api.instance = instance;
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', () => instance.init(), { once: true });
+    } else {
+      instance.init();
+    }
+  }
+  return Object.freeze(api);
+}));

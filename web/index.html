@@ -278,6 +278,7 @@
   <link rel="stylesheet" href="/nations.css">
   <link rel="stylesheet" href="/world-facts.css">
   <link rel="stylesheet" href="/continent-maps.css">
+  <link rel="stylesheet" href="/region-worlds.css">
   <link rel="stylesheet" href="/coast-lab.css">
   <link rel="stylesheet" href="/sculpt-workspace.css">
   <link rel="stylesheet" href="/object-panel.css">
@@ -712,6 +713,124 @@
         </div>
 
         </div>
+
+        <!-- A region (region-create.js, world/region_worlds.py): a county,
+             a kingdom or a continent as the world's home map. Describe its
+             size, detail and brief; choose one of the places CartoVox finds
+             for it on a host planet made from the same brief; build it. -->
+        <section id="create-region" class="create-region" hidden data-region-step="describe"
+                 aria-labelledby="create-region-title">
+          <header class="create-region-head">
+            <div class="create-region-intro">
+              <span class="eyebrow" data-i18n="A region">A region</span>
+              <h1 id="create-region-title" tabindex="-1" data-i18n="A region of your own">A region of your own</h1>
+              <p data-i18n="A county, a kingdom or a continent, simulated and drawn at the detail you choose. CartoVox builds a planet from the same brief and finds the places on it that fit.">A county, a kingdom or a continent, simulated and drawn at the detail you choose. CartoVox builds a planet from the same brief and finds the places on it that fit.</p>
+            </div>
+            <ol class="create-region-steps" aria-label="Region steps" data-i18n-attrs="aria-label">
+              <li><button type="button" class="create-region-step" id="region-step-describe" data-region-go="describe"><span class="create-step-num">1</span><span data-i18n="Describe">Describe</span></button></li>
+              <li><button type="button" class="create-region-step" id="region-step-candidates" data-region-go="candidates" disabled><span class="create-step-num">2</span><span data-i18n="Choose a place">Choose a place</span></button></li>
+              <li><button type="button" class="create-region-step" id="region-step-build" data-region-go="build" disabled><span class="create-step-num">3</span><span data-i18n="Build">Build</span></button></li>
+            </ol>
+          </header>
+
+          <div class="create-region-stage" data-region-stage="describe">
+            <div class="create-region-columns">
+              <div class="create-region-main">
+                <fieldset class="region-field region-sizes">
+                  <legend data-i18n="How big is it?">How big is it?</legend>
+                  <div class="region-size-options" id="region-size-options">
+                    <label class="region-choice"><input type="radio" id="region-size-50mi" name="region-size" value="50mi" checked>
+                      <strong data-i18n="50 × 50 miles">50 × 50 miles</strong><span data-i18n="A county or a valley">A county or a valley</span></label>
+                    <label class="region-choice"><input type="radio" id="region-size-100mi" name="region-size" value="100mi">
+                      <strong data-i18n="100 × 100 miles">100 × 100 miles</strong><span data-i18n="A barony or an island">A barony or an island</span></label>
+                    <label class="region-choice"><input type="radio" id="region-size-300mi" name="region-size" value="300mi">
+                      <strong data-i18n="300 × 300 miles">300 × 300 miles</strong><span data-i18n="A kingdom">A kingdom</span></label>
+                    <label class="region-choice"><input type="radio" id="region-size-1000mi" name="region-size" value="1000mi">
+                      <strong data-i18n="1,000 × 1,000 miles">1,000 × 1,000 miles</strong><span data-i18n="An empire">An empire</span></label>
+                    <label class="region-choice"><input type="radio" id="region-size-continent" name="region-size" value="continent">
+                      <strong data-i18n="A continent">A continent</strong><span data-i18n="About 3,000 km across">About 3,000 km across</span></label>
+                    <label class="region-choice"><input type="radio" id="region-size-custom" name="region-size" value="custom">
+                      <strong data-i18n="Your own size">Your own size</strong><span data-i18n="Width and height">Width and height</span></label>
+                  </div>
+                  <div class="region-custom" id="region-custom" hidden>
+                    <label><span data-i18n="Width">Width</span>
+                      <input type="number" id="region-width" min="10" max="8000" step="any" value="150" inputmode="decimal"></label>
+                    <span aria-hidden="true">×</span>
+                    <label><span data-i18n="Height">Height</span>
+                      <input type="number" id="region-height" min="10" max="8000" step="any" value="100" inputmode="decimal"></label>
+                    <label><span data-i18n="Unit">Unit</span>
+                      <select id="region-unit"><option value="mi" data-i18n="miles">miles</option><option value="km" data-i18n="km">km</option></select></label>
+                  </div>
+                </fieldset>
+
+                <fieldset class="region-field region-levels">
+                  <legend data-i18n="How much detail?">How much detail?</legend>
+                  <div class="region-level-options" id="region-level-options">
+                    <label class="region-choice" data-level="standard"><input type="radio" id="region-level-standard" name="region-level" value="standard" checked>
+                      <strong data-i18n="Standard">Standard</strong><span class="region-level-cell"></span><span class="region-level-estimate"></span></label>
+                    <label class="region-choice" data-level="high"><input type="radio" id="region-level-high" name="region-level" value="high">
+                      <strong data-i18n="High">High</strong><span class="region-level-cell"></span><span class="region-level-estimate"></span></label>
+                    <label class="region-choice" data-level="ultra"><input type="radio" id="region-level-ultra" name="region-level" value="ultra">
+                      <strong data-i18n="Ultra (16K)">Ultra (16K)</strong><span class="region-level-cell"></span><span class="region-level-estimate"></span></label>
+                  </div>
+                  <p class="region-level-note" id="region-level-note" data-i18n="Climate, wind and rain are solved down to about 1 km cells; finer relief, coasts and channels are drawn to match them.">Climate, wind and rain are solved down to about 1 km cells; finer relief, coasts and channels are drawn to match them.</p>
+                </fieldset>
+              </div>
+
+              <div class="create-region-side">
+                <label class="region-field region-brief"><span class="region-label" data-i18n="Describe the region">Describe the region</span>
+                  <textarea id="region-brief" rows="5" maxlength="4000"
+                            placeholder="A cold coastal kingdom of fjords and pine forest" data-i18n-attrs="placeholder"></textarea></label>
+                <p class="region-reading" id="region-reading" aria-live="polite"></p>
+                <label class="region-field"><span class="region-label" data-i18n="Name">Name</span>
+                  <input type="text" id="region-name" maxlength="120" placeholder="Leave blank for a generated name" data-i18n-attrs="placeholder"></label>
+                <label class="region-field"><span class="region-label" data-i18n="Latitude">Latitude</span>
+                  <select id="region-latitude">
+                    <option value="auto" data-i18n="Let the description decide">Let the description decide</option>
+                    <option value="tropical" data-i18n="Tropical (0–23°)">Tropical (0–23°)</option>
+                    <option value="subtropical" data-i18n="Subtropical (23–35°)">Subtropical (23–35°)</option>
+                    <option value="temperate" data-i18n="Temperate (35–55°)">Temperate (35–55°)</option>
+                    <option value="subpolar" data-i18n="Subpolar (55–66°)">Subpolar (55–66°)</option>
+                    <option value="polar" data-i18n="Polar (66–85°)">Polar (66–85°)</option>
+                  </select></label>
+                <p class="region-host-note" id="region-host-note"></p>
+                <button type="button" class="btn btn-primary" id="btn-region-find" data-i18n="Find places for it">Find places for it</button>
+                <p class="region-status" id="region-describe-status" role="status" aria-live="polite"></p>
+              </div>
+            </div>
+          </div>
+
+          <div class="create-region-stage" data-region-stage="candidates" hidden>
+            <div class="region-stage-head">
+              <h2 data-i18n="Choose a place">Choose a place</h2>
+              <p class="region-candidates-note" id="region-candidates-note"></p>
+            </div>
+            <div class="region-progress" id="region-host-progress" hidden>
+              <div class="region-progress-bar"><span id="region-host-bar"></span></div>
+              <p id="region-host-step" role="status" aria-live="polite"></p>
+            </div>
+            <ul class="region-candidates" id="region-candidates" aria-label="Candidate regions" data-i18n-attrs="aria-label"></ul>
+            <div class="region-stage-foot">
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-region-back-to-describe" data-region-go="describe" data-i18n="Back">Back</button>
+            </div>
+          </div>
+
+          <div class="create-region-stage" data-region-stage="build" hidden>
+            <div class="region-build">
+              <img class="region-build-preview" id="region-build-preview" alt="The chosen place on the host planet" data-i18n-attrs="alt">
+              <div class="region-build-side">
+                <h2 data-i18n="Build this region">Build this region</h2>
+                <dl class="region-build-facts" id="region-build-facts"></dl>
+                <button type="button" class="btn btn-primary" id="btn-region-build" data-i18n="Build the region">Build the region</button>
+                <div class="region-progress" id="region-build-progress" hidden>
+                  <div class="region-progress-bar"><span id="region-build-bar"></span></div>
+                  <p id="region-build-step" role="status" aria-live="polite"></p>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-region-back-to-candidates" data-region-go="candidates" data-i18n="Back">Back</button>
+              </div>
+            </div>
+          </div>
+        </section>
 
         <div class="create-workspace" id="create-workspace">
 
@@ -4673,10 +4792,17 @@
               <aside id="continents-panel" data-panel="floating" class="continents-panel hidden world-tool-drawer"
                      aria-label="Continents" data-i18n-attrs="aria-label">
                 <div class="explorer-panel-head">
-                  <div><span class="eyebrow" data-i18n="Continent maps">Continent maps</span><strong id="continents-title" data-i18n="Continents">Continents</strong></div>
+                  <div><span class="eyebrow" data-i18n="Continent and region maps">Continent and region maps</span><strong id="continents-title" data-i18n="Continents &amp; regions">Continents &amp; regions</strong></div>
                   <button id="btn-close-continents" class="icon-btn" type="button" data-panel-close
                           aria-label="Close Continents" data-i18n-attrs="aria-label">×</button>
                 </div>
+                <!-- Region maps of any extent of the world (region-maps.js),
+                     first: drawing one is the drawer's most open-ended use. -->
+                <section id="region-maps-section" class="region-maps-section"
+                         aria-labelledby="region-maps-title">
+                  <h4 id="region-maps-title" class="region-maps-title" data-i18n="Region maps">Region maps</h4>
+                  <div id="region-maps-body" class="region-maps-body"></div>
+                </section>
                 <div id="continents-body" class="continents-body world-drawer-body"></div>
                 <p id="continents-status" class="side-note continents-status" role="status"
                    aria-live="polite" data-panel-status></p>
@@ -5110,7 +5236,7 @@
                           title="What the sea did to the coasts, with depths and a cross-section" data-i18n="Coast Lab" data-i18n-attrs="title">Coast Lab</button>
                   <button id="btn-continents" class="hud-action" type="button"
                           aria-pressed="false" aria-controls="continents-panel"
-                          title="Each continent as its own detailed map: generate, open or delete" data-i18n="Continents" data-i18n-attrs="title">Continents</button>
+                          title="Each continent, or any region you draw, as its own detailed map" data-i18n="Continents &amp; regions" data-i18n-attrs="title">Continents &amp; regions</button>
                   <button id="btn-planet-advisor" class="hud-action" type="button"
                           aria-pressed="false" aria-controls="planet-advisor-panel"
                           title="Could this world exist? Plates, rivers and climate cross-checked" data-i18n="Advisor" data-i18n-attrs="title">Advisor</button>
@@ -8930,6 +9056,7 @@
   <script src="continent-labels.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="continent-gazetteer.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="continent-maps.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="region-maps.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="persistent-undo.js" defer></script>
   <script src="render-command-history.js" defer type="application/x-cartovox-workspace" data-workspace-asset="render"></script>
   <script src="render-scenes.js" defer type="application/x-cartovox-workspace" data-workspace-asset="render"></script>
@@ -9113,6 +9240,7 @@
   <script src="celestial-settings.js" defer></script>
   <script src="import-viewer.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="create-remembered.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
+  <script src="region-create.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="tracing-drafts.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="coastline-detection.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="geography-checks.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>

@@ -267,10 +267,8 @@
         return new Date(seconds * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
       } catch (_error) { return new Date(seconds * 1000).toLocaleString(); }
     }
-    /* Every card shows the same picture of its world: the biomes sheet,
-       stretched edge to edge and without its title band. It used to be the
-       relief in the world's chosen projection and style, so the card changed
-       whenever the author tried another lens in the map viewer. */
+    /* A card shows its world's biomes sheet without its title band, never
+       the lens last tried in the viewer; a built region world, its region. */
     function coverFor(w) {
       const encodedWorldId = encodeURIComponent(w.id);
       const showcase = w.showcase;
@@ -278,7 +276,7 @@
       return {
         showcase,
         book: showcase?.kind === 'book' && design ? design.coverHtml(w.id, showcase, showcase.style) : '',
-        thumb: coverUrl || `/api/worlds/${encodedWorldId}/file/02_biomes.png?caption=0`,
+        thumb: coverUrl || w.region_world?.picture || `/api/worlds/${encodedWorldId}/file/02_biomes.png?caption=0`,
         fallback: `/api/worlds/${encodedWorldId}/file/01_relief.png?caption=0`,
       };
     }
@@ -567,6 +565,7 @@
         // The measured figures are the card's small print: who the world is
         // comes first, then when it was last touched, then these.
         const details = [
+          w.region_world ? `<span class="card-region">${escapeHtml(t('Region · {size}', { size: w.region_world.size }))}</span>` : '',
           w.seed === null || w.seed === undefined ? ''
             : `<span title="${escapeHtml(t('Seed'))}">#${escapeHtml(w.seed)}</span>`,
           stats.continent_count != null && Number.isFinite(continents)
@@ -574,9 +573,7 @@
               : t('{count} continents', { count: context.value(stats.continent_count) }))}</span>` : '',
           stats.total_land_mkm2 != null
             ? `<span title="${escapeHtml(t('Land area'))}">${escapeHtml(context.displayUnit('million-area-km2', stats.total_land_mkm2, 2))}</span>` : '',
-          // A world still being built has no continents or land yet: say so,
-          // rather than "0 continents · 0 M km²", which reads as a solved,
-          // empty world.
+          // A world still being built says so, not "0 continents · 0 M km²".
           stats.continent_count == null || stats.total_land_mkm2 == null
             ? `<span class="card-unsolved">${escapeHtml(stats.continent_count == null && stats.total_land_mkm2 == null
               ? t('Continents and land not solved yet')

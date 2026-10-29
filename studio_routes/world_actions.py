@@ -1049,6 +1049,32 @@ def post_region_maps(_world_id: str, world_dir: str, body: Body,
         return JsonResponse({"error": str(exc)}, 500)
 
 
+def post_region_world_candidates(_world_id: str, world_dir: str, body: Body,
+                                 _context: Context) -> JsonResponse:
+    """The best places on a region world's host planet for a region of its
+    size and brief (world/region_worlds.py), each with a preview cut from
+    the planet. The request's size, brief and latitude band win over the
+    ones the host was built for."""
+    from world import region_worlds as rw
+    from world.manifest import load_manifest
+    record = (load_manifest(world_dir) or {}).get(rw.MANIFEST_KEY) or {}
+    asked = dict(record.get("size") or {}, **{k: body[k] for k in ("size", "width", "height", "unit")
+                                              if k in body})
+    try:
+        size = rw.clean_size(asked)
+        count = int(body.get("count") or rw.DEFAULT_CANDIDATES)
+        count = min(rw.MAX_CANDIDATES, max(rw.MIN_CANDIDATES, count))
+        brief = body.get("brief", record.get("brief"))
+        band = body.get("latitude_band", record.get("latitude_band"))
+        return JsonResponse(rw.search(world_dir, size, brief, band, count=count))
+    except rw.RegionWorldError as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    except (TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    except (OSError, KeyError, EOFError, zipfile.BadZipFile) as exc:
+        return JsonResponse({"error": f"The host planet could not be read: {exc}"}, 409)
+
+
 WORLD_ACTION_ROUTES = (
     _world_route("/api/worlds/{world_id}/map-views", "map-views", post_map_views),
     _world_route('/api/worlds/{world_id}/place-shortlists', 'place-shortlists', post_place_shortlists),
@@ -1056,6 +1082,8 @@ WORLD_ACTION_ROUTES = (
     _world_route('/api/worlds/{world_id}/sync-safety', 'sync-safety', post_sync_safety),
     _world_route("/api/worlds/{world_id}/geology", "geology", post_geology),
     _world_route("/api/worlds/{world_id}/region-maps", "region-maps", post_region_maps),
+    _world_route("/api/worlds/{world_id}/region-world/candidates", "region-world/candidates",
+                 post_region_world_candidates),
     _world_route("/api/worlds/{world_id}/lore-import", "lore-import", post_lore_import),
     _world_route("/api/worlds/{world_id}/arms/preview", "arms/preview", post_arms_preview),
     _world_route("/api/worlds/{world_id}/flags/preview", "flags/preview", post_flags_preview),

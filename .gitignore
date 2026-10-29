@@ -229,6 +229,7 @@ node_modules/
 !web/start-import.jpg
 !web/start-draw.jpg
 !web/start-deep-time.jpg
+!web/start-region.jpg
 !web/start-campaign.jpg
 !web/start-climate.jpg
 !web/start-atlas.jpg
@@ -349,6 +350,7 @@ services/delta-service/node_modules/
 !docs/scientific-evidence/continent-c3-2026-10-29/*.md
 !docs/scientific-evidence/local-deltas-2026-10-29/*.md
 !docs/scientific-evidence/regions-r1-2026-10-29/*.md
+!docs/scientific-evidence/regions-r2-2026-10-29/*.md
 !docs/scientific-evidence/river-fixes-2026-10-29/*.md
 !docs/scientific-evidence/continent-c4-2026-10-29/*.md
 !docs/scientific-evidence/river-more-2026-10-29/*.md

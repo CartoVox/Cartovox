@@ -185,9 +185,9 @@ def test_the_header_is_the_route_and_the_step_bar_on_one_line(page):
                   "btn-generate-full", "btn-quick-preview"):
         assert page.locator(f"#create-contract #{moved}").count() == 0, moved
     # Deep Time is a start of its own, not a segment; Import and Draw open
-    # the same pair of cards, so they are one segment.
+    # the same pair of cards, so they are one segment; a region has its own.
     assert [b.inner_text() for b in page.locator(".create-route-segment").all()] == [
-        "Generate", "Import/Draw"]
+        "Generate", "Import/Draw", "A region"]
     assert page.locator('.create-route-segment[data-create-segment="generate"]').get_attribute("aria-pressed") == "true"
     assert not page.locator("#create-route").is_visible()
 

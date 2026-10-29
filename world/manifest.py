@@ -1012,6 +1012,8 @@ def update_manifest(world_dir: str, updates: Dict[str, Any]) -> Dict[str, Any]:
                "creation_name_key",
                # Each publication's wall time (world/build_history.record_world).
                "builds",
+               # A region world's home map (world/region_worlds.py).
+               "region_world",
                "interrupted_job", "example_world", "starter_world", "collection_discovery", "collection_card_id"}
     for key, value in updates.items():
         if key in allowed:

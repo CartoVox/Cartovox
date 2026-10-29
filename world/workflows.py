@@ -122,7 +122,7 @@ RUNTIME_MAP_VIEW_ROUTES = {
 WORKSPACE_ROUTES = {
     # Import/Draw's doors and Advanced settings (a section of Describe) are
     # Create's too.
-    "explorer": "path:generate, path:import, path:draw and "
+    "explorer": "path:generate, path:import, path:draw, path:region and "
                 "capability_tour:saved_recipes",
     "history": "path:deep_time",
     "studio": "purpose tools and capability tour",
@@ -156,10 +156,11 @@ def _action(label: str, tab: str, detail: str = "",
     return {"label": label, "tab": tab, "detail": detail, "element": element}
 
 
-#: The four ways to begin. These are genuinely different pipelines, not four
+#: The five ways to begin. These are genuinely different pipelines, not five
 #: presets: one starts from a seed, one from an image the author already has,
-#: one from a blank ocean the author raises land out of by hand, and one from
-#: a simulated geological history.
+#: one from a blank ocean the author raises land out of by hand, one from a
+#: region of a planet built at fine detail (world/region_worlds.py), and one
+#: from a simulated geological history.
 PATHS: tuple = (
     {
         "id": "generate",
@@ -193,6 +194,17 @@ PATHS: tuple = (
                                 "Raise land and relief with brushes on an "
                                 "empty ocean",
                                 "btn-draw-world"),
+    },
+    {
+        "id": "region",
+        "name": "A region of my own",
+        "summary": "A county, a kingdom or a continent, at fine detail.",
+        "detail": "From 50 miles across to a continent, as fine as 5 m "
+                  "cells; its planet is built quietly around it.",
+        "tab": "explorer",
+        "first_action": _action("Describe the region", "explorer",
+                                "Its size, its detail and what it is like",
+                                "region-brief"),
     },
     {
         "id": "deep_time",
@@ -531,6 +543,12 @@ def resolve(path_id: str = "", purpose_id: str = "") -> Dict[str, Any]:
             else "Create Quick world",
             "explorer", "Keep your drawn land and let CartoVox work out the rest",
             "btn-generate-full"))
+    elif path["id"] == "region":
+        steps.append(_action("Choose a place", "explorer",
+                             "Pick one of the places found for it on its planet",
+                             "region-candidates"))
+        steps.append(_action("Build the region", "explorer",
+                             "Build it at the detail you chose", "btn-region-build"))
     elif path["id"] == "deep_time":
         steps.append(_action("Promote an era", "history",
                              "Turn a moment of the history into a world"))

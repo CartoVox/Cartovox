@@ -268,10 +268,8 @@
             await actions.loadCampaigns({ force: true });
             await actions.loadRegionalProjects({ force: true });
             await actions.loadHistoricalMap({ force: true });
-            // Startup restores the last world asynchronously. An author can reach
-            // Manuscript before that request completes; its first load then correctly
-            // sees no world, but without this handoff it stays empty after the world
-            // arrives. Refresh only when that desk is actually open.
+            // Startup restores the last world asynchronously; a Manuscript
+            // opened meanwhile saw no world, so refresh it if it is open.
             if (document.getElementById('tab-manuscript')?.classList.contains('active')) {
               await actions.loadManuscript({ force: true });
             }
@@ -295,6 +293,8 @@
               actions.restoreWorldPanelArrangement();
             }
 
+            // A region world opens on its region (continent-maps.js).
+            if (fresh) window.AtlasContinentMaps?.instance?.openHome(world);
             if (options.restoreTab !== false
                 && (state.primaryNavigationRevision || 0) === openingNavigationRevision) {
               actions.switchTab('studio');

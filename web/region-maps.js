@@ -1,0 +1,324 @@
+/* CartoVox region maps on an existing world (docs/region-worlds.md, R1/R2):
+   the Region maps section of World › Tools › Continents & regions.
+
+   Lists the world's region maps (GET /api/worlds/{id}/region-maps,
+   world/region_maps.py) with each detail level's status and estimate, and
+   makes new ones two ways: draw a rectangle on the World map, or "Region map
+   here", a region of a chosen size round the middle of the view. Generate
+   builds a level through the region map job (followed in the build dock; a
+   level that will not fit this machine is refused with its estimate), Open
+   shows it in the continent viewer (continent-maps.js openRegion), and
+   Delete moves it to the regions' Trash.
+
+   Loads with the World workspace, not at Library start. */
+(function attachAtlasRegionMaps(root, factory) {
+  'use strict';
+  const api = factory();
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasRegionMaps = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function regionMapsModule() {
+  'use strict';
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
+  const LEVELS = Object.freeze(['standard', 'high', 'ultra']);
+  const LEVEL_NAMES = Object.freeze({ standard: 'Standard', high: 'High', ultra: 'Ultra (16K)' });
+  const STATUS_LABELS = Object.freeze({
+    not_generated: 'Not built', partial: 'Partly built', generated: 'Built', out_of_date: 'Out of date',
+  });
+  const HERE_SIZES = Object.freeze([50, 100, 300]);
+
+  function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, ch => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    })[ch]);
+  }
+
+  function grouped(value, digits = 0) {
+    return Number(value || 0).toLocaleString('en-US', {
+      minimumFractionDigits: digits, maximumFractionDigits: digits,
+    });
+  }
+
+  function bytesText(bytes) {
+    const value = Number(bytes) || 0;
+    return value >= 1024 ** 3 ? `${grouped(value / 1024 ** 3, 1)} GB` : `${grouped(Math.max(1, value / 1024 ** 2))} MB`;
+  }
+
+  function timeText(seconds) {
+    const value = Math.max(1, Math.round(Number(seconds) || 0));
+    if (value < 90) return t('about {count} s', { count: value });
+    if (value < 5400) return t('about {count} min', { count: Math.round(value / 60) });
+    return t('about {count} h', { count: grouped(value / 3600, 1) });
+  }
+
+  function cellText(km) {
+    const value = Number(km) || 0;
+    return value >= 1 ? t('{size} km cells', { size: grouped(value, 1) })
+      : t('{size} m cells', { size: grouped(value * 1000, value < 0.01 ? 1 : 0) });
+  }
+
+  /* What one region's card says, from the listing. */
+  function cardModel(row, index) {
+    const side = row?.frame?.bounds_km || [0, 0, 0, 0];
+    const levels = LEVELS.map(level => {
+      const entry = row?.levels?.[level] || {};
+      const status = String(entry.status || 'not_generated');
+      const steps = entry.steps || [];
+      const finest = steps[steps.length - 1] || {};
+      const estimate = entry.estimate || {};
+      const detail = status === 'generated' || status === 'partial'
+        ? t('{size} on disk', { size: bytesText(entry.disk_bytes) })
+        : estimate.fits === false ? (estimate.refusal?.message || t('Too large for this machine'))
+          : t('{time} · {disk}', { time: timeText(estimate.seconds), disk: bytesText(estimate.disk_bytes) });
+      return {
+        level, name: t(LEVEL_NAMES[level]), status, statusLabel: t(STATUS_LABELS[status] || STATUS_LABELS.not_generated),
+        cell: cellText(finest.cell_km), detail, refused: estimate.fits === false,
+        open: status === 'generated' || status === 'out_of_date',
+        generate: status !== 'generated',
+      };
+    });
+    return {
+      id: String(row?.id || ''),
+      name: row?.name || t('Region {number}', { number: index + 1 }),
+      size: t('{width} × {height} km', { width: grouped(side[1] - side[0]), height: grouped(side[3] - side[2]) }),
+      levels,
+    };
+  }
+
+  function create(doc, win) {
+    const el = id => doc.getElementById(id);
+    const appState = () => globalThis.AtlasHelpers?.appState?.() || win.state || {};
+    const bridge = () => win.AtlasEditorBridge || {};
+    const viewer = () => win.AtlasContinentMaps?.instance;
+    const body = () => el('region-maps-body');
+    let initialized = false;
+    let listing = null;
+    let listingWorld = null;
+    let message = '';
+    let drawing = null;
+
+    async function request(url, options) {
+      const response = await win.fetch(url, options);
+      let data = {};
+      try { data = await response.json(); } catch (_error) { data = {}; }
+      return { ok: response.ok, status: response.status, body: data };
+    }
+
+    function worldUrl(path) {
+      return `/api/worlds/${encodeURIComponent(appState().activeWorldId || '')}/${path}`;
+    }
+
+    function say(text) {
+      message = text || '';
+      const line = el('region-maps-status');
+      if (line) line.textContent = message;
+    }
+
+    function render() {
+      const host = body();
+      if (!host) return;
+      const rows = listing?.regions || [];
+      const sizes = HERE_SIZES.map(size => `<option value="${size}">${escapeHtml(t('{size} × {size} mi', { size }))}</option>`).join('');
+      host.innerHTML = `<p class="region-maps-note">${escapeHtml(t('Any part of the world as its own map, from a few miles across to a continent, at up to 16K detail.'))}</p>
+        <div class="region-maps-actions">
+          <button type="button" class="btn btn-primary btn-sm" data-region-action="draw">${escapeHtml(t('Draw a region'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-region-action="here">${escapeHtml(t('Region map here'))}</button>
+          <select id="region-here-size" aria-label="${escapeHtml(t('Size of a region made here'))}">${sizes}</select>
+        </div>
+        ${listing?.error ? `<p class="region-maps-note">${escapeHtml(listing.error)}</p>` : ''}
+        ${rows.length ? `<ul class="continent-list">${rows.map((row, index) => {
+          const card = cardModel(row, index);
+          return `<li class="continent-card" data-region-map="${escapeHtml(card.id)}">
+            <div class="continent-card-head">
+              <strong class="continent-card-name">${escapeHtml(card.name)}</strong>
+              <span class="continent-card-status">${escapeHtml(card.size)}</span>
+            </div>
+            ${card.levels.map(level => `<div class="region-level-row" data-level="${level.level}">
+              <strong>${escapeHtml(level.name)}</strong>
+              <span>${escapeHtml(`${level.statusLabel} · ${level.cell} · ${level.detail}`)}</span>
+              ${level.open ? `<button type="button" class="btn btn-primary btn-sm" data-region-action="open" data-region="${escapeHtml(card.id)}" data-level="${level.level}">${escapeHtml(t('Open'))}</button>` : ''}
+              ${level.generate && !level.refused ? `<button type="button" class="btn btn-ghost btn-sm" data-region-action="generate" data-region="${escapeHtml(card.id)}" data-level="${level.level}">${escapeHtml(level.status === 'not_generated' ? t('Generate') : t('Update'))}</button>` : ''}
+            </div>`).join('')}
+            <div class="continent-card-actions"><button type="button" class="btn btn-ghost btn-sm" data-region-action="delete" data-region="${escapeHtml(card.id)}">${escapeHtml(t('Delete'))}</button></div>
+          </li>`;
+        }).join('')}</ul>` : ''}
+        <p class="side-note continents-status" id="region-maps-status" role="status" aria-live="polite">${escapeHtml(message)}</p>`;
+    }
+
+    async function load() {
+      const worldId = appState().activeWorldId;
+      if (!worldId) return;
+      if (listingWorld !== worldId) { listing = null; message = ''; }
+      const { ok, status, body: data } = await request(worldUrl('region-maps')).catch(error => ({
+        ok: false, status: 0, body: { error: String(error?.message || error) } }));
+      if (appState().activeWorldId !== worldId) return;
+      listingWorld = worldId;
+      listing = ok ? data : { error: status === 409 && data.needs_update
+        ? t('This world was made before region maps. Update it to this version first.')
+        : (data.error || t('The region maps could not be read.')) };
+      render();
+    }
+
+    async function make(extent) {
+      say(t('Framing the region…'));
+      const { ok, body: data } = await request(worldUrl('region-maps'), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ extent }),
+      });
+      say(ok ? t('Region framed: choose a detail level and Generate it.') : (data.error || t('That region could not be made.')));
+      await load();
+      return ok ? data : null;
+    }
+
+    async function generate(region, level) {
+      const worldId = appState().activeWorldId;
+      say(t('Starting the region map…'));
+      const { ok, body: data } = await request(worldUrl(`region-maps/${encodeURIComponent(region)}/generate`), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ level }),
+      });
+      if (!ok) { say(data.error || t('The region map could not start.')); return; }
+      if (data.status === 'ready') { say(t('The region map is ready')); load(); return; }
+      say(t('Building the region map; follow it in the build dock.'));
+      const after = () => { if (appState().activeWorldId === worldId) load(); };
+      bridge().pollGenerationLogs?.(worldId, { kind: 'region_map', onComplete: after, onFailure: after, onCancel: after });
+    }
+
+    async function remove(region) {
+      const { ok, body: data } = await request(worldUrl(`region-maps/${encodeURIComponent(region)}`), { method: 'DELETE' });
+      say(ok ? t('The region map is in the Trash') : (data.error || t('The region map could not be deleted.')));
+      load();
+    }
+
+    // -- where on the World map ----------------------------------------------
+
+    function latLonAt(clientX, clientY) {
+      const geometry = win.AtlasMapGeometry;
+      const image = el('active-map-img');
+      if (!geometry || !image) return null;
+      const rect = geometry.geoRectForImage(image, bridge().currentGeoFrame?.() || null);
+      return geometry.pointToLatLon(rect, clientX, clientY);
+    }
+
+    function here() {
+      const viewport = el('map-viewport');
+      if (!viewport) return;
+      const box = viewport.getBoundingClientRect();
+      const point = latLonAt(box.left + box.width / 2, box.top + box.height / 2);
+      if (!point) { say(t('Open the world map first.')); return; }
+      const size = Number(el('region-here-size')?.value) || HERE_SIZES[0];
+      make({ kind: 'centre', lat: point.lat, lon: point.lon, width: size, height: size, unit: 'mi' });
+    }
+
+    function stopDrawing() {
+      if (!drawing) return;
+      drawing.layer.remove();
+      doc.removeEventListener('keydown', drawing.onKey, true);
+      drawing = null;
+    }
+
+    function startDrawing() {
+      const viewport = el('map-viewport');
+      if (!viewport || drawing) return;
+      viewer()?.close?.();
+      const layer = doc.createElement('div');
+      layer.className = 'region-draw-layer';
+      layer.id = 'region-draw-layer';
+      layer.innerHTML = `<p class="region-draw-hint">${escapeHtml(t('Drag a rectangle over the region. Esc cancels.'))}</p><div class="region-draw-box" hidden></div>`;
+      viewport.appendChild(layer);
+      const boxNode = layer.querySelector('.region-draw-box');
+      let start = null;
+      const local = event => {
+        const rect = layer.getBoundingClientRect();
+        return { x: event.clientX - rect.left, y: event.clientY - rect.top, cx: event.clientX, cy: event.clientY };
+      };
+      layer.addEventListener('pointerdown', event => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        start = local(event);
+        layer.setPointerCapture?.(event.pointerId);
+      });
+      layer.addEventListener('pointermove', event => {
+        if (!start) return;
+        const now = local(event);
+        boxNode.hidden = false;
+        boxNode.style.left = `${Math.min(start.x, now.x)}px`;
+        boxNode.style.top = `${Math.min(start.y, now.y)}px`;
+        boxNode.style.width = `${Math.abs(now.x - start.x)}px`;
+        boxNode.style.height = `${Math.abs(now.y - start.y)}px`;
+      });
+      layer.addEventListener('pointerup', event => {
+        if (!start) return;
+        const end = local(event);
+        const first = latLonAt(start.cx, start.cy);
+        const second = latLonAt(end.cx, end.cy);
+        start = null;
+        stopDrawing();
+        if (!first || !second) { say(t('Draw the rectangle on the world map.')); return; }
+        if (Math.abs(first.lat - second.lat) < 1e-3 || Math.abs(first.lon - second.lon) < 1e-3) {
+          say(t('Drag a larger rectangle.'));
+          return;
+        }
+        make({ kind: 'rectangle', west: Math.min(first.lon, second.lon), east: Math.max(first.lon, second.lon),
+          south: Math.min(first.lat, second.lat), north: Math.max(first.lat, second.lat) });
+      });
+      for (const type of ['mousedown', 'wheel', 'dblclick', 'click']) {
+        layer.addEventListener(type, event => event.stopPropagation());
+      }
+      const onKey = event => {
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+        event.stopPropagation();
+        stopDrawing();
+        say('');
+      };
+      doc.addEventListener('keydown', onKey, true);
+      drawing = { layer, onKey };
+      say(t('Drag a rectangle over the region on the map.'));
+    }
+
+    function onClick(event) {
+      const control = event.target.closest?.('[data-region-action]');
+      if (!control || !body()?.contains(control)) return;
+      const action = control.dataset.regionAction;
+      if (action === 'draw') startDrawing();
+      else if (action === 'here') here();
+      else if (action === 'generate') generate(control.dataset.region, control.dataset.level);
+      else if (action === 'open') viewer()?.openRegion?.(control.dataset.region, control.dataset.level);
+      else if (action === 'delete') remove(control.dataset.region);
+    }
+
+    function init() {
+      if (initialized) return;
+      const panel = el('continents-panel');
+      if (!panel || !body()) return;
+      initialized = true;
+      body().addEventListener('click', onClick);
+      render();
+      // The drawer opening (continent-maps.js) reads the list afresh.
+      let shown = !panel.classList.contains('hidden');
+      if (win.MutationObserver) {
+        new win.MutationObserver(() => {
+          const now = !panel.classList.contains('hidden');
+          if (now && !shown) load();
+          shown = now;
+        }).observe(panel, { attributes: true, attributeFilter: ['class'] });
+      }
+      if (!panel.classList.contains('hidden')) load();
+    }
+
+    return Object.freeze({ init, load, make, generate, startDrawing, here, stopDrawing });
+  }
+
+  const api = { create, cardModel };
+  if (typeof document !== 'undefined' && typeof window !== 'undefined') {
+    const instance = create(document, window);
+    api.instance = instance;
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', () => instance.init(), { once: true });
+    } else {
+      instance.init();
+    }
+  }
+  return Object.freeze(api);
+}));

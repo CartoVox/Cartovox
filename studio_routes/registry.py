@@ -8,6 +8,7 @@ from typing import Any, Literal
 
 from studio_routes.create import (
     post_brief_reading, post_brief_placement, post_brief_sizing, post_described_region_reading,
+    post_region_world_plan,
     get_brief_vocabulary, get_tongue_flavours, post_brief_keyword_preview,
     post_tongue_preview,
     get_briefs, get_planet_classes, get_presets, get_variation_controls, get_workflows,
@@ -137,6 +138,7 @@ EXACT_ROUTES = (
     ExactRoute("POST", "/api/brief/reading", post_brief_reading, "body"),
     ExactRoute("POST", "/api/brief/placement", post_brief_placement, "body"),
     ExactRoute("POST", "/api/brief/sizing", post_brief_sizing, "body"),
+    ExactRoute("POST", "/api/region-world/plan", post_region_world_plan, "body"),
     ExactRoute("POST", "/api/region-brief/reading",
                post_described_region_reading, "body"),
     ExactRoute("GET", "/api/brief/vocabulary", get_brief_vocabulary),

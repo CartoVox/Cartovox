@@ -235,6 +235,11 @@ SERVICE_OWNER_RULES = (
     ("/continents", "world.continents"),
     ("/continent-", "world.continent_views"),
     ("/region-maps", "world.region_maps"),
+    ("/region-world", "world.region_worlds"),
+    ("/region-view", "world.region_views"),
+    ("/region-tile", "world.region_views"),
+    ("/region-cell", "world.region_views"),
+    ("/region-overlays", "world.region_views"),
     ("/historical-map", "world.historical_maps"),
     ("/chronicle-connections", "world.chronicle_connections"),
     ("}/history", "world.living_history"),
@@ -355,7 +360,7 @@ def _response_contract(method: str, pattern: str) -> dict[str, Any]:
         media_type, shape = "image/png", "binary"
     elif any(marker in pattern for marker in (
             "/dynamic-map", "/scaled-map", "/downscale/image",
-            "/region/image", "/styles/", "/erosion-lab/overlay",
+            "/region/image", "/region-world/picture", "/styles/", "/erosion-lab/overlay",
             "/coast-lab/image")):
         media_type, shape = "image/png", "binary"
     elif pattern.endswith("/map-tile"):
@@ -408,7 +413,7 @@ READ_COMPUTE_POSTS = frozenset({
     "/api/preview", "/api/variations", "/api/import-workshop/inspect",
     "/api/import-workshop/labels", "/api/import-workshop/mosaic",
     "/api/import-workshop/merge-vectors", "/api/import-workshop/candidates",
-    "/api/recipe/inspect", "/api/brief/reading", "/api/brief/placement", "/api/brief/sizing", "/api/government/preview",
+    "/api/recipe/inspect", "/api/region-world/plan", "/api/brief/reading", "/api/brief/placement", "/api/brief/sizing", "/api/government/preview",
     "/api/world-canvas/detect-outline",
     "/api/world-canvas/export",
 })
@@ -486,6 +491,14 @@ def _side_effect(method: str, pattern: str) -> str:
     if pattern.endswith("/continents/{path}/generate"):
         # A background job writing a continent's tiles, a derived cache.
         return "derived-artifact-write"
+    if pattern == "/api/region-world/host":
+        # A host planet is an ordinary new world, built by the generation job.
+        return "background-job-and-world-write"
+    if pattern.endswith("/region-world/candidates"):
+        return "read-only-computation"
+    if pattern.endswith("}/region-world"):
+        # The chosen region recorded and its map built by the region map job.
+        return "background-job-and-world-write"
     if pattern.endswith("/region-maps/{path}/generate"):
         # A background job writing a region's tiles under regions/.
         return "derived-artifact-write"

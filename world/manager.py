@@ -283,6 +283,10 @@ def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
     if manifest:
         entry["manifest"] = manifest
         entry["brief"] = load_world_brief(world_dir)
+    # A region world's card says "Region · 100 × 100 mi" and shows the
+    # region, once built (world/region_worlds.py).
+    from .region_worlds import library_summary
+    entry["region_world"] = library_summary(world_id, world_dir, manifest)
     return entry
 
 
