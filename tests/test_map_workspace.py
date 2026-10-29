@@ -402,7 +402,7 @@ def test_tiled_maps_zoom_deeper_than_saved_pictures():
             maxZoom: workspace.maxZoomFor(tiled)}).zoom,
         }));
     """)
-    assert result == {"tiled": 16, "picture": 6, "none": 6, "deep": 16}
+    assert result == {"tiled": 64, "picture": 6, "none": 6, "deep": 48}
     # Every gesture asks the view for its limit; switching to a picture
     # brings a deep camera back to the picture's limit about the same centre.
     assert MAP_INTERACTIONS.count("maxZoom: maxZoom()") == 4

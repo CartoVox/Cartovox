@@ -83,7 +83,7 @@
       if (signal.aborted) throw Error('Map request replaced');
       const entry = { url: context.URL.createObjectURL(blob),
         // Budget decoded RGBA pixels as well as held compressed data.
-        geography, bytes: 512 * 512 * 4 + blob.size + JSON.stringify(geography).length * 2 };
+        geography, bytes: 516 * 516 * 4 + blob.size + JSON.stringify(geography).length * 2 };
       // A batch can contain the same wrapped tile twice. Keep one URL.
       if (cache.has(url)) {
         context.URL.revokeObjectURL(entry.url);
@@ -104,6 +104,10 @@
       const svg = doc.createElementNS(SVG, 'svg');
       svg.setAttribute('viewBox', '0 0 512 512');
       svg.setAttribute('preserveAspectRatio', 'none');
+      // The picture runs `bleed` pixels under its neighbours
+      // (world/map_tiles.py BLEED): butted exactly, two tiles' soft edges
+      // let the sea through between them, a hairline grid over the map.
+      const bleed = Math.max(0, Number(entry.geography.bleed) || 0);
       // The picture is drawn in the ink's own SVG, not as an <img> beside
       // it. A tile is laid out inside the map's zoomed stage, at a sixteenth
       // of its size on screen at 16x, and the browser snapped the <img> to
@@ -112,11 +116,19 @@
       // they share one transform.
       const image = doc.createElementNS(SVG, 'image');
       image.setAttribute('href', entry.url);
-      image.setAttribute('width', '512');
-      image.setAttribute('height', '512');
+      image.setAttribute('x', String(-bleed));
+      image.setAttribute('y', String(-bleed));
+      image.setAttribute('width', String(512 + 2 * bleed));
+      image.setAttribute('height', String(512 + 2 * bleed));
       image.setAttribute('preserveAspectRatio', 'none');
       image.dataset.mapTilePicture = '';
       svg.appendChild(image);
+      // The ink stays inside its own tile, or a coast crossing the seam is
+      // inked twice where the pictures overlap.
+      const ink = doc.createElementNS(SVG, 'svg');
+      for (const [name, value] of [['x', '0'], ['y', '0'], ['width', '512'], ['height', '512'],
+        ['viewBox', '0 0 512 512'], ['overflow', 'hidden']]) ink.setAttribute(name, value);
+      svg.appendChild(ink);
       const paths = entry.geography.paths || [];
       const rivers = paths.filter(path => path.kind === 'rivers');
       // Casing before every core keeps confluences from cutting one another.
@@ -138,7 +150,7 @@
         element.setAttribute('stroke-linejoin', 'round');
         element.setAttribute('vector-effect', 'non-scaling-stroke');
         element.dataset.geography = path.kind;
-        svg.appendChild(element);
+        ink.appendChild(element);
       }
       div.append(svg);
       return div;

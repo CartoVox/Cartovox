@@ -21,6 +21,11 @@
   // A map drawn in viewport tiles stays sharp past the saved sheet's limit,
   // and the HD region's 8x refinement only reaches the screen past 6x.
   const DEEP_ZOOM = 16.0;
+  // How far in a tiled map may go with no town to show: a cell of a Full
+  // world some 60 pixels wide, its HD region's cells 8. The tiles are drawn
+  // for the screen at every zoom up to here (world/map_tiles.py MAX_LEVEL),
+  // so going further in is sharper, never a magnified picture.
+  const TILED_ZOOM = 64.0;
   const MAP_KEEP_VISIBLE = 0.35;
 
   function finite(value, fallback = 0) {
@@ -44,7 +49,7 @@
   function maxZoomFor(view, streetZoom = null) {
     if (!view?.resolution?.tiles) return MAX_ZOOM;
     const street = finite(streetZoom, 0);
-    return street > DEEP_ZOOM ? street : DEEP_ZOOM;
+    return street > TILED_ZOOM ? street : TILED_ZOOM;
   }
 
   function resetView() {
@@ -239,6 +244,7 @@
     MIN_ZOOM,
     MAX_ZOOM,
     DEEP_ZOOM,
+    TILED_ZOOM,
     MAP_KEEP_VISIBLE,
     maxZoomFor,
     resetView,

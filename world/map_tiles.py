@@ -25,11 +25,21 @@ from PIL import Image
 from .windows_safe import replace_file
 
 TILE_SIZE = 512
-MAX_LEVEL = 6
+#: Deep enough that a tile pixel is no larger than a Retina screen pixel at
+#: the map's deepest zoom (web/map-town-plans.js: two metres a pixel on an
+#: Earth-sized world is level 16 at a pixel ratio of 2). Past level 6 the
+#: tiles were magnified up to 3,000 times, every edge a smear.
+MAX_LEVEL = 17
+#: Pixels drawn past each edge of a tile, under its neighbour's. Butted
+#: exactly, two tiles' anti-aliased edges let the sea show through between
+#: them: a hairline grid over the whole map.
+BLEED = 2
 #: 4: biome class boundaries are drawn smooth between cell centres once a
 #: cell is SMOOTH_CLASSES_FROM tile pixels wide.
 #: 5: their edges wander by a seeded warp, so a lone cell is no disc.
-VERSION = 5
+#: 6: crisp coasts (a smoothed land sign, the author's drawn edges), each
+#: side's heights apart, a bleed.
+VERSION = 6
 VIEWS = frozenset(("relief", "biomes"))
 CACHE_BYTES = 128 * 1024 * 1024
 #: Tile pixels per simulation cell from which class edges are smoothed. Below
@@ -40,7 +50,19 @@ SMOOTH_CLASSES_FROM = 4
 WARP_CELLS = 0.35
 WARP_WAVES = 4
 DEPENDENCIES = ("world_data.npz", "world_config.json", "world_summary.json",
-                "hydrology_graph.json")
+                "hydrology_graph.json", "overrides.json")
+#: The coast's sign field (_sign_field): how far a cell's sign is smoothed
+#: into its neighbours, in cells, and the least a cell centre keeps of its
+#: own side, so no lone cell or one-cell strait is smoothed away.
+SIGN_SMOOTHING_CELLS = 0.7
+SIGN_MARGIN = 0.3
+#: How far either side's heights are carried across the coast (cells): as
+#: far as the bicubic sampler reaches.
+SIDE_REACH_CELLS = 3
+#: An author's drawn edge is the coast within this many cells of it.
+DRAWN_EDGE_BAND_CELLS = 1.5
+#: Drawn shapes considered per world; more fall back to the smoothed sign.
+MAX_DRAWN_SHAPES = 64
 _LOCK = threading.RLock()
 _SOURCES: OrderedDict = OrderedDict()
 
@@ -81,7 +103,7 @@ def capability(world_id: str, world_dir: str, view: str) -> dict | None:
     from .presentation import PROJECTIONS
     return {"endpoint": f"/api/worlds/{quote(world_id, safe='')}/map-tile",
             "revision": revision(world_dir), "tile_size": TILE_SIZE,
-            "base_width": 1024, "max_level": MAX_LEVEL,
+            "base_width": 1024, "max_level": MAX_LEVEL, "bleed": BLEED,
             "projections": list(PROJECTIONS),
             "vector_geography": True}
 
@@ -151,6 +173,19 @@ def _source(world_dir: str, stamp: str):
     for site in drawing_sites(grid, hydro):
         for points in distributaries(grid, land, site, blocked=blocked):
             source.runs.append((np.asarray(points, dtype=float), 0.8))
+    # Each run's extent in cells, so a tile skips the runs it cannot meet.
+    source.run_boxes = [(points.min(axis=0), points.max(axis=0)) for points, _ in source.runs]
+    # Crisp coasts and lakes (VERSION 6): a smoothed sign for each edge,
+    # each side's own heights, the author's drawn edges.
+    from .sea_basins import land_heights
+    coast_cells = land_heights(source) > 0
+    source.coast_sign = _sign_field(coast_cells)
+    source.lake_sign = _sign_field(source.displayed.lake)
+    source.saved_lake_sign = _sign_field(source.lake)
+    sea_floor = source.elevation if source.walls is None else source.walls.sea_floor
+    source.land_side = _extend(source.elevation, coast_cells)
+    source.sea_side = _extend(sea_floor, ~coast_cells)
+    source.drawn_shapes = _drawn_shapes(world_dir, coast_cells)
     # Keep one world only: native fields can be large on ordinary laptops.
     _SOURCES.clear()
     _SOURCES[key] = source
@@ -177,6 +212,213 @@ def _sample_points(field, sx, sy, *, nearest=False):
     c = field[np.clip(y + 1, 0, height - 1), x % width]
     d = field[np.clip(y + 1, 0, height - 1), (x + 1) % width]
     return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy
+
+
+def _smooth(field: np.ndarray, sigma: float) -> np.ndarray:
+    """A small Gaussian blur in cells: longitude wraps, the poles repeat."""
+    reach = max(1, int(math.ceil(sigma * 3)))
+    offsets = np.arange(-reach, reach + 1)
+    weights = np.exp(-0.5 * (offsets / sigma) ** 2)
+    weights /= weights.sum()
+    rows = field.shape[0]
+    across = sum(w * np.roll(field, int(k), axis=1) for k, w in zip(offsets, weights))
+    return sum(w * across[np.clip(np.arange(rows) - k, 0, rows - 1)]
+               for k, w in zip(offsets, weights)).astype(np.float32)
+
+
+def _sign_field(cells: np.ndarray) -> np.ndarray:
+    """+1 on one side of a two-class mask and -1 on the other, smoothed, for
+    drawing the boundary between them as a curve.
+
+    The coast was traced where the land-signed heights cross zero: between a
+    rim 1 m high and a sea 4 km deep that is a hundredth of a cell from the
+    land's centres, so the coast ran along the cells' staircase and drew a
+    drawn round island as an octagon of steps. The sign is symmetric, so the
+    curve runs half way between the two sides' centres, and smoothed, so it
+    rounds the staircase. Every cell centre keeps at least SIGN_MARGIN of
+    its own sign: a sampler that passes through its samples (bicubic, and
+    bilinear) keeps every saved cell on its own side.
+    """
+    cells = np.asarray(cells, dtype=bool)
+    sign = _smooth(np.where(cells, 1.0, -1.0).astype(np.float32), SIGN_SMOOTHING_CELLS)
+    return np.where(cells, np.maximum(sign, SIGN_MARGIN),
+                    np.minimum(sign, -SIGN_MARGIN)).astype(np.float32)
+
+
+def _extend(field: np.ndarray, known: np.ndarray, steps: int = SIDE_REACH_CELLS) -> np.ndarray:
+    """``field`` on ``known`` cells, carried `steps` cells beyond them as the
+    mean of their known neighbours, so a sampler near the coast reads one
+    side's heights only. Longitude wraps, the poles repeat."""
+    out = np.where(known, field, 0.0).astype(np.float32)
+    known = np.asarray(known, dtype=bool).copy()
+    rows = field.shape[0]
+    for _ in range(steps):
+        total = np.zeros_like(out)
+        count = np.zeros(out.shape, dtype=np.float32)
+        for dy in (-1, 0, 1):
+            index = np.clip(np.arange(rows) + dy, 0, rows - 1)
+            for dx in (-1, 0, 1):
+                if dx == dy == 0:
+                    continue
+                total += np.roll(out[index], -dx, axis=1) * np.roll(known[index], -dx, axis=1)
+                count += np.roll(known[index], -dx, axis=1)
+        reached = ~known & (count > 0)
+        if not reached.any():
+            break
+        out[reached] = total[reached] / count[reached]
+        known |= reached
+    return out
+
+
+def _drawn_shapes(world_dir: str, cells: np.ndarray) -> list:
+    """The author's hard-edged shapes that make land or sea, as drawn.
+
+    A filled polygon (Land, Sea or Flatten at full strength with a hard edge)
+    and a built island set every cell whose centre is inside, so the line the
+    author drew runs between the cells it made land and the cells it left
+    sea: the truest coast there is, sharp at any zoom. Each comes with the
+    cells where the saved world still agrees with it (inside on its side,
+    outside on the other); only there is its line the coast. A later edit,
+    the sea filling a hollow or the waves cutting the shore leave the coast
+    to the cells.
+    """
+    from .override import get_world_overrides
+    from .edit_schema import enabled_operations
+    from .built_islands import is_built_island, validate
+    from .sculpt_stroke import validate_stroke
+    from .terrain_protection import polygon_mask
+    try:
+        operations = enabled_operations(get_world_overrides(world_dir).get("elevation_nudges") or [])
+    except (OSError, ValueError):
+        return []
+    rows, columns = cells.shape
+    grid = SimpleNamespace(h=rows, w=columns,
+                           lat_deg=90.0 - (np.arange(rows) + 0.5) * 180.0 / rows,
+                           lon_deg=-180.0 + (np.arange(columns) + 0.5) * 360.0 / columns)
+    shapes = []
+    for operation in operations:
+        try:
+            if is_built_island(operation):
+                corners, land = validate(operation)["corners"], True
+            elif str(operation.get("mode") or "") == "stroke":
+                params = validate_stroke(operation)
+                if (params["fill"] != "polygon" or params["polygon_falloff"] != "hard"
+                        or params["strength"] < 1.0 or params["affect"] != "all"):
+                    continue
+                target = params["target_m"]
+                if params["tool"] == "land" and target > 0:
+                    land = True
+                elif params["tool"] == "sea" and target < 0:
+                    land = False
+                elif params["tool"] == "flatten" and target != 0:
+                    land = target > 0
+                else:
+                    continue
+                corners = params["polygon"]
+            else:
+                continue
+        except (TypeError, ValueError):
+            continue
+        inside = polygon_mask(grid, corners)
+        agree = np.where(inside, cells == land, cells != land)
+        corners = np.asarray(corners, dtype=float)
+        shapes.append({"corners": corners, "land": land, "agree": agree.astype(np.float32)})
+    return shapes[-MAX_DRAWN_SHAPES:]
+
+
+def _drawn_edges(shore, source, bounds, halo, scale, sx, sy):
+    """``shore`` (the sign field at a tile's pixels) with each drawn shape's
+    own edge as the coast where the saved cells agree with it. ``sx``, ``sy``
+    are the pixels' cell indices, centres at whole numbers."""
+    band = DRAWN_EDGE_BAND_CELLS * scale
+    height, width = shore.shape
+    for shape in getattr(source, "drawn_shapes", ()):
+        lat, lon = shape["corners"][:, 0], shape["corners"][:, 1]
+        # The shape's corners in this field's pixels, a pixel's centre at
+        # its index: edges straight in latitude and longitude are straight
+        # here, as the cells' inside rule draws them.
+        px = (lon + 180.0) / 360.0 * bounds["width"] - (bounds["x"] - halo) - 0.5
+        py = (90.0 - lat) / 180.0 * bounds["height"] - (bounds["y"] - halo) - 0.5
+        for turn in (-1, 0, 1):
+            x = px + turn * bounds["width"]
+            left, right = int(math.floor(x.min() - band)), int(math.ceil(x.max() + band))
+            top, bottom = int(math.floor(py.min() - band)), int(math.ceil(py.max() + band))
+            left, right = max(left, 0), min(right + 1, width)
+            top, bottom = max(top, 0), min(bottom + 1, height)
+            if right <= left or bottom <= top:
+                continue
+            rows_y = np.arange(top, bottom, dtype=float)
+            cols_x = np.arange(left, right, dtype=float)
+            # Parity of the edges wholly right of the window, row by row:
+            # a pixel counts the crossings to its east.
+            parity = np.zeros(len(rows_y), dtype=bool)
+            inside = np.zeros((len(rows_y), len(cols_x)), dtype=bool)
+            distance = np.full(inside.shape, np.inf)
+            for i in range(len(x)):
+                x0, y0, x1, y1 = x[i - 1], py[i - 1], x[i], py[i]
+                # Even-odd, as terrain_protection.polygon_mask decides; only
+                # the rows the edge spans can cross it.
+                low, high = min(y0, y1), max(y0, y1)
+                r0 = max(0, int(math.ceil(low - top)) - 1)
+                r1 = min(len(rows_y), int(math.floor(high - top)) + 2)
+                if r1 > r0 and min(x0, x1) > right + 1:
+                    gy = rows_y[r0:r1]
+                    parity[r0:r1] ^= (y1 > gy) != (y0 > gy)
+                elif r1 > r0 and max(x0, x1) >= left - 1:
+                    gy = rows_y[r0:r1, None]
+                    crosses = (y1 > gy) != (y0 > gy)
+                    with np.errstate(divide="ignore", invalid="ignore"):
+                        at = (x0 - x1) * (gy - y1) / (y0 - y1) + x1
+                    inside[r0:r1] ^= crosses & (cols_x[None, :] < at)
+                # Distance, only near the edge.
+                c0 = max(0, int(math.floor(min(x0, x1) - band - left)))
+                c1 = min(len(cols_x), int(math.ceil(max(x0, x1) + band - left)) + 1)
+                d0 = max(0, int(math.floor(low - band - top)))
+                d1 = min(len(rows_y), int(math.ceil(high + band - top)) + 1)
+                if c1 <= c0 or d1 <= d0:
+                    continue
+                gx, gy = cols_x[None, c0:c1], rows_y[d0:d1, None]
+                dx, dy = x1 - x0, y1 - y0
+                length = dx * dx + dy * dy
+                t = np.clip(((gx - x0) * dx + (gy - y0) * dy) / length, 0, 1) if length else 0.0
+                distance[d0:d1, c0:c1] = np.minimum(distance[d0:d1, c0:c1],
+                                                    np.hypot(gx - x0 - t * dx, gy - y0 - t * dy))
+            inside ^= parity[:, None]
+            near = distance < band
+            if not near.any():
+                continue
+            window = (slice(top, bottom), slice(left, right))
+            agree = _sample_points(shape["agree"], sx[window], sy[window]) > 0.999
+            use = near & agree
+            signed = np.where(inside, distance, -distance) / scale
+            if not shape["land"]:
+                signed = -signed
+            shore[window] = np.where(use, np.clip(signed, -1.0, 1.0), shore[window])
+    return shore
+
+
+def _within_cells(values, field, sx, sy):
+    """``values`` held between the least and the most of the four cells
+    round each pixel. A bicubic sample rings past a step: a rim 1 m high
+    under a 57 m ridge dipped below the datum between them and was drawn
+    as land below sea level."""
+    height, width = field.shape
+    x, y = np.floor(sx).astype(int), np.floor(sy).astype(int)
+    x0, x1 = x % width, (x + 1) % width
+    y0, y1 = np.clip(y, 0, height - 1), np.clip(y + 1, 0, height - 1)
+    corners = (field[y0, x0], field[y0, x1], field[y1, x0], field[y1, x1])
+    return np.clip(values, np.minimum.reduce(corners), np.maximum.reduce(corners))
+
+
+def _side_slopes(z_land, z_sea, land, grid):
+    """East and south slopes (m/m) of each side's own heights, joined at the
+    coast, so the shading has no bevel where a 4 km drop was smoothed over
+    one cell."""
+    def slopes(z):
+        return ((np.roll(z, -1, 1) - np.roll(z, 1, 1)) / (2 * grid.dlon_km * 1000.0),
+                (np.roll(z, -1, 0) - np.roll(z, 1, 0)) / (2 * grid.dlat_km * 1000.0))
+    (lx, ly), (sx, sy) = slopes(z_land), slopes(z_sea)
+    return np.where(land, lx, sx), np.where(land, ly, sy)
 
 
 def _project_run(points, projection, bounds, source):
@@ -312,13 +554,21 @@ def _draw(source, view: str, bounds: dict, options: dict):
         continuous = lambda a: _sample_points(a, sx, sy)
         categorical = lambda a: _sample_points(a, sx, sy, nearest=True)
         mask = lambda a: continuous(a.astype(np.float32)) >= .5
+    if latitude is None:
+        # Pixel centres as cell indices, a centre at a whole number.
+        sx = box[0] - .5 + (np.arange(size[0]) + .5) * (box[2] - box[0]) / size[0]
+        sy = box[1] - .5 + (np.arange(size[1]) + .5) * (box[3] - box[1]) / size[1]
+        sx, sy = np.meshgrid(sx, sy)
     walls = getattr(source, "walls", None)
-    z = continuous(source.elevation if walls is None else walls.sea_floor)
     from .sea_basins import land_heights
     coast = land_heights(source)
-    # Signed by the saved land, so a dry hollow below the datum is land and
-    # no coastline is inked round it.
-    shore = z if coast is source.elevation else continuous(coast)
+    # The coast is where the saved land's smoothed sign crosses zero
+    # (_sign_field), signed by the saved land, so a dry hollow below the
+    # datum is land and no coastline is inked round it; and along a shape
+    # the author drew, the line they drew.
+    shore = continuous(source.coast_sign)
+    if latitude is None and scale >= 1:
+        shore = _drawn_edges(shore, source, bounds, halo, scale, sx, sy)
     land = shore > 0
     # The Satellite look draws water as water: no coast or lake ink, and
     # rivers without a bank line (world/satellite.py). Drawn finer than the
@@ -329,15 +579,16 @@ def _draw(source, view: str, bounds: dict, options: dict):
                       and load_presentation(source.world_dir)["map_style"] == "satellite")
     warped = None
     if satellite_look:
-        if latitude is None:
-            # Pixel centres as cell indices, as the biome tiles take them.
-            sx = box[0] - .5 + (np.arange(size[0]) + .5) * (box[2] - box[0]) / size[0]
-            sy = box[1] - .5 + (np.arange(size[1]) + .5) * (box[3] - box[1]) / size[1]
-            sx, sy = np.meshgrid(sx, sy)
         if scale >= SMOOTH_CLASSES_FROM:
             warped = _class_sampler(sx, sy, int(getattr(source.cfg, "seed", 0) or 0),
                                     source.columns)
             land = (warped(coast) > 0) & valid
+    # Each side drawn from its own heights: sampled across the coast, a rim
+    # 1 m high beside a sea 4 km deep made a cell-wide pale ramp, a glow
+    # round every island, and the land's edge a slope into the sea.
+    z_land = _within_cells(continuous(source.land_side), source.land_side, sx, sy)
+    z_sea = _within_cells(continuous(source.sea_side), source.sea_side, sx, sy)
+    z = np.where(land, z_land, z_sea)
     # A built island's paving at its height, the sea beside it the sea's
     # (world/built_islands.py).
     built = None
@@ -357,9 +608,15 @@ def _draw(source, view: str, bounds: dict, options: dict):
     if latitude is not None:
         grid.lat2d = np.deg2rad(latitude)
         grid.terrain_slopes = tuple(continuous(a) for a in source.slopes)
-    displayed = SimpleNamespace(lake=mask(source.displayed.lake),
+    else:
+        if built is not None:
+            z_land = np.where(built, z, z_land)
+        grid.terrain_slopes = _side_slopes(z_land, z_sea, land, grid)
+    # Lakes as the coast is: a smoothed sign, crisp at any zoom.
+    displayed = SimpleNamespace(lake=continuous(source.lake_sign) > 0,
                                 salt_pan=mask(source.displayed.salt_pan))
-    hydro = SimpleNamespace(lake=mask(source.lake), salt_pan=mask(source.salt_pan),
+    hydro = SimpleNamespace(lake=continuous(source.saved_lake_sign) > 0,
+                            salt_pan=mask(source.salt_pan),
                             land=land, rivers=[], river_reaches=[],
                             displayed_lakes=displayed,
                             displayed_delta_fan=np.clip(continuous(source.fan), 0, 1))
@@ -398,11 +655,6 @@ def _draw(source, view: str, bounds: dict, options: dict):
                        else (row["key"] for row in categories))
         classes = categorical(source.biome_id)
         if scale >= SMOOTH_CLASSES_FROM:
-            if latitude is None:
-                # Pixel centres as cell indices, as the projected path has.
-                sx = box[0] - .5 + (np.arange(size[0]) + .5) * (box[2] - box[0]) / size[0]
-                sy = box[1] - .5 + (np.arange(size[1]) + .5) * (box[3] - box[1]) / size[1]
-                sx, sy = np.meshgrid(sx, sy)
             sampler = _class_sampler(sx, sy, int(getattr(source.cfg, "seed", 0) or 0),
                                      source.columns)
             classes = _smoothed_classes(source.biome_id, coast > 0, classes,
@@ -416,11 +668,11 @@ def _draw(source, view: str, bounds: dict, options: dict):
         river_colour = "#468fcc"
     paths = []
     # Trace from these same interpolated samples so the ink matches the fill.
+    lakes = (continuous(source.lake_sign) if view == "relief" else
+             continuous(source.saved_lake_sign) if options["lakes"] else np.full(size, -1.0))
     for field, level, colour, weight, kind in () if satellite_look else (
             (shore, 0, "#364a39", 0.7, "coastline"),
-            (continuous(source.displayed.lake if view == "relief" else
-                        source.lake if options["lakes"] else np.zeros_like(source.lake)),
-             0.5, "#477a88", 0.65, "lakes")):
+            (lakes, 0, "#477a88", 0.65, "lakes")):
         field = np.ma.array(field, mask=~valid)
         if field.count() and field.min() < level < field.max():
             for points in _contours(field, level):
@@ -436,9 +688,16 @@ def _draw(source, view: str, bounds: dict, options: dict):
             p = points * (bounds['width'], bounds['height']) - (bounds['x'], bounds['y'])
             paths.append({'d': _path(p), 'colour': river_colour,
                           'width': weight, 'kind': 'rivers'})
-    for points, weight in source.runs if options["rivers"] and projection == 'equirectangular' else []:
+    reach = np.array((bounds["x"] - 8, bounds["y"] - 8,
+                      bounds["x"] + TILE_SIZE + 8, bounds["y"] + TILE_SIZE + 8)) / scale
+    runs = zip(source.runs, source.run_boxes)
+    for (points, weight), (low, high) in runs if options["rivers"] and projection == 'equirectangular' else []:
         # A seam-cut course may be needed at the other edge of the world.
         for turn in (-1, 0, 1):
+            shift = turn * source.columns
+            if (high[0] + shift < reach[0] or low[0] + shift > reach[2]
+                    or high[1] < reach[1] or low[1] > reach[3]):
+                continue
             p = points * scale - (bounds["x"], bounds["y"])
             p[:, 0] += turn * bounds["width"]
             if (p[:, 0].max() < -8 or p[:, 0].min() > TILE_SIZE + 8
@@ -471,7 +730,8 @@ def _draw(source, view: str, bounds: dict, options: dict):
     if projection != 'equirectangular':
         image = image.convert('RGBA')
         image.putalpha(Image.fromarray(valid.astype(np.uint8) * 255))
-    image = image.crop((halo, halo, halo + TILE_SIZE, halo + TILE_SIZE))
+    image = image.crop((halo - BLEED, halo - BLEED,
+                        halo + TILE_SIZE + BLEED, halo + TILE_SIZE + BLEED))
     png = io.BytesIO()
     from .render_studio import honesty, honesty_png_metadata
     if satellite_look:
@@ -488,7 +748,7 @@ def _draw(source, view: str, bounds: dict, options: dict):
         honesty(source.columns, source.rows, source.radius_km, bounds["width"]),
         "Interactive map tile", extra={"bounds": bounds, **drawn})
     image.save(png, format="PNG", pnginfo=metadata, compress_level=3)
-    return png.getvalue(), {"size": TILE_SIZE, "paths": paths, **drawn}
+    return png.getvalue(), {"size": TILE_SIZE, "bleed": BLEED, "paths": paths, **drawn}
 
 
 def _trim(cache_dir: Path):

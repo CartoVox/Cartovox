@@ -124,7 +124,7 @@ def test_the_zoom_reaches_street_scale_only_on_maps_with_towns():
     # One screen pixel two metres on the ground at the street limit.
     assert result["metresPerPixel"] == pytest.approx(2.0)
     assert result["tiled"] == pytest.approx(result["street"])
-    assert result["plain"] == 16 and result["picture"] == 6
+    assert result["plain"] == 64 and result["picture"] == 6
     # A world too small to need it still zooms as deep as the map always did.
     assert result["tiny"] == 16
 

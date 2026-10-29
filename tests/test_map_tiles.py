@@ -35,6 +35,13 @@ def world(tmp_path):
     return root
 
 
+def _picture(png):
+    """A tile's own 512 pixels, without the bleed under its neighbours."""
+    image = np.asarray(Image.open(io.BytesIO(png) if isinstance(png, bytes) else png))
+    edge = map_tiles.BLEED
+    return image[edge:edge + 512, edge:edge + 512]
+
+
 def _options():
     return {"include": None, "rivers": True, "lakes": True, "graticule": False}
 
@@ -44,7 +51,7 @@ def test_tile_samples_saved_fields_without_writing_the_world(world):
     stamp = map_tiles.revision(str(world))
     path = map_tiles.render_tile(str(world), "relief", 3, 3, 3, expected_revision=stamp)
     with Image.open(path) as image:
-        assert image.size == (512, 512)
+        assert image.size == (512 + 2 * map_tiles.BLEED,) * 2
         assert "Nothing below one cell was simulated" in image.text["Description"]
     vectors = json.loads(map_tiles.render_tile(str(world), "relief", 3, 3, 3,
                                              geography=True).read_text())
@@ -61,8 +68,8 @@ def test_overlapping_tiles_have_identical_terrain_and_lighting(world):
         shifted = {**bounds, "x": bounds["x"] + 256}
         left, _ = map_tiles._draw(source, "relief", bounds, _options())
         right, _ = map_tiles._draw(source, "relief", shifted, _options())
-    a = np.asarray(Image.open(io.BytesIO(left)))[:, 256:]
-    b = np.asarray(Image.open(io.BytesIO(right)))[:, :256]
+    a = _picture(left)[:, 256:]
+    b = _picture(right)[:, :256]
     assert np.max(np.abs(a.astype(int) - b.astype(int))) <= 1
 
 
@@ -113,7 +120,7 @@ def test_edit_during_draw_is_not_published(world, monkeypatch):
 
 
 @pytest.mark.parametrize('query', [
-    {"level": ["7"]}, {"level": ["-1"]}, {"x": ["1000000000"]},
+    {"level": ["18"]}, {"level": ["-1"]}, {"x": ["1000000000"]},
     {"y": ["-1"]}, {"view": ["../bad"]}, {"projection": ["unknown"]},
     {"kind": ["svg"]}, {"include": ["unknown-biome"]},
 ])
@@ -192,7 +199,7 @@ def test_presentation_tiles_have_coherent_terrain_and_transparent_frames(world, 
         options = {**_options(), 'projection': projection}
         left, geometry = map_tiles._draw(source, 'relief', bounds, options)
         right, _ = map_tiles._draw(source, 'relief', {**bounds, 'x':256}, options)
-    a, b = np.asarray(Image.open(io.BytesIO(left))), np.asarray(Image.open(io.BytesIO(right)))
+    a, b = _picture(left), _picture(right)
     assert a.shape == (512, 512, 4)
     if projection != 'mercator':
         assert a[0, 0, 3] == 0
@@ -359,5 +366,117 @@ def test_satellite_tiles_draw_water_without_ink_and_agree_at_their_seam(world, p
     assert 'water' in kinds and not kinds & {'coastline', 'lakes', 'rivers'}
     a, b = (np.asarray(Image.open(io.BytesIO(body)).convert('RGB')).astype(int)
             for body in (left, right))
-    assert np.max(np.abs(a[:, 256:] - b[:, :256])) <= 1
+    # Tiles carry a bleed of map_tiles.BLEED pixels each side; the overlap is
+    # the left tile's right half against the right tile's left half.
+    width = a.shape[1] - 256
+    assert np.max(np.abs(a[:, 256:] - b[:, :width])) <= 1
     assert hashlib.sha256((world / 'world_data.npz').read_bytes()).hexdigest() == before
+
+
+def test_tile_levels_follow_the_screen_to_the_deepest_zoom():
+    """At every zoom up to street scale a tile pixel is no larger than a
+    Retina screen pixel: no level is magnified on screen."""
+    module = Path(__file__).parents[1] / "web/map-tiles.js"
+    result = subprocess.run(["node", "-e", f"""
+      const m = require({json.dumps(str(module))});
+      const rows = [];
+      for (const zoom of [1, 4, 16, 64, 1000, 14000]) for (const dpr of [1, 2]) {{
+        const width = 1440 * zoom;
+        const plate = {{left: 720 - width / 2, top: 450 - width / 4, width, height: width / 2}};
+        const batch = m.visibleTiles({{plate, viewport: {{left: 0, top: 0, width: 1440, height: 900}},
+          zoom, dpr, maxLevel: {map_tiles.MAX_LEVEL}}});
+        rows.push({{zoom, dpr, level: batch.level, texture: batch.width / (width * dpr),
+          tiles: batch.tiles.length}});
+      }}
+      process.stdout.write(JSON.stringify(rows));
+    """], capture_output=True, text=True, check=True)
+    for row in json.loads(result.stdout):
+        assert row["texture"] >= 1, row
+        # Never more than twice the screen's pixels, and a bounded batch.
+        assert row["texture"] < 2.01 or row["level"] == 0, row
+        assert row["tiles"] <= 60, row
+
+
+def test_the_sign_field_keeps_every_cell_on_its_side():
+    yy, xx = np.mgrid[:40, :80]
+    cells = ((xx - 40) ** 2 + (yy - 20) ** 2 < 60) | ((xx == 10) & (yy == 10))
+    cells[20, 40] = False  # a one-cell lake in the island
+    sign = map_tiles._sign_field(cells)
+    assert np.all((sign > 0) == cells)
+    assert np.abs(sign).min() >= map_tiles.SIGN_MARGIN - 1e-6
+
+
+@pytest.fixture
+def drawn_world(tmp_path):
+    """A round island the author drew as a filled polygon in a deep sea."""
+    from types import SimpleNamespace
+    from world.terrain_protection import polygon_mask
+    root = tmp_path / "world_drawn"
+    root.mkdir()
+    rows, columns = 90, 180
+    corners = [{"lat": 10 + 8 * np.sin(a), "lon": 20 + 8 * np.cos(a)}
+               for a in np.linspace(0, 2 * np.pi, 24, endpoint=False)]
+    grid = SimpleNamespace(h=rows, w=columns,
+                           lat_deg=90 - (np.arange(rows) + .5) * 2.0,
+                           lon_deg=-180 + (np.arange(columns) + .5) * 2.0)
+    land = polygon_mask(grid, [(c["lat"], c["lon"]) for c in corners])
+    elevation = np.where(land, 40.0, -4000.0).astype(np.float32)
+    np.savez_compressed(root / "world_data.npz", elevation=elevation, land=land,
+                        lake=np.zeros_like(land), salt_pan=np.zeros_like(land),
+                        is_river=np.zeros_like(land), biome_id=np.where(land, 12, 0),
+                        canopy=np.zeros_like(elevation))
+    (root / "world_config.json").write_text(json.dumps({"width": columns, "height": rows}))
+    (root / "world_summary.json").write_text('{}')
+    (root / "hydrology_graph.json").write_text('{"river_reaches": []}')
+    (root / "overrides.json").write_text(json.dumps({"elevation_nudges": [{
+        "id": "isle", "mode": "stroke", "tool": "land", "fill": "polygon",
+        "path": corners, "target_m": 40, "strength": 1.0, "radius_km": 50}]}))
+    return root, corners
+
+
+def _edge_distance(points, corners):
+    """Distance of each point to the nearest edge of a closed polygon."""
+    best = np.full(len(points), np.inf)
+    for (x0, y0), (x1, y1) in zip(corners, np.roll(corners, -1, axis=0)):
+        d = np.array([x1 - x0, y1 - y0])
+        t = np.clip(((points - (x0, y0)) @ d) / (d @ d), 0, 1)
+        best = np.minimum(best, np.hypot(*(points - (x0, y0) - t[:, None] * d).T))
+    return best
+
+
+def test_a_drawn_coast_is_the_line_the_author_drew(drawn_world):
+    """Deep in, the coast's ink and the land's fill follow the drawn polygon,
+    not the cells' staircase, and the sea beside it is the sea's colour."""
+    root, corners = drawn_world
+    level = 5  # 182 tile pixels a cell
+    columns, rows = 2 ** (level + 1), 2 ** level
+    lon, lat = 25.66, 15.66  # the island's north-eastern shore
+    x, y = int((lon + 180) / 360 * columns), int((90 - lat) / 180 * rows)
+    with map_tiles._LOCK:
+        source = map_tiles._source(str(root), map_tiles.revision(str(root)))
+        bounds = map_tiles.tile_bounds(level, x, y)
+        png, vectors = map_tiles._draw(source, "relief", bounds, _options())
+    polygon = np.array([((c["lon"] + 180) / 360 * bounds["width"] - bounds["x"],
+                         (90 - c["lat"]) / 180 * bounds["height"] - bounds["y"])
+                        for c in corners])
+    coast = [p for p in vectors["paths"] if p["kind"] == "coastline"]
+    assert coast
+    points = np.array([[float(v) for v in token[1:].split(",")]
+                       for path in coast for token in path["d"].split()])
+    inside = (points[:, 0] > 0) & (points[:, 0] < 512) & (points[:, 1] > 0) & (points[:, 1] < 512)
+    assert inside.sum() > 50
+    # Within a tile pixel of the drawn edge (a cell is 182 pixels here).
+    assert _edge_distance(points[inside], polygon).max() < 1.0
+    # The fill agrees with the ink, and the sea a few pixels off the shore
+    # is deep water's colour, not a glow: no pale ramp across the coast.
+    from matplotlib.path import Path as Polygon
+    image = _picture(png).astype(float)
+    gx, gy = np.meshgrid(np.arange(512) + .5, np.arange(512) + .5)
+    pixels = np.column_stack((gx.ravel(), gy.ravel()))
+    distance = _edge_distance(pixels, polygon).reshape(512, 512)
+    land = Polygon(polygon).contains_points(pixels).reshape(512, 512)
+    sea_near = ~land & (distance > 2) & (distance < 6)
+    sea_far = ~land & (distance > 60)
+    assert sea_near.any() and sea_far.any()
+    near, far = image[sea_near].mean(axis=0), image[sea_far].mean(axis=0)
+    assert np.abs(near - far).max() < 12

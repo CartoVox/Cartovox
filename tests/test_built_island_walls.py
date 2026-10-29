@@ -106,6 +106,8 @@ def test_the_world_maps_tiles_draw_one_clean_wall(rebuilt, view):  # noqa: F811
                                            geography=True).read_text())
     image = np.asarray(Image.open(map_tiles.render_tile(str(rebuilt.world), view, level, x, y))
                        .convert("RGB"), dtype=float)
+    # The tile's own pixels, without the bleed under its neighbours.
+    image = image[map_tiles.BLEED:map_tiles.BLEED + 512, map_tiles.BLEED:map_tiles.BLEED + 512]
     fields = _saved(rebuilt.world)
     h, w = fields["elevation"].shape
     built = bi.island_mask(__import__("world.sphere", fromlist=["Grid"]).Grid(w, h, 6371.0), island)
