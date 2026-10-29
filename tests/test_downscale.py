@@ -498,3 +498,47 @@ def test_reefs_are_drawn_as_shapes_not_single_cells():
     assert not drawn[1, 1]
     assert drawn[4, :].all()
     assert drawn[6:9, 5:8].all()
+
+
+def _drawn_window():
+    """A small re-simulated window by hand: an island with one river from
+    its middle to the sea, cell by cell."""
+    height, width = 24, 32
+    yy, xx = np.mgrid[:height, :width]
+    land = (xx - 16) ** 2 + ((yy - 12) * 1.3) ** 2 < 90
+    elevation = np.where(land, 200.0 - 10 * np.hypot(xx - 16, yy - 12), -800.0)
+    rivers = np.zeros_like(land)
+    receiver = np.full(land.shape, -1, dtype=np.int64)
+    for column in range(16, 25):
+        rivers[12, column] = land[12, column]
+        receiver[12, column] = 12 * width + column + 1
+    flow = np.where(rivers, 50.0 + 20 * (xx - 16), 0.0)
+    return {"land": land, "elevation": elevation, "is_river": rivers, "receiver": receiver,
+            "flow_accumulation_km2": flow, "filled_elevation": elevation,
+            "channel_threshold_km2": 40.0, "scale": 4, "km_per_cell": 3.0}
+
+
+def test_a_window_is_drawn_for_the_screen_with_its_rivers_and_coast_as_lines(tmp_path):
+    from PIL import Image
+    result = _drawn_window()
+    assert ds.drawing_factor(result, None) == 1
+    assert ds.drawing_factor(result, 200) == 7
+    assert ds.drawing_factor(result, 10 ** 6) == ds.MAX_DRAWN_FACTOR
+    out = tmp_path / "plate.png"
+    ds.render_window(result, str(out), pixels=200)
+    with Image.open(out) as image:
+        assert image.width == 32 * 7
+        pixels = np.asarray(image.convert("RGB")).reshape(-1, 3)
+    # No river pixel is painted: the rivers are lines.
+    assert not np.any(np.all(pixels == (64, 118, 176), axis=1))
+    geography = ds.window_geography(result, 200)
+    assert geography["width"] == 32 * 7 and geography["factor"] == 7
+    rivers = [path for path in geography["paths"] if path["kind"] == "rivers"]
+    coast = [path for path in geography["paths"] if path["kind"] == "coastline"]
+    assert len(rivers) == 1 and coast
+    # The river runs along its cells' centres, out to the sea.
+    points = np.array([[float(v) for v in token[1:].split(",")]
+                       for token in rivers[0]["d"].split()]) / 7
+    # (The summit cell itself is flat, too flat to draw a river on.)
+    assert np.allclose(points[:, 1], 12.5) and points[0, 0] <= 17.5 and points[-1, 0] >= 25
+    assert rivers[0]["width"] > 0.55

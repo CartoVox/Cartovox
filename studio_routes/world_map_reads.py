@@ -204,23 +204,43 @@ def get_downscale(_world_id: str, world_dir: str, query: Query,
 
 def get_downscale_image(_world_id: str, world_dir: str, query: Query,
                         _params: Mapping[str, str]) -> RouteResponse:
+    import json
     import tempfile
 
-    from world.downscale import WINDOW_STYLES, render_window
+    from world.downscale import (MAX_DRAWN_WIDTH, WINDOW_STYLES, render_window,
+                                 window_geography)
 
     try:
         style = query_value(query, "style", "relief") or "relief"
         if style not in WINDOW_STYLES:
             raise ValueError(
                 f"style must be one of {', '.join(WINDOW_STYLES)}")
-        suffix = "" if style == "relief" else f"_{style}"
+        # How wide the window is on the screen, in its own pixels: the plate
+        # is drawn at least that wide, its coast and rivers as lines
+        # (kind=geography). Rounded up to a power of two so a small zoom
+        # finds the same drawing.
+        raw = query_value(query, "px", "") or ""
+        pixels = None
+        if raw:
+            pixels = int(raw)
+            if not 64 <= pixels <= 65536:
+                raise ValueError("px must be 64 to 65536")
+            pixels = min(MAX_DRAWN_WIDTH, 2 ** math.ceil(math.log2(pixels)))
+        drawn = "" if pixels is None else f"_{pixels}px"
+        if (query_value(query, "kind", "") or "") == "geography":
+            target = _downscale_cache(world_dir, query, f"{drawn}_geography.json")
+            if not target.is_file():
+                _store(target, json.dumps(window_geography(
+                    _downscale(world_dir, query), pixels)).encode("utf-8"))
+            return JsonResponse(json.loads(target.read_text(encoding="utf-8")))
+        suffix = ("" if style == "relief" else f"_{style}") + drawn
         target = _downscale_cache(world_dir, query, f"{suffix}.png")
         if not target.is_file():
             with tempfile.TemporaryDirectory(dir=target.parent) as scratch:
-                drawn = os.path.join(scratch, target.name)
-                render_window(_downscale(world_dir, query), drawn,
-                              max_width=2400, style=style)
-                _store(target, Path(drawn).read_bytes())
+                image = os.path.join(scratch, target.name)
+                render_window(_downscale(world_dir, query), image,
+                              max_width=2400, style=style, pixels=pixels)
+                _store(target, Path(image).read_bytes())
         return FileResponse(str(target), content_type="image/png")
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)

@@ -74,7 +74,10 @@ import numpy as np
 #: Built ground colour, and no coast form or reef of the natural shore is
 #: drawn on its wall (world/built_islands.py). A window without one is the
 #: same arrays.
-SCHEMA_VERSION = 8
+#: 9 (29 October 2026): the result carries each cell's downstream cell
+#: (``receiver``) for its rivers as lines, and a plate is drawn at the
+#: screen's pixels with its coast and rivers as lines (window_geography).
+SCHEMA_VERSION = 9
 
 #: Refinement factors an author may ask for. Beyond eight the generated
 #: component dominates what the simulation contributed.
@@ -789,6 +792,7 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
 
     network = strahler_orders(flow["receiver"], rivers, accumulation)
     reported_orders = crop(network["orders"])
+    reported_receiver = _crop_receiver(flow["receiver"], trim)
 
     result = {
         "schema_version": SCHEMA_VERSION,
@@ -807,6 +811,7 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
         "precip_mm": crop(fine_precip),
         "flow_accumulation_km2": crop(accumulation),
         "is_river": crop(rivers),
+        "receiver": reported_receiver,
         "filled_elevation": crop(filled),
         "provenance": {
             "generated": ["elevation detail"],
@@ -1076,18 +1081,150 @@ def as_shapes(values: np.ndarray) -> np.ndarray:
     return kept.astype(float)
 
 
-def render_window(result: Mapping[str, Any], out_path: str,
-                  max_width: int = 1600, style: str = "relief") -> str:
-    """A shaded plate of a re-simulated window, with its own rivers.
+#: The widest plate a window is drawn at, in pixels.
+MAX_DRAWN_WIDTH = 4096
+#: The most pixels a fine cell is drawn with.
+MAX_DRAWN_FACTOR = 8
 
-    `style` picks what the shading carries: the ground's own height,
-    or the temperature, rainfall or drainage solved on that ground.
+
+def _crop_receiver(receiver: np.ndarray, trim: int) -> np.ndarray:
+    """Each reported cell's downstream cell as a flat index into the
+    reported (trimmed) window, -1 where the water leaves it or stops."""
+    receiver = np.asarray(receiver)
+    height, width = receiver.shape
+    inner_h, inner_w = height - 2 * trim, width - 2 * trim
+    flat = receiver.reshape(-1)
+    rows, columns = flat // width - trim, flat % width - trim
+    kept = (flat >= 0) & (rows >= 0) & (rows < inner_h) & (columns >= 0) & (columns < inner_w)
+    out = np.where(kept, rows * inner_w + columns, -1).reshape(height, width)
+    return out[trim:height - trim, trim:width - trim]
+
+
+#: A river cell on ground flatter than this (metres a fine cell, on the
+#: filled surface the water is routed over) is drawn only if it carries
+#: SHEET_FLOW_RIVER times the channel threshold: on a filled flat the
+#: routing runs dozens of parallel diagonal channels, a blue sheet when
+#: drawn, where one river crosses.
+FLAT_M_PER_CELL = 0.05
+SHEET_FLOW_RIVER = 8.0
+
+
+def drawn_rivers(result: Mapping[str, Any]) -> Optional[np.ndarray]:
+    """The river cells a window's plate draws as lines (river_lines)."""
+    rivers = result.get("is_river")
+    if rivers is None:
+        return None
+    rivers = np.asarray(rivers, dtype=bool)
+    filled = result.get("filled_elevation")
+    flow = result.get("flow_accumulation_km2")
+    if filled is None or flow is None:
+        return rivers
+    gy, gx = np.gradient(np.asarray(filled, dtype=float))
+    flat = np.hypot(gx, gy) < FLAT_M_PER_CELL
+    threshold = max(float(result.get("channel_threshold_km2") or 1.0), 1e-6)
+    return rivers & ~(flat & (np.asarray(flow, dtype=float) < SHEET_FLOW_RIVER * threshold))
+
+
+def river_lines(result: Mapping[str, Any]) -> list:
+    """A window's rivers as lines through its fine cells' centres, each run
+    from a source or a confluence to the next confluence or its mouth, with
+    the flow at its foot. Smoothed by corner cutting, so a river is a curve
+    and not a stair of cells; its ends stay where they were."""
+    rivers = drawn_rivers(result)
+    rivers = np.zeros((0, 0), dtype=bool) if rivers is None else rivers
+    receiver = result.get("receiver")
+    if rivers.size == 0 or receiver is None or not rivers.any():
+        return []
+    receiver = np.asarray(receiver).reshape(-1)
+    flow = np.asarray(result.get("flow_accumulation_km2"), dtype=float).reshape(-1)
+    height, width = rivers.shape
+    river = rivers.reshape(-1)
+    cells = np.flatnonzero(river)
+    below = receiver[cells]
+    joins = below[(below >= 0)]
+    joins = joins[river[joins]]
+    upstream = np.bincount(joins, minlength=river.size)
+    lines = []
+    for start in cells[upstream[cells] != 1]:
+        chain = [int(start)]
+        current = int(start)
+        while True:
+            following = int(receiver[current])
+            if following < 0 or following in chain[-2:]:
+                break
+            chain.append(following)
+            if not river[following] or upstream[following] != 1:
+                break
+            current = following
+        if len(chain) < 2:
+            continue
+        points = np.column_stack((np.array(chain) % width + 0.5,
+                                  np.array(chain) // width + 0.5)).astype(float)
+        for _ in range(2):
+            if len(points) < 3:
+                break
+            middle = np.empty((2 * (len(points) - 1), 2))
+            middle[0::2] = 0.75 * points[:-1] + 0.25 * points[1:]
+            middle[1::2] = 0.25 * points[:-1] + 0.75 * points[1:]
+            points = np.vstack((points[:1], middle, points[-1:]))
+        foot = chain[-1] if river[chain[-1]] else chain[-2]
+        lines.append({"points": points, "flow_km2": float(flow[foot])})
+    return lines
+
+
+def window_geography(result: Mapping[str, Any], pixels=None) -> Dict[str, Any]:
+    """A window's coast and rivers as lines on its plate (render_window with
+    the same ``pixels``), in the plate's pixels: drawn by the browser over
+    the picture, sharp at any zoom. A river's width grows with its flow."""
+    from .map_tiles import _contours, _path, _sign_field
+
+    factor = drawing_factor(result, pixels) if pixels else 1
+    land = np.asarray(result["land"], dtype=bool)
+    height, width = land.shape
+    paths = []
+    if land.any() and not land.all():
+        import cv2
+        sign = _sign_field(land, wrap=False)
+        if factor > 1:
+            sign = cv2.resize(sign, (width * factor, height * factor),
+                              interpolation=cv2.INTER_CUBIC)
+        for points in _contours(sign, 0.0):
+            paths.append({"d": _path(points + 0.5), "kind": "coastline",
+                          "colour": "#364a39", "width": 0.7})
+    threshold = max(float(result.get("channel_threshold_km2") or 1.0), 1e-6)
+    for line in river_lines(result):
+        weight = float(np.clip(0.55 + 0.45 * np.log10(1.0 + line["flow_km2"] / threshold),
+                               0.55, 3.2))
+        paths.append({"d": _path(line["points"] * factor), "kind": "rivers",
+                      "colour": "#4076b0", "width": round(weight, 2)})
+    return {"width": width * factor, "height": height * factor, "factor": factor,
+            "paths": paths}
+
+
+def drawing_factor(result: Mapping[str, Any], pixels=None,
+                   max_width: int = MAX_DRAWN_WIDTH) -> int:
+    """Pixels a fine cell is drawn with, so the plate is at least ``pixels``
+    wide (the window's width on the screen, in its own pixels): 1 when no
+    width is asked for, at most MAX_DRAWN_FACTOR and ``max_width``."""
+    width = int(np.shape(result["land"])[1])
+    if not pixels or width <= 0:
+        return 1
+    wanted = int(math.ceil(float(pixels) / width))
+    return max(1, min(MAX_DRAWN_FACTOR, wanted, max(1, int(max_width) // width)))
+
+
+def _drawn(result: Mapping[str, Any], factor: int) -> Dict[str, Any]:
+    """A window's fields at ``factor`` pixels a fine cell, drawn crisp.
+
+    Magnified by the browser, the plate's one pixel a cell was a blur and
+    its rivers a stair of cell pixels. Drawn finer here instead: the land is
+    a smoothed sign of the fine land that keeps every cell on its side
+    (map_tiles._sign_field), each side's heights are sampled apart and held
+    within the four cells round a pixel, and classes stay nearest-cell. The
+    rivers are not painted at all; they are lines (window_geography).
     """
-    from PIL import Image
-
-    if style not in WINDOW_STYLES:
-        raise ValueError(
-            f"style must be one of {WINDOW_STYLES}, not {style!r}")
+    import cv2
+    from .map_tiles import _extend, _sign_field, _within_cells
     from .regional_coasts import drawn_water
 
     land = np.asarray(result["land"], dtype=bool)
@@ -1095,12 +1232,86 @@ def render_window(result: Mapping[str, Any], out_path: str,
     elevation = drawn_seabed(np.asarray(result["elevation"], dtype=float), land,
                              int(result.get("scale") or 1),
                              kept=None if kind is None else drawn_water(kind))
-    rivers = result.get("is_river")
+    out = {"land": land, "elevation": elevation, "kind": kind,
+           "built": result.get("built"), "rivers": result.get("is_river"),
+           "temperature_c": result.get("temperature_c"),
+           "precip_mm": result.get("precip_mm"),
+           "flow_accumulation_km2": result.get("flow_accumulation_km2"),
+           "sign": None, "factor": 1}
+    if factor <= 1:
+        return out
+    height, width = land.shape
+    size = (width * factor, height * factor)
+
+    def cubic(field):
+        return cv2.resize(np.asarray(field, dtype=np.float32), size,
+                          interpolation=cv2.INTER_CUBIC)
+
+    def nearest(field):
+        return cv2.resize(np.asarray(field).astype(np.float32), size,
+                          interpolation=cv2.INTER_NEAREST)
+
+    # Pixel centres as fine-cell indices, a centre at a whole number.
+    sx, sy = np.meshgrid((np.arange(size[0]) + 0.5) / factor - 0.5,
+                         (np.arange(size[1]) + 0.5) / factor - 0.5)
+    sign = cubic(_sign_field(land, wrap=False))
+    drawn_land = sign > 0
+    land_side = _extend(elevation, land, wrap=False)
+    sea_side = _extend(elevation, ~land, wrap=False)
+    # Each side lit by its own slopes, found on the cells and drawn between
+    # them: the slopes of a bicubic surface ring at every cell and the light
+    # drew a fine checker over the hills.
+    gradients = []
+    for side in (land_side, sea_side):
+        gy, gx = np.gradient(side)
+        gradients.append((cv2.resize(gy.astype(np.float32), size, interpolation=cv2.INTER_LINEAR),
+                          cv2.resize(gx.astype(np.float32), size, interpolation=cv2.INTER_LINEAR)))
+    land_side = _within_cells(cubic(land_side), land_side, sx, sy)
+    sea_side = _within_cells(cubic(sea_side), sea_side, sx, sy)
+    heights = np.where(drawn_land, land_side, sea_side)
+    gradient_y = np.where(drawn_land, gradients[0][0], gradients[1][0])
+    gradient_x = np.where(drawn_land, gradients[0][1], gradients[1][1])
+    out.update(land=drawn_land, elevation=heights.astype(float), sign=sign, factor=factor,
+               gradients=(gradient_y.astype(float), gradient_x.astype(float)),
+               kind=None if kind is None else nearest(kind).astype(np.asarray(kind).dtype),
+               built=None if out["built"] is None else nearest(out["built"]) > 0.5,
+               rivers=None)
+    for name in ("temperature_c", "precip_mm", "flow_accumulation_km2"):
+        if out[name] is not None:
+            out[name] = cubic(out[name]).astype(float)
+    return out
+
+
+def render_window(result: Mapping[str, Any], out_path: str,
+                  max_width: int = 1600, style: str = "relief",
+                  pixels=None) -> str:
+    """A shaded plate of a re-simulated window, with its own rivers.
+
+    `style` picks what the shading carries: the ground's own height,
+    or the temperature, rainfall or drainage solved on that ground.
+    `pixels` asks for a plate that wide or wider (drawing_factor); drawn
+    finer than its cells it has no river pixels, its rivers and coast are
+    window_geography's lines.
+    """
+    from PIL import Image
+
+    if style not in WINDOW_STYLES:
+        raise ValueError(
+            f"style must be one of {WINDOW_STYLES}, not {style!r}")
+
+    factor = drawing_factor(result, pixels, max(max_width, MAX_DRAWN_WIDTH)) if pixels else 1
+    drawn = _drawn(result, factor)
+    land, elevation, kind = drawn["land"], drawn["elevation"], drawn["kind"]
+    rivers = drawn["rivers"]
 
     # The same lighting as the world's relief sheet (render.hillshade),
     # on the window's own cell size.
     metres_per_cell = max(float(result.get("km_per_cell") or 1.0), 1e-3) * 1000.0
-    gradient_y, gradient_x = np.gradient(elevation)
+    if drawn.get("gradients") is not None:
+        # Per fine cell already, each side's own (_drawn).
+        gradient_y, gradient_x = drawn["gradients"]
+    else:
+        gradient_y, gradient_x = np.gradient(elevation)
     dzdx = gradient_x / metres_per_cell * 5.0
     dzdy = -gradient_y / metres_per_cell * 5.0
     slope = np.arctan(np.hypot(dzdx, dzdy))
@@ -1118,9 +1329,9 @@ def render_window(result: Mapping[str, Any], out_path: str,
     ramp = np.clip((elevation - low) / max(high - low, 1.0), 0.0, 1.0)
     sea = np.array([28.0, 62.0, 104.0])
 
-    temperature = result.get("temperature_c")
-    precip = result.get("precip_mm")
-    flow = result.get("flow_accumulation_km2")
+    temperature = drawn["temperature_c"]
+    precip = drawn["precip_mm"]
+    flow = drawn["flow_accumulation_km2"]
     if style == "temperature" and temperature is not None:
         field = np.clip((np.asarray(temperature, dtype=float) + 25.0) / 60.0,
                         0.0, 1.0)
@@ -1164,7 +1375,7 @@ def render_window(result: Mapping[str, Any], out_path: str,
             from .regional_coasts import seabed_masks, tint_seabed
             reef, shallow = seabed_masks(kind, as_shapes)
             rgb = np.where(land[..., None], rgb, tint_seabed(rgb, reef, shallow))
-        built = result.get("built")
+        built = drawn["built"]
         if built is not None and np.any(built):
             # A built island's paving in its own colour, as on the world map.
             from .biomes import BIOME_COLORS, BIOME_INDEX
@@ -1179,7 +1390,7 @@ def render_window(result: Mapping[str, Any], out_path: str,
         rgb[np.asarray(rivers, dtype=bool)] = np.array([64.0, 118.0, 176.0])
 
     image = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
-    if image.width > max_width:
+    if factor == 1 and image.width > max_width:
         height = max(1, round(image.height * max_width / image.width))
         image = image.resize((max_width, height), Image.LANCZOS)
     image.save(out_path)

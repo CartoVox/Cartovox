@@ -214,19 +214,29 @@ def _sample_points(field, sx, sy, *, nearest=False):
     return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy
 
 
-def _smooth(field: np.ndarray, sigma: float) -> np.ndarray:
-    """A small Gaussian blur in cells: longitude wraps, the poles repeat."""
+def _shift_x(field, k: int, wrap: bool):
+    """``field`` moved ``k`` columns east; round the world, or with its
+    edge column repeated for a window that does not wrap."""
+    if wrap:
+        return np.roll(field, k, axis=1)
+    width = field.shape[1]
+    return field[:, np.clip(np.arange(width) - k, 0, width - 1)]
+
+
+def _smooth(field: np.ndarray, sigma: float, wrap: bool = True) -> np.ndarray:
+    """A small Gaussian blur in cells: longitude wraps (unless ``wrap`` is
+    off, for a window), the poles repeat."""
     reach = max(1, int(math.ceil(sigma * 3)))
     offsets = np.arange(-reach, reach + 1)
     weights = np.exp(-0.5 * (offsets / sigma) ** 2)
     weights /= weights.sum()
     rows = field.shape[0]
-    across = sum(w * np.roll(field, int(k), axis=1) for k, w in zip(offsets, weights))
+    across = sum(w * _shift_x(field, int(k), wrap) for k, w in zip(offsets, weights))
     return sum(w * across[np.clip(np.arange(rows) - k, 0, rows - 1)]
                for k, w in zip(offsets, weights)).astype(np.float32)
 
 
-def _sign_field(cells: np.ndarray) -> np.ndarray:
+def _sign_field(cells: np.ndarray, wrap: bool = True) -> np.ndarray:
     """+1 on one side of a two-class mask and -1 on the other, smoothed, for
     drawing the boundary between them as a curve.
 
@@ -240,12 +250,13 @@ def _sign_field(cells: np.ndarray) -> np.ndarray:
     bilinear) keeps every saved cell on its own side.
     """
     cells = np.asarray(cells, dtype=bool)
-    sign = _smooth(np.where(cells, 1.0, -1.0).astype(np.float32), SIGN_SMOOTHING_CELLS)
+    sign = _smooth(np.where(cells, 1.0, -1.0).astype(np.float32), SIGN_SMOOTHING_CELLS, wrap)
     return np.where(cells, np.maximum(sign, SIGN_MARGIN),
                     np.minimum(sign, -SIGN_MARGIN)).astype(np.float32)
 
 
-def _extend(field: np.ndarray, known: np.ndarray, steps: int = SIDE_REACH_CELLS) -> np.ndarray:
+def _extend(field: np.ndarray, known: np.ndarray, steps: int = SIDE_REACH_CELLS,
+            wrap: bool = True) -> np.ndarray:
     """``field`` on ``known`` cells, carried `steps` cells beyond them as the
     mean of their known neighbours, so a sampler near the coast reads one
     side's heights only. Longitude wraps, the poles repeat."""
@@ -260,8 +271,8 @@ def _extend(field: np.ndarray, known: np.ndarray, steps: int = SIDE_REACH_CELLS)
             for dx in (-1, 0, 1):
                 if dx == dy == 0:
                     continue
-                total += np.roll(out[index], -dx, axis=1) * np.roll(known[index], -dx, axis=1)
-                count += np.roll(known[index], -dx, axis=1)
+                total += _shift_x(out[index], -dx, wrap) * _shift_x(known[index], -dx, wrap)
+                count += _shift_x(known[index], -dx, wrap)
         reached = ~known & (count > 0)
         if not reached.any():
             break
