@@ -26,6 +26,10 @@ This note grows as the work lands.
   breakwater" or "earthwork ramparts" add a wall of that kind round the edge
   of the shape, or down the middle of a long thin one, just as the Wall tool
   would.
+- After you add or change nations and rebuild, the realm tints that colour
+  every nation by how it stands toward a chosen one now follow the new
+  borders and include the new nations straight away, without restarting the
+  app.
 
 ## Maps and exports
 
