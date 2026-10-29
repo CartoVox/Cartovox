@@ -28,12 +28,19 @@ import numpy as np
 SAMPLES_PER_CELL = 6
 
 # Derived artwork only; native water routing and portable paths are unchanged.
-GEOMETRY_MODEL_VERSION = 2
+# 3: a bend that would climb is eased toward its leg, and a diagonal leg's
+# bend is pinned to its cells' shared corner, before the leg is drawn straight.
+GEOMETRY_MODEL_VERSION = 3
 
 #: How far a wander may swing a channel from its routed cell centre, in
 #: cells, before the physics scales it down. A reach never leaves the cells
 #: hydrology gave it by more than this, whatever its morphology.
 MAX_SWING_CELLS = 0.85
+
+#: Where a leg's bend would carry the drawn course over higher ground, the
+#: bend is tried again at these shares of its offset from the straight leg
+#: before the leg is drawn straight.
+EASED_BEND_SHARES = (0.6, 0.35, 0.15)
 
 
 def _unwrap(columns: np.ndarray, width: int) -> np.ndarray:
@@ -264,9 +271,31 @@ def reach_course(path_cells: Sequence[int], width: int, height: int, *,
             a, b = centres[i:i+2]
             polar = (a[1] == b[1] and a[1] in (.5, height-.5)
                      and abs(b[0]-a[0]) > 1.5)
-            if polar or _course_climbs_prepared(points[span], *terrain):
-                points[span] = _native_chords(centres[i:i+2], samples, width, height)
-                fallback_legs += 1
+            if not polar and not _course_climbs_prepared(points[span], *terrain):
+                continue
+            chord = _native_chords(centres[i:i+2], samples, width, height)
+            if not polar:
+                # A bend that climbs is eased toward its leg, not replaced by
+                # it: a third of the routed legs went ruled straight, and the
+                # course read as a polyline of hard corners.
+                # A diagonal leg crosses between its two cells at their
+                # shared corner; any bend there passes through a third cell,
+                # usually higher, so a diagonal bend is pinned to the corner
+                # and kept within the leg's own two cells.
+                bend = points[span] - chord
+                if a[0] != b[0] and a[1] != b[1]:
+                    bend = bend * np.abs(1.0 - 2.0 * np.linspace(0.0, 1.0, samples + 1))[:, None]
+                for share in EASED_BEND_SHARES:
+                    trial = chord + bend * share
+                    if not _course_climbs_prepared(trial, *terrain):
+                        points[span] = trial
+                        break
+                else:
+                    points[span] = chord
+                    fallback_legs += 1
+                continue
+            points[span] = chord
+            fallback_legs += 1
         if diagnostics is not None:
             diagnostics["terrain_fallback"] = bool(fallback_legs)
             diagnostics["terrain_fallback_legs"] = fallback_legs

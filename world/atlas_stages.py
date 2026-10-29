@@ -827,6 +827,12 @@ def stage_hydrography(img: Image.Image, fields: PlateFields,
     thin = max(1.0, unit_px * 0.85)
     fat = unit_px * (4.0 if mode == "world" else 5.4)
     reach_records = getattr(hydro, "river_reaches", None) or getattr(hydro, "rivers", [])
+    # The rivers the plate's scale calls for (world/river_display.py): a
+    # world plate the great rivers, a valley plate every channel.
+    from .river_display import drawn_reaches, drawn_threshold_km2
+    reach_records = drawn_reaches(
+        reach_records, drawn_threshold_km2(float(grid.dlat_km) / max(float(px_per_cell), 1e-9)),
+        drainage=drain_full)
     for riv in reach_records:
         pts, widths = [], []
         mean_q = float(riv.get("mean_discharge_m3s", 0.0))

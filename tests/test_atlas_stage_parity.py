@@ -36,6 +36,10 @@ Geography, symbol placement and the available density profiles are retained.
 
 Recorded 2026-10-15 for the CPython 3.13 release environment (NumPy 2.5.4):
 every plate hashes the same as the NumPy 2.5.3 recording.
+
+Re-recorded 2026-10-29 for the NumPy 2.5.4 environment only: world and
+continent plates draw the rivers their scale calls for
+(world/river_display.py); region plates are unchanged.
 """
 
 from __future__ import annotations

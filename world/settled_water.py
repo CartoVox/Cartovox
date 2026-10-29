@@ -298,6 +298,36 @@ def _dry_channels(flow, runoff_m3, land):
     return down
 
 
+def _shore_mouths(down, land, heads, adjacent, distance, fixed):
+    """A channel that reaches the shore enters the sea there.
+
+    A shore cell sent its water to the next shore cell when that branch
+    carried more of the split flow, or the swing turned it along the coast,
+    so a river ran beside the sea for a few cells before it entered it.
+    Such a cell now drains to its steepest sea neighbour below it. Cells on
+    a line the author drew (``fixed``) keep their course. The sea has no
+    receiver, so no cycle can form, and every edge still descends.
+    """
+    down = np.asarray(down, dtype=np.int64).copy()
+    heads = np.asarray(heads, dtype=float).ravel()
+    near = adjacent[:8]
+    sea_beside = (~land[near]).any(axis=0)
+    cells = np.flatnonzero(land & (down >= 0) & sea_beside & ~np.asarray(fixed, dtype=bool))
+    # Only a course that runs on along the shore: its receiver is land with
+    # the sea beside it too.
+    cells = cells[land[down[cells]] & sea_beside[down[cells]]]
+    if not cells.size:
+        return down
+    around = near[:, cells]
+    fall = heads[cells][None, :] - heads[around]
+    slope = np.where(~land[around] & (fall > 0.0),
+                     fall / np.maximum(distance[:8, cells], 1e-9), -np.inf)
+    best = np.argmax(slope, axis=0)
+    found = np.isfinite(slope[best, np.arange(cells.size)])
+    down[cells[found]] = around[best[found], np.flatnonzero(found)]
+    return down
+
+
 def _channel_forest(result, dry, land, z, adjacent, previous, owner, fixed=None):
     """The channel forest over settled lakes: one receiver per cell.
 
@@ -798,6 +828,8 @@ def settle(hydrology):
         on_lines[np.asarray(redirect[0], dtype=np.int64)] = True
     dry = swing_channels(g, geometry.surface_heads, land, adjacent,
                          int(getattr(cfg, "seed", 0)), dry, on_lines)
+    dry = _shore_mouths(dry, land, geometry.surface_heads, adjacent,
+                        step_lengths_m(g, adjacent), on_lines)
     # A built delta's channels are routing (world/delta_building.py): the
     # forest follows each of its channels and, at a branch, the trunk; the
     # branch also sends its arm an exact share, the one place water splits.

@@ -1,0 +1,167 @@
+"""Rivers meet the sea at a mouth, never run along the shore, and are drawn
+as densely as the map's scale calls for (world/river_display.py,
+world/settled_water._shore_mouths)."""
+import math
+from types import SimpleNamespace
+
+import numpy as np
+
+from world import river_course as rc
+from world import river_display as rd
+from world.settled_water import _shore_mouths
+
+
+def _coast(width=40, height=20, shore=20):
+    """Land west of column ``shore``, sea east of it."""
+    land = np.zeros((height, width), dtype=bool)
+    land[:, :shore] = True
+    return land
+
+
+def test_a_mouth_stops_at_the_coast_and_meets_it_square_on():
+    land = _coast()
+    is_sea = rd.mask_sea(land)
+    # A course running south-east along the shore and over the sea: the old
+    # drawing of a mouth whose sea cell lay diagonally down the coast.
+    course = np.column_stack((np.linspace(14.5, 22.5, 49), np.linspace(4.5, 12.5, 49)))
+    drawn = rd.meet_the_sea(course, is_sea, 1.0, mouth=True)
+    # Nothing but its last point, on the coast, is over the sea.
+    assert not is_sea(drawn[:-1]).any()
+    assert abs(drawn[-1, 0] - 20.0) < 0.01
+    # Its last cell arrives square on to the coast (east), not at a slant.
+    lengths = np.linalg.norm(np.diff(drawn, axis=0), axis=1)
+    back = np.cumsum(lengths[::-1])
+    start = drawn[len(drawn) - 1 - (int(np.searchsorted(back, 1.0)) + 1)]
+    arrival = drawn[-1] - start
+    slant = math.degrees(math.acos(arrival[0] / np.linalg.norm(arrival)))
+    assert slant <= rd.MOUTH_SLANT_DEG + 1.0
+
+
+def test_a_mouth_short_of_a_coast_drawn_further_out_is_carried_on_to_it():
+    land = _coast(shore=22)
+    is_sea = rd.mask_sea(land)
+    course = np.column_stack((np.linspace(10.5, 21.5, 12), np.full(12, 8.5)))
+    drawn = rd.meet_the_sea(course, is_sea, 1.0, mouth=True)
+    assert abs(drawn[-1, 0] - 22.0) < 0.01 and not is_sea(drawn[:-1]).any()
+    # A reach that does not end in the sea is left where it ends.
+    assert np.array_equal(rd.meet_the_sea(course, is_sea, 1.0, mouth=False), course)
+
+
+def test_a_course_the_drawn_coast_crept_over_is_moved_back_onto_land():
+    land = _coast()
+    land[9, 19] = False                      # a nick in the drawn coast
+    is_sea = rd.mask_sea(land)
+    course = np.column_stack((np.full(13, 19.3), np.linspace(3.5, 15.5, 13)))
+    drawn = rd.meet_the_sea(course, is_sea, 1.0, mouth=False)
+    assert not is_sea(drawn).any()
+    assert np.abs(drawn - course).max() <= 0.55
+
+
+def test_a_mouth_across_the_seam_is_followed_round_the_world():
+    land = np.ones((10, 30), dtype=bool)
+    land[:, 2:6] = False                     # sea just east of the seam
+    is_sea = rd.mask_sea(land)
+    course = np.array([[26.5, 4.5], [27.5, 4.5], [28.5, 4.5], [29.5, 4.5], [0.5, 4.5],
+                       [1.5, 4.5], [2.5, 4.5]])
+    drawn = rd.meet_the_sea(course, is_sea, 1.0, mouth=True, width=30)
+    assert np.all((drawn[:, 0] >= 0) & (drawn[:, 0] < 30))
+    assert abs(drawn[-1, 0] - 2.0) < 0.01
+    assert not is_sea(drawn[:-1]).any()
+
+
+def test_a_channel_on_the_shore_enters_the_sea_rather_than_running_along_it():
+    height, width = 6, 8
+    land = _coast(width, height, shore=4).ravel()
+    heads = np.where(land, 10.0, 0.0)
+    grid = SimpleNamespace(h=height, w=width)
+    index = np.arange(height * width).reshape(height, width)
+    adjacent = np.stack([np.roll(np.roll(index, -dy, 0), -dx, 1).ravel()
+                         for dy, dx in ((-1, 0), (-1, 1), (0, 1), (1, 1),
+                                        (1, 0), (1, -1), (0, -1), (-1, -1))])
+    distance = np.ones((8, height * width))
+    down = -np.ones(height * width, dtype=np.int64)
+    # Down the shore column (3), each cell to the one below; an inland cell
+    # into the shore; a shore cell on the author's line keeps its course.
+    for row in range(height - 1):
+        down[index[row, 3]] = index[row + 1, 3]
+    down[index[2, 1]] = index[2, 2]
+    fixed = np.zeros(height * width, dtype=bool)
+    fixed[index[4, 3]] = True
+    routed = _shore_mouths(down, land, heads, adjacent, distance, fixed)
+    for row in range(height - 1):
+        cell = index[row, 3]
+        if fixed[cell]:
+            assert routed[cell] == index[row + 1, 3]
+        else:
+            assert not land[routed[cell]], f"shore cell {row} still runs along the coast"
+    assert routed[index[2, 1]] == index[2, 2]
+    # Every edge still descends.
+    moved = np.flatnonzero(routed != down)
+    assert np.all(heads[routed[moved]] < heads[moved])
+
+
+def _reach(drainage, x0=0.5, samples=rc.SAMPLES_PER_CELL):
+    cells = len(drainage)
+    geometry = np.column_stack((np.linspace(x0, x0 + cells - 1, 1 + samples * (cells - 1)),
+                                np.full(1 + samples * (cells - 1), 0.5)))
+    return {"id": 0, "path": np.arange(cells), "geometry_xy": geometry,
+            "path_drainage_km2": np.asarray(drainage, dtype=float), "upstream_reaches": [1]}
+
+
+def test_the_rivers_drawn_follow_the_scale_and_start_where_they_have_the_water():
+    # 1x of a Full world (27 km a pixel) draws rivers from about 100,000 km2,
+    # each zoom step a quarter of the area.
+    threshold = rd.drawn_threshold_km2(26.6)
+    assert 90_000 < threshold < 110_000
+    assert math.isclose(rd.drawn_threshold_km2(13.3), threshold / 4, rel_tol=1e-9)
+    small = _reach([2_000, 4_000, 8_000, 9_000])
+    growing = _reach([10_000, 40_000, 120_000, 200_000, 300_000])
+    shown = rd.drawn_reaches([small, growing], threshold)
+    assert len(shown) == 1
+    cut = shown[0]
+    # Drawn from the first cell past the threshold, starting narrow.
+    assert np.allclose(cut["geometry_xy"][0], [2.5, 0.5])
+    assert cut["upstream_reaches"] == []
+    # Zoomed in far enough every channel is drawn, whole.
+    deep = rd.drawn_reaches([small, growing], rd.drawn_threshold_km2(0.5))
+    assert len(deep) == 2 and deep[1] is growing
+    # A drainage that dips through a lake does not cut the river twice.
+    dipped = rd.drawn_reaches([_reach([150_000, 90_000, 200_000])], threshold)
+    assert np.allclose(dipped[0]["geometry_xy"][0], [0.5, 0.5])
+
+
+def test_a_tile_reveals_more_rivers_at_each_zoom_level():
+    from world import map_tiles
+    courses = []
+    for k, top in enumerate((5e3, 3e4, 2e5, 1e6)):
+        reach = _reach(np.linspace(top / 10, top, 6), x0=0.5 + 8 * k)
+        drainage = rd.point_drainage(reach, len(reach["geometry_xy"]))
+        courses.append((reach["geometry_xy"], drainage, 1.0))
+    source = SimpleNamespace(courses=courses, level_runs={}, extra_runs=[], runs=[],
+                             radius_km=6371.0, columns=40,
+                             blocked=np.zeros((4, 40), dtype=bool))
+    counts = [len(map_tiles._runs_at(source, 1024 * 2 ** level))
+              for level in range(map_tiles.MAX_LEVEL + 1)]
+    assert counts == sorted(counts) and counts[0] < counts[-1] == 4
+
+
+def test_a_diagonal_step_bends_without_crossing_higher_ground():
+    # A staircase of diagonal steps down a slope, its off-diagonal cells
+    # higher: drawn before as ruled straight legs between cell centres.
+    size = 12
+    z = np.full((size, size), 500.0)
+    for i in range(size):
+        z[i, i] = 400.0 - 20.0 * i
+    path = [i * size + i for i in range(size)]
+    attributes = {"sinuosity_target": 1.4, "confinement": 0.1, "morphology": "meandering"}
+    course = rc.reach_course(path, size, size, attributes=attributes, elevation=z)
+    assert not rc.course_climbs_terrain(course, z)
+    samples = rc.SAMPLES_PER_CELL
+    ruled = 0
+    for leg in range(size - 1):
+        part = course[leg * samples:(leg + 1) * samples + 1]
+        a, b = part[0], part[-1]
+        d = (b - a) / np.linalg.norm(b - a)
+        offset = np.abs((part[:, 0] - a[0]) * d[1] - (part[:, 1] - a[1]) * d[0])
+        ruled += offset.max() < 1e-6
+    assert ruled < (size - 1) // 2

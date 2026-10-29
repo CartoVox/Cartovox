@@ -320,8 +320,7 @@ def _river_overlay(grid, hydro, cfg, supersample=3,
                                   width=max(1, int(round((core + extra) * scale))),
                                   joint="curve")
 
-    reaches = _visible_river_reaches(
-        getattr(hydro, "river_reaches", None) or [], grid.w)
+    reaches = _sheet_river_reaches(grid, hydro, land, target)
     if reaches:
         def stroke_width(reach):
             q = max(float(reach.get("mean_discharge_m3s", 0.0)), 0.01)
@@ -408,6 +407,44 @@ def _river_overlay(grid, hydro, cfg, supersample=3,
         ).astype(np.uint8)
         overlay = Image.fromarray(pixels, mode="RGBA")
     return overlay
+
+
+def _sheet_river_reaches(grid, hydro, land, target):
+    """The reaches a sheet of ``target`` pixels draws, ended at its coast.
+
+    The rivers drawn follow the sheet's scale (world/river_display.py), and
+    each course that reaches the sea stops at the coast this sheet draws,
+    meeting it square on, rather than running on over the water. Courses
+    are in the units of ``grid``, the sheet's own (a denser drawing's
+    reaches are scaled to it).
+    """
+    from .river_display import (drawn_reaches, drawn_threshold_km2, ends_in_sea,
+                                mask_sea, meet_the_sea)
+    reaches = list(getattr(hydro, "river_reaches", None) or [])
+    if not reaches:
+        return []
+    km_per_px = float(grid.dlat_km) * grid.h / max(int(target[1]), 1)
+    # Sheet cells per simulation cell: a denser sheet's grid is the scaled
+    # one, and its saved reaches carry their own drainage and mouths, read
+    # on the simulation's grid (world/upsample.py saved_river_reaches).
+    cell = float(getattr(hydro, "drawing_scale", 1) or 1)
+    native = getattr(hydro, "land", None) if cell == 1 else None
+    field = getattr(hydro, "drainage_km2", None) if cell == 1 else None
+    shown = drawn_reaches(reaches, drawn_threshold_km2(km_per_px), drainage=field)
+    ground = land if land is not None else getattr(hydro, "land", None)
+    if ground is None or np.shape(ground) != (grid.h, grid.w):
+        return shown
+    is_sea = mask_sea(ground)
+    out = []
+    for reach in shown:
+        geometry = reach.get("geometry_xy")
+        if geometry is None or len(geometry) < 2:
+            out.append(reach)
+            continue
+        drawn = meet_the_sea(np.asarray(geometry, dtype=float), is_sea, cell,
+                             mouth=ends_in_sea(reach, native), width=grid.w)
+        out.append(dict(reach, geometry_xy=drawn))
+    return out
 
 
 def _visible_river_reaches(reaches, grid_width):

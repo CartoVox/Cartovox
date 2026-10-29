@@ -1,0 +1,347 @@
+"""Which rivers a map draws at its scale, and where a drawn river meets the sea.
+
+Hydrology owns which cells are channels; this module owns only how many of
+them a drawing inks and how a drawn course ends at the drawn coast. Nothing
+here changes routing, the saved graph, or any reading that looks a river up
+by cell.
+
+**Density.** A cartographer selects rivers by size for the map's scale: a
+world map shows the great rivers, a regional map their tributaries, a local
+map the brooks. The rule here is that a river is drawn from the point where
+the land it drains would cover a square ``SPACING_PX`` pixels on a side of
+the drawing: ``(SPACING_PX * km per pixel) ** 2`` square kilometres. Basins
+that size sit side by side about that far apart, so drawn rivers keep that
+much paper between them however far the map is zoomed, and every zoom step
+of two reveals the rivers draining a quarter of the area. A river's upper
+course below the threshold is left out, so it begins where it has gathered
+enough water to be drawn, as on a printed map; its lower course and every
+reach downstream of a drawn one are always drawn, since drainage only grows
+downstream.
+
+**Mouths.** A river's last routed cell is the sea cell it flows into, so the
+course used to run half a cell past the shore into open water, and wherever
+the sea cell lay diagonally along the shore the course ran along the coast
+before reaching it. A drawn course now stops where it first crosses the
+drawing's own coast; when it reaches the shore at a slant it turns in its
+last cell to meet the coast square on.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Any, Callable, Dict, Iterable, List, Optional
+
+import numpy as np
+
+#: The side, in drawing pixels, of the square the land a river drains must
+#: cover before the river is drawn: about 3 mm on a screen. At 1x a Full
+#: world draws rivers draining 100,000 km2 and more, a Quick one 400,000;
+#: at 4x every channel of a Full world is drawn.
+SPACING_PX = 12.0
+
+#: How far up a river the mouth may be redrawn, and how far past the end of
+#: the course the coast is looked for, in simulation cells.
+MOUTH_REACH_CELLS = 1.0
+MOUTH_SEARCH_CELLS = 1.5
+#: A drawn course that meets the coast more than this far from square on
+#: (degrees from the coast's normal) has its last cell redrawn.
+MOUTH_SLANT_DEG = 35.0
+
+
+def drawn_threshold_km2(km_per_px: float) -> float:
+    """The drainage area a river must reach to be drawn at this scale."""
+    return float(SPACING_PX * max(float(km_per_px), 0.0)) ** 2
+
+
+def km_per_px(radius_km: float, drawing_width_px: float) -> float:
+    """Kilometres per pixel along the equator of a whole-world drawing."""
+    return 2.0 * math.pi * float(radius_km) / max(float(drawing_width_px), 1.0)
+
+
+def paper_km_per_px(km_per_mm: float) -> float:
+    """The kilometres per screen pixel (96 to the inch) a printed sheet of
+    ``km_per_mm`` reads at, so paper keeps the screen's spacing."""
+    return float(km_per_mm) * 25.4 / 96.0
+
+
+def path_drainage(reach: Dict[str, Any], drainage: Optional[np.ndarray]) -> Optional[np.ndarray]:
+    """The drainage area at each routed cell of a reach, if known."""
+    if "path_drainage_km2" in reach:
+        saved = reach["path_drainage_km2"]
+        return None if saved is None else np.asarray(saved, dtype=float)
+    path = reach.get("path")
+    if drainage is None or path is None:
+        return None
+    flat = np.asarray(drainage, dtype=float).reshape(-1)
+    cells = np.asarray(path, dtype=np.int64)
+    if cells.size == 0 or cells.max() >= flat.size or cells.min() < 0:
+        return None
+    return flat[cells]
+
+
+def point_drainage(reach: Dict[str, Any], count: int,
+                   drainage: Optional[np.ndarray] = None) -> Optional[np.ndarray]:
+    """The drainage at each of a course's ``count`` points: each leg reads
+    the cell it leaves, as a running maximum down the reach. None where the
+    drainage is unknown or the course does not sample its legs evenly."""
+    area = path_drainage(reach, drainage)
+    if area is None or area.size < 2 or count < 2:
+        return None
+    legs = area.size - 1
+    samples = (count - 1) // legs
+    if samples < 1 or samples * legs != count - 1:
+        return None
+    area = np.maximum.accumulate(area)
+    return area[np.minimum(np.arange(count) // samples, legs)]
+
+
+def drawn_reaches(reaches: Iterable[Dict[str, Any]], threshold_km2: float, *,
+                  drainage: Optional[np.ndarray] = None) -> List[Dict[str, Any]]:
+    """The reaches drawn at a threshold, each cut to the stretch above it.
+
+    A reach whose drainage is unknown is drawn whole. Returned reaches are
+    shallow copies; a cut one carries its shortened ``geometry_xy``.
+    """
+    shown = []
+    threshold = float(threshold_km2)
+    for reach in reaches:
+        area = path_drainage(reach, drainage)
+        if area is None or area.size == 0 or threshold <= 0.0:
+            shown.append(reach)
+            continue
+        # Drainage only grows downstream along a channel; a lake it passes
+        # can dip it, so read it as its running maximum.
+        area = np.maximum.accumulate(area)
+        if area[-1] < threshold:
+            continue
+        first = int(np.argmax(area >= threshold))
+        if first == 0:
+            shown.append(reach)
+            continue
+        if first >= area.size - 1:
+            continue
+        geometry = reach.get("geometry_xy")
+        if geometry is None:
+            shown.append(reach)
+            continue
+        points = np.asarray(geometry, dtype=float)
+        legs = area.size - 1
+        samples = (len(points) - 1) // legs if legs else 0
+        if samples < 1 or samples * legs != len(points) - 1:
+            shown.append(reach)
+            continue
+        cut = dict(reach)
+        cut["geometry_xy"] = points[first * samples:]
+        # Its own feeders are not drawn, so it starts narrow.
+        cut["upstream_reaches"] = []
+        shown.append(cut)
+    return shown
+
+
+def ends_in_sea(reach: Dict[str, Any], land: Optional[np.ndarray]) -> bool:
+    """Whether the routing ends a reach in the sea: its last cell is not
+    land. A saved reach says so itself (``ends_in_sea``)."""
+    if "ends_in_sea" in reach:
+        return bool(reach["ends_in_sea"])
+    path = reach.get("path")
+    if land is None or path is None or len(path) < 2:
+        return False
+    flat = np.asarray(land, dtype=bool).reshape(-1)
+    last = int(np.asarray(path, dtype=np.int64)[-1])
+    return 0 <= last < flat.size and not bool(flat[last])
+
+
+def mask_sea(land: np.ndarray) -> Callable[[np.ndarray], np.ndarray]:
+    """Whether points (drawing units, one pixel of ``land`` each) are sea."""
+    land = np.asarray(land, dtype=bool)
+    height, width = land.shape
+
+    def is_sea(points: np.ndarray) -> np.ndarray:
+        points = np.asarray(points, dtype=float).reshape(-1, 2)
+        rows = np.clip(np.floor(points[:, 1]).astype(np.int64), 0, height - 1)
+        columns = np.mod(np.floor(points[:, 0]).astype(np.int64), width)
+        return ~land[rows, columns]
+
+    return is_sea
+
+
+def heights_sea(signed: np.ndarray) -> Callable[[np.ndarray], np.ndarray]:
+    """Whether points (cell units) are sea where the coast is drawn from the
+    land-signed heights, bilinear between cell centres (the map's tiles)."""
+    field = np.asarray(signed, dtype=float)
+    height, width = field.shape
+
+    def is_sea(points: np.ndarray) -> np.ndarray:
+        points = np.asarray(points, dtype=float).reshape(-1, 2)
+        x = points[:, 0] - 0.5
+        y = points[:, 1] - 0.5
+        x0, y0 = np.floor(x).astype(np.int64), np.floor(y).astype(np.int64)
+        fx, fy = x - x0, y - y0
+        top, bottom = np.clip(y0, 0, height - 1), np.clip(y0 + 1, 0, height - 1)
+        left, right = np.mod(x0, width), np.mod(x0 + 1, width)
+        value = ((field[top, left] * (1 - fx) + field[top, right] * fx) * (1 - fy)
+                 + (field[bottom, left] * (1 - fx) + field[bottom, right] * fx) * fy)
+        return value <= 0.0
+
+    return is_sea
+
+
+def _crossing(a: np.ndarray, b: np.ndarray, is_sea) -> np.ndarray:
+    """The point between dry ``a`` and wet ``b`` where the coast lies."""
+    low, high = 0.0, 1.0
+    for _ in range(10):
+        middle = 0.5 * (low + high)
+        if is_sea(a + (b - a) * middle)[0]:
+            high = middle
+        else:
+            low = middle
+    return a + (b - a) * high
+
+
+def _coast_normal(point: np.ndarray, is_sea, radius: float) -> Optional[np.ndarray]:
+    """The direction from land to sea at a point on the coast."""
+    angles = np.linspace(0.0, 2.0 * math.pi, 24, endpoint=False)
+    ring = np.column_stack((np.cos(angles), np.sin(angles)))
+    wet = is_sea(point + ring * radius)
+    if wet.all() or not wet.any():
+        return None
+    vector = (ring * np.where(wet, 1.0, -1.0)[:, None]).sum(axis=0)
+    norm = float(np.linalg.norm(vector))
+    return vector / norm if norm > 1e-9 else None
+
+
+def _hermite(p0, m0, p1, m1, count):
+    t = np.linspace(0.0, 1.0, count + 1)[1:, None]
+    t2, t3 = t * t, t * t * t
+    return ((2 * t3 - 3 * t2 + 1) * p0 + (t3 - 2 * t2 + t) * m0
+            + (-2 * t3 + 3 * t2) * p1 + (t3 - t2) * m1)
+
+
+def _march(origin: np.ndarray, direction: np.ndarray, is_sea, cell: float):
+    """The first coast crossing from ``origin`` along ``direction``, within
+    ``MOUTH_SEARCH_CELLS``, or None."""
+    step = direction * cell * 0.1
+    probe = np.asarray(origin, dtype=float).copy()
+    for _ in range(int(MOUTH_SEARCH_CELLS * 10)):
+        ahead = probe + step
+        if is_sea(ahead)[0]:
+            return _crossing(probe, ahead, is_sea)
+        probe = ahead
+    return None
+
+
+def _onto_land(points: np.ndarray, wet: np.ndarray, is_sea, cell: float) -> np.ndarray:
+    """Points over the drawn sea moved inland onto the nearest drawn land.
+
+    The coast a denser drawing draws from the heights runs close inside a
+    low shore cell, and a river routed along that cell sat on it. Each such
+    point steps away from the sea, up to half a cell; one with no land that
+    near stays where it is.
+    """
+    out = points.copy()
+    for index in np.flatnonzero(wet):
+        normal = _coast_normal(out[index], is_sea, 0.5 * cell)
+        if normal is None:
+            continue
+        for k in range(1, 11):
+            trial = out[index] - normal * cell * 0.05 * k
+            if not is_sea(trial)[0]:
+                out[index] = trial - normal * cell * 0.05
+                break
+    return out
+
+
+def _square_on(course: np.ndarray, is_sea, cell: float) -> np.ndarray:
+    """A course ending on the coast, its last cell turned to meet the coast
+    square on when it arrives at a slant."""
+    end = course[-1]
+    lengths = np.linalg.norm(np.diff(course, axis=0), axis=1)
+    back = np.cumsum(lengths[::-1])
+    steps = int(np.searchsorted(back, MOUTH_REACH_CELLS * cell)) + 1
+    start = max(0, len(course) - 1 - steps)
+    origin = course[start]
+    arrival = end - origin
+    distance = float(np.linalg.norm(arrival))
+    normal = _coast_normal(end, is_sea, 0.75 * cell)
+    if normal is None or distance <= 1e-9:
+        return course
+    slant = math.degrees(math.acos(float(np.clip(np.dot(arrival / distance, normal), -1.0, 1.0))))
+    if slant <= MOUTH_SLANT_DEG:
+        return course
+    leaving = course[start + 1] - origin
+    leaving_norm = float(np.linalg.norm(leaving))
+    if leaving_norm <= 1e-9:
+        return course
+    count = max(4, len(course) - 1 - start)
+    # Square on from the point up the river; failing that, halfway between
+    # square on and the way it was going.
+    halfway = normal + arrival / distance
+    for direction in (normal, halfway / max(float(np.linalg.norm(halfway)), 1e-9)):
+        target = _march(origin, direction, is_sea, cell)
+        if target is None:
+            continue
+        span = float(np.linalg.norm(target - origin))
+        if span <= 1e-9:
+            continue
+        bend = _hermite(origin, leaving / leaving_norm * span, target, direction * span, count)
+        if not is_sea(bend[:-1]).any():
+            return np.vstack([course[: start + 1], bend])
+    return course
+
+
+def meet_the_sea(points: np.ndarray, is_sea, cell: float, *,
+                 mouth: bool, width: Optional[float] = None) -> np.ndarray:
+    """A drawn course kept on the drawing's land and ended at its coast.
+
+    ``points`` are in drawing units, ``cell`` the drawing units of one
+    simulation cell. ``mouth`` says the routing ends this reach in the sea:
+    the course stops where it first crosses the coast for good, or is
+    carried on to a coast drawn beyond its last point, and its last cell
+    meets the coast square on. A course that never touches the sea, and is
+    no mouth, is returned as it is. ``width``, the drawing's width, says the
+    course wraps round the world: it is followed across the seam and
+    returned wrapped.
+    """
+    points = np.asarray(points, dtype=float)
+    if len(points) < 2 or cell <= 0.0:
+        return points
+    if width:
+        points = points.copy()
+        jumps = np.diff(points[:, 0])
+        shift = np.where(jumps > width / 2, -width, np.where(jumps < -width / 2, width, 0.0))
+        points[1:, 0] += np.cumsum(shift)
+        drawn = _meet_the_sea(points, is_sea, cell, mouth)
+        drawn[:, 0] = np.mod(drawn[:, 0], width)
+        return drawn
+    return _meet_the_sea(points, is_sea, cell, mouth)
+
+
+def _meet_the_sea(points: np.ndarray, is_sea, cell: float, mouth: bool) -> np.ndarray:
+    wet = is_sea(points)
+    if not wet.any() and not mouth:
+        return points
+    # The final run over water is the mouth; anything wetter before it is a
+    # course the drawn coast crept over.
+    final = len(points)
+    while final > 0 and wet[final - 1]:
+        final -= 1
+    if final == 0:
+        return points
+    if wet[:final].any():
+        points = np.vstack([_onto_land(points[:final], wet[:final], is_sea, cell),
+                            points[final:]])
+    if final < len(points):
+        course = np.vstack([points[:final],
+                            _crossing(points[final - 1], points[final], is_sea)])
+    elif mouth:
+        # The drawn coast lies past the routed sea cell's centre: carry the
+        # river on along its last leg to it.
+        tangent = points[-1] - points[-2]
+        norm = float(np.linalg.norm(tangent))
+        target = _march(points[-1], tangent / norm, is_sea, cell) if norm > 1e-9 else None
+        if target is None:
+            return points
+        course = np.vstack([points, target])
+    else:
+        return points
+    return _square_on(course, is_sea, cell) if mouth else course

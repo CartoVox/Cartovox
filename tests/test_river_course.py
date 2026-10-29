@@ -239,6 +239,7 @@ def test_dynamic_and_vector_views_never_paint_the_polar_boundary_connector():
     builder.shape=z.shape;builder.width=1000;builder._reaches=[dict(geometry_xy=course.tolist(),stream_order=2)]
     builder.ids=lambda name:name;builder.width_of=lambda value:value;builder.inks={'river':'blue'}
     builder.lens=SimpleNamespace(lines=lambda lines,**kw:captured.extend(lines) or [])
+    builder.box=(0.,0.,1000.,500.);builder.source=SimpleNamespace(radius_km=6371.,elevation=z)
     builder.rivers()
     assert len(captured)==2
     assert all(np.ptp(part[:,0]) == 0 for part in captured)

@@ -39,7 +39,8 @@ BLEED = 2
 #: 5: their edges wander by a seeded warp, so a lone cell is no disc.
 #: 6: crisp coasts (a smoothed land sign, the author's drawn edges), each
 #: side's heights apart, a bleed.
-VERSION = 6
+#: 7: rivers drawn by zoom level, ended at the drawn coast.
+VERSION = 7
 VIEWS = frozenset(("relief", "biomes"))
 CACHE_BYTES = 128 * 1024 * 1024
 #: Tile pixels per simulation cell from which class edges are smoothed. Below
@@ -129,8 +130,10 @@ def _source(world_dir: str, stamp: str):
     from .upsample import load_scaled_world
     from .render_studio import Source
     from .lake_display import select_lakes_for_display
+    from .sea_basins import land_heights
     from .deltas import fan_coverage, plain_mask, drawing_sites, distributaries
-    from .render import _split_wrapped_geometry, _visible_river_reaches
+    from .render import _split_wrapped_geometry
+    from .river_display import ends_in_sea, heights_sea, meet_the_sea, point_drainage
     from .dynamic_map_controls import dynamic_map_spec
 
     grid, cfg, z, land, hydro, _biomes, _canopy = load_scaled_world(world_dir, 1)
@@ -156,25 +159,41 @@ def _source(world_dir: str, stamp: str):
     # sample it. A reach's course and a delta's arms are drawn that way
     # already (world/river_course.py, world/deltas.py); only a traced channel
     # sits on cell centres at whole numbers and moves half a cell.
-    source.runs = []
-    for reach in _visible_river_reaches(hydro.river_reaches, grid.w):
+    # Each course ends at the coast the tiles draw, where the land-signed
+    # heights cross the datum (world/river_display.py), and carries the
+    # drainage at each of its points, so a tile draws the rivers its scale
+    # calls for (``_runs_at``).
+    source.blocked = blocked
+    source.courses = []
+    is_sea = heights_sea(land_heights(source))
+    for reach in hydro.river_reaches:
         q = max(float(reach.get("mean_discharge_m3s", 0)), 0.01)
         order = max(int(reach.get("stream_order", 1)), 1)
         weight = float(np.clip(0.48 + 0.18 * order + 0.16 * np.log10(q + 1), 0.62, 2.8))
-        for points in _split_wrapped_geometry(reach["geometry_xy"], grid.w, excluded=blocked):
-            source.runs.append((np.asarray(points, dtype=float), weight))
+        geometry = np.asarray(reach["geometry_xy"], dtype=float)
+        drainage = point_drainage(reach, len(geometry))
+        points = meet_the_sea(geometry, is_sea, 1.0, mouth=ends_in_sea(reach, None),
+                              width=grid.w)
+        if drainage is not None:
+            drainage = drainage[np.minimum(np.arange(len(points)), len(drainage) - 1)]
+        source.courses.append((points, drainage, weight))
+    source.level_runs = {}
+    source.runs = []
+    for points, _drainage, weight in source.courses:
+        for part in _split_wrapped_geometry(points, grid.w, excluded=blocked):
+            source.runs.append((np.asarray(part, dtype=float), weight))
+    source.extra_runs = []
     if not source.runs and np.any(source.is_river):
         # Older archives without a reach graph still carry a routed channel
         # mask. Render Studio traces that saved network without inventing it.
         from .render_studio import trace_channels
         for chain in trace_channels(source):
             for points in _split_wrapped_geometry(chain["points"], grid.w, excluded=blocked):
-                source.runs.append((np.asarray(points) + 0.5, 0.8))
+                source.extra_runs.append((np.asarray(points) + 0.5, 0.8))
     for site in drawing_sites(grid, hydro):
         for points in distributaries(grid, land, site, blocked=blocked):
-            source.runs.append((np.asarray(points, dtype=float), 0.8))
-    # Each run's extent in cells, so a tile skips the runs it cannot meet.
-    source.run_boxes = [(points.min(axis=0), points.max(axis=0)) for points, _ in source.runs]
+            source.extra_runs.append((np.asarray(points, dtype=float), 0.8))
+    source.runs.extend(source.extra_runs)
     # Crisp coasts and lakes (VERSION 6): a smoothed sign for each edge,
     # each side's own heights, the author's drawn edges.
     from .sea_basins import land_heights
@@ -457,22 +476,56 @@ def _project_run(points, projection, bounds, source):
     return result
 
 
-def _projected_runs(source, projection):
-    """Keep one set of projected courses while neighbouring tiles load."""
+def _runs_at(source, sheet_width: int):
+    """The runs a tile draws on a world sheet ``sheet_width`` pixels wide.
+
+    Rivers are drawn from where the land they drain would cover a square
+    of the tile's pixels (world/river_display.py): a world view shows the
+    great rivers, and each zoom step reveals the rivers draining a quarter
+    of the area. Kept per zoom level while the source is.
+    """
+    courses = getattr(source, "courses", None)
+    if courses is None:
+        return source.runs
     with _LOCK:
-        return _project_courses(source, projection)
+        runs = source.level_runs.get(sheet_width)
+        if runs is not None:
+            return runs
+    from .render import _split_wrapped_geometry
+    from .river_display import drawn_threshold_km2, km_per_px
+    threshold = drawn_threshold_km2(km_per_px(source.radius_km, sheet_width))
+    runs = []
+    for points, drainage, weight in courses:
+        if drainage is not None:
+            reached = np.maximum.accumulate(drainage) >= threshold
+            if not reached[-1]:
+                continue
+            points = points[int(np.argmax(reached)):]
+        for part in _split_wrapped_geometry(points, source.columns, excluded=source.blocked):
+            runs.append((np.asarray(part, dtype=float), weight))
+    runs.extend(source.extra_runs)
+    with _LOCK:
+        source.level_runs[sheet_width] = runs
+    return runs
 
 
-def _project_courses(source, projection):
-    if getattr(source, 'course_projection', None) != projection:
+def _projected_runs(source, projection, sheet_width=None):
+    """Keep one set of projected courses while neighbouring tiles load."""
+    runs = source.runs if sheet_width is None else _runs_at(source, sheet_width)
+    with _LOCK:
+        return _project_courses(source, projection, runs, sheet_width)
+
+
+def _project_courses(source, projection, runs, sheet_width=None):
+    if getattr(source, 'course_projection', None) != (projection, sheet_width):
         whole = {'width':1024, 'height':512, 'x':0, 'y':0, 'clip_width':1024, 'clip_height':512}
         courses = []
-        for points, weight in source.runs:
+        for points, weight in runs:
             for segment in _project_run(points, projection, whole, source):
                 points = segment / (1024, 512)
                 courses.append((points, weight, points.min(axis=0), points.max(axis=0)))
         source.projected_courses = courses
-        source.course_projection = projection
+        source.course_projection = (projection, sheet_width)
     return source.projected_courses
 
 
@@ -696,7 +749,7 @@ def _draw(source, view: str, bounds: dict, options: dict):
     if projection != 'equirectangular' and options['rivers']:
         low = np.array((bounds['x'] - 8, bounds['y'] - 8)) / (bounds['width'], bounds['height'])
         high = np.array((bounds['x'] + TILE_SIZE + 8, bounds['y'] + TILE_SIZE + 8)) / (bounds['width'], bounds['height'])
-        for points, weight, minimum, maximum in _projected_runs(source, projection):
+        for points, weight, minimum, maximum in _projected_runs(source, projection, bounds["width"]):
             if np.any(maximum < low) or np.any(minimum > high):
                 continue
             p = points * (bounds['width'], bounds['height']) - (bounds['x'], bounds['y'])
@@ -704,8 +757,11 @@ def _draw(source, view: str, bounds: dict, options: dict):
                           'width': weight, 'kind': 'rivers'})
     reach = np.array((bounds["x"] - 8, bounds["y"] - 8,
                       bounds["x"] + TILE_SIZE + 8, bounds["y"] + TILE_SIZE + 8)) / scale
-    runs = zip(source.runs, source.run_boxes)
-    for (points, weight), (low, high) in runs if options["rivers"] and projection == 'equirectangular' else []:
+    runs = (_runs_at(source, bounds["width"]) if options["rivers"]
+            and projection == 'equirectangular' else [])
+    for points, weight in runs:
+        # Its extent in cells, so a tile skips the runs it cannot meet.
+        low, high = points.min(axis=0), points.max(axis=0)
         # A seam-cut course may be needed at the other edge of the world.
         for turn in (-1, 0, 1):
             shift = turn * source.columns

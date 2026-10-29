@@ -48,7 +48,9 @@ SCALED_RENDER_CACHE_SCHEMA_VERSION = 3
 #: planet's saved radius, not Earth's.
 #: 30: the coast is drawn where the land-signed heights cross the datum
 #: (``upsample_coast``), not along the cells' edges.
-SCALED_RENDER_VERSION = 30
+#: 31: the rivers drawn follow the sheet's scale, end at its coast square on
+#: and bend through their diagonal steps (world/river_display.py).
+SCALED_RENDER_VERSION = 31
 SCALED_CACHE_MAX_BYTES = 512 * 1024 * 1024
 SCALED_CACHE_MIN_EVICTION_AGE_SECONDS = 60
 
@@ -2182,6 +2184,7 @@ def load_scaled_world(world_dir: str, scale: int = 1, *, need_biomes: bool = Fal
     simulation_grid = Grid(width // scale, height // scale, grid.radius_km)
     hydro.river_reaches = saved_river_reaches(
         world_dir, simulation_grid, scale=scale)
+    hydro.drawing_scale = scale
     # The deltas the build recorded, drawn where the build drew them.
     from .deltas import attach_saved
     attach_saved(hydro, summary, scale, (simulation_grid.h, simulation_grid.w))
@@ -2427,12 +2430,19 @@ def saved_river_reaches(world_dir: str, grid, *, scale: int = 1, select=None) ->
                                     channel=fields.get("is_river"),
                                     drainage=fields.get("drainage"))
                      if receiver is not None else [start_cell, end_cell])
+        path = np.asarray([int(v) for v in cells], dtype=np.int64)
         rebuilt.append({
             "id": int(reach.get("id", len(rebuilt))),
             "upstream_reaches": [int(v) for v in reach.get("upstream_reaches", []) or []],
             "downstream_reach": int(reach.get("downstream_reach", -1)),
             "stream_order": int(reach.get("stream_order", 1)),
-            "path": np.asarray([int(v) for v in cells], dtype=np.int64),
+            "path": path,
+            # What a drawing needs to choose and end its rivers on the
+            # simulation's grid (world/river_display.py).
+            "path_drainage_km2": (fields["drainage"].reshape(-1)[path]
+                                  if "drainage" in fields else None),
+            "ends_in_sea": ("land" in fields
+                            and not bool(fields["land"].reshape(-1)[path[-1]])),
             "morphology": str(reach.get("morphology", "unknown")),
             "sinuosity_target": float(reach.get("sinuosity_target", 1.0) or 1.0),
             "confinement": float(reach.get("confinement", 0.5) or 0.0),

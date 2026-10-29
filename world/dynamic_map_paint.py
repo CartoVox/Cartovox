@@ -755,6 +755,19 @@ def _paint_rivers(rgb: np.ndarray, grid: Grid,
     return rgb * (1.0 - alpha) + river_color * alpha
 
 
+def _saved_land(world_dir: str, shape) -> np.ndarray | None:
+    """The world's saved land mask, if it has one of this shape."""
+    import os
+    try:
+        with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
+            if "land" not in data.files:
+                return None
+            land = np.asarray(data["land"], dtype=bool)
+    except (OSError, ValueError):
+        return None
+    return land if land.shape == tuple(shape) else None
+
+
 def _draw_river_reaches(image: Image.Image, world_dir: str | None,
                         scale: int, frame=None) -> Image.Image | None:
     """Draw the saved reach graph as lines whose weight follows discharge.
@@ -782,6 +795,22 @@ def _draw_river_reaches(image: Image.Image, world_dir: str | None,
     reaches = saved_river_reaches(world_dir, grid, scale=scale)
     if not reaches:
         return None
+    # The rivers this map's scale calls for (world/river_display.py), and on
+    # the world's own sheet each ended at the cell coast it paints.
+    from .river_display import (drawn_reaches, drawn_threshold_km2, mask_sea,
+                                meet_the_sea)
+    km_per_px = float(np.mean(frame.cell_height_km)) / max(int(scale), 1)
+    reaches = drawn_reaches(reaches, drawn_threshold_km2(km_per_px))
+    if frame.same_grid(world):
+        land = _saved_land(world_dir, (grid.h, grid.w))
+        if land is not None:
+            is_sea = mask_sea(land)
+            cells = float(max(int(scale), 1))
+            reaches = [dict(row, geometry_xy=meet_the_sea(
+                np.asarray(row["geometry_xy"], dtype=float),
+                lambda points: is_sea(np.asarray(points, dtype=float) / cells), cells,
+                mouth=bool(row.get("ends_in_sea")), width=image.width))
+                for row in reaches]
     overlay = Image.new("RGBA", image.size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay, "RGBA")
     discharges = [max(float(row.get("mean_discharge_m3s") or 0.0), 0.0)

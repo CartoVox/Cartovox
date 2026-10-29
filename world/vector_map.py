@@ -946,16 +946,23 @@ class _Builder:
 
     def rivers(self) -> Layer:
         layer = Layer(self.ids("Rivers"), "Rivers")
-        reaches = self.reaches()
-        # A small sheet keeps the rivers that carry a name's worth of water;
-        # the first-order rills are a blue wash below A2.
-        lowest = 1 if self.width >= PAPER_MM["a2"] * PT_PER_MM else 2
+        # The rivers the paper's scale calls for, each ended at the coast the
+        # sheet traces from the heights (world/river_display.py).
+        from .river_display import (drawn_reaches, drawn_threshold_km2, ends_in_sea,
+                                    heights_sea, meet_the_sea, paper_km_per_px)
+        map_mm = self.box[2] / PT_PER_MM
+        threshold = drawn_threshold_km2(paper_km_per_px(
+            2.0 * math.pi * float(self.source.radius_km) / map_mm))
+        reaches = drawn_reaches(self.reaches(), threshold)
+        is_sea = heights_sea(land_heights(self.source))
         by_order: Dict[int, List[np.ndarray]] = {}
         for reach in reaches:
             order = int(reach.get("stream_order", 1))
             points = np.asarray(reach.get("geometry_xy") or [], dtype=np.float64)
-            if order < lowest or len(points) < 2:
+            if len(points) < 2:
                 continue
+            points = meet_the_sea(points, is_sea, 1.0, mouth=ends_in_sea(reach, None),
+                                  width=self.shape[1])
             from .river_course import projected_parts
             for part in projected_parts(points, self.shape[1], self.shape[0]):
                 part = np.asarray(part)

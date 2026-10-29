@@ -557,12 +557,15 @@ class SavedWorldRenderTests(unittest.TestCase):
                 "end": {"row": 18, "column": 46},
             }],
         }), encoding="utf-8")
-        with Image.open(render_scaled_source(self.world, "relief", 2)) as image:
-            with_river = np.asarray(image).copy()
+        # Every river is drawn, whatever this small sheet's scale would
+        # leave out (world/river_display.py).
+        with patch("world.river_display.SPACING_PX", 0.0):
+            with Image.open(render_scaled_source(self.world, "relief", 2)) as image:
+                with_river = np.asarray(image).copy()
 
-        graph.write_text(json.dumps({"river_reaches": []}), encoding="utf-8")
-        with Image.open(render_scaled_source(self.world, "relief", 2)) as image:
-            without_river = np.asarray(image).copy()
+            graph.write_text(json.dumps({"river_reaches": []}), encoding="utf-8")
+            with Image.open(render_scaled_source(self.world, "relief", 2)) as image:
+                without_river = np.asarray(image).copy()
 
         self.assertGreater(
             int(np.count_nonzero(with_river != without_river)), 20)
