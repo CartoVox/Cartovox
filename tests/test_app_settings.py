@@ -237,6 +237,8 @@ PREFIXED_STATE_OWNERSHIP = {
         "world-exploration.js", CLEAR, "per-world overlay choices"),
     "cartovox.depositsOverlay.": (
         "deposits-layer.js", CLEAR, "per-world deposits layer choices"),
+    "cartovox.mapSymbols.": (
+        "map-symbols.js", CLEAR, "per-world choice to draw the map symbols"),
     "cartovox.mapMeasurements.v1.": (
         "map-measurement.js", RETAIN,
         "finished map measurements, per world -- the author's own work"),

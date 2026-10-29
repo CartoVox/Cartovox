@@ -10,6 +10,7 @@ from studio_routes.map_views import get_map_views
 from studio_routes.continent_reads import (
     get_continent_cell, get_continent_map, get_continent_overlays, get_continent_tile,
 )
+from studio_routes.map_symbols import get_map_symbols
 from studio_routes.observatory import get_observatory
 from studio_routes.map_measurements import get_map_measurements
 from studio_routes.place_finder import get_place_finder, get_place_shortlists
@@ -215,6 +216,7 @@ WORLD_READ_ROUTES = (
                  get_satellite_clouds_info),
     _world_route("/api/worlds/{world_id}/satellite-clouds", "satellite-clouds",
                  get_satellite_clouds),
+    _world_route("/api/worlds/{world_id}/map-symbols", "map-symbols", get_map_symbols),
     _world_route("/api/worlds/{world_id}/cartographer-packs",
                  "cartographer-packs", get_cartographer_packs),
     _world_route("/api/worlds/{world_id}/health", "health", get_health),

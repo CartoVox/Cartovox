@@ -4989,6 +4989,8 @@
                       <label class="map-lettering-size"><span data-i18n="Text size">Text size</span><input id="map-lettering-textSize" type="range" min="0.6" max="1.8" step="0.1" value="1"></label>
                       <label class="map-lettering-size"><span data-i18n="Symbol size">Symbol size</span><input id="map-lettering-iconSize" type="range" min="0.6" max="1.8" step="0.1" value="1"></label>
                     </fieldset>
+                    <label class="map-detail-control map-symbols-control"
+                           title="Mountains, forests, marshes, dunes and the rest drawn as symbols that stay sharp at every zoom; zooming in adds smaller ones between them" data-i18n-attrs="title"><input type="checkbox" id="map-symbols-toggle" disabled><span data-i18n="Map symbols">Map symbols</span></label>
                     <label class="map-detail-control map-keep-view-control"><input type="checkbox" id="map-keep-view" checked><span data-i18n="Keep position between matching projections">Keep position between matching projections</span></label>
                     <label class="map-detail-control" for="map-style-select">
                       <span data-i18n="Map look">Map look</span>
@@ -9061,6 +9063,7 @@
   <script src="codex-browser.js" defer></script>
   <script src="world-exploration.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="deposits-layer.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="map-symbols.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-political-layers.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="world-hotspots.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="atlas-browser.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

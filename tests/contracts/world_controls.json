@@ -422,6 +422,7 @@
     "map-satellite-season": "MODE:view",
     "map-shallows-select": "MODE:view",
     "map-style-select": "MODE:view",
+    "map-symbols-toggle": "MODE:view",
     "map-tasks": "MODE:library",
     "map-tools-menu": "PERSISTENT",
     "map-view-menu": "PERSISTENT",
