@@ -205,6 +205,25 @@ This note grows as the work lands.
   even slopes and across flat ground; they wander as they do on the world
   map. The detail view draws the main rivers first and the small streams as
   you zoom further in, and every river meets the coast at its mouth.
+- A river no longer seems to stop in the middle of open ground. Where it
+  runs through a small lake the map does not paint, its line now carries on
+  across the lake to the river that leaves it, and a lake that is the end of
+  a river (one with no way out, gathering the water of a sizeable basin) is
+  now painted, however small, so the river visibly ends in it. This holds on
+  the relief and biome sheets, the World map at every zoom and the
+  illustrated atlas plates.
+- Rivers on Quick worlds no longer zigzag. A river heading between two
+  compass directions used to be drawn as a sawtooth, one kink for every cell
+  of the map; it is now drawn as the smooth line it follows, still through
+  every place it flows, and its bends are gentler and come in more
+  gradually, most noticeably on short stretches between tributaries.
+- Rivers cut through low rims and filled hollows, where the world opens a
+  way out for trapped water, now wander like other rivers instead of running
+  ruled straight for hundreds of kilometres. Maps and exports
+- Real-detail regions now show the world's lakes, each with a shoreline that
+  follows the finer ground, and their rivers stop at the lake shore. Before,
+  a lake vanished in real detail and rivers ran in straight lines across its
+  dry bed.
 
 ## Saving, updating and the Library
 
