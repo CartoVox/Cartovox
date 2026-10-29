@@ -17,6 +17,11 @@
   Each is written as ``standard/<tile>.npz`` with fixed archive dates and
   the world's own field types, and its digest goes in the record, so the
   tiles are the same bytes on any number of workers in any order.
+* **The water, once the ground is built** (phase C4). A second pass of the
+  pool routes each tile's water on the ground every tile stored
+  (world/continent_hydrology.py) and writes ``standard/water/<tile>.npz``;
+  the continent's reach graph is traced from them (``standard/reaches.npz``).
+  A change to the water's rules routes the water again on the same ground.
 * **Resumable.** The record is written as each tile is finished. A cancelled
   or interrupted generation keeps its finished tiles and builds only the
   rest when asked again, while the world and the rules are unchanged.
@@ -54,6 +59,8 @@ TRASH_DAYS = 7
 #: A tile's archive: its window's fields, the cells it stores and where its
 #: window lies on the frame.
 TILE_SUFFIX = ".npz"
+#: Where a level keeps its tiles' water archives.
+WATER_DIR = "water"
 
 #: The terrain and geology fields a tile keeps, with the world archive's type
 #: for each (the climate's are world/continent_climate.py's).
@@ -68,10 +75,17 @@ TILE_FIELDS = {
 }
 
 
-def stored_fields() -> Dict[str, Any]:
-    """Every field a tile keeps, with its type: terrain, geology, climate."""
+def ground_fields() -> Dict[str, Any]:
+    """The fields a tile's ground archive keeps: terrain, geology, climate."""
     from .continent_climate import TILE_FIELDS as CLIMATE_FIELDS
     return {**TILE_FIELDS, **CLIMATE_FIELDS}
+
+
+def stored_fields() -> Dict[str, Any]:
+    """Every field a tile keeps, with its type: its ground's, and the water
+    routed once every tile's ground is built (its water archive)."""
+    from .continent_hydrology import TILE_FIELDS as WATER_FIELDS
+    return {**ground_fields(), **WATER_FIELDS}
 
 
 #: Bins of the stream-power survey: log-spaced from 1e-7 to 1e4, so the
@@ -98,6 +112,18 @@ def continent_dir(world_dir: str, number: int) -> str:
 
 def tile_path(world_dir: str, number: int, tile_id: str, level: str = LEVEL) -> str:
     return os.path.join(continent_dir(world_dir, number), level, f"{tile_id}{TILE_SUFFIX}")
+
+
+def water_path(world_dir: str, number: int, tile_id: str, level: str = LEVEL) -> str:
+    """A tile's water archive, beside its ground's (phase C4): written once
+    every tile's ground is built, so the ground archives are only read."""
+    return os.path.join(continent_dir(world_dir, number), level, WATER_DIR,
+                        f"{tile_id}{TILE_SUFFIX}")
+
+
+def reaches_path(world_dir: str, number: int, level: str = LEVEL) -> str:
+    """The continent's reach graph (world/continent_hydrology.py)."""
+    return os.path.join(continent_dir(world_dir, number), level, f"reaches{TILE_SUFFIX}")
 
 
 # ---------------------------------------------------------------------------
@@ -169,13 +195,16 @@ def world_inputs(world_dir: str, grid, scale_land: np.ndarray) -> Dict[str, Any]
     from .continent_climate import world_aids as climate_aids
     from .continent_geology import FIELDS as GEOLOGY_FIELDS
     from .continent_geology import world_aids
+    from .continent_hydrology import FIELDS as WATER_FIELDS
+    from .continent_hydrology import order_law, world_deltas
+    from .continent_hydrology import world_aids as water_aids
     from .continent_terrain import FIELDS as TERRAIN_FIELDS
     from .continent_terrain import continent_scales
     from .manifest import read_json
     frames = tuple(f"season_{s}_{q}" for s in SEASONS
                    for q in ("temperature", "precip_raw", "wind_u", "wind_v"))
     names = tuple(dict.fromkeys((*TERRAIN_FIELDS, *GEOLOGY_FIELDS, *CLIMATE_FIELDS, *frames,
-                                 "terrain_slope_m_m")))
+                                 *WATER_FIELDS, "terrain_slope_m_m")))
     with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
         fields = {name: np.asarray(data[name]) for name in names if name in data.files}
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
@@ -193,8 +222,12 @@ def world_inputs(world_dir: str, grid, scale_land: np.ndarray) -> Dict[str, Any]
     # The half-resolution frames are read through the aids from here on.
     for name in frames:
         fields.pop(name, None)
+    water = {"order_fit": list(order_law(fields)),
+             "deltas": world_deltas(read_json(os.path.join(world_dir, "world_summary.json"), {})
+                                    or {})}
+    fields.update(water_aids(world_dir, fields))
     scales = continent_scales(fields, np.asarray(scale_land, dtype=bool))
-    return {"grid": grid, "fields": fields, "config": config,
+    return {"grid": grid, "fields": fields, "config": config, "water": water,
             "ridge": {"scales": ridge.get("scales") or {},
                       "evidence_threshold": ridge.get("evidence_threshold"),
                       "height_floor_m": ridge.get("height_floor_m")},
@@ -212,7 +245,8 @@ def _tasks(world_dir: str, number: int, cf, inputs, scales, mode: str,
            path_for: Optional[Callable[[str], str]] = None) -> List[Dict[str, Any]]:
     """One self-contained task per tile: the world cut to its footprint.
     ``path_for(tile_id)`` is where each tile is written (by default the
-    continent's Standard tiles)."""
+    continent's Standard tiles). A water task (``mode`` "water") also names
+    every tile's ground archive, which it reads round its window."""
     from .continent_tiles import TileWindow, world_crop_for
     grid = inputs["grid"]
     frame = cf.frame
@@ -234,8 +268,13 @@ def _tasks(world_dir: str, number: int, cf, inputs, scales, mode: str,
             "config": inputs["config"], "seed": int(inputs["seed"]), "scales": dict(scales),
             "ridge": inputs["ridge"], "landform_thresholds": inputs["landform_thresholds"],
             "season_weights": inputs["season_weights"], "season_samples": inputs["season_samples"],
-            "path": (path_for(tile["id"]) if path_for is not None
+            "path": (water_path(world_dir, number, tile["id"]) if mode == "water"
+                     else path_for(tile["id"]) if path_for is not None
                      else tile_path(world_dir, number, tile["id"])),
+            "water": dict(inputs.get("water") or {},
+                          world_seed=int(inputs["config"].get("seed") or 0),
+                          archives=[(t["id"], tile_path(world_dir, number, t["id"]))
+                                    for t in cf.tiles] if mode == "water" else []),
         })
     return out
 
@@ -275,6 +314,8 @@ def run_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
     owned = window.ownership(crop, task["listed"], task["tile_cells"])
     cfg, _report = load_saved_config(task["config"])
     timings: Dict[str, float] = {"window": round(time.perf_counter() - started, 4)}
+    if task["mode"] == "water":
+        return _run_water(task, window, crop, owned, cfg, started, timings)
     if task["mode"] == "survey":
         power = survey_power(window, crop, cfg, seed=task["seed"], scales=task["scales"],
                              owned=owned)
@@ -300,7 +341,7 @@ def run_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
         # first step, world/region_generation.py), so maps can say so.
         arrays["detail"] = detail_bytes(task["detail"])
     merged = {**ground, **geology, **climate}
-    for name, dtype in stored_fields().items():
+    for name, dtype in ground_fields().items():
         value = np.asarray(merged[name])
         if dtype == np.float16:
             value = np.clip(value, -65000.0, 65000.0)
@@ -318,6 +359,40 @@ def run_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
             "seconds": round(time.perf_counter() - started, 3), "timings": timings,
             "peak_rss_bytes": _peak_rss_bytes(),
             "coast_forms": ground.get("coast_forms")}
+
+
+def _run_water(task, window, crop, owned, cfg, started, timings) -> Dict[str, Any]:
+    """Route one tile's water on the ground every tile stored and write its
+    water archive (world/continent_hydrology.py)."""
+    from .continent_hydrology import TILE_FIELDS as WATER_FIELDS
+    from .continent_hydrology import assemble, tile_water
+    water = task["water"]
+    clock = time.perf_counter()
+    ground = assemble(window, crop, water["archives"])
+    timings["assemble"] = round(time.perf_counter() - clock, 4)
+    result = tile_water(window, crop, ground, cfg, seed=water["world_seed"],
+                        corridor_seed=task["seed"],
+                        order_fit=water["order_fit"], deltas=water["deltas"],
+                        weights=task["season_weights"], samples=task["season_samples"],
+                        timings=timings)
+    arrays = {"owned": owned,
+              "window": np.array([window.row0, window.row1, window.col0, window.col1,
+                                  window.factor], dtype=np.int64)}
+    for name, dtype in WATER_FIELDS.items():
+        value = np.asarray(result[name])
+        if dtype == np.float16:
+            value = np.clip(value, -65000.0, 65000.0)
+        value = value.astype(dtype)
+        arrays[name] = np.where(owned, value, np.zeros((), dtype=dtype)).astype(dtype)
+    clock = time.perf_counter()
+    digest = write_archive(task["path"], arrays)
+    timings["write"] = round(time.perf_counter() - clock, 4)
+    lakes = [r for r in result["lake_records"] if owned.flat[r["pit"]]]
+    return {"id": task["tile"]["id"], "digest": digest, "bytes": os.path.getsize(task["path"]),
+            "seconds": round(time.perf_counter() - started, 3), "timings": timings,
+            "peak_rss_bytes": _peak_rss_bytes(),
+            "hollow_lakes": {"open": sum(r["regime"] == "open" for r in lakes),
+                             "closed": sum(r["regime"] != "open" for r in lakes)}}
 
 
 # ---------------------------------------------------------------------------
@@ -454,7 +529,16 @@ def generate(world_dir: str, number: int, *, progress: Optional[Callable[[float,
         # Nothing of an older build is reused: its tiles were made from
         # another world or by other rules.
         shutil.rmtree(os.path.join(continent_dir(world_dir, number), LEVEL), ignore_errors=True)
-    if scales is not None and len(kept) == len(cf.tiles) and isinstance(stored, Mapping):
+    from .continent_hydrology import WATER_ALGORITHM
+    watered = {tile_id for tile_id, tile in kept.items()
+               if tile.get("water_algorithm") == WATER_ALGORITHM and tile.get("water_digest")
+               and file_digest(
+                   water_path(world_dir, number, tile_id)) == tile["water_digest"]}
+    reaches_kept = len(watered) == len(cf.tiles) and isinstance(stored, Mapping) and bool(
+        (stored.get("generation") or {}).get("reaches", {}).get("digest")) and file_digest(
+        reaches_path(world_dir, number)) == stored["generation"]["reaches"]["digest"]
+    if (scales is not None and len(kept) == len(cf.tiles) and len(watered) == len(cf.tiles)
+            and reaches_kept and isinstance(stored, Mapping)):
         # Every tile is built and unchanged: nothing to read or do.
         record = {**stored, "status": "generated", "generated_levels": [LEVEL]}
         if stored.get("status") != "generated":
@@ -522,7 +606,7 @@ def generate(world_dir: str, number: int, *, progress: Optional[Callable[[float,
         built.append(result)
         publish()
         done = len(kept) + len(built)
-        progress(0.1 + 0.9 * done / max(1, len(cf.tiles)),
+        progress(0.1 + 0.5 * done / max(1, len(cf.tiles)),
                  f"Building the continent map: tile {done} of {len(cf.tiles)}")
 
     try:
@@ -533,14 +617,52 @@ def generate(world_dir: str, number: int, *, progress: Optional[Callable[[float,
         publish()
         raise
     generation["timings"]["build_seconds"] = round(time.perf_counter() - build_started, 3)
+
+    # -- the water, once every tile's ground is stored -----------------------
+    water_started = time.perf_counter()
+    thirsty = [tile for tile in cf.tiles if tile["id"] not in watered]
+    for tile_id in [t["id"] for t in thirsty]:
+        tiles_by_id[tile_id].pop("water_digest", None)
+    water_results: List[Dict[str, Any]] = []
+
+    def watered_one(result):
+        tile = tiles_by_id[result["id"]]
+        tile.update({"water_digest": result["digest"], "water_bytes": result["bytes"],
+                     "water_seconds": result["seconds"], "water_algorithm": WATER_ALGORITHM})
+        water_results.append(result)
+        publish()
+        done = len(cf.tiles) - len(thirsty) + len(water_results)
+        progress(0.6 + 0.37 * done / max(1, len(cf.tiles)),
+                 f"Routing the continent's rivers and lakes: tile {done} of {len(cf.tiles)}")
+
+    try:
+        _run_all(_tasks(world_dir, number, cf, inputs, scales, "water", thirsty), count,
+                 watered_one, stop, log)
+    except GenerationStopped:
+        generation["timings"]["water_seconds"] = round(time.perf_counter() - water_started, 3)
+        publish()
+        raise
+    generation["timings"]["water_seconds"] = round(time.perf_counter() - water_started, 3)
+    progress(0.98, "Tracing the continent's rivers")
+    clock = time.perf_counter()
+    generation["reaches"] = write_reaches(world_dir, number, cf)
+    for tile_id, digest in generation["reaches"].pop("rewritten").items():
+        tiles_by_id[tile_id]["water_digest"] = digest
+        tiles_by_id[tile_id]["water_bytes"] = os.path.getsize(water_path(world_dir, number,
+                                                                         tile_id))
+    generation["timings"]["reaches_seconds"] = round(time.perf_counter() - clock, 3)
     generation["timings"]["total_seconds"] = round(time.perf_counter() - started, 3)
     peaks = [r["peak_rss_bytes"] for r in built if r.get("peak_rss_bytes")]
+    peaks += [r["peak_rss_bytes"] for r in water_results if r.get("peak_rss_bytes")]
     generation["measured"] = {
         "tiles_built": len(built),
         "tile_seconds": [min((r["seconds"] for r in built), default=0.0),
                          max((r["seconds"] for r in built), default=0.0)],
+        "water_tile_seconds": [min((r["seconds"] for r in water_results), default=0.0),
+                               max((r["seconds"] for r in water_results), default=0.0)],
         "worker_peak_rss_bytes": max(peaks) if peaks else None,
-        "disk_bytes": int(sum(int(t.get("bytes") or 0) for t in tiles_by_id.values())),
+        "disk_bytes": int(sum(int(t.get("bytes") or 0) + int(t.get("water_bytes") or 0)
+                              for t in tiles_by_id.values())),
     }
     record["status"] = "generated"
     record["generated_levels"] = [LEVEL]
@@ -668,18 +790,79 @@ def generated_fields(world_dir: str, number: int, names: Iterable[str]) -> Dict[
         else:
             out[name] = world[name][row, col].astype(dtype)
     for tile in cf.tiles:
+        for path in (tile_path(world_dir, number, tile["id"]),
+                     water_path(world_dir, number, tile["id"])):
+            if not os.path.isfile(path):
+                continue
+            with np.load(path, allow_pickle=False) as data:
+                wanted = [name for name in names if name in data.files]
+                if not wanted:
+                    continue
+                r0, r1, c0, c1, _factor = (int(v) for v in data["window"])
+                owned = np.asarray(data["owned"])
+                # The window may reach past the frame's edge; only cells on it count.
+                rr0, cc0 = max(r0, 0), max(c0, 0)
+                rr1, cc1 = min(r1, frame.h), min(c1, frame.w)
+                part = owned[rr0 - r0:rr1 - r0, cc0 - c0:cc1 - c0]
+                for name in wanted:
+                    target = out[name][rr0:rr1, cc0:cc1]
+                    target[part] = np.asarray(data[name])[rr0 - r0:rr1 - r0,
+                                                          cc0 - c0:cc1 - c0][part]
+    return out
+
+
+def tile_owner(world_dir: str, number: int) -> np.ndarray:
+    """Which tile (by its place in the frame's list) stores each cell of the
+    Standard frame, -1 none."""
+    cf = cn.frame_continent(world_dir, number)
+    owner = np.full(cf.frame.shape, -1, dtype=np.int32)
+    for k, tile in enumerate(cf.tiles):
         path = tile_path(world_dir, number, tile["id"])
         if not os.path.isfile(path):
             continue
-        arrays = read_tile(path, names)
-        r0, r1, c0, c1, _factor = (int(v) for v in arrays["window"])
-        owned = arrays["owned"]
-        # The window may reach past the frame's edge; only cells on it count.
+        with np.load(path, allow_pickle=False) as data:
+            r0, r1, c0, c1, _factor = (int(v) for v in data["window"])
+            owned = np.asarray(data["owned"])
         rr0, cc0 = max(r0, 0), max(c0, 0)
-        rr1, cc1 = min(r1, frame.h), min(c1, frame.w)
-        part = owned[rr0 - r0:rr1 - r0, cc0 - c0:cc1 - c0]
-        for name in names:
-            if name in arrays:
-                target = out[name][rr0:rr1, cc0:cc1]
-                target[part] = arrays[name][rr0 - r0:rr1 - r0, cc0 - c0:cc1 - c0][part]
-    return out
+        rr1, cc1 = min(r1, cf.frame.h), min(c1, cf.frame.w)
+        region = owner[rr0:rr1, cc0:cc1]
+        region[owned[rr0 - r0:rr1 - r0, cc0 - c0:cc1 - c0]] = k
+    return owner
+
+
+def write_reaches(world_dir: str, number: int, cf) -> Dict[str, Any]:
+    """The continent's reach graph from its tiles' rivers, written beside
+    them; returns its summary and digest.
+
+    Where two tiles routed a flat differently and a river runs into the
+    next tile's cell that tile did not make a river, the river is carried
+    on along that tile's own flow to water or the next river
+    (``continent_hydrology.carry_across_tiles``) and the tiles' water
+    archives keep it; ``rewritten`` names their new digests."""
+    from .continent_hydrology import carry_across_tiles, reach_graph
+    fields = generated_fields(world_dir, number, ["is_river", "lake", "land", "flow_direction",
+                                                  "stream_order", "discharge_mean_m3s",
+                                                  "drainage_km2"])
+    # Cells no tile stores (the world's, resampled) carry no river of the map's.
+    owner = tile_owner(world_dir, number)
+    fields["flow_direction"] = np.where(owner >= 0, fields["flow_direction"], -1)
+    fields["is_river"] = fields["is_river"] & (owner >= 0)
+    carried = carry_across_tiles(fields, owner)
+    rewritten = {}
+    if carried.any():
+        fields["is_river"] = fields["is_river"] | carried
+        for k in np.unique(owner[carried]).tolist():
+            tile = cf.tiles[int(k)]
+            path = water_path(world_dir, number, tile["id"])
+            arrays = read_tile(path)
+            r0, r1, c0, c1, _factor = (int(v) for v in arrays["window"])
+            rr0, cc0 = max(r0, 0), max(c0, 0)
+            rr1, cc1 = min(r1, cf.frame.h), min(c1, cf.frame.w)
+            mine = carried[rr0:rr1, cc0:cc1] & (owner[rr0:rr1, cc0:cc1] == k)
+            region = arrays["is_river"][rr0 - r0:rr1 - r0, cc0 - c0:cc1 - c0]
+            region |= mine
+            rewritten[tile["id"]] = write_archive(path, arrays)
+    arrays, summary = reach_graph(cf.frame, fields, owner)
+    digest = write_archive(reaches_path(world_dir, number), arrays)
+    return {**summary, "carried_across_tiles": int(carried.sum()), "rewritten": rewritten,
+            "digest": digest}

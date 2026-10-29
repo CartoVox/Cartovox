@@ -60,19 +60,29 @@ def wander_field(grid, seed: int, stream: int = 0):
     None comes back when none is left. ``stream`` draws an independent field
     from the same seed.
     """
+    # A cell's north-south size: a window's grid (world/downscale.py) is a
+    # few rows of a much finer sphere.
+    cell_km = float(getattr(grid, "dlat_km", math.pi * float(grid.radius_km) / float(grid.h)))
+    points = np.asarray(grid.xyz, dtype=float).reshape(-1, 3) * float(grid.radius_km)
+    field = wander_at(points, cell_km, seed, stream)
+    return None if field is None else field.reshape(grid.h, grid.w)
+
+
+def wander_at(points: np.ndarray, cell_km: float, seed: int, stream: int = 0):
+    """:func:`wander_field` at any points on the sphere: ``points`` are
+    (n, 3) positions in km from the centre, ``cell_km`` the spacing of the
+    grid they sample (the waves it cannot carry are left out). A finer map
+    of the same world (a continent's tiles) reads the world's own field."""
     rng = np.random.default_rng([int(seed) & 0xFFFFFFFF, 7121, int(stream)])
     directions = rng.normal(size=(WAVES, 3))
     directions /= np.linalg.norm(directions, axis=1, keepdims=True)
     lo, hi = WAVELENGTH_KM
     wavelengths = np.exp(rng.uniform(math.log(lo), math.log(hi), WAVES))
     phases = rng.uniform(0.0, 2.0 * math.pi, WAVES)
-    # A cell's north-south size: a window's grid (world/downscale.py) is a
-    # few rows of a much finer sphere.
-    cell_km = float(getattr(grid, "dlat_km", math.pi * float(grid.radius_km) / float(grid.h)))
-    carried = wavelengths >= MIN_CELLS_PER_WAVE * cell_km
+    carried = wavelengths >= MIN_CELLS_PER_WAVE * float(cell_km)
     if not carried.any():
         return None
-    points = np.asarray(grid.xyz, dtype=float).reshape(-1, 3) * float(grid.radius_km)
+    points = np.asarray(points, dtype=float).reshape(-1, 3)
     total = np.zeros(points.shape[0])
     for direction, wavelength, phase in zip(directions[carried], wavelengths[carried],
                                             phases[carried]):
@@ -80,7 +90,7 @@ def wander_field(grid, seed: int, stream: int = 0):
     # Each wave has variance one half: the sum is about standard normal once
     # scaled, and its normal distribution function spreads it evenly.
     normal = total / math.sqrt(int(carried.sum()) / 2.0)
-    return _erf(normal / math.sqrt(2.0)).reshape(grid.h, grid.w)
+    return _erf(normal / math.sqrt(2.0))
 
 
 def _erf(x: np.ndarray) -> np.ndarray:
