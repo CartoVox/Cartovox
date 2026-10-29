@@ -15,7 +15,10 @@ a small part of the land, :func:`rebuild_ground` starts from the saved ground
    the edited ground, and the lakes whose water or spill path the edited
    ground reaches cut their outlets again, as a full rebuild cuts them
    (world/basin_outlets.py, :func:`reopened_outlets`); every other outlet
-   stands as it was cut. The valleys and estuaries the sea drowned within
+   stands as it was cut. The deltas whose rivers run through the edited
+   basins are built again, and new ones at the mouths in them, as a full
+   rebuild builds them (world/delta_building.py, :func:`build_again`); every
+   other delta stands as it was built. The valleys and estuaries the sea drowned within
    reach of the edited ground are drowned again on it, as a full rebuild
    drowns them (world/coastal_forms.py, :func:`drown_again`); every other
    stands as the sea left it.
@@ -242,6 +245,128 @@ def reopened_outlets(grid, changed: np.ndarray, cut: np.ndarray, ground: np.ndar
         reopened = grown
 
 
+def fan_cells(shape, fans) -> np.ndarray:
+    """The ground the ``fans`` (``built_deltas`` records) built out into the sea."""
+    cells = np.zeros(int(np.prod(shape)), dtype=bool)
+    for built in fans:
+        cells[np.asarray(built["cells"], dtype=np.int64)] = True
+    return cells.reshape(shape)
+
+
+#: Two rivers reaching the sea are the same river when their drainage areas
+#: differ by no more than this share: the area is the ground's, not the
+#: climate's, and an edit changes it only by turning a river elsewhere.
+SAME_RIVER = 0.01
+
+
+def build_again(grid, routed, ground: np.ndarray, ground_land: np.ndarray, held,
+                region: np.ndarray, *, reference=None, taken=(),
+                blocked=None) -> Dict[str, Any]:
+    """The deltas a local rebuild builds again in the edited basins, as a full
+    rebuild builds them (world/delta_building.py).
+
+    ``routed`` is the water routed on ``ground`` and ``ground_land``, the
+    edited world before any fan (after the outlets), as a full rebuild
+    routes the mouths its deltas are read from; ``held`` the saved fans
+    that stand and ``region`` the edited basins. The deltas owed at the
+    mouths whose river's last land lies in ``region`` are built, largest
+    river first, with each mouth's waves and tide read on the coast before
+    any fan, as a full rebuild reads them. A held fan and the ground beside
+    it are not built on, as a later fan in a full rebuild keeps apart from
+    an earlier one.
+
+    A full rebuild reads its mouths on its first climate, which the saved
+    world does not keep; here they are read on the saved, final one, whose
+    loads run some tenths apart. ``reference`` is the water routed the same
+    way on the saved ground, and ``taken`` the saved fans taken out. A river
+    is the same one when it drains the same area (:data:`SAME_RIVER`). A
+    mouth where the same river already owes a delta on the saved ground and
+    this climate, where the full rebuild built none, is the climate's and
+    not the edit's, and builds none. A taken fan's river, at its old mouth
+    or a new one, carries its saved load scaled by the edit's change to it
+    (edited over reference).
+
+    Returns the new fans, the ground and land with them, and how the
+    authors' requests came out (those the routing answers, and those among
+    the mouths built again).
+    """
+    from .delta_building import build_deltas
+    held_ground = np.zeros(ground_land.size, dtype=bool)
+    for built in held:
+        held_ground[np.asarray([built["apex"], *built["cells"]], dtype=np.int64)] = True
+    held_ground = held_ground.reshape(ground_land.shape)
+    beside = held_ground | grid.neighbors8(held_ground).any(axis=0)
+    inside = np.asarray(region, dtype=bool).reshape(-1) & ~beside.reshape(-1)
+    before = {int(record["apex"]): record
+              for record in getattr(reference, "deltas", None) or []}
+
+    def same(a, b):
+        return (abs(float(a["drainage_km2"]) - float(b["drainage_km2"]))
+                <= SAME_RIVER * float(b["drainage_km2"]))
+
+    records = []
+    for record in getattr(routed, "deltas", None) or []:
+        apex = int(record["apex"])
+        if not inside[apex]:
+            continue
+        old = before.get(apex)
+        if old is not None and not same(record, old):
+            old = None
+        rivers = [built for built in taken if same(record, built)]
+        fan = next((built for built in rivers if int(built["apex"]) == apex),
+                   rivers[0] if rivers else None)
+        if fan is None and old is not None and not record.get("requested"):
+            continue
+        old = None if fan is None else before.get(int(fan["apex"]))
+        if old is not None and same(old, fan) and float(old["sediment_mt_yr"]) > 0.0:
+            scale = float(fan["sediment_mt_yr"]) / float(old["sediment_mt_yr"])
+            record = dict(record, sediment_mt_yr=float(record["sediment_mt_yr"]) * scale,
+                          volume_m3=float(record["volume_m3"]) * scale)
+        records.append(record)
+    stop = beside if blocked is None else beside | np.asarray(blocked, dtype=bool)
+    outcomes = dict(getattr(routed, "delta_request_outcomes", None) or {})
+    if not records:
+        return {"fans": [], "elevation": ground, "land": ground_land, "requests": outcomes,
+                "report": None}
+    built = build_deltas(grid, SimpleNamespace(deltas=records, cfg=routed.cfg,
+                                               delta_request_outcomes=outcomes),
+                         ground, ground_land, blocked=stop)
+    return {"fans": built["fans"], "elevation": built["elevation"], "land": built["land"],
+            "requests": built["requests"], "report": built["report"]}
+
+
+def deltas_report(saved: Optional[Mapping[str, Any]], fans, taken, requests: Mapping[str, Any],
+                  land_km2: float) -> Optional[Dict[str, Any]]:
+    """The saved deltas report with the deltas built again in it.
+
+    ``fans`` are every fan the world has now, ``taken`` the saved ones taken
+    out and ``requests`` how the authors' requests among the rebuilt mouths
+    came out; ``land_km2`` is the land before any fan. A request whose fan
+    was taken out and not built again is reported unbuilt.
+    """
+    from .delta_building import DELTA_FORMS
+    if not fans and not saved:
+        return None
+    out = dict(saved or {})
+    outcomes = dict(out.get("requests") or {})
+    for fan in taken:
+        if fan.get("requested") and fan["requested"] not in requests:
+            outcomes[fan["requested"]] = {
+                "built": False, "river_drainage_km2": fan["drainage_km2"],
+                "reason": "no river reaches the sea inside this region"}
+    outcomes.update(requests)
+    added = float(sum(fan["area_km2"] for fan in fans))
+    out.update({
+        "fans": len(fans), "area_km2": round(added, 1),
+        "forms": {form: sum(fan["form"] == form for fan in fans) for form in DELTA_FORMS},
+        "land_share_added": round(added / max(land_km2, 1e-9), 6),
+        "requests": outcomes,
+        "deltas": [{key: value for key, value in fan.items() if key != "cells"}
+                   for fan in fans],
+    })
+    return out
+
+
 def drowned_reach(grid, formed: np.ndarray, moved: np.ndarray, basins: np.ndarray,
                   reach: int) -> Tuple[np.ndarray, np.ndarray]:
     """Where a local rebuild drowns the sea's valleys again, and the saved
@@ -384,10 +509,28 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
 
     # 1. The edited ground, repaired as the last full rebuild repaired it.
     hyd_saved = saved.hyd
-    fan = np.zeros(land.size, dtype=bool)
-    for built in getattr(hyd_saved, "built_deltas", None) or []:
-        fan[np.asarray(built["cells"], dtype=np.int64)] = True
-    fan = fan.reshape(land.shape)
+    from .edit_influence import _dilate
+    # Deltas (world/delta_building.py) are built from the load of whole
+    # basins. Those whose river runs through the edited basins (the water
+    # footprint takes in every fan it touches) are taken out and built again
+    # after the outlets are cut, as a full rebuild builds them, with new ones
+    # at the mouths in those basins (:func:`build_again`); every other
+    # stands as the last full rebuild built it.
+    saved_fans = list(getattr(hyd_saved, "built_deltas", None) or [])
+    fan = fan_cells(land.shape, saved_fans)
+    edited = _dilate(masks["water"], 1).reshape(-1)
+    fans_taken = [built for built in saved_fans
+                  if edited[np.asarray([built["apex"], *built["cells"]], dtype=np.int64)].any()]
+    fans_held = [built for built in saved_fans
+                 if not any(built is taken for taken in fans_taken)]
+    fan_held = fan_cells(land.shape, fans_held)
+    edited = fan & ~fan_held & ~masks["water"]
+    if edited.any():
+        # A fan whose river's last land is in the edited basins is theirs.
+        influence.widen(ctx.out_dir, grid, land, edited,
+                        reason="the deltas built again at the edited basins' mouths")
+        masks["water"] = masks["water"] | edited
+    edited = None
     # Valleys the sea drowned (world/coastal_forms.py) are read off the
     # ground within their reach inland and the rivers that run into them.
     # Those within that reach of the ground the edit moves, in the edited
@@ -401,7 +544,6 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
                   else np.asarray(form, dtype=np.float64))
     formed = saved_form != 0
     from .coastal_forms import MAX_REACH_KM, lowstand_m
-    from .edit_influence import _dilate
     reach = int(np.ceil(MAX_REACH_KM / (np.pi * float(grid.radius_km) / grid.h)))
     # Barriers, lagoons, spits and atoll islands the sea built
     # (world/coastal_deposits.py) are read off the coast within the drift's
@@ -431,8 +573,9 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     saved_incision = incision
 
     def refuse_held_ground(moved_ground):
-        if np.any(moved_ground[fan]):
-            raise LocalUnavailable("the edit reshapes a delta the world built out into the sea")
+        if np.any(moved_ground[fan_held]):
+            raise LocalUnavailable("the edit reshapes a delta the world built out into the sea "
+                                   "outside the edited basins")
         if deposited.any() and (_dilate(moved_ground, deposit_reach) & deposited).any():
             raise LocalUnavailable("the edit moves ground within reach of a barrier, "
                                    "lagoon or spit the sea built")
@@ -456,6 +599,12 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     # The land the full rebuild's erosion and repair read: before the fans
     # were built and before the sea drowned its valleys.
     read_land = (land & ~fan & ~built_up) | formed
+    if np.any((unworn + delta > 0.0) & (delta != 0) & ~read_land):
+        # A delta stands on the sea floor its river built on. Raised out of
+        # the sea, that floor is new coast under the fan, which a full
+        # rebuild draws with the ocean and the air.
+        raise LocalUnavailable("the edit raises the sea floor under a delta out of the sea, "
+                               "which moves the coast")
     before, record_wear, line_cut = wear(
         grid, cfg, unworn, delta, saved_before, read_land, masks["water"],
         sealed=sealed, protection=wear_protection,
@@ -477,12 +626,23 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     repaired, repair_delta, terrain_repair = repair(
         grid, cfg, before, read_land, protected=protected)
 
+    # The shields' share of the rock's permeability is scaled by a percentile
+    # of the whole land (Hydrology._substrate_permeability). On the final
+    # land it is held at the saved world's, so a coast a delta or a drowned
+    # valley moves does not change the water on the far side of the planet.
+    craton = getattr(saved.tec, "craton_field", None)
+    craton_scale = (float(np.nanpercentile(np.maximum(craton[land], 0.0), 85))
+                    if isinstance(craton, np.ndarray) and craton.shape == land.shape
+                    and land.any() else None)
+
     def hydrology(height, ground_land, climate, built):
         # The water a full rebuild settles and routes (override.make_hydrology).
         water = Hydrology(
             grid, cfg, height, ground_land, climate.precip_annual, climate.temp_annual,
             climate=climate, glaciation=saved.glacial, tectonics=saved.tec, sealed=sealed,
             terrain_protection=wear_protection)
+        if ground_land is not read_land:
+            water.craton_scale = craton_scale
         water.delta_requests = delta_requests(grid, region_briefs)
         water.built_deltas = built
         configure_hydrology_feature_removals(grid, water, feature_removals)
@@ -511,7 +671,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
             return hydrology(ground, read_land, saved.clim, []).settle_lakes()
 
         # A channel the sea drowned after it was cut stands as the sea left it.
-        drowned_cut = incised & (fan | still_formed | deposited)
+        drowned_cut = incised & (fan_held | still_formed | deposited)
         held, within, edited_lakes = reopened_outlets(
             grid, changed, incised & ~drowned_cut,
             np.where(drowned_cut, cut_ground, repaired), cut_ground, settle_first)
@@ -536,15 +696,67 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         outlets_record = {"lakes_reached": first.report["lakes_considered"],
                           "reopened_cells": int((incised & ~held).sum()),
                           "held_cells": int(held.sum()), "first": first.report}
-    # The sea's rise drowns again the valleys within reach of the ground the
-    # edit moved, the outlets cut again included, on the ground before it
-    # (the fans held as built), as a full rebuild drowns them before its
-    # final climate (world/coastal_forms.py).
-    built_deltas = list(getattr(hyd_saved, "built_deltas", None) or [])
+    # The deltas whose rivers run through the edited basins are built again
+    # on the ground the outlets left, before any fan, with new ones at the
+    # mouths there, as a full rebuild builds them (world/delta_building.py);
+    # the water is routed on that ground once, as the full rebuild routes
+    # the mouths its deltas and drowned valleys are read from.
     saved_land = land
-    ground = np.where(fan, old_elev, repaired)
-    ground_land = (land & ~built_up) | formed
     saved_cut_ground = (saved_repaired + saved_incision).astype(np.float32)
+    built_deltas, fans_now, fans_record = saved_fans, fan, None
+    delta_published = (saved.published or {}).get("delta_building")
+    ground = np.where(fan_held, old_elev, repaired)
+    ground_land = read_land | fan_held
+    mouths = masks["water"].copy().reshape(-1)
+    for built in fans_taken:
+        mouths[int(built["apex"])] = True
+    mouths = mouths.reshape(land.shape)
+    routed = None
+    if fans_taken or (mouths & _dilate(~read_land, 1)).any():
+        routed = hydrology(repaired, read_land, saved.clim, []).run(erosion_passes=0)
+        # The same mouths on the saved ground before its fans, on the same
+        # climate: what the edit changed of them.
+        reference = hydrology(saved_cut_ground.astype(np.float64), read_land, saved.clim,
+                              []).run(erosion_passes=0)
+        rebuilt = build_again(grid, routed, repaired, read_land, fans_held, mouths,
+                              reference=reference, taken=fans_taken, blocked=protected)
+        reference = None
+        new_fans = rebuilt["fans"]
+        if fans_taken or new_fans:
+            built_deltas = sorted(fans_held + new_fans, key=lambda f: -float(f["drainage_km2"]))
+            fans_now = fan_cells(land.shape, built_deltas)
+            ground = np.where(fan_held, old_elev, rebuilt["elevation"])
+            ground_land = rebuilt["land"] | fan_held
+            # A fan built again is moved ground for the deposits too.
+            refuse_held_ground(fans_now != fan)
+            grown = _dilate(fans_now & ~fan, 1) & ~masks["water"]
+            if grown.any():
+                # Its arms reach the sea as basins of their own, as the
+                # analysis takes in a saved fan's (world/edit_influence.py).
+                influence.widen(ctx.out_dir, grid, land, grown,
+                                reason="the deltas built again at the edited basins' mouths")
+                # Already in the ground footprint, they are taken into the
+                # water's too: the fan is the edit's ground.
+                masks["water"] = masks["water"] | grown
+                if influence.report["share_of_land"] >= LOCAL_LAND_SHARE:
+                    raise LocalUnavailable(
+                        "the deltas built again take its reach to "
+                        f"{influence.report['share_of_land']:.0%} of the land")
+            area = np.broadcast_to(np.asarray(grid.cell_area_km2, dtype=float), land.shape)
+            delta_published = deltas_report(
+                delta_published or rebuilt["report"], built_deltas, fans_taken,
+                rebuilt["requests"], float(area[read_land].sum()))
+            fans_record = {"taken_out": len(fans_taken), "built": len(new_fans),
+                           "held": len(fans_held),
+                           "cells_changed": int((fans_now != fan).sum())}
+            step(f"  deltas: {len(fans_taken)} in the edited basins taken out and "
+                 f"{len(new_fans)} built at their mouths; every other stands as it was built")
+            # The coast a fan changed is moved ground for the drowned valleys.
+            moved = moved | (fans_now != fan)
+    # The sea's rise drowns again the valleys within reach of the ground the
+    # edit moved, the outlets cut again and the fans built again included,
+    # on the ground before it, as a full rebuild drowns them before its
+    # final climate (world/coastal_forms.py).
     moved |= repaired.astype(np.float32) != saved_cut_ground
     region, taken = drowned_reach(grid, formed, moved, masks["water"], reach)
     taken |= formed & ~still_formed
@@ -557,11 +769,11 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     forms_record = forms_published = None
     coast = _dilate(~ground_land, reach + 1)
     if lowstand_m(cfg) > 0.0 and (taken.any() or (region & coast).any()):
-        routed = hydrology(repaired, read_land, saved.clim, []).run(erosion_passes=0)
+        if routed is None:
+            routed = hydrology(repaired, read_land, saved.clim, []).run(erosion_passes=0)
         again = drown_again(cfg, grid, routed, ground, ground_land, old_elev, saved_form,
                             region, taken, blocked=protected, built_deltas=built_deltas,
                             glacial_intensity=getattr(saved.glacial, "intensity", None))
-        routed = None
         new_form = again["change_m"]
         ground, land = again["elevation"], again["land"] | built_up
         if np.array_equal(land, saved_land):
@@ -587,8 +799,13 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     else:
         ground = np.where(formed, old_elev, ground)
         forms_published = (saved.published or {}).get("coastal_forms")
+        if fans_now is not fan:
+            land = (saved_land & ~fan) | fans_now
+            if np.array_equal(land, saved_land):
+                land = saved_land
+    routed = None
     # At the archive's precision, as a full rebuild routes its final ground.
-    elev = np.where(fan | deposited, old_elev, ground).astype(np.float32).astype(np.float64)
+    elev = np.where(fan_held | deposited, old_elev, ground).astype(np.float32).astype(np.float64)
     outside = ~masks["water"]
 
     def refuse_moved_ground(what):
@@ -597,8 +814,8 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
             raise LocalUnavailable(
                 f"{what} moved {int(moved.sum())} cells outside the edit's basins")
 
-    refuse_moved_ground("the drainage repair, the lake outlets cut again or the valleys "
-                        "drowned again")
+    refuse_moved_ground("the drainage repair, the lake outlets cut again, the deltas built "
+                        "again or the valleys drowned again")
 
     # 2. The climate, solved again in a window around the edit.
     clim = saved.clim
@@ -624,7 +841,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         late = incise_outlets(
             grid, cfg, elev, land,
             lambda ground: hydrology(ground, land, clim, built_deltas).settle_lakes(),
-            protected=outlet_protected | formed | fan | deposited, glacial=glacial,
+            protected=outlet_protected | formed | fans_now | deposited, glacial=glacial,
             graben=graben, already_cut=incision < 0.0,
             within=within | edited_lakes | (first.change_m < 0.0))
         outlets_record["after_climate"] = late.report
@@ -726,6 +943,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
                          if record_wear is not None else "whole world, no erosion"),
         "ground_read": "whole world; natural regions, ridges, crop cradles and aquifers held",
         "coastal_forms": forms_record,
+        "deltas": fans_record,
         "lake_outlets": (None if outlets_record is None else {
             key: outlets_record[key]
             for key in ("lakes_reached", "cut_again", "reopened_cells", "held_cells")}),
@@ -738,7 +956,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         sand_air_report=(published.get("desert_ground") or {}).get("air"),
         climate_coupling=coupling,
         coastal_erosion_report=published.get("coastal_erosion"),
-        delta_report=published.get("delta_building"),
+        delta_report=delta_published,
         coastal_forms_report=forms_published,
         coastal_deposits_report=published.get("coastal_deposits"),
         aquifer_storage_scale_mm=(published.get("aquifers") or {}).get("storage_scale_mm"),

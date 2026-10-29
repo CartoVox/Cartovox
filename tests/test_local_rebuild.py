@@ -46,7 +46,8 @@ def _ridge_site(world: Path):
 
 def _rebuild(built: Path, target: Path, edits, local, *, courses=None, log=None, stats=None):
     """``built`` copied to ``target`` and rebuilt with ``edits``: (world, log,
-    the captured courses the local rebuild widened its footprint by).
+    the cells the local rebuild widened its footprint by: captured courses and
+    the deltas it built).
 
     ``courses`` replaces the captured courses the rebuild finds, given the
     ones it found; ``stats``, a dict, takes what the rebuild returned."""
@@ -57,9 +58,9 @@ def _rebuild(built: Path, target: Path, edits, local, *, courses=None, log=None,
     recorded = []
     widen, find = edit_influence.Influence.widen, edit_influence.captured_courses
 
-    def record(self, world_dir, grid, land, cells):
+    def record(self, world_dir, grid, land, cells, **kwargs):
         recorded.append(np.asarray(cells, dtype=bool).copy())
-        return widen(self, world_dir, grid, land, cells)
+        return widen(self, world_dir, grid, land, cells, **kwargs)
 
     seed = int(json.loads((target / "world_config.json").read_text())["seed"])
     with pytest.MonkeyPatch.context() as patch:
@@ -72,7 +73,7 @@ def _rebuild(built: Path, target: Path, edits, local, *, courses=None, log=None,
                                            log_callback=log.append, local=local)
     if stats is not None:
         stats.update(result or {})
-    return target, "\n".join(log), (recorded[0] if recorded else None)
+    return target, "\n".join(log), (np.logical_or.reduce(recorded) if recorded else None)
 
 
 def _footprint(built: Path, edits, captured):
@@ -310,6 +311,72 @@ def test_ground_worn_under_a_drowned_valley_outside_the_edited_basins_rebuilds_t
     said = "\n".join(log)
     assert ("a local rebuild was not possible (the edit moves ground under a valley the sea "
             "drowned outside the edited basins); simulating the whole world") in said, said
+
+
+def _delta_site(world: Path):
+    """A land cell three cells in from the largest delta's river mouth."""
+    summary = json.loads((world / "world_summary.json").read_text())
+    fans = (summary.get("delta_building") or {}).get("deltas") or []
+    assert fans, "the test world builds no delta"
+    land = _fields(world, "land")["land"].astype(bool)
+    h, w = land.shape
+    inner = land.copy()
+    for _step in range(2):
+        shrunk = inner.copy()
+        for axis, shift in ((0, 1), (0, -1), (1, 1), (1, -1)):
+            shrunk &= np.roll(inner, shift, axis=axis)
+        inner = shrunk
+    apex = divmod(int(fans[0]["apex"]), w)
+    rows, cols = np.nonzero(inner)
+    near = np.maximum(np.abs(rows - apex[0]), np.minimum(np.abs(cols - apex[1]),
+                                                         w - np.abs(cols - apex[1])))
+    k = int(np.argmin(near))
+    return 90.0 - (rows[k] + 0.5) * 180.0 / h, -180.0 + (cols[k] + 0.5) * 360.0 / w
+
+
+def test_an_edit_by_a_delta_builds_it_again_and_stays_local(worlds):
+    """Since Delta V12 a local rebuild held every delta the world built out
+    into the sea, and an edit that reshaped one rebuilt the whole world. The
+    deltas whose rivers run through the edited basins are now taken out and
+    built again, as a full rebuild builds them, with new ones at the mouths
+    there: the edit stays local, the saved world verifies, every other delta
+    stands as saved to the byte, and the deltas report lists the fans the
+    world has."""
+    from world.scientific_validation import validate_saved_world
+    lat, lon = _delta_site(worlds.built)
+    edits = {"elevation_nudges": [{
+        "id": "edit_by_delta", "lat": lat, "lon": lon, "radius_km": 150.0,
+        "mode": "delta", "delta_m": 1500.0, "strength": 1.0, "aspect": 1.0,
+        "bearing_deg": 0.0}]}
+    stats = {}
+    world, log, captured = _rebuild(worlds.built, worlds.root / "delta", edits, True,
+                                    stats=stats)
+    assert stats.get("rebuilt") == "local", log
+    assert "in the edited basins taken out" in log, log
+    summary = json.loads((world / "world_summary.json").read_text())
+    record = summary["local_rebuild"]["solves"][-1]["deltas"]
+    assert record["taken_out"] >= 1, record
+    checks = {row["id"]: row["status"] for row in validate_saved_world(world)["checks"]}
+    assert checks["hydrology.terrain_repair"] == "pass"
+    assert checks["hydrology.lake_flux"] == "pass"
+    built = _fields(worlds.built, "delta_built_ground", "elevation")
+    local = _fields(world, "delta_built_ground", "elevation", "land")
+    footprint = _footprint(worlds.built, edits, captured).masks["water"]
+    from world.edit_influence import _dilate
+    outside = ~_dilate(footprint, 1)
+    assert local["delta_built_ground"][outside].tobytes() == \
+        built["delta_built_ground"][outside].tobytes()
+    held = built["delta_built_ground"] & outside
+    assert local["elevation"][held].tobytes() == built["elevation"][held].tobytes()
+    # The fans are low land, and the report lists them.
+    fans = local["delta_built_ground"]
+    assert local["land"][fans].all() and (local["elevation"][fans] > 0).all()
+    report = summary["delta_building"]
+    assert report["fans"] == len(report["deltas"]) == record["held"] + record["built"]
+    from world.sphere import Grid
+    grid = Grid(fans.shape[1], fans.shape[0], float(json.loads(
+        (world / "world_config.json").read_text()).get("radius_km", 6371.0)))
+    assert report["area_km2"] == pytest.approx(float(grid.cell_area_km2[fans].sum()), abs=1.0)
 
 
 def test_a_local_rebuild_holds_the_outlets_outside_the_edited_basins(worlds):

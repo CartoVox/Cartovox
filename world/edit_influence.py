@@ -244,11 +244,14 @@ class Influence:
     def local(self) -> bool:
         return self.report.get("decision") == "local"
 
-    def widen(self, world_dir: str, grid, land: np.ndarray, cells: np.ndarray) -> np.ndarray:
-        """Take ``cells`` (a captured river's courses, :func:`captured_courses`)
-        into the water and ground footprints, so the peoples, the roads and the
-        ground's held readings beside them are read again; returns the cells
-        added. The report's shares and towns follow."""
+    def widen(self, world_dir: str, grid, land: np.ndarray, cells: np.ndarray, *,
+              reason: str = ("a river the edit turns into another channel, along its old and "
+                             "new course and the lakes and river reaches on them")) -> np.ndarray:
+        """Take ``cells`` (a captured river's courses, :func:`captured_courses`,
+        or a delta a local rebuild built, ``reason`` says which) into the water
+        and ground footprints, so the peoples, the roads and the ground's held
+        readings beside them are read again; returns the cells added. The
+        report's shares and towns follow."""
         cells = np.asarray(cells, dtype=bool)
         added = cells & ~self.masks["ground"]
         if not added.any():
@@ -258,9 +261,7 @@ class Influence:
         self.masks["ground"] = ground = self.masks["ground"] | cells
         components = self.report["components"]
         components["water"].update(_area(grid, self.masks["water"], land))
-        components["water"]["reasons"].append(
-            "a river the edit turns into another channel, along its old and new course "
-            "and the lakes and river reaches on them")
+        components["water"]["reasons"].append(reason)
         components["water"]["captured"] = _area(grid, added, land)
         components["ground"].update(_area(grid, ground, land))
         towns = _towns(world_dir, ground)
