@@ -21,6 +21,7 @@
     living_history: ['Running history', 'History written', 'History run failed', 'History run stopped'],
     atlas_pdf: ['Binding the atlas PDF', 'Atlas PDF ready', 'Atlas export failed', 'Atlas export stopped'],
     animation_export: ['Exporting saved frames', 'Animation ready', 'Animation export failed', 'Animation export stopped'],
+    continent_map: ['Building a continent map', 'Continent map ready', 'Continent map failed', 'Continent map stopped'],
   });
   const ATLAS = ['Rendering the atlas', 'Atlas ready', 'Atlas rendering failed', 'Atlas rendering stopped'];
   /* Jobs that build a world. Queued, they have not begun simulating, so the
@@ -55,7 +56,7 @@
   function describe(job = {}) {
     if (job.kind === 'player_atlas') return describePlayerAtlas(job);
     const atlas = ATLAS_KINDS.has(job.kind);
-    const sheets = atlas || job.kind === 'city_plans' || job.kind === 'render_studio';
+    const sheets = atlas || ['city_plans', 'render_studio', 'continent_map'].includes(job.kind);
     const labels = atlas ? ATLAS : OPERATIONS[job.kind] || OPERATIONS.generation;
     const deferred = Number(job.outputs?.atlas_render?.deferred?.length
       ?? job.atlas_deferred_count ?? 0);

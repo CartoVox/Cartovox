@@ -1,0 +1,144 @@
+"""A continent map, from World › Tools to its fine cells and back
+(docs/continent-maps.md, C10).
+
+On a Sketch world, Tools › Continents lists the continents; the smallest is
+generated as a job, opened in the World map's shell with "World · <name>" in
+its bar, switched between views from the bar and from the layer browser (a
+view the continent cannot draw yet is greyed out), read cell by cell into the
+inspector, and left with Esc for the world exactly as it was.
+"""
+from pathlib import Path
+
+import pytest
+
+pytestmark = pytest.mark.e2e
+
+WORLD_ID = "world_continent_map_journey"
+WORLD_NAME = "Continent Map Journey"
+
+
+def _build_world():
+    import dataclasses
+    from generate import build_world
+    from world.generation_quality import enforce_studio_quality
+    from world.manager import rebuild_index
+    from world.manifest import ensure_manifest, read_json, record_revision
+    from world.paths import worlds_root
+    from world.presets import get_preset_config
+
+    world_dir = Path(worlds_root()) / WORLD_ID
+    if not (world_dir / "world_data.npz").exists():
+        cfg, _ = enforce_studio_quality(get_preset_config("balanced"), tier="sketch")
+        cfg = dataclasses.replace(cfg, seed=11, out_dir=str(world_dir))
+        build_world(cfg, atlas_enabled=False, prepare_deferred_atlas=False)
+        ensure_manifest(str(world_dir), world_id=WORLD_ID, seed=11,
+                        name=WORLD_NAME, project_status="completed")
+        record_revision(str(world_dir), kind="generate", label="Sketch",
+                        resolved_config=read_json(str(world_dir / "world_config.json"), {}))
+    rebuild_index()
+    return world_dir
+
+
+def _nothing_clipped(page, selector):
+    """No text cut off in the controls and labels under ``selector``."""
+    clipped = page.evaluate("""selector => [...document.querySelectorAll(
+        `${selector} button, ${selector} label, ${selector} dd, ${selector} strong`)]
+      .filter(node => node.offsetParent && getComputedStyle(node).display !== 'inline'
+        && (node.scrollWidth > node.clientWidth + 1
+        || node.scrollHeight > node.clientHeight + 1))
+      .map(node => node.textContent.trim())""", selector)
+    assert clipped == []
+
+
+def _drawn(page, view):
+    page.wait_for_function(
+        """view => {
+          const stage = document.getElementById('continent-stage');
+          return stage && !stage.hidden && stage.dataset.view === view
+            && stage.getAttribute('aria-busy') === 'false';
+        }""", arg=view, timeout=60_000)
+
+
+@pytest.mark.viewports('desktop', reason='a real continent build is the point; one viewport is enough')
+def test_a_continent_is_generated_opened_read_and_left_for_the_world(atlas_page):
+    page = atlas_page.page
+    world_dir = _build_world()
+    atlas_page.reload()
+    page.get_by_role("button", name=f"Open {WORLD_NAME}", exact=True).click()
+    page.locator("#tab-studio.active").wait_for(state="visible", timeout=240_000)
+    atlas_page.wait_for_map_ready()
+    world_view = page.evaluate("() => JSON.stringify([state.mapZoom, state.mapPan, state.activeLayer])")
+
+    # Tools › Continents lists every continent with its size and estimate.
+    atlas_page.open_world_tool("#btn-continents")
+    cards = page.locator("#continents-panel .continent-card")
+    cards.first.wait_for(state="visible", timeout=120_000)
+    listing = page.evaluate(
+        "async id => (await (await fetch(`/api/worlds/${id}/continents`)).json()).continents",
+        WORLD_ID)
+    assert cards.count() == len(listing) >= 2
+    smallest = min(listing, key=lambda row: (row["levels"]["standard"]["tile_count"], row["area_km2"]))
+    number = smallest["number"]
+    card = page.locator(f'#continents-panel .continent-card[data-continent="{number}"]')
+    assert card.locator(".continent-card-status").get_attribute("data-status") == "not_generated"
+    assert "Estimate" in card.inner_text() and smallest["name"] in card.inner_text()
+    _nothing_clipped(page, "#continents-panel")
+
+    # Generate runs as a job; the card turns generated and offers Open.
+    card.locator('[data-continent-action="generate"]').click()
+    card.locator('.continent-card-status[data-status="generated"]').wait_for(timeout=600_000)
+    assert (world_dir / "continents" / str(number) / "standard").is_dir()
+    assert "On disk" in card.inner_text()
+
+    # Open: the continent in the World map's shell, "World · <name>".
+    card.locator('[data-continent-action="open"]').click()
+    _drawn(page, "relief")
+    assert page.locator("#continents-panel").is_hidden()
+    assert page.locator("#continent-scope-here").inner_text() == smallest["name"]
+    assert page.locator("#continent-scope-world").is_visible()
+    _nothing_clipped(page, "#continent-bar")
+
+    # Views from the bar: the year's temperature, then a season of it.
+    page.locator("#continent-view-select").select_option("temperature")
+    _drawn(page, "temperature")
+    page.locator("#continent-season-select").select_option("midwinter")
+    page.wait_for_function(
+        "() => AtlasContinentMaps.instance.current()?.season === 'midwinter'")
+    _drawn(page, "temperature")
+
+    # The layer browser chooses too; what the continent cannot draw is greyed.
+    atlas_page.open_map_library()
+    natural = page.locator('#generated-map-library .layer-btn[data-layer="natural_colour"]')
+    natural.wait_for(state="attached")
+    assert "continent-unavailable" in (natural.get_attribute("class") or "")
+    assert "Not on continent maps yet" in natural.inner_text()
+    atlas_page.select_map_group("climate")
+    page.locator('#generated-map-library .layer-btn[data-layer="koppen"]').click()
+    _drawn(page, "koppen")
+    page.locator("#btn-close-map-library").click()
+
+    # Zoom in past the first level; deeper tiles come in.
+    for _ in range(3):
+        page.locator("#btn-zoom-in").click()
+    page.wait_for_function(
+        "() => Number(document.getElementById('continent-stage').dataset.level) > 0")
+    _drawn(page, "koppen")
+
+    # A click reads the fine cell, and the world cell it lies in.
+    box = page.locator("#continent-canvas").bounding_box()
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.wait_for_function(
+        "() => document.getElementById('cell-inspector-body')?.dataset.continentCell")
+    reading = page.locator("#cell-inspector-body").inner_text()
+    assert "Height" in reading and "Temperature" in reading
+    assert "world cell it lies in" in reading.lower()
+
+    # Esc: back to the world exactly where it was.
+    page.locator("#continent-canvas").focus()
+    page.keyboard.press("Escape")
+    page.wait_for_function("() => document.getElementById('continent-stage').hidden")
+    assert not page.evaluate("AtlasContinentMaps.instance.isOpen()")
+    assert page.locator("#active-map-img").is_visible()
+    assert page.evaluate(
+        "() => JSON.stringify([state.mapZoom, state.mapPan, state.activeLayer])") == world_view
+    assert not page.locator("#generated-map-library .continent-unavailable").count()

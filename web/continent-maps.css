@@ -1,0 +1,130 @@
+/* Continent maps (continent-maps.js): the Continents drawer, positioned
+   with the other map tools (world-workspace.css), and the continent viewer,
+   a canvas over the World map with its own bar: the scope switch, the view,
+   the season and the overlays. Dock palette throughout, as the drawers. */
+@layer workspaces {
+
+#app {
+  --icn-continents: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M4 7c2-2 5-2 6 0s1 4 4 4 4 2 3 5-5 4-7 2-3-1-5-1-3-3-2-5 0-3 1-5z'/><path d='M17 5h2v2'/></svg>");
+}
+#app #btn-continents { --icn: var(--icn-continents); }
+
+#app .continents-body {
+  display: grid; gap: var(--space-3);
+  padding: 0 var(--space-3) var(--space-3);
+  color: var(--dock-ink);
+  font-size: var(--text-sm);
+}
+#app .continents-intro,
+#app .continents-note {
+  margin: 0; color: var(--dock-ink-2);
+  font: 400 var(--text-xs)/1.45 var(--sans);
+}
+#app .continents-update { display: grid; gap: var(--space-2); justify-items: start; }
+#app .continents-update p { margin: 0; color: var(--dock-ink-2); line-height: 1.45; }
+
+#app .continent-list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+#app .continent-card {
+  display: grid; gap: var(--space-2);
+  padding: var(--space-2) 10px;
+  border: 1px solid var(--dock-line);
+  background: var(--dock-bg-sunken);
+}
+#app .continent-card-head {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+}
+#app .continent-card-name { font: 600 var(--text-base)/1.3 var(--sans); overflow-wrap: anywhere; }
+#app .continent-card-status {
+  color: var(--dock-ink-3);
+  font: 500 var(--text-2xs)/1.3 var(--mono);
+  letter-spacing: .04em; text-transform: uppercase;
+}
+#app .continent-card-status[data-status="generated"] { color: var(--dock-accent-hi); }
+#app .continent-card-facts {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: var(--space-1) var(--space-2); margin: 0;
+}
+#app .continent-card-facts div { display: grid; gap: 1px; min-width: 0; }
+#app .continent-card-facts dt { color: var(--dock-ink-3); font-size: var(--text-2xs); }
+#app .continent-card-facts dd { margin: 0; font: 500 var(--text-xs)/1.35 var(--mono); overflow-wrap: anywhere; }
+#app .continent-card-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+#app .continent-card-actions .btn { white-space: normal; }
+
+/* The viewer: over the World map, under its dock and drawers. */
+#app .continent-stage {
+  position: absolute; inset: 0;
+  z-index: 6;
+  background: var(--dock-bg-sunken);
+}
+#app .continent-stage[hidden] { display: none; }
+#app .continent-canvas {
+  display: block; width: 100%; height: 100%;
+  cursor: grab; touch-action: none;
+}
+#app .continent-canvas:active { cursor: grabbing; }
+#app .continent-canvas:focus-visible { outline: 2px solid var(--dock-accent-hi); outline-offset: -2px; }
+/* Under the World/Maps pill (continent-maps.js places it). */
+#app .continent-bar {
+  position: absolute; top: var(--space-2); left: var(--space-2);
+  display: flex; flex-wrap: wrap; align-items: center;
+  gap: var(--space-1) var(--space-3);
+  max-width: calc(100% - var(--space-4) * 2);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--dock-line);
+  background: var(--dock-surface); color: var(--dock-ink);
+  font: 500 var(--text-xs)/1.3 var(--sans);
+}
+#app .continent-scope { display: flex; align-items: center; gap: var(--space-1); }
+#app .continent-scope button {
+  padding: 2px var(--space-1);
+  border: 0; border-bottom: 2px solid transparent;
+  background: none; color: var(--dock-ink-2);
+  font: 600 var(--text-sm)/1.3 var(--sans);
+  white-space: nowrap; cursor: pointer;
+}
+#app .continent-scope button:hover { color: var(--dock-ink); }
+#app .continent-scope button[aria-current="page"] {
+  color: var(--dock-ink); border-bottom-color: var(--dock-accent-hi); cursor: default;
+}
+#app .continent-scope-dot { color: var(--dock-ink-3); }
+#app .continent-field { display: flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
+#app .continent-field[hidden] { display: none; }
+#app .continent-field span { color: var(--dock-ink-3); }
+#app .continent-overlays {
+  display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2);
+  margin: 0; padding: 0; border: 0;
+}
+#app .continent-overlays label { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
+#app .continent-note {
+  position: absolute; left: 50%; bottom: var(--space-2);
+  transform: translateX(-50%);
+  max-width: calc(100% - var(--space-4) * 2);
+  margin: 0; padding: 2px var(--space-2);
+  background: var(--dock-surface); color: var(--dock-ink-2);
+  font: 400 var(--text-xs)/1.4 var(--sans);
+}
+#app .continent-note:empty { display: none; }
+
+/* The reading, in the cell inspector. */
+#app .continent-reading { display: grid; gap: var(--space-1); margin: 0 0 var(--space-2); }
+#app .continent-reading div {
+  display: grid; grid-template-columns: minmax(6rem, auto) 1fr; gap: var(--space-2);
+}
+#app .continent-reading dt { color: var(--dock-ink-3); }
+#app .continent-reading dd { margin: 0; overflow-wrap: anywhere; }
+#app .continent-reading-note { margin: 0 0 var(--space-2); color: var(--dock-ink-2); }
+#app .continent-reading-head { margin: var(--space-2) 0 var(--space-1); font: 600 var(--text-xs)/1.3 var(--sans); }
+
+}
+
+/* The layer browser while a continent is open: outside the layer, so it
+   wins over the browser's own button styles. */
+#app #generated-map-library .continent-unavailable { opacity: .5; cursor: not-allowed; }
+#app #generated-map-library .continent-unavailable-note {
+  display: block; margin-top: 2px;
+  color: var(--dock-ink-3);
+  font: 400 var(--text-2xs)/1.3 var(--sans);
+  white-space: normal;
+}
+#app #generated-map-library .continent-current { outline: 1px solid var(--dock-accent-hi); outline-offset: -1px; }

@@ -277,6 +277,7 @@
   <link rel="stylesheet" href="/world-workspace.css">
   <link rel="stylesheet" href="/nations.css">
   <link rel="stylesheet" href="/world-facts.css">
+  <link rel="stylesheet" href="/continent-maps.css">
   <link rel="stylesheet" href="/coast-lab.css">
   <link rel="stylesheet" href="/sculpt-workspace.css">
   <link rel="stylesheet" href="/object-panel.css">
@@ -2405,7 +2406,7 @@
                 <button id="btn-focus-map"
                         class="btn btn-ghost btn-sm hud-action map-focus-action map-focus-header"
                         type="button" aria-pressed="false"
-                        aria-controls="world-context-panel world-planet generated-map-library map-layer-legend editor-toolbar render-studio cell-inspector lore-feature-card region-explorer climate-lab-panel weather-year-panel director-audit-panel erosion-lab-panel coast-lab-panel planet-advisor-panel nations-panel world-facts-panel map-measure-panel"
+                        aria-controls="world-context-panel world-planet generated-map-library map-layer-legend editor-toolbar render-studio cell-inspector lore-feature-card region-explorer climate-lab-panel weather-year-panel director-audit-panel erosion-lab-panel coast-lab-panel planet-advisor-panel nations-panel world-facts-panel continents-panel map-measure-panel"
                         title="Temporarily put panels away without losing their state" data-i18n="Fullscreen" data-i18n-attrs="title">
                   Fullscreen
                 </button>
@@ -4666,6 +4667,19 @@
                 <p id="world-facts-status" class="side-note world-facts-status" role="status"
                    aria-live="polite" data-panel-status></p>
               </aside>
+              <!-- Every continent of the world as its own detailed map
+                   (continent-maps.js): generate, open, delete. -->
+              <aside id="continents-panel" data-panel="floating" class="continents-panel hidden world-tool-drawer"
+                     aria-label="Continents" data-i18n-attrs="aria-label">
+                <div class="explorer-panel-head">
+                  <div><span class="eyebrow" data-i18n="Continent maps">Continent maps</span><strong id="continents-title" data-i18n="Continents">Continents</strong></div>
+                  <button id="btn-close-continents" class="icon-btn" type="button" data-panel-close
+                          aria-label="Close Continents" data-i18n-attrs="aria-label">×</button>
+                </div>
+                <div id="continents-body" class="continents-body world-drawer-body"></div>
+                <p id="continents-status" class="side-note continents-status" role="status"
+                   aria-live="polite" data-panel-status></p>
+              </aside>
               <aside id="nations-panel" data-panel="floating" class="nations-panel hidden world-tool-drawer"
                      aria-label="Nations" data-i18n-attrs="aria-label">
                 <div class="explorer-panel-head">
@@ -5084,6 +5098,9 @@
                   <button id="btn-coast-lab" class="hud-action" type="button"
                           aria-pressed="false" aria-controls="coast-lab-panel"
                           title="What the sea did to the coasts, with depths and a cross-section" data-i18n="Coast Lab" data-i18n-attrs="title">Coast Lab</button>
+                  <button id="btn-continents" class="hud-action" type="button"
+                          aria-pressed="false" aria-controls="continents-panel"
+                          title="Each continent as its own detailed map: generate, open or delete" data-i18n="Continents" data-i18n-attrs="title">Continents</button>
                   <button id="btn-planet-advisor" class="hud-action" type="button"
                           aria-pressed="false" aria-controls="planet-advisor-panel"
                           title="Could this world exist? Plates, rivers and climate cross-checked" data-i18n="Advisor" data-i18n-attrs="title">Advisor</button>
@@ -8899,6 +8916,8 @@
   <script src="world-facts.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="erosion-lab.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="coast-lab.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="map-projection-laea.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="continent-maps.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="persistent-undo.js" defer></script>
   <script src="render-command-history.js" defer type="application/x-cartovox-workspace" data-workspace-asset="render"></script>
   <script src="render-scenes.js" defer type="application/x-cartovox-workspace" data-workspace-asset="render"></script>

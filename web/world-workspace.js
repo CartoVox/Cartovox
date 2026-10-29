@@ -36,25 +36,20 @@
     /* The Tools menu grouped by task
        (design audit, 2026-10-02): Inspect reads the map, Geography is the
        ground itself, Simulation asks the model questions, Artwork draws on
-       it. Sculpt terrain, the one tool that changes the saved world, is not
-       in here: it is its own button on the dock, in one place only (a
-       tester: "sculpt option is present in 2 places ... keep at one place").
+       it. Sculpt terrain, the one tool that changes the saved world, is its
+       own dock button, in one place only (a tester asked for that).
        Inspect fills one column; the shorter groups share the second.
-       What a tool changes is said in the line under its header.
-       Peoples is the nations on the ground: every one listed, renamed,
-       recoloured, added and reshaped in one panel (nations.js), and the
-       political hierarchy that divides them into states and counties. Both
-       were once buttons in Map appearance's Borders and places; that menu
-       only changes how the map looks (the owner, 16 October 2026). World facts
-       reads the whole map at once, its records and statistics in tables
-       (world-facts.js), so it sits with the other readings in Inspect. */
+       Peoples is the nations panel and the political hierarchy, once in
+       Map appearance, which only changes the look (the owner, 16 October
+       2026). World facts reads the whole map, so it is in Inspect;
+       Continents opens each continent as its own map, in Geography. */
     const TOOL_GROUPS = Object.freeze([
       { title: 'Inspect', ids: [
         'btn-map-measure', 'btn-lore-overlay', 'btn-climate-explain', 'btn-world-facts', 'btn-day-night',
         'btn-region-lens', 'btn-atlas-rectangle', 'btn-saved-child-maps', 'btn-turn-world',
         'btn-open-voxels', 'btn-report-map',
       ] },
-      { title: 'Geography', ids: ['btn-director-audit', 'btn-erosion-lab', 'btn-coast-lab'] },
+      { title: 'Geography', ids: ['btn-director-audit', 'btn-erosion-lab', 'btn-coast-lab', 'btn-continents'] },
       { title: 'Peoples', ids: ['btn-nations', 'btn-political-hierarchy'] },
       { title: 'Simulation', ids: ['btn-climate-lab', 'btn-weather-year', 'btn-planet-advisor'] },
       { title: 'Artwork', ids: ['btn-open-render', 'btn-add-hotspot'] },
@@ -91,6 +86,7 @@
       'planet-advisor-panel': 'tools',
       'nations-panel': 'tools',
       'world-facts-panel': 'tools',
+      'continents-panel': 'tools',
     });
     const PRIMARY_PANELS = Object.freeze(Object.keys(PANEL_TASK).filter(
       id => !['world-context-panel', 'map-measure-panel'].includes(id)));
@@ -123,6 +119,7 @@
       // Its waiting edits are the Sculptor's pending list.
       'nations-panel': Object.freeze({ kind: 'world' }),
       'world-facts-panel': Object.freeze({ kind: 'view' }),
+      'continents-panel': Object.freeze({ kind: 'view' }),
       'map-measure-panel': Object.freeze({ kind: 'view' }),
     });
     // Where each changing tool already shows its own state.

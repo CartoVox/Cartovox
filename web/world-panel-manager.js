@@ -38,6 +38,7 @@
         'planet-advisor-panel',
         'nations-panel',
         'world-facts-panel',
+        'continents-panel',
       ]),
       bottom: Object.freeze(['map-measure-panel']),
     });
@@ -52,6 +53,7 @@
       'planet-advisor-panel': 'btn-planet-advisor',
       'nations-panel': 'btn-nations',
       'world-facts-panel': 'btn-world-facts',
+      'continents-panel': 'btn-continents',
     });
     const RESTORABLE_RIGHT_PANELS = new Set([
       MAP_LIBRARY_ID, 'editor-toolbar', 'render-studio',

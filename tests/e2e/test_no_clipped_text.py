@@ -297,6 +297,17 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
                 section.click()
             sweep.scan(f"world-facts-{index}")
 
+    def continents():
+        # Continents (continent-maps.js): the fixture was made before
+        # continent maps, so the drawer offers Update to this version; the
+        # cards and the open map's bar are checked in
+        # test_continent_map_flow.py, on a world that has continents.
+        sweep.world()
+        atlas_page.open_world_tool("#btn-continents")
+        page.locator("#continents-body .continents-update, #continents-body .continent-card"
+                     ).first.wait_for(state="visible")
+        sweep.scan("continents")
+
     def coast_lab():
         # The Coast Lab (coast-lab.js): its modes, zoom buttons and overlay
         # picker, a cross-section, and Try settings' sliders, try-detail
@@ -468,7 +479,7 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
         surfaces += [
             ("palette", palette), ("deep-time", deep_time),
             ("exports", exports), ("tools", tools), ("nations", nations),
-            ("world-facts", world_facts), ("coast-lab", coast_lab),
+            ("world-facts", world_facts), ("continents", continents), ("coast-lab", coast_lab),
             ("inspector", inspector),
             ("sculptor", sculptor),
             ("render-studio", render),
