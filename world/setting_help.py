@@ -232,6 +232,7 @@ MODULE_SYSTEM: Dict[str, str] = {
     # The Satellite map look and its season clouds: drawn from saved fields.
     "satellite": "render",
     "satellite_clouds": "render",
+    "satellite_overlays": "render",
     "sea_ice": "render",
     "hazard_maps": "render",
     "styles": "render",
@@ -306,6 +307,7 @@ MODULE_SYSTEM: Dict[str, str] = {
     "continent_terrain": "zoom",
     "continent_geology": "zoom",
     "continent_climate": "zoom",
+    "continent_hydrology": "zoom",
     "continent_generation": "zoom",
     # What a continent map's finer ground resolves, named in its realms'
     # tongues, the world's places on it, and where each name is lettered at
