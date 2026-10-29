@@ -113,6 +113,27 @@ This note grows as the work lands.
   screen by itself once you stop moving: a quick 2x first, then 4x and 8x as
   they arrive, the previous picture staying sharp until the next replaces
   it. Untick Automatically on the Real detail card to turn it off.
+- Settlement Studio has a Castle planner. Choose a motte and bailey, a stone
+  keep castle, a concentric castle or a hill or spur castle, with no moat, a
+  dry ditch or a wet moat, standing alone or above a village or town that is
+  joined to its gate by a road. Each castle has its keep, curtain walls with
+  towers, a gatehouse (with a drawbridge where there is a moat), and baileys
+  holding a great hall, chapel, kitchens, stables, barracks, smithy, well,
+  granary and gardens, all drawn at true size.
+- Any village, town or city can have a Lord's castle, under Landmarks and
+  defences. The castle is sized to the place: a motte for a hamlet, a stone
+  keep for a town, a concentric castle for a city. It takes the most
+  defensible ground the streets leave clear, such as high ground, a river
+  bend or the shore, and the houses on that ground give way to it.
+- Castle buildings carry names and measurements like every other building.
+  You can place, select and edit them in the map editor, and they are drawn
+  in the default medieval artwork and as schematic symbols.
+- When you build from a place in one of your worlds, its held passes and any
+  imported forts, castles or keeps are listed as "Fort or castle", and they
+  open in the Castle planner. Campaigns and the tabletop
+- Castles export to the tabletop formats like the rest of a settlement: the
+  keep, the castle buildings and the curtain walls become walls, and the
+  gate passages become doors.
 
 ## The living world
 
