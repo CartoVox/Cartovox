@@ -243,3 +243,49 @@ def test_dynamic_and_vector_views_never_paint_the_polar_boundary_connector():
     builder.rivers()
     assert len(captured)==2
     assert all(np.ptp(part[:,0]) == 0 for part in captured)
+
+
+def _turns_per_cell(course):
+    """The course's heading change over each cell of its length, degrees."""
+    steps = np.linalg.norm(np.diff(course, axis=0), axis=1)
+    along = np.concatenate(([0.0], np.cumsum(steps)))
+    at = np.arange(0.0, along[-1], 0.5)
+    points = np.column_stack((np.interp(at, along, course[:, 0]), np.interp(at, along, course[:, 1])))
+    heading = np.unwrap(np.arctan2(*np.diff(points, axis=0).T[::-1]))
+    return np.degrees(heading[2:] - heading[:-2])
+
+
+def test_a_course_stepping_between_two_directions_is_drawn_without_a_zigzag():
+    # East, north-east, east, north-east: a heading between the two, routed
+    # cell by cell down a valley whose sides stand higher.
+    width, height = 40, 20
+    pairs = [(10, 5), (10, 6), (9, 7), (9, 8), (8, 9), (8, 10), (7, 11), (7, 12), (6, 13)]
+    path = _cells(pairs, width)
+    z = np.full((height, width), 1000.0)
+    for index, (row, col) in enumerate(pairs):
+        z[row, col] = 500.0 - 10.0 * index
+    still = {"morphology": "confined", "sinuosity_target": 1.0, "confinement": 1.0}
+    course = rc.reach_course(path, width, height, attributes=still, elevation=z)
+    # Ends on the routed centres, never over higher ground, never off its cells.
+    assert np.allclose(course[0], [5.5, 10.5]) and np.allclose(course[-1], [13.5, 6.5])
+    assert not rc.course_climbs_terrain(course, z)
+    # (Each piece of the line by its middle: a diagonal step passes through
+    # the corner its two cells share.)
+    middles = 0.5 * (course[1:] + course[:-1])
+    rows, cols = np.floor(middles[:, 1]).astype(int), np.floor(middles[:, 0]).astype(int)
+    assert set(zip(rows.tolist(), cols.tolist())) <= set(pairs)
+    # Through the cell centres it bent back and forth at every cell; eased,
+    # it follows the heading the steps average to.
+    centres = np.asarray([[col + 0.5, row + 0.5] for row, col in pairs])
+    through_centres = rc._catmull_rom(centres, rc.SAMPLES_PER_CELL)
+    assert np.abs(_turns_per_cell(through_centres)).max() > 30.0
+    assert np.abs(_turns_per_cell(course)[2:-2]).max() < 20.0
+
+
+def test_the_wander_bends_a_course_gently_at_every_length():
+    distance = np.linspace(0.0, 30.0, 30 * 24 + 1)
+    for confinement in (0.0, 0.5, 1.0):
+        offset = rc._wander(distance, rc.MAX_SWING_CELLS, confinement, seed=7)
+        curvature = np.gradient(np.gradient(offset, distance), distance)
+        assert np.abs(curvature).max() <= rc.MAX_WANDER_TURN * 1.05
+        assert np.abs(offset).max() > 0.05

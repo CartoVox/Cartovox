@@ -30,7 +30,17 @@ SAMPLES_PER_CELL = 6
 # Derived artwork only; native water routing and portable paths are unchanged.
 # 3: a bend that would climb is eased toward its leg, and a diagonal leg's
 # bend is pinned to its cells' shared corner, before the leg is drawn straight.
-GEOMETRY_MODEL_VERSION = 3
+# 4: the course is drawn through the routed cells eased toward their
+# neighbours (``_drawn_anchors``), not through their centres.
+GEOMETRY_MODEL_VERSION = 4
+
+#: The most the wander's waves together may turn a course, in radians a
+#: cell (about 17 degrees; ``_wander``).
+MAX_WANDER_TURN = 0.3
+
+#: How far a course may be drawn off a routed cell's centre, in cells along
+#: each axis, where it is eased toward its neighbours: inside the cell.
+ANCHOR_SHIFT_CELLS = 0.42
 
 #: How far a wander may swing a channel from its routed cell centre, in
 #: cells, before the physics scales it down. A reach never leaves the cells
@@ -148,6 +158,12 @@ def _wander(distance: np.ndarray, amplitude: float, confinement: float,
     long swing, the bend within it, and a little ripple, each seeded from
     where the reach runs (:func:`course_seed`) so the same river is the same
     river on every sheet, and after any rebuild that leaves it where it was.
+
+    Together the waves bend the course by at most ``MAX_WANDER_TURN`` a
+    cell, each its share: a wave of amplitude a and wavelength L turns it by
+    a (2 pi / L)^2 a cell. The bend and ripple (two cells and one, for a
+    confined reach) turned it by a radian and more, back and forth, a
+    zigzag of one kink a cell, most plainly on a Quick world's 53 km cells.
     """
     if amplitude <= 0.0 or distance.size == 0:
         return np.zeros_like(distance)
@@ -157,8 +173,11 @@ def _wander(distance: np.ndarray, amplitude: float, confinement: float,
     waves = ((1.0, long_wave), (0.42, long_wave / 2.618), (0.16, long_wave / 6.1))
     offset = np.zeros_like(distance)
     for (weight, wavelength), phase in zip(waves, phases):
-        offset += weight * np.sin(distance * 2.0 * math.pi / wavelength + phase)
-    return offset / 1.58 * amplitude
+        number = 2.0 * math.pi / wavelength
+        share = weight / 1.58
+        reach = share * min(amplitude, MAX_WANDER_TURN / (number * number))
+        offset += reach * np.sin(distance * number + phase)
+    return offset
 
 
 def reach_course(path_cells: Sequence[int], width: int, height: int, *,
@@ -217,21 +236,24 @@ def reach_course(path_cells: Sequence[int], width: int, height: int, *,
     if np.any((first[:, 1] == last[:, 1]) & ((first[:, 1] == .5) | (first[:, 1] == height-.5))
               & (np.abs(last[:, 0]-first[:, 0]) > 1.5)):
         samples = max(3, samples)
-    points = _catmull_rom(centres, samples, entry=entry, exit_=exit_)
-    points = _ease_ends(points, samples, entry=entry, exit_=exit_)
     # Sea and standing water, as one mask: ``courses_for_reaches`` builds it
     # once for every reach it draws.
     blocked = None
     if land is not None or water is not None:
         blocked = (_blocked_mask(width, height, land, water) if _blocked is False
                    else _blocked)
+    terrain = None
+    if elevation is not None:
+        terrain = _terrain if _terrain is not None else _terrain_fields(elevation, land, water if lake is None else lake)
+        if terrain[0].shape != (height, width):
+            raise ValueError("River artwork terrain must match its native grid")
+    anchors = _drawn_anchors(centres, height)
+    points = _catmull_rom(anchors, samples, entry=entry, exit_=exit_)
+    points = _ease_ends(points, samples, entry=entry, exit_=exit_)
     if land is not None or water is not None:
         # A spline through two diagonal cells can cut the corner through the
         # sea; where it does, that stretch follows the straight leg instead.
-        steps = np.linspace(0.0, 1.0, samples + 1)[1:, None]
-        chord = np.vstack([centres[:1], (
-            centres[:-1, None, :] + (centres[1:] - centres[:-1])[:, None, :] * steps[None]
-        ).reshape(-1, 2)])
+        chord = _drawn_legs(anchors, centres, samples, width, height)
         if chord.shape == points.shape:
             points = _prefer_dry(points, chord, width, height, blocked)
 
@@ -246,10 +268,15 @@ def reach_course(path_cells: Sequence[int], width: int, height: int, *,
             direction = np.gradient(points, axis=0)
             norms = np.maximum(np.linalg.norm(direction, axis=1), 1e-9)
             normal = np.column_stack((-direction[:, 1] / norms, direction[:, 0] / norms))
-            offset = _wander(distance, amplitude, confinement, course_seed(path_cells))
             # Pinned at both ends: the course leaves and arrives on the
-            # routed cell centres the network is built from.
-            ease = min(1.5, total * 0.25)
+            # routed cell centres the network is built from. The swing comes
+            # in over ``ease`` cells, and no faster than ``MAX_WANDER_TURN``
+            # allows (a smoothstep over e cells turns a swing a by 6 a / e^2):
+            # most reaches run two or three cells between junctions, and a
+            # full swing in and out of each drew an S-bend at every one.
+            ease = min(3.0, total * 0.5)
+            amplitude = min(amplitude, MAX_WANDER_TURN * ease * ease / 6.0)
+            offset = _wander(distance, amplitude, confinement, course_seed(path_cells))
             taper = np.clip(np.minimum(distance, total - distance) / max(ease, 1e-6), 0.0, 1.0)
             taper = taper * taper * (3.0 - 2.0 * taper)
             offset = offset * taper
@@ -257,14 +284,11 @@ def reach_course(path_cells: Sequence[int], width: int, height: int, *,
                 offset = _keep_on_land(points, normal, offset, width, height, blocked)
             points = points + normal * offset[:, None]
 
-    if elevation is not None:
-        terrain = _terrain if _terrain is not None else _terrain_fields(elevation, land, water if lake is None else lake)
-        if terrain[0].shape != (height, width):
-            raise ValueError("River artwork terrain must match its native grid")
+    if terrain is not None:
         # Pin every routed cell, then constrain each leg independently. A bad
         # bend has no authority to move the neighbouring valid legs or erase
         # a native channel. This also keeps adjoining fallbacks continuous.
-        points[::samples] = centres
+        points[::samples] = anchors
         fallback_legs = 0
         for i in range(len(centres)-1):
             span = slice(i*samples, (i+1)*samples+1)
@@ -273,7 +297,7 @@ def reach_course(path_cells: Sequence[int], width: int, height: int, *,
                      and abs(b[0]-a[0]) > 1.5)
             if not polar and not _course_climbs_prepared(points[span], *terrain):
                 continue
-            chord = _native_chords(centres[i:i+2], samples, width, height)
+            chord = _drawn_legs(anchors[i:i+2], centres[i:i+2], samples, width, height)
             if not polar:
                 # A bend that climbs is eased toward its leg, not replaced by
                 # it: a third of the routed legs went ruled straight, and the
@@ -303,6 +327,58 @@ def reach_course(path_cells: Sequence[int], width: int, height: int, *,
     points[:, 0] = np.mod(points[:, 0], width)
     points[:, 1] = np.clip(points[:, 1], 0.0, float(height))
     return points
+
+
+def _drawn_anchors(centres, height):
+    """The points a course is drawn through: the routed cells' centres eased
+    toward their neighbours.
+
+    A channel heading between two grid directions is routed as alternating
+    steps (east, north-east, east, north-east), and a spline through the
+    cell centres drew that as a zigzag, one kink a cell; on a Quick world's
+    53 km cells it read as a sawtooth. Each interior centre is moved toward
+    the mean of its neighbours (two passes of a 1-2-1 average), by no more
+    than ``ANCHOR_SHIFT_CELLS`` along either axis, so it stays inside its
+    own cell, and the course follows the heading the steps average to. Its
+    two ends, which join it to the reaches it meets, stay on their centres,
+    as do the cells of a top or bottom row, whose legs meet at the pole.
+    """
+    if len(centres) < 3:
+        return centres.copy()
+    eased = centres.copy()
+    for _ in range(2):
+        eased[1:-1] = 0.25 * eased[:-2] + 0.5 * eased[1:-1] + 0.25 * eased[2:]
+    shift = np.clip(eased - centres, -ANCHOR_SHIFT_CELLS, ANCHOR_SHIFT_CELLS)
+    shift[[0, -1]] = 0.0
+    shift[(centres[:, 1] == 0.5) | (centres[:, 1] == height - 0.5)] = 0.0
+    return centres + shift
+
+
+def _drawn_legs(anchors, centres, samples, width, height):
+    """Each leg from anchor to anchor, ``samples`` to a leg, kept in its two
+    cells: a leg between side-by-side cells runs straight (the two cells
+    make one rectangle, and each anchor lies in its own), a diagonal leg by
+    the corner its cells share, as the routed leg crosses it. So the legs
+    visit the cells the routed legs do and no others, and a course that
+    falls back to them crosses no ground, sea or lake the routing does not.
+    Legs on a top or bottom row meet at the pole (``_native_chords``).
+    """
+    t = np.linspace(0.0, 1.0, samples + 1)[1:, None]
+    parts = [anchors[:1]]
+    for i in range(len(anchors) - 1):
+        a, b = anchors[i], anchors[i + 1]
+        ca, cb = centres[i], centres[i + 1]
+        if ca[1] == cb[1] and ca[1] in (.5, height - .5) and abs(cb[0] - ca[0]) > 1.5:
+            parts.append(_native_chords(centres[i:i + 2], samples, width, height)[1:])
+            continue
+        if ca[0] != cb[0] and ca[1] != cb[1]:
+            corner = 0.5 * (ca + cb)
+            leg = np.where(t <= 0.5, a + (corner - a) * (2.0 * t),
+                           corner + (b - corner) * (2.0 * t - 1.0))
+        else:
+            leg = a + (b - a) * t
+        parts.append(leg)
+    return np.vstack(parts)
 
 
 def _native_chords(centres, samples, width, height):
