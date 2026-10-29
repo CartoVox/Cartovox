@@ -2215,6 +2215,12 @@ body.cmdk-open .ui-tip { display: none; }
 }
 #app .map-hd-edge[hidden] { display: none; }
 #app .map-hd-img.is-loading { opacity: .35; }
+/* The region's coast and rivers as lines, over its picture
+   (map-extras.js drawHdInk). */
+#app .map-hd-ink {
+  position: absolute; z-index: 2; pointer-events: none; overflow: visible;
+}
+#app .map-hd-ink[hidden] { display: none; }
 
 #app .map-hd-select {
   position: absolute; inset: 0; z-index: 8; cursor: crosshair;

@@ -887,11 +887,21 @@
       ['rainfall', 'Rainfall'], ['drainage', 'Drainage'],
     ];
     const HD_SCALES = [2, 4, 8];
+    // world/downscale.py MAX_FINE_CELLS and MARGIN_CELLS: the fine cells one
+    // window may hold. A window past it was served coarser, so choosing 8x
+    // on a wide view re-drew the same 4x picture and seemed to do nothing.
+    const HD_MAX_FINE_CELLS = 700000;
+    const HD_MARGIN_CELLS = 6;
+    // world/downscale.py MAX_DRAWN_WIDTH: the widest plate drawn.
+    const HD_MAX_PIXELS = 4096;
     const hd = {
       on: false, arming: false, img: null, select: null, box: null, card: null,
       nodes: {}, bounds: null, scale: 4, style: 'relief', summary: null,
       request: 0, drag: null, worldId: null,
       waitingForFlatMap: false, pendingBounds: null,
+      // What is on screen (the window and scale of the picture drawn), the
+      // pixels it was drawn at, its ink, and the finer steps still to come.
+      shown: null, served: 0, pixels: 0, ink: null, progress: null, sharpen: null,
     };
 
     function hdButton() { return el('btn-map-hd'); }
@@ -930,6 +940,13 @@
       if (!host || !st) return null;
       hd.img = make('img', 'map-hd-img', { alt: 'Re-simulated high-detail region', hidden: '' });
       st.appendChild(hd.img);
+      // The region's coast and rivers, as lines over its picture.
+      hd.ink = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      hd.ink.setAttribute('class', 'map-hd-ink');
+      hd.ink.setAttribute('aria-hidden', 'true');
+      hd.ink.setAttribute('preserveAspectRatio', 'none');
+      hd.ink.setAttribute('hidden', '');
+      st.appendChild(hd.ink);
 
       // The region's edge is drawn outside the zoomed stage: an outline on
       // the picture is rounded up to a whole pixel before the zoom scales
@@ -1109,10 +1126,10 @@
     }
 
     function fitHdImage() {
-      if (!hd.on || !hd.img || !hd.bounds) return;
+      if (!hd.on || !hd.img || !(hd.shown || hd.bounds)) return;
       const plate = currentPlate();
       if (!plate) return;
-      const { north, south, west, east } = hd.bounds;
+      const { north, south, west, east } = hd.shown || hd.bounds;
       const fx0 = (west + 180) / 360;
       const fx1 = (east + 180) / 360;
       const fy0 = (90 - north) / 180;
@@ -1121,6 +1138,9 @@
       hd.img.style.top = `${plate.top + fy0 * plate.height}px`;
       hd.img.style.width = `${Math.max(1, (fx1 - fx0) * plate.width)}px`;
       hd.img.style.height = `${Math.max(1, (fy1 - fy0) * plate.height)}px`;
+      fitHdInk(plate.left + fx0 * plate.width, plate.top + fy0 * plate.height,
+        Math.max(1, (fx1 - fx0) * plate.width), Math.max(1, (fy1 - fy0) * plate.height));
+      sharpenHdSoon();
       // The edge is a hairline on screen whatever the zoom, and gone while
       // the region fills the view.
       const view = viewport()?.getBoundingClientRect();
@@ -1138,6 +1158,73 @@
           hd.edge.style.height = `${drawn.height}px`;
         }
       }
+    }
+
+    /* The ink is laid out at its size on screen and scaled back down by the
+       zoom (as map-tiles.js lays out its tiles), so the browser draws its
+       lines at the screen's pixels, not magnified from the stage's. */
+    function fitHdInk(left, top, width, height) {
+      if (!hd.ink) return;
+      const zoom = Math.max(0.1, Number(appState().mapZoom) || 1);
+      Object.assign(hd.ink.style, { left: `${left}px`, top: `${top}px`,
+        width: `${width * zoom}px`, height: `${height * zoom}px`,
+        transformOrigin: '0 0', transform: `scale(${1 / zoom})` });
+    }
+
+    /* The window's width on screen in the screen's own pixels, rounded up
+       to a power of two as the server rounds it. */
+    function hdPixels() {
+      const plate = plateRectOnScreen();
+      const bounds = hd.shown || hd.bounds;
+      if (!plate || !bounds) return 0;
+      const wanted = (bounds.east - bounds.west) / 360 * plate.width * (win.devicePixelRatio || 1);
+      return Math.min(HD_MAX_PIXELS, 2 ** Math.ceil(Math.log2(Math.max(64, wanted))));
+    }
+
+    /* Zoomed in past the pixels the picture was drawn at, draw it again at
+       the screen's, once the map comes to rest: the window's simulation is
+       kept, so only the picture is drawn. */
+    function sharpenHdSoon() {
+      if (!hd.on || !hd.shown || !hd.pixels) return;
+      if (hdPixels() <= hd.pixels) return;
+      if (hd.sharpen) win.clearTimeout(hd.sharpen);
+      hd.sharpen = win.setTimeout(() => {
+        hd.sharpen = null;
+        const s = appState();
+        if (s.isPanning || s.zoomDrag) { sharpenHdSoon(); return; }
+        if (hd.on && hd.shown && hdPixels() > hd.pixels) loadHdImage();
+      }, 300);
+    }
+
+    function simulationSize() {
+      const s = appState();
+      const view = (s.mapCatalog || []).find(row => row.id === s.activeLayer);
+      const size = view?.resolution?.simulation_dimensions;
+      return size?.width > 0 && size?.height > 0 ? size : null;
+    }
+
+    /* Whether one HD region re-simulates `bounds` whole at `scale`. */
+    function hdFits(bounds, scale) {
+      const size = simulationSize();
+      if (!size) return true;
+      const rows = (bounds.north - bounds.south) / (180 / size.height) + 2 * HD_MARGIN_CELLS;
+      const columns = (bounds.east - bounds.west) / (360 / size.width) + 2 * HD_MARGIN_CELLS;
+      return rows * columns * scale * scale <= HD_MAX_FINE_CELLS;
+    }
+
+    /* `bounds` at `scale`, or the largest window about its middle that one
+       HD region holds at that scale (marked `shrunk`). */
+    function fitHdBounds(bounds, scale) {
+      if (hdFits(bounds, scale)) return bounds;
+      const lat = (bounds.north + bounds.south) / 2, lon = (bounds.west + bounds.east) / 2;
+      let half = { lat: (bounds.north - bounds.south) / 2, lon: (bounds.east - bounds.west) / 2 };
+      for (let step = 0; step < 60; step++) {
+        half = { lat: half.lat * 0.92, lon: half.lon * 0.92 };
+        const smaller = { north: lat + half.lat, south: lat - half.lat,
+          west: lon - half.lon, east: lon + half.lon, shrunk: true };
+        if (hdFits(smaller, scale)) return smaller;
+      }
+      return null;
     }
 
     /* Zoom the map so the region fills most of the viewport, through the
@@ -1186,30 +1273,109 @@
       // The window as it was asked for: the server clamps it the same way
       // for the picture as for the summary, so both are one simulation.
       const query = hdQuery(hd.asked || hd.bounds);
-      const shown = hd.img.getAttribute('src');
-      hd.img.onload = () => hd.img.classList.remove('is-loading');
-      hd.img.classList.add('is-loading');
-      hd.img.src = `/api/worlds/${encodeURIComponent(id)}/downscale/image?${query}&style=${encodeURIComponent(hd.style)}`;
-      // The same picture again fires no load event; it is already drawn.
-      if (hd.img.getAttribute('src') === shown && hd.img.complete) hd.img.classList.remove('is-loading');
-      hd.nodes.save.href = hd.img.src;
-      hd.nodes.save.download = `hd-region-${hd.style}-${hd.scale}x.png`;
+      // Drawn at the screen's pixels with its coast and rivers as lines;
+      // the picture on screen stays until the new one is ready.
+      const bounds = hd.bounds, served = Number(hd.summary?.scale) || hd.scale;
+      const was = hd.shown;
+      hd.shown = bounds;
+      const pixels = hdPixels();
+      hd.shown = was;
+      const base = `/api/worlds/${encodeURIComponent(id)}/downscale/image?${query}&px=${pixels}`;
+      const url = `${base}&style=${encodeURIComponent(hd.style)}`;
+      const request = hd.request;
+      if (!hd.shown) hd.img.classList.add('is-loading');
+      const next = new win.Image();
+      next.onload = async () => {
+        if (request !== hd.request || !hd.on) return;
+        let geography = null;
+        try {
+          const answer = await win.fetch(`${base}&kind=geography`);
+          if (answer.ok) geography = await answer.json();
+        } catch (_error) {
+          // The picture alone still shows the region.
+        }
+        if (request !== hd.request || !hd.on) return;
+        hd.img.src = url;
+        hd.img.hidden = false;
+        hd.img.classList.remove('is-loading');
+        hd.shown = bounds;
+        hd.served = served;
+        hd.pixels = pixels;
+        drawHdInk(geography);
+        fitHdImage();
+        syncRealDetail();
+        continueHd();
+      };
+      next.onerror = () => {
+        if (request === hd.request) hd.img.classList.remove('is-loading');
+      };
+      next.src = url;
+      hd.nodes.save.href = url;
+      hd.nodes.save.download = `hd-region-${hd.style}-${served}x.png`;
     }
 
-    async function buildHd(bounds, { keepView = false } = {}) {
+    function drawHdInk(geography) {
+      if (!hd.ink) return;
+      hd.ink.replaceChildren();
+      if (!geography?.paths?.length) { hd.ink.setAttribute('hidden', ''); return; }
+      hd.ink.setAttribute('viewBox', `0 0 ${geography.width} ${geography.height}`);
+      const svgNS = 'http://www.w3.org/2000/svg';
+      const rivers = geography.paths.filter(path => path.kind === 'rivers');
+      // Casing under every river core keeps confluences from cutting one
+      // another, as the map's own tiles draw them.
+      const layers = [...geography.paths.filter(path => path.kind !== 'rivers'),
+        ...rivers.map(path => ({ ...path, casing: true })), ...rivers];
+      for (const path of layers) {
+        const line = doc.createElementNS(svgNS, 'path');
+        line.setAttribute('d', path.d);
+        line.setAttribute('fill', 'none');
+        line.setAttribute('stroke', path.casing ? '#244354' : path.colour);
+        line.setAttribute('stroke-opacity', path.casing ? '0.55' : '1');
+        line.setAttribute('stroke-width', String(Math.min(4, Number(path.width) || 0.7) + (path.casing ? 0.6 : 0)));
+        line.setAttribute('stroke-linecap', 'round');
+        line.setAttribute('stroke-linejoin', 'round');
+        line.setAttribute('vector-effect', 'non-scaling-stroke');
+        line.dataset.geography = path.kind;
+        hd.ink.appendChild(line);
+      }
+      hd.ink.removeAttribute('hidden');
+    }
+
+    /* The next finer step of a refinement shown coarse first. */
+    function continueHd() {
+      const progress = hd.progress;
+      if (!progress || !hd.on) return;
+      const next = progress.scales.shift();
+      if (!next) { hd.progress = null; return; }
+      buildHd(progress.bounds, { keepView: true, scale: next, progressive: true });
+    }
+
+    async function buildHd(bounds, { keepView = false, scale = null, progressive = false } = {}) {
       const id = worldId();
       ensureHd();
       if (!id || !hd.card) return;
       if (!hdUsesFlatMap()) { hdProjectionPrompt(); return; }
       disarmHd();
+      if (!progressive) hd.progress = null;
+      if (scale) { hd.scale = scale; hd.nodes.scale.value = String(scale); }
+      // A window wider than one HD region holds at this scale was served
+      // coarser, and 8x looked like nothing happened: ask for the middle of
+      // it at the scale chosen instead, and say so.
+      const fitted = fitHdBounds(bounds, hd.scale) || bounds;
+      bounds = { north: fitted.north, south: fitted.south, west: fitted.west, east: fitted.east };
+      if (hd.worldId !== id) { hd.shown = null; hd.served = 0; }
       hd.on = true;
       hd.worldId = id;
       hd.bounds = bounds;
       hd.asked = bounds;
       hd.summary = null;
       hd.card.hidden = false;
-      hd.img.hidden = true;
-      if (hd.edge) hd.edge.hidden = true;
+      // The picture on screen stays until the finer one replaces it.
+      if (!hd.shown) {
+        hd.img.hidden = true;
+        hd.ink?.setAttribute('hidden', '');
+        if (hd.edge) hd.edge.hidden = true;
+      }
       hdButton()?.setAttribute('aria-pressed', 'true');
       viewport()?.classList.add('has-hd');
       hd.nodes.title.textContent = `Re-simulating at ${hd.scale}×…`;
@@ -1236,9 +1402,9 @@
         hd.nodes.caption.textContent = parts.join(' · ');
         hd.nodes.note.textContent = served < hd.scale
           ? `Served at ${served}× because the rectangle is large; choose a smaller one for ${hd.scale}×. ${data.provenance?.note || ''}`
-          : (data.provenance?.note || '');
-        hd.img.hidden = false;
-        fitHdImage();
+          : fitted.shrunk
+            ? `${t('{scale}× covers the middle of the view, the most one HD region re-simulates at {scale}×. Zoom in to refine all of it.', { scale: served })} ${data.provenance?.note || ''}`
+            : (data.provenance?.note || '');
         loadHdImage();
         syncRealDetail();
       } catch (error) {
@@ -1269,6 +1435,12 @@
       hd.img.hidden = true;
       if (hd.edge) hd.edge.hidden = true;
       hd.img.removeAttribute('src');
+      hd.shown = null;
+      hd.served = 0;
+      hd.pixels = 0;
+      hd.progress = null;
+      hd.ink?.replaceChildren();
+      hd.ink?.setAttribute('hidden', '');
       disarmHd();
       viewport()?.classList.remove('has-hd');
       hdButton()?.setAttribute('aria-pressed', 'false');
@@ -1323,7 +1495,9 @@
       ['pointerdown', 'mousedown', 'click', 'wheel', 'dblclick'].forEach(type => {
         real.card.addEventListener(type, event => event.stopPropagation());
       });
-      try { real.nodes.auto.checked = win.localStorage.getItem(REAL_DETAIL_AUTO_KEY) === 'on'; } catch (_error) { real.nodes.auto.checked = false; }
+      // On unless the author turned it off: zoomed in past the saved cells,
+      // the map refines what is on screen by itself.
+      try { real.nodes.auto.checked = win.localStorage.getItem(REAL_DETAIL_AUTO_KEY) !== 'off'; } catch (_error) { real.nodes.auto.checked = true; }
       real.nodes.show.addEventListener('click', showRealDetail);
       real.nodes.auto.addEventListener('change', () => {
         try { win.localStorage.setItem(REAL_DETAIL_AUTO_KEY, real.nodes.auto.checked ? 'on' : 'off'); } catch (_error) {
@@ -1367,16 +1541,33 @@
 
     /* Whether a window fits what the HD region will re-simulate whole;
        wider, the server would shrink it and leave magnified cells showing. */
-    function fitsRealDetail(bounds) {
+    function fitsRealDetail(bounds, scale = 2) {
       return bounds.east - bounds.west <= REAL_DETAIL_MAX_SPAN_DEG
-        && bounds.north - bounds.south <= REAL_DETAIL_MAX_SPAN_DEG;
+        && bounds.north - bounds.south <= REAL_DETAIL_MAX_SPAN_DEG
+        && hdFits(bounds, scale);
+    }
+
+    /* The refinement a view wants: 2x once a cell is five pixels, 4x at
+       ten, 8x at twenty, each as much finer as the screen can show. */
+    function wantedScale(pixels = cellPixels()) {
+      return pixels >= 20 ? 8 : pixels >= 10 ? 4 : 2;
     }
 
     function refined(bounds) {
       const asked = hd.on && hd.asked;
       const seen = bounds.seen || bounds;
+      const scale = Math.max(hd.served || 0, hd.progress ? 8 : 0, hd.summary ? 0 : hd.scale);
       return Boolean(asked && seen.north <= asked.north && seen.south >= asked.south
-        && seen.west >= asked.west && seen.east <= asked.east);
+        && seen.west >= asked.west && seen.east <= asked.east
+        && (scale >= wantedScale() || !fitsRealDetail(bounds, wantedScale())));
+    }
+
+    /* Whether the picture on screen already covers `bounds`. */
+    function refinedWindow(bounds) {
+      const shown = hd.on && hd.shown;
+      const seen = bounds.seen || bounds;
+      return Boolean(shown && seen.north <= shown.north && seen.south >= shown.south
+        && seen.west >= shown.west && seen.east <= shown.east);
     }
 
     function syncRealDetail() {
@@ -1424,12 +1615,18 @@
     function showRealDetail() {
       const bounds = realDetailBounds();
       if (!bounds || !fitsRealDetail(bounds) || !ensureHd()) return;
-      // 4x is a few seconds for a screenful; 8x is four times the cells and
-      // the time, worth it once a cell is twenty pixels on screen.
-      hd.scale = cellPixels() >= 20 ? 8 : 4;
+      // Coarse first, then finer: 2x is a second or two for a screenful
+      // and shows at once, 4x and 8x replace it as they arrive. Each step
+      // is as fine as one HD region holds over the whole view.
+      const target = wantedScale();
+      const scales = HD_SCALES.filter(scale => scale <= target && hdFits(bounds, scale)
+        && scale > (refinedWindow(bounds) ? hd.served : 0));
+      if (!scales.length) return;
+      hd.scale = scales[0];
       hd.nodes.scale.value = String(hd.scale);
       if (hdUsesFlatMap()) {
-        buildHd(bounds, { keepView: true });
+        hd.progress = { bounds, scales: scales.slice(1) };
+        buildHd(bounds, { keepView: true, scale: scales[0], progressive: true });
       } else {
         // The HD region is drawn on the flat map: the card's own switch to
         // it, then this window once that map is drawn.
