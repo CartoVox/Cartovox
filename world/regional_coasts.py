@@ -366,9 +366,15 @@ def clear_wall(shaped, built, zone) -> None:
     shaped.kind = np.where(built | (zone & seabed), 0, shaped.kind).astype(np.int8)
 
 
-def worn_detail(coast, coarse_land, keep_land, keep_sea, detail, relief, rng, factor, spread):
+def worn_detail(coast, coarse_land, keep_land, keep_sea, detail, relief, rng, factor, spread,
+                pattern=None):
     """The coast band's generated detail as headlands and bays where the
-    waves wore the parent's coast, or None where they did not."""
+    waves wore the parent's coast, or None where they did not.
+
+    ``pattern`` is the two-octave noise the headlands are drawn from, when
+    the caller draws it (a continent tile draws it from continent-wide
+    coordinates, world/continent_tiles.py); otherwise it is drawn from ``rng``.
+    """
     wear = None if coast is None else coast.get("coastal_wear_m")
     if wear is None:
         return None
@@ -384,7 +390,9 @@ def worn_detail(coast, coarse_land, keep_land, keep_sea, detail, relief, rng, fa
     # Two octaves from the parent cell's size down: stretches of hard and
     # soft coast half a cell to a cell long, sharpened so a headland stands
     # out and a bay between two is one smooth arc.
-    pattern = on_ground(ds._fbm(rng, detail.shape, octaves=2, start=max(coarse_land.shape)), spread)
+    if pattern is None:
+        pattern = on_ground(ds._fbm(rng, detail.shape, octaves=2, start=max(coarse_land.shape)),
+                            spread)
     pattern = np.tanh(WEAR_SHARPNESS * pattern / max(float(pattern.std()), 1e-9))
     shaped = pattern * relief * ds.DETAIL_FRACTION / ds._FBM_RANGE
     return detail * (1.0 - share) + shaped * share

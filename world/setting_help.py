@@ -296,6 +296,13 @@ MODULE_SYSTEM: Dict[str, str] = {
     # Frames each continent of a saved world for a continent map, finer than
     # the world as the zoom is; it reads the saved world, not the settings.
     "continents": "zoom",
+    # A continent map's tiles, built finer than the world from it: the
+    # window and noise every tile shares, its ground, its geology, and the
+    # generation that builds and keeps them (phase C2).
+    "continent_tiles": "zoom",
+    "continent_terrain": "zoom",
+    "continent_geology": "zoom",
+    "continent_generation": "zoom",
     # A saved sheet drawn again at 2-4x its size: the zoom's own promise.
     "sheet_density": "zoom",
     "regions": "zoom",

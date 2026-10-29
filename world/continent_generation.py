@@ -1,0 +1,610 @@
+"""Generating a continent map at the Standard level (docs/continent-maps.md, C2).
+
+``generate`` builds every tile of a continent's Standard frame
+(world/continents.py) and keeps it under the continent's record:
+
+* **Reading the world.** The world's arrays, its configuration and what the
+  tiles measure off its whole grid (world/continent_geology.py
+  ``world_aids``) are read once. Each tile is handed the world cut to its
+  footprint (world/continent_tiles.py).
+* **The continent's yardsticks.** The erosion's relief is the continent's
+  land's; its stream power is the 99th percentile of every tile's own on
+  its first routing, gathered from all tiles before any is built (a short
+  survey), so every tile cuts its valleys on one scale.
+* **Tiles in a pool.** Tiles are built in worker processes, as many as the
+  machine's spare memory and cores allow, each a pure function of the world,
+  the frame and the tile (world/continent_terrain.py, continent_geology.py).
+  Each is written as ``standard/<tile>.npz`` with fixed archive dates and
+  the world's own field types, and its digest goes in the record, so the
+  tiles are the same bytes on any number of workers in any order.
+* **Resumable.** The record is written as each tile is finished. A cancelled
+  or interrupted generation keeps its finished tiles and builds only the
+  rest when asked again, while the world and the rules are unchanged.
+* **Deleting** a continent map moves its folder to the continents' own
+  Trash (``continents/.trash``), kept a week; the record is framed afresh.
+
+The world is only read: no file outside ``continents/`` is written.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import os
+import shutil
+import time
+import zipfile
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence
+
+import numpy as np
+
+from . import continents as cn
+
+#: Names the terrain and geology rules a tile is built by; a change to them is
+#: a new id, and a continent built by another reads out of date.
+TERRAIN_ALGORITHM = "continent-terrain-1"
+LEVEL = "standard"
+#: Where a deleted continent map waits, inside the continents' cache, and
+#: for how long.
+TRASH_DIR = ".trash"
+TRASH_DAYS = 7
+#: A tile's archive: its window's fields, the cells it stores and where its
+#: window lies on the frame.
+TILE_SUFFIX = ".npz"
+
+#: The fields a tile keeps, with the world archive's type for each.
+TILE_FIELDS = {
+    "elevation": np.float32, "land": np.bool_, "coast_kind": np.int8,
+    "plate_id": np.int16, "boundary_type": np.int8, "plate_boundary_distance_km": np.float32,
+    "boundary_intensity": np.float32, "continental_crust": np.bool_,
+    "surface_crust_age_myr": np.float32, "terrain_slope_m_m": np.float32,
+    "bedrock_id": np.int16, "lithology_id": np.int16, "rock_family_id": np.int16,
+    "surface_cover_id": np.int16, "ridge_evidence": np.float32, "ridge_skeleton_id": np.int16,
+    "landform": np.int8, "physiographic_region": np.int16,
+}
+
+#: Bins of the stream-power survey: log-spaced from 1e-7 to 1e4, so the
+#: percentile read from them is good to half a percent.
+SURVEY_BINS = np.geomspace(1e-7, 1e4, 2201)
+
+#: Memory one tile worker takes beyond the parent, for the worker count:
+#: measured at about 0.6 GB on a Full world's 576-cell tiles; a margin over it.
+WORKER_BYTES = 900 * 1024 ** 2
+
+
+class GenerationStopped(Exception):
+    """The author stopped a continent's generation; finished tiles are kept."""
+
+
+# ---------------------------------------------------------------------------
+# Paths
+# ---------------------------------------------------------------------------
+
+def continent_dir(world_dir: str, number: int) -> str:
+    return os.path.join(world_dir, cn.CACHE_DIR, str(int(number)))
+
+
+def tile_path(world_dir: str, number: int, tile_id: str, level: str = LEVEL) -> str:
+    return os.path.join(continent_dir(world_dir, number), level, f"{tile_id}{TILE_SUFFIX}")
+
+
+# ---------------------------------------------------------------------------
+# Archives
+# ---------------------------------------------------------------------------
+
+def write_archive(path: str, arrays: Mapping[str, np.ndarray]) -> str:
+    """An ``.npz`` readable by ``np.load``, the same bytes for the same
+    arrays: members in name order, every date the zip format's first.
+    Written whole and moved into place. Returns its SHA-256."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for name in sorted(arrays):
+            info = zipfile.ZipInfo(f"{name}.npy", date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o644 << 16
+            member = io.BytesIO()
+            np.lib.format.write_array(member, np.ascontiguousarray(arrays[name]),
+                                      allow_pickle=False)
+            archive.writestr(info, member.getvalue(), compresslevel=6)
+    body = buffer.getvalue()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    temporary = f"{path}.{os.getpid()}.tmp"
+    with open(temporary, "wb") as handle:
+        handle.write(body)
+    os.replace(temporary, path)
+    return hashlib.sha256(body).hexdigest()
+
+
+def file_digest(path: str) -> Optional[str]:
+    try:
+        with open(path, "rb") as handle:
+            return hashlib.sha256(handle.read()).hexdigest()
+    except OSError:
+        return None
+
+
+def read_tile(path: str) -> Dict[str, np.ndarray]:
+    """A tile archive's arrays."""
+    with np.load(path, allow_pickle=False) as data:
+        return {name: np.asarray(data[name]) for name in data.files}
+
+
+# ---------------------------------------------------------------------------
+# Reading the world once
+# ---------------------------------------------------------------------------
+
+def _world_inputs(world_dir: str, analysis, continent) -> Dict[str, Any]:
+    from .continent_geology import FIELDS as GEOLOGY_FIELDS
+    from .continent_geology import world_aids
+    from .continent_terrain import FIELDS as TERRAIN_FIELDS
+    from .continent_terrain import continent_scales
+    from .manifest import read_json
+    grid = analysis["grid"]
+    names = tuple(dict.fromkeys((*TERRAIN_FIELDS, *GEOLOGY_FIELDS, "terrain_slope_m_m")))
+    with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
+        fields = {name: np.asarray(data[name]) for name in names if name in data.files}
+    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    ridge = read_json(os.path.join(world_dir, "ridge_skeleton.json"), {}) or {}
+    physiography = read_json(os.path.join(world_dir, "physiography.json"), {}) or {}
+    thresholds = dict(physiography.get("landform_thresholds") or {})
+    if not thresholds:
+        from .physiography import landform_thresholds, local_relief
+        land = np.asarray(fields["land"], dtype=bool)
+        thresholds = landform_thresholds(fields["elevation"], land,
+                                         local_relief(grid, fields["elevation"]))
+    fields.update(world_aids(grid, fields, ridge, thresholds))
+    land = analysis["labels"] == continent["label"]
+    scales = continent_scales(fields, land)
+    return {"grid": grid, "fields": fields, "config": config,
+            "ridge": {"scales": ridge.get("scales") or {},
+                      "evidence_threshold": ridge.get("evidence_threshold"),
+                      "height_floor_m": ridge.get("height_floor_m")},
+            "landform_thresholds": thresholds, "relief_m": scales["relief_m"]}
+
+
+def continent_seed(world_seed: int, number: int) -> int:
+    """The continent's own noise stream: the world's seed and its number."""
+    return (int(world_seed) * 0x9E3779B1 + int(number) * 0x85EBCA77 + 0xC2B2AE3D) % (2 ** 63)
+
+
+def _tasks(world_dir: str, number: int, cf, inputs, scales, mode: str,
+           tiles: Sequence[Mapping[str, Any]]) -> List[Dict[str, Any]]:
+    """One self-contained task per tile: the world cut to its footprint."""
+    from .continent_tiles import TileWindow, world_crop_for
+    grid = inputs["grid"]
+    frame = cf.frame
+    listed = [tile["id"] for tile in cf.tiles]
+    out = []
+    for tile in tiles:
+        window = TileWindow(frame, cf.factor, tile, cf.reach_km)
+        crop = world_crop_for(window, grid.h, grid.w, float(grid.radius_km), inputs["fields"])
+        out.append({
+            "mode": mode, "number": int(number), "tile": dict(tile), "listed": listed,
+            "tile_cells": int(cn.TILE_CELLS),
+            "frame": {"lat0": frame.lat0, "lon0": frame.lon0, "cell_km": frame.cell_km,
+                      "width": frame.w, "height": frame.h, "radius_km": frame.radius_km,
+                      "x_min_km": frame.x_min_km, "y_max_km": frame.y_max_km},
+            "factor": int(cf.factor), "reach_km": float(cf.reach_km),
+            "crop": {"height": grid.h, "width": grid.w, "radius_km": float(grid.radius_km),
+                     "row0": crop.row0, "row1": crop.row1, "col0": crop.col0,
+                     "ncols": crop.ncols, "fields": crop.fields},
+            "config": inputs["config"], "seed": int(inputs["seed"]), "scales": dict(scales),
+            "ridge": inputs["ridge"], "landform_thresholds": inputs["landform_thresholds"],
+            "path": tile_path(world_dir, number, tile["id"]),
+        })
+    return out
+
+
+# ---------------------------------------------------------------------------
+# One tile (run in a worker process)
+# ---------------------------------------------------------------------------
+
+def _peak_rss_bytes() -> Optional[int]:
+    try:
+        import resource
+    except ImportError:  # Windows: no getrusage
+        return None
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    # Linux counts kilobytes, macOS bytes.
+    return int(peak) if os.uname().sysname == "Darwin" else int(peak) * 1024
+
+
+def run_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
+    """Survey or build one tile (``task["mode"]``). A build writes the tile's
+    archive and returns its digest; a survey returns the histogram of its
+    stored land cells' stream power on its first routing."""
+    from .config import load_saved_config
+    from .continent_geology import tile_geology
+    from .continent_terrain import survey_power, tile_ground
+    from .continent_tiles import TileWindow, WorldCrop
+    from .frames import LAEAFrame
+    started = time.perf_counter()
+    f = task["frame"]
+    frame = LAEAFrame(f["lat0"], f["lon0"], f["cell_km"], f["width"], f["height"],
+                      f["radius_km"], x_min_km=f["x_min_km"], y_max_km=f["y_max_km"])
+    window = TileWindow(frame, task["factor"], task["tile"], task["reach_km"])
+    c = task["crop"]
+    crop = WorldCrop(c["height"], c["width"], c["radius_km"], c["row0"], c["row1"],
+                     c["col0"], c["ncols"], c["fields"])
+    owned = window.ownership(crop, task["listed"], task["tile_cells"])
+    cfg, _report = load_saved_config(task["config"])
+    timings: Dict[str, float] = {"window": round(time.perf_counter() - started, 4)}
+    if task["mode"] == "survey":
+        power = survey_power(window, crop, cfg, seed=task["seed"], scales=task["scales"],
+                             owned=owned)
+        counts, _edges = np.histogram(power, bins=SURVEY_BINS)
+        below = int((power < SURVEY_BINS[0]).sum())
+        return {"id": task["tile"]["id"], "counts": counts.astype(np.int64), "below": below,
+                "seconds": round(time.perf_counter() - started, 3)}
+    ground = tile_ground(window, crop, cfg, seed=task["seed"], scales=task["scales"],
+                         timings=timings)
+    clock = time.perf_counter()
+    geology = tile_geology(window, crop, ground, seed=task["seed"], ridge_report=task["ridge"],
+                           landform_thresholds=task["landform_thresholds"])
+    timings["geology"] = round(time.perf_counter() - clock, 4)
+    arrays = {"owned": owned,
+              "window": np.array([window.row0, window.row1, window.col0, window.col1,
+                                  window.factor], dtype=np.int64)}
+    merged = {**ground, **geology}
+    for name, dtype in TILE_FIELDS.items():
+        value = np.asarray(merged[name]).astype(dtype)
+        # Cells another tile stores are left out of this one (zero packs to
+        # almost nothing).
+        arrays[name] = np.where(owned, value, np.zeros((), dtype=dtype)).astype(dtype)
+    clock = time.perf_counter()
+    digest = write_archive(task["path"], arrays)
+    timings["write"] = round(time.perf_counter() - clock, 4)
+    land = owned & ground["land"]
+    return {"id": task["tile"]["id"], "digest": digest,
+            "bytes": os.path.getsize(task["path"]), "cells": int(owned.sum()),
+            "land_cells": int(land.sum()), "solved_cells": int(window.shape[0] * window.shape[1]),
+            "seconds": round(time.perf_counter() - started, 3), "timings": timings,
+            "peak_rss_bytes": _peak_rss_bytes(),
+            "coast_forms": ground.get("coast_forms")}
+
+
+# ---------------------------------------------------------------------------
+# Workers
+# ---------------------------------------------------------------------------
+
+def worker_count(tiles: int, *, limit: Optional[int] = None) -> int:
+    """Tile workers to run at once: no more than the cores, the tiles, and
+    what the machine's spare memory holds at :data:`WORKER_BYTES` each."""
+    from .generation_performance import RESERVE_BYTES
+    from .plate_memory import machine_memory
+    requested = min(max(1, int(tiles)), max(1, (os.cpu_count() or 2) - 1))
+    if limit is not None:
+        requested = min(requested, max(1, int(limit)))
+    if requested <= 1:
+        return 1
+    available, _total = machine_memory()
+    if available <= 0:
+        return 1
+    spare = max(0, available - max(RESERVE_BYTES, available // 5))
+    return max(1, min(requested, spare // WORKER_BYTES))
+
+
+def _run_all(tasks: Sequence[Mapping[str, Any]], workers: int,
+             done: Callable[[Dict[str, Any]], None], stop: Callable[[], bool],
+             log: Callable[[str], None] = lambda _line: None) -> None:
+    """Run every task, calling ``done`` with each result as it arrives (in any
+    order), on ``workers`` processes (here, for one). ``stop`` is asked
+    between results; when it says so the queued tasks are dropped, those
+    running are let finish and kept, and :class:`GenerationStopped` is raised.
+    A pool that cannot run (a worker that could not start) leaves the rest
+    to be built here, one after another, to the same bytes."""
+    finished_ids = set()
+
+    def deliver(result):
+        finished_ids.add(result["id"])
+        done(result)
+
+    def serially(remaining):
+        for task in remaining:
+            if stop():
+                raise GenerationStopped("Stopped by the author")
+            deliver(run_tile(task))
+
+    if workers <= 1:
+        serially(tasks)
+        return
+    import multiprocessing
+    from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
+    from concurrent.futures.process import BrokenProcessPool
+    context = multiprocessing.get_context("spawn")
+    try:
+        with ProcessPoolExecutor(max_workers=workers, mp_context=context) as pool:
+            pending = {pool.submit(run_tile, task) for task in tasks}
+            try:
+                while pending:
+                    finished, pending = wait(pending, timeout=0.5, return_when=FIRST_COMPLETED)
+                    for future in finished:
+                        deliver(future.result())
+                    if stop():
+                        for future in pending:
+                            future.cancel()
+                        for future in pending:
+                            if not future.cancelled():
+                                try:
+                                    deliver(future.result())
+                                except Exception:  # a tile cut short is built again next time
+                                    pass
+                        raise GenerationStopped("Stopped by the author")
+            finally:
+                for future in pending:
+                    future.cancel()
+    except BrokenProcessPool as exc:
+        log(f"[continent] the tile workers stopped ({exc}); building the rest here")
+        serially([task for task in tasks if task["tile"]["id"] not in finished_ids])
+
+
+# ---------------------------------------------------------------------------
+# The record
+# ---------------------------------------------------------------------------
+
+def _inputs_key(analysis, record: Mapping[str, Any], seed: int) -> str:
+    """What a generated tile depends on, as a digest: the world's arrays, the
+    frame, the rules and the noise seed."""
+    level = record["levels"][LEVEL]
+    key = {"world": analysis["digest"], "frame": record["frame"],
+           "level": {k: level[k] for k in ("factor", "cell_km", "width", "height")},
+           "framing": cn.ALGORITHM, "terrain": TERRAIN_ALGORITHM, "seed": int(seed)}
+    return hashlib.sha256(json.dumps(key, sort_keys=True).encode("utf-8")).hexdigest()
+
+
+def _save(world_dir: str, number: int, record: Mapping[str, Any]) -> None:
+    from .manifest import atomic_write_json
+    atomic_write_json(cn.record_path(world_dir, number), record)
+
+
+def generate(world_dir: str, number: int, *, progress: Optional[Callable[[float, str], None]] = None,
+             stop: Optional[Callable[[], bool]] = None, log: Optional[Callable[[str], None]] = None,
+             workers: Optional[int] = None) -> Dict[str, Any]:
+    """Build (or finish building) continent ``number``'s Standard tiles.
+
+    ``progress(fraction, label)`` and ``log(line)`` report; ``stop()`` asks
+    whether to stop (finished tiles are kept). ``workers`` caps the tile
+    workers (default: :func:`worker_count`). Returns the record.
+    """
+    from .manifest import read_json
+    progress = progress or (lambda _fraction, _label: None)
+    stop = stop or (lambda: False)
+    log = log or (lambda _line: None)
+    started = time.perf_counter()
+    analysis = cn.analyse(world_dir)
+    continent = cn._find(analysis, number)
+    cf = continent["frames"][LEVEL]
+    fresh = cn.build_record(world_dir, analysis, continent)
+    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    seed = continent_seed(int(config.get("seed") or 0), number)
+    key = _inputs_key(analysis, fresh, seed)
+    stored = read_json(cn.record_path(world_dir, number), None)
+    kept: Dict[str, Dict[str, Any]] = {}
+    scales: Optional[Dict[str, float]] = None
+    if isinstance(stored, Mapping) and (stored.get("generation") or {}).get("inputs") == key:
+        generation = stored["generation"]
+        scales = generation.get("scales")
+        for tile in (stored.get("levels") or {}).get(LEVEL, {}).get("tiles") or []:
+            digest = tile.get("digest")
+            if digest and file_digest(tile_path(world_dir, number, tile["id"])) == digest:
+                kept[tile["id"]] = dict(tile)
+    else:
+        # Nothing of an older build is reused: its tiles were made from
+        # another world or by other rules.
+        shutil.rmtree(os.path.join(continent_dir(world_dir, number), LEVEL), ignore_errors=True)
+    if scales is not None and len(kept) == len(cf.tiles) and isinstance(stored, Mapping):
+        # Every tile is built and unchanged: nothing to read or do.
+        record = {**stored, "status": "generated", "generated_levels": [LEVEL]}
+        if stored.get("status") != "generated":
+            _save(world_dir, number, record)
+        progress(1.0, "The continent map is ready")
+        return record
+    progress(0.01, "Reading the world for the continent map…")
+    inputs = _world_inputs(world_dir, analysis, continent)
+    inputs["seed"] = seed
+    read_seconds = round(time.perf_counter() - started, 3)
+    log(f"[continent] read the world in {read_seconds:.1f} s; "
+        f"{len(cf.tiles)} tiles, {len(kept)} already built")
+    count = workers if workers is not None else worker_count(len(cf.tiles) - len(kept))
+    record = dict(fresh)
+    record["status"] = "partial"
+    record["generated_levels"] = []
+    generation = {"algorithm": TERRAIN_ALGORITHM, "level": LEVEL, "inputs": key, "seed": seed,
+                  "scales": scales, "workers": int(count),
+                  "timings": {"read_seconds": read_seconds}}
+    record["generation"] = generation
+    tiles_by_id = {tile["id"]: dict(tile) for tile in record["levels"][LEVEL]["tiles"]}
+    for tile_id, tile in kept.items():
+        tiles_by_id[tile_id] = tile
+    record["levels"][LEVEL]["tiles"] = [tiles_by_id[t["id"]] for t in cf.tiles]
+
+    def publish():
+        record["levels"][LEVEL]["tiles"] = [tiles_by_id[t["id"]] for t in cf.tiles]
+        _save(world_dir, number, record)
+
+    # -- the continent's stream power, from every tile's first routing -----
+    if scales is None:
+        survey_started = time.perf_counter()
+        counts = np.zeros(SURVEY_BINS.size - 1, dtype=np.int64)
+        below = 0
+        tasks = _tasks(world_dir, number, cf, inputs, {"relief_m": inputs["relief_m"]},
+                       "survey", cf.tiles)
+        surveyed = []
+
+        def surveyed_one(result):
+            nonlocal counts, below
+            counts = counts + result["counts"]
+            below += int(result["below"])
+            surveyed.append(result["id"])
+            progress(0.02 + 0.08 * len(surveyed) / max(1, len(tasks)),
+                     f"Measuring the continent's rivers: tile {len(surveyed)} of {len(tasks)}")
+
+        _run_all(tasks, count, surveyed_one, stop, log)
+        scales = {"relief_m": inputs["relief_m"],
+                  "power": _percentile(counts, below, 99.0)}
+        generation["scales"] = scales
+        generation["timings"]["survey_seconds"] = round(time.perf_counter() - survey_started, 3)
+        publish()
+
+    # -- the tiles ---------------------------------------------------------
+    todo = [tile for tile in cf.tiles if tile["id"] not in kept]
+    build_started = time.perf_counter()
+    built: List[Dict[str, Any]] = []
+
+    def built_one(result):
+        tile = tiles_by_id[result["id"]]
+        tile.update({"digest": result["digest"], "bytes": result["bytes"],
+                     "cells": result["cells"], "land_cells": result["land_cells"],
+                     "solved_cells": result["solved_cells"], "seconds": result["seconds"],
+                     "peak_rss_bytes": result["peak_rss_bytes"]})
+        built.append(result)
+        publish()
+        done = len(kept) + len(built)
+        progress(0.1 + 0.9 * done / max(1, len(cf.tiles)),
+                 f"Building the continent map: tile {done} of {len(cf.tiles)}")
+
+    try:
+        _run_all(_tasks(world_dir, number, cf, inputs, scales, "build", todo), count,
+                 built_one, stop, log)
+    except GenerationStopped:
+        generation["timings"]["build_seconds"] = round(time.perf_counter() - build_started, 3)
+        publish()
+        raise
+    generation["timings"]["build_seconds"] = round(time.perf_counter() - build_started, 3)
+    generation["timings"]["total_seconds"] = round(time.perf_counter() - started, 3)
+    peaks = [r["peak_rss_bytes"] for r in built if r.get("peak_rss_bytes")]
+    generation["measured"] = {
+        "tiles_built": len(built),
+        "tile_seconds": [min((r["seconds"] for r in built), default=0.0),
+                         max((r["seconds"] for r in built), default=0.0)],
+        "worker_peak_rss_bytes": max(peaks) if peaks else None,
+        "disk_bytes": int(sum(int(t.get("bytes") or 0) for t in tiles_by_id.values())),
+    }
+    record["status"] = "generated"
+    record["generated_levels"] = [LEVEL]
+    publish()
+    progress(1.0, "The continent map is ready")
+    return record
+
+
+def _percentile(counts: np.ndarray, below: int, q: float) -> float:
+    """The ``q`` percentile of the surveyed stream power, read off the bins
+    (the upper edge of the bin it falls in)."""
+    total = int(counts.sum()) + int(below)
+    if total == 0:
+        return 0.0
+    rank = q / 100.0 * total - below
+    if rank <= 0:
+        return float(SURVEY_BINS[0])
+    at = int(np.searchsorted(np.cumsum(counts), rank))
+    return float(SURVEY_BINS[min(at + 1, SURVEY_BINS.size - 1)])
+
+
+def run_job(handle, world_dir: str, number: int) -> None:
+    """The background job behind ``POST …/continents/{n}/generate``."""
+    from .jobs import GenerationCancelled
+    try:
+        record = generate(world_dir, number, progress=handle.progress, log=handle.log,
+                          stop=handle.stop_requested)
+    except (GenerationCancelled, GenerationStopped) as exc:
+        handle.cancelled(exc, "Stopped; the finished tiles are kept",
+                         "[continent] stopped; the finished tiles are kept")
+        return
+    except Exception as exc:
+        handle.fail(exc, f"The continent map failed: {exc}")
+        return
+    level = record["levels"][LEVEL]
+    handle.complete("The continent map is ready", outputs={
+        "continent": int(number), "status": record["status"], "level": LEVEL,
+        "tiles": len(level["tiles"]), "cells": level["cells"],
+        "measured": (record.get("generation") or {}).get("measured")})
+
+
+# ---------------------------------------------------------------------------
+# Deleting
+# ---------------------------------------------------------------------------
+
+def delete(world_dir: str, number: int, *, now: Optional[float] = None) -> Dict[str, Any]:
+    """Move continent ``number``'s map to the continents' Trash.
+
+    The folder (its record and tiles) goes to ``continents/.trash/<n>-<time>``
+    and is kept :data:`TRASH_DAYS` days; older entries are cleared. Reading
+    the continent again frames it afresh, not generated.
+    """
+    cn._find(cn.analyse(world_dir), number)
+    now = time.time() if now is None else float(now)
+    source = continent_dir(world_dir, number)
+    trash = os.path.join(world_dir, cn.CACHE_DIR, TRASH_DIR)
+    moved = None
+    # A folder holding only the framed record (nothing generated) is the
+    # cache's own and stays: there is nothing to keep in the Trash.
+    generated = os.path.isdir(source) and any(
+        os.path.isdir(os.path.join(source, level)) for level in cn.LEVEL_ORDER)
+    if generated:
+        os.makedirs(trash, exist_ok=True)
+        name = f"{int(number)}-{int(now)}"
+        destination = os.path.join(trash, name)
+        suffix = 1
+        while os.path.exists(destination):
+            suffix += 1
+            destination = os.path.join(trash, f"{name}-{suffix}")
+        os.replace(source, destination)
+        moved = os.path.relpath(destination, world_dir)
+    cleared = _prune_trash(trash, now)
+    return {"number": int(number), "moved_to": moved, "cleared": cleared}
+
+
+def _prune_trash(trash: str, now: float) -> List[str]:
+    if not os.path.isdir(trash):
+        return []
+    cleared = []
+    for name in sorted(os.listdir(trash)):
+        stamp = name.split("-")[1] if name.count("-") >= 1 else ""
+        if not stamp.isdigit() or now - int(stamp) < TRASH_DAYS * 86400:
+            continue
+        shutil.rmtree(os.path.join(trash, name), ignore_errors=True)
+        cleared.append(name)
+    return cleared
+
+
+def generated_fields(world_dir: str, number: int, names: Iterable[str]) -> Dict[str, np.ndarray]:
+    """Continent ``number``'s generated fields ``names`` on its Standard
+    frame: each tile's stored cells, and the world's value at every other
+    cell (nearest world cell; zero for a field the world does not save)."""
+    from .continent_tiles import WorldCrop
+    analysis = cn.analyse(world_dir)
+    continent = cn._find(analysis, number)
+    cf = continent["frames"][LEVEL]
+    frame = cf.frame
+    names = list(names)
+    grid = analysis["grid"]
+    out: Dict[str, np.ndarray] = {}
+    with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
+        world = {name: np.asarray(data[name]) for name in names if name in data.files}
+    crop = WorldCrop(grid.h, grid.w, float(grid.radius_km), 0, grid.h, 0, grid.w, world)
+    lat = np.nan_to_num(frame.lat_deg)
+    lon = np.nan_to_num(frame.lon_deg)
+    row, col = crop.cell_of(lat, lon)
+    for name in names:
+        dtype = TILE_FIELDS.get(name, np.float32)
+        if name in world:
+            out[name] = world[name][row, col].astype(dtype)
+        else:
+            out[name] = np.zeros(frame.shape, dtype=dtype)
+    for tile in cf.tiles:
+        path = tile_path(world_dir, number, tile["id"])
+        if not os.path.isfile(path):
+            continue
+        arrays = read_tile(path)
+        r0, r1, c0, c1, _factor = (int(v) for v in arrays["window"])
+        owned = arrays["owned"]
+        # The window may reach past the frame's edge; only cells on it count.
+        rr0, cc0 = max(r0, 0), max(c0, 0)
+        rr1, cc1 = min(r1, frame.h), min(c1, frame.w)
+        part = owned[rr0 - r0:rr1 - r0, cc0 - c0:cc1 - c0]
+        for name in names:
+            if name in arrays:
+                target = out[name][rr0:rr1, cc0:cc1]
+                target[part] = arrays[name][rr0 - r0:rr1 - r0, cc0 - c0:cc1 - c0][part]
+    return out

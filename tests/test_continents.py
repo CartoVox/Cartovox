@@ -266,12 +266,20 @@ def test_records_are_a_derived_cache_written_again_byte_for_byte(tmp_path):
 
 
 def test_status_reads_generated_and_out_of_date_from_the_record(tmp_path):
+    from world.continent_generation import TERRAIN_ALGORITHM
     world = _saved_world(tmp_path)
     record = cn.continent_record(str(world), 2)
     path = world / "continents" / "2" / "continent.json"
-    path.write_text(json.dumps({**record, "status": "generated"}))
+    built = {**record, "generation": {"algorithm": TERRAIN_ALGORITHM}}
+    path.write_text(json.dumps({**built, "status": "generated"}))
     assert cn.continent_record(str(world), 2)["status"] == "generated"
-    stale = {**record, "status": "generated",
+    path.write_text(json.dumps({**built, "status": "partial"}))
+    assert cn.continent_record(str(world), 2)["status"] == "partial"
+    # Tiles built by other rules read out of date.
+    path.write_text(json.dumps({**built, "status": "generated",
+                                "generation": {"algorithm": "continent-terrain-0"}}))
+    assert cn.continent_record(str(world), 2)["status"] == "out_of_date"
+    stale = {**built, "status": "generated",
              "world": {**record["world"], "generation_digest": "0" * 64}}
     path.write_text(json.dumps(stale))
     assert cn.continent_record(str(world), 2)["status"] == "out_of_date"

@@ -73,6 +73,44 @@ SOIL_NAMES = [row[1] for row in SOILS]
 SOIL_COLORS = np.asarray([row[2] for row in SOILS], dtype=np.uint8)
 
 
+# ---------------------------------------------------------------------------
+# The parent-material rules that read the ground's height and slope. They are
+# the world's (SurfaceGeology._parent_material) and a continent map's, which
+# reads them on its finer ground (world/continent_geology.py).
+# ---------------------------------------------------------------------------
+
+def broad_lowland(elevation, slope):
+    """How much a cell is low, gentle country: 1 below 120 m on a 0.25%
+    grade, 0 above 1,250 m or on a 2.8% one."""
+    return smoothstep(1250.0, 120.0, elevation) * smoothstep(0.028, 0.0025, slope)
+
+
+def basin_ground(land, continental, lowland, active_distance, old_interior):
+    """A sedimentary basin: broad continental lowland far from any active
+    plate boundary, on crust that is not an old interior."""
+    return (land & continental & (lowland > 0.57)
+            & (active_distance > 330.0) & (old_interior < 0.58))
+
+
+def warm_coast_ground(land, elevation, temperature, sea_distance, slope, active_distance,
+                      reef_reach):
+    """A carbonate platform: warm, low, gentle coast within reach of a reef."""
+    return (land & (elevation < 420.0) & (temperature > 17.0) & (sea_distance < 230.0)
+            & (slope < 0.014) & (active_distance > 380.0) & (reef_reach < 260.0))
+
+
+def orogen_ground(land, collide_distance, elevation, slope):
+    """A young mountain belt: high or steep ground near a collision."""
+    return land & (collide_distance < 420.0) & ((elevation > 850.0) | (slope > 0.025))
+
+
+#: The ground the distance rules give, read after the relief rules: rift
+#: basalt within 165 km of a rift, a volcanic arc within 220 km of one.
+RIFT_REACH_KM = 165.0
+VOLCANIC_REACH_KM = 220.0
+FLOOD_BASALT_INTENSITY = 0.30
+
+
 class SurfaceGeology:
     """Derive readable soil classes and continuous physical soil properties."""
 
@@ -121,10 +159,7 @@ class SurfaceGeology:
         slope = np.asarray(self.hydrology.max_slope, dtype=float)
         continental = np.asarray(
             getattr(tec, "continental_mask", L), dtype=bool)
-        broad_lowland = (
-            smoothstep(1250.0, 120.0, self.elevation)
-            * smoothstep(0.028, 0.0025, slope)
-        )
+        lowland = broad_lowland(self.elevation, slope)
         age_noise = 0.5 + 0.5 * self.noise.fbm(
             g.xyz, octaves=4, freq=2.4, lacunarity=2.03, gain=0.52,
             offset=31.0)
@@ -160,10 +195,7 @@ class SurfaceGeology:
         bedrock[L] = BEDROCK_INDEX["continental"]
         bedrock[L & (old_interior > 0.63)] = BEDROCK_INDEX["ancient_shield"]
 
-        basin = (
-            L & continental & (broad_lowland > 0.57)
-            & (active_distance > 330.0) & (old_interior < 0.58)
-        )
+        basin = basin_ground(L, continental, lowland, active_distance, old_interior)
         bedrock[basin] = BEDROCK_INDEX["sedimentary_basin"]
 
         # Carbonate platforms are built, not deposited.
@@ -181,22 +213,16 @@ class SurfaceGeology:
         reef = np.asarray(self.biome_id) == BIOME_INDEX["reef"]
         reef_reach = self._distance(reef) if reef.any() else np.full(
             L.shape, np.inf)
-        warm_coast = (
-            L & (self.elevation < 420.0)
-            & (np.asarray(self.climate.temp_annual) > 17.0)
-            & (self._distance(~L) < 230.0)
-            & (slope < 0.014)
-            & (active_distance > 380.0)
-            & (reef_reach < 260.0)
-        )
+        warm_coast = warm_coast_ground(
+            L, self.elevation, np.asarray(self.climate.temp_annual), self._distance(~L),
+            slope, active_distance, reef_reach)
         bedrock[warm_coast] = BEDROCK_INDEX["carbonate_platform"]
         self.reef_distance_km = reef_reach
 
-        orogen = L & (collide_distance < 420.0) & (
-            (self.elevation > 850.0) | (slope > 0.025))
+        orogen = orogen_ground(L, collide_distance, self.elevation, slope)
         bedrock[orogen] = BEDROCK_INDEX["young_orogen"]
-        bedrock[L & (rift_distance < 165.0)] = BEDROCK_INDEX["rift_basalt"]
-        bedrock[L & (volcanic_distance < 220.0)] = BEDROCK_INDEX["volcanic_arc"]
+        bedrock[L & (rift_distance < RIFT_REACH_KM)] = BEDROCK_INDEX["rift_basalt"]
+        bedrock[L & (volcanic_distance < VOLCANIC_REACH_KM)] = BEDROCK_INDEX["volcanic_arc"]
 
         # A flood basalt province buries whatever it lands on — that is the
         # whole point of a trap — so it is assigned last and overrides the
@@ -205,7 +231,7 @@ class SurfaceGeology:
             getattr(self.tectonics, "igneous_province_intensity",
                     np.zeros(L.shape)), dtype=float)
         if province.shape == L.shape:
-            bedrock[L & (province > 0.30)] = BEDROCK_INDEX["flood_basalt"]
+            bedrock[L & (province > FLOOD_BASALT_INTENSITY)] = BEDROCK_INDEX["flood_basalt"]
         self.igneous_province_intensity = province
 
         self.active_boundary_distance_km = active_distance

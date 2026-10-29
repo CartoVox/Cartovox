@@ -96,7 +96,15 @@ def _field(fields, name, shape, default=0, dtype=float):
     return raw.astype(dtype, copy=False)
 
 
-def classify(fields, seed=0, radius_km=6371.):
+def classify(fields, seed=0, radius_km=6371., frame=None, distances=None):
+    """Named rocks and surficial cover from the saved fields.
+
+    ``frame`` is the grid the fields are on when it is not the world's
+    (a continent map's equal-area frame, world/frames.py): the noise is read
+    at its cells' positions on the sphere. ``distances`` then gives the
+    distances, km, the world measures on its own grid: ``reef`` and
+    ``collision`` (to reef water and to a collision boundary).
+    """
     land = np.asarray(fields['land'], bool)
     if land.ndim != 2:
         raise ValueError('Geology requires a two-dimensional world grid')
@@ -104,10 +112,18 @@ def classify(fields, seed=0, radius_km=6371.):
     elevation = _field(fields, 'elevation', shape)
     province = _field(fields, 'bedrock_id', shape, -1, np.int16)
     continental = _field(fields, 'continental_crust', shape, False, bool)
-    grid = Grid(shape[1], shape[0], radius_km)
+    distances = distances or {}
+    if frame is None:
+        grid = Grid(shape[1], shape[0], radius_km)
+        xyz = grid.xyz
+    else:
+        grid = None
+        lat, lon = np.deg2rad(frame.lat_deg), np.deg2rad(frame.lon_deg)
+        xyz = np.stack([np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)],
+                       axis=-1)
     noise = Noise3D(int(seed) + 847319)
-    patch = .5 + .5 * noise.fbm(grid.xyz, octaves=3, freq=5., offset=13.)
-    detail = .5 + .5 * noise.fbm(grid.xyz, octaves=3, freq=17., offset=71.)
+    patch = .5 + .5 * noise.fbm(xyz, octaves=3, freq=5., offset=13.)
+    detail = .5 + .5 * noise.fbm(xyz, octaves=3, freq=17., offset=71.)
     rock = np.zeros(shape, np.int16)
     def assign(mask, key):
         rock[mask] = INDEX[key]
@@ -131,7 +147,9 @@ def classify(fields, seed=0, radius_km=6371.):
     assign(carbonate & (detail > .68), 'chalk')
     from .biomes import BIOME_INDEX
     reef_distance = _field(fields, 'reef_distance_km', shape, 1e9)
-    if 'reef_distance_km' not in getattr(fields, 'files', fields) and 'biome_id' in getattr(fields, 'files', fields):
+    if 'reef' in distances:
+        reef_distance = np.asarray(distances['reef'], dtype=float)
+    elif 'reef_distance_km' not in getattr(fields, 'files', fields) and 'biome_id' in getattr(fields, 'files', fields):
         from .sphere import jump_flood_distance
         reef_distance = jump_flood_distance(grid, np.asarray(fields['biome_id']) == BIOME_INDEX['reef'])[0]
     assign(carbonate & (reef_distance < 80), 'reef_limestone')
@@ -148,8 +166,11 @@ def classify(fields, seed=0, radius_km=6371.):
     boundary = _field(fields, 'boundary_type', shape, 0, np.int16)
     from .tectonics import COLLIDE
     collision = boundary == COLLIDE
-    from .sphere import jump_flood_distance
-    nearby = jump_flood_distance(grid, collision)[0] <= 120.
+    if 'collision' in distances:
+        nearby = np.asarray(distances['collision'], dtype=float) <= 120.
+    else:
+        from .sphere import jump_flood_distance
+        nearby = jump_flood_distance(grid, collision)[0] <= 120.
     assign(carbonate & nearby, 'marble')
     volcanic = host('volcanic_arc')
     assign(volcanic, 'andesite')

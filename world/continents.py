@@ -12,7 +12,8 @@ carries the ``label`` its number names. ``world_summary.json`` also keeps
 each continent's bounds (``continent_bounds``).
 
 **Frames.** :func:`frame_continent` frames a continent on a Lambert azimuthal
-equal-area grid (``frames.LAEAFrame``) centred on its area centroid, over its
+equal-area grid (``frames.LAEAFrame``) centred on the middle of the smallest
+cap holding its land, over its
 land and a 300 km sea margin, at a cell size set by the detail level, cut
 into 512-cell tiles with a 32-cell halo. Only tiles that hold land, or lie
 within the sea margin of land, are listed: open sea farther out is read from
@@ -28,6 +29,8 @@ held by one of its realms; such islands are listed as island-view candidates.
 map is framed from: the world's generation digest and revision, the frame of
 every level with its tiles, the algorithm and the status. It is a derived
 cache (world/storage.py): written again, byte for byte, when it is missing.
+Generating a continent (world/continent_generation.py, phase C2) adds each
+tile's digest, the generation's yardsticks and what it took.
 """
 
 from __future__ import annotations
@@ -54,7 +57,12 @@ CACHE_DIR = "continents"
 RECORD_NAME = "continent.json"
 SCHEMA_VERSION = 1
 #: Names the framing rules below; a change to them is a new id.
-ALGORITHM = "continent-frame-1"
+#: continent-frame-2 (29 October 2026): the frame is centred on the middle
+#: of the smallest cap of the sphere that holds the land, not on its area
+#: centroid, so the farthest land is as near the centre as it can be and a
+#: supercontinent's far edge is stretched least (1.58 to 1.46 times on the
+#: Pangaea cohort world; docs/scientific-evidence/continent-c2-2026-10-29).
+ALGORITHM = "continent-frame-2"
 
 #: Detail levels: (target cell in km, the most times finer than the world's
 #: cell it may be). The factor is the power of two nearest the world's cell
@@ -77,21 +85,20 @@ HALO_CELLS = 32
 #: it; the plates under a few coastal cells are its neighbours'.
 PLATE_SHARE = 0.05
 
-#: Cost of building a continent until phase C2 measures its own pipeline.
-#: Measured on the reference Mac (M5 Pro) from child-map refinement, the
-#: nearest pipeline that exists (terrain, erosion, coast, rivers, climate,
-#: biomes and places re-solved finely inside a window of a saved world), on
-#: tile-sized windows of 360,000-390,000 fine cells of a Quick world at 8x
-#: and a Full world at 4x: 57-69 microseconds per fine cell once the world
-#: is read, 6-10 s to read it, 51 bytes per cell on disk and at most 2,836
-#: bytes per cell traced at the peak
-#: (docs/scientific-evidence/continent-c1-2026-10-25/README.md).
-SECONDS_PER_CELL = 7.0e-5
-SECONDS_TO_READ_WORLD = 10.0
-DISK_BYTES_PER_CELL = 52.0
-PEAK_BYTES_PER_CELL = 2900.0
-ESTIMATE_BASIS = ("Estimated from child-map refinement's measured cost per fine cell "
-                  "on the reference Mac; continent maps have not been built yet.")
+#: Cost of building a continent's Standard level, measured on the reference
+#: Mac (M5 Pro) by phase C2 on the four cohort worlds
+#: (docs/scientific-evidence/continent-c2-2026-10-29/README.md): about 25
+#: microseconds per solved fine cell for the survey and the build of a tile
+#: on one worker (its window: the halo grown to whole parent blocks and two
+#: blocks more), 2-7 s to read the world and measure its distances, 13-15
+#: bytes per stored cell on disk and about 470 MB at a tile worker's peak.
+SECONDS_PER_CELL = 2.5e-5
+SECONDS_TO_READ_WORLD = 7.0
+DISK_BYTES_PER_CELL = 15.0
+PEAK_BYTES_PER_WORKER = 470 * 1024 ** 2
+ESTIMATE_BASIS = ("Estimated from the Standard tiles built on four worlds on the reference "
+                  "Mac: time per solved cell on one worker, shared over the tile workers "
+                  "this machine can run.")
 
 
 # ---------------------------------------------------------------------------
@@ -156,6 +163,34 @@ def _centroid(grid, rows, cols):
     weights = grid.cell_area_km2[rows, cols]
     centre = np.average(grid.xyz[rows, cols], axis=0, weights=weights)
     centre /= max(float(np.linalg.norm(centre)), 1e-12)
+    return (float(np.rad2deg(np.arcsin(np.clip(centre[2], -1.0, 1.0)))),
+            float(np.rad2deg(np.arctan2(centre[1], centre[0]))))
+
+
+#: Steps of the smallest-cap search (Badoiu and Clarkson's): each moves the
+#: centre a shrinking way towards the farthest point, to within a hundredth
+#: of the cap's radius.
+CAP_STEPS = 4000
+
+
+def _unit_vectors(lat, lon):
+    lat, lon = np.deg2rad(lat), np.deg2rad(lon)
+    return np.stack([np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)], axis=-1)
+
+
+def frame_centre(grid, mask) -> tuple:
+    """The centre of a landmass's frame: the middle of the smallest cap of
+    the sphere holding every corner of its boundary cells, found from its
+    area centroid. Equal-area cells stretch with the distance from the
+    centre (1 / cos of half the angle), so this keeps the most-stretched
+    cell as little stretched as one frame allows."""
+    rows, cols = _boundary_cells(grid, mask)
+    points = _unit_vectors(*_corners(grid, rows, cols))
+    centre = _unit_vectors(*_centroid(grid, *np.nonzero(mask)))
+    for step in range(CAP_STEPS):
+        farthest = points[int(np.argmin(points @ centre))]
+        centre = centre + (farthest - centre) / (step + 2)
+        centre /= max(float(np.linalg.norm(centre)), 1e-12)
     return (float(np.rad2deg(np.arcsin(np.clip(centre[2], -1.0, 1.0)))),
             float(np.rad2deg(np.arctan2(centre[1], centre[0]))))
 
@@ -332,7 +367,8 @@ def frame_landmass_levels(grid, labels, label: int, levels: Sequence[str] = LEVE
                           land: Optional[np.ndarray] = None) -> Dict[str, ContinentFrame]:
     """Frame the landmass ``label`` of ``labels`` at each detail level.
 
-    The centre is the landmass's area centroid; the extent covers its land
+    The centre is the middle of the smallest cap holding the landmass
+    (:func:`frame_centre`); the extent covers its land
     and :data:`SEA_MARGIN_KM` of sea, snapped to whole Standard cells so
     every level shares it. ``land`` (every landmass, default ``labels > 0``)
     decides which tiles are listed: every landmass in the frame is part of
@@ -341,10 +377,9 @@ def frame_landmass_levels(grid, labels, label: int, levels: Sequence[str] = LEVE
     from .frames import LAEAFrame
     labels = np.asarray(labels)
     mask = labels == label
-    rows, cols = np.nonzero(mask)
-    if rows.size == 0:
+    if not mask.any():
         raise ValueError(f"no landmass carries label {label}")
-    lat0, lon0 = _centroid(grid, rows, cols)
+    lat0, lon0 = frame_centre(grid, mask)
     lat0, lon0 = round(lat0, 6), round(lon0, 6)
     std_factor = level_factor(grid, "standard")
     std_cell = world_cell_km(grid) / std_factor
@@ -631,16 +666,38 @@ def _in_frame_rows(analysis, continent) -> List[Dict[str, Any]]:
     return rows
 
 
-def estimate(cf: ContinentFrame) -> Dict[str, Any]:
+def solved_cells(cf: ContinentFrame) -> int:
+    """Cells the level's tiles solve: each halo grown to whole parent blocks
+    and the tile margin (world/continent_tiles.py)."""
+    from .continent_tiles import MARGIN_BLOCKS
+    f = max(1, int(cf.factor))
+    total = 0
+    for tile in cf.tiles:
+        r0, r1, c0, c1 = tile["halo"]
+        rows = -(-r1 // f) * f - (r0 // f) * f + 2 * MARGIN_BLOCKS * f
+        cols = -(-c1 // f) * f - (c0 // f) * f + 2 * MARGIN_BLOCKS * f
+        total += rows * cols
+    return int(total)
+
+
+def estimate(cf: ContinentFrame, workers: Optional[int] = None) -> Dict[str, Any]:
     """Size and time of building one level, whole and per tile (an
-    estimate: see :data:`ESTIMATE_BASIS`)."""
+    estimate: see :data:`ESTIMATE_BASIS`). ``workers`` is how many tiles
+    are built at once (default: as many as this machine runs now)."""
     tiles = max(len(cf.tiles), 1)
-    solve = cf.halo_cells * SECONDS_PER_CELL
-    return {"cells": cf.cells, "tiles": len(cf.tiles),
-            "seconds": round(SECONDS_TO_READ_WORLD + solve, 1),
+    if workers is None:
+        from .continent_generation import worker_count
+        workers = worker_count(len(cf.tiles))
+    workers = max(1, int(workers))
+    solve = solved_cells(cf) * SECONDS_PER_CELL
+    rounds = math.ceil(tiles / workers)
+    return {"cells": cf.cells, "tiles": len(cf.tiles), "workers": workers,
+            "seconds": round(SECONDS_TO_READ_WORLD + solve / tiles * rounds, 1),
+            "seconds_one_worker": round(SECONDS_TO_READ_WORLD + solve, 1),
             "seconds_per_tile": round(solve / tiles, 2),
             "disk_bytes": int(cf.cells * DISK_BYTES_PER_CELL),
-            "peak_bytes_per_tile": int((TILE_CELLS + 2 * HALO_CELLS) ** 2 * PEAK_BYTES_PER_CELL),
+            "peak_bytes": int(PEAK_BYTES_PER_WORKER * workers),
+            "peak_bytes_per_tile": int(PEAK_BYTES_PER_WORKER),
             "estimated": True}
 
 
@@ -674,14 +731,17 @@ def build_record(world_dir: str, analysis, continent) -> Dict[str, Any]:
 
 
 def status_of(stored: Optional[Mapping[str, Any]], analysis) -> str:
-    """not_generated, generated or out_of_date, from a stored record."""
-    if not isinstance(stored, Mapping) or stored.get("status") != "generated":
+    """not_generated, partial (some tiles built, the rest to come: Generate
+    carries on), generated or out_of_date, from a stored record."""
+    if not isinstance(stored, Mapping) or stored.get("status") not in ("generated", "partial"):
         return "not_generated"
+    from .continent_generation import TERRAIN_ALGORITHM
     world = stored.get("world") or {}
     if (world.get("generation_digest") != analysis["digest"]
-            or stored.get("algorithm") != ALGORITHM):
+            or stored.get("algorithm") != ALGORITHM
+            or (stored.get("generation") or {}).get("algorithm") != TERRAIN_ALGORITHM):
         return "out_of_date"
-    return "generated"
+    return str(stored["status"])
 
 
 def _find(analysis, number: int):
@@ -701,7 +761,8 @@ def continent_record(world_dir: str, number: int) -> Dict[str, Any]:
     stored = read_json(path, None)
     status = status_of(stored, analysis)
     if status != "not_generated":
-        # Generated work is never written over here; phase C2 updates it.
+        # Generated work is never written over here: generation updates it
+        # (world/continent_generation.py), and Delete moves it to the Trash.
         return {**stored, "status": status}
     record = build_record(world_dir, analysis, continent)
     if stored != record:
@@ -717,14 +778,23 @@ def continent_record(world_dir: str, number: int) -> Dict[str, Any]:
 def list_continents(world_dir: str) -> Dict[str, Any]:
     """Every continent: number, name, area, bounds, frame size per level
     with its estimate, status and island-view candidates."""
+    from .continent_generation import worker_count
     analysis = analyse(world_dir)
+    # The machine's spare room is read once for the whole list.
+    machine = worker_count(1 << 20)
     out = []
     for continent in analysis["continents"]:
         record = continent_record(world_dir, continent["number"])
+        generation = record.get("generation") or {}
         levels = {}
         for level in LEVEL_ORDER:
             cf = continent["frames"][level]
-            levels[level] = {**cf.describe(), "estimate": estimate(cf)}
+            levels[level] = {**cf.describe(),
+                             "estimate": estimate(cf, min(machine, max(1, len(cf.tiles))))}
+            if level in (record.get("generated_levels") or ()) and generation.get("measured"):
+                # Built: what it took, in place of the estimate.
+                levels[level]["measured"] = {**generation["measured"],
+                                             "timings": generation.get("timings")}
         out.append({"number": continent["number"], "id": f"L{continent['number']}",
                     "name": continent["name"],
                     "area_km2": continent["bounds"]["area_km2"],

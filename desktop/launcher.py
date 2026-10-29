@@ -1237,4 +1237,9 @@ def run() -> int:
 
 
 if __name__ == "__main__":
+    # A continent map builds its tiles in worker processes
+    # (world/continent_generation.py); in the installed app each starts as
+    # this executable, and this hands it to its tile before anything else.
+    import multiprocessing
+    multiprocessing.freeze_support()
     raise SystemExit(run())

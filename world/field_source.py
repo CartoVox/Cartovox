@@ -19,7 +19,7 @@ its source answers with the world's documents; only its arrays are its own.
   side rasters the views read (province and county divisions).
 * ``MemoryFieldSource`` holds arrays in memory on any frame, for synthetic
   tests and for builders that already hold their fields.
-* ``ContinentFieldSource`` is the contract the continent phases implement.
+* ``ContinentFieldSource`` reads a generated continent map's tiles.
 """
 
 from __future__ import annotations
@@ -262,13 +262,15 @@ class MemoryFieldSource(FieldSource):
 
 
 class ContinentFieldSource(FieldSource):
-    """The contract a continent map's fields meet (phases C1 onwards).
+    """A continent map's fields: continent ``number`` of ``world``.
 
-    * ``frame`` is the continent's LAEA frame (``frames.LAEAFrame``), the
-      whole continent or one tile of it.
+    * ``frame`` is the continent's Standard LAEA frame (``frames.LAEAFrame``,
+      world/continents.py).
     * ``fields(names, window)`` gives the continent's own fine fields, read
-      from its tiles; a field it does not refine (``world_detail_fields``) is
-      the world's, resampled smoothly onto the frame.
+      from its generated tiles (world/continent_generation.py): each tile's
+      stored cells, and the world's value (its nearest cell) wherever no
+      tile stores one, as the open sea far from land. A field the tiles do
+      not keep is not on offer yet; later phases add them.
     * ``world`` is the world the continent belongs to: side documents
       (``path``/``json``) are the world's, so names, lore and the summary are
       one set for both maps.
@@ -277,19 +279,30 @@ class ContinentFieldSource(FieldSource):
     #: Fields global by nature, read from the world and resampled.
     world_detail_fields: frozenset = frozenset()
 
-    def __init__(self, world: WorldFieldSource):
+    def __init__(self, world: WorldFieldSource, number: int):
         self.world = world
         self.world_dir = world.world_dir
+        self.number = int(number)
+
+    def __repr__(self) -> str:
+        return f"ContinentFieldSource({self.world_dir!r}, {self.number})"
 
     @property
     def frame(self) -> Frame:
-        raise NotImplementedError("continent frames arrive in phase C1")
+        from .continents import frame_continent
+        return frame_continent(self.world_dir, self.number).frame
 
     def available(self) -> frozenset:
-        raise NotImplementedError("continent tiles arrive in phase C2")
+        from .continent_generation import TILE_FIELDS
+        from .continents import continent_record
+        record = continent_record(self.world_dir, self.number)
+        if record.get("status") not in ("generated", "partial"):
+            return frozenset()
+        return frozenset(TILE_FIELDS)
 
     def _load(self, names: Iterable[str]) -> Dict[str, np.ndarray]:
-        raise NotImplementedError("continent tiles arrive in phase C2")
+        from .continent_generation import generated_fields
+        return generated_fields(self.world_dir, self.number, names)
 
 
 def source_for(world_dir_or_source) -> FieldSource:

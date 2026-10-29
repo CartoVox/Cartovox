@@ -274,6 +274,7 @@
   ],
   "routes": {
     "DELETE /api/worlds/{world_id}": {"service": "world.manager", "side_effect": "recoverable-world-delete"},
+    "DELETE /api/worlds/{world_id}/continents/{path}": {"service": "world.continents", "side_effect": "recoverable-derived-delete"},
     "GET /api/animations/download": {"service": "world.animation_exports", "side_effect": "read-only"},
     "GET /api/app-info": {"service": "studio.application", "side_effect": "read-only"},
     "GET /api/app-state": {"service": "studio.application", "side_effect": "read-only"},
@@ -610,6 +611,7 @@
     "POST /api/worlds/{world_id}/coast-lab/apply": {"service": "world.coast_lab", "side_effect": "background-job-and-world-write"},
     "POST /api/worlds/{world_id}/coast-lab/try": {"service": "world.coast_lab", "side_effect": "read-only-computation"},
     "POST /api/worlds/{world_id}/codex/vault-sync": {"service": "world.codex", "side_effect": "local-project-mutation"},
+    "POST /api/worlds/{world_id}/continents/{path}/generate": {"service": "world.continents", "side_effect": "derived-artifact-write"},
     "POST /api/worlds/{world_id}/erosion-lab/accept": {"service": "world.erosion_lab", "side_effect": "background-job-and-world-write"},
     "POST /api/worlds/{world_id}/erosion-lab/preview": {"service": "world.erosion_lab", "side_effect": "read-only-computation"},
     "POST /api/worlds/{world_id}/export/atlas_pdf": {"service": "world.export", "side_effect": "local-project-mutation"},

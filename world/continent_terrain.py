@@ -1,0 +1,568 @@
+"""The ground of one continent tile (docs/continent-maps.md, phase C2).
+
+A tile's ground is a child map's terrain (world/regional_refinement_simulation.py)
+generalised to the continent's equal-area frame:
+
+* **Parent blocks.** The tile's window is cut into blocks of ``factor`` by
+  ``factor`` fine cells, each as wide as a world cell is tall; a block's
+  values are the world's at its centre (world/continent_tiles.py). The
+  child-map code refines these blocks as it refines a child map's cells:
+  parent-conserved fBm detail, the coast guard, the world's rivers as
+  corridors, stream-power erosion and the sub-cell coast forms
+  (world/regional_coasts.py, world/regional_deposits.py).
+* **Continent-wide noise.** The detail, the corridors' bends and the worn
+  coast's headlands are hashed from the plane's coordinates, so two tiles
+  draw the same numbers where they overlap.
+* **The world's water.** Its rivers are laid in as corridors between its
+  cells' centres on the plane; its water leaves the window where its flow
+  leaves it, and water entering the window brings its catchment with it.
+* **Erosion on the continent's scale.** The erosion's yardsticks are the
+  continent's, not each window's: its land's relief, and the stream power of
+  its busiest channels surveyed from all its tiles before any is built
+  (world/continent_generation.py). Neighbouring tiles cut their valleys
+  alike, and the erosion routes once and cuts its passes on that drainage.
+* **The world's cells kept.** Last, the world's coast is kept at its own
+  cells (:func:`world_coast`), and every world cell's mean height is put
+  back on its fine cells, exactly, with land kept land and sea kept sea:
+  the fine map's mean over a world cell is the world's value.
+
+A tile reads the world and never writes it. It is a pure function of the
+world, the frame and the tile, so tiles can be built in any order, on any
+number of workers, to the same bytes.
+"""
+
+from __future__ import annotations
+
+import math
+import time
+from typing import Any, Dict, Mapping, Optional
+
+import numpy as np
+
+from . import downscale as ds
+from . import regional_coasts as coasts
+from .continent_tiles import TileWindow, WorldCrop, coordinate_fbm
+from .regional_refinement_geometry import _neighbourhood, conserve
+from .regional_refinement_hydrology import (
+    FLOW_PATH_MIN_CELLS,
+    FLOW_PATH_WEIGHT,
+    _channel_receivers,
+    _entry_cell,
+    _route,
+    _slope_to_receiver,
+    corridor_depth,
+)
+from .regional_refinement_settings import EROSION_PASSES, EROSION_STRENGTH
+
+#: Noise streams, one per use, so adding one never moves another's numbers.
+DETAIL_SALT = 0xC0_0D17A1
+WARP_ROW_SALT = 0xC0_0A11
+WARP_COL_SALT = 0xC0_0A12
+WEAR_SALT = 0xC0_0EA5
+
+#: The world's fields a tile's ground reads, and how a parent block reads
+#: each: smoothly between world cells, or the world cell under its centre.
+SMOOTH_FIELDS = ("elevation", "hydrology_routing_elevation_m")
+NEAREST_FIELDS = ("biome_id", "lake", "salt_pan", *coasts.COAST_FIELDS)
+#: The world's water, read cell by cell.
+WATER_FIELDS = ("land", "is_river", "lake", "lake_outlet", "drainage_km2", "channel_receiver",
+                "flow_receiver_a", "flow_receiver_b", "flow_fraction_a", "flow_fraction_b",
+                "discharge_mean_m3s")
+FIELDS = tuple(dict.fromkeys(("elevation", *SMOOTH_FIELDS, *NEAREST_FIELDS, *WATER_FIELDS)))
+
+#: The sea floor given to parent blocks past the antipode's circle, which
+#: no point of the sphere reaches (only on a supercontinent's far corners).
+UNREACHED_DEPTH_M = -4000.0
+
+#: How many erosion passes route the ground afresh. The rest cut on the
+#: drainage of the last routing: a few passes deepen the valleys the water
+#: already found, and each routing of a tile costs about a second.
+EROSION_ROUTINGS = 1
+
+
+def continent_scales(fields: Mapping[str, np.ndarray], land: np.ndarray) -> Dict[str, float]:
+    """The continent's relief, the erosion's first yardstick: the spread of
+    its land's heights between the 3rd and 97th percentiles, as a child map
+    measures its window's. The second, the stream power of its busiest
+    channels, is surveyed from its tiles (world/continent_generation.py)."""
+    z = np.asarray(fields["elevation"], dtype=float)[land]
+    relief = float(np.percentile(z, 97) - np.percentile(z, 3)) if z.size else 0.0
+    return {"relief_m": round(relief, 6)}
+
+
+# ---------------------------------------------------------------------------
+# Parent blocks
+# ---------------------------------------------------------------------------
+
+def parent_fields(window: TileWindow, crop: WorldCrop) -> Dict[str, np.ndarray]:
+    """The world's fields at the window's parent blocks."""
+    fy, fx = crop.local(window.coarse_lat, window.coarse_lon)
+    row, col = crop.cell_of(window.coarse_lat, window.coarse_lon)
+    out = {}
+    for name in SMOOTH_FIELDS:
+        if name in crop.fields:
+            out[name] = crop.bilinear(crop.fields[name], fy, fx)
+    for name in NEAREST_FIELDS:
+        if name in crop.fields:
+            out[name] = np.asarray(crop.fields[name])[row, col]
+    land = np.asarray(crop.fields["land"], dtype=float)
+    # The coast runs where the world's land and sea meet, half way between
+    # their cells' centres.
+    out["land"] = crop.bilinear(land, fy, fx) >= 0.5
+    if not window.coarse_reached.all():
+        # Past the antipode's circle there is no ground: open sea, never stored.
+        gone = ~window.coarse_reached
+        out["land"] = out["land"] & ~gone
+        out["elevation"] = np.where(gone, UNREACHED_DEPTH_M, out["elevation"])
+    return out
+
+
+def _parent_window(window: TileWindow) -> Dict[str, Any]:
+    """A child map's window over the tile's parent blocks: every block, in
+    order, so the child-map readers (``_take``) read them as they are."""
+    rows, cols = window.coarse_shape
+    return {"rows": np.arange(rows), "cols": np.arange(cols), "factor": window.factor,
+            "shape": window.shape}
+
+
+# ---------------------------------------------------------------------------
+# The world's water on the tile
+# ---------------------------------------------------------------------------
+
+def tile_boundary(window: TileWindow, crop: WorldCrop) -> Dict[str, Any]:
+    """The world's rivers, outlets and inflows on the tile's fine cells.
+
+    As ``regional_refinement_hydrology.parent_boundary`` for a child map, with
+    every world cell placed by its centre on the continent's plane:
+
+    * ``segments``: every world flow link with an end in the window, a river
+      at full weight and a path already gathering FLOW_PATH_MIN_CELLS of
+      catchment at FLOW_PATH_WEIGHT;
+    * ``exits``: where the world's water leaves the window, and ``sinks``:
+      the world cells inside it whose water ends there (closed basins and
+      lakes), each a crop cell index;
+    * ``inflow_area`` / ``inflow_discharge``: the catchment and discharge of
+      every world cell outside the window draining into it, and of every
+      lake the world lets out at an outlet inside it.
+
+    A link over a pole is a straight line through the pole on the plane.
+    """
+    shape = window.shape
+    width = crop.width
+    fields = crop.fields
+    receiver = _channel_receivers(fields)
+    land = np.asarray(fields["land"], dtype=bool)
+    rivers = np.asarray(fields.get("is_river", np.zeros(land.shape, bool)), dtype=bool)
+    drainage = np.asarray(fields.get("drainage_km2", np.zeros(land.shape)), dtype=float)
+    discharge = np.asarray(fields.get("discharge_mean_m3s", np.zeros(land.shape)), dtype=float)
+    outlets = fields.get("lake_outlet")
+    area_row = crop.cell_area_km2()
+
+    def place(global_rows, global_cols):
+        lat = 90.0 - (np.asarray(global_rows) + 0.5) * crop.dlat
+        lon = -180.0 + (np.asarray(global_cols) + 0.5) * crop.dlon
+        x, y = window.frame.forward_km(lat, lon)
+        return ((window.frame.y_max_km - y) / window.cell_km - window.row0,
+                (x - window.frame.x_min_km) / window.cell_km - window.col0)
+
+    rows_c, cols_c = np.nonzero(land)
+    g_rows = crop.rows[rows_c]
+    g_cols = crop.cols[cols_c]
+    here_y, here_x = place(g_rows, g_cols)
+    target = receiver[rows_c, cols_c].astype(np.int64)
+    t_rows, t_cols = np.divmod(np.maximum(target, 0), width)
+    there_y, there_x = place(t_rows, t_cols)
+
+    def inside(y, x):
+        return np.isfinite(y) & np.isfinite(x) & (y >= 0) & (y < shape[0]) & (x >= 0) & (x < shape[1])
+
+    here_in = inside(here_y, here_x)
+    there_in = inside(there_y, there_x) & (target >= 0)
+    segments = []
+    exits = np.zeros(shape, dtype=bool)
+    inflow_area = np.zeros(shape)
+    inflow_discharge = np.zeros(shape)
+    sinks = []
+
+    def clamp(y, x):
+        return int(min(max(y, 0), shape[0] - 1)), int(min(max(x, 0), shape[1] - 1))
+
+    for k in range(rows_c.size):
+        r, c = int(rows_c[k]), int(cols_c[k])
+        if not (here_in[k] or there_in[k]):
+            continue
+        here = (float(here_y[k]), float(here_x[k]))
+        if here_in[k] and outlets is not None and outlets[r, c]:
+            release = _release(fields, crop, r, c, float(area_row[r]))
+            if release > 0.0:
+                y, x = clamp(*here)
+                inflow_area[y, x] += release
+                inflow_discharge[y, x] += float(discharge[r, c]) * release \
+                    / max(float(drainage[r, c]), 1e-9)
+        if target[k] < 0:
+            if here_in[k]:
+                sinks.append(r * crop.shape[1] + c)
+            continue
+        there = (float(there_y[k]), float(there_x[k]))
+        if not (math.isfinite(there[0]) and math.isfinite(there[1])):
+            continue
+        if rivers[r, c]:
+            weight = 1.0
+        elif drainage[r, c] >= FLOW_PATH_MIN_CELLS * float(area_row[r]):
+            weight = FLOW_PATH_WEIGHT
+        else:
+            weight = 0.0
+        if weight:
+            segments.append((here, there, weight))
+        if here_in[k] and not there_in[k]:
+            # The world's water leaves the window here.
+            y, x = _entry_cell(shape, there, here)
+            exits[y, x] = True
+        elif there_in[k] and not here_in[k]:
+            # Injected at the centre of the world cell it drains into, on its
+            # corridor, rather than on the rim (as a child map does).
+            y, x = clamp(*there)
+            inflow_area[y, x] += float(drainage[r, c])
+            inflow_discharge[y, x] += float(discharge[r, c])
+    return {"segments": segments, "exits": exits, "sinks": sinks,
+            "inflow_area": inflow_area, "inflow_discharge": inflow_discharge}
+
+
+def _release(fields, crop: WorldCrop, row: int, col: int, cell_area_km2: float) -> float:
+    """``lake_release`` for a crop cell: the lake's catchment let out at an
+    outlet. The crop holds every neighbour of a cell inside the window."""
+    from .regional_refinement_hydrology import world_neighbours
+    receiver = _channel_receivers(fields)
+    drainage = fields["drainage_km2"]
+    width = crop.width
+    index = int(crop.rows[row]) * width + int(crop.cols[col])
+    arriving = 0.0
+    for r, c in set(world_neighbours(int(crop.rows[row]), int(crop.cols[col]),
+                                     crop.height, width)):
+        local_r = r - crop.row0
+        local_c = (c - crop.col0) % width
+        if not (0 <= local_r < crop.shape[0] and 0 <= local_c < crop.shape[1]):
+            continue
+        if int(receiver[local_r, local_c]) == index:
+            arriving += float(drainage[local_r, local_c])
+    return max(0.0, float(drainage[row, col]) - arriving - cell_area_km2)
+
+
+# ---------------------------------------------------------------------------
+# The world's cells kept
+# ---------------------------------------------------------------------------
+
+def world_coast(window: TileWindow, crop: WorldCrop, land: np.ndarray, z: np.ndarray, *,
+                held: np.ndarray, built: np.ndarray, shaped) -> np.ndarray:
+    """The fine land with the world's coast kept at the world's own cells.
+
+    The parent blocks' coast guard (its keep-land and keep-sea bands) is
+    read on blocks centred between world cells, so it can leave the world's
+    band; this puts the world's back:
+
+    * outside the world's coastal band (a world cell and its eight
+      neighbours all land, or all sea) the fine cells are what the world's
+      are, except the water the coast forms drew inland (fjords, drowned
+      valleys, lagoons), what the sea built offshore (barriers, cays) and
+      the world's dry hollows;
+    * inside it, a world land cell keeps more than half its fine cells
+      land, its highest sea cells raised first, and a world sea cell at
+      most :data:`regional_deposits.MAX_SEA_BLOCK_LAND` land, its lowest
+      land cells sunk first, as the child maps' parent cells are.
+
+    Returns the land the world's means are then put back on.
+    """
+    from .regional_deposits import MAX_SEA_BLOCK_LAND
+    world_land = np.asarray(crop.fields["land"], dtype=bool)
+    row, col = crop.cell_of(window.lat, window.lon)
+    interior = crop.neighbourhood(world_land, np.min)[row, col]
+    open_sea = ~crop.neighbourhood(world_land, np.max)[row, col]
+    water = np.zeros(land.shape, dtype=bool)
+    raised = np.zeros(land.shape, dtype=bool)
+    if shaped is not None:
+        water = np.asarray(shaped.water, dtype=bool)
+        if shaped.raised is not None:
+            raised = np.asarray(shaped.raised, dtype=bool)
+    reached = window.reached
+    land = np.asarray(land, dtype=bool).copy()
+    land |= interior & ~water & ~built & reached
+    land &= ~(open_sea & ~raised & ~held & ~built & reached)
+
+    blocks = crop.shape[0] * crop.shape[1]
+    block = np.where(reached, row * crop.shape[1] + col, blocks).ravel()
+    count = np.bincount(block, minlength=blocks + 1)
+    flat_land = land.ravel()
+    have = np.bincount(block, weights=flat_land.astype(float), minlength=blocks + 1)
+    world = np.r_[world_land.ravel(), False]
+    heights = np.asarray(z, dtype=float).ravel()
+
+    def flip(candidates, want, by):
+        """The first ``want[block]`` candidates of each block, ordered by ``by``."""
+        cells = np.flatnonzero(candidates)
+        if not cells.size:
+            return cells
+        cells = cells[np.lexsort((by[cells], block[cells]))]
+        owner = block[cells]
+        rank = np.arange(cells.size) - np.searchsorted(owner, owner, side="left")
+        return cells[rank < want[owner]]
+
+    short = np.where(world, count // 2 + 1 - have, 0)
+    short[blocks] = 0
+    candidates = ~flat_land & world[block] & ~water.ravel() & ~built.ravel() & reached.ravel()
+    flat_land[flip(candidates & (short[block] > 0), short, -heights)] = True
+    have = np.bincount(block, weights=flat_land.astype(float), minlength=blocks + 1)
+    over = np.where(~world, have - np.floor(MAX_SEA_BLOCK_LAND * count), 0)
+    over[blocks] = 0
+    candidates = (flat_land & ~world[block] & ~raised.ravel() & ~held.ravel() & ~built.ravel()
+                  & reached.ravel())
+    flat_land[flip(candidates & (over[block] > 0), over, heights)] = False
+    return flat_land.reshape(land.shape)
+
+
+
+def keep_world_means(z: np.ndarray, window: TileWindow, crop: WorldCrop,
+                     target: np.ndarray, low: np.ndarray, high: np.ndarray,
+                     fixed: Optional[np.ndarray] = None, iterations: int = 6) -> np.ndarray:
+    """``z`` with every world cell's mean over its fine cells put back to
+    ``target`` (crop-shaped), each fine cell kept between ``low`` and
+    ``high``: as ``regional_refinement_geometry.conserve_within``, with the
+    world's cells for blocks.
+
+    The correction is spread smoothly first (each world cell's residual
+    read bilinearly between cell centres, so no world cell's outline shows),
+    then the last of it is taken out per world cell by the one shift of its
+    free cells that, clipped to the bounds, makes the mean exact. ``fixed``
+    cells keep their heights unless all of their world cell is fixed.
+    """
+    row, col = crop.cell_of(window.lat, window.lon)
+    blocks = crop.shape[0] * crop.shape[1]
+    reached = window.reached.ravel()
+    # Cells past the antipode's circle share one block of their own, never kept.
+    block = np.where(reached, (row * crop.shape[1] + col).ravel(), blocks)
+    counts = np.bincount(block, minlength=blocks + 1).astype(float)
+    present = counts > 0
+    present[blocks] = False
+    goal = np.r_[np.asarray(target, dtype=float).ravel(), 0.0]
+    free = np.ones(z.size, dtype=bool) if fixed is None else ~np.asarray(fixed, bool).ravel()
+    free_count = np.bincount(block, weights=free.astype(float), minlength=blocks + 1)
+    free = (free | (free_count[block] == 0)) & reached
+    lo = np.asarray(low, dtype=float).ravel()
+    hi = np.asarray(high, dtype=float).ravel()
+    fy, fx = crop.local(window.lat, window.lon)
+    out = np.where(reached, np.clip(np.asarray(z, dtype=float).ravel(), lo, hi),
+                   np.asarray(z, dtype=float).ravel())
+
+    def mean(values):
+        return np.bincount(block, weights=values, minlength=blocks + 1) / np.maximum(counts, 1.0)
+
+    def residual_of(values):
+        return np.where(present, goal - mean(values), 0.0)
+
+    for _ in range(int(iterations)):
+        spread = crop.bilinear(residual_of(out)[:blocks].reshape(crop.shape), fy, fx).ravel()
+        out = np.where(free, np.clip(out + spread, lo, hi), out)
+    # The exact step: each world cell's one shift of its free cells that,
+    # clipped to the bounds, brings its mean to the world's, by bisection
+    # (the clipped mean only grows with the shift).
+    share = np.bincount(block, weights=free.astype(float), minlength=blocks + 1) \
+        / np.maximum(counts, 1.0)
+    ground_range = float(np.ptp(out[reached])) if reached.any() else 0.0
+    span = np.abs(residual_of(out)) / np.maximum(share, 1e-9) + ground_range + 1.0
+    below, above = -span, span
+    for _ in range(60):
+        middle = 0.5 * (below + above)
+        trial = np.where(free, np.clip(out + middle[block], lo, hi), out)
+        short = mean(trial) < goal
+        below = np.where(short, middle, below)
+        above = np.where(short, above, middle)
+    shift = 0.5 * (below + above)
+    result = np.where(free, np.clip(out + shift[block], lo, hi), out)
+    # What the bounds could not take goes on the free cells regardless.
+    left = residual_of(result)
+    result = result + np.where(free, left[block] / np.maximum(share[block], 1e-9), 0.0)
+    return result.reshape(z.shape)
+
+
+# ---------------------------------------------------------------------------
+# One tile
+# ---------------------------------------------------------------------------
+
+def survey_power(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
+                 scales: Mapping[str, float], owned: np.ndarray) -> np.ndarray:
+    """The stream power of the tile's stored land cells on the first routing
+    of its ground, before any erosion: what the continent's power scale is
+    the 99th percentile of (world/continent_generation.py)."""
+    return tile_ground(window, crop, cfg, seed=seed, scales=scales, survey=owned)
+
+
+def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
+                scales: Mapping[str, float],
+                timings: Optional[Dict[str, float]] = None,
+                survey: Optional[np.ndarray] = None) -> Dict[str, Any]:
+    """The finished ground of one tile's window: heights, land and the coast
+    forms drawn on it. Pure: reads ``crop``, returns arrays.
+
+    With ``survey`` (a mask of cells), only the stream power at those land
+    cells on the first routing is returned (:func:`survey_power`)."""
+    from . import built_islands
+    timings = {} if timings is None else timings
+    clock = time.perf_counter()
+
+    def lap(name):
+        nonlocal clock
+        now = time.perf_counter()
+        timings[name] = round(timings.get(name, 0.0) + now - clock, 4)
+        clock = now
+
+    factor = window.factor
+    shape = window.shape
+    cell_km = window.cell_km
+    sea_level = float(getattr(cfg, "sea_level_m", 0.0))
+    parent = parent_fields(window, crop)
+    cwindow = _parent_window(window)
+    coarse_z = parent["elevation"]
+    coarse_land = parent["land"]
+    platform = built_islands.saved_platform(parent.get("biome_id"), coarse_land)
+    platform_z = coarse_z
+    if platform is not None:
+        coarse_z = built_islands.ground_without(coarse_z, platform)
+        coarse_land = coarse_land & ~platform
+    dx_km = np.full(shape[0], cell_km)
+    steps = [np.full(shape, math.hypot(dy * cell_km, dx * cell_km))
+             for dy, dx in ((-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1))]
+    area = np.full(shape, cell_km * cell_km)
+    world_km = cell_km * factor
+
+    def noise(salt, octaves, start_km=world_km):
+        return coordinate_fbm(seed ^ salt, window.y_km, window.x_km, start_km, octaves, ds.HURST)
+    lap("read")
+
+    # -- terrain: generated detail, scaled by the relief already there -----
+    relief = ds._bilinear(_neighbourhood(coarse_z, np.max) - _neighbourhood(coarse_z, np.min),
+                          factor)
+    octaves = max(1, int(round(math.log2(factor))) + 2)
+    detail = noise(DETAIL_SALT, octaves) * relief * ds.DETAIL_FRACTION / ds._FBM_RANGE
+
+    keep_land = ds._expand(_neighbourhood(coarse_land, np.min), factor).astype(bool)
+    keep_sea = ds._expand(~_neighbourhood(coarse_land, np.max), factor).astype(bool)
+    coast = coasts.coarse_fields(parent, cwindow)
+    if coast is not None and platform is not None:
+        coast = coasts.without_wall(coast, built_islands.wall_zone(platform))
+    worn = coasts.worn_detail(coast, coarse_land, keep_land, keep_sea, detail, relief, None,
+                              factor, None, pattern=noise(WEAR_SALT, 2))
+    if worn is not None:
+        detail = worn
+    z = conserve(ds._bilinear(coarse_z, factor) + detail, coarse_z, factor)
+    detail_amplitude = ds._bilinear(ds._block_mean(np.abs(detail), factor), factor)
+    held = keep_land & ds._expand(_neighbourhood(coarse_land & (coarse_z <= sea_level), np.max),
+                                  factor).astype(bool)
+    shaped = None
+
+    def guard(values):
+        return coasts.guard(values, keep_land=keep_land, keep_sea=keep_sea, held=held,
+                            sea_level=sea_level, shaped=shaped)
+
+    def land_of(values):
+        return (values > sea_level) | held
+
+    z = guard(z)
+    lap("terrain")
+
+    # -- rivers: the world's courses as corridors, its outlets and inflows --
+    boundary = tile_boundary(window, crop)
+    burn = corridor_depth(shape, boundary["segments"], factor, detail_amplitude, None,
+                          warp_noise=(noise(WARP_ROW_SALT, 3), noise(WARP_COL_SALT, 3)))
+    z = np.where(z > sea_level, np.maximum(z - burn, sea_level + 0.5), z)
+    exits = boundary["exits"].copy()
+    if boundary["sinks"]:
+        row, col = crop.cell_of(window.lat, window.lon)
+        flat = row * crop.shape[1] + col
+        for sink in boundary["sinks"]:
+            cells = np.flatnonzero(flat.ravel() == sink)
+            if cells.size:
+                exits.flat[cells[int(np.argmin(z.flat[cells]))]] = True
+    coarse_routing = parent.get("hydrology_routing_elevation_m")
+    floor = None
+    if coarse_routing is not None:
+        coarse_lift = np.where(coarse_land, np.maximum(coarse_routing - coarse_z, 0.0), 0.0)
+        if coarse_lift.max() > 0.5:
+            smooth = ds._bilinear(coarse_z, factor) - burn
+            floor = (ds._bilinear(coarse_lift, factor) > 0.5,
+                     smooth + ds._bilinear(coarse_lift, factor), smooth)
+    lap("boundary")
+
+    # -- erosion at the fine cell size, on the continent's yardsticks -------
+    land = land_of(z)
+    relief_m = float(scales.get("relief_m") or 0.0)
+    peak = float(scales.get("power") or 0.0)
+    if survey is not None:
+        _filled, receiver, _order, drainage = _route(
+            z, land, exits & land, steps, sea_level, area, boundary["inflow_area"], floor)
+        power = np.sqrt(np.maximum(drainage, 0.0)) * _slope_to_receiver(z, receiver, cell_km, dx_km)
+        return power[land & survey]
+    if land.any() and relief_m > 0.0 and peak > 0.0:
+        receiver = drainage = None
+        for step in range(EROSION_PASSES):
+            if step < EROSION_ROUTINGS or receiver is None:
+                _filled, receiver, _order, drainage = _route(
+                    z, land, exits & land, steps, sea_level, area, boundary["inflow_area"], floor)
+            slope = _slope_to_receiver(z, receiver, cell_km, dx_km)
+            power = np.sqrt(np.maximum(drainage, 0.0)) * slope
+            cut = np.minimum(power / peak, ds.INCISION_CEILING) * relief_m * EROSION_STRENGTH \
+                / EROSION_PASSES
+            z = np.where(land & (z > sea_level), np.maximum(z - cut, sea_level + 0.5), z)
+    lap("erosion")
+
+    # -- coast forms on the eroded ground ------------------------------------
+    if coast is not None:
+        land = land_of(z)
+        _filled, coast_receiver, _order, coast_drainage = _route(
+            z, land, exits & land, steps, sea_level, area, boundary["inflow_area"], floor)
+        protected = held.copy()
+        for name, threshold in (("lake", 0.3), ("salt_pan", 0.3)):
+            coarse_mask = parent.get(name)
+            if coarse_mask is not None and np.any(coarse_mask):
+                protected |= ds._bilinear(np.asarray(coarse_mask, dtype=float), factor) > threshold
+        rng = np.random.default_rng((int(seed) ^ coasts.DEPOSIT_SEED_SALT) % (2 ** 63))
+        shaped = coasts.carve(z, land, coast, coarse_z, coarse_land, cwindow, cfg,
+                              sea_level=sea_level, receiver=coast_receiver,
+                              drainage=coast_drainage, dy_km=cell_km, dx_km=dx_km,
+                              keep_sea=keep_sea, protected=protected, rng=rng)
+        if shaped is not None:
+            z = shaped.elevation
+    lap("coast")
+
+    z, settled = coasts.settle(z, coarse_z, factor, keep_land=keep_land, keep_sea=keep_sea,
+                               held=held, sea_level=sea_level, shaped=shaped,
+                               coarse_land=coarse_land)
+    fine_built = np.zeros(shape, dtype=bool)
+    if platform is not None:
+        z, fine_built = built_islands.stand_platform(z, platform_z, platform, factor)
+        coasts.clear_wall(shaped, fine_built,
+                          ds._expand(built_islands.wall_zone(platform), factor).astype(bool))
+    land = land_of(z)
+    coasts.settle_seabed(shaped, land)
+    lap("settle")
+
+    # -- the world's cells: its coast, then its means put back --------------
+    # A world land cell at or below the datum is a dry hollow the world
+    # holds as land: its fine cells keep their own depth, as ``held`` do.
+    row, col = crop.cell_of(window.lat, window.lon)
+    held = held | (np.asarray(crop.fields["land"], dtype=bool)[row, col]
+                   & (np.asarray(crop.fields["elevation"])[row, col] <= sea_level)
+                   & window.reached)
+    land = world_coast(window, crop, land | held, z, held=held, built=fine_built, shaped=shaped)
+    low = np.where(land & ~held, sea_level + 0.5, -np.inf)
+    high = np.where(land, np.inf, sea_level - 0.5)
+    fixed = fine_built.copy()
+    if shaped is not None and shaped.hold is not None:
+        # What the coast forms drowned keeps its floor, as in the settle.
+        fixed |= shaped.hold & ~land
+    z = keep_world_means(z, window, crop, crop.fields["elevation"], low, high, fixed=fixed)
+    land = land_of(z)
+    lap("world_means")
+    return {"elevation": z, "land": land, "held": held,
+            "coast_kind": (np.zeros(shape, dtype=np.int8) if shaped is None
+                           else shaped.kind.astype(np.int8)),
+            "coast_forms": None if shaped is None else shaped.report,
+            "coast_settled": settled}

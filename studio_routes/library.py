@@ -338,6 +338,33 @@ def delete_saved_world(world_id: str | None, _world_dir: str | None,
     return JsonResponse({"success": success})
 
 
+def delete_continent_map(world_id: str | None, world_dir: str | None,
+                         _query: Query, params: Mapping[str, str],
+                         _context: Context) -> JsonResponse:
+    """Move a continent's map to the continents' Trash
+    (world/continent_generation.py); the world itself is untouched."""
+    from world.continent_generation import delete
+    from world.continents import ContinentsUnavailable
+    from world.jobs import REGISTRY
+    assert world_id is not None and world_dir is not None
+    number = str(params.get("path") or "")
+    if not (number.isdigit() and len(number) <= 6):
+        return JsonResponse({"error": "A continent is named by its number"}, 404)
+    job = REGISTRY.describe(world_id)
+    if job and job.get("status") in ("running", "queued"):
+        return JsonResponse({
+            "error": "This world has a job running. Wait for it to finish, or cancel it first.",
+            "world_id": world_id, "status": "generation_in_progress"}, 409)
+    try:
+        return JsonResponse(delete(world_dir, int(number)))
+    except ContinentsUnavailable as exc:
+        return JsonResponse({"error": str(exc), "needs_update": True}, 409)
+    except KeyError as exc:
+        return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 404)
+    except OSError as exc:
+        return JsonResponse({"error": str(exc)}, 500)
+
+
 LIBRARY_ROUTES = (
     _exact("GET", "/api/animations/download", get_animation),
     _exact("GET", "/api/search", get_search),
@@ -351,6 +378,8 @@ LIBRARY_ROUTES = (
     _world_route("GET", "/api/worlds/{world_id}", "", get_world_detail),
     _world_route("DELETE", "/api/worlds/{world_id}", "", delete_saved_world,
                  requires_world=False),
+    _world_route("DELETE", "/api/worlds/{world_id}/continents/{path}",
+                 r"/continents/(?P<path>[^/]+)", delete_continent_map),
 )
 
 

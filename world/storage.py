@@ -94,7 +94,9 @@ BACKUP_FILES = frozenset({"project_backup.cartovox"})
 # ``.render-cache`` holds map pictures already drawn (world/render_cache.py),
 # so a second visit to a view does not draw it again.
 # ``continents`` holds each continent map's record (world/continents.py),
-# framed again from the saved world, byte for byte, when it is missing.
+# framed again from the saved world, byte for byte, when it is missing, and
+# its generated tiles (world/continent_generation.py), built again to the same
+# bytes from the saved world.
 CACHE_DIRS = frozenset({".atlas-jobs", "previews", ".export-cache", ".stage-cache",
                         ".regional-refinements", ".deposits-cache", ".geosites-cache",
                         ".render-cache", ".map-tiles", "continents"})

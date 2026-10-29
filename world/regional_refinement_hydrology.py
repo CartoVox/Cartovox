@@ -579,7 +579,7 @@ def parent_boundary(fields, window, coarse_land, cell_area) -> Dict[str, Any]:
 
 
 def corridor_depth(shape, segments, factor: int, detail_amplitude: np.ndarray,
-                   rng, spread=None) -> np.ndarray:
+                   rng, spread=None, warp_noise=None) -> np.ndarray:
     """How deep each fine cell sits in a parent river's corridor, in metres.
 
     The parent's course is a chain of straight links between cell centres.
@@ -588,6 +588,9 @@ def corridor_depth(shape, segments, factor: int, detail_amplitude: np.ndarray,
     in it does not run ruler-straight for a whole parent cell. Near the
     poles the warp is laid out on the ground (`spread`, see
     regional_refinement_geometry.ground_spread), as the relief is.
+    ``warp_noise`` is the pair of noise fields (rows, columns) to warp by,
+    when the caller draws them (a continent tile, from continent-wide
+    coordinates); otherwise they are drawn from ``rng``.
     """
     reach = max(1.0, CORRIDOR_HALF_WIDTH_CELLS * factor)
     padding = int(math.ceil(factor * 0.4)) + 1
@@ -599,10 +602,11 @@ def corridor_depth(shape, segments, factor: int, detail_amplitude: np.ndarray,
     start = max(2, int(round(max(shape) / max(factor, 1))))
     warp = CORRIDOR_WARP_CELLS * factor
     spread = np.ones(shape[0]) if spread is None else spread
-    rows = (np.arange(shape[0]) + padding)[:, None] + warp * on_ground(ds._fbm(
-        rng, shape, octaves=3, start=start), spread)
-    cols = (np.arange(shape[1]) + padding)[None, :] + warp * on_ground(ds._fbm(
-        rng, shape, octaves=3, start=start), spread)
+    if warp_noise is None:
+        warp_noise = (on_ground(ds._fbm(rng, shape, octaves=3, start=start), spread),
+                      on_ground(ds._fbm(rng, shape, octaves=3, start=start), spread))
+    rows = (np.arange(shape[0]) + padding)[:, None] + warp * warp_noise[0]
+    cols = (np.arange(shape[1]) + padding)[None, :] + warp * warp_noise[1]
     rows = np.clip(np.round(rows).astype(int), 0, grown[0] - 1)
     cols = np.clip(np.round(cols).astype(int), 0, grown[1] - 1)
     return closeness[rows, cols] * (CORRIDOR_DEPTH_DETAIL * detail_amplitude

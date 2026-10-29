@@ -329,6 +329,50 @@ def post_city_plans_render(world_id: str, world_dir: str, _body: Body,
 
 
 # ---------------------------------------------------------------------------
+# Continent maps
+# ---------------------------------------------------------------------------
+
+def post_continent_generate(world_id: str, world_dir: str, body: Body,
+                            context: Context) -> JsonResponse:
+    """Build a continent's map at the Standard level in the background
+    (world/continent_generation.py). Finished tiles are kept, so a stopped
+    or interrupted build carries on where it was."""
+    from world.continent_generation import LEVEL, WORKER_BYTES, worker_count
+    from world.continents import ContinentsUnavailable, continent_record
+    number = str(_context(context, "_path")())
+    if not (number.isdigit() and len(number) <= 6):
+        return JsonResponse({"error": "A continent is named by its number"}, 404)
+    level = str((body or {}).get("level") or LEVEL)
+    if level != LEVEL:
+        return JsonResponse({"error": "Only the Standard level is built for a whole "
+                                      "continent"}, 400)
+    try:
+        record = continent_record(world_dir, int(number))
+    except ContinentsUnavailable as exc:
+        return JsonResponse({"error": str(exc), "needs_update": True}, 409)
+    except KeyError as exc:
+        return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 404)
+    if record.get("status") == "generated":
+        return JsonResponse({"status": "ready", "world_id": world_id,
+                             "continent": int(number)})
+    manifest = load_manifest(world_dir) or {}
+    tiles = len(record["levels"][LEVEL]["tiles"])
+    from world.continent_generation import run_job
+    return _launch(context, JobLaunch(
+        world_id=world_id, seed=manifest.get("seed"),
+        preset=str(manifest.get("preset") or "balanced"),
+        first_line=f"[   0.0s] building the map of continent {number} of {world_id}",
+        first_step="Reading the world for the continent map…",
+        runner=lambda handle: run_job(handle, world_dir, int(number)),
+        kind="continent_map", cancellable=True,
+        # No checkpoint in the world's folder: a continent map writes only
+        # under continents/, and its record says how far it got.
+        world_dir=None,
+        memory_estimate_bytes=worker_count(tiles) * WORKER_BYTES,
+        started_response={"continent": int(number)}))
+
+
+# ---------------------------------------------------------------------------
 # Living History
 # ---------------------------------------------------------------------------
 
@@ -2238,6 +2282,10 @@ WORLD_JOB_ROUTES = (
     _world_route("/api/worlds/{world_id}/city-plans/render",
                  "city-plans/render", post_city_plans_render),
     _world_route("/api/worlds/{world_id}/history/run", "history/run", post_living_history),
+    JobRoute("/api/worlds/{world_id}/continents/{path}/generate",
+             re.compile(r"^/api/worlds/(?P<world_id>[^/]+)/continents/"
+                        r"(?P<path>[^/]+)/generate$"),
+             post_continent_generate),
     _world_route("/api/worlds/{world_id}/render-studio/render",
                  "render-studio/render", post_render_studio_render),
     JobRoute("/api/worlds/{world_id}/revisions/{path}/restore",
@@ -2307,5 +2355,6 @@ def dispatch_job_route(
         if "path" in params:
             revision = params["path"]
             adapter_context["_revision_id"] = lambda: revision
+            adapter_context["_path"] = lambda: revision
         return route.adapter(world_id, world_dir, body or {}, adapter_context)
     return None

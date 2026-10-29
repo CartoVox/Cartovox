@@ -110,14 +110,14 @@ class MemoryAndContinentSourceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             _world(folder)
             world = WorldFieldSource(folder)
-            continent = ContinentFieldSource(world)
+            continent = ContinentFieldSource(world, 1)
             self.assertIsInstance(continent, FieldSource)
             self.assertEqual(continent.path("world_lore.json"), world.path("world_lore.json"))
             self.assertEqual(continent.json("world_config.json")["radius_km"], 5000.0)
-            with self.assertRaises(NotImplementedError):
+            # A world made before continent maps has no continents to frame.
+            from world.continents import ContinentsUnavailable
+            with self.assertRaises(ContinentsUnavailable):
                 continent.frame
-            with self.assertRaises(NotImplementedError):
-                continent.fields(["elevation"])
 
 
 if __name__ == "__main__":

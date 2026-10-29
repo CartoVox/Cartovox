@@ -474,6 +474,12 @@ def _side_effect(method: str, pattern: str) -> str:
         return "read-only-computation"
     if pattern.endswith("/tester-report/write"):
         return "derived-artifact-write"
+    if pattern.endswith("/continents/{path}/generate"):
+        # A background job writing a continent's tiles, a derived cache.
+        return "derived-artifact-write"
+    if method == "DELETE" and pattern.endswith("/continents/{path}"):
+        # A continent map goes to the continents' own Trash.
+        return "recoverable-derived-delete"
     if method == "DELETE":
         return "recoverable-world-delete"
     return "local-project-mutation"

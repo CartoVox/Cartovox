@@ -1,0 +1,288 @@
+"""Continent maps at the Standard level: tiles generated from the world, kept,
+resumed and deleted (docs/continent-maps.md, phase C2)."""
+
+import hashlib
+import json
+import os
+import time
+
+import numpy as np
+import pytest
+
+from world import continent_generation as gen
+from world import continent_tiles as ct
+from world import continents as cn
+from world.sphere import Grid
+
+RADIUS = 6100.0
+
+
+@pytest.fixture
+def small_tiles(monkeypatch):
+    """48-cell tiles, so a small world's continent spans several of them."""
+    monkeypatch.setattr(cn, "TILE_CELLS", 48)
+    monkeypatch.setattr(ct, "TILE_CELLS", 48)
+    cn._ANALYSES.clear()
+    yield
+    cn._ANALYSES.clear()
+
+
+def _saved_world(root, name="world_c2"):
+    """A 144 x 72 world (139 km cells, 17 km fine cells at 8x): a hilly
+    continent across the date line with a river, and an island off it."""
+    grid = Grid(144, 72, RADIUS)
+    rng = np.random.default_rng(7)
+    land = np.zeros((grid.h, grid.w), dtype=bool)
+    land[24:44, 132:] = True
+    land[24:44, :14] = True
+    land[47, 6] = True
+    rows, cols = np.indices(land.shape)
+    hills = 300.0 + 900.0 * np.sin(rows / 3.0) * np.cos(cols / 4.0) ** 2
+    elevation = np.where(land, hills + rng.normal(0, 60, land.shape), -2500.0)
+    labels = cn.landmass_labels(grid, land)
+    plate = np.where(cols < 70, 1, 2).astype(np.int16)
+    boundary = np.zeros(land.shape, dtype=np.int8)
+    boundary[:, 69:71] = 1
+    drainage = np.where(land, 2000.0, 0.0)
+    river = np.zeros(land.shape, dtype=bool)
+    river[34, 1:13] = True
+    drainage[34, 1:13] = np.linspace(20000, 90000, 12)
+    receiver = np.full(land.shape, -1, dtype=np.int32)
+    for c in range(1, 13):
+        receiver[34, c] = 34 * grid.w + c + 1
+    arrays = {
+        "elevation": elevation.astype(np.float32), "land": land, "landmass_id": labels,
+        "continental_crust": land, "plate_id": plate, "boundary_type": boundary,
+        "realm": np.where(land, 0, -1).astype(np.int16),
+        "drainage_km2": drainage.astype(np.float32), "is_river": river,
+        "channel_receiver": receiver, "discharge_mean_m3s": (drainage / 100).astype(np.float32),
+        "terrain_slope_m_m": np.full(land.shape, 0.01, dtype=np.float32),
+        "surface_crust_age_myr": np.where(cols < 70, 900.0, 300.0).astype(np.float32),
+        "bedrock_id": np.where(land, 3, 0).astype(np.int16),
+        "physiographic_region": np.where(land, np.where(cols < 70, 0, 1), -1).astype(np.int16),
+        "temp_annual": np.full(land.shape, 12.0, dtype=np.float32),
+    }
+    world = root / name
+    world.mkdir(parents=True)
+    np.savez_compressed(world / "world_data.npz", **arrays)
+    from world.analysis import LANDMASS_LIST_MIN_AREA_KM2, label_components
+    _lab, comps = label_components(grid, land, min_area_km2=LANDMASS_LIST_MIN_AREA_KM2)
+    rows_summary = [{"rank": k + 1, "label": k + 1, "area_km2": c["area_km2"]}
+                    for k, c in enumerate(comps)]
+    summary = {"landmasses": rows_summary,
+               "continent_bounds": cn.continent_bounds(grid, labels, rows_summary),
+               "names": {"continents": {"L1": "Ostmark"}}}
+    (world / "world_summary.json").write_text(json.dumps(summary))
+    (world / "world_config.json").write_text(json.dumps({"radius_km": RADIUS, "seed": 3}))
+    (world / "world.json").write_text(json.dumps({"id": name, "active_revision": "r0001"}))
+    return world
+
+
+def _hashes(world):
+    """Every file of the world outside its continent maps."""
+    out = {}
+    for base, _dirs, files in os.walk(world):
+        for name in files:
+            path = os.path.join(base, name)
+            relative = os.path.relpath(path, world)
+            if relative.split(os.sep)[0] == cn.CACHE_DIR:
+                continue
+            with open(path, "rb") as handle:
+                out[relative] = hashlib.sha256(handle.read()).hexdigest()
+    return out
+
+
+def _owner(world, number):
+    """Which tile stores each cell of the Standard frame (-1: none)."""
+    cf = cn.frame_continent(str(world), number)
+    owner = np.full(cf.frame.shape, -1)
+    for k, tile in enumerate(cf.tiles):
+        arrays = gen.read_tile(gen.tile_path(str(world), number, tile["id"]))
+        r0, r1, c0, c1, _f = (int(v) for v in arrays["window"])
+        rr0, cc0 = max(r0, 0), max(c0, 0)
+        rr1, cc1 = min(r1, cf.frame.h), min(c1, cf.frame.w)
+        part = arrays["owned"][rr0 - r0:rr1 - r0, cc0 - c0:cc1 - c0]
+        region = owner[rr0:rr1, cc0:cc1]
+        assert not (part & (region >= 0)).any(), "two tiles store one cell"
+        region[part] = k
+    return cf, owner
+
+
+def test_the_noise_is_the_continents_and_agrees_in_any_window():
+    y = 1000.0 - (np.arange(200) + 0.5) * 7.0
+    x = -500.0 + (np.arange(240) + 0.5) * 7.0
+    whole = ct.coordinate_fbm(5, y, x, 56.0, 5, 0.72)
+    part = ct.coordinate_fbm(5, y[37:150], x[90:211], 56.0, 5, 0.72)
+    assert np.array_equal(whole[37:150, 90:211], part)
+    assert abs(float(whole.mean())) < 0.25 and 0.2 < float(whole.std()) < 1.0
+    assert not np.array_equal(whole, ct.coordinate_fbm(6, y, x, 56.0, 5, 0.72))
+
+
+def test_tile_archives_are_the_same_bytes_and_load(tmp_path):
+    arrays = {"elevation": np.arange(12, dtype=np.float32).reshape(3, 4),
+              "land": np.eye(3, 4, dtype=bool)}
+    first = gen.write_archive(str(tmp_path / "a.npz"), arrays)
+    time.sleep(1.1)
+    second = gen.write_archive(str(tmp_path / "b.npz"), dict(reversed(list(arrays.items()))))
+    assert first == second
+    assert (tmp_path / "a.npz").read_bytes() == (tmp_path / "b.npz").read_bytes()
+    loaded = gen.read_tile(str(tmp_path / "a.npz"))
+    assert np.array_equal(loaded["elevation"], arrays["elevation"])
+    assert loaded["land"].dtype == np.bool_
+
+
+def test_a_continent_is_generated_faithful_to_its_world_and_leaves_the_world_alone(
+        tmp_path, small_tiles):
+    world = _saved_world(tmp_path)
+    before = _hashes(world)
+    record = gen.generate(str(world), 1, workers=1)
+    assert record["status"] == "generated"
+    assert record["generation"]["algorithm"] == gen.TERRAIN_ALGORITHM
+    tiles = record["levels"]["standard"]["tiles"]
+    assert len(tiles) > 3
+    for tile in tiles:
+        assert tile["digest"] == gen.file_digest(gen.tile_path(str(world), 1, tile["id"]))
+    assert cn.continent_record(str(world), 1)["status"] == "generated"
+    cf, owner = _owner(world, 1)
+    # Every cell on the continent's land is stored by exactly one tile.
+    fields = gen.generated_fields(str(world), 1, ["elevation", "land", "plate_id",
+                                                 "physiographic_region", "bedrock_id"])
+    grid = Grid(144, 72, RADIUS)
+    lat, lon = np.nan_to_num(cf.frame.lat_deg), np.nan_to_num(cf.frame.lon_deg)
+    crop = ct.WorldCrop(grid.h, grid.w, RADIUS, 0, grid.h, 0, grid.w, {})
+    row, col = crop.cell_of(lat, lon)
+    cell = row * grid.w + col
+    with np.load(world / "world_data.npz") as saved:
+        world_z = saved["elevation"].astype(float).ravel()
+        world_land = saved["land"].ravel()
+        labels = saved["landmass_id"].ravel()
+    on_continent = labels[cell] == 1
+    assert (owner[on_continent] >= 0).all()
+    # Rule 1: each world cell of the continent keeps its mean height.
+    stored = owner >= 0
+    n = grid.w * grid.h
+    count = np.bincount(cell[stored], minlength=n)
+    total = np.bincount(cell[stored], weights=fields["elevation"][stored], minlength=n)
+    whole = (labels == 1) & (count == np.bincount(cell.ravel(), minlength=n)) & (count > 0)
+    assert whole.sum() > 100
+    assert np.abs(total[whole] / count[whole] - world_z[whole]).max() < 0.01
+    # Rule 2: at the world's cells the fine land is the world's land.
+    share = np.bincount(cell[stored], weights=fields["land"][stored].astype(float), minlength=n)
+    assert np.array_equal(share[whole] / count[whole] > 0.5, world_land[whole])
+    # Rule 6: the fine relief carries detail a plain resampling has not.
+    z = fields["elevation"].astype(float)
+    inland = stored & fields["land"]
+    assert np.std(np.diff(z, axis=1)[inland[:, 1:] & inland[:, :-1]]) > 5.0
+    # Geology lands on the fine cells: two plates, regions kept by number.
+    assert set(np.unique(fields["plate_id"][stored & on_continent])) <= {1, 2}
+    regions = set(np.unique(fields["physiographic_region"][inland]).tolist())
+    assert regions <= {-1, 0, 1} and {0, 1} <= regions
+    # A continent read through its field source is the same fields.
+    from world.field_source import ContinentFieldSource, WorldFieldSource
+    source = ContinentFieldSource(WorldFieldSource(str(world)), 1)
+    assert "elevation" in source.available()
+    read = source.fields(["elevation"])
+    assert read.frame.same_grid(cf.frame)
+    assert np.array_equal(read["elevation"], fields["elevation"])
+    # Generating again finds every tile built and touches none of them.
+    stamps = {t["id"]: os.stat(gen.tile_path(str(world), 1, t["id"])).st_mtime_ns for t in tiles}
+    again = gen.generate(str(world), 1, workers=1)
+    assert [t["digest"] for t in again["levels"]["standard"]["tiles"]] == [t["digest"] for t in tiles]
+    assert stamps == {t["id"]: os.stat(gen.tile_path(str(world), 1, t["id"])).st_mtime_ns
+                      for t in tiles}
+    # Delete moves the map to the continents' Trash; the record starts afresh.
+    moved = gen.delete(str(world), 1)
+    assert moved["moved_to"].startswith(os.path.join(cn.CACHE_DIR, gen.TRASH_DIR))
+    assert os.path.isfile(world / moved["moved_to"] / "standard" / f"{tiles[0]['id']}.npz")
+    assert cn.continent_record(str(world), 1)["status"] == "not_generated"
+    # Rule 8: no file of the world's own changed.
+    assert _hashes(world) == before
+    # A week later the Trash clears itself on the next delete.
+    later = gen.delete(str(world), 1, now=time.time() + 8 * 86400)
+    assert later["cleared"] and not os.listdir(world / cn.CACHE_DIR / gen.TRASH_DIR)
+
+
+def test_tiles_are_the_same_bytes_in_any_order_and_on_any_workers(tmp_path, small_tiles):
+    world = _saved_world(tmp_path)
+    record = gen.generate(str(world), 1, workers=1)
+    digests = [t["digest"] for t in record["levels"]["standard"]["tiles"]]
+    analysis = cn.analyse(str(world))
+    continent = cn._find(analysis, 1)
+    inputs = gen._world_inputs(str(world), analysis, continent)
+    inputs["seed"] = record["generation"]["seed"]
+    cf = continent["frames"]["standard"]
+    tasks = gen._tasks(str(world), 1, cf, inputs, record["generation"]["scales"], "build",
+                       cf.tiles)
+    backwards = {}
+    for task in reversed(tasks):
+        task["path"] = str(tmp_path / "reversed" / f"{task['tile']['id']}.npz")
+        backwards[task["tile"]["id"]] = gen.run_tile(task)["digest"]
+    assert [backwards[t["id"]] for t in cf.tiles] == digests
+    # Two worker processes build the same bytes.
+    import shutil
+    shutil.rmtree(gen.continent_dir(str(world), 1))
+    pooled = gen.generate(str(world), 1, workers=2)
+    assert [t["digest"] for t in pooled["levels"]["standard"]["tiles"]] == digests
+
+
+def test_a_stopped_generation_keeps_its_tiles_and_carries_on(tmp_path, small_tiles):
+    world = _saved_world(tmp_path)
+    built = []
+
+    def stop():
+        return len(built) >= 2
+
+    def progress(_fraction, label):
+        if label.startswith("Building"):
+            built.append(label)
+
+    with pytest.raises(gen.GenerationStopped):
+        gen.generate(str(world), 1, workers=1, stop=stop, progress=progress)
+    partial = cn.continent_record(str(world), 1)
+    assert partial["status"] == "partial"
+    done = [t for t in partial["levels"]["standard"]["tiles"] if t.get("digest")]
+    assert len(done) == 2
+    stamps = {t["id"]: os.stat(gen.tile_path(str(world), 1, t["id"])).st_mtime_ns for t in done}
+    record = gen.generate(str(world), 1, workers=1)
+    assert record["status"] == "generated"
+    assert all(t.get("digest") for t in record["levels"]["standard"]["tiles"])
+    assert stamps == {t["id"]: os.stat(gen.tile_path(str(world), 1, t["id"])).st_mtime_ns
+                      for t in done}
+
+
+def test_the_routes_generate_through_a_job_and_delete_to_the_trash(tmp_path, small_tiles):
+    from studio_routes.jobs import dispatch_job_route
+    from studio_routes.library import dispatch_library_route
+    from world.jobs import JobRegistry, MemoryGate
+    world = _saved_world(tmp_path)
+    before = _hashes(world)
+    registry = JobRegistry("continents-test", gate=MemoryGate())
+    context = {"launch": registry.launch}
+
+    def post(path, body=None):
+        return dispatch_job_route(path, body=body or {}, worlds_root=str(tmp_path),
+                                  context=context)
+
+    assert post("/api/worlds/world_c2/continents/9/generate").status == 404
+    assert post("/api/worlds/world_c2/continents/L1/generate").status == 404
+    assert post("/api/worlds/world_c2/continents/1/generate", {"level": "fine"}).status == 400
+    started = post("/api/worlds/world_c2/continents/1/generate")
+    assert started.status == 200 and started.body["continent"] == 1
+    deadline = time.time() + 300
+    while registry.jobs["world_c2"]["status"] in ("running", "queued"):
+        assert time.time() < deadline
+        time.sleep(0.2)
+    job = registry.jobs["world_c2"]
+    assert job["status"] == "completed", job.get("error")
+    assert job["kind"] == "continent_map" and job["outputs"]["status"] == "generated"
+    assert post("/api/worlds/world_c2/continents/1/generate").body["status"] == "ready"
+    assert cn.continent_record(str(world), 1)["status"] == "generated"
+
+    def delete(path):
+        return dispatch_library_route("DELETE", path, query={}, worlds_root=str(tmp_path))
+
+    assert delete("/api/worlds/world_c2/continents/7").status == 404
+    gone = delete("/api/worlds/world_c2/continents/1")
+    assert gone.status == 200 and gone.body["moved_to"]
+    assert cn.continent_record(str(world), 1)["status"] == "not_generated"
+    assert _hashes(world) == before
