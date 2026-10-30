@@ -239,7 +239,10 @@ def test_the_world_maps_key_choices_draw_on_the_continent(built):
     is refused."""
     world, number = built["world"], built["number"]
     target = cc.continent_target(world, number)
-    for view in ("biomes", "drainage_basins"):
+    # stream_order: one the World map's painters draw, whose classes every
+    # continent with rivers shows (a continent may hold none of the basins
+    # the world lists).
+    for view in ("biomes", "stream_order"):
         plain = cv.render_tile(world, number, view, 0, 0, 0)
         assert cv.render_tile(world, number, view, 0, 0, 0, choices=cc.Choices()) == plain
         none = cv.render_tile(world, number, view, 0, 0, 0, choices=cc.Choices(include=()))
