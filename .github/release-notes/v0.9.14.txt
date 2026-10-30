@@ -91,6 +91,11 @@ This note grows as the work lands.
   moved as one piece. A moved island's rocks, mineral deposits and walls are
   those of its new place, and kept or protected areas drawn on it stay where
   they were drawn.
+- With the Sculptor open, its one-letter keys pick its own tools again: L
+  cycles the live view and M, R, T, C, K and the other tool letters choose
+  Ridge, Roughen, Terrace, Coast, Cliff and the rest, instead of opening the
+  map's Measure, Regional lens, Tectonics audit or Explain climate. Keys the
+  Sculptor does not use still work the map.
 
 ## Maps and exports
 
