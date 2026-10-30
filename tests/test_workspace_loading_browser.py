@@ -20,12 +20,22 @@ def server_data_root(tmp_path_factory):
 @pytest.fixture(scope='module')
 def server_url(server_data_root):
     data = server_data_root
-    env = dict(os.environ, CARTOVOX_DATA_DIR=str(data), MPLCONFIGDIR=str(data / 'mpl'))
-    code = "import studio; server, port=studio.create_server(port=0); print(f'http://127.0.0.1:{port}/',flush=True); server.serve_forever()"
+    # A world's first /maps imports the map stack, and with it Matplotlib.
+    # In an empty MPLCONFIGDIR that import builds the font cache, which on
+    # macOS runs `system_profiler SPFontsDataType`: 8 s on an idle machine,
+    # far longer on a busy one. /edits imports world.override, which needs
+    # the same modules, so it waited on that import lock too, and a freshly
+    # imported world's map never opened within the journey's waits. The
+    # server shares the run's cache when it has one (the gates set it) and
+    # imports the map stack before it takes a request.
+    matplotlib_dir = os.environ.get('MPLCONFIGDIR') or str(data / 'mpl')
+    env = dict(os.environ, CARTOVOX_DATA_DIR=str(data), MPLCONFIGDIR=matplotlib_dir)
+    code = ("import studio, world.render; server, port=studio.create_server(port=0); "
+            "print(f'http://127.0.0.1:{port}/',flush=True); server.serve_forever()")
     process = subprocess.Popen([sys.executable, '-u', '-c', code], cwd=ROOT, env=env,
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     try:
-        ready, _, _ = select.select([process.stdout], [], [], 20)
+        ready, _, _ = select.select([process.stdout], [], [], 120)
         assert ready, 'disposable startup server did not start'
         url = process.stdout.readline().strip()
         assert url.startswith('http://127.0.0.1:'), url
