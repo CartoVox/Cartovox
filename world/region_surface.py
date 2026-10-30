@@ -54,7 +54,9 @@ from .region_steps import LevelCrop
 
 #: Names the rules a region's surface is classified and derived by; a change
 #: classifies every step's surface again on the ground and water already built.
-ALGORITHM = "region-surface-1"
+#: region-surface-2: a finer simulated step's own ground shades the grade its
+#: classes read (:data:`GRADE_TEXTURE`).
+ALGORITHM = "region-surface-2"
 
 #: The step above's ground a finer step's surface reads at each of its cells
 #: (where no tile of the step stores a cell, and the folded deserts' aridity).
@@ -90,6 +92,12 @@ WETLAND_RISE_M = 6.0
 #: A tidal wetland's fine cell above this height is clear of the tides (the
 #: classifier's own fallback height for a tidal coast, world/biomes.py).
 TIDAL_MAX_M = 12.0
+#: How much a finer simulated step's own ground shades the world's grade
+#: its classes read (continent_surface.ground_texture): its flats and
+#: slopes, a cell above across, place the bogs and the forests, so their
+#: edges follow the land rather than arcs between the world's cells
+#: (docs/scientific-evidence/view-quality-2026-10-30).
+GRADE_TEXTURE = 0.6
 #: Surface fields that read this off the land (the rest read zero).
 OFF_LAND = {"bio_realm": -1, "farming_origin": -1}
 
@@ -167,7 +175,7 @@ def tasks(world_dir: str, rid: str, level: str, steps: Sequence, k: int,
             "crop": rg._crop_for_bounds(sf.frame, b, inputs["grid"], world),
             "config": inputs["config"], "seed": int(seed),
             "season_weights": inputs["season_weights"],
-            "season_samples": inputs["season_samples"],
+            "season_samples": inputs["season_samples"], "texture": GRADE_TEXTURE,
             "path": surface_path(world_dir, rid, level, sf.step, tile["id"]),
             "surface": {"archives": [(t["id"], t["path"]) for t in near],
                         "water_archives": [(t["id"], t["water"]) for t in near]}})

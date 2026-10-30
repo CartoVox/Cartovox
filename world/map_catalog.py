@@ -1668,6 +1668,15 @@ def _relief_scale(world_dir: str) -> dict | None:
                     if "land" in data.files else None)
     except (EOFError, OSError, ValueError, zipfile.BadZipFile):
         return None
+    from .presentation import load_presentation
+    return relief_scale_for(elevation, land, load_presentation(world_dir)["map_style"])
+
+
+def relief_scale_for(elevation: np.ndarray, land: np.ndarray | None, style: str) -> dict | None:
+    """The hypsometric key for heights ``elevation`` in the map style
+    ``style``: the World map's relief sheet's (``_relief_scale``), and a
+    continent's or a region's over its own range."""
+    elevation = np.asarray(elevation, dtype=float)
     finite = elevation[np.isfinite(elevation)]
     if not finite.size:
         return None
@@ -1678,8 +1687,6 @@ def _relief_scale(world_dir: str) -> dict | None:
 
     from .map_appearance import (band_ramp_stops, band_table, below_sea_land_colour,
                                  ramp, ramp_stops, tint_steps)
-    from .presentation import load_presentation
-    style = load_presentation(world_dir)["map_style"]
     land_stops, sea_stops = ramp_stops(style)
     # Dry ground below the sea's level has a band of its own on the sheet
     # (map_appearance.land_ramp), which a sea-to-summit gradient cannot

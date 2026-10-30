@@ -42,8 +42,9 @@ import numpy as np
 
 #: Bumped when a view's drawing changes, so browsers fetch tiles afresh.
 #: 3: every catalogue view and style (world/continent_catalog.py); inputs
-#: the tiles do not keep are read at world detail.
-VERSION = 3
+#: the tiles do not keep are read at world detail. 4: temperature over the
+#: map's own range (STRETCHED), a region's settlements from its own places.
+VERSION = 4
 TILE_SIZE = 512
 #: The deepest level shows a fine cell this many pixels across.
 MAX_PIXELS_PER_CELL = 16.0
@@ -520,8 +521,10 @@ def _field_names(view: str, season: Optional[str]) -> Tuple[str, ...]:
 
 
 def colour(view: str, values: Mapping[str, np.ndarray], land: np.ndarray, shade: np.ndarray,
-           season: Optional[str] = None, *, style: str = "natural") -> np.ndarray:
-    """RGB (0..255, float) of sampled fields for one view."""
+           season: Optional[str] = None, *, style: str = "natural",
+           scale: Optional[Tuple[float, float]] = None) -> np.ndarray:
+    """RGB (0..255, float) of sampled fields for one view; ``scale`` is a
+    :data:`STRETCHED` view's range on this map (:func:`stretched_range`)."""
     lit = (0.62 + 0.5 * shade)[..., None]
     if view == "relief":
         from .map_appearance import land_ramp, ramp, ramp_stops
@@ -532,7 +535,8 @@ def colour(view: str, values: Mapping[str, np.ndarray], land: np.ndarray, shade:
     sea = SEA_RGB * (0.9 + 0.12 * shade[..., None])
     name = _field_names(view, season)[0]
     if view == "temperature":
-        rgb = _cmap("RdYlBu_r", values[name], -45.0, 35.0)
+        low, high = scale or STRETCHED["temperature"]["range"]
+        rgb = _cmap(STRETCHED["temperature"]["ramp"], values[name], low, high)
     elif view == "precipitation":
         rgb = _rain_rgb(values[name])
     elif view == "koppen":
@@ -703,7 +707,9 @@ def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: i
     if satellite:
         rgb = satellite_colour(sampled, land)
     else:
-        rgb = colour(view, sampled, land, sampled["_shade"], season, style=style)
+        scale = (continent_range(world_dir, number, view, season, rev)
+                 if view in STRETCHED else None)
+        rgb = colour(view, sampled, land, sampled["_shade"], season, style=style, scale=scale)
         if include is not None:
             rgb = hide_classes(world_dir, view, rgb, sampled[class_field(view)], land,
                                sampled["_shade"], include)
@@ -777,6 +783,212 @@ def render_geography(world_dir: str, number: int, level: int, x: int, y: int, *,
     with _LOCK:
         _remember(_TILES, key, body, _TILE_BYTES)
     return body
+
+
+# ---------------------------------------------------------------------------
+# Map keys
+# ---------------------------------------------------------------------------
+
+#: Measure views drawn over the map's own range, not the world's: a region
+#: a few degrees across drawn on the world's -45 to 35 °C was one flat
+#: colour. Each with its ramp, the range it falls back on, the narrowest
+#: span it is stretched to (so a nearly even map is not drawn as if it
+#: varied) and its key's words.
+STRETCHED: Dict[str, Dict[str, Any]] = {
+    "temperature": {"ramp": "RdYlBu_r", "range": (-45.0, 35.0), "span": 6.0,
+                    "label": "Mean temperature", "unit": "°C"},
+}
+#: The words of the measure views drawn over a fixed range (SCALAR_RAMPS),
+#: each an index without a unit.
+SCALAR_KEYS = {"soil_fertility": "Soil fertility",
+               "aridity": "Aridity, rainfall over evaporation",
+               "glacial": "Glacial legacy", "karst": "Cave potential",
+               "farming": "Farming potential"}
+
+_RANGES: "OrderedDict[tuple, Tuple[float, float]]" = OrderedDict()
+
+
+def stretched_range(view: str, values: np.ndarray, land: np.ndarray) -> Tuple[float, float]:
+    """A :data:`STRETCHED` view's range on a map: its land's 1st to 99th
+    percentiles, out to whole units, at least the view's narrowest span."""
+    row = STRETCHED[view]
+    values = np.asarray(values, dtype=float)
+    finite = values[np.asarray(land, dtype=bool) & np.isfinite(values)]
+    if not finite.size:
+        return tuple(row["range"])
+    low = math.floor(float(np.percentile(finite, 1.0)))
+    high = math.ceil(float(np.percentile(finite, 99.0)))
+    if high - low < row["span"]:
+        low = math.floor(0.5 * (low + high) - row["span"] / 2.0)
+        high = low + row["span"]
+    return float(low), float(high)
+
+
+def remember_range(key: tuple, measure) -> Tuple[float, float]:
+    """A map's range for a view, measured once (``measure()``) and kept."""
+    with _LOCK:
+        if key in _RANGES:
+            _RANGES.move_to_end(key)
+            return _RANGES[key]
+    value = measure()
+    with _LOCK:
+        _RANGES[key] = value
+        while len(_RANGES) > 64:
+            _RANGES.popitem(last=False)
+    return value
+
+
+def continent_range(world_dir: str, number: int, view: str, season: Optional[str],
+                    rev: str) -> Tuple[float, float]:
+    """A :data:`STRETCHED` view's range over the whole continent."""
+    name = _field_names(view, season)[0]
+
+    def measure():
+        fields = arrays(world_dir, number, (name, "land"), rev)
+        return stretched_range(view, fields[name], fields["land"])
+    return remember_range(("continent", os.path.realpath(world_dir), int(number), rev, view,
+                           season), measure)
+
+
+def _stops(cmap: str) -> List[str]:
+    from .dynamic_map_controls import _colormap_stops
+    return list(_colormap_stops(cmap))
+
+
+def _hex_of(rgb) -> str:
+    return "#%02x%02x%02x" % tuple(int(round(float(v))) for v in np.asarray(rgb).ravel()[:3])
+
+
+def _present(values: np.ndarray, land: np.ndarray) -> List[int]:
+    values = np.asarray(values)
+    return [int(v) for v in np.unique(values[np.asarray(land, dtype=bool)]) if int(v) >= 0]
+
+
+def _class_rows(view: str) -> Dict[int, Tuple[str, str]]:
+    """A class view's colour and name by class value, as its tiles draw it."""
+    if view == "koppen":
+        from .koppen import KOPPEN_CLASSES
+        return {k: (_hex_of(row[2]), f"{row[0]} {row[1]}") for k, row in enumerate(KOPPEN_CLASSES)}
+    if view == "bedrock":
+        from .surface import BEDROCK_NAMES
+        table = bedrock_table()
+        return {k: (_hex_of(table[k]), name) for k, name in enumerate(BEDROCK_NAMES)
+                if k < len(table)}
+    if view == "rock_types":
+        from .lithology import ROCKS
+        return {k: (row[4], row[1]) for k, row in enumerate(ROCKS)}
+    if view == "vegetation_types":
+        from .vegetation_types import VEGETATION_CLASSES
+        return {row[3]: (_hex_of(row[2]), row[1]) for row in VEGETATION_CLASSES}
+    if view == "volcanoes":
+        from .geosite_specs import KIND_LABELS, VOLCANO_VIEW_KINDS
+        table = volcanic_table()
+        return {value: (_hex_of(table[value]), KIND_LABELS.get(kind, kind))
+                for value, kind in enumerate(VOLCANO_VIEW_KINDS, 1)}
+    if view in ("seismic_hazard", "tsunami_exposure"):
+        from .hazard_maps import SEISMIC_CLASSES, TSUNAMI_CLASSES
+        rows = SEISMIC_CLASSES if view == "seismic_hazard" else TSUNAMI_CLASSES
+        return {row[3]: (row[2], row[1]) for row in rows}
+    from .biomes import BIOME_NAMES
+    from .resources import RESOURCE_NAMES
+    from .surface import SOIL_NAMES
+    names = {"biomes": BIOME_NAMES, "soils": SOIL_NAMES, "resources": RESOURCE_NAMES}[view]
+    table = CLASS_TABLES[view]()
+    return {k: (_hex_of(table[k]), name) for k, name in enumerate(names) if k < len(table)}
+
+
+#: The Satellite look's sea, by depth, and its lakes: its ground is the
+#: ground's own colour from orbit, which no ramp names.
+SATELLITE_SEA = ((-120.0, "Shallow sea"), (-3500.0, "Deep sea"))
+#: A class view's key lists a table this short whole.
+SHORT_TABLE = 12
+
+
+def native_key(view: str, season: Optional[str], values: Mapping[str, np.ndarray], *,
+               style: str = "natural", satellite: bool = False,
+               scale: Optional[Tuple[float, float]] = None) -> Dict[str, Any]:
+    """The key of one of this module's views as the map draws it, in the
+    World map key's own forms (web/map-legend.js): ``value_scale`` (a ramp
+    and its range), ``entries`` (swatches) or ``legend`` (one of the World
+    map's keys by name). ``values`` are the map's whole fields the key reads
+    (:func:`key_fields`); ``scale`` a :data:`STRETCHED` view's range."""
+    land = np.asarray(values["land"], dtype=bool)
+    out: Dict[str, Any] = {"id": view, "title": VIEWS[view]["title"]}
+    if view == "relief" and satellite:
+        from .satellite import LAKE, sea_colour
+        depths = np.array([[depth for depth, _label in SATELLITE_SEA]])
+        sea = np.asarray(sea_colour(depths, np.full(depths.shape, 0.5)))
+        out["entries"] = [[_hex_of(sea[0, k]), label]
+                          for k, (_depth, label) in enumerate(SATELLITE_SEA)]
+        out["entries"].append([_hex_of(LAKE), "Lakes"])
+    elif view == "relief":
+        from .map_catalog import relief_scale_for
+        out["value_scale"] = relief_scale_for(values["elevation"], land, style)
+    elif view in STRETCHED:
+        row = STRETCHED[view]
+        low, high = scale or row["range"]
+        out["value_scale"] = {"label": row["label"], "unit": row["unit"], "minimum": low,
+                              "maximum": high, "gradient": _stops(row["ramp"]), "log": False}
+    elif view == "precipitation":
+        out["legend"] = "precipitation"
+    elif view in SCALAR_RAMPS:
+        ramp, low, high = SCALAR_RAMPS[view]
+        out["value_scale"] = {"label": SCALAR_KEYS[view], "unit": "", "minimum": low,
+                              "maximum": high,
+                              "gradient": _stops(ramp), "log": False}
+    elif view == "natural_colour":
+        from .natural_colour import COLOUR_KEY
+        out["entries"] = [[row["colour"], row["label"]] for row in COLOUR_KEY]
+    elif view == "plates":
+        plates = _present(values["plate_id"], np.ones(land.shape, dtype=bool))
+        # A label with a value to fill in carries it, so the key reads in the
+        # reader's language.
+        out["entries"] = [[_hex_of(_plate_rgb(np.array([value]))[0]), "Plate {number}",
+                           {"number": value}] for value in plates[:24]]
+        out["entries"].append(["#4a4a4a", "Plate boundary"])
+    else:
+        # A short table whole (a hazard's grades say what is absent too), a
+        # long one as far as the map holds it.
+        rows = _class_rows(view)
+        shown = (sorted(rows) if len(rows) <= SHORT_TABLE
+                 else _present(values[class_field(view)], land))
+        out["entries"] = [list(rows[value]) for value in shown if value in rows]
+    return out
+
+
+def key_fields(view: str, season: Optional[str]) -> Tuple[str, ...]:
+    """The whole-map fields a view's key reads."""
+    if view == "relief":
+        return ("elevation", "land")
+    if view == "plates":
+        return ("plate_id", "land")
+    if view in STRETCHED:
+        return (_field_names(view, season)[0], "land")
+    if view in CLASS_FILTERS or view in CLASS_TABLES:
+        return (class_field(view), "land")
+    return ("land",)
+
+
+def continent_key(world_dir: str, number: int, view: str, *, season: Optional[str] = None,
+                  variant: Optional[str] = None, choices=None) -> Dict[str, Any]:
+    """The key of a continent view as its tiles draw it: this module's own
+    views' (:func:`native_key`), every other's from the World map's
+    painters (world/continent_catalog.py ``key``)."""
+    from .presentation import load_presentation
+    record = _record(world_dir, number)
+    rev = revision(world_dir, number, record)
+    if view not in VIEWS:
+        from . import continent_catalog as cc
+        if season is not None and season not in SEASONS:
+            raise ValueError("a season is one of " + ", ".join(SEASONS))
+        return cc.key(cc.continent_target(world_dir, number, rev), view, season=season,
+                      variant=variant, choices=choices)
+    _field_names(view, season)
+    style = load_presentation(world_dir).get("map_style") or "natural"
+    values = arrays(world_dir, number, key_fields(view, season), rev)
+    scale = continent_range(world_dir, number, view, season, rev) if view in STRETCHED else None
+    return native_key(view, season, values, style=style,
+                      satellite=view == "relief" and style == "satellite", scale=scale)
 
 
 # ---------------------------------------------------------------------------

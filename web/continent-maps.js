@@ -564,10 +564,6 @@
       const seasonal = current?.seasonal;
       el('continent-season-field').hidden = !seasonal;
       el('continent-detail').hidden = current?.detail !== 'world';
-      // The World map's key stays only while this map shows the world's view.
-      const shown = continentViewFor(appState().activeLayer, open.info);
-      stage?.setAttribute('data-world-key', shown && shown.view === open.view
-        && Boolean(shown.season) === Boolean(open.season) ? 'same' : 'other');
       el('continent-projection-select').innerHTML = (open.info.projections || [{ id: 'laea', title: 'Lambert azimuthal equal-area' }])
         .map(row => `<option value="${escapeHtml(row.id)}"${row.id === open.projection ? ' selected' : ''}>${escapeHtml(t(row.title))}</option>`).join('');
       el('continent-season-select').innerHTML = [`<option value="">${escapeHtml(t('The year'))}</option>`,
@@ -679,6 +675,8 @@
         projection: catalogue?.projection || 'laea', sheet: null,
         overlays: { labels: true, places: true, borders: true, roads: true, rivers: true },
         images: new Map(), coasts: new Map(), places: null, lines: null,
+        // Each view's key as its tiles draw it, by view, season and choices.
+        keys: new Map(),
         camera: null,
         // The name chosen (its card is open), and the focus, if any.
         chosen: null, focus: null,
@@ -814,15 +812,14 @@
       draw();
     }
 
-    /* The World map's key for the open view, shown in the World map's own
-       key (#map-layer-legend, app-world-maps.js asks for it here): the
-       World map view it stands for, with only the choices this map's tiles
-       honour (world/continent_catalog.py `filters`). Its classes, property,
+    /* The World map's key for the open view: the World map view it stands
+       for, with only the choices this map's tiles honour
+       (world/continent_catalog.py `filters`). Its classes, property,
        parameters and switches are the World map's own state for that view
        (map-catalog.js `dynamicMapFilter`), so a class turned off here is
        off on the world too. Undefined while no map is open; null when the
        open view has no such key. */
-    function legendView() {
+    function worldKeyView() {
       if (!open) return undefined;
       const filters = open.info.views.find(row => row.id === open.view)?.filters;
       const full = filters && (appState().mapCatalog || [])
@@ -833,18 +830,70 @@
       const overlays = new Set(filters.overlays || []);
       const parameters = new Set(filters.parameters || []);
       const dynamic = full.dynamic;
-      return { ...full, dynamic: { ...dynamic,
+      return { ...full, continentKey: !filters.variants, dynamic: { ...dynamic,
         categories: filters.classes ? dynamic.categories : [],
         overlays: (dynamic.overlays || []).filter(row => overlays.has(row.key)),
         parameters: (dynamic.parameters || []).filter(row => parameters.has(row.key)),
         ...(filters.variants ? {} : { variants: [] }) } };
     }
 
+    /* The open view's key as its tiles draw it (world/continent_views.py
+       `continent_key`, region_views.py `region_key`): its range, ramp and
+       classes on this map. Fetched once per view, season and choices; the
+       key is shown again when it comes. */
+    function drawnKey() {
+      if (!open) return null;
+      const id = `${open.view}|${open.season || ''}|${choicesQuery()}`;
+      const held = open.keys.get(id);
+      if (held) return held.body;
+      const entry = { body: null };
+      open.keys.set(id, entry);
+      const current = open;
+      getJson(`${subjectRoute(open, 'tile')}&kind=key&view=${encodeURIComponent(open.view)}`
+        + `${open.season ? `&season=${open.season}` : ''}&rev=${open.info.revision}${choicesQuery()}`)
+        .then(({ ok, body }) => {
+          if (!ok || open !== current) return;
+          entry.body = body;
+          if (`${open.view}|${open.season || ''}|${choicesQuery()}` === id) win.renderMapLayerLegend?.(null);
+        })
+        .catch(() => {});
+      return null;
+    }
+
+    /* A key the World map has no view for, in its key's forms
+       (map-legend.js): a ramp and its range, swatches, or the rainfall
+       bands; its words in the reader's language. */
+    function ownKeyView(body) {
+      const view = { id: body.id, title: t(body.title || ''), continentKey: true };
+      if (body.value_scale) view.value_scale = { ...body.value_scale, label: t(body.value_scale.label || '') };
+      if (body.legend) view.legend = body.legend;
+      if (body.entries) view.entries = body.entries.map(([colour, label, values]) => [colour, t(label, values || {})]);
+      return view;
+    }
+
+    /* The open view's key, shown in the World map's own key
+       (#map-layer-legend, app-world-maps.js asks for it here): the World
+       map's key where it has one for the view, over the range this map
+       draws it on; otherwise the map's own (`drawnKey`). Undefined while no
+       map is open; null while the key is on its way. */
+    function legendView() {
+      const view = worldKeyView();
+      if (view === undefined) return undefined;
+      const drawn = drawnKey();
+      if (!view) return drawn ? ownKeyView(drawn) : null;
+      if (view.dynamic.mode === 'scalar' && drawn?.value_scale) {
+        const scale = view.dynamic.value_scale || drawn.value_scale;
+        return { ...view, dynamic: { ...view.dynamic, value_scale: { ...scale,
+          minimum: drawn.value_scale.minimum, maximum: drawn.value_scale.maximum } } };
+      }
+      return view;
+    }
+
     /* The key's choices for the open view, as its tiles and exports carry
        them (world/continent_catalog.py `Choices`); null for none. Classes
        are sent only when they differ from the view's defaults. */
     function choices() {
-      const view = legendView();
+      const view = worldKeyView();
       const filter = view && win.dynamicMapFilter?.(view);
       if (!filter) return null;
       const dynamic = view.dynamic;
@@ -1877,6 +1926,8 @@
         if (!open) return;
         open.season = event.target.value || null;
         markLibrary();
+        // The season's key: its own range.
+        win.renderMapLayerLegend?.(null);
         draw();
       });
       stage.addEventListener('click', onStageClick);

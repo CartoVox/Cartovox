@@ -10,7 +10,8 @@ world/region_views.py).
 * ``GET …/region-view?region=R&level=L``: a built region map's frame, tile
   pyramid, steps and views.
 * ``GET …/region-tile?region=R&level=L&view=V&z=Z&x=X&y=Y[&season=S]``: one
-  512-pixel tile as PNG; ``kind=geography`` gives its coast as SVG path data.
+  512-pixel tile as PNG; ``kind=geography`` gives its coast as SVG path data,
+  ``kind=key`` the view's key as its tiles draw it.
 * ``GET …/region-cell?region=R&level=L&fx=F&fy=F``: one fine cell's reading.
 * ``GET …/region-overlays?region=R&level=L``: the world's rivers and realm
   borders near the region, in latitude and longitude.
@@ -140,6 +141,11 @@ def get_region_tile(_world_id: str, world_dir: str, query: Query) -> RouteRespon
     view = query_value(query, "view", "relief") or "relief"
     variant = query_value(query, "variant") or None
     choices = _choices(query)
+    if kind == "key":
+        from world.region_views import region_key
+        return JsonResponse(region_key(world_dir, rid, level, view, season=season,
+                                       variant=variant, choices=choices),
+                            cache_control=cache)
     if kind == "projection":
         from world.continent_projections import render
         from world.large_maps import RegionSubject

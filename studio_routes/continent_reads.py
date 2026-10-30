@@ -4,7 +4,8 @@
 * ``GET …/continent-tile?number=N&view=V&level=L&x=X&y=Y[&season=S]``: one
   512-pixel tile as PNG; ``kind=geography`` gives the tile's coast as SVG
   path data instead, ``kind=projection`` a whole sheet in another
-  projection. The World map key's choices ride along: ``variant``,
+  projection, ``kind=key`` the view's key as its tiles draw it (JSON). The
+  World map key's choices ride along: ``variant``,
   ``include``, ``p_<parameter>`` and ``o_<switch>``.
 * ``GET …/continent-cell?number=N&fx=F&fy=F``: one fine cell's reading
   (``projection=P&sx=&sy=``: the cell under a point of a sheet).
@@ -93,6 +94,11 @@ def get_continent_tile(world_dir: str, query: Query) -> RouteResponse:
     view = query_value(query, "view", "relief") or "relief"
     variant = query_value(query, "variant") or None
     choices = _choices(query)
+    if kind == "key":
+        from world.continent_views import continent_key
+        return JsonResponse(continent_key(world_dir, number, view, season=season,
+                                          variant=variant, choices=choices),
+                            cache_control=cache)
     if kind == "projection":
         from world.continent_projections import render
         from world.large_maps import ContinentSubject

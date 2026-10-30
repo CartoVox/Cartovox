@@ -9778,3 +9778,10 @@ Very wet	Sehr nass	Très pluvieux	Muy lluvioso	Muito chuvoso	Bardzo deszczowy
 {size} m	{size} m	{size} m	{size} m	{size} m	{size} m
 Drawn from {cell} detail; sizes above {px} px are enlarged.	Aus Details von {cell} gezeichnet; Größen über {px} px werden vergrößert.	Dessinée à partir d’un détail de {cell} ; au-delà de {px} px, elle est agrandie.	Dibujado a partir de un detalle de {cell}; los tamaños de más de {px} px se amplían.	Desenhado a partir de um detalhe de {cell}; tamanhos acima de {px} px são ampliados.	Rysowane ze szczegółowości {cell}; rozmiary powyżej {px} px są powiększane.
 {level} detail would fill it.	Die Detailstufe {level} würde sie füllen.	Le niveau de détail {level} la remplirait.	El nivel de detalle {level} lo llenaría.	O nível de detalhe {level} preenchê-lo-ia.	Poziom szczegółów {level} by go wypełnił.
+Deep sea	Tiefsee	Mer profonde	Mar profundo	Mar profundo	Głębokie morze
+Shallow sea	Flaches Meer	Mer peu profonde	Mar poco profundo	Mar raso	Płytkie morze
+Mean temperature	Mitteltemperatur	Température moyenne	Temperatura media	Temperatura média	Średnia temperatura
+Cave potential	Höhlenpotenzial	Potentiel de grottes	Potencial de cuevas	Potencial de cavernas	Potencjał jaskiń
+Plate boundary	Plattengrenze	Limite de plaque	Límite de placa	Limite de placa	Granica płyt
+Plate {number}	Platte {number}	Plaque {number}	Placa {number}	Placa {number}	Płyta {number}
+Aridity, rainfall over evaporation	Aridität, Niederschlag durch Verdunstung	Aridité, pluie sur évaporation	Aridez, lluvia sobre evaporación	Aridez, chuva sobre evaporação	Suchość, opad do parowania

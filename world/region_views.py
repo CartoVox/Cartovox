@@ -336,7 +336,9 @@ def render_tile(world_dir: str, rid: str, level: str, view: str, z: int, x: int,
     if satellite:
         rgb = cv.satellite_colour(sampled, land)
     else:
-        rgb = cv.colour(view, sampled, land, sampled["_shade"], season, style=style)
+        scale = (region_range(world_dir, rid, level, view, season, rev)
+                 if view in cv.STRETCHED else None)
+        rgb = cv.colour(view, sampled, land, sampled["_shade"], season, style=style, scale=scale)
         if include is not None:
             rgb = cv.hide_classes(world_dir, view, rgb, sampled[cv.class_field(view)], land,
                                   sampled["_shade"], include)
@@ -347,6 +349,59 @@ def render_tile(world_dir: str, rid: str, level: str, view: str, z: int, x: int,
     buffer = io.BytesIO()
     image.save(buffer, format="PNG", optimize=False, compress_level=3)
     return _remember(key, buffer.getvalue())
+
+
+def _whole_first_step(world_dir: str, rid: str, level: str, names: Sequence[str]
+                      ) -> Dict[str, np.ndarray]:
+    """The first step's fields over its whole frame: the region whole, at
+    the detail its hazards and catalogue views are measured on."""
+    from .region_generation import level_fields
+    plan, _record = _plan(world_dir, rid, level)
+    stored = [name for name in names if not name.startswith("_")]
+    fields = level_fields(world_dir, rid, level, stored, step=0, plan=plan)
+    _derived(fields, names, plan["steps"][0].frame.cell_km, world_dir,
+             plan["steps"][0].frame.radius_km)
+    rev = revision(world_dir, rid, level)
+    for name in _HAZARDS:
+        if name in names:
+            fields[name] = _hazards(world_dir, rid, level, rev, name)
+    return fields
+
+
+def region_range(world_dir: str, rid: str, level: str, view: str, season: Optional[str],
+                 rev: str):
+    """A stretched view's range over the whole region (continent_views
+    ``STRETCHED``), read on its first step: every zoom draws over it."""
+    name = cv._field_names(view, season)[0]
+
+    def measure():
+        fields = _whole_first_step(world_dir, rid, level, (name, "land"))
+        return cv.stretched_range(view, fields[name], fields["land"])
+    return cv.remember_range(("region", os.path.realpath(world_dir), rid, level, rev, view,
+                              season), measure)
+
+
+def region_key(world_dir: str, rid: str, level: str, view: str, *,
+               season: Optional[str] = None, variant: Optional[str] = None,
+               choices=None) -> Dict[str, Any]:
+    """The key of a region view as its tiles draw it (continent_views
+    ``native_key``, continent_catalog ``key``), its classes and heights
+    read on the first step's whole frame."""
+    from . import continent_catalog as cc
+    from .presentation import load_presentation
+    rev = revision(world_dir, rid, level)
+    if view not in cv.VIEWS:
+        if season is not None and season not in cv.SEASONS:
+            raise ValueError("a season is one of " + ", ".join(cv.SEASONS))
+        return cc.key(catalogue_target(world_dir, rid, level, rev), view, season=season,
+                      variant=variant, choices=choices)
+    names = cv.key_fields(view, season)
+    fields = _whole_first_step(world_dir, rid, level, list(_view_names(view, season))
+                               if any(name.startswith("_") for name in names) else names)
+    style = load_presentation(world_dir).get("map_style") or "natural"
+    scale = region_range(world_dir, rid, level, view, season, rev) if view in cv.STRETCHED else None
+    return cv.native_key(view, season, fields, style=style,
+                         satellite=view == "relief" and style == "satellite", scale=scale)
 
 
 def _catalogue_tile(world_dir: str, rid: str, level: str, plan, view: str, z: int, x: int,

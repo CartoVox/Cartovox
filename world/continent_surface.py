@@ -230,7 +230,8 @@ def _weighted_class(crop: WorldCrop, ids: np.ndarray, fy, fx, shape) -> np.ndarr
     return out
 
 
-def world_scale_grade(window: TileWindow, crop: WorldCrop, z: np.ndarray) -> np.ndarray:
+def world_scale_grade(window: TileWindow, crop: WorldCrop, z: np.ndarray,
+                      texture: float = 0.0) -> np.ndarray:
     """The grade the world's classifiers read on the fine ground, m/m.
 
     Their grades (a bog's flat, dissected country, a closed canopy's gentle
@@ -244,12 +245,45 @@ def world_scale_grade(window: TileWindow, crop: WorldCrop, z: np.ndarray) -> np.
     So they read the world's own slope, smoothly between its cells; the fine
     ground speaks through the fine climate, lakes, rivers and the water that
     keeps it wet (docs/scientific-evidence/continent-c5-2026-10-29). A world
-    without a saved slope reads the fine ground's over a world cell's length."""
+    without a saved slope reads the fine ground's over a world cell's length.
+
+    ``texture`` (a region's finer steps, world/region_surface.py) lets the
+    fine ground shade that grade by :func:`ground_texture`: read smoothly
+    between cells a hundred kilometres apart, a bog's edge on a region map
+    was an arc of the world's cells, not the lie of the land."""
     world = crop.fields.get("terrain_slope_m_m")
     if world is None:
         return _grade_over(z, window.cell_km, window.factor)
     fy, fx = crop.local(window.lat, window.lon)
-    return np.maximum(crop.bilinear(np.asarray(world, dtype=float), fy, fx), 0.0)
+    base = np.maximum(crop.bilinear(np.asarray(world, dtype=float), fy, fx), 0.0)
+    if texture <= 0.0:
+        return base
+    return base * ground_texture(z, window.cell_km, window.factor, texture)
+
+
+#: The flattest grade the texture reads, m/m: a lake's floor or a delta
+#: has no grade to compare.
+TEXTURE_FLOOR = 1e-4
+#: The most the texture steepens or flattens the world's grade, either way.
+TEXTURE_RANGE = 4.0
+
+
+def ground_texture(z: np.ndarray, cell_km: float, factor: int, strength: float) -> np.ndarray:
+    """How much steeper or flatter the fine ground is than the ground round
+    it, as a factor on the world's grade: its grade over a cell above's
+    length (``factor`` cells), smoothed over half that, against the
+    geometric mean of the same within a cell above all round, raised to
+    ``strength``. The median factor is one, so the world's grade still sets
+    how much of the country is flat; the fine ground sets where. Every
+    reading lies within three cells above of the cell, inside the margin
+    every tile's window keeps, so two tiles read a cell alike."""
+    from .continent_climate import _box_mean
+    reach = max(1, int(factor))
+    grade = _grade_over(np.asarray(z, dtype=float), cell_km, reach)
+    local = _box_mean(np.log(np.maximum(grade, TEXTURE_FLOOR)), max(1, reach // 2))
+    around = _box_mean(local, reach)
+    return np.clip(np.exp(float(strength) * (local - around)), 1.0 / TEXTURE_RANGE,
+                   TEXTURE_RANGE)
 
 
 def _grade_over(z: np.ndarray, cell_km: float, factor: int) -> np.ndarray:
@@ -322,18 +356,20 @@ def _intertidal(z, land, sea, tide_range, cell_km):
 def tile_surface(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.ndarray], cfg, *,
                  weights: Sequence[float],
                  samples: Mapping[str, Mapping[str, float]],
-                 painted: Optional[Mapping[str, Any]] = None) -> Dict[str, np.ndarray]:
+                 painted: Optional[Mapping[str, Any]] = None,
+                 texture: float = 0.0) -> Dict[str, np.ndarray]:
     """The surface and life fields of one tile's window, on the ground and
     water every tile stored (``continent_hydrology.assemble``). ``painted``
     is a drawn region's biome guide on the window (world/region_drawing.py),
-    followed as the world import follows one."""
+    followed as the world import follows one; ``texture`` is the fine
+    ground's say in the grade (:func:`world_scale_grade`)."""
     from .biomes import BIOME_INDEX, classify
     from .soil_water import canopy_interception, solve
     fields = crop.fields
     shape = window.shape
     z = np.asarray(ground["elevation"], dtype=float)
     land = np.asarray(ground["land"], dtype=bool)
-    slope = world_scale_grade(window, crop, z)
+    slope = world_scale_grade(window, crop, z, texture)
     lake =np.asarray(ground["lake"], dtype=float) > 0.5
     river = (np.asarray(ground["is_river"], dtype=float) > 0.5) & land
     fy, fx = crop.local(window.lat, window.lon)
@@ -569,7 +605,8 @@ def run_surface(task: Mapping[str, Any], window: TileWindow, crop: WorldCrop, ow
     from .region_drawing import tile_painted
     result = tile_surface(window, crop, ground, cfg, weights=task["season_weights"],
                           samples=task["season_samples"],
-                          painted=tile_painted(task.get("drawing"), window))
+                          painted=tile_painted(task.get("drawing"), window),
+                          texture=float(task.get("texture") or 0.0))
     timings["surface"] = round(time.perf_counter() - clock, 4)
     arrays = {"owned": owned,
               "window": np.array([window.row0, window.row1, window.col0, window.col1,

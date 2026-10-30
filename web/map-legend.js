@@ -659,8 +659,9 @@
         target.classList.remove('is-interactive');
         target.classList.remove('is-variant');
         const legendKey = view?.legend || view?.id;
-        const entries = legendKey === 'precipitation'
-          ? precipitationEntries() : MAP_LAYER_LEGENDS[legendKey];
+        // A continent's or region's own key brings its swatches with it.
+        const entries = view?.entries || (legendKey === 'precipitation'
+          ? precipitationEntries() : MAP_LAYER_LEGENDS[legendKey]);
         if (!entries) {
           hide();
           return;

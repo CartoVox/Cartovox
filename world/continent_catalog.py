@@ -473,6 +473,8 @@ def _plane_bundle(target: Target, view: str, variant: Optional[str],
     registry = SCALED_VIEW_REGISTRY[view]
     names = list(registry["required_fields"]) + [
         name for name in registry.get("optional_fields", ()) if name in data.files]
+    if view == "settlement_distribution" and getattr(source, "rid", None):
+        return {component: _region_settlements(source, np.asarray(data["land"], dtype=bool))}
     if view == "uv_exposure":
         from .uv_exposure import uv_source
         return {component: np.asarray(uv_source(source)[component])}
@@ -503,6 +505,41 @@ def _plane_bundle(target: Target, view: str, variant: Optional[str],
         from .environment_maps import calculate
         out = calculate(view, native, target.world_dir, source.radius_km, plane=plane)
     return {component: np.asarray(out[component])}
+
+
+def _region_settlements(source, land: np.ndarray) -> np.ndarray:
+    """A region map's settlement concentration, from its own places
+    (world/region_peoples.py, settled first when they are not yet): the
+    World map's reading (log-scaled counts per cell with its small
+    smoothing stencil) of its towns, villages and hamlets on the map's own
+    frame, scaled to the region's own highest on its land. The world's few
+    settlements spread a world cell wide drew a region as dark ground with
+    a square or two of light."""
+    from .region_peoples import read
+    record = read(source.world_dir, source.rid, source.level)
+    frame = source.frame
+    places = [row for row in record.get("places") or [] if row.get("class") != "castle"]
+    density = np.zeros(frame.shape, dtype=float)
+    if places:
+        x, y = frame.forward_km(np.array([row["lat"] for row in places], dtype=float),
+                                np.array([row["lon"] for row in places], dtype=float))
+        rows = np.floor((frame.y_max_km - np.asarray(y)) / frame.cell_km)
+        cols = np.floor((np.asarray(x) - frame.x_min_km) / frame.cell_km)
+        inside = (np.isfinite(rows) & np.isfinite(cols) & (rows >= 0) & (rows < frame.h)
+                  & (cols >= 0) & (cols < frame.w))
+        np.add.at(density, (rows[inside].astype(np.int64), cols[inside].astype(np.int64)), 1.0)
+    for _ in range(2):
+        # The World map's stencil (year_diagnostics.blur), the frame's edges
+        # held rather than wrapped.
+        wide = np.pad(density, 1, mode="edge")
+        density = (wide[1:-1, :-2] + 2.0 * density + wide[1:-1, 2:]) / 4.0
+        wide = np.pad(density, 1, mode="edge")
+        density = (wide[:-2, 1:-1] + 2.0 * density + wide[2:, 1:-1]) / 4.0
+    value = np.log1p(density)
+    top = float(value[land].max()) if land.any() else 0.0
+    # Read over the sea too: the view's painter keeps it to the map's fine
+    # land, whose coast is not this frame's.
+    return (value / max(top, 1e-9)).astype(np.float32)
 
 
 def _variant(view: str, variant: Optional[str]):
@@ -892,6 +929,73 @@ def paint_style(key: str, fields: Mapping[str, np.ndarray],
 # ---------------------------------------------------------------------------
 # Readings for the viewer
 # ---------------------------------------------------------------------------
+
+def key(target: Target, view: str, *, season: Optional[str] = None,
+        variant: Optional[str] = None, choices: Optional[Choices] = None) -> Dict[str, Any]:
+    """The key of a view this path draws, as its tiles draw it: the range
+    its measure is painted over (the World map's own, or the ramp's fixed
+    ends, ``_value_scale``) with the World map's ramp and words, or its
+    classes, in the World map key's forms (web/map-legend.js:
+    ``value_scale``, ``entries``). The viewer shows the World map's own
+    key for a view it has one for, with this range."""
+    from . import continent_views as cv
+    choices = choices or DEFAULT_CHOICES
+    made = bundle(target, view, variant=variant, season=season, parameters=choices.fields_key())
+    titles = catalogue_titles()
+    title = FIGURES[view]["title"] if view in FIGURES else titles.get(view, (view, ""))[0]
+    out: Dict[str, Any] = {"id": view, "title": title, "detail": made["detail"]}
+    scale = made.get("value_scale")
+    if view.startswith("style_"):
+        out["entries"] = style_entries(view[len("style_"):])
+        return out
+    if view in FIGURES:
+        row = FIGURES[view]
+        out["value_scale"] = {"label": row["unit"], "unit": "", "minimum": scale["minimum"],
+                              "maximum": scale["maximum"], "gradient": cv._stops(row["cmap"]),
+                              "log": False}
+        return out
+    spec = made["spec"]
+    if scale is not None:
+        if spec.get("mode") == "variants":
+            rows = spec.get("variants") or []
+            row = next((r for r in rows if r.get("key") == variant), rows[0] if rows else {})
+        else:
+            row = dict(spec.get("value_scale") or {})
+        out["value_scale"] = {"label": str(row.get("label") or title),
+                              "unit": str(row.get("unit") or ""),
+                              "minimum": float(scale["minimum"]),
+                              "maximum": float(scale["maximum"]),
+                              "gradient": list(row.get("gradient") or ()),
+                              "log": bool(row.get("log"))}
+        return out
+    if spec.get("colour_key"):
+        out["entries"] = [[row["colour"], row["label"]] for row in spec["colour_key"]]
+        return out
+    selected = resolve(spec, choices)["selected"]
+    out["entries"] = [[row.get("color") or row.get("colour"), row["label"]]
+                      for row in spec.get("categories") or [] if row["key"] in selected]
+    return out
+
+
+#: What a style's key names: a sample of ground, sea and forest at their
+#: heights, as :func:`paint_style` paints it in flat light.
+STYLE_SAMPLES = (("Deep sea", -3000.0, 0.0), ("Shallow sea", -60.0, 0.0),
+                 ("Lowland", 120.0, 0.2), ("Forest", 120.0, 0.95),
+                 ("High ground", 2600.0, 0.2))
+
+
+def style_entries(key: str) -> List[List[str]]:
+    """A style's key: :data:`STYLE_SAMPLES` painted by :func:`paint_style`."""
+    from . import continent_views as cv
+    signed = np.array([[height for _label, height, _canopy in STYLE_SAMPLES]], dtype=float)
+    canopy = np.array([[cover for _label, _height, cover in STYLE_SAMPLES]], dtype=float)
+    land = signed > 0
+    ground = {"signed": signed, "land": land, "shade": np.full(signed.shape, 0.72),
+              "elevation": signed}
+    rgb = paint_style(key, {"canopy": canopy}, ground)
+    return [[cv._hex_of(np.clip(rgb[0, k], 0, 255)), label]
+            for k, (label, _height, _cover) in enumerate(STYLE_SAMPLES)]
+
 
 def key_note(detail: str) -> Optional[str]:
     """What a view's map key says of its detail."""

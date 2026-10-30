@@ -343,3 +343,138 @@ def test_a_continents_atlas_is_the_whole_continent_then_each_realm(built):
         ca.plate_png(world, number, "realm-nowhere")
     # Only the atlas's own cache is written.
     assert _hashes(world) == before
+
+
+# ---------------------------------------------------------------------------
+# View quality: keys, region surfaces and the sea floor
+# ---------------------------------------------------------------------------
+
+def _world_cells(world: str, lat, lon) -> np.ndarray:
+    """The world cell under each point, as one number."""
+    from world.continent_tiles import WorldCrop
+    with np.load(os.path.join(world, "world_data.npz")) as data:
+        height, width = data["elevation"].shape
+    crop = WorldCrop(height, width, 6371.0, 0, height, 0, width, {})
+    row, col = crop.cell_of(np.nan_to_num(lat), np.nan_to_num(lon))
+    return np.asarray(row) * width + np.asarray(col)
+
+
+def _edge_ratio(changes, cells, mask) -> float:
+    """``changes(a, b)`` between side-by-side cells, averaged across world
+    cells' boundaries over the same within them (both cells in ``mask``):
+    one when nothing marks the world's cells, far above it for blocks."""
+    across, within = [], []
+    for a, b in (((slice(None), slice(1, None)), (slice(None), slice(None, -1))),
+                 ((slice(1, None), slice(None)), (slice(None, -1), slice(None)))):
+        both = mask[a] & mask[b]
+        value = changes(a, b)
+        across.append(value[both & (cells[a] != cells[b])])
+        within.append(value[both & (cells[a] == cells[b])])
+    across, within = np.concatenate(across), np.concatenate(within)
+    assert across.size > 50 and within.size > 50
+    return float(across.mean() / max(within.mean(), 1e-9))
+
+
+def test_every_continent_and_region_view_has_a_key_that_is_what_it_draws(built):
+    """Every view on both maps has a key (a ramp and its range, swatches or
+    the rainfall bands), and a stretched view's tiles are drawn over the
+    range its key gives: the map's own, not the world's -45..35 °C."""
+    from world import region_views as rv
+    world, number, rid = built["world"], built["number"], built["rid"]
+
+    def check(key, view):
+        scale = key.get("value_scale")
+        if scale:
+            assert scale["maximum"] > scale["minimum"] and scale["gradient"], view
+        else:
+            assert key.get("entries") or key.get("legend") == "precipitation", view
+            for entry in key.get("entries") or []:
+                assert entry[0].startswith("#") and entry[1], view
+
+    for row in cv.describe(world, number)["views"]:
+        check(cv.continent_key(world, number, row["id"]), row["id"])
+    for row in rv.describe(world, rid, "standard")["views"]:
+        check(rv.region_key(world, rid, "standard", row["id"]), row["id"])
+    # The region's temperature spans its own range, a few degrees, and its
+    # tiles are coloured across that whole ramp.
+    key = rv.region_key(world, rid, "standard", "temperature")["value_scale"]
+    assert key["maximum"] - key["minimum"] < 40.0
+    pixels = np.asarray(Image.open(io.BytesIO(
+        rv.render_tile(world, rid, "standard", "temperature", 0, 0, 0))).convert("RGB"))
+    assert len(np.unique(pixels.reshape(-1, 3)[::7], axis=0)) > 40
+    # A seasonal key is the season's.
+    winter = cv.continent_key(world, number, "temperature", season="midwinter")["value_scale"]
+    year = cv.continent_key(world, number, "temperature")["value_scale"]
+    assert winter["minimum"] < year["minimum"]
+
+
+def test_a_region_biomes_view_has_no_world_cell_blocks(built):
+    """A region's Biomes tile changes colour across the world's cell
+    boundaries no more often than within its cells (no blocks), and its
+    classes follow its own ground: no longer one arc between world cells."""
+    from world import region_views as rv
+    world, rid = built["world"], built["rid"]
+    plan, _record = rv._plan(world, rid, "standard")
+    finest = plan["steps"][-1].frame
+    pyramid = rv.pyramid(finest.w, finest.h)
+    level = min(2, pyramid["max_level"])
+    ratios = []
+    for x in range(2):
+        window = rv.tile_window(finest.w, finest.h, level, x, 0)
+        rows, cols = cv._pixel_cells(window)
+        lat, lon = finest.lonlat_at(((cols + 0.5) / finest.w)[None, :],
+                                    ((rows + 0.5) / finest.h)[:, None])
+        cells = _world_cells(world, lat, lon)
+        rgba = np.asarray(Image.open(io.BytesIO(
+            rv.render_tile(world, rid, "standard", "biomes", level, x, 0))).convert("RGBA"))
+        rgb = rgba[..., :3].astype(int)
+        mask = rgba[..., 3] > 0
+        ratios.append(_edge_ratio(lambda a, b: (np.abs(rgb[a] - rgb[b]).sum(axis=-1) > 24)
+                                  .astype(float), cells, mask))
+    assert max(ratios) < 1.5, ratios
+
+
+def test_a_region_settlement_view_reads_its_own_places(built):
+    """A region's Settlement distribution is its own towns and villages:
+    most of its land is lit, not dark ground with a square or two."""
+    from world import region_views as rv
+    world, rid = built["world"], built["rid"]
+    target = rv.catalogue_target(world, rid, "standard")
+    made = cc.bundle(target, "settlement_distribution")
+    assert made["detail"] == cc.FINE and made["fallback"] is None
+    value = np.asarray(made["fields"]["settlement_concentration"], dtype=float)
+    land = np.asarray(made["fields"]["land"], dtype=bool)
+    assert np.mean(value[land] > 0.2) > 0.5
+    assert np.nanmax(value[land]) == pytest.approx(1.0)
+
+
+def test_the_continent_sea_floor_has_no_world_cell_steps(built):
+    """The sea floor changes as much across the world's cell boundaries as
+    within them, on the shelf and the deep floor alike, and each world cell
+    keeps the world's mean."""
+    from world import continent_generation as gen
+    world, number = built["world"], built["number"]
+    frame = cv._frame(world, number)
+    fields = cv.arrays(world, number, ("elevation", "land"))
+    z = np.asarray(fields["elevation"], dtype=float)
+    owner = gen.tile_owner(world, number)
+    cells = _world_cells(world, frame.lat_deg, frame.lon_deg)
+    sea = (owner >= 0) & ~np.asarray(fields["land"], dtype=bool) & (z < -20.0)
+
+    def step(a, b):
+        return np.abs(z[a] - z[b])
+
+    assert _edge_ratio(step, cells, sea) < 1.2
+    assert _edge_ratio(step, cells, sea & (z > -400.0)) < 1.05
+    with np.load(os.path.join(world, "world_data.npz")) as data:
+        world_z = data["elevation"].astype(float).ravel()
+    # World cells wholly on the frame: none its edge cuts.
+    edge = np.zeros(z.shape, dtype=bool)
+    edge[:2] = edge[-2:] = edge[:, :2] = edge[:, -2:] = True
+    cut = np.isin(np.arange(world_z.size), cells[edge])
+    whole = np.bincount(cells.ravel(), minlength=world_z.size)
+    count = np.bincount(cells[owner >= 0], minlength=world_z.size)
+    total = np.bincount(cells[owner >= 0], weights=z[owner >= 0], minlength=world_z.size)
+    kept = (count == whole) & (count > 0) & ~cut
+    assert kept.sum() > 50
+    assert np.abs(total[kept] / count[kept] - world_z[kept]).max() < 0.5

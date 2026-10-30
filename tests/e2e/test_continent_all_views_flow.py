@@ -6,8 +6,9 @@ world detail say so, each projection draws its sheet, the layer browser
 offers every map type the world has, and nothing in the bar or the browser
 is cut off. Three continent screens are held to visual baselines (Relief,
 Biomes with its key, and a view at world detail with its badge); the World
-map's key filters the continent's classes; a projection sheet reads the
-map's own cell under a click; Export lists the continent's atlas plates.
+map's key filters the continent's classes; the continent's own views have
+keys too; a projection sheet reads the map's own cell under a click; Export
+lists the continent's atlas plates.
 """
 import pytest
 
@@ -161,6 +162,14 @@ def test_every_view_style_and_projection_draws_on_a_continent(atlas_page):
           .find(row => row.id === view)).selected].length""", view) == 0
         legend.locator('[data-map-filter-action="all"]').evaluate("node => node.click()")
         _settled(page, view)
+
+    # Every view has a key, the continent's own views too: a ramp and the
+    # range its tiles are drawn over, or swatches.
+    for view, selector in (("temperature", ".map-property-scale"), ("natural_colour", "span > i"),
+                           ("style_tolkien", "span > i")):
+        page.locator("#continent-view-select").select_option(view)
+        _settled(page, view)
+        page.locator(f"#map-layer-legend {selector}").first.wait_for(state="visible")
 
     # A click on a projection sheet reads the map's own cell there.
     page.locator("#continent-projection-select").select_option("albers")

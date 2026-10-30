@@ -155,7 +155,8 @@
         return /^wind_(midwinter|spring|midsummer|autumn)$/.exec(view?.id || '')?.[1] || null;
       }
       function mapSeason(view) {
-        if (!state.activeWorldId || !view) return null;
+        // A continent's or region's own view keeps its season in its bar.
+        if (!state.activeWorldId || !view || view.continentKey) return null;
         const preferred = seasonPreferences.get(state.activeWorldId) || 'annual';
         const parameter = seasonParameter(view);
         const options = parameter?.options || (windSeason(view)

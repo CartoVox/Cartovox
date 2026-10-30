@@ -278,9 +278,6 @@
   white-space: normal;
 }
 #app #generated-map-library .continent-current { outline: 1px solid var(--dock-accent-hi); outline-offset: -1px; }
-/* The World map's key describes the world's own view: while a continent or
-   region map shows another, it would read the wrong colours. */
-#app #tab-studio .studio-layout:has(#continent-stage:not([hidden])[data-world-key="other"]) #map-layer-legend { display: none; }
 
 /* Sculpting on the continent (continent-sculpt.js): a side panel under the
    bar, its tools, its settings and the edits waiting to be applied. */
