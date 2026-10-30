@@ -643,7 +643,13 @@ def record_choice(world_dir: str, rid: str, lat: float, lon: float,
 #: shows its region, not its planet, before the region is built again.
 CARD_PICTURE = "card.png"
 CARD_FACTS = "card.json"
-CARD_SCHEMA = 1
+#: 2: the picture is drawn smooth at the card's size (it was the region's
+#: first map tile, sampled a point a pixel).
+CARD_SCHEMA = 2
+#: The picture's pixels: the Library shows it at most 300 CSS pixels tall
+#: and 600 wide (the Continue band), drawn for a device pixel ratio of 2.
+CARD_SHORT_PX = 600
+CARD_LONG_PX = 1200
 
 #: How the card words a region's year: its land's mean temperature (°C)
 #: and rain (mm), each against the first bound it is under.
@@ -719,8 +725,11 @@ def save_card(world_dir: str, rid: Optional[str] = None, level: Optional[str] = 
     facts = region_facts(world_dir, home_rid, home_level)
     picture_path, facts_path = card_paths(world_dir, home_rid)
     if picture:
-        from .region_views import render_tile
-        body = render_tile(world_dir, home_rid, home_level, "natural_colour", 0, 0, 0)
+        from .region_views import picture_size, render_picture
+        frame = rm.plan_level(world_dir, rm.read_spec(world_dir, home_rid),
+                              home_level)["steps"][-1].frame
+        body = render_picture(world_dir, home_rid, home_level,
+                              *picture_size(frame.w, frame.h, CARD_SHORT_PX, CARD_LONG_PX))
         temporary = f"{picture_path}.tmp"
         with open(temporary, "wb") as handle:
             handle.write(body)

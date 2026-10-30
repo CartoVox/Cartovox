@@ -229,6 +229,11 @@ def test_a_region_world_is_chosen_built_and_opened(small_world):
     # Kept beside the region's extent, where a backup carries it.
     picture_path, facts_path = rw.card_paths(str(world), rid)
     assert os.path.isfile(picture_path) and os.path.isfile(facts_path)
+    # Drawn at the card's size for a device pixel ratio of 2, not a map tile.
+    from PIL import Image
+    with Image.open(picture_path) as card:
+        assert min(card.size) == rw.CARD_SHORT_PX or max(card.size) == rw.CARD_LONG_PX
+        assert card.mode == "RGB"
     from world.storage import classify_path
     assert classify_path(os.path.relpath(picture_path, world)) == "canonical"
 

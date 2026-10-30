@@ -404,6 +404,87 @@ def region_key(world_dir: str, rid: str, level: str, view: str, *,
                          satellite=view == "relief" and style == "satellite", scale=scale)
 
 
+#: Cells coloured at once while drawing a picture, a strip of rows at a
+#: time: a few hundred MB whatever the region's size.
+PICTURE_STRIP_CELLS = 1_000_000
+#: A picture is drawn from the coarsest step with at least this many cells
+#: to a pixel across, so every pixel is the mean of a few cells: the finest
+#: step of a Standard or High region, the step above an Ultra region's
+#: (16,384 cells on 600 pixels would colour 27 x 27 cells a pixel).
+PICTURE_CELLS_PER_PIXEL = 1.5
+
+
+def picture_size(width: int, height: int, short_px: int, long_px: int) -> tuple:
+    """Pixels of a picture of a ``width`` by ``height`` frame: its shorter
+    side ``short_px`` and its longer at most ``long_px``, keeping its shape."""
+    scale = min(short_px / max(1, min(width, height)), long_px / max(1, max(width, height)))
+    return max(1, round(width * scale)), max(1, round(height * scale))
+
+
+def picture_step(steps: Sequence[rm.StepFrame], width_px: int, height_px: int) -> rm.StepFrame:
+    """The step a ``width_px`` by ``height_px`` picture of the whole region
+    is drawn from (:data:`PICTURE_CELLS_PER_PIXEL`)."""
+    finest = steps[-1]
+    needed = PICTURE_CELLS_PER_PIXEL * max(width_px / finest.frame.w, height_px / finest.frame.h)
+    for sf in steps:
+        if 1.0 / sf.units >= needed:
+            return sf
+    return finest
+
+
+def render_picture(world_dir: str, rid: str, level: str, width_px: int, height_px: int,
+                   view: str = "natural_colour") -> bytes:
+    """The whole region (the finest step's frame) in ``view`` as PNG bytes,
+    ``width_px`` by ``height_px``: every cell of its step
+    (:func:`picture_step`) coloured as the map draws it, and each pixel the
+    mean of the cells it covers, so its rivers, coasts and shading come out
+    smooth. Drawn a strip of rows at a time (:data:`PICTURE_STRIP_CELLS`)."""
+    from PIL import Image
+    from .presentation import load_presentation
+    from .region_generation import level_fields
+    plan, _record = _plan(world_dir, rid, level)
+    steps = plan["steps"]
+    finest = steps[-1]
+    width_px, height_px = max(1, int(width_px)), max(1, int(height_px))
+    sf = picture_step(steps, width_px, height_px)
+    style = load_presentation(world_dir).get("map_style") or "natural"
+    names = _view_names(view, None)
+    drawn = [name for name in names if name != "_satellite"]
+    # The finest frame's edges on the step's cells (the plane's lattice:
+    # a lattice unit is a finest cell).
+    x0 = (finest.x_units - sf.x_units) / sf.units
+    x1 = x0 + finest.frame.w / sf.units
+    y0 = (sf.y_units - finest.y_units) / sf.units
+    per_row = (finest.frame.h / sf.units) / height_px
+    filter_ = Image.BOX if per_row >= 1.0 else Image.BILINEAR
+    rows_at_once = max(1, int(PICTURE_STRIP_CELLS // max(1.0, (x1 - x0) + 2) / max(per_row, 1e-9)))
+    picture = Image.new("RGB", (width_px, height_px))
+    for top in range(0, height_px, rows_at_once):
+        bottom = min(height_px, top + rows_at_once)
+        top_y, bottom_y = y0 + top * per_row, y0 + bottom * per_row
+        # A row and a column more round the strip, for the shading.
+        r0 = max(0, int(math.floor(top_y)) - 1)
+        r1 = min(sf.frame.h, int(math.ceil(bottom_y)) + 1)
+        c0 = max(0, int(math.floor(x0)) - 1)
+        c1 = min(sf.frame.w, int(math.ceil(x1)) + 1)
+        fields = level_fields(world_dir, rid, level,
+                              [name for name in names if not name.startswith("_")],
+                              step=sf.step, window=(r0, r1, c0, c1), plan=plan)
+        _derived(fields, drawn, sf.frame.cell_km, world_dir, sf.frame.radius_km)
+        cells = {name: fields[name] for name in drawn if name in fields}
+        land = cells["_signed"] > 0
+        cells["elevation"] = cells.get("elevation", cells["_signed"])
+        rgb = cv.colour(view, cells, land, cells["_shade"], None, style=style)
+        strip = Image.fromarray(np.clip(np.round(rgb), 0, 255).astype(np.uint8), "RGB")
+        # Each pixel the mean of the cells it covers.
+        strip = strip.resize((width_px, bottom - top), filter_,
+                             box=(x0 - c0, top_y - r0, x1 - c0, bottom_y - r0))
+        picture.paste(strip, (0, top))
+    buffer = io.BytesIO()
+    picture.save(buffer, format="PNG", optimize=False, compress_level=6)
+    return buffer.getvalue()
+
+
 def _catalogue_tile(world_dir: str, rid: str, level: str, plan, view: str, z: int, x: int,
                     y: int, *, season: Optional[str], rev: str, variant: Optional[str],
                     choices=None) -> bytes:

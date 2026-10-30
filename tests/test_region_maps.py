@@ -458,6 +458,44 @@ def test_tiles_are_the_same_bytes_on_two_workers_and_a_stopped_build_carries_on(
             for s in pooled["steps"]] == digests
 
 
+def test_a_region_picture_is_each_pixels_mean_of_its_cells(tmp_path, small_levels,
+                                                           monkeypatch):
+    """The Library card's picture was the first map tile, a point sampled a
+    pixel, and read blocky. It is now every cell coloured as the map draws
+    it and each pixel their mean, drawn a strip of rows at a time."""
+    from PIL import Image
+    import io
+    from world import continent_views as cv
+    from world import region_views as rv
+    world = _world(tmp_path)
+    rid = rm.create_region(str(world), EXTENT, room=_room())["id"]
+    rg.generate(str(world), rid, "standard", workers=1, room=_room())
+    steps = rm.plan_level(str(world), rm.read_spec(str(world), rid), "standard")["steps"]
+    finest = steps[-1]
+    h, w = finest.frame.h, finest.frame.w
+    k = next(k for k in (4, 3, 2, 5) if h % k == 0 and w % k == 0)
+    # Two cells or more to a pixel: drawn from the finest step.
+    assert rv.picture_step(steps, w // k, h // k) is finest
+    assert rv.picture_step(steps, w // 64, h // 64).units > 1
+    assert rv.picture_size(400, 200, 600, 1200) == (1200, 600)
+    assert rv.picture_size(200, 200, 600, 1200) == (600, 600)
+    assert rv.picture_size(100, 400, 600, 1200) == (300, 1200)
+    # Every cell coloured, then each k x k block's mean.
+    names = rv._view_names("natural_colour", None)
+    fields = rg.level_fields(str(world), rid, "standard",
+                             [n for n in names if not n.startswith("_")])
+    rv._derived(fields, names, finest.frame.cell_km, str(world), finest.frame.radius_km)
+    rgb = cv.colour("natural_colour", fields, fields["_signed"] > 0, fields["_shade"], None)
+    cells = np.clip(np.round(rgb), 0, 255).astype(np.uint8).astype(float)
+    expected = cells.reshape(h // k, k, w // k, k, 3).mean(axis=(1, 3))
+    # Strips of a few rows: the same picture as one strip.
+    monkeypatch.setattr(rv, "PICTURE_STRIP_CELLS", 7 * w)
+    body = rv.render_picture(str(world), rid, "standard", w // k, h // k)
+    picture = np.asarray(Image.open(io.BytesIO(body)).convert("RGB"), dtype=float)
+    assert picture.shape == expected.shape
+    assert np.abs(picture - expected).max() <= 1.0
+
+
 def test_every_step_holds_the_rivers_of_the_step_above(tmp_path, small_levels):
     """The water through the steps, on the river of the test world: each
     simulated step routes its own (continent phase C4's pass, the step above
