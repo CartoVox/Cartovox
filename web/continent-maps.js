@@ -1308,6 +1308,17 @@
             || rect.top >= own.bottom || rect.bottom <= own.top) continue;
         bar.style.maxWidth = `${Math.max(200, Math.round(rect.left - own.left - 8))}px`;
       }
+      // On a phone the bar runs down the map and can reach the key and the
+      // scale in the bottom-left corner, which would cover Export and take
+      // its clicks: it stops above them and scrolls instead.
+      const readout = el('map-dock-readout');
+      if (box.width <= 760 && readout?.offsetParent) {
+        const floor = Math.min(box.bottom, readout.getBoundingClientRect().top);
+        const top = bar.getBoundingClientRect().top;
+        bar.style.maxHeight = `${Math.max(120, Math.round(floor - top - 8))}px`;
+      } else {
+        bar.style.maxHeight = '';
+      }
       placePanels(box);
       placeResults();
     }

@@ -270,13 +270,16 @@
    as the bar, so a long view or projection name is shown whole; the
    overlays are spaced as touch targets. */
 @media (max-width: 760px) {
-  #app .continent-bar { display: grid; justify-items: start; }
+  /* placeBar stops the bar above the key and scale: the rest scrolls. */
+  #app .continent-bar { display: grid; justify-items: start; overflow-y: auto; overscroll-behavior: contain; }
   #app .continent-bar .continent-field,
   #app .continent-bar .continent-find { justify-self: stretch; display: grid; gap: 2px; }
   #app .continent-bar .continent-field select,
   #app .continent-bar .continent-find input { width: 100%; min-width: 0; }
   #app .continent-overlays { gap: var(--space-1) var(--space-3); }
   #app .continent-overlays label { min-height: 24px; }
+  /* Room between the last overlay and Export, both touch targets. */
+  #app .continent-export-menu { margin-top: var(--space-2); }
   /* Export sits at the foot of the bar's left here, over the map's scale
      line: its menu opens rightwards and upwards, over the bar. */
   #app .continent-export-items { top: auto; right: auto; bottom: calc(100% + var(--space-1)); left: 0; }
