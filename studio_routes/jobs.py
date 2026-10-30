@@ -1361,12 +1361,18 @@ def post_reseed(world_id: str, world_dir: str, body: Body,
         nation_brief=plan["nation_brief"],
         tectonic_intent=plan["tectonic_intent"],
         lineage=plan["lineage"], resolved_config=plan["resolved_config"])
+    # The reseed is built on the source world's own grid and settings, so it
+    # declares the peak a new build declares, measured on that config.
+    memory_bytes = saved_world_estimate_bytes(world_dir)
+    if memory_bytes is None:
+        memory_bytes = tier_estimate_bytes(plan["tier"])
     return _launch(context, JobLaunch(
         world_id=new_world_id, seed=plan["seed"], preset=plan["preset"],
         first_line=opening, first_step="Preparing the simulation…",
         runner=lambda handle: job_runners.run_generation(handle, spec),
         kind="generation", cancellable=True, world_dir=out_dir,
         exclusive=True, exclusive_conflict=_generation_conflict,
+        memory_estimate_bytes=memory_bytes,
         started_response={
             "seed": plan["seed"], "story_seed": plan["story_seed"],
             "scope": plan["scope"], "source_world_id": world_id,

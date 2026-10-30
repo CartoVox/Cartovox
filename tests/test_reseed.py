@@ -259,6 +259,8 @@ class RouteTests(unittest.TestCase):
             self.assertTrue(launch.exclusive and launch.cancellable)
             self.assertIn("reseeding Tapurangi (world scope): seed 31", launch.first_line)
             self.assertIn("from the confirmed foundation map", launch.first_line)
+            # Declared like a new build's, so the log can weigh it (B-10).
+            self.assertGreater(launch.memory_estimate_bytes or 0, 0)
             spec = launch.runner.__closure__ and next(
                 cell.cell_contents for cell in launch.runner.__closure__
                 if type(cell.cell_contents).__name__ == "GenerationSpec")
