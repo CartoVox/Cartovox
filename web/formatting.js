@@ -86,12 +86,34 @@
     return `expires in ${days} days · ${on.toLocaleDateString(locale)}`;
   }
 
+  /* The locale a date is written in: the interface language
+     (web/interface-language.js), in the device's own regional form when the
+     device speaks that language (de-AT for German), so "30 Oct 2026" reads
+     "30. Okt. 2026" in a German interface on an English Mac. */
+  function dateLocale() {
+    const language = String(globalThis.__atlasInterfaceLanguage?.language?.() || '').toLowerCase();
+    const device = String(globalThis.navigator?.language || '');
+    if (!language || device.toLowerCase().split('-')[0] === language) return device || undefined;
+    return language;
+  }
+
+  /* A saved moment as a reader of the interface language writes it. */
+  function dateText(seconds, options = { dateStyle: 'medium' }, locale = dateLocale()) {
+    const value = Number(seconds || 0);
+    if (!value) return '';
+    const date = new Date(value * 1000);
+    try {
+      return new Intl.DateTimeFormat(locale, options).format(date);
+    } catch (_error) {
+      return date.toLocaleString();
+    }
+  }
+
   function dateStamp(seconds, locale, options) {
     const value = Number(seconds || 0);
     if (!value) return 'Unknown date';
-    return new Date(value * 1000).toLocaleDateString(locale, options || {
-      year: 'numeric', month: 'short', day: 'numeric',
-    });
+    return dateText(value, options || { year: 'numeric', month: 'short', day: 'numeric' },
+      locale || dateLocale());
   }
 
   function fixed(value, digits, suffix = '') {
@@ -111,6 +133,8 @@
     duration,
     bytes,
     expiry,
+    dateLocale,
+    dateText,
     dateStamp,
     fixed,
   };

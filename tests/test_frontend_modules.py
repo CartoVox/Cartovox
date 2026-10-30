@@ -82,6 +82,34 @@ def test_shared_date_formatters_keep_unknown_and_retention_language():
     }
 
 
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_dates_are_written_in_the_interface_language():
+    """A Library date read "30 Oct 2026" in every interface language."""
+    result = _run_formatting("""
+        const at = Date.UTC(2026, 9, 30, 12) / 1000;
+        const said = (language, device) => {
+          globalThis.__atlasInterfaceLanguage = { language: () => language };
+          Object.defineProperty(globalThis, 'navigator', {
+            value: { language: device }, configurable: true });
+          return { locale: formatting.dateLocale(),
+                   day: formatting.dateText(at, { day: 'numeric', month: 'long', timeZone: 'UTC' }) };
+        };
+        process.stdout.write(JSON.stringify({
+          german: said('de', 'en-GB'),
+          austrian: said('de', 'de-AT'),
+          english: said('en', 'en-GB'),
+          polishStamp: (said('pl', 'en-US'), formatting.dateStamp(at, undefined,
+            { day: 'numeric', month: 'long', timeZone: 'UTC' })),
+          none: formatting.dateText(0),
+        }));
+    """)
+    assert result["german"] == {"locale": "de", "day": "30. Oktober"}
+    assert result["austrian"] == {"locale": "de-AT", "day": "30. Oktober"}
+    assert result["english"] == {"locale": "en-GB", "day": "30 October"}
+    assert result["polishStamp"] == "30 października"
+    assert result["none"] == ""
+
+
 def test_classic_script_order_and_commonjs_contract_are_documented():
     index = (WEB / "index.html").read_text(encoding="utf-8")
     architecture = (WEB / "ARCHITECTURE.md").read_text(encoding="utf-8")

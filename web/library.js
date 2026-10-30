@@ -259,13 +259,10 @@
         : w.legacy ? t('Migration ready') : t('Saved');
     }
 
-    /* A date in the device's own clock, so a shelf of worlds reads in order. */
+    /* A date in the device's own clock, so a shelf of worlds reads in order,
+       written as the interface language writes dates. */
     function when(stamp) {
-      const seconds = Number(stamp) || 0;
-      if (!seconds) return '';
-      try {
-        return new Date(seconds * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-      } catch (_error) { return new Date(seconds * 1000).toLocaleString(); }
+      return formatting.dateText(stamp, { dateStyle: 'medium', timeStyle: 'short' });
     }
     /* A card shows its world's biomes sheet without its title band, never
        the lens last tried in the viewer; a built region world, its region. */
@@ -436,8 +433,7 @@
       }
       const created = Number(world.created_at) || 0;
       if (created) {
-        let day = '';
-        try { day = new Date(created * 1000).toLocaleDateString(undefined, { dateStyle: 'medium' }); } catch (_error) { day = ''; }
+        const day = formatting.dateText(created);
         if (day) rows.push(['Created', day]);
       }
       const figure = ([term, value, note, words]) => `<div class="library-continue-figure${note ? ' has-note' : ''}${words ? ' is-words' : ''}">`
