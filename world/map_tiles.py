@@ -40,7 +40,16 @@ BLEED = 2
 #: 6: crisp coasts (a smoothed land sign, the author's drawn edges), each
 #: side's heights apart, a bleed.
 #: 7: rivers drawn by zoom level, ended at the drawn coast.
-VERSION = 7
+#: 8: rivers chosen by their system's whole basin as well, at the screen's
+#: scale (``TILE_PX_PER_SCREEN_PX``).
+VERSION = 8
+#: Tile pixels per device pixel the map shows a level at. The map takes the
+#: first level with at least the screen's device pixels (web/map-tiles.js),
+#: so a level is shown at one to two of its pixels a device pixel, about 1.5
+#: for a whole-world view on a laptop. Rivers are chosen at the screen's
+#: scale, not the tile sheet's: a level drew those of a sheet up to twice
+#: as wide as the one on screen.
+TILE_PX_PER_SCREEN_PX = 1.5
 VIEWS = frozenset(("relief", "biomes"))
 CACHE_BYTES = 128 * 1024 * 1024
 #: Tile pixels per simulation cell from which class edges are smoothed. Below
@@ -134,7 +143,7 @@ def _source(world_dir: str, stamp: str):
     from .deltas import fan_coverage, plain_mask, drawing_sites, distributaries
     from .render import _split_wrapped_geometry
     from .river_display import (ends_in_sea, heights_sea, mask_sea, meet_the_sea,
-                                point_drainage, through_hidden_lakes)
+                                point_drainage, reach_basin, through_hidden_lakes)
     from .dynamic_map_controls import dynamic_map_spec
 
     grid, cfg, z, land, hydro, _biomes, _canopy = load_scaled_world(world_dir, 1)
@@ -162,8 +171,8 @@ def _source(world_dir: str, stamp: str):
     # sits on cell centres at whole numbers and moves half a cell.
     # Each course ends at the coast the tiles draw, where the land-signed
     # heights cross the datum (world/river_display.py), and carries the
-    # drainage at each of its points, so a tile draws the rivers its scale
-    # calls for (``_runs_at``).
+    # drainage at each of its points and its system's whole basin, so a tile
+    # draws the rivers its scale calls for (``_runs_at``).
     source.blocked = blocked
     source.courses = []
     is_sea = heights_sea(land_heights(source))
@@ -187,10 +196,10 @@ def _source(world_dir: str, stamp: str):
         drainage = reach["point_drainage"]
         if drainage is not None:
             drainage = drainage[np.minimum(np.arange(len(points)), len(drainage) - 1)]
-        source.courses.append((points, drainage, weight))
+        source.courses.append((points, drainage, weight, reach_basin(reach, None)))
     source.level_runs = {}
     source.runs = []
-    for points, _drainage, weight in source.courses:
+    for points, _drainage, weight, _basin in source.courses:
         for part in _split_wrapped_geometry(points, grid.w, excluded=source.course_blocked):
             source.runs.append((np.asarray(part, dtype=float), weight))
     source.extra_runs = []
@@ -490,10 +499,11 @@ def _project_run(points, projection, bounds, source):
 def _runs_at(source, sheet_width: int):
     """The runs a tile draws on a world sheet ``sheet_width`` pixels wide.
 
-    Rivers are drawn from where the land they drain would cover a square
-    of the tile's pixels (world/river_display.py): a world view shows the
-    great rivers, and each zoom step reveals the rivers draining a quarter
-    of the area. Kept per zoom level while the source is.
+    Rivers are drawn by the screen's scale (world/river_display.py): a
+    river system whose basin would cover a square of screen pixels, from
+    where the land it drains would cover a smaller one. A world view shows
+    the great rivers, and each zoom step reveals basins and channels a
+    quarter the size. Kept per zoom level while the source is.
     """
     courses = getattr(source, "courses", None)
     if courses is None:
@@ -503,10 +513,14 @@ def _runs_at(source, sheet_width: int):
         if runs is not None:
             return runs
     from .render import _split_wrapped_geometry
-    from .river_display import drawn_threshold_km2, km_per_px
-    threshold = drawn_threshold_km2(km_per_px(source.radius_km, sheet_width))
+    from .river_display import basin_threshold_km2, drawn_threshold_km2, km_per_px
+    screen = km_per_px(source.radius_km, sheet_width / TILE_PX_PER_SCREEN_PX)
+    threshold = drawn_threshold_km2(screen)
+    basin_km2 = basin_threshold_km2(screen)
     runs = []
-    for points, drainage, weight in courses:
+    for points, drainage, weight, basin in courses:
+        if basin is not None and basin < basin_km2:
+            continue
         if drainage is not None:
             reached = np.maximum.accumulate(drainage) >= threshold
             if not reached[-1]:

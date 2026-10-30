@@ -948,12 +948,12 @@ class _Builder:
         layer = Layer(self.ids("Rivers"), "Rivers")
         # The rivers the paper's scale calls for, each ended at the coast the
         # sheet traces from the heights (world/river_display.py).
-        from .river_display import (drawn_reaches, drawn_threshold_km2, ends_in_sea,
-                                    heights_sea, meet_the_sea, paper_km_per_px)
+        from .river_display import (basin_threshold_km2, drawn_reaches, drawn_threshold_km2,
+                                    ends_in_sea, heights_sea, meet_the_sea, paper_km_per_px)
         map_mm = self.box[2] / PT_PER_MM
-        threshold = drawn_threshold_km2(paper_km_per_px(
-            2.0 * math.pi * float(self.source.radius_km) / map_mm))
-        reaches = drawn_reaches(self.reaches(), threshold)
+        paper = paper_km_per_px(2.0 * math.pi * float(self.source.radius_km) / map_mm)
+        reaches = drawn_reaches(self.reaches(), drawn_threshold_km2(paper),
+                                basin_km2=basin_threshold_km2(paper))
         is_sea = heights_sea(land_heights(self.source))
         by_order: Dict[int, List[np.ndarray]] = {}
         for reach in reaches:

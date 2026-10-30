@@ -559,7 +559,8 @@ class SavedWorldRenderTests(unittest.TestCase):
         }), encoding="utf-8")
         # Every river is drawn, whatever this small sheet's scale would
         # leave out (world/river_display.py).
-        with patch("world.river_display.SPACING_PX", 0.0):
+        with patch("world.river_display.SPACING_PX", 0.0), \
+                patch("world.river_display.BASIN_PX", 0.0):
             with Image.open(render_scaled_source(self.world, "relief", 2)) as image:
                 with_river = np.asarray(image).copy()
 

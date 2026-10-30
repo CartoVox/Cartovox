@@ -829,10 +829,16 @@ def stage_hydrography(img: Image.Image, fields: PlateFields,
     reach_records = getattr(hydro, "river_reaches", None) or getattr(hydro, "rivers", [])
     # The rivers the plate's scale calls for (world/river_display.py): a
     # world plate the great rivers, a valley plate every channel.
-    from .river_display import drawn_reaches, drawn_threshold_km2
+    from .river_display import (basin_field, basin_threshold_km2, drawn_reaches,
+                                drawn_threshold_km2)
+    plate_km_per_px = float(grid.dlat_km) / max(float(px_per_cell), 1e-9)
+    basin_id = getattr(hydro, "drainage_basin_id", None)
+    if np.shape(basin_id) != np.shape(drain_full):
+        basin_id = None
     reach_records = drawn_reaches(
-        reach_records, drawn_threshold_km2(float(grid.dlat_km) / max(float(px_per_cell), 1e-9)),
-        drainage=drain_full)
+        reach_records, drawn_threshold_km2(plate_km_per_px), drainage=drain_full,
+        basin_km2=basin_threshold_km2(plate_km_per_px),
+        basins=None if basin_id is None else basin_field(basin_id, drain_full))
     # A river runs on across a lake the plate does not paint; only the lakes
     # and pans it paints cut its line.
     from .lake_display import select_lakes_for_display

@@ -33,18 +33,19 @@ def _with_a_river(world):
     """The fixture's river column (11 of 24) as a saved reach, which is what
     the relief draws its rivers from.
 
-    A map draws a river only once it drains a square of land
-    ``SPACING_PX`` pixels on a side (world/river_display.py). One pixel of
-    this 24-cell world's 2x sheet is about 800 km, so the river is given a
-    basin of a few hundred million square kilometres; the shared fixture's
-    8,000 km2 would be a brook that no sheet of so coarse a world draws.
+    A map draws a river only once its system's basin covers a square of
+    land ``BASIN_PX`` pixels on a side, and from where it drains one
+    ``SPACING_PX`` on a side (world/river_display.py). One pixel of this
+    24-cell world's 2x sheet is about 800 km, so the river is given a basin
+    of a few billion square kilometres; the shared fixture's 8,000 km2 would
+    be a brook that no sheet of so coarse a world draws.
     The drawing reads a reach's drainage from the saved field.
     """
     _saved_world(world)
     archive = Path(world, "world_data.npz")
     with np.load(archive, allow_pickle=False) as data:
         fields = {name: np.asarray(data[name]) for name in data.files}
-    fields["drainage_km2"][:, 11] = 4.0e8
+    fields["drainage_km2"][:, 11] = 4.0e9
     np.savez_compressed(archive, **fields)
     cells = [row * 24 + 11 for row in range(1, 11)]
     Path(world, "hydrology_graph.json").write_text(json.dumps({"river_reaches": [{

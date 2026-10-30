@@ -109,10 +109,10 @@ def _reach(drainage, x0=0.5, samples=rc.SAMPLES_PER_CELL):
 
 
 def test_the_rivers_drawn_follow_the_scale_and_start_where_they_have_the_water():
-    # 1x of a Full world (27 km a pixel) draws rivers from about 100,000 km2,
-    # each zoom step a quarter of the area.
+    # 1x of a Full world (27 km a pixel) draws channels from about 70,000
+    # km2, each zoom step a quarter of the area.
     threshold = rd.drawn_threshold_km2(26.6)
-    assert 90_000 < threshold < 110_000
+    assert 60_000 < threshold < 80_000
     assert math.isclose(rd.drawn_threshold_km2(13.3), threshold / 4, rel_tol=1e-9)
     small = _reach([2_000, 4_000, 8_000, 9_000])
     growing = _reach([10_000, 40_000, 120_000, 200_000, 300_000])
@@ -130,19 +130,57 @@ def test_the_rivers_drawn_follow_the_scale_and_start_where_they_have_the_water()
     assert np.allclose(dipped[0]["geometry_xy"][0], [0.5, 0.5])
 
 
+def test_only_systems_with_a_great_basin_are_drawn_on_a_world_map():
+    # 1x of a Full world: the whole basin must reach about 1.1 million km2,
+    # Natural Earth's 1:110m set of great rivers; 2x a quarter of that.
+    basin = rd.basin_threshold_km2(26.6)
+    assert 1.0e6 < basin < 1.25e6
+    assert math.isclose(rd.basin_threshold_km2(13.3), basin / 4, rel_tol=1e-9)
+    threshold = rd.drawn_threshold_km2(26.6)
+    # A coastal river of 150,000 km2: drained enough to be drawn at 1x by
+    # the channel threshold alone, a stub to the sea that 1x leaves out.
+    coastal = dict(_reach([20_000, 80_000, 150_000]), basin_km2=150_000)
+    # A great river's headwater tributary: little water of its own, but
+    # its system is great, so it is drawn from where it gathers enough.
+    headwater = dict(_reach([30_000, 75_000, 90_000]), basin_km2=3.0e6)
+    shown = rd.drawn_reaches([coastal, headwater], threshold, basin_km2=basin)
+    assert len(shown) == 1 and np.allclose(shown[0]["geometry_xy"][0], [1.5, 0.5])
+    zoomed = rd.drawn_reaches([coastal, headwater], rd.drawn_threshold_km2(6.65),
+                              basin_km2=rd.basin_threshold_km2(6.65))
+    assert len(zoomed) == 2
+    # A reach whose basin is unknown is not held back.
+    unknown = rd.drawn_reaches([_reach([150_000, 200_000])], threshold, basin_km2=basin)
+    assert len(unknown) == 1
+
+
+def test_a_reach_reads_its_whole_basin_off_the_saved_basins():
+    basin_id = np.array([[1, 1, 2, 0], [1, 1, 2, 0]])
+    drainage = np.array([[10.0, 30.0, 5.0, 0.0], [20.0, 900.0, 40.0, 0.0]])
+    field = rd.basin_field(basin_id, drainage)
+    assert field[0, 0] == 900.0 and field[1, 2] == 40.0 and np.isnan(field[0, 3])
+    # Along its routed cells; the sea cell it ends in reads as unknown.
+    assert rd.reach_basin({"path": np.array([0, 1, 3])}, field) == 900.0
+    assert rd.reach_basin({"path": np.array([3, 7])}, field) is None
+    assert rd.reach_basin({"basin_km2": 12.0, "path": np.array([0])}, field) == 12.0
+
+
 def test_a_tile_reveals_more_rivers_at_each_zoom_level():
     from world import map_tiles
     courses = []
     for k, top in enumerate((5e3, 3e4, 2e5, 1e6)):
         reach = _reach(np.linspace(top / 10, top, 6), x0=0.5 + 8 * k)
         drainage = rd.point_drainage(reach, len(reach["geometry_xy"]))
-        courses.append((reach["geometry_xy"], drainage, 1.0))
+        courses.append((reach["geometry_xy"], drainage, 1.0, 4 * top))
     source = SimpleNamespace(courses=courses, level_runs={}, extra_runs=[], runs=[],
                              radius_km=6371.0, columns=40,
                              course_blocked=np.zeros((4, 40), dtype=bool))
     counts = [len(map_tiles._runs_at(source, 1024 * 2 ** level))
               for level in range(map_tiles.MAX_LEVEL + 1)]
     assert counts == sorted(counts) and counts[0] < counts[-1] == 4
+    # The whole world on a laptop (level 1, about 1,400 screen pixels
+    # across) draws only the great system, from well up its course.
+    world_view = map_tiles._runs_at(source, 2048)
+    assert len(world_view) == 1 and world_view[0][0][0, 0] < 24.5 + 3.0
 
 
 def test_a_diagonal_step_bends_without_crossing_higher_ground():

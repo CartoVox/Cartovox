@@ -7,16 +7,20 @@ by cell.
 
 **Density.** A cartographer selects rivers by size for the map's scale: a
 world map shows the great rivers, a regional map their tributaries, a local
-map the brooks. The rule here is that a river is drawn from the point where
-the land it drains would cover a square ``SPACING_PX`` pixels on a side of
-the drawing: ``(SPACING_PX * km per pixel) ** 2`` square kilometres. Basins
-that size sit side by side about that far apart, so drawn rivers keep that
-much paper between them however far the map is zoomed, and every zoom step
-of two reveals the rivers draining a quarter of the area. A river's upper
-course below the threshold is left out, so it begins where it has gathered
-enough water to be drawn, as on a printed map; its lower course and every
-reach downstream of a drawn one are always drawn, since drainage only grows
-downstream.
+map the brooks. Two thresholds, both squares of the drawing's pixels, make
+the selection. A river system (a channel network and the one mouth or
+closed lake it ends at) is drawn only if its whole basin would cover a
+square ``BASIN_PX`` pixels on a side; within a system that is drawn, a
+channel is drawn from the point where the land it drains would cover a
+square ``SPACING_PX`` pixels on a side. The first picks the great rivers
+and leaves out the short coastal ones; the second, much smaller, draws the
+great ones from far upstream. Both scale with the square of the km per
+pixel, so every zoom step of two admits basins and channels a quarter the
+size. A river's upper course below the threshold is left out, so it begins
+where it has gathered enough water to be drawn, as on a printed map; its
+lower course and every reach downstream of a drawn one are always drawn,
+since drainage only grows downstream. Natural Earth's tiered river sets
+are the yardstick (docs/scientific-evidence/river-density-2026-10-29).
 
 **Mouths.** A river's last routed cell is the sea cell it flows into, so the
 course used to run half a cell past the shore into open water, and wherever
@@ -34,10 +38,14 @@ from typing import Any, Callable, Dict, Iterable, List, Optional
 import numpy as np
 
 #: The side, in drawing pixels, of the square the land a river drains must
-#: cover before the river is drawn: about 3 mm on a screen. At 1x a Full
-#: world draws rivers draining 100,000 km2 and more, a Quick one 400,000;
-#: at 4x every channel of a Full world is drawn.
-SPACING_PX = 12.0
+#: cover before the river is drawn, within a system that is drawn. At 1x
+#: (1,440 pixels across, about 1:110 million) a Full world draws channels
+#: draining 70,000 km2 and more; at 4x every channel of a Full world is.
+SPACING_PX = 10.0
+#: The side, in drawing pixels, of the square a river system's whole basin
+#: must cover before any of it is drawn: 1.1 million km2 at 1x, the dozen
+#: or so great rivers Natural Earth's 1:110m set draws; 280,000 at 2x.
+BASIN_PX = 40.0
 
 #: How far up a river the mouth may be redrawn, and how far past the end of
 #: the course the coast is looked for, in simulation cells.
@@ -51,9 +59,10 @@ MOUTH_SLANT_DEG = 35.0
 #: The same for a window of real detail (world/downscale.py), whose rivers
 #: are solved on generated sub-grid ground with a channel at every 45 fine
 #: cells of catchment: at the world's spacing every one of them was drawn,
-#: a comb down every slope. Twice the spacing draws the rivers the window's
-#: ground organises, and the rills as the window is zoomed further.
-WINDOW_SPACING_PX = 2.0 * SPACING_PX
+#: a comb down every slope. Twice the world's old 12-pixel spacing draws
+#: the rivers the window's ground organises, and the rills as the window is
+#: zoomed further. A window has no basin threshold: it shows one region.
+WINDOW_SPACING_PX = 24.0
 
 
 def drawn_threshold_km2(km_per_px: float, spacing_px: Optional[float] = None) -> float:
@@ -61,6 +70,41 @@ def drawn_threshold_km2(km_per_px: float, spacing_px: Optional[float] = None) ->
     rivers ``spacing_px`` apart (``SPACING_PX`` unless given)."""
     spacing = SPACING_PX if spacing_px is None else float(spacing_px)
     return float(spacing * max(float(km_per_px), 0.0)) ** 2
+
+
+def basin_threshold_km2(km_per_px: float) -> float:
+    """The whole basin a river system must have to be drawn at this scale."""
+    return drawn_threshold_km2(km_per_px, BASIN_PX)
+
+
+def basin_field(basin_id: np.ndarray, drainage: np.ndarray) -> np.ndarray:
+    """Each land cell's whole basin, in square kilometres: the most any cell
+    of its drainage basin (``drainage_basin_id``, followed through open
+    lakes to the sea or a closed one) drains. NaN off the basins."""
+    ids = np.asarray(basin_id, dtype=np.int64).reshape(-1)
+    area = np.asarray(drainage, dtype=float).reshape(-1)
+    valid = ids > 0
+    largest = np.zeros(int(ids.max(initial=0)) + 1)
+    np.maximum.at(largest, ids[valid], area[valid])
+    out = np.where(valid, largest[np.maximum(ids, 0)], np.nan)
+    return out.reshape(np.shape(basin_id))
+
+
+def reach_basin(reach: Dict[str, Any], basins: Optional[np.ndarray]) -> Optional[float]:
+    """The whole basin a reach's system drains, if known: its saved
+    ``basin_km2``, or read off a ``basin_field`` along its routed cells."""
+    if "basin_km2" in reach:
+        saved = reach["basin_km2"]
+        return None if saved is None else float(saved)
+    path = reach.get("path")
+    if basins is None or path is None:
+        return None
+    flat = np.asarray(basins, dtype=float).reshape(-1)
+    cells = np.asarray(path, dtype=np.int64)
+    if cells.size == 0 or cells.max() >= flat.size or cells.min() < 0:
+        return None
+    known = flat[cells][np.isfinite(flat[cells])]
+    return float(known.max()) if known.size else None
 
 
 def km_per_px(radius_km: float, drawing_width_px: float) -> float:
@@ -106,15 +150,24 @@ def point_drainage(reach: Dict[str, Any], count: int,
 
 
 def drawn_reaches(reaches: Iterable[Dict[str, Any]], threshold_km2: float, *,
-                  drainage: Optional[np.ndarray] = None) -> List[Dict[str, Any]]:
+                  drainage: Optional[np.ndarray] = None,
+                  basin_km2: float = 0.0,
+                  basins: Optional[np.ndarray] = None) -> List[Dict[str, Any]]:
     """The reaches drawn at a threshold, each cut to the stretch above it.
 
-    A reach whose drainage is unknown is drawn whole. Returned reaches are
-    shallow copies; a cut one carries its shortened ``geometry_xy``.
+    Given ``basin_km2``, a reach is drawn only if its system's whole basin
+    (``reach_basin``, from ``basins`` where the reach does not say) reaches
+    it. A reach whose drainage or basin is unknown is not held back by it.
+    Returned reaches are shallow copies; a cut one carries its shortened
+    ``geometry_xy``.
     """
     shown = []
     threshold = float(threshold_km2)
     for reach in reaches:
+        if basin_km2 > 0.0:
+            basin = reach_basin(reach, basins)
+            if basin is not None and basin < basin_km2:
+                continue
         area = path_drainage(reach, drainage)
         if area is None or area.size == 0 or threshold <= 0.0:
             shown.append(reach)

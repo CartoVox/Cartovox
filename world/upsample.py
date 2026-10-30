@@ -50,7 +50,8 @@ SCALED_RENDER_CACHE_SCHEMA_VERSION = 3
 #: (``upsample_coast``), not along the cells' edges.
 #: 31: the rivers drawn follow the sheet's scale, end at its coast square on
 #: and bend through their diagonal steps (world/river_display.py).
-SCALED_RENDER_VERSION = 31
+#: 32: a river system is drawn only if its whole basin suits the scale.
+SCALED_RENDER_VERSION = 32
 SCALED_CACHE_MAX_BYTES = 512 * 1024 * 1024
 SCALED_CACHE_MIN_EVICTION_AGE_SECONDS = 60
 
@@ -2398,6 +2399,7 @@ def saved_river_reaches(world_dir: str, grid, *, scale: int = 1, select=None) ->
     """
     from .manifest import read_json
     from .river_course import courses_for_reaches, walk_receivers
+    from .river_display import reach_basin
 
     scale = validate_scale(scale)
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
@@ -2448,6 +2450,7 @@ def saved_river_reaches(world_dir: str, grid, *, scale: int = 1, select=None) ->
             # simulation's grid (world/river_display.py).
             "path_drainage_km2": (fields["drainage"].reshape(-1)[path]
                                   if "drainage" in fields else None),
+            "basin_km2": reach_basin({"path": path}, fields.get("basin")),
             "ends_in_sea": ("land" in fields
                             and not bool(fields["land"].reshape(-1)[path[-1]])),
             "morphology": str(reach.get("morphology", "unknown")),
@@ -2522,6 +2525,10 @@ def _saved_routing_fields(world_dir: str, width: int, height: int) -> dict:
             drainage = field("drainage_km2")
             if drainage is not None:
                 out["drainage"] = drainage.astype(float)
+            basin_id = field("drainage_basin_id")
+            if basin_id is not None and drainage is not None:
+                from .river_display import basin_field
+                out["basin"] = basin_field(basin_id, drainage)
     except (OSError, ValueError):
         return {}
     return out

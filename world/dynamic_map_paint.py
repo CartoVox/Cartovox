@@ -797,10 +797,11 @@ def _draw_river_reaches(image: Image.Image, world_dir: str | None,
         return None
     # The rivers this map's scale calls for (world/river_display.py), and on
     # the world's own sheet each ended at the cell coast it paints.
-    from .river_display import (drawn_reaches, drawn_threshold_km2, mask_sea,
-                                meet_the_sea)
+    from .river_display import (basin_threshold_km2, drawn_reaches, drawn_threshold_km2,
+                                mask_sea, meet_the_sea)
     km_per_px = float(np.mean(frame.cell_height_km)) / max(int(scale), 1)
-    reaches = drawn_reaches(reaches, drawn_threshold_km2(km_per_px))
+    reaches = drawn_reaches(reaches, drawn_threshold_km2(km_per_px),
+                            basin_km2=basin_threshold_km2(km_per_px))
     if frame.same_grid(world):
         land = _saved_land(world_dir, (grid.h, grid.w))
         if land is not None:

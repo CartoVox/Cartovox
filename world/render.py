@@ -436,8 +436,9 @@ def _sheet_river_reaches(grid, hydro, land, target, shown_water=None):
     reaches are scaled to it). Given the water the sheet paints
     (``shown_water``), a river is carried across a lake the sheet hides.
     """
-    from .river_display import (drawn_reaches, drawn_threshold_km2, ends_in_sea,
-                                mask_sea, meet_the_sea, through_hidden_lakes)
+    from .river_display import (basin_field, basin_threshold_km2, drawn_reaches,
+                                drawn_threshold_km2, ends_in_sea, mask_sea, meet_the_sea,
+                                through_hidden_lakes)
     reaches = list(getattr(hydro, "river_reaches", None) or [])
     if not reaches:
         return []
@@ -448,7 +449,11 @@ def _sheet_river_reaches(grid, hydro, land, target, shown_water=None):
     cell = float(getattr(hydro, "drawing_scale", 1) or 1)
     native = getattr(hydro, "land", None) if cell == 1 else None
     field = getattr(hydro, "drainage_km2", None) if cell == 1 else None
-    shown = drawn_reaches(reaches, drawn_threshold_km2(km_per_px), drainage=field)
+    basin_id = getattr(hydro, "drainage_basin_id", None)
+    basins = (basin_field(basin_id, field) if field is not None
+              and np.shape(basin_id) == np.shape(field) else None)
+    shown = drawn_reaches(reaches, drawn_threshold_km2(km_per_px), drainage=field,
+                          basin_km2=basin_threshold_km2(km_per_px), basins=basins)
     ground = land if land is not None else getattr(hydro, "land", None)
     if ground is None or np.shape(ground) != (grid.h, grid.w):
         return shown
