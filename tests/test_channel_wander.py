@@ -196,3 +196,46 @@ def test_a_grid_keeps_its_fields_read_only_and_as_drawn(monkeypatch):
     assert np.array_equal(wander_field(Grid(WIDTH, HEIGHT, RADIUS_KM), 23), field)
     monkeypatch.setattr(channel_wander, "MIN_CELLS_PER_WAVE", float("inf"))
     assert wander_field(grid, 23) is None
+
+
+def test_a_sketch_grid_draws_the_waves_longer_and_its_channels_swing():
+    from world import channel_wander
+    sketch = Grid(360, 180, 6371.0)  # 111 km cells: no wave of 110-400 km is four cells
+    field = wander_field(sketch, 23)
+    assert field is not None
+    assert np.mean(np.sign(field[:, 1:]) == np.sign(field[:, :-1])) > 0.85
+    land = np.zeros((180, 360), bool)
+    land[60:120, 120:240] = True
+    rows, columns = np.mgrid[0:180, 0:360]
+    elevation = np.where(land, 2000.0 - 8.0 * columns, -100.0)
+    flow = split_drainage(sketch, elevation, land)
+    before = _dry_channels(flow, np.where(land, 1.0, 0.0), land.ravel())
+    after = swing_channels(sketch, np.where(land, elevation, 0.0), land,
+                           neighbours(sketch), 23, before)
+    assert (after != before).any()
+    # A grid that carries some of the waves draws them as they were.
+    points = np.asarray(Grid(WIDTH, HEIGHT, RADIUS_KM).xyz).reshape(-1, 3) * RADIUS_KM
+    assert np.array_equal(channel_wander.wander_at(points, math.pi * RADIUS_KM / HEIGHT, 23),
+                          wander_field(Grid(WIDTH, HEIGHT, RADIUS_KM), 23).ravel())
+
+
+def test_near_the_poles_channels_do_not_run_along_the_rows():
+    # An even slope at 66-78 N falling east-north-east on the ground. A cell
+    # there is a third as wide as it is tall: measured on the ground the
+    # heading was bracketed as if the cells were square, and the east
+    # neighbour won cell after cell.
+    grid = Grid(WIDTH, HEIGHT, RADIUS_KM)
+    land = np.zeros((HEIGHT, WIDTH), bool)
+    land[12:24, 120:240] = True
+    lat = np.asarray(grid.lat2d)
+    east_km = np.cumsum(np.asarray(grid.dlon_km), axis=1)
+    north_km = (lat - lat.min()) * RADIUS_KM
+    bearing = math.radians(70.0)
+    z = 3000.0 - 0.3 * (east_km * math.sin(bearing) + north_km * math.cos(bearing))
+    elevation = np.where(land, z + np.random.default_rng(5).normal(0.0, 0.5, z.shape), -100.0)
+    before, after = _routed(grid, elevation, land)
+    cells = np.flatnonzero(land.ravel() & (after >= 0))
+    along_rows = np.mean(after[cells] // WIDTH == cells // WIDTH)
+    # The split flow sends 1% of these cells along a row; the swing turned
+    # 11% that way when it read the heading on the ground, 3% now.
+    assert along_rows < 0.06

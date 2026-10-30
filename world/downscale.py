@@ -85,7 +85,10 @@ import numpy as np
 #: water the window's fill holds within them) and rivers stop at their shores.
 #: 12 (29 October 2026): the world's channel swing turns further on shorter
 #: waves (world/channel_wander.py), so a window's courses do too.
-SCHEMA_VERSION = 12
+#: 13 (30 October 2026): the swing reads a channel's heading as the grid's
+#: own neighbours lie, not on the ground, so courses at high latitudes stop
+#: running along the rows.
+SCHEMA_VERSION = 13
 
 #: Refinement factors an author may ask for. Beyond eight the generated
 #: component dominates what the simulation contributed.

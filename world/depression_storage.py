@@ -74,6 +74,15 @@ class StorageGeometry:
             swung = swing_channels(grid, self.surface_heads, self.land, neighbours(grid),
                                    int(swing_seed), self.flow.receiver.ravel(),
                                    flat_distance=self.flow.flat_distance)
+            # A course on the shore enters the sea there, as the channels do
+            # (settled_water._shore_mouths): nine in ten of the river cells
+            # still running along a shore were a lake's overflow course.
+            from .settled_water import _shore_mouths
+            from .surface_topology import step_lengths_m
+            adjacent = neighbours(grid)
+            swung = _shore_mouths(swung, self.land.ravel(), self.surface_heads, adjacent,
+                                  step_lengths_m(grid, adjacent),
+                                  np.zeros(swung.size, dtype=bool))
             swung = swung.reshape(np.shape(self.flow.receiver))
             swung.setflags(write=False)
             self.flow = replace(self.flow, receiver=swung)

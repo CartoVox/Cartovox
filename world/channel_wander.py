@@ -52,6 +52,14 @@ SWING_RISE = 0.5
 #: sample it as noise from cell to cell; with none left the field is absent
 #: and channels route as they did without it.
 MIN_CELLS_PER_WAVE = 4.0
+#: A grid too coarse to carry any of the waves draws them all longer so the
+#: shortest is ``MIN_CELLS_PER_WAVE`` cells, if that stretches them by no
+#: more than this: a Sketch's 111 km cells (a stretch of 4.04) carry them
+#: all from 445 km, where none was drawn before and its rivers never swung.
+#: A grid that carries some of them (Quick, Full, a window of real detail,
+#: a continent's tiles) draws them as they are; a coarser one than a
+#: Sketch's (a preview, a test planet) has none.
+MAX_COARSE_STRETCH = 4.5
 
 #: The fields already drawn on each grid (``wander_field``), dropped with it.
 _KEPT: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
@@ -74,7 +82,8 @@ def wander_field(grid, seed: int, stream: int = 0):
     # on a Full grid. They are kept with the grid, read-only, keyed by
     # everything they are drawn from.
     key = (int(seed), int(stream), cell_km, float(grid.radius_km), int(grid.h), int(grid.w),
-           tuple(WAVELENGTH_KM), int(WAVES), float(MIN_CELLS_PER_WAVE))
+           tuple(WAVELENGTH_KM), int(WAVES), float(MIN_CELLS_PER_WAVE),
+           float(MAX_COARSE_STRETCH))
     try:
         kept = _KEPT.setdefault(grid, {})
     except TypeError:  # a grid that cannot be weakly referenced or hashed
@@ -102,6 +111,10 @@ def wander_at(points: np.ndarray, cell_km: float, seed: int, stream: int = 0):
     wavelengths = np.exp(rng.uniform(math.log(lo), math.log(hi), WAVES))
     phases = rng.uniform(0.0, 2.0 * math.pi, WAVES)
     carried = wavelengths >= MIN_CELLS_PER_WAVE * float(cell_km)
+    stretch = MIN_CELLS_PER_WAVE * float(cell_km) / lo
+    if not carried.any() and stretch <= MAX_COARSE_STRETCH:
+        wavelengths = stretch * wavelengths
+        carried = wavelengths >= MIN_CELLS_PER_WAVE * float(cell_km) * (1.0 - 1e-12)
     if not carried.any():
         return None
     points = np.asarray(points, dtype=float).reshape(-1, 3)
@@ -155,7 +168,17 @@ def swing_channels(grid, heads, land, adjacent, seed: int, down, fixed=None,
     land = np.asarray(land, dtype=bool).ravel()
     down = np.asarray(down, dtype=np.int64).ravel()
     de, dn = grid.gradient(heads)
-    sector = (np.mod(np.arctan2(-de, -dn), 2 * np.pi) / (np.pi / 4)).ravel()
+    # The heading in the grid's own measure, as its eight neighbours lie
+    # (north, north-east, east, ... an eighth of a circle apart in rows and
+    # columns): the drop to each neighbour, not the drop per kilometre.
+    # Toward the poles a cell's east-west side shrinks with the cosine of
+    # the latitude while its north-south side does not, and a heading
+    # measured on the ground (at 70 degrees east-north-east, say) was
+    # bracketed as if the cells were square: the east neighbour, a few
+    # kilometres off, won cell after cell and the channels ran along rows.
+    dlon = np.broadcast_to(np.asarray(grid.dlon_km, dtype=float), heads.shape)
+    sector = (np.mod(np.arctan2(-de * dlon, -dn * float(np.mean(grid.dlat_km))), 2 * np.pi)
+              / (np.pi / 4)).ravel()
     heading = sector + SWING_SECTORS * swing_field
     base = np.floor(heading)
     share = heading - base
@@ -208,3 +231,45 @@ def swing_channels(grid, heads, land, adjacent, seed: int, down, fixed=None,
     if fixed is not None:
         swing &= ~np.asarray(fixed, dtype=bool).ravel()
     return np.where(swing, turned, down)
+
+
+def wandering_path(start, cost_to_go, adjacent, steps, field, step_cost=None,
+                   slack_per_m=0.0):
+    """A course from ``start`` that keeps getting nearer its goal and swings.
+
+    ``cost_to_go`` maps each cell the course may cross to what is left to
+    pay from it to the goal (zero on the goal; a least-cost search from the
+    goal gives it), ``steps`` the neighbour step lengths, ``field`` a wander
+    field (``wander_field``, flat). A least-cost path across even ground is
+    a ruled line: every cell takes its cheapest way on, in the same
+    direction as the cell before. Here each cell takes a neighbour with less
+    left to pay, so the course can only shorten and must arrive; of those it
+    takes the one nearest the cheapest way on turned by up to
+    ``SWING_SECTORS`` eighths of a circle by the field, as a channel on even
+    ground swings (``swing_channels``). With ``step_cost(cell, k, other)``
+    a way is taken only where it costs no more than ``slack_per_m`` a metre
+    above the cheapest, so the swing stays within the ground's unresolved
+    relief. Returns the cells from
+    ``start`` to the first goal cell, or None when a cell has no way on.
+    """
+    path = [int(start)]
+    cell = int(start)
+    while cost_to_go[cell] > 0.0:
+        ways = []
+        for k in range(min(8, adjacent.shape[0])):
+            other = int(adjacent[k, cell])
+            left = cost_to_go.get(other)
+            if other == cell or left is None or left >= cost_to_go[cell]:
+                continue
+            if (step_cost is not None and step_cost(cell, k, other) + left
+                    > cost_to_go[cell] + slack_per_m * float(steps[k, cell])):
+                continue
+            ways.append((k, other, (cost_to_go[cell] - left) / max(float(steps[k, cell]), 1e-9)))
+        if not ways:
+            return None
+        cheapest = max(ways, key=lambda way: way[2])[0]
+        heading = cheapest + SWING_SECTORS * float(field[cell])
+        _k, cell, _gain = min(ways, key=lambda way: (abs((way[0] - heading + 4.0) % 8.0 - 4.0),
+                                                     -way[2]))
+        path.append(cell)
+    return path

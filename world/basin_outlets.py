@@ -102,9 +102,16 @@ CHANNEL_FREEBOARD_M = 0.5
 #: Shares of the full lowering tried, deepest first, when a cut cannot be
 #: made (protected ground, the sea, a gorge too long).
 LOWERING_FRACTIONS = (1.0, 0.75, 0.5, 0.35, 0.2, 0.1)
-#: How much dearer the old floor's unresolved relief can make a cell to cut
-#: (``_inner_path``): up to twice the height above the new level.
-FLOOR_WANDER = 0.5
+#: The unresolved relief of an old lake floor or a rim, metres: what the
+#: terrain does not carry and a channel across it still finds (older
+#: channels, beach ridges, the grain of the rock). A cut pays for it by the
+#: kilometre, between none and twice this by the wander field
+#: (world/channel_wander.py), on top of the ground above the channel, so
+#: across an even floor the channel follows the field's low ground and
+#: swings with it. Paying for each cell entered, whatever its length, made
+#: every step alike and the cheapest course a ruled grid line; one about
+#: 1,200 km long crossed a drained floor of a seed-23 world.
+FLOOR_RELIEF_M = 25.0
 
 
 def lowering_m(outflow_m3s: float) -> float:
@@ -145,15 +152,26 @@ def _remaining_lake(pit, cells, z, level, adjacent):
     return kept
 
 
-def _inner_path(start, cells, z, level, adjacent, remaining, wander=None):
+def _step_cost(above, length_m, wander, cell):
+    """What a cut pays to cross ``length_m`` of ground standing ``above``
+    the channel: per kilometre, with the floor's unresolved relief where
+    the grid carries the wander field (``FLOOR_RELIEF_M``)."""
+    relief = 0.0 if wander is None else FLOOR_RELIEF_M * (1.0 + float(wander[cell]))
+    return length_m * 1e-3 * (above + relief) + 1e-6
+
+
+def _inner_path(start, cells, z, level, adjacent, remaining, wander=None, steps=None):
     """Cheapest channel from the lowered lake to the old outlet cell.
 
-    Dijkstra over the old lake bed: entering a cell costs its height above
-    the new level, so the channel follows the lowest floor down to the part
-    of the bed still under water. ``wander`` (world/channel_wander.py, in
-    (-1, 1)) is the floor's relief the terrain does not carry: it makes a
-    cell up to ``FLOOR_WANDER`` times dearer, so across an even floor the
-    channel swings with it instead of running dead straight. Returns the
+    Dijkstra over the old lake bed: crossing a cell costs its height above
+    the new level by the kilometre (``_step_cost``), so the channel follows
+    the lowest floor down to the part of the bed still under water. With
+    ``wander`` (world/channel_wander.py, in (-1, 1)) it also pays the floor's
+    relief the terrain does not carry, and the channel is laid as a course
+    that keeps getting cheaper to finish and swings with that relief
+    (``channel_wander.wandering_path``), not as the cheapest path, which
+    ran dead straight across an even floor. ``steps`` are the
+    neighbour step lengths in metres (a kilometre where absent). Returns the
     path from the cell next to that water to ``start``, or None when it
     cannot be reached.
     """
@@ -161,6 +179,40 @@ def _inner_path(start, cells, z, level, adjacent, remaining, wander=None):
         return []
     domain = {int(cell) for cell in cells}
     domain.add(int(start))
+    if wander is not None and steps is not None:
+        # What is left to pay from each cell to the water, then a course
+        # that keeps getting nearer it and swings with the floor's relief
+        # (channel_wander.wandering_path): the cheapest path itself runs
+        # ruled wherever the floor is even.
+        from .channel_wander import wandering_path
+        left = {int(cell): 0.0 for cell in remaining if int(cell) in domain}
+        heap = [(0.0, cell) for cell in left]
+        heapq.heapify(heap)
+        while heap:
+            cost, cell = heapq.heappop(heap)
+            if cost > left.get(cell, math.inf):
+                continue
+            for k in range(adjacent.shape[0]):
+                other = int(adjacent[k, cell])
+                if other == cell or other not in domain or other in remaining:
+                    continue
+                # The course from ``other`` enters ``cell``.
+                above = max(float(z[cell]) - level, 0.0)
+                step = cost + _step_cost(above, float(steps[k, cell]), wander, cell)
+                if step < left.get(other, math.inf):
+                    left[other] = step
+                    heapq.heappush(heap, (step, other))
+        if int(start) not in left:
+            return None
+        def entering(cell, k, other):
+            return _step_cost(max(float(z[other]) - level, 0.0), float(steps[k, cell]),
+                              wander, other)
+
+        course = wandering_path(int(start), left, adjacent, steps, wander, entering,
+                                2.0 * FLOOR_RELIEF_M * 1e-3)
+        if course is None:
+            return None
+        return course[-2::-1]
     best = {int(start): 0.0}
     previous = {}
     heap = [(0.0, int(start))]
@@ -175,14 +227,13 @@ def _inner_path(start, cells, z, level, adjacent, remaining, wander=None):
                 path.append(cursor)
                 cursor = previous.get(cursor)
             return path
-        for other in adjacent[:, cell]:
-            other = int(other)
+        for k in range(adjacent.shape[0]):
+            other = int(adjacent[k, cell])
             if other == cell or other not in domain:
                 continue
             above = max(float(z[other]) - level, 0.0)
-            if wander is not None:
-                above *= 1.0 + FLOOR_WANDER * (1.0 + float(wander[other]))
-            step = cost + above + 1e-6
+            length = 1000.0 if steps is None else float(steps[k, cell])
+            step = cost + _step_cost(above, length, wander, other)
             if step < best.get(other, math.inf):
                 best[other] = step
                 previous[other] = cell
@@ -193,14 +244,15 @@ def _inner_path(start, cells, z, level, adjacent, remaining, wander=None):
 def _outer_path(path, crest_end, cells, z, level, land, adjacent, steps, wander):
     """The way an outlet's gorge leaves its saddle: the cheapest cut.
 
-    Dijkstra from the saddle over the ground outside the lake: entering a
-    cell costs its height above the channel there (the channel falls
-    ``CHANNEL_GRADIENT`` from ``level``, its height at the saddle), made up
-    to ``FLOOR_WANDER`` dearer by the ground's unresolved relief
-    (``wander``), so the gorge follows the low ground through the rim and
-    swings with it. The spill path itself
-    ran steepest down the rim's outer side, a dead straight gorge hundreds
-    of kilometres long on an even flank. The search ends at the first cell
+    Dijkstra from the saddle over the ground outside the lake: crossing a
+    cell costs its height above the channel there by the kilometre (the
+    channel falls ``CHANNEL_GRADIENT`` from ``level``, its height at the
+    saddle), with the ground's unresolved relief (``_step_cost``), so the
+    gorge follows the low ground through the rim; the gorge is then laid
+    from the saddle to the cell it found as a swinging course
+    (``_swung_tail``). The spill path itself ran steepest down the rim's
+    outer side, a dead straight gorge hundreds of kilometres long on an
+    even flank. The search ends at the first cell
     the channel no longer stands below (lower ground, the sea, other water's
     floor); returns the cells after the saddle down to and with it, or None
     when none lies within the gorge's reach.
@@ -221,7 +273,11 @@ def _outer_path(path, crest_end, cells, z, level, land, adjacent, steps, wander)
             tail = [cell]
             while previous.get(tail[-1], start) != start:
                 tail.append(previous[tail[-1]])
-            return tail[::-1]
+            tail = tail[::-1]
+            if wander is not None:
+                tail = _swung_tail(start, tail, best, distance, z, level, land, adjacent,
+                                   steps, wander, inside) or tail
+            return tail
         if not land[cell]:
             continue
         for k in range(adjacent.shape[0]):
@@ -233,15 +289,56 @@ def _outer_path(path, crest_end, cells, z, level, land, adjacent, steps, wander)
             if along > reach:
                 continue
             above = max(float(z[other]) - (level - CHANNEL_GRADIENT * along), 0.0)
-            if wander is not None:
-                above *= 1.0 + FLOOR_WANDER * (1.0 + float(wander[other]))
-            step = cost + above + 1e-6
+            step = cost + _step_cost(above, length, wander, other)
             if step < best.get(other, math.inf):
                 best[other] = step
                 distance[other] = along
                 previous[other] = cell
                 heapq.heappush(heap, (step, other))
     return None
+
+
+def _swung_tail(start, tail, explored, distance, z, level, land, adjacent, steps, wander,
+                inside):
+    """The gorge from ``start`` to the end of ``tail``, swung with the
+    ground's unresolved relief (``channel_wander.wandering_path``) over the
+    ground the search reached, or None. The cheapest cut ran ruled down an
+    even flank, a diagonal trench of ten cells on a seed-23 world."""
+    from .channel_wander import wandering_path
+    end = int(tail[-1])
+    domain = set(explored)
+
+    def entering(cell, k, other):
+        length = float(steps[k, cell])
+        channel = level - CHANNEL_GRADIENT * (distance.get(cell, 0.0) + length)
+        return _step_cost(max(float(z[other]) - channel, 0.0), length, wander, other)
+
+    left = {end: 0.0}
+    heap = [(0.0, end)]
+    while heap:
+        cost, cell = heapq.heappop(heap)
+        if cost > left.get(cell, math.inf):
+            continue
+        for k in range(adjacent.shape[0]):
+            other = int(adjacent[k, cell])
+            if other == cell or other not in domain or other in inside or other == end:
+                continue
+            if not land[other] and other != start:
+                continue
+            back = np.flatnonzero(adjacent[:, other] == cell)
+            if not back.size:
+                continue
+            step = cost + entering(other, int(back[0]), cell)
+            if step < left.get(other, math.inf):
+                left[other] = step
+                heapq.heappush(heap, (step, other))
+    if start not in left:
+        return None
+    course = wandering_path(start, left, adjacent, steps, wander, entering,
+                            2.0 * FLOOR_RELIEF_M * 1e-3)
+    if course is None or len(course) - 1 > 2 * len(tail):
+        return None
+    return course[1:]
 
 
 def _step(a, b, steps, adjacent):
@@ -422,7 +519,7 @@ def _cut(ctx, z, settled, cut_before, records, counts):
                     break
                 remaining = _remaining_lake(int(node.pit), cells, z, attempt, ctx.adjacent)
                 inner = _inner_path(path[0], cells, z, attempt, ctx.adjacent, remaining,
-                                    ctx.wander)
+                                    ctx.wander, ctx.steps)
                 if inner is None:
                     status = "no_inner_path"
                     break

@@ -289,3 +289,39 @@ def test_the_wander_bends_a_course_gently_at_every_length():
         curvature = np.gradient(np.gradient(offset, distance), distance)
         assert np.abs(curvature).max() <= rc.MAX_WANDER_TURN * 1.05
         assert np.abs(offset).max() > 0.05
+
+
+def test_a_zigzag_through_a_junction_is_eased_and_every_reach_meets_there():
+    # A river stepping east, north-east, east, north-east, split into reaches
+    # of two or three cells at its junctions (where a tributary joins), as
+    # a Quick world's rivers are: each junction was drawn on its cell's
+    # centre, and the zigzag stayed at every one.
+    width, height = 40, 20
+    pairs = [(10, 5), (10, 6), (9, 7), (9, 8), (8, 9), (8, 10), (7, 11), (7, 12), (6, 13)]
+    cells = _cells(pairs, width)
+    still = {"morphology": "confined", "sinuosity_target": 1.0, "confinement": 1.0}
+    upper = {"id": 0, "path": cells[:4], "upstream_reaches": [], "downstream_reach": 1,
+             "mean_discharge_m3s": 40.0, **still}
+    lower = {"id": 1, "path": cells[3:7], "upstream_reaches": [0, 3], "downstream_reach": 2,
+             "mean_discharge_m3s": 45.0, **still}
+    last = {"id": 2, "path": cells[6:], "upstream_reaches": [1], "downstream_reach": -1,
+            "mean_discharge_m3s": 46.0, **still}
+    side = {"id": 3, "path": _cells([(14, 6), (13, 7), (12, 8), (11, 8), (10, 8), (9, 8)], width),
+            "upstream_reaches": [], "downstream_reach": 1, "mean_discharge_m3s": 5.0, **still}
+    reaches = [upper, lower, last, side]
+    rc.courses_for_reaches(reaches, width, height)
+    junction = np.array([8.5, 9.5])  # (9, 8): where the side reach joins
+    meet = lower["geometry_xy"][0]
+    # Every reach meeting there is drawn through one point, eased off the
+    # cell's centre along the river and still inside its cell.
+    assert np.allclose(upper["geometry_xy"][-1], meet)
+    assert np.allclose(side["geometry_xy"][-1], meet)
+    assert np.linalg.norm(meet - junction) > 0.05
+    assert np.all(np.abs(meet - junction) <= rc.ANCHOR_SHIFT_CELLS + 1e-9)
+    assert np.allclose(lower["geometry_xy"][-1], last["geometry_xy"][0])
+    # The river's own head and its last cell stay on their centres.
+    assert np.allclose(upper["geometry_xy"][0], [5.5, 10.5])
+    assert np.allclose(last["geometry_xy"][-1], [13.5, 6.5])
+    # Chained, the river no longer bends back and forth at its junctions.
+    river = np.vstack((upper["geometry_xy"], lower["geometry_xy"][1:], last["geometry_xy"][1:]))
+    assert np.abs(_turns_per_cell(river)[2:-2]).max() < 25.0

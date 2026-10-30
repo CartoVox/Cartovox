@@ -32,7 +32,9 @@ SAMPLES_PER_CELL = 6
 # bend is pinned to its cells' shared corner, before the leg is drawn straight.
 # 4: the course is drawn through the routed cells eased toward their
 # neighbours (``_drawn_anchors``), not through their centres.
-GEOMETRY_MODEL_VERSION = 4
+# 5: a reach's ends are eased too, along the river they lie on, the same
+# point for every reach meeting there (``courses_for_reaches``).
+GEOMETRY_MODEL_VERSION = 5
 
 #: The most the wander's waves together may turn a course, in radians a
 #: cell (about 17 degrees; ``_wander``).
@@ -41,6 +43,11 @@ MAX_WANDER_TURN = 0.3
 #: How far a course may be drawn off a routed cell's centre, in cells along
 #: each axis, where it is eased toward its neighbours: inside the cell.
 ANCHOR_SHIFT_CELLS = 0.42
+
+#: Passes of the 1-2-1 average that ease the routed cells toward their
+#: neighbours (``_drawn_anchors``); a reach is eased with this many cells
+#: of its river above and below it.
+EASING_PASSES = 2
 
 #: How far a wander may swing a channel from its routed cell centre, in
 #: cells, before the physics scales it down. A reach never leaves the cells
@@ -195,6 +202,10 @@ def reach_course(path_cells: Sequence[int], width: int, height: int, *,
                  meander_scale: float = 1.0,
                  entry_tangent: Optional[Sequence[float]] = None,
                  exit_tangent: Optional[Sequence[float]] = None,
+                 before_cells: Sequence[int] = (),
+                 after_cells: Sequence[int] = (),
+                 start_shift: Optional[Sequence[float]] = None,
+                 end_shift: Optional[Sequence[float]] = None,
                  samples_per_cell: int = SAMPLES_PER_CELL) -> np.ndarray:
     """The continuous course of one reach, as (x, y) in cell units.
 
@@ -203,6 +214,12 @@ def reach_course(path_cells: Sequence[int], width: int, height: int, *,
     ``[0, width)`` and y clipped to the sheet. ``land`` and ``water`` (sea
     or standing water) keep the wander off ground a river cannot cross;
     the final cell may itself be water, the mouth, and is left alone.
+
+    ``before_cells`` and ``after_cells`` are up to two cells of the river
+    above and below the reach, and ``start_shift`` and ``end_shift`` where
+    its first and last cells are drawn off their centres (cell units): the
+    reach is eased as part of that river (``_drawn_anchors``), and every
+    reach meeting at a cell is drawn through the same point there.
     """
     if diagnostics is not None:
         diagnostics["terrain_fallback"] = False
@@ -247,7 +264,10 @@ def reach_course(path_cells: Sequence[int], width: int, height: int, *,
         terrain = _terrain if _terrain is not None else _terrain_fields(elevation, land, water if lake is None else lake)
         if terrain[0].shape != (height, width):
             raise ValueError("River artwork terrain must match its native grid")
-    anchors = _drawn_anchors(centres, height)
+    anchors = _drawn_anchors(centres, height,
+                             before=_context(before_cells, width, centres[0]),
+                             after=_context(after_cells, width, centres[-1]),
+                             start_shift=start_shift, end_shift=end_shift)
     points = _catmull_rom(anchors, samples, entry=entry, exit_=exit_)
     points = _ease_ends(points, samples, entry=entry, exit_=exit_)
     if land is not None or water is not None:
@@ -329,7 +349,31 @@ def reach_course(path_cells: Sequence[int], width: int, height: int, *,
     return points
 
 
-def _drawn_anchors(centres, height):
+def _context(cells, width, near):
+    """Cell centres of ``cells`` unwrapped to lie beside the point ``near``."""
+    if cells is None or not len(cells):
+        return np.zeros((0, 2))
+    rows, columns = np.divmod(np.asarray(cells, dtype=np.int64), int(width))
+    x = columns.astype(float) + 0.5
+    x = x + np.round((near[0] - x) / width) * width
+    return np.column_stack((x, rows.astype(float) + 0.5))
+
+
+def junction_shift(window, at, height):
+    """Where the cell at ``window[at]`` is drawn off its centre, eased along
+    the cells of ``window`` (centres, cell units) as ``_drawn_anchors``
+    eases a reach's interior; zero on a top or bottom row."""
+    window = np.asarray(window, dtype=float)
+    if window[at, 1] in (0.5, height - 0.5) or not 0 < at < len(window) - 1:
+        return np.zeros(2)
+    eased = window.copy()
+    for _ in range(EASING_PASSES):
+        eased[1:-1] = 0.25 * eased[:-2] + 0.5 * eased[1:-1] + 0.25 * eased[2:]
+    return np.clip(eased[at] - window[at], -ANCHOR_SHIFT_CELLS, ANCHOR_SHIFT_CELLS)
+
+
+def _drawn_anchors(centres, height, *, before=None, after=None, start_shift=None,
+                   end_shift=None):
     """The points a course is drawn through: the routed cells' centres eased
     toward their neighbours.
 
@@ -342,14 +386,26 @@ def _drawn_anchors(centres, height):
     own cell, and the course follows the heading the steps average to. Its
     two ends, which join it to the reaches it meets, stay on their centres,
     as do the cells of a top or bottom row, whose legs meet at the pole.
+
+    Most reaches run two or three cells between junctions, so with their
+    ends on the centres a Quick world's zigzag stayed at every junction.
+    Given the river's cells above and below (``before``, ``after``, up to
+    two each) the reach is eased as part of that river, and its ends are
+    drawn where ``start_shift`` and ``end_shift`` put them: the shift its
+    junction takes along the river through it (``junction_shift``), the
+    same for every reach that meets there.
     """
-    if len(centres) < 3:
+    before = np.zeros((0, 2)) if before is None else np.asarray(before, dtype=float)
+    after = np.zeros((0, 2)) if after is None else np.asarray(after, dtype=float)
+    if len(centres) + len(before) + len(after) < 3:
         return centres.copy()
-    eased = centres.copy()
-    for _ in range(2):
+    eased = np.vstack((before, centres, after))
+    for _ in range(EASING_PASSES):
         eased[1:-1] = 0.25 * eased[:-2] + 0.5 * eased[1:-1] + 0.25 * eased[2:]
+    eased = eased[len(before):len(before) + len(centres)]
     shift = np.clip(eased - centres, -ANCHOR_SHIFT_CELLS, ANCHOR_SHIFT_CELLS)
-    shift[[0, -1]] = 0.0
+    shift[0] = 0.0 if start_shift is None else start_shift
+    shift[-1] = 0.0 if end_shift is None else end_shift
     shift[(centres[:, 1] == 0.5) | (centres[:, 1] == height - 0.5)] = 0.0
     return centres + shift
 
@@ -665,6 +721,36 @@ def courses_for_reaches(reaches: Iterable[Dict[str, Any]], width: int, height: i
         if flow_angle is not None: flow_angle = np.asarray(flow_angle, dtype=np.float32)
     by_id = {int(reach.get("id", index)): reach for index, reach in enumerate(rows)}
     blocked = _blocked_mask(width, height, land, water)
+
+    def main_feeder(reach):
+        feeders = [by_id[int(value)] for value in reach.get("upstream_reaches", []) or []
+                   if int(value) in by_id and by_id[int(value)].get("path") is not None]
+        if not feeders:
+            return None
+        return max(feeders, key=lambda row: float(row.get("mean_discharge_m3s", 0.0) or 0.0))
+
+    def river_through(reach):
+        """Up to two cells of the river above ``reach`` and below it."""
+        main = main_feeder(reach)
+        above = [] if main is None else [int(c) for c in np.asarray(main["path"])[-EASING_PASSES - 1:-1]]
+        downstream = by_id.get(int(reach.get("downstream_reach", -1)))
+        below = ([] if downstream is None or downstream.get("path") is None
+                 else [int(c) for c in np.asarray(downstream["path"])[1:EASING_PASSES + 1]])
+        return above, below
+
+    # Each junction is drawn at one point, eased along the river through it:
+    # the reach leaving it and that reach's largest feeder.
+    shifts = {}
+    for reach in rows:
+        if reach.get("path") is None or len(reach["path"]) < 2:
+            continue
+        above, _below = river_through(reach)
+        if not above:
+            continue
+        cells = [*above, *[int(c) for c in np.asarray(reach["path"])[:EASING_PASSES + 1]]]
+        window = _context(cells, width, _context(cells[len(above):len(above) + 1], width,
+                                                 (0.0, 0.0))[0])
+        shifts[int(reach.get("id", -1))] = junction_shift(window, len(above), height)
     count = 0
     for reach in rows:
         path = reach.get("path")
@@ -683,12 +769,20 @@ def courses_for_reaches(reaches: Iterable[Dict[str, Any]], width: int, height: i
             main = max(feeders, key=lambda row: float(row.get("mean_discharge_m3s", 0.0) or 0.0))
             entry_tangent = _leg_direction(main["path"], width, at_start=False)
         diagnostics = {}
+        above, below = river_through(reach)
+        start_shift = shifts.get(int(reach.get("id", -1)))
+        end_shift = (None if downstream is None
+                     else shifts.get(int(downstream.get("id", -1))))
         course = reach_course(
             path, width, height, attributes=reach, land=land, water=water, lake=lake,
             elevation=elevation, diagnostics=diagnostics, _terrain=terrain, _blocked=blocked,
             flow_angle=flow_angle, dlon_km=dlon_km, dlat_km=dlat_km,
             meander_scale=meander_scale, entry_tangent=entry_tangent,
-            exit_tangent=exit_tangent, samples_per_cell=samples_per_cell)
+            exit_tangent=exit_tangent,
+            before_cells=above if start_shift is not None else (),
+            after_cells=below if end_shift is not None else (),
+            start_shift=start_shift, end_shift=end_shift,
+            samples_per_cell=samples_per_cell)
         if scale != 1.0:
             course = course * float(scale)
         reach["geometry_xy"] = course

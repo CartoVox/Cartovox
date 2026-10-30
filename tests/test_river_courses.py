@@ -187,8 +187,14 @@ def coastal_lake():
     elev = np.where(rows >= 14, np.where(cols <= 68, west, east), elev)
     elev[:, :3] = -200.0
     land = elev > 0
-    return Hydrology(grid, cfg, elev, land, np.full(land.shape, RAIN_MM),
-                     np.full(land.shape, TEMPERATURE_C)).run()
+    # Its 118 km cells are as coarse as a Sketch's, which swing their
+    # channels (world/channel_wander.py); this test reads the courses the
+    # two valleys lay, so the swing is switched off here.
+    from unittest import mock
+    from world import channel_wander
+    with mock.patch.object(channel_wander, "MIN_CELLS_PER_WAVE", float("inf")):
+        return Hydrology(grid, cfg, elev, land, np.full(land.shape, RAIN_MM),
+                         np.full(land.shape, TEMPERATURE_C)).run()
 
 
 def test_a_river_through_a_lake_to_the_sea_is_ranked_by_its_whole_basin():

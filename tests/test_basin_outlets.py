@@ -85,10 +85,10 @@ def test_a_humid_basin_cuts_its_outlet_and_its_lake_drains():
     yy, xx = np.mgrid[:H, :W]
     radius = np.hypot(yy - row, xx - col)
     # The channel swings on the plain (world/channel_wander.py), but stays
-    # one channel: a cell in each column it crosses.
+    # one channel: it steps across a column at most once as it bends.
     channel = (np.abs(yy - row) <= 3) & (xx < col - 3)
     assert not np.any(change[(radius > 5.0) & ~channel])
-    assert ((change < 0) & (radius > 5.0)).sum(axis=0).max() <= 1
+    assert ((change < 0) & (radius > 5.0)).sum(axis=0).max() <= 2
     after = basin_lake(settle(result.elevation))
     assert after is None or (after.level_m < before.level_m - 50.0
                              and after.area_km2 < before.area_km2)
@@ -210,3 +210,40 @@ def test_a_pass_within_the_edited_ground_takes_only_the_lakes_that_meet_it():
     assert not any(mask.any() for mask in lakes_meeting(grid, settle(z), far))
     alone = incise(grid, cfg, z, land, settle, within=far)
     assert not np.any(alone.change_m) and alone.report["lakes_considered"] == 0
+
+
+def test_a_channel_across_an_even_drained_floor_bends_and_reaches_the_water():
+    """The least-cost channel across an even floor was a ruled line (one
+    about 1,200 km long crossed a seed-23 world's drained floor); laid as a
+    course that keeps getting nearer the water, it swings with the floor's
+    unresolved relief and still arrives."""
+    from world.channel_wander import wander_field
+    from world.surface_topology import neighbours, step_lengths_m
+    width, height = 360, 180
+    grid = Grid(width, height, 26.6 * height / np.pi)  # 26.6 km cells, as Full
+    adjacent = neighbours(grid)
+    steps = step_lengths_m(grid, adjacent)
+    level = 100.0
+    rows, columns = range(70, 110), range(100, 170)
+    floor = [r * width + c for r in rows for c in columns]
+    z = np.full(width * height, 900.0)
+    z[floor] = level + 10.0
+    remaining = {r * width + c for r in range(86, 94) for c in range(100, 104)}
+    for cell in remaining:
+        z[cell] = level - 20.0
+    start = 90 * width + 169
+    ruled = basin_outlets._inner_path(start, floor, z, level, adjacent, remaining, None, steps)
+    path = basin_outlets._inner_path(start, floor, z, level, adjacent, remaining,
+                                     wander_field(grid, 23).ravel(), steps)
+    assert path[-1] == start and ruled[-1] == start
+    for course in (ruled, path):
+        assert set(course) <= set(floor) and not set(course) & remaining
+        assert any(other in remaining for other in adjacent[:, course[0]])
+        assert all(b in adjacent[:, a] for a, b in zip(course[:-1], course[1:]))
+    # The cheapest path keeps to one row; the laid course leaves it and
+    # changes direction along the way.
+    assert len({cell // width for cell in ruled}) <= 2
+    course_rows = [cell // width for cell in path]
+    assert max(course_rows) - min(course_rows) >= 3
+    moves = {(b // width - a // width, b % width - a % width) for a, b in zip(path[:-1], path[1:])}
+    assert len(moves) >= 3

@@ -375,7 +375,7 @@ def test_lakes_at_one_saddle_overflow_the_way_asked_where_both_can():
     assert ways(solve_equilibrium(geometry, forcing, prefer={(a, b)})) == {(b, a), (a, 0)}
 
 
-@pytest.mark.parametrize("seed", [6, 65, 90])
+@pytest.mark.parametrize("seed", [70, 133, 222])
 def test_lakes_at_one_level_stop_trading_their_saddle(seed, monkeypatch):
     # On main before 16 October seeds 157, 187 and 442 took the storage
     # fallback after 16 solves. Which of two lakes at one saddle overflows
@@ -393,7 +393,10 @@ def test_lakes_at_one_level_stop_trading_their_saddle(seed, monkeypatch):
     # with it. Since channels swing on even ground (world/channel_wander.py)
     # 81 and 99 agree without it, and 6, 29 and 70 were the first three;
     # with the swing's shorter, wider turns (valley-courses, 29 October) 29
-    # and 70 agree without it, and 6, 65 and 90 are.
+    # and 70 agree without it, and 6, 65 and 90 were; since the swing reads
+    # headings in the grid's measure and overflow on a shore enters the sea
+    # (river-straights, 30 October) 6 and 90 agree without it, 65 needs the
+    # held pass, and 70, 133 and 222 are.
     import world.settled_water as settled_water
     model, fields, graph, cfg = terraced_world(seed)
     routing = model.lake_routing["channel_routing"]
@@ -418,7 +421,9 @@ def test_lakes_at_one_level_stop_trading_their_saddle(seed, monkeypatch):
 # filled, its outflow took the course and the overflow passed it by; dry,
 # the course led the overflow into it. 150 is overflow the forest carried
 # into a full lake at the same saddle that the solve sent on to a lower side.
-@pytest.mark.parametrize("seed", [95, 150, 188])
+# Since 30 October (river-straights) 95 agrees in the first two passes and
+# 65, the first held terrain, takes its place.
+@pytest.mark.parametrize("seed", [65, 150, 188])
 def test_lakes_trading_water_at_one_level_agree_once_their_channels_are_held(seed):
     import world.settled_water as settled_water
     model, fields, graph, cfg = terraced_world(seed)

@@ -1152,6 +1152,7 @@
     "Channel bearing (°)": "Orientation du chenal (°)",
     "Channel form": "Forme du chenal",
     "Channels and lake overflow courses swing on even ground and flats instead of following grid lines; drained-lake outlet channels wander.": "Les chenaux et les déversoirs des lacs ondulent sur les pentes régulières et les plats au lieu de suivre les lignes de la grille ; les chenaux d’exutoire des lacs vidés serpentent.",
+    "Channels swing near the poles and on Sketch worlds; outlet channels across drained lakes wander; shore overflows enter the sea.": "Les chenaux ondulent près des pôles et dans les mondes Esquisse ; les chenaux d’exutoire des lacs asséchés serpentent ; les débordements côtiers rejoignent la mer.",
     "Chapter": "Chapitre",
     "Chapter by chapter": "Chapitre par chapitre",
     "Chapter editor viewport": "Zone d’affichage de l’éditeur de chapitre",

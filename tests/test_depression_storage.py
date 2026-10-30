@@ -136,3 +136,35 @@ def test_relevelling_standing_water_cannot_move_or_drain_it_without_new_input(se
     again = geometry.fill(first.depth_m*area)
     np.testing.assert_allclose(again.depth_m, first.depth_m, rtol=1e-12, atol=1e-10)
     assert again.ocean_m3 <= max(1e-5, first.retained_m3*1e-12)
+
+
+def test_a_lakes_overflow_course_on_the_shore_enters_the_sea(monkeypatch):
+    """Nine in ten river cells still running along a shore were a lake's
+    overflow course, which leaves along the native forest: that forest now
+    takes the channels' shore rule too (settled_water._shore_mouths)."""
+    from world import channel_wander
+    width, height = 72, 36
+    grid = Grid(width, height, 3000.0)
+    land = np.zeros((height, width), bool)
+    land[10:26, 20:52] = True
+    elevation = np.where(land, 50.0 + 2.0 * (52 - np.arange(width))[None, :], -200.0)
+    shore = land & ~np.all([np.roll(np.roll(land, dy, 0), dx, 1)
+                            for dy in (-1, 0, 1) for dx in (-1, 0, 1)], axis=0)
+
+    def along_the_shore(grid, heads, land_, adjacent, seed, down, fixed=None, flat_distance=None):
+        # The worst a swing could do: every shore cell sent on along the shore.
+        down = np.asarray(down, dtype=np.int64).ravel().copy()
+        flat = shore.ravel()
+        for cell in np.flatnonzero(flat):
+            for other in adjacent[:8, cell]:
+                if flat[other] and heads.ravel()[other] < heads.ravel()[cell]:
+                    down[cell] = other
+                    break
+        return down
+
+    monkeypatch.setattr(channel_wander, "swing_channels", along_the_shore)
+    geometry = StorageGeometry(grid, elevation, land, swing_seed=23)
+    receiver = np.asarray(geometry.flow.receiver).ravel()
+    cells = np.flatnonzero(shore.ravel() & (receiver >= 0))
+    assert cells.size
+    assert not (land.ravel()[receiver[cells]] & shore.ravel()[receiver[cells]]).any()
