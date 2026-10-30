@@ -196,6 +196,16 @@ CONTINENTAL_SWELL_FREQUENCY = 2.6
 CONTINENTAL_SWELL_BAND = (0.0, 0.35)
 CONTINENTAL_SWELL_INLAND_KM = (60.0, 520.0)
 
+#: How much of a water body a swell fades away from: the world ocean always,
+#: other water by how deep (m below the waterline) and how large (km²) it is.
+#: A swell's coastal plain is a margin's; a shallow inland sea a few metres of
+#: sea level can drain is not one, and counting it whole let three cells
+#: 0-9 m deep decide 600 m of uplift on their shore (seed 350377, epoch 83).
+#: An ice age's lowstand (~120 m) drains water shallower than the depth band's
+#: middle. Evidence: swell-taper-2026-10-30.
+SWELL_WATER_DEPTH_M = (40.0, 200.0)
+SWELL_WATER_AREA_KM2 = (45_000.0, 180_000.0)
+
 #: An Andean cordillera and its back-arc stand on the overriding plate's
 #: continental crust, km of signed distance from the crust's edge (negative
 #: offshore): full height inside the inner edge, which is where a collision's
@@ -3369,22 +3379,54 @@ class Tectonics:
     def raise_swells(self, elev, level):
         """Lift the land onto the swells ``build_relief`` laid out.
 
-        Land only, and only once the sea has found its level, so the swells
-        raise the interiors and leave the coastline, the land's share and the
-        shallow seas exactly where they were. Lifted before the level was
-        known, a swell raised flooded platforms out of the sea, the sea rose
-        to keep the land's share, and a drowned continent lost the shelf
-        seas it is made of. A swell climbs to full height a few hundred
-        kilometres inland, so it ends in an escarpment above a coastal plain.
+        Only once the sea has found its level, and never the ocean, so the
+        swells raise the interiors and leave the coasts, the land's share and
+        the shelf seas where they were; a shallow or small enclosed water body
+        rides the swell by how little it counts (``_swell_fade``). Lifted
+        before the level was known, a swell raised flooded platforms out of
+        the sea, the sea rose to keep the land's share, and a drowned
+        continent lost the shelf seas it is made of. A swell climbs to full
+        height a few hundred kilometres inland, so it ends in an escarpment
+        above a coastal plain.
         """
         swell = getattr(self, "swell_m", None)
         self.swell_m = None
         land = elev > level
         if swell is None or not land.any() or land.all():
             return elev
-        inland_km, _ = jump_flood_distance(self.grid, ~land)
-        return elev + np.where(
-            land, swell * smoothstep(*CONTINENTAL_SWELL_INLAND_KM, inland_km), 0.0)
+        return elev + swell * self._swell_fade(elev, level)
+
+    def _swell_fade(self, elev, level):
+        """How much of its swell each cell takes, 0 to 1, by its distance from
+        the water a swell fades toward.
+
+        The world ocean counts whole: its coasts end the swell in an
+        escarpment above a coastal plain. Other water counts by its depth and
+        size (``SWELL_WATER_DEPTH_M``, ``SWELL_WATER_AREA_KM2``), so a shallow
+        inland sea fades the swell on its shore only partly, and its own floor
+        rides the swell by what it lacks. Then a few metres of sea level that
+        drain or fill it move the uplift around it by a few metres' worth,
+        not by the whole swell.
+        """
+        from .sea_basins import water_components
+        g = self.grid
+        labels, areas = water_components(g, elev <= level)
+        deepest = np.full(areas.size, np.inf)
+        water = labels >= 0
+        np.minimum.at(deepest, labels[water], elev[water])
+        weight = (smoothstep(*SWELL_WATER_DEPTH_M, level - deepest)
+                  * smoothstep(*SWELL_WATER_AREA_KM2, areas))
+        weight[0] = 1.0
+        held = water & (weight[np.maximum(labels, 0)] >= 1.0)
+        sea_km, _ = jump_flood_distance(g, held)
+        fade = smoothstep(*CONTINENTAL_SWELL_INLAND_KM, sea_km)
+        partial = water & ~held & (weight[np.maximum(labels, 0)] > 0.0)
+        if partial.any():
+            part_km, nearest = jump_flood_distance(g, partial, labels)
+            near = weight[np.maximum(nearest, 0)]
+            fade = np.minimum(fade, 1.0 - near * (1.0 - smoothstep(
+                *CONTINENTAL_SWELL_INLAND_KM, part_km)))
+        return fade
 
     def stalled_grabens(self, rift_int, signed, d_rift, opened):
         """How a stalled rift's relief differs from ``opened``, the rift as

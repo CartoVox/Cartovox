@@ -205,10 +205,12 @@ class NeutralityTests(unittest.TestCase):
         # 4,038 (the interior swells added then lift land only, after the
         # sea has its level, so they move no shore); and (Delta V12) when
         # one plate went down along a stretch of trench and trenches
-        # narrowed: 4,038 -> 4,043.
+        # narrowed: 4,038 -> 4,043; and (Delta V13, epoch 101) when shallow
+        # inland seas stopped clearing the swells around them and rode up
+        # with the land instead (swell-taper-2026-10-30): 4,043 -> 4,055.
         _grid, tectonics = build(None, seed=60613)
         self.assertAlmostEqual(float(tectonics.land.mean()),
-                               4043 / 16200, delta=2.0 / (180 * 90))
+                               4055 / 16200, delta=2.0 / (180 * 90))
         self.assertIsNone(tectonics.intent)
         self.assertIsNone(tectonics.intent_report)
 
@@ -222,9 +224,10 @@ class NeutralityTests(unittest.TestCase):
         # arc where the overriding plate is ocean: 4,766 -> 4,761 (was
         # 0.294197530864). One plate goes down along a stretch of trench,
         # and trenches narrowed to a 120 km reach: 4,761 -> 4,766 (was
-        # 0.293888888889).
+        # 0.293888888889). Shallow inland seas ride the swells up with the
+        # land (epoch 101): 4,766 -> 4,779 (was 0.294197530864).
         self.assertAlmostEqual(float(tectonics.land.mean()),
-                               0.294197530864, places=11)
+                               4779 / 16200, places=11)
 
     def test_an_empty_intent_file_is_treated_as_no_intent_at_all(self):
         _grid, plain = build(None, seed=60613)

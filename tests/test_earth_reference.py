@@ -152,12 +152,38 @@ class GeneratedWorldTests(unittest.TestCase):
         with mock.patch.object(tectonics_module, "CONTINENTAL_SWELL_M", 0.0):
             flat = Tectonics(grid, cfg, np.random.default_rng(2))
             without = flat.run()
-        np.testing.assert_array_equal(lifted.land, flat.land)
-        sea = without <= 0.0
-        np.testing.assert_array_equal(with_swells[sea], without[sea])
+        from world.sea_basins import water_components
+        labels, _ = water_components(grid, without <= 0.0)
+        ocean = labels == 0
+        np.testing.assert_array_equal(with_swells[ocean], without[ocean])
+        self.assertFalse(np.any(lifted.land & ~flat.land & ocean))
+        # Land gained is only shallow enclosed water the swell rode up.
+        gained = lifted.land & ~flat.land
+        self.assertTrue(np.all(without[gained] > -tectonics_module.SWELL_WATER_DEPTH_M[1]))
         self.assertTrue(np.all(with_swells >= without))
         self.assertGreater(float((with_swells > 1000.0).sum()),
                            float((without > 1000.0).sum()))
+
+    def test_a_few_metres_of_sea_level_move_a_shallow_seas_shore_a_few_metres(self):
+        # swell-taper-2026-10-30: a three-cell inland sea 0-9 m deep drained
+        # when the sea fell a few metres, and its shore took +623 m of swell.
+        grid = Grid(180, 90, 6371.0)
+        elev = np.full((90, 180), -3000.0)
+        elev[25:65, 40:140] = 400.0
+        elev[44:46, 89:91] = -9.0
+        elev[44, 91] = -4.0
+        me = mock.Mock(grid=grid)
+        swell = np.full_like(elev, 1000.0)
+        lifts = [swell * Tectonics._swell_fade(me, elev, level)
+                 for level in np.arange(-10.0, 12.0, 2.0)]
+        shore = np.zeros_like(elev, dtype=bool)
+        shore[41:49, 86:95] = True
+        jump = max(float(np.abs(b - a)[shore].max()) for a, b in zip(lifts, lifts[1:]))
+        self.assertLess(jump, 1.0)
+        # The ocean's own coast still ends the swell in a coastal plain.
+        self.assertTrue(np.all(lifts[5][:, :40] == 0.0))
+        self.assertLess(float(lifts[5][45, 40]), 500.0)
+        self.assertEqual(float(lifts[5][45, 90]), 1000.0)
 
 
 if __name__ == "__main__":
