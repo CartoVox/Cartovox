@@ -448,8 +448,13 @@ def drought_components(fields: Mapping[str, np.ndarray],
 
 
 def water_security_fields(fields: Mapping[str, np.ndarray],
-                          *, radius_km: float = 6371.0) -> dict[str, np.ndarray]:
-    """Calculate the composite and all inspectable component layers."""
+                          *, radius_km: float = 6371.0, plane=None,
+                          beyond=None) -> dict[str, np.ndarray]:
+    """Calculate the composite and all inspectable component layers.
+
+    ``plane`` (measurements.plane_of) measures on a continent's or a
+    region's frame instead of the world's grid, with ``beyond``
+    (``plane_beyond``) for the water past its edge."""
     land = np.asarray(fields["land"], dtype=bool)
     if land.ndim != 2 or min(land.shape) < 1:
         raise ValueError("water-security land field must be two-dimensional")
@@ -465,8 +470,8 @@ def water_security_fields(fields: Mapping[str, np.ndarray],
     seasonal_reliability = drought["seasonal_reliability"]
     dry_season_runoff = drought["dry_season_runoff"]
 
-    grid = Grid(shape[1], shape[0], float(radius_km))
-    distance_km = _surface_water_distance(fields, shape, grid)
+    grid = plane or Grid(shape[1], shape[0], float(radius_km))
+    distance_km = _surface_water_distance(fields, shape, grid, beyond)
     surface_access = np.exp(-distance_km / 250.0)
 
     annual_moisture = drought["annual_moisture"]
@@ -498,13 +503,45 @@ def water_security_fields(fields: Mapping[str, np.ndarray],
 
 
 def _surface_water_distance(fields: Mapping[str, np.ndarray],
-                            shape: tuple[int, int], grid: Grid) -> np.ndarray:
+                            shape: tuple[int, int], grid: Grid, beyond=None) -> np.ndarray:
     surface_water = (np.asarray(fields["is_river"], dtype=bool)
                      | np.asarray(fields["lake"], dtype=bool))
     if surface_water.shape != shape:
         raise ValueError("surface-water masks must match the saved land grid")
-    distance_km, _seed = jump_flood_distance(grid, surface_water)
-    return distance_km
+    return _distance_km(grid, surface_water, (beyond or {}).get("surface_water"))
+
+
+def _distance_km(grid, mask: np.ndarray, beyond_km=None) -> np.ndarray:
+    """Distance to the nearest cell of ``mask`` on the world's grid, or on a
+    frame's plane (measurements.Plane), joined there with ``beyond_km``, the
+    world's own distance past the frame's edge; half the world round where
+    there is none."""
+    from .measurements import Plane, joined_distance_km, plane_distance_km
+    if not isinstance(grid, Plane):
+        return jump_flood_distance(grid, mask)[0]
+    nowhere = np.pi * float(grid.frame.radius_km)
+    fine = plane_distance_km(mask, grid.cell_km).astype(np.float64)
+    if beyond_km is not None:
+        fine = joined_distance_km(fine, grid, beyond_km)
+    return np.where(np.isfinite(fine), fine, nowhere)
+
+
+def plane_beyond(world_dir: str | None, plane, radius_km: float) -> dict[str, np.ndarray]:
+    """The world's own distances (km) to its surface water and story assets,
+    resampled onto a frame's plane: what water security and floodplain
+    exposure read of what lies past the frame's edge."""
+    from .field_source import resample_global
+    if not world_dir:
+        return {}
+    height, width = plane.world_shape
+    grid = Grid(width, height, float(radius_km))
+    with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
+        water = np.asarray(data["is_river"], dtype=bool) | np.asarray(data["lake"], dtype=bool)
+    out = {"surface_water": jump_flood_distance(grid, water)[0].astype(np.float32)}
+    assets = _asset_mask(world_dir, (height, width))
+    if assets.any():
+        out["assets"] = jump_flood_distance(grid, assets)[0].astype(np.float32)
+    return resample_global(out, plane.frame)
 
 
 #: A seasonal sample is a viable growing window at or above this score.
@@ -858,7 +895,7 @@ def well_yield_m3_day(thickness_m: np.ndarray) -> np.ndarray:
     return np.float32(4.0) * thickness * thickness / np.float32(MAX_SATURATED_THICKNESS_M)
 
 
-def groundwater_sources(fields: Mapping[str, np.ndarray]) -> np.ndarray:
+def groundwater_sources(fields: Mapping[str, np.ndarray], plane=None) -> np.ndarray:
     """Oases and springs: the cells where groundwater comes out on dry ground.
 
     Dry land (aridity under ``OASIS_MAX_ARIDITY``), not a river, lake or salt
@@ -870,7 +907,8 @@ def groundwater_sources(fields: Mapping[str, np.ndarray]) -> np.ndarray:
     one: there the shallow water is the sea's wedge under the shore, brackish
     and evaporating into a coastal sabkha (the Gulf's, the Rann of Kutch's),
     and an arid coast's low ground is where every desert table drains. A
-    world saved without the aquifer fields has none.
+    world saved without the aquifer fields has none. On a frame's ``plane``
+    (measurements.plane_of) the neighbours do not wrap round.
     """
     land = np.asarray(fields["land"], dtype=bool)
     if any(_get(fields, name) is None for name in GROUNDWATER_SOURCE_FIELDS):
@@ -901,8 +939,13 @@ def groundwater_sources(fields: Mapping[str, np.ndarray]) -> np.ndarray:
         water = sea[1 + dy:1 + dy + land.shape[0]]
         for dx in (-1, 0, 1):
             if dy or dx:
-                np.minimum(shallowest, np.roll(band, -dx, axis=1), out=shallowest)
-                shore |= np.roll(water, -dx, axis=1)
+                if plane is None:
+                    np.minimum(shallowest, np.roll(band, -dx, axis=1), out=shallowest)
+                    shore |= np.roll(water, -dx, axis=1)
+                else:
+                    cols = np.clip(np.arange(land.shape[1]) + dx, 0, land.shape[1] - 1)
+                    np.minimum(shallowest, band[:, cols], out=shallowest)
+                    shore |= water[:, cols]
     return candidate & ~shore & (depth <= shallowest)
 
 
@@ -918,41 +961,45 @@ def seasonal_rivers(fields: Mapping[str, np.ndarray]) -> np.ndarray:
             & (np.asarray(peak, dtype=np.float32) >= np.float32(SEASONAL_FLOOD_MIN_M3S)))
 
 
-def irrigation_sources(fields: Mapping[str, np.ndarray]) -> tuple:
+def irrigation_sources(fields: Mapping[str, np.ndarray], plane=None) -> tuple:
     """Every irrigation source as (kind, class, source mask, reach km),
     strongest first: the reliable rivers and fresh lakes, the oases and
     springs, the flooding rivers."""
     from .species_ranges import WATER_REACH_KM
     return (("perennial", 1, reliable_water(fields), float(WATER_REACH_KM[0])),
-            ("oasis", 2, groundwater_sources(fields), OASIS_REACH_KM),
+            ("oasis", 2, groundwater_sources(fields, plane), OASIS_REACH_KM),
             ("seasonal", 3, seasonal_rivers(fields), SEASONAL_REACH_KM))
 
 
-def irrigation_classes(fields: Mapping[str, np.ndarray], *, radius_km: float) -> np.ndarray:
+def irrigation_classes(fields: Mapping[str, np.ndarray], *, radius_km: float,
+                       plane=None) -> np.ndarray:
     """Each cell's irrigation (``IRRIGATION_CLASS_NAMES``), the strongest in
     reach: 1 perennial, within 35 km of ``reliable_water`` (the reach at which
     the species ranges grow a crop fully beside the same water,
     species_ranges.WATER_REACH_KM); 2 an oasis or spring, within
     ``OASIS_REACH_KM`` of ``groundwater_sources``; 3 seasonal flood farming,
     within ``SEASONAL_REACH_KM`` of ``seasonal_rivers``; else 0. Reach is the
-    cell-centre arc distance, so a source's own cell is always in it."""
-    from .measurements import nearest_mask_distance_km
+    cell-centre arc distance, so a source's own cell is always in it; on a
+    frame's ``plane`` (measurements.plane_of) the distance on its plane."""
+    from .measurements import nearest_mask_distance_km, plane_distance_km
     land = np.asarray(fields["land"], dtype=bool)
     out = np.zeros(land.shape, dtype=np.int8)
-    for _kind, value, mask, reach in reversed(irrigation_sources(fields)):
+    for _kind, value, mask, reach in reversed(irrigation_sources(fields, plane)):
         if mask.any():
-            distance = nearest_mask_distance_km(mask, float(radius_km), max_distance_km=reach)
+            distance = (nearest_mask_distance_km(mask, float(radius_km), max_distance_km=reach)
+                        if plane is None else plane_distance_km(mask, plane.cell_km))
             out[distance <= reach] = value
     return out
 
 
-def irrigation_credit(fields: Mapping[str, np.ndarray], *, radius_km: float) -> np.ndarray:
+def irrigation_credit(fields: Mapping[str, np.ndarray], *, radius_km: float,
+                      plane=None) -> np.ndarray:
     """Each cell's irrigation as a share of the 600 mm/year availability
     (``IRRIGATION_CREDITS``): 1 by a reliable river, fresh lake, oasis or
     spring, ``SEASONAL_IRRIGATION_CREDIT`` by a flooding river, else 0."""
     credits = np.array([IRRIGATION_CREDITS[key] for key in sorted(IRRIGATION_CREDITS)],
                        dtype=np.float32)
-    return credits[irrigation_classes(fields, radius_km=radius_km)]
+    return credits[irrigation_classes(fields, radius_km=radius_km, plane=plane)]
 
 
 def irrigated_cells(fields: Mapping[str, np.ndarray], *, radius_km: float) -> np.ndarray:
@@ -1197,11 +1244,15 @@ def _read_json(path: str, default):
         return default
 
 
-def _asset_mask(world_dir: str | None, shape: tuple[int, int]) -> np.ndarray:
-    """Rasterize durable settlements, routes, and author landmarks."""
+def _asset_mask(world_dir: str | None, shape: tuple[int, int], plane=None) -> np.ndarray:
+    """Rasterize durable settlements, routes, and author landmarks: on the
+    world's grid, or through a frame's plane (measurements.Plane) by their
+    latitude and longitude."""
     mask = np.zeros(shape, dtype=bool)
     if not world_dir:
         return mask
+    if plane is not None:
+        return _plane_asset_mask(world_dir, plane)
     height, width = shape
 
     def mark_lat_lon(lat, lon):
@@ -1263,10 +1314,90 @@ def _asset_mask(world_dir: str | None, shape: tuple[int, int]) -> np.ndarray:
     return mask
 
 
+def _asset_points(world_dir: str):
+    """The places and road lines _asset_mask marks, in latitude and
+    longitude: (points, lines)."""
+    points = []
+    summary = _read_json(os.path.join(world_dir, "world_summary.json"), {})
+    for group in ("cradles", "secondary_centres", "towns"):
+        for place in summary.get(group) or []:
+            if isinstance(place, Mapping):
+                points.append(place)
+    overrides = _read_json(os.path.join(world_dir, "overrides.json"), {})
+    points += [place for place in overrides.get("custom_pois") or []
+               if isinstance(place, Mapping) and place.get("enabled", True)]
+    lines = []
+    from .transport_facts import saved_transport_features
+    for feature in saved_transport_features(world_dir):
+        geometry = feature.get("geometry") or {}
+        feature_type = str((feature.get("properties") or {}).get("type") or "").lower()
+        if "road" not in feature_type and "highway" not in feature_type:
+            continue
+        coordinates = geometry.get("coordinates") or []
+        lines += [coordinates] if geometry.get("type") == "LineString" else (
+            coordinates if geometry.get("type") == "MultiLineString" else [])
+    return points, lines
+
+
+def _plane_asset_mask(world_dir: str, plane) -> np.ndarray:
+    """_asset_mask on a frame's plane: each place in the cell holding its
+    latitude and longitude (a place saved by world cell only, that cell's
+    centre), each road traced cell by cell between its points."""
+    from .measurements import plane_cells
+    frame = plane.frame
+    height, width = frame.h, frame.w
+    world_rows, world_cols = plane.world_shape
+    mask = np.zeros((height, width), dtype=bool)
+
+    def mark(rows, cols):
+        rows = np.asarray(rows, dtype=float)
+        cols = np.asarray(cols, dtype=float)
+        keep = np.isfinite(rows) & np.isfinite(cols)
+        r = np.floor(rows[keep]).astype(np.int64)
+        c = np.floor(cols[keep]).astype(np.int64)
+        inside = (r >= 0) & (r < height) & (c >= 0) & (c < width)
+        mask[r[inside], c[inside]] = True
+
+    points, lines = _asset_points(world_dir)
+    lat, lon = [], []
+    for place in points:
+        try:
+            if place.get("lat") is not None and place.get("lon") is not None:
+                lat.append(float(place["lat"]))
+                lon.append(float(place["lon"]))
+            elif place.get("row") is not None and place.get("col") is not None:
+                lat.append(90.0 - (int(place["row"]) + 0.5) * 180.0 / world_rows)
+                lon.append(-180.0 + ((int(place["col"]) % world_cols) + 0.5) * 360.0 / world_cols)
+        except (TypeError, ValueError):
+            continue
+    if lat:
+        mark(*plane_cells(plane, lat, lon))
+    for line in lines:
+        try:
+            ll = np.asarray([(float(p[1]), float(p[0])) for p in line], dtype=float)
+        except (IndexError, TypeError, ValueError):
+            continue
+        if len(ll) < 2:
+            continue
+        rows, cols = plane_cells(plane, ll[:, 0], ll[:, 1])
+        for r0, c0, r1, c1 in zip(rows[:-1], cols[:-1], rows[1:], cols[1:]):
+            if not np.isfinite(r0 + c0 + r1 + c1):
+                continue
+            steps = int(max(abs(r1 - r0), abs(c1 - c0), 1)) + 1
+            t = np.linspace(0.0, 1.0, steps + 1)
+            mark(r0 + (r1 - r0) * t, c0 + (c1 - c0) * t)
+    return mask
+
+
 def floodplain_exposure_fields(
         fields: Mapping[str, np.ndarray], *, world_dir: str | None = None,
-        radius_km: float = 6371.0) -> dict[str, np.ndarray]:
-    """Compose solver-scale flood signals with durable story-asset proximity."""
+        radius_km: float = 6371.0, plane=None, beyond=None) -> dict[str, np.ndarray]:
+    """Compose solver-scale flood signals with durable story-asset proximity.
+
+    ``plane`` (measurements.plane_of) measures on a continent's or a
+    region's frame: distances on its plane (``beyond``, ``plane_beyond``,
+    for what lies past its edge), local relief between ground a world cell
+    apart, the assets placed by latitude and longitude."""
     land = np.asarray(fields["land"], dtype=bool)
     if land.ndim != 2 or min(land.shape) < 1:
         raise ValueError("floodplain-exposure land field must be two-dimensional")
@@ -1275,15 +1406,22 @@ def floodplain_exposure_fields(
     def field(name: str) -> np.ndarray:
         return _resize(np.asarray(fields[name]), shape)
 
-    grid = Grid(shape[1], shape[0], float(radius_km))
+    grid = plane or Grid(shape[1], shape[0], float(radius_km))
     floodplain_width = np.maximum(field("floodplain_width_km"), 0.0)
     peak_discharge = np.maximum(field("discharge_peak_m3s"), 0.0)
     stream_order = np.maximum(field("stream_order"), 0.0)
     elevation = field("elevation")
-    neighbors = grid.neighbors8(elevation)
-    local_relief = np.maximum(
-        neighbors.max(axis=0), elevation) - np.minimum(
-            neighbors.min(axis=0), elevation)
+    if plane is None:
+        neighbors = grid.neighbors8(elevation)
+        local_relief = np.maximum(
+            neighbors.max(axis=0), elevation) - np.minimum(
+                neighbors.min(axis=0), elevation)
+    else:
+        # The world's rule reads its neighbouring cells: ground a world
+        # cell apart, each the mean of a world cell's worth of frame cells.
+        from .measurements import span_neighbours
+        near = span_neighbours(elevation, plane.span)
+        local_relief = np.maximum.reduce(near) - np.minimum.reduce(near)
     low_relief = 1.0 - np.clip(local_relief / 500.0, 0.0, 1.0)
 
     runoff = np.stack([
@@ -1297,11 +1435,12 @@ def floodplain_exposure_fields(
         out=np.zeros(shape, dtype=float), where=runoff_mean > 0.0)
     runoff_seasonality = np.clip(runoff_seasonality / 2.0, 0.0, 1.0)
 
-    surface_distance = _surface_water_distance(fields, shape, grid)
+    surface_distance = _surface_water_distance(fields, shape, grid, beyond)
     water_adjacency = np.exp(-surface_distance / 100.0)
-    asset_mask = _asset_mask(world_dir, shape)
-    if asset_mask.any():
-        asset_distance, _seed = jump_flood_distance(grid, asset_mask)
+    asset_mask = _asset_mask(world_dir, shape, plane)
+    beyond_assets = (beyond or {}).get("assets")
+    if asset_mask.any() or beyond_assets is not None:
+        asset_distance = _distance_km(grid, asset_mask, beyond_assets)
         asset_proximity = np.exp(-asset_distance / 180.0)
     else:
         asset_distance = np.full(shape, np.pi * float(radius_km))
@@ -1772,9 +1911,15 @@ def calculate_derived_map_fields(
         radius_km: float = 6371.0,
         world_dir: str | None = None,
         origin_id: str | None = None, season: str = "annual",
-        direction: str = "outbound") -> dict[str, np.ndarray]:
+        direction: str = "outbound", plane=None) -> dict[str, np.ndarray]:
+    """One derived map's fields; ``plane`` (measurements.plane_of) computes
+    water security or floodplain exposure on a continent's or a region's
+    frame."""
+    if plane is not None and view_id not in ("water_security", "floodplain_exposure"):
+        raise ValueError(f"{view_id} is measured on the world's grid only")
+    beyond = plane_beyond(world_dir, plane, radius_km) if plane is not None else None
     if view_id == "water_security":
-        return water_security_fields(fields, radius_km=radius_km)
+        return water_security_fields(fields, radius_km=radius_km, plane=plane, beyond=beyond)
     if view_id == "moisture_provenance":
         return moisture_provenance_fields(fields)
     if view_id == "ridge_systems":
@@ -1786,7 +1931,7 @@ def calculate_derived_map_fields(
             season_weights=season_weights_for(world_dir))
     if view_id == "floodplain_exposure":
         return floodplain_exposure_fields(
-            fields, world_dir=world_dir, radius_km=radius_km)
+            fields, world_dir=world_dir, radius_km=radius_km, plane=plane, beyond=beyond)
     if view_id == "maritime_accessibility":
         if not origin_id:
             raise ValueError("maritime accessibility requires an origin port")

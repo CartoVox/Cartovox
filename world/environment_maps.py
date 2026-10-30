@@ -331,6 +331,8 @@ VIEWS += (
           required_files=('world_summary.json',)),
 )
 BY_ID = {row["id"]: row for row in VIEWS}
+#: The views ``calculate`` can read on a continent's or a region's frame.
+PLANE_VIEWS = frozenset(("settlement_distribution", "dryland_landforms"))
 SCALED_VIEWS = {key: row["spec"] for key, row in BY_ID.items()}
 SCALED_VIEWS["annual_insolation"]["optional_fields"] = tuple(ORBIT_FIELDS) + (
     "illumination_fixed", "illumination_model_version", "substellar_lat_deg", "substellar_lon_deg")
@@ -392,32 +394,99 @@ def relief_and_slope(elevation, radius_km):
     return relief, slope
 
 
-def calculate(view_id, fields, world_dir=None, radius_km=6371., *, origin=None, season="spring"):
+def plane_relief_and_slope(elevation, plane):
+    """``relief_and_slope`` on a frame's plane, between ground a world cell
+    apart (measurements.span_neighbours), as the world's rule reads its
+    neighbouring cells; also the nine readings, for the rules that compare
+    a cell with its neighbourhood."""
+    from .measurements import span_neighbours
+    local = span_neighbours(elevation, plane.span)
+    relief = np.maximum.reduce(local) - np.minimum.reduce(local)
+    step_m = 2 * plane.span * plane.cell_km * 1000
+    slope = np.hypot((local[5] - local[3]) / step_m, (local[7] - local[1]) / step_m)
+    return relief, slope, local
+
+
+def _settlements(world_dir):
+    """The world's settlements once each, as (lat, lon) pairs."""
+    from .manifest import read_json
+    summary=read_json(os.path.join(world_dir,'world_summary.json'),{})
+    out=[]
+    seen=set()
+    for key in ('cradles','secondary_centres','towns'):
+        for row in summary.get(key,[]):
+            if not isinstance(row,dict):continue
+            try:lat,lon=float(row['lat']),float(row['lon'])
+            except (ValueError,TypeError,KeyError):continue
+            if not np.isfinite(lat+lon) or not -90<=lat<=90:continue
+            identity=(row.get('id'),lat,lon)
+            if identity in seen:continue
+            seen.add(identity)
+            out.append((lat,lon))
+    return out
+
+
+def _settlement_density(world_dir, shape):
+    """The world's settlement density on its own grid, as its map draws it."""
+    from .year_diagnostics import blur
+    density=np.zeros(shape,dtype=float)
+    for lat,lon in _settlements(world_dir):
+        r=min(shape[0]-1,max(0,int((90-lat)/180*shape[0])))
+        c=int(((lon+180)%360)/360*shape[1])
+        density[r,c]+=1
+    return np.log1p(blur(density,2))
+
+
+def _plane_settlement_density(world_dir, plane):
+    """The world's settlement density on a frame's plane: each settlement
+    spread over a world cell's worth of ground round its own place, then
+    smoothed as the world's map smooths, a world cell at a step."""
+    from .measurements import plane_cells
+    frame=plane.frame
+    span=plane.span
+    points=_settlements(world_dir)
+    density=np.zeros(frame.shape,dtype=float)
+    if points:
+        rows,cols=plane_cells(plane,[p[0] for p in points],[p[1] for p in points])
+        keep=np.isfinite(rows)&np.isfinite(cols)
+        r=np.floor(rows[keep]).astype(np.int64)
+        c=np.floor(cols[keep]).astype(np.int64)
+        inside=(r>=0)&(r<frame.h)&(c>=0)&(c<frame.w)
+        np.add.at(density,(r[inside],c[inside]),1.0)
+    from .measurements import span_neighbours
+    # A box a world cell wide holds each settlement as a world cell does.
+    density=span_neighbours(density,span)[4]*span*span
+    rows=np.clip(np.arange(frame.h)[:,None]+np.array([-span,span]),0,frame.h-1)
+    cols=np.clip(np.arange(frame.w)[:,None]+np.array([-span,span]),0,frame.w-1)
+    for _ in range(2):
+        density=(density[:,cols[:,0]]+2*density+density[:,cols[:,1]])/4
+        density=(density[rows[:,0]]+2*density+density[rows[:,1]])/4
+    return np.log1p(density)
+
+
+def calculate(view_id, fields, world_dir=None, radius_km=6371., *, origin=None, season="spring",
+              plane=None):
+    """A view's fields by its rules. ``plane`` (measurements.plane_of)
+    reads dryland landforms or settlement distribution on a continent's or
+    a region's frame: its rules between ground a world cell apart, its
+    distances on the frame's plane."""
     elevation = np.asarray(fields["elevation"], dtype=float)
     land = np.asarray(fields["land"], dtype=bool)
     depth = np.maximum(-elevation, 0.)
+    if plane is not None and view_id not in PLANE_VIEWS:
+        raise ValueError(f"{view_id} is not measured on a frame's plane")
     if view_id == 'waterways':
         return {'waterways_class':np.where(~land,4,np.where(np.asarray(fields['lake'])>0,3,np.where(np.asarray(fields['is_river'])>0,2,1))).astype(np.int16)}
     if view_id == 'settlement_distribution':
-        from .manifest import read_json
-        from .year_diagnostics import blur
-        summary=read_json(os.path.join(world_dir,'world_summary.json'),{})
-        density=np.zeros(land.shape,dtype=float)
-        seen=set()
-        for key in ('cradles','secondary_centres','towns'):
-            for row in summary.get(key,[]):
-                if not isinstance(row,dict):continue
-                try:lat,lon=float(row['lat']),float(row['lon'])
-                except (ValueError,TypeError,KeyError):continue
-                if not np.isfinite(lat+lon) or not -90<=lat<=90:continue
-                identity=(row.get('id'),lat,lon)
-                if identity in seen:continue
-                seen.add(identity)
-                r=min(land.shape[0]-1,max(0,int((90-lat)/180*land.shape[0])))
-                c=int(((lon+180)%360)/360*land.shape[1])
-                density[r,c]+=1
-        density=np.log1p(blur(density,2))
-        return {'settlement_concentration':np.where(land,density/max(float(density.max()),1e-9),np.nan)}
+        if plane is not None:
+            # The world's own highest density sets the scale, so the frame
+            # reads as the world's map does.
+            density=_plane_settlement_density(world_dir,plane)
+            top=float(_settlement_density(world_dir,plane.world_shape).max())
+        else:
+            density=_settlement_density(world_dir,land.shape)
+            top=float(density.max())
+        return {'settlement_concentration':np.where(land,density/max(top,1e-9),np.nan)}
     from .atlas_scenarios import SCENARIO_VIEWS
     if view_id in SCENARIO_VIEWS:
         from .atlas_scenarios import calculate as scenario
@@ -531,6 +600,12 @@ def calculate(view_id, fields, world_dir=None, radius_km=6371., *, origin=None, 
             known = land & (ids[position] == basin)
             classes[known] = codes[position[known]]
         return {"endorheic_basins_class": classes}
+    if view_id == "dryland_landforms" and plane is not None:
+        from .measurements import plane_distance_km
+        relief, slope, local = plane_relief_and_slope(elevation, plane)
+        return {"dryland_landforms_class": _dryland_classes(
+            fields, elevation, land, relief, slope, np.asarray(fields["boundary_type"]),
+            lambda mask: plane_distance_km(mask, plane.cell_km), sum(local) / 9)}
     relief, slope = relief_and_slope(elevation, radius_km)
     if view_id == "rugosity":
         return {"local_relief_m": relief, "surface_slope": slope}
@@ -557,19 +632,29 @@ def calculate(view_id, fields, world_dir=None, radius_km=6371., *, origin=None, 
         return {"seafloor_class": classes}
     if view_id == "dryland_landforms":
         from .deposits import distance_km
-        arid = np.asarray(fields["aridity"], dtype=float) < .5
-        pan = np.asarray(fields["salt_pan"], dtype=bool)
-        river = np.asarray(fields["is_river"], dtype=bool)
-        classes = np.zeros(land.shape, dtype=np.int16)
-        classes[land & arid & (relief < 100) & ~pan & ~river] = 1
-        classes[land & pan] = 2
-        classes[land & pan & (elevation < 30) & (distance_km(~land, radius_km) < 80)] = 3
-        classes[land & arid & (elevation > 300) & (slope < .015) & (relief > 250)] = 5
-        classes[land & river & (relief > 300)] = 4
-        depressed = elevation < sum(neighbours(elevation)) / 9
-        classes[land & (btype == RIFT) & depressed] = 6
-        return {"dryland_landforms_class": classes}
+        return {"dryland_landforms_class": _dryland_classes(
+            fields, elevation, land, relief, slope, btype,
+            lambda mask: distance_km(mask, radius_km), sum(neighbours(elevation)) / 9)}
     raise ValueError(f"Unknown environmental map {view_id}")
+
+
+def _dryland_classes(fields, elevation, land, relief, slope, btype, distance, mean9):
+    """The dryland landform classes from a grid's relief, slope, distance
+    rule (km to the nearest cell of a mask) and the mean of each cell's 3 x 3
+    neighbourhood: the same rules on the world's grid or a frame's plane."""
+    from .tectonics import RIFT
+    arid = np.asarray(fields["aridity"], dtype=float) < .5
+    pan = np.asarray(fields["salt_pan"], dtype=bool)
+    river = np.asarray(fields["is_river"], dtype=bool)
+    classes = np.zeros(land.shape, dtype=np.int16)
+    classes[land & arid & (relief < 100) & ~pan & ~river] = 1
+    classes[land & pan] = 2
+    classes[land & pan & (elevation < 30) & (distance(~land) < 80)] = 3
+    classes[land & arid & (elevation > 300) & (slope < .015) & (relief > 250)] = 5
+    classes[land & river & (relief > 300)] = 4
+    depressed = elevation < mean9
+    classes[land & (btype == RIFT) & depressed] = 6
+    return classes
 
 
 #: Crest strokes: one per this many cells along each axis, at most.

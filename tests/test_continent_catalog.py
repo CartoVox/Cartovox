@@ -163,3 +163,69 @@ def test_projections_and_large_maps_draw_any_view(built):
     block = raster_block(subject, layout, "style_imhof", None, 0, 0, 300, 200)
     assert block.shape == (200, 300, 3) and block.dtype == np.uint8
     assert len(np.unique(block.reshape(-1, 3), axis=0)) > 2
+
+
+def test_plane_distance_is_the_exact_distance_between_cell_centres():
+    from world.measurements import plane_distance_km
+    rng = np.random.default_rng(5)
+    mask = rng.random((23, 31)) < 0.03
+    mask[4, 7] = True
+    rows, cols = np.nonzero(mask)
+    yy, xx = np.mgrid[0:23, 0:31]
+    brute = np.sqrt(((yy[..., None] - rows) ** 2 + (xx[..., None] - cols) ** 2).min(-1)) * 2.5
+    assert np.allclose(plane_distance_km(mask, 2.5), brute, atol=1e-3)
+    assert np.isinf(plane_distance_km(np.zeros((3, 4), bool), 1.0)).all()
+
+
+def _land_median(values, land):
+    values = np.asarray(values, dtype=float)
+    return float(np.nanmedian(np.where(land, values, np.nan)))
+
+
+def test_the_world_grid_views_are_fine_on_the_continent_and_the_region(built):
+    """The seven views whose rules the world states on its own grid run on
+    the map's plane: fine with no fallback, drawn, and in the large what the
+    world says (the same sun, drought, life, towns and drylands, finer)."""
+    from world import region_views as rv
+    from world.dynamic_map_controls import _variant_spec, dynamic_map_spec
+    from world.upsample import SCALED_VIEW_REGISTRY
+    world, number, rid = built["world"], built["number"], built["rid"]
+    before = _hashes(world)
+    continent = cc.continent_target(world, number)
+    region = rv.catalogue_target(world, rid, "standard")
+    for view in sorted(cc.PLANE_VIEWS):
+        assert cc.DETAIL[view] == cc.FINE
+        for target in (continent, region):
+            made = cc.bundle(target, view)
+            assert made["detail"] == cc.FINE and made["fallback"] is None, (view, made["fallback"])
+        assert _colours(cv.render_tile(world, number, view, 0, 0, 0)) > 1, view
+        assert _colours(rv.render_tile(world, rid, "standard", view, 0, 0, 0)) > 1, view
+    # In the large the fine reading is the world's, resampled.
+    land = np.asarray(continent.source.fields(("land",))["land"], dtype=bool)
+    for view, variant, tolerance in (("uv_exposure", "open", 0.3),
+                                     ("water_security", "drought_exposure", 0.05),
+                                     ("biodiversity", "richness", 0.6),
+                                     ("settlement_distribution", None, 0.1)):
+        spec = dynamic_map_spec(world, view)
+        row = _variant_spec(view, variant)
+        name = str(row["field"]) if row else SCALED_VIEW_REGISTRY[view]["primary_field"]
+        fine = cc._fine_bundle(continent, view, variant, spec)[name]
+        coarse = cc._world_bundle(continent, view, variant, spec)[name]
+        assert abs(_land_median(fine, land) - _land_median(coarse, land)) <= tolerance, view
+    spec = dynamic_map_spec(world, "dryland_landforms")
+    fine = cc._fine_bundle(continent, "dryland_landforms", None, spec)["dryland_landforms_class"]
+    coarse = cc._world_bundle(continent, "dryland_landforms", None, spec)["dryland_landforms_class"]
+    assert np.mean(fine[land] == coarse[land]) >= 0.7
+    assert _hashes(world) == before
+
+
+def test_a_town_is_marked_where_it_stands_on_the_plane(tmp_path):
+    import json
+    from world.decision_maps import _asset_mask
+    from world.frames import LAEAFrame
+    from world.measurements import plane_of
+    frame = LAEAFrame(40.0, 10.0, 10.0, 60, 50, 6371.0)
+    (tmp_path / "world_summary.json").write_text(json.dumps(
+        {"towns": [{"lat": 40.0, "lon": 10.0, "row": 0, "col": 0}]}))
+    mask = _asset_mask(str(tmp_path), frame.shape, plane_of(frame, (180, 360)))
+    assert np.argwhere(mask).tolist() == [[25, 30]]

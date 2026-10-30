@@ -7,6 +7,8 @@ or an invitation to silently drop cells from a reported measurement.
 from __future__ import annotations
 
 import math
+from typing import Any, NamedTuple, Optional, Tuple
+
 import numpy as np
 
 MEASUREMENT_VERSION = 1
@@ -270,3 +272,105 @@ def label_border_samples(labels) -> dict[tuple[int, int], tuple[tuple[int, int],
             other = (row, (col + 1) % labels.shape[1]) if axis == 1 else (row + 1, col)
             samples.setdefault(key, ((row, col), other))
     return samples
+
+
+# ---------------------------------------------------------------------------
+# A frame of square cells that does not wrap (a continent's or a region's
+# equal-area frame, world/frames.py ``LAEAFrame``): the world's distance and
+# neighbourhood rules measured on its plane (docs/continent-maps.md, C7).
+# ---------------------------------------------------------------------------
+
+def is_plane(frame) -> bool:
+    """Whether ``frame`` is a grid of square ``cell_km`` cells that does not
+    wrap, on which the rules below measure; the world's own grid is not."""
+    return frame is not None and not getattr(frame, "wraps", True) and hasattr(frame, "cell_km")
+
+
+def plane_distance_km(mask, cell_km: float) -> np.ndarray:
+    """Distance (km) from every cell to the nearest True cell of ``mask`` on
+    a plane of square ``cell_km`` cells; inf where ``mask`` holds none.
+
+    The exact Euclidean distance between cell centres. On an equal-area
+    frame the plane distance is the ground distance to within the
+    projection's few per cent across a continent.
+    """
+    import cv2
+    mask = np.asarray(mask, dtype=bool)
+    if not mask.any():
+        return np.full(mask.shape, np.inf, dtype=np.float32)
+    return cv2.distanceTransform((~mask).astype(np.uint8), cv2.DIST_L2,
+                                 cv2.DIST_MASK_PRECISE) * np.float32(cell_km)
+
+
+def edge_km(plane) -> np.ndarray:
+    """Distance (km) from every cell's centre to the frame's nearest edge."""
+    h, w = plane.frame.h, plane.frame.w
+    rows = np.minimum(np.arange(h) + 0.5, h - np.arange(h) - 0.5)
+    cols = np.minimum(np.arange(w) + 0.5, w - np.arange(w) - 0.5)
+    return np.minimum(rows[:, None], cols[None, :]) * plane.cell_km
+
+
+def joined_distance_km(fine_km, plane, beyond_km) -> np.ndarray:
+    """A distance measured on the frame where nothing beyond its edge can be
+    nearer (the nearest is closer than the edge), else the nearer of that
+    and ``beyond_km``, the world's own distance (resampled onto the frame),
+    which cannot be nearer than the edge."""
+    fine = np.asarray(fine_km, dtype=float)
+    edge = edge_km(plane)
+    world = np.nan_to_num(np.asarray(beyond_km, dtype=float), nan=np.inf)
+    return np.where(fine <= edge, fine, np.minimum(fine, np.maximum(world, edge)))
+
+
+def world_cell_span(frame, world_rows: int) -> int:
+    """How many of ``frame``'s cells span one of the world's cells (its
+    north-south height, ``world_rows`` rows from pole to pole): the step at
+    which a rule the world states between neighbouring cells reads the same
+    ground on a finer frame."""
+    world_km = math.pi * float(frame.radius_km) / max(int(world_rows), 1)
+    return max(1, int(round(world_km / float(frame.cell_km))))
+
+
+def span_neighbours(values, span: int):
+    """The 3 x 3 neighbourhood of every cell at the world's ground scale on
+    a frame that does not wrap: the mean over ``span`` by ``span`` cells
+    (as a world cell is), read ``span`` cells off in each direction, the
+    edges clamped. With ``span`` 1 these are the plain clamped neighbours."""
+    a = np.asarray(values, dtype=float)
+    h, w = a.shape
+    if span > 1:
+        lo = span // 2
+        hi = span - lo
+        padded = np.pad(a, ((lo, hi), (lo, hi)), mode="edge")
+        total = np.pad(padded.cumsum(0).cumsum(1), ((1, 0), (1, 0)))
+        a = (total[span:span + h, span:span + w] - total[:h, span:span + w]
+             - total[span:span + h, :w] + total[:h, :w]) / (span * span)
+    rows = np.arange(h)
+    cols = np.arange(w)
+    return [a[np.clip(rows + dr * span, 0, h - 1)][:, np.clip(cols + dc * span, 0, w - 1)]
+            for dr in (-1, 0, 1) for dc in (-1, 0, 1)]
+
+
+class Plane(NamedTuple):
+    """A frame that does not wrap, as the world's rules measure on it:
+    the ``frame``, its ``cell_km``, the world's grid ``world_shape`` and
+    ``span``, the frame's cells across one world cell."""
+    frame: Any
+    cell_km: float
+    world_shape: Tuple[int, int]
+    span: int
+
+
+def plane_of(frame, world_shape) -> Optional[Plane]:
+    """The plane of ``frame`` for a world of ``world_shape``, or None on the
+    world's own grid (whose rules stay as they are)."""
+    if not is_plane(frame):
+        return None
+    shape = (int(world_shape[0]), int(world_shape[1]))
+    return Plane(frame, float(frame.cell_km), shape, world_cell_span(frame, shape[0]))
+
+
+def plane_cells(plane: Plane, lat, lon):
+    """Rows and columns of points on the plane's frame, in cell units (cell
+    (r, c) spans r..r+1 and c..c+1), NaN where the frame cannot reach."""
+    fx, fy = plane.frame.fractions(np.asarray(lat, dtype=float), np.asarray(lon, dtype=float))
+    return np.asarray(fy, dtype=float) * plane.frame.h, np.asarray(fx, dtype=float) * plane.frame.w

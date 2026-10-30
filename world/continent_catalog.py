@@ -59,26 +59,26 @@ DETAIL: Dict[str, str] = {
     "crust_history": FINE, "geological_survey": FINE, "rock_families": FINE,
     "coastal_landforms": WORLD, "natural_regions": FINE, "ridge_systems": FINE,
     "ocean_crust_age": WORLD, "rugosity": FINE, "mantle_activity": WORLD,
-    "dryland_landforms": WORLD, "dune_fields": FINE, "landmark_sites": WORLD,
+    "dryland_landforms": FINE, "dune_fields": FINE, "landmark_sites": WORLD,
     # Climate & seasons
     "seasonal_range": FINE, "sea_ice": WORLD, "snow_depth": FINE, "snow_season": FINE,
-    "monsoon": WORLD, "uv_exposure": WORLD, "annual_insolation": WORLD, "isotherms": FINE,
+    "monsoon": WORLD, "uv_exposure": FINE, "annual_insolation": WORLD, "isotherms": FINE,
     "annual_evaporation": WORLD,
     # Water & atmosphere
     "marine_zones": WORLD, "fisheries": WORLD, "drainage": FINE, "sea_level_scenario": FINE,
-    "drainage_basins": FINE, "groundwater": FINE, "water_security": WORLD,
-    "moisture_provenance": WORLD, "stream_order": FINE, "floodplain_exposure": WORLD,
+    "drainage_basins": FINE, "groundwater": FINE, "water_security": FINE,
+    "moisture_provenance": WORLD, "stream_order": FINE, "floodplain_exposure": FINE,
     "river_regimes": FINE, "lake_regimes": FINE, "maritime_accessibility": WORLD,
     "tropical_cyclones": WORLD, "storm_climate": WORLD, "bathymetry": FINE,
     "seafloor": WORLD, "doldrums": WORLD, "bioluminescence": WORLD,
     "endorheic_basins": FINE, "waterways": FINE,
     # Life & settlement
     "realms": FINE, "states": FINE, "counties": FINE, "border_trade": WORLD,
-    "agricultural_calendar": WORLD, "species_ranges": WORLD, "biodiversity": WORLD,
+    "agricultural_calendar": WORLD, "species_ranges": FINE, "biodiversity": FINE,
     "languages": FINE, "faiths": FINE, "ocean_biodiversity": WORLD,
     "biogeographic_regions": FINE, "human_migration": WORLD, "stone_age": WORLD,
     "bronze_age": WORLD, "iron_age": WORLD, "spheres_of_influence": WORLD,
-    "bird_migration": WORLD, "whale_migration": WORLD, "settlement_distribution": WORLD,
+    "bird_migration": WORLD, "whale_migration": WORLD, "settlement_distribution": FINE,
 }
 
 #: The World map's figures that are not dynamic views, drawn as a measure at
@@ -327,6 +327,8 @@ def _fine_bundle(target: Target, view: str, variant: Optional[str],
              "land": land})}
     if view == "rugosity":
         return {**base, **_rugosity(source)}
+    if view in PLANE_VIEWS:
+        return {**base, **_plane_bundle(target, view, variant, spec, data)}
     if computed == "environment":
         # The elementwise readings only (DETAIL marks the rest at world
         # detail): the world's own recipe on the map's fields.
@@ -340,6 +342,63 @@ def _fine_bundle(target: Target, view: str, variant: Optional[str],
                      else SCALED_VIEW_REGISTRY[view]["primary_field"])
         return {**base, component: np.asarray(calculated[component])}
     raise ValueError(f"{view} has no fine recipe")
+
+
+#: Views whose rules the world states on its own grid, run on the frame's
+#: plane (world/measurements.py ``plane_of``): distances measured on it,
+#: neighbourhoods between ground a world cell apart, the world's places put
+#: where they are, and what is the world's alone (where a species is native,
+#: the sea, a landmass's size) read from the world.
+PLANE_VIEWS = frozenset(("floodplain_exposure", "water_security", "biodiversity",
+                         "species_ranges", "uv_exposure", "dryland_landforms",
+                         "settlement_distribution"))
+
+
+def _plane_bundle(target: Target, view: str, variant: Optional[str],
+                  spec: Mapping[str, Any], data) -> Dict[str, np.ndarray]:
+    """A PLANE_VIEWS view's component on the target's compute frame."""
+    from .measurements import plane_of
+    from .upsample import SCALED_VIEW_REGISTRY
+    source = target.source
+    world = source.world
+    plane = plane_of(source.frame, world.shapes()["elevation"][:2])
+    if plane is None:
+        raise ValueError(f"{view} is measured on a frame of square cells only")
+    row = _variant(view, variant)
+    component = str(row["field"]) if row else SCALED_VIEW_REGISTRY[view]["primary_field"]
+    registry = SCALED_VIEW_REGISTRY[view]
+    names = list(registry["required_fields"]) + [
+        name for name in registry.get("optional_fields", ()) if name in data.files]
+    if view == "uv_exposure":
+        from .uv_exposure import uv_source
+        return {component: np.asarray(uv_source(source)[component])}
+    if view == "biodiversity":
+        from .biodiversity import biodiversity_plane
+        return {component: np.asarray(biodiversity_plane(source, plane)[component])}
+    if view == "species_ranges":
+        from .biogeography import read_table
+        from .species_ranges import Habitat, comparison_fields, saved_fields, suitability_fields
+        p = _defaults(spec)
+        realms = read_table(source.world_dir)
+        home = Habitat(saved_fields(world.fields()), radius_km=world.radius_km, realms=realms)
+        if component == "species_suitability":
+            out = suitability_fields(saved_fields(data), p["species"] or None,
+                                     radius_km=source.radius_km, plane=plane, world=home)
+        else:
+            if p["compare_species"] == "none":
+                raise ValueError("Choose a second species to compare habitat envelopes")
+            out = comparison_fields(saved_fields(data), p["species"] or None, p["compare_species"],
+                                    radius_km=source.radius_km, plane=plane, world=home)
+        return {component: np.asarray(out[component])}
+    native = {name: np.asarray(data[name]) for name in names}
+    if view in ("water_security", "floodplain_exposure"):
+        from .decision_maps import calculate_derived_map_fields
+        out = calculate_derived_map_fields(view, native, world_dir=target.world_dir,
+                                           radius_km=source.radius_km, plane=plane)
+    else:
+        from .environment_maps import calculate
+        out = calculate(view, native, target.world_dir, source.radius_km, plane=plane)
+    return {component: np.asarray(out[component])}
 
 
 def _variant(view: str, variant: Optional[str]):

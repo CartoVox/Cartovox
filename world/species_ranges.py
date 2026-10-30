@@ -579,10 +579,23 @@ def _dilate(mask: np.ndarray, steps: int) -> np.ndarray:
 
 
 class Habitat:
-    """The saved fields every envelope reads, derived once per world."""
+    """The saved fields every envelope reads, derived once per world.
+
+    On a continent's or a region's frame (``plane``, measurements.plane_of)
+    the same rules read the frame's fine fields: slope between ground a
+    world cell apart, judged against the world's own rugged ground, water
+    and coast by distance on the frame's plane. What is the world's alone
+    comes from ``world``, the world's own Habitat: the realms a species is
+    native to, and the sea's warmth, ice and productivity (resampled).
+    """
 
     def __init__(self, fields: Mapping[str, Any], *, radius_km: float = DEFAULT_RADIUS_KM,
-                 realms: Optional[Mapping[str, Any]] = None):
+                 realms: Optional[Mapping[str, Any]] = None, plane=None,
+                 world: Optional["Habitat"] = None):
+        if plane is not None and world is None:
+            raise ValueError("a habitat on a frame reads the world's own habitat")
+        self.plane = plane
+        self._world = world
         if not math.isfinite(radius_km) or radius_km <= 0:
             raise ValueError("Habitat planet radius must be finite and positive")
         self.radius_km = float(radius_km)
@@ -601,15 +614,19 @@ class Habitat:
         self.drainage_quality = np.clip(np.asarray(
             f.get("soil_drainage", np.full(self.shape, 0.5)), dtype=np.float32), 0.0, 1.0)
         rows, cols = self.shape
-        # Physical gradient on the configured sphere. East-west is periodic;
-        # latitude edges use one-sided derivatives, never polar wrapping.
-        dy = math.pi * self.radius_km * 1000 / rows
-        cell_m = 2 * math.pi * self.radius_km * 1000 / cols
-        lat = np.deg2rad(90.0 - (np.arange(rows) + 0.5) * 180.0 / rows)
-        dx = cell_m * np.cos(lat)[:, None]
-        gx = (np.roll(self.elevation, -1, axis=1) - np.roll(self.elevation, 1, axis=1)) / 2
-        gy = np.gradient(self.elevation, axis=0) if rows > 1 else np.zeros_like(self.elevation)
-        self.slope = np.hypot(gx / dx, gy / dy).astype(np.float32)
+        if plane is None:
+            # Physical gradient on the configured sphere. East-west is periodic;
+            # latitude edges use one-sided derivatives, never polar wrapping.
+            dy = math.pi * self.radius_km * 1000 / rows
+            cell_m = 2 * math.pi * self.radius_km * 1000 / cols
+            lat = np.deg2rad(90.0 - (np.arange(rows) + 0.5) * 180.0 / rows)
+            dx = cell_m * np.cos(lat)[:, None]
+            gx = (np.roll(self.elevation, -1, axis=1) - np.roll(self.elevation, 1, axis=1)) / 2
+            gy = np.gradient(self.elevation, axis=0) if rows > 1 else np.zeros_like(self.elevation)
+            self.slope = np.hypot(gx / dx, gy / dy).astype(np.float32)
+        else:
+            from .environment_maps import plane_relief_and_slope
+            self.slope = plane_relief_and_slope(self.elevation, plane)[1].astype(np.float32)
         river = np.asarray(f.get("is_river", np.zeros(self.shape)), dtype=bool)
         lake = np.asarray(f.get("lake", np.zeros(self.shape)), dtype=bool)
         self.ocean = ~self.land & ~lake
@@ -622,21 +639,37 @@ class Habitat:
         from .decision_maps import RELIABLE_WATER_FIELDS, reliable_water
         wet = reliable_water({"is_river": river, "lake": lake,
                               **{name: f[name] for name in RELIABLE_WATER_FIELDS if name in f}})
-        from .measurements import nearest_mask_distance_km
-        distance = nearest_mask_distance_km(wet, self.radius_km, max_distance_km=WATER_REACH_KM[1])
+        from .measurements import nearest_mask_distance_km, plane_distance_km
+        if plane is None:
+            distance = nearest_mask_distance_km(wet, self.radius_km, max_distance_km=WATER_REACH_KM[1])
+        else:
+            distance = plane_distance_km(wet, plane.cell_km)
         self.water = np.where(distance <= WATER_REACH_KM[0], 1.0,
                               np.where(distance <= WATER_REACH_KM[1], 0.4, 0.0)).astype(np.float32)
-        self.coast = (self.land & _dilate(self.ocean, 1)).astype(np.float32)
+        if plane is None:
+            self.coast = (self.land & _dilate(self.ocean, 1)).astype(np.float32)
+        else:
+            # The world's coast is the land a world cell from the sea.
+            near_sea = plane_distance_km(self.ocean, plane.cell_km) <= plane.span * plane.cell_km
+            self.coast = (self.land & near_sea).astype(np.float32)
         # Slope over a saved cell tens of kilometres wide is small whatever the
         # ground, and smaller on a coarser grid; so steepness is judged against
         # this world's own rugged ground (its 95th percentile of land slope).
-        rugged = float(np.percentile(self.slope[self.land], 95)) if self.land.any() else 0.0
+        if world is not None:
+            rugged = world.rugged
+        else:
+            rugged = float(np.percentile(self.slope[self.land], 95)) if self.land.any() else 0.0
+        self.rugged = rugged
         self.ruggedness = (self.slope / max(rugged, 1e-5)).astype(np.float32)
         biome = np.asarray(f.get("biome_id", np.zeros(self.shape)), dtype=int)
         from .biomes import BIOME_INDEX
         self.barren = self.land & np.isin(biome, [BIOME_INDEX["ice_cap"], BIOME_INDEX["salt_pan"],
                                                   BIOME_INDEX["lake"]])
-        weights = np.cos(lat)[:, None] * np.ones((1, cols), dtype=np.float32)
+        if plane is None:
+            weights = np.cos(lat)[:, None] * np.ones((1, cols), dtype=np.float32)
+        else:
+            # Every cell of an equal-area frame is the same size.
+            weights = np.ones(self.shape, dtype=np.float32)
         self.area = weights.astype(np.float32)
         self._sea: Optional[Dict[str, np.ndarray]] = None
         self._irrigation: Optional[np.ndarray] = None
@@ -644,6 +677,8 @@ class Habitat:
         # The realms of wild life (world/biogeography.py), when the world
         # saved them: a walker's range keeps to the realms it could reach.
         realm = f.get("bio_realm")
+        if world is not None:
+            realms = world.realms
         self.realms = (realms if realm is not None and realms and realms.get("realms")
                        and np.shape(realm) == self.shape else None)
         self.bio_realm = np.asarray(realm, dtype=np.int64) if self.realms else None
@@ -660,13 +695,25 @@ class Habitat:
                  "is_river": f.get("is_river", np.zeros(self.shape, dtype=bool)),
                  "lake": f.get("lake", np.zeros(self.shape, dtype=bool)),
                  **{name: f[name] for name in IRRIGATION_FIELDS if name in f}},
-                radius_km=self.radius_km)
+                radius_km=self.radius_km, plane=self.plane)
         return self._irrigation
 
     def sea(self) -> Optional[Dict[str, np.ndarray]]:
         """Depth, current-bent surface temperature, coldest month, ice and
         the Fisheries productivity index; None when the world saved no sea
         ice (the one sea field the envelopes cannot do without)."""
+        if self._sea is None and self._world is not None:
+            # The sea's warmth, ice and productivity are the world's, read
+            # where its seas meet the frame; the depth is the frame's own.
+            world = self._world.sea()
+            if world is None:
+                return None
+            from .field_source import resample_global
+            read = resample_global({k: v for k, v in world.items() if k != "depth"},
+                                   self.plane.frame)
+            self._sea = {"depth": np.maximum(-self.elevation, 0.0).astype(np.float32),
+                         **{k: np.nan_to_num(np.asarray(v, dtype=np.float32), nan=0.0)
+                            for k, v in read.items()}}
         if self._sea is None:
             f = self._fields
             if "ice_fraction" not in f:
@@ -717,6 +764,9 @@ class Habitat:
         (the farming cradles' (row, column)), it was tamed beside every cradle
         whose realms joined by land hold ground it can live on, and spreads
         from each."""
+        if self._world is not None:
+            # Where a species is at home is decided on the whole world.
+            return self._world.native_realms(species, domestic=domestic, cradles=cradles)
         if self.realms is None or (not domestic and (
                 species.get("group") not in WILD_WALKER_GROUPS
                 or DISPERSAL.get(str(species.get("id"))))):
@@ -760,7 +810,7 @@ class Habitat:
         zero in realms it never reached."""
         value = self.suitability(species)
         realms = self.native_realms(species, domestic=domestic, cradles=cradles)
-        if realms is None:
+        if realms is None or self.bio_realm is None:
             return value
         return np.where(np.isin(self.bio_realm, realms), value, 0.0).astype(np.float32)
 
@@ -868,10 +918,12 @@ def species(species_id: Optional[str]) -> Mapping[str, Any]:
 
 
 def suitability_fields(fields: Mapping[str, Any], species_id: Optional[str], *, radius_km=DEFAULT_RADIUS_KM,
-                       realms: Optional[Mapping[str, Any]] = None) -> Dict[str, np.ndarray]:
+                       realms: Optional[Mapping[str, Any]] = None, plane=None,
+                       world: Optional[Habitat] = None) -> Dict[str, np.ndarray]:
     """The derived field the map draws, for one species: a wild walker only
-    in the realms it is native to."""
-    habitat = Habitat(fields, radius_km=radius_km, realms=realms)
+    in the realms it is native to. On a frame's ``plane`` it reads
+    ``world``, the world's own Habitat."""
+    habitat = Habitat(fields, radius_km=radius_km, realms=realms, plane=plane, world=world)
     return {"species_suitability": habitat.native(species(species_id))}
 
 
@@ -883,11 +935,12 @@ _SLOPE_WORDS = ((0.06, "Flat ground only"), (0.15, "Level or gently rolling grou
 
 
 def comparison_fields(fields: Mapping[str, Any], first_id: Optional[str], second_id: str,
-                      *, radius_km=DEFAULT_RADIUS_KM) -> Dict[str, np.ndarray]:
+                      *, radius_km=DEFAULT_RADIUS_KM, plane=None,
+                      world: Optional[Habitat] = None) -> Dict[str, np.ndarray]:
     """Native habitat envelopes, never occurrences. Difference is first minus second;
     overlap is their minimum. Different domains have no comparable cells."""
     first, second = species(first_id), species(second_id)
-    habitat = Habitat(fields, radius_km=radius_km)
+    habitat = Habitat(fields, radius_km=radius_km, plane=plane, world=world)
     a, b = habitat.suitability(first), habitat.suitability(second)
     same = is_sea_species(first) == is_sea_species(second)
     home = habitat.ocean if is_sea_species(first) else habitat.land

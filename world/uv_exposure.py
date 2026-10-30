@@ -26,6 +26,7 @@ Constants, with the measurements they follow:
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from functools import lru_cache
 import os
 
@@ -73,21 +74,30 @@ def cloud_cover(seasonal_mm: np.ndarray) -> np.ndarray:
 def uv_index_arrays(*, land, elevation, precip_annual, obliquity_deg=23.44, eccentricity=0.0,
                     precession_deg=0.0, mean_flux_wm2=REFERENCE_FLUX_WM2,
                     seasonal_precip=None, ice_fraction=None, snowpack_mm=None,
-                    canopy=None, seasonal_snow_reflection=None, substellar=None) -> dict:
+                    canopy=None, seasonal_snow_reflection=None, substellar=None,
+                    lat_deg=None, lon_deg=None) -> dict:
     """``{"uv_index_open", "uv_index_canopy"}``: year-round mean of the noon
     UV index on open ground and under the canopy.
 
     ``substellar`` (latitude, longitude in degrees) is a fixed-light world's
     star position: the star then stands at one height over each place all
     year, and the dark side gets none.
+
+    ``lat_deg`` and ``lon_deg`` are every cell's place on a frame that is
+    not the world's grid (a continent's or a region's); by default rows run
+    pole to pole and columns round the world.
     """
     land = np.asarray(land, dtype=bool)
     rows, cols = land.shape
-    lat = np.deg2rad(90.0 - (np.arange(rows) + 0.5) * 180.0 / rows)[:, None]
+    if lat_deg is None:
+        lat = np.deg2rad(90.0 - (np.arange(rows) + 0.5) * 180.0 / rows)[:, None]
+    else:
+        lat = np.deg2rad(np.nan_to_num(np.asarray(lat_deg, dtype=float)))
     fixed_mu = None
     if substellar is not None:
         from .orbit import fixed_stellar_insolation
-        lon = np.deg2rad(-180.0 + (np.arange(cols) + 0.5) * 360.0 / cols)[None, :]
+        lon = (np.deg2rad(-180.0 + (np.arange(cols) + 0.5) * 360.0 / cols)[None, :]
+               if lon_deg is None else np.deg2rad(np.nan_to_num(np.asarray(lon_deg, dtype=float))))
         fixed_mu = np.clip(fixed_stellar_insolation(lat, lon, *substellar, 1.0), 0.0, 1.0)
     # The tilt the seasons see: 97 degrees is 83 turned over (orbit.py).
     from .orbit import effective_obliquity
@@ -172,6 +182,12 @@ def _load(source) -> dict:
     from .field_source import source_for
     source = source_for(source)
     data = source.fields()
+    world = getattr(source, "world", None)
+    if world is not None:
+        # A continent's or a region's fields, and the world's saved orbit,
+        # light and model versions, which are the world's alone.
+        data = _WithWorld(data, world.fields(sorted(
+            name for name, shape in world.shapes().items() if len(shape) < 2)))
     missing = sorted(REQUIRED_FIELDS - set(data.files))
     if missing:
         raise ValueError("saved UV fields missing: " + ", ".join(missing))
@@ -215,7 +231,31 @@ def _load(source) -> dict:
         orbit = {key: (value if np.isfinite(value) else fallback[key])
                  for key, value in orbit.items()}
     fields.update(orbit)
+    if world is not None:
+        frame = source.frame
+        fields["lat_deg"] = frame.lat_deg
+        fields["lon_deg"] = frame.lon_deg
     return fields
+
+
+class _WithWorld(Mapping):
+    """A frame's fields and, for the names it lacks, the world's saved
+    scalars, read as the open archive is (``files``, ``data[name]``)."""
+
+    def __init__(self, own, world):
+        self._own = own
+        self._world = world
+        self.files = tuple(own.files) + tuple(name for name in world.files
+                                              if name not in own.files)
+
+    def __getitem__(self, name):
+        return self._own[name] if name in self._own.files else self._world[name]
+
+    def __iter__(self):
+        return iter(self.files)
+
+    def __len__(self):
+        return len(self.files)
 
 
 def uv_source(source) -> dict:
