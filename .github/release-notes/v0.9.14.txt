@@ -632,6 +632,12 @@ This note grows as the work lands.
 - On continent and region maps, Endorheic drainage basins now shows a closed
   hollow the finer ground fills as draining inland, where it was marked
   unclassified.
+- The deep sea floor on continent and region maps shows far less of the
+  world map's square cells in Physical relief: out in the open ocean, away
+  from coasts and shelves, the bright blocks and stepped edges soften into
+  the floor around them, which moves no more than 150 m from the world map's
+  own depths. Coasts, shelves, islands and land are exactly as before, and
+  the world map itself is unchanged.
 
 ## Writing, lore and history
 
