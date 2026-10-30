@@ -265,6 +265,17 @@ This note grows as the work lands.
   and a north arrow. A latitude and longitude grid is optional.
 - A 16K large map of a Standard continent takes about a minute and a half on
   a recent Mac, drawn a strip at a time so memory stays low.
+- Region maps now have their ground and life: natural colour, biomes,
+  vegetation, soils and fertility, aridity, glacial legacy, resources,
+  karst, volcanic ground, farming potential and the earthquake and tsunami
+  hazards all draw on a region, as they do on a continent, and the Satellite
+  look works on its relief. At the finest detail, forests give way to bare
+  alpine ground and ice on each peak's own height, marshes keep to the low
+  ground beside the water, and lakes follow their own shores. Clicking a
+  cell on a region or continent map now names its biome and soil, and a
+  region world's Library card shows the region in natural colour. Region
+  maps built before this update read as out of date; Generate them again to
+  add the surface (the ground and rivers already built are kept).
 
 ## The living world
 
