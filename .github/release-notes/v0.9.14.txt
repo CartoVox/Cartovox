@@ -182,6 +182,11 @@ This note grows as the work lands.
   beyond it: a local rebuild now also redoes the strip of ground just past
   the edited area whose slope the edit changed, and the streams that drain
   it, so everything farther away is exactly as you saved it.
+- An edit far from a region no longer builds the region again. A 50-mile
+  region is brought up to date in about a second after an edit on the other
+  side of the world, instead of about ten, and its ground, rivers and life
+  stay exactly as they were. On a larger region, an edit builds again only
+  the parts of it the edit and the rivers it moves reach.
 
 ## Maps and exports
 
