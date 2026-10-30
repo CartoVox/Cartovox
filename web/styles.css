@@ -2715,6 +2715,12 @@ a { color: inherit; text-decoration: none; }
   letter-spacing: .06em;
   text-transform: uppercase;
 }
+.map-parameter-note {
+  flex: 1 1 100%;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
 .map-parameter-options select {
   min-height: 28px;
   max-width: 240px;

@@ -120,6 +120,14 @@
         if (target) target.innerHTML = '';
       }
 
+      /* What a picker says beside itself (a history map's origins that are
+         not offered, and why), in the reader's language from the message
+         the server sent beside its English (world/ui_text.py). */
+      function parameterNote(parameter) {
+        return globalThis.AtlasInterfaceLanguage?.say(parameter.i18n?.note, parameter.note)
+          ?? String(parameter.note || '');
+      }
+
       /* A parameter's choices, in <optgroup>s when its options name a group
          (the species picker: crops, livestock, wild animals, wild plants). */
       function parameterOptions(parameter, filter) {
@@ -504,7 +512,9 @@
                               aria-label="${escape(parameter.label)}">
                         ${parameterOptions(parameter, filter)}
                       </select>
-                    </label>`).join('')}
+                    </label>
+                    ${parameter.note ? `<small class="map-parameter-note" data-map-parameter-note="${
+                      escape(parameter.key)}">${escape(parameterNote(parameter))}</small>` : ''}`).join('')}
                 </div>` : ''}
               ${parameterEvidence.map(({ parameter, selected }) => `
                 <section class="map-scenario-evidence" aria-live="polite">

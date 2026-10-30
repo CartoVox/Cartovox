@@ -870,10 +870,9 @@ def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
         spec["reading_note"] = STATE_NOTE
     if SCALED_VIEW_REGISTRY[view_id].get("computed") == "environment":
         from .environment_maps import BY_ID
-        # A history map says why an origin is missing from its list.
-        spec["reading_note"] = " ".join(
-            [BY_ID[view_id]["limitation"]]
-            + [row["note"] for row in spec.get("parameters", []) if row.get("note")])
+        # A history map says which origins are missing from its list, and
+        # why, in the parameter's own note beside its picker.
+        spec["reading_note"] = BY_ID[view_id]["limitation"]
     if view_id == "landmark_sites":
         spec["reading_note"] = "Grid-scale peaks and candidate waterfalls/oases. River drops span cells; groundwater salinity is unknown."
     for row in spec.get("categories", []):

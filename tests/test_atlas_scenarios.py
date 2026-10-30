@@ -10,6 +10,7 @@ from world import atlas_scenarios as scenarios
 from world import environment_maps
 from world.dynamic_map_controls import dynamic_map_spec
 from world.dynamic_maps import render_dynamic_map
+from world.ui_text import english, say
 
 
 @pytest.fixture
@@ -124,12 +125,18 @@ def test_every_offered_origin_draws_and_the_rest_are_explained(saved, view):
     spec = dynamic_map_spec(str(directory), view)
     origin = next(row for row in spec['parameters'] if row['key'] == 'origin')
     offered = [row['key'] for row in origin['options']]
+    # The picker names what it leaves out, and why, beside itself; the
+    # reading note below the map no longer repeats it.
     if view == 'spheres_of_influence':
         assert offered == ['0', '1']
-        assert 'One realm is not offered as a start' in spec['reading_note']
+        assert origin['note'] == ('Not offered as a start: Realm 6. It lies on an island or a strip '
+                                  'of coast too small to trace a journey across.')
     else:
         assert offered == ['C1', 't1']
-        assert '2 settlements are not offered as a start' in spec['reading_note']
+        assert origin['note'] == ('Not offered as a start: Islet cradle, Islet town. They lie on '
+                                  'islands or strips of coast too small to trace a journey across.')
+    assert 'Not offered' not in spec['reading_note']
+    assert english(origin['i18n']['note']) == origin['note']
     assert origin['default'] == offered[0]
     for key in offered:
         result = scenarios.calculate(view, fields, str(directory), 6371, key)
@@ -142,6 +149,17 @@ def test_every_offered_origin_draws_and_the_rest_are_explained(saved, view):
             scenarios.calculate(view, fields, str(directory), 6371, key)
     # A reading with no origin named starts at the catalogue's default.
     scenarios.calculate(view, fields, str(directory), 6371, None)
+
+
+def test_a_long_left_out_list_names_the_first_few_and_counts_the_rest():
+    parameter = scenarios._noted({'key': 'origin'}, [f'Isle {n}' for n in range(1, 34)])
+    assert parameter['note'] == ('Not offered as a start: Isle 1, Isle 2, Isle 3, Isle 4, Isle 5 '
+                                 'and 28 more. They lie on islands or strips of coast too small '
+                                 'to trace a journey across.')
+    assert say(parameter['note'], 'de').startswith(
+        'Nicht als Ausgangspunkte angeboten: Isle 1, Isle 2, Isle 3, Isle 4, Isle 5 und 28 weitere.')
+    # Nothing left out, nothing said.
+    assert 'note' not in scenarios._noted({'key': 'origin'}, [])
 
 
 def test_offered_and_drawn_share_one_start_test(saved, monkeypatch):

@@ -13,6 +13,7 @@ import numpy as np
 
 from .graph_routes import shortest_paths
 from .manifest import load_json
+from .ui_text import Text, messages
 
 HUMAN_VIEWS = {"human_migration", "stone_age", "bronze_age", "iron_age"}
 ROUTE_VIEWS = {"human_migration", "bird_migration", "whale_migration"}
@@ -52,8 +53,9 @@ def places(world_dir):
 def parameters(world_dir, view_id, fields):
     """Offer only origins the drawing can start from (see ``can_start``).
 
-    Origins left out are counted in the parameter's ``note``, in plain words,
-    so the author learns why a settlement or realm is missing from the list.
+    Origins left out are named in the parameter's ``note``, in plain words,
+    so the author learns which settlements or realms are missing from the
+    list and why; the picker shows it beside itself.
     """
     if view_id in HUMAN_VIEWS:
         settlements = places(world_dir)
@@ -64,7 +66,8 @@ def parameters(world_dir, view_id, fields):
             return None
         parameter = dict(key="origin", label="Starting settlement", default=origins[0]["key"],
                          options=[{k: row[k] for k in ("key", "label")} for row in origins])
-        return [_noted(parameter, len(settlements) - len(origins), "settlement")]
+        offered = {row["key"] for row in origins}
+        return [_noted(parameter, [row["label"] for row in settlements if row["key"] not in offered])]
     if view_id == "spheres_of_influence":
         names = (summary(world_dir).get("names") or {}).get("realms") or {}
         native_land = np.asarray(fields["land"], bool)
@@ -74,22 +77,38 @@ def parameters(world_dir, view_id, fields):
         starts = [x for x in ids if can_start(passable, realms[x])]
         if not starts:
             return None
-        options = [dict(key=str(x), label=str(names.get(f"C{x + 1}") or f"Realm {x + 1}")) for x in starts]
+
+        def label(x):
+            return str(names.get(f"C{x + 1}") or f"Realm {x + 1}")
+        options = [dict(key=str(x), label=label(x)) for x in starts]
         parameter = dict(key="origin", label="Influencing realm", default=options[0]["key"], options=options)
-        return [_noted(parameter, len(ids) - len(starts), "realm")]
+        return [_noted(parameter, [label(x) for x in ids if x not in starts])]
     if view_id in {"bird_migration", "whale_migration"}:
         return [dict(key="season", label="Journey direction", default="spring",
                      options=[dict(key=key, label=value) for key, value in SEASONS])]
     return []
 
 
-def _noted(parameter, left_out, noun):
-    if left_out == 1:
-        parameter["note"] = (f"One {noun} is not offered as a start: it lies on an island "
-                             "or a strip of coast too small to trace a journey across.")
-    elif left_out > 1:
-        parameter["note"] = (f"{left_out} {noun}s are not offered as a start: they lie on islands "
-                             "or strips of coast too small to trace a journey across.")
+#: How many left-out origins a note names before it counts the rest.
+NOTE_NAMES = 5
+
+
+def _noted(parameter, left_out):
+    """Name the origins ``left_out`` and say why, in the reader's language
+    (world/ui_text.py; the names are the author's)."""
+    if not left_out:
+        return parameter
+    names = ", ".join(left_out[:NOTE_NAMES])
+    if len(left_out) > NOTE_NAMES:
+        names = Text("{names} and {count} more", names=names, count=len(left_out) - NOTE_NAMES)
+    if len(left_out) == 1:
+        note = Text("Not offered as a start: {names}. It lies on an island or a strip of coast "
+                    "too small to trace a journey across.", names=names)
+    else:
+        note = Text("Not offered as a start: {names}. They lie on islands or strips of coast "
+                    "too small to trace a journey across.", names=names)
+    parameter["note"] = note
+    parameter["i18n"] = messages(parameter, ("note",))
     return parameter
 
 
