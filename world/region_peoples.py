@@ -101,12 +101,16 @@ MAX_PLACES = 2000
 #: bound above that spread, keep all but those few.
 HOLD_MARGIN = 0.10
 HOLD_HEIGHT_M = 100.0
-#: What the settling reads of the world's summary.
-SUMMARY_READ = ("names", "cradles", "secondary_centres", "towns", "suitability_scale")
 #: Earlier records kept by their inputs, so an undo settles the region as
 #: it was.
 HISTORY_DIR = "peoples-history"
 HISTORY_KEPT = 4
+#: What the settling read of the world under the region when it was last
+#: settled: the reference its next reads are measured against
+#: (region_generation.reads_hold), so a rebuild after an edit far away,
+#: which moves every cell's soils and the world's scale a little, keeps
+#: the region's peoples as they were.
+WORLD_READS_NAME = "peoples-inputs.npz"
 
 TIERS = ("town", "village", "hamlet")
 #: How far apart places of one tier stand on the best ground (km): a market
@@ -1568,10 +1572,145 @@ def _lore_text(place: Mapping[str, Any]) -> str:
 # Building the record
 # ---------------------------------------------------------------------------
 
-def _inputs(world_dir: str, rid: str, level: str) -> Tuple[str, Dict[str, Any]]:
+def _capitals(world_dir: str, summary: Mapping[str, Any]) -> set:
+    """The ids of the world's realm capitals (its lore's, else its founding
+    hearths)."""
+    from .manifest import read_json
+    from .provinces import capitals as lore_capitals
+    lore = read_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
+    try:
+        capitals = set(lore_capitals(lore, summary))
+    except (TypeError, ValueError, KeyError):
+        capitals = set()
+    # A world without lore realms: its founding hearths are its capitals.
+    return capitals or {f"C{i}" for i in range(1, len(summary.get("cradles") or []) + 1)}
+
+
+def _stat(path: str) -> Optional[Tuple[int, int]]:
+    try:
+        held = os.stat(path)
+    except OSError:
+        return None
+    return held.st_mtime_ns, held.st_size
+
+
+_WORLD_READS: "OrderedDict[tuple, Dict[str, Any]]" = OrderedDict()
+
+
+def _world_reads(world_dir: str, rid: str, level: str, built: Mapping[str, Any]
+                 ) -> Dict[str, Any]:
+    """What the settling reads of the world, cut to the world's cells under
+    the region's first step and a margin round it (``_crop_for_bounds``):
+
+    * ``local``, read exactly: the world's settlements on those cells (where
+      it put them, their names, which are capitals), the names and tongues
+      of the realms there, the crops of the farming hearths there, and the
+      author's drawing;
+    * ``reads``, read within a tolerance (region_generation.reads_hold): the
+      world's soils, tree cover, resources, biomes, realms and farming
+      hearths on those cells, and the world's suitability scale.
+
+    A rebuild after an edit far away renames and moves the world's places
+    elsewhere and nudges every cell's soils and the scale: none of that
+    settles the region again. The names the world uses elsewhere are not
+    read: a region's own names were drawn clear of them when it was settled,
+    and a place held after an edit keeps its name whatever the world has
+    named since. Kept in memory by the world files' identity."""
+    from .continent_places import SETTLEMENT_GROUPS
+    from .manifest import read_json
+    from .region_generation import _crop_for_bounds, _numbers
+    paths = {name: os.path.join(world_dir, name)
+             for name in ("world_data.npz", "world_summary.json", "world_lore.json",
+                          "domestication.json")}
+    first = dict((built.get("steps") or [{}])[0])
+    first.pop("tiles", None)
+    spec = rm.read_spec(world_dir, rid)
+    stamp = (os.path.realpath(world_dir), rid, level,
+             tuple(_stat(path) for path in paths.values()),
+             json.dumps([first, spec.get("extent"), spec.get("drawing")], sort_keys=True,
+                        default=str))
+    with _LOCK:
+        held = _WORLD_READS.get(stamp)
+        if held is not None:
+            _WORLD_READS.move_to_end(stamp)
+            return held
+    plan = rm.plan_level(world_dir, spec, level)
+    sf = plan["steps"][0]
+    grid = plan["grid"]
+    with np.load(paths["world_data.npz"], allow_pickle=False) as data:
+        fields = {name: np.asarray(data[name]) for name in (*WORLD_SMOOTH, *WORLD_NEAREST)
+                  if name in data.files}
+    crop = _crop_for_bounds(sf.frame, (0, sf.frame.h, 0, sf.frame.w), grid, fields)
+    row0, row1, col0, ncols = (int(crop[k]) for k in ("row0", "row1", "col0", "ncols"))
+    summary = read_json(paths["world_summary.json"], {}) or {}
+    names = summary.get("names") or {}
+    capitals = _capitals(world_dir, summary)
+    places = []
+    for group, prefix, _kind in SETTLEMENT_GROUPS:
+        for index, row in enumerate(summary.get(group) or [], 1):
+            if not isinstance(row, Mapping) or row.get("row") is None:
+                continue
+            r, c = int(row["row"]), int(row["col"])
+            if not (row0 <= r < row1 and (c - col0) % grid.w < ncols):
+                continue
+            place_id = f"{prefix}{index}"
+            places.append({"id": place_id, "capital": place_id in capitals,
+                           "name": (names.get("cities") or {}).get(place_id),
+                           **{k: row.get(k) for k in ("row", "col", "lat", "lon", "port",
+                                                      "name")}})
+    cut = crop["fields"]
+    realms = sorted({int(v) for v in np.unique(cut["realm"]) if v >= 0}) \
+        if "realm" in cut else []
+    families = names.get("languages") or {}
+    intent = names.get("language_intent") or {}
+    crops = read_json(paths["domestication.json"], {}) or {}
+    centres = list(crops.get("centres") or [])
+    crop_names = {str(c.get("id")): c.get("name") for c in crops.get("crops") or []
+                  if isinstance(c, Mapping)}
+    hearths = {}
+    if "farming_origin" in cut:
+        for origin in sorted({int(v) for v in np.unique(cut["farming_origin"]) if v >= 0}):
+            founders = (list(centres[origin].get("founder_crops") or [])
+                        if origin < len(centres) and isinstance(centres[origin], Mapping)
+                        else None)
+            hearths[str(origin)] = [founders, [crop_names.get(str(k)) for k in founders or []]]
+    local = {"crop": {k: crop[k] for k in ("height", "width", "radius_km", "row0", "row1",
+                                           "col0", "ncols")},
+             "places": places,
+             "realms": {f"C{v + 1}": [(names.get("realms") or {}).get(f"C{v + 1}"),
+                                      families.get(f"C{v + 1}")] for v in realms},
+             # The tongue a place off every realm is named in.
+             "ancient": intent.get("ancient_family") or next(
+                 (v for v in families.values() if v), None),
+             "hearths": hearths, "drawing": spec.get("drawing")}
+    statistics: Dict[str, float] = {}
+    scale = _numbers(summary.get("suitability_scale"), "suitability_scale", statistics)
+    arrays = {f"world/{name}": np.asarray(value) for name, value in sorted(cut.items())}
+    reads = {"key": _key(PEOPLES_ALGORITHM, local["crop"], scale, sorted(arrays)),
+             "arrays": arrays, "statistics": statistics}
+    out = {"local": local, "reads": reads}
+    with _LOCK:
+        _WORLD_READS[stamp] = out
+        while len(_WORLD_READS) > _KEPT:
+            _WORLD_READS.popitem(last=False)
+    return out
+
+
+def world_reads_path(world_dir: str, rid: str, level: str) -> str:
+    from .region_generation import level_dir
+    return os.path.join(level_dir(world_dir, rid, level), WORLD_READS_NAME)
+
+
+def _inputs(world_dir: str, rid: str, level: str, *, keep: bool = False
+            ) -> Tuple[str, Dict[str, Any]]:
+    """The key of what the settling reads, and the region's build record.
+    The world under the region is read by :func:`_world_reads`; with
+    ``keep`` (a settling about to run), what it reads now becomes the
+    reference when the one kept no longer holds."""
+    from .continent_generation import file_digest
     from .freshness import file_hash
     from .manifest import read_json
-    from .region_generation import build_path
+    from .region_generation import build_path, reads_hold, write_reads
     from .continent_labels import TILE_PX
     rm.read_spec(world_dir, rid)
     built = read_json(build_path(world_dir, rid, level), None)
@@ -1580,14 +1719,8 @@ def _inputs(world_dir: str, rid: str, level: str) -> Tuple[str, Dict[str, Any]]:
     tiles = [[t.get("id"), t.get("digest"), t.get("water_digest")]
              for s in built.get("steps") or [] for t in s.get("tiles") or []]
     files = {}
-    for name in ("world_config.json", "world_brief.json", "domestication.json"):
-        path = os.path.join(world_dir, name)
-        files[name] = file_hash(path) if os.path.isfile(path) else None
-    # Of the summary, what the settling reads: a rebuild's timings in it do
-    # not make the region's peoples stale, and an undone edit finds them
-    # as they were.
-    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
-    files["world_summary.json"] = {name: summary.get(name) for name in SUMMARY_READ}
+    path = os.path.join(world_dir, "world_brief.json")
+    files["world_brief.json"] = file_hash(path) if os.path.isfile(path) else None
     # The config names the world's own folder (out_dir, an imported map's
     # path), which a kept previous version or a moved world rewrites; the
     # peoples read none of it, so its paths are left out of the key.
@@ -1595,8 +1728,17 @@ def _inputs(world_dir: str, rid: str, level: str) -> Tuple[str, Dict[str, Any]]:
     if isinstance(config, Mapping):
         files["world_config.json"] = _key({key: value for key, value in config.items()
                                            if not (isinstance(value, str) and os.path.isabs(value))})
-    key = _key(PEOPLES_ALGORITHM, SCHEMA_VERSION, rid, level, TILE_PX,
-               (built.get("world") or {}).get("generation_digest"), tiles, files)
+    world = _world_reads(world_dir, rid, level, built)
+    reference = world_reads_path(world_dir, rid, level)
+    held = reads_hold(reference, world["reads"])
+    if keep and not held:
+        write_reads(reference, world["reads"])
+        held = True
+    # The reference's own bytes while the world's cells hold within it: a
+    # world that moved past it reads as no settling made yet.
+    measured = file_digest(reference) if held else "moved"
+    key = _key(PEOPLES_ALGORITHM, SCHEMA_VERSION, rid, level, TILE_PX, tiles, files,
+               world["local"], measured)
     return key, built
 
 
@@ -1620,13 +1762,16 @@ def build(world_dir: str, rid: str, level: str, *,
     """Settle a built region map and keep the record. Returns it."""
     from .config import load_saved_config
     from .manifest import read_json
-    from .provinces import capitals as lore_capitals
     progress = progress or (lambda _fraction, _label: None)
     log = log or (lambda _line: None)
     started = time.perf_counter()
     timings: Dict[str, float] = {}
-    key, built = _inputs(world_dir, rid, level)
+    key, built = _inputs(world_dir, rid, level, keep=True)
     previous = read_json(peoples_path(world_dir, rid, level), None)
+    if isinstance(previous, Mapping) and previous.get("inputs") == key:
+        # Settled from what it reads now (an edit far away): kept as it is.
+        progress(1.0, "The region's peoples are settled")
+        return dict(previous)
     remembered = read_json(_history_path(world_dir, rid, level, key), None)
     if isinstance(remembered, Mapping) and remembered.get("inputs") == key:
         # Settled from these very inputs before (an edit taken back): the
@@ -1659,13 +1804,7 @@ def build(world_dir: str, rid: str, level: str, *,
     suit = suitability(ground, cfg, scale)
     lap("suitability_seconds")
     progress(0.15, "Placing towns, villages and hamlets…")
-    lore = read_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
-    try:
-        capitals = set(lore_capitals(lore, summary))
-    except (TypeError, ValueError, KeyError):
-        capitals = set()
-    # A world without lore realms: its founding hearths are its capitals.
-    capitals = capitals or {f"C{i}" for i in range(1, len(summary.get("cradles") or []) + 1)}
+    capitals = _capitals(world_dir, summary)
     held = hold_places(previous, ground, suit)
     held_ids = {p["id"] for p in held}
     # A region built from the author's own map has the author's towns for

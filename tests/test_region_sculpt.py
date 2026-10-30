@@ -287,8 +287,9 @@ def _drift_like_a_rebuild(world, far_cell=None):
         else:
             moved = value * (1.0 + rng.uniform(-3e-5, 3e-5, value.shape))
         arrays[name] = moved.astype(value.dtype)
-    arrays["drainage_basin_id"] = np.where(arrays["drainage_basin_id"] > 0,
-                                           arrays["drainage_basin_id"] * 3 + 11, 0)
+    if "drainage_basin_id" in arrays:
+        arrays["drainage_basin_id"] = np.where(arrays["drainage_basin_id"] > 0,
+                                               arrays["drainage_basin_id"] * 3 + 11, 0)
     if far_cell is not None:
         arrays["elevation"].flat[far_cell] += 400.0
     np.savez_compressed(world / "world_data.npz", **arrays)
@@ -326,6 +327,78 @@ def test_a_far_edit_rebuilds_no_tile_and_leaves_the_region_its_bytes(
     assert _level_bytes(world, rid) == held
     assert rg.level_status(str(world), rm.read_spec(str(world), rid), "standard")["status"] \
         == "generated"
+
+
+def _level_files(world, rid):
+    """Every file of the region's level but its build record (which names
+    the world it was checked against), by path."""
+    import hashlib
+    import os
+    root = world / "regions" / rid / "standard"
+    out = {}
+    for base, _dirs, files in os.walk(root):
+        for name in files:
+            path = os.path.join(base, name)
+            if os.path.relpath(path, root) != rg.BUILD_NAME:
+                with open(path, "rb") as handle:
+                    out[os.path.relpath(path, root)] = hashlib.sha256(handle.read()).hexdigest()
+    return out
+
+
+def test_a_far_edit_keeps_the_regions_peoples_without_settling_them_again(
+        tmp_path, small_levels, monkeypatch):  # noqa: F811
+    from tests.test_region_peoples import _settled_world
+    from world import region_peoples as rp
+    world, rid = _settled_world(tmp_path)
+    # A procedural step keeps only the water of the simulated step above it
+    # that it reads: its rivers and lakes, not its groundwater.
+    steps = _steps(world, rid)
+    under = [sf for above, sf in zip(steps, steps[1:])
+             if above.kind == "simulated" and sf.kind == "procedural"]
+    assert under
+    for sf in under:
+        for tile in sf.tiles:
+            with np.load(rg.inputs_path(str(world), rid, "standard", sf.step, "build",
+                                        tile["id"])) as reads:
+                assert "above/discharge_mean_m3s" in reads.files
+                assert "above/depth_to_water_m" not in reads.files
+    summary_path = world / "world_summary.json"
+    summary = json.loads(summary_path.read_text())
+    summary["suitability_scale"] = {"raw": [0.0, 1.0]}
+    summary_path.write_text(json.dumps(summary))
+    first = rp.build(str(world), rid, "standard")
+    held = _level_files(world, rid)
+    # The world rebuilt after an edit on the far side of the planet: every
+    # cell moved a little, the far cell raised, a town founded and things
+    # named far away, its scale nudged and its timings new.
+    far = {"id": "edit_far", "mode": "delta", "lat": -40.0, "lon": 0.0, "radius_km": 300.0,
+           "delta_m": 400.0}
+    _drift_like_a_rebuild(world, far_cell=60 * 144 + 72)
+    (world / "overrides.json").write_text(json.dumps({"elevation_nudges": [far]}))
+    summary["towns"].append({"row": 60, "col": 72, "lat": -40.2, "lon": 0.3, "port": False})
+    summary["names"]["cities"]["t2"] = "Farhaven"
+    summary["names"]["rivers"] = {"R9": "Long Water"}
+    summary["suitability_scale"] = {"raw": [0.0, 1.003]}
+    summary["timings"] = {"total_seconds": 12.5}
+    summary_path.write_text(json.dumps(summary))
+    record = rg.generate(str(world), rid, "standard", workers=1, room=_room())
+    assert all(row["built"] == 0 for row in record["measured"]["by_step"])
+    assert rp.status(str(world), rid, "standard") == "fresh"
+
+    def settled_again(*_args, **_kwargs):
+        raise AssertionError("the region's peoples were settled again")
+
+    monkeypatch.setattr(rp, "place_settlements", settled_again)
+    again = rp.build(str(world), rid, "standard")
+    assert json.loads(json.dumps(again, sort_keys=True)) == \
+        json.loads(json.dumps(first, sort_keys=True))
+    assert _level_files(world, rid) == held
+    monkeypatch.undo()
+    # A town of the world's own founded inside the region settles it again.
+    summary["towns"].append({"row": 35, "col": 143, "lat": 2.1, "lon": 179.2,
+                              "port": False})
+    summary_path.write_text(json.dumps(summary))
+    assert rp.status(str(world), rid, "standard") == "stale"
 
 
 def test_a_near_edit_rebuilds_the_tiles_it_reaches_and_matches_a_fresh_build(
