@@ -65,6 +65,23 @@ This note grows as the work lands.
   level, from the tiles it builds and how many it builds at once, so
   Standard, High and Ultra no longer all read 900 MB. The figure is the
   whole build's memory at its busiest moment.
+- Create › A region shows each place it offers as a sharp picture: the
+  ground in and around the region is refined to the card's own size, with
+  its relief, coast and rivers, where it was a blurred smear of the planet
+  before.
+- The places offered for a region now say which of your asks each one meets
+  ("Meets all you asked", "Meets 2 of 3") instead of a "100% match" every
+  card shared.
+- The planet a region is searched on is now part of the region world: it no
+  longer appears in the Library, its search, the storage panel or the title
+  screen, no "world ready" message is shown for it, and a planet searched
+  for an earlier description is cleared away. A region world's card and
+  title-screen picture show only its region. "Show the planet" in the
+  region's map bar shows the planet when you ask for it.
+- Create › A region offers two ways in: Describe it (your description, then
+  places that fit) and Draw it, which opens the blank canvas already set to
+  "A region at its true size" at the size and latitude you chose, with your
+  description carried to its versions.
 
 ## Imported and drawn worlds
 
