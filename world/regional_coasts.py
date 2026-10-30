@@ -185,25 +185,31 @@ class CoastShape:
     report: Dict[str, Any] = field(default_factory=dict)
 
 
-def guard(values, *, keep_land, keep_sea, held, sea_level, shaped=None):
+#: How far above the datum the guard keeps interior land, and below it open
+#: sea, metres.
+GUARD_MARGIN_M = 1.0
+
+
+def guard(values, *, keep_land, keep_sea, held, sea_level, shaped=None,
+          margin=GUARD_MARGIN_M):
     """The coast guard: interior land stays land and open sea stays sea,
     except what the coast forms drowned (held at its floor) and what the sea
     built (held at its top). A hollow below the datum the parent holds as
     land (``held``) keeps its own depth."""
     low, high = bounds(keep_land=keep_land, keep_sea=keep_sea, held=held,
-                       sea_level=sea_level, shaped=shaped)
+                       sea_level=sea_level, shaped=shaped, margin=margin)
     return np.minimum(np.maximum(values, low), high)
 
 
-def bounds(*, keep_land, keep_sea, held, sea_level, shaped=None):
+def bounds(*, keep_land, keep_sea, held, sea_level, shaped=None, margin=GUARD_MARGIN_M):
     """The coast guard as each cell's least and greatest height (minus and
     plus infinity where it sets none): ``guard`` is the values clipped to them."""
     low = np.full(keep_land.shape, -np.inf)
     high = np.full(keep_land.shape, np.inf)
     water = np.zeros(keep_land.shape, dtype=bool) if shaped is None else shaped.water
     raised = None if shaped is None else shaped.raised
-    low = np.where(keep_land & ~held & ~water, sea_level + 1.0, low)
-    high = np.where(keep_sea if raised is None else keep_sea & ~raised, sea_level - 1.0, high)
+    low = np.where(keep_land & ~held & ~water, sea_level + margin, low)
+    high = np.where(keep_sea if raised is None else keep_sea & ~raised, sea_level - margin, high)
     if raised is not None:
         low = np.where(raised, np.maximum(low, shaped.top), low)
     if shaped is not None:
@@ -211,7 +217,8 @@ def bounds(*, keep_land, keep_sea, held, sea_level, shaped=None):
     return low, high
 
 
-def settle(z, target, factor, *, keep_land, keep_sea, held, sea_level, shaped, coarse_land):
+def settle(z, target, factor, *, keep_land, keep_sea, held, sea_level, shaped, coarse_land,
+           margin=GUARD_MARGIN_M, conserve=None):
     """The finished ground: each parent cell's mean put back exactly
     (``target``) with the coast guard kept, and the coast tidied at the
     parent's scale. Rounds, each ending exact
@@ -227,12 +234,17 @@ def settle(z, target, factor, *, keep_land, keep_sea, held, sea_level, shaped, c
     lowest first, a metre under. Returns the ground and what was done.
 
     The cells the coast forms hold (``shaped.hold``) keep their heights,
-    unless every cell of their parent cell is held."""
+    unless every cell of their parent cell is held.
+
+    ``margin`` is the guard's (:data:`GUARD_MARGIN_M`), and the metre pools
+    are lifted and land sunk by. ``conserve`` keeps the means (by default
+    ``conserve_within``, which clips to the bounds)."""
     import cv2
     from .regional_deposits import _open_lagoons
     from .regional_refinement_geometry import conserve_within
+    conserve_within = conserve or conserve_within
     low, high = bounds(keep_land=keep_land, keep_sea=keep_sea, held=held,
-                       sea_level=sea_level, shaped=shaped)
+                       sea_level=sea_level, shaped=shaped, margin=margin)
     fixed = None if shaped is None else shaped.hold
     edge = np.zeros(z.shape, dtype=bool)
     edge[0, :] = edge[-1, :] = edge[:, 0] = edge[:, -1] = True
@@ -265,7 +277,7 @@ def settle(z, target, factor, *, keep_land, keep_sea, held, sea_level, shaped, c
         if shaped is None:
             return None
         lifted = np.zeros(z.shape, dtype=bool) if shaped.raised is None else shaped.raised
-        return (np.where(lifted, sea_level + 1.0, low),
+        return (np.where(lifted, sea_level + margin, low),
                 np.where(shaped.water, sea_level - MIN_DEPTH_M, high))
 
     z = conserve_within(z, target, factor, low, high, fixed=fixed, loose=loose())
@@ -324,8 +336,8 @@ def settle(z, target, factor, *, keep_land, keep_sea, held, sea_level, shaped, c
         report["rounds"] += 1
         report["pool_cells_lifted"] += int(pools.sum())
         report["sea_cells_sunk"] += int(sink.sum())
-        low = np.where(pools, sea_level + 1.0, np.where(cut, -np.inf, low))
-        high = np.where(cut | sink, np.minimum(high, sea_level - 1.0), high)
+        low = np.where(pools, sea_level + margin, np.where(cut, -np.inf, low))
+        high = np.where(cut | sink, np.minimum(high, sea_level - margin), high)
         z = conserve_within(z, target, factor, low, high, fixed=fixed, loose=loose())
     report["closed_sea_left"] = int((kept & (z <= sea_level) & ~held).sum())
     return z, report

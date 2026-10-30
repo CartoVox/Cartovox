@@ -258,6 +258,157 @@ def _bounded_shift(z, target, free, lo, hi, steps: int = 60):
     return 0.5 * (below + above)
 
 
+#: A cell on the wrong side of its bound (land the coast rules made sea, or
+#: sea they made land) is put inside it by this share of how far out it
+#: was, so such cells keep their differences rather than all sitting on
+#: the bound.
+WRONG_SIDE_SHARE = 0.25
+#: Metres of room above (or below) a bound at which a cell moves about as
+#: far as the correction asks; a cell with less moves in proportion to its
+#: room as the correction presses it toward the bound.
+ROOM_SOFTNESS_M = 5.0
+#: The least room a detail is eased into, metres.
+ROOM_MIN_M = 0.05
+
+
+def _room_after(room, t):
+    """A cell's room after a correction ``t`` away from its bound (negative:
+    toward it), and its rate of change: ``room * exp(t / (room + softness))``
+    toward the bound, so a cell nears the bound but never reaches it and
+    cells near it keep their ratios; ``room + t`` away from it, as
+    ``conserve`` moves every cell."""
+    toward = t < 0.0
+    shrink = np.exp(np.minimum(t, 0.0) / (room + ROOM_SOFTNESS_M))
+    return (np.where(toward, room * shrink, room + t),
+            np.where(toward, room / (room + ROOM_SOFTNESS_M) * shrink, 1.0))
+
+
+def conserve_by_room(z: np.ndarray, block: np.ndarray, goal: np.ndarray, low: np.ndarray,
+                     high: np.ndarray, spread, *, free: np.ndarray = None,
+                     iterations: int = 6) -> np.ndarray:
+    """Every block's mean put back to ``goal`` with no cell pressed onto its
+    bound: ``conserve_within`` without its clipping.
+
+    Clipping a smooth correction to the coast's bounds sets every cell it
+    stops to the same height. A block of land or sea at its bound is then
+    flat, and the finer step under it can only be flat too, so the step's
+    cell outlines show as flat squares on low coasts and shallow seas. Here
+    each cell is moved by one smooth correction, as ``conserve`` moves it,
+    except that a cell kept above ``low`` (land) or below ``high`` (sea)
+    and pressed toward that bound moves by less the less room it has
+    (:func:`_room_after`): none reaches its bound, and cells near it keep
+    their pattern. A cell found on the wrong side of its bound is first put
+    inside it by :data:`WRONG_SIDE_SHARE` of its distance out.
+
+    ``z``, ``block``, ``low``, ``high`` and ``free`` have one value per fine
+    cell; ``block`` numbers each cell's block, ``goal.size`` for a cell of
+    none (left as it is). ``spread(values)`` gives each fine cell a smooth
+    reading of one value per block (bilinear between block centres), so the
+    correction has no block outlines; the last of it is taken out per block
+    exactly, by bisection, as ``conserve_within`` does. What no correction
+    can reach goes on the block's free cells regardless, so every block is
+    exact. ``free`` cells move; the rest keep their heights.
+    """
+    shape = np.shape(z)
+    goal = np.asarray(goal, dtype=float).ravel()
+    count = goal.size
+    block = np.asarray(block, dtype=np.int64).ravel()
+    start = np.asarray(z, dtype=float).ravel().copy()
+    lo = np.broadcast_to(np.asarray(low, dtype=float), shape).ravel()
+    hi = np.broadcast_to(np.asarray(high, dtype=float), shape).ravel()
+    free = (np.ones(start.size, dtype=bool) if free is None
+            else np.asarray(free, dtype=bool).ravel().copy())
+    free &= block < count
+    below = free & np.isfinite(lo)
+    above = free & np.isfinite(hi) & ~below
+    plain = free & ~below & ~above
+    start = np.where(below & (start < lo), lo + (lo - start) * WRONG_SIDE_SHARE, start)
+    start = np.where(above & (start > hi), hi - (start - hi) * WRONG_SIDE_SHARE, start)
+    room = np.where(below, start - lo, np.where(above, hi - start, 0.0))
+    # Land is pressed toward its bound by a negative correction, sea by a
+    # positive one.
+    side = np.where(below, 1.0, np.where(above, -1.0, 0.0))
+    bound = np.where(below, lo, np.where(above, hi, 0.0))
+    cells = np.bincount(block, minlength=count + 1)[:count].astype(float)
+    present = cells > 0
+
+    def value(t, at=slice(None)):
+        moved, _ = _room_after(room[at], side[at] * t)
+        out = np.where(plain[at], start[at] + t, bound[at] + side[at] * moved)
+        return np.where(free[at], out, start[at])
+
+    def rate(t, at=slice(None)):
+        _, gain = _room_after(room[at], side[at] * t)
+        return np.where(plain[at], 1.0, np.where(free[at] & (side[at] != 0.0), gain, 0.0))
+
+    def mean(values, at=slice(None)):
+        return np.bincount(block[at], weights=values, minlength=count + 1)[:count] \
+            / np.maximum(cells, 1.0)
+
+    # The smooth passes spread each block's residual as ``conserve`` does;
+    # a block whose cells are pressed toward their bounds moves less than
+    # its residual and is finished by the exact step.
+    t = np.zeros(start.size)
+    for _ in range(int(iterations)):
+        residual = np.where(present, goal - mean(value(t)), 0.0)
+        t = t + np.where(free, np.asarray(spread(residual), dtype=float).ravel(), 0.0)
+    result = value(t)
+    # The exact step: each block still off its goal gets the one further
+    # correction that brings its mean there, by bisection (the mean only
+    # grows with it).
+    residual = np.where(present, goal - mean(result), 0.0)
+    off = present & (np.abs(residual) > 1e-9 * (1.0 + np.abs(goal)))
+    at = np.flatnonzero(np.r_[off, False][block])
+    if at.size:
+        t_at = t[at]
+        slope = mean(rate(t_at, at), at)
+        widest = np.zeros(count + 1)
+        np.maximum.at(widest, block[at], np.where(free[at], room[at] + np.abs(t_at), 0.0))
+        span = np.minimum(4.0 * np.abs(residual) / np.maximum(slope, 1e-6)
+                          + 60.0 * (widest[:count] + ROOM_SOFTNESS_M) + 1.0, 1e12)
+        lower, upper = -span, span
+        owner = block[at]
+        for _ in range(60):
+            middle = 0.5 * (lower + upper)
+            short = mean(value(t_at + middle[owner], at), at) < goal
+            lower = np.where(short, middle, lower)
+            upper = np.where(short, upper, middle)
+        result[at] = value(t_at + (0.5 * (lower + upper))[owner], at)
+        # What no correction could reach goes on the free cells regardless.
+        left = np.where(off, goal - mean(result[at], at), 0.0)
+        share = mean(free[at].astype(float), at)
+        extra = np.where(share > 0.0, left / np.maximum(share, 1e-9), 0.0)
+        result[at] = result[at] + np.where(free[at], extra[owner], 0.0)
+    both = below & np.isfinite(hi)
+    result = np.where(both, np.minimum(result, hi), result)
+    return result.reshape(shape)
+
+
+def conserve_within_room(fine: np.ndarray, coarse: np.ndarray, factor: int, low: np.ndarray,
+                         high: np.ndarray, *, fixed: np.ndarray = None, loose=None,
+                         iterations: int = 6) -> np.ndarray:
+    """:func:`conserve_within`'s blocks of ``factor`` by ``factor`` cells,
+    kept by :func:`conserve_by_room`. A block with no free cell moves all
+    its cells. (``loose`` is not needed: no cell is clipped, and what the
+    bounds cannot hold goes on the block's cells regardless.)"""
+    coarse = np.asarray(coarse, dtype=float)
+    rows, cols = coarse.shape
+    height, width = np.shape(fine)
+    block = ((np.arange(height)[:, None] // factor) * cols
+             + (np.arange(width)[None, :] // factor))
+    free = np.ones((height, width), dtype=bool) if fixed is None \
+        else ~np.asarray(fixed, dtype=bool)
+    some = np.bincount(block.ravel(), weights=free.ravel().astype(float),
+                       minlength=rows * cols) > 0
+    free = free | ~some[block]
+
+    def spread(values):
+        return ds._bilinear(np.asarray(values, dtype=float).reshape(rows, cols), factor)
+
+    return conserve_by_room(fine, block, coarse.ravel(), low, high, spread, free=free,
+                            iterations=iterations)
+
+
 def _neighbourhood(field: np.ndarray, reducer) -> np.ndarray:
     """3 x 3 reduction with the window's edges repeated outward."""
     padded = np.pad(field, 1, mode="edge")

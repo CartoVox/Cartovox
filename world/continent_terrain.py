@@ -42,7 +42,14 @@ import numpy as np
 from . import downscale as ds
 from . import regional_coasts as coasts
 from .continent_tiles import TileWindow, WorldCrop, coordinate_fbm
-from .regional_refinement_geometry import _neighbourhood, conserve
+from .regional_refinement_geometry import (
+    ROOM_MIN_M,
+    WRONG_SIDE_SHARE,
+    _neighbourhood,
+    conserve,
+    conserve_by_room,
+    conserve_within_room,
+)
 from .regional_refinement_hydrology import (
     FLOW_PATH_MIN_CELLS,
     FLOW_PATH_WEIGHT,
@@ -73,6 +80,10 @@ FIELDS = tuple(dict.fromkeys(("elevation", *SMOOTH_FIELDS, *NEAREST_FIELDS, *WAT
 #: The sea floor given to parent blocks past the antipode's circle, which
 #: no point of the sphere reaches (only on a supercontinent's far corners).
 UNREACHED_DEPTH_M = -4000.0
+
+#: How far above the datum land is kept, and below it sea, metres: the coast
+#: guard's margin on a tile, and the world's means'.
+SHORE_MARGIN_M = 0.5
 
 #: How many erosion passes route the ground afresh. The rest cut on the
 #: drainage of the last routing: a few passes deepen the valleys the water
@@ -245,6 +256,42 @@ def _release(fields, crop: WorldCrop, row: int, col: int, cell_area_km2: float) 
 
 
 # ---------------------------------------------------------------------------
+# Heights near the datum
+# ---------------------------------------------------------------------------
+
+def within_room(detail: np.ndarray, smooth: np.ndarray, held: np.ndarray, factor: int,
+                coarse_land: np.ndarray, sea_level: float, margin: float) -> np.ndarray:
+    """``detail`` that fits between the smooth ground and the coast's bound.
+
+    Interior land must stay ``margin`` above the datum and open sea as far
+    below it. Detail larger than the room the smooth ground leaves would be
+    clipped there, every clipped cell at the same height: a low plain or a
+    shallow sea drawn flat, its edge the step's cell outlines. Here the
+    detail is eased into the room instead (``room * tanh(detail / room)``),
+    so low ground is gentle and its roughness grows smoothly with its height
+    above the shore, or the sea's depth below it. How much each cell is
+    eased is read smoothly from the parent cells' share of interior land
+    and open sea, so the easing has no block outlines either; the coast's
+    own band, where the detail draws the shore, is left as it is."""
+    room_land = np.maximum(smooth - (sea_level + margin), ROOM_MIN_M)
+    room_sea = np.maximum((sea_level - margin) - smooth, ROOM_MIN_M)
+    eased_land = room_land * np.tanh(detail / room_land)
+    eased_sea = room_sea * np.tanh(detail / room_sea)
+    inland = ds._bilinear(_neighbourhood(coarse_land, np.min).astype(float), factor)
+    offshore = ds._bilinear((~_neighbourhood(coarse_land, np.max)).astype(float), factor)
+    inland = np.where(held, 0.0, inland)
+    return detail + inland * (eased_land - detail) + offshore * (eased_sea - detail)
+
+
+def guard_by_room(values: np.ndarray, low: np.ndarray, high: np.ndarray) -> np.ndarray:
+    """The coast guard without clipping: a cell past its bound is put back
+    inside it by ``WRONG_SIDE_SHARE`` of how far out it was, so the cells it
+    stops keep their differences."""
+    values = np.where(values < low, low + (low - values) * WRONG_SIDE_SHARE, values)
+    return np.where(values > high, high - (values - high) * WRONG_SIDE_SHARE, values)
+
+
+# ---------------------------------------------------------------------------
 # The world's cells kept
 # ---------------------------------------------------------------------------
 
@@ -320,63 +367,35 @@ def keep_world_means(z: np.ndarray, window: TileWindow, crop: WorldCrop,
                      target: np.ndarray, low: np.ndarray, high: np.ndarray,
                      fixed: Optional[np.ndarray] = None, iterations: int = 6) -> np.ndarray:
     """``z`` with every world cell's mean over its fine cells put back to
-    ``target`` (crop-shaped), each fine cell kept between ``low`` and
-    ``high``: as ``regional_refinement_geometry.conserve_within``, with the
-    world's cells for blocks.
+    ``target`` (crop-shaped), land kept above ``low`` and sea below ``high``:
+    ``regional_refinement_geometry.conserve_by_room``, with the world's cells
+    for blocks.
 
-    The correction is spread smoothly first (each world cell's residual
-    read bilinearly between cell centres, so no world cell's outline shows),
-    then the last of it is taken out per world cell by the one shift of its
-    free cells that, clipped to the bounds, makes the mean exact. ``fixed``
-    cells keep their heights unless all of their world cell is fixed.
+    The correction is spread smoothly (read bilinearly between world cell
+    centres, so no world cell's outline shows), each cell moved in
+    proportion to its room above or below its bound, and the last of it is
+    taken out per world cell exactly. ``fixed`` cells keep their heights
+    unless all of their world cell is fixed. No cell is clipped to its
+    bound: a world cell kept at its bound would be flat, and every finer
+    step under it flat too.
     """
     row, col = crop.cell_of(window.lat, window.lon)
     blocks = crop.shape[0] * crop.shape[1]
     reached = window.reached.ravel()
     # Cells past the antipode's circle share one block of their own, never kept.
     block = np.where(reached, (row * crop.shape[1] + col).ravel(), blocks)
-    counts = np.bincount(block, minlength=blocks + 1).astype(float)
-    present = counts > 0
-    present[blocks] = False
-    goal = np.r_[np.asarray(target, dtype=float).ravel(), 0.0]
     free = np.ones(z.size, dtype=bool) if fixed is None else ~np.asarray(fixed, bool).ravel()
     free_count = np.bincount(block, weights=free.astype(float), minlength=blocks + 1)
     free = (free | (free_count[block] == 0)) & reached
-    lo = np.asarray(low, dtype=float).ravel()
-    hi = np.asarray(high, dtype=float).ravel()
     fy, fx = crop.local(window.lat, window.lon)
-    out = np.where(reached, np.clip(np.asarray(z, dtype=float).ravel(), lo, hi),
-                   np.asarray(z, dtype=float).ravel())
 
-    def mean(values):
-        return np.bincount(block, weights=values, minlength=blocks + 1) / np.maximum(counts, 1.0)
+    def spread(values):
+        return crop.bilinear(np.asarray(values, dtype=float).reshape(crop.shape), fy, fx)
 
-    def residual_of(values):
-        return np.where(present, goal - mean(values), 0.0)
-
-    for _ in range(int(iterations)):
-        spread = crop.bilinear(residual_of(out)[:blocks].reshape(crop.shape), fy, fx).ravel()
-        out = np.where(free, np.clip(out + spread, lo, hi), out)
-    # The exact step: each world cell's one shift of its free cells that,
-    # clipped to the bounds, brings its mean to the world's, by bisection
-    # (the clipped mean only grows with the shift).
-    share = np.bincount(block, weights=free.astype(float), minlength=blocks + 1) \
-        / np.maximum(counts, 1.0)
-    ground_range = float(np.ptp(out[reached])) if reached.any() else 0.0
-    span = np.abs(residual_of(out)) / np.maximum(share, 1e-9) + ground_range + 1.0
-    below, above = -span, span
-    for _ in range(60):
-        middle = 0.5 * (below + above)
-        trial = np.where(free, np.clip(out + middle[block], lo, hi), out)
-        short = mean(trial) < goal
-        below = np.where(short, middle, below)
-        above = np.where(short, above, middle)
-    shift = 0.5 * (below + above)
-    result = np.where(free, np.clip(out + shift[block], lo, hi), out)
-    # What the bounds could not take goes on the free cells regardless.
-    left = residual_of(result)
-    result = result + np.where(free, left[block] / np.maximum(share[block], 1e-9), 0.0)
-    return result.reshape(z.shape)
+    out = conserve_by_room(np.asarray(z, dtype=float), block,
+                           np.asarray(target, dtype=float).ravel(), low, high, spread,
+                           free=free, iterations=iterations)
+    return out.reshape(z.shape)
 
 
 # ---------------------------------------------------------------------------
@@ -454,15 +473,25 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
                               factor, None, pattern=noise(WEAR_SALT, 2))
     if worn is not None:
         detail = worn
-    z = conserve(ds._bilinear(coarse_z, factor) + detail, coarse_z, factor)
+    # A hollow below the datum the world holds as land keeps its own depth:
+    # the world's own cells, not parent blocks read between them, which dip
+    # below the datum beside every coast and would hold dry land there at
+    # the sea's depth.
+    block_row, block_col = crop.cell_of(window.coarse_lat, window.coarse_lon)
+    hollow = (np.asarray(crop.fields["land"], dtype=bool)[block_row, block_col]
+              & (np.asarray(crop.fields["elevation"])[block_row, block_col] <= sea_level)
+              & coarse_land & window.coarse_reached)
+    held = keep_land & ds._expand(_neighbourhood(hollow, np.max), factor).astype(bool)
+    smooth_z = ds._bilinear(coarse_z, factor)
+    detail = within_room(detail, smooth_z, held, factor, coarse_land, sea_level, SHORE_MARGIN_M)
+    z = conserve(smooth_z + detail, coarse_z, factor)
     detail_amplitude = ds._bilinear(ds._block_mean(np.abs(detail), factor), factor)
-    held = keep_land & ds._expand(_neighbourhood(coarse_land & (coarse_z <= sea_level), np.max),
-                                  factor).astype(bool)
     shaped = None
 
     def guard(values):
-        return coasts.guard(values, keep_land=keep_land, keep_sea=keep_sea, held=held,
-                            sea_level=sea_level, shaped=shaped)
+        low, high = coasts.bounds(keep_land=keep_land, keep_sea=keep_sea, held=held,
+                                  sea_level=sea_level, shaped=shaped, margin=SHORE_MARGIN_M)
+        return guard_by_room(values, low, high)
 
     def land_of(values):
         return (values > sea_level) | held
@@ -475,7 +504,7 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
         boundary = tile_boundary(window, crop)
     burn = corridor_depth(shape, boundary["segments"], factor, detail_amplitude, None,
                           warp_noise=(noise(WARP_ROW_SALT, 3), noise(WARP_COL_SALT, 3)))
-    z = np.where(z > sea_level, np.maximum(z - burn, sea_level + 0.5), z)
+    z = np.where(z > sea_level, np.maximum(z - burn, sea_level + SHORE_MARGIN_M), z)
     exits = boundary["exits"].copy()
     if boundary["sinks"]:
         row, col = crop.cell_of(window.lat, window.lon)
@@ -513,7 +542,8 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
             power = np.sqrt(np.maximum(drainage, 0.0)) * slope
             cut = np.minimum(power / peak, ds.INCISION_CEILING) * relief_m * EROSION_STRENGTH \
                 / EROSION_PASSES
-            z = np.where(land & (z > sea_level), np.maximum(z - cut, sea_level + 0.5), z)
+            z = np.where(land & (z > sea_level),
+                         np.maximum(z - cut, sea_level + SHORE_MARGIN_M), z)
     lap("erosion")
 
     # -- coast forms on the eroded ground ------------------------------------
@@ -537,7 +567,8 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
 
     z, settled = coasts.settle(z, coarse_z, factor, keep_land=keep_land, keep_sea=keep_sea,
                                held=held, sea_level=sea_level, shaped=shaped,
-                               coarse_land=coarse_land)
+                               coarse_land=coarse_land, margin=SHORE_MARGIN_M,
+                               conserve=conserve_within_room)
     fine_built = np.zeros(shape, dtype=bool)
     if platform is not None:
         z, fine_built = built_islands.stand_platform(z, platform_z, platform, factor)
@@ -555,8 +586,8 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
                    & (np.asarray(crop.fields["elevation"])[row, col] <= sea_level)
                    & window.reached)
     land = world_coast(window, crop, land | held, z, held=held, built=fine_built, shaped=shaped)
-    low = np.where(land & ~held, sea_level + 0.5, -np.inf)
-    high = np.where(land, np.inf, sea_level - 0.5)
+    low = np.where(land & ~held, sea_level + SHORE_MARGIN_M, -np.inf)
+    high = np.where(land, np.inf, sea_level - SHORE_MARGIN_M)
     fixed = fine_built.copy()
     if shaped is not None and shaped.hold is not None:
         # What the coast forms drowned keeps its floor, as in the settle.

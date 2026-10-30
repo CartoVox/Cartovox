@@ -53,8 +53,10 @@ from . import continents as cn
 #: Names the rules a tile is built by; a change to them is a new id, and a
 #: continent built by another reads out of date. continent-tiles-2 (phase C3):
 #: tiles carry the climate on their fine ground as well as the terrain and
-#: geology of continent-terrain-1.
-TERRAIN_ALGORITHM = "continent-tiles-2"
+#: geology of continent-terrain-1. continent-tiles-3: ground near the shore is
+#: eased into its room above or below the datum, never clipped flat onto it,
+#: and only the world's own hollows hold dry land below the datum.
+TERRAIN_ALGORITHM = "continent-tiles-3"
 LEVEL = "standard"
 #: Where a deleted continent map waits, inside the continents' cache, and
 #: for how long.
