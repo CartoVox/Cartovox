@@ -119,6 +119,24 @@ This note grows as the work lands.
 - A continent map opened after the world was edited brings itself up to date
   first. Only the tiles the change reaches are built again, and strokes
   painted on the continent keep their shape through every rebuild.
+- You can sculpt on a region map, so a region world's home map can be shaped
+  directly. Sculpt in the region's bar opens the same panel as on a
+  continent: Raise, Lower, Smooth, Flatten and Mountains paint on the
+  region's own ground, at the detail its climate and rivers are worked out
+  at, or finer when the brush is small and you have zoomed in. Brushes go
+  down to 100 m. Each stroke's average over each world cell becomes the
+  world's edit; Apply rebuilds the world and then the region, which keeps
+  the stroke's full shape at every level of detail. Ranges, islands, built
+  islands, walls, rivers and story pins can be placed from a region map too.
+- A region edit is one edit in the world's list. The rebuild review says it
+  was made on the region and which maps it updates, and Undo in the region's
+  Sculpt panel takes back the last edit made there, bringing the world and
+  the region back exactly as they were.
+- After an edit the region's towns, villages, castles and their names stay
+  where they were unless the ground under them really changed; places are
+  sited again only where it did.
+- A region world opened after its world was edited brings its region up to
+  date first, and its Atlas plates follow once it is.
 
 ## Maps and exports
 
@@ -552,3 +570,7 @@ This note grows as the work lands.
 
 ## Known limits
 
+- A region is built again whole after any edit to its world, rather than
+  only the part an edit touches: a 50-mile region takes about 10 seconds
+  after the world's rebuild. Moving an island is not yet offered on region
+  maps.
