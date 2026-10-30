@@ -78,7 +78,10 @@ from .windows_safe import rename_path, replace_file
 #: with its fold taken out and lay it whole where it was painted.
 #: continent-tiles-10: the sea floor keeps each world cell's mean smoothly
 #: (no world-cell staircases along the shelves).
-TERRAIN_ALGORITHM = "continent-tiles-10"
+#: continent-tiles-11: the open sea's means are eased between the world's
+#: cells, at most 150 m (continent_terrain.sea_floor_ease); coasts, shelves
+#: and land are unchanged.
+TERRAIN_ALGORITHM = "continent-tiles-11"
 #: Steps per doubling the continent's yardsticks are taken to: about 4%
 #: apart, so an edit that moves the land's relief or the busiest channels'
 #: stream power by a fraction of that leaves every tile it does not reach
@@ -236,7 +239,7 @@ def world_inputs(world_dir: str, grid, scale_land: np.ndarray) -> Dict[str, Any]
     from .continent_surface import FIELDS as SURFACE_FIELDS
     from .continent_surface import world_aids as surface_aids
     from .continent_terrain import FIELDS as TERRAIN_FIELDS
-    from .continent_terrain import continent_scales
+    from .continent_terrain import SEA_FLOOR_EASE_FIELD, continent_scales, sea_floor_ease
     from .manifest import read_json
     frames = tuple(f"season_{s}_{q}" for s in SEASONS
                    for q in ("temperature", "precip_raw", "wind_u", "wind_v"))
@@ -265,7 +268,12 @@ def world_inputs(world_dir: str, grid, scale_land: np.ndarray) -> Dict[str, Any]
                                     or {})}
     fields.update(water_aids(world_dir, fields))
     from .config import load_saved_config
-    fields.update(surface_aids(world_dir, grid, fields, load_saved_config(config)[0]))
+    saved = load_saved_config(config)[0]
+    fields.update(surface_aids(world_dir, grid, fields, saved))
+    # The open sea's means as the tiles keep them, eased between the world's
+    # cells; the world's own fields stay as saved.
+    fields[SEA_FLOOR_EASE_FIELD] = sea_floor_ease(fields["elevation"], fields["land"],
+                                                  float(getattr(saved, "sea_level_m", 0.0)))
     scales = continent_scales(fields, np.asarray(scale_land, dtype=bool))
     return {"grid": grid, "fields": fields, "config": config, "water": water,
             "ridge": {"scales": ridge.get("scales") or {},

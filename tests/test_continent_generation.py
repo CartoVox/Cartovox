@@ -328,3 +328,56 @@ def test_the_routes_generate_through_a_job_and_delete_to_the_trash(tmp_path, sma
     assert gone.status == 200 and gone.body["moved_to"]
     assert cn.continent_record(str(world), 1)["status"] == "not_generated"
     assert _hashes(world) == before
+
+
+def test_the_open_seas_means_ease_within_their_bound_and_nothing_else_moves():
+    """docs/scientific-evidence/seabed-2026-10-30: out in the open sea the
+    world's cells' means are eased between them, at most the cap either way
+    and never shallower than a shelf; coasts, shelves and land keep theirs,
+    and their fine ground to the bit."""
+    from world import continent_terrain as terrain
+    from world.frames import LAEAFrame
+    grid = Grid(360, 180, RADIUS)
+    elevation = np.full((grid.h, grid.w), -4000.0)
+    land = np.zeros(elevation.shape, dtype=bool)
+    land[84:87, 178:182] = True
+    elevation[land] = 300.0
+    elevation[87, 180] = -150.0          # a shelf beside the coast
+    elevation[95, 175] = -600.0          # a lone rise on the abyss
+    elevation[95, 0] = -600.0            # one across the date line
+    ease = terrain.sea_floor_ease(elevation, land)
+    opened = terrain.open_sea(elevation, land)
+    assert not opened[82:89, 176:184].any() and not opened[87, 180]
+    assert np.all(ease[~opened] == 0.0)
+    assert np.abs(ease).max() <= terrain.SEA_FLOOR_EASE_CAP_M + 1e-3
+    assert np.all((elevation + ease)[opened] <= -terrain.OPEN_SEA_DEPTH_M + 1e-3)
+    # The lone rises sink by the cap, their neighbours rise a little, the
+    # flat floor far from them stays: the eased floor is the world's, smoothed.
+    for col in (175, 0):
+        assert ease[95, col] == pytest.approx(-terrain.SEA_FLOOR_EASE_CAP_M)
+        assert ease[95, (col + 1) % grid.w] > 0.0 and ease[95, col - 1] > 0.0
+    assert ease[95, 0] == pytest.approx(ease[95, 175])
+    assert ease[120, 100] == 0.0
+    # On a tile's fine cells only the eased world cells move, each by its ease.
+    frame = LAEAFrame(-4.0, -3.0, 12.0, 120, 100, RADIUS)
+    tile = {"id": "0-0", "row": 0, "col": 0, "core": [0, 100, 0, 120],
+            "halo": [0, 100, 0, 120]}
+    window = ct.TileWindow(frame, 8, tile, reach_km=1.0e6, margin_blocks=0)
+    crop = ct.WorldCrop(grid.h, grid.w, RADIUS, 0, grid.h, 0, grid.w,
+                        {"elevation": elevation, "land": land})
+    fy, fx = crop.local(window.lat, window.lon)
+    z = crop.bilinear(np.minimum(elevation, -1.0), fy, fx)
+    high = np.full(z.shape, -terrain.SHORE_MARGIN_M)
+    out = terrain.ease_open_sea(z, window, crop, ease, high)
+    row, col = crop.cell_of(window.lat, window.lon)
+    moved = ease[row, col] != 0.0
+    assert moved.any() and (~moved).any()
+    assert np.array_equal(out[~moved], z[~moved])
+    cell = (row * grid.w + col)[moved]
+    shift = np.bincount(cell, weights=(out - z)[moved]) / np.maximum(np.bincount(cell), 1)
+    seen = np.unique(cell)
+    assert np.allclose(shift[seen], ease.ravel()[seen], atol=1e-6)
+    assert np.all(out <= -terrain.SHORE_MARGIN_M)
+    # The change fades out towards the cells kept exactly: no step there.
+    beside = moved & ~np.pad(moved, 1, mode="edge")[1:-1, 2:]
+    assert np.abs((out - z)[beside]).max() < 0.25 * terrain.SEA_FLOOR_EASE_CAP_M

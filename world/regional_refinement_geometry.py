@@ -283,7 +283,7 @@ def _room_after(room, t, scale):
 
 def conserve_by_room(z: np.ndarray, block: np.ndarray, goal: np.ndarray, low: np.ndarray,
                      high: np.ndarray, spread, *, free: np.ndarray = None,
-                     iterations: int = 6) -> np.ndarray:
+                     iterations: int = 6, taper: np.ndarray = None) -> np.ndarray:
     """Every block's mean put back to ``goal`` with no cell pressed onto its
     bound: ``conserve_within`` without its clipping.
 
@@ -305,7 +305,9 @@ def conserve_by_room(z: np.ndarray, block: np.ndarray, goal: np.ndarray, low: np
     correction has no block outlines; the last of it is taken out per block
     exactly, by bisection, as ``conserve_within`` does. What no correction
     can reach goes on the block's free cells regardless, so every block is
-    exact. ``free`` cells move; the rest keep their heights.
+    exact. ``free`` cells move; the rest keep their heights. ``taper`` (one
+    value per fine cell, 0 to 1) scales each smooth pass, so a correction can
+    fade out where it meets cells that do not move.
     """
     shape = np.shape(z)
     goal = np.asarray(goal, dtype=float).ravel()
@@ -356,7 +358,10 @@ def conserve_by_room(z: np.ndarray, block: np.ndarray, goal: np.ndarray, low: np
     t = np.zeros(start.size)
     for _ in range(int(iterations)):
         residual = np.where(present, goal - mean(value(t)), 0.0)
-        t = t + np.where(free, np.asarray(spread(residual), dtype=float).ravel(), 0.0)
+        step = np.asarray(spread(residual), dtype=float).ravel()
+        if taper is not None:
+            step = step * np.asarray(taper, dtype=float).ravel()
+        t = t + np.where(free, step, 0.0)
     result = value(t)
     # The exact step: each block still off its goal gets the one further
     # correction that brings its mean there, by bisection (the mean only

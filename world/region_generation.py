@@ -92,7 +92,8 @@ from .windows_safe import rename_path
 #: region-tiles-11: the continent-tiles-10 sea floor.
 #: region-tiles-12: a step's tiles are near-equal (region_maps.tile_sides),
 #: so a frame a little over one tile wide is not one tile and slivers.
-TILE_ALGORITHM = "region-tiles-12"
+#: region-tiles-13: the continent-tiles-11 open sea on the first step.
+TILE_ALGORITHM = "region-tiles-13"
 BUILD_NAME = "build.json"
 #: The finest step's reach graph, in its step's folder.
 REACHES_NAME = "reaches.npz"
