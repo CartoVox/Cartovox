@@ -22,6 +22,10 @@ This note grows as the work lands.
   temperature, rain and highest ground, and which of your wishes it meets.
   Pick one and it is built at the detail you chose, with its progress shown
   as it goes.
+- Building a region (Create › A region) and building a continent map no
+  longer fail on some planets with "Annual rainfall is positive but seasonal
+  samples supply no rainfall pattern"; deserts beside wet ground keep their
+  seasons' rain.
 
 ## Editing a built world
 
