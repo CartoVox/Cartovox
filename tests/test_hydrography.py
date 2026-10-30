@@ -144,7 +144,21 @@ def test_channel_graph_has_one_downstream_reach_and_no_loops():
         assert reach["bankfull_width_m"] > 0.0
         assert reach["bankfull_depth_m"] > 0.0
         assert reach["geometry_xy"].shape[1] == 2
-    assert max(reach["stream_order"] for reach in hydro.river_reaches) > 1
+    # The cone's rivers run straight down its flanks and never meet: its
+    # only confluences were two rivers running along the shore into one
+    # another, which they no longer do (world/settled_water._shore_mouths).
+    # A valley across the island gathers its flanks into trunks, and the
+    # graph orders them.
+    _, valley, _ = _island_grid(80, 40)
+    rows = np.abs(np.arange(grid.h) - grid.h // 2)[:, None]
+    valley = np.where(land, valley + 200.0 * rows, valley)
+    gathered = Hydrology(
+        grid, cfg, valley, land,
+        np.full(elevation.shape, 3000.0), np.full(elevation.shape, 26.0)).run()
+    order = {reach["id"]: reach["stream_order"] for reach in gathered.river_reaches}
+    assert max(order.values()) > 1
+    for reach in gathered.river_reaches:
+        assert all(order[up] <= reach["stream_order"] for up in reach["upstream_reaches"])
     # 18 of 1,400 turns since d61ad19a seeds each river's drawn bends by
     # where it runs (14 before, 13 when reaches took the trunk's flow); 18
     # of 1,177 since channels swing on even ground (world/channel_wander.py).
