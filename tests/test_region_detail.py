@@ -320,3 +320,18 @@ def test_a_generated_region_joins_its_seams_and_traces_its_finest_rivers(tmp_pat
     assert [[t["digest"] for t in s["tiles"]] for s in again["steps"]] \
         == [[t["digest"] for t in s["tiles"]] for s in steps]
     cn._ANALYSES.clear()
+
+
+def test_fjords_are_carved_once_by_the_first_step_fine_enough_to_draw_them():
+    class Window:
+        def __init__(self, cell_km, factor):
+            self.cell_km, self.factor = cell_km, factor
+
+    # Under a world's 100 km cells or a first step's 10 km, a fjord is not
+    # drawn yet; under a 1.3 km step it is, and a finer step refines it.
+    assert not rs.fjords_drawn_above(Window(10.3, 10))
+    assert not rs.fjords_drawn_above(Window(1.29, 8))
+    assert rs.fjords_drawn_above(Window(0.16, 8))
+    assert rs.fjords_drawn_above(Window(0.04, 4))
+
+
