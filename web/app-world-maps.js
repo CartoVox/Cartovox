@@ -241,10 +241,25 @@
         return window.AtlasPlaceFinder.create({
           document, state, fetch: (...args) => window.fetch(...args),
           escapeHtml: actions.escapeHtml, model: window.AtlasPlaceFinderModel,
-          focusMap: row => actions.focusWorldMapCoordinate(row.lat, row.lon,
-            state.activeLayer || 'relief', true, {label: row.name, glyph: '◆'}),
+          focusMap: row => row.region_map && window.AtlasContinentMaps?.instance
+            ? showOnRegion(row)
+            : actions.focusWorldMapCoordinate(row.lat, row.lon,
+              state.activeLayer || 'relief', true, {label: row.name, glyph: '◆'}),
           openDossier: id => services.gazetteerDomain.show(id),
         });
+      }
+
+      /* A region world's own town or division, on its region map, with its
+         card open (the planet under it has no such place). */
+      async function showOnRegion(row) {
+        const maps = window.AtlasContinentMaps.instance;
+        const [region, level] = String(row.region_map).split(':');
+        const current = maps.current();
+        if (!current || current.region !== region || current.level !== level) {
+          if (!await maps.openRegion(region, level, { home: true })) return;
+        }
+        if (Array.isArray(row.region_at) && row.region_at.length === 2) maps.flyTo(row.region_at[0], row.region_at[1]);
+        maps.openCard(String(row.id).split(':').slice(1).join(':'));
       }
 
       function composeMapWrapDomain() {

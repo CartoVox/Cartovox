@@ -40,6 +40,7 @@
     const flush = (...args) => hub.flush(...args);
     const openLinkTarget = (...args) => hub.openLinkTarget(...args);
     const loadLinkTargets = (...args) => hub.loadLinkTargets(...args);
+    const loadGazetteer = (...args) => hub.loadGazetteer?.(...args);
     const currentStyle = (...args) => hub.currentStyle(...args);
     const writeDraft = (...args) => hub.writeDraft(...args);
     const setStatus = (...args) => hub.setStatus(...args);
@@ -1127,14 +1128,32 @@
     // `[[` completion
     // ------------------------------------------------------------------
 
+    /* A region world's own towns and divisions have dossiers but no vault
+       page: they are offered beside the pages, from the gazetteer. */
+    const regionTargets = new WeakMap();
+    function placeTargets() {
+      const gazetteer = view.gazetteer;
+      if (!gazetteer) return [];
+      if (!regionTargets.has(gazetteer)) {
+        regionTargets.set(gazetteer, (gazetteer.entries || [])
+          .filter(entry => entry.kind === 'regionplaces' || entry.kind === 'regiondivisions')
+          .map(entry => ({ title: entry.name, path: '', kind: entry.kind, label: entry.kind_label || '',
+            rank: entry.rank })));
+      }
+      return regionTargets.get(gazetteer);
+    }
+
     function openLinkMenu(query, from) {
       linkMenu.open = true;
       linkMenu.query = query;
       linkMenu.from = from;
-      linkMenu.items = filterLinkTargets(view.linkTargets || [], query);
+      linkMenu.items = filterLinkTargets([...placeTargets(), ...(view.linkTargets || [])], query);
       linkMenu.index = Math.min(linkMenu.index, Math.max(0, linkMenu.items.length - 1));
-      if (!view.linkTargets) {
-        loadLinkTargets().then(() => {
+      if ((!view.linkTargets || !view.gazetteer) && !linkMenu.loading) {
+        // Asked once per menu: a read that fails is not asked again on
+        // every keystroke.
+        linkMenu.loading = true;
+        Promise.all([loadLinkTargets(), loadGazetteer()]).catch(() => null).then(() => {
           if (linkMenu.open) openLinkMenu(linkMenu.query, linkMenu.from);
         });
       }
@@ -1144,6 +1163,7 @@
     function closeLinkMenu() {
       if (!linkMenu.open) return;
       linkMenu.open = false;
+      linkMenu.loading = false;
       linkMenu.items = [];
       linkMenu.index = 0;
       renderLinkMenu();

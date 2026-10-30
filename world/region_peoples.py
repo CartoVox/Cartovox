@@ -1982,7 +1982,7 @@ def build(world_dir: str, rid: str, level: str, *,
                  "width": ground.w, "height": ground.h},
         "frame": {"width": ground.finest.frame.w, "height": ground.finest.frame.h,
                   "cell_km": round(ground.finest.frame.cell_km, 6)},
-        "side_km": round(ground.side_km, 3),
+        "side_km": round(ground.side_km, 3), "name": str(ground.spec.get("name") or ""),
         "term": term, "realms": ruling,
         "ruler": ruling[0] if len(ruling) == 1 or (ruling and ruling[0]["share"] >= 0.9) else None,
         "settle": {"good": settled["good"], "scale": suit["scale"],
@@ -2062,8 +2062,9 @@ class _FrameLand:
 
 
 #: The shallowest label zoom each class of a region's places shows at: a
-#: region's towns are its major places, named from the start.
-LABEL_ZOOM = {"capital": 0, "city": 0, "town": 1, "castle": 2, "village": 2, "hamlet": 3}
+#: region's towns are its major places, named from the start (the region
+#: seen whole is label zoom 0 on any screen).
+LABEL_ZOOM = {"capital": 0, "city": 0, "town": 0, "castle": 2, "village": 2, "hamlet": 3}
 #: The ruling realm's name is placed after the towns and the divisions.
 REALM_LABEL_PRIORITY = 40
 
@@ -2103,18 +2104,24 @@ def _labels(record: Mapping[str, Any]) -> Dict[str, Any]:
         out.append(_candidate({"id": d["id"], "rank": 1}, d["name"].upper(), style, shape=shape,
                               count=1))
     ruler = record.get("ruler")
+    # The ruling realm's name across the region; a region no realm rules
+    # (wild land on its planet) carries its own name, so the map seen whole
+    # is never unnamed.
     if ruler and ruler.get("name"):
+        title, feature = str(ruler["name"]), f"realm-{ruler['id']}"
+    else:
+        title, feature = str(record.get("name") or ""), f"region-{record['region']}"
+    if title:
         placement, size, upper, track, bold, italic, _priority, zoom = STYLES["realm"]
-        # The ruling realm's name gives way to the region's own places: its
-        # capital often stands where the realm's name would.
+        # It gives way to the region's own places: its capital often stands
+        # where the realm's name would.
         style = {"kind": "realm", "class": "realm", "placement": placement, "size": size,
                  "upper": upper, "tracking": track, "bold": bold, "italic": italic,
                  "priority": REALM_LABEL_PRIORITY, "zoom": zoom,
                  "anchor": [shape[0] / 2.0, shape[1] / 2.0],
                  "extent_cells": float(max(shape)), "path": None,
-                 "feature": f"realm-{ruler['id']}", "mark": False}
-        out.append(_candidate({"id": f"realm-{ruler['id']}", "rank": 1}, str(ruler["name"]).upper(),
-                              style, shape=shape, count=1))
+                 "feature": feature, "mark": False}
+        out.append(_candidate({"id": feature, "rank": 1}, title.upper(), style, shape=shape, count=1))
     out.sort(key=lambda c: (-c["priority"], c["id"]))
     land = np.ones((1, 1), dtype=bool)
     return place(out, shape, _FrameLand(record, land), zooms=zooms)

@@ -47,6 +47,8 @@
   /* Which vault pages come first for an empty or short query: the places a
      novelist links most, then the long tail of natural regions. */
   const KIND_PRIORITY = Object.freeze({
+    // A region world's own towns and divisions (no vault page; from its gazetteer).
+    regionplaces: -2, regiondivisions: -1,
     realms: 0, cities: 1, places_of_power: 2, cultures: 3, religions: 4,
     novels: 5, '': 6, geography: 7, lands: 8,
   });
@@ -301,8 +303,11 @@
       else continue;
       rows.push({ row, score });
     }
+    // Within a kind, a ranked target (a region's towns before its hamlets)
+    // comes first.
     rows.sort((a, b) => a.score - b.score
       || kindRank(a.row.kind) - kindRank(b.row.kind)
+      || (Number(a.row.rank) || 0) - (Number(b.row.rank) || 0)
       || a.row.title.localeCompare(b.row.title));
     return rows.slice(0, limit).map(item => item.row);
   }

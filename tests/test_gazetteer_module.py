@@ -79,6 +79,23 @@ def test_feature_queries_lead_incidental_names_but_keep_exact_names_and_filters(
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_region_world_s_own_places_lead_its_host_planet_s():
+    """[[Amroth in a region world's chapter offers the region's own town
+    before the host planet's capital of a similar name."""
+    result = _run("""
+      const entries = [
+        {id:'cities:C1', name:'Amrothevai', kind:'cities', group:'places', subtitle:'Capital'},
+        {id:'divisions:D1', name:'Barony of Amrothen', kind:'divisions', group:'peoples'},
+        {id:'regionplaces:rh9', name:'Amrothador', kind:'regionplaces', group:'places', rank:4},
+        {id:'regionplaces:rt1', name:'Amrothoren', kind:'regionplaces', group:'places', rank:2},
+      ];
+      return gazetteer.searchWorld({entries}, [], 'amroth').map(r => r.title);
+    """)
+    assert result[:2] == ["Amrothoren", "Amrothador"]
+    assert result.index("Amrothevai") == 2
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_renderers_escape_everything_and_honour_their_options():
     result = _run(DOSSIER + """
         const esc = value => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

@@ -72,7 +72,7 @@
     }
     function card(row, index) {
       const id = row.id, found = entry(id), checked = selection.has(id);
-      const icon = found?.kind === 'cities' ? 'sc-settlement' : ['rivers', 'lakes', 'waters', 'oceans'].includes(found?.kind) ? 'wc-water' : 'sc-mountains';
+      const icon = ['cities', 'regionplaces'].includes(found?.kind) ? 'sc-settlement' : ['rivers', 'lakes', 'waters', 'oceans'].includes(found?.kind) ? 'wc-water' : 'sc-mountains';
       return `<article class="finder-place" data-place-id="${esc(id)}">
         <div class="finder-place-heading"><span class="finder-number" aria-hidden="true">${String(index + 1).padStart(2, '0')}</span>
           <svg class="icon" aria-hidden="true"><use href="#i-${icon}"/></svg>

@@ -25,8 +25,8 @@ from the routes this module answers:
 * **Readings.** One fine cell: its height, climate, rock, Köppen class,
   biome, soil and the rest of its surface, whether that detail is simulated
   or procedural, and the world cell it lies in.
-* **Overlays.** The world's own rivers and realm borders near the region,
-  in latitude and longitude, until region tiles carry their own (R3, R4).
+* **Overlays.** The region's own rivers, traced on its fine ground, and the
+  world's realm borders near it.
 
 Nothing here writes: tiles are drawn in memory and kept a while.
 """
@@ -492,8 +492,53 @@ def read_cell(world_dir: str, rid: str, level: str, fx: float, fy: float) -> Dic
 
 
 def overlays(world_dir: str, rid: str, level: str) -> Dict[str, Any]:
-    """The world's rivers and realm borders near the region, in latitude and
-    longitude: the world's own lines until region tiles carry theirs (R3,
-    R4)."""
+    """The region's rivers and the world's realm borders near it.
+
+    The rivers are the region's own (``rivers``, empty) when its build traced
+    a reach graph: the courses routed on its fine ground, in fractions of the
+    finest frame (``settled.rivers``). The world's rivers are drawn on cells
+    a hundred kilometres wide, so a county-sized region has none of them;
+    they stand in only for a build without its own."""
     plan, _record = _plan(world_dir, rid, level)
-    return {"region": rid, "level": level, **cv.overlays_near(world_dir, plan["steps"][-1].frame)}
+    finest = plan["steps"][-1].frame
+    out = {"region": rid, "level": level, **cv.overlays_near(world_dir, finest)}
+    rivers = _own_rivers(world_dir, rid, level, len(plan["steps"]), finest)
+    if rivers is not None:
+        out["rivers"] = []
+        out["settled"] = {"rivers": rivers}
+    return out
+
+
+def _own_rivers(world_dir: str, rid: str, level: str, steps: int, finest) -> Optional[list]:
+    """The finest traced step's reaches (world/region_steps.py
+    ``trace_reaches``) as lines in fractions of the finest frame, weighted
+    as the world's rivers are; ``None`` when no step traced any."""
+    from .region_generation import reaches_path
+    for step in range(steps - 1, -1, -1):
+        path = reaches_path(world_dir, rid, level, step)
+        if os.path.isfile(path):
+            break
+    else:
+        return None
+    with np.load(path, allow_pickle=False) as data:
+        points = np.asarray(data["points_km"], dtype=float)
+        starts = np.asarray(data["reach_start"])
+        counts = np.asarray(data["reach_count"])
+        orders = np.asarray(data["reach_order"])
+        flows = np.asarray(data["reach_discharge_m3s"])
+    width_km = finest.cell_km * finest.w
+    height_km = finest.cell_km * finest.h
+    fx = (points[:, 0] - finest.x_min_km) / width_km
+    fy = (finest.y_max_km - points[:, 1]) / height_km
+    rivers = []
+    for start, count, order, flow in zip(starts.tolist(), counts.tolist(), orders.tolist(), flows.tolist()):
+        if count < 2:
+            continue
+        span = slice(start, start + count)
+        q = max(float(flow), 0.01)
+        rivers.append({
+            "points": [[round(a, 6), round(b, 6)] for a, b in zip(fx[span].tolist(), fy[span].tolist())],
+            "weight": round(float(np.clip(0.48 + 0.18 * max(int(order), 1) + 0.16 * np.log10(q + 1),
+                                          0.62, 2.8)), 2),
+        })
+    return rivers

@@ -54,7 +54,10 @@
     return `/api/worlds/${encodeURIComponent(worldId)}/file/${encodePath(String(path).trim())}`;
   }
 
+  /* A region world's own towns and divisions lead: they are the places a
+     writer of that region names, not the host planet's. */
   const GAZETTEER_RANK = Object.freeze({
+    regionplaces: -1, regiondivisions: -1,
     cities: 0, realms: 1, continents: 2, ranges: 2, rivers: 2, powers: 2, built: 2,
     cultures: 3, tongues: 3, deserts: 3, lakes: 3, oceans: 3, waters: 3,
     biomes: 4, lands: 5, world: 1,

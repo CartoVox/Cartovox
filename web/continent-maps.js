@@ -545,6 +545,10 @@
       const seasonal = current?.seasonal;
       el('continent-season-field').hidden = !seasonal;
       el('continent-detail').hidden = current?.detail !== 'world';
+      // The World map's key stays only while this map shows the world's view.
+      const shown = continentViewFor(appState().activeLayer, open.info);
+      stage?.setAttribute('data-world-key', shown && shown.view === open.view
+        && Boolean(shown.season) === Boolean(open.season) ? 'same' : 'other');
       el('continent-projection-select').innerHTML = (open.info.projections || [{ id: 'laea', title: 'Lambert azimuthal equal-area' }])
         .map(row => `<option value="${escapeHtml(row.id)}"${row.id === open.projection ? ' selected' : ''}>${escapeHtml(t(row.title))}</option>`).join('');
       el('continent-season-select').innerHTML = [`<option value="">${escapeHtml(t('The year'))}</option>`,
@@ -922,7 +926,11 @@
       // (C6), in place of the world's borders projected through the frame.
       const settled = lines.ok ? lines.body.settled || null : null;
       current.lines = {
-        rivers: (lines.ok ? lines.body.rivers || [] : []).map(row => ({ weight: row.weight, points: line(row.points) })),
+        // A region's own rivers, routed on its fine ground; else the world's.
+        rivers: [
+          ...(lines.ok ? lines.body.rivers || [] : []).map(row => ({ weight: row.weight, points: line(row.points) })),
+          ...(settled?.rivers || []).map(row => ({ weight: row.weight, points: onFrame(row.points) })),
+        ],
         borders: (lines.ok ? lines.body.borders || [] : []).map(points => ({ points: line(points) })),
         levels: Object.keys(BORDER_STYLES).map(level => ({
           level, lines: (settled?.borders?.[level] || []).map(points => onFrame(points)),
@@ -1138,11 +1146,17 @@
         const right = stripBox && stripBox.width && Math.abs(stripBox.top - pill.top) < pill.height
           ? Math.max(pill.right, stripBox.right) : pill.right;
         const left = Math.round(right - box.left + 8);
+        // The Planet holds the top right corner: the bar stops short of it,
+        // or its overlays and Export sit under the panel.
+        const planet = el('world-planet');
+        const planetBox = planet?.offsetParent ? planet.getBoundingClientRect() : null;
+        const room = planetBox && planetBox.width && planetBox.left > box.left
+          && planetBox.top < box.top + box.height / 2 ? planetBox.left - box.left : box.width;
         // Too narrow beside it: under it instead.
-        const beside = box.width - left > 320;
+        const beside = room - left > 320;
         bar.style.left = `${beside ? left : 8}px`;
         bar.style.top = `${Math.max(8, Math.round((beside ? pill.top : pill.bottom + 8) - box.top))}px`;
-        bar.style.maxWidth = `${Math.max(200, Math.round(box.width - (beside ? left : 8) - 8))}px`;
+        bar.style.maxWidth = `${Math.max(200, Math.round(room - (beside ? left : 8) - 8))}px`;
       }
       // The map's own cards at the right (the Planet, the inspector) stand
       // over the stage: the bar stops short of them and wraps.

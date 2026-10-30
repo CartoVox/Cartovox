@@ -14,7 +14,12 @@ from .manifest import read_json
 
 KINDS = frozenset(('cities', 'realms', 'divisions', 'continents', 'lands', 'ranges',
                    'deserts', 'rivers', 'lakes', 'oceans', 'waters', 'powers',
-                   'extremes', 'volcanoes', 'caves', 'coasts', 'springs', 'vents', 'landmarks'))
+                   'extremes', 'volcanoes', 'caves', 'coasts', 'springs', 'vents', 'landmarks',
+                   'regionplaces', 'regiondivisions'))
+#: A region world's own towns and divisions: listed first, and read from the
+#: region's fine ground, not from the planet cell (a hundred km wide) under them.
+REGION_KINDS = ('regionplaces', 'regiondivisions')
+REGION_SOURCE = "The region map's own ground"
 FIELDS = {'elevation': 'elevation', 'temperature': 'temp_annual', 'rainfall': 'precip_annual'}
 NUMERIC = ('elevation', 'temperature', 'rainfall', 'population', 'coast')
 LIMITS = {'elevation': (-100000, 100000), 'temperature': (-300, 1000),
@@ -107,6 +112,46 @@ def _settlement_facts(rows, settlements, summary, path):
             row['sources']['port'] = 'Saved settlement summary'
 
 
+def _region_facts(rows, world_dir):
+    """A region world's towns and divisions: their people, height, climate
+    and harbour as the region map settled them, and where to show them on
+    it. Returns the ids filled."""
+    from .gazetteer import _region_record
+    found = _region_record(world_dir) if any(row['kind'] in REGION_KINDS for row in rows) else None
+    if found is None:
+        return set()
+    rid, level, record = found
+    places = {p['id']: p for p in record.get('places') or []}
+    divisions = {d['id']: d for d in record.get('divisions') or []}
+    filled = set()
+    for row in rows:
+        if row['kind'] not in REGION_KINDS:
+            continue
+        key = row['id'].split(':', 1)[1]
+        row['region_map'] = f'{rid}:{level}'
+        if row['kind'] == 'regiondivisions':
+            division = divisions.get(key)
+            if division:
+                row['region_at'] = division.get('label_at')
+            filled.add(row['id'])
+            continue
+        place = places.get(key)
+        if not place:
+            continue
+        row['region_at'] = place.get('at')
+        for fact, field in (('population', 'population'), ('elevation', 'height_m'),
+                            ('temperature', 'temp_annual_c'), ('rainfall', 'precip_mm')):
+            value = number(place.get(field))
+            if value is not None:
+                row['facts'][fact] = value
+                row['sources'][fact] = REGION_SOURCE
+        if type(place.get('port')) is bool:
+            row['facts']['port'] = place['port']
+            row['sources']['port'] = REGION_SOURCE
+        filled.add(row['id'])
+    return filled
+
+
 def catalog(world_dir):
     rows = places(world_dir)
     summary = read_json(str(Path(world_dir) / 'world_summary.json'), {}) or {}
@@ -121,6 +166,7 @@ def catalog(world_dir):
     warnings = []
     path = Path(world_dir) / 'world_data.npz'
     _settlement_facts(rows, settlements, summary, path)
+    regional = _region_facts(rows, world_dir)
     if not path.exists():
         warnings.append('No saved field archive: geographic readings are unavailable.')
     else:
@@ -131,6 +177,8 @@ def catalog(world_dir):
             fields = {key: data[key] for key in (*FIELDS.values(), 'realm', 'biome_id')
                       if key in data.files and data[key].shape == shape}
             for row in rows:
+                if row['id'] in regional:
+                    continue
                 r = min(height - 1, max(0, int((90 - row['lat']) / 180 * height)))
                 c = min(width - 1, max(0, int((row['lon'] + 180) / 360 * width)))
                 def at(key):
@@ -150,7 +198,11 @@ def catalog(world_dir):
                     if label:
                         row['facts'][key] = {'id': f'C{int(value) + 1}', 'name': str(label)} if key == 'realm' else str(label)
                         row['sources'][key] = 'Saved world cell at the map pin'
-    rows.sort(key=lambda row: (row['kind'] != 'cities', row['name'].casefold(), row['id']))
+    # A region world's towns first, the largest first; then the planet's.
+    order = {'regionplaces': 0, 'regiondivisions': 1, 'cities': 2}
+    rows.sort(key=lambda row: (order.get(row['kind'], 3),
+                               -(row['facts']['population'] or 0) if row['kind'] == 'regionplaces' else 0,
+                               row['name'].casefold(), row['id']))
     return {'version': 1, 'world_name': names.get('world') or summary.get('world_name') or 'Your world',
             'entries': rows, 'warnings': warnings,
             'coverage': {key: sum(row['facts'][key] is not None for row in rows)

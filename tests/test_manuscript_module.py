@@ -623,6 +623,11 @@ def test_link_query_ranking_and_target_resolution_are_pure():
           leaf: manuscript.linkQueryBefore('a ￼ then [[x'),
           bar: manuscript.filterLinkTargets(targets, 'bar').map(r => r.title),
           empty: manuscript.filterLinkTargets(targets, '', 3).map(r => r.title),
+          // A region world's own towns lead, the towns before the hamlets.
+          region: manuscript.filterLinkTargets([...targets,
+            { title: 'Barrowby', path: '', kind: 'regionplaces', label: 'Hamlet', rank: 4 },
+            { title: 'Barford', path: '', kind: 'regionplaces', label: 'Town', rank: 2 }],
+            'bar').map(r => r.title),
           byTitle: manuscript.resolveLinkTarget(targets, 'baraziath').path,
           byPath: manuscript.resolveLinkTarget(targets, 'lands/Mithiath (phys_0035)').title,
           byFolderless: manuscript.resolveLinkTarget(targets, 'My notes/Ideas').title,
@@ -637,6 +642,7 @@ def test_link_query_ranking_and_target_resolution_are_pure():
     assert result["leaf"] == {"query": "x", "length": 3}
     assert result["bar"] == ["Baraziath", "Abar"]
     assert result["empty"] == ["Beorrik", "Baraziath", "Abar"]
+    assert result["region"] == ["Barford", "Barrowby", "Baraziath", "Abar"]
     assert result["byTitle"] == "codex/_generated/cities/Baraziath.md"
     assert result["byPath"] == "Mithiath (phys_0035)"
     assert result["byFolderless"] == "Ideas"
