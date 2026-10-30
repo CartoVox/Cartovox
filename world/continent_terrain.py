@@ -296,7 +296,8 @@ def guard_by_room(values: np.ndarray, low: np.ndarray, high: np.ndarray) -> np.n
 # ---------------------------------------------------------------------------
 
 def world_coast(window: TileWindow, crop: WorldCrop, land: np.ndarray, z: np.ndarray, *,
-                held: np.ndarray, built: np.ndarray, shaped) -> np.ndarray:
+                held: np.ndarray, built: np.ndarray, shaped,
+                set_down: Optional[np.ndarray] = None) -> np.ndarray:
     """The fine land with the world's coast kept at the world's own cells.
 
     The parent blocks' coast guard (its keep-land and keep-sea bands) is
@@ -313,7 +314,9 @@ def world_coast(window: TileWindow, crop: WorldCrop, land: np.ndarray, z: np.nda
       most :data:`regional_deposits.MAX_SEA_BLOCK_LAND` land, its lowest
       land cells sunk first, as the child maps' parent cells are.
 
-    Returns the land the world's means are then put back on.
+    The land a moved region island set down (``set_down``) is kept as what
+    the sea built is. Returns the land the world's means are then put back
+    on.
     """
     from .regional_deposits import MAX_SEA_BLOCK_LAND
     world_land = np.asarray(crop.fields["land"], dtype=bool)
@@ -326,6 +329,8 @@ def world_coast(window: TileWindow, crop: WorldCrop, land: np.ndarray, z: np.nda
         water = np.asarray(shaped.water, dtype=bool)
         if shaped.raised is not None:
             raised = np.asarray(shaped.raised, dtype=bool)
+    if set_down is not None:
+        raised = raised | set_down
     reached = window.reached
     land = np.asarray(land, dtype=bool).copy()
     land |= interior & ~water & ~built & reached
@@ -510,9 +515,20 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
         return (values > sea_level) | held
 
     z = guard(z)
+    # The land a moved region island set down (world/region_island_moves.py)
+    # stands where the step above is open sea: the coast guard holds it as
+    # land, and the settle and the world's coast leave it be.
+    set_down = None
     if edits:
         from .continent_sculpt import lay_on
-        z = guard(lay_on(z, window, crop, edits, crop.radius_km))
+        set_down = np.zeros(shape, dtype=bool)
+        z = lay_on(z, window, crop, edits, crop.radius_km, set_down=set_down)
+        if set_down.any():
+            keep_sea = keep_sea & ~set_down
+            keep_land = keep_land | set_down
+        else:
+            set_down = None
+        z = guard(z)
     lap("terrain")
 
     # -- rivers: the world's courses as corridors, its outlets and inflows --
@@ -605,7 +621,8 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
     held = held | (np.asarray(crop.fields["land"], dtype=bool)[row, col]
                    & (np.asarray(crop.fields["elevation"])[row, col] <= sea_level)
                    & window.reached)
-    land = world_coast(window, crop, land | held, z, held=held, built=fine_built, shaped=shaped)
+    land = world_coast(window, crop, land | held, z, held=held, built=fine_built, shaped=shaped,
+                       set_down=set_down)
     low = np.where(land & ~held, sea_level + SHORE_MARGIN_M, -np.inf)
     high = np.where(land, np.inf, sea_level - SHORE_MARGIN_M)
     fixed = fine_built.copy()

@@ -472,6 +472,21 @@
           draw,
           reload,
           kmToScreen: km => (open ? km / open.info.frame.cell_km * open.camera.scale : 0),
+          /* The map's own pictures over a rectangle of frame cells, at the
+             level the view draws, in frame cells under the caller's
+             transform: a held island is drawn moved and turned with them. */
+          groundPictures(ctx, rect) {
+            if (!open) return;
+            const level = levelFor(open.info, open.camera.scale, win.devicePixelRatio || 1);
+            for (let depth = 0; depth <= level; depth += 1) {
+              for (const tile of tilesFor(open.info, depth, rect.left, rect.top, rect.right, rect.bottom)) {
+                const entry = image(tile);
+                // Half a pixel over, as the map's own tiles are drawn.
+                const extent = tile.span + 0.5 / open.camera.scale;
+                if (entry.ready) ctx.drawImage(entry.picture, tile.cellX, tile.cellY, extent, extent);
+              }
+            }
+          },
           screenToPlace(px, py) {
             if (!open) return null;
             const { width, height } = size();

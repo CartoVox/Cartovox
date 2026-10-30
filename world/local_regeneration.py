@@ -179,6 +179,10 @@ def _mask_for_operation(world_dir: str, grid, operation: Mapping[str, Any]
             mask = np.zeros((grid.h, grid.w), dtype=bool)
             mask.reshape(-1)[np.asarray(fold.get("cells") or [], dtype=np.int64)] = True
             return (mask, "continent stroke", True)
+        if str(operation.get("tool") or "") == "move_island":
+            # A region island's move is its fold alone (continent_sculpt
+            # apply_fold): on another grid it changes no world cell.
+            return (np.zeros((grid.h, grid.w), dtype=bool), "moved region island", True)
         from .sculpt_stroke import stroke_mask
         return (stroke_mask(grid, {**operation, "mode": "stroke"}), "continent stroke", True)
 

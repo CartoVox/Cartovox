@@ -141,10 +141,10 @@ def fold(world_dir: str, rid: str, level: str, raw: Mapping[str, Any],
     for earlier in list(pending)[:cs.MAX_PENDING]:
         if not cs.is_fold(earlier):
             continue
-        before = cs.stroke_params({**earlier, "mode": "stroke"}, grid.radius_km)
+        before = cs.edit_params(earlier, grid.radius_km)
         if cs.box_on(frame, before, rows.start, rows.stop, cols.start, cols.stop) is None:
             continue
-        z = cs.stroke_ground(before, z, lat, lon, frame.cell_km, reached=reached)
+        z, _set_down = cs.lay_record(before, z, lat, lon, frame.cell_km, reached=reached)
     after = cs.stroke_ground(params, z, lat, lon, frame.cell_km, reached=reached)
     change = np.where(reached, after - z, 0.0)
     counts = world_counts(world_dir, rid, level, sf, grid)

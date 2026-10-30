@@ -1,0 +1,226 @@
+"""Move island on a region map (world/region_island_moves.py).
+
+An island the world holds is picked up as the World map's Move island
+picks it (the same outline as web/sculpt-engine.js traces) and moved as the
+world's own record; an island only the region holds is moved on the
+region's fine ground: its old site sinks to the sea floor round it, it
+stands at the new place even over the step above's open sea, every step
+keeps each cell above's mean, and taking the edit away gives the region its
+bytes back."""
+
+import json
+import shutil
+import subprocess
+import textwrap
+from pathlib import Path
+
+import cv2
+import numpy as np
+import pytest
+
+from tests.test_region_maps import _room, _world, small_levels  # noqa: F401
+from tests.test_region_sculpt import _apply_to_world, _digests, _ground, _nesting_error, _steps
+from world import continent_sculpt as cs
+from world import island_moves
+from world import region_generation as rg
+from world import region_island_moves as rim
+from world import region_maps as rm
+from world import region_sculpt as rsc
+from world.sphere import Grid
+
+ROOT = Path(__file__).resolve().parents[1]
+NODE = shutil.which("node")
+RADIUS = 6100.0
+# Round the fixture world's one-cell island (tests/test_continent_generation.py).
+EXTENT = {"kind": "centre", "lat": -28.75, "lon": -163.75, "width": 600, "height": 600}
+
+
+def _built(root):
+    world = _world(root)
+    made = rm.create_region(str(world), EXTENT, "Skerries", room=_room())
+    rg.generate(str(world), made["id"], "standard", workers=1, room=_room())
+    return world, made["id"]
+
+
+def _islets(world, rid):
+    """The painted step and its small islands, smallest first."""
+    steps = _steps(world, rid)
+    sf = steps[rsc.paint_step(steps)]
+    z, known = _ground(world, rid, sf)
+    count, labels = cv2.connectedComponents((known & (z > 0)).astype(np.uint8), connectivity=4)
+    sizes = np.bincount(labels.ravel())
+    small = sorted((k for k in range(1, count) if sizes[k] < 50), key=lambda k: sizes[k])
+    return steps, sf, z, [labels == k for k in small]
+
+
+@pytest.mark.skipif(not NODE, reason="node traces the landmass as the Sculptor does")
+def test_the_world_landmass_is_traced_as_the_sculptor_traces_it():
+    grid = Grid(96, 48, RADIUS)
+    rows, cols = np.indices((grid.h, grid.w))
+    z = np.full((grid.h, grid.w), -1500.0)
+    z[(rows - 20) ** 2 + ((cols - 40) * 0.7) ** 2 < 40] = 400.0
+    z[18:22, 47:52] = 250.0
+    z[30, 10] = 90.0
+    python = rim.trace_landmass(grid, z, 90 - 20.5 * 180 / 48, -180 + 40.5 * 360 / 96)
+    source = textwrap.dedent(f"""
+        const engine = require({json.dumps((ROOT / 'web' / 'sculpt-engine.js').as_posix())});
+        const preview = require({json.dumps((ROOT / 'web' / 'sculpt-preview.js').as_posix())});
+        let raw = '';
+        process.stdin.on('data', chunk => raw += chunk);
+        process.stdin.on('end', () => {{
+          const data = JSON.parse(raw);
+          const grid = engine.createGrid(data.w, data.h, data.radius);
+          const trace = engine.traceLandmass(grid, Float64Array.from(data.z), data.lat, data.lon);
+          process.stdout.write(JSON.stringify(preview.islandMoveRecord(trace)));
+        }});
+    """)
+    payload = json.dumps({"w": grid.w, "h": grid.h, "radius": RADIUS, "z": z.ravel().tolist(),
+                          "lat": 90 - 20.5 * 180 / 48, "lon": -180 + 40.5 * 360 / 96})
+    done = subprocess.run([NODE, "-e", source], input=payload, capture_output=True, text=True,
+                          timeout=60, check=True)
+    browser = json.loads(done.stdout)
+    assert python["outline"] == browser["polygon"]
+    assert rim._js_round(python["centre"]["lat"]) == browser["source"]["lat"]
+    assert rim._js_round(python["centre"]["lon"]) == browser["source"]["lon"]
+    assert round(python["area_km2"]) == browser["area_km2"]
+    assert rim.trace_landmass(grid, z, 90 - 30.5 * 180 / 48, -180 + 20.5 * 360 / 96) == {"error": "sea"}
+
+
+def test_a_world_landmass_is_picked_up_as_the_worlds_own_move(tmp_path, small_levels):  # noqa: F811
+    world, rid = _built(tmp_path)
+    picked = rim.pick(str(world), rid, "standard", -28.75, -163.75)
+    assert picked["kind"] == "world"
+    record = picked["record"]
+    island_moves.validate(record)
+    assert record["made_on"]["map"] == "region" and record["made_on"]["region"] == rid
+    assert cs.made_on(record)["region"] == rid
+    assert record["source"] == {"lat": -28.75, "lon": -163.75}
+    assert len(picked["outline_cells"]) == len(record["polygon"]) >= 4
+    with pytest.raises(ValueError, match="world's own landmass"):
+        rim.move(str(world), rid, "standard", {"pick": {"lat": -28.75, "lon": -163.75},
+                                               "target": {"lat": -30.0, "lon": -165.0}})
+    with pytest.raises(ValueError, match="Click on land"):
+        rim.pick(str(world), rid, "standard", -30.9, -166.5)
+
+
+def test_a_region_island_moves_on_the_fine_ground_and_undo_gives_the_bytes_back(
+        tmp_path, small_levels):  # noqa: F811
+    world, rid = _built(tmp_path)
+    steps, sf, z_before, islets = _islets(world, rid)
+    islet = islets[-1]
+    rows, cols = np.nonzero(islet)
+    lat, lon = float(sf.frame.lat_deg[rows[0], cols[0]]), float(sf.frame.lon_deg[rows[0], cols[0]])
+    picked = rim.pick(str(world), rid, "standard", lat, lon)
+    assert picked["kind"] == "region" and picked["area_km2"] == pytest.approx(
+        islet.sum() * sf.frame.cell_km ** 2)
+    digests_before = _digests(world, rid)
+    with np.load(world / "world_data.npz") as data:
+        world_before = data["elevation"].astype(float)
+
+    # Out into the open sea, away from the world's island, and turned.
+    x, y = sf.frame.forward_km(np.array([picked["source"]["lat"]]),
+                               np.array([picked["source"]["lon"]]))
+    bx, by = sf.frame.forward_km(np.array([-28.75]), np.array([-163.75]))
+    away = np.hypot(x - bx, y - by)
+    tlat, tlon = sf.frame.inverse_km(x + (x - bx) / away * 60.0, y + (y - by) / away * 60.0)
+    target = {"lat": float(tlat[0]), "lon": float(tlon[0])}
+    moved = rim.move(str(world), rid, "standard", {"mode": "island_move", "pick": picked["pick"],
+                                                   "target": target, "rotation_deg": 30})
+    record = moved["record"]
+    assert record["mode"] == "fold" and record["tool"] == rim.TOOL
+    assert cs.validate_fold(record)["tool"] == rim.TOOL
+    assert record["made_on"] == picked["made_on"]
+    # The fold is the change's mean over every world cell.
+    params = cs.edit_params(record, RADIUS)
+    lat_all, lon_all = np.nan_to_num(sf.frame.lat_deg), np.nan_to_num(sf.frame.lon_deg)
+    known = np.isfinite(sf.frame.lat_deg)
+    after, set_down = rim.lay(params, z_before, lat_all, lon_all, sf.frame.cell_km, known)
+    counts = rsc.world_counts(str(world), rid, "standard", sf, Grid(144, 72, RADIUS))
+    folded = sum(d * counts[c] for c, d in zip(record["fold"]["cells"], record["fold"]["delta_m"]))
+    assert folded == pytest.approx((after - z_before).sum(), abs=1e-3 * counts.max() * 4)
+    # Turned, its cells fall a little differently on the grid.
+    assert abs(int(set_down.sum()) - int(islet.sum())) <= max(1, 0.2 * islet.sum())
+    assert moved["summary"]["set_down_cells"] == set_down.sum()
+
+    _apply_to_world(world, [record])
+    rg.generate(str(world), rid, "standard", workers=1, room=_room())
+    z_after, _known = _ground(world, rid, sf)
+    # The old site is sea; the island stands at the new place, over what
+    # the step above holds as open sea.
+    assert (z_after[islet] < 0.0).all()
+    new = rim._cell_of(sf.frame, target["lat"], target["lon"])
+    near = z_after[new[0] - 2:new[0] + 3, new[1] - 2:new[1] + 3]
+    assert (near > 0.0).sum() >= 1
+    parent = steps[rsc.paint_step(steps) - 1]
+    above, _k = _ground(world, rid, parent)
+    cell = rim._cell_of(parent.frame, target["lat"], target["lon"])
+    assert above[cell] < 0.0
+    # Every step keeps each cell above's mean.
+    assert max(_nesting_error(world, rid, steps)) < 1.0
+
+    # Undo: the list without it rebuilds the region as it was.
+    with np.load(world / "world_data.npz") as data:
+        arrays = {name: np.asarray(data[name]) for name in data.files}
+    arrays["elevation"] = world_before.astype(np.float32)
+    np.savez_compressed(world / "world_data.npz", **arrays)
+    (world / "overrides.json").write_text(json.dumps({"elevation_nudges": []}))
+    rg.generate(str(world), rid, "standard", workers=1, room=_room())
+    assert _digests(world, rid) == digests_before
+
+
+def test_the_island_keeps_its_cells_where_it_is_set_down():
+    """On a plane of cells, a one-cell islet and a small island moved by a
+    fraction of a cell keep every land cell (read between four cells, the
+    islet would vanish), the old site takes the floor and the shelf
+    fades."""
+    from world.frames import LAEAFrame
+    frame = LAEAFrame(10.0, 20.0, 1.0, 60, 60, RADIUS)
+    z = np.full((60, 60), -300.0)
+    z[30, 30] = 40.0
+    z[10:13, 10:14] = 25.0
+    known = np.ones(z.shape, dtype=bool)
+    lat, lon = np.nan_to_num(frame.lat_deg), np.nan_to_num(frame.lon_deg)
+    for island in (z == 40.0, z == 25.0):
+        stamp = rim._stamp(frame, z, known, island)
+        source = rim._plane_centre(frame, island)
+        x, y = frame.forward_km(np.array([source["lat"]]), np.array([source["lon"]]))
+        tlat, tlon = frame.inverse_km(x + 12.4, y - 9.7)
+        params = rim.validate_move({"move": stamp, "source": source,
+                                    "target": {"lat": float(tlat[0]), "lon": float(tlon[0])},
+                                    "rotation_deg": 0})
+        after, set_down = rim.lay(params, z, lat, lon, frame.cell_km, known)
+        assert set_down.sum() == island.sum()
+        assert (after[set_down] > 0.0).all() and after[set_down].max() == pytest.approx(z[island].max())
+        assert (after[island] <= island_moves.FILL_CEILING_M).all()
+        assert ((after > 0.0) & ~set_down & ~(z > 0.0)).sum() == 0
+    # A coarser map's cell holds the island's mean share, not a point of it.
+    big = LAEAFrame(10.0, 20.0, 6.0, 10, 10, RADIUS)
+    after, set_down = rim.lay(params, np.full((10, 10), -300.0), np.nan_to_num(big.lat_deg),
+                              np.nan_to_num(big.lon_deg), big.cell_km)
+    assert not set_down.any() and -300.0 < after.max() < 0.0
+
+
+def test_strokes_lay_on_as_before_when_no_island_is_set_down(tmp_path, small_levels):  # noqa: F811
+    """lay_on with the set-down mask the tiles now pass is the same
+    arithmetic for strokes as without it."""
+    from tests.test_region_sculpt import _built as built_stroke_region, _stroke
+    world, rid = built_stroke_region(tmp_path)
+    folded = rsc.fold(str(world), rid, "standard", _stroke())["record"]
+    steps = _steps(world, rid)
+    sf = steps[rsc.paint_step(steps)]
+    from world.continent_tiles import TileWindow
+    tile = sf.tiles[0]
+    window = TileWindow(sf.frame, sf.factor, tile, sf.reach_km)
+    z = np.zeros(window.shape)
+
+    class Crop:
+        shape = (4, 4)
+
+        @staticmethod
+        def cell_of(lat, lon):
+            return (np.zeros(np.shape(lat), dtype=int), np.zeros(np.shape(lat), dtype=int))
+
+    mask = np.zeros(window.shape, dtype=bool)
+    plain = cs.lay_on(z, window, Crop, [folded], RADIUS)
+    marked = cs.lay_on(z, window, Crop, [folded], RADIUS, set_down=mask)
+    assert np.array_equal(plain, marked) and not mask.any()

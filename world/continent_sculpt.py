@@ -76,6 +76,9 @@ FOLD_DIGITS = 3
 MAX_BOX_CELLS = 2_250_000
 #: Most strokes pending before one being measured.
 MAX_PENDING = 200
+#: Most metres each sea cell round a moved region island gives back so the
+#: cell above keeps its mean (:func:`lay_on`); the island takes the rest.
+ISLAND_SEA_SHARE_M = 100.0
 
 
 # ---------------------------------------------------------------------------
@@ -127,12 +130,22 @@ def _min_radius(operation: Mapping[str, Any]) -> float:
             else MIN_RADIUS_KM)
 
 
+def _moves_island(operation: Mapping[str, Any]) -> bool:
+    from .region_island_moves import TOOL
+    return str(operation.get("tool") or "") == TOOL
+
+
 def validate_fold(operation: Mapping[str, Any]) -> Dict[str, Any]:
-    """The stroke's parameters (``sculpt_stroke.validate_stroke``), once the
-    record's map and fold are checked; ``ValueError`` when it is not one."""
-    params = validate_stroke(operation, min_radius_km=_min_radius(operation))
-    if params["tool"] not in TOOLS:
-        raise ValueError("A continent edit moves the ground: forests are painted on the world")
+    """The stroke's parameters (``sculpt_stroke.validate_stroke``), or a
+    moved region island's (world/region_island_moves.py), once the record's
+    map and fold are checked; ``ValueError`` when it is not one."""
+    if _moves_island(operation):
+        from .region_island_moves import validate_move
+        params = validate_move(operation)
+    else:
+        params = validate_stroke(operation, min_radius_km=_min_radius(operation))
+        if params["tool"] not in TOOLS:
+            raise ValueError("A continent edit moves the ground: forests are painted on the world")
     _made_on(operation.get("made_on"))
     fold = operation.get("fold")
     if not isinstance(fold, Mapping):
@@ -157,8 +170,12 @@ def validate_fold(operation: Mapping[str, Any]) -> Dict[str, Any]:
 
 
 def made_on(operation: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
-    """Where an edit was made, or None for the world map."""
-    if not is_fold(operation):
+    """Where an edit was made, or None for the world map. A landmass moved
+    from a region map (world/region_island_moves.py) is the world's own
+    ``island_move`` record and says where it was made too."""
+    moved_landmass = (isinstance(operation, Mapping) and operation.get("mode") == "island_move"
+                      and isinstance(operation.get("made_on"), Mapping))
+    if not (is_fold(operation) or moved_landmass):
         return None
     try:
         return _made_on(operation.get("made_on"))
@@ -179,6 +196,11 @@ def apply_fold(grid, out: np.ndarray, operation: Mapping[str, Any]) -> None:
             flat = out.reshape(-1)
             flat[cells] += np.asarray(fold.get("delta_m"), dtype=np.float64)
         return
+    if _moves_island(operation):
+        # Measured on a region's own cells; on another world grid it has no
+        # stroke to paint, and the region shows it when next brought up to
+        # date.
+        return
     from .sculpt_stroke import apply_stroke
     apply_stroke(grid, out, {**operation, "mode": "stroke"})
 
@@ -193,6 +215,9 @@ def describe(operation: Mapping[str, Any], names: Mapping[Any, str] | None = Non
     else:
         name = (names or {}).get(int(where.get("number") or 0))
         place = name or f"continent {where.get('number')}"
+    if _moves_island(operation):
+        return (f"Island moved on the {place} map at {float(where.get('detail_km') or 0):g} km, "
+                f"changing {count:,} world cell{'s' if count != 1 else ''}")
     return (f"{str(operation.get('tool') or 'stroke').capitalize()} stroke on the {place} map "
             f"at {float(where.get('detail_km') or 0):g} km, changing {count:,} world "
             f"cell{'s' if count != 1 else ''}")
@@ -407,6 +432,27 @@ def stroke_ground(params: Mapping[str, Any], z: np.ndarray, lat: np.ndarray, lon
     return out
 
 
+def edit_params(operation: Mapping[str, Any], planet_radius_km: float) -> Dict[str, Any]:
+    """A continent or region edit's parameters as :func:`lay_record` lays
+    them: a stroke's (:func:`stroke_params`) or a moved region island's."""
+    if _moves_island(operation):
+        from .region_island_moves import validate_move
+        return validate_move(operation)
+    return stroke_params({**operation, "mode": "stroke"}, planet_radius_km)
+
+
+def lay_record(params: Mapping[str, Any], z: np.ndarray, lat: np.ndarray, lon: np.ndarray,
+               cell_km: float, reached: Optional[np.ndarray] = None
+               ) -> Tuple[np.ndarray, Optional[np.ndarray]]:
+    """``z`` with one edit applied (:func:`stroke_ground`, or a moved
+    island's ``lay``), and the cells a moved island set down as its land
+    (None for a stroke)."""
+    from .region_island_moves import TOOL, lay
+    if params.get("tool") == TOOL:
+        return lay(params, z, lat, lon, cell_km, reached=reached)
+    return stroke_ground(params, z, lat, lon, cell_km, reached=reached), None
+
+
 def stroke_params(operation: Mapping[str, Any], planet_radius_km: float) -> Dict[str, Any]:
     """A continent edit's stroke, read as ``validate_stroke`` reads one, with
     the planet's radius its distances are measured on."""
@@ -571,20 +617,21 @@ def reaching(records: Sequence[Mapping[str, Any]], frame, row0: int, row1: int,
     its fold, which only the world reads)."""
     out = []
     for op in records:
-        params = stroke_params({**op, "mode": "stroke"}, planet_radius_km)
+        params = edit_params(op, planet_radius_km)
         if box_on(frame, params, row0, row1, col0, col1) is not None:
             out.append({k: v for k, v in op.items() if k != "fold"})
     return out
 
 
 def lay_on(z: np.ndarray, window, crop, edits: Sequence[Mapping[str, Any]],
-           planet_radius_km: float) -> np.ndarray:
+           planet_radius_km: float, set_down: Optional[np.ndarray] = None) -> np.ndarray:
     """A tile's fine ground with the continent edits ``edits`` laid on it.
 
     Each stroke is applied in turn on the ground as the ones before it left
     it; the change they make together, less its mean over every world cell
     (the world's cells already hold that mean), is added to ``z``. Cells
-    past the antipode's circle are not touched."""
+    past the antipode's circle are not touched. ``set_down``, when given, is
+    marked where a moved region island set its land down."""
     if not edits:
         return z
     base = np.asarray(z, dtype=np.float64)
@@ -592,7 +639,7 @@ def lay_on(z: np.ndarray, window, crop, edits: Sequence[Mapping[str, Any]],
     reached = window.reached
     lat, lon = window.lat, window.lon
     for op in edits:
-        params = stroke_params({**op, "mode": "stroke"}, planet_radius_km)
+        params = edit_params(op, planet_radius_km)
         pad = 0
         if params["tool"] == "smooth":
             pad = int(math.ceil(params["radius_km"] * SMOOTH_LENGTH_SHARE * 2.0
@@ -601,10 +648,11 @@ def lay_on(z: np.ndarray, window, crop, edits: Sequence[Mapping[str, Any]],
                      window.col1, pad_cells=pad)
         if box is None:
             continue
-        current[box] = np.where(reached[box],
-                                stroke_ground(params, current[box], lat[box], lon[box],
-                                              window.cell_km, reached=reached[box]),
-                                current[box])
+        laid, land = lay_record(params, current[box], lat[box], lon[box], window.cell_km,
+                                reached=reached[box])
+        current[box] = np.where(reached[box], laid, current[box])
+        if set_down is not None and land is not None:
+            set_down[box] |= land & reached[box]
     change = current - base
     if not np.any(change):
         return z
@@ -612,8 +660,24 @@ def lay_on(z: np.ndarray, window, crop, edits: Sequence[Mapping[str, Any]],
     blocks = crop.shape[0] * crop.shape[1]
     block = np.where(reached, row * crop.shape[1] + col, blocks).ravel()
     counts = np.bincount(block, minlength=blocks + 1).astype(float)
-    mean = np.bincount(block, weights=change.ravel(), minlength=blocks + 1) \
-        / np.maximum(counts, 1.0)
+    total = np.bincount(block, weights=change.ravel(), minlength=blocks + 1)
+    if set_down is not None and set_down.any():
+        # A moved island's land keeps its whole height: the rest of each
+        # cell above takes the mean back, at most ISLAND_SEA_SHARE_M a
+        # cell, so the sea round it is not dug into pits; what is left
+        # (all of it, where the island covers the cell) the island takes.
+        # Each cell's mean is still exactly its own.
+        land = set_down.ravel() & reached.ravel()
+        others = np.bincount(block, weights=(~land).astype(float), minlength=blocks + 1)
+        sea_share = np.clip(total / np.maximum(others, 1.0), -ISLAND_SEA_SHARE_M,
+                            ISLAND_SEA_SHARE_M)
+        island_share = (total - sea_share * others) / np.maximum(counts - others, 1.0)
+        sea_share[blocks] = 0.0
+        island_share[blocks] = 0.0
+        taken = np.where(land, island_share[block], sea_share[block])
+        residual = np.where(reached, change - taken.reshape(change.shape), 0.0)
+        return base + residual
+    mean = total / np.maximum(counts, 1.0)
     mean[blocks] = 0.0
     residual = np.where(reached, change - mean[block].reshape(change.shape), 0.0)
     return base + residual

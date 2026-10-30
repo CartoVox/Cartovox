@@ -18,6 +18,13 @@
    * Draw at the world's detail (range, island, built island, wall, river,
      story pin): the world's own records, placed in latitude and longitude
      from the continent. They reach the continent as the world's change.
+   * Move island, on a region map: click an island to pick it up
+     (POST …/region-sculpt with `pick`), drag it and turn it by its round
+     handle. The world's own landmass is moved as on the World map (its
+     island_move record); an island only the region holds is measured on
+     the region (an `island_move` edit) and folds back as a stroke does. The
+     held island is drawn with the map's own pictures, moved and turned, so
+     it is as sharp as the map.
 
    Apply reviews the batch as the World map's Sculptor does
    (POST …/sculpt-review: the review says which maps it updates), rebuilds
@@ -55,6 +62,11 @@
     { id: 'river', label: 'River', min: 2, max: 400 },
     { id: 'pin', label: 'Story pin', min: 1, max: 1 },
   ]);
+  /* Move island, on a region map (world/region_island_moves.py): click an
+     island to pick it up, drag it, turn it by its handle. */
+  const MOVE_TOOL = Object.freeze({ id: 'move_island', label: 'Move island' });
+  const HANDLE_PX = 14;
+  const SEA_INK = '#41708f';
   const MAX_NODES = 1500;
   const MIN_RADIUS_KM = 5;
   /* A region's brush can be as fine as its simulated cells
@@ -198,6 +210,9 @@
     // Pending edits, in the order made: { bucket, record, preview?, picture?, contours?, summary? }.
     let pending = [];
     let gesture = null;
+    // The island Move island holds: what the pick answered, where it is set
+    // down and turned, and its row of `pending` once released (-1 before).
+    let held = null;
     let busy = false;
     let opened = null;
     // How many times the continent was brought up to date (a journey waits on it).
@@ -227,6 +242,11 @@
     /* Whether an edit of the world's list was made on the open map. */
     function madeHere(row, open) {
       const where = row?.made_on || {};
+      // A landmass moved from a region map is the world's own record.
+      if (row?.mode === 'island_move') {
+        return Boolean(open.region) && where.map === 'region' && where.region === open.region
+          && where.level === open.level;
+      }
       if (row?.mode !== 'fold') return false;
       return open.region
         ? where.map === 'region' && where.region === open.region && where.level === open.level
@@ -287,6 +307,10 @@
           <legend>${escapeHtml(t('Draw at the world’s detail'))}</legend>
           <div class="continent-sculpt-tools">${toolButtons(DRAW_TOOLS, 'draw')}</div>
         </fieldset>
+        <fieldset class="continent-sculpt-group" id="continent-sculpt-move-group" hidden>
+          <legend>${escapeHtml(t('Move the land'))}</legend>
+          <div class="continent-sculpt-tools">${toolButtons([MOVE_TOOL], 'move')}</div>
+        </fieldset>
         <div class="continent-sculpt-settings">
           <label class="continent-field" id="continent-sculpt-size-field"><span>${escapeHtml(t('Size (km)'))}</span>
             <input type="number" id="continent-sculpt-size" min="${MIN_RADIUS_KM}" max="${MAX_RADIUS_KM}" step="1"></label>
@@ -319,16 +343,26 @@
     }
 
     function toolSpec(id = tool) {
-      return PAINT_TOOLS.find(row => row.id === id) || DRAW_TOOLS.find(row => row.id === id) || null;
+      return PAINT_TOOLS.find(row => row.id === id) || DRAW_TOOLS.find(row => row.id === id)
+        || (id === MOVE_TOOL.id ? MOVE_TOOL : null);
     }
 
     function isDraw(id = tool) {
       return DRAW_TOOLS.some(row => row.id === id);
     }
 
+    function isMove(id = tool) {
+      return id === MOVE_TOOL.id;
+    }
+
     function sync() {
       if (!panel) return;
       const open = current();
+      // Move island is a region map's: a continent map paints and draws.
+      if (isMove() && !open?.region) {
+        tool = 'raise';
+        held = null;
+      }
       const spec = toolSpec();
       for (const control of panel.querySelectorAll('[data-sculpt-tool]')) {
         control.setAttribute('aria-pressed', String(control.dataset.sculptTool === tool));
@@ -339,15 +373,18 @@
       el('continent-sculpt-strength').value = String(settings.strength);
       el('continent-sculpt-height-field').hidden = !spec?.height;
       el('continent-sculpt-target-field').hidden = !spec?.target;
-      el('continent-sculpt-strength-field').hidden = isDraw();
-      el('continent-sculpt-size-field').hidden = ['wall', 'river', 'pin', 'built_island'].includes(tool);
+      el('continent-sculpt-strength-field').hidden = isDraw() || isMove();
+      el('continent-sculpt-size-field').hidden = ['wall', 'river', 'pin', 'built_island', MOVE_TOOL.id].includes(tool);
+      el('continent-sculpt-move-group').hidden = !open?.region;
       el('continent-sculpt-size').min = String(minRadius(open));
       el('continent-sculpt-size').step = open?.region ? '0.1' : '1';
       if (open) {
         const named = words(open);
         el('continent-sculpt-title').textContent = named.title;
         panel.querySelector('[data-panel-close]')?.setAttribute('aria-label', named.close);
-        el('continent-sculpt-note').textContent = isDraw()
+        el('continent-sculpt-note').textContent = isMove()
+          ? t('An island the world holds moves as on the World map; one only the region holds moves on the region’s own ground, and its average over each world cell becomes the world’s edit.')
+          : isDraw()
           ? named.drawn
           : (open.region
             ? t('Painted on the region’s {cell} cells. Its average over each cell above it, and over each world cell, becomes the world’s edit; its full shape stays on the region.', {
@@ -355,7 +392,9 @@
             : t('Painted on the continent’s {cell} km cells. Its average over each world cell becomes the world’s edit; its full shape stays on the continent.', {
               cell: grouped(open.info.frame.cell_km, 1) }));
       }
-      el('continent-sculpt-hint').textContent = isDraw()
+      el('continent-sculpt-hint').textContent = isMove()
+        ? t('Click an island to pick it up, then drag it; drag its round handle to turn it (hold Shift for 15° steps).')
+        : isDraw()
         ? (toolSpec().max === 1 ? t('Click the map to place it.') : t('Click the points, then Finish (or press Enter).'))
         : t('Drag to paint; a click is one dab. Shift-drag moves the map.');
       el('continent-sculpt-shape').hidden = !gesture?.draw;
@@ -370,6 +409,12 @@
 
     function describe(row) {
       const record = row.record;
+      if (row.island) {
+        const area = grouped(row.island.pick.area_km2 || 0, row.island.pick.area_km2 < 100 ? 1 : 0);
+        return row.island.kind === 'world'
+          ? t('Move island: {area} km² of the world’s land', { area })
+          : t('Move island: {area} km² on the region', { area });
+      }
       if (record.mode === 'fold') {
         const summary = row.summary || {};
         if (record.made_on?.map === 'region') {
@@ -405,6 +450,7 @@
       if (choice) {
         tool = choice.dataset.sculptTool;
         gesture = null;
+        if (!isMove()) held = null;
         sync();
         viewer.draw();
         return;
@@ -457,6 +503,7 @@
     function reset() {
       pending = [];
       gesture = null;
+      held = null;
       busy = false;
       opened = null;
       hide();
@@ -476,6 +523,10 @@
       if (!active() || busy || event.button !== 0 || event.shiftKey) return false;
       const at = point(event);
       if (!at) return true;
+      if (isMove()) {
+        beginMove(at);
+        return true;
+      }
       if (isDraw()) {
         if (!gesture?.draw) gesture = { draw: true, tool, points: [] };
         gesture.points.push(at);
@@ -489,6 +540,16 @@
     }
 
     function pointerMove(event) {
+      if (gesture?.move) {
+        const at = point(event);
+        if (!at) return true;
+        gesture.last = at;
+        if (Math.hypot(at.px - gesture.anchor.px, at.py - gesture.anchor.py) > 3) gesture.moved = true;
+        if (gesture.moved && gesture.phase === 'drag') dragTo(at);
+        else if (gesture.moved && gesture.phase === 'turn') turnTo(at, event.shiftKey);
+        viewer.draw();
+        return true;
+      }
       if (!gesture?.paint) return false;
       const at = point(event);
       if (!at) return true;
@@ -503,6 +564,14 @@
     }
 
     function pointerUp() {
+      if (gesture?.move) {
+        const done = gesture;
+        gesture = null;
+        // Still being picked up: the answer holds it, without a move.
+        if (done.phase !== 'pick' && done.moved && held) commitMove(held);
+        viewer.draw();
+        return true;
+      }
       if (!gesture?.paint) return Boolean(gesture?.draw && active());
       const stroke = gesture;
       gesture = null;
@@ -552,6 +621,299 @@
         busy = false;
         sync();
         viewer.draw();
+      }
+    }
+
+    // -- moving an island (region maps) -------------------------------------
+
+    /* A place as the viewer's cells (its frame's), or null. */
+    function cellsOf(place) {
+      const frame = current()?.info.frame;
+      const fraction = frame && win.AtlasLaea?.toFraction(frame, place.lat, place.lon);
+      return fraction ? [fraction.fx * frame.width, fraction.fy * frame.height] : null;
+    }
+
+    function screenOf([x, y]) {
+      const open = current();
+      const rect = viewer.canvas().getBoundingClientRect();
+      return [(x - open.camera.cx) * open.camera.scale + rect.width / 2,
+        (y - open.camera.cy) * open.camera.scale + rect.height / 2];
+    }
+
+    /* Where the held island's picture goes: the rotation the edit makes
+       (sculpt-engine.js moveRotation), read on the viewer's plane at the
+       point it was picked up by. The region is small enough that the plane
+       turns and shifts it as the sphere does. */
+    function placement(island) {
+      const engine = win.AtlasSculptEngine;
+      const matrix = engine.moveRotation(island.source, island.target, island.turn);
+      const ref = island.ref;
+      const north = { lat: ref.lat + (ref.lat > 89 ? -0.01 : 0.01), lon: ref.lon };
+      const from = cellsOf(ref);
+      const to = cellsOf(engine.movePoint(matrix, ref.lat, ref.lon));
+      const fromNorth = cellsOf(north);
+      const toNorth = cellsOf(engine.movePoint(matrix, north.lat, north.lon));
+      if (!from || !to || !fromNorth || !toNorth) return null;
+      const angle = Math.atan2(toNorth[1] - to[1], toNorth[0] - to[0])
+        - Math.atan2(fromNorth[1] - from[1], fromNorth[0] - from[0]);
+      return { from, to, angle };
+    }
+
+    /* The held island's round handle: above where it now stands, turned
+       with it, beyond its outline (never further than 160 pixels). */
+    function turnHandle(island) {
+      const place = placement(island);
+      if (!place) return null;
+      const scale = current().camera.scale;
+      let reach = 0;
+      for (const [x, y] of island.pick.outline_cells) {
+        reach = Math.max(reach, Math.hypot(x - place.from[0], y - place.from[1]) * scale);
+      }
+      const out = Math.min(160, reach + 24);
+      const [cx, cy] = screenOf(place.to);
+      const turn = island.turn * Math.PI / 180;
+      return { px: cx + out * Math.sin(turn), py: cy - out * Math.cos(turn), cx, cy };
+    }
+
+    /* Whether a point (viewer cells) lies on the island where it now stands. */
+    function insideHeld(island, at) {
+      const place = placement(island);
+      if (!place) return false;
+      const dx = at.x - place.to[0];
+      const dy = at.y - place.to[1];
+      const cos = Math.cos(-place.angle);
+      const sin = Math.sin(-place.angle);
+      const x = place.from[0] + dx * cos - dy * sin;
+      const y = place.from[1] + dx * sin + dy * cos;
+      const outline = island.pick.outline_cells;
+      let hit = false;
+      for (let i = 0, j = outline.length - 1; i < outline.length; j = i, i += 1) {
+        const [xi, yi] = outline[i];
+        const [xj, yj] = outline[j];
+        if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) hit = !hit;
+      }
+      return hit;
+    }
+
+    function beginMove(at) {
+      const handle = held ? turnHandle(held) : null;
+      if (handle && Math.hypot(at.px - handle.px, at.py - handle.py) <= HANDLE_PX) {
+        gesture = { move: true, phase: 'turn', anchor: at, last: at, startTurn: held.turn, moved: false };
+        return;
+      }
+      if (!(held && insideHeld(held, at))) {
+        const index = pending.findIndex(row => row.island && insideHeld(row.island, at));
+        if (index >= 0) {
+          held = { ...pending[index].island, row: index };
+        } else {
+          // Picked up from the region's ground: the server finds the island.
+          gesture = { move: true, phase: 'pick', anchor: at, last: at, moved: false };
+          pickAt(at);
+          return;
+        }
+      }
+      gesture = { move: true, phase: 'drag', anchor: at, last: at, startTarget: { ...held.target },
+        moved: false };
+      viewer.draw();
+    }
+
+    async function pickAt(at) {
+      const open = current();
+      busy = true;
+      sync();
+      say(t('Picking up the island…'));
+      let answer;
+      try {
+        answer = await post(route(open, 'region-sculpt'), {
+          region: open.region, level: open.level, pick: { lat: at.lat, lon: at.lon } });
+      } catch (error) {
+        answer = { ok: false, body: { error: String(error?.message || error) } };
+      } finally {
+        busy = false;
+      }
+      if (current() !== open) return;
+      const { ok, body } = answer;
+      if (!ok) {
+        held = null;
+        if (gesture?.phase === 'pick') gesture = null;
+        say(body.error || t('The island could not be picked up.'));
+        sync();
+        viewer.draw();
+        return;
+      }
+      const source = body.kind === 'world' ? body.record.source : body.source;
+      held = { kind: body.kind, pick: body, source, target: { ...source }, turn: 0, row: -1,
+        ref: body.kind === 'world' ? { lat: at.lat, lon: at.lon } : source,
+        sea: seaInk(body.outline_cells) };
+      say(body.kind === 'world'
+        ? t('Picked up {area} km² of the world’s land; drag it to move it', { area: grouped(body.area_km2) })
+        : t('Picked up an island of {area} km²; drag it to move it', {
+          area: grouped(body.area_km2, body.area_km2 < 100 ? 1 : 0) }));
+      if (gesture?.phase === 'pick') {
+        // Still pressed: the drag carries on from where it was pressed.
+        gesture.phase = 'drag';
+        gesture.startTarget = { ...held.target };
+        if (gesture.moved) dragTo(gesture.last);
+      }
+      sync();
+      viewer.draw();
+    }
+
+    function dragTo(at) {
+      // The grip carries the island: the rotation taking the point pressed
+      // to the point under the pointer takes its middle too.
+      const engine = win.AtlasSculptEngine;
+      const drag = engine.moveRotation(gesture.anchor, at, 0);
+      const next = engine.movePoint(drag, gesture.startTarget.lat, gesture.startTarget.lon);
+      const round = value => Math.round(value * 100000) / 100000;
+      held.target = { lat: round(next.lat), lon: round(next.lon) };
+    }
+
+    function turnTo(at, snap) {
+      const handle = turnHandle(held);
+      if (!handle) return;
+      const from = Math.atan2(gesture.anchor.px - handle.cx, -(gesture.anchor.py - handle.cy));
+      const to = Math.atan2(at.px - handle.cx, -(at.py - handle.cy));
+      let turn = gesture.startTurn + (to - from) * 180 / Math.PI;
+      if (snap) turn = Math.round(turn / 15) * 15;
+      turn = ((turn + 180) % 360 + 360) % 360 - 180;
+      held.turn = Math.round(turn * 10) / 10;
+    }
+
+    /* The colour of the sea round the island on the map as drawn: its old
+       site is painted with it while the island is held away. */
+    function seaInk(outline) {
+      const canvas = viewer.canvas();
+      const context = canvas?.getContext?.('2d');
+      if (!context?.getImageData) return SEA_INK;
+      const ratio = win.devicePixelRatio || 1;
+      let best = null;
+      let bluest = -Infinity;
+      const stride = Math.max(1, Math.floor(outline.length / 48));
+      for (let k = 0; k < outline.length; k += stride) {
+        const [px, py] = screenOf(outline[k]);
+        if (px < 0 || py < 0 || px * ratio >= canvas.width || py * ratio >= canvas.height) continue;
+        let pixel;
+        try {
+          pixel = context.getImageData(Math.floor(px * ratio), Math.floor(py * ratio), 1, 1).data;
+        } catch (_) {
+          return SEA_INK;
+        }
+        if (pixel[3] > 200 && pixel[2] - pixel[0] > bluest) {
+          bluest = pixel[2] - pixel[0];
+          best = pixel;
+        }
+      }
+      return best ? `rgb(${best[0]}, ${best[1]}, ${best[2]})` : SEA_INK;
+    }
+
+    function keepRow(island, row) {
+      const kept = { ...row, island: { ...island, row: -1 } };
+      if (island.row >= 0 && island.row < pending.length) pending[island.row] = kept;
+      else {
+        pending.push(kept);
+        island.row = pending.length - 1;
+      }
+    }
+
+    /* Released after a drag or a turn: one pending edit, or the held one's
+       replaced. The world's landmass is its own record; an island only the
+       region holds is measured on the region. */
+    async function commitMove(island) {
+      const open = current();
+      const id = island.row >= 0 ? pending[island.row]?.record.id : undefined;
+      if (island.kind === 'world') {
+        const template = island.pick.record;
+        const record = prepare('elevation_nudges', { ...template, target: { ...island.target },
+          rotation_deg: island.turn, lat: island.target.lat, lon: island.target.lon,
+          ...(id ? { id } : {}) });
+        keepRow(island, { bucket: 'elevation_nudges', record });
+        say(t('Staged; Apply moves the land on the world and brings this region up to date.'));
+        sync();
+        return;
+      }
+      busy = true;
+      sync();
+      say(t('Measuring the move on the region…'));
+      const folds = pending.filter((row, index) => index !== island.row && row.record.mode === 'fold')
+        .map(row => row.record);
+      try {
+        const { ok, body } = await post(route(open, 'region-sculpt'), {
+          region: open.region, level: open.level, pending: folds,
+          edit: { mode: 'island_move', pick: island.pick.pick, target: island.target,
+            rotation_deg: island.turn, ...(id ? { id } : {}) } });
+        if (current() !== open) return;
+        if (!ok) { say(body.error || t('The move could not be measured.')); return; }
+        keepRow(island, { bucket: 'elevation_nudges', record: prepare('elevation_nudges', body.record),
+          summary: body.summary });
+        say(words(open).staged);
+      } catch (error) {
+        say(String(error?.message || error));
+      } finally {
+        busy = false;
+        sync();
+        viewer.draw();
+      }
+    }
+
+    /* An island drawn where it is set down: its old site in the sea's
+       colour, then the map's own pictures under its outline, moved and
+       turned, so it is as sharp as the map round it. */
+    function paintIsland(ctx, island, toScreen, inks, live) {
+      const place = placement(island);
+      const outline = island.pick.outline_cells;
+      if (!place || !outline?.length) return;
+      const scale = current().camera.scale;
+      const [ox, oy] = toScreen(0, 0);
+      ctx.save();
+      const site = new win.Path2D();
+      outline.forEach(([x, y], k) => {
+        const [sx, sy] = toScreen(x, y);
+        if (k) site.lineTo(sx, sy); else site.moveTo(sx, sy);
+      });
+      site.closePath();
+      ctx.fillStyle = island.sea || SEA_INK;
+      ctx.fill(site);
+      ctx.translate(ox, oy);
+      ctx.scale(scale, scale);
+      ctx.translate(place.to[0], place.to[1]);
+      ctx.rotate(place.angle);
+      ctx.translate(-place.from[0], -place.from[1]);
+      const shape = new win.Path2D();
+      let left = Infinity;
+      let top = Infinity;
+      let right = -Infinity;
+      let bottom = -Infinity;
+      outline.forEach(([x, y], k) => {
+        if (k) shape.lineTo(x, y); else shape.moveTo(x, y);
+        left = Math.min(left, x); right = Math.max(right, x);
+        top = Math.min(top, y); bottom = Math.max(bottom, y);
+      });
+      shape.closePath();
+      ctx.save();
+      ctx.clip(shape);
+      viewer.groundPictures(ctx, { left, top, right, bottom });
+      ctx.restore();
+      ctx.strokeStyle = inks.path;
+      ctx.lineWidth = 1.6 / scale;
+      ctx.setLineDash(live ? [6 / scale, 4 / scale] : []);
+      ctx.stroke(shape);
+      ctx.restore();
+      if (live) {
+        const handle = turnHandle(island);
+        if (!handle) return;
+        ctx.beginPath();
+        ctx.moveTo(handle.cx, handle.cy);
+        ctx.lineTo(handle.px, handle.py);
+        ctx.strokeStyle = inks.path;
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(handle.px, handle.py, HANDLE_PX * 0.6, 0, Math.PI * 2);
+        ctx.fillStyle = inks.path;
+        ctx.fill();
+        ctx.strokeStyle = inks.casing;
+        ctx.stroke();
       }
     }
 
@@ -724,7 +1086,10 @@
         const done = await rebuild(open, overridesOf(pending), 'append', open.region
           ? t('Apply {count} region edit(s)?', { count: pending.length })
           : t('Apply {count} continent edit(s)?', { count: pending.length }));
-        if (done) pending = [];
+        if (done) {
+          pending = [];
+          held = null;
+        }
       } finally {
         busy = false;
         sync();
@@ -735,6 +1100,7 @@
     function discard() {
       pending = [];
       gesture = null;
+      held = null;
       say(t('The pending edits were discarded.'));
       sync();
       viewer.draw();
@@ -742,8 +1108,10 @@
 
     async function undo() {
       if (gesture) { gesture = null; sync(); viewer.draw(); return; }
+      if (held && held.row < 0) { held = null; sync(); viewer.draw(); return; }
       if (pending.length) {
         pending.pop();
+        if (held && held.row >= pending.length) held = null;
         say(t('The last pending edit was taken back.'));
         sync();
         viewer.draw();
@@ -786,7 +1154,13 @@
       const scale = open.camera.scale;
       ctx.save();
       ctx.imageSmoothingEnabled = true;
+      pending.forEach((row, index) => {
+        // The island being held is drawn as it is being moved, below.
+        if (row.island && !(held && held.row === index)) paintIsland(ctx, row.island, toScreen, inks, false);
+      });
+      if (held && isMove()) paintIsland(ctx, held, toScreen, inks, true);
       for (const row of pending) {
+        if (row.island) continue;
         if (row.picture) {
           // A region's preview is in the cells of the step it was painted
           // at, each `cells` of the finest step the viewer draws.
@@ -855,7 +1229,13 @@
 
     function key(event) {
       if (!active() || event.key !== 'Escape') return false;
+      if (gesture?.move && held && gesture.startTarget) {
+        // A drag let go of with Escape puts the island back where it was.
+        held.target = { ...gesture.startTarget };
+        if (gesture.phase === 'turn') held.turn = gesture.startTurn;
+      }
       if (gesture) { gesture = null; sync(); viewer.draw(); return true; }
+      if (held) { held = null; sync(); viewer.draw(); return true; }
       return false;
     }
 
@@ -863,6 +1243,8 @@
       show, hide, toggle, active, reset, sync, paint, key, bringUpToDate,
       pointerDown, pointerMove, pointerUp,
       pending: () => pending.map(row => row.record),
+      held: () => (held ? { kind: held.kind, target: { ...held.target }, turn: held.turn, row: held.row,
+        area_km2: held.pick.area_km2 } : null),
       busy: () => busy,
       updates: () => updates,
       setTool: id => { if (toolSpec(id)) { tool = id; gesture = null; sync(); } },

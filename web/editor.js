@@ -6567,7 +6567,7 @@ class MapEditor {
       noise: 'Roughen', mountains: 'Mountains', coast: 'Coast',
       land: 'Paint land', sea: 'Paint sea', terrace: 'Terrace',
       cliff: 'Cliff', canyon: 'Canyon', mesa: 'Mesa',
-      forest: 'Forest', clearing: 'Clearing',
+      forest: 'Forest', clearing: 'Clearing', move_island: 'Move island',
     })[stroke] || 'Stroke';
   }
 

@@ -1,0 +1,795 @@
+"""Move island on a region map (Sculpt on a region, as the World map's Move
+island tool, world/island_moves.py).
+
+The author clicks an island on a region map, drags it and turns it, and
+Apply makes it one edit of the world's list. Which edit depends on what the
+island is:
+
+- **A world landmass.** The island is the region's view of land the world
+  holds: the fine land on that landmass's world cells is mostly this island
+  (:data:`WORLD_SHARE`). The edit is the world's own ``island_move`` record,
+  its outline traced on the world's cells as the Sculptor traces one
+  (:func:`trace_landmass`, web/sculpt-engine.js ``traceLandmass``), with
+  ``made_on`` naming the region. The region follows the world when it is
+  brought up to date.
+- **An island only the region holds.** Too small for the world's cells to
+  show. The edit is a region fold (world/continent_sculpt.py) with
+  ``tool: "move_island"`` and a ``move``: the island's ground, its share of
+  each cell (1 on the island, fading over a shelf of sea round it) and the
+  sea floor under it, kept on the region's finest cells (the ones its map
+  shows), in the region's own plane. Laid on any map's cells (:func:`lay`), the old site is
+  lowered to the floor round it and the island's ground is set down at the
+  new place through one rotation of the sphere, as a world move's is; ground
+  already higher stays. Its change, averaged over each world cell, is the
+  fold, so every step keeps each cell above's mean exactly as a stroke does,
+  and the cells it sets down as land (``set_down``) stand even where the step
+  above is open sea (world/continent_terrain.py ``tile_ground``).
+
+Nothing here writes a file.
+"""
+
+from __future__ import annotations
+
+import base64
+import math
+from collections import deque
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+
+import numpy as np
+
+from . import continent_sculpt as cs
+from . import island_moves
+from . import region_maps as rm
+
+#: The fold tool of a region island move.
+TOOL = "move_island"
+#: An island is the world's landmass when at least this share of the fine
+#: land on that landmass's world cells is the island.
+WORLD_SHARE = 0.5
+#: The shelf taken with a region island, in cells of the step it is picked
+#: at: a quarter of the island's width, at least and at most.
+MIN_SHELF_CELLS = 2
+MAX_SHELF_CELLS = 12
+#: Most cells a moved island's stamp may hold.
+MAX_STAMP_CELLS = 250_000
+#: A coarser map's cell is sampled this many times across at most.
+MAX_SUPERSAMPLE = 8
+#: Sea cells round the old site its floor is interpolated from.
+RING_SAMPLES = 128
+#: Corners of a traced outline (web/sculpt-engine.js MOVE_OUTLINE_CORNERS).
+OUTLINE_CORNERS = 360
+#: The finest step is read round a click this many cells either way at
+#: first, doubling until the island and its shelf fit, at most this far.
+FIRST_REACH_CELLS = 256
+MAX_REACH_CELLS = 2048
+
+
+def _js_round(value: float) -> float:
+    """To four decimals as the browser's ``Math.round`` rounds."""
+    return math.floor(value * 10000.0 + 0.5) / 10000.0
+
+
+def is_move_fold(operation: Any) -> bool:
+    return cs.is_fold(operation) and str(operation.get("tool") or "") == TOOL
+
+
+# ---------------------------------------------------------------------------
+# The world's landmass, traced as the Sculptor traces one
+# ---------------------------------------------------------------------------
+
+def _world_component(field: np.ndarray, start: int) -> np.ndarray:
+    """The four-connected land (``field > 0``) holding flat cell ``start``,
+    longitude wrapping; flat indices in the order found."""
+    h, w = field.shape
+    flat = field.reshape(-1) > 0.0
+    inside = np.zeros(h * w, dtype=bool)
+    inside[start] = True
+    cells = [start]
+    queue = deque([start])
+    while queue:
+        i = queue.popleft()
+        row, col = divmod(i, w)
+        around = (i - w if row > 0 else -1, i + w if row < h - 1 else -1,
+                  row * w + (col + 1) % w, row * w + (col - 1) % w)
+        for j in around:
+            if j >= 0 and not inside[j] and flat[j]:
+                inside[j] = True
+                cells.append(j)
+                queue.append(j)
+    return np.asarray(cells, dtype=np.int64)
+
+
+def _simplify_run(points: List[Tuple[float, float]], tolerance: float):
+    if len(points) < 3:
+        return list(points)
+    ax, ay = points[0]
+    bx, by = points[-1]
+    length = math.hypot(bx - ax, by - ay) or 1e-12
+    worst = -1.0
+    index = 0
+    for k in range(1, len(points) - 1):
+        px, py = points[k]
+        away = abs((bx - ax) * (ay - py) - (ax - px) * (by - ay)) / length
+        if away > worst:
+            worst = away
+            index = k
+    if worst <= tolerance:
+        return [points[0], points[-1]]
+    left = _simplify_run(points[:index + 1], tolerance)
+    right = _simplify_run(points[index:], tolerance)
+    return left[:-1] + right
+
+
+def _simplify_loop(points, limit: int):
+    far = 0
+    best = -1.0
+    for k in range(1, len(points)):
+        away = math.hypot(points[k][0] - points[0][0], points[k][1] - points[0][1])
+        if away > best:
+            best = away
+            far = k
+    tolerance = 0.5
+    loop = points
+    while len(loop) > limit and tolerance < 1e6:
+        one = _simplify_run(points[:far + 1], tolerance)
+        two = _simplify_run(points[far:] + [points[0]], tolerance)
+        loop = one[:-1] + two[:-1]
+        tolerance *= 1.5
+    return loop
+
+
+def _outer_loop(mask: np.ndarray):
+    """The cell-edge loop round the cells of ``mask`` with the largest area
+    going round the right way (a lake inside goes round the other way), as
+    (x, row) corners, fewer of them on a long coast; None when there is
+    none. The edges are chained in the order web/sculpt-engine.js
+    ``traceLandmass`` chains them, so the two give the same outline."""
+    rows, cols = mask.shape
+    stride = cols + 1
+    following: Dict[int, List[int]] = {}
+
+    def at(r, x):
+        return 0 <= r < rows and 0 <= x < cols and bool(mask[r, x])
+
+    def add(r0, x0, r1, x1):
+        following.setdefault(r0 * stride + x0, []).append(r1 * stride + x1)
+
+    held_rows, held_cols = np.nonzero(mask)
+    if not held_rows.size:
+        return None
+    for row in range(int(held_rows.min()), int(held_rows.max()) + 1):
+        for x in range(int(held_cols.min()), int(held_cols.max()) + 1):
+            if not at(row, x):
+                continue
+            if not at(row - 1, x):
+                add(row, x, row, x + 1)
+            if not at(row, x + 1):
+                add(row, x + 1, row + 1, x + 1)
+            if not at(row + 1, x):
+                add(row + 1, x + 1, row + 1, x)
+            if not at(row, x - 1):
+                add(row + 1, x, row, x)
+    outer = None
+    outer_area = 0
+    for first in list(following):
+        while following.get(first):
+            loop = [first]
+            vertex = following[first].pop()
+            while vertex != first:
+                loop.append(vertex)
+                out = following.get(vertex)
+                if not out:
+                    break
+                vertex = out.pop()
+            twice = 0
+            for k in range(len(loop)):
+                a = loop[k]
+                b = loop[(k + 1) % len(loop)]
+                twice += (a % stride) * (b // stride) - (b % stride) * (a // stride)
+            if twice > outer_area:
+                outer_area = twice
+                outer = loop
+    if outer is None:
+        return None
+    points = [(key % stride, key // stride) for key in outer]
+    # Corners only, then fewer of them on a long coast.
+    n = len(points)
+    points = [p for k, p in enumerate(points)
+              if (p[0] - points[k - 1][0]) * (points[(k + 1) % n][1] - p[1])
+              != (p[1] - points[k - 1][1]) * (points[(k + 1) % n][0] - p[0])]
+    if len(points) > OUTLINE_CORNERS:
+        points = _simplify_loop(points, OUTLINE_CORNERS)
+    return points
+
+
+def trace_landmass(grid, field: np.ndarray, lat: float, lon: float) -> Dict[str, Any]:
+    """The landmass under (lat, lon) on the world's cells, as
+    web/sculpt-engine.js ``traceLandmass`` finds it: its cells, area, centre
+    on the sphere and an outline one cell out from its coast; or
+    ``{"error": "sea" | "wraps"}``."""
+    h, w = grid.h, grid.w
+    row = min(max(int(math.floor((90.0 - lat) / 180.0 * h)), 0), h - 1)
+    col = int(math.floor((lon + 180.0) / 360.0 * w)) % w
+    start = row * w + col
+    if not field.reshape(-1)[start] > 0.0:
+        return {"error": "sea"}
+    cells = _world_component(field, start)
+    areas = grid.cell_area_km2.reshape(-1)[cells]
+    xyz = grid.xyz.reshape(-1, 3)[cells]
+    total = (areas[:, None] * xyz).sum(axis=0)
+    norm = float(np.sqrt(np.dot(total, total))) or 1.0
+    centre = {"lat": math.degrees(math.asin(max(-1.0, min(1.0, float(total[2]) / norm)))),
+              "lon": math.degrees(math.atan2(float(total[1]), float(total[0])))}
+    area = float(areas.sum())
+    inside = np.zeros(h * w, dtype=bool)
+    inside[cells] = True
+    grown = island_moves._grow(inside.reshape(h, w))
+    used = grown.any(axis=0)
+    if used.all():
+        return {"error": "wraps", "cells": cells, "area_km2": area, "centre": centre}
+    # Columns counted from the one after an empty column: nothing crosses
+    # the edge of that strip, so the outline is one plain loop.
+    shift = int(np.flatnonzero(~used)[0]) + 1
+    strip = np.roll(grown, -shift, axis=1)
+    points = _outer_loop(strip)
+    if points is None:
+        return {"error": "sea"}
+    outline = []
+    for x, r in points:
+        lon_deg = -180.0 + ((x + shift) * 360.0) / w
+        outline.append({"lat": _js_round(min(90.0, max(-90.0, 90.0 - (r * 180.0) / h))),
+                        "lon": _js_round(lon_deg - 360.0 * math.floor((lon_deg + 180.0) / 360.0))})
+    return {"cells": cells, "area_km2": area, "centre": centre, "outline": outline}
+
+
+# ---------------------------------------------------------------------------
+# The region's island
+# ---------------------------------------------------------------------------
+
+def _plan(world_dir: str, rid: str, level: str) -> Dict[str, Any]:
+    """The level's plan, once it is built and up to date."""
+    from .region_generation import level_status
+    spec = rm.read_spec(world_dir, rid)
+    plan = rm.plan_level(world_dir, spec, level)
+    status = level_status(world_dir, spec, level, plan)["status"]
+    if status != "generated":
+        raise LookupError("Update this region map before sculpting on it"
+                          if status == "out_of_date"
+                          else "Build this region map before sculpting on it")
+    return plan
+
+
+def _cell_of(frame, lat: float, lon: float) -> Optional[Tuple[int, int]]:
+    x, y = frame.forward_km(np.array([lat]), np.array([lon]))
+    if not (np.isfinite(x[0]) and np.isfinite(y[0])):
+        return None
+    col = int(math.floor((float(x[0]) - frame.x_min_km) / frame.cell_km))
+    row = int(math.floor((frame.y_max_km - float(y[0])) / frame.cell_km))
+    if not (0 <= row < frame.h and 0 <= col < frame.w):
+        return None
+    return row, col
+
+
+def _island(z: np.ndarray, known: np.ndarray, cell: Tuple[int, int]) -> np.ndarray:
+    """The four-connected land holding ``cell``."""
+    import cv2
+    land = known & (z > 0.0)
+    _count, labels = cv2.connectedComponents(land.astype(np.uint8), connectivity=4)
+    return labels == labels[cell]
+
+
+
+
+def _grow(mask: np.ndarray) -> np.ndarray:
+    """``mask`` and its eight neighbours, on a plane (no wrap)."""
+    grown = mask.copy()
+    grown[1:, :] |= mask[:-1, :]
+    grown[:-1, :] |= mask[1:, :]
+    side = grown.copy()
+    side[:, 1:] |= grown[:, :-1]
+    side[:, :-1] |= grown[:, 1:]
+    return side
+
+
+def _world_heights(world_dir: str) -> np.ndarray:
+    import os
+    with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
+        return np.asarray(data["elevation"], dtype=np.float64)
+
+
+def _world_landmass(grid, field: np.ndarray, sf, z: np.ndarray, known: np.ndarray,
+                    island: np.ndarray) -> Optional[np.ndarray]:
+    """The world landmass (its flat cells) this island is the region's view
+    of, or None when the island is only the region's: of the fine land on
+    a landmass's world cells, at least :data:`WORLD_SHARE` is the island."""
+    every = cs.world_cells(grid, np.nan_to_num(sf.frame.lat_deg), np.nan_to_num(sf.frame.lon_deg))
+    world_land = field.reshape(-1) > 0.0
+    under = np.unique(every[island])
+    fine_land = known & (z > 0.0)
+    seen = np.zeros(field.size, dtype=bool)
+    best, best_share = None, 0.0
+    for start in under[world_land[under]]:
+        if seen[start]:
+            continue
+        cells = _world_component(field, int(start))
+        seen[cells] = True
+        on = np.isin(every, cells)
+        land_there = int((fine_land & on).sum())
+        share = int((island & on).sum()) / land_there if land_there else 0.0
+        if share > best_share:
+            best, best_share = cells, share
+    return best if best is not None and best_share >= WORLD_SHARE else None
+
+
+def _outline(mask: np.ndarray) -> List[Tuple[int, int]]:
+    """The cell-edge loop one cell out round ``mask``, as (x, row) corners."""
+    return _outer_loop(_grow(mask)) or []
+
+
+def _on_finest(steps, points_latlon: Sequence[Tuple[float, float]]) -> List[List[float]]:
+    """Points as the viewer's cells (the finest step's), x then y."""
+    finest = steps[-1].frame
+    lat = np.array([p[0] for p in points_latlon], dtype=float)
+    lon = np.array([p[1] for p in points_latlon], dtype=float)
+    x, y = finest.forward_km(lat, lon)
+    return [[round(float((a - finest.x_min_km) / finest.cell_km), 3),
+             round(float((finest.y_max_km - b) / finest.cell_km), 3)]
+            for a, b in zip(x, y) if np.isfinite(a) and np.isfinite(b)]
+
+
+def _plane_centre(frame, mask: np.ndarray, row0: int = 0, col0: int = 0) -> Dict[str, float]:
+    """The middle of a mask of cells (its corner at ``row0``, ``col0`` of
+    ``frame``), on the equal-area plane."""
+    rows, cols = np.nonzero(mask)
+    x = frame.x_min_km + (col0 + cols.mean() + 0.5) * frame.cell_km
+    y = frame.y_max_km - (row0 + rows.mean() + 0.5) * frame.cell_km
+    lat, lon = frame.inverse_km(np.array([x]), np.array([y]))
+    return {"lat": round(float(lat[0]), 5), "lon": round(float(lon[0]), 5)}
+
+
+def _whole(island: np.ndarray, known: np.ndarray) -> None:
+    """``ValueError`` when the island runs off the region's ground."""
+    edge = island[0].any() or island[-1].any() or island[:, 0].any() or island[:, -1].any()
+    if edge or (_grow(island) & ~known).any():
+        raise ValueError("This island runs off the edge of the region, so it cannot be "
+                         "moved as one piece here")
+
+
+def _picked(world_dir: str, rid: str, level: str, lat: float, lon: float) -> Dict[str, Any]:
+    """The island under (lat, lon). Whether it is the world's is read on
+    the finest simulated step (:func:`_world_landmass`); an island only the
+    region holds is read on the finest step, the one the map shows, round
+    the point: :data:`FIRST_REACH_CELLS` either way, doubling until the
+    island and its shelf fit (``ValueError`` past :data:`MAX_REACH_CELLS`)."""
+    from .region_sculpt import paint_step, stored_ground
+    plan = _plan(world_dir, rid, level)
+    steps = plan["steps"]
+    k = paint_step(steps)
+    painted = steps[k]
+    cell = _cell_of(painted.frame, lat, lon)
+    if cell is not None:
+        z, known = stored_ground(world_dir, rid, level, painted,
+                                 (0, painted.frame.h, 0, painted.frame.w))
+        if known[cell] and z[cell] > 0.0:
+            world = _world_landmass(plan["grid"], _world_heights(world_dir), painted, z, known,
+                                    _island(z, known, cell))
+            if world is not None:
+                return {"plan": plan, "steps": steps, "world": world, "painted": k}
+    sf = steps[-1]
+    frame = sf.frame
+    cell = _cell_of(frame, lat, lon)
+    if cell is None:
+        raise ValueError("Click on land to pick up an island")
+    reach = FIRST_REACH_CELLS
+    margin = MAX_SHELF_CELLS + 2
+    while True:
+        bounds = (max(0, cell[0] - reach), min(frame.h, cell[0] + reach + 1),
+                  max(0, cell[1] - reach), min(frame.w, cell[1] + reach + 1))
+        z, known = stored_ground(world_dir, rid, level, sf, bounds)
+        at = (cell[0] - bounds[0], cell[1] - bounds[2])
+        if not (known[at] and z[at] > 0.0):
+            raise ValueError("Click on land to pick up an island")
+        island = _island(z, known, at)
+        rows, cols = np.nonzero(island)
+        cramped = ((rows.min() < margin and bounds[0] > 0)
+                   or (rows.max() >= z.shape[0] - margin and bounds[1] < frame.h)
+                   or (cols.min() < margin and bounds[2] > 0)
+                   or (cols.max() >= z.shape[1] - margin and bounds[3] < frame.w))
+        if not cramped:
+            break
+        if reach >= MAX_REACH_CELLS:
+            raise ValueError("This island is too large to move on the region: move it on "
+                             "the World map")
+        reach *= 2
+    return {"plan": plan, "steps": steps, "world": None, "step": len(steps) - 1, "sf": sf,
+            "bounds": bounds, "z": z, "known": known, "island": island}
+
+
+def pick(world_dir: str, rid: str, level: str, lat: float, lon: float) -> Dict[str, Any]:
+    """The island under (lat, lon) on region ``rid``'s map, picked up.
+
+    ``kind`` "world": the world's own landmass, with the ``island_move``
+    record to set down (its target and turn filled in by the move). ``kind``
+    "region": an island only the region holds; :func:`move` makes its edit.
+    Both give the outline to hold it by, one cell out from its coast, and its
+    middle, in the viewer's cells (the finest step's). Reads only."""
+    found = _picked(world_dir, rid, level, float(lat), float(lon))
+    steps = found["steps"]
+    if found["world"] is not None:
+        grid = found["plan"]["grid"]
+        painted = steps[found["painted"]]
+        row, col = divmod(int(found["world"][0]), grid.w)
+        trace = trace_landmass(grid, _world_heights(world_dir),
+                               90.0 - (row + 0.5) * 180.0 / grid.h,
+                               -180.0 + (col + 0.5) * 360.0 / grid.w)
+        if trace.get("error") == "wraps":
+            raise ValueError("This landmass reaches all the way round the world, so it "
+                             "cannot be moved as one piece")
+        if trace.get("error"):
+            raise ValueError("Click on land to pick up an island")
+        source = {"lat": _js_round(trace["centre"]["lat"]), "lon": _js_round(trace["centre"]["lon"])}
+        where = {"map": "region", "region": rid, "level": level, "step": int(found["painted"]),
+                 "detail_km": round(float(painted.frame.cell_km), 6)}
+        record = {"mode": island_moves.MODE, "label": "move island", "polygon": trace["outline"],
+                  "source": source, "target": dict(source), "rotation_deg": 0,
+                  "lat": source["lat"], "lon": source["lon"],
+                  "area_km2": int(round(trace["area_km2"])), "made_on": where}
+        return {"kind": "world", "record": record, "area_km2": record["area_km2"],
+                "outline_cells": _on_finest(steps, [(p["lat"], p["lon"]) for p in trace["outline"]]),
+                "centre_cells": (_on_finest(steps, [(source["lat"], source["lon"])]) or [None])[0]}
+    sf = found["sf"]
+    island = found["island"]
+    _whole(island, found["known"])
+    row0, _r1, col0, _c1 = found["bounds"]
+    source = _plane_centre(sf.frame, island, row0, col0)
+    where = {"map": "region", "region": rid, "level": level, "step": int(found["step"]),
+             "detail_km": round(float(sf.frame.cell_km), 6)}
+    return {"kind": "region", "pick": {"lat": float(lat), "lon": float(lon)},
+            "source": source, "made_on": where,
+            "area_km2": round(float(island.sum()) * sf.frame.cell_km ** 2, 3),
+            "outline_cells": [[x + col0, r + row0] for x, r in _outline(island)],
+            "centre_cells": _on_finest(steps, [(source["lat"], source["lon"])])[0]}
+
+
+# ---------------------------------------------------------------------------
+# A region island's stamp: its ground, its share and the floor under it
+# ---------------------------------------------------------------------------
+
+def _footprint(z: np.ndarray, known: np.ndarray, island: np.ndarray
+               ) -> Tuple[np.ndarray, np.ndarray]:
+    """(share, reached): 1 on the island, fading to 0 over a shelf of sea a
+    quarter of its width across, never crossing other land."""
+    steps = int(min(MAX_SHELF_CELLS, max(MIN_SHELF_CELLS,
+                                         math.floor(0.25 * math.sqrt(island.sum()) + 0.5))))
+    sea = known & ~(z > 0.0)
+    level = np.zeros(island.shape, dtype=np.int32)
+    reached = island.copy()
+    frontier = island
+    for k in range(1, steps + 1):
+        added = _grow(frontier) & sea & ~reached
+        if not added.any():
+            break
+        level[added] = k
+        reached |= added
+        frontier = added
+    share = island.astype(np.float64)
+    band = level > 0
+    s = 1.0 - level[band] / float(steps + 1)
+    share[band] = s * s * (3.0 - 2.0 * s)
+    return share, reached
+
+
+def _floor(z: np.ndarray, known: np.ndarray, reached: np.ndarray, cell_km: float) -> np.ndarray:
+    """The sea floor under the old site, as island_moves interpolates it:
+    the inverse-distance mean of the sea cells round it, never shallower
+    than ``FILL_CEILING_M``."""
+    ring = _grow(reached) & ~reached & known & ~(z > 0.0)
+    rows, cols = np.nonzero(reached)
+    ring_rows, ring_cols = np.nonzero(ring)
+    count = ring_rows.size
+    if not count:
+        return np.full(rows.size, island_moves.EMPTY_FLOOR_M)
+    samples = min(count, RING_SAMPLES)
+    picked = (np.arange(samples, dtype=np.int64) * count) // samples
+    rr, rc = ring_rows[picked], ring_cols[picked]
+    ring_z = z[rr, rc]
+    out = np.empty(rows.size)
+    for start in range(0, rows.size, 8192):
+        dr = rows[start:start + 8192, None] - rr[None, :]
+        dc = cols[start:start + 8192, None] - rc[None, :]
+        weights = 1.0 / ((dr * dr + dc * dc) * cell_km * cell_km + 1e-12)
+        out[start:start + 8192] = (weights * ring_z).sum(axis=1) / weights.sum(axis=1)
+    return np.minimum(out, island_moves.FILL_CEILING_M)
+
+
+def _b64(values: np.ndarray, dtype: str) -> str:
+    return base64.b64encode(np.ascontiguousarray(values, dtype=dtype).tobytes()).decode("ascii")
+
+
+def _stamp(frame, z: np.ndarray, known: np.ndarray, island: np.ndarray, row0: int = 0,
+           col0: int = 0) -> Dict[str, Any]:
+    """The ``move`` a region island's edit keeps: the step's cells round it
+    (``z`` a window of ``frame`` with its corner at ``row0``, ``col0``)."""
+    share, reached = _footprint(z, known, island)
+    rows, cols = np.nonzero(reached)
+    r0, r1, c0, c1 = int(rows.min()), int(rows.max()) + 1, int(cols.min()), int(cols.max()) + 1
+    if (r1 - r0) * (c1 - c0) > MAX_STAMP_CELLS:
+        raise ValueError("This island is too large to move on the region: move it on the "
+                         "World map")
+    floor = np.zeros(z.shape)
+    floor[reached] = _floor(z, known, reached, frame.cell_km)
+    box = (slice(r0, r1), slice(c0, c1))
+    held = np.where(reached, share, 0.0)[box]
+    # 255 is the island's own land; its shelf fades below it.
+    code = np.where(island[box], 255, np.clip(np.floor(held * 254.0 + 0.5), 0, 254))
+    return {
+        "plane": {"lat0": float(frame.lat0), "lon0": float(frame.lon0),
+                  "radius_km": float(frame.radius_km)},
+        "box": {"x_min_km": float(frame.x_min_km + (col0 + c0) * frame.cell_km),
+                "y_max_km": float(frame.y_max_km - (row0 + r0) * frame.cell_km),
+                "cell_km": float(frame.cell_km), "rows": r1 - r0, "cols": c1 - c0},
+        "share_u8": _b64(code, "u1"),
+        "ground_f32": _b64(np.where(reached, z, 0.0)[box], "<f4"),
+        "floor_f32": _b64(floor[box], "<f4"),
+        "area_km2": round(float(island.sum()) * frame.cell_km ** 2, 2),
+    }
+
+
+def _decode(text: Any, dtype: str, count: int) -> np.ndarray:
+    try:
+        raw = base64.b64decode(str(text), validate=True)
+    except (ValueError, TypeError) as exc:
+        raise ValueError("A moved island's ground could not be read") from exc
+    values = np.frombuffer(raw, dtype=dtype)
+    if values.size != count:
+        raise ValueError("A moved island's ground does not fit its box")
+    return values.astype(np.float64)
+
+
+def validate_move(operation: Mapping[str, Any]) -> Dict[str, Any]:
+    """A region island move's parameters (its stamp decoded, the plane it
+    is kept on, the rotation and the points it reaches), or ``ValueError``."""
+    from .frames import LAEAFrame
+    move = operation.get("move")
+    if not isinstance(move, Mapping):
+        raise ValueError("A moved region island keeps its ground")
+    plane = move.get("plane") or {}
+    box = move.get("box") or {}
+    try:
+        lat0, lon0, radius = (float(plane[k]) for k in ("lat0", "lon0", "radius_km"))
+        x_min, y_max, cell = (float(box[k]) for k in ("x_min_km", "y_max_km", "cell_km"))
+        rows, cols = int(box["rows"]), int(box["cols"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError("A moved region island names the plane and box of its ground") from exc
+    if not (all(math.isfinite(v) for v in (lat0, lon0, radius, x_min, y_max, cell))
+            and abs(lat0) <= 90.0 and radius > 0.0 and cell > 0.0
+            and rows > 0 and cols > 0 and rows * cols <= MAX_STAMP_CELLS):
+        raise ValueError("A moved region island names the plane and box of its ground")
+    count = rows * cols
+    share = _decode(move.get("share_u8"), "u1", count).reshape(rows, cols)
+    ground = _decode(move.get("ground_f32"), "<f4", count).reshape(rows, cols)
+    floor = _decode(move.get("floor_f32"), "<f4", count).reshape(rows, cols)
+    if not (np.all(np.isfinite(ground)) and np.all(np.isfinite(floor))
+            and np.all(np.abs(ground) <= 20000.0) and np.all(np.abs(floor) <= 20000.0)):
+        raise ValueError("A moved region island's ground is finite metres")
+    source = island_moves._point(operation.get("source"), "source")
+    target = island_moves._point(operation.get("target"), "target")
+    turn = island_moves.rotation_deg(operation)
+    frame = LAEAFrame(lat0, lon0, cell, cols, rows, radius, x_min_km=x_min, y_max_km=y_max)
+    matrix = island_moves.rotation(source, target, turn)
+    corners_x = np.array([x_min, x_min + cols * cell, x_min + cols * cell, x_min])
+    corners_y = np.array([y_max, y_max, y_max - rows * cell, y_max - rows * cell])
+    lat, lon = frame.inverse_km(corners_x, corners_y)
+    if not (np.all(np.isfinite(lat)) and np.all(np.isfinite(lon))):
+        raise ValueError("A moved region island's ground lies off its plane")
+    points = [(float(a), float(b)) for a, b in zip(lat, lon)]
+    points += [island_moves.move_point(matrix, a, b) for a, b in points]
+    return {"tool": TOOL, "frame": frame, "matrix": matrix, "share": share / 255.0,
+            "island": share >= 255, "ground": ground, "floor": floor,
+            "source": source, "target": target, "rotation_deg": turn,
+            "polygon": points, "radius_km": cell}
+
+
+def _corners(params, xs: np.ndarray, ys: np.ndarray):
+    """The four stamp cells round each plane point and their weights; cells
+    off the stamp have weight 0."""
+    frame = params["frame"]
+    rows = (frame.y_max_km - ys) / frame.cell_km - 0.5
+    cols = (xs - frame.x_min_km) / frame.cell_km - 0.5
+    r0 = np.floor(rows)
+    c0 = np.floor(cols)
+    tr = rows - r0
+    tc = cols - c0
+    out = []
+    for dr, dc, k in ((0, 0, (1 - tr) * (1 - tc)), (0, 1, (1 - tr) * tc),
+                      (1, 0, tr * (1 - tc)), (1, 1, tr * tc)):
+        r = r0 + dr
+        c = c0 + dc
+        valid = (r >= 0) & (r < frame.h) & (c >= 0) & (c < frame.w)
+        index = (np.clip(r, 0, frame.h - 1).astype(np.int64),
+                 np.clip(c, 0, frame.w - 1).astype(np.int64))
+        out.append((index, np.where(valid, k, 0.0)))
+    return out
+
+
+def _sample(params, xs: np.ndarray, ys: np.ndarray):
+    """(share, floor x share, ground, on the island) at plane points.
+
+    A point is on the island where the stamp cell nearest it is, so the
+    island keeps its cells wherever it is set down (a one-cell islet read
+    between four cells would hold a quarter of each, and vanish); its
+    ground is read between its own cells only, and off it between the rest,
+    as island_moves._ground keeps a coast."""
+    share = np.zeros(xs.shape)
+    floored = np.zeros(xs.shape)
+    land_weight = np.zeros(xs.shape)
+    land_sum = np.zeros(xs.shape)
+    rest_sum = np.zeros(xs.shape)
+    nearest = np.zeros(xs.shape)
+    on_land = np.zeros(xs.shape, dtype=bool)
+    for index, k in _corners(params, xs, ys):
+        s = params["share"][index]
+        mark = params["island"][index] & (k > 0.0)
+        g = params["ground"][index]
+        share += k * s
+        floored += k * s * params["floor"][index]
+        land_weight += k * mark
+        land_sum += k * g * mark
+        rest_sum += k * g * ~mark
+        closer = k > nearest
+        on_land = np.where(closer, mark, on_land)
+        nearest = np.where(closer, k, nearest)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        ground = np.where(on_land, land_sum / land_weight, rest_sum / (1.0 - land_weight))
+    return share, floored, np.nan_to_num(ground), on_land
+
+
+def _near_box(params, x: np.ndarray, y: np.ndarray, margin: float) -> np.ndarray:
+    f = params["frame"]
+    with np.errstate(invalid="ignore"):
+        return ((x >= f.x_min_km - margin) & (x <= f.x_min_km + f.w * f.cell_km + margin)
+                & (y <= f.y_max_km + margin) & (y >= f.y_max_km - f.h * f.cell_km - margin))
+
+
+def lay(params: Mapping[str, Any], z: np.ndarray, lat: np.ndarray, lon: np.ndarray,
+        cell_km: float, reached: Optional[np.ndarray] = None
+        ) -> Tuple[np.ndarray, np.ndarray]:
+    """``z`` (cells of ``cell_km`` at ``lat``, ``lon``) with the island moved:
+    the old site lowered to the floor round it as its shelf was taken, then
+    the island's ground set down at the new place through the rotation,
+    ground already higher kept. A cell coarser than the stamp's is the mean
+    of up to :data:`MAX_SUPERSAMPLE` squared points across it. Returns the
+    heights and the cells set down as the island's land."""
+    z = np.asarray(z, dtype=np.float64)
+    out = z.copy()
+    set_down = np.zeros(z.shape, dtype=bool)
+    frame = params["frame"]
+    n = int(min(MAX_SUPERSAMPLE, max(1, math.ceil(float(cell_km) / frame.cell_km - 1e-6))))
+    offsets = ((np.arange(n) + 0.5) / n - 0.5) * float(cell_km)
+    dx = np.tile(offsets, n)
+    dy = np.repeat(offsets, n)
+    ok = np.isfinite(lat) & np.isfinite(lon)
+    if reached is not None:
+        ok &= reached
+    lat = np.nan_to_num(lat)
+    lon = np.nan_to_num(lon)
+    margin = float(cell_km) + frame.cell_km
+    # The old site.
+    x, y = frame.forward_km(lat, lon)
+    old = ok & _near_box(params, x, y, margin)
+    if old.any():
+        xs = x[old][:, None] + dx[None, :]
+        ys = y[old][:, None] - dy[None, :]
+        share, floored, _ground, _on = _sample(params, xs, ys)
+        held = out[old]
+        out[old] = held + floored.mean(axis=1) - share.mean(axis=1) * held
+    # The new site: each cell reads the old site through the rotation.
+    v = cs._unit(lat, lon) @ params["matrix"]
+    back_lat = np.degrees(np.arcsin(np.clip(v[..., 2], -1.0, 1.0)))
+    back_lon = np.degrees(np.arctan2(v[..., 1], v[..., 0]))
+    bx, by = frame.forward_km(back_lat, back_lon)
+    new = ok & _near_box(params, bx, by, margin)
+    if new.any():
+        xs = bx[new][:, None] + dx[None, :]
+        ys = by[new][:, None] - dy[None, :]
+        share, _floored, ground, on_land = _sample(params, xs, ys)
+        weight = np.where(on_land, 1.0, share)
+        current = out[new]
+        out[new] = current + (weight * np.maximum(0.0, ground - current[:, None])).mean(axis=1)
+        set_down[new] = on_land.mean(axis=1) >= 0.5
+    return out, set_down
+
+
+def _boxes(frame, params) -> List[Tuple[slice, slice]]:
+    """The windows of ``frame`` a move reaches: round its old site and round
+    its new one, one window when they meet."""
+    old = cs.box_on(frame, {**params, "polygon": params["polygon"][:4]}, 0, frame.h, 0, frame.w)
+    new = cs.box_on(frame, {**params, "polygon": params["polygon"][4:]}, 0, frame.h, 0, frame.w)
+    boxes = [box for box in (old, new) if box is not None]
+    if len(boxes) == 2:
+        (ar, ac), (br, bc) = boxes
+        if ar.start < br.stop and br.start < ar.stop and ac.start < bc.stop and bc.start < ac.stop:
+            boxes = [(slice(min(ar.start, br.start), max(ar.stop, br.stop)),
+                      slice(min(ac.start, bc.start), max(ac.stop, bc.stop)))]
+    for rows, cols in boxes:
+        if (rows.stop - rows.start) * (cols.stop - cols.start) > cs.MAX_BOX_CELLS:
+            raise ValueError("This island is too large to move on the region: move it on "
+                             "the World map")
+    return boxes
+
+
+def move(world_dir: str, rid: str, level: str, raw: Mapping[str, Any],
+         pending: Sequence[Mapping[str, Any]] = ()) -> Dict[str, Any]:
+    """A region island picked at ``raw["pick"]`` set down at ``raw["target"]``,
+    turned ``raw["rotation_deg"]``: the world's edit (a fold with its
+    ``move``, kept on the finest step's cells), as
+    :func:`world.region_sculpt.fold` makes one for a stroke, and what it
+    comes to on both maps. Reads only."""
+    from .region_sculpt import _cell_centres, stored_ground, world_counts
+    if not isinstance(raw, Mapping):
+        raise ValueError("A region edit is an object")
+    picked = island_moves._point(raw.get("pick"), "picked")
+    found = _picked(world_dir, rid, level, *picked)
+    if found["world"] is not None:
+        raise ValueError("This island is the world's own landmass: it moves with the world")
+    _whole(found["island"], found["known"])
+    sf = found["sf"]
+    frame = sf.frame
+    grid = found["plan"]["grid"]
+    row0, _r1, col0, _c1 = found["bounds"]
+    stamp = _stamp(frame, found["z"], found["known"], found["island"], row0, col0)
+    where = {"map": "region", "region": rid, "level": level, "step": int(found["step"]),
+             "detail_km": round(float(frame.cell_km), 6)}
+    target = island_moves._point(raw.get("target"), "target")
+    edit = {
+        "mode": cs.FOLD_MODE, "domain": "terrain", "action": "reshape", "tool": TOOL,
+        "label": "move island", "made_on": where, "move": stamp,
+        "source": _plane_centre(frame, found["island"], row0, col0),
+        "target": {"lat": round(target[0], 5), "lon": round(target[1], 5)},
+        "rotation_deg": round(island_moves.rotation_deg(raw), 2),
+        "lat": round(target[0], 5), "lon": round(target[1], 5),
+        "area_km2": stamp["area_km2"],
+    }
+    params = validate_move(edit)
+    changes, owners = [], []
+    set_down = 0
+    for rows, cols in _boxes(frame, params):
+        z, known = stored_ground(world_dir, rid, level, sf,
+                                 (rows.start, rows.stop, cols.start, cols.stop))
+        lat, lon = _cell_centres(frame, rows, cols)
+        reached = known & np.isfinite(lat) & np.isfinite(lon)
+        lat, lon = np.nan_to_num(lat), np.nan_to_num(lon)
+        for earlier in list(pending)[:cs.MAX_PENDING]:
+            if not cs.is_fold(earlier):
+                continue
+            before = cs.edit_params(earlier, grid.radius_km)
+            if cs.box_on(frame, before, rows.start, rows.stop, cols.start, cols.stop) is None:
+                continue
+            z, _land = cs.lay_record(before, z, lat, lon, frame.cell_km, reached=reached)
+        after, land = lay(params, z, lat, lon, frame.cell_km, reached)
+        changes.append(np.where(reached, after - z, 0.0).ravel())
+        owners.append(np.where(reached, cs.world_cells(grid, lat, lon), 0).ravel())
+        set_down += int(land.sum())
+    change = np.concatenate(changes)
+    counts = world_counts(world_dir, rid, level, sf, grid)
+    cells, means = cs.fold_change(change, np.concatenate(owners), counts)
+    if cells.size > cs.MAX_FOLD_CELLS:
+        raise ValueError("The move changes too much of the world")
+    edit["fold"] = {"grid": [int(grid.h), int(grid.w)], "cells": cells.astype(int).tolist(),
+                    "delta_m": [float(v) for v in means]}
+    supplied = str(raw.get("id") or "")
+    edit["id"] = supplied if supplied.startswith("edit_") \
+        else cs._edit_id(edit).replace("edit_continent_", "edit_region_")
+    return {
+        "record": edit,
+        "summary": {
+            "area_km2": stamp["area_km2"],
+            "set_down_cells": set_down,
+            "fine_raised_m": round(float(change.max()), 1) if change.size else 0.0,
+            "fine_lowered_m": round(float(-change.min()), 1) if change.size else 0.0,
+            "world_cells": int(cells.size),
+            "world_raised_m": round(float(means.max()), 2) if means.size else 0.0,
+            "world_lowered_m": round(float(-means.min()), 2) if means.size else 0.0,
+            "detail_km": round(float(frame.cell_km), 4), "step": int(found["step"]),
+        },
+    }

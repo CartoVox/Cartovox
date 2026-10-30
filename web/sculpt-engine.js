@@ -1078,7 +1078,11 @@
   function applyFold(grid, out, op) {
     const fold = op?.fold || {};
     const shape = Array.isArray(fold.grid) ? fold.grid.map(Number) : [];
-    if (shape[0] !== grid.h || shape[1] !== grid.w) return applyStroke(grid, out, { ...op, mode: 'stroke' });
+    if (shape[0] !== grid.h || shape[1] !== grid.w) {
+      // A region island's move has no stroke to paint on another grid
+      // (continent_sculpt.apply_fold).
+      return op.tool === 'move_island' ? null : applyStroke(grid, out, { ...op, mode: 'stroke' });
+    }
     const cells = fold.cells || [];
     const change = fold.delta_m || [];
     let r0 = Infinity;
