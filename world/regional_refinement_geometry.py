@@ -263,24 +263,22 @@ def _bounded_shift(z, target, free, lo, hi, steps: int = 60):
 #: was, so such cells keep their differences rather than all sitting on
 #: the bound.
 WRONG_SIDE_SHARE = 0.25
-#: Metres of room above (or below) a bound at which a cell moves about as
-#: far as the correction asks; a cell with less moves in proportion to its
-#: room as the correction presses it toward the bound.
-ROOM_SOFTNESS_M = 5.0
-#: The least room a detail is eased into, metres.
+#: The least room a detail is eased into, and the least typical room of a
+#: block, metres.
 ROOM_MIN_M = 0.05
 
 
-def _room_after(room, t):
+def _room_after(room, t, scale):
     """A cell's room after a correction ``t`` away from its bound (negative:
-    toward it), and its rate of change: ``room * exp(t / (room + softness))``
-    toward the bound, so a cell nears the bound but never reaches it and
-    cells near it keep their ratios; ``room + t`` away from it, as
-    ``conserve`` moves every cell."""
+    toward it), and its rate of change: ``room * exp(t / scale)`` toward the
+    bound, where ``scale`` is its block's typical room, so the block's cells
+    shrink toward the bound together, keeping their pattern, and none
+    reaches it; ``room + t`` away from it, as ``conserve`` moves every
+    cell."""
     toward = t < 0.0
-    shrink = np.exp(np.minimum(t, 0.0) / (room + ROOM_SOFTNESS_M))
+    shrink = np.exp(np.minimum(t, 0.0) / scale)
     return (np.where(toward, room * shrink, room + t),
-            np.where(toward, room / (room + ROOM_SOFTNESS_M) * shrink, 1.0))
+            np.where(toward, room / scale * shrink, 1.0))
 
 
 def conserve_by_room(z: np.ndarray, block: np.ndarray, goal: np.ndarray, low: np.ndarray,
@@ -295,9 +293,9 @@ def conserve_by_room(z: np.ndarray, block: np.ndarray, goal: np.ndarray, low: np
     cell outlines show as flat squares on low coasts and shallow seas. Here
     each cell is moved by one smooth correction, as ``conserve`` moves it,
     except that a cell kept above ``low`` (land) or below ``high`` (sea)
-    and pressed toward that bound moves by less the less room it has
-    (:func:`_room_after`): none reaches its bound, and cells near it keep
-    their pattern. A cell found on the wrong side of its bound is first put
+    and pressed toward that bound has its room scaled down with the rest of
+    its block's (:func:`_room_after`): none reaches its bound, and the
+    block keeps its pattern. A cell found on the wrong side of its bound is first put
     inside it by :data:`WRONG_SIDE_SHARE` of its distance out.
 
     ``z``, ``block``, ``low``, ``high`` and ``free`` have one value per fine
@@ -331,14 +329,21 @@ def conserve_by_room(z: np.ndarray, block: np.ndarray, goal: np.ndarray, low: np
     bound = np.where(below, lo, np.where(above, hi, 0.0))
     cells = np.bincount(block, minlength=count + 1)[:count].astype(float)
     present = cells > 0
+    # Each block's typical room, read smoothly between blocks.
+    bounded = (below | above).astype(float)
+    counted = np.bincount(block, weights=bounded, minlength=count + 1)[:count]
+    typical = np.bincount(block, weights=room * bounded, minlength=count + 1)[:count] \
+        / np.maximum(counted, 1.0)
+    typical = np.maximum(np.where(counted > 0, typical, 1.0), ROOM_MIN_M)
+    scale = np.maximum(np.asarray(spread(typical), dtype=float).ravel(), ROOM_MIN_M)
 
     def value(t, at=slice(None)):
-        moved, _ = _room_after(room[at], side[at] * t)
+        moved, _ = _room_after(room[at], side[at] * t, scale[at])
         out = np.where(plain[at], start[at] + t, bound[at] + side[at] * moved)
         return np.where(free[at], out, start[at])
 
     def rate(t, at=slice(None)):
-        _, gain = _room_after(room[at], side[at] * t)
+        _, gain = _room_after(room[at], side[at] * t, scale[at])
         return np.where(plain[at], 1.0, np.where(free[at] & (side[at] != 0.0), gain, 0.0))
 
     def mean(values, at=slice(None)):
@@ -364,8 +369,9 @@ def conserve_by_room(z: np.ndarray, block: np.ndarray, goal: np.ndarray, low: np
         slope = mean(rate(t_at, at), at)
         widest = np.zeros(count + 1)
         np.maximum.at(widest, block[at], np.where(free[at], room[at] + np.abs(t_at), 0.0))
+        np.maximum.at(widest, block[at], np.where(free[at], scale[at], 0.0))
         span = np.minimum(4.0 * np.abs(residual) / np.maximum(slope, 1e-6)
-                          + 60.0 * (widest[:count] + ROOM_SOFTNESS_M) + 1.0, 1e12)
+                          + 60.0 * widest[:count] + 1.0, 1e12)
         lower, upper = -span, span
         owner = block[at]
         for _ in range(60):
