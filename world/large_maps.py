@@ -48,6 +48,7 @@ import numpy as np
 
 from . import continent_views as cv
 from .large_map_draw import Line, Lettering, Scene, Shape, Use, rgba, text_width
+from .ui_text import Text, say
 from .windows_safe import replace_file
 
 #: The sizes on offer, by the long side in pixels.
@@ -1075,10 +1076,13 @@ def _scale_bar(x: float, y: float, length_px: float, length: float, unit: str,
 BAR_TEXT_U = 3.2
 
 
-def furniture(layout: Layout, subject: Subject, title: str, subtitle: str, *, world: str
+def furniture(layout: Layout, subject: Subject, title: str, subtitle: str, *, world: str,
+              code: str = "en"
               ) -> Tuple[List[Shape], List[Lettering], List[Tuple[float, float, float, float]]]:
     """The title cartouche with its scale bars (bottom left) and the north
-    arrow (top right); and the boxes they take, kept clear of names."""
+    arrow (top right); and the boxes they take, kept clear of names. The
+    cartouche's own words are in interface language ``code``
+    (world/ui_text.py); the title and the world's name are the author's."""
     u = layout.long_px / 1000.0
     ink = rgba("rgb(42, 36, 30)")
     paper = rgba("rgba(250, 247, 238, 0.94)")
@@ -1094,15 +1098,18 @@ def furniture(layout: Layout, subject: Subject, title: str, subtitle: str, *, wo
     lat0 = f"{abs(f.lat0):.1f}° {'N' if f.lat0 >= 0 else 'S'}"
     lon0 = f"{abs(f.lon0):.1f}° {'E' if f.lon0 >= 0 else 'W'}"
     ratio = km_per_px * 1000.0 / (0.0254 / 300.0)
+    projection = Text("Lambert azimuthal equal-area, centred {lat} {lon} · {cell} km cells · "
+                      "1 : {ratio} at 300 dpi", lat=lat0, lon=lon0, cell=f"{f.cell_km:.2f}",
+                      ratio=f"{_two_figures(ratio):,.0f}")
+    units = {"km": say(Text("km"), code), "miles": say(Text("miles"), code)}
     lines = [
         (title, "caps", 13.0 * u, 0.12),
         (subtitle, "sans", 4.6 * u, 0.0),
         (f"{world}", "sans", 3.6 * u, 0.0),
-        (f"Lambert azimuthal equal-area, centred {lat0} {lon0} · "
-         f"{f.cell_km:.2f} km cells · 1 : {_two_figures(ratio):,.0f} at 300 dpi", "sans", 3.0 * u, 0.0),
+        (say(projection, code), "sans", 3.0 * u, 0.0),
     ]
     widths = [text_width(face, text, size, track) for text, face, size, track in lines]
-    last = text_width("sans", f"{km:g} km", BAR_TEXT_U * u)
+    last = text_width("sans", f"{km:g} {units['km']}", BAR_TEXT_U * u)
     inner = max(max(widths), km_px + last / 2.0 + 4.0 * u)
     pad = 6.0 * u
     heights = [size * 1.45 for _t, _f, size, _k in lines]
@@ -1124,7 +1131,7 @@ def furniture(layout: Layout, subject: Subject, title: str, subtitle: str, *, wo
         y += height / 2.0
     y += pad
     for length, unit, px in ((km, "km", km_px), (miles, "miles", mile_px)):
-        bar_shapes, bar_texts = _scale_bar(x0 + pad + 2 * u, y, px, length, unit, u, ink, paper)
+        bar_shapes, bar_texts = _scale_bar(x0 + pad + 2 * u, y, px, length, units[unit], u, ink, paper)
         shapes.extend(bar_shapes)
         texts.extend(bar_texts)
         y += 1.6 * u + 6.4 * u
@@ -1186,7 +1193,8 @@ def build_scene(subject: Subject, layout: Layout, request: Mapping[str, Any], *,
         if request.get("season"):
             subtitle += f" · {request['season']}"
         shapes, texts, keep_out = furniture(layout, subject, title, subtitle,
-                                            world=_world_name(subject.world_dir))
+                                            world=_world_name(subject.world_dir),
+                                            code=request.get("language") or "en")
         furniture_items = (shapes, texts)
     if "graticule" in layers:
         lines, labels = graticule(layout)

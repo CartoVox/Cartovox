@@ -14,9 +14,10 @@ world/region_views.py).
 * ``GET …/region-cell?region=R&level=L&fx=F&fy=F``: one fine cell's reading.
 * ``GET …/region-overlays?region=R&level=L``: the world's rivers and realm
   borders near the region, in latitude and longitude.
-* ``GET …/region-atlas[?region=R&level=L]``: the region's atlas plates
-  (a region world's own region by default), and ``…/region-atlas/plate``
-  one plate's picture.
+* ``GET …/region-atlas[?region=R&level=L&lang=de]``: the region's atlas
+  plates (a region world's own region by default), and
+  ``…/region-atlas/plate`` one plate's picture, lettered in the interface
+  language ``lang`` (English by default).
 
 A region map not built at the level asked answers 409.
 """
@@ -28,6 +29,7 @@ import zipfile
 
 from studio_routes.parsers import BinaryResponse, JsonResponse, RouteResponse, query_value
 from studio_routes.world_read_common import Query, _finite_query, _integer_query
+from world.ui_text import language as interface_language
 
 
 def _region(query: Query) -> tuple:
@@ -270,14 +272,17 @@ def get_region_atlas(world_id: str, world_dir: str, query: Query) -> RouteRespon
         # The world changed since the region was built (an edit, its update
         # under way): its plates follow once the region is up to date.
         return JsonResponse({"region": rid, "level": level, "plates": [], "updating": True})
+    # The reader's interface language letters the plates' own words.
+    code = interface_language(query_value(query, "lang"))
     try:
-        body = plates(world_dir, rid, level)
+        body = plates(world_dir, rid, level, code)
     except PeoplesNotBuilt as exc:
         return JsonResponse({"error": str(exc), "needs_generate": True}, 409)
     base = f"/api/worlds/{world_id}/region-atlas/plate"
     for row in body["plates"]:
         query_text = urlencode({"region": rid, "level": level, "id": row["id"],
-                                "rev": row["revision"]})
+                                "rev": row["revision"],
+                                **({"lang": code} if code != "en" else {})})
         row["url"] = f"{base}?{query_text}"
         row["thumb_url"] = f"{base}?{query_text}&thumb=1"
     return JsonResponse(body)
@@ -290,7 +295,8 @@ def get_region_atlas_plate(_world_id: str, world_dir: str, query: Query) -> Rout
     from world.region_atlas import plate_png
     rid, level = _atlas_region(world_dir, query)
     path = plate_png(world_dir, rid, level, str(query_value(query, "id", "") or ""),
-                     thumb=query_value(query, "thumb") in ("1", "true"))
+                     thumb=query_value(query, "thumb") in ("1", "true"),
+                     code=interface_language(query_value(query, "lang")))
     with open(path, "rb") as handle:
         body = handle.read()
     cache = "private, max-age=31536000, immutable" if query_value(query, "rev") else "private, no-cache"

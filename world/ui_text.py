@@ -15,7 +15,9 @@ side's name, a place's name) and numbers are passed through as they are.
 """
 from __future__ import annotations
 
+import json
 import re
+import threading
 from typing import Any, Dict, Iterable, Mapping, Optional, Union
 
 _TOKEN = re.compile(r"\{([A-Za-z][A-Za-z0-9_]*)\}")
@@ -106,6 +108,56 @@ def english(value: Any) -> str:
         return _TOKEN.sub(lambda match: english(values[match.group(1)]) if match.group(1) in values
                           else match.group(0), value["key"])
     return "" if value is None else str(value)
+
+
+#: The interface languages (web/interface-language.js), English first.
+LANGUAGES = ("en", "de", "fr", "es", "pt", "pl")
+_CATALOGS: Dict[str, Dict[str, str]] = {}
+_CATALOGS_LOCK = threading.Lock()
+
+
+def language(value: Any) -> str:
+    """``value`` as one of :data:`LANGUAGES`, English when it is none."""
+    code = str(value or "").strip().lower()[:2]
+    return code if code in LANGUAGES else "en"
+
+
+def catalog(code: str) -> Dict[str, str]:
+    """One interface language's messages, as the client reads them
+    (web/locales/<code>.json, built from tools/localisation/messages.tsv);
+    empty for English or a catalogue that cannot be read."""
+    code = language(code)
+    if code == "en":
+        return {}
+    with _CATALOGS_LOCK:
+        if code not in _CATALOGS:
+            from .web_assets import WebAssets
+            asset = WebAssets.default().read(f"locales/{code}.json")
+            try:
+                found = json.loads(asset[0].decode("utf-8")).get("messages") if asset else None
+            except (ValueError, AttributeError):
+                found = None
+            _CATALOGS[code] = dict(found) if isinstance(found, Mapping) else {}
+        return _CATALOGS[code]
+
+
+def say(value: Any, code: str) -> str:
+    """``value`` in interface language ``code``, as the client's say()
+    renders it: a message the catalogue lacks stays English, and author
+    data and numbers pass through as they are. For text the server draws
+    itself, such as a picture's caption."""
+    messages_in = catalog(code)
+
+    def said(item: Any) -> str:
+        if isinstance(item, Joined):
+            return item.separator.join(said(part) for part in item.parts)
+        if isinstance(item, Text):
+            values = {name: said(part) for name, part in item.values.items()}
+            pattern = messages_in.get(item.key) or item.key
+            return _TOKEN.sub(lambda match: values[match.group(1)] if match.group(1) in values
+                              else match.group(0), pattern)
+        return "" if item is None else str(item)
+    return said(value)
 
 
 def kept(record: Mapping[str, Any], fields: Iterable[str]) -> Optional[Dict[str, Any]]:

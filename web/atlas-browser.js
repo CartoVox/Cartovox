@@ -520,9 +520,12 @@
       }
       tab.hidden = false;
       list.innerHTML = `<p class="side-note" role="status">${escapeHtml(t('Reading the region’s plates…'))}</p>`;
+      // The plates' own words (subtitle, projection, scale) are lettered in
+      // the reader's interface language; author names stay as written.
+      const language = win.__atlasInterfaceLanguage?.language?.() || 'en';
       let data = null;
       try {
-        const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/region-atlas`);
+        const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/region-atlas?lang=${encodeURIComponent(language)}`);
         data = await response.json();
         if (!response.ok) throw new Error(data.error || 'The region’s plates could not be read.');
       } catch (error) {
@@ -539,10 +542,11 @@
         return;
       }
       const plates = data.plates || [];
+      const said = plate => globalThis.AtlasInterfaceLanguage?.say(plate.i18n?.subtitle, plate.subtitle || '') ?? (plate.subtitle || '');
       list.innerHTML = REGION_GROUPS.filter(([kind]) => plates.some(plate => plate.kind === kind))
         .map(([kind, heading]) => `<span class="thumb-group" data-atlas-group="region-${kind}">${escapeHtml(t(heading))}</span>
           ${plates.filter(plate => plate.kind === kind).map(plate => `
-          <button type="button" class="atlas-thumb" data-region-plate="${escapeHtml(plate.id)}" data-url="${escapeHtml(plate.url)}" data-title="${escapeHtml(plate.title)}" title="${escapeHtml(plate.subtitle || '')}">
+          <button type="button" class="atlas-thumb" data-region-plate="${escapeHtml(plate.id)}" data-url="${escapeHtml(plate.url)}" data-title="${escapeHtml(plate.title)}" title="${escapeHtml(said(plate))}">
             <img src="${escapeHtml(plate.thumb_url)}" alt="" loading="lazy">
             <span>${escapeHtml(plate.title)}</span>
           </button>`).join('')}`).join('');
@@ -550,6 +554,10 @@
         const button = event.target?.closest?.('[data-region-plate]');
         if (button) showAtlasPlate(button.dataset.url, button.dataset.title, 'region', button);
       });
+      // Another language letters the plates again: read them in it.
+      listenForRender(win, 'atlas:interface-language-changed', () => {
+        if ((win.__atlasInterfaceLanguage?.language?.() || 'en') !== language) loadRegionPlates(worldId, loadVersion, false);
+      }, { once: true });
       const first = list.querySelector('[data-region-plate]');
       if (lead && first) {
         selectCollection('region');

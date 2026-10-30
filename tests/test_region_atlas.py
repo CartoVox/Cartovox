@@ -93,6 +93,48 @@ def test_a_division_plate_is_drawn_with_its_outline_and_kept(settled, monkeypatc
         ra.plate_png(str(world), rid, "standard", "division-nowhere")
 
 
+def test_a_plate_is_lettered_in_the_readers_interface_language(settled, monkeypatch):  # noqa: F811
+    from world.ui_text import say
+    world, rid, record, _before = settled
+    monkeypatch.setattr(ra, "PLATE_PX", 1024)
+    drawn = []
+    real = lm.furniture
+
+    def spy(*args, **kwargs):
+        shapes, texts, boxes = real(*args, **kwargs)
+        drawn.append(["".join(glyph[0] for glyph in text.glyphs) for text in texts])
+        return shapes, texts, boxes
+    monkeypatch.setattr(lm, "furniture", spy)
+
+    english = ra.plates(str(world), rid, "standard")
+    german = ra.plates(str(world), rid, "standard", "de")
+    plate = next(p for p in german["plates"] if p["kind"] == "division")
+    same = next(p for p in english["plates"] if p["id"] == plate["id"])
+    # The list says each subtitle in the reader's language from its message;
+    # a German picture is a picture of its own.
+    assert plate["subtitle"] == same["subtitle"] and plate["i18n"]["subtitle"]["key"]
+    assert plate["revision"] != same["revision"]
+    subtitle = next(p for p in ra.series(record, german["name"]) if p["id"] == plate["id"])["subtitle"]
+    expected = say(subtitle, "de")
+    assert expected != str(subtitle)
+
+    path = ra.plate_png(str(world), rid, "standard", plate["id"], code="de")
+    words = drawn[-1]
+    assert expected in words and str(subtitle) not in words
+    assert any(word.startswith("Flächentreue Azimutalprojektion nach Lambert") for word in words)
+    assert any(word.endswith(" Meilen") for word in words) and not any(word.endswith(" miles") for word in words)
+    # The author's names are drawn as written.
+    assert plate["title"] in words
+
+    # English stays as it was, kept apart: neither picture replaces the other.
+    english_path = ra.plate_png(str(world), rid, "standard", plate["id"])
+    assert any(word.startswith("Lambert azimuthal equal-area") for word in drawn[-1])
+    assert str(subtitle) in drawn[-1]
+    assert english_path != path and f"{ra.ATLAS_DIR}/de/" in path.replace("\\", "/")
+    assert ra.plate_png(str(world), rid, "standard", plate["id"], code="de") == path
+    assert len(drawn) == 2
+
+
 # ---------------------------------------------------------------------------
 # The large map of a region
 # ---------------------------------------------------------------------------

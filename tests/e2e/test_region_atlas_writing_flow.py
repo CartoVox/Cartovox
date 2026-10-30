@@ -87,6 +87,30 @@ def test_a_region_worlds_atlas_gazetteer_writing_and_large_map(atlas_page, tmp_p
         }""", timeout=120_000)
         divisions.first.click()
         expect(page.locator("#atlas-plate-title")).to_have_text(record["divisions"][0]["name"])
+        page.wait_for_function("""() => {
+          const image = document.getElementById('atlas-plate-img');
+          return image?.src.includes('id=division-') && image.complete && image.naturalWidth >= 2000;
+        }""", timeout=120_000)
+
+        # In German the plates are lettered in German: the list is read again
+        # and its pictures are German ones; the author's names stay as written.
+        page.evaluate("code => { void window.__atlasInterfaceLanguage.set(code); }", "de")
+        page.wait_for_function("""() => {
+          const first = document.querySelector('#atlas-region-plate-list [data-region-plate="region"]');
+          const said = first && (first.getAttribute('aria-description') || first.getAttribute('title') || '');
+          return document.documentElement.lang === 'de' && first?.dataset.url.includes('lang=de')
+            && said.includes('Die ganze Region');
+        }""", timeout=60_000)
+        page.locator('#atlas-region-plate-list [data-region-plate="region"]').click()
+        expect(page.locator("#atlas-plate-title")).to_have_text(WORLD_NAME)
+        page.wait_for_function("""() => {
+          const image = document.getElementById('atlas-plate-img');
+          return image?.src.includes('lang=de') && image.complete && image.naturalWidth >= 2000;
+        }""", timeout=120_000)
+        page.evaluate("code => { void window.__atlasInterfaceLanguage.set(code); }", "en")
+        page.wait_for_function("""() => document.documentElement.lang === 'en'
+          && !document.querySelector('#atlas-region-plate-list [data-region-plate="region"]')?.dataset.url.includes('lang=')""",
+                               timeout=60_000)
 
         # The Compendium finds the village, with its people and story.
         atlas_page.open_workspace("write", "dossier")

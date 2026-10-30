@@ -31,6 +31,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 
 from . import large_maps as lm
+from .ui_text import Text, language as interface_language, messages, say
 from .windows_safe import replace_file
 
 #: Names the plates' rules; a change redraws every plate.
@@ -116,28 +117,46 @@ def town_window(place: Mapping[str, Any], width: int, height: int, cell_km: floa
     return _fit((r - side / 2, r + side / 2, c - side / 2, c + side / 2), width, height, 1.0)
 
 
+def _division_subtitle(term: str, name: str, seat: Optional[str]) -> Text:
+    """"A barony of Elsmere, held from Hollin", said in any interface
+    language (world/ui_text.py): one message per kind of division, so each
+    language can give the noun its own grammar."""
+    of = {"barony": Text("A barony of {name}", name=name),
+          "shire": Text("A shire of {name}", name=name),
+          "province": Text("A province of {name}", name=name)}.get(term)
+    if of is None:
+        of = Text("A division of {name}", name=name)
+    return Text("{division}, held from {seat}", division=of, seat=seat) if seat else of
+
+
+#: What a town's plate is of, by its class.
+_TOWN_SUBTITLES = {"capital": Text("The capital and its surroundings"),
+                   "city": Text("The city and its surroundings"),
+                   "town": Text("The town and its surroundings")}
+
+
 def series(record: Mapping[str, Any], name: str) -> List[Dict[str, Any]]:
     """The region's plates in order, each with its window of the finest
-    frame (``[r0, r1, c0, c1]``) and what it is of."""
+    frame (``[r0, r1, c0, c1]``) and what it is of. A subtitle is English
+    that remembers its message, so it is said in the reader's language."""
     width, height = int(record["frame"]["width"]), int(record["frame"]["height"])
     cell_km = float(record["frame"]["cell_km"])
     term = str(record.get("term") or "division")
     plates = [{"id": "region", "kind": "region", "title": name,
-               "subtitle": "The whole region", "window": [0, height, 0, width]}]
+               "subtitle": Text("The whole region"), "window": [0, height, 0, width]}]
     for division in record.get("divisions") or []:
         if not division.get("outline"):
             continue
-        seat = division.get("seat_name")
         plates.append({"id": f"division-{division['id']}", "kind": "division",
                        "title": division["name"],
-                       "subtitle": f"A {term} of {name}" + (f", held from {seat}" if seat else ""),
+                       "subtitle": _division_subtitle(term, name, division.get("seat_name")),
                        "feature": division["id"],
                        "window": list(division_window(division, width, height))})
     towns = sorted((p for p in record.get("places") or [] if p.get("class") in MAJOR_CLASSES),
                    key=lambda p: (MAJOR_CLASSES.index(p["class"]), int(p.get("rank") or 0), p["id"]))
     for place in towns[:MAX_TOWNS]:
         plates.append({"id": f"town-{place['id']}", "kind": "town", "title": place["name"],
-                       "subtitle": f"The {place['class']} and its surroundings",
+                       "subtitle": _TOWN_SUBTITLES[place["class"]],
                        "feature": place["id"],
                        "window": list(town_window(place, width, height, cell_km))})
     for plate in plates:
@@ -222,17 +241,25 @@ def _outline_layer(record: Mapping[str, Any], division_id: str, subject: RegionW
     return decorate
 
 
-def atlas_dir(world_dir: str, rid: str, level: str) -> str:
+def atlas_dir(world_dir: str, rid: str, level: str, code: str = "en") -> str:
+    """Where a region's plates are kept: English ones in ``atlas/``, those
+    lettered in another interface language in ``atlas/<language>/``."""
     from .region_generation import level_dir
-    return os.path.join(level_dir(world_dir, rid, level), ATLAS_DIR)
+    folder = os.path.join(level_dir(world_dir, rid, level), ATLAS_DIR)
+    code = interface_language(code)
+    return folder if code == "en" else os.path.join(folder, code)
 
 
 def _key(world_dir: str, rid: str, level: str, record: Mapping[str, Any],
-         plate: Mapping[str, Any]) -> str:
+         plate: Mapping[str, Any], code: str = "en") -> str:
     from .region_views import revision
-    key = json.dumps([ALGORITHM, revision(world_dir, rid, level), record.get("inputs"),
-                      lm._map_style(world_dir),
-                      lm._world_name(world_dir), PLATE_PX, TEXT_SCALE, plate], sort_keys=True)
+    parts = [ALGORITHM, revision(world_dir, rid, level), record.get("inputs"),
+             lm._map_style(world_dir),
+             lm._world_name(world_dir), PLATE_PX, TEXT_SCALE, plate]
+    code = interface_language(code)
+    if code != "en":
+        parts.append(code)
+    key = json.dumps(parts, sort_keys=True)
     return hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
 
 
@@ -246,30 +273,36 @@ def region_name(world_dir: str, rid: str) -> str:
     return str(read_spec(world_dir, rid).get("name") or "Region")
 
 
-def plates(world_dir: str, rid: str, level: str) -> Dict[str, Any]:
-    """The region's atlas: its plates in order, settled first if need be."""
+def plates(world_dir: str, rid: str, level: str, code: str = "en") -> Dict[str, Any]:
+    """The region's atlas: its plates in order, settled first if need be.
+    Each row's ``revision`` names its picture lettered in ``code``, and its
+    ``i18n`` lets the client say its subtitle in the reader's language."""
     from . import region_peoples as rp
     record = rp.read(world_dir, rid, level)
     name = region_name(world_dir, rid)
     rows = series(record, name)
     for row in rows:
-        row["revision"] = _key(world_dir, rid, level, record, row)
+        row["revision"] = _key(world_dir, rid, level, record, row, code)
+        row["i18n"] = messages(row, ("subtitle",))
     return {"region": rid, "level": level, "name": name, "term": record.get("term"),
             "algorithm": ALGORITHM, "plate_px": PLATE_PX, "plates": rows}
 
 
 def plate_png(world_dir: str, rid: str, level: str, plate_id: str, *, thumb: bool = False,
+              code: str = "en",
               progress: Callable[[float, str], None] = lambda *_a: None) -> str:
-    """The path of one plate's picture (or its thumbnail), drawn first when
-    it is not kept for what it is drawn from now."""
+    """The path of one plate's picture (or its thumbnail) lettered in
+    interface language ``code``, drawn first when it is not kept for what it
+    is drawn from now. Author names are drawn as the author wrote them."""
     from . import region_peoples as rp
+    code = interface_language(code)
     record = rp.read(world_dir, rid, level)
     name = region_name(world_dir, rid)
     plate = next((row for row in series(record, name) if row["id"] == str(plate_id)), None)
     if plate is None:
         raise PlateNotFound(f"This region's atlas has no plate {plate_id}")
-    folder = atlas_dir(world_dir, rid, level)
-    key = _key(world_dir, rid, level, record, plate)
+    folder = atlas_dir(world_dir, rid, level, code)
+    key = _key(world_dir, rid, level, record, plate, code)
     full = os.path.join(folder, f"{plate['id']}-{key}.png")
     small = os.path.join(folder, f"{plate['id']}-{key}-thumb.png")
     wanted = small if thumb else full
@@ -277,12 +310,13 @@ def plate_png(world_dir: str, rid: str, level: str, plate_id: str, *, thumb: boo
         if os.path.isfile(wanted):
             return wanted
         if not os.path.isfile(full):
-            _draw(world_dir, rid, level, record, plate, full, progress)
+            _draw(world_dir, rid, level, record, plate, full, progress, code)
         if not os.path.isfile(small):
             _thumbnail(full, small)
         # Older pictures of this plate are of what it was drawn from before.
         for other in os.listdir(folder):
-            if other.startswith(f"{plate['id']}-") and key not in other:
+            if (other.startswith(f"{plate['id']}-") and key not in other
+                    and os.path.isfile(os.path.join(folder, other))):
                 try:
                     os.remove(os.path.join(folder, other))
                 except OSError:
@@ -291,13 +325,15 @@ def plate_png(world_dir: str, rid: str, level: str, plate_id: str, *, thumb: boo
 
 
 def _draw(world_dir: str, rid: str, level: str, record: Mapping[str, Any],
-          plate: Mapping[str, Any], target: str, progress) -> Dict[str, Any]:
+          plate: Mapping[str, Any], target: str, progress, code: str = "en") -> Dict[str, Any]:
     os.makedirs(os.path.dirname(target), exist_ok=True)
     subject = RegionWindow(world_dir, rid, level, plate["window"], name=plate["title"])
     request = lm.clean_request({"subject": {"kind": "region", "id": rid, "level": level},
                                 "size": PLATE_PX, "format": "png", "view": _view(subject),
                                 "title": plate["title"], "text_scale": TEXT_SCALE})
-    request["subtitle"] = plate["subtitle"]
+    request["subtitle"] = say(plate["subtitle"], code)
+    # The cartouche's own words (projection, scale units) in that language.
+    request["language"] = code
     decorate = (_outline_layer(record, plate["feature"], subject)
                 if plate["kind"] == "division" else None)
     return lm.export(world_dir, request, target, subject=subject, decorate=decorate,
