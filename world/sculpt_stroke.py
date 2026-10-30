@@ -226,8 +226,11 @@ def _number(operation, key, default, low, high, name):
     return min(high, max(low, value))
 
 
-def validate_stroke(operation: Mapping[str, Any]) -> Dict[str, Any]:
-    """Return the normalised stroke parameters, or raise ``ValueError``."""
+def validate_stroke(operation: Mapping[str, Any], *,
+                    min_radius_km: float = MIN_RADIUS_KM) -> Dict[str, Any]:
+    """Return the normalised stroke parameters, or raise ``ValueError``.
+    ``min_radius_km``: the smallest brush, finer for a stroke painted on a
+    region map (world/continent_sculpt.py)."""
     tool = str(operation.get("tool") or "")
     if tool not in STROKE_TOOLS:
         raise ValueError(
@@ -286,7 +289,7 @@ def validate_stroke(operation: Mapping[str, Any]) -> Dict[str, Any]:
     params = {
         "tool": tool,
         "nodes": nodes,
-        "radius_km": _number(operation, "radius_km", 100.0, MIN_RADIUS_KM,
+        "radius_km": _number(operation, "radius_km", 100.0, min_radius_km,
                              MAX_RADIUS_KM, "radius"),
         "hardness": _number(operation, "hardness", 0.35, 0.0, 1.0, "hardness"),
         "strength": _number(operation, "strength", 1.0, 0.0, 1.0, "strength"),

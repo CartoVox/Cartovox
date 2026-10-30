@@ -315,6 +315,9 @@ MODULE_SYSTEM: Dict[str, str] = {
     # Strokes painted on a continent map, folded back into the world's own
     # edit list and laid on the continent's tiles (phase C9).
     "continent_sculpt": "zoom",
+    # Strokes painted on a region map, folded back into the world's edit
+    # list and laid on every nested step's tiles.
+    "region_sculpt": "zoom",
     # What a continent map's finer ground resolves, named in its realms'
     # tongues, the world's places on it, and where each name is lettered at
     # each zoom (phase C6): read from the built tiles, not the settings.

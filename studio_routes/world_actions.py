@@ -1016,6 +1016,44 @@ def post_continent_sculpt(world_id: str, world_dir: str, body: Body,
         return JsonResponse({"error": str(exc)}, 503)
 
 
+def post_region_sculpt(world_id: str, world_dir: str, body: Body,
+                       _context: Context) -> JsonResponse:
+    """A stroke painted on a region map, made into the world's edit.
+
+    ``{"region": id, "level": L, "edit": <a painted stroke>, "pending": [...],
+    "step": k}`` answers the record to stage and apply as any other sculpt
+    (its ``fold`` is the stroke's mean over each world cell, measured on the
+    region's finest simulated step, or step ``k`` when finer), the change
+    for the pending preview and what it comes to on both maps
+    (world/region_sculpt.py). Writes nothing."""
+    from world.continents import ContinentsUnavailable
+    from world.region_maps import RegionError
+    from world.region_sculpt import fold
+    region = str(body.get("region") or "")
+    level = str(body.get("level") or "standard")
+    edit = body.get("edit")
+    pending = body.get("pending") or []
+    if not isinstance(edit, dict) or not isinstance(pending, list):
+        return JsonResponse({"error": "Send the stroke as 'edit' and those before it as 'pending'"},
+                            400)
+    step = body.get("step")
+    try:
+        return JsonResponse(fold(world_dir, region, level, edit,
+                                 [row for row in pending if isinstance(row, dict)],
+                                 step=None if step is None else int(step)))
+    except ContinentsUnavailable as exc:
+        return JsonResponse({"error": str(exc), "needs_update": True}, 409)
+    except KeyError as exc:
+        return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 404)
+    except LookupError as exc:
+        return JsonResponse({"error": str(exc.args[0] if exc.args else exc),
+                             "needs_update": True}, 409)
+    except (RegionError, ValueError, TypeError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    except OSError as exc:
+        return JsonResponse({"error": str(exc)}, 503)
+
+
 def post_sculpt_quick_look(world_id: str, world_dir: str, body: Body,
                            _context: Context) -> JsonResponse:
     """Climate, rivers and biomes solved coarsely over the pending edits."""
@@ -1239,6 +1277,8 @@ WORLD_ACTION_ROUTES = (
                  post_sculpt_quick_look),
     _world_route("/api/worlds/{world_id}/continent-sculpt", "continent-sculpt",
                  post_continent_sculpt),
+    _world_route("/api/worlds/{world_id}/region-sculpt", "region-sculpt",
+                 post_region_sculpt),
 )
 
 

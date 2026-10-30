@@ -262,8 +262,14 @@ def get_region_atlas(world_id: str, world_dir: str, query: Query) -> RouteRespon
     world's own region unless ``region``/``level`` say another."""
     from urllib.parse import urlencode
     from world.region_atlas import plates
+    from world.region_generation import level_status
+    from world.region_maps import read_spec
     from world.region_peoples import PeoplesNotBuilt
     rid, level = _atlas_region(world_dir, query)
+    if level_status(world_dir, read_spec(world_dir, rid), level)["status"] in ("out_of_date", "partial"):
+        # The world changed since the region was built (an edit, its update
+        # under way): its plates follow once the region is up to date.
+        return JsonResponse({"region": rid, "level": level, "plates": [], "updating": True})
     try:
         body = plates(world_dir, rid, level)
     except PeoplesNotBuilt as exc:

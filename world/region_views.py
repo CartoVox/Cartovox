@@ -349,14 +349,18 @@ def _frame_fields(frame) -> Dict[str, Any]:
 def describe(world_dir: str, rid: str, level: str) -> Dict[str, Any]:
     """The frame, the tile pyramid, the views and the steps: what the
     browser needs to open a built region map."""
+    from .region_generation import level_status
     plan, record = _plan(world_dir, rid, level)
     spec = plan["spec"]
     steps = plan["steps"]
     finest = steps[-1]
     shape = plan["shape"]
     x0, x1, y0, y1 = shape.bounds_km
+    # out_of_date once the world or a stroke painted on a map changed since
+    # its tiles were built: the viewer brings it up to date on open.
+    status = level_status(world_dir, spec, level, plan)["status"]
     return {
-        "region": rid, "level": level, "name": spec.get("name"), "status": record.get("status"),
+        "region": rid, "level": level, "name": spec.get("name"), "status": status,
         "revision": revision(world_dir, rid, level),
         "frame": _frame_fields(finest.frame),
         "size_km": [round(x1 - x0, 3), round(y1 - y0, 3)],

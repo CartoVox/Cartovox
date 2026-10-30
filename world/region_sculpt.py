@@ -1,0 +1,185 @@
+"""Sculpting a region map: a region world's home map is sculpted as a
+continent's is (world/continent_sculpt.py, continent maps C9), through the
+world's one edit list.
+
+**Where a stroke is painted.** A region is built in nested steps
+(world/region_maps.py). A brush paints at the region's finest simulated
+step (where its climate and water are solved), or at a finer step when the
+view is zoomed in to it (:func:`paint_step`).
+
+**Region to world.** The stroke is applied to that step's stored ground; its
+change, averaged over each world cell's cells of the step, is the record's
+``fold``, the world's edit, exactly as a continent stroke's is. The record is
+an ``elevation_nudges`` stroke with ``mode: "fold"`` and ``made_on`` naming
+the region, its detail level and the step it was painted at.
+
+**World to region.** The world is rebuilt with the fold in its place in the
+list; the region's steps are then brought up to date
+(world/region_generation.py). Every step, from the first (refined from the
+world) to the finest, lays every fold reaching a tile on its ground before
+the erosion, less its mean over each cell of the step above (for the first
+step, each world cell): the step above already holds that mean. So each
+step's mean over every cell above it is still that cell's own (rule 1 at
+every level), and the stroke's full shape stands on the finest ground. Only
+the tiles whose task changed are built again, and the region's peoples are
+then settled again where the ground changed (world/region_peoples.py).
+
+Nothing here writes a file.
+"""
+
+from __future__ import annotations
+
+import base64
+import math
+from typing import Any, Dict, Mapping, Optional, Sequence
+
+import numpy as np
+
+from . import continent_sculpt as cs
+from . import region_maps as rm
+
+
+def paint_step(steps: Sequence[rm.StepFrame], requested: Optional[int] = None) -> int:
+    """The step a stroke is painted at: the finest simulated step, or a
+    finer one asked for (the step the view is at), never a coarser one."""
+    simulated = [sf.step for sf in steps if sf.kind == "simulated"]
+    base = simulated[-1] if simulated else 0
+    if requested is None:
+        return base
+    try:
+        asked = int(requested)
+    except (TypeError, ValueError):
+        return base
+    return max(base, min(asked, len(steps) - 1))
+
+
+def finest_offset(steps: Sequence[rm.StepFrame], sf: rm.StepFrame) -> tuple:
+    """Where a step's cell (0, 0) lies on the finest step's cells (the
+    viewer's), and how many finest cells one of its cells spans."""
+    finest = steps[-1]
+    row0 = (finest.y_units - sf.y_units) // finest.units
+    col0 = (sf.x_units - finest.x_units) // finest.units
+    return row0, col0, sf.units // finest.units
+
+
+def _cell_centres(frame, rows: slice, cols: slice):
+    r = np.arange(rows.start, rows.stop)
+    c = np.arange(cols.start, cols.stop)
+    x = frame.x_min_km + (c + 0.5) * frame.cell_km
+    y = frame.y_max_km - (r + 0.5) * frame.cell_km
+    lat, lon = frame.inverse_km(*np.meshgrid(x, y))
+    return np.asarray(lat, dtype=float), np.asarray(lon, dtype=float)
+
+
+def stored_ground(world_dir: str, rid: str, level: str, sf: rm.StepFrame,
+                  bounds: Sequence[int]):
+    """A step's stored heights over ``bounds`` and which cells are stored."""
+    from .region_generation import _step_tiles
+    from .region_steps import read_window
+    fields, known = read_window(_step_tiles(world_dir, rid, level, sf), bounds, ["elevation"])
+    z = fields.get("elevation", np.zeros(known.shape, dtype=np.float32)).astype(np.float64)
+    return z, known
+
+
+def world_counts(world_dir: str, rid: str, level: str, sf: rm.StepFrame, grid) -> np.ndarray:
+    """How many of a step's stored cells each world cell holds."""
+    frame = sf.frame
+    _z, known = stored_ground(world_dir, rid, level, sf, (0, frame.h, 0, frame.w))
+    lat, lon = np.nan_to_num(frame.lat_deg), np.nan_to_num(frame.lon_deg)
+    known = known & np.isfinite(frame.lat_deg) & np.isfinite(frame.lon_deg)
+    every = cs.world_cells(grid, lat, lon)
+    return np.bincount(every[known], minlength=grid.w * grid.h)
+
+
+def fold(world_dir: str, rid: str, level: str, raw: Mapping[str, Any],
+         pending: Sequence[Mapping[str, Any]] = (), step: Optional[int] = None
+         ) -> Dict[str, Any]:
+    """A stroke painted on region ``rid`` at ``level``, made into the
+    world's edit.
+
+    The stroke is applied to the painting step's stored ground as it stands,
+    with the strokes still pending before it (earlier records this
+    returned) laid on first, in their order; its change, averaged over each
+    world cell's cells of the step, is the record's ``fold``. Returns the
+    record, the change over the box it reaches for the pending preview (in
+    the step's cells, placed on the finest step's) and what it comes to on
+    both maps. Reads only."""
+    from .region_generation import level_status
+    if not isinstance(raw, Mapping):
+        raise ValueError("A region edit is an object")
+    spec = rm.read_spec(world_dir, rid)
+    plan = rm.plan_level(world_dir, spec, level)
+    status = level_status(world_dir, spec, level, plan)["status"]
+    if status != "generated":
+        raise LookupError("Update this region map before sculpting on it"
+                          if status == "out_of_date"
+                          else "Build this region map before sculpting on it")
+    steps = plan["steps"]
+    grid = plan["grid"]
+    k = paint_step(steps, step)
+    sf = steps[k]
+    frame = sf.frame
+    where = {"map": "region", "region": rid, "level": level, "step": int(k),
+             "detail_km": round(float(frame.cell_km), 6)}
+    params = cs.stroke_params({**raw, "mode": "stroke", "made_on": where}, grid.radius_km)
+    pad = 0
+    if params["tool"] == "smooth":
+        pad = int(math.ceil(params["radius_km"] * cs.SMOOTH_LENGTH_SHARE * 2.0
+                            / frame.cell_km)) + 1
+    box = cs.box_on(frame, params, 0, frame.h, 0, frame.w, pad_cells=pad)
+    if box is None:
+        raise ValueError("The stroke does not reach this region map")
+    rows, cols = box
+    if (rows.stop - rows.start) * (cols.stop - cols.start) > cs.MAX_BOX_CELLS:
+        raise ValueError("The stroke reaches too far at this detail: paint it in parts, "
+                         "or zoom out")
+    z, known = stored_ground(world_dir, rid, level, sf, (rows.start, rows.stop,
+                                                         cols.start, cols.stop))
+    lat, lon = _cell_centres(frame, rows, cols)
+    reached = known & np.isfinite(lat) & np.isfinite(lon)
+    lat, lon = np.nan_to_num(lat), np.nan_to_num(lon)
+    for earlier in list(pending)[:cs.MAX_PENDING]:
+        if not cs.is_fold(earlier):
+            continue
+        before = cs.stroke_params({**earlier, "mode": "stroke"}, grid.radius_km)
+        if cs.box_on(frame, before, rows.start, rows.stop, cols.start, cols.stop) is None:
+            continue
+        z = cs.stroke_ground(before, z, lat, lon, frame.cell_km, reached=reached)
+    after = cs.stroke_ground(params, z, lat, lon, frame.cell_km, reached=reached)
+    change = np.where(reached, after - z, 0.0)
+    counts = world_counts(world_dir, rid, level, sf, grid)
+    every = cs.world_cells(grid, lat, lon)
+    cells, means = cs.fold_change(change, np.where(reached, every, 0), counts)
+    if cells.size > cs.MAX_FOLD_CELLS:
+        raise ValueError("The stroke changes too much of the world: paint it in parts")
+    edit = {key: value for key, value in dict(raw).items()
+            if key not in {"fold", "made_on", "mode", "id", "schema_version"}}
+    edit.update({
+        "mode": cs.FOLD_MODE, "domain": "terrain", "action": "reshape",
+        "made_on": where,
+        "fold": {"grid": [int(grid.h), int(grid.w)], "cells": cells.astype(int).tolist(),
+                 "delta_m": [float(v) for v in means]},
+    })
+    supplied = str(raw.get("id") or "")
+    edit["id"] = supplied if supplied.startswith("edit_") \
+        else cs._edit_id(edit).replace("edit_continent_", "edit_region_")
+    row0, col0, span = finest_offset(steps, sf)
+    moved = np.abs(change) > 0.5
+    return {
+        "record": edit,
+        "preview": {"row0": row0 + rows.start * span, "col0": col0 + cols.start * span,
+                    "rows": rows.stop - rows.start, "cols": cols.stop - cols.start,
+                    "cells": int(span),
+                    "delta_f32": base64.b64encode(change.astype("<f4").tobytes()).decode("ascii")},
+        "summary": {
+            "fine_cells": int(moved.sum()),
+            "fine_raised_m": round(float(change.max()), 1) if change.size else 0.0,
+            "fine_lowered_m": round(float(-change.min()), 1) if change.size else 0.0,
+            "world_cells": int(cells.size),
+            "world_raised_m": round(float(means.max()), 2) if means.size else 0.0,
+            "world_lowered_m": round(float(-means.min()), 2) if means.size else 0.0,
+            "detail_km": round(float(frame.cell_km), 4),
+            "step": int(k), "steps": len(steps),
+            "world_cell_km": round(math.pi * float(grid.radius_km) / grid.h, 1),
+        },
+    }

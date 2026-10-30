@@ -736,7 +736,7 @@ def run_nested_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
     timings: Dict[str, float] = {"window": round(time.perf_counter() - started, 4)}
     if task["mode"] == "survey":
         power = survey_power(window, crop, cfg, seed=task["seed"], scales=task["scales"],
-                             owned=owned, boundary=boundary)
+                             owned=owned, boundary=boundary, edits=task.get("edits"))
         counts, _edges = np.histogram(power, bins=SURVEY_BINS)
         # The tile's relief, the erosion's yardstick at this step: the spread
         # of the land heights above under its core.
@@ -750,8 +750,12 @@ def run_nested_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
         return {"id": task["tile"]["id"], "counts": counts.astype(np.int64),
                 "below": int((power < SURVEY_BINS[0]).sum()), "relief_m": relief,
                 "seconds": round(time.perf_counter() - started, 3)}
+    # The strokes painted on the region reaching the tile are laid on its
+    # ground before the erosion, less their mean over each cell of the step
+    # above, which already holds it (world/continent_sculpt.py lay_on).
     ground = tile_ground(window, crop, cfg, seed=task["seed"], scales=task["scales"],
-                         timings=timings, boundary=boundary, fjords_in_band=True)
+                         timings=timings, boundary=boundary, fjords_in_band=True,
+                         edits=task.get("edits"))
     arrays: Dict[str, np.ndarray] = {
         "owned": owned,
         "window": np.array([window.row0, window.row1, window.col0, window.col1,

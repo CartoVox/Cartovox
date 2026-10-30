@@ -52,7 +52,8 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
-from .sculpt_stroke import (KEEP_COAST_MARGIN_M, MIN_PRESSURE_SIZE, SMOOTH_LENGTH_SHARE,
+from .sculpt_stroke import (KEEP_COAST_MARGIN_M, MIN_PRESSURE_SIZE, MIN_RADIUS_KM,
+                            SMOOTH_LENGTH_SHARE,
                             STROKE_TOOLS, WOODLAND_TOOLS, CLIFF_FACE_SHARE, PortableNoise,
                             cliff_face, falloff, noise_frequency, terrace, validate_stroke)
 
@@ -61,8 +62,12 @@ FOLD_MODE = "fold"
 #: The painted tools that move the ground; forests and clearings paint the
 #: world's biomes and are kept as the world's own strokes.
 TOOLS = tuple(tool for tool in STROKE_TOOLS if tool not in WOODLAND_TOOLS)
-#: The maps an edit can be made on besides the world.
-MAPS = ("continent",)
+#: The maps an edit can be made on besides the world: a continent's, and a
+#: region's (world/region_sculpt.py), at one of its nested steps.
+MAPS = ("continent", "region")
+#: The smallest brush on a region map, in km: a few of a 50-mile region's
+#: finest simulated cells (the world's own strokes stop at 5 km).
+REGION_MIN_RADIUS_KM = 0.1
 #: Most world cells one edit may change: a stroke across a whole continent.
 MAX_FOLD_CELLS = 250_000
 #: The fold's metres are kept to the millimetre; a smaller mean is none.
@@ -84,6 +89,8 @@ def is_fold(operation: Any) -> bool:
 def _made_on(value: Any) -> Dict[str, Any]:
     if not isinstance(value, Mapping) or value.get("map") not in MAPS:
         raise ValueError("A continent edit says which map it was made on")
+    if value.get("map") == "region":
+        return _made_on_region(value)
     try:
         number = int(value.get("number"))
         detail = float(value.get("detail_km"))
@@ -96,10 +103,34 @@ def _made_on(value: Any) -> Dict[str, Any]:
             "detail_km": round(detail, 4)}
 
 
+def _made_on_region(value: Mapping[str, Any]) -> Dict[str, Any]:
+    import re
+    from .region_maps import DETAIL_LEVELS
+    rid = str(value.get("region") or "")
+    level = str(value.get("level") or "")
+    if not re.fullmatch(r"r[0-9a-f]{10}", rid) or level not in DETAIL_LEVELS:
+        raise ValueError("A region edit names its region and detail level")
+    try:
+        step = int(value.get("step"))
+        detail = float(value.get("detail_km"))
+    except (TypeError, ValueError) as exc:
+        raise ValueError("A region edit names the step and detail it was painted at") from exc
+    if step < 0 or not (math.isfinite(detail) and detail > 0.0):
+        raise ValueError("A region edit names the step and detail it was painted at")
+    return {"map": "region", "region": rid, "level": level, "step": step,
+            "detail_km": round(detail, 6)}
+
+
+def _min_radius(operation: Mapping[str, Any]) -> float:
+    where = operation.get("made_on")
+    return (REGION_MIN_RADIUS_KM if isinstance(where, Mapping) and where.get("map") == "region"
+            else MIN_RADIUS_KM)
+
+
 def validate_fold(operation: Mapping[str, Any]) -> Dict[str, Any]:
     """The stroke's parameters (``sculpt_stroke.validate_stroke``), once the
     record's map and fold are checked; ``ValueError`` when it is not one."""
-    params = validate_stroke(operation)
+    params = validate_stroke(operation, min_radius_km=_min_radius(operation))
     if params["tool"] not in TOOLS:
         raise ValueError("A continent edit moves the ground: forests are painted on the world")
     _made_on(operation.get("made_on"))
@@ -152,13 +183,16 @@ def apply_fold(grid, out: np.ndarray, operation: Mapping[str, Any]) -> None:
     apply_stroke(grid, out, {**operation, "mode": "stroke"})
 
 
-def describe(operation: Mapping[str, Any], names: Mapping[int, str] | None = None) -> str:
+def describe(operation: Mapping[str, Any], names: Mapping[Any, str] | None = None) -> str:
     """The edit in the review's words: where it was made and what it does."""
     where = made_on(operation) or {}
-    name = (names or {}).get(int(where.get("number") or 0))
     fold = operation.get("fold") or {}
     count = len(fold.get("cells") or ())
-    place = name or f"continent {where.get('number')}"
+    if where.get("map") == "region":
+        place = (names or {}).get(where["region"]) or "region"
+    else:
+        name = (names or {}).get(int(where.get("number") or 0))
+        place = name or f"continent {where.get('number')}"
     return (f"{str(operation.get('tool') or 'stroke').capitalize()} stroke on the {place} map "
             f"at {float(where.get('detail_km') or 0):g} km, changing {count:,} world "
             f"cell{'s' if count != 1 else ''}")
@@ -376,7 +410,7 @@ def stroke_ground(params: Mapping[str, Any], z: np.ndarray, lat: np.ndarray, lon
 def stroke_params(operation: Mapping[str, Any], planet_radius_km: float) -> Dict[str, Any]:
     """A continent edit's stroke, read as ``validate_stroke`` reads one, with
     the planet's radius its distances are measured on."""
-    params = validate_stroke(operation)
+    params = validate_stroke(operation, min_radius_km=_min_radius(operation))
     if params["tool"] not in TOOLS:
         raise ValueError("A continent edit moves the ground: forests are painted on the world")
     params["planet_radius_km"] = float(planet_radius_km)
@@ -599,17 +633,25 @@ def maps_updated(world_dir: str, changed: Sequence[Mapping[str, Any]],
     from .manifest import read_json
     made = []
     numbers = set()
+    regions_made = set()
     for row in changed:
         operation = row.get("after") or row.get("before") or {}
         where = made_on(operation)
         if where:
             made.append({"id": operation.get("id"), "change": row.get("change"), **where})
-            numbers.add(where["number"])
+            if where["map"] == "region":
+                regions_made.add((where["region"], where["level"]))
+            else:
+                numbers.add(where["number"])
     maps = [{"map": "world", "name": "The world"}]
+    regions = _regions_updated(world_dir, regions_made, reached)
+    for row in made:
+        if row["map"] == "region":
+            row["name"] = regions["names"].get(row["region"])
     try:
         analysis = cn.analyse(world_dir)
     except (cn.ContinentsUnavailable, OSError, ValueError, KeyError):
-        return {"maps": maps, "made_on": made}
+        return {"maps": maps + regions["maps"], "made_on": made}
     grid = analysis["grid"]
     names = {}
     for continent in analysis["continents"]:
@@ -635,8 +677,57 @@ def maps_updated(world_dir: str, changed: Sequence[Mapping[str, Any]],
         if hit and os.path.isdir(os.path.join(world_dir, cn.CACHE_DIR, str(number))):
             maps.append({"map": "continent", "number": number, "name": names[number]})
     for row in made:
-        row["name"] = names.get(row["number"])
-    return {"maps": maps, "made_on": made}
+        if row["map"] == "continent":
+            row["name"] = names.get(row["number"])
+    return {"maps": maps + regions["maps"], "made_on": made}
+
+
+def _regions_updated(world_dir: str, made: set, reached: Optional[np.ndarray]
+                     ) -> Dict[str, Any]:
+    """The region maps a batch updates: every built level whose first
+    step's frame a world cell the batch changes lies on (every built level
+    when the change is not measured), and every one an edit was made on."""
+    import os
+    from . import region_maps as rm
+    from .manifest import read_json
+    from .region_generation import build_path
+    out: Dict[str, Any] = {"maps": [], "names": {}}
+    root = rm.regions_dir(world_dir)
+    for rid in sorted(os.listdir(root)) if os.path.isdir(root) else []:
+        try:
+            spec = rm.read_spec(world_dir, rid)
+        except (KeyError, OSError, ValueError):
+            continue
+        name = spec.get("name") or "Region"
+        out["names"][rid] = name
+        for level in rm.LEVEL_ORDER:
+            stored = read_json(build_path(world_dir, rid, level), None)
+            if not isinstance(stored, Mapping) or stored.get("status") not in ("generated",
+                                                                               "partial"):
+                continue
+            hit = (rid, level) in made or reached is None
+            if not hit:
+                try:
+                    first = rm.plan_level(world_dir, spec, level)["steps"][0].frame
+                except (OSError, ValueError, KeyError):
+                    continue
+                h, w = reached.shape
+                rows, cols = np.nonzero(reached)
+                lat = 90.0 - (rows + 0.5) * 180.0 / h
+                lon = -180.0 + (cols + 0.5) * 360.0 / w
+                # A world cell reaches the region when its centre lies within
+                # half a world cell of the first step's frame.
+                half = 0.5 * math.pi * float(first.radius_km) / h
+                x, y = first.forward_km(lat, lon)
+                with np.errstate(invalid="ignore"):
+                    hit = bool(np.any((x >= first.x_min_km - half)
+                                      & (x <= first.x_min_km + first.w * first.cell_km + half)
+                                      & (y <= first.y_max_km + half)
+                                      & (y >= first.y_max_km - first.h * first.cell_km - half)))
+            if hit:
+                out["maps"].append({"map": "region", "region": rid, "level": level,
+                                    "name": name})
+    return out
 
 
 def digest(edits: Sequence[Mapping[str, Any]]) -> str:

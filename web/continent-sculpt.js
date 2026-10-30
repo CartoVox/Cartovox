@@ -1,8 +1,9 @@
-/* CartoVox: sculpting on a continent map (docs/continent-maps.md, C9).
+/* CartoVox: sculpting on a continent or region map (docs/continent-maps.md,
+   C9; a region world's home map is sculpted the same way).
 
    Sculpt in the continent viewer's bar opens this panel. Its edits go to
-   the world's own edit list, so the world and the continent share one list
-   whichever map an edit is made on:
+   the world's own edit list, so the world and the continent (or region)
+   share one list whichever map an edit is made on:
 
    * Paint the ground (raise, lower, smooth, flatten, mountains): a stroke
      is painted on the continent's fine cells. POST …/continent-sculpt
@@ -11,7 +12,9 @@
      world cell, with the stroke itself kept in latitude and longitude and
      the detail it was made at. The pending change is drawn at the
      continent's own resolution, outlined by the rule the World map's
-     Sculptor outlines with (sculpt-changes.js changeContours).
+     Sculptor outlines with (sculpt-changes.js changeContours). On a region
+     map, POST …/region-sculpt (world/region_sculpt.py) measures it on the
+     region's finest simulated step, or the finer step the view is at.
    * Draw at the world's detail (range, island, built island, wall, river,
      story pin): the world's own records, placed in latitude and longitude
      from the continent. They reach the continent as the world's change.
@@ -54,7 +57,40 @@
   ]);
   const MAX_NODES = 1500;
   const MIN_RADIUS_KM = 5;
+  /* A region's brush can be as fine as its simulated cells
+     (world/continent_sculpt.py REGION_MIN_RADIUS_KM). */
+  const MIN_REGION_RADIUS_KM = 0.1;
   const MAX_RADIUS_KM = 1500;
+
+  function minRadius(open) {
+    return open?.region ? MIN_REGION_RADIUS_KM : MIN_RADIUS_KM;
+  }
+
+  /* The step a region stroke is painted at: the finest simulated step,
+     unless the brush is too small for its cells (fewer than BRUSH_CELLS
+     across its radius); then the coarsest finer step that resolves it, but
+     never finer than the step the view is at (region_views.step_for's rule:
+     the coarsest step whose cells are no larger than a screen pixel). */
+  const BRUSH_CELLS = 4;
+
+  function regionStep(info, pixelsPerCell, radiusKm) {
+    const steps = info?.steps || [];
+    if (!steps.length) return null;
+    const finest = steps[steps.length - 1].cell_km;
+    const pixel = Math.max(1 / Math.max(pixelsPerCell, 1e-9), 1);
+    const viewed = steps.find(step => step.cell_km / finest <= pixel * 1.0001) || steps[steps.length - 1];
+    const simulated = steps.filter(step => step.kind === 'simulated').pop() || steps[0];
+    const needed = Number(radiusKm) / BRUSH_CELLS;
+    const resolving = steps.find(step => step.step >= simulated.step && step.cell_km <= needed * 1.0001)
+      || steps[steps.length - 1];
+    return Math.max(simulated.step, Math.min(resolving.step, viewed.step));
+  }
+
+  /* A region's finest simulated cell, km: where its brush starts. */
+  function simulatedCellKm(info) {
+    const simulated = (info?.steps || []).filter(step => step.kind === 'simulated').pop();
+    return simulated ? simulated.cell_km : info?.frame?.cell_km || 1;
+  }
 
   function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, ch => ({
@@ -168,8 +204,37 @@
     let updates = 0;
 
     function current() {
-      const open = viewer.current();
-      return open && !open.region ? open : null;
+      return viewer.current() || null;
+    }
+
+    /* What this map is called in the panel's words. */
+    function words(open = current()) {
+      return open?.region
+        ? { title: t('Sculpt the region'), close: t('Close Sculpt the region'),
+          measuring: t('Measuring the stroke on the region…'),
+          staged: t('Staged; Apply rebuilds the world and this region.'),
+          drawn: t('Drawn here and applied at the world’s detail; the region follows the world.'),
+          updating: t('Updating the region’s tiles the edit reaches…'),
+          done: t('Both maps are up to date.') }
+        : { title: t('Sculpt the continent'), close: t('Close Sculpt the continent'),
+          measuring: t('Measuring the stroke on the continent…'),
+          staged: t('Staged; Apply rebuilds the world and this continent.'),
+          drawn: t('Drawn here and applied at the world’s detail; the continent follows the world.'),
+          updating: t('Updating the continent’s tiles the edit reaches…'),
+          done: t('Both maps are up to date.') };
+    }
+
+    /* Whether an edit of the world's list was made on the open map. */
+    function madeHere(row, open) {
+      const where = row?.made_on || {};
+      if (row?.mode !== 'fold') return false;
+      return open.region
+        ? where.map === 'region' && where.region === open.region && where.level === open.level
+        : where.map !== 'region' && Number(where.number) === Number(open.number);
+    }
+
+    function cellText(km) {
+      return km >= 1 ? `${grouped(km, 1)} km` : `${grouped(km * 1000)} m`;
     }
 
     function say(text) {
@@ -276,11 +341,19 @@
       el('continent-sculpt-target-field').hidden = !spec?.target;
       el('continent-sculpt-strength-field').hidden = isDraw();
       el('continent-sculpt-size-field').hidden = ['wall', 'river', 'pin', 'built_island'].includes(tool);
+      el('continent-sculpt-size').min = String(minRadius(open));
+      el('continent-sculpt-size').step = open?.region ? '0.1' : '1';
       if (open) {
+        const named = words(open);
+        el('continent-sculpt-title').textContent = named.title;
+        panel.querySelector('[data-panel-close]')?.setAttribute('aria-label', named.close);
         el('continent-sculpt-note').textContent = isDraw()
-          ? t('Drawn here and applied at the world’s detail; the continent follows the world.')
-          : t('Painted on the continent’s {cell} km cells. Its average over each world cell becomes the world’s edit; its full shape stays on the continent.', {
-            cell: grouped(open.info.frame.cell_km, 1) });
+          ? named.drawn
+          : (open.region
+            ? t('Painted on the region’s {cell} cells. Its average over each cell above it, and over each world cell, becomes the world’s edit; its full shape stays on the region.', {
+              cell: cellText(simulatedCellKm(open.info)) })
+            : t('Painted on the continent’s {cell} km cells. Its average over each world cell becomes the world’s edit; its full shape stays on the continent.', {
+              cell: grouped(open.info.frame.cell_km, 1) }));
       }
       el('continent-sculpt-hint').textContent = isDraw()
         ? (toolSpec().max === 1 ? t('Click the map to place it.') : t('Click the points, then Finish (or press Enter).'))
@@ -299,6 +372,13 @@
       const record = row.record;
       if (record.mode === 'fold') {
         const summary = row.summary || {};
+        if (record.made_on?.map === 'region') {
+          return t('{tool}: {fine} m on the region, {world} m on {cells} world cells', {
+            tool: t(toolSpec(record.tool)?.label || record.tool),
+            fine: grouped(Math.max(summary.fine_raised_m || 0, summary.fine_lowered_m || 0)),
+            world: grouped(Math.max(summary.world_raised_m || 0, summary.world_lowered_m || 0), 1),
+            cells: grouped(summary.world_cells || 0) });
+        }
         return t('{tool}: {fine} m on the continent, {world} m on {cells} world cells', {
           tool: t(toolSpec(record.tool)?.label || record.tool),
           fine: grouped(Math.max(summary.fine_raised_m || 0, summary.fine_lowered_m || 0)),
@@ -313,7 +393,7 @@
       const id = event.target?.id;
       const value = Number(event.target?.value);
       if (!Number.isFinite(value)) return;
-      if (id === 'continent-sculpt-size') settings.size = clamp(value, MIN_RADIUS_KM, MAX_RADIUS_KM);
+      if (id === 'continent-sculpt-size') settings.size = clamp(value, minRadius(current()), MAX_RADIUS_KM);
       else if (id === 'continent-sculpt-height') settings.height = clamp(value, 1, 6000);
       else if (id === 'continent-sculpt-target') settings.target = clamp(value, -6000, 6000);
       else if (id === 'continent-sculpt-strength') settings.strength = clamp(value, 0.05, 1);
@@ -344,8 +424,11 @@
       build(viewer.stage());
       if (opened !== open) {
         opened = open;
-        // A brush about four of the continent's cells across to start with.
-        settings.size = clamp(Math.round(open.info.frame.cell_km * 4), MIN_RADIUS_KM, MAX_RADIUS_KM);
+        // A brush about four of the map's cells across to start with (a
+        // region's simulated cells, where its strokes are measured).
+        settings.size = open.region
+          ? clamp(Math.ceil(simulatedCellKm(open.info) * 40) / 10, MIN_REGION_RADIUS_KM, MAX_RADIUS_KM)
+          : clamp(Math.round(open.info.frame.cell_km * 4), MIN_RADIUS_KM, MAX_RADIUS_KM);
       }
       panel.hidden = false;
       el('continent-sculpt-toggle')?.setAttribute('aria-pressed', 'true');
@@ -437,12 +520,14 @@
       };
       busy = true;
       sync();
-      say(t('Measuring the stroke on the continent…'));
+      say(words(open).measuring);
+      const folds = pending.filter(row => row.record.mode === 'fold').map(row => row.record);
       try {
-        const { ok, body } = await post(route(open, 'continent-sculpt'), {
-          number: open.number, edit,
-          pending: pending.filter(row => row.record.mode === 'fold').map(row => row.record),
-        });
+        const { ok, body } = await (open.region
+          ? post(route(open, 'region-sculpt'), {
+            region: open.region, level: open.level, edit, pending: folds,
+            step: regionStep(open.info, open.camera.scale, edit.radius_km) })
+          : post(route(open, 'continent-sculpt'), { number: open.number, edit, pending: folds }));
         if (current() !== open) return;
         if (!ok) { say(body.error || t('The stroke could not be measured.')); return; }
         const record = prepare('elevation_nudges', body.record);
@@ -454,10 +539,13 @@
           : [];
         pending.push({ bucket: 'elevation_nudges', record, preview, contours, summary: body.summary,
           picture: changePicture(doc, preview, inks) });
-        say(t('{fine} m on the continent; {world} m on {cells} world cells when applied', {
+        const counts = {
           fine: grouped(Math.max(body.summary.fine_raised_m, body.summary.fine_lowered_m)),
           world: grouped(Math.max(body.summary.world_raised_m, body.summary.world_lowered_m), 1),
-          cells: grouped(body.summary.world_cells) }));
+          cells: grouped(body.summary.world_cells) };
+        say(open.region
+          ? t('{fine} m on the region; {world} m on {cells} world cells when applied', counts)
+          : t('{fine} m on the continent; {world} m on {cells} world cells when applied', counts));
       } catch (error) {
         say(String(error?.message || error));
       } finally {
@@ -482,7 +570,7 @@
       } else {
         const { bucket, record } = drawnRecord(drawn, points, settings);
         pending.push({ bucket, record: prepare(bucket, record), points });
-        say(t('Staged; Apply rebuilds the world and this continent.'));
+        say(words().staged);
       }
       sync();
       viewer.draw();
@@ -530,9 +618,10 @@
       const counts = review.changes || {};
       rows.push([t('Edits'), ['added', 'changed', 'removed'].filter(kind => counts[kind])
         .map(kind => t(`{count} ${kind}`, { count: counts[kind] })).join(' · ') || '—']);
-      const made = (review.made_on || []).filter(row => row.map === 'continent');
+      const made = (review.made_on || []).filter(row => row.map === 'continent' || row.map === 'region');
       if (made.length) {
-        rows.push([t('Made on'), [...new Set(made.map(row => row.name || t('Continent {number}', { number: row.number })))]
+        rows.push([t('Made on'), [...new Set(made.map(row => row.name || (row.map === 'region'
+          ? t('Region') : t('Continent {number}', { number: row.number }))))]
           .map(name => t('the {name} map', { name })).join(' · ')]);
       }
       rows.push([t('Maps updated'), (review.maps || [{ map: 'world' }]).map(row => (row.map === 'world'
@@ -594,17 +683,26 @@
       });
     }
 
-    /* The continent's tiles the world's change reaches, built again: on
-       open when it is out of date, and at once after an edit applied here. */
+    /* The continent's (or region's) tiles the world's change reaches,
+       built again: on open when it is out of date, and at once after an
+       edit applied here. A region world's region settles its peoples again
+       where the ground changed (world/region_peoples.py). */
     async function bringUpToDate(open) {
-      say(t('Updating the continent’s tiles the edit reaches…'));
-      const { ok, body } = await post(
-        `/api/worlds/${encodeURIComponent(open.worldId)}/continents/${open.number}/generate`, {});
-      if (!ok) { say(body.error || t('The continent map could not be updated.')); return; }
+      say(words(open).updating);
+      const world = `/api/worlds/${encodeURIComponent(open.worldId)}`;
+      const { ok, body } = await (open.region
+        ? post(`${world}/region-maps/${encodeURIComponent(open.region)}/generate`, { level: open.level })
+        : post(`${world}/continents/${open.number}/generate`, {}));
+      if (!ok) {
+        say(body.error || (open.region ? t('The region map could not be updated.')
+          : t('The continent map could not be updated.')));
+        return;
+      }
       if (body.status !== 'ready') {
         await new Promise(resolve => {
           bridge().pollGenerationLogs?.(open.worldId, {
-            kind: 'continent_map', onComplete: resolve, onFailure: resolve, onCancel: resolve,
+            kind: open.region ? 'region_map' : 'continent_map',
+            onComplete: resolve, onFailure: resolve, onCancel: resolve,
           });
         });
       }
@@ -612,7 +710,9 @@
       updates += 1;
       if (panel) panel.dataset.updated = String(updates);
       viewer.stage()?.setAttribute('data-updated', String(updates));
-      say(t('Both maps are up to date.'));
+      // The region's own readers (its Atlas plates) read it again.
+      if (open.region) doc.dispatchEvent(new win.CustomEvent('cartovox:region-updated', { detail: { worldId: open.worldId } }));
+      say(words(open).done);
     }
 
     async function apply() {
@@ -621,8 +721,9 @@
       busy = true;
       sync();
       try {
-        const done = await rebuild(open, overridesOf(pending), 'append',
-          t('Apply {count} continent edit(s)?', { count: pending.length }));
+        const done = await rebuild(open, overridesOf(pending), 'append', open.region
+          ? t('Apply {count} region edit(s)?', { count: pending.length })
+          : t('Apply {count} continent edit(s)?', { count: pending.length }));
         if (done) pending = [];
       } finally {
         busy = false;
@@ -659,11 +760,16 @@
         const nudges = overrides.elevation_nudges || [];
         let last = -1;
         nudges.forEach((row, index) => {
-          if (row?.mode === 'fold' && Number(row.made_on?.number) === Number(open.number)) last = index;
+          if (madeHere(row, open)) last = index;
         });
-        if (last < 0) { say(t('No edit made on this continent is left to undo.')); return; }
+        if (last < 0) {
+          say(open.region ? t('No edit made on this region is left to undo.')
+            : t('No edit made on this continent is left to undo.'));
+          return;
+        }
         const kept = { ...overrides, elevation_nudges: nudges.filter((_row, index) => index !== last) };
-        await rebuild(open, kept, 'replace', t('Undo the last edit made on this continent?'));
+        await rebuild(open, kept, 'replace', open.region ? t('Undo the last edit made on this region?')
+          : t('Undo the last edit made on this continent?'));
       } finally {
         busy = false;
         sync();
@@ -682,16 +788,19 @@
       ctx.imageSmoothingEnabled = true;
       for (const row of pending) {
         if (row.picture) {
+          // A region's preview is in the cells of the step it was painted
+          // at, each `cells` of the finest step the viewer draws.
+          const span = Number(row.preview.cells) || 1;
           const [x, y] = toScreen(row.preview.col0, row.preview.row0);
           ctx.globalAlpha = 0.85;
-          ctx.drawImage(row.picture, x, y, row.preview.cols * scale, row.preview.rows * scale);
+          ctx.drawImage(row.picture, x, y, row.preview.cols * span * scale, row.preview.rows * span * scale);
           ctx.globalAlpha = 1;
           for (const contour of row.contours || []) {
             const path = new win.Path2D();
             const segments = contour.segments;
             for (let k = 0; k < segments.length; k += 4) {
-              const [ax, ay] = toScreen(row.preview.col0 + segments[k] + 0.5, row.preview.row0 + segments[k + 1] + 0.5);
-              const [bx, by] = toScreen(row.preview.col0 + segments[k + 2] + 0.5, row.preview.row0 + segments[k + 3] + 0.5);
+              const [ax, ay] = toScreen(row.preview.col0 + (segments[k] + 0.5) * span, row.preview.row0 + (segments[k + 1] + 0.5) * span);
+              const [bx, by] = toScreen(row.preview.col0 + (segments[k + 2] + 0.5) * span, row.preview.row0 + (segments[k + 3] + 0.5) * span);
               path.moveTo(ax, ay);
               path.lineTo(bx, by);
             }
@@ -762,5 +871,5 @@
     });
   }
 
-  return Object.freeze({ create, PAINT_TOOLS, DRAW_TOOLS, drawnRecord });
+  return Object.freeze({ create, PAINT_TOOLS, DRAW_TOOLS, drawnRecord, regionStep });
 }));

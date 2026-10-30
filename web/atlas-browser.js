@@ -531,6 +531,13 @@
         return;
       }
       if (version !== loadVersion || state.activeWorldId !== worldId) return;
+      if (data.updating) {
+        // The region is being brought up to date after a world edit
+        // (continent-sculpt.js says when it is): its plates follow.
+        list.innerHTML = `<p class="side-note" role="status">${escapeHtml(t('The region is being brought up to date; its plates follow.'))}</p>`;
+        listenForRender(doc, 'cartovox:region-updated', () => loadRegionPlates(worldId, loadVersion, false), { once: true });
+        return;
+      }
       const plates = data.plates || [];
       list.innerHTML = REGION_GROUPS.filter(([kind]) => plates.some(plate => plate.kind === kind))
         .map(([kind, heading]) => `<span class="thumb-group" data-atlas-group="region-${kind}">${escapeHtml(t(heading))}</span>

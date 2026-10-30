@@ -86,6 +86,26 @@ MAX_WORK_CELLS = 1100
 BAND_CELLS = 512
 #: The most settlements one region holds, castles apart.
 MAX_PLACES = 2000
+#: Settling a region again after an edit (the world's town hysteresis,
+#: world/civilization.py HOLD_MARGIN): a place stands where it stood, with
+#: its id and name, while its ground still scores for its tier, its
+#: suitability fell by less than HOLD_MARGIN and its ground moved by less
+#: than HOLD_HEIGHT_M; only places whose ground really changed are sited
+#: again, among those kept. A region's finer steps are eroded and their
+#: rivers routed again whole after an edit, so the ground away from it
+#: settles a little differently. On a 50-mile region, more than 7.5 km from
+#: a 300 m stroke: heights moved 1.6 m at the median, 39 m at the 99th
+#: percentile; suitability 0.2% at the median, 2% at the 90th and 22% at the
+#: 99th, where a fine river moved. Twice the world's margin, and a height
+#: bound above that spread, keep all but those few.
+HOLD_MARGIN = 0.10
+HOLD_HEIGHT_M = 100.0
+#: What the settling reads of the world's summary.
+SUMMARY_READ = ("names", "cradles", "secondary_centres", "towns", "suitability_scale")
+#: Earlier records kept by their inputs, so an undo settles the region as
+#: it was.
+HISTORY_DIR = "peoples-history"
+HISTORY_KEPT = 4
 
 TIERS = ("town", "village", "hamlet")
 #: How far apart places of one tier stand on the best ground (km): a market
@@ -397,6 +417,7 @@ def suitability(ground: Ground, cfg, scale: Optional[Mapping[str, Any]]) -> Dict
     nearby_q = cv2.dilate(g.discharge.astype(np.float32), kernel).astype(np.float64)
     river_log = np.log10(np.maximum(nearby_q * 31_557_600.0, 1.0))
     lo, hi = (scale or {}).get("river") or (float(river_log.min()), float(river_log.max()))
+    used = {"river": [float(lo), float(hi)]}
     span = max(float(hi) - float(lo), 1e-9)
     river = _smoothstep(0.55, 0.95, (river_log - float(lo)) / span)
     # A stream of the fine ground that the world's scale does not reach still
@@ -471,9 +492,10 @@ def suitability(ground: Ground, cfg, scale: Optional[Mapping[str, Any]]) -> Dict
            + cfg.w_resources * resources) * jungle * disease * soft
     raw = np.where(g.dry & g.inside, raw, 0.0)
     lo, hi = (scale or {}).get("raw") or (float(raw.min()), float(raw.max()))
+    used["raw"] = [float(lo), float(hi)]
     out = np.clip((raw - float(lo)) / max(float(hi) - float(lo), 1e-9), 0.0, 1.0)
     out = np.where(g.dry & g.inside, out, 0.0)
-    return {"suitability": out, "agriculture": agriculture, "river": river,
+    return {"suitability": out, "scale": used, "agriculture": agriculture, "river": river,
             "irrigation": irrigation, "meeting": meeting, "confluence": confluence,
             "harbour": harbour, "coast_km": coast_dist, "river_km": dist_river,
             "lake_km": dist_lake, "defensible": defensible, "prominence": prominence,
@@ -585,15 +607,39 @@ def _world_places(ground: Ground, summary: Mapping[str, Any], suit: np.ndarray,
     return out
 
 
+def _plan_holds(held: Optional[Mapping[str, Any]], good: float) -> bool:
+    if not isinstance(held, Mapping) or not isinstance(held.get("spacing"), Mapping):
+        return False
+    try:
+        kept = float(held["good"])
+    except (KeyError, TypeError, ValueError):
+        return False
+    return abs(good - kept) <= HOLD_MARGIN * max(kept, 1e-6)
+
+
 def place_settlements(ground: Ground, suit: Mapping[str, np.ndarray], seed: int,
-                      world_places: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
+                      world_places: Sequence[Dict[str, Any]],
+                      held: Sequence[Dict[str, Any]] = (),
+                      plan: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """The region's places: the world's first, then towns, villages and
-    hamlets best ground first at their spacing, then castles."""
+    hamlets best ground first at their spacing, then castles.
+
+    Settled again after an edit, ``held`` are the places that stand where
+    they stood (:func:`hold_places`): each is placed first in its tier and
+    the rest are sited round them; ``plan`` is the last settling's good
+    ground and spacing, kept while the good ground moved by less than
+    :data:`HOLD_MARGIN`."""
     s = suit["suitability"]
     usable = ground.dry & ground.inside
     good = float(np.percentile(s[usable], 95)) if usable.any() else 0.0
-    relative = np.clip(s / max(good, 1e-6), 0.0, 1.0)
-    spacing = plan_spacing(relative, usable, ground.cell_km)
+    if _plan_holds(plan, good):
+        good = float(plan["good"])
+        relative = np.clip(s / max(good, 1e-6), 0.0, 1.0)
+        spacing = {tier: (math.inf if plan["spacing"].get(tier) is None
+                          else float(plan["spacing"][tier])) for tier in TIERS}
+    else:
+        relative = np.clip(s / max(good, 1e-6), 0.0, 1.0)
+        spacing = plan_spacing(relative, usable, ground.cell_km)
     km = ground.cell_km
     taken = np.zeros(s.shape, dtype=bool)
     structures = {tier: _Spacing(spacing[tier] if math.isfinite(spacing[tier]) else 1.0)
@@ -608,6 +654,9 @@ def place_settlements(ground: Ground, suit: Mapping[str, np.ndarray], seed: int,
         place["tier"] = tier
         places.append(place)
 
+    for place in held:
+        if place["tier"] != "castle":
+            put(dict(place), place["tier"])
     for place in world_places:
         put(dict(place), "town")
 
@@ -664,6 +713,10 @@ def place_settlements(ground: Ground, suit: Mapping[str, np.ndarray], seed: int,
     fort_score = np.where(usable & ~taken & (near_settled >= CASTLE_APART_KM), fort_score, 0.0)
     flat = np.argsort(-fort_score.ravel(), kind="stable")
     count = 0
+    for place in held:
+        if place["tier"] == "castle":
+            put(dict(place), "castle")
+            count += 1
     for index in flat.tolist():
         if count >= want or fort_score.flat[index] <= 0.05:
             break
@@ -676,6 +729,73 @@ def place_settlements(ground: Ground, suit: Mapping[str, np.ndarray], seed: int,
         put({"cell": (r, c), "from_world": False}, "castle")
         count += 1
     return {"places": places, "spacing": spacing, "good": good, "relative": relative}
+
+
+def hold_places(previous: Optional[Mapping[str, Any]], ground: Ground,
+                suit: Mapping[str, np.ndarray]) -> List[Dict[str, Any]]:
+    """The places of the last settling that stand where they stood: on the
+    same working ground, still dry and inside the region and above their
+    tier's floor, their suitability fallen by less than :data:`HOLD_MARGIN`
+    and their height within :data:`HOLD_HEIGHT_M` of what they were settled
+    on. Each keeps its id, its name and how it was named."""
+    if not isinstance(previous, Mapping) or previous.get("algorithm") != PEOPLES_ALGORITHM:
+        return []
+    work = previous.get("work") or {}
+    if [work.get("step"), work.get("pool"), work.get("width"), work.get("height")] != \
+            [ground.step.step, ground.pool, ground.w, ground.h]:
+        return []
+    usable = ground.dry & ground.inside
+    s = suit["suitability"]
+    # Each tier's floor is a share of the good ground it was settled on.
+    try:
+        good = float((previous.get("settle") or {})["good"])
+        relative = np.clip(s / max(good, 1e-6), 0.0, 1.0)
+    except (KeyError, TypeError, ValueError):
+        relative = None
+    out = []
+    for row in previous.get("places") or []:
+        try:
+            r, c = (int(v) for v in row["work_cell"])
+            was = float(row["suitability"])
+            height = float(row["height_m"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not (0 <= r < ground.h and 0 <= c < ground.w and usable[r, c]):
+            continue
+        tier = "town" if row.get("from_world") else str(row.get("class"))
+        if tier in TIER_FLOOR and relative is not None and relative[r, c] < TIER_FLOOR[tier]:
+            continue
+        if was - float(s[r, c]) > HOLD_MARGIN * max(was, 0.05) + 0.0015:
+            continue
+        if abs(float(ground.elevation[r, c]) - height) > HOLD_HEIGHT_M:
+            continue
+        from_world = bool(row.get("from_world"))
+        place = {"id": str(row["id"]), "cell": (r, c), "from_world": from_world,
+                 "tier": "town" if from_world else str(row["class"]), "held": True,
+                 "name": str(row["name"]), "naming": row.get("naming") or {"name": row["name"]},
+                 "port": bool(row.get("port"))}
+        if from_world:
+            place["class"] = str(row["class"])
+            place["world_name"] = str(row["name"])
+            place["moved_km"] = row.get("moved_km", 0.0)
+        out.append(place)
+    return out
+
+
+def _history_path(world_dir: str, rid: str, level: str, key: str) -> str:
+    from .region_generation import level_dir
+    return os.path.join(level_dir(world_dir, rid, level), HISTORY_DIR, f"{key[:24]}.json")
+
+
+def _remember(world_dir: str, rid: str, level: str, record: Mapping[str, Any]) -> None:
+    """Keep a settled record by its inputs, the last :data:`HISTORY_KEPT`."""
+    path = _history_path(world_dir, rid, level, record["inputs"])
+    _write(path, record)
+    folder = os.path.dirname(path)
+    kept = sorted((os.path.join(folder, name) for name in os.listdir(folder)
+                   if name.endswith(".json")), key=os.path.getmtime)
+    for old in kept[:-HISTORY_KEPT]:
+        os.remove(old)
 
 
 def cv2_distance(mask: np.ndarray) -> np.ndarray:
@@ -1415,9 +1535,14 @@ def _inputs(world_dir: str, rid: str, level: str) -> Tuple[str, Dict[str, Any]]:
     tiles = [[t.get("id"), t.get("digest"), t.get("water_digest")]
              for s in built.get("steps") or [] for t in s.get("tiles") or []]
     files = {}
-    for name in ("world_summary.json", "world_config.json", "world_brief.json", "domestication.json"):
+    for name in ("world_config.json", "world_brief.json", "domestication.json"):
         path = os.path.join(world_dir, name)
         files[name] = file_hash(path) if os.path.isfile(path) else None
+    # Of the summary, what the settling reads: a rebuild's timings in it do
+    # not make the region's peoples stale, and an undone edit finds them
+    # as they were.
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    files["world_summary.json"] = {name: summary.get(name) for name in SUMMARY_READ}
     key = _key(PEOPLES_ALGORITHM, SCHEMA_VERSION, rid, level, TILE_PX,
                (built.get("world") or {}).get("generation_digest"), tiles, files)
     return key, built
@@ -1449,6 +1574,14 @@ def build(world_dir: str, rid: str, level: str, *,
     started = time.perf_counter()
     timings: Dict[str, float] = {}
     key, built = _inputs(world_dir, rid, level)
+    previous = read_json(peoples_path(world_dir, rid, level), None)
+    remembered = read_json(_history_path(world_dir, rid, level, key), None)
+    if isinstance(remembered, Mapping) and remembered.get("inputs") == key:
+        # Settled from these very inputs before (an edit taken back): the
+        # region is settled as it was then.
+        _write(peoples_path(world_dir, rid, level), remembered)
+        progress(1.0, "The region's peoples are settled")
+        return dict(remembered)
     clock = time.perf_counter()
 
     def lap(name):
@@ -1464,7 +1597,14 @@ def build(world_dir: str, rid: str, level: str, *,
     seed = int(config.get("seed") or 0)
     cfg, _report = load_saved_config(config)
     lap("read_seconds")
-    suit = suitability(ground, cfg, summary.get("suitability_scale"))
+    scale = summary.get("suitability_scale")
+    held_settle = (previous or {}).get("settle") if isinstance(previous, Mapping) else None
+    if not scale and isinstance(held_settle, Mapping) and isinstance(held_settle.get("scale"),
+                                                                      Mapping):
+        # A world with no saved scale of its own: the region keeps the one
+        # it was settled on, so an edit's new peak does not move every place.
+        scale = held_settle["scale"]
+    suit = suitability(ground, cfg, scale)
     lap("suitability_seconds")
     progress(0.15, "Placing towns, villages and hamlets…")
     lore = read_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
@@ -1474,19 +1614,29 @@ def build(world_dir: str, rid: str, level: str, *,
         capitals = set()
     # A world without lore realms: its founding hearths are its capitals.
     capitals = capitals or {f"C{i}" for i in range(1, len(summary.get("cradles") or []) + 1)}
-    world_places = _world_places(ground, summary, suit["suitability"], capitals)
-    settled = place_settlements(ground, suit, _hash32(seed, rid), world_places)
+    held = hold_places(previous, ground, suit)
+    held_ids = {p["id"] for p in held}
+    world_places = [p for p in _world_places(ground, summary, suit["suitability"], capitals)
+                    if p["id"] not in held_ids]
+    settled = place_settlements(ground, suit, _hash32(seed, rid), world_places, held=held,
+                                plan=(previous or {}).get("settle") if held else None)
     places = settled["places"]
     people = populations(ground, suit, places, settled["spacing"])
     lap("settle_seconds")
-    # Ids and ranks: by tier, most people first, then by cell.
+    # Ids and ranks: by tier, most people first, then by cell. A place held
+    # from the last settling keeps its id; new ones are numbered after them.
     counters: Dict[str, int] = {}
+    for p in places:
+        if p.get("held") and not p["from_world"]:
+            number = int(str(p["id"])[len(ID_PREFIX[p["tier"]]):] or 0)
+            counters[p["tier"]] = max(counters.get(p["tier"], 0), number)
     order = sorted(places, key=lambda p: ({"town": 0, "village": 1, "hamlet": 2, "castle": 3}[p["tier"]],
                                           -p["population"], p["cell"]))
     for p in order:
-        if not p["from_world"]:
+        if not p["from_world"] and not p.get("held"):
             counters[p["tier"]] = counters.get(p["tier"], 0) + 1
             p["id"] = f"{ID_PREFIX[p['tier']]}{counters[p['tier']]}"
+        if not p["from_world"]:
             p["class"] = p["tier"]
     places = sorted(order, key=lambda p: (CLASSES.index(p["class"]), -p["population"], p["id"]))
     by_class: Dict[str, int] = {}
@@ -1510,6 +1660,8 @@ def build(world_dir: str, rid: str, level: str, *,
     for p in places:
         if p["from_world"]:
             namer.keep("settlement", p["world_name"])
+        elif p.get("held"):
+            namer.keep("castle" if p["tier"] == "castle" else "settlement", p["name"])
     for p in places:
         r, c = p["cell"]
         value = int(tongue_realm[r, c])
@@ -1518,6 +1670,8 @@ def build(world_dir: str, rid: str, level: str, *,
         if p["from_world"]:
             p["name"] = p.pop("world_name")
             p["naming"] = {"name": p["name"], "named_by": "world"}
+            continue
+        if p.get("held"):
             continue
         naming = namer.name(p["id"], "castle" if p["tier"] == "castle" else "settlement",
                             realm_index)
@@ -1634,12 +1788,17 @@ def build(world_dir: str, rid: str, level: str, *,
         "side_km": round(ground.side_km, 3),
         "term": term, "realms": ruling,
         "ruler": ruling[0] if len(ruling) == 1 or (ruling and ruling[0]["share"] >= 0.9) else None,
+        "settle": {"good": settled["good"], "scale": suit["scale"],
+                   "spacing": {k: (v if math.isfinite(v) else None)
+                               for k, v in settled["spacing"].items()},
+                   "held": len(held)},
         "places": out_places, "roads": network["roads"], "crossings": network["crossings"],
         "harbours": network["harbours"], "divisions": divisions, "measured": measured,
         "timings": timings,
     }
     record["labels"] = _labels(record)
     _write(peoples_path(world_dir, rid, level), record)
+    _remember(world_dir, rid, level, record)
     log(f"[region] peoples: {len(out_places)} places, {len(network['roads'])} roads, "
         f"{len(divisions)} {term}s in {timings['total_seconds']} s")
     progress(1.0, "The region's peoples are settled")

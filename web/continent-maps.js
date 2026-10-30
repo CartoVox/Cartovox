@@ -577,9 +577,9 @@
       // C6's names and Find on a continent; a region's own places and
       // divisions (R4) on a region map, and Focus on its divisions (R5).
       layer().reset(worldId, open.region ? { region: open.region, level: open.level } : open.number);
-      // Sculpting reaches the world through a continent's tiles; a region
-      // map is sculpted on the world for now.
-      el('continent-sculpt-toggle').hidden = Boolean(open.region) || !win.AtlasContinentSculpt;
+      // Sculpting reaches the world through a continent's or a region's
+      // tiles (continent-sculpt.js).
+      el('continent-sculpt-toggle').hidden = !win.AtlasContinentSculpt;
       stage.setAttribute('data-revision', String(body.revision || ''));
       for (const box of stage.querySelectorAll('[data-overlay]')) box.checked = true;
       fit();
@@ -592,12 +592,15 @@
         name: body.name || '', cell: grouped(body.frame.cell_km, 1) }));
       canvas?.focus({ preventScroll: true });
       // A world edit made since its tiles were built: the tiles it reaches
-      // are built again now, the rest kept (world/continent_generation.py).
-      if (!open.region && body.status === 'out_of_date' && sculpt()) {
+      // are built again now, the rest kept (world/continent_generation.py,
+      // region_generation.py); a region world's region settles its peoples
+      // again where the ground changed.
+      if (body.status === 'out_of_date' && sculpt()) {
         const opened = open;
         note(t('The world changed since this map was built; updating the tiles it reaches…'));
         sculpt().bringUpToDate(opened).then(() => {
-          if (open === opened) note(t('{name}: the continent’s own fields at {cell} km cells', {
+          if (open !== opened) return;
+          note(opened.region ? regionNote(opened.info) : t('{name}: the continent’s own fields at {cell} km cells', {
             name: opened.info.name || '', cell: grouped(opened.info.frame.cell_km, 1) }));
         });
       }

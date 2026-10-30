@@ -27,9 +27,13 @@ frames them) and keeps each step's tiles under
   to ``region_maps.SURVEY_TILES`` of its tiles, before any is built.
 * **Resumable and cancellable.** ``build.json`` is written as each tile is
   finished, with its digest; a stopped build keeps its tiles and builds only
-  the rest when asked again, while the world, the region and the rules are
-  unchanged. A step whose inputs changed is built again from scratch, and
-  so is every step below it.
+  the rest when asked again. Each tile is kept while its own task is
+  unchanged (its cut of the world, the strokes painted on region and
+  continent maps that reach it, what it reads of the step above); a step
+  framed or made by other rules is built again from scratch.
+* **Sculpted strokes** (world/region_sculpt.py): every fold in the world's
+  edit list is laid on each step's tiles it reaches before the erosion,
+  less its mean over each cell of the step above.
 * **Deleting** a region moves its folder to the regions' own Trash
   (``regions/.trash``), kept a week.
 
@@ -67,10 +71,16 @@ from .continent_hydrology import WATER_ALGORITHM
 #: above keeping its mean, and the lakes of the step above flood the fine
 #: ground below their level joined to them.
 #: region-tiles-7: the continent-tiles-7 outlet sills, on every step.
-TILE_ALGORITHM = "region-tiles-7"
+#: region-tiles-8: the strokes painted on a region or continent map are laid
+#: on every step's tiles they reach, the yardsticks are taken to steps
+#: (continent_generation.yardstick), and each tile is kept while its own
+#: task is unchanged.
+TILE_ALGORITHM = "region-tiles-8"
 BUILD_NAME = "build.json"
 #: The finest step's reach graph, in its step's folder.
 REACHES_NAME = "reaches.npz"
+#: A procedural step's tiles as built, before the seams are joined.
+UNJOINED_DIR = "unjoined"
 TRASH_DIR = ".trash"
 TRASH_DAYS = 7
 
@@ -202,8 +212,12 @@ def level_status(world_dir: str, spec: Mapping[str, Any], level: str,
     built = [_frame_part(s) for s in stored.get("steps") or []]
     # A stopped build holds the steps it reached; a finished one all of them.
     expected = described if stored.get("status") == "generated" else described[:len(built)]
+    from .continent_sculpt import digest as edits_digest
+    from .continent_sculpt import fold_records
     from .region_surface import ALGORITHM as SURFACE_ALGORITHM
     if ((stored.get("world") or {}).get("generation_digest") != generation_digest(world_dir)
+            or (stored.get("status") == "generated"
+                and stored.get("edits") != edits_digest(fold_records(world_dir)))
             or stored.get("algorithm") != TILE_ALGORITHM
             or (stored.get("status") == "generated"
                 and stored.get("surface") != SURFACE_ALGORITHM)
@@ -259,8 +273,15 @@ def _crop_for_bounds(frame, bounds: Sequence[int], grid, fields: Mapping[str, np
 
 def _nested_tasks(world_dir: str, rid: str, level: str, steps: Sequence[rm.StepFrame], k: int,
                   inputs: Mapping[str, Any], scales, mode: str,
-                  tiles: Sequence[Mapping[str, Any]], seed: int) -> List[Dict[str, Any]]:
+                  tiles: Sequence[Mapping[str, Any]], seed: int,
+                  edits: Sequence[Mapping[str, Any]] = ()) -> List[Dict[str, Any]]:
+    """One task per tile of a finer step. ``edits`` are the strokes painted
+    on region and continent maps (world/continent_sculpt.py): a ground or
+    survey task carries those reaching its window, laid on its ground less
+    their mean over each cell of the step above."""
+    from .continent_sculpt import reaching
     sf, above = steps[k], steps[k - 1]
+    radius_km = float(inputs["grid"].radius_km)
     if (above.y_units - sf.y_units) % above.units or (sf.x_units - above.x_units) % above.units:
         raise RuntimeError("a region step does not nest in the step above")
     offset = [(above.y_units - sf.y_units) // above.units,
@@ -291,7 +312,9 @@ def _nested_tasks(world_dir: str, rid: str, level: str, steps: Sequence[rm.StepF
             "config": inputs["config"], "seed": int(seed), "scales": dict(scales or {}),
             "season_weights": inputs["season_weights"],
             "season_samples": inputs["season_samples"],
-            "path": tile_path(world_dir, rid, level, sf.step, tile["id"]), "detail": detail}
+            "path": tile_path(world_dir, rid, level, sf.step, tile["id"]), "detail": detail,
+            "edits": reaching(edits, sf.frame, b[0], b[1], b[2], b[3], radius_km)
+            if edits and mode in ("build", "survey") else []}
         if mode == "water":
             # The ground every tile of this step stored round the window.
             task["path"] = water_path(world_dir, rid, level, sf.step, tile["id"])
@@ -305,10 +328,12 @@ def _nested_tasks(world_dir: str, rid: str, level: str, steps: Sequence[rm.StepF
 
 
 def _first_tasks(world_dir: str, rid: str, level: str, sf: rm.StepFrame, inputs, scales,
-                 mode: str, tiles) -> List[Dict[str, Any]]:
+                 mode: str, tiles, edits: Sequence[Mapping[str, Any]] = ()
+                 ) -> List[Dict[str, Any]]:
     tasks = cg._tasks(world_dir, 0, sf, inputs, scales, mode, tiles,
                       path_for=lambda tile_id: tile_path(world_dir, rid, level, 0, tile_id),
-                      water_for=lambda tile_id: water_path(world_dir, rid, level, 0, tile_id))
+                      water_for=lambda tile_id: water_path(world_dir, rid, level, 0, tile_id),
+                      edits=edits)
     detail = step_detail(sf)
     for task in tasks:
         task["detail"] = detail
@@ -344,15 +369,96 @@ def _save(world_dir: str, rid: str, level: str, record: Mapping[str, Any]) -> No
     atomic_write_json(build_path(world_dir, rid, level), record)
 
 
+def _digest_arrays(fields: Mapping[str, np.ndarray], known: np.ndarray) -> str:
+    digest = hashlib.sha256()
+    known = np.ascontiguousarray(known)
+    digest.update(f"known|{known.shape}|".encode("utf-8"))
+    digest.update(known.tobytes())
+    for name in sorted(fields):
+        value = np.ascontiguousarray(fields[name])
+        digest.update(f"|{name}|{value.dtype.str}|{value.shape}|".encode("utf-8"))
+        digest.update(value.tobytes())
+    return digest.hexdigest()
+
+
+def above_digest(task: Mapping[str, Any]) -> str:
+    """What a finer step's tile reads of the step above, as a digest: the
+    step above's ground, water and surface under the tile's window's
+    parent blocks and the ring of them its water reads. The step above
+    rebuilt round an edit leaves this the same for every tile the edit's
+    change does not reach."""
+    parent = task["parent"]
+    f = int(task["factor"])
+    b = rs.window_bounds(task["tile"], f)
+    ring = rs.WATER_MARGIN_BLOCKS
+    off_r, off_c = (int(v) for v in parent["offset"])
+    need = [off_r + b[0] // f - ring, off_r + b[1] // f + ring,
+            off_c + b[2] // f - ring, off_c + b[3] // f + ring]
+    names = tuple(dict.fromkeys(["elevation", "land", *parent["names"],
+                                 *(parent.get("water_names") or ())]))
+    fields, known = rs.read_window(parent["tiles"], need, names)
+    return _digest_arrays(fields, known)
+
+
+def _own_reads(task: Mapping[str, Any]) -> List[str]:
+    """The ids of the tiles of its own step a water or surface task reads."""
+    if task.get("mode") == "water":
+        return [tile_id for tile_id, _path in (task.get("water") or {}).get("archives") or []]
+    if task.get("mode") == "surface":
+        return [tile_id for tile_id, _path in (task.get("surface") or {}).get("archives") or []]
+    return []
+
+
+def unjoined_path(world_dir: str, rid: str, level: str, step: int, tile_id: str) -> str:
+    """A procedural tile's ground as it was built, before its rivers were
+    joined across the step's seams: kept tiles start from it again."""
+    return os.path.join(step_dir(world_dir, rid, level, step), UNJOINED_DIR,
+                        f"{tile_id}{cg.TILE_SUFFIX}")
+
+
+def _all_held(world_dir: str, rid: str, level: str, steps: Sequence[rm.StepFrame],
+              stored: Mapping[str, Any]) -> bool:
+    """Whether every archive a finished build recorded is as it recorded."""
+    stored_steps = stored.get("steps") or []
+    if len(stored_steps) != len(steps):
+        return False
+    for sf, entry in zip(steps, stored_steps):
+        tiles = {t["id"]: t for t in entry.get("tiles") or []}
+        for tile in sf.tiles:
+            held = tiles.get(tile["id"]) or {}
+            if not held.get("digest") or cg.file_digest(
+                    tile_path(world_dir, rid, level, sf.step, tile["id"])) != held["digest"]:
+                return False
+            if sf.kind == "simulated":
+                if cg.file_digest(water_path(world_dir, rid, level, sf.step, tile["id"])) \
+                        != held.get("water_digest"):
+                    return False
+                from .region_surface import surface_path
+                if cg.file_digest(surface_path(world_dir, rid, level, sf.step, tile["id"])) \
+                        != held.get("surface_digest"):
+                    return False
+    return True
+
+
 def generate(world_dir: str, rid: str, level: str, *,
              progress: Optional[Callable[[float, str], None]] = None,
              stop: Optional[Callable[[], bool]] = None, log: Optional[Callable[[str], None]] = None,
              workers: Optional[int] = None, room: Optional[Mapping[str, int]] = None
              ) -> Dict[str, Any]:
-    """Build (or finish building) a region's detail ``level``. Raises
-    :class:`RegionRefused` when the level will not fit this machine.
-    Returns the build record."""
+    """Build (or finish building, or bring up to date) a region's detail
+    ``level``. Raises :class:`RegionRefused` when the level will not fit
+    this machine. Returns the build record.
+
+    A level built before keeps every tile whose task is unchanged
+    (``continent_generation.task_key``: its cut of the world, the strokes
+    laid on it, and for a finer step what it reads of the step above, by
+    content), step by step down to the finest. A step solved as one tile
+    (a small region's simulated steps) moves a little everywhere when
+    anything under it changes, and every finer tile is then built again
+    (docs/scientific-evidence/region-sculpt-2026-10-29)."""
     from . import region_surface as rsf
+    from .continent_sculpt import digest as edits_digest
+    from .continent_sculpt import fold_records
     from .continents import generation_digest
     from .manifest import read_json
     progress = progress or (lambda _fraction, _label: None)
@@ -367,61 +473,60 @@ def generate(world_dir: str, rid: str, level: str, *,
     if not est["fits"]:
         raise RegionRefused(est["refusal"]["message"])
     digest = generation_digest(world_dir)
+    edits = fold_records(world_dir)
+    stamp = edits_digest(edits)
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     seed = region_seed(int(config.get("seed") or 0), rid)
     stored = read_json(build_path(world_dir, rid, level), None)
     stored_steps = (stored.get("steps") or []) if isinstance(stored, Mapping) else []
+    if (isinstance(stored, Mapping) and stored.get("status") == "generated"
+            and (stored.get("world") or {}).get("generation_digest") == digest
+            and stored.get("edits") == stamp and stored.get("algorithm") == TILE_ALGORITHM
+            and stored.get("surface") == rsf.ALGORITHM
+            and _all_held(world_dir, rid, level, steps, stored)):
+        # Built from this world and these strokes: nothing to do.
+        progress(1.0, "The region map is ready")
+        return dict(stored)
     record: Dict[str, Any] = {
         "schema_version": rm.SCHEMA_VERSION, "algorithm": TILE_ALGORITHM,
         "framing": rm.ALGORITHM, "surface": rsf.ALGORITHM, "region": rid, "level": level,
-        "world": {"generation_digest": digest}, "seed": seed, "status": "partial",
+        "world": {"generation_digest": digest}, "edits": stamp, "seed": seed,
+        "status": "partial",
         "estimate": {k: est[k] for k in ("seconds", "disk_bytes", "peak_bytes_per_worker")},
         "steps": [], "timings": {}}
     weights = [rm.solved_cells(sf) * rm.SECONDS_PER_CELL[rm.cost_kind(sf)] for sf in steps]
     total_weight = max(sum(weights), 1e-9)
     inputs: Optional[Dict[str, Any]] = None
-    chain_key = _key(digest, rm.ALGORITHM, TILE_ALGORITHM, seed, level, spec["extent"])
-    # A step's surface reads the step above's: its key carries theirs.
-    surface_chain = _key(chain_key, rsf.ALGORITHM)
+    # What every step's tiles share whatever the world holds: the framing,
+    # the rules, the seed and the extent. Each tile is then kept or built
+    # again by its own task.
+    frame_key = _key(rm.ALGORITHM, TILE_ALGORITHM, seed, level, spec["extent"])
     built_all: List[Dict[str, Any]] = []
+    counts_by_step: List[Dict[str, int]] = []
     for k, sf in enumerate(steps):
         before = sum(weights[:k]) / total_weight
         share = weights[k] / total_weight
         detail = step_detail(sf)
-        key = _key(chain_key, sf.describe(), detail)
+        key = _key(frame_key, sf.describe(), detail)
         old = stored_steps[k] if k < len(stored_steps) else None
-        kept: Dict[str, Dict[str, Any]] = {}
-        scales = None
-        if isinstance(old, Mapping) and old.get("inputs") == key:
-            scales = old.get("scales")
+        same = isinstance(old, Mapping) and old.get("inputs") == key
+        candidates: Dict[str, Dict[str, Any]] = {}
+        surveys: Dict[str, Dict[str, Any]] = {}
+        if same:
             for tile in old.get("tiles") or []:
-                d = tile.get("digest")
-                if d and cg.file_digest(tile_path(world_dir, rid, level, sf.step, tile["id"])) == d:
-                    kept[tile["id"]] = dict(tile)
+                if isinstance(tile.get("survey"), Mapping):
+                    surveys[tile["id"]] = dict(tile["survey"])
+                if tile.get("key") and tile.get("digest"):
+                    candidates[tile["id"]] = dict(tile)
         else:
+            # Framed or made by other rules: nothing of it is reused.
             shutil.rmtree(step_dir(world_dir, rid, level, sf.step), ignore_errors=True)
-        # A simulated step's water is routed once all its ground is built
-        # (the continent tiles' water pass); a tile keeps its water while
-        # the rules are the same and its archive is unchanged.
         routed = sf.kind == "simulated"
-        watered = {tile_id for tile_id, tile in kept.items()
-                   if tile.get("water_algorithm") == WATER_ALGORITHM and tile.get("water_digest")
-                   and cg.file_digest(water_path(world_dir, rid, level, sf.step, tile_id))
-                   == tile["water_digest"]} if routed else set()
-        # Its surface is kept while its water is, the rules are the same and
-        # the step above's surface is unchanged.
-        surface_key = _key(surface_chain, key)
-        surfaced = rsf.kept_tiles(world_dir, rid, level, sf, old, surface_key,
-                                  watered) if routed else set()
-        for tile_id, tile in kept.items():
-            if tile_id not in surfaced:
-                for name in ("surface_digest", "surface_bytes", "surface_seconds"):
-                    tile.pop(name, None)
+        procedural = sf.kind == "procedural"
+        finest = k == len(steps) - 1
         tiles_by_id = {t["id"]: {**t, "digest": None} for t in sf.tiles}
-        tiles_by_id.update(kept)
-        entry = {**sf.describe(), "detail": detail, "inputs": key, "scales": scales,
+        entry = {**sf.describe(), "detail": detail, "inputs": key, "scales": None,
                  "surface_detail": rsf.surface_detail(sf),
-                 "surface_inputs": surface_key if routed else None,
                  "tiles": [tiles_by_id[t["id"]] for t in sf.tiles]}
         record["steps"].append(entry)
 
@@ -429,30 +534,6 @@ def generate(world_dir: str, rid: str, level: str, *,
             entry["tiles"] = [tiles_by_id[t["id"]] for t in sf.tiles]
             _save(world_dir, rid, level, record)
 
-        def step_key():
-            # The next step reads this one's ground and water.
-            return _key(key, [[t["digest"], t.get("water_digest")] for t in entry["tiles"]])
-
-        def surface_step_key():
-            # The next step's surface reads this one's.
-            return _key(surface_key, [t.get("surface_digest") for t in entry["tiles"]])
-
-        finest = k == len(steps) - 1
-        old_seams = old.get("seams") if isinstance(old, Mapping) else None
-        old_reaches = old.get("reaches") if isinstance(old, Mapping) else None
-        if (scales is not None and len(kept) == len(sf.tiles)
-                and (not routed or len(surfaced) == len(sf.tiles))
-                and (sf.kind != "procedural" or old_seams is not None)
-                and (not finest or (isinstance(old_reaches, Mapping)
-                                    and cg.file_digest(reaches_path(world_dir, rid, level, k))
-                                    == old_reaches.get("digest")))):
-            for name in ("survey_seconds", "build_seconds", "water_seconds", "surface_seconds",
-                         "workers", "seams", "reaches"):
-                if isinstance(old, Mapping) and name in old:
-                    entry[name] = old[name]
-            chain_key = step_key()
-            surface_chain = surface_step_key()
-            continue
         if inputs is None:
             progress(before + 0.01 * share, "Reading the world for the region map…")
             inputs = _read_world(world_dir, plan["grid"], steps[0])
@@ -460,53 +541,123 @@ def generate(world_dir: str, rid: str, level: str, *,
             record["timings"]["read_seconds"] = round(time.perf_counter() - started, 3)
         seed_k = step_seed(seed, sf.step)
         peak = rm.PEAK_BYTES_PER_WORKER[rm.cost_kind(sf)]
-        count = workers if workers is not None else cg.worker_count(
-            len(sf.tiles) - len(kept), worker_bytes=peak)
         runner = cg.run_tile if sf.step == 0 else rs.run_nested_tile
 
         def tasks_for(mode, tiles, scales_now):
             if sf.step == 0:
                 return _first_tasks(world_dir, rid, level, sf, {**inputs, "seed": seed_k},
-                                    scales_now, mode, tiles)
+                                    scales_now, mode, tiles, edits)
             return _nested_tasks(world_dir, rid, level, steps, k, inputs, scales_now, mode,
-                                 tiles, seed_k)
+                                 tiles, seed_k, edits)
+
+        def key_of(task, own=None):
+            # The tiles of this step it reads (water, surface), by their
+            # recorded archives, and for a finer step what it reads above.
+            reads = dict(own or {})
+            if sf.step > 0:
+                reads["_above"] = above_digest(task)
+                # Where the step above's archives lie is not what they hold:
+                # a copied world keeps its tiles.
+                task = {**task, "parent": {**task["parent"], "tiles": [
+                    {name: value for name, value in tile.items()
+                     if name not in ("path", "water", "surface")}
+                    for tile in task["parent"]["tiles"]]}}
+            return cg.task_key(task, reads if (own is not None or sf.step > 0) else None)
 
         # -- the step's erosion yardsticks, from a sample of its tiles -------
-        if scales is None:
-            clock = time.perf_counter()
-            sample = rs.survey_sample(sf.tiles, rm.SURVEY_TILES)
-            counts = np.zeros(cg.SURVEY_BINS.size - 1, dtype=np.int64)
-            below = 0
-            results: List[Dict[str, Any]] = []
+        # Each sampled tile's survey is kept with it under what it was
+        # surveyed from, and the yardsticks are taken to steps
+        # (continent_generation.yardstick), so an edit leaves them as they
+        # were unless it moves them by a step.
+        clock = time.perf_counter()
+        sample = rs.survey_sample(sf.tiles, rm.SURVEY_TILES)
+        first_scales = {"relief_m": cg.yardstick(inputs["relief_m"])} if sf.step == 0 else {}
+        survey_keys: Dict[str, str] = {}
+        unsurveyed = []
+        for task in tasks_for("survey", sample, first_scales):
+            tile_id = task["tile"]["id"]
+            survey_keys[tile_id] = key_of(task)
+            held = surveys.get(tile_id)
+            if held and held.get("key") == survey_keys[tile_id]:
+                tiles_by_id[tile_id]["survey"] = held
+            else:
+                unsurveyed.append(task)
+        count = workers if workers is not None else cg.worker_count(
+            len(sf.tiles), worker_bytes=peak)
+        surveyed: List[str] = []
 
-            def surveyed(result):
-                nonlocal counts, below
-                counts = counts + result["counts"]
-                below += int(result["below"])
-                results.append(result)
-                progress(before + share * 0.1 * len(results) / max(1, len(sample)),
-                         f"Measuring the ground of step {sf.step + 1} of {len(steps)}")
+        def surveyed_one(result):
+            counts = np.asarray(result["counts"])
+            bins = np.flatnonzero(counts)
+            tiles_by_id[result["id"]]["survey"] = {
+                "key": survey_keys[result["id"]], "below": int(result["below"]),
+                "bins": bins.astype(int).tolist(), "counts": counts[bins].astype(int).tolist(),
+                "relief_m": result.get("relief_m")}
+            surveyed.append(result["id"])
+            progress(before + share * 0.1 * len(surveyed) / max(1, len(unsurveyed)),
+                     f"Measuring the ground of step {sf.step + 1} of {len(steps)}")
 
-            first_scales = {"relief_m": inputs["relief_m"]} if sf.step == 0 else {}
-            cg._run_all(tasks_for("survey", sample, first_scales), count, surveyed, stop, log,
-                        runner=runner)
-            relief = inputs["relief_m"] if sf.step == 0 else rs.tile_relief(results)
-            scales = {"relief_m": relief, "power": cg._percentile(counts, below, 99.0)}
-            entry["scales"] = scales
-            entry["survey_seconds"] = round(time.perf_counter() - clock, 3)
-            publish()
+        cg._run_all(unsurveyed, count, surveyed_one, stop, log, runner=runner)
+        counts = np.zeros(cg.SURVEY_BINS.size - 1, dtype=np.int64)
+        below = 0
+        reliefs = []
+        for tile in sample:
+            survey = tiles_by_id[tile["id"]]["survey"]
+            np.add.at(counts, np.asarray(survey["bins"], dtype=np.int64),
+                      np.asarray(survey["counts"], dtype=np.int64))
+            below += int(survey["below"])
+            reliefs.append({"relief_m": survey.get("relief_m")})
+        relief = first_scales["relief_m"] if sf.step == 0 else cg.yardstick(
+            rs.tile_relief(reliefs))
+        scales = {"relief_m": relief, "power": cg.yardstick(cg._percentile(counts, below, 99.0))}
+        entry["scales"] = scales
+        entry["survey_seconds"] = round(time.perf_counter() - clock, 3)
+        entry["tiles_surveyed"] = len(unsurveyed)
+        for tile in sf.tiles:
+            if tile["id"] not in survey_keys:
+                tiles_by_id[tile["id"]].pop("survey", None)
 
-        # -- the step's tiles -------------------------------------------------
-        todo = [t for t in sf.tiles if t["id"] not in kept]
+        # -- the step's tiles: those whose task changed ----------------------
+        build_tasks = {task["tile"]["id"]: task for task in tasks_for("build", sf.tiles, scales)}
+        keys = {tile_id: key_of(task) for tile_id, task in build_tasks.items()}
+        kept: Dict[str, Dict[str, Any]] = {}
+        for tile_id, tile in candidates.items():
+            if tile.get("key") != keys.get(tile_id):
+                continue
+            # A procedural tile is kept as it was built, before its seams.
+            held = (cg.file_digest(unjoined_path(world_dir, rid, level, sf.step, tile_id))
+                    == tile.get("unjoined_digest")) if procedural else (
+                cg.file_digest(tile_path(world_dir, rid, level, sf.step, tile_id))
+                == tile.get("digest"))
+            if held:
+                kept[tile_id] = tile
+        for tile_id, tile in kept.items():
+            survey = tiles_by_id[tile_id].get("survey")
+            tiles_by_id[tile_id] = {k_: v for k_, v in tile.items() if k_ != "survey"}
+            if survey is not None:
+                tiles_by_id[tile_id]["survey"] = survey
+        publish()
+        todo = [build_tasks[t["id"]] for t in sf.tiles if t["id"] not in kept]
         clock = time.perf_counter()
         built: List[Dict[str, Any]] = []
         ground_share = 0.5 if routed else 0.9
 
         def built_one(result):
             tile = tiles_by_id[result["id"]]
+            # Its water and surface are made again on the new ground.
+            for name in ("water_digest", "water_key", "water_bytes", "water_seconds",
+                         "surface_digest", "surface_key", "surface_bytes", "surface_seconds"):
+                tile.pop(name, None)
             tile.update({key_: result[key_] for key_ in
                          ("digest", "bytes", "cells", "land_cells", "solved_cells", "seconds",
                           "peak_rss_bytes")})
+            tile["key"] = keys[result["id"]]
+            tile["edits"] = len(build_tasks[result["id"]].get("edits") or [])
+            if procedural:
+                tile["unjoined_digest"] = result["digest"]
+                unjoined = unjoined_path(world_dir, rid, level, sf.step, result["id"])
+                os.makedirs(os.path.dirname(unjoined), exist_ok=True)
+                shutil.copyfile(tile_path(world_dir, rid, level, sf.step, result["id"]), unjoined)
             built.append(result)
             publish()
             done = len(kept) + len(built)
@@ -514,29 +665,44 @@ def generate(world_dir: str, rid: str, level: str, *,
                      f"Building step {sf.step + 1} of {len(steps)}: tile {done} of "
                      f"{len(sf.tiles)}")
 
+        count = workers if workers is not None else cg.worker_count(len(todo), worker_bytes=peak)
         try:
-            cg._run_all(tasks_for("build", todo, scales), count, built_one, stop, log,
-                        runner=runner)
+            cg._run_all(todo, count, built_one, stop, log, runner=runner)
         finally:
             entry["build_seconds"] = round(time.perf_counter() - clock, 3)
             entry["workers"] = int(count)
             publish()
         built_all.extend(built)
+        done_here = {"built": len(built), "kept": len(kept), "water": 0, "surface": 0}
 
         # -- the step's water, once every tile's ground is stored ------------
         if routed:
             clock = time.perf_counter()
-            thirsty = [t for t in sf.tiles if t["id"] not in watered]
+            reads = cg.neighbours(sf) if sf.step == 0 else None
+            water_tasks = {task["tile"]["id"]: task
+                           for task in tasks_for("water", sf.tiles, scales)}
+            water_keys = {}
+            for tile_id, task in water_tasks.items():
+                around = reads[tile_id] if reads is not None else _own_reads(task)
+                water_keys[tile_id] = key_of(task, {other: tiles_by_id[other].get("digest")
+                                                    for other in around})
+            thirsty = [t for t in sf.tiles
+                       if not (tiles_by_id[t["id"]].get("water_key") == water_keys[t["id"]]
+                               and tiles_by_id[t["id"]].get("water_algorithm") == WATER_ALGORITHM
+                               and cg.file_digest(water_path(world_dir, rid, level, sf.step,
+                                                             t["id"]))
+                               == tiles_by_id[t["id"]].get("water_digest"))]
             for tile in thirsty:
-                tiles_by_id[tile["id"]].pop("water_digest", None)
-                surfaced.discard(tile["id"])
+                for name in ("water_digest", "surface_digest", "surface_key"):
+                    tiles_by_id[tile["id"]].pop(name, None)
             routed_now: List[Dict[str, Any]] = []
 
             def watered_one(result):
                 tile = tiles_by_id[result["id"]]
                 tile.update({"water_digest": result["digest"], "water_bytes": result["bytes"],
                              "water_seconds": result["seconds"],
-                             "water_algorithm": WATER_ALGORITHM})
+                             "water_algorithm": WATER_ALGORITHM,
+                             "water_key": water_keys[result["id"]]})
                 routed_now.append(result)
                 publish()
                 done = len(sf.tiles) - len(thirsty) + len(routed_now)
@@ -544,18 +710,35 @@ def generate(world_dir: str, rid: str, level: str, *,
                          f"Routing the rivers of step {sf.step + 1} of {len(steps)}: tile "
                          f"{done} of {len(sf.tiles)}")
 
+            pool = workers if workers is not None else cg.worker_count(len(thirsty),
+                                                                       worker_bytes=peak)
             try:
-                cg._run_all(tasks_for("water", thirsty, scales), count, watered_one, stop, log,
-                            runner=runner)
+                cg._run_all([water_tasks[t["id"]] for t in thirsty], pool, watered_one, stop,
+                            log, runner=runner)
             finally:
                 entry["water_seconds"] = round(time.perf_counter() - clock, 3)
                 publish()
             built_all.extend(routed_now)
+            done_here["water"] = len(routed_now)
 
         # -- the step's surface and life, once its water is routed (R3) -----
         if routed:
             clock = time.perf_counter()
-            bare = [t for t in sf.tiles if t["id"] not in surfaced]
+            reads = cg.neighbours(sf) if sf.step == 0 else None
+            surface_tasks = {task["tile"]["id"]: task
+                             for task in rsf.tasks(world_dir, rid, level, steps, k, inputs,
+                                                   scales, sf.tiles, seed_k)}
+            surface_keys = {}
+            for tile_id, task in surface_tasks.items():
+                around = reads[tile_id] if reads is not None else _own_reads(task)
+                surface_keys[tile_id] = key_of(task, {
+                    other: f"{tiles_by_id[other].get('digest')}|"
+                           f"{tiles_by_id[other].get('water_digest')}" for other in around})
+            bare = [t for t in sf.tiles
+                    if not (tiles_by_id[t["id"]].get("surface_key") == surface_keys[t["id"]]
+                            and cg.file_digest(rsf.surface_path(world_dir, rid, level, sf.step,
+                                                                t["id"]))
+                            == tiles_by_id[t["id"]].get("surface_digest"))]
             for tile in bare:
                 tiles_by_id[tile["id"]].pop("surface_digest", None)
             classified: List[Dict[str, Any]] = []
@@ -563,7 +746,8 @@ def generate(world_dir: str, rid: str, level: str, *,
             def surfaced_one(result):
                 tiles_by_id[result["id"]].update({
                     "surface_digest": result["digest"], "surface_bytes": result["bytes"],
-                    "surface_seconds": result["seconds"]})
+                    "surface_seconds": result["seconds"],
+                    "surface_key": surface_keys[result["id"]]})
                 classified.append(result)
                 publish()
                 done = len(sf.tiles) - len(bare) + len(classified)
@@ -576,43 +760,69 @@ def generate(world_dir: str, rid: str, level: str, *,
             pool = workers if workers is not None else cg.worker_count(len(bare),
                                                                        worker_bytes=peak)
             try:
-                cg._run_all(rsf.tasks(world_dir, rid, level, steps, k, inputs, scales, bare,
-                                      seed_k), pool, surfaced_one, stop, log,
-                            runner=rsf.runner(k))
+                cg._run_all([surface_tasks[t["id"]] for t in bare], pool, surfaced_one, stop,
+                            log, runner=rsf.runner(k))
             finally:
                 entry["surface_seconds"] = round(time.perf_counter() - clock, 3)
                 publish()
             built_all.extend(classified)
-            surface_chain = surface_step_key()
+            done_here["surface"] = len(classified)
 
         # -- a procedural step's rivers joined across its tiles' seams ------
-        if sf.kind == "procedural":
-            clock = time.perf_counter()
-            seams = rs.close_river_seams(_step_tiles(world_dir, rid, level, sf),
-                                         (sf.frame.h, sf.frame.w))
-            for tile_id, new_digest in sorted(seams.pop("rewritten").items()):
-                tiles_by_id[tile_id]["digest"] = new_digest
-                tiles_by_id[tile_id]["bytes"] = os.path.getsize(
-                    tile_path(world_dir, rid, level, sf.step, tile_id))
-            entry["seams"] = {**seams, "seconds": round(time.perf_counter() - clock, 3)}
+        # Every tile starts again from its ground as built, so the seams are
+        # joined as a fresh build joins them, whichever tiles were kept.
+        if procedural:
+            seams_held = isinstance(old, Mapping) and same and old.get("seams") is not None
+            if built or not seams_held:
+                clock = time.perf_counter()
+                built_ids = {r["id"] for r in built}
+                for tile in sf.tiles:
+                    if tile["id"] not in built_ids:
+                        shutil.copyfile(unjoined_path(world_dir, rid, level, sf.step, tile["id"]),
+                                        tile_path(world_dir, rid, level, sf.step, tile["id"]))
+                        tiles_by_id[tile["id"]]["digest"] = tiles_by_id[tile["id"]][
+                            "unjoined_digest"]
+                seams = rs.close_river_seams(_step_tiles(world_dir, rid, level, sf),
+                                             (sf.frame.h, sf.frame.w))
+                for tile_id, new_digest in sorted(seams.pop("rewritten").items()):
+                    tiles_by_id[tile_id]["digest"] = new_digest
+                for tile in sf.tiles:
+                    tiles_by_id[tile["id"]]["bytes"] = os.path.getsize(
+                        tile_path(world_dir, rid, level, sf.step, tile["id"]))
+                entry["seams"] = {**seams, "seconds": round(time.perf_counter() - clock, 3)}
+            else:
+                entry["seams"] = old["seams"]
             publish()
         # -- the finest step's reach graph ----------------------------------
         if finest:
-            clock = time.perf_counter()
-            arrays, summary = rs.trace_reaches(_step_tiles(world_dir, rid, level, sf), sf.frame)
-            entry["reaches"] = {**summary, "digest": cg.write_archive(
-                reaches_path(world_dir, rid, level, k), arrays),
-                "seconds": round(time.perf_counter() - clock, 3)}
+            old_reaches = old.get("reaches") if isinstance(old, Mapping) and same else None
+            unchanged = (isinstance(old_reaches, Mapping)
+                         and [t.get("digest") for t in old.get("tiles") or []]
+                         == [tiles_by_id[t["id"]].get("digest") for t in sf.tiles]
+                         and [t.get("water_digest") for t in old.get("tiles") or []]
+                         == [tiles_by_id[t["id"]].get("water_digest") for t in sf.tiles]
+                         and cg.file_digest(reaches_path(world_dir, rid, level, k))
+                         == old_reaches.get("digest"))
+            if unchanged:
+                entry["reaches"] = old_reaches
+            else:
+                clock = time.perf_counter()
+                arrays, summary = rs.trace_reaches(_step_tiles(world_dir, rid, level, sf),
+                                                   sf.frame)
+                entry["reaches"] = {**summary, "digest": cg.write_archive(
+                    reaches_path(world_dir, rid, level, k), arrays),
+                    "seconds": round(time.perf_counter() - clock, 3)}
             publish()
-        chain_key = step_key()
+        counts_by_step.append(done_here)
         log(f"[region] step {sf.step + 1} of {len(steps)} ({sf.kind}, "
-            f"{sf.frame.cell_km * 1000:.0f} m): {len(built)} tiles in {entry['build_seconds']} s"
-            + (f", water in {entry['water_seconds']} s, surface in "
-               f"{entry['surface_seconds']} s" if routed else ""))
+            f"{sf.frame.cell_km * 1000:.0f} m): {len(built)} tiles built, {len(kept)} kept"
+            + (f", {done_here['water']} watered, {done_here['surface']} surfaced"
+               if routed else ""))
     record["timings"]["total_seconds"] = round(time.perf_counter() - started, 3)
     peaks = [r["peak_rss_bytes"] for r in built_all if r.get("peak_rss_bytes")]
     record["measured"] = {
         "tiles_built": sum(1 for r in built_all if "cells" in r),
+        "by_step": counts_by_step,
         "seconds": record["timings"]["total_seconds"],
         "worker_peak_rss_bytes": max(peaks) if peaks else None,
         "disk_bytes": _disk_bytes(record["steps"]),

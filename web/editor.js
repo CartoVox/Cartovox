@@ -6406,13 +6406,23 @@ class MapEditor {
           + ` · ${this.islandMoveSummary(operation)}`;
         button.title = editorText('Show where the island goes');
       } else if (operation.mode === 'fold') {
-        // Painted on a continent map: one edit, folded into the world's cells.
+        // Painted on a continent or region map: one edit, folded into the
+        // world's cells.
         const where = operation.made_on || {};
-        button.textContent = `${index + 1} · ${editorText('{tool} on continent {number} at {detail}', {
-          tool: editorText(this.strokeToolName(operation.tool)), number: where.number,
-          detail: editorDisplayUnit('distance-km', Number(where.detail_km || 0), 1) })}`
+        const onRegion = where.map === 'region';
+        const detailKm = Number(where.detail_km || 0);
+        const detail = onRegion && detailKm < 1
+          ? editorDisplayUnit('length-m', detailKm * 1000, 0)
+          : editorDisplayUnit('distance-km', detailKm, 1);
+        button.textContent = `${index + 1} · ${onRegion
+          ? editorText('{tool} on the region map at {detail}', {
+            tool: editorText(this.strokeToolName(operation.tool)), detail })
+          : editorText('{tool} on continent {number} at {detail}', {
+            tool: editorText(this.strokeToolName(operation.tool)), number: where.number, detail })}`
           + ` · ${editorText('{count} world cells', { count: (operation.fold?.cells || []).length })}`;
-        button.title = editorText('Painted on a continent map; its mean over each world cell is the world’s edit');
+        button.title = onRegion
+          ? editorText('Painted on a region map; its mean over each world cell is the world’s edit')
+          : editorText('Painted on a continent map; its mean over each world cell is the world’s edit');
       } else if (operation.mode === 'level') {
         button.textContent = `${index + 1} · `
           + editorText('Level all land · plain rising to {height}',
@@ -9163,9 +9173,10 @@ class MapEditor {
     if (review.released?.cells) rows.push([editorText('Released ground'), area(review.released.area_km2)]);
     // One edit whichever map it was made on: where it was made, and every
     // map the rebuild brings up to date (world/continent_sculpt.py).
-    const made = (review.made_on || []).filter(row => row.map === 'continent');
+    const made = (review.made_on || []).filter(row => row.map === 'continent' || row.map === 'region');
     if (made.length) {
-      const places = [...new Set(made.map(row => row.name || editorText('Continent {number}', { number: row.number })))];
+      const places = [...new Set(made.map(row => row.name || (row.map === 'region'
+        ? editorText('Region') : editorText('Continent {number}', { number: row.number }))))];
       rows.push([editorText('Made on'), places.map(name => editorText('the {name} map', { name })).join(' · ')]);
     }
     const maps = review.maps || [];

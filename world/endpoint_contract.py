@@ -243,6 +243,8 @@ SERVICE_OWNER_RULES = (
     ("/region-maps/{path}/feature", "world.region_gazetteer"),
     ("/region-maps/{path}/focus", "world.region_gazetteer"),
     ("/region-atlas", "world.region_atlas"),
+    # A stroke painted on a region map, made into the world's edit.
+    ("/region-sculpt", "world.region_sculpt"),
     ("/region-maps", "world.region_maps"),
     ("/region-world", "world.region_worlds"),
     ("/region-view", "world.region_views"),
@@ -437,7 +439,7 @@ READ_COMPUTE_SUFFIXES = (
     "/nation-brief/check", "/nation-operation", "/nations/preview", "/river-line-check",
     "/render-studio/editable-terrain",
     "/render-studio/plan", "/sculpt-preview", "/sculpt-quick-look",
-    "/sculpt-review", "/continent-sculpt",
+    "/sculpt-review", "/continent-sculpt", "/region-sculpt",
     "/tester-report/preview", "/travel/route", "/weather-year/route",
 )
 JOB_CONTROL_SUFFIXES = (

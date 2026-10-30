@@ -45,7 +45,7 @@ from __future__ import annotations
 import os
 import time
 import zlib
-from typing import Any, Dict, List, Mapping, Optional, Sequence
+from typing import Any, Dict, List, Mapping, Sequence
 
 import numpy as np
 
@@ -117,23 +117,6 @@ def surface_detail(sf) -> Dict[str, Any]:
     return {"derived": names, "from": "the finest simulated step",
             "rules": "the simulated cell's surface, with this step's own tree line, snow "
                      "line, lakes and wetland ground"}
-
-
-def kept_tiles(world_dir: str, rid: str, level: str, sf, stored: Optional[Mapping[str, Any]],
-               key: str, candidates) -> set:
-    """The tiles of ``candidates`` (ids whose ground and water are kept) whose
-    surface is kept too: classified on the same inputs by the same rules,
-    its archive unchanged."""
-    from .continent_generation import file_digest
-    if not isinstance(stored, Mapping) or stored.get("surface_inputs") != key:
-        return set()
-    tiles = {t["id"]: t for t in stored.get("tiles") or []}
-    out = set()
-    for tile_id in candidates:
-        digest = (tiles.get(tile_id) or {}).get("surface_digest")
-        if digest and file_digest(surface_path(world_dir, rid, level, sf.step, tile_id)) == digest:
-            out.add(tile_id)
-    return out
 
 
 # ---------------------------------------------------------------------------
