@@ -330,6 +330,14 @@ This note grows as the work lands.
   Sheets, exports, vector maps and atlas plates follow the same rule. On a
   Quick world's small whole-world picture only the very largest river may be
   drawn.
+- On a fjord coast, a region map's big rivers now run all the way to the
+  sea: a fjord reaches only a short way in from the coast, and never cuts
+  away a river's lower valley so that the river enters the map in a fjord.
+- The distance scale on a continent or region map now measures that map, so
+  a 50-mile region reads a few miles or kilometres rather than the planet's
+  thousands, and it follows the view as you zoom.
+- With imperial units chosen, the distance scale on every map reads in
+  miles, or in feet once a mile no longer fits.
 
 ## Writing, lore and history
 
