@@ -96,17 +96,43 @@ def test_a_backup_carries_the_region_record_and_its_import_builds_the_same_tiles
     archive = export_project_backup(str(world), output_path=str(library["data"] / "b.cartovox"))
     with zipfile.ZipFile(archive) as packed:
         regions = [name for name in packed.namelist() if name.startswith("project/regions/")]
-    # The author's extent travels; the tiles are rebuilt from it.
-    assert regions == [f"project/regions/{rid}/region.json"]
+    # The author's extent travels, and the region's card; the tiles are
+    # rebuilt from the extent.
+    assert sorted(regions) == [f"project/regions/{rid}/{name}"
+                               for name in ("card.json", "card.png", "region.json")]
     copy = worlds / import_project_backup(archive, str(worlds))["world_id"]
     manifest = load_manifest(str(copy))
     assert manifest[rw.MANIFEST_KEY]["region"] == rid
     summary = rw.library_summary(copy.name, str(copy), manifest)
     assert summary["status"] == "rebuild_needed" and not summary["built"]
+    # Its card is the region's, not the planet's, before it is built again.
+    assert summary["picture"] == f"/api/worlds/{copy.name}/region-world/picture"
+    original = rw.library_summary(WORLD_ID, str(world), load_manifest(str(world)))
+    assert summary["facts"] == original["facts"]
+    from studio_routes.region_world_reads import get_region_world_picture
+    shown = get_region_world_picture(copy.name, str(copy), {}, {})
+    with open(rw.card_paths(str(world), rid)[0], "rb") as handle:
+        assert shown.status == 200 and shown.body == handle.read()
     assert rw.rebuild_home(str(copy))["status"] == "generated"
     assert _state(copy) == "ready"
     # Built again to the same bytes as the original's.
     assert _tiles(copy, rid) == _tiles(world, rid)
+
+
+def test_a_large_export_says_when_it_enlarges_the_regions_detail(library):
+    """16K of a Standard region is its 2K map enlarged: the export's plan
+    says how much detail it is drawn from and which level would fill it."""
+    from world import large_maps as lm
+    world, rid = str(library["world"]), library["region"]
+    subject = lm.RegionSubject(world, rid, "standard")
+    native = max(subject.frame.w, subject.frame.h)
+    assert lm.detail(world, subject, native)["enlarged"] is False
+    asked = lm.detail(world, subject, native + 1)
+    assert asked["enlarged"] and asked["native_px"] == native
+    assert asked["cell_km"] == pytest.approx(subject.frame.cell_km, rel=1e-6)
+    assert asked["fills"]["level"] == "high" and asked["fills"]["native_px"] > native
+    beyond = lm.detail(world, subject, 16384)
+    assert beyond["enlarged"] and beyond["fills"] is None
 
 
 def test_a_backup_with_the_display_cache_opens_ready(library):

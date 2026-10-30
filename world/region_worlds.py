@@ -637,16 +637,111 @@ def record_choice(world_dir: str, rid: str, lat: float, lon: float,
     return record
 
 
+#: A region world's Library card, kept beside its region's extent: the
+#: region's picture and what it holds. They travel in a project backup and
+#: outlast the display-cache limit (world/storage.py), so a copy brought in
+#: shows its region, not its planet, before the region is built again.
+CARD_PICTURE = "card.png"
+CARD_FACTS = "card.json"
+CARD_SCHEMA = 1
+
+#: How the card words a region's year: its land's mean temperature (°C)
+#: and rain (mm), each against the first bound it is under.
+TEMPERATURE_WORDS = ((-5.0, "Frozen"), (3.0, "Cold"), (9.0, "Cool"), (17.0, "Temperate"),
+                     (24.0, "Warm"), (math.inf, "Hot"))
+RAIN_WORDS = ((250.0, "Arid"), (500.0, "Dry"), (1000.0, "Moist"), (2000.0, "Wet"),
+              (math.inf, "Very wet"))
+
+
+def card_paths(world_dir: str, rid: str) -> Tuple[str, str]:
+    """The card's picture and facts for region ``rid``."""
+    folder = rm.region_dir(world_dir, rid)
+    return os.path.join(folder, CARD_PICTURE), os.path.join(folder, CARD_FACTS)
+
+
+def _word(value: Optional[float], bands) -> Optional[str]:
+    if value is None:
+        return None
+    return next(word for most, word in bands if float(value) < most)
+
+
+def region_facts(world_dir: str, rid: str, level: str) -> Dict[str, Any]:
+    """What a region world's overview and card say of its region, from its
+    record and its settled peoples: its size and area, its detail, its
+    places by kind, its realm and divisions, its rivers, lakes and year."""
+    from . import region_peoples as rp
+    from .manifest import load_manifest, read_json
+    record = (load_manifest(world_dir) or {}).get(MANIFEST_KEY) or {}
+    size = record.get("size") or {}
+    peoples = read_json(rp.peoples_path(world_dir, rid, level), None)
+    if not isinstance(peoples, Mapping):
+        raise rp.PeoplesNotBuilt("This region's peoples are not settled yet")
+    measured = peoples.get("measured") or {}
+    width_km, height_km = float(size.get("width_km") or 0), float(size.get("height_km") or 0)
+    ruler = peoples.get("ruler") or None
+    realms = [r.get("name") for r in peoples.get("realms") or [] if r.get("name")]
+    climate = dict(measured.get("climate") or {})
+    if climate:
+        climate["temperature_word"] = _word(climate.get("temp_c"), TEMPERATURE_WORDS)
+        climate["rain_word"] = _word(climate.get("rain_mm"), RAIN_WORDS)
+    capital = next((p for p in peoples.get("places") or [] if p.get("class") == "capital"), None)
+    return {
+        "schema_version": CARD_SCHEMA, "region": rid, "level": level,
+        "name": peoples.get("name") or None,
+        "size": size_label(size) if size else None,
+        "area_km2": round(width_km * height_km, 1),
+        "area_mi2": round(width_km * height_km / rm.KM_PER_MILE ** 2, 1),
+        "cell_m": round(float((peoples.get("frame") or {}).get("cell_km") or 0) * 1000.0, 1),
+        "places": {k: int(v) for k, v in (measured.get("places_by_class") or {}).items()},
+        "divisions": {"count": len(peoples.get("divisions") or []), "term": peoples.get("term")},
+        "realm": ({"name": ruler.get("name"), "kind": ruler.get("kind"),
+                   "crowned": bool(ruler.get("crowned"))} if ruler else None),
+        "realms": realms[:4],
+        "capital": capital.get("name") if capital else None,
+        "rivers": measured.get("rivers"), "lakes": measured.get("lakes"),
+        "climate": climate or None,
+    }
+
+
+def save_card(world_dir: str, rid: Optional[str] = None, level: Optional[str] = None, *,
+              picture: bool = True) -> Optional[Dict[str, Any]]:
+    """Write a region world's card for its home region: its facts and, with
+    ``picture``, the region whole in natural colour. ``None`` when ``rid``
+    is not the world's home region."""
+    from .manifest import atomic_write_json, load_manifest
+    from .windows_safe import replace_file
+    record = (load_manifest(world_dir) or {}).get(MANIFEST_KEY)
+    if not isinstance(record, Mapping) or not record.get("region"):
+        return None
+    home_rid, home_level = str(record["region"]), str(record.get("level") or "standard")
+    if (rid is not None and str(rid) != home_rid) or (level is not None and str(level) != home_level):
+        return None
+    facts = region_facts(world_dir, home_rid, home_level)
+    picture_path, facts_path = card_paths(world_dir, home_rid)
+    if picture:
+        from .region_views import render_tile
+        body = render_tile(world_dir, home_rid, home_level, "natural_colour", 0, 0, 0)
+        temporary = f"{picture_path}.tmp"
+        with open(temporary, "wb") as handle:
+            handle.write(body)
+        replace_file(temporary, picture_path)
+    atomic_write_json(facts_path, facts)
+    return facts
+
+
 def library_summary(world_id: str, world_dir: str,
                     manifest: Optional[Mapping[str, Any]]) -> Optional[Dict[str, Any]]:
     """What the Library card says of a region world: its size and, once the
-    region is built, its picture. ``None`` for a world that is not one.
+    region is built, its picture and what it holds (``facts``,
+    :func:`region_facts`). ``None`` for a world that is not one.
 
     ``status`` is ``ready``, ``rebuild_needed`` (its region was chosen but
     its tiles or peoples are missing or were built from the world as it was
     before: a backup brought in, an update, a restored revision, the cache
     limit) or ``choosing`` (no region yet). Opening a world whose region
-    needs building builds it again (web/continent-maps.js ``openHome``)."""
+    needs building builds it again (web/continent-maps.js ``openHome``).
+    A region that needs building keeps the card it was last built with."""
+    from .manifest import read_json
     record = (manifest or {}).get(MANIFEST_KEY)
     if not isinstance(record, Mapping) or not isinstance(record.get("size"), Mapping):
         return None
@@ -655,8 +750,25 @@ def library_summary(world_id: str, world_dir: str,
     rid, level = record.get("region"), record.get("level")
     if rid and level in rm.DETAIL_LEVELS:
         out["status"] = home_state(world_dir, str(rid), str(level))
+        try:
+            picture_path, facts_path = card_paths(world_dir, str(rid))
+        except KeyError:
+            return out
+        facts = read_json(facts_path, None)
+        current = (isinstance(facts, Mapping) and facts.get("region") == rid
+                   and facts.get("level") == level and facts.get("schema_version") == CARD_SCHEMA)
         if out["status"] == "ready":
             out["built"] = True
+            if not current or not os.path.isfile(picture_path):
+                # A region settled before its card was kept: kept now, once.
+                try:
+                    facts = save_card(world_dir)
+                    current = facts is not None
+                except Exception:  # noqa: BLE001 - the card is a convenience
+                    current = False
+        if current:
+            out["facts"] = dict(facts)
+        if out["built"] or os.path.isfile(picture_path):
             out["picture"] = f"/api/worlds/{world_id}/region-world/picture"
     return out
 

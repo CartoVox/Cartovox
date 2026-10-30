@@ -73,7 +73,7 @@ from . import region_maps as rm
 from .windows_safe import replace_file
 
 #: Names the rules below; a change rebuilds every peoples record.
-PEOPLES_ALGORITHM = "region-peoples-1"
+PEOPLES_ALGORITHM = "region-peoples-2"
 PEOPLES_NAME = "peoples.json"
 SCHEMA_VERSION = 1
 
@@ -173,6 +173,41 @@ BORDER_RIVER_COST = 12.0
 DIVISION_TERMS = ((150.0, "barony", "Barony of {s}", "Baron"),
                   (700.0, "shire", "{s} Shire", "Earl"),
                   (math.inf, "province", "Province of {s}", "Duke"))
+
+#: A region world no realm of its planet covers is crowned: made one realm
+#: of its own, its capital the largest town ranked up (the lead's decision,
+#: Delta V13: a tester's "cold coastal kingdom" had 14 earls' shires, no
+#: king and a largest town of 664). The realm is the kind its brief names,
+#: else by the region's size as its divisions are: a county of baronies, a
+#: kingdom of shires, an empire of provinces. Each kind: its words in the
+#: brief, its name and its ruler's title.
+POLITIES = {
+    "kingdom": (("kingdom", "kingdoms", "realm"), "Kingdom of {s}", "King"),
+    "queendom": (("queendom",), "Queendom of {s}", "Queen"),
+    "grand_duchy": (("grand duchy",), "Grand Duchy of {s}", "Grand Duke"),
+    "duchy": (("duchy", "dukedom"), "Duchy of {s}", "Duke"),
+    "principality": (("principality",), "Principality of {s}", "Prince"),
+    "county": (("county", "countship"), "County of {s}", "Count"),
+    "earldom": (("earldom",), "Earldom of {s}", "Earl"),
+    "barony": (("barony",), "Barony of {s}", "Baron"),
+    "march": (("march", "marches", "margraviate"), "March of {s}", "Margrave"),
+    "empire": (("empire",), "Empire of {s}", "Emperor"),
+    "republic": (("republic", "commonwealth"), "Republic of {s}", "First Consul"),
+    "free_cities": (("free cities", "free city", "city-states", "city states", "city-state",
+                     "league of cities"), "Free Cities of {s}", "Speaker"),
+    "confederacy": (("confederacy", "confederation"), "Confederacy of {s}", "High Speaker"),
+    "khanate": (("khanate",), "Khanate of {s}", "Khan"),
+    "sultanate": (("sultanate",), "Sultanate of {s}", "Sultan"),
+}
+#: The kind a crowned region is without a word for it, by its longer side
+#: (km), as :data:`DIVISION_TERMS` divides it.
+CROWN_BY_SIDE = ((150.0, "county"), (700.0, "kingdom"), (math.inf, "empire"))
+#: A crowned capital's people: at least twice the next largest town, and at
+#: least the floor for the realm's size (a county seat, a king's city, an
+#: emperor's), but never more than this share of the region's people.
+CROWN_CAPITAL_FLOOR = ((150.0, 2500), (700.0, 8000), (math.inf, 15000))
+CROWN_CAPITAL_TIMES = 2.0
+CROWN_CAPITAL_SHARE = 0.2
 
 #: Place classes as the labels and cards know them, largest first.
 CLASSES = ("capital", "city", "town", "village", "hamlet", "castle")
@@ -810,7 +845,8 @@ def hold_places(previous: Optional[Mapping[str, Any]], ground: Ground,
             continue
         if not (0 <= r < ground.h and 0 <= c < ground.w and usable[r, c]):
             continue
-        tier = "town" if row.get("from_world") else str(row.get("class"))
+        # A crowned capital was settled as a town and is ranked up again.
+        tier = "town" if row.get("from_world") or row.get("crowned") else str(row.get("class"))
         if tier in TIER_FLOOR and relative is not None and relative[r, c] < TIER_FLOOR[tier]:
             continue
         if was - float(s[r, c]) > HOLD_MARGIN * max(was, 0.05) + 0.0015:
@@ -819,9 +855,9 @@ def hold_places(previous: Optional[Mapping[str, Any]], ground: Ground,
             continue
         from_world = bool(row.get("from_world"))
         place = {"id": str(row["id"]), "cell": (r, c), "from_world": from_world,
-                 "tier": "town" if from_world else str(row["class"]), "held": True,
+                 "tier": tier, "held": True,
                  "name": str(row["name"]), "naming": row.get("naming") or {"name": row["name"]},
-                 "port": bool(row.get("port"))}
+                 "port": bool(row.get("port")), "was_crowned": bool(row.get("crowned"))}
         if from_world:
             place["class"] = str(row["class"])
             place["world_name"] = str(row["name"])
@@ -1451,6 +1487,98 @@ class RegionNamer:
             return str(language.person(np.random.default_rng(
                 _hash32(self.seed, "region-person", self.rid, key))))
 
+    def realm(self, pattern: str) -> Dict[str, Any]:
+        """A crowned region's realm name in the region's own tongue: a realm
+        word drawn there, set in ``pattern`` ("Kingdom of {s}")."""
+        from .continent_names import DRAWS
+        from .names import installed_tongues
+        family = self.family_for(None)
+        language = self.base._language(family)
+        chosen = None
+        with installed_tongues(self.base.specs):
+            for attempt in range(DRAWS):
+                rng = np.random.default_rng(_hash32(self.seed, "region-realm", self.rid, attempt))
+                draft = language.draft(rng, "realm")
+                stem = str(draft[1] or "").strip()
+                if not stem:
+                    continue
+                full = pattern.format(s=stem)
+                if chosen is None:
+                    chosen = (full, draft)
+                if self._free("realm", full):
+                    chosen = (full, draft)
+                    break
+            if chosen is None:
+                chosen = (pattern.format(s=str(self.base.family_for(None)).title()), None)
+            record = language.record("realm", chosen[1]) if chosen[1] is not None else {}
+        self.keep("realm", chosen[0])
+        out = {"name": chosen[0], "meaning": record.get("gloss"), "say": record.get("say"),
+               "language": family, "named_by": "region"}
+        return {k: v for k, v in out.items() if v}
+
+
+def _brief(world_dir: str) -> str:
+    """The region world's own brief, as Create kept it."""
+    from .manifest import load_manifest
+    from .region_worlds import MANIFEST_KEY
+    record = (load_manifest(world_dir) or {}).get(MANIFEST_KEY)
+    return str(record.get("brief") or "") if isinstance(record, Mapping) else ""
+
+
+def polity_of(brief: Any, side_km: float) -> Tuple[str, bool]:
+    """The kind of realm a crowned region is: the earliest :data:`POLITIES`
+    word in its brief, the longer of two that start together (so "grand
+    duchy" is not a duchy), else by its size. Returns the kind and whether
+    the brief named it."""
+    import re
+    text = re.sub(r"\s+", " ", str(brief or "").lower())
+    found = []
+    for kind, (words, _pattern, _title) in POLITIES.items():
+        for word in words:
+            match = re.search(rf"\b{re.escape(word)}\b", text)
+            if match:
+                found.append((match.start(), -len(word), kind))
+    if found:
+        # The earliest word, the longest where two start together.
+        return min(found)[2], True
+    return next(kind for most, kind in CROWN_BY_SIDE if side_km <= most), False
+
+
+def crown(places: List[Dict[str, Any]], suit: Mapping[str, np.ndarray], side_km: float,
+          people: int) -> Optional[Dict[str, Any]]:
+    """Rank a crowned region's capital up: the largest town, the better
+    sited of two alike (its suitability weighs its people), made a capital
+    with at least twice the next town's people and the floor for the realm's
+    size, held under a share of the region's people. Returns the capital,
+    or None for a region without a town."""
+    seated = [p for p in places if p.get("class") == "capital"]
+    if seated:
+        # The world's own capital stands here: it is the crown's seat as it is.
+        capital = max(seated, key=lambda p: p["population"])
+        capital["crowned"] = True
+        return capital
+    towns = [p for p in places if p["tier"] == "town"]
+    if not towns:
+        return None
+    s = suit["suitability"]
+
+    def standing(p):
+        r, c = p["cell"]
+        return (p["population"] * (1.0 + float(s[r, c])), -p["cell"][0], -p["cell"][1])
+
+    # The capital the region was crowned with stays its capital while it stands.
+    kept = [p for p in towns if p.get("was_crowned")]
+    capital = max(kept or towns, key=standing)
+    others = [p["population"] for p in towns if p is not capital]
+    floor = next(value for most, value in CROWN_CAPITAL_FLOOR if side_km <= most)
+    floor = min(floor, max(capital["population"], int(CROWN_CAPITAL_SHARE * max(people, 0))))
+    wanted = max(capital["population"], floor,
+                 int(round(CROWN_CAPITAL_TIMES * max(others, default=0))))
+    capital["population"] = int(wanted)
+    capital["class"] = "capital"
+    capital["crowned"] = True
+    return capital
+
 
 def _crops(world_dir: str) -> Tuple[List[Dict[str, Any]], Dict[str, str]]:
     from .manifest import read_json
@@ -1770,6 +1898,7 @@ def build(world_dir: str, rid: str, level: str, *,
     previous = read_json(peoples_path(world_dir, rid, level), None)
     if isinstance(previous, Mapping) and previous.get("inputs") == key:
         # Settled from what it reads now (an edit far away): kept as it is.
+        _keep_card(world_dir, rid, level, log, only_missing=True)
         progress(1.0, "The region's peoples are settled")
         return dict(previous)
     remembered = read_json(_history_path(world_dir, rid, level, key), None)
@@ -1777,6 +1906,7 @@ def build(world_dir: str, rid: str, level: str, *,
         # Settled from these very inputs before (an edit taken back): the
         # region is settled as it was then.
         _write(peoples_path(world_dir, rid, level), remembered)
+        _keep_card(world_dir, rid, level, log)
         progress(1.0, "The region's peoples are settled")
         return dict(remembered)
     clock = time.perf_counter()
@@ -1833,6 +1963,21 @@ def build(world_dir: str, rid: str, level: str, *,
             p["id"] = f"{ID_PREFIX[p['tier']]}{counters[p['tier']]}"
         if not p["from_world"]:
             p["class"] = p["tier"]
+    # The realms of the planet over the region's land; a region world none
+    # covers is crowned, its largest town its capital (:func:`crown`).
+    from .continent_gazetteer import _realm_lookup
+    realm_field = np.asarray(ground.world.get("realm", np.full(ground.elevation.shape, -1)),
+                             dtype=np.int64)
+    realm_names = (summary.get("names") or {}).get("realms") or {}
+    usable = ground.dry & ground.inside
+    realms = {}
+    values, counts = np.unique(realm_field[usable], return_counts=True)
+    for value, count in zip(values.tolist(), counts.tolist()):
+        if value >= 0:
+            realms[value] = count
+    capital = None
+    if not realms and wanted(world_dir, rid):
+        capital = crown(places, suit, ground.side_km, people["people"])
     places = sorted(order, key=lambda p: (CLASSES.index(p["class"]), -p["population"], p["id"]))
     by_class: Dict[str, int] = {}
     for p in places:
@@ -1846,11 +1991,7 @@ def build(world_dir: str, rid: str, level: str, *,
     lap("divisions_seconds")
     progress(0.8, "Naming the places…")
     # The realm under each place (the nearest within reach off every realm).
-    from .continent_gazetteer import _realm_lookup
-    realm_field = np.asarray(ground.world.get("realm", np.full(ground.elevation.shape, -1)),
-                             dtype=np.int64)
     tongue_realm = _realm_lookup(realm_field, ground.land, ground.cell_km)
-    realm_names = (summary.get("names") or {}).get("realms") or {}
     namer = RegionNamer(world_dir, rid, summary, seed)
     for p in places:
         if p["from_world"]:
@@ -1873,6 +2014,25 @@ def build(world_dir: str, rid: str, level: str, *,
                             realm_index)
         p["name"] = naming["name"]
         p["naming"] = naming
+    # A crowned region's realm, named in its tongue; every place and
+    # division is its own.
+    crowned = None
+    if capital is not None:
+        kind, named = polity_of(_brief(world_dir), ground.side_km)
+        _words, realm_pattern, realm_title = POLITIES[kind]
+        naming = namer.realm(realm_pattern)
+        crowned = {"id": "crown", "index": None, "name": naming["name"], "share": 1.0,
+                   "crowned": True, "kind": kind, "from_brief": named,
+                   "capital": capital["id"], "capital_name": capital["name"],
+                   "ruler": {"name": namer.person("ruler", None), "title": realm_title},
+                   "naming": naming}
+
+    def realm_ref(index):
+        found = _realm_ref(index, realm_names)
+        if found is None and crowned is not None:
+            return {"id": crowned["id"], "index": None, "name": crowned["name"]}
+        return found
+
     term, pattern, title = division_terms(ground.side_km)
     owner = grown["owner"]
     divisions = []
@@ -1885,7 +2045,7 @@ def build(world_dir: str, rid: str, level: str, *,
         divisions.append({
             "id": f"rd-{term}-{number}", "index": row["index"], "kind": "division", "term": term,
             "name": name, "seat": seat["id"], "seat_name": seat["name"],
-            "realm": _realm_ref(realm_index, realm_names),
+            "realm": realm_ref(realm_index),
             "lord": {"name": lord, "title": title}, "area_km2": row["area_km2"],
             "label_at": ground.fraction(*row["label_cell"]),
             "label_cell": ground.finest_cell(*row["label_cell"]),
@@ -1934,7 +2094,7 @@ def build(world_dir: str, rid: str, level: str, *,
                "temp_annual_c": round(float(ground.fields["temp_annual"][r, c]), 1),
                "precip_mm": round(float(ground.fields["precip_annual"][r, c]), 0),
                "suitability": round(float(suit["suitability"][r, c]), 3),
-               "realm": _realm_ref(p["realm_index"], realm_names),
+               "realm": realm_ref(p["realm_index"]),
                "division": p.get("division"), "lord": p.get("lord"),
                "naming": p["naming"], "lives_by": p["lives_by"], "features": p["features"],
                "lore": p["lore"], "roads": int(network["joined"].get(p["id"], 0)),
@@ -1943,16 +2103,14 @@ def build(world_dir: str, rid: str, level: str, *,
             out["castellan"] = p["castellan"]
         if p["from_world"]:
             out["moved_km"] = p["moved_km"]
+        if p.get("crowned"):
+            out["crowned"] = True
         out_places.append(out)
-    realms = {}
-    usable = ground.dry & ground.inside
-    values, counts = np.unique(realm_field[usable], return_counts=True)
-    for value, count in zip(values.tolist(), counts.tolist()):
-        if value >= 0:
-            realms[value] = count
     total = max(1, int(usable.sum()))
     ruling = [{**_realm_ref(v, realm_names), "share": round(n / total, 3)}
               for v, n in sorted(realms.items(), key=lambda kv: (-kv[1], kv[0]))]
+    if crowned is not None:
+        ruling = [crowned]
     agreement = border_agreement(owner, grown["barrier"], usable)
     lap("lore_seconds")
     measured = {
@@ -1973,6 +2131,7 @@ def build(world_dir: str, rid: str, level: str, *,
         "spacing_km": {k: (round(v, 2) if math.isfinite(v) else None)
                        for k, v in settled["spacing"].items()},
         "connected": _connected(len(out_places), network["roads"], out_places),
+        **waters_and_climate(ground),
     }
     timings["total_seconds"] = round(time.perf_counter() - started, 3)
     record = {
@@ -1998,8 +2157,60 @@ def build(world_dir: str, rid: str, level: str, *,
     _remember(world_dir, rid, level, record)
     log(f"[region] peoples: {len(out_places)} places, {len(network['roads'])} roads, "
         f"{len(divisions)} {term}s in {timings['total_seconds']} s")
+    _keep_card(world_dir, rid, level, log)
     progress(1.0, "The region's peoples are settled")
     return record
+
+
+def _keep_card(world_dir: str, rid: str, level: str, log: Callable[[str], None], *,
+               only_missing: bool = False) -> None:
+    """A region world's Library card for its home region, as now settled
+    (world/region_worlds.py ``save_card``). Never fails the settling."""
+    from .region_worlds import card_paths, save_card
+    if not wanted(world_dir, rid):
+        return
+    try:
+        if only_missing and all(os.path.isfile(p) for p in card_paths(world_dir, rid)):
+            return
+        save_card(world_dir, rid, level)
+    except Exception as exc:  # noqa: BLE001 - the card is a convenience
+        log(f"[region] the Library card could not be saved: {exc}")
+
+
+#: What the region's card counts as a river (one system, its tributaries
+#: joined) and as a lake on the working ground.
+RIVER_MIN_KM = 3.0
+LAKE_MIN_KM2 = 0.1
+
+
+def waters_and_climate(ground: Ground) -> Dict[str, Any]:
+    """The region as its overview says it: its river systems (8-connected
+    river cells at least :data:`RIVER_MIN_KM` long), its lakes (at least
+    :data:`LAKE_MIN_KM2`) and its land's mean year, coldest and warmest
+    month and rain."""
+    import cv2
+    out: Dict[str, Any] = {}
+    river = (ground.river & ground.inside).astype(np.uint8)
+    count, labels = cv2.connectedComponents(river, connectivity=8)
+    sizes = np.bincount(labels.ravel(), minlength=count)[1:]
+    out["rivers"] = int((sizes * ground.cell_km >= RIVER_MIN_KM).sum())
+    lake = (ground.lake & ground.inside).astype(np.uint8)
+    count, labels = cv2.connectedComponents(lake, connectivity=8)
+    sizes = np.bincount(labels.ravel(), minlength=count)[1:]
+    out["lakes"] = int((sizes * ground.cell_km ** 2 >= LAKE_MIN_KM2).sum())
+    land = ground.land & ground.inside
+    if land.any():
+        f = ground.fields
+
+        def mean(name):
+            return round(float(np.mean(np.asarray(f[name], dtype=np.float64)[land])), 1) \
+                if name in f else None
+
+        out["climate"] = {"temp_c": mean("temp_annual"), "coldest_c": mean("temp_coldest"),
+                          "warmest_c": mean("temp_warmest"),
+                          "rain_mm": None if mean("precip_annual") is None
+                          else int(round(mean("precip_annual")))}
+    return out
 
 
 def _range(values: Sequence[int]) -> Dict[str, int]:

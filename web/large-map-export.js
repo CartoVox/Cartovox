@@ -71,6 +71,25 @@
     return t('{count} h', { count: (value / 3600).toFixed(1) });
   }
 
+  const LEVEL_NAMES = Object.freeze({ standard: 'Standard', high: 'High', ultra: 'Ultra' });
+
+  function cellText(km) {
+    const metres = (Number(km) || 0) * 1000;
+    return metres >= 1000 ? t('{size} km', { size: (metres / 1000).toFixed(metres >= 10000 ? 0 : 1) })
+      : t('{size} m', { size: metres < 10 ? metres.toFixed(1) : Math.round(metres) });
+  }
+
+  /* Said when the size asked is above the map's own detail: the picture is
+     the map enlarged, and a finer region level would fill it. */
+  function detailText(detail) {
+    if (!detail?.enlarged) return '';
+    const said = t('Drawn from {cell} detail; sizes above {px} px are enlarged.', {
+      cell: cellText(detail.cell_km), px: Number(detail.native_px).toLocaleString() });
+    return detail.fills
+      ? `${said} ${t('{level} detail would fill it.', { level: t(LEVEL_NAMES[detail.fills.level] || detail.fills.level) })}`
+      : said;
+  }
+
   function options(rows, chosen) {
     return rows.map(row => `<option value="${escapeHtml(row.value)}"${row.value === chosen ? ' selected' : ''}>${escapeHtml(t(row.label))}</option>`).join('');
   }
@@ -163,6 +182,7 @@
             ${LAYERS.map(layer => `<label><input type="checkbox" data-large-map-layer value="${layer.value}"${layer.on ? ' checked' : ''}> ${escapeHtml(t(layer.label))}</label>`).join('')}
           </fieldset>
           <p class="continent-export-estimate" id="large-map-estimate" role="status" aria-live="polite"></p>
+          <p class="continent-export-estimate" id="large-map-detail" hidden></p>
           <div class="continent-panel-actions">
             <button type="button" class="btn btn-primary btn-sm" id="large-map-start" data-large-map-start disabled>${escapeHtml(t('Export large map'))}</button>
           </div>
@@ -191,6 +211,7 @@
       const estimate = el('#large-map-estimate');
       const start = el('#large-map-start');
       estimate.textContent = t('Working out the size…');
+      if (el('#large-map-detail')) el('#large-map-detail').hidden = true;
       start.disabled = true;
       const { ok, body } = await getJson(`/api/worlds/${encodeURIComponent(current.worldId)}/large-map/plan?${planQuery(current.subject, choice())}`);
       if (asked !== planRequest || !current) return;
@@ -205,6 +226,11 @@
           width: Number(body.width).toLocaleString(), height: Number(body.height).toLocaleString(),
           time: timeText(sum.seconds), size: bytesText(sum.disk_bytes) })
         : (sum.refusal?.message || t('This map will not fit on this machine.'));
+      const detail = el('#large-map-detail');
+      if (detail) {
+        detail.textContent = detailText(body.detail);
+        detail.hidden = !detail.textContent;
+      }
       start.disabled = !sum.fits;
     }
 

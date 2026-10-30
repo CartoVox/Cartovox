@@ -282,11 +282,24 @@
         const registry = summary.name_registry || {};
         const audit = registry.audit || {};
         const projectHealth = manifest.health || {};
-        const simulationHealth = world.simulation_health
+        /* A region world's overview describes its region, not its hidden
+           host planet (world/region_worlds.py region_facts): no continents,
+           no planet's realms row, no "You built a Sketch" for the planet the
+           region was cut from, and no offer to rebuild that planet finer. */
+        const regionWorld = world.region_world || null;
+        const savedHealth = world.simulation_health
           || summary.simulation_health || null;
+        const simulationHealth = regionWorld && savedHealth ? {
+          ...savedHealth,
+          checks: (savedHealth.checks || []).filter(check => check?.id !== 'data.production_resolution'),
+        } : savedHealth;
         const thesis = (world.brief || state.activeBrief || {}).thesis;
         const continentCount = (world.stats || {}).continent_count;
-        const facts = preview.story_affordances || [
+        const regionRows = regionWorld ? Helpers.regionFacts(regionWorld.facts, {
+          say: t, number: value,
+          unit: (kind, amount, digits) => displayUnit(kind, amount, digits),
+        }).rows : [];
+        const facts = regionWorld ? [] : preview.story_affordances || [
           continentCount === null || continentCount === undefined
             ? t('Continents are not solved yet.')
             : `${value(continentCount)} major ${Number(continentCount) === 1 ? 'continent shapes' : 'continents shape'} the known world.`,
@@ -301,15 +314,15 @@
         const revisions = (manifest.revisions || []).slice().reverse().slice(0, 5);
         const atlasRender = summary.atlas_render || {};
         const atlasLater = Boolean(
-          state.activeWorldId && atlasRender.available_later
+          state.activeWorldId && atlasRender.available_later && !regionWorld
           && (atlasRender.deferred || []).length);
         const savedResolution = world.resolution || {};
         const bestDrawingAvailable = Boolean(
           state.activeWorldId && savedResolution.reduced
-          && world.has_numerical_archive);
+          && world.has_numerical_archive && !regionWorld);
         const simulationUpgradeAvailable = Boolean(
           state.activeWorldId && savedResolution.reduced && !world.legacy
-          && world.seed != null);
+          && world.seed != null && !regionWorld);
         const bestDrawingEnabled = bestDrawingAvailable
           && context.bestMapDrawingsPreferred?.();
         /* The tier the world was last built at, as its own build record
@@ -440,9 +453,9 @@
             <h2>${escapeHtml(world.name || `World #${world.seed}`)}</h2>
             ${state.activeWorldId && !world.legacy ? `<button type="button" class="btn btn-ghost btn-sm" data-ui-action="rename-world" data-world-id="${escapeHtml(state.activeWorldId)}">${escapeHtml(t('Rename'))}</button>` : ''}
           </div>
-          ${thesis ? renderDesignBrief(thesis, world.brief_ledger)
+          ${thesis ? renderDesignBrief(thesis, regionWorld ? null : world.brief_ledger)
             : `<p>${escapeHtml('No description of this world yet. Add a few sentences in Create to guide future variations.')}</p>`}
-          ${(world.story_checks || []).length || world.candidate_promise?.review_checks?.length ? `<ul class="saved-story-checks">${renderPromise(world.candidate_promise)}${(world.story_checks || []).map(check => {
+          ${!regionWorld && ((world.story_checks || []).length || world.candidate_promise?.review_checks?.length) ? `<ul class="saved-story-checks">${renderPromise(world.candidate_promise)}${(world.story_checks || []).map(check => {
             // The card this world was chosen from, where it answered otherwise.
             const card = (world.candidate_promise?.checks || []).find(row => row.id && row.id === check.id);
             const measured = check.actual || savedCount(check);
@@ -453,15 +466,18 @@
               card?.changed || card?.measurement_changed ? ` On the card: ${escapeHtml(card.on_card)}.${
                 card.measurement_changed && !card.changed ? ` The measured value moved; this bound ${card.saved_passed ? 'still passes' : 'remains missed'}.` : ''}` : ''}</li>`;
           }).join('')}</ul>` : ''}
-          ${(preview.contract?.checks || []).some(check => check.scored === false)
+          ${!regionWorld && (preview.contract?.checks || []).some(check => check.scored === false)
             ? `<ul class="preview-story-checks">${preview.contract.checks
                 .filter(check => check.scored === false).map(check =>
                   `<li><strong data-i18n="Left to you:">Left to you:</strong> ${escapeHtml(check.label)}. ${escapeHtml(check.unmeasured || check.target)}</li>`)
                 .join('')}</ul>` : ''}
-          <ul class="dashboard-facts">${facts.slice(0, 3).map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>
+          ${regionRows.length ? `<dl class="dashboard-region-facts" aria-label="${escapeHtml(t('The region'))}">${regionRows
+            .map(([term, said]) => `<div><dt>${escapeHtml(t(term))}</dt><dd>${escapeHtml(said)}</dd></div>`).join('')}</dl>`
+            : regionWorld ? `<p class="dashboard-region-pending">${escapeHtml(t('Region · {size}', { size: regionWorld.size }))} · ${escapeHtml(t('Its region map is built again from the saved world when you open it.'))}</p>`
+            : `<ul class="dashboard-facts">${facts.slice(0, 3).map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>`}
           ${renderVersionUpdate(versionUpdate)}
-          ${state.activeWorldId ? '<section id="world-meaning" class="world-meaning" aria-labelledby="world-meaning-title" hidden></section>' : ''}
-          ${state.activeWorldId && world.realms_setting?.available ? '<section id="world-realms" class="dashboard-realms" data-realms-host="row" aria-label="Realms and settlements" data-i18n-attrs="aria-label"></section>' : ''}
+          ${state.activeWorldId && !regionWorld ? '<section id="world-meaning" class="world-meaning" aria-labelledby="world-meaning-title" hidden></section>' : ''}
+          ${state.activeWorldId && world.realms_setting?.available && !regionWorld ? '<section id="world-realms" class="dashboard-realms" data-realms-host="row" aria-label="Realms and settlements" data-i18n-attrs="aria-label"></section>' : ''}
           ${renderFindings(warnings)}
           ${renderHealth(simulationHealth, Boolean(state.activeWorldId), warnings)}
           <div class="dashboard-meta">

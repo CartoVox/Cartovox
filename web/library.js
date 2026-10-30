@@ -345,7 +345,8 @@
     function cardBuild(world) {
       const last = recordedBuilds(world)[0];
       if (!last) return '';
-      const tier = buildTier(last);
+      // A region world's tier is its hidden host planet's: not said.
+      const tier = world.region_world ? '' : buildTier(last);
       return `<p class="card-details card-build"><span data-tip="${escapeHtml(t('Wall time of its last build, on the machine that built it'))}">${escapeHtml(t(BUILT_IN[last.kind], { time: formatting.duration(last.seconds) }))}</span>${tier ? `<span aria-hidden="true"> · </span><span>${escapeHtml(tier)}</span>` : ''}</p>`;
     }
 
@@ -375,6 +376,16 @@
        details column. A figure the summary lacks is left out rather than
        shown as a dash. The design brief is not repeated here: the world's
        overview says it whole, beside what the build made of it. */
+    /* A region world's region in words (shared-helpers.js regionFacts). */
+    function regionSaid(facts) {
+      return Helpers.regionFacts(facts, {
+        say: t,
+        number: value => (typeof context.value === 'function' ? context.value(value) : String(value)),
+        unit: (kind, value, digits) => (typeof context.displayUnit === 'function'
+          ? context.displayUnit(kind, value, digits) : String(value)),
+      });
+    }
+
     function continueFacts(world) {
       const stats = world.stats || {};
       const number = value => (typeof context.value === 'function' ? context.value(value) : String(value));
@@ -384,15 +395,22 @@
       // The terms are catalog messages, said as the lists are drawn. A
       // figure may carry a note in small print: what its count counts.
       const figures = [];
-      if (finite(stats.total_land_mkm2)) {
+      if (world.region_world) {
+        // A region world's figures are its region's: its area, places, realm
+        // and year, never the host planet's continents (world/region_worlds.py).
+        for (const [term, value] of regionSaid(world.region_world.facts).rows) {
+          // Said in words, a row each, rather than as one large figure.
+          figures.push([term, value, '', value.length > 16]);
+        }
+      } else if (finite(stats.total_land_mkm2)) {
         const share = finite(stats.land_fraction_pct) ? ` · ${Math.round(Number(stats.land_fraction_pct))}%` : '';
         const area = unit('million-area-km2', stats.total_land_mkm2, 2);
         if (area) figures.push(['Land', `${area}${share}`, '']);
       }
-      if (finite(stats.continent_count)) {
+      if (!world.region_world && finite(stats.continent_count)) {
         figures.push(['Continents', number(Number(stats.continent_count)), islandCounts(stats, number, unit)]);
       }
-      if (finite(stats.highest_peak_m)) {
+      if (!world.region_world && finite(stats.highest_peak_m)) {
         const peak = unit('length-m', stats.highest_peak_m, 0);
         if (peak) figures.push(['Highest peak', peak, '']);
       }
@@ -408,7 +426,8 @@
       const builds = recordedBuilds(world);
       if (builds.length) {
         const [last, ...earlier] = builds;
-        rows.push(['Last build', [buildKind(last), buildTier(last), formatting.duration(last.seconds)]
+        rows.push(['Last build', [buildKind(last), world.region_world ? '' : buildTier(last),
+          formatting.duration(last.seconds)]
           .filter(Boolean).join(' · ')]);
         if (earlier.length) {
           rows.push(['Earlier builds', earlier.slice(0, 3)
@@ -421,7 +440,7 @@
         try { day = new Date(created * 1000).toLocaleDateString(undefined, { dateStyle: 'medium' }); } catch (_error) { day = ''; }
         if (day) rows.push(['Created', day]);
       }
-      const figure = ([term, value, note]) => `<div class="library-continue-figure${note ? ' has-note' : ''}">`
+      const figure = ([term, value, note, words]) => `<div class="library-continue-figure${note ? ' has-note' : ''}${words ? ' is-words' : ''}">`
         + `<dt>${escapeHtml(t(term))}</dt><dd>${escapeHtml(value)}`
         + `${note ? `<small class="library-continue-figure-note">${escapeHtml(note)}</small>` : ''}</dd></div>`;
       return {
@@ -574,6 +593,10 @@
         const statusLabel = statusLabelFor(w);
         const saved = when(lastActivity(w));
         const continents = Number(stats.continent_count);
+        // A region world's card describes its region, never its hidden host
+        // planet's continents and land (world/region_worlds.py).
+        const region = w.region_world ? regionSaid(w.region_world.facts) : null;
+        const planetFigures = !w.region_world;
         // The measured figures are the card's small print: who the world is
         // comes first, then when it was last touched, then these.
         const details = [
@@ -581,16 +604,17 @@
           // Its region is built again as it opens (continent-maps.js openHome).
           w.region_world?.status === 'rebuild_needed' && !pending
             ? `<span class="card-made-with" data-tip="${escapeHtml(t('Its region map is built again from the saved world when you open it.'))}">${escapeHtml(t('Region rebuild needed'))}</span>` : '',
+          ...(region?.card || []).map(line => `<span class="card-region-fact">${escapeHtml(line)}</span>`),
           ...mapDisk(w),
           w.seed === null || w.seed === undefined ? ''
             : `<span title="${escapeHtml(t('Seed'))}">#${escapeHtml(w.seed)}</span>`,
-          stats.continent_count != null && Number.isFinite(continents)
+          planetFigures && stats.continent_count != null && Number.isFinite(continents)
             ? `<span>${escapeHtml(continents === 1 ? t('{count} continent', { count: context.value(stats.continent_count) })
               : t('{count} continents', { count: context.value(stats.continent_count) }))}</span>` : '',
-          stats.total_land_mkm2 != null
+          planetFigures && stats.total_land_mkm2 != null
             ? `<span title="${escapeHtml(t('Land area'))}">${escapeHtml(context.displayUnit('million-area-km2', stats.total_land_mkm2, 2))}</span>` : '',
           // A world still being built says so, not "0 continents · 0 M km²".
-          stats.continent_count == null || stats.total_land_mkm2 == null
+          planetFigures && (stats.continent_count == null || stats.total_land_mkm2 == null)
             ? `<span class="card-unsolved">${escapeHtml(stats.continent_count == null && stats.total_land_mkm2 == null
               ? t('Continents and land not solved yet')
               : stats.continent_count == null ? t('Continents not solved yet') : t('Land not solved yet'))}</span>` : '',

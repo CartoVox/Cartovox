@@ -78,12 +78,19 @@ def get_region_world(world_id: str, world_dir: str, query: Query) -> RouteRespon
 
 @_guarded
 def get_region_world_picture(_world_id: str, world_dir: str, query: Query) -> RouteResponse:
-    """The region in natural colour, whole, for the Library card."""
+    """The region in natural colour, whole, for the Library card: the card
+    its last build kept (so a copy whose region is not built yet still shows
+    it), else drawn from its tiles."""
     from world.region_views import render_tile
-    from world.region_worlds import home
+    from world.region_worlds import card_paths, home
     record = home(world_dir)
-    body = render_tile(world_dir, str(record["region"]), str(record["level"]), "natural_colour",
-                       0, 0, 0)
+    picture, _facts = card_paths(world_dir, str(record["region"]))
+    try:
+        with open(picture, "rb") as handle:
+            body = handle.read()
+    except FileNotFoundError:
+        body = render_tile(world_dir, str(record["region"]), str(record["level"]),
+                           "natural_colour", 0, 0, 0)
     return BinaryResponse(body, "image/png", cache_control="private, no-cache")
 
 

@@ -3951,6 +3951,13 @@ input[type=checkbox], input[type=radio] { accent-color: var(--brass); }
 #app .dashboard-facts { margin: var(--space-2) 0 0; padding: 0; list-style: none; }
 #app .dashboard-facts li { padding: var(--space-1) 0; border-top: 1px solid var(--dock-line); color: var(--dock-ink-2); font-size: var(--text-sm); }
 #app .dashboard-facts li:last-child { border-bottom: 1px solid var(--dock-line); }
+/* A region world's region: its area, places, realm, waters and year. */
+#app .dashboard-region-facts { margin: var(--space-2) 0 0; }
+#app .dashboard-region-facts > div { display: grid; gap: 2px; padding: var(--space-1) 0; border-top: 1px solid var(--dock-line); }
+#app .dashboard-region-facts > div:last-child { border-bottom: 1px solid var(--dock-line); }
+#app .dashboard-region-facts dt { color: var(--dock-ink-3); font: 400 var(--text-xs)/1.3 var(--mono); }
+#app .dashboard-region-facts dd { margin: 0; color: var(--dock-ink-2); font-size: var(--text-sm); overflow-wrap: anywhere; }
+#app .dashboard-region-pending { color: var(--dock-ink-2); font-size: var(--text-sm); }
 #app .project-findings { margin-top: var(--space-3); }
 #app .project-findings-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--dock-line-strong); }
 #app .project-findings-head > span:last-child { color: var(--dock-ink-3); font: 400 var(--text-xs)/1 var(--mono); }

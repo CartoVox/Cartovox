@@ -1412,6 +1412,27 @@ def _fields_bytes(subject: Subject, names: Sequence[str]) -> int:
     return int(TILE_PX * CHUNK_PX * 4 * (len(names) + 4) * 4 + step.w * step.h * 100)
 
 
+def detail(world_dir: str, subject: Subject, long_px: int) -> Dict[str, Any]:
+    """What the map holds against the size asked: its finest cells along
+    its longer side (``native_px``, a pixel a cell), whether ``long_px`` is
+    above that (the picture is the map enlarged), and for a region, the
+    finer detail level that would fill it (``fills``), if any."""
+    frame = subject.frame
+    native = int(max(frame.w, frame.h))
+    out = {"native_px": native, "cell_km": round(float(frame.cell_km), 6),
+           "enlarged": int(long_px) > native, "times": round(int(long_px) / max(native, 1), 2),
+           "fills": None}
+    if out["enlarged"] and isinstance(subject, RegionSubject):
+        from . import region_maps as rm
+        for level in rm.LEVEL_ORDER[rm.LEVEL_ORDER.index(subject.level) + 1:]:
+            finest = rm.plan_level(subject.world_dir, subject.spec, level)["steps"][-1].frame
+            if max(finest.w, finest.h) >= int(long_px):
+                out["fills"] = {"level": level, "cell_km": round(float(finest.cell_km), 6),
+                                "native_px": int(max(finest.w, finest.h))}
+                break
+    return out
+
+
 def plan(world_dir: str, body: Mapping[str, Any], room: Optional[Mapping[str, int]] = None
          ) -> Dict[str, Any]:
     """What an export request will make, and its estimate."""
@@ -1425,6 +1446,7 @@ def plan(world_dir: str, body: Mapping[str, Any], room: Optional[Mapping[str, in
     layout = Layout(subject.frame, request["long_px"], request["text_scale"])
     room = room if room is not None else machine_room(_export_root(world_dir))
     return {"request": request, "subject": subject.describe(), "views": subject.views(),
+            "detail": detail(world_dir, subject, request["long_px"]),
             "seasons": list(cv.SEASONS), "sizes": SIZES, "layers": list(LAYERS),
             "formats": list(FORMATS), "text_scales": list(TEXT_SCALES),
             "width": layout.width, "height": layout.height,

@@ -221,8 +221,11 @@ def dossier(world_dir: str, rid: str, feature_id: str, level: str = "standard") 
     if ruler and str(feature_id) == f"realm-{ruler['id']}":
         return {"region": rid, "type": "feature", "id": feature_id, "kind": "realm",
                 "group": "peoples", "name": ruler.get("name"), "rank": 1,
-                "naming": {"name": ruler.get("name"), "named_by": "world"},
-                "data": {"share": ruler.get("share"), "divisions": len(record["divisions"])},
+                "naming": ruler.get("naming") or {"name": ruler.get("name"), "named_by": "world"},
+                "data": {"share": ruler.get("share"), "divisions": len(record["divisions"]),
+                         # A crowned region's own realm: its kind, capital and ruler.
+                         **({"kind": ruler.get("kind"), "capital": ruler.get("capital_name"),
+                             "ruler": ruler.get("ruler")} if ruler.get("crowned") else {})},
                 "holds": [_brief_division(record, d) for d in record["divisions"]],
                 "tongue": _tongue(world_dir, ruler.get("index")), "nearest_places": []}
     raise FeatureNotFound(f"This region map has no place {feature_id}")
@@ -457,7 +460,7 @@ def settlement_ground(world_dir: str, rid: str, level: str, place_id: str
     reach = max(2, int(math.ceil(SITE_REACH_KM / frame.cell_km)))
     window = (max(0, row - reach), min(frame.h, row + reach + 1),
               max(0, col - reach), min(frame.w, col + reach + 1))
-    names = ["elevation", "is_river", "temp_annual", "precip_annual"]
+    names = ["elevation", "is_river", "temp_annual", "precip_annual", "biome_id"]
     fields = level_fields(world_dir, rid, level, names, window=window, plan=plan)
     r, c = row - window[0], col - window[2]
     z = np.asarray(fields["elevation"], dtype=np.float64)
@@ -501,7 +504,12 @@ def settlement_ground(world_dir: str, rid: str, level: str, place_id: str
             "elevation": float(z[r, c]) if z.size else None,
             "temp_annual": float(fields["temp_annual"][r, c]),
             "precip_annual": float(fields["precip_annual"][r, c]),
-            "biome_id": None, "relief_m": relief, "uphill_angle_rad": uphill,
+            # The town's own biome on the region's ground, which decides the
+            # Studio's landscape: the planet's cell under a cold fjord town
+            # was "temperate" (Delta V13 audit).
+            "biome_id": (int(fields["biome_id"][r, c]) if "biome_id" in fields
+                         and np.asarray(fields["biome_id"]).size else None),
+            "relief_m": relief, "uphill_angle_rad": uphill,
             "beside_river": bool(near), "fine_cell_km": round(frame.cell_km, 4),
             "fine_cell_east_km": round(frame.cell_km, 4),
             "child_map_id": rid, "child_map": spec.get("name") or "Region map",

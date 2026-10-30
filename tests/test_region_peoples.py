@@ -204,3 +204,91 @@ def test_the_routes_serve_places_roads_labels_cards_and_plans(tmp_path, small_le
     assert "Region map ground" in context.body["context"]["scope"]
     assert get("/api/worlds/world_r1/settlement-context", settlement="rt999",
                region=rid).status == 400
+    # The town's biome is the region's own, read at its cell, and decides
+    # the Studio's landscape (a -2.6 °C region town once opened "temperate").
+    site = rgz.settlement_ground(str(world), rid, "standard", town["id"])
+    assert isinstance(site["biome_id"], int)
+    from world.biomes import BIOME_NAMES
+    assert evidence["biome"] == BIOME_NAMES[site["biome_id"]]
+    if evidence["temp_annual"] < 0:
+        assert context.body["recipe"]["settlement"]["biome"] in ("tundra", "desert")
+
+
+def _unruled_region_world(root, brief):
+    """The R1 test world with no realm anywhere, made a region world of
+    ``brief`` on its region."""
+    from world.manifest import update_manifest
+    from world.region_worlds import MANIFEST_KEY, clean_size, host_record, record_choice
+    world, rid = _settled_world(root)
+    _no_realms(world)
+    size = clean_size({"width": EXTENT["width"], "height": EXTENT["height"], "unit": "km"})
+    update_manifest(str(world), {MANIFEST_KEY: host_record(size, "standard", brief, "auto")})
+    record_choice(str(world), rid, EXTENT["lat"], EXTENT["lon"], size, "standard")
+    rg.generate(str(world), rid, "standard", workers=1, room=_room())
+    return world, rid
+
+
+def _no_realms(world):
+    path = world / "world_data.npz"
+    with np.load(path) as saved:
+        arrays = {name: saved[name] for name in saved.files}
+    arrays["realm"] = np.full(arrays["realm"].shape, -1, dtype=arrays["realm"].dtype)
+    np.savez_compressed(path, **arrays)
+
+
+def test_a_region_world_no_realm_covers_is_crowned(tmp_path, small_levels):  # noqa: F811
+    """A tester's "cold coastal kingdom" had 14 earls' shires, no king and a
+    largest town of 664: a region world no realm of its planet covers is
+    made one realm, of the kind its brief names, its largest town ranked up
+    as its capital, its divisions the realm's."""
+    world, rid = _unruled_region_world(tmp_path, "a cold coastal kingdom of fjords")
+    record = rp.build(str(world), rid, "standard")
+    ruler = record["ruler"]
+    assert ruler and ruler["crowned"] and ruler["kind"] == "kingdom" and ruler["from_brief"]
+    assert ruler["name"].startswith("Kingdom of ") and ruler["ruler"]["title"] == "King"
+    assert record["realms"] == [ruler]
+    capitals = [p for p in record["places"] if p["class"] == "capital"]
+    assert len(capitals) == 1 and capitals[0]["crowned"]
+    capital = capitals[0]
+    assert ruler["capital"] == capital["id"] and ruler["capital_name"] == capital["name"]
+    towns = [p["population"] for p in record["places"] if p["class"] == "town"]
+    assert capital["population"] >= rp.CROWN_CAPITAL_TIMES * max(towns, default=0)
+    assert capital["population"] >= min(2500, rp.CROWN_CAPITAL_SHARE * record["measured"]["people"])
+    # The divisions and places are the realm's; the map is named for it.
+    assert record["divisions"] and all(d["realm"]["name"] == ruler["name"]
+                                       for d in record["divisions"])
+    assert all(p["realm"]["name"] == ruler["name"] for p in record["places"])
+    named = [lbl.get("id") for lbl in record["labels"]["labels"]] + list(record["labels"]["dropped"])
+    assert "realm-crown" in named
+    card = rgz.dossier(str(world), rid, "realm-crown")
+    assert card["data"]["capital"] == capital["name"] and card["data"]["kind"] == "kingdom"
+    # Settled again from nothing: the same capital and the same realm.
+    os.remove(rp.peoples_path(str(world), rid, "standard"))
+    rp._CACHE.clear()
+    again = rp.build(str(world), rid, "standard")
+    assert again["ruler"]["name"] == ruler["name"]
+    assert again["ruler"]["capital"] == capital["id"]
+
+
+def test_the_brief_names_the_crowned_realms_kind(tmp_path, small_levels):  # noqa: F811
+    assert rp.polity_of("the free cities of the salt coast", 80.0) == ("free_cities", True)
+    assert rp.polity_of("a grand duchy under a duchy's law", 80.0) == ("grand_duchy", True)
+    assert rp.polity_of("a quiet republic", 1000.0) == ("republic", True)
+    assert rp.polity_of("pine forest and fjords", 80.0) == ("county", False)
+    assert rp.polity_of("pine forest and fjords", 400.0) == ("kingdom", False)
+    assert rp.polity_of("", 2000.0) == ("empire", False)
+    world, rid = _unruled_region_world(tmp_path, "a windswept duchy of fells")
+    record = rp.build(str(world), rid, "standard")
+    assert record["ruler"]["kind"] == "duchy"
+    assert record["ruler"]["name"].startswith("Duchy of ")
+    assert record["ruler"]["ruler"]["title"] == "Duke"
+
+
+def test_a_region_map_on_wild_land_of_an_ordinary_world_is_not_crowned(  # noqa: F811
+        tmp_path, small_levels):
+    world, rid = _settled_world(tmp_path)
+    _no_realms(world)
+    rg.generate(str(world), rid, "standard", workers=1, room=_room())
+    record = rp.build(str(world), rid, "standard")
+    assert record["ruler"] is None and record["realms"] == []
+    assert not any(p["class"] == "capital" for p in record["places"])

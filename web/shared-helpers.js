@@ -381,7 +381,64 @@
   });
   const BUILD_TIERS = Object.freeze({ sketch: 'Sketch', quick: 'Quick', full: 'Full' });
 
+  /* A region world's region as its Library card, the Library's Continue and
+     the World overview say it (world/region_worlds.py region_facts), not
+     its hidden host planet: `rows` of [term, value] for the overview and
+     Continue, and `card`, the card's three short lines. `say` is the
+     catalog, `unit(kind, value, digits)` the reader's units, `number` a
+     grouped count. */
+  const REGION_LEVELS = Object.freeze({ standard: 'Standard', high: 'High', ultra: 'Ultra' });
+  const REGION_PLACES = Object.freeze([
+    ['city', '{count} city', '{count} cities'],
+    ['town', '{count} town', '{count} towns'],
+    ['village', '{count} village', '{count} villages'],
+    ['hamlet', '{count} hamlet', '{count} hamlets'],
+    ['castle', '{count} castle', '{count} castles'],
+  ]);
+  const REGION_DIVISIONS = Object.freeze({
+    barony: ['{count} barony', '{count} baronies'],
+    shire: ['{count} shire', '{count} shires'],
+    province: ['{count} province', '{count} provinces'],
+  });
+  function regionFacts(facts, { say, unit, number }) {
+    if (!facts) return { rows: [], card: [] };
+    const counted = ([one, many], value) => say(Number(value) === 1 ? one : many,
+      { count: number(Number(value) || 0) });
+    const places = facts.places || {};
+    const kinds = REGION_PLACES.filter(([kind]) => Number(places[kind]) > 0);
+    const detail = facts.level ? say('{level} · {cell} cells', {
+      level: say(REGION_LEVELS[facts.level] || facts.level), cell: unit('length-m', facts.cell_m, 0) }) : '';
+    const settled = [facts.capital ? say('Capital {name}', { name: facts.capital }) : '',
+      ...kinds.map(([kind, one, many]) => counted([one, many], places[kind]))].filter(Boolean);
+    const divisions = facts.divisions?.count
+      ? counted(REGION_DIVISIONS[facts.divisions.term] || ['{count} division', '{count} divisions'],
+        facts.divisions.count) : '';
+    const realms = facts.realm?.name ? [facts.realm.name] : (facts.realms || []);
+    const climate = facts.climate || {};
+    const feel = [climate.temperature_word, climate.rain_word].filter(Boolean)
+      .map(word => say(word)).join(' · ');
+    const year = climate.temp_c != null && climate.rain_mm != null
+      ? say('{temperature} a year · {rain} of rain', {
+        temperature: unit('temperature-c', climate.temp_c, 1), rain: unit('precipitation-mm', climate.rain_mm, 0) }) : '';
+    const rows = [
+      ['Area', unit('area-km2', facts.area_km2, 0)],
+      ['Detail', detail],
+      ['Settlements', settled.join(' · ')],
+      [realms.length > 1 ? 'Realms' : realms.length ? 'Realm' : 'Divisions',
+        [realms.join(', '), divisions].filter(Boolean).join(' · ')],
+      ['Rivers and lakes', facts.rivers == null && facts.lakes == null ? ''
+        : `${counted(['{count} river', '{count} rivers'], facts.rivers)} · ${counted(['{count} lake', '{count} lakes'], facts.lakes)}`],
+      ['Climate', [feel, year].filter(Boolean).join(' · ')],
+    ].filter(([, value]) => value);
+    const card = [detail,
+      kinds.filter(([kind]) => kind === 'town' || kind === 'village')
+        .map(([kind, one, many]) => counted([one, many], places[kind])).join(' · '),
+      feel].filter(Boolean);
+    return { rows, card };
+  }
+
   return {
+    regionFacts,
     PROVENANCE,
     BUILD_KINDS,
     BUILD_TIERS,

@@ -265,6 +265,11 @@ def test_a_large_map_is_planned_exported_as_a_job_and_downloaded(continent, monk
     assert body["request"]["layers"] == ["labels", "places"]
     assert body["estimate"]["fits"] and body["estimate"]["seconds"] > 0
     assert body["estimate"]["disk_bytes"] > 0 and body["estimate"]["peak_bytes"] > 0
+    # 4K of this small continent is its map enlarged, and the plan says so.
+    native = max(body["subject"]["width"], body["subject"]["height"])
+    assert body["detail"]["native_px"] == native < 4096
+    assert body["detail"]["enlarged"] and body["detail"]["fills"] is None
+    assert body["detail"]["times"] == pytest.approx(4096 / native, abs=0.01)
     assert get(f"/api/worlds/{world_id}/large-map/plan", number=1, size=20000).status == 400
     assert get(f"/api/worlds/{world_id}/large-map/plan", number=1, view="globes").status == 400
     assert get(f"/api/worlds/{world_id}/large-map/plan", number=9).status in (404, 409)

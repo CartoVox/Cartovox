@@ -104,6 +104,7 @@ CACHE_PREFIXES = ("codex/_generated/",)
 # Region maps (world/region_maps.py): regions/<id>/region.json is the
 # author's extent, everything else under regions/ is built from it.
 REGIONS_DIR = "regions"
+REGION_CARD_FILES = frozenset({"card.png", "card.json"})
 # Worlds built before the vault was packed on request kept a second copy of
 # ``codex/`` here. Nothing reads it now; it is reclaimable like any cache.
 CACHE_FILES = frozenset({"codex_vault.zip"})
@@ -141,6 +142,10 @@ def classify_path(relative: str) -> str:
         parts = relative.split("/")
         if len(parts) == 3 and parts[2] == "region.json" and not parts[1].startswith("."):
             return "authored"
+        # A region world's Library card (world/region_worlds.py): kept with
+        # the world, so a copy or an evicted region still shows its region.
+        if len(parts) == 3 and parts[2] in REGION_CARD_FILES and not parts[1].startswith("."):
+            return "canonical"
         return "derived_cache"
     if PROJECTION_CACHE_RE.match(relative):
         return "derived_cache"

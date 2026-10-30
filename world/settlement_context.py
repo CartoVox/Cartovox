@@ -852,6 +852,10 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
     biome = str(evidence.get('biome') or '').lower()
     landscape = 'tundra' if any(k in biome for k in ('tundra','boreal','polar','ice','alpine')) else 'desert' if 'desert' in biome else 'tropical' if any(k in biome for k in ('tropical','rainforest','mangrove')) else 'steppe' if any(k in biome for k in ('steppe','savanna','grassland','prairie')) else 'temperate'
     annual = evidence['temp_annual']
+    # A town whose year is below freezing is a cold one, whatever forest or
+    # grass its biome names: a -2.6 °C region town opened as "temperate".
+    if landscape in ('temperate', 'steppe') and annual is not None and annual < 0:
+        landscape = 'tundra'
     temp = evidence['season_temperature_c'] if evidence['season_temperature_c'] is not None else annual
     # How well its fields grow, which sizes them: the Agricultural calendar's best
     # season here (it weighs soil, drainage, rock and slope already). The saved

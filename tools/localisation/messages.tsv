@@ -9740,3 +9740,41 @@ Dry	Trocken	Sec	Seco	Seco	Sucho
 {name}, {km} km away	{name}, {km} km entfernt	{name}, à {km} km	{name}, a {km} km	{name}, a {km} km	{name}, {km} km stąd
 Weather today	Wetter heute	Météo du jour	Tiempo de hoy	Tempo de hoje	Pogoda dziś
 The weather year’s day here, from the planet’s seasons on this map’s ground; never a forecast.	Der Tag des Wetterjahrs hier, aus den Jahreszeiten des Planeten auf dem Boden dieser Karte; nie eine Vorhersage.	Le jour de l’année météo ici, d’après les saisons de la planète sur le sol de cette carte ; jamais une prévision.	El día del año meteorológico aquí, a partir de las estaciones del planeta sobre el terreno de este mapa; nunca un pronóstico.	O dia do ano meteorológico aqui, a partir das estações do planeta no terreno deste mapa; nunca uma previsão.	Dzień roku pogody tutaj, z pór roku planety na terenie tej mapy; nigdy prognoza.
+Ultra	Ultra	Ultra	Ultra	Ultra	Ultra
+{level} · {cell} cells	{level} · Zellen von {cell}	{level} · cellules de {cell}	{level} · celdas de {cell}	{level} · células de {cell}	{level} · komórki {cell}
+Capital {name}	Hauptstadt {name}	Capitale {name}	Capital {name}	Capital {name}	Stolica {name}
+{count} city	{count} Stadt	{count} ville	{count} ciudad	{count} cidade	Miasta: {count}
+{count} cities	{count} Städte	{count} villes	{count} ciudades	{count} cidades	Miasta: {count}
+{count} town	{count} Marktstadt	{count} bourg	{count} villa	{count} vila	Miasteczka: {count}
+{count} towns	{count} Marktstädte	{count} bourgs	{count} villas	{count} vilas	Miasteczka: {count}
+{count} village	{count} Dorf	{count} village	{count} aldea	{count} aldeia	Wsie: {count}
+{count} villages	{count} Dörfer	{count} villages	{count} aldeas	{count} aldeias	Wsie: {count}
+{count} hamlet	{count} Weiler	{count} hameau	{count} caserío	{count} lugarejo	Przysiółki: {count}
+{count} hamlets	{count} Weiler	{count} hameaux	{count} caseríos	{count} lugarejos	Przysiółki: {count}
+{count} castle	{count} Burg	{count} château	{count} castillo	{count} castelo	Zamki: {count}
+{count} castles	{count} Burgen	{count} châteaux	{count} castillos	{count} castelos	Zamki: {count}
+{count} barony	{count} Baronie	{count} baronnie	{count} baronía	{count} baronia	Baronie: {count}
+{count} baronies	{count} Baronien	{count} baronnies	{count} baronías	{count} baronias	Baronie: {count}
+{count} shire	{count} Grafschaft	{count} comté	{count} condado	{count} condado	Hrabstwa: {count}
+{count} shires	{count} Grafschaften	{count} comtés	{count} condados	{count} condados	Hrabstwa: {count}
+{count} province	{count} Provinz	{count} province	{count} provincia	{count} província	Prowincje: {count}
+{count} provinces	{count} Provinzen	{count} provinces	{count} provincias	{count} províncias	Prowincje: {count}
+{count} division	{count} Gebiet	{count} division	{count} división	{count} divisão	Jednostki: {count}
+{count} divisions	{count} Gebiete	{count} divisions	{count} divisiones	{count} divisões	Jednostki: {count}
+{count} river	{count} Fluss	{count} rivière	{count} río	{count} rio	Rzeki: {count}
+{count} rivers	{count} Flüsse	{count} rivières	{count} ríos	{count} rios	Rzeki: {count}
+{count} lake	{count} See	{count} lac	{count} lago	{count} lago	Jeziora: {count}
+{count} lakes	{count} Seen	{count} lacs	{count} lagos	{count} lagos	Jeziora: {count}
+{temperature} a year · {rain} of rain	{temperature} im Jahr · {rain} Niederschlag	{temperature} par an · {rain} de pluie	{temperature} al año · {rain} de lluvia	{temperature} por ano · {rain} de chuva	{temperature} rocznie · {rain} opadów
+Settlements	Siedlungen	Lieux habités	Asentamientos	Povoações	Osady
+Divisions	Gebiete	Divisions	Divisiones	Divisões	Jednostki
+Frozen	Eisig	Glacial	Helado	Gelado	Mroźny
+Cool	Kühl	Frais	Fresco	Fresco	Chłodny
+Temperate	Gemäßigt	Tempéré	Templado	Temperado	Umiarkowany
+Hot	Heiß	Brûlant	Caluroso	Muito quente	Gorący
+Moist	Feucht	Humide	Húmedo	Húmido	Wilgotny
+Very wet	Sehr nass	Très pluvieux	Muy lluvioso	Muito chuvoso	Bardzo deszczowy
+{size} km	{size} km	{size} km	{size} km	{size} km	{size} km
+{size} m	{size} m	{size} m	{size} m	{size} m	{size} m
+Drawn from {cell} detail; sizes above {px} px are enlarged.	Aus Details von {cell} gezeichnet; Größen über {px} px werden vergrößert.	Dessinée à partir d’un détail de {cell} ; au-delà de {px} px, elle est agrandie.	Dibujado a partir de un detalle de {cell}; los tamaños de más de {px} px se amplían.	Desenhado a partir de um detalhe de {cell}; tamanhos acima de {px} px são ampliados.	Rysowane ze szczegółowości {cell}; rozmiary powyżej {px} px są powiększane.
+{level} detail would fill it.	Die Detailstufe {level} würde sie füllen.	Le niveau de détail {level} la remplirait.	El nivel de detalle {level} lo llenaría.	O nível de detalhe {level} preenchê-lo-ia.	Poziom szczegółów {level} by go wypełnił.

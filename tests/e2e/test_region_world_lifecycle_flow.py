@@ -109,11 +109,12 @@ def _journey(atlas_page, tmp_path):
     world_dir = _region_world()
     region = _read(world_dir / "world.json")[rw.MANIFEST_KEY]["region"]
 
-    # The backup holds the region's record, not its tiles.
+    # The backup holds the region's record and its Library card, not its tiles.
     archive = export_project_backup(str(world_dir), output_path=str(tmp_path / "region.cartovox"))
     with zipfile.ZipFile(archive) as packed:
-        assert [name for name in packed.namelist() if name.startswith("project/regions/")] == [
-            f"project/regions/{region}/region.json"]
+        assert sorted(name for name in packed.namelist() if name.startswith("project/regions/")) == [
+            f"project/regions/{region}/{file}" for file in ("card.json", "card.png", "region.json")]
+    card_picture = (world_dir / "regions" / region / "card.png").read_bytes()
 
     # Imported as a copy, it builds its region again and opens on it.
     atlas_page.reload()
@@ -127,6 +128,10 @@ def _journey(atlas_page, tmp_path):
     copy_id = page.evaluate("state.activeWorldId")
     assert copy_id != WORLD_ID
     copy_dir = Path(worlds_root()) / copy_id
+    # The copy's card is its region's picture, not its planet's, from the
+    # moment it arrives (the card travelled in the backup).
+    shown = page.request.get(f"{atlas_page.server.url}/api/worlds/{copy_id}/region-world/picture")
+    assert shown.ok and shown.body() == card_picture
     _on_its_region(page, copy_id, timeout=300_000)
     manifest = load_manifest(str(copy_dir))
     name = manifest["name"]

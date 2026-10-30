@@ -11,6 +11,7 @@ Library card says "Region · 50 × 50 mi" with the region's own picture.
 import shutil
 
 import pytest
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 pytestmark = pytest.mark.e2e
 
@@ -120,10 +121,20 @@ def _journey(atlas_page):
 
     # A click reads the fine cell, what of it is simulated, its biome and
     # soil on land, and its world cell.
+    # The realm's name stands across the middle and a name opens its card,
+    # so the ground is clicked where no name stands.
     box = page.locator("#continent-canvas").bounding_box()
-    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-    page.wait_for_function(
-        "() => document.getElementById('cell-inspector-body')?.dataset.continentCell")
+    for fx, fy in ((0.5, 0.5), (0.3, 0.7), (0.7, 0.3), (0.2, 0.2), (0.8, 0.8)):
+        page.mouse.click(box["x"] + box["width"] * fx, box["y"] + box["height"] * fy)
+        try:
+            page.wait_for_function(
+                "() => document.getElementById('cell-inspector-body')?.dataset.continentCell",
+                timeout=8_000)
+            break
+        except PlaywrightTimeout:
+            page.keyboard.press("Escape")
+    else:
+        raise AssertionError("No click on the region read a fine cell")
     reading = page.locator("#cell-inspector-body").inner_text()
     assert "region map" in reading and "Height" in reading and "Detail" in reading
     assert "world cell it lies in" in reading.lower()
@@ -136,10 +147,36 @@ def _journey(atlas_page):
     page.locator("#region-home-chip").click()
     page.wait_for_function("() => AtlasContinentMaps.instance.current()?.home === true")
 
-    # The Library card says it is a region, and shows it.
+    # World overview describes the region, not its hidden host planet: its
+    # area, detail, places, realm, waters and year; no continents, no
+    # planet's Sketch note, no offer to rebuild the planet finer.
+    dashboard = atlas_page.open_world_panel()
+    dashboard.locator(".dashboard-region-facts").wait_for()
+    said = dashboard.inner_text().lower()
+    for term in ("area", "detail", "settlements", "rivers and lakes", "climate"):
+        assert term in said, term
+    assert "40 m cells" in said and "town" in said
+    assert "continent" not in said and "coarse by design" not in said, said
+    assert "rebuild at full simulation resolution" not in said, said
+    assert page.locator("#world-realms").count() == 0
+    assert "sketch" not in said and "441 settlements" not in said, said
+    _nothing_clipped(page, "#world-dashboard .dashboard-region-facts")
+
+    # The Library card says it is a region, and shows it and what it holds.
     world_id = page.evaluate("() => state.activeWorldId")
     atlas_page.open_workspace("home", "archive")
     card = page.locator(".world-card").filter(
         has=page.locator(f'[data-world-id="{world_id}"]')).first
     card.locator(".card-region").filter(has_text="Region · 50 × 50 mi").wait_for()
     assert "region-world/picture" in (card.locator("img").first.get_attribute("src") or "")
+    details = card.locator(".card-details").first.inner_text().lower()
+    assert "standard · 40 m cells" in details and "village" in details
+    assert "continent" not in details and "m km²" not in details
+    # So does Continue, the Library's hero, for the world last open.
+    hero = page.locator("#library-continue")
+    hero.locator(".library-continue-figures").wait_for()
+    figures = hero.locator(".library-continue-figures").inner_text().lower()
+    assert "settlements" in figures and "climate" in figures and "continents" not in figures
+    assert "sketch" not in hero.inner_text().lower()
+    assert "sketch" not in card.inner_text().lower()
+    _nothing_clipped(page, "#library-continue")

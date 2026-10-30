@@ -148,6 +148,10 @@
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
+/* A region world's figures are often words ("Kingdom of Thingefjordr · 14
+   shires"): each takes a whole row, at reading size. */
+#app .library-continue-figure.is-words { grid-column: 1 / -1; }
+#app .library-continue-figure.is-words dd { font: 500 var(--text-base)/1.4 var(--sans); }
 #app .library-continue-figure-note { min-width: 0; color: var(--ink-3); font: var(--text-xs)/1.4 var(--sans); }
 #app .library-continue-more:empty { display: none; }
 #app .library-continue-more { grid-column: 1 / -1; min-width: 0; border-top: 1px solid var(--rule); padding-top: var(--space-2); }

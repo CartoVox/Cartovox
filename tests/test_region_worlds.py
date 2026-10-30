@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 
 from world import region_maps as rm
+from world import region_peoples as rp
 from world import region_worlds as rw
 
 
@@ -210,6 +211,26 @@ def test_a_region_world_is_chosen_built_and_opened(small_world):
     rid, level = home.body["region"], home.body["level"]
     summary = rw.library_summary("world_r2", str(world), {rw.MANIFEST_KEY: home.body})
     assert summary["built"] and summary["size"] == "140 × 120 km"
+    # The card and the overview describe the region, not the planet: its
+    # area, detail, places, realm and divisions, waters and year.
+    facts = summary["facts"]
+    settled = rp.read(str(world), rid, level)
+    assert facts["region"] == rid and facts["level"] == level == "standard"
+    assert facts["area_km2"] == pytest.approx(140 * 120)
+    assert facts["area_mi2"] == pytest.approx(140 * 120 / 1.609344 ** 2, rel=1e-3)
+    assert facts["cell_m"] == pytest.approx(settled["frame"]["cell_km"] * 1000, abs=0.1)
+    assert facts["places"] == settled["measured"]["places_by_class"]
+    assert facts["places"].get("town") and facts["places"].get("village")
+    assert facts["divisions"] == {"count": len(settled["divisions"]), "term": settled["term"]}
+    assert isinstance(facts["rivers"], int) and isinstance(facts["lakes"], int)
+    assert facts["climate"]["temperature_word"] in {w for _b, w in rw.TEMPERATURE_WORDS}
+    assert facts["climate"]["rain_word"] in {w for _b, w in rw.RAIN_WORDS}
+    assert math.isfinite(facts["climate"]["temp_c"]) and facts["climate"]["rain_mm"] >= 0
+    # Kept beside the region's extent, where a backup carries it.
+    picture_path, facts_path = rw.card_paths(str(world), rid)
+    assert os.path.isfile(picture_path) and os.path.isfile(facts_path)
+    from world.storage import classify_path
+    assert classify_path(os.path.relpath(picture_path, world)) == "canonical"
 
     view = get("/api/worlds/world_r2/region-view", region=rid, level=level)
     assert view.status == 200, view.body
