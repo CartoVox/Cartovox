@@ -663,7 +663,10 @@ def generate(world_dir: str, rid: str, level: str, *,
                     == tile.get("unjoined_digest")) if procedural else (
                 cg.file_digest(tile_path(world_dir, rid, level, sf.step, tile_id))
                 == tile.get("digest"))
-            if held:
+            # A tile whose archives were removed (the cache limit, a cleanup)
+            # is built again, whatever its key says.
+            if held and not missing_files(world_dir, {"region": rid, "level": level, "steps": [
+                    {"step": sf.step, "tiles": [tile]}]}):
                 kept[tile_id] = tile
         for tile_id, tile in kept.items():
             survey = tiles_by_id[tile_id].get("survey")
