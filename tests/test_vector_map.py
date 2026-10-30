@@ -424,3 +424,17 @@ def test_the_saved_river_courses_are_read_once_per_graph_file(tmp_path):
     _builder, labels = _river_labels(joined)
     assert hydrology_export._course_reaches_at.cache_info().misses == 2
     assert [label.text for label in labels] == ["Long Water"]
+
+
+def test_a_river_cut_to_the_papers_scale_is_drawn(tmp_path, monkeypatch):
+    """drawn_reaches hands back a reach it cut to the paper's scale with its
+    course as an array; the Rivers layer read it as a list (``or []``) and
+    every vector export of a world with such a river failed."""
+    from world import river_display
+    world = _river_world(tmp_path / "cut")
+    builder = vm._Builder(world, vm.clean_options(projection="equirectangular"))
+    course = np.column_stack([np.arange(120.0, 57.0, -1.0), np.full(63, 36.0)])
+    builder._reaches = [{"id": 1, "stream_order": 3, "geometry_xy": course,
+                         "upstream_reaches": [], "downstream_reach": -1}]
+    monkeypatch.setattr(river_display, "drawn_reaches", lambda reaches, *a, **k: list(reaches))
+    assert builder.rivers().items

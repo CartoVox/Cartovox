@@ -958,7 +958,10 @@ class _Builder:
         by_order: Dict[int, List[np.ndarray]] = {}
         for reach in reaches:
             order = int(reach.get("stream_order", 1))
-            points = np.asarray(reach.get("geometry_xy") or [], dtype=np.float64)
+            # A reach drawn_reaches cut to the paper's scale holds its course
+            # as an array, whose truth is ambiguous; test it for None.
+            geometry = reach.get("geometry_xy")
+            points = np.asarray(geometry if geometry is not None else [], dtype=np.float64)
             if len(points) < 2:
                 continue
             points = meet_the_sea(points, is_sea, 1.0, mouth=ends_in_sea(reach, None),
