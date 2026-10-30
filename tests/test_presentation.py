@@ -461,7 +461,8 @@ class CaptionStripTests(unittest.TestCase):
 
     def test_the_journey_campaign_and_chronicle_sheets_follow_the_projection(self):
         travel = open(os.path.join(ROOT, "web", "travel.js"), encoding="utf-8").read()
-        self.assertIn("el.image.src = `/api/worlds/${world}/file/${chosen}.png${query}`", travel)
+        # Travel reads the sheet itself while shown (08c4dacaf), not via <img src>.
+        self.assertIn("requestSheet(`/api/worlds/${world}/file/${travelMapFile}.png${query}`)", travel)
         self.assertIn("&caption=0", travel)
         self.assertIn("AtlasMapProjection?.setActive?.(projection)", travel)
         for name in ("campaign.js", "chronicle.js"):
