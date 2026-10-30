@@ -538,6 +538,9 @@ This note grows as the work lands.
 - The Library starts with about 240 KB less code to read: the tools for
   bringing in an existing map now load when you open Create, not when the
   app starts.
+- The Satellite map takes less memory to draw, with exactly the same
+  picture: a world's first clouds need well under half what they did, and
+  the map itself is lighter, most at the higher detail settings.
 
 ## Saving, updating and the Library
 
@@ -567,6 +570,8 @@ This note grows as the work lands.
   your system's) shows it as a still picture.
 - Title screen sounds, off unless you turn them on in Workspace & layout,
   give the menu a soft tick as you move and a chime when you choose.
+- In the light theme, "Add terrain detail" in the View menu is now readable
+  against the dark map dock.
 
 ## Known limits
 
