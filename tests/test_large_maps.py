@@ -265,7 +265,7 @@ def test_a_large_map_is_planned_exported_as_a_job_and_downloaded(continent, monk
     assert body["estimate"]["fits"] and body["estimate"]["seconds"] > 0
     assert body["estimate"]["disk_bytes"] > 0 and body["estimate"]["peak_bytes"] > 0
     assert get(f"/api/worlds/{world_id}/large-map/plan", number=1, size=20000).status == 400
-    assert get(f"/api/worlds/{world_id}/large-map/plan", number=1, view="biomes").status == 400
+    assert get(f"/api/worlds/{world_id}/large-map/plan", number=1, view="globes").status == 400
     assert get(f"/api/worlds/{world_id}/large-map/plan", number=9).status in (404, 409)
 
     registry = JobRegistry("large-maps-test", gate=MemoryGate())
