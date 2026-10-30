@@ -1129,6 +1129,7 @@
       if (!rail || !rail.offsetParent) {
         bar.style.top = '8px';
         bar.style.left = '8px';
+        bar.style.maxWidth = '';
       } else {
         const pill = rail.getBoundingClientRect();
         // The untried-tools strip shares the pill's row: the bar goes after it.
@@ -1142,6 +1143,17 @@
         bar.style.left = `${beside ? left : 8}px`;
         bar.style.top = `${Math.max(8, Math.round((beside ? pill.top : pill.bottom + 8) - box.top))}px`;
         bar.style.maxWidth = `${Math.max(200, Math.round(box.width - (beside ? left : 8) - 8))}px`;
+      }
+      // The map's own cards at the right (the Planet, the inspector) stand
+      // over the stage: the bar stops short of them and wraps.
+      const own = bar.getBoundingClientRect();
+      for (const id of ['world-planet', 'world-context-panel']) {
+        const card = el(id);
+        if (!card?.offsetParent) continue;
+        const rect = card.getBoundingClientRect();
+        if (!rect.width || rect.left <= own.left || rect.left >= own.right
+            || rect.top >= own.bottom || rect.bottom <= own.top) continue;
+        bar.style.maxWidth = `${Math.max(200, Math.round(rect.left - own.left - 8))}px`;
       }
       placePanels(box);
       placeResults();
