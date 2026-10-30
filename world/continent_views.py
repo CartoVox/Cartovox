@@ -144,7 +144,10 @@ def revision(world_dir: str, number: int, record: Optional[Mapping[str, Any]] = 
     record = record if record is not None else _record(world_dir, number)
     tiles = [(t.get("id"), t.get("digest"), t.get("water_digest"), t.get("surface_digest"))
              for t in ((record.get("levels") or {}).get(LEVEL) or {}).get("tiles") or []]
-    key = json.dumps([VERSION, (record.get("world") or {}).get("generation_digest"), tiles])
+    # The settled realms, states and counties (C6) are the continent's too.
+    places = ((record.get("generation") or {}).get("places") or {}).get("digest")
+    key = json.dumps([VERSION, (record.get("world") or {}).get("generation_digest"), tiles,
+                      places])
     return hashlib.sha256(key.encode("utf-8")).hexdigest()[:20]
 
 
@@ -824,12 +827,29 @@ def _surface_reading(value: Mapping[str, Any]) -> Dict[str, Any]:
 
 
 def overlays(world_dir: str, number: int) -> Dict[str, Any]:
-    """The world's rivers and realm borders near the continent, in latitude
-    and longitude, for the browser to project through the frame: the
-    world's own lines until the continent's are built (C4, C6)."""
+    """The world's rivers near the continent, in latitude and longitude, for
+    the browser to project through the frame, and the continent's own
+    borders and routes (``settled``, phase C6: realm, state and county
+    borders on the fine crests and rivers, and the roads, railways and sea
+    lanes laid on the fine ground, in fractions of the frame, with their
+    river crossings), laid on first read for a continent generated before
+    them. The world's realm borders stand in only while they cannot be."""
+    from .continent_peoples import read as read_places
     from .continents import analyse, _find
     continent = _find(analyse(world_dir), number)
-    return {"number": int(number), **overlays_near(world_dir, continent["frames"]["standard"].frame)}
+    out = {"number": int(number), **overlays_near(world_dir, continent["frames"]["standard"].frame)}
+    places = read_places(world_dir, number)
+    if places is not None:
+        out["borders"] = []
+        out["settled"] = {
+            "borders": places["borders"],
+            "routes": [{"id": row["id"], "name": row["name"], "category": row["category"],
+                        "kind": row["kind"], "rank": row["rank"], "path": row["path"]}
+                       for row in places["routes"]],
+            "crossings": [{"kind": row["kind"], "at": row["at"], "route": row["route"]}
+                          for row in places["crossings"]],
+        }
+    return out
 
 
 #: The screen pixels a continent or region map is seen whole across, on a

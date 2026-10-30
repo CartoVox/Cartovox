@@ -26,6 +26,11 @@
   pass classifies each tile's biomes, wetlands, soils, resources, dunes, wild
   life's realms and farming on the ground and water every tile stored
   (world/continent_surface.py) and writes ``standard/surface/<tile>.npz``.
+* **Borders and routes, once the surface is classified** (phase C6). The
+  realms', states' and counties' borders are settled onto the fine crests
+  and rivers and the world's roads, railways and sea lanes laid on the fine
+  ground, over the whole frame at once (world/continent_peoples.py), into
+  ``standard/places.npz`` and ``standard/places.json``.
 * **Resumable.** The record is written as each tile is finished. A cancelled
   or interrupted generation keeps its finished tiles and builds only the
   rest when asked again, while the world and the rules are unchanged.
@@ -643,6 +648,8 @@ def generate(world_dir: str, number: int, *, progress: Optional[Callable[[float,
     """
     from .continent_hydrology import WATER_ALGORITHM
     from .continent_sculpt import digest as edits_digest
+    from .continent_peoples import build as lay_places
+    from .continent_peoples import held as places_held
     from .continent_sculpt import fold_records
     from .manifest import read_json
     progress = progress or (lambda _fraction, _label: None)
@@ -694,9 +701,15 @@ def generate(world_dir: str, number: int, *, progress: Optional[Callable[[float,
             and stored["generation"].get("scales") is not None
             and len(candidates) == len(cf.tiles) and reaches_kept
             and all(water_held(tile) and surface_held(tile) for tile in candidates.values())):
-        # Every tile is built from this world and these strokes: nothing to do.
+        # Every tile is built from this world and these strokes: nothing to do
+        # but lay the borders and routes again when the world's files changed.
         record = {**stored, "status": "generated", "generated_levels": [LEVEL]}
-        if stored.get("status") != "generated":
+        if not places_held(world_dir, number, record):
+            progress(0.5, "Laying the continent's roads and borders")
+            record["generation"] = {**record["generation"],
+                                    "places": lay_places(world_dir, number, record)}
+            _save(world_dir, number, record)
+        elif stored.get("status") != "generated":
             _save(world_dir, number, record)
         progress(1.0, "The continent map is ready")
         return record
@@ -893,6 +906,21 @@ def generate(world_dir: str, number: int, *, progress: Optional[Callable[[float,
         publish()
         raise
     generation["timings"]["surface_seconds"] = round(time.perf_counter() - surface_started, 3)
+
+    # -- the borders and the routes, once the surface is classified ---------
+    # Laid on every tile's ground and water at once (world/continent_peoples.py)
+    # and kept while those and the world's files they read are unchanged.
+    places_started = time.perf_counter()
+    publish()
+    previous = ((stored.get("generation") or {}).get("places")
+                if same_frame and isinstance(stored, Mapping) else None)
+    if previous and places_held(world_dir, number,
+                                {**record, "generation": {**generation, "places": previous}}):
+        generation["places"] = previous
+    else:
+        progress(0.993, "Laying the continent's roads and borders")
+        generation["places"] = lay_places(world_dir, number, record)
+    generation["timings"]["places_seconds"] = round(time.perf_counter() - places_started, 3)
     generation["timings"]["total_seconds"] = round(time.perf_counter() - started, 3)
     peaks = [r["peak_rss_bytes"] for r in built if r.get("peak_rss_bytes")]
     peaks += [r["peak_rss_bytes"] for r in water_results if r.get("peak_rss_bytes")]
@@ -911,7 +939,8 @@ def generate(world_dir: str, number: int, *, progress: Optional[Callable[[float,
         "worker_peak_rss_bytes": max(peaks) if peaks else None,
         "disk_bytes": int(sum(int(t.get("bytes") or 0) + int(t.get("water_bytes") or 0)
                               + int(t.get("surface_bytes") or 0)
-                              for t in tiles_by_id.values())),
+                              for t in tiles_by_id.values())
+                          + int(generation["places"].get("bytes") or 0)),
     }
     progress(0.995, "Checking the continent map")
     clock = time.perf_counter()

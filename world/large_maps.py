@@ -22,7 +22,10 @@ layers, a format (PNG, PDF or SVG) and a size for its lettering. Then:
   anti-aliased into each band of a PNG, vectors in a PDF or an SVG over
   their raster tiles. A scale bar, a north arrow and a title cartouche
   stand on the map; names under them are left out. A settled region map
-  (world/region_peoples.py) draws its own names, roads and divisions.
+  (world/region_peoples.py) draws its own names, roads and divisions, and
+  a continent (world/continent_peoples.py) its realm, state and county
+  borders on the fine crests and rivers, and its roads, railways and sea
+  lanes laid on the fine ground.
 * **A background job.** :func:`run_job` runs it through the job registry,
   with progress and Stop; the file lands in the world's export cache and is
   downloaded under a name that ends in its format's extension
@@ -103,9 +106,17 @@ RIVER_INK = "rgba(54, 118, 178, 0.9)"
 BORDER_INK = "rgba(122, 32, 52, 0.85)"
 COAST_INK = "rgba(48, 62, 74, 0.75)"
 GRATICULE_INK = "rgba(40, 52, 64, 0.38)"
-#: A region's roads (web/continent-maps.js ROAD_STYLES): width and dash, px.
+#: A region's roads and a continent's routes (web/continent-maps.js
+#: ROAD_STYLES): width and dash, px, and the ink of the routes not roads.
 ROAD_INK = "rgba(120, 82, 44, 0.85)"
-ROAD_STYLES = {"main_road": (2.2, None), "road": (1.4, None), "track": (1.0, (4.0, 3.0))}
+ROAD_STYLES = {"main_road": (2.2, None), "road": (1.4, None), "track": (1.0, (4.0, 3.0)),
+               "trunk": (2.2, None), "spur": (1.4, None), "railway": (1.6, (6.0, 2.0)),
+               "sea_lane": (1.2, (5.0, 4.0))}
+ROUTE_INKS = {"railway": "rgba(52, 52, 58, 0.9)", "sea_lane": "rgba(58, 130, 168, 0.85)"}
+#: A continent's borders by level (web/continent-maps.js BORDER_STYLES):
+#: width and dash, px.
+DIVISION_STYLES = {"realm": (1.3, (5.0, 3.0)), "state": (0.9, (3.0, 3.0)),
+                   "county": (0.6, (1.5, 2.5))}
 LAKE_RGB = np.array((122, 168, 196), dtype=np.float32)
 
 
@@ -205,6 +216,11 @@ class Subject:
     def borders(self) -> List[np.ndarray]:
         """Realm borders as plane km points."""
         return []
+
+    def division_borders(self) -> List[Tuple[np.ndarray, str]]:
+        """Borders as plane km points and their level (realm, state or
+        county): the realms' alone unless a map settles more."""
+        return [(points, "realm") for points in self.borders()]
 
     def roads(self) -> List[Tuple[np.ndarray, str]]:
         """Roads and tracks as plane km points and their rank."""
@@ -348,8 +364,45 @@ class ContinentSubject(Subject):
                 return _reach_lines(self.frame, fields, km_per_px)
         return _world_lines(self.world_dir, self.frame, "rivers", km_per_px)
 
+    def places(self) -> Optional[Dict[str, Any]]:
+        """The continent's borders and routes on its fine ground
+        (world/continent_peoples.py), laid first when they are not yet;
+        None when they cannot be."""
+        if not hasattr(self, "_places"):
+            from .continent_peoples import read
+            try:
+                self._places = read(self.world_dir, self.number)
+            except (OSError, ValueError, KeyError):
+                self._places = None
+        return self._places
+
+    def _plane_of(self, points) -> np.ndarray:
+        """Fractions of the frame (x across, y down) as plane km."""
+        f = self.frame
+        p = np.asarray(points, dtype=float).reshape(-1, 2)
+        return np.stack([f.x_min_km + p[:, 0] * f.w * f.cell_km,
+                         f.y_max_km - p[:, 1] * f.h * f.cell_km], axis=1)
+
     def borders(self):
-        return _world_lines(self.world_dir, self.frame, "borders")
+        return [points for points, level in self.division_borders() if level == "realm"]
+
+    def division_borders(self):
+        """The realms', states' and counties' borders settled on the fine
+        crests and rivers; the world's realm borders until they are."""
+        record = self.places()
+        if record is None:
+            return [(points, "realm") for points in _world_lines(self.world_dir, self.frame,
+                                                                  "borders")]
+        return [(self._plane_of(line), level) for level in ("county", "state", "realm")
+                for line in record["borders"].get(level) or [] if len(line) >= 2]
+
+    def roads(self):
+        """The world's roads, railways and sea lanes laid on the fine ground."""
+        record = self.places()
+        if record is None:
+            return []
+        return [(self._plane_of(route["path"]), route["rank"])
+                for route in record["routes"] if len(route["path"]) >= 2]
 
     def symbol_source(self):
         from .field_source import ContinentFieldSource, WorldFieldSource
@@ -1164,16 +1217,20 @@ def build_scene(subject: Subject, layout: Layout, request: Mapping[str, Any], *,
     if "borders" in layers:
         ink = rgba(BORDER_INK)
         borders = []
-        for points in subject.borders():
+        # Counties under states under realms, each as its viewer draws it.
+        for points, level in subject.division_borders():
+            width, dash = DIVISION_STYLES.get(level, DIVISION_STYLES["realm"])
             for part in _split_finite(layout.px(points)):
-                borders.append(Line(_chaikin(part, 3), ink, 1.3 * k, dash=(5.0 * k, 3.0 * k)))
+                borders.append(Line(_chaikin(part, 3), ink, width * k,
+                                    dash=(dash[0] * k, dash[1] * k)))
         scene.add("borders", borders)
     if "places" in layers:
-        # A region's roads, under the names, as its viewer draws them.
-        ink = rgba(ROAD_INK)
+        # A region's roads and a continent's routes, under the names, as
+        # their viewer draws them.
         roads = []
         for points, rank in subject.roads():
             width, dash = ROAD_STYLES.get(rank, ROAD_STYLES["track"])
+            ink = rgba(ROUTE_INKS.get(rank, ROAD_INK))
             for part in _split_finite(layout.px(points)):
                 roads.append(Line(part, ink, width * k,
                                   dash=None if dash is None else (dash[0] * k, dash[1] * k)))

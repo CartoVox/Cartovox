@@ -11,8 +11,11 @@
    map, with a scope switch "World · <continent>" in its bar. It draws the
    continent's own tiles on its Lambert azimuthal equal-area frame
    (GET …/continent-tile, world/continent_views.py), deeper tiles as the
-   author zooms, the coast as vectors, and the world's places, realm
-   borders and rivers projected through the frame (map-projection-laea.js).
+   author zooms, the coast as vectors, the world's places and rivers
+   projected through the frame (map-projection-laea.js), and the
+   continent's own realm, state and county borders and its roads, railways
+   and sea lanes laid on its fine ground (…/continent-overlays `settled`,
+   world/continent_peoples.py), shown by the Borders and Roads switches.
    A click reads the fine cell into the cell inspector. The layer browser
    still chooses the view: views the continent cannot draw yet are greyed
    out. Esc, or World in the switch, goes back to the world exactly as it
@@ -74,6 +77,25 @@
     road: { width: 1.4, dash: [], zoom: 2 },
     track: { width: 1, dash: [4, 3], zoom: 4 },
   });
+  /* A continent's routes laid on its fine ground (phase C6,
+     world/continent_peoples.py): the world's road ranks, its railways and
+     sea lanes, all of them from the whole continent's view. */
+  const ROUTE_STYLES = Object.freeze({
+    trunk: { width: 2.2, dash: [], ink: 'rgba(120, 82, 44, 0.85)' },
+    spur: { width: 1.4, dash: [], ink: 'rgba(120, 82, 44, 0.85)' },
+    track: { width: 1, dash: [4, 3], ink: 'rgba(120, 82, 44, 0.85)' },
+    railway: { width: 1.6, dash: [6, 2], ink: 'rgba(52, 52, 58, 0.9)' },
+    sea_lane: { width: 1.2, dash: [5, 4], ink: 'rgba(58, 130, 168, 0.85)' },
+  });
+  /* A continent's borders by level, and the zoom (times the whole
+     continent's) a level shows from; its river crossings show from
+     CROSSING_ZOOM. */
+  const BORDER_STYLES = Object.freeze({
+    county: { width: 0.6, dash: [1.5, 2.5], zoom: 2 },
+    state: { width: 0.9, dash: [3, 3], zoom: 1 },
+    realm: { width: 1.3, dash: [5, 3], zoom: 1 },
+  });
+  const CROSSING_ZOOM = 4;
 
   function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, ch => ({
@@ -395,6 +417,7 @@
             <label><input type="checkbox" id="continent-labels-toggle" data-overlay="labels" checked> ${escapeHtml(t('Labels'))}</label>
             <label><input type="checkbox" data-overlay="places" checked> ${escapeHtml(t('Places'))}</label>
             <label><input type="checkbox" data-overlay="borders" checked> ${escapeHtml(t('Borders'))}</label>
+            <label><input type="checkbox" data-overlay="roads" checked> ${escapeHtml(t('Roads'))}</label>
             <label><input type="checkbox" data-overlay="rivers" checked> ${escapeHtml(t('Rivers'))}</label>
           </fieldset>
           <div class="continent-export-menu">
@@ -538,7 +561,7 @@
         worldId, number: subject.number ?? null, region: subject.region || null,
         level: subject.level || null, home: Boolean(subject.home),
         info: body, view: catalogue?.view || 'relief', season: catalogue?.season || null,
-        overlays: { labels: true, places: true, borders: true, rivers: true },
+        overlays: { labels: true, places: true, borders: true, roads: true, rivers: true },
         images: new Map(), coasts: new Map(), places: null, lines: null,
         camera: null,
         // The name chosen (its card is open), and the focus, if any.
@@ -732,13 +755,22 @@
         return at ? { name: row.name, rank, x: at[0], y: at[1] } : null;
       }).filter(Boolean).sort((a, b) => a.rank - b.rank);
       const onFrame = points => points.map(([fx, fy]) => [fx * frame.width, fy * frame.height]);
+      // A continent's own borders and routes, settled on its fine ground
+      // (C6), in place of the world's borders projected through the frame.
+      const settled = lines.ok ? lines.body.settled || null : null;
       current.lines = {
         rivers: (lines.ok ? lines.body.rivers || [] : []).map(row => ({ weight: row.weight, points: line(row.points) })),
         borders: (lines.ok ? lines.body.borders || [] : []).map(points => ({ points: line(points) })),
+        levels: Object.keys(BORDER_STYLES).map(level => ({
+          level, lines: (settled?.borders?.[level] || []).map(points => onFrame(points)),
+        })),
         roads: (roads.ok ? roads.body.roads || [] : []).map(road => ({ rank: road.rank, points: onFrame(road.path) })),
+        routes: (settled?.routes || []).map(route => ({ rank: route.rank, points: onFrame(route.path) })),
+        crossings: (settled?.crossings || []).map(row => ({ kind: row.kind, at: onFrame([row.at])[0] })),
         divisions: (divisions.ok ? divisions.body.divisions || [] : []).flatMap(row => (row.outline || [])
           .map(ring => onFrame([...ring, ring[0]]))),
       };
+      stage?.setAttribute('data-routes', String(current.lines.routes.length));
       draw();
     }
 
@@ -987,18 +1019,29 @@
           polyline(ctx, river.points, toScreen);
         }
       }
+      let borders = 0;
       if (open.overlays.borders) {
         ctx.strokeStyle = 'rgba(122, 32, 52, 0.85)';
         ctx.lineWidth = 1.3;
         ctx.setLineDash([5, 3]);
         for (const border of lines.borders) polyline(ctx, border.points, toScreen);
+        // A continent's counties, states and realms on its fine ground.
+        for (const { level, lines: drawn } of lines.levels || []) {
+          const style = BORDER_STYLES[level];
+          if (zoom < style.zoom) continue;
+          ctx.lineWidth = style.width;
+          ctx.setLineDash(style.dash);
+          for (const points of drawn) polyline(ctx, points, toScreen);
+          borders += drawn.length;
+        }
         // A region's own divisions, finer than the realms' borders.
         ctx.lineWidth = 1;
         ctx.setLineDash([2, 3]);
         for (const ring of lines.divisions || []) polyline(ctx, ring, toScreen);
         ctx.setLineDash([]);
       }
-      if (open.overlays.places && lines.roads?.length) {
+      let routes = 0;
+      if (open.overlays.roads && lines.roads?.length) {
         // A region's roads: main roads first seen, tracks once zoomed in.
         ctx.strokeStyle = 'rgba(120, 82, 44, 0.85)';
         for (const road of lines.roads) {
@@ -1007,8 +1050,51 @@
           ctx.lineWidth = style.width;
           ctx.setLineDash(style.dash);
           polyline(ctx, road.points, toScreen);
+          routes += 1;
         }
         ctx.setLineDash([]);
+      }
+      if (open.overlays.roads && lines.routes?.length) {
+        // A continent's roads, railways and sea lanes on its fine ground,
+        // and where they bridge, ford or ferry a river once zoomed in.
+        for (const route of lines.routes) {
+          const style = ROUTE_STYLES[route.rank] || ROUTE_STYLES.track;
+          ctx.strokeStyle = style.ink;
+          ctx.lineWidth = style.width;
+          ctx.setLineDash(style.dash);
+          polyline(ctx, route.points, toScreen);
+          routes += 1;
+        }
+        ctx.setLineDash([]);
+        if (zoom >= CROSSING_ZOOM) paintCrossings(ctx, lines.crossings || [], toScreen);
+      }
+      stage?.setAttribute('data-borders-drawn', String(borders));
+      stage?.setAttribute('data-routes-drawn', String(routes));
+    }
+
+    /* A bridge as a short bar across the road, a ford as a ring, a ferry as
+       a diamond, each with a light halo. */
+    function paintCrossings(ctx, crossings, toScreen) {
+      ctx.lineWidth = 1.2;
+      for (const crossing of crossings) {
+        if (!crossing.at) continue;
+        const [x, y] = toScreen(crossing.at[0], crossing.at[1]);
+        ctx.beginPath();
+        if (crossing.kind === 'ford') {
+          ctx.arc(x, y, 2.6, 0, Math.PI * 2);
+        } else if (crossing.kind === 'ferry') {
+          ctx.moveTo(x, y - 3.2);
+          ctx.lineTo(x + 3.2, y);
+          ctx.lineTo(x, y + 3.2);
+          ctx.lineTo(x - 3.2, y);
+          ctx.closePath();
+        } else {
+          ctx.rect(x - 3, y - 1.6, 6, 3.2);
+        }
+        ctx.fillStyle = 'rgba(250, 247, 238, 0.92)';
+        ctx.fill();
+        ctx.strokeStyle = crossing.kind === 'ferry' ? 'rgba(58, 130, 168, 0.95)' : 'rgba(120, 82, 44, 0.95)';
+        ctx.stroke();
       }
     }
 

@@ -209,7 +209,10 @@ def test_views_draw_tiles_coasts_readings_and_overlays_and_leave_the_world_alone
     with pytest.raises(ValueError):
         cv.read_cell(str(world), 1, 1.5, 0.5)
     lines = cv.overlays(str(world), 1)
-    assert set(lines) == {"number", "rivers", "borders"}
+    assert set(lines) == {"number", "rivers", "borders", "settled"}
+    # The continent's own borders and routes (C6) stand in for the world's.
+    assert lines["borders"] == []
+    assert set(lines["settled"]) == {"borders", "routes", "crossings"}
     # Viewing writes nothing of the world's.
     assert _hashes(world) == before
 

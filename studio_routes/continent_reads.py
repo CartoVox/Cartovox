@@ -5,8 +5,9 @@
   512-pixel tile as PNG; ``kind=geography`` gives the tile's coast as SVG
   path data instead.
 * ``GET …/continent-cell?number=N&fx=F&fy=F``: one fine cell's reading.
-* ``GET …/continent-overlays?number=N``: the world's rivers and realm
-  borders near the continent, in latitude and longitude.
+* ``GET …/continent-overlays?number=N``: the world's rivers near the
+  continent, in latitude and longitude, and the continent's own realm,
+  state and county borders, roads, railways and sea lanes (``settled``).
 
 A continent that has not been generated answers 409, as does a world made
 before continent maps (with ``needs_update``).
@@ -86,6 +87,6 @@ def get_continent_cell(world_dir: str, query: Query) -> RouteResponse:
 
 @_guarded
 def get_continent_overlays(world_dir: str, query: Query) -> RouteResponse:
-    """The world's rivers and realm borders near the continent."""
+    """The world's rivers near the continent, and its own borders and routes."""
     from world.continent_views import overlays
     return JsonResponse(overlays(world_dir, _number(query)))

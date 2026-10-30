@@ -135,7 +135,8 @@ def test_a_continent_classifies_its_surface_on_its_own_ground(tmp_path, small_ti
         assert tile["surface_algorithm"] == cs.SURFACE_ALGORITHM
         assert set(cs.TILE_FIELDS) <= set(gen.read_tile(path))
     assert record["generation"]["measured"]["disk_bytes"] == sum(
-        t["bytes"] + t["water_bytes"] + t["surface_bytes"] for t in tiles)
+        t["bytes"] + t["water_bytes"] + t["surface_bytes"] for t in tiles) + record[
+        "generation"]["places"]["bytes"]
 
     owner = gen.tile_owner(str(world), 1)
     fields = gen.generated_fields(str(world), 1, list(cs.TILE_FIELDS) + ["land", "elevation"])

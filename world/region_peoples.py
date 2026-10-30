@@ -911,6 +911,20 @@ def _graph_paths(count: int, edges: Iterable[Tuple[int, int, float]], sources: S
     return routes.distance, routes.previous
 
 
+def crossing_kind(width_m: float, rank: str) -> str:
+    """How a road of ``rank`` (main_road, road or track) crosses a river
+    ``width_m`` wide: a ferry over a broad river, a ford over a stream (a
+    track fords a wider one), a bridge over the rest. Continent maps cross
+    their rivers by the same rule (world/continent_peoples.py)."""
+    if width_m >= FERRY_MIN_M:
+        return "ferry"
+    if width_m <= FORD_MAX_M and rank != "main_road":
+        return "ford"
+    if width_m <= TRACK_FORD_MAX_M and rank == "track":
+        return "ford"
+    return "bridge"
+
+
 def route_roads(ground: Ground, suit: Mapping[str, np.ndarray], places: List[Dict[str, Any]]
                 ) -> Dict[str, Any]:
     """Roads and tracks between the places on the fine ground, ranked, with
@@ -982,10 +996,7 @@ def route_roads(ground: Ground, suit: Mapping[str, np.ndarray], places: List[Dic
             if run:
                 widest = max(run, key=lambda q: (width[q], q))
                 w_m = float(width[widest])
-                kind = ("ferry" if w_m >= FERRY_MIN_M
-                        else "ford" if w_m <= FORD_MAX_M and rank[k] != "main_road"
-                        else "ford" if w_m <= TRACK_FORD_MAX_M and rank[k] == "track"
-                        else "bridge")
+                kind = crossing_kind(w_m, rank[k])
                 r, c = divmod(widest, ground.w)
                 lat, lon = ground.latlon(r, c)
                 crossings.append({"id": f"x{len(crossings) + 1}", "kind": kind, "road": road_id,

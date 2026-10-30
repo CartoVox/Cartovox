@@ -70,8 +70,10 @@ def _key(world_dir: str, number: int, level: str, record: Mapping[str, Any]) -> 
     # Each tile's ground and water: water routed again is a new catalogue.
     tiles = tuple((t.get("digest"), t.get("water_digest"))
                   for t in ((record.get("levels") or {}).get(level) or {}).get("tiles") or [])
+    # The realms settled on the fine ground name and hold the features.
+    places = ((record.get("generation") or {}).get("places") or {}).get("digest")
     return (os.path.realpath(world_dir), int(number), level, ALGORITHM,
-            (record.get("generation") or {}).get("inputs"), tiles,
+            (record.get("generation") or {}).get("inputs"), tiles, places,
             input_stamp(world_dir, DEPENDENCIES), cf.hydrology_stored(record))
 
 

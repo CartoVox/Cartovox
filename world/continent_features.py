@@ -1213,10 +1213,13 @@ def surface_stored() -> bool:
     return all(name in stored_fields() for name in SURFACE_FIELDS)
 
 
-def load_sheet(world_dir: str, number: int, level: str = "standard") -> Dict[str, Any]:
+def load_sheet(world_dir: str, number: int, level: str = "standard", *,
+               settled: bool = True) -> Dict[str, Any]:
     """A generated continent's fields on its frame (``fields``), the frame
     and its level's description, which part of it the continent holds
-    (``inside``) and whether its water is its own (``hydrology``).
+    (``inside``) and whether its water is its own (``hydrology``). With
+    ``settled``, the realm is each fine cell's own once its borders are laid
+    on the fine ground (world/continent_peoples.py), not its world cell's.
 
     Raises :class:`ContinentNotGenerated` when no tile is built.
     """
@@ -1251,6 +1254,11 @@ def load_sheet(world_dir: str, number: int, level: str = "standard") -> Dict[str
         fields["is_river"] = np.asarray(fields["is_river"], dtype=bool) & built
         if "flow_direction" in fields:
             fields["flow_direction"] = np.where(built, fields["flow_direction"], -1)
+    if settled:
+        from .continent_peoples import labels as settled_labels
+        divisions = settled_labels(world_dir, number, record)
+        if divisions is not None and np.shape(divisions["realm"]) == cf.frame.shape:
+            fields["realm"] = divisions["realm"]
     return {"fields": fields, "frame": cf.frame, "cf": cf, "level": level,
             "inside": inside & built, "hydrology": hydrology, "record": record,
             "analysis": analysis, "continent": continent}

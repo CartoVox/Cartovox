@@ -99,6 +99,31 @@ def test_a_continent_is_generated_opened_read_and_left_for_the_world(atlas_page)
     assert page.locator("#continent-scope-world").is_visible()
     _nothing_clipped(page, "#continent-bar")
 
+    # Its own borders and roads, laid on the fine ground when it was built
+    # (C6), drawn in place of the world's; the Roads and Borders switches
+    # hide them.
+    overlays = page.evaluate(
+        "async ([id, n]) => (await (await fetch(`/api/worlds/${id}/continent-overlays?number=${n}`)).json())",
+        [WORLD_ID, number])
+    settled = overlays["settled"]
+    assert settled["borders"]["realm"] and overlays["borders"] == []
+    assert settled["routes"], "the continent's roads are laid on its fine ground"
+    assert all(len(route["path"]) >= 2 for route in settled["routes"])
+    page.wait_for_function(
+        "() => Number(document.getElementById('continent-stage').dataset.routesDrawn) > 0")
+    assert int(page.locator("#continent-stage").get_attribute("data-routes")) == len(settled["routes"])
+    assert int(page.locator("#continent-stage").get_attribute("data-borders-drawn")) > 0
+    roads = page.locator('#continent-bar input[data-overlay="roads"]')
+    roads.uncheck()
+    page.wait_for_function(
+        "() => document.getElementById('continent-stage').dataset.routesDrawn === '0'")
+    roads.check()
+    page.locator('#continent-bar input[data-overlay="borders"]').uncheck()
+    page.wait_for_function(
+        """() => document.getElementById('continent-stage').dataset.bordersDrawn === '0'
+          && Number(document.getElementById('continent-stage').dataset.routesDrawn) > 0""")
+    page.locator('#continent-bar input[data-overlay="borders"]').check()
+
     # Views from the bar: the year's temperature, then a season of it.
     page.locator("#continent-view-select").select_option("temperature")
     _drawn(page, "temperature")
