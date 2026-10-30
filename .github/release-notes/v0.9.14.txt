@@ -228,6 +228,16 @@ This note grows as the work lands.
 - An edit that would lift the sea floor under a delta or a barrier above the
   sea still rebuilds the whole world, and the rebuild now tells you why in
   plain words: a new coast changes the ocean currents and the air.
+- The rebuild review says how Apply will carry your edit: from the names,
+  from the peoples, as a rebuild of just the area it reaches, or as a whole-
+  world rebuild. When the whole world is rebuilt it gives the plain reason,
+  such as the edit reaching too much of the land, ground under ice or worn
+  by the ice age, or a moved coast. A local rebuild says when it would still
+  fall back to the whole world. The review no longer lists limits that
+  stopped being true.
+- The review explains how to hold places through the rebuild: select a town,
+  road, river or lake and choose Keep. It counts the places your edits
+  already keep.
 
 ## Maps and exports
 
@@ -697,6 +707,8 @@ This note grows as the work lands.
   ready while the title screen and Library are showing. The first world you
   open or import no longer sits for several seconds, or longer on a busy
   machine, before its map and edits appear.
+- A world built again from a new seed now reports the memory it is expected
+  to need, as a new world does.
 
 ## Saving, updating and the Library
 
