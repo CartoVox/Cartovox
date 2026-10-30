@@ -187,6 +187,15 @@ This note grows as the work lands.
   side of the world, instead of about ten, and its ground, rivers and life
   stay exactly as they were. On a larger region, an edit builds again only
   the parts of it the edit and the rivers it moves reach.
+- Move island now works on continent maps too. Click an island to pick it
+  up, drag it and turn it by its handle. A landmass the world holds moves as
+  it would on the World map. A smaller island that only the continent shows
+  moves on the continent's own ground. While you drag it, the island is
+  drawn with the map's own pictures, so it looks as sharp as the map. Undo
+  in the continent's Sculpt panel takes the move back.
+- Raise, Mountains, Land and Cliff strokes painted out at sea on a continent
+  or region map now stand as new islets and shoals. Before, they were erased
+  wherever the coarser map showed open sea.
 
 ## Maps and exports
 
