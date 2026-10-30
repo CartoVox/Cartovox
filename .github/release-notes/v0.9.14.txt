@@ -689,5 +689,4 @@ This note grows as the work lands.
 - An edit inside a small region, or within a world cell of it, still builds
   the whole region again (about 10 seconds for a 50-mile region): the world
   spreads the edit over each of its cells of about 100 km, and a small
-  region lies in one or two of them. After an edit far away the region's
-  towns and villages are still settled again, in a few seconds.
+  region lies in one or two of them.
